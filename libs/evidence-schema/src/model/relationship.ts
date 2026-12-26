@@ -20,6 +20,7 @@ export const RELATIONSHIP_FLOW_DEFINITIONS = {
   primary: { label: '正常履约' },
   breach_compensation: { label: '违约补偿' },
   escalation: { label: '争议升级' },
+  automatic_expiry: { label: '自动失效' },
 } as const;
 export type RelationshipFlowKind = keyof typeof RELATIONSHIP_FLOW_DEFINITIONS;
 export const RELATIONSHIP_FLOW_KINDS = vocabularyIds(
@@ -89,19 +90,31 @@ export const RelationshipASTSchema = z
   .strict()
   .superRefine((edge, ctx) => {
     if (
-      edge.terminalRemedyKind !== undefined &&
-      (edge.kind !== 'references' || edge.flowKind !== 'escalation')
+      edge.flowKind === 'automatic_expiry' &&
+      edge.terminalRemedyKind !== 'auto_expire'
     )
       ctx.addIssue({
         code: 'custom',
         path: ['terminalRemedyKind'],
-        message: `创建或修改 ${edge.kind} 关系不允许填写 terminalRemedyKind（仅 references 且 flowKind 为 escalation 时可用），请移除 terminalRemedyKind 后重试。`,
+        message: '自动失效关系必须指定 auto_expire。',
+      });
+    if (
+      edge.terminalRemedyKind !== undefined &&
+      (edge.kind !== 'references' ||
+        (edge.flowKind !== 'escalation' &&
+          edge.flowKind !== 'automatic_expiry'))
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['terminalRemedyKind'],
+        message: `创建或修改 ${edge.kind} 关系不允许填写 terminalRemedyKind（仅 references 的争议升级或自动失效关系可用），请移除 terminalRemedyKind 后重试。`,
       });
     if (
       edge.breachRuleRef !== undefined &&
       (edge.kind !== 'references' ||
         !(
           edge.flowKind === 'breach_compensation' ||
+          edge.flowKind === 'automatic_expiry' ||
           (edge.flowKind === 'escalation' && edge.terminalRemedyKind)
         ))
     )
@@ -109,7 +122,7 @@ export const RelationshipASTSchema = z
         code: 'custom',
         path: ['breachRuleRef'],
         message:
-          'Only a compensation or terminal hand-off may specify its breach rule.',
+          'Only compensation, a terminal hand-off, or automatic expiry may specify its breach rule.',
       });
     if (edge.kind === 'references') return;
     if (edge.kind === 'plays_role') {

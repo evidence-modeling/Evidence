@@ -218,7 +218,20 @@ const contractMetadata = () => {
         if: has('terminalRemedyKind'),
         then: {
           ...has('flowKind'),
-          ...fields({ kind: is('references'), flowKind: is('escalation') }),
+          ...fields({
+            kind: is('references'),
+            flowKind: { enum: ['escalation', 'automatic_expiry'] },
+          }),
+        },
+      },
+      {
+        if: {
+          ...has('flowKind'),
+          ...fields({ flowKind: is('automatic_expiry') }),
+        },
+        then: {
+          ...has('terminalRemedyKind'),
+          ...fields({ terminalRemedyKind: is('auto_expire') }),
         },
       },
     ],

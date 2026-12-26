@@ -765,6 +765,89 @@ it('evaluates the compensation branch with its confirmed clocks and undoes it in
   expect(session.getDocument()).toEqual(before);
 });
 
+it('rejects manual hand-offs and human story steps for newly modeled automatic expiry', () => {
+  const session = paymentSession();
+  const before = session.getDocument();
+  const automatic = {
+    kind: 'terminal',
+    terminalRemedyKind: 'auto_expire',
+  } as const;
+  for (const [extra, issue] of [
+    [
+      {
+        outcome: {
+          ...automatic,
+          handoff: { name: 'handoff', label: '移交争议' },
+        },
+      },
+      '移除 handoff',
+    ],
+    [
+      { forkSource: { ...paymentAnchor, asOf: breachAsOf } },
+      '移除人工操作故事',
+    ],
+  ] as const) {
+    expect(() =>
+      session.dispatch({
+        operator: 'grow_fulfillment',
+        input: {
+          contractContextRef: 'context.procurement',
+          breachOutcomes: [
+            {
+              requestRef: refund.requestRef,
+              condition: '付款到期仍未完成',
+              outcome: automatic,
+              ...extra,
+            },
+          ],
+        },
+      }),
+    ).toThrow(issue);
+    expect(session.getDocument()).toBe(before);
+  }
+});
+
+it('replays a saved automatic expiry as a clock result instead of submitting its old hand-off', () => {
+  const session = paymentSession();
+  session.dispatch({
+    operator: 'grow_fulfillment',
+    input: {
+      contractContextRef: 'context.procurement',
+      breachOutcomes: [
+        {
+          requestRef: refund.requestRef,
+          breachRule: paymentBreach,
+          forkSource: { ...paymentAnchor, asOf: breachAsOf },
+          outcome: { kind: 'terminal', terminalRemedyKind: 'arbitration' },
+        },
+      ],
+    },
+  });
+  const model = structuredClone(session.getDocument());
+  const branch = model.stories[1]!;
+  model.relationships.find(
+    ({ terminalRemedyKind }) => terminalRemedyKind === 'arbitration',
+  )!.terminalRemedyKind = 'auto_expire';
+  for (const withRule of [true, false]) {
+    if (!withRule) {
+      delete branch.forkedFrom!.triggerRuleRef;
+      const edge = model.relationships.find(
+        ({ terminalRemedyKind }) => terminalRemedyKind === 'auto_expire',
+      )!;
+      delete edge.breachRuleRef;
+      model.rules = model.rules.filter(({ id }) => id !== paymentBreach.id);
+    }
+    expect(DomainModelDocumentSchema.safeParse(model).success).toBe(true);
+    expect(evaluateScenario(model, branch.id).at(-1)).toMatchObject({
+      ref: `${branch.id}#step-1`,
+      status: 201,
+      gaps: [],
+      nextAffordances: [],
+      evidence: { requestTransitions: [{ nextState: 'breached' }] },
+    });
+  }
+});
+
 it('allows an explicitly inclusive compensation at the exact payment deadline', () => {
   const session = paymentSession();
   session.dispatch({

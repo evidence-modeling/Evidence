@@ -105,12 +105,19 @@ export const analyzeEntityFocusFacts = (
         ? { requestRef: branch.compensation.request.id }
         : { handoffRef: branch.handoff.id, remedyKind: branch.remedyKind }),
     })),
+    automaticExpirations: graph
+      .automaticExpirationsOf(request.id)
+      .map(({ edge, record }) => ({
+        recordRef: record.id,
+        condition: edge.notes,
+        breachRuleRef: edge.breachRuleRef,
+      })),
   }));
   const subjectMatters = graph.subjectMattersOf(entity.id).map(named);
   const isTerminalHandoff = outgoing.some(
-    (edge) =>
-      edge.flowKind === 'escalation' && edge.terminalRemedyKind !== undefined,
+    (edge) => graph.classifyRelationshipSemantic(edge) === 'terminalRemedy',
   );
+  const isAutomaticExpiryRecord = graph.isAutomaticExpiryRecord(entity.id);
   const socketIds =
     entity.contextRef === undefined
       ? new Set<string>()
@@ -147,6 +154,7 @@ export const analyzeEntityFocusFacts = (
     fulfillments,
     subjectMatters,
     isTerminalHandoff,
+    isAutomaticExpiryRecord,
     externalConfirmations,
     socketRoleRefs,
     hasRelatedNegotiationRound: negotiationRounds.some(

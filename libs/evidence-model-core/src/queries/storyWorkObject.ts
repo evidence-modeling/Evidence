@@ -34,6 +34,7 @@ export function isTerminalHandoff(
       edge.kind === 'references' &&
       edge.flowKind === 'escalation' &&
       edge.terminalRemedyKind !== undefined &&
+      edge.terminalRemedyKind !== 'auto_expire' &&
       isFulfillmentRequest(resolve(edge.targetRef)),
   );
 }

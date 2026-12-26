@@ -24,7 +24,8 @@
       "enum": [
         "primary",
         "breach_compensation",
-        "escalation"
+        "escalation",
+        "automatic_expiry"
       ]
     },
     "terminalRemedyKind": {
@@ -179,7 +180,32 @@
             "const": "references"
           },
           "flowKind": {
-            "const": "escalation"
+            "enum": [
+              "escalation",
+              "automatic_expiry"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "flowKind"
+        ],
+        "properties": {
+          "flowKind": {
+            "const": "automatic_expiry"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "terminalRemedyKind"
+        ],
+        "properties": {
+          "terminalRemedyKind": {
+            "const": "auto_expire"
           }
         }
       }

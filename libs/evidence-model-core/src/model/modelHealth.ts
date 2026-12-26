@@ -260,12 +260,14 @@ export const inspectModelHealth = (graph: DomainGraph): ModelHealthReport => {
     const story = { inquiry: { nodeId: request.id, kind: 'story' as const } };
     const hasOutcome =
       graph.breachOutcomesOf(request.id).length > 0 ||
+      graph.automaticExpirationsOf(request.id).length > 0 ||
       graph
         .incoming(request.id)
         .some(
           (edge) =>
             edge.kind === 'references' &&
             edge.flowKind === 'escalation' &&
+            edge.terminalRemedyKind !== 'auto_expire' &&
             isEvidenceEntity(graph.getEntity(edge.sourceRef)),
         );
     const isCompensation = graph

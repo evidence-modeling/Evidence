@@ -78,6 +78,11 @@ export type BreachOutcomeBranch =
       readonly remedyKind: TerminalRemedyKind;
     };
 
+interface AutomaticExpiration {
+  readonly edge: RelationshipAST;
+  readonly record: EvidenceEntityAST;
+}
+
 export interface BreachChainNode {
   readonly requestId: string;
   readonly branches: readonly BreachOutcomeBranch[];
@@ -100,6 +105,7 @@ export type RelationshipSemantic =
   | 'compensation'
   | 'escalation'
   | 'terminalRemedy'
+  | 'automaticExpiry'
   | 'evidenceSocket';
 
 /**
@@ -154,8 +160,10 @@ export interface DomainGraph {
   confirmationProvidersOf(socketRoleId: string): readonly EvidenceEntityAST[];
   playedEvidenceRolesOf(evidenceId: string): readonly RoleEntityAST[];
   socketRolesInContext(contextId: string): readonly RoleEntityAST[];
-  /** Direct, explicitly modeled outcomes; an untyped escalation is not terminal. */
+  /** Direct, explicitly modeled compensation and terminal hand-offs. */
   breachOutcomesOf(requestId: string): readonly BreachOutcomeBranch[];
+  automaticExpirationsOf(requestId: string): readonly AutomaticExpiration[];
+  isAutomaticExpiryRecord(entityId: string): boolean;
   /** Breadth-first, with each reachable request emitted once even in invalid drafts. */
   breachChainsOf(requestId: string): readonly BreachChainNode[];
 }
@@ -266,6 +274,8 @@ export function createDomainGraph(document: DomainModelDocument): DomainGraph {
         : undefined;
     }
     if (edge.flowKind === 'breach_compensation') return 'compensation';
+    if (edge.kind === 'references' && edge.terminalRemedyKind === 'auto_expire')
+      return 'automaticExpiry';
     if (edge.flowKind === 'escalation') {
       return edge.terminalRemedyKind === undefined
         ? 'escalation'
@@ -534,7 +544,8 @@ export function createDomainGraph(document: DomainModelDocument): DomainGraph {
           branches.push({ kind: 'compensation_pair', edge, compensation });
       } else if (
         edge.flowKind === 'escalation' &&
-        edge.terminalRemedyKind !== undefined
+        edge.terminalRemedyKind !== undefined &&
+        edge.terminalRemedyKind !== 'auto_expire'
       ) {
         const handoff = entityById.get(edge.sourceRef);
         if (isEvidenceEntity(handoff) && handoff.kind === 'other_evidence')
@@ -547,6 +558,20 @@ export function createDomainGraph(document: DomainModelDocument): DomainGraph {
       }
     }
     return branches;
+  };
+
+  const automaticExpirationsOf = (
+    requestId: string,
+  ): readonly AutomaticExpiration[] => {
+    if (!isFulfillmentRequest(entityById.get(requestId))) return [];
+    const expirations: AutomaticExpiration[] = [];
+    for (const edge of incoming.get(requestId) ?? []) {
+      if (classifyRelationshipSemantic(edge) !== 'automaticExpiry') continue;
+      const record = entityById.get(edge.sourceRef);
+      if (isEvidenceEntity(record) && record.kind === 'other_evidence')
+        expirations.push({ edge, record });
+    }
+    return expirations;
   };
 
   let lookupHierarchy: ReturnType<typeof indexDomainHierarchies> | undefined;
@@ -684,6 +709,11 @@ export function createDomainGraph(document: DomainModelDocument): DomainGraph {
           isRoleEntity(entity) && entity.kind === 'evidence',
       ),
     breachOutcomesOf,
+    automaticExpirationsOf,
+    isAutomaticExpiryRecord: (id) =>
+      (outgoing.get(id) ?? []).some(
+        (edge) => classifyRelationshipSemantic(edge) === 'automaticExpiry',
+      ),
     breachChainsOf: (requestId) => {
       if (!isFulfillmentRequest(entityById.get(requestId))) return [];
       const seen = new Set([requestId]);

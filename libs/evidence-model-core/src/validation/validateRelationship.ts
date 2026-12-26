@@ -190,6 +190,7 @@ export function* referenceConstraintIssues(
     }
   }
   if (edge.terminalRemedyKind !== undefined) {
+    const automatic = edge.terminalRemedyKind === 'auto_expire';
     if (
       !isFulfillmentRequest(target) ||
       source.category !== 'evidence' ||
@@ -198,16 +199,18 @@ export function* referenceConstraintIssues(
     ) {
       yield {
         code: 'relationship.references.endpoints',
-        message:
-          'A terminal remedy must link hand-off Evidence to the breached Fulfillment Request.',
+        message: automatic
+          ? 'Automatic expiry must link a system expiry record to its Fulfillment Request.'
+          : 'A terminal remedy must link hand-off Evidence to the breached Fulfillment Request.',
       };
       return;
     }
     if (sourceContext !== targetContext) {
       yield {
         code: 'relationship.references.crossContext',
-        message:
-          'Terminal hand-off and breached request must share one Contract Context or both be unassigned.',
+        message: automatic
+          ? 'An automatic expiry record and its request must share one Contract Context or both be unassigned.'
+          : 'Terminal hand-off and breached request must share one Contract Context or both be unassigned.',
       };
     }
     return;
@@ -331,13 +334,17 @@ export const validateRelationships = (
       const rule = index.rules.get(edge.breachRuleRef);
       if (
         rule?.kind !== 'breach' ||
-        decisionRequestRef(rule) !== edge.targetRef
+        decisionRequestRef(rule) !== edge.targetRef ||
+        (edge.flowKind === 'automatic_expiry' &&
+          rule.trigger?.event !== 'on_deadline')
       )
         addIssue(
           ctx,
           'relationship.breachRuleRef',
           [...path, 'breachRuleRef'],
-          `Expected a breach rule for request '${edge.targetRef}', got '${edge.breachRuleRef}'.`,
+          edge.flowKind === 'automatic_expiry'
+            ? `Expected an on_deadline breach rule for request '${edge.targetRef}', got '${edge.breachRuleRef}'.`
+            : `Expected a breach rule for request '${edge.targetRef}', got '${edge.breachRuleRef}'.`,
           edge.id,
         );
     }

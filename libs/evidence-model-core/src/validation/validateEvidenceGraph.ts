@@ -204,6 +204,13 @@ export function validateBreachFlow(
         targets.push({ target: target.id, position });
         compensation.set(source.id, targets);
       }
+    } else if (edge.terminalRemedyKind === 'auto_expire') {
+      if (
+        source?.category !== 'evidence' ||
+        source.kind !== 'other_evidence' ||
+        !edge.notes?.trim()
+      )
+        report('自动失效必须使用失效记录，并在关系备注中写明到期条件。');
     } else if (
       source?.category !== 'evidence' ||
       source.kind !== 'other_evidence' ||

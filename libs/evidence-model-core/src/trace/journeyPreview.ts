@@ -79,14 +79,27 @@ export function previewJourneyStep(
       for (const ref of refs) triggeredRefs.add(ref);
     }
   }
-  const isEscalation = (edge: RelationshipAST) =>
-    isBranch(edge) && edge.flowKind === 'escalation';
-  const flowKind =
-    explicit.some(isEscalation) ||
-    [...triggeredRefs].some((ref) => graph.incoming(ref).some(isEscalation))
+  const modeled = [
+    ...explicit,
+    ...[...triggeredRefs].flatMap((ref) =>
+      graph.incoming(ref).filter(isBranch),
+    ),
+  ];
+  const automatic = modeled.some(
+    ({ terminalRemedyKind }) => terminalRemedyKind === 'auto_expire',
+  );
+  const escalation = modeled.some(
+    ({ terminalRemedyKind, flowKind }) =>
+      terminalRemedyKind !== 'auto_expire' && flowKind === 'escalation',
+  );
+  const flowKind = graph.isAutomaticExpiryRecord(step.entityId)
+    ? 'automatic_expiry'
+    : escalation
       ? 'escalation'
-      : explicit.length || triggeredRuleIds.length
-        ? 'breach_compensation'
-        : 'primary';
+      : automatic
+        ? 'automatic_expiry'
+        : explicit.length || triggeredRuleIds.length
+          ? 'breach_compensation'
+          : 'primary';
   return { flowKind, triggeredRuleIds, rules };
 }

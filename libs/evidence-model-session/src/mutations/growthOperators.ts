@@ -987,6 +987,17 @@ function growBreach(
     forkSource,
   };
   if (outcome.kind === 'terminal') {
+    if (outcome.terminalRemedyKind === 'auto_expire') {
+      if (outcome.handoff)
+        fail('relationship.shape', '自动失效由系统记录，请移除 handoff。');
+      return recordBreachOutcomeMutator(draft, {
+        ...common,
+        outcome: {
+          kind: 'automatic_expiry',
+          label: outcome.label ?? TERMINAL_REMEDY_LABELS.auto_expire,
+        },
+      }).createdIds;
+    }
     const handoff = outcome.handoff ?? {
       name: outcome.terminalRemedyKind,
       label:

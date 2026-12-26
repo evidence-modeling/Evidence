@@ -96,7 +96,8 @@ function simulate(
             source?.category === 'evidence' &&
             (source.kind === 'fulfillment_confirmation' ||
               edge.flowKind === 'breach_compensation' ||
-              edge.flowKind === 'escalation')
+              edge.flowKind === 'escalation' ||
+              edge.flowKind === 'automatic_expiry')
           ) {
             blockers.add(source.id);
             entities.add(source.id);

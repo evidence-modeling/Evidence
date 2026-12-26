@@ -9,6 +9,7 @@ import {
   isEvidenceEntity,
   isFulfillmentConfirmation,
   isFulfillmentRequest,
+  timeAttributeOf,
   type AttributeAST,
   type DomainModelDocument,
   type EvidenceEntityAST,
@@ -107,10 +108,13 @@ type CompensationPair = {
 };
 type TerminalEscalation = {
   kind: 'terminal_escalation';
-  remedyKind: TerminalRemedyKind;
+  remedyKind: Exclude<TerminalRemedyKind, 'auto_expire'>;
   handoff: NamedEvidence & { keyData?: KeyDataFields };
 };
-type BreachOutcome<Outcome = CompensationPair | TerminalEscalation> = {
+type AutomaticExpiry = { kind: 'automatic_expiry'; label: string };
+type BreachOutcome<
+  Outcome = CompensationPair | TerminalEscalation | AutomaticExpiry,
+> = {
   requestRef: string;
   condition: string;
   forkSource?: Pick<
@@ -319,12 +323,12 @@ export const splitEvidenceToPairMutator = (
 ): OperatorResult => {
   const confirmation = requireEntity(draft, input.evidenceRef);
   const graph = createDomainGraph(draft);
-  if (
-    graph
-      .outgoing(confirmation.id)
-      .some((edge) => edge.terminalRemedyKind !== undefined)
-  )
-    throw new Error('争议移交凭证不能作为履约确认。');
+  for (const edge of graph.outgoing(confirmation.id)) {
+    if (edge.terminalRemedyKind === 'auto_expire')
+      throw new Error('自动失效记录不能作为履约确认。');
+    if (edge.terminalRemedyKind !== undefined)
+      throw new Error('争议移交凭证不能作为履约确认。');
+  }
   if (
     !isEvidenceEntity(confirmation) ||
     (confirmation.kind !== 'fulfillment_confirmation' &&
@@ -449,7 +453,7 @@ export function recordBreachOutcomeMutator(
 ): BreachOutcomeResult & { confirmationRef: string };
 export function recordBreachOutcomeMutator(
   draft: DomainModelDocument,
-  input: BreachOutcome<TerminalEscalation>,
+  input: BreachOutcome<TerminalEscalation | AutomaticExpiry>,
   options?: BreachOutcomeOptions,
 ): BreachOutcomeResult;
 export function recordBreachOutcomeMutator(
@@ -479,6 +483,90 @@ export function recordBreachOutcomeMutator(
     )
   ) {
     throw new Error('这个触发条件已有处理分支，请在现有分支继续澄清。');
+  }
+  if (outcome.kind === 'automatic_expiry') {
+    if (forkSource)
+      throw new Error(
+        '自动失效由业务时钟触发，请移除人工操作故事的 forkSource。',
+      );
+    if (breachRule && breachRule.trigger.event !== 'on_deadline')
+      throw new Error('自动失效规则必须由 on_deadline 触发。');
+    const existingRules = draft.rules.filter(
+      (rule) =>
+        rule.kind === 'breach' &&
+        rule.trigger?.event === 'on_deadline' &&
+        rule.trigger.subjectRef === requestRef,
+    );
+    if (!breachRule && existingRules.length > 1)
+      throw new Error('该请求有多条到期规则，请为自动失效明确对应的规则。');
+    const deadlineField = timeAttributeOf(original, 'deadline');
+    const ruleInput =
+      breachRule ??
+      (existingRules.length === 0 && contextRef && deadlineField
+        ? {
+            id: `rule.${original.key}-auto-expire`,
+            label: outcome.label,
+            description: condition,
+            expression: `asOf >= request.${deadlineField.name}`,
+            bindings: {
+              asOf: { type: 'timestamp' as const },
+              request: { ref: requestRef },
+            },
+            trigger: { event: 'on_deadline' as const, subjectRef: requestRef },
+          }
+        : undefined);
+    const createdRule =
+      ruleInput &&
+      bindBreachRuleMutator(draft, {
+        requestRef,
+        rule: { ...ruleInput, resultType: 'bool' },
+      });
+    const ruleRef = createdRule?.id ?? existingRules[0]?.id;
+    const key = uniqueEntityKey(
+      'evidence.expiry',
+      original.key,
+      modelEntityKeys(draft),
+    );
+    const [identity] = allocateEntityIdentities(draft, [key]);
+    const record: EvidenceEntityAST = {
+      type: 'entity',
+      category: 'evidence',
+      kind: 'other_evidence',
+      ...identity!,
+      name: 'auto_expire',
+      label: outcome.label,
+      contextRef,
+      responsibleRoleRef: original.responsibleRoleRef,
+      attributes: withServiceId([
+        timestamp({
+          name: EVIDENCE_TIME_ATTRIBUTES.other_evidence.occurrence,
+          label: '失效时间',
+          meaning: '系统判定原履约请求到期失效的业务时间。',
+          timeRole: 'occurrence',
+        }),
+      ]),
+    };
+    createEntityMutator(draft, record);
+    const edge = createRelationshipMutator(draft, {
+      type: 'relationship',
+      id: `relation.${record.key}-expires-${original.key}`,
+      kind: 'references',
+      flowKind: 'automatic_expiry',
+      terminalRemedyKind: 'auto_expire',
+      ...(ruleRef && { breachRuleRef: ruleRef }),
+      sourceRef: record.id,
+      targetRef: requestRef,
+      label: '记录到期失效',
+      notes: condition,
+    });
+    return {
+      outcomeRef: record.id,
+      createdIds: [
+        ...(createdRule ? [createdRule.id] : []),
+        record.id,
+        edge.id,
+      ],
+    };
   }
   const createBranch = (evidence: EvidenceEntityAST): string[] => {
     if (!forkSource) return [];

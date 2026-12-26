@@ -80,17 +80,21 @@ export const setRelationshipFlowMutator = (
     fail('relationship.notFound', `unknown relationship '${relationshipId}'.`);
   if (!RelationshipFlowKindSchema.safeParse(flowKind).success)
     fail('relationship.flowKind', 'Unknown relationship flow kind.');
-  if (flowKind !== 'escalation' && terminalRemedyKind !== undefined)
+  const terminal = flowKind === 'escalation' || flowKind === 'automatic_expiry';
+  if (!terminal && terminalRemedyKind !== undefined)
     fail(
       'relationship.shape',
-      `创建或修改 ${edge.kind} 关系不允许填写 terminalRemedyKind（仅 references 且 flowKind 为 escalation 时可用），请移除 terminalRemedyKind 后重试。`,
+      `创建或修改 ${edge.kind} 关系不允许填写 terminalRemedyKind（仅 references 的争议升级或自动失效关系可用），请移除 terminalRemedyKind 后重试。`,
     );
   const next: RelationshipAST = { ...edge, flowKind };
   if (flowKind === 'primary') delete next.flowKind;
-  if (flowKind !== 'escalation' || terminalRemedyKind === null)
+  if (flowKind === 'automatic_expiry') {
+    next.terminalRemedyKind = terminalRemedyKind ?? 'auto_expire';
+  } else if (!terminal || terminalRemedyKind === null) {
     delete next.terminalRemedyKind;
-  else if (terminalRemedyKind !== undefined)
+  } else if (terminalRemedyKind !== undefined) {
     next.terminalRemedyKind = terminalRemedyKind;
+  }
   if (notes === null) delete next.notes;
   else if (notes !== undefined) next.notes = notes;
   assertRelationshipValid(draft, next);

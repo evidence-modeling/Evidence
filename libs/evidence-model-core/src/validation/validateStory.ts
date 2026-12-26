@@ -124,6 +124,7 @@ function validateRemedyCause(
   entities: ReadonlyMap<string, EntityAST>,
   triggerRef: string | undefined,
   report: Report,
+  automaticExpiry: boolean,
 ): boolean {
   if (!targets.size) return false;
   const causes = ({ step, resolveRef }: OwnedStoryStep) =>
@@ -156,7 +157,7 @@ function validateRemedyCause(
     (rule) => rule.kind === 'breach' && decisionRequestRef(rule) === requestRef,
   );
   if (
-    !candidates.length ||
+    (!candidates.length && !automaticExpiry) ||
     (triggerRef &&
       (!candidates.some(({ id }) => id === triggerRef) ||
         (linked?.length && !linked.includes(triggerRef))))
@@ -200,8 +201,9 @@ function validateRemedyCause(
         isRuleClockBinding(name, binding),
       ),
   );
-  if (elapsed === 0 && clockBound) return true;
-  const boundary = clockBound ? 'at or after' : 'strictly after';
+  const inclusive = clockBound || (automaticExpiry && !candidates.length);
+  if (elapsed === 0 && inclusive) return true;
+  const boundary = inclusive ? 'at or after' : 'strictly after';
   report(
     'story.fork',
     ['asOf'],
@@ -226,21 +228,26 @@ export function validateStories(
       .filter(
         (edge) =>
           edge.flowKind === 'breach_compensation' ||
-          edge.flowKind === 'escalation',
+          edge.flowKind === 'escalation' ||
+          edge.flowKind === 'automatic_expiry',
       )
       .map((edge) => edge.sourceRef),
   );
   const remedyTargets = new Map<string, Map<string, (string | undefined)[]>>();
+  const automaticRecords = new Set<string>();
   for (const edge of document.relationships) {
     if (
       edge.kind !== 'references' ||
       !isFulfillmentRequest(entities.get(edge.targetRef)) ||
       !(
         edge.flowKind === 'breach_compensation' ||
+        edge.flowKind === 'automatic_expiry' ||
         (edge.flowKind === 'escalation' && edge.terminalRemedyKind)
       )
     )
       continue;
+    if (edge.terminalRemedyKind === 'auto_expire')
+      automaticRecords.add(edge.sourceRef);
     const targets =
       remedyTargets.get(edge.sourceRef) ??
       new Map<string, (string | undefined)[]>();
@@ -280,6 +287,16 @@ export function validateStories(
         ['primaryContextRef'],
         `expected a Contract or Pre-contract Context at '${story.primaryContextRef}'`,
       );
+    for (const [index, { objectRef }] of (
+      story.storytelling?.activities ?? []
+    ).entries()) {
+      if (objectRef && !entities.has(objectRef))
+        report(
+          'story.reference',
+          ['storytelling', 'activities', index, 'objectRef'],
+          `找不到故事活动的工作对象 '${objectRef}'`,
+        );
+    }
     for (const [index, { roleRef }] of (story.cast ?? []).entries()) {
       const issue = storyCastBindingIssue(roleRef, story, entities);
       if (issue) report('story.reference', ['cast', index, 'roleRef'], issue);
@@ -418,6 +435,7 @@ export function validateStories(
         else if (
           entity.category === 'evidence' &&
           entity.kind === 'other_evidence' &&
+          !automaticRecords.has(entity.id) &&
           !isTerminalHandoff(entity.id, outgoing.get(entity.id) ?? [], (ref) =>
             entities.get(ref),
           )
@@ -506,6 +524,7 @@ export function validateStories(
             entities,
             firstRemedy ? trigger : undefined,
             issue,
+            automaticRecords.has(step.workObjectRef),
           )
         )
           firstRemedy = false;

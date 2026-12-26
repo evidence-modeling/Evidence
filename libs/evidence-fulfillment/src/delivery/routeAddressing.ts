@@ -202,8 +202,9 @@ export const buildRouteAddresses = (
         !domainContextRefs.has(entity.contextRef ?? '') &&
         (entity.kind !== 'other_evidence' ||
           handoffRefs.has(entity.id) ||
-          entity.attributes?.some((field) => field.valueType === 'id') ===
-            true),
+          (!graph.isAutomaticExpiryRecord(entity.id) &&
+            entity.attributes?.some((field) => field.valueType === 'id') ===
+              true)),
     );
   const evidenceById = new Map(
     evidenceRoots.map((entity) => [entity.id, entity]),

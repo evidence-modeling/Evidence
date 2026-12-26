@@ -36,6 +36,11 @@ export interface WhatIfContractContext {
         remedyKind: TerminalRemedyKind;
         handoffTitle: string;
       }
+    | {
+        kind: 'automatic_expiry';
+        condition?: string;
+        recordTitle: string;
+      }
   )[];
 }
 
@@ -147,22 +152,29 @@ export function whatIfContractContext(
         }))
       : [],
     contractTerms,
-    modeledBreachOutcomes: graph.breachOutcomesOf(request.id).map((branch) =>
-      branch.kind === 'compensation_pair'
-        ? {
-            kind: branch.kind,
-            condition: branch.edge.notes,
-            requestTitle: branch.compensation.request.label,
-            confirmationTitles: branch.compensation.confirmations.map(
-              ({ label }) => label,
-            ),
-          }
-        : {
-            kind: branch.kind,
-            condition: branch.edge.notes,
-            remedyKind: branch.remedyKind,
-            handoffTitle: branch.handoff.label,
-          },
-    ),
+    modeledBreachOutcomes: [
+      ...graph.breachOutcomesOf(request.id).map((branch) =>
+        branch.kind === 'compensation_pair'
+          ? {
+              kind: branch.kind,
+              condition: branch.edge.notes,
+              requestTitle: branch.compensation.request.label,
+              confirmationTitles: branch.compensation.confirmations.map(
+                ({ label }) => label,
+              ),
+            }
+          : {
+              kind: branch.kind,
+              condition: branch.edge.notes,
+              remedyKind: branch.remedyKind,
+              handoffTitle: branch.handoff.label,
+            },
+      ),
+      ...graph.automaticExpirationsOf(request.id).map(({ edge, record }) => ({
+        kind: 'automatic_expiry' as const,
+        condition: edge.notes,
+        recordTitle: record.label,
+      })),
+    ],
   };
 }

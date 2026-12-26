@@ -249,7 +249,8 @@ export function structuralStoryFindings(
         ),
       ),
     ...(step.entityKind === 'fulfillment_request' &&
-    !graph.breachOutcomesOf(step.entityId).length
+    !graph.breachOutcomesOf(step.entityId).length &&
+    !graph.automaticExpirationsOf(step.entityId).length
       ? [
           flowGapSlot(
             flowId,

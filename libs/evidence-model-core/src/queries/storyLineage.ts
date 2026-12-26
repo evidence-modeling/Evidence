@@ -252,7 +252,17 @@ export function storyCapabilitySource(
           edge.targetRef === receipt.id &&
           edge.targetCardinality?.max === 1,
       ) ||
-    isTerminalHandoff(receipt.id, graph.outgoing(receipt.id), graph.getEntity)
+    isTerminalHandoff(
+      receipt.id,
+      graph.outgoing(receipt.id),
+      graph.getEntity,
+    ) ||
+    graph
+      .outgoing(receipt.id)
+      .some(
+        ({ kind, terminalRemedyKind }) =>
+          kind === 'references' && terminalRemedyKind === 'auto_expire',
+      )
   )
     return;
   const observed = receipt.attributes?.find((a) => a.name === source.attribute);

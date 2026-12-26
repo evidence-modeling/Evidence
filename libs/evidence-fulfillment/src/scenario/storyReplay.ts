@@ -178,8 +178,21 @@ export function createStoryReplay(
         preceding.set(step.ref, step.workObjectRef);
         parents.set(step.ref, parentRefs);
         const asOf = step.asOf!;
-        runtime.advanceClock(asOf);
-        const instanceId = storyStepInstanceId(step.ref, values);
+        const clockTransitions = runtime.advanceClock(asOf);
+        const expiryRecord = graph.isAutomaticExpiryRecord(step.workObjectRef);
+        const recorded = expiryRecord
+          ? runtime
+              .instances(step.workObjectRef)
+              .find(
+                (fact) =>
+                  fact.emittedAt !== undefined &&
+                  fact.parentRefs.some((ref) =>
+                    parentInstanceIds.includes(ref),
+                  ),
+              )
+          : undefined;
+        const instanceId =
+          recorded?.instanceId ?? storyStepInstanceId(step.ref, values);
         const result: DispatchResult = issues.length
           ? {
               ok: false,
@@ -187,15 +200,35 @@ export function createStoryReplay(
               message: issues.map(({ message }) => message).join('；'),
               ruleOutcomes: [],
             }
-          : runtime.dispatch({
-              ...(route && { routeId: route.id }),
-              entityRef: step.workObjectRef,
-              actingRoleRef: step.actorRef,
-              asOf,
-              injectedInstanceId: instanceId,
-              parentInstanceIds,
-              ...exampleInputs(graph, step.workObjectRef, values, route),
-            });
+          : expiryRecord
+            ? recorded?.emittedAt === undefined
+              ? {
+                  ok: false,
+                  ...fixedProblem('state.conflict'),
+                  message:
+                    'The underlying request has not automatically expired at this business time.',
+                  ruleOutcomes: [],
+                }
+              : {
+                  ok: true,
+                  status: 201,
+                  instance: recorded,
+                  affordances: [],
+                  ruleOutcomes: [],
+                  transitionedRequests: clockTransitions.filter(
+                    ({ requestInstanceId }) =>
+                      recorded.parentRefs.includes(requestInstanceId),
+                  ),
+                }
+            : runtime.dispatch({
+                ...(route && { routeId: route.id }),
+                entityRef: step.workObjectRef,
+                actingRoleRef: step.actorRef,
+                asOf,
+                injectedInstanceId: instanceId,
+                parentInstanceIds,
+                ...exampleInputs(graph, step.workObjectRef, values, route),
+              });
         if (result.ok) instances.set(step.ref, result.instance.instanceId);
         return {
           result,

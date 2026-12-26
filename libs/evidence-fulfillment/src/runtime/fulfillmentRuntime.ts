@@ -103,6 +103,12 @@ export function prepareFulfillmentRuntime(
       ownersByEntity.set(ref, pairs);
     }
   }
+  const expirationsByRequest = new Map(
+    graph.fulfillmentPairs().flatMap(({ request }) => {
+      const expirations = graph.automaticExpirationsOf(request.id);
+      return expirations.length > 0 ? [[request.id, expirations] as const] : [];
+    }),
+  );
   const deadlineRules = Map.groupBy(
     graph
       .rules()
@@ -149,10 +155,30 @@ export function prepareFulfillmentRuntime(
       affordancesByOwner.set(owner, matches);
     }
   }
+  function expiryMatches(
+    requestRef: string,
+    expiryRuleRef: string | undefined,
+    matches: readonly string[],
+  ) {
+    if (expiryRuleRef !== undefined) return matches.includes(expiryRuleRef);
+    return (
+      !matches.length ||
+      deadlineRules.get(requestRef)?.some(({ id }) => matches.includes(id)) ===
+        true
+    );
+  }
   function remedyProblem(
     branch: NonNullable<RouteAddress['breachBranch']>,
     matches: readonly string[],
   ) {
+    if (
+      expirationsByRequest
+        .get(branch.breachedRequestRef)
+        ?.some(({ edge }) =>
+          expiryMatches(branch.breachedRequestRef, edge.breachRuleRef, matches),
+        )
+    )
+      return 'Request automatically expired.';
     if (branch.breachRuleRef)
       return matches.includes(branch.breachRuleRef)
         ? undefined
@@ -242,7 +268,11 @@ export function prepareFulfillmentRuntime(
         siblings.push(id);
         children.set(parent, siblings);
       }
-      if (fact.requestState === 'open' && deadlineRules.has(fact.entityRef))
+      if (
+        fact.requestState === 'open' &&
+        (deadlineRules.has(fact.entityRef) ||
+          expirationsByRequest.has(fact.entityRef))
+      )
         openRequests.add(id);
       if (fact.emittedAt !== undefined) emittedCount++;
     }
@@ -364,7 +394,12 @@ export function prepareFulfillmentRuntime(
       outcomes?: RuleExecutionOutcome[],
     ) {
       const rules = deadlineRules.get(request.entityRef);
-      if (!rules) return [];
+      const implicitExpiry =
+        !rules &&
+        expirationsByRequest
+          .get(request.entityRef)
+          ?.some(({ edge }) => edge.breachRuleRef === undefined);
+      if (!rules && !implicitExpiry) return [];
       const field = timeAttributeOf(
         graph.getEntity(request.entityRef)!,
         'deadline',
@@ -373,15 +408,72 @@ export function prepareFulfillmentRuntime(
       if (!isTimestampText(due)) return [];
       const elapsed = Date.parse(asOf) - Date.parse(due);
       if (elapsed < 0) return [];
+      if (!rules)
+        return [
+          {
+            requestInstanceId: request.instanceId,
+            previousState: 'open',
+            nextState: 'breached',
+            matchedRuleRefs: [],
+          },
+        ] satisfies RequestTransition[];
       // At equality an explicit clock predicate decides whether the window
       // has closed. Implicit timeouts still start strictly after the deadline.
       const eligible = elapsed === 0 ? rules.filter(ruleReadsClock) : rules;
       return decisions(request, eligible, asOf, outcomes);
     }
-    function transition(changes: RequestTransition[]) {
+    function transition(changes: RequestTransition[], deadlineAsOf?: string) {
       for (const change of changes) {
         const request = instances.get(change.requestInstanceId);
         if (request?.emittedAt === undefined) continue;
+        const expirations = expirationsByRequest.get(request.entityRef);
+        if (
+          expirations &&
+          deadlineAsOf !== undefined &&
+          change.nextState === 'breached'
+        ) {
+          const records: EvidenceFactInstance[] = [];
+          for (const { edge, record } of expirations) {
+            if (
+              records.some(({ entityRef }) => entityRef === record.id) ||
+              !expiryMatches(
+                request.entityRef,
+                edge.breachRuleRef,
+                change.matchedRuleRefs,
+              )
+            )
+              continue;
+            const instanceId = ports.idGenerator(
+              record.key,
+              emittedCount + records.length + 1,
+            );
+            if (
+              !instanceId ||
+              instanceId === '.' ||
+              instanceId === '..' ||
+              instances.has(instanceId) ||
+              records.some((fact) => fact.instanceId === instanceId)
+            )
+              throw new Error(`Unavailable instance ID '${instanceId}'.`);
+            const occurrence = timeAttributeOf(record, 'occurrence');
+            records.push({
+              instanceId,
+              entityRef: record.id,
+              entityKey: record.key,
+              contextRef: record.contextRef,
+              parentRefs: [request.instanceId],
+              emittedAt: deadlineAsOf,
+              values: {
+                id: instanceId,
+                ...(occurrence && { [occurrence.name]: deadlineAsOf }),
+              },
+            });
+          }
+          for (const record of records) {
+            instances.set(record.instanceId, record);
+            index(record);
+          }
+        }
         openRequests.delete(change.requestInstanceId);
         instances.set(change.requestInstanceId, {
           ...request,
@@ -417,6 +509,11 @@ export function prepareFulfillmentRuntime(
         return failFixed(
           'input.invalid',
           `Unknown writable entity '${entityRef}'.`,
+        );
+      if (graph.isAutomaticExpiryRecord(entityRef))
+        return failFixed(
+          'role.forbidden',
+          'Automatic expiry records are emitted by the business clock.',
         );
       let routeId = command.routeId;
       const entityRoutes = routesByEntity.get(entityRef) ?? [];
@@ -882,7 +979,7 @@ export function prepareFulfillmentRuntime(
         const changes = [...openRequests].flatMap((id) =>
           deadlines(instances.get(id)!, asOf, []),
         );
-        transition(changes);
+        transition(changes, asOf);
         return changes;
       },
       affordancesOf(instanceId, role, asOf = clock()) {
