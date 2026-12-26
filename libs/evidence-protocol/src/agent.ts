@@ -37,7 +37,13 @@ export const LiveDeliveryInputSchema = z.strictObject({
 });
 export type LiveDeliveryInput = z.infer<typeof LiveDeliveryInputSchema>;
 const readOnlyField = { readOnly: z.literal(true).optional() };
-const guidedModeling = z.enum(['start', 'discuss', 'write', 'handover']);
+const guidedModeling = z.enum([
+  'start',
+  'retell',
+  'discuss',
+  'write',
+  'handover',
+]);
 export type GuidedModelingPhase = z.infer<typeof guidedModeling>;
 const inquiryFields = {
   ...readOnlyField,
@@ -164,6 +170,7 @@ export const AgentTurnFocusSchema = z.discriminatedUnion('kind', [
       reviewExecution: ReviewExecutionSchema.optional(),
       ...readOnlyField,
       guidedModeling: guidedModeling.optional(),
+      modelingMaterial: z.literal(true).optional(),
       rehearsal: rehearsalScope.optional(),
     })
     .strict()
@@ -192,14 +199,15 @@ export const AgentTurnFocusSchema = z.discriminatedUnion('kind', [
     )
     .refine(
       (focus) =>
-        !focus.guidedModeling ||
-        (!focus.storyQuestion &&
+        (!focus.guidedModeling && !focus.modelingMaterial) ||
+        (!(focus.guidedModeling && focus.modelingMaterial) &&
+          !focus.storyQuestion &&
           !focus.storyReviewFocus &&
           !focus.reviewRequest &&
           !focus.reviewDiscussion &&
           !focus.reviewExecution &&
           !focus.rehearsal),
-      'Guided modeling is a separate conversation from review and rehearsal.',
+      'Guided modeling and material drafts are separate from review and rehearsal.',
     ),
   z
     .object({

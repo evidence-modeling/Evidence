@@ -18,7 +18,10 @@ import {
 } from '@evidence/model-core/testing';
 import { readModelDirectory, workspacePaths } from '@evidence/model-io';
 import type { TurnCheckpoint } from '@evidence/model-session';
-import type { DomainModelDocument } from '@evidence/schema';
+import {
+  createEmptyDomainModel,
+  type DomainModelDocument,
+} from '@evidence/schema';
 import { createRuntimeHost } from './host.js';
 import { createWorkspace } from './workspaces.js';
 import * as editors from './editor.js';
@@ -720,7 +723,7 @@ it('keeps guided starts and follow-ups read-only while preserving existing expli
     done: true,
   } satisfies AgentStreamEvent;
 
-  for (const phase of ['start', 'discuss'] as const) {
+  for (const phase of ['start', 'retell', 'discuss'] as const) {
     const taskId = randomUUID();
     t.prompt.mockImplementationOnce(async () => {
       const attempted = await t.tool('upsert_stories', {
@@ -734,12 +737,13 @@ it('keeps guided starts and follow-ups read-only while preserving existing expli
       focus: { kind: 'canvas', guidedModeling: phase },
     });
     await vi.waitFor(() => expect(t.terminals(taskId)).toEqual(['completed']));
-    expect(t.prompt).toHaveBeenLastCalledWith(
-      expect.stringContaining(
-        phase === 'start' ? '引导式建模 · 开始' : '引导式建模 · 继续讨论',
-      ),
-      expect.objectContaining({ turnId: taskId }),
-    );
+    if (phase !== 'retell')
+      expect(t.prompt).toHaveBeenLastCalledWith(
+        expect.stringContaining(
+          phase === 'start' ? '引导式建模 · 开始' : '引导式建模 · 继续讨论',
+        ),
+        expect.objectContaining({ turnId: taskId }),
+      );
     expect((await t.snapshot()).revision).toBe(before.revision);
     if (phase === 'discuss')
       expect(t.notify.mock.calls).toContainEqual([
@@ -769,6 +773,48 @@ it('keeps guided starts and follow-ups read-only while preserving existing expli
   expect(after.data.document.stories[0]?.description).toBe(story.description);
 });
 
+it('drafts material containing questions only on a blank canvas', async () => {
+  const t = await setup(createEmptyDomainModel());
+  const prompt = '合同原文：甲方在验收后付款。\n附件问答：何时出具验收单？';
+  const contract = {
+    key: 'context.handover',
+    name: 'Workspace Handover',
+    label: '场地交接协议',
+    roles: [
+      { key: 'context.handover.owner', label: '移交方' },
+      { key: 'context.handover.receiver', label: '接收方' },
+    ],
+    contractEvidence: {
+      key: 'context.handover.agreement',
+      name: 'Handover Agreement',
+      label: '场地交接合同',
+    },
+  };
+  const first = randomUUID();
+  t.prompt.mockImplementationOnce(async () => {
+    const draft = await t.tool('grow_contract', { contracts: [contract] });
+    expect(draft.result.isError).not.toBe(true);
+  });
+  const focus = { kind: 'canvas', modelingMaterial: true } as const;
+  await t.start(first, { prompt, focus });
+  await vi.waitFor(() => expect(t.terminals(first)).toEqual(['completed']));
+  const before = await t.snapshot();
+  expect(
+    before.data.document.entities.some(({ key }) => key === contract.key),
+  ).toBe(true);
+
+  const second = randomUUID();
+  t.prompt.mockImplementationOnce(async () => {
+    const attempted = await t.tool('grow_contract', {
+      contracts: [{ ...contract, key: 'context.second-handover' }],
+    });
+    expect(JSON.stringify(attempted)).toContain('本轮探问只读');
+  });
+  await t.start(second, { prompt, focus, expectedRevision: before.revision });
+  await vi.waitFor(() => expect(t.terminals(second)).toEqual(['completed']));
+  expect((await t.snapshot()).revision).toBe(before.revision);
+});
+
 it('accepts a stated fact on explicit guided writes while preserving questions and refusals', async () => {
   const t = await setup(accountingModel());
   const fact = '账单发出后，客户应在一天内付清。';
@@ -794,6 +840,8 @@ it('accepts a stated fact on explicit guided writes while preserving questions a
     ['write', '确认并更新：\n把旧规则删除。', false],
     ['write', '好的。', false],
     ['write', '按刚才的建议更新。', false],
+    ['write', '我拒绝。', false],
+    ['write', '拒绝本次更改。', false],
     ['write', '对，就按这个约定。', false],
     [
       'handover',
@@ -803,6 +851,12 @@ it('accepts a stated fact on explicit guided writes while preserving questions a
     ['handover', '先别改模型。', false],
     ['handover', '只读，先不要修改。', false],
     ['write', fact, true],
+    ['write', '如果当天没完成检查，主管就安排第二天补查。', true],
+    [
+      'write',
+      '另一笔预订，陈先生在两小时后拒绝了申请。请保留主例，另建一个拒绝的故事。',
+      true,
+    ],
     ['handover', '订阅款应在当天付清。', true],
     [
       'handover',

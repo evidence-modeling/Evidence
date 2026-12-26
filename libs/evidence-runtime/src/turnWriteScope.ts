@@ -63,12 +63,12 @@ const normalize = (value: string) =>
 const guidanceConfirmation = '确认并更新：\n';
 const guidanceImpact = '\n影响范围：';
 const refusal =
-  /(?:^|[，,；;。！？!?\n])\s*(?:请\s*)?(?:我们?\s*)?(?:暂时|本轮|这次|先|暂)?\s*(?:(?:别|勿|不要|不用|不必|不需要|不想|不|暂缓)\s*(?:再|先|做|进行)?\s*(?:写|改|动|调整|更新|提交|保存|执行|删除|新增|添加|起草|建模)|不同意|不接受|不确认|不批准|(?:拒绝|取消|撤回)(?:[这上该本](?:个|次|项|轮)?(?:变化|变更|更新|建议|方案|修改|操作)|写入|修改|变更|更新|提交|[。.!！]?$)|保持原样|维持现状|算了|leave (?:it|everything) (?:unchanged|as is)|(?:do not|don't|no need to)\s+(?:write|change|edit|update|modify|save|delete|apply))/iu;
+  /(?:^|[，,；;。！？!?\n])\s*(?:请\s*)?(?:我们?\s*)?(?:暂时|本轮|这次|先|暂)?\s*(?:(?:别|勿|不要|不用|不必|不需要|不想|不|暂缓)\s*(?:再|先|做|进行)?\s*(?:写|改|动|调整|更新|提交|保存|执行|删除|新增|添加|起草|建模)|不同意|不接受|不确认|不批准|(?:拒绝|取消|撤回)(?:[这上该本](?:个|次|项|轮)?(?:变化|变更|更改|更新|建议|方案|修改|操作)|写入|修改|变更|更改|更新|提交|[。.!！]?$)|保持原样|维持现状|算了|leave (?:it|everything) (?:unchanged|as is)|(?:do not|don't|no need to)\s+(?:write|change|edit|update|modify|save|delete|apply))/iu;
 const hypothetical =
   /(?:^|[。！？!?\n])\s*(?:请\s*|let's\s+)?(?:假如|假设|假若|要是|倘若|假定|设想|比如|举例|what if\b|assume\b|suppose\b|imagine\b|hypothetically\b)/iu;
 const conditional = /(?:^|[。！？!?\n])\s*(?:如果|if\b)[^。！？!?\n]*/giu;
 const statedConsequence =
-  /[，,][^，,；;]*(?:必须|不得|一律|应当|自动|\b(?:must|shall|automatically)\b)/iu;
+  /[，,][^，,；;]*(?:则|就|必须|不得|一律|应当|自动|\b(?:then|must|shall|automatically)\b)/iu;
 const question =
   /[?？]|(?:^|[，,；;。\n])\s*(?:请\s*)?(?:能否|可否|能不能|可不可以|是否|为什么|怎么|如何|多少|几天|could you (?:explain|show|tell)\b|should (?:i|we|you)\b|(?:is|are|was|were|does|do|did)\b)|(?:会怎样|会怎么样|会如何|吗|呢)\s*[。.!！]?$/iu;
 const bareAgreement =
