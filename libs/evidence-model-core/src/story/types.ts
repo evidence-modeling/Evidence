@@ -3,6 +3,7 @@ import type {
   DisputePlayback,
   RuleAST,
   StoryForkAnchor,
+  Storytelling,
   StoryKind,
 } from '@evidence/schema';
 import type { StoryFactOrigin } from '../queries/storyLineage.js';
@@ -252,6 +253,7 @@ export interface StoryPrerequisiteFacts {
 }
 
 export interface StoryActSummary {
+  readonly storytelling?: Storytelling;
   readonly actKey: string;
   readonly storyId: string;
   readonly storyTitle: string;
@@ -277,6 +279,7 @@ type StoryDisputeProof = DisputePlayback['evidenceChain'][number] & {
 };
 
 export interface BusinessStoryProjection {
+  readonly storytelling?: Storytelling;
   readonly assumptions?: readonly Assumption[];
   readonly variations?: readonly { id: string; title: string }[];
   readonly disputes?: readonly (DisputePlayback & {

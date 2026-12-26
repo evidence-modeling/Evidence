@@ -5,6 +5,7 @@ import {
   timeAttributeOf,
   type DomainModelDocument,
   type RuleAST,
+  type DomainStoryAST,
 } from '@evidence/schema';
 
 import {
@@ -352,14 +353,56 @@ const activitySentence = (activity: DomainActivity) =>
 export const storyActKeyOf = ({ ref }: Pick<FlowStepTrace, 'ref'>) =>
   ref.slice(0, ref.indexOf('#'));
 
+function actNarrative(
+  story: DomainStoryAST | undefined,
+  steps: readonly FlowStepTrace[],
+  scenes: ReadonlyMap<number, StoryScene>,
+) {
+  const scope = story?.storytelling;
+  if (!scope) return undefined;
+  const included = new Set(steps.map((step) => step.stepId));
+  const names = new Map<string, string>();
+  for (const { name, roleRef } of story.cast ?? []) {
+    const matches = story.cast!.filter((person) => person.name === name);
+    if (matches.length !== 1) continue;
+    for (const { sequence } of steps) {
+      const activity = scenes.get(sequence)?.activity;
+      const role = [activity?.actor, activity?.recipient].find(
+        (item) => item?.roleId === roleRef,
+      );
+      if (role) {
+        names.set(name, role.instanceName ?? role.roleLabel);
+        break;
+      }
+    }
+  }
+  return {
+    ...scope,
+    ...(scope.activities && {
+      activities: scope.activities
+        .filter((item) => !item.afterStepId || included.has(item.afterStepId))
+        .map((item) => ({
+          ...item,
+          actor: names.get(item.actor) ?? item.actor,
+          ...(item.recipient && {
+            recipient: names.get(item.recipient) ?? item.recipient,
+          }),
+        })),
+    }),
+    ...(scope.steps && {
+      steps: scope.steps.filter((item) => included.has(item.stepId)),
+    }),
+  };
+}
+
 function projectJourneyActs(
   ordered: readonly FlowStepTrace[],
   scenes: ReadonlyMap<number, StoryScene>,
   downstream: ReadonlyMap<FlowStepTrace, FlowStepTrace[]>,
   graph: DomainGraph | undefined,
 ): StoryActSummary[] {
-  const titles = new Map(
-    graph?.document.stories.map(({ id, title }) => [id, title]),
+  const stories = new Map(
+    graph?.document.stories.map((story) => [story.id, story]),
   );
   return [...Map.groupBy(ordered, storyActKeyOf)].map(([actKey, steps]) => {
     const first = steps[0]!;
@@ -374,7 +417,8 @@ function projectJourneyActs(
     return {
       actKey,
       storyId: first.storyId,
-      storyTitle: titles.get(first.storyId) ?? first.storyId,
+      storyTitle: stories.get(first.storyId)?.title ?? first.storyId,
+      storytelling: actNarrative(stories.get(first.storyId), steps, scenes),
       alias: first.prerequisiteAlias,
       ...(first.instanceLabel && { instanceLabel: first.instanceLabel }),
       contextRef: first.contextRef,
@@ -836,6 +880,12 @@ function projectStoryFactsWithGraph(
     : undefined;
   return {
     ...(trace.journey && { journey: trace.journey, acts }),
+    ...(!trace.journey &&
+      source === 'authored' && {
+        storytelling: graph?.document.stories.find(
+          (story) => story.id === trace.flowId,
+        )?.storytelling,
+      }),
     source,
     ...(prefixProgress && { prefixProgress }),
     gapSlots,
