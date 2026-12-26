@@ -339,7 +339,12 @@ export const StoryDrawer = ({
           root.getBoundingClientRect().top;
         root.scrollTop += offset - previous.offset;
         scrollPositions.current.set(positionKey, root.scrollTop);
-      } else if (!matching) {
+      } else if (
+        !matching &&
+        !projection.scenes.some(
+          (scene) => storyProjectionStepKey(scene) === previous.key,
+        )
+      ) {
         setLostAnchor(scrollKey);
       }
     }

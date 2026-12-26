@@ -223,6 +223,26 @@ const currentStep = () =>
     .querySelector('[aria-current="step"]');
 
 describe('StoryDrawer', () => {
+  it('keeps a hidden reading anchor while correcting an overview and returns to detail on replay', async () => {
+    const { updateAnalysis } = await setup({
+      drawerPlayback: (playback) => ({
+        ...playback,
+        projection: playback.projection && {
+          ...playback.projection,
+          storytelling: { perspective: 'as_is' },
+        },
+      }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: '概览' }));
+    updateAnalysis(undefined);
+    expect(screen.getByRole('list', { name: '故事概览' })).toBeVisible();
+    expect(screen.queryByText('原阅读步骤已删除，请重新选择。')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '开始演练' }));
+    await act(async () =>
+      vi.advanceTimersByTimeAsync(STORY_REHEARSAL_INTERVAL),
+    );
+    expect(currentStep()).toBeVisible();
+  });
   it('pauses rehearsal when the glossary opens and waits for an explicit restart', async () => {
     const onViewConcept = vi.fn();
     const { flow } = await setup({ onViewConcept });

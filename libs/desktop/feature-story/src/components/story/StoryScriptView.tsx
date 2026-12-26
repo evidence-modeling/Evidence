@@ -175,6 +175,7 @@ export function StoryScriptView({
       ? (storytelling ??
         (acts?.some((act) => act.storytelling) ? {} : undefined))
       : undefined;
+  const lastSelection = useRef({ activeStep, stepFocusVersion, revealVersion });
   const overview = !!scope && showOverview;
   const lines = scope ? narrativeLines(scenes, scope, acts) : [];
   const following = new Map<number, ReactNode[]>();
@@ -234,9 +235,25 @@ export function StoryScriptView({
     setLocate(undefined);
   }, [locate, overview]);
   useLayoutEffect(() => {
-    if (jumpStep !== undefined || location || fieldReviewRequest)
+    const previous = lastSelection.current;
+    lastSelection.current = { activeStep, stepFocusVersion, revealVersion };
+    if (
+      jumpStep !== undefined ||
+      location ||
+      fieldReviewRequest ||
+      previous.activeStep !== activeStep ||
+      previous.stepFocusVersion !== stepFocusVersion ||
+      previous.revealVersion !== revealVersion
+    )
       setOverview(false);
-  }, [jumpStep, location, fieldReviewRequest, stepFocusVersion, activeStep]);
+  }, [
+    jumpStep,
+    location,
+    fieldReviewRequest,
+    stepFocusVersion,
+    activeStep,
+    revealVersion,
+  ]);
   const actByStep = new Map(
     acts?.flatMap((act) => act.stepIndexes.map((step) => [step, act] as const)),
   );
