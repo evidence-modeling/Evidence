@@ -126,6 +126,7 @@ export const StoryReviewStage = ({
   onOpenDeliveryRoute,
   exampleProgress,
   onFieldDraft,
+  onCompareStories,
   engineeringReadOnly,
   engineeringIssues,
 }: {
@@ -225,6 +226,7 @@ export const StoryReviewStage = ({
   onOpenDeliveryRoute?: (routeId: string) => void;
   exampleProgress?: { exampleReady?: number; total: number };
   onFieldDraft?: (intent: FieldRevisionDraftIntent) => void;
+  onCompareStories?: () => void;
   engineeringReadOnly?: boolean;
   engineeringIssues?: readonly SensorIssue[];
 }) => {
@@ -407,6 +409,19 @@ export const StoryReviewStage = ({
   };
   return (
     <StoryDrawer
+      retellingReview={
+        story.projection?.source === 'authored' &&
+        !story.stale &&
+        !story.loading &&
+        !modelActionsBlocked &&
+        story.projection.flowId === selectedFlowId
+          ? {
+              workspace: source.rootPath,
+              modelId: document.manifest.id,
+              onCompare: onCompareStories,
+            }
+          : undefined
+      }
       onCorrect={
         modelActionsBlocked ||
         story.stale ||

@@ -12,11 +12,13 @@ import {
   useEffectEvent,
   useLayoutEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
 import {
+  createStoryReceiptTrace,
   storyProjectionStepKey,
   type BusinessStoryProjection,
   type FlowGapSlot,
@@ -30,6 +32,7 @@ import {
   StoryRetelling,
   narrativeLines,
   type Correction,
+  type RetellingReview,
 } from './StoryRetelling';
 import { AssumptionCard } from './AssumptionCard';
 import type { ObserveStoryTraceHop } from './StoryAmountTrace';
@@ -37,6 +40,7 @@ import { StoryFieldReview, storyReviewFieldName } from './StoryFieldReview';
 import { BusinessChangesTable, StorySceneSheet } from './StorySceneSheet';
 import { PictogramSentenceRow } from './PictogramSentenceRow';
 import { StoryLensSlot } from './StoryLensSlot';
+import { StoryReceiptTrace } from './StoryReceiptTrace';
 import { StepEngineeringXRay } from './StepEngineeringXRay';
 
 export interface StoryEngineeringNavigation {
@@ -54,6 +58,7 @@ export function StoryScriptView({
   projection,
   storytelling = projection.storytelling,
   onCorrect,
+  retellingReview,
   activeStep,
   stepFocusVersion,
   jumpStep,
@@ -96,6 +101,7 @@ export function StoryScriptView({
   projection: BusinessStoryProjection;
   storytelling?: Storytelling;
   onCorrect?: (value: Correction) => Promise<boolean>;
+  retellingReview?: RetellingReview;
   activeStep?: number;
   stepFocusVersion?: number;
   jumpStep?: number;
@@ -160,6 +166,22 @@ export function StoryScriptView({
     nonce?: number;
   }>();
   const [collapsed, setCollapsed] = useState<number>();
+  const [receiptTraceKey, setReceiptTraceKey] = useState<string>();
+  const [receiptNavigation, setReceiptNavigation] = useState<{
+    origin: string;
+    target: string;
+    timeline: string;
+  }>();
+  const [receiptTraceFocus, setReceiptTraceFocus] = useState<{
+    key: string;
+    target: 'heading' | 'toggle';
+  }>();
+  const tracingReceipts =
+    receiptTraceKey !== undefined || receiptNavigation !== undefined;
+  const receiptLinks = useMemo(
+    () => (tracingReceipts ? createStoryReceiptTrace(projection) : undefined),
+    [projection, tracingReceipts],
+  );
   const seenFieldReview = useRef(fieldReviewRequest);
   const [requestedFieldStep, setRequestedFieldStep] = useState<string>();
   const handleFieldReviewRequest = useCallback(
@@ -171,10 +193,7 @@ export function StoryScriptView({
     storytelling?.granularity === 'overview',
   );
   const scope =
-    !engineering && projection.source === 'authored'
-      ? (storytelling ??
-        (acts?.some((act) => act.storytelling) ? {} : undefined))
-      : undefined;
+    !engineering && scenes.length ? (storytelling ?? {}) : undefined;
   const lastSelection = useRef({ activeStep, stepFocusVersion, revealVersion });
   const overview = !!scope && showOverview;
   const lines = scope ? narrativeLines(scenes, scope, acts) : [];
@@ -287,6 +306,120 @@ export function StoryScriptView({
     ({ stepIndex }) => stepIndex === currentStep,
   );
   const currentKey = currentScene && storyProjectionStepKey(currentScene);
+  const activeReceiptNavigation =
+    receiptNavigation?.timeline === currentKey ? receiptNavigation : undefined;
+  const previewReceipt =
+    activeReceiptNavigation && activeReceiptNavigation.target !== currentKey
+      ? receiptLinks?.scene(activeReceiptNavigation.target)
+      : undefined;
+  useLayoutEffect(() => {
+    setReceiptNavigation((navigation) =>
+      navigation?.timeline === currentKey ? navigation : undefined,
+    );
+  }, [currentKey]);
+  useLayoutEffect(() => {
+    if (!receiptTraceFocus || engineering || expandedStep === undefined) return;
+    const receipt = Array.from(
+      timeline.current?.querySelectorAll<HTMLElement>(
+        '[data-story-receipt-key]',
+      ) ?? [],
+    ).find((node) => node.dataset.storyReceiptKey === receiptTraceFocus.key);
+    const target = receipt?.querySelector<HTMLElement>(
+      receiptTraceFocus.target === 'heading'
+        ? '[data-story-receipt-heading]'
+        : '[data-story-receipt-trace-toggle]',
+    );
+    if (!target) return;
+    target.scrollIntoView?.({ block: 'nearest' });
+    target.focus({ preventScroll: true });
+    setReceiptTraceFocus(undefined);
+  }, [
+    currentKey,
+    engineering,
+    expandedStep,
+    previewReceipt,
+    receiptTraceFocus,
+  ]);
+  const stepLabel = (scene: StoryScene) => {
+    const act = actByStep.get(scene.stepIndex);
+    const prior =
+      scene.origin !== 'local' && !projection.journey
+        ? projection.prerequisiteFacts?.find(
+            ({ storyId, alias }) =>
+              storyId === scene.storyId && alias === scene.prerequisiteAlias,
+          )
+        : undefined;
+    const alias =
+      !scene.instanceLabel && (act?.alias ?? scene.prerequisiteAlias);
+    return [
+      act?.storyTitle ?? prior?.title,
+      alias,
+      `第 ${scene.localStepIndex ?? scene.stepIndex} 步`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  };
+  const followReceipt = (target: string) => {
+    if (!currentKey || !receiptLinks?.scene(target)) return;
+    if (target === activeReceiptNavigation?.origin) {
+      returnToReceipt();
+      return;
+    }
+    const local = scenes.find(
+      (scene) => storyProjectionStepKey(scene) === target,
+    );
+    onInteraction?.();
+    if (
+      local &&
+      target !== currentKey &&
+      onActiveStep?.(local.stepIndex) === false
+    )
+      return;
+    setCollapsed(undefined);
+    setReceiptTraceKey(undefined);
+    setReceiptNavigation({
+      origin: activeReceiptNavigation?.origin ?? currentKey,
+      target,
+      timeline: local && onActiveStep ? target : currentKey,
+    });
+    setReceiptTraceFocus({ key: target, target: 'heading' });
+  };
+  const returnToReceipt = () => {
+    if (!activeReceiptNavigation) return;
+    const { origin } = activeReceiptNavigation;
+    const original = scenes.find(
+      (scene) => storyProjectionStepKey(scene) === origin,
+    );
+    if (!original) return;
+    onInteraction?.();
+    if (origin !== currentKey && onActiveStep?.(original.stepIndex) === false)
+      return;
+    setCollapsed(undefined);
+    setReceiptNavigation(undefined);
+    setReceiptTraceKey(origin);
+    setReceiptTraceFocus({ key: origin, target: 'toggle' });
+  };
+  const receiptTrace = (scene: StoryScene) => {
+    const key = storyProjectionStepKey(scene);
+    return (
+      <StoryReceiptTrace
+        scene={scene}
+        scope={projection.storyTitle}
+        structural={projection.source === 'structural'}
+        open={receiptTraceKey === key}
+        onOpenChange={(open) => {
+          onInteraction?.();
+          setReceiptTraceKey(open ? key : undefined);
+        }}
+        links={(direction) => receiptLinks?.links(key, direction) ?? []}
+        stepLabel={stepLabel}
+        onFollow={followReceipt}
+        onReturn={
+          activeReceiptNavigation?.target === key ? returnToReceipt : undefined
+        }
+      />
+    );
+  };
   const fieldAt = (key: string) =>
     selected?.key === key && selected.nonce === location?.nonce
       ? selected.field
@@ -395,6 +528,9 @@ export function StoryScriptView({
       {scope && (
         <StoryRetelling
           scope={scope}
+          flowId={projection.flowId}
+          preview={projection.source === 'structural'}
+          review={retellingReview}
           lines={lines}
           overview={overview}
           onOverview={setOverview}
@@ -426,6 +562,7 @@ export function StoryScriptView({
                 !(kind === 'unresolvable_derivation' && blockingDiagnostics),
             ) ?? [];
           const open = expandedStep === scene.stepIndex;
+          const preview = open && !engineering ? previewReceipt : undefined;
           const id = `${contentId}-${scene.stepIndex}`;
           const selectedField = fieldAt(key);
           const {
@@ -658,144 +795,166 @@ export function StoryScriptView({
                       }
                       onToggle={() => {
                         onInteraction?.();
+                        setReceiptNavigation(undefined);
+                        setReceiptTraceKey(undefined);
                         setCollapsed(open ? scene.stepIndex : undefined);
                         if (!open && activeStep !== scene.stepIndex)
                           onActiveStep?.(scene.stepIndex);
                       }}
                     />
                     <DisclosureContent id={id} open={open} unmount>
-                      <div className="space-y-2 px-[18px] pb-4">
-                        {blockingDiagnostics}
-                        {cards(scene)}
-                        {renderDisputes?.(scene)}
-                        {frontier !== undefined &&
-                          scene.acceptanceStatus === 'waiting_upstream' &&
-                          !scene.gapSlots?.length &&
-                          !blockingDiagnostics && (
-                            <p className="text-muted-foreground">
-                              本步已就绪，等待前序第 {frontier}{' '}
-                              步补齐后即可一并交付。
-                            </p>
-                          )}
-                        {modelingGaps.length > 0 && (
-                          <div
-                            role="group"
-                            aria-label="模型规范缺口"
-                            className="grid gap-2"
-                          >
-                            {modelingGaps.map((slot) => (
-                              <Button
-                                key={slot.slotId}
-                                type="button"
-                                size="xs"
-                                variant="outline"
-                                className="h-auto justify-start whitespace-normal text-start"
-                                disabled={!onGapSlot}
-                                onClick={() => onGapSlot?.(slot)}
+                      {preview ? (
+                        <div
+                          className="grid gap-2 px-[18px] pb-4"
+                          data-story-receipt-trace-preview=""
+                        >
+                          <p className="text-xs font-medium text-muted-foreground">
+                            关联步骤 · {stepLabel(preview)}
+                          </p>
+                          <StorySceneSheet
+                            scene={preview}
+                            compact
+                            receiptTrace={receiptTrace(preview)}
+                          />
+                        </div>
+                      ) : (
+                        <>
+                          <div className="space-y-2 px-[18px] pb-4">
+                            {blockingDiagnostics}
+                            {cards(scene)}
+                            {renderDisputes?.(scene)}
+                            {frontier !== undefined &&
+                              scene.acceptanceStatus === 'waiting_upstream' &&
+                              !scene.gapSlots?.length &&
+                              !blockingDiagnostics && (
+                                <p className="text-muted-foreground">
+                                  本步已就绪，等待前序第 {frontier}{' '}
+                                  步补齐后即可一并交付。
+                                </p>
+                              )}
+                            {modelingGaps.length > 0 && (
+                              <div
+                                role="group"
+                                aria-label="模型规范缺口"
+                                className="grid gap-2"
                               >
-                                {slot.label} · 澄清
-                              </Button>
-                            ))}
-                          </div>
-                        )}
-                        <StoryLensSlot
-                          engineering={!!engineering}
-                          selectedField={selectedField}
-                          trace={engineeringTrace}
-                          onTraceComplete={() => setTrace(undefined)}
-                          business={
-                            <StorySceneSheet
-                              scene={scene}
-                              compact
-                              sharedModelingGaps
-                              diff={diff?.modifiedSteps.get(key)}
-                              added={diff?.addedStepKeys.has(key)}
+                                {modelingGaps.map((slot) => (
+                                  <Button
+                                    key={slot.slotId}
+                                    type="button"
+                                    size="xs"
+                                    variant="outline"
+                                    className="h-auto justify-start whitespace-normal text-start"
+                                    disabled={!onGapSlot}
+                                    onClick={() => onGapSlot?.(slot)}
+                                  >
+                                    {slot.label} · 澄清
+                                  </Button>
+                                ))}
+                              </div>
+                            )}
+                            <StoryLensSlot
+                              engineering={!!engineering}
                               selectedField={selectedField}
-                              onSelectField={selectField}
-                              onSelectTraceField={
-                                engineering ? undefined : selectReceiptField
+                              trace={engineeringTrace}
+                              onTraceComplete={() => setTrace(undefined)}
+                              business={
+                                <StorySceneSheet
+                                  scene={scene}
+                                  compact
+                                  receiptTrace={receiptTrace(scene)}
+                                  sharedModelingGaps
+                                  diff={diff?.modifiedSteps.get(key)}
+                                  added={diff?.addedStepKeys.has(key)}
+                                  selectedField={selectedField}
+                                  onSelectField={selectField}
+                                  onSelectTraceField={
+                                    engineering ? undefined : selectReceiptField
+                                  }
+                                  onTraceHop={onTraceHop}
+                                  traceSourceAction={traceSourceAction}
+                                  onTraceQuestion={
+                                    onQuestion &&
+                                    ((field, hop) => {
+                                      const source = receiptForHop(hop);
+                                      onInteraction?.();
+                                      if (source && hop)
+                                        onQuestion(source, hop.fieldName);
+                                      else onQuestion(scene, field);
+                                    })
+                                  }
+                                  onTraceReview={
+                                    onDispute &&
+                                    (() => {
+                                      onInteraction?.();
+                                      setRequestedFieldStep(key);
+                                    })
+                                  }
+                                  onViewConcept={
+                                    viewConcept && (() => viewConcept())
+                                  }
+                                  onTrace={
+                                    onOpenEngineering &&
+                                    (() => {
+                                      onInteraction?.();
+                                      setTrace({ key, field: selectedField });
+                                      onOpenEngineering();
+                                    })
+                                  }
+                                  onGapSlot={onGapSlot}
+                                  exampleGapRange={exampleGapRange}
+                                  systemFieldsExpanded={
+                                    (selectedField === revealField &&
+                                      scene.documentCard.systemFields.some(
+                                        ({ name }) => name === revealField,
+                                      )) ||
+                                    (systemFields?.get(sceneKey) ??
+                                      !!diff?.modifiedSteps.get(key))
+                                  }
+                                  onSystemFieldsExpandedChange={(open) =>
+                                    onSystemFieldsChange({ sceneKey, open })
+                                  }
+                                />
                               }
-                              onTraceHop={onTraceHop}
-                              traceSourceAction={traceSourceAction}
-                              onTraceQuestion={
-                                onQuestion &&
-                                ((field, hop) => {
-                                  const source = receiptForHop(hop);
-                                  onInteraction?.();
-                                  if (source && hop)
-                                    onQuestion(source, hop.fieldName);
-                                  else onQuestion(scene, field);
-                                })
-                              }
-                              onTraceReview={
-                                onDispute &&
-                                (() => {
-                                  onInteraction?.();
-                                  setRequestedFieldStep(key);
-                                })
-                              }
-                              onViewConcept={
-                                viewConcept && (() => viewConcept())
-                              }
-                              onTrace={
-                                onOpenEngineering &&
-                                (() => {
-                                  onInteraction?.();
-                                  setTrace({ key, field: selectedField });
-                                  onOpenEngineering();
-                                })
-                              }
-                              onGapSlot={onGapSlot}
-                              exampleGapRange={exampleGapRange}
-                              systemFieldsExpanded={
-                                (selectedField === revealField &&
-                                  scene.documentCard.systemFields.some(
-                                    ({ name }) => name === revealField,
-                                  )) ||
-                                (systemFields?.get(sceneKey) ??
-                                  !!diff?.modifiedSteps.get(key))
-                              }
-                              onSystemFieldsExpandedChange={(open) =>
-                                onSystemFieldsChange({ sceneKey, open })
+                              contract={
+                                open && (
+                                  <>
+                                    {renderEngineering?.(
+                                      scene,
+                                      engineeringNavigation,
+                                    ) ?? (
+                                      <StepEngineeringXRay
+                                        scene={scene}
+                                        inLens
+                                        {...engineeringNavigation}
+                                      />
+                                    )}
+                                    {engineering && engineeringIdentifier && (
+                                      <p className="shrink-0 px-1 text-xs wrap-anywhere text-muted-foreground">
+                                        凭证实例 ·{' '}
+                                        <code>{engineeringIdentifier}</code>
+                                      </p>
+                                    )}
+                                    {engineering &&
+                                      !!businessChanges?.length && (
+                                        <BusinessChangesTable
+                                          changes={businessChanges}
+                                          engineering
+                                        />
+                                      )}
+                                  </>
+                                )
                               }
                             />
-                          }
-                          contract={
-                            open && (
-                              <>
-                                {renderEngineering?.(
-                                  scene,
-                                  engineeringNavigation,
-                                ) ?? (
-                                  <StepEngineeringXRay
-                                    scene={scene}
-                                    inLens
-                                    {...engineeringNavigation}
-                                  />
-                                )}
-                                {engineering && engineeringIdentifier && (
-                                  <p className="shrink-0 px-1 text-xs wrap-anywhere text-muted-foreground">
-                                    凭证实例 ·{' '}
-                                    <code>{engineeringIdentifier}</code>
-                                  </p>
-                                )}
-                                {engineering && !!businessChanges?.length && (
-                                  <BusinessChangesTable
-                                    changes={businessChanges}
-                                    engineering
-                                  />
-                                )}
-                              </>
-                            )
-                          }
-                        />
-                      </div>
-                      {open &&
-                        (renderWhatIf?.(scene, actions) || (
-                          <footer className="flex min-h-[41px] items-center border-t border-border px-3">
-                            {actions}
-                          </footer>
-                        ))}
+                          </div>
+                          {open &&
+                            (renderWhatIf?.(scene, actions) || (
+                              <footer className="flex min-h-[41px] items-center border-t border-border px-3">
+                                {actions}
+                              </footer>
+                            ))}
+                        </>
+                      )}
                     </DisclosureContent>
                   </section>
                 </Card>

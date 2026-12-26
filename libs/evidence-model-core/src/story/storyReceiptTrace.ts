@@ -30,6 +30,7 @@ export interface StoryReceiptTraceEntry {
 }
 
 function receipt(node: TraceNode) {
+  if (!node.scene) return { key: node.key, source: node.source };
   const { key, scene, source } = node;
   if (source) return { key, scene, source };
   const card = scene.documentCard;

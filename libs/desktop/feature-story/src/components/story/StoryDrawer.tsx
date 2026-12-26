@@ -93,6 +93,7 @@ export function useStoryDrawerViewState() {
 
 interface StoryDrawerProps {
   onCorrect?: ComponentProps<typeof StoryScriptView>['onCorrect'];
+  retellingReview?: ComponentProps<typeof StoryScriptView>['retellingReview'];
   viewState?: ReturnType<typeof useStoryDrawerViewState>;
   playback: StoryPlaybackController;
   focusWhatIf?: boolean;
@@ -196,6 +197,7 @@ interface StoryDrawerProps {
 
 export const StoryDrawer = ({
   onCorrect,
+  retellingReview,
   viewState,
   playback,
   focusWhatIf = false,
@@ -1088,6 +1090,7 @@ export const StoryDrawer = ({
               key={projection.flowId}
               projection={projection}
               onCorrect={onCorrect}
+              retellingReview={retellingReview}
               activeStep={activeStep}
               stepFocusVersion={stepFocusVersion}
               revealVersion={revealVersion}

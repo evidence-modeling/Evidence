@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import type { StoryScene, StoryActSummary } from '@evidence/model-core';
-import type { StoryActivity, Storytelling } from '@evidence/schema';
-import { Button, Input, Textarea } from '@evidence/desktop-ui-kit';
+import {
+  digestCanonicalJson,
+  type StoryActivity,
+  type Storytelling,
+} from '@evidence/schema';
+import { Button, Input, Textarea, toast } from '@evidence/desktop-ui-kit';
 
 export function scopeLabels(scope?: Storytelling) {
   return [
@@ -211,8 +215,115 @@ function Overview({
   );
 }
 
+export interface RetellingReview {
+  workspace: string;
+  modelId: string;
+  onCompare?: () => void;
+}
+
+// This local reading mark never changes an assumption, a dispute or a model file.
+function StoryVerdict({
+  review,
+  flowId,
+  lines,
+  scope,
+  onChoose,
+}: {
+  review: RetellingReview;
+  flowId: string;
+  lines: Sentence[];
+  scope: Storytelling;
+  onChoose: (line: Sentence) => void;
+}) {
+  const storageKey = `evidence.retelling.v1:${JSON.stringify([review.workspace, review.modelId, flowId])}`;
+  const [saved, setSaved] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey);
+    } catch {
+      return null;
+    }
+  });
+  const [choosing, setChoosing] = useState(false);
+  const version = () =>
+    digestCanonicalJson({
+      scope,
+      lines: lines.map(({ key, text, annotation, group, activity, scene }) => ({
+        key,
+        text,
+        annotation,
+        group,
+        activity,
+        step: scene?.stepRef,
+        hash: scene?.stepHash,
+        card: scene?.documentCard,
+        timing: scene?.timing.rawIso,
+      })),
+    });
+  const matched = !!saved && saved === version();
+  function record() {
+    const digest = matched ? null : version();
+    try {
+      if (digest) localStorage.setItem(storageKey, digest);
+      else localStorage.removeItem(storageKey);
+      setSaved(digest);
+    } catch {
+      toast.error('未能保存本机核对记录，请检查工作台存储。');
+    }
+  }
+  return (
+    <div className="grid gap-2 border-t pt-2 text-sm">
+      <p role="status">
+        {matched
+          ? '本机已核对这段叙述'
+          : saved
+            ? '故事有变化，请重新核对'
+            : '这段经历符合实际吗？'}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="xs" variant="outline" onClick={record}>
+          {matched ? '撤销核对' : '符合实际'}
+        </Button>
+        <Button
+          size="xs"
+          variant="outline"
+          aria-expanded={choosing}
+          onClick={() => setChoosing(!choosing)}
+        >
+          需要纠正
+        </Button>
+        {review.onCompare && (
+          <Button size="xs" variant="outline" onClick={review.onCompare}>
+            还有其他情况
+          </Button>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        只核对这段叙述。假设、规则和争议仍需单独审核。
+      </p>
+      {choosing && (
+        <ol className="grid gap-1" aria-label="选择要纠正的句子">
+          {lines.map((item, index) => (
+            <li key={item.key}>
+              <button
+                type="button"
+                className="w-full rounded p-1 text-start hover:bg-accent focus-visible:outline-primary"
+                onClick={() => onChoose(item)}
+              >
+                {index + 1}. {item.text}
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 export function StoryRetelling({
   scope,
+  flowId,
+  preview,
+  review,
   lines,
   onCorrect,
   onLocate,
@@ -221,6 +332,9 @@ export function StoryRetelling({
   onOverview,
 }: {
   scope: Storytelling;
+  flowId: string;
+  preview: boolean;
+  review?: RetellingReview;
   lines: Sentence[];
   onCorrect?: (value: Correction) => Promise<boolean>;
   onLocate: (line: Sentence) => void;
@@ -241,7 +355,7 @@ export function StoryRetelling({
     <section aria-label="业务故事复述" className="grid gap-2">
       <div className="flex flex-wrap items-center gap-1 text-xs">
         <span className="me-auto text-muted-foreground">
-          {scopeLabels(scope)}
+          {preview ? '按模型推演 · 仅预览' : scopeLabels(scope)}
         </span>
         {!line && (
           <>
@@ -345,6 +459,31 @@ export function StoryRetelling({
                   </Button>
                 )}
               </div>
+              {!preview && review && index === lines.length - 1 && (
+                <StoryVerdict
+                  key={JSON.stringify([
+                    review.workspace,
+                    review.modelId,
+                    flowId,
+                  ])}
+                  review={review}
+                  flowId={flowId}
+                  lines={lines}
+                  scope={scope}
+                  onChoose={(item) => {
+                    if (
+                      onCorrect &&
+                      (item.activity || item.scene?.origin === 'local')
+                    ) {
+                      go(item);
+                      setEditing(true);
+                    } else {
+                      go();
+                      onLocate(item);
+                    }
+                  }}
+                />
+              )}
             </>
           )}
         </div>

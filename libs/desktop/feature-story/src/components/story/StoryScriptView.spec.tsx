@@ -146,6 +146,147 @@ it('keeps repeated journey activities with their own cast and step occurrence', 
   expect(panel.getByText('小周试读第一节')).toBeVisible();
 });
 
+it('follows a direct and indirect receipt trail to the exact journey occurrence and returns to the open trail', () => {
+  const flow = storyFlow();
+  const contract = flow.steps[0]!;
+  const request = flow.steps[1]!;
+  const confirmation = flow.steps[2]!;
+  const other = {
+    ...contract,
+    ref: 'bravo#contract',
+    sequence: 2,
+    instanceLabel: '乙组',
+  };
+  const first = {
+    ...contract,
+    ref: 'alfa#contract',
+    instanceLabel: '甲组',
+    values: { ref: 'PO-41' },
+  };
+  const second = { ...request, sequence: 3, basedOn: [first.ref] };
+  const third = { ...confirmation, sequence: 4, basedOn: [second.ref] };
+  const journey = projectStoryFacts({
+    ...flow,
+    journey: true,
+    steps: [first, other, second, third],
+  });
+  const onActiveStep = vi.fn(() => true);
+  const show = (activeStep: number) =>
+    view({ projection: journey, activeStep, onActiveStep });
+  const { rerender } = render(show(second.sequence));
+  const toggle = () => screen.getByRole('button', { name: '业务追溯' });
+  fireEvent.click(toggle());
+  const upstream = within(screen.getByRole('region', { name: '上游依据' }));
+  const downstream = within(screen.getByRole('region', { name: '下游引用' }));
+  const exactSource = upstream.getByRole('button', { name: /甲组.*PO-41/ });
+  expect(exactSource).toHaveAttribute(
+    'data-story-receipt-trace-step',
+    first.ref,
+  );
+  expect(upstream.queryByText(/乙组/)).toBeNull();
+  expect(downstream.getByText('直接')).toBeVisible();
+  fireEvent.click(exactSource);
+  expect(onActiveStep).toHaveBeenLastCalledWith(first.sequence);
+  rerender(show(first.sequence));
+  const relatedReceipt = within(
+    screen.getByRole('article', { name: '业务单据' }),
+  );
+  expect(relatedReceipt.getByRole('heading', { name: /PO-41/ })).toHaveFocus();
+  fireEvent.click(toggle());
+  const indirect = screen.getByText('间接').closest('li')!;
+  expect(within(indirect).getByText(/经由/)).toBeVisible();
+  expect(within(indirect).getByRole('button')).toHaveAttribute(
+    'data-story-receipt-trace-step',
+    third.ref,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: '返回原单据' }));
+  expect(onActiveStep).toHaveBeenLastCalledWith(second.sequence);
+  rerender(show(second.sequence));
+  expect(toggle()).toHaveFocus();
+  expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+});
+
+it('opens a prior story receipt read only without substituting the same-named local occurrence', () => {
+  const flow = storyFlow();
+  const base = flow.steps[0]!;
+  const previous = {
+    ...base,
+    origin: 'prerequisite' as const,
+    ref: 'previous#contract',
+    prerequisiteAlias: 'previous',
+    values: { ref: 'OLD-39' },
+  };
+  const current = {
+    ...base,
+    sequence: 2,
+    basedOn: [previous.ref],
+    values: { ref: 'NEW-41' },
+  };
+  const story = projectStoryFacts({ ...flow, steps: [previous, current] });
+  const onActiveStep = vi.fn();
+  render(
+    view({ projection: story, activeStep: current.sequence, onActiveStep }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: '业务追溯' }));
+  fireEvent.click(screen.getByRole('button', { name: /OLD-39/ }));
+  const historicalReceipt = within(
+    screen.getByRole('article', { name: '业务单据' }),
+  );
+  expect(
+    historicalReceipt.getByRole('heading', { name: /OLD-39/ }),
+  ).toHaveFocus();
+  expect(screen.queryByRole('button', { name: '字段审阅' })).toBeNull();
+  expect(onActiveStep).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '返回原单据' }));
+  expect(screen.getByRole('heading', { name: /NEW-41/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: '业务追溯' })).toHaveFocus();
+});
+
+it('reports gaps for a lone receipt with no available upstream or downstream examples', () => {
+  const flow = storyFlow();
+  const first = { ...flow.steps[0]!, basedOn: ['prior#unavailable'] };
+  const story = projectStoryFacts({
+    ...flow,
+    steps: [first],
+    gapSlots: [
+      {
+        slotId: 'receipt-missing-confirmation',
+        stepSequence: first.sequence,
+        entityId: first.entityId,
+        kind: 'missing_confirmation',
+        category: 'modeling',
+        label: '补齐确认凭证',
+        suggestedPrompt: '核实确认凭证',
+      },
+    ],
+  });
+  render(view({ projection: story }));
+  fireEvent.click(screen.getByRole('button', { name: '业务追溯' }));
+  expect(screen.getByText('当前范围内尚无上游依据记录。')).toBeVisible();
+  expect(screen.getByText('当前范围内尚无下游引用记录。')).toBeVisible();
+  const gap = within(screen.getByRole('region', { name: '已知缺口' }));
+  expect(gap.getByText('补齐确认凭证')).toBeVisible();
+  expect(gap.getByText('1 条已登记的上游依据缺少可查阅的凭证。')).toBeVisible();
+});
+
+it('keeps structural preview links out of receipt evidence', () => {
+  const structural = projectStoryFacts({
+    ...storyFlow(),
+    source: 'structural',
+  });
+  render(
+    view({
+      projection: structural,
+      activeStep: structural.scenes[1]!.stepIndex,
+    }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: '业务追溯' }));
+  expect(screen.getByText(/模型结构预览/)).toBeVisible();
+  expect(screen.queryByRole('region', { name: '上游依据' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '下游引用' })).toBeNull();
+});
+
 const actualAmount = {
   name: 'received',
   label: '实收金额',

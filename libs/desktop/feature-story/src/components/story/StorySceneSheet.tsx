@@ -8,7 +8,6 @@ import {
 import {
   originLabel,
   ReceiptCalculation,
-  ReceiptSourceLabel,
   ValueProvenancePopover,
 } from './ValueProvenancePopover';
 import {
@@ -23,6 +22,7 @@ import {
 import { useId, useRef, useState, type ReactNode } from 'react';
 import {
   stableTopologicalOrder,
+  storyProjectionStepKey,
   storyRoleLabel,
   summarizeStoryReceiptFields,
   type DocumentCardField,
@@ -272,6 +272,7 @@ export const StorySceneSheet = ({
   added,
   diff,
   actions,
+  receiptTrace,
   onTrace,
   onSelectTraceField,
   onTraceHop,
@@ -295,6 +296,7 @@ export const StorySceneSheet = ({
   added?: boolean;
   diff?: StoryStepDiff;
   actions?: ReactNode;
+  receiptTrace?: ReactNode;
   onTrace?: () => void;
   onSelectTraceField?: (field: string) => void;
   onTraceHop?: ObserveStoryTraceHop;
@@ -523,10 +525,17 @@ export const StorySceneSheet = ({
           isBreach && 'border-warning-border',
         )}
       >
-        <article aria-label="业务单据">
+        <article
+          aria-label="业务单据"
+          data-story-receipt-key={storyProjectionStepKey(scene)}
+        >
           <header className="grid gap-2 border-b border-dashed border-border px-3.5 py-3">
             <div className="flex flex-wrap items-center gap-2">
-              <h4 className="flex min-w-0 items-start gap-2 wrap-anywhere text-sm font-semibold">
+              <h4
+                data-story-receipt-heading=""
+                tabIndex={-1}
+                className="flex min-w-0 items-start gap-2 wrap-anywhere text-sm font-semibold focus-visible:outline-primary"
+              >
                 <FileText
                   aria-hidden="true"
                   className="mt-0.5 size-4 shrink-0 text-primary"
@@ -627,6 +636,7 @@ export const StorySceneSheet = ({
               )}
             </div>
           </header>
+          {receiptTrace}
           {(primary || summaryFields.length > 0) && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-2.5 py-2.5">
               {primary && (
@@ -770,32 +780,6 @@ export const StorySceneSheet = ({
               </ol>
             </details>
           )}
-          {documentCard.sources?.length ? (
-            <details className="group/sources border-t border-dashed border-border px-3.5 py-2 text-xs">
-              <summary className="flex min-h-control-xs cursor-pointer list-none items-center justify-between gap-2 rounded-md font-medium text-primary focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-                依据凭证（{documentCard.sources.length} 张）
-                <ChevronDown
-                  aria-hidden="true"
-                  className="size-4 group-open/sources:rotate-180"
-                />
-              </summary>
-              <ul className="grid gap-1.5 py-2 text-muted-foreground">
-                {documentCard.sources.map((source, index) => (
-                  <li
-                    key={index}
-                    className="flex flex-wrap justify-between gap-x-2 gap-y-0.5"
-                  >
-                    <ReceiptSourceLabel source={source} />
-                    {source.highlight && (
-                      <span className="font-medium tabular-nums text-foreground">
-                        {source.highlight.label} · {source.highlight.value}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ) : null}
           {businessChanges?.length ? (
             <BusinessChangesTable
               changes={businessChanges}
