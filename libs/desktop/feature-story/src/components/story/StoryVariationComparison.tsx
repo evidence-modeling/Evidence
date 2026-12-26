@@ -16,7 +16,6 @@ import {
   type StoryComparisonSource,
 } from '../../state/useStoryComparison';
 import { VariationComparisonView } from './VariationComparisonView';
-import { scopeLabels } from './StoryRetelling';
 
 export type { VariationComparisonRestoreState, VariationComparisonVisitTarget };
 
@@ -74,7 +73,8 @@ export function StoryVariationComparison({
     setDefaultCandidate({ viewKey, id: examples[0]?.id });
   const selectedId =
     variantStoryId ?? restored?.variantStoryId ?? defaultCandidate.id;
-  const variantId = examples.find(({ id }) => id === selectedId)?.id;
+  const selectedExample = examples.find(({ id }) => id === selectedId);
+  const variantId = selectedExample?.id;
   const baseFlow = flows.find(({ flowId }) => flowId === baseStoryId);
   const variantFlow = flows.find(({ flowId }) => flowId === variantId);
   const invalidCandidate = selectedId !== undefined && !variantId;
@@ -109,22 +109,8 @@ export function StoryVariationComparison({
       bindings,
     });
   }, [base, variant, baseFlow, variantFlow, source.document, currentAnalysis]);
-  const displayTitle = (id: string, title: string) => {
-    const scope = scopeLabels(
-      source.document.stories.find((story) => story.id === id)?.storytelling,
-    );
-    return scope ? `${scope} · ${title}` : title;
-  };
-  const baseTitle = displayTitle(
-    baseStoryId,
-    base?.storyTitle ?? baseFlow?.flowTitle ?? baseStoryId,
-  );
-  const variantTitle =
-    variantId &&
-    displayTitle(
-      variantId,
-      variant?.storyTitle ?? examples.find(({ id }) => id === variantId)!.title,
-    );
+  const baseTitle = base?.storyTitle ?? baseFlow?.flowTitle ?? baseStoryId;
+  const variantTitle = variant?.storyTitle ?? selectedExample?.title;
   const error =
     comparison.error ??
     (comparison.data && (!base || !variant)
@@ -137,10 +123,7 @@ export function StoryVariationComparison({
       baseStoryId={baseStoryId}
       baseTitle={baseTitle}
       variantTitle={variantTitle}
-      examples={examples.map((item) => ({
-        ...item,
-        title: displayTitle(item.id, item.title),
-      }))}
+      examples={examples}
       variantId={variantId}
       invalidCandidate={invalidCandidate}
       rows={rows}

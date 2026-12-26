@@ -59,7 +59,6 @@ it('keeps the story order, edits a trial reading, and reveals the actual documen
       onCorrect,
       onActiveStep,
       storytelling: {
-        perspective: 'as_is',
         activities: [
           trial,
           {

@@ -54,7 +54,7 @@ export const STORMING_PROMPT = `# 起草业务剧本
 
 ${STORY_ENTRY_INSTRUCTIONS}
 
-保留业务方原本怎么做。已能定位或建立业务故事并获准写入时，用 upsert_stories 在新故事的 story.storytelling 或现有故事的 { kind: 'fulfillment', storyId, storytelling } 保存讲述。按用户选定的角度填 perspective（as_is 或 to_be）、medium（pure 或 digitalized）与 granularity（overview 或 detail），按需填写。只有口述活动、缺少可建模的合同依据时先在对话中复述，等故事可建模时保存原有活动。
+保留业务方原本怎么做。已能定位或建立业务故事并获准写入时，用 upsert_stories 在新故事的 story.storytelling 或现有故事的 { kind: 'fulfillment', storyId, storytelling } 保存讲述。按需填写 granularity（overview 或 detail）。只有口述活动、缺少可建模的合同依据时先在对话中复述，等故事可建模时保存原有活动。
 没有正式单据的业务活动（如试用、核对实物）放在 storytelling.activities，填写 id、actor、activity、workObject，按需填写 recipient、afterStepId、group、annotation、objectRef。发生在第一张单据前时省略 afterStepId；发生在其他阶段时用本故事的步骤 ID 锚定。只有已有业务对象可定位时才填其 ID 或 key 到 objectRef。正式单据仍用业务步骤及 narration，轻量分组和注释放在 storytelling.steps 的 { stepId, group?, annotation? }。只提交本轮变更，activities 按 id 更新，steps 按 stepId 更新。用户用业务语言讲述或纠正即可，无需手写字段。更正已核实的事实仍需按变更保护处理。
 
 ${STORY_GROWTH_INSTRUCTIONS}

@@ -7,16 +7,6 @@ import {
 } from '@evidence/schema';
 import { Button, Input, Textarea, toast } from '@evidence/desktop-ui-kit';
 
-export function scopeLabels(scope?: Storytelling) {
-  return [
-    scope?.perspective &&
-      (scope.perspective === 'as_is' ? '当前业务' : '目标业务'),
-    scope?.medium && (scope.medium === 'pure' ? '纯业务' : '软件参与'),
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
-
 export type Correction =
   | { activity: StoryActivity }
   | { stepId: string; narration: string };
@@ -353,10 +343,12 @@ export function StoryRetelling({
   };
   return (
     <section aria-label="业务故事复述" className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-1 text-xs">
-        <span className="me-auto text-muted-foreground">
-          {preview ? '按模型推演 · 仅预览' : scopeLabels(scope)}
-        </span>
+      <div className="flex flex-wrap items-center justify-end gap-1 text-xs">
+        {preview && (
+          <span className="me-auto text-muted-foreground">
+            按模型推演 · 仅预览
+          </span>
+        )}
         {!line && (
           <>
             <Button

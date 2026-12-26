@@ -74,11 +74,7 @@ it('retells work around a payment without changing the evidence or losing correc
         {
           kind: 'fulfillment',
           storyId: story.id,
-          storytelling: {
-            perspective: 'as_is',
-            medium: 'pure',
-            activities: [preview, after],
-          },
+          storytelling: { activities: [preview, after] },
         },
       ],
     },
@@ -106,8 +102,6 @@ it('retells work around a payment without changing the evidence or losing correc
   const corrected = session.getDocument().stories[0]!;
   expect(corrected.steps).toEqual(story.steps);
   expect(corrected.storytelling).toMatchObject({
-    perspective: 'as_is',
-    medium: 'pure',
     granularity: 'overview',
     activities: [{ workObject: '文章节选' }, { afterStepId: 'request' }],
     steps: [{ annotation: '按订单核对' }],

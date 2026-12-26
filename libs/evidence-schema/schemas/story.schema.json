@@ -321,20 +321,6 @@
     "storytelling": {
       "type": "object",
       "properties": {
-        "perspective": {
-          "type": "string",
-          "enum": [
-            "as_is",
-            "to_be"
-          ]
-        },
-        "medium": {
-          "type": "string",
-          "enum": [
-            "pure",
-            "digitalized"
-          ]
-        },
         "granularity": {
           "type": "string",
           "enum": [

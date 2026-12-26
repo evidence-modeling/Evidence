@@ -1226,7 +1226,6 @@ it('keeps automatic drafting additive while blocking an implicit destructive sto
   const model = accountingModel();
   const [story] = model.stories;
   story.storytelling = {
-    perspective: 'as_is',
     activities: [
       {
         id: 'quote',
@@ -1255,7 +1254,7 @@ it('keeps automatic drafting additive while blocking an implicit destructive sto
       stories: [
         {
           kind: 'fulfillment',
-          story: { ...story, storytelling: { perspective: 'as_is' } },
+          story: { ...story, storytelling: {} },
         },
       ],
     });

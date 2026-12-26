@@ -217,8 +217,6 @@ const StoryStepNoteSchema = z.strictObject({
   annotation: nonEmptyText.optional(),
 });
 export const StorytellingSchema = z.strictObject({
-  perspective: z.enum(['as_is', 'to_be']).optional(),
-  medium: z.enum(['pure', 'digitalized']).optional(),
   granularity: z.enum(['overview', 'detail']).optional(),
   activities: z.array(StoryActivitySchema).optional(),
   steps: z.array(StoryStepNoteSchema).optional(),

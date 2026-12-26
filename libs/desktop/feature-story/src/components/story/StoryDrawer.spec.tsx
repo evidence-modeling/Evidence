@@ -224,15 +224,7 @@ const currentStep = () =>
 
 describe('StoryDrawer', () => {
   it('keeps a hidden reading anchor while correcting an overview and returns to detail on replay', async () => {
-    const { updateAnalysis } = await setup({
-      drawerPlayback: (playback) => ({
-        ...playback,
-        projection: playback.projection && {
-          ...playback.projection,
-          storytelling: { perspective: 'as_is' },
-        },
-      }),
-    });
+    const { updateAnalysis } = await setup();
     fireEvent.click(screen.getByRole('button', { name: '概览' }));
     updateAnalysis(undefined);
     expect(screen.getByRole('list', { name: '故事概览' })).toBeVisible();
