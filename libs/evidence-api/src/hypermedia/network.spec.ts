@@ -4,6 +4,7 @@ import {
 } from '../projection/routes.js';
 import { createAcceptanceModel } from '../testing/acceptance.js';
 import { buildDelivery } from '../projection/projector.js';
+import { weaveHypermedia } from './weaver.js';
 import { validateApiNetwork } from '../diagnostics.js';
 import { validateProjection } from '../testing/validateProjection.js';
 import type { HypermediaAffordance, HypermediaGraph } from './format.js';
@@ -101,12 +102,16 @@ it('retains Overlay cuts through intermediate routes and reports the retained or
   );
 });
 
-it('does not follow references and reports an authorized role with no visible action source', () => {
+it('does not follow references or expose an operation whose action source is hidden from its caller', () => {
   const island = {
     ...read(confirm),
     parameterEntityRefs: { contractId: sign.entityRef },
   };
-  const routes = [...candidates, island];
+  const restrictedItem = {
+    ...item,
+    allowedPartyRoleRefs: request.allowedPartyRoleRefs,
+  };
+  const routes = [sign, request, restrictedItem, confirm, island];
   const network = buildApiNetwork(model, routes, routes, {
     ...graph,
     links: [
@@ -128,7 +133,46 @@ it('does not follow references and reports an authorized role with no visible ac
     expect.objectContaining({
       code: 'API_ROLE_ISOLATED_STEP',
       severity: 'warning',
+      location: confirm.id,
+    }),
+  );
+});
+
+it('allows a different role to continue an asynchronous result through a shared read', () => {
+  const document = structuredClone(model);
+  const entity = document.entities.find(({ id }) => id === request.entityRef)!;
+  if (entity.category !== 'evidence')
+    throw new Error('Missing request evidence');
+  entity.asyncAcceptance = true;
+  const routes = buildDeliveryRoutes(document);
+  const network = buildApiNetwork(
+    document,
+    routes,
+    routes,
+    weaveHypermedia(document, routes),
+  );
+  expect(
+    confirm.allowedPartyRoleRefs.every(
+      (role) => !request.allowedPartyRoleRefs.includes(role),
+    ),
+  ).toBe(true);
+  expect(network.edges).toContainEqual(
+    expect.objectContaining({
+      sourceId: request.id,
+      targetId: item.id,
+      rel: 'status',
+    }),
+  );
+  expect(validateApiNetwork(network)).not.toContainEqual(
+    expect.objectContaining({
+      code: 'API_ROLE_ISOLATED_STEP',
       location: request.id,
+    }),
+  );
+  expect(validateApiNetwork(network)).not.toContainEqual(
+    expect.objectContaining({
+      code: 'API_ROLE_ISOLATED_STEP',
+      location: confirm.id,
     }),
   );
 });

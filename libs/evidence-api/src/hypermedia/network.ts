@@ -351,8 +351,9 @@ export function buildApiNetwork(
         : [],
     ),
     breachDeclarations: document.relationships.flatMap(
-      ({ id, kind, flowKind, sourceRef, targetRef }) =>
+      ({ id, kind, flowKind, sourceRef, targetRef, terminalRemedyKind }) =>
         kind === 'references' &&
+        terminalRemedyKind !== 'auto_expire' &&
         (flowKind === 'breach_compensation' || flowKind === 'escalation')
           ? [
               {

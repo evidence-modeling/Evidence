@@ -156,7 +156,9 @@ export function validateApiNetwork(network: ApiNetwork): Diagnostic[] {
   const findings: Diagnostic[] = [];
   const reachableActions = (route: ApiNetworkNode) => {
     const direct = outgoing.get(route.id) ?? [];
-    const readBack = direct.find(({ rel }) => rel === 'self');
+    const readBack = direct.find(
+      ({ rel }) => rel === 'self' || rel === 'status',
+    );
     return [
       ...direct,
       ...(readBack ? (outgoing.get(readBack.targetId) ?? []) : []),
@@ -212,20 +214,30 @@ export function validateApiNetwork(network: ApiNetwork): Diagnostic[] {
         location: route.id,
       });
     if (route.method !== 'POST') continue;
-    const reads = (incoming.get(route.id) ?? []).filter(
-      ({ sourceId, affordance }) =>
-        affordance !== undefined && nodes.get(sourceId)?.method === 'GET',
+    const entrances = (incoming.get(route.id) ?? []).filter(
+      ({ affordance, sourceId }) =>
+        affordance !== undefined && nodes.get(sourceId)?.reachable,
     );
     const actions = reachableActions(route);
+    const handsOffThroughRead = actions.some(
+      ({ sourceId, allowedRoleRefs }) => {
+        const source = nodes.get(sourceId);
+        return (
+          source?.method === 'GET' &&
+          source.reachable &&
+          allowedRoleRefs.length > 0
+        );
+      },
+    );
     for (const role of route.allowedRoleRefs) {
       const isolatedEntry =
         !route.isEntrypoint &&
-        !reads.some(({ sourceId }) => {
-          const allowed = nodes.get(sourceId)!.allowedRoleRefs;
-          return !allowed.length || allowed.includes(role);
-        });
+        !entrances.some(({ allowedRoleRefs }) =>
+          allowedRoleRefs.includes(role),
+        );
       const isolatedExit =
         actions.length > 0 &&
+        !handsOffThroughRead &&
         !actions.some(({ allowedRoleRefs }) => allowedRoleRefs.includes(role));
       if (!isolatedEntry && !isolatedExit) continue;
       const roleLabel = network.roleLabels[role] ?? role;

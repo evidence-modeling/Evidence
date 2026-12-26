@@ -202,7 +202,12 @@ export function bindStoryFlowsToRoutes(
         if (ownerInputs.length || slotIds.has(workObjectRef)) template = true;
       }
     }
-    const steps = resolved.map((source): BoundStoryStep => {
+    // Legacy stories may contain a former hand-off step for an automatic expiry.
+    // The clock affects request state without adding an HTTP command to that story.
+    const commandsOnly = resolved.filter(
+      ({ workObjectRef }) => !graph.isAutomaticExpiryRecord(workObjectRef),
+    );
+    const steps = commandsOnly.map((source): BoundStoryStep => {
       const {
         sequence,
         id,

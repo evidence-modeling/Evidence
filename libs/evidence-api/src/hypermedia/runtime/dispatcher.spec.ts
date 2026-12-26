@@ -1,12 +1,16 @@
 import { expect, it } from 'vitest';
 import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { createFulfillmentRuntime } from '@evidence/fulfillment';
+import { createDomainGraph } from '@evidence/model-core';
+import { executeOperator } from '@evidence/model-session';
+import { buildDelivery } from '../../projection/projector.js';
 import {
   catalogIds,
   createCatalogModel,
   createCapabilityModel,
   createProcurementModel,
   createPaymentStory,
+  createRehearsablePaymentModel,
   fixtureRuleOfKind,
 } from '@evidence/model-core/testing';
 import {
@@ -1049,6 +1053,207 @@ it('discovers breached-request remedies in both directions and keeps branch ledg
     });
   }
 });
+
+it.each([
+  ['automatic_expiry', true],
+  ['escalation', true],
+  ['escalation', false],
+] as const)(
+  'closes %s on its deadline without exposing a write, with explicit rule %s',
+  (flowKind, explicitRule) => {
+    const original = createRehearsablePaymentModel();
+    const story = original.stories[0]!;
+    const [sign, request, receipt] = story.steps;
+    const due = paymentInputs.expired_at as string;
+    const afterDue = new Date(Date.parse(due) + 1).toISOString();
+    const payment = original.entities.find(
+      ({ id }) => id === request!.workObjectRef,
+    );
+    if (payment?.category !== 'evidence')
+      throw new Error('Missing payment request');
+    const condition = '付款在截止时间后仍未完成，订单自动失效。';
+    const expiryRule = 'rule.unpaid-order-expiry';
+    const document = structuredClone(
+      executeOperator(original, {
+        operator: 'grow_fulfillment',
+        input: {
+          contractContextRef: payment.contextRef,
+          breachOutcomes: [
+            {
+              requestRef: payment.id,
+              condition,
+              breachRule: {
+                id: expiryRule,
+                label: '待付款订单失效',
+                description: condition,
+                expression: 'asOf > request.expired_at',
+                bindings: {
+                  asOf: { type: 'timestamp' },
+                  request: { ref: payment.id },
+                },
+                trigger: { event: 'on_deadline', subjectRef: payment.id },
+              },
+              outcome: { kind: 'terminal', terminalRemedyKind: 'auto_expire' },
+            },
+          ],
+        },
+      }).document,
+    );
+    const edge = document.relationships.find(
+      ({ terminalRemedyKind }) => terminalRemedyKind === 'auto_expire',
+    )!;
+    expect(edge).toMatchObject({
+      flowKind: 'automatic_expiry',
+      breachRuleRef: expiryRule,
+    });
+    edge.flowKind = flowKind;
+    if (!explicitRule) {
+      delete edge.breachRuleRef;
+      document.rules = document.rules.filter(({ id }) => id !== expiryRule);
+    }
+    if (flowKind === 'escalation') {
+      const record = document.entities.find(({ id }) => id === edge.sourceRef)!;
+      record.label = '移交记录';
+      document.stories.push({
+        ...story,
+        id: 'legacy-expiry',
+        kind: 'breach_branch',
+        forkedFrom: { storyId: story.id, stepId: request!.id },
+        steps: [
+          {
+            ...request!,
+            id: 'legacy-step',
+            sequence: 1,
+            workObjectRef: record.id,
+            activity: '提交',
+            asOf: afterDue,
+            basedOn: [`${story.id}#${request!.id}`],
+            values: {},
+          },
+        ],
+      });
+    }
+    const graph = createDomainGraph(document);
+    expect(graph.automaticExpirationsOf(payment.id)).toMatchObject([
+      {
+        edge: { id: edge.id, notes: condition },
+        record: { id: edge.sourceRef },
+      },
+    ]);
+    expect(graph.breachOutcomesOf(payment.id)).toEqual([]);
+    const delivery = buildDelivery(document);
+    expect(
+      delivery.routes.some(
+        ({ entityRef, method }) =>
+          entityRef === payment.id && method === 'POST',
+      ),
+    ).toBe(true);
+    expect(
+      delivery.routes.some(({ entityRef }) => entityRef === edge.sourceRef),
+    ).toBe(false);
+    expect(delivery.diagnostics).not.toContainEqual(
+      expect.objectContaining({
+        code: 'API_BREACH_UNWIRED',
+        targetRef: payment.id,
+      }),
+    );
+    expect(delivery.diagnostics).not.toContainEqual(
+      expect.objectContaining({ code: 'FM_INVALID' }),
+    );
+    const routes = buildDeliveryRoutes(document);
+    expect(routes.some(({ entityRef }) => entityRef === edge.sourceRef)).toBe(
+      false,
+    );
+    expect(
+      routes.some(
+        ({ entityRef, method }) =>
+          entityRef === payment.id && method === 'POST',
+      ),
+    ).toBe(true);
+    const read = routes.find(({ id }) => id === `route.read.${payment.id}`)!;
+    if (explicitRule) expect(read.operation.breaches).toContain(expiryRule);
+    const runtime = createFulfillmentRuntime(document, {
+      clock: () => sign!.asOf!,
+      idGenerator: (key, n) => `${key}-${n}`,
+    });
+    const { handle } = createHttpDispatcher({
+      document,
+      routes,
+      hypermedia: weaveHypermedia(document, routes),
+      runtime,
+    });
+    for (const id of ['unpaid', 'paid']) {
+      expect(
+        runtime.dispatch({
+          entityRef: sign!.workObjectRef,
+          actingRoleRef: sign!.actorRef,
+          callerInputs: { quantity: 2 },
+          parentInstanceIds: [],
+          injectedInstanceId: id,
+        }).ok,
+      ).toBe(true);
+      expect(
+        runtime.dispatch({
+          entityRef: payment.id,
+          actingRoleRef: request!.actorRef,
+          callerInputs: paymentInputs,
+          parentInstanceIds: [id],
+          injectedInstanceId: `${id}-request`,
+        }).ok,
+      ).toBe(true);
+    }
+    expect(
+      runtime.dispatch({
+        entityRef: receipt!.workObjectRef,
+        actingRoleRef: receipt!.actorRef,
+        callerInputs: { paid_minor_units: 200 },
+        parentInstanceIds: ['paid-request'],
+        asOf: receipt!.asOf,
+      }),
+    ).toMatchObject({ transitionedRequests: [{ nextState: 'completed' }] });
+    const get = (asOf: string) =>
+      handle({
+        method: 'GET',
+        path: '/payment-requests/unpaid-request',
+        asOf,
+        headers: { 'x-evidence-role': receipt!.actorRef },
+      });
+    const beforeExpiry = new Date(Date.parse(due) - 1).toISOString();
+    expect(get(explicitRule ? due : beforeExpiry)).toMatchObject({
+      status: 200,
+      body: { requestState: 'open' },
+    });
+    expect(runtime.instances(edge.sourceRef)).toEqual([]);
+    expect(
+      runtime.dispatch({
+        entityRef: edge.sourceRef,
+        actingRoleRef: request!.actorRef,
+        callerInputs: {},
+        parentInstanceIds: ['unpaid-request'],
+      }),
+    ).toMatchObject({ ok: false, code: 'role.forbidden' });
+    const expiryTime = explicitRule ? afterDue : due;
+    const closed = get(expiryTime);
+    expect(closed).toMatchObject({
+      status: 200,
+      body: { requestState: 'breached' },
+    });
+    expect(closed.body._links).not.toHaveProperty('ev:remedy');
+    expect(runtime.advanceClock(afterDue)).toEqual([]);
+    const records = runtime.instances(edge.sourceRef);
+    expect(records).toMatchObject([
+      {
+        parentRefs: ['unpaid-request'],
+        emittedAt: expiryTime,
+        values: { created_at: expiryTime },
+      },
+    ]);
+    expect(records[0]).not.toHaveProperty('actingRoleRef');
+    expect(runtime.get('paid-request')).toMatchObject({
+      requestState: 'completed',
+    });
+  },
+);
 
 it('binds chained confirmations to their own predecessor, not another receipt of the same type', () => {
   const document = createProcurementModel();
