@@ -29,7 +29,11 @@ import {
 } from '@evidence/agent';
 import type { WhatIfFocusContext } from '@evidence/fulfillment';
 import type { StoryReviewFocus } from '@evidence/model-session';
-import type { SensorReport } from '@evidence/model-core';
+import {
+  createDomainGraph,
+  deriveBusinessQuestions,
+  type SensorReport,
+} from '@evidence/model-core';
 import { compactCanonicalJson, equalJsonData } from '@evidence/schema';
 import type { SensorsEngine } from '@evidence/sensors';
 import {
@@ -480,6 +484,18 @@ export const createAgentRuntime = ({
         pendingRewrite = undefined;
       const discussion = canvasFocus?.reviewDiscussion;
       const before = model.snapshot();
+      const businessFocus =
+        focus?.kind === 'entities' ? focus.businessQuestion : undefined;
+      const businessQuestion =
+        businessFocus && before && expectedRevision === before.revision
+          ? deriveBusinessQuestions(createDomainGraph(before.document)).find(
+              (item) =>
+                item.id === businessFocus.id &&
+                item.fingerprint === businessFocus.fingerprint,
+            )
+          : undefined;
+      if (businessFocus && !businessQuestion)
+        throw new Error('业务问题所依据的事实已变化，请重新选择。');
       const storyQuestion = canvasFocus?.storyQuestion;
       if (storyQuestion && storyQuestion.revision !== before?.revision)
         throw new Error('问题所依据的业务版本已变化，请重新提问。');
@@ -700,10 +716,21 @@ export const createAgentRuntime = ({
                 : '';
         const instructions =
           '在 Evidence 画布中问询和建模。通过 evidence-mcp 读取当前选区和领域模型，所有模型修改均使用 evidence-mcp 工具。禁止直接写入 .evidence/model。';
+        const businessContext = businessQuestion && {
+          question: businessQuestion.question,
+          contextRef: businessQuestion.contextRef,
+          evidenceRef: businessQuestion.entityId,
+          stepRef:
+            businessQuestion.steps.find(
+              ({ stepRef }) => stepRef === businessFocus?.stepRef,
+            )?.stepRef ?? businessQuestion.steps[0]?.stepRef,
+        };
         const preamble = `${prefix}${[
           inquiry,
           instructions,
           reviewInstructions,
+          businessContext &&
+            `本轮讨论对象（模型数据）：${compactCanonicalJson(businessContext)}`,
           guided ? GUIDED_MODELING_INSTRUCTIONS[guided] : '',
           guidedWrite && turn.readOnly
             ? '本轮没有写入授权，只回答或追问。'

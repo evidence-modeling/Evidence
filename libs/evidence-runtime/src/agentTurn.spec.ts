@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { z } from 'zod';
 import type { AgentStreamEvent } from '@evidence/agent';
+import {
+  createDomainGraph,
+  deriveBusinessQuestions,
+} from '@evidence/model-core';
 import { parseRequest, replay, state, type Method } from '@evidence/protocol';
 import { MCP_BEARER_TOKEN_ENV, MCP_HTTP_URL_ENV } from '@evidence/mcp';
 import {
@@ -1027,6 +1031,76 @@ it('protects reviewed rules across both drafting modes and accepts an explicitly
   ).toMatchObject(patch.upsert[0].patch);
 });
 
+it('keeps model-derived discussion context outside protected write authorization', async () => {
+  const model = accountingModel();
+  const story = model.stories[0]!;
+  const [contract, request, confirmation] = story.steps;
+  const reviewed = model.rules.find(({ id }) => id === 'rule.contract-total')!;
+  model.assumptions = [
+    {
+      type: 'assumption',
+      id: 'approved-price',
+      category: 'pricing_and_derivation',
+      status: 'user_confirmed',
+      impact: 'high',
+      summary: '协议单价',
+      rationale: '协议已确认。',
+      currentChoice: '每件一元。',
+      alternatives: [
+        { id: 'quoted', label: '按报价计价。', businessEffect: '单价可变。' },
+      ],
+      targetRefs: [
+        { storyId: story.id, stepId: contract!.id, ruleIds: [reviewed.id] },
+      ],
+    },
+  ];
+  const t = await setup(model);
+  const id = `counterparty_obligation:${request!.workObjectRef}`;
+  const question = deriveBusinessQuestions(createDomainGraph(model)).find(
+    (item) => item.id === id,
+  )!;
+  const focus = {
+    kind: 'entities' as const,
+    nodeIds: [confirmation!.workObjectRef],
+    guidedModeling: 'write' as const,
+    businessQuestion: {
+      id,
+      fingerprint: question.fingerprint,
+      stepRef: `${story.id}#${confirmation!.id}`,
+    },
+  };
+  const expression = 'contract.quantity * 110';
+  const patch = { upsert: [{ ruleId: reviewed.id, patch: { expression } }] };
+  for (const confirmed of [false, true]) {
+    const taskId = randomUUID();
+    t.prompt.mockImplementationOnce(async () => {
+      const result = await t.tool('mutate_rules', patch);
+      expect(result.result.isError === true).toBe(!confirmed);
+    });
+    const change = `将规则《${reviewed.label}》改成按每件一元一角计算。`;
+    await t.start(taskId, {
+      focus,
+      prompt: confirmed
+        ? `确认并更新：\n${change}\n影响范围：合同总金额。`
+        : change,
+    });
+    await vi.waitFor(() => expect(t.terminals(taskId)).toEqual(['completed']));
+    expect(t.prompt).toHaveBeenLastCalledWith(
+      expect.stringContaining(focus.businessQuestion.stepRef),
+      expect.any(Object),
+    );
+  }
+  expect(
+    (await t.snapshot()).data.document.rules.find(
+      ({ id }) => id === reviewed.id,
+    ),
+  ).toMatchObject({ expression });
+  const stale = randomUUID();
+  await t.start(stale, { expectedRevision: 1, prompt: '继续。', focus });
+  await vi.waitFor(() => expect(t.terminals(stale)).toEqual(['failed']));
+  expect(t.prompt).toHaveBeenCalledTimes(2);
+});
+
 it('keeps accepted dispute evidence intact when an AI edits its source or the dispute', async () => {
   const model = accountingModel();
   const [story] = model.stories;
@@ -1097,6 +1171,17 @@ it('keeps accepted dispute evidence intact when an AI edits its source or the di
 it('keeps automatic drafting additive while blocking an implicit destructive story replacement', async () => {
   const model = accountingModel();
   const [story] = model.stories;
+  story.storytelling = {
+    perspective: 'as_is',
+    activities: [
+      {
+        id: 'quote',
+        actor: '采购方',
+        activity: '查阅',
+        workObject: '历史报价',
+      },
+    ],
+  };
   const [, request] = story.steps;
   const rule = model.rules.find(({ id }) => id === 'rule.contract-total')!;
   const t = await setup(model);
@@ -1112,6 +1197,16 @@ it('keeps automatic drafting additive while blocking an implicit destructive sto
     });
     expect(removed.result.isError).toBe(true);
     expect(JSON.stringify(removed)).toContain('须先说明影响并取得确认');
+    const lostNarrative = await t.tool('upsert_stories', {
+      stories: [
+        {
+          kind: 'fulfillment',
+          story: { ...story, storytelling: { perspective: 'as_is' } },
+        },
+      ],
+    });
+    expect(lostNarrative.result.isError).toBe(true);
+    expect(JSON.stringify(lostNarrative)).toContain('须先说明影响并取得确认');
     const simulated = await t.tool('upsert_stories', {
       stories: [
         {
@@ -1156,9 +1251,18 @@ it('keeps automatic drafting additive while blocking an implicit destructive sto
   expect(after.data.document.relationships).toContainEqual(
     expect.objectContaining({
       targetRef: request.workObjectRef,
+      flowKind: 'automatic_expiry',
       terminalRemedyKind: 'auto_expire',
+      label: '记录到期失效',
+      breachRuleRef: expect.any(String),
     }),
   );
+  const expiry = after.data.document.relationships.find(
+    ({ terminalRemedyKind }) => terminalRemedyKind === 'auto_expire',
+  )!;
+  expect(
+    after.data.document.entities.find(({ id }) => id === expiry.sourceRef),
+  ).toMatchObject({ name: 'auto_expire', label: '自动失效' });
 });
 
 it('refuses a writable retry of a read-only or unknown turn while allowing an ordinary retry', async () => {

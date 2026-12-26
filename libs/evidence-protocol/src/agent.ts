@@ -205,6 +205,13 @@ export const AgentTurnFocusSchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('entities'),
       nodeIds: EntityIdSchema.array().min(1).readonly(),
+      businessQuestion: z
+        .strictObject({
+          id: z.string().min(1),
+          fingerprint: z.string().regex(/^[0-9a-f]{64}$/u),
+          stepRef: z.string().min(1).optional(),
+        })
+        .optional(),
       rehearsal: rehearsalScope.optional(),
       ...inquiryFields,
     })

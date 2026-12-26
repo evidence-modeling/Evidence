@@ -96,19 +96,37 @@ function requiresGuidedConfirmation(
           if (item.kind !== 'fulfillment') return false;
           if (item.story) {
             const replacement = item.story;
-            return document?.stories
-              .find(({ id }) => id === replacement.id)
-              ?.steps.some(({ id, values }) => {
-                const step = replacement.steps.find((step) => step.id === id);
-                const nextValues = step?.values;
-                return (
-                  !step ||
-                  Object.keys(values).some(
-                    (name) =>
-                      !isRecord(nextValues) || !Object.hasOwn(nextValues, name),
-                  )
-                );
-              });
+            const current = document?.stories.find(
+              ({ id }) => id === replacement.id,
+            );
+            if (
+              current?.storytelling &&
+              (!replacement.storytelling ||
+                current.storytelling.activities?.some(
+                  ({ id }) =>
+                    !replacement.storytelling?.activities?.some(
+                      (item) => item.id === id,
+                    ),
+                ) ||
+                current.storytelling.steps?.some(
+                  ({ stepId }) =>
+                    !replacement.storytelling?.steps?.some(
+                      (note) => note.stepId === stepId,
+                    ),
+                ))
+            )
+              return true;
+            return current?.steps.some(({ id, values }) => {
+              const step = replacement.steps.find((step) => step.id === id);
+              const nextValues = step?.values;
+              return (
+                !step ||
+                Object.keys(values).some(
+                  (name) =>
+                    !isRecord(nextValues) || !Object.hasOwn(nextValues, name),
+                )
+              );
+            });
           }
           return (
             item.steps?.remove?.length ||
@@ -589,6 +607,8 @@ export function createRuntimeMcpSession({
             item.kind !== 'fulfillment' ||
             item.story ||
             item.forkFrom ||
+            item.storytelling ||
+            item.cast ||
             !item.storyId ||
             !item.steps?.upsert?.length ||
             item.steps.remove?.length ||
