@@ -76,14 +76,8 @@ export const EditorCanvasStage = ({
   onRetryLayout: () => void;
 }) => {
   const { canvasStageRef, canvasMemory, canvasLens } = surfaces;
-  const {
-    changeScope,
-    scope,
-    focusRequest,
-    zoomCommand,
-    foldContext,
-    focusedContractId,
-  } = navigation;
+  const { changeScope, scope, focusRequest, zoomCommand, foldContext } =
+    navigation;
   const { graphChanges, dispatchIntent, modelActionsBlocked } = modeling;
   const storySummaries = useMemo(() => {
     const summaries = new Map<number, readonly DocumentCardField[]>();
@@ -220,11 +214,12 @@ export const EditorCanvasStage = ({
           graph={state.graph}
           layout={state.canvas.layout}
           projection={state.canvas.projection}
-          focusedContractId={focusedContractId}
           domainFocus={domainFocus}
           onOpenDomain={surfaces.openDomain}
           onViewConcept={onViewConcept}
           onFoldContext={foldContext}
+          onRevealCollapsedNode={navigation.revealCollapsedNode}
+          overviewActions={navigation.overviewActions}
           onQuickMutate={quickMutate}
           onDispatchIntent={modelActionsBlocked ? undefined : dispatchIntent}
           document={state.document}
@@ -242,7 +237,11 @@ export const EditorCanvasStage = ({
             onSelectFork: (fork) =>
               onNavigateGraphStory(fork.flowId, fork.step, fork.title),
           }}
-          flowHighlight={domainFocus ? null : navigation.flowHighlight}
+          flowHighlight={
+            domainFocus || navigation.overviewActive
+              ? null
+              : navigation.flowHighlight
+          }
           activeFlowStep={surfaces.activeFlowStep}
           previewFlowStep={surfaces.previewFlowStep}
           storyRange={navigation.storyRange}
@@ -270,6 +269,7 @@ export const EditorCanvasStage = ({
           onClearFlow={surfaces.escapeFlow}
           onEscapeFlow={surfaces.escapeFlow}
           focusRequest={focusRequest}
+          onConsumeFocusRequest={navigation.consumeFocusRequest}
           zoomCommand={zoomCommand}
           viewportMemory={canvasMemory}
           overlay={

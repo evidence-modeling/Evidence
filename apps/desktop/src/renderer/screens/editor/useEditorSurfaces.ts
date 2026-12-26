@@ -483,6 +483,7 @@ export const useEditorSurfaces = (
     previewFlowStep,
     setPreviewFlowStep,
     collapsedContextIds,
+    setCollapsedContextIds,
     setContextCollapsed,
     canvasMemory,
     openWhatIf,

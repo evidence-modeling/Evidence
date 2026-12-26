@@ -15,6 +15,7 @@ import {
   useFlowHighlight,
   useContextScope,
   type CanvasFocusRequest,
+  type CanvasViewTransform,
   type ZoomDirection,
 } from '@evidence/desktop-feature-canvas';
 import type { EditorSessionState } from '../../state/useEditorSession';
@@ -29,8 +30,38 @@ const outsideScope = (selection: ModelSelection, scope: ContextMembership) =>
       );
 
 export const useCanvasNavigation = (
-  state: EditorSessionState,
-  surfaces: EditorSurfaces,
+  state: Pick<
+    EditorSessionState,
+    'canvas' | 'document' | 'graph' | 'selection' | 'semantics'
+  > & {
+    session: Pick<
+      EditorSessionState['session'],
+      | 'clearSelection'
+      | 'getSelection'
+      | 'select'
+      | 'selectAttribute'
+      | 'selectEdge'
+      | 'selectNodes'
+    >;
+  },
+  surfaces: Pick<
+    EditorSurfaces,
+    | 'selectedScope'
+    | 'setSelectedScope'
+    | 'selectedFlowId'
+    | 'activeFlowStep'
+    | 'previewFlowStep'
+    | 'setPreviewFlowStep'
+    | 'collapsedContextIds'
+    | 'setCollapsedContextIds'
+    | 'setContextCollapsed'
+    | 'closeDelivery'
+    | 'closeGlossary'
+    | 'exitStageView'
+    | 'setCameraFollowMode'
+  > & {
+    layout: Pick<EditorSurfaces['layout'], 'openCompanionGraph'>;
+  },
   simulation: FlowSimulationSnapshot,
   localFlows: readonly FlowScenarioTrace[],
   currentFlows: readonly FlowScenarioTrace[],
@@ -41,6 +72,8 @@ export const useCanvasNavigation = (
     selectedFlowId,
     previewFlowStep,
     setPreviewFlowStep,
+    collapsedContextIds,
+    setCollapsedContextIds,
     setContextCollapsed,
     closeDelivery,
     closeGlossary,
@@ -54,18 +87,27 @@ export const useCanvasNavigation = (
       setRangeChoice({ flowId: selectedFlowId, range }),
     [selectedFlowId],
   );
-  const focusedContractId = useMemo(() => {
-    if (
-      selectedScope &&
-      isContractContext(state.graph.getEntity(selectedScope))
-    )
-      return selectedScope;
-    return (
-      state.document.manifest.entryContextRefs.find((id) =>
-        isContractContext(state.graph.getEntity(id)),
-      ) ?? state.graph.entities().find(isContractContext)?.id
-    );
-  }, [selectedScope, state.graph, state.document.manifest.entryContextRefs]);
+  const { graph, selection, session } = state;
+  const selectedEdge =
+    selection.kind === 'relationship'
+      ? graph.getRelationship(selection.edgeId)
+      : undefined;
+  const selectedRefs = selectedEdge
+    ? [selectedEdge.sourceRef, selectedEdge.targetRef]
+    : selection.kind === 'entities'
+      ? [selection.primaryId]
+      : [];
+  const storyContext = localFlows.find(
+    ({ flowId }) => flowId === selectedFlowId,
+  )?.primaryContextRef;
+  const focusedContractId =
+    [
+      selectedScope,
+      ...selectedRefs.map((id) => ownerContextOf(graph.getEntity(id))),
+      storyContext,
+      ...state.document.manifest.entryContextRefs,
+    ].find((id) => id && isContractContext(graph.getEntity(id))) ??
+    graph.entities().find(isContractContext)?.id;
   const hiddenOwners = state.canvas.projection.hiddenOwners;
   const { semantics } = state;
   const revealOwners = useCallback(
@@ -79,31 +121,34 @@ export const useCanvasNavigation = (
     [semantics, hiddenOwners, setContextCollapsed],
   );
   useEffect(() => {
-    if (focusedContractId) setContextCollapsed(focusedContractId, false);
-    if (state.selection.kind === 'relationship')
-      revealOwners(state.selection.edgeId);
-    else selectedNodeIdsOf(state.selection).forEach(revealOwners);
-  }, [focusedContractId, state.selection, revealOwners, setContextCollapsed]);
+    if (selection.kind === 'relationship') revealOwners(selection.edgeId);
+    else selectedNodeIdsOf(selection).forEach(revealOwners);
+  }, [selection, revealOwners]);
+  const clearFoldedSelection = useCallback(
+    (ids: ReadonlySet<string>) => {
+      const current = session.getSelection();
+      const inside = (ref: string) => {
+        const owner = ownerContextOf(graph.getEntity(ref));
+        return owner !== undefined && ids.has(owner);
+      };
+      if (current.kind === 'entities') {
+        const remaining = current.nodeIds.filter((ref) => !inside(ref));
+        if (remaining.length !== current.nodeIds.length)
+          session.selectNodes(remaining, current.primaryId);
+      } else if (current.kind === 'relationship') {
+        const edge = graph.getRelationship(current.edgeId);
+        if (edge && (inside(edge.sourceRef) || inside(edge.targetRef)))
+          session.clearSelection();
+      }
+    },
+    [graph, session],
+  );
   const foldContext = useCallback(
     (id: string, collapsed: boolean) => {
-      if (collapsed && id === focusedContractId) return;
-      const selection = state.session.getSelection();
-      const inside = (ref: string) => {
-        const entity = state.graph.getEntity(ref);
-        return entity !== undefined && ownerContextOf(entity) === id;
-      };
-      if (collapsed && selection.kind === 'entities') {
-        const remaining = selection.nodeIds.filter((ref) => !inside(ref));
-        if (remaining.length !== selection.nodeIds.length)
-          state.session.selectNodes(remaining, selection.primaryId);
-      } else if (collapsed && selection.kind === 'relationship') {
-        const edge = state.graph.getRelationship(selection.edgeId);
-        if (edge && (inside(edge.sourceRef) || inside(edge.targetRef)))
-          state.session.clearSelection();
-      }
+      if (collapsed) clearFoldedSelection(new Set([id]));
       setContextCollapsed(id, collapsed);
     },
-    [focusedContractId, state.graph, state.session, setContextCollapsed],
+    [clearFoldedSelection, setContextCollapsed],
   );
   const flowHighlight = useFlowHighlight({
     graph: state.graph,
@@ -168,6 +213,74 @@ export const useCanvasNavigation = (
       setSelectedScope(null);
   }, [selectedScope, membership, state.selection, setSelectedScope]);
   const tokenRef = useRef(0);
+  const [overviewActive, setOverviewActive] = useState(false);
+  const [focusOrigin, setFocusOrigin] = useState<{
+    viewport: CanvasViewTransform;
+    selectedScope: string | null;
+    selection: ModelSelection;
+    collapsedContextIds: ReadonlySet<string>;
+    overviewActive: boolean;
+  }>();
+  useEffect(() => {
+    setOverviewActive(false);
+  }, [selectedFlowId, surfaces.activeFlowStep]);
+
+  const contextIds = useMemo(
+    () => new Set(semantics.contextGroups.map(({ contextId }) => contextId)),
+    [semantics],
+  );
+  const hasCollapsedContexts = hiddenOwners.size > 0;
+  const canCollapseAll =
+    contextIds.size > 0 &&
+    (selectedScope !== null ||
+      semantics.contextGroups.some(
+        ({ contextId }) => !collapsedContextIds.has(contextId),
+      ));
+  const showAllContexts = (collapse: boolean) => {
+    if (collapse) clearFoldedSelection(contextIds);
+    setCollapsedContextIds(collapse ? contextIds : new Set());
+    setSelectedScope(null);
+    setOverviewActive(true);
+    setFocusRequest({ fit: 'graph', token: ++tokenRef.current });
+  };
+  const focusContract = (viewport: CanvasViewTransform) => {
+    if (!focusedContractId) return;
+    const next = scopeFor(focusedContractId);
+    if (!next) return;
+    const current = session.getSelection();
+    setFocusOrigin(
+      (origin) =>
+        origin ?? {
+          viewport,
+          selectedScope,
+          selection: current,
+          collapsedContextIds,
+          overviewActive,
+        },
+    );
+    if (current.kind === 'none' || outsideScope(current, next))
+      session.select(focusedContractId);
+    setContextCollapsed(focusedContractId, false);
+    setSelectedScope(focusedContractId);
+    setOverviewActive(true);
+    setFocusRequest({ fit: 'scope', token: ++tokenRef.current });
+  };
+  const returnToOverview = () => {
+    if (!focusOrigin) return;
+    const origin = focusOrigin;
+    const saved = origin.selection;
+    if (saved.kind === 'entities') {
+      if (saved.attributeName !== null && saved.nodeIds.length === 1)
+        session.selectAttribute(saved.primaryId, saved.attributeName);
+      else session.selectNodes(saved.nodeIds, saved.primaryId);
+    } else if (saved.kind === 'relationship') session.selectEdge(saved.edgeId);
+    else session.clearSelection();
+    setCollapsedContextIds(origin.collapsedContextIds);
+    setSelectedScope(origin.selectedScope);
+    setOverviewActive(origin.overviewActive);
+    setFocusOrigin(undefined);
+    setFocusRequest({ viewport: origin.viewport, token: ++tokenRef.current });
+  };
 
   const focusNode = useCallback(
     (
@@ -292,9 +405,19 @@ export const useCanvasNavigation = (
   return {
     flowHighlight,
     storyRange,
+    overviewActive,
+    overviewActions: {
+      collapseAll: canCollapseAll ? () => showAllContexts(true) : undefined,
+      expandAll: hasCollapsedContexts
+        ? () => showAllContexts(false)
+        : undefined,
+      focusContract: focusedContractId ? focusContract : undefined,
+      returnToOverview: focusOrigin ? returnToOverview : undefined,
+    },
     changeStoryRange: (range: CompanionGraphRange) => {
       setStoryRange(range);
       setSelectedScope(null);
+      setOverviewActive(false);
     },
     locateChanges: (nodeIds: readonly string[]) => {
       setStoryRange('story');
@@ -303,8 +426,8 @@ export const useCanvasNavigation = (
       setFocusRequest({ nodeIds, token: ++tokenRef.current });
     },
     changeScope,
-    focusedContractId,
     foldContext,
+    revealCollapsedNode: (id: string) => focusNode(id, false, true),
     scope,
     selectedScope: membership?.contextId ?? null,
     focusNode,
@@ -313,6 +436,8 @@ export const useCanvasNavigation = (
     focusIssue,
     resolveIssueTarget,
     focusRequest,
+    consumeFocusRequest: (token: number) =>
+      setFocusRequest((request) => (request?.token === token ? null : request)),
     zoomCommand,
     requestZoom,
     revealOnGraph,
