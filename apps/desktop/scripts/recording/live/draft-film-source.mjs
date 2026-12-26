@@ -43,7 +43,7 @@ if (import.meta.main) {
         name: '业务原文',
         exact: true,
       });
-      const start = button(dashboard, '开始 AI 起草');
+      const start = button(dashboard, '开始建模');
       await input.waitFor();
       const opening = direct(dashboard);
       await opening.take(scene.cues[0], async () => {

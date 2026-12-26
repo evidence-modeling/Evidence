@@ -37,7 +37,7 @@ async function draft({ dashboard, temp, signal, manifest, save }) {
     exact: true,
   });
   await source.fill(manifest.prompt);
-  const start = button(dashboard, '开始 AI 起草');
+  const start = button(dashboard, '开始建模');
   await start.waitFor();
   manifest.generation = 'requested';
   await save();
