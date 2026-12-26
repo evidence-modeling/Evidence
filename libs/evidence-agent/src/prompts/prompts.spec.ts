@@ -11,8 +11,41 @@ import {
   WHAT_IF_PROMPT,
   WORKFLOW_PROMPT,
 } from './index.js';
+import { GUIDED_MODELING_INSTRUCTIONS } from './workflow.js';
 
 describe('evidence modeling instructions', () => {
+  it('opens a concrete business story in read-only mode and returns to it after a selected question', () => {
+    const { start, discuss, write } = GUIDED_MODELING_INSTRUCTIONS;
+
+    expect(start).toMatch(/此阶段只读.*一笔.*周岚先试坐了一把椅子/u);
+    expect(start).not.toContain('evidence-guidance');
+    expect(discuss).toMatch(
+      /此阶段只读.*点选步骤或字段.*直接定位并回答.*再回到原故事/u,
+    );
+    expect(write).toMatch(/其他渠道、账期或异常.*先把眼前这例讲到业务结果/u);
+    expect(write).toMatch(
+      /从第一句按业务发生顺序复述到结果.*注释或纠正.*才邀请业务方讲一笔有实际差异的第二例/u,
+    );
+    expect(write).toMatch(
+      /明确事实、字段、凭证来源和未核实的约定直接保存到本地草稿.*推翻已核实的约定.*先停下/u,
+    );
+  });
+
+  it('keeps an informal activity and a document annotation in the persisted story', () => {
+    expect(STORMING_PROMPT).toMatch(
+      /只有口述活动.*先在对话中复述.*等故事可建模时保存原有活动/u,
+    );
+    expect(STORMING_PROMPT).toContain(
+      "{ kind: 'fulfillment', storyId, storytelling }",
+    );
+    expect(STORMING_PROMPT).toMatch(
+      /试用、核对实物.*storytelling\.activities.*第一张单据前时省略 afterStepId/u,
+    );
+    expect(STORMING_PROMPT).toMatch(
+      /storytelling\.steps.*activities 按 id 更新，steps 按 stepId 更新/u,
+    );
+  });
+
   it('preserves readers when authored reads replace automatic ones', () => {
     expect(MODELING_PROMPT).toMatch(
       /同一路由的自动查阅步骤.*保留原有读者的查阅步骤.*实际权限差异/,
@@ -60,6 +93,15 @@ describe('evidence modeling instructions', () => {
       'source.entityRef 不得指向渠道或其中的凭证',
     );
     expect(STORMING_PROMPT).toContain('values 按值写入合同条款');
+  });
+
+  it('retains the applicable price version and snapshots the accepted deal', () => {
+    expect(MODELING_PROMPT).toMatch(
+      /定价版本的适用范围、生效时点.*每轮独立的协商报价及有效期.*固化的成交条款/u,
+    );
+    expect(MODELING_PROMPT).toMatch(
+      /实际接受并签署的终局报价.*后续价目表改版.*不改写已签条款/u,
+    );
   });
 
   it('routes targeted model reads before asking for the full document', () => {
@@ -200,6 +242,9 @@ describe('evidence modeling instructions', () => {
       /拆成独立双边合同[^\n]+共享标的物与跨合同凭证引用/,
     );
     expect(CLARIFICATION_PROMPT).toContain('谁有不同意或驳回权');
+    expect(CLARIFICATION_PROMPT).toMatch(
+      /考核指标、业绩归属与核定结果.*金额或比例.*核对是否另有实际结算义务和收付凭证/u,
+    );
     expect(CLARIFICATION_PROMPT).toMatch(
       /年度磋商[^\n]+pre_contract[^\n]+灵活迭代[^\n]+contract/,
     );
@@ -493,6 +538,9 @@ describe('evidence modeling instructions', () => {
     expect(comparison).toMatch(
       /comparisonFlowId[^\n]+upsert_relationships 保存 signs[^\n]+roleify_and_invert_dependency[^\n]+roleBindings/,
     );
+    expect(STORMING_PROMPT).toMatch(
+      /第二例时，先把它独立讲完.*真实跨合同协作、两张确认和双方认可的完成依据都明确后，才用 roleify_and_invert_dependency/u,
+    );
   });
 
   it('prompts for each agreed breach obligor and one confirmation for one delivery', () => {
@@ -639,14 +687,19 @@ describe('evidence modeling instructions', () => {
     expect(WORKFLOW_PROMPT).toContain('真实 HTTP 验收');
   });
 
-  it('stops breach inquiry at automatic termination, legal remedies or no further compensation', () => {
+  it('recurses from the current remedy request until a genuine terminal outcome', () => {
     expect(WHAT_IF_PROMPT).toMatch(
-      /超时自动作废，或自动关闭、终止且对方不承担额外责任时[^\n]+终局处置，不新建履约请求/,
+      /无人操作的超时自动失效.*不新建履约请求或移交凭证.*不演成某人提交了取消/u,
     );
     expect(WHAT_IF_PROMPT).toMatch(
-      /进入法律救济或诉讼，或业务方确认不再约定后续补偿，立即停止向下追问[^\n]+不猜测诉讼[^\n]+\n\n未到终局时，从履约请求向下追问/,
+      /法律救济、仲裁、诉讼只保留事实支持的移交及依据.*没有后续约定义务时停止追问/u,
     );
-    expect(WHAT_IF_PROMPT).not.toContain('这项补偿不履行会怎样');
+    expect(WHAT_IF_PROMPT).toMatch(
+      /从这笔补偿请求继续核对触发与处置.*不能把新违约挂回已关闭的原请求/u,
+    );
+    expect(MODELING_PROMPT).toMatch(
+      /grow_fulfillment\.breachOutcomes.*terminalRemedyKind 为 auto_expire.*on_deadline.*省略 handoff 和 forkSource/u,
+    );
   });
 
   it('asks the modeling agent to record business narration and keep stories anchored', () => {
