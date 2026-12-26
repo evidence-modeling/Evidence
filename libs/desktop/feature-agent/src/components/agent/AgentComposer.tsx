@@ -104,18 +104,32 @@ function ImportedSketch({
   return null;
 }
 
+type ComposerPrefill = { text: string; onPreserveEdits?: () => void };
+
 function useComposerDraft(
-  draft?: { text: string },
+  draft?: ComposerPrefill,
   preserveExisting = false,
   onApply?: (text: string) => void,
+  scope?: string,
 ) {
   const aui = useAui();
   const applied = useRef<typeof draft>(undefined);
+  const suggestedText = useRef<Map<string | undefined, string>>(undefined);
   useLayoutEffect(() => {
     if (!draft || applied.current === draft) return;
     applied.current = draft;
     const composer = aui.composer();
     const previous = composer.getState().text;
+    if (draft.onPreserveEdits) {
+      const seeds = (suggestedText.current ??= new Map());
+      if (previous.trim() && previous !== seeds.get(scope)) {
+        if (previous !== draft.text) draft.onPreserveEdits();
+        return;
+      }
+      seeds.set(scope, draft.text);
+      if (previous !== draft.text) composer.setText(draft.text);
+      return;
+    }
     if (
       (preserveExisting && previous.trim()) ||
       previous === draft.text ||
@@ -125,7 +139,7 @@ function useComposerDraft(
     const text = previous.trim() ? `${previous}\n\n${draft.text}` : draft.text;
     composer.setText(text);
     onApply?.(text);
-  }, [aui, draft, preserveExisting, onApply]);
+  }, [aui, draft, preserveExisting, onApply, scope]);
 }
 
 export type ScopedComposerDrafts = ReadonlyMap<
@@ -190,7 +204,7 @@ interface AgentComposerProps
   checkpoints: ReturnType<typeof useTurnCheckpoints>;
   onOpenStory: (flowId: string) => void;
   initialPrompt?: string;
-  composerDraft?: { text: string };
+  composerDraft?: ComposerPrefill;
   draftScope?: string;
   transientDraftScope?: string;
   startAiDraft?: boolean;
@@ -450,6 +464,8 @@ function ScopedAgentComposer(
   useComposerDraft(
     clearedGlossaryDraft ? undefined : composerDraft,
     !!readOnlyQuestion,
+    undefined,
+    scope,
   );
   useComposerDraft(props.reviewDraft, false, onReviewDraftEdit);
   const [composing, setComposing] = useState(false);

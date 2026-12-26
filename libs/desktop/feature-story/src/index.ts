@@ -10,6 +10,7 @@ export { ReadStoryPermissionsView } from './components/story/ReadStoryPermission
 export type { DomainStorySource } from './components/story/StorySourceList';
 export { SupportingSourceDialog } from './components/story/SupportingSourceDialog';
 export { FlowNavigatorRail } from './components/story/FlowNavigatorRail';
+export { BusinessAnswerChoices } from './components/story/TriageInboxSection';
 export type { StoryEngineeringNavigation } from './components/story/StoryScriptView';
 export { StoryReviewStage } from './components/story/StoryReviewStage';
 export { StoryVariationComparison } from './components/story/StoryVariationComparison';

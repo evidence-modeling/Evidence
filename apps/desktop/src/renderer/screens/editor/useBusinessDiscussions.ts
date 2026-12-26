@@ -10,6 +10,12 @@ type Decision = 'later' | 'answered';
 type QuestionIdentity = Pick<BusinessQuestion, 'id' | 'fingerprint'>;
 type StoredDecision = QuestionIdentity & { decision: Decision };
 
+type SelectedDiscussion = {
+  key: string;
+  item: QuestionIdentity;
+  answerDraft?: { text: string };
+};
+
 const storageKey = (rootPath: string, modelId: string) =>
   `evidence.businessDiscussions.v1:${JSON.stringify([rootPath, modelId])}`;
 
@@ -78,10 +84,7 @@ export function useBusinessDiscussions(graph: DomainGraph, rootPath: string) {
     key,
     decisions: readDecisions(key),
   }));
-  const [selected, setSelected] = useState<{
-    key: string;
-    item: QuestionIdentity;
-  }>();
+  const [selected, setSelected] = useState<SelectedDiscussion>();
   if (stored.key !== key) setStored({ key, decisions: readDecisions(key) });
   useEffect(() => {
     const receive = (event: StorageEvent) => {
@@ -109,6 +112,13 @@ export function useBusinessDiscussions(graph: DomainGraph, rootPath: string) {
     selected?.key === key
       ? pending.find((item) => matches(selected.item, item))
       : undefined;
+  if (selected && !active) setSelected(undefined);
+
+  const answerDraft = active ? selected?.answerDraft : undefined;
+  const currentDecision = (item: QuestionIdentity) =>
+    readDecisions(key).find((entry) => matches(entry, item))?.decision;
+  const isReplyCurrent = (item: QuestionIdentity) =>
+    !!active && matches(active, item) && currentDecision(item) === undefined;
 
   const save = (item: BusinessQuestion, decision?: Decision) => {
     const current = readDecisions(key).filter((entry) => entry.id !== item.id);
@@ -128,18 +138,30 @@ export function useBusinessDiscussions(graph: DomainGraph, rootPath: string) {
     pending,
     later,
     active,
-    start: (item: BusinessQuestion) => {
-      if (!pending.some((candidate) => matches(candidate, item))) {
-        if (!later.some((candidate) => matches(candidate, item)) || !save(item))
-          return false;
-      }
-      const { id, fingerprint } = item;
-      setSelected({ key, item: { id, fingerprint } });
+    answerDraft,
+    isReplyCurrent,
+    start: (item: BusinessQuestion, answerId?: string) => {
+      const current = questions.find((candidate) => matches(candidate, item));
+      if (!current) return false;
+      const answer = answerId
+        ? current.answers.find(({ id }) => id === answerId)
+        : undefined;
+      if (answerId && !answer) return false;
+      const decision = currentDecision(current);
+      if (decision === 'answered' || (decision === 'later' && !save(current)))
+        return false;
+      const { id, fingerprint } = current;
+      setSelected({
+        key,
+        item: { id, fingerprint },
+        answerDraft: answer && { text: answer.label },
+      });
       return true;
     },
     postpone: (item: BusinessQuestion) => {
       if (
         pending.some((candidate) => matches(candidate, item)) &&
+        currentDecision(item) === undefined &&
         save(item, 'later') &&
         active &&
         matches(active, item)
@@ -147,7 +169,7 @@ export function useBusinessDiscussions(graph: DomainGraph, rootPath: string) {
         setSelected(undefined);
     },
     answer: (item: BusinessQuestion) => {
-      if (active && matches(active, item) && save(item, 'answered'))
+      if (isReplyCurrent(item) && save(item, 'answered'))
         setSelected(undefined);
     },
     dismiss: () => setSelected(undefined),

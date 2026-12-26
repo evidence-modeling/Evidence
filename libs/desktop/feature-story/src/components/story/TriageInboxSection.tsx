@@ -267,10 +267,46 @@ export function TriageInboxSection({
   );
 }
 
+export function BusinessAnswerChoices({
+  item,
+  questionId,
+  blocked,
+  onChoose,
+}: {
+  item: BusinessQuestion;
+  questionId: string;
+  blocked?: boolean;
+  onChoose: (item: BusinessQuestion, answerId: string) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-labelledby={questionId}
+      className="flex flex-wrap gap-1"
+    >
+      {item.answers.map(({ id, label, recommended }) => (
+        <Button
+          key={id}
+          type="button"
+          size="xs"
+          variant={recommended ? 'secondary' : 'outline'}
+          className="touch-target h-auto min-h-6 whitespace-normal text-start"
+          disabled={blocked}
+          onClick={() => onChoose(item, id)}
+        >
+          {label}
+          {recommended && <span className="text-muted-foreground">建议</span>}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 export function DiscussionInboxSection({
   pending,
   later,
   activeId,
+  recommendedId,
   collapseCount,
   onDiscuss,
   onLater,
@@ -280,8 +316,9 @@ export function DiscussionInboxSection({
   pending: readonly BusinessQuestion[];
   later: readonly BusinessQuestion[];
   activeId?: string;
+  recommendedId?: string;
   collapseCount: number;
-  onDiscuss: (item: BusinessQuestion) => void;
+  onDiscuss: (item: BusinessQuestion, answerId?: string) => void;
   onLater: (item: BusinessQuestion) => void;
   onLocate: (item: BusinessQuestion) => void;
   blocked?: boolean;
@@ -309,12 +346,15 @@ export function DiscussionInboxSection({
       .filter(Boolean)
       .join(' · ');
     const discuss = tab === 'pending' ? '讨论' : '继续讨论';
+    const showAnswers = tab === 'pending' && item.id === recommendedId;
+    const questionId = `${contentId}-${item.id}`;
     return (
       <li
         key={item.id}
         className="min-w-0 rounded border border-border/60 px-2 py-1.5"
       >
         <p
+          id={questionId}
           className={cn(
             'text-xs wrap-anywhere',
             activeId === item.id && 'font-semibold text-primary',
@@ -325,16 +365,26 @@ export function DiscussionInboxSection({
         <p className="mt-0.5 text-[11px] text-muted-foreground wrap-anywhere">
           {location}
         </p>
+        {showAnswers && (
+          <div className="mt-1">
+            <BusinessAnswerChoices
+              item={item}
+              questionId={questionId}
+              blocked={blocked}
+              onChoose={onDiscuss}
+            />
+          </div>
+        )}
         <div className="mt-1 flex flex-wrap items-center gap-1">
           <Button
             size="xs"
             variant="outline"
             className="touch-target"
-            aria-label={`${discuss} ${item.title} · ${item.entityLabel}`}
+            aria-label={`${showAnswers ? '自己回答' : discuss} ${item.title} · ${item.entityLabel}`}
             disabled={blocked}
             onClick={() => onDiscuss(item)}
           >
-            {discuss}
+            {showAnswers ? '自己回答' : discuss}
           </Button>
           {tab === 'pending' && (
             <Button
