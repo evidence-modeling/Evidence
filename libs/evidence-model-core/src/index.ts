@@ -153,6 +153,11 @@ export {
 } from './story/storyProjectionDiff.js';
 export { storyRoleLabel } from './story/storyRoleLabel.js';
 export {
+  createStoryReceiptTrace,
+  type StoryReceiptTraceDirection,
+  type StoryReceiptTraceEntry,
+} from './story/storyReceiptTrace.js';
+export {
   summarizeStoryReceipt,
   summarizeStoryReceiptFields,
 } from './story/storyReceiptSummary.js';

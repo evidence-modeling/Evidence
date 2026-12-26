@@ -21,12 +21,75 @@ import {
 } from './flowStoryProjector.js';
 import { applyStoryAnalysis } from './storyAnalysis.js';
 import { summarizeStoryReceipt } from './storyReceiptSummary.js';
+import { createStoryReceiptTrace } from './storyReceiptTrace.js';
 import type { FlowReadinessInput } from './flowProgress.js';
 import { rehearsalRangeOf } from './flowProgress.js';
 import {
   computeStoryProjectionDiff,
   storyProjectionStepKey,
 } from './storyProjectionDiff.js';
+
+it('traces only exact receipt dependencies in either direction through imported steps and fixtures', () => {
+  const first = stepFixture({
+    ref: 'purchase/alfa#request',
+    origin: 'prerequisite',
+    prerequisiteAlias: 'alfa',
+    values: { ref: 'PO-41' },
+    asOf: '2026-10-01T09:00:00Z',
+  });
+  const unrelated = stepFixture({
+    ...first,
+    sequence: 2,
+    ref: 'purchase/bravo#request',
+    prerequisiteAlias: 'bravo',
+    asOf: '2026-09-01T09:00:00Z',
+  });
+  const sourceRef = 'purchase#reconciliation';
+  const middle = stepFixture({
+    sequence: 3,
+    ref: 'purchase#payment',
+    basedOn: [sourceRef],
+  });
+  const end = stepFixture({
+    sequence: 4,
+    ref: 'purchase#closure',
+    basedOn: [middle.ref, 'purchase#source-unavailable'],
+  });
+  const projection = projectStoryFacts({
+    ...flowFixture([first, unrelated, middle, end]),
+    fixtures: [
+      {
+        storyId: 'purchase',
+        fixtureId: 'reconciliation',
+        ref: sourceRef,
+        origin: 'local',
+        entityId: 'reconciliation',
+        entityLabel: '核对材料',
+        dependsOn: [first.ref],
+        values: { ref: 'REC-1' },
+      },
+    ],
+  });
+  const trace = createStoryReceiptTrace(projection);
+  const path = (key: string, direction: 'upstream' | 'downstream') =>
+    trace
+      .links(key, direction)
+      .map((entry) => [entry.key, ...entry.via.map((hop) => hop.key)]);
+
+  expect(path(end.ref, 'upstream')).toEqual([
+    [middle.ref],
+    [sourceRef, middle.ref],
+    [first.ref, middle.ref, sourceRef],
+  ]);
+  expect(path(first.ref, 'downstream')).toEqual([
+    [sourceRef],
+    [middle.ref, sourceRef],
+    [end.ref, sourceRef, middle.ref],
+  ]);
+  expect(trace.links(unrelated.ref, 'downstream')).toEqual([]);
+  expect(trace.scene(first.ref)).toMatchObject({ prerequisiteAlias: 'alfa' });
+  expect(trace.scene(end.ref)?.documentCard.unavailableSourceCount).toBe(1);
+});
 
 it('offers rehearsal data independently of the modeling frontier', () => {
   const model = createProcurementModel();

@@ -645,8 +645,17 @@ function projectStoryFactsWithGraph(
   }
 
   const referenceLabel = storyDocumentReferences(ordered, exact);
-  const fixturesByRef = new Map(
-    (trace.fixtures ?? []).map((fixture) => [fixture.ref, fixture]),
+  const fixtures = (trace.fixtures ?? []).map((fixture) => ({
+    source: storyReceiptSourceOf({
+      ref: fixture.ref,
+      values: fixture.values,
+      entityLabel: fixture.entityLabel,
+      instanceLabel: fixture.prerequisiteAlias,
+    }),
+    dependsOn: fixture.dependsOn,
+  }));
+  const fixtureSources = new Map(
+    fixtures.map(({ source }) => [source.receiptRef, source]),
   );
   const fieldTrails =
     graph &&
@@ -844,13 +853,8 @@ function projectStoryFactsWithGraph(
               verb: step.activity,
               isBreach,
               trailFor: fieldTrails?.(step),
-              sourceOf: (ref) => {
-                const fixture = fixturesByRef.get(ref);
-                return (
-                  receiptSources.get(ref) ??
-                  (fixture && { title: fixture.entityLabel })
-                );
-              },
+              sourceOf: (ref) =>
+                receiptSources.get(ref) ?? fixtureSources.get(ref),
             },
           ),
           ...(statusLabel !== undefined && { statusLabel }),
@@ -895,6 +899,17 @@ function projectStoryFactsWithGraph(
       ? graph?.getEntity(trace.primaryContextRef)?.label
       : undefined,
     prerequisiteFacts: [...summaries.values()],
+    ...(source === 'authored' &&
+    (fixtures.length || scenes.length < ordered.length)
+      ? {
+          receiptTrace: {
+            prerequisiteScenes: [...priorScenes.values()].filter(
+              ({ origin }) => !trace.journey && origin !== 'local',
+            ),
+            fixtures,
+          },
+        }
+      : {}),
     kind: trace.kind,
     forkedFrom: trace.forkedFrom,
     ...(branchContext && { branchContext }),

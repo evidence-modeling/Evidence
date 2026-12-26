@@ -52,12 +52,22 @@ export const internalIdentifierText = (value: string) =>
   value.includes('#') ||
   /^(?:[\da-f]{32,}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/iu.test(value);
 
-export function storyReceiptSourceOf(step: FlowStepTrace): StoryReceiptSource {
-  const ref = step.values.ref;
+export function storyReceiptSourceOf({
+  ref: receiptRef,
+  values,
+  entityLabel: title,
+  asOf,
+  instanceLabel,
+}: Pick<
+  FlowStepTrace,
+  'ref' | 'values' | 'entityLabel' | 'asOf' | 'instanceLabel'
+>): StoryReceiptSource & { readonly receiptRef: string } {
+  const ref = values.ref;
   return {
-    title: step.entityLabel,
-    date: businessDate(step.asOf),
-    instanceLabel: step.instanceLabel,
+    title,
+    receiptRef,
+    date: businessDate(asOf),
+    instanceLabel,
     ...(typeof ref === 'string' &&
       ref.trim() &&
       !internalIdentifierText(ref) && { referenceCode: ref }),
@@ -693,12 +703,13 @@ export const buildStoryDocument = (
   const referenceCode = documentReferenceOf(step);
   const { referenceCode: businessReferenceCode } = storyReceiptSourceOf(step);
   const instanceIdentifier = step.values.id;
-  const sources =
-    sourceOf &&
-    [...new Set(step.basedOn)].flatMap((ref) => {
-      const source = sourceOf(ref);
-      return source ? [source] : [];
-    });
+  const sourceRefs = new Set(step.basedOn);
+  const sources: StoryReceiptSource[] = [];
+  for (const ref of sourceRefs) {
+    const source = sourceOf?.(ref);
+    if (source) sources.push(source);
+  }
+  const unavailableSourceCount = sourceRefs.size - sources.length;
   return {
     title: step.entityLabel,
     ...(calculation && { calculation }),
@@ -707,7 +718,8 @@ export const buildStoryDocument = (
     ...(typeof instanceIdentifier === 'string' &&
       instanceIdentifier.trim() &&
       instanceIdentifier !== referenceCode && { instanceIdentifier }),
-    ...(sources?.length && { sources }),
+    ...(sources.length && { sources }),
+    ...(unavailableSourceCount > 0 && { unavailableSourceCount }),
     statusLabel: completedStoryDocumentStatus(verb, isBreach),
     isBreach,
     ...(actorLabel &&

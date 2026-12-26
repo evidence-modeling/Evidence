@@ -20,6 +20,7 @@ export type DocumentCardFieldEmphasis = 'normal' | 'number' | 'highlight';
 
 export interface StoryReceiptSource {
   readonly title: string;
+  readonly receiptRef?: string;
   readonly date?: string;
   readonly instanceLabel?: string;
   readonly referenceCode?: string;
@@ -130,6 +131,7 @@ export interface StoryDocumentCard {
   readonly businessReferenceCode?: string;
   readonly instanceIdentifier?: string;
   readonly sources?: readonly StoryReceiptSource[];
+  readonly unavailableSourceCount?: number;
   readonly statusLabel: string;
   readonly isBreach: boolean;
   readonly submittedBy?: string;
@@ -294,6 +296,13 @@ export interface BusinessStoryProjection {
   readonly primaryContextRef?: string;
   readonly primaryContextLabel?: string;
   readonly prerequisiteFacts?: readonly StoryPrerequisiteFacts[];
+  readonly receiptTrace?: {
+    readonly prerequisiteScenes: readonly StoryScene[];
+    readonly fixtures: readonly {
+      readonly source: StoryReceiptSource & { readonly receiptRef: string };
+      readonly dependsOn: readonly string[];
+    }[];
+  };
   readonly kind?: StoryKind;
   readonly forkedFrom?: StoryForkAnchor;
   readonly branchContext?: string;
