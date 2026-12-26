@@ -9,7 +9,10 @@ import {
   DropdownMenuLabel,
 } from '@evidence/desktop-ui-kit';
 import { ChevronDown, FileText, History } from 'lucide-react';
-import type { TriageItem } from '@evidence/desktop-feature-story';
+import {
+  BusinessAnswerChoices,
+  type TriageItem,
+} from '@evidence/desktop-feature-story';
 import type { BusinessQuestion } from '@evidence/model-core';
 import { canonicalStepRef } from '@evidence/schema';
 import { matchesCanvasFocus } from '@evidence/model-session/view';
@@ -18,7 +21,7 @@ import {
   AgentComposer,
   getGuidedProposal,
 } from '@evidence/desktop-feature-agent';
-import { draftRequest, guidedIntent } from './guidedIntent';
+import { draftRequest } from './guidedIntent';
 import {
   type AgentTurnFocus,
   type InquiryFocus,
@@ -51,6 +54,12 @@ import {
 import type { GlossaryQuestions } from './useGlossaryQuestion';
 
 const canvasFocus = { kind: 'canvas' } as const;
+const modelingModeLabels = {
+  automatic: '自动建模',
+  rapid: '快速起草',
+  guided: '引导式建模',
+} as const;
+const modelingModes = ['automatic', 'rapid', 'guided'] as const;
 export const EditorAiComposer = ({
   state,
   surfaces,
@@ -87,7 +96,10 @@ export const EditorAiComposer = ({
   discussion?: {
     active?: BusinessQuestion;
     recommended?: BusinessQuestion;
-    onStart: (item: BusinessQuestion) => void;
+    answerDraft?: { text: string };
+    blocked: boolean;
+    isReplyCurrent: (item: BusinessQuestion) => boolean;
+    onStart: (item: BusinessQuestion, answerId?: string) => void;
     onLater: (item: BusinessQuestion) => void;
     onAnswer: (item: BusinessQuestion) => void;
     onDismiss: () => void;
@@ -95,6 +107,7 @@ export const EditorAiComposer = ({
 }) => {
   const dockRef = useRef<HTMLElement>(null);
   const contextId = useId();
+  const discussionQuestionId = useId();
   const [readOnlyScopes, setReadOnlyScopes] = useState(new Set<string>());
   const setReadOnly = (scope: string, enabled: boolean) =>
     setReadOnlyScopes((prev) => {
@@ -137,6 +150,16 @@ export const EditorAiComposer = ({
       discussionItem.id,
       discussionItem.fingerprint,
     ]);
+  const answerDraft = discussionItem ? discussion?.answerDraft : undefined;
+  const discussionDraft = useMemo(
+    () =>
+      answerDraft && {
+        ...answerDraft,
+        onPreserveEdits: () =>
+          toast.info('已保留正在编辑的答复。清空输入后可重新点选。'),
+      },
+    [answerDraft],
+  );
   const glossaryUnavailable =
     glossary &&
     (ai?.status === null
@@ -328,7 +351,8 @@ export const EditorAiComposer = ({
     whatIfFocus
   );
   const canChooseMode = !glossary && !reviewSubject && !toolDraft;
-  const guided = canChooseMode && !storyCommentDraft && modeling.guided;
+  const guided =
+    canChooseMode && !storyCommentDraft && modeling.mode === 'guided';
   const modeScope = conversationDraftScope ?? 'canvas';
   const readOnlyMode =
     !guided && canChooseMode && readOnlyScopes.has(modeScope);
@@ -342,7 +366,7 @@ export const EditorAiComposer = ({
   const current = () =>
     !blocked && state.session.revision() === revision && !agent.running;
   const suggestedDiscussion =
-    !glossary && !reviewSubject && !toolDraft
+    !glossary && !reviewSubject && !toolDraft && !readOnlyMode
       ? discussion?.recommended
       : undefined;
   const visibleDiscussion = discussionItem ?? suggestedDiscussion;
@@ -702,9 +726,9 @@ export const EditorAiComposer = ({
               {canChooseMode && !storyCommentDraft && (
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>
-                    {guided ? '引导式建模' : '快速起草'}
+                    {modelingModeLabels[modeling.mode]}
                   </DropdownMenuLabel>
-                  {guided && (
+                  {modeling.mode !== 'rapid' && (
                     <DropdownMenuItem
                       disabled={hasDraft}
                       onSelect={() => prefill(draftRequest)}
@@ -712,14 +736,19 @@ export const EditorAiComposer = ({
                       让 AI 起草…
                     </DropdownMenuItem>
                   )}
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      setReadOnly(modeScope, false);
-                      modeling.setGuided(!guided);
-                    }}
-                  >
-                    {guided ? '切换到快速起草' : '切换到引导式建模'}
-                  </DropdownMenuItem>
+                  {modelingModes.map((value) =>
+                    value === modeling.mode ? null : (
+                      <DropdownMenuItem
+                        key={value}
+                        onSelect={() => {
+                          setReadOnly(modeScope, false);
+                          modeling.setMode(value);
+                        }}
+                      >
+                        {`切换到${modelingModeLabels[value]}`}
+                      </DropdownMenuItem>
+                    ),
+                  )}
                 </DropdownMenuGroup>
               )}
               {hasDraft && <DropdownMenuItem>取消</DropdownMenuItem>}
@@ -729,8 +758,13 @@ export const EditorAiComposer = ({
       }
       dispatchIntent={(intent) => {
         if (glossary) return Promise.resolve(false);
-        if (discussionFocus) {
-          if (!current() || !intent.prompt?.trim())
+        if (discussionItem && discussionFocus) {
+          if (
+            !current() ||
+            !intent.prompt?.trim() ||
+            discussion?.blocked ||
+            !discussion?.isReplyCurrent(discussionItem)
+          )
             return Promise.resolve(false);
           return dispatchIntent(
             { ...intent, focus: discussionFocus, sketch: false },
@@ -739,23 +773,18 @@ export const EditorAiComposer = ({
             { revision },
           );
         }
-        const route =
-          canChooseMode && !readOnlyMode && !storyCommentDraft && intent.prompt
-            ? guidedIntent(intent.prompt)
-            : undefined;
-        if (route) {
-          if (!current() || !intent.prompt) return Promise.resolve(false);
-          const phase =
-            route === 'review' || route === 'discuss'
-              ? 'discuss'
-              : guided
-                ? route
-                : 'handover';
+        if (
+          canChooseMode &&
+          !readOnlyMode &&
+          !storyCommentDraft &&
+          intent.prompt
+        ) {
+          if (!current()) return Promise.resolve(false);
           if (intent.prompt.trim() === draftRequest) {
             toast.info('请补充要起草的业务范围。');
             return Promise.resolve(false);
           }
-          return modeling.submitGuided(intent, phase, conversationDraftScope);
+          return modeling.submitModelingIntent(intent, conversationDraftScope);
         }
         const draft =
           composerDraft?.intent && activeFocus === composerDraft.focus
@@ -827,6 +856,7 @@ export const EditorAiComposer = ({
       modelActionsBlocked={
         modelActionsBlocked ||
         reviewBlocked ||
+        (!!discussionItem && !!discussion?.blocked) ||
         ((!!storyCommentDraft || !!discussionItem || guided) && blocked)
       }
       commandBarRef={surfaces.commandBarRef}
@@ -858,13 +888,14 @@ export const EditorAiComposer = ({
       composerDraft={
         glossary
           ? glossary.draft
-          : review.subject ||
-              discussionItem ||
-              composerDraft?.prefillSent ||
-              (whatIfDraft && !whatIfFocus) ||
-              (variationDraft && activeFocus !== variationDraft)
-            ? undefined
-            : composerDraft
+          : discussionItem
+            ? discussionDraft
+            : review.subject ||
+                composerDraft?.prefillSent ||
+                (whatIfDraft && !whatIfFocus) ||
+                (variationDraft && activeFocus !== variationDraft)
+              ? undefined
+              : composerDraft
       }
       transientDraftScope={modeling.composerDraft?.scope}
       draftScope={
@@ -1020,16 +1051,31 @@ export const EditorAiComposer = ({
       settings={
         <>
           {discussion && visibleDiscussion && (
-            <div className="w-full min-w-0 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs">
-              <p className="font-medium wrap-anywhere">
+            <div className="flex w-full min-w-0 flex-col gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs">
+              <p
+                id={discussionQuestionId}
+                className="font-medium wrap-anywhere"
+              >
                 {visibleDiscussion.question}
               </p>
-              <div className="mt-1 flex flex-wrap items-center gap-1">
+              <BusinessAnswerChoices
+                item={visibleDiscussion}
+                questionId={discussionQuestionId}
+                blocked={blocked || discussion.blocked}
+                onChoose={discussion.onStart}
+              />
+              {discussionItem && discussionDraft && (
+                <p className="text-muted-foreground">
+                  可补充具体约定，再发送讨论回复。
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-1">
                 <Button
+                  type="button"
                   size="xs"
-                  variant="outline"
+                  variant="ghost"
                   className="touch-target"
-                  disabled={blocked}
+                  disabled={blocked || discussion.blocked}
                   onClick={() => {
                     if (discussionItem) {
                       discussion.onAnswer(discussionItem);
@@ -1037,9 +1083,10 @@ export const EditorAiComposer = ({
                     } else discussion.onStart(visibleDiscussion);
                   }}
                 >
-                  {discussionItem ? '标为已回答' : '讨论这个问题'}
+                  {discussionItem ? '标为已回答' : '自己回答'}
                 </Button>
                 <Button
+                  type="button"
                   size="xs"
                   variant="ghost"
                   className="touch-target"

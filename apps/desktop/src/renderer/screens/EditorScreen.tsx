@@ -39,7 +39,10 @@ import {
   prettyCanonicalJson,
   type Assumption,
 } from '@evidence/schema';
-import type { EvidenceProjectSummary } from '@evidence/desktop-contracts/projects';
+import type {
+  EvidenceProjectSummary,
+  ProjectModelingLaunch,
+} from '@evidence/desktop-contracts/projects';
 import { WorkbenchSaveStatus } from '../components/WorkbenchSaveStatus';
 import { CommandPalette } from '../components/command/CommandPalette';
 import {
@@ -147,7 +150,7 @@ export const EditorScreen = ({ rootPath }: { rootPath: string }) => {
           persistenceId,
           initialPrompt,
           startAiDraft,
-          guidedModeling,
+          modeling: modelingLaunch,
         }) => (
           <EditorWorkspace
             project={project}
@@ -155,7 +158,7 @@ export const EditorScreen = ({ rootPath }: { rootPath: string }) => {
             persistenceId={persistenceId}
             initialPrompt={initialPrompt}
             startAiDraft={startAiDraft}
-            guidedModeling={guidedModeling}
+            modelingLaunch={modelingLaunch}
           />
         )}
       </ProjectLoader>
@@ -169,7 +172,7 @@ interface EditorWorkspaceProps {
   snapshot: EditorSnapshot;
   initialPrompt?: string;
   startAiDraft?: boolean;
-  guidedModeling?: true;
+  modelingLaunch?: ProjectModelingLaunch;
 }
 
 const EditorWorkspace = ({
@@ -178,7 +181,7 @@ const EditorWorkspace = ({
   persistenceId,
   initialPrompt,
   startAiDraft,
-  guidedModeling,
+  modelingLaunch,
 }: EditorWorkspaceProps) => {
   const [projection] = useState(() => {
     return remoteProjection(
@@ -221,7 +224,8 @@ const EditorWorkspace = ({
     state,
     surfaces,
     reviewComments,
-    guidedModeling,
+    modelingLaunch,
+    initialPrompt,
   );
   const { liveModel, modelActionsBlocked } = modeling;
   const review = useEditorReview(state, surfaces, modeling);
@@ -656,6 +660,8 @@ const EditorWorkspace = ({
     ({ flowId }) => flowId === selectedFlowId,
   );
   const discussions = useBusinessDiscussions(state.graph, state.rootPath);
+  const discussionBlocked =
+    pendingPersistence || modelActionsBlocked || !!state.reloadError;
   const discussionStep = activeStory?.steps.find(
     ({ sequence }) => sequence === surfaces.activeFlowStep,
   );
@@ -1167,9 +1173,16 @@ const EditorWorkspace = ({
     openConversation: modeling.focusComposer,
     openTerm: glossary.openCitation,
   });
-  const startBusinessDiscussion = (item: BusinessQuestion) => {
-    if (externalConflict || modelActionsBlocked || state.reloadError) return;
-    if (!locateBusinessQuestion(item, false) || !discussions.start(item)) {
+  const startBusinessDiscussion = (
+    item: BusinessQuestion,
+    answerId?: string,
+  ) => {
+    if (discussionBlocked || state.session.isDocumentLocked()) return;
+    if (
+      state.session.revision() !== state.persistenceRevision ||
+      !discussions.start(item, answerId) ||
+      !locateBusinessQuestion(item, false)
+    ) {
       toast.info('业务问题已变化，请从待讨论重新选择。');
       return;
     }
@@ -2132,10 +2145,8 @@ ${intent.prompt}`,
                 pending: discussions.pending,
                 later: discussions.later,
                 activeId: discussions.active?.id,
-                blocked:
-                  externalConflict ||
-                  modelActionsBlocked ||
-                  !!state.reloadError,
+                recommendedId: recommendedDiscussion?.id,
+                blocked: discussionBlocked,
                 onDiscuss: startBusinessDiscussion,
                 onLater: discussions.postpone,
                 onLocate: locateBusinessQuestion,
@@ -2184,7 +2195,12 @@ ${intent.prompt}`,
               inbox={inbox}
               discussion={{
                 active: discussions.active,
-                recommended: recommendedDiscussion,
+                recommended: pendingPersistence
+                  ? undefined
+                  : recommendedDiscussion,
+                answerDraft: discussions.answerDraft,
+                blocked: discussionBlocked,
+                isReplyCurrent: discussions.isReplyCurrent,
                 onStart: startBusinessDiscussion,
                 onLater: discussions.postpone,
                 onAnswer: discussions.answer,
@@ -2374,6 +2390,7 @@ ${intent.prompt}`,
             className="h-full min-h-0"
           >
             <StoryReviewStage
+              onCompareStories={openComparison}
               changeReview={
                 storyHandle
                   ? {

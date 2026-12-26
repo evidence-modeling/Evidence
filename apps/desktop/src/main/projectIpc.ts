@@ -72,7 +72,7 @@ export interface ProjectIpcOptions {
     rootPath: string,
     initialPrompt?: string,
     startAiDraft?: boolean,
-    guidedModeling?: ProjectSourceHandoff['guidedModeling'],
+    modeling?: ProjectSourceHandoff['modeling'],
   ) => unknown;
   ownsProject?: (sender: WebContents, rootPath: string) => boolean;
   takeInitialPrompt?: (sender: WebContents) => ProjectSourceHandoff | undefined;
@@ -191,6 +191,7 @@ export function registerProjectIpc({
   ipcMain.handle(
     EVIDENCE_IPC_CHANNELS.startDraft,
     async ({ sender }, input: StartDraftInput) => {
+      const modeling = input?.modeling;
       if (
         !isDashboard(sender) ||
         !input ||
@@ -200,7 +201,12 @@ export function registerProjectIpc({
         !input.initialPrompt.trim() ||
         (input.startAiDraft !== undefined &&
           typeof input.startAiDraft !== 'boolean') ||
-        (input.guidedModeling !== undefined && input.guidedModeling !== true)
+        (modeling !== undefined &&
+          (!modeling ||
+            (modeling.mode !== 'automatic' &&
+              modeling.mode !== 'rapid' &&
+              modeling.mode !== 'guided') ||
+            (modeling.source !== undefined && modeling.source !== 'file')))
       )
         return { success: false, error: '缺少有效的业务原文。' } as const;
       const result = await projects.create({ name: input.name });
@@ -210,7 +216,7 @@ export function registerProjectIpc({
           result.project.rootPath,
           input.initialPrompt,
           input.startAiDraft,
-          input.guidedModeling,
+          modeling,
         );
         if (
           (await preferences.get().catch(() => undefined))

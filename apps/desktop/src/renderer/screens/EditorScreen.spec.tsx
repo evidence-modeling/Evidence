@@ -75,7 +75,7 @@ function openDeliveryFromToolbar() {
 }
 
 describe('EditorScreen', () => {
-  it('moves a business discussion across reopen and sends a reply with the same evidence focus', async () => {
+  it('reopens a saved business discussion and sends the edited choice with the same evidence focus', async () => {
     const model = createDesktopStoryFixture();
     const rootPath = '/models/business-discussion';
     const key = `evidence.businessDiscussions.v1:${JSON.stringify([rootPath, model.manifest.id])}`;
@@ -93,7 +93,8 @@ describe('EditorScreen', () => {
     await readyCanvas();
     const before = await openInbox();
     fireEvent.click(before.getByRole('button', { name: `稍后讨论 ${item}` }));
-    expect(before.queryByRole('button', { name: `讨论 ${item}` })).toBeNull();
+    const openAnswer = { name: new RegExp(`^(讨论|自己回答) ${item}$`) };
+    expect(before.queryByRole('button', openAnswer)).toBeNull();
     first.unmount();
 
     render(<EditorScreen rootPath={rootPath} />);
@@ -106,10 +107,23 @@ describe('EditorScreen', () => {
     ).toHaveTextContent('交付确认');
     fireEvent.click(after.getByRole('button', { name: `继续讨论 ${item}` }));
     const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+    const input = composer.getByRole('textbox');
+    const deliver = { name: '另一方还应按约交付' };
+    const delivery = composer.getByRole('button', deliver);
+    fireEvent.click(delivery);
+    expect(input).toHaveValue('另一方还应按约交付');
+    fireEvent.click(
+      composer.getByRole('button', { name: '另一方还有其他约定义务' }),
+    );
+    expect(input).toHaveValue('另一方还有其他约定义务');
     const reply = '采购方随后按合同支付货款。';
-    fireEvent.change(composer.getByRole('textbox'), {
-      target: { value: reply },
-    });
+    fireEvent.change(input, { target: { value: reply } });
+    fireEvent.click(delivery);
+    expect(input).toHaveValue(reply);
+    expect(
+      await screen.findByText('已保留正在编辑的答复。清空输入后可重新点选。'),
+    ).toBeVisible();
+    expect(api.calls.prompt).toHaveLength(0);
     fireEvent.click(composer.getByRole('button', { name: '发送讨论回复' }));
     await waitFor(() =>
       expect(api.calls.prompt).toContainEqual(
@@ -128,40 +142,59 @@ describe('EditorScreen', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: '标为已回答' }));
     fireEvent.click(after.getByText(/^待讨论 \d+$/));
-    expect(after.queryByRole('button', { name: `讨论 ${item}` })).toBeNull();
+    expect(after.queryByRole('button', openAnswer)).toBeNull();
 
     const story = model.stories[0]!;
     const confirmation = story.steps[2]!;
-    await act(async () =>
-      api.mcpMock.requestWrite(
-        commandPatch(
-          model,
-          {
-            operator: 'upsert_stories',
-            input: {
-              stories: [
-                {
-                  kind: 'fulfillment',
-                  storyId: story.id,
-                  steps: {
-                    upsert: [
-                      {
-                        id: confirmation.id,
-                        narration: '交付确认时双方另行核对货款安排。',
-                      },
-                    ],
+    const updateNarration = async (narration: string) => {
+      const baseline = api.calls.persistence.at(-1)?.document ?? model;
+      await act(async () =>
+        api.mcpMock.requestWrite(
+          commandPatch(
+            baseline,
+            {
+              operator: 'upsert_stories',
+              input: {
+                stories: [
+                  {
+                    kind: 'fulfillment',
+                    storyId: story.id,
+                    steps: { upsert: [{ id: confirmation.id, narration }] },
                   },
-                },
-              ],
+                ],
+              },
             },
-          },
-          '补充交付确认旁白',
+            '补充交付确认旁白',
+          ),
         ),
-      ),
+      );
+    };
+    await updateNarration('交付确认时双方另行核对货款安排。');
+    fireEvent.click(await composer.findByRole('button', deliver));
+    expect(input).toHaveValue(deliver.name);
+
+    await updateNarration('交付确认后还需核对付款凭证。');
+    await waitFor(() => {
+      expect(
+        composer.queryByRole('button', { name: '发送讨论回复' }),
+      ).toBeNull();
+      expect(input).not.toHaveValue(deliver.name);
+    });
+
+    fireEvent.click(await after.findByRole('button', deliver));
+    expect(input).toHaveValue(deliver.name);
+    const { persistenceId, revision } = api.calls.persistence.at(-1)!;
+    act(() =>
+      api.emitPersistenceStatus({
+        persistenceId,
+        revision,
+        kind: 'conflict',
+        error: '外部源文件已更新',
+      }),
     );
-    expect(
-      await after.findByRole('button', { name: `讨论 ${item}` }),
-    ).toBeVisible();
+    expect(composer.getByRole('button', deliver)).toBeDisabled();
+    expect(input).toBeDisabled();
+    expect(api.calls.prompt).toHaveLength(1);
   });
   it('shows an empty review inbox with a question action for an active story', async () => {
     readyProject(createDesktopStoryFixture());

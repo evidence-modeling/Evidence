@@ -27,13 +27,19 @@ export interface ProjectSourceIssue {
   code?: string;
 }
 
+export type ModelingMode = 'automatic' | 'rapid' | 'guided';
+
+export interface ProjectModelingLaunch {
+  mode: ModelingMode;
+  source?: 'file';
+}
+
 export interface ProjectSourceHandoff {
   /** Transient source passed only to the newly opened editor window. */
   initialPrompt: string;
   /** False keeps the source in the composer without submitting it. */
   startAiDraft?: boolean;
-  /** Opt into a guided conversation for this editor launch. */
-  guidedModeling?: true;
+  modeling?: ProjectModelingLaunch;
 }
 
 export type InspectDiskResult =

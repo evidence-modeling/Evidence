@@ -707,7 +707,7 @@ describe('Editor modeling and patch review', () => {
         document: createEmptyDomainModel(),
         issues: [],
         initialPrompt: source,
-        guidedModeling: true,
+        modeling: { mode: 'guided' },
       },
     });
     const submit = api.agent.prompt;
@@ -831,6 +831,92 @@ describe('Editor modeling and patch review', () => {
       'handover',
       'discuss',
       'discuss',
+    ]);
+  });
+
+  it.each([
+    [
+      '合同原文：领取方应在确认交接后签名。',
+      undefined,
+      { modelingMaterial: true },
+    ],
+    ['项目原文包含已归档的提问？', 'file', { modelingMaterial: true }],
+    ['请问交接凭证应由谁签发？', undefined, { guidedModeling: 'discuss' }],
+    [
+      '当天我们先一起看了教室，把椅子移到窗边。',
+      undefined,
+      { guidedModeling: 'retell' },
+    ],
+    ['班组长收到交接回执后交付钥匙。', undefined, { guidedModeling: 'write' }],
+  ] as const)(
+    'opens automatic modeling with the correct turn for %s',
+    async (source, file, route) => {
+      const api = installDesktopApi({
+        openResult: {
+          success: true,
+          project: projectSummary(),
+          document: createEmptyDomainModel(),
+          issues: [],
+          initialPrompt: source,
+          modeling: { mode: 'automatic', ...(file && { source: file }) },
+        },
+      });
+      render(
+        <StrictMode>
+          <AiConfigurationProvider>
+            <EditorScreen rootPath="/models/procurement" />
+          </AiConfigurationProvider>
+        </StrictMode>,
+      );
+      await waitFor(() =>
+        expect(api.calls.prompt).toEqual([
+          expect.objectContaining({
+            text: source,
+            focus: { kind: 'canvas', ...route },
+          }),
+        ]),
+      );
+    },
+  );
+
+  it('keeps automatic modeling active from oral intake through ordinary facts and questions', async () => {
+    const source = '值班员先把钥匙拿给仓库，我跟着去看货架。';
+    const api = installDesktopApi({
+      openResult: {
+        success: true,
+        project: projectSummary(),
+        document: createEmptyDomainModel(),
+        issues: [],
+        initialPrompt: source,
+        modeling: { mode: 'automatic' },
+      },
+    });
+    render(
+      <AiConfigurationProvider>
+        <EditorScreen rootPath="/models/procurement" />
+      </AiConfigurationProvider>,
+    );
+    const composer = within(
+      await screen.findByRole('region', { name: 'AI 指令' }),
+    );
+    const input = composer.getByRole('textbox', { name: '业务场景' });
+    await waitFor(() => expect(api.calls.prompt).toHaveLength(1));
+    await waitFor(() => expect(input).toHaveValue(''));
+    for (const [index, text] of [
+      '值班员收到交接回执后交付钥匙。',
+      '请问钥匙什么时候交付？',
+    ].entries()) {
+      fireEvent.change(input, { target: { value: text } });
+      const send = composer.getByRole('button', { name: '发送建模请求' });
+      await waitFor(() => expect(send).toBeEnabled());
+      fireEvent.click(send);
+      await waitFor(() => expect(api.calls.prompt).toHaveLength(index + 2));
+      await waitFor(() => expect(input).toHaveValue(''));
+    }
+    expect(api.calls.prompt.map(({ focus }) => focus)).toEqual([
+      { kind: 'canvas', guidedModeling: 'retell' },
+      { kind: 'canvas', guidedModeling: 'write' },
+      { kind: 'canvas', guidedModeling: 'discuss' },
     ]);
   });
 

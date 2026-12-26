@@ -28,7 +28,7 @@ export function DashboardFooter({
           <Kbd>{shortcut}O</Kbd> 打开
         </span>
         <span>
-          <Kbd>{shortcut}I</Kbd> AI 起草
+          <Kbd>{shortcut}I</Kbd> AI 建模
         </span>
         {hasRecents && (
           <span>
