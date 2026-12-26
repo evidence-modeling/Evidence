@@ -42,6 +42,110 @@ const view = (
   />
 );
 
+it('keeps the story order, edits a trial reading, and reveals the actual document from its group', async () => {
+  const onCorrect = vi.fn(async () => true);
+  const onActiveStep = vi.fn();
+  const trial = {
+    id: 'trial',
+    actor: '小林',
+    activity: '试读',
+    workObject: '第一章',
+    group: '选购',
+  };
+  const first = projection.scenes.find((item) => item.origin === 'local')!;
+  render(
+    view({
+      projection: { ...projection, source: 'authored', scenes: [first] },
+      onCorrect,
+      onActiveStep,
+      storytelling: {
+        perspective: 'as_is',
+        activities: [
+          trial,
+          {
+            ...trial,
+            id: 'read',
+            activity: '继续阅读',
+            afterStepId: first.stepId,
+            group: '阅读',
+          },
+        ],
+        steps: [
+          { stepId: first.stepId, group: '订阅', annotation: '按当时成交价' },
+        ],
+      },
+    }),
+  );
+  const panel = within(screen.getByRole('region', { name: '业务故事复述' }));
+  const click = (name: string) =>
+    fireEvent.click(panel.getByRole('button', { name }));
+  click('从头复述');
+  expect(panel.getByText('小林试读第一章')).toBeVisible();
+  click('纠正本步');
+  fireEvent.change(panel.getByLabelText('工作对象'), {
+    target: { value: '第一节' },
+  });
+  click('保存纠正');
+  await waitFor(() =>
+    expect(onCorrect).toHaveBeenCalledWith({
+      activity: { ...trial, workObject: '第一节' },
+    }),
+  );
+  click('下一句');
+  expect(panel.getByText('按当时成交价')).toBeVisible();
+  click('下一句');
+  expect(panel.getByText('小林继续阅读第一章')).toBeVisible();
+  click('结束复述');
+  click('概览');
+  fireEvent.click(panel.getByText('订阅 · 1 句'));
+  fireEvent.click(panel.getByText('按当时成交价'));
+  expect(onActiveStep).toHaveBeenCalledWith(first.stepIndex);
+  expect(
+    screen.getByRole('button', { name: first.narrative.headline }),
+  ).toBeVisible();
+});
+
+it('keeps repeated journey activities with their own cast and step occurrence', () => {
+  const step = (stepIndex: number) => ({
+    ...scene,
+    origin: 'prerequisite' as const,
+    stepIndex,
+    stepRef: `copy${stepIndex}#${scene.stepId}`,
+  });
+  const actors = ['小林', '小周'];
+  const acts = actors.map((actor, index) => ({
+    actKey: `copy${index + 1}`,
+    storyTitle: '订阅',
+    storyId: scene.storyId,
+    root: false,
+    keyReceipts: [],
+    handoffTargets: [],
+    stepIndexes: [index + 1],
+    storytelling: {
+      activities: [
+        { id: 'trial', actor, activity: '试读', workObject: '第一节' },
+      ],
+    },
+  }));
+  render(
+    view({
+      projection: {
+        ...projection,
+        source: 'authored',
+        journey: true,
+        scenes: [step(1), step(2)],
+        acts,
+      },
+    }),
+  );
+  const panel = within(screen.getByRole('region', { name: '业务故事复述' }));
+  fireEvent.click(panel.getByText('从头复述'));
+  expect(panel.getByText('小林试读第一节')).toBeVisible();
+  fireEvent.click(panel.getByText('下一句'));
+  fireEvent.click(panel.getByText('下一句'));
+  expect(panel.getByText('小周试读第一节')).toBeVisible();
+});
+
 const actualAmount = {
   name: 'received',
   label: '实收金额',

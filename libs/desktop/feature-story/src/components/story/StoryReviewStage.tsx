@@ -407,6 +407,58 @@ export const StoryReviewStage = ({
   };
   return (
     <StoryDrawer
+      onCorrect={
+        modelActionsBlocked ||
+        story.stale ||
+        !story.projection ||
+        story.projection.source !== 'authored' ||
+        story.projection.journey
+          ? undefined
+          : async (correction) => {
+              if (!allowModelAction() || !story.projection) return false;
+              try {
+                const saved = await edits.requestEdit(
+                  {
+                    operator: 'upsert_stories',
+                    input: {
+                      stories: [
+                        {
+                          kind: 'fulfillment',
+                          storyId: story.projection.flowId,
+                          ...('activity' in correction
+                            ? {
+                                storytelling: {
+                                  activities: [correction.activity],
+                                },
+                              }
+                            : {
+                                steps: {
+                                  upsert: [
+                                    {
+                                      id: correction.stepId,
+                                      narration: correction.narration,
+                                    },
+                                  ],
+                                },
+                              }),
+                        },
+                      ],
+                    },
+                  },
+                  { expectedRevision: revision },
+                );
+                if (saved) toast.success('已保存故事纠正');
+                return saved;
+              } catch (error) {
+                toast.error(
+                  error instanceof Error
+                    ? error.message
+                    : '未能保存纠正，请重新核对。',
+                );
+                return false;
+              }
+            }
+      }
       engineering={engineering}
       stepBlockLabel={stepBlockLabel}
       renderDiagnostics={renderDiagnostics}

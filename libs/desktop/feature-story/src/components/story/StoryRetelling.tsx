@@ -1,0 +1,356 @@
+import { useState } from 'react';
+import type { StoryScene, StoryActSummary } from '@evidence/model-core';
+import type { StoryActivity, Storytelling } from '@evidence/schema';
+import { Button, Input, Textarea } from '@evidence/desktop-ui-kit';
+
+export function scopeLabels(scope?: Storytelling) {
+  return [
+    scope?.perspective &&
+      (scope.perspective === 'as_is' ? '当前业务' : '目标业务'),
+    scope?.medium && (scope.medium === 'pure' ? '纯业务' : '软件参与'),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+export type Correction =
+  | { activity: StoryActivity }
+  | { stepId: string; narration: string };
+
+interface Sentence {
+  key: string;
+  text: string;
+  group?: string;
+  annotation?: string;
+  activity?: StoryActivity;
+  scene?: StoryScene;
+}
+
+function narrativeIndex(scope: Storytelling, prefix: string) {
+  const after = new Map<string | undefined, Sentence[]>();
+  for (const item of scope.activities ?? []) {
+    const at = after.get(item.afterStepId) ?? [];
+    at.push({
+      key: `activity:${prefix}:${item.id}`,
+      text: `${item.actor}${item.recipient ? `向${item.recipient}` : ''}${item.activity}${item.workObject}`,
+      group: item.group,
+      annotation: item.annotation,
+      activity: item,
+    });
+    after.set(item.afterStepId, at);
+  }
+  const notes = new Map(scope.steps?.map((note) => [note.stepId, note]));
+  return { after, notes };
+}
+
+export function narrativeLines(
+  scenes: readonly StoryScene[],
+  scope: Storytelling,
+  acts?: readonly StoryActSummary[],
+) {
+  const lines: Sentence[] = [];
+  const root = narrativeIndex(scope, '');
+  const byStep = new Map<number, typeof root>();
+  for (const act of acts ?? []) {
+    if (!act.storytelling) continue;
+    const index = narrativeIndex(act.storytelling, act.actKey);
+    for (const step of act.stepIndexes) byStep.set(step, index);
+  }
+  for (const scene of scenes) {
+    const { after, notes } = byStep.get(scene.stepIndex) ?? root;
+    const opening = after.get(undefined);
+    if (opening) {
+      lines.push(...opening);
+      after.delete(undefined);
+    }
+    lines.push({
+      key: `step:${scene.stepIndex}`,
+      scene,
+      text: scene.narrative.prose,
+      ...notes.get(scene.stepId),
+    });
+    lines.push(...(after.get(scene.stepId) ?? []));
+  }
+  return lines;
+}
+
+function CorrectionForm({
+  line,
+  onSave,
+  onCancel,
+}: {
+  line: Sentence;
+  onSave: (correction: Correction) => Promise<boolean>;
+  onCancel: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  return (
+    <form
+      className="grid gap-2"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const take = (name: string) => String(data.get(name) ?? '').trim();
+        const activity = line.activity;
+        const correction: Correction = activity
+          ? {
+              activity: {
+                ...activity,
+                actor: take('actor'),
+                activity: take('activity'),
+                workObject: take('workObject'),
+                recipient: take('recipient') || undefined,
+                annotation: take('annotation') || undefined,
+              },
+            }
+          : { stepId: line.scene!.stepId, narration: take('narration') };
+        setSaving(true);
+        try {
+          if (await onSave(correction)) onCancel();
+        } finally {
+          setSaving(false);
+        }
+      }}
+    >
+      {line.activity ? (
+        <div className="grid grid-cols-2 gap-2">
+          {(
+            [
+              ['actor', '谁'],
+              ['recipient', '对谁（可选）'],
+              ['activity', '做什么'],
+              ['workObject', '工作对象'],
+              ['annotation', '注释（可选）'],
+            ] as const
+          ).map(([name, label]) => (
+            <label key={name} className="grid gap-1 text-xs">
+              {label}
+              <Input
+                name={name}
+                defaultValue={line.activity?.[name]}
+                required={name !== 'recipient' && name !== 'annotation'}
+                pattern=".*\S.*"
+              />
+            </label>
+          ))}
+        </div>
+      ) : (
+        <label className="grid gap-1 text-xs">
+          修改这一步的旁白，单据内容保持不变
+          <Textarea name="narration" required defaultValue={line.text} />
+        </label>
+      )}
+      <div className="flex gap-2">
+        <Button type="submit" size="xs" disabled={saving}>
+          保存纠正
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          disabled={saving}
+          onClick={onCancel}
+        >
+          取消
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Overview({
+  lines,
+  onLocate,
+}: {
+  lines: Sentence[];
+  onLocate: (line: Sentence) => void;
+}) {
+  const groups: { name?: string; rows: Sentence[] }[] = [];
+  for (const line of lines) {
+    const previous = groups.at(-1);
+    if (line.group && previous?.name === line.group) previous.rows.push(line);
+    else groups.push({ name: line.group, rows: [line] });
+  }
+  return (
+    <ol className="grid gap-2" aria-label="故事概览">
+      {groups.map(({ name, rows }) => {
+        const content = rows.map((line) => (
+          <button
+            key={line.key}
+            type="button"
+            className="block w-full rounded px-2 py-1.5 text-start hover:bg-accent focus-visible:outline-primary"
+            onClick={() => onLocate(line)}
+          >
+            {line.text}
+            {line.annotation && (
+              <span className="block text-xs text-muted-foreground">
+                {line.annotation}
+              </span>
+            )}
+          </button>
+        ));
+        return (
+          <li
+            key={rows[0].key}
+            className="rounded-lg border border-border bg-surface p-2"
+          >
+            {name ? (
+              <details>
+                <summary className="cursor-pointer px-2 py-1 font-medium">
+                  {name} · {rows.length} 句
+                </summary>
+                {content}
+              </details>
+            ) : (
+              content
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function StoryRetelling({
+  scope,
+  lines,
+  onCorrect,
+  onLocate,
+  onInteraction,
+  overview,
+  onOverview,
+}: {
+  scope: Storytelling;
+  lines: Sentence[];
+  onCorrect?: (value: Correction) => Promise<boolean>;
+  onLocate: (line: Sentence) => void;
+  onInteraction?: () => void;
+  overview: boolean;
+  onOverview: (active: boolean) => void;
+}) {
+  const [current, setCurrent] = useState<string>();
+  const [editing, setEditing] = useState(false);
+  const index = lines.findIndex((line) => line.key === current);
+  const line = lines[index];
+  const go = (next?: Sentence) => {
+    onInteraction?.();
+    setEditing(false);
+    setCurrent(next?.key);
+  };
+  return (
+    <section aria-label="业务故事复述" className="grid gap-2">
+      <div className="flex flex-wrap items-center gap-1 text-xs">
+        <span className="me-auto text-muted-foreground">
+          {scopeLabels(scope)}
+        </span>
+        {!line && (
+          <>
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-pressed={overview}
+              onClick={() => {
+                onInteraction?.();
+                onOverview(true);
+              }}
+            >
+              概览
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-pressed={!overview}
+              onClick={() => onOverview(false)}
+            >
+              详细过程
+            </Button>
+            <Button size="xs" variant="outline" onClick={() => go(lines[0])}>
+              从头复述
+            </Button>
+          </>
+        )}
+        {line && (
+          <>
+            <span className="tabular-nums">
+              {index + 1} / {lines.length}
+            </span>
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={editing || index === 0}
+              onClick={() => go(lines[index - 1])}
+            >
+              上一句
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={editing || index === lines.length - 1}
+              onClick={() => go(lines[index + 1])}
+            >
+              下一句
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={editing}
+              onClick={() => go()}
+            >
+              结束复述
+            </Button>
+          </>
+        )}
+      </div>
+      {line ? (
+        <div className="grid gap-2 rounded-lg border border-primary/50 bg-surface p-3">
+          {line.group && <p className="text-xs text-primary">{line.group}</p>}
+          {editing && onCorrect ? (
+            <CorrectionForm
+              key={line.key}
+              line={line}
+              onSave={onCorrect}
+              onCancel={() => setEditing(false)}
+            />
+          ) : (
+            <>
+              <p aria-live="polite" className="text-base font-medium">
+                {line.text}
+              </p>
+              {line.annotation && (
+                <p className="text-xs text-muted-foreground">
+                  {line.annotation}
+                </p>
+              )}
+              <div className="flex gap-1">
+                {onCorrect &&
+                  (line.activity || line.scene?.origin === 'local') && (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => setEditing(true)}
+                    >
+                      纠正本步
+                    </Button>
+                  )}
+                {line.scene && (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => {
+                      go();
+                      onLocate(line);
+                    }}
+                  >
+                    查看依据
+                  </Button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        overview && <Overview lines={lines} onLocate={onLocate} />
+      )}
+    </section>
+  );
+}

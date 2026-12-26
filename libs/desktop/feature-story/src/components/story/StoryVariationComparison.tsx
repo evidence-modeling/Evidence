@@ -16,6 +16,7 @@ import {
   type StoryComparisonSource,
 } from '../../state/useStoryComparison';
 import { VariationComparisonView } from './VariationComparisonView';
+import { scopeLabels } from './StoryRetelling';
 
 export type { VariationComparisonRestoreState, VariationComparisonVisitTarget };
 
@@ -108,9 +109,22 @@ export function StoryVariationComparison({
       bindings,
     });
   }, [base, variant, baseFlow, variantFlow, source.document, currentAnalysis]);
-  const baseTitle = base?.storyTitle ?? baseFlow?.flowTitle ?? baseStoryId;
+  const displayTitle = (id: string, title: string) => {
+    const scope = scopeLabels(
+      source.document.stories.find((story) => story.id === id)?.storytelling,
+    );
+    return scope ? `${scope} · ${title}` : title;
+  };
+  const baseTitle = displayTitle(
+    baseStoryId,
+    base?.storyTitle ?? baseFlow?.flowTitle ?? baseStoryId,
+  );
   const variantTitle =
-    variant?.storyTitle ?? examples.find(({ id }) => id === variantId)?.title;
+    variantId &&
+    displayTitle(
+      variantId,
+      variant?.storyTitle ?? examples.find(({ id }) => id === variantId)!.title,
+    );
   const error =
     comparison.error ??
     (comparison.data && (!base || !variant)
@@ -123,7 +137,10 @@ export function StoryVariationComparison({
       baseStoryId={baseStoryId}
       baseTitle={baseTitle}
       variantTitle={variantTitle}
-      examples={examples}
+      examples={examples.map((item) => ({
+        ...item,
+        title: displayTitle(item.id, item.title),
+      }))}
       variantId={variantId}
       invalidCandidate={invalidCandidate}
       rows={rows}

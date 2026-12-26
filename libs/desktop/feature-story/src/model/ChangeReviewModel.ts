@@ -166,6 +166,8 @@ function dependencyIndex(model: DomainModelDocument) {
       key,
       ...(story.prerequisites?.map(({ storyId }) => flow(storyId)) ?? []),
     );
+    for (const activity of story.storytelling?.activities ?? [])
+      depend(key, entity(activity.objectRef));
     for (const input of story.inputs ?? [])
       depend(key, entity(input.entityRef));
     for (const fixture of story.fixtures ?? []) {
