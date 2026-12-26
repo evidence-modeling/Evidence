@@ -75,6 +75,94 @@ function openDeliveryFromToolbar() {
 }
 
 describe('EditorScreen', () => {
+  it('moves a business discussion across reopen and sends a reply with the same evidence focus', async () => {
+    const model = createDesktopStoryFixture();
+    const rootPath = '/models/business-discussion';
+    const key = `evidence.businessDiscussions.v1:${JSON.stringify([rootPath, model.manifest.id])}`;
+    onTestFinished(() => localStorage.removeItem(key));
+    const api = readyProject(model);
+    const item = '合同另一方的履约 · 交付确认';
+    const openInbox = async () => {
+      const inbox = within(
+        await screen.findByRole('region', { name: '待讨论' }),
+      );
+      fireEvent.click(inbox.getByRole('button', { name: /^待讨论\s*\d/ }));
+      return inbox;
+    };
+    const first = render(<EditorScreen rootPath={rootPath} />);
+    await readyCanvas();
+    const before = await openInbox();
+    fireEvent.click(before.getByRole('button', { name: `稍后讨论 ${item}` }));
+    expect(before.queryByRole('button', { name: `讨论 ${item}` })).toBeNull();
+    first.unmount();
+
+    render(<EditorScreen rootPath={rootPath} />);
+    await readyCanvas();
+    const after = await openInbox();
+    fireEvent.click(after.getByText('稍后讨论 1'));
+    fireEvent.click(after.getByRole('button', { name: `定位 ${item}` }));
+    expect(
+      await screen.findByRole('article', { name: '业务单据' }),
+    ).toHaveTextContent('交付确认');
+    fireEvent.click(after.getByRole('button', { name: `继续讨论 ${item}` }));
+    const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+    const reply = '采购方随后按合同支付货款。';
+    fireEvent.change(composer.getByRole('textbox'), {
+      target: { value: reply },
+    });
+    fireEvent.click(composer.getByRole('button', { name: '发送讨论回复' }));
+    await waitFor(() =>
+      expect(api.calls.prompt).toContainEqual(
+        expect.objectContaining({
+          text: reply,
+          focus: expect.objectContaining({
+            kind: 'entities',
+            guidedModeling: 'write',
+            businessQuestion: expect.objectContaining({
+              id: `counterparty_obligation:${model.stories[0]!.steps[1]!.workObjectRef}`,
+              stepRef: 'procurement#step-3',
+            }),
+          }),
+        }),
+      ),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '标为已回答' }));
+    fireEvent.click(after.getByText(/^待讨论 \d+$/));
+    expect(after.queryByRole('button', { name: `讨论 ${item}` })).toBeNull();
+
+    const story = model.stories[0]!;
+    const confirmation = story.steps[2]!;
+    await act(async () =>
+      api.mcpMock.requestWrite(
+        commandPatch(
+          model,
+          {
+            operator: 'upsert_stories',
+            input: {
+              stories: [
+                {
+                  kind: 'fulfillment',
+                  storyId: story.id,
+                  steps: {
+                    upsert: [
+                      {
+                        id: confirmation.id,
+                        narration: '交付确认时双方另行核对货款安排。',
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+          '补充交付确认旁白',
+        ),
+      ),
+    );
+    expect(
+      await after.findByRole('button', { name: `讨论 ${item}` }),
+    ).toBeVisible();
+  });
   it('shows an empty review inbox with a question action for an active story', async () => {
     readyProject(createDesktopStoryFixture());
     render(<EditorScreen rootPath="/models/procurement" />);
@@ -389,15 +477,15 @@ describe('EditorScreen', () => {
     const { container } = render(<EditorScreen rootPath="/models/fold" />);
     await readyCanvas();
     expect(
-      screen.queryByRole('button', { name: /收起为合约角色：商品采购/ }),
-    ).toBeNull();
+      screen.getByRole('button', { name: '收起合同：商品采购' }),
+    ).toBeEnabled();
     const fold = () =>
-      screen.getByRole('button', { name: '收起为合约角色：托管合同' });
-    expect(fold()).toHaveTextContent('收起为合约角色');
+      screen.getByRole('button', { name: '收起合同：托管合同' });
+    expect(fold()).toHaveTextContent('收起合同');
     fireEvent.click(screen.getByRole('radio', { name: '工程视角' }));
     expect(
-      screen.getByRole('button', { name: '收起为合约角色：托管合同' }),
-    ).toHaveTextContent('收起为合约角色');
+      screen.getByRole('button', { name: '收起合同：托管合同' }),
+    ).toHaveTextContent('收起合同');
     fireEvent.click(screen.getByRole('radio', { name: '业务视角' }));
     const receipt = () =>
       container.querySelector(
@@ -409,14 +497,13 @@ describe('EditorScreen', () => {
     });
     expect(receipt()).toBeNull();
     await waitFor(() => expect(expand).toHaveFocus());
-    const summaryEdge = container.querySelector(
-      '[data-edge-id^="__collapsed_edge"]',
-    )!;
-    fireEvent.focus(summaryEdge);
-    expect(
-      await screen.findByRole('list', { name: '已收起的关联对象' }),
-    ).toHaveTextContent('尾款到账回执');
-    fireEvent.click(expand);
+    fireEvent.click(screen.getByRole('button', { name: '追溯：尾款到账回执' }));
+    const origins = await screen.findByRole('list', {
+      name: '已收起的关联对象',
+    });
+    fireEvent.click(
+      within(origins).getByRole('button', { name: '展开并定位：尾款到账回执' }),
+    );
     await waitFor(() => expect(receipt()).toBeInTheDocument());
     expect(
       container.querySelector('[data-edge-id="receipt.plays"]'),
@@ -428,9 +515,7 @@ describe('EditorScreen', () => {
     chooseOption(scope, '托管合同');
     await waitFor(() => expect(receipt()).toBeInTheDocument());
     expect(scope).toHaveTextContent('托管合同');
-    expect(
-      screen.queryByRole('button', { name: '收起为合约角色：托管合同' }),
-    ).toBeNull();
+    expect(fold()).toBeEnabled();
     chooseOption(scope, '全部');
     fireEvent.click(fold());
     expect(receipt()).toBeNull();
@@ -447,6 +532,20 @@ describe('EditorScreen', () => {
     await waitFor(() =>
       expect(receipt()).toHaveAttribute('aria-pressed', 'true'),
     );
+    const toolbar = within(screen.getByRole('group', { name: '全局四色图' }));
+    fireEvent.click(toolbar.getByRole('button', { name: '全部收起' }));
+    await waitFor(() => expect(receipt()).toBeNull());
+    expect(container.querySelectorAll('[data-context-id]')).toHaveLength(0);
+    expect(screen.getByText('核心合同', { exact: true })).toBeVisible();
+    expect(screen.getByText('支撑合同', { exact: true })).toBeVisible();
+    expect(screen.getByText('领域对象', { exact: true })).toBeVisible();
+    fireEvent.click(toolbar.getByRole('button', { name: '聚焦当前合同' }));
+    await waitFor(() => expect(scope).toHaveTextContent(/商品采购|托管合同/));
+    fireEvent.click(toolbar.getByRole('button', { name: '返回' }));
+    await waitFor(() => expect(scope).toHaveTextContent('全部'));
+    expect(container.querySelectorAll('[data-context-id]')).toHaveLength(0);
+    fireEvent.click(toolbar.getByRole('button', { name: '全部展开' }));
+    await waitFor(() => expect(receipt()).toBeVisible());
     expect(api.calls.persistence).toHaveLength(0);
   });
 

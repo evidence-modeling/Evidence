@@ -10,6 +10,8 @@ import {
 } from '@evidence/desktop-ui-kit';
 import { ChevronDown, FileText, History } from 'lucide-react';
 import type { TriageItem } from '@evidence/desktop-feature-story';
+import type { BusinessQuestion } from '@evidence/model-core';
+import { canonicalStepRef } from '@evidence/schema';
 import { matchesCanvasFocus } from '@evidence/model-session/view';
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import {
@@ -65,6 +67,7 @@ export const EditorAiComposer = ({
   hasContract,
   startAiDraft = true,
   glossaryQuestion,
+  discussion,
 }: {
   state: EditorSessionState;
   surfaces: EditorSurfaces;
@@ -81,6 +84,14 @@ export const EditorAiComposer = ({
   hasContract: boolean;
   startAiDraft?: boolean;
   glossaryQuestion?: GlossaryQuestions;
+  discussion?: {
+    active?: BusinessQuestion;
+    recommended?: BusinessQuestion;
+    onStart: (item: BusinessQuestion) => void;
+    onLater: (item: BusinessQuestion) => void;
+    onAnswer: (item: BusinessQuestion) => void;
+    onDismiss: () => void;
+  };
 }) => {
   const dockRef = useRef<HTMLElement>(null);
   const contextId = useId();
@@ -117,6 +128,15 @@ export const EditorAiComposer = ({
   );
   const glossary = glossaryQuestion?.active;
   const reviewSubject = glossary ? undefined : review.subject;
+  const discussionItem =
+    !glossary && !reviewSubject ? discussion?.active : undefined;
+  const discussionScope =
+    discussionItem &&
+    JSON.stringify([
+      'business_discussion',
+      discussionItem.id,
+      discussionItem.fingerprint,
+    ]);
   const glossaryUnavailable =
     glossary &&
     (ai?.status === null
@@ -172,15 +192,51 @@ export const EditorAiComposer = ({
       ? flow.steps.find(({ sequence }) => sequence === surfaces.activeFlowStep)
       : undefined;
   const receiptId = step?.entityId;
+  const discussionFocus = useMemo(() => {
+    if (!discussionItem) return;
+    const activeStoryStep = playback.localFlows
+      .find(({ flowId }) => flowId === surfaces.selectedFlowId)
+      ?.steps.find(({ sequence }) => sequence === surfaces.activeFlowStep);
+    const activeAuthorRef =
+      activeStoryStep &&
+      canonicalStepRef(activeStoryStep.storyId, activeStoryStep.stepId);
+    const stepRef =
+      discussionItem.steps.find(
+        (location) => location.stepRef === activeAuthorRef,
+      )?.stepRef ?? discussionItem.steps[0]?.stepRef;
+    return {
+      kind: 'entities' as const,
+      guidedModeling: 'write' as const,
+      nodeIds: [discussionItem.entityId, ...discussionItem.relatedEntityIds],
+      businessQuestion: {
+        id: discussionItem.id,
+        fingerprint: discussionItem.fingerprint,
+        stepRef,
+      },
+    };
+  }, [
+    discussionItem,
+    playback.localFlows,
+    surfaces.selectedFlowId,
+    surfaces.activeFlowStep,
+  ]);
   const explicitFocus = useMemo(
     () =>
       glossary?.focus ??
+      discussionFocus ??
       whatIfFocus ??
       variationDraft ??
       (composerDraft?.intent
         ? composerDraft.focus
         : focusOfSelection(state.selection)),
-    [state.selection, glossary, variationDraft, whatIfFocus, composerDraft],
+    [
+      state.selection,
+      glossary,
+      discussionFocus,
+      variationDraft,
+      whatIfFocus,
+      composerDraft,
+    ],
   );
   const activeFocus = useMemo(
     () =>
@@ -219,11 +275,13 @@ export const EditorAiComposer = ({
     ? `${reviewSubject.label}${reviewSubject.sequence ? ` · 第 ${reviewSubject.sequence} 步` : ''}`
     : glossary
       ? glossary.sources.map(({ label }) => label).join(' / ')
-      : storyCommentDraft
-        ? '故事修改意见草稿'
-        : variationDraft && activeFocus === variationDraft
-          ? '双例对照草稿'
-          : canvasFocusLabel(state.graph, activeFocus);
+      : discussionItem
+        ? discussionItem.title
+        : storyCommentDraft
+          ? '故事修改意见草稿'
+          : variationDraft && activeFocus === variationDraft
+            ? '双例对照草稿'
+            : canvasFocusLabel(state.graph, activeFocus);
   const reviewBlocked =
     !!reviewSubject &&
     (state.persistence.kind === 'conflict' || !!state.reloadError);
@@ -238,13 +296,15 @@ export const EditorAiComposer = ({
     setReadOnly,
     ordinary:
       !glossary &&
+      !discussionItem &&
       (!explicitFocus ||
         (!composerDraft?.intent &&
           explicitFocus.kind === 'entities' &&
           explicitFocus.nodeIds.length === 1 &&
           explicitFocus.nodeIds[0] === receiptId)),
   });
-  const storyQuestion = glossary ? undefined : storyConversation.question;
+  const storyQuestion =
+    glossary || discussionItem ? undefined : storyConversation.question;
   const canvasDraftScope = useMemo(() => {
     const selection = state.selection;
     if (selection.kind === 'entities')
@@ -258,9 +318,15 @@ export const EditorAiComposer = ({
     return undefined;
   }, [state.selection]);
   const conversationDraftScope =
-    storyConversation.currentScope ?? canvasDraftScope;
-  const scope = review.scope ?? storyConversation.currentScope;
-  const toolDraft = !!(composerDraft?.intent || variationDraft || whatIfFocus);
+    discussionScope ?? storyConversation.currentScope ?? canvasDraftScope;
+  const scope =
+    review.scope ?? discussionScope ?? storyConversation.currentScope;
+  const toolDraft = !!(
+    discussionItem ||
+    composerDraft?.intent ||
+    variationDraft ||
+    whatIfFocus
+  );
   const canChooseMode = !glossary && !reviewSubject && !toolDraft;
   const guided = canChooseMode && !storyCommentDraft && modeling.guided;
   const modeScope = conversationDraftScope ?? 'canvas';
@@ -275,6 +341,11 @@ export const EditorAiComposer = ({
   const revision = state.persistenceRevision;
   const current = () =>
     !blocked && state.session.revision() === revision && !agent.running;
+  const suggestedDiscussion =
+    !glossary && !reviewSubject && !toolDraft
+      ? discussion?.recommended
+      : undefined;
+  const visibleDiscussion = discussionItem ?? suggestedDiscussion;
   const { questions, resolve, previousStoryTurnId } = useConversationQuestions({
     agent,
     conversation: storyConversation,
@@ -283,6 +354,7 @@ export const EditorAiComposer = ({
     revision,
     enabled:
       !glossary &&
+      !suggestedDiscussion &&
       current() &&
       threadOpen &&
       (review.subject
@@ -302,7 +374,7 @@ export const EditorAiComposer = ({
   const selecting = useRef(false);
   const [declined, setDeclined] = useState<string>();
   const pendingProposal =
-    canChooseMode && !readOnlyMode && !storyCommentDraft
+    discussionItem || (canChooseMode && !readOnlyMode && !storyCommentDraft)
       ? getGuidedProposal(agent, revision, conversationDraftScope)
       : undefined;
   const proposal =
@@ -573,18 +645,21 @@ export const EditorAiComposer = ({
       sendLabel={
         reviewSubject
           ? '发送审阅问题'
-          : guided
-            ? '发送引导消息'
-            : glossary || readOnlyMode || composerDraft?.intent?.readOnly
-              ? '发送问题'
-              : whatIfFocus
-                ? '发送推演请求'
-                : '发送建模请求'
+          : discussionItem
+            ? '发送讨论回复'
+            : guided
+              ? '发送引导消息'
+              : glossary || readOnlyMode || composerDraft?.intent?.readOnly
+                ? '发送问题'
+                : whatIfFocus
+                  ? '发送推演请求'
+                  : '发送建模请求'
       }
       suggestions={questions}
-      onQuestion={glossary ? undefined : onQuestion}
+      onQuestion={glossary || discussionItem ? undefined : onQuestion}
       renderModeling={(hasDraft, prefill) =>
         !review.subject &&
+        !discussionItem &&
         !readOnlyMode &&
         !composerDraft?.intent &&
         !variationDraft &&
@@ -654,6 +729,16 @@ export const EditorAiComposer = ({
       }
       dispatchIntent={(intent) => {
         if (glossary) return Promise.resolve(false);
+        if (discussionFocus) {
+          if (!current() || !intent.prompt?.trim())
+            return Promise.resolve(false);
+          return dispatchIntent(
+            { ...intent, focus: discussionFocus, sketch: false },
+            '',
+            discussionScope,
+            { revision },
+          );
+        }
         const route =
           canChooseMode && !readOnlyMode && !storyCommentDraft && intent.prompt
             ? guidedIntent(intent.prompt)
@@ -742,7 +827,7 @@ export const EditorAiComposer = ({
       modelActionsBlocked={
         modelActionsBlocked ||
         reviewBlocked ||
-        ((!!storyCommentDraft || guided) && blocked)
+        ((!!storyCommentDraft || !!discussionItem || guided) && blocked)
       }
       commandBarRef={surfaces.commandBarRef}
       threadOpen={threadOpen}
@@ -755,15 +840,17 @@ export const EditorAiComposer = ({
           ? () => review.exit(true)
           : glossary
             ? glossaryQuestion?.dismiss
-            : whatIfFocus
-              ? () => dismissWhatIfFocus(whatIfFocus)
-              : variationDraft
-                ? modeling.dismissComposerDraft
-                : composerDraft?.intent
+            : discussionItem
+              ? discussion?.onDismiss
+              : whatIfFocus
+                ? () => dismissWhatIfFocus(whatIfFocus)
+                : variationDraft
                   ? modeling.dismissComposerDraft
-                  : state.selection.kind !== 'none'
-                    ? () => state.session.clearSelection()
-                    : undefined
+                  : composerDraft?.intent
+                    ? modeling.dismissComposerDraft
+                    : state.selection.kind !== 'none'
+                      ? () => state.session.clearSelection()
+                      : undefined
       }
       checkpoints={checkpoints}
       onOpenStory={surfaces.enterStoryReview}
@@ -772,6 +859,7 @@ export const EditorAiComposer = ({
         glossary
           ? glossary.draft
           : review.subject ||
+              discussionItem ||
               composerDraft?.prefillSent ||
               (whatIfDraft && !whatIfFocus) ||
               (variationDraft && activeFocus !== variationDraft)
@@ -781,6 +869,7 @@ export const EditorAiComposer = ({
       transientDraftScope={modeling.composerDraft?.scope}
       draftScope={
         glossary?.scope ??
+        discussionScope ??
         composerDraft?.scope ??
         (whatIfFocus
           ? JSON.stringify([
@@ -930,6 +1019,40 @@ export const EditorAiComposer = ({
       onConfigureAi={ai?.openSettings}
       settings={
         <>
+          {discussion && visibleDiscussion && (
+            <div className="w-full min-w-0 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs">
+              <p className="font-medium wrap-anywhere">
+                {visibleDiscussion.question}
+              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-1">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="touch-target"
+                  disabled={blocked}
+                  onClick={() => {
+                    if (discussionItem) {
+                      discussion.onAnswer(discussionItem);
+                      modeling.focusComposer();
+                    } else discussion.onStart(visibleDiscussion);
+                  }}
+                >
+                  {discussionItem ? '标为已回答' : '讨论这个问题'}
+                </Button>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  className="touch-target"
+                  onClick={() => {
+                    discussion.onLater(visibleDiscussion);
+                    modeling.focusComposer();
+                  }}
+                >
+                  稍后讨论
+                </Button>
+              </div>
+            </div>
+          )}
           {glossary && (
             <p role="status" className="w-full text-xs text-muted-foreground">
               {glossaryUnavailable ??
@@ -1001,6 +1124,7 @@ export const EditorAiComposer = ({
               clearDrafts();
               storyConversation.clear();
               glossaryQuestion?.clear();
+              discussion?.onDismiss();
               setReadOnlyScopes(new Set());
               modeling.dismissComposerDraft();
               review.clear();
@@ -1038,6 +1162,7 @@ export const EditorAiComposer = ({
           }
           context={
             !glossary &&
+            !discussionItem &&
             (storyConversation.context || commands) && (
               <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1 border-b border-border px-2 py-1">
                 {storyConversation.context && (

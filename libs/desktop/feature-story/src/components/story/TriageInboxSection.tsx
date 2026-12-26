@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import type { BusinessQuestion } from '@evidence/model-core';
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -186,7 +187,7 @@ export function TriageInboxSection({
               }}
             >
               <ToggleGroupItem value="all">全部</ToggleGroupItem>
-              <ToggleGroupItem value="assumption">口径</ToggleGroupItem>
+              <ToggleGroupItem value="assumption">待核实</ToggleGroupItem>
               <ToggleGroupItem value="dispute">争议</ToggleGroupItem>
             </ToggleGroup>
             {controls.onNext && (
@@ -260,6 +261,179 @@ export function TriageInboxSection({
               </Button>
             )}
           </div>
+        )}
+      </DisclosureContent>
+    </section>
+  );
+}
+
+export function DiscussionInboxSection({
+  pending,
+  later,
+  activeId,
+  collapseCount,
+  onDiscuss,
+  onLater,
+  onLocate,
+  blocked,
+}: {
+  pending: readonly BusinessQuestion[];
+  later: readonly BusinessQuestion[];
+  activeId?: string;
+  collapseCount: number;
+  onDiscuss: (item: BusinessQuestion) => void;
+  onLater: (item: BusinessQuestion) => void;
+  onLocate: (item: BusinessQuestion) => void;
+  blocked?: boolean;
+}) {
+  const contentId = useId();
+  const moreId = useId();
+  const pendingButton = useRef<HTMLButtonElement>(null);
+  const [tab, setTab] = useState<'pending' | 'later'>('pending');
+  const [disclosure, setDisclosure] = useState({
+    collapseCount,
+    open: false,
+    more: false,
+  });
+  const open = disclosure.collapseCount === collapseCount && disclosure.open;
+  const more = disclosure.collapseCount === collapseCount && disclosure.more;
+  const rows = tab === 'pending' ? pending : later;
+  const remaining = Math.max(0, rows.length - 4);
+  const renderRow = (item: BusinessQuestion) => {
+    const step = item.steps[0];
+    const location = [
+      item.contextLabel,
+      step && `${step.storyTitle} · 第 ${step.sequence} 步`,
+      item.entityLabel,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const discuss = tab === 'pending' ? '讨论' : '继续讨论';
+    return (
+      <li
+        key={item.id}
+        className="min-w-0 rounded border border-border/60 px-2 py-1.5"
+      >
+        <p
+          className={cn(
+            'text-xs wrap-anywhere',
+            activeId === item.id && 'font-semibold text-primary',
+          )}
+        >
+          {item.question}
+        </p>
+        <p className="mt-0.5 text-[11px] text-muted-foreground wrap-anywhere">
+          {location}
+        </p>
+        <div className="mt-1 flex flex-wrap items-center gap-1">
+          <Button
+            size="xs"
+            variant="outline"
+            className="touch-target"
+            aria-label={`${discuss} ${item.title} · ${item.entityLabel}`}
+            disabled={blocked}
+            onClick={() => onDiscuss(item)}
+          >
+            {discuss}
+          </Button>
+          {tab === 'pending' && (
+            <Button
+              size="xs"
+              variant="ghost"
+              className="touch-target"
+              aria-label={`稍后讨论 ${item.title} · ${item.entityLabel}`}
+              onClick={() => {
+                pendingButton.current?.focus();
+                onLater(item);
+              }}
+            >
+              稍后讨论
+            </Button>
+          )}
+          <Button
+            size="xs"
+            variant="ghost"
+            className="touch-target"
+            aria-label={`定位 ${item.title} · ${item.entityLabel}`}
+            onClick={() => onLocate(item)}
+          >
+            <ArrowUpRight aria-hidden="true" data-icon="inline-start" />
+            定位
+          </Button>
+        </div>
+      </li>
+    );
+  };
+  return (
+    <section
+      aria-label="待讨论"
+      className="mb-2 rounded-lg border border-border bg-surface px-2.5 py-1.5"
+    >
+      <h3>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={contentId}
+          onClick={() => setDisclosure({ collapseCount, open: !open, more })}
+          className="touch-target flex min-h-6 w-full items-center gap-2 rounded text-start text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-primary"
+        >
+          <ChevronRight
+            aria-hidden="true"
+            className={cn(chevron, open && 'rotate-90')}
+          />
+          <span className="flex-1">待讨论</span>
+          <span className="rounded bg-muted/60 px-1.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+            {pending.length}
+          </span>
+        </button>
+      </h3>
+      <DisclosureContent id={contentId} open={open}>
+        <ToggleGroup
+          type="single"
+          aria-label="讨论状态"
+          value={tab}
+          className="my-1 flex flex-wrap justify-start *:touch-target"
+          onValueChange={(value) => {
+            if (value !== 'pending' && value !== 'later') return;
+            setTab(value);
+            setDisclosure({ collapseCount, open: true, more: false });
+          }}
+        >
+          <ToggleGroupItem ref={pendingButton} value="pending">
+            待讨论 {pending.length}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="later">
+            稍后讨论 {later.length}
+          </ToggleGroupItem>
+        </ToggleGroup>
+        {rows.length ? (
+          <ul role="list" className="space-y-1 py-1">
+            {rows.slice(0, 4).map(renderRow)}
+          </ul>
+        ) : (
+          <p role="status" className="px-1 py-2 text-xs text-muted-foreground">
+            {tab === 'pending' ? '暂无待讨论问题' : '暂无暂存的问题'}
+          </p>
+        )}
+        {remaining > 0 && (
+          <>
+            <DisclosureContent id={moreId} open={more}>
+              <ul role="list" className="space-y-1 py-1">
+                {rows.slice(4).map(renderRow)}
+              </ul>
+            </DisclosureContent>
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-expanded={more}
+              aria-controls={moreId}
+              onClick={() =>
+                setDisclosure({ collapseCount, open: true, more: !more })
+              }
+            >
+              {more ? '收起' : `展开其余 ${remaining} 项`}
+            </Button>
+          </>
         )}
       </DisclosureContent>
     </section>

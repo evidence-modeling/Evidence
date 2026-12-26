@@ -25,6 +25,7 @@ import {
   rehearsalRangeOf,
   resolveStoryTraces,
   zoomableContextForStep,
+  type BusinessQuestion,
   type SensorIssue,
   type StoryFieldHop,
 } from '@evidence/model-core';
@@ -32,6 +33,7 @@ import { useCanvasQuickMutations } from './editor/useCanvasQuickMutations';
 import {
   canonicalStepRef,
   isContextEntity,
+  ownerContextOf,
   equalJsonData,
   digestBytes,
   prettyCanonicalJson,
@@ -90,6 +92,7 @@ import {
   DialogTitle,
   Toaster,
   WorkbenchDialog,
+  toast,
 } from '@evidence/desktop-ui-kit';
 import { useMcpBridge } from '../state/useMcpBridge';
 import { useAiConfiguration } from '../state/AiConfiguration';
@@ -100,6 +103,10 @@ import type { RehearsalScope } from '@evidence/desktop-contracts/agentIpc';
 import { WorkbenchTopBar } from './editor/WorkbenchTopBar';
 import { StoryFirstStage } from './editor/StoryFirstStage';
 import { EditorAiComposer } from './editor/EditorAiComposer';
+import {
+  recommendBusinessQuestion,
+  useBusinessDiscussions,
+} from './editor/useBusinessDiscussions';
 import { useEditorReview } from './editor/useEditorReview';
 import type { ReviewSource } from './editor/EditorReviewProposal';
 import { CompanionGraphPane } from './editor/CompanionGraphPane';
@@ -648,6 +655,82 @@ const EditorWorkspace = ({
   const activeStory = playback.localFlows.find(
     ({ flowId }) => flowId === selectedFlowId,
   );
+  const discussions = useBusinessDiscussions(state.graph, state.rootPath);
+  const discussionStep = activeStory?.steps.find(
+    ({ sequence }) => sequence === surfaces.activeFlowStep,
+  );
+  const discussionStorySteps = useMemo(
+    () =>
+      activeStory &&
+      new Set(
+        activeStory.steps.map(({ storyId, stepId }) =>
+          canonicalStepRef(storyId, stepId),
+        ),
+      ),
+    [activeStory],
+  );
+  const discussionEntity = primaryNodeIdOf(state.selection);
+  const focusedDiscussionStep =
+    !discussionEntity || discussionEntity === discussionStep?.entityId
+      ? discussionStep
+      : undefined;
+  const recommendedDiscussion = recommendBusinessQuestion(discussions.pending, {
+    entityId: discussionEntity ?? undefined,
+    stepRef:
+      focusedDiscussionStep &&
+      canonicalStepRef(
+        focusedDiscussionStep.storyId,
+        focusedDiscussionStep.stepId,
+      ),
+    storySteps: discussionStorySteps,
+    contextRef:
+      domain?.contextRef ??
+      surfaces.selectedScope ??
+      ownerContextOf(
+        discussionEntity ? state.graph.getEntity(discussionEntity) : undefined,
+      ) ??
+      discussionStep?.contextRef ??
+      activeStory?.primaryContextRef,
+  });
+  const locateBusinessQuestion = (item: BusinessQuestion, reveal = true) => {
+    if (
+      externalConflict ||
+      state.session.revision() !== state.persistenceRevision
+    )
+      return false;
+    const refs = new Set(item.steps.map(({ stepRef }) => stepRef));
+    let fallback: StoryLocation | undefined;
+    for (const flow of [activeStory, ...playback.localFlows]) {
+      if (!flow) continue;
+      for (const step of flow.steps) {
+        if (
+          (!flow.journey && step.origin !== 'local') ||
+          !refs.has(canonicalStepRef(step.storyId, step.stepId))
+        )
+          continue;
+        const location: StoryLocation = {
+          flowId: flow.flowId,
+          stepKey: step.ref,
+          source: 'review',
+        };
+        if (step.entityId === item.entityId && playback.locate(location)) {
+          showLocatedStory();
+          return true;
+        }
+        fallback ??= location;
+      }
+    }
+    if (fallback && playback.locate(fallback)) {
+      showLocatedStory();
+      return true;
+    }
+    if (!state.graph.getEntity(item.entityId)) return false;
+    showLocatedStory();
+    if (reveal) revealOnGraph(item.entityId);
+    else
+      navigation.focusInquiry({ kind: 'entities', nodeIds: [item.entityId] });
+    return true;
+  };
   useLayoutEffect(() => {
     if (
       !domain?.domainStoryId ||
@@ -1084,6 +1167,16 @@ const EditorWorkspace = ({
     openConversation: modeling.focusComposer,
     openTerm: glossary.openCitation,
   });
+  const startBusinessDiscussion = (item: BusinessQuestion) => {
+    if (externalConflict || modelActionsBlocked || state.reloadError) return;
+    if (!locateBusinessQuestion(item, false) || !discussions.start(item)) {
+      toast.info('业务问题已变化，请从待讨论重新选择。');
+      return;
+    }
+    review.exit();
+    glossaryQuestion.dismiss();
+    modeling.focusComposer();
+  };
   const glossaryRoute = (item: GlossaryOccurrence) =>
     item.read
       ? (() => {
@@ -2035,6 +2128,18 @@ ${intent.prompt}`,
               }}
               structuralFlows={structuralFlows}
               triageItems={inbox}
+              discussions={{
+                pending: discussions.pending,
+                later: discussions.later,
+                activeId: discussions.active?.id,
+                blocked:
+                  externalConflict ||
+                  modelActionsBlocked ||
+                  !!state.reloadError,
+                onDiscuss: startBusinessDiscussion,
+                onLater: discussions.postpone,
+                onLocate: locateBusinessQuestion,
+              }}
               activeTriageItem={reviewItem}
               triageControls={{
                 filter: triageFilter,
@@ -2077,6 +2182,14 @@ ${intent.prompt}`,
               review={review}
               triage={storyTriage}
               inbox={inbox}
+              discussion={{
+                active: discussions.active,
+                recommended: recommendedDiscussion,
+                onStart: startBusinessDiscussion,
+                onLater: discussions.postpone,
+                onAnswer: discussions.answer,
+                onDismiss: discussions.dismiss,
+              }}
               receiptStatus={{
                 save: receiptSaveLabels[persistence.kind],
                 check: receiptCheckStatus,

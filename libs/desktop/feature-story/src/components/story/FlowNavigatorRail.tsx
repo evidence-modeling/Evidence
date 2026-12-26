@@ -2,7 +2,10 @@ import type { AggregateStory } from '@evidence/schema';
 import type { DeliveryStoryFlow } from '@evidence/desktop-contracts/delivery';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ContextKind, DomainStoryAST } from '@evidence/schema';
-import { TriageInboxSection } from './TriageInboxSection';
+import {
+  DiscussionInboxSection,
+  TriageInboxSection,
+} from './TriageInboxSection';
 import { searchStories, type StorySearchResult } from '../../model/storySearch';
 import type {
   StoryLocation,
@@ -93,6 +96,10 @@ type FlowNavigatorRailProps = {
   terminalWorkObjectRefs?: ReadonlySet<string>;
   triageItems?: readonly TriageItem[];
   triageControls?: React.ComponentProps<typeof TriageInboxSection>['controls'];
+  discussions?: Omit<
+    React.ComponentProps<typeof DiscussionInboxSection>,
+    'collapseCount'
+  >;
   activeTriageItem?: Pick<TriageItem, 'kind' | 'id'>;
   activeStep?: number | null;
   onSelectTriageItem?: (item: TriageItem) => void;
@@ -498,6 +505,7 @@ export function FlowNavigatorRail({
   terminalWorkObjectRefs,
   triageItems = [],
   triageControls,
+  discussions,
   activeTriageItem,
   activeStep,
   onSelectTriageItem,
@@ -934,6 +942,12 @@ export function FlowNavigatorRail({
             activeItem={activeTriageItem ?? location?.item}
             controls={triageControls}
             onAskStep={onAskStep}
+          />
+        )}
+        {discussions && (
+          <DiscussionInboxSection
+            {...discussions}
+            collapseCount={inboxCollapseCount}
           />
         )}
         {showingResults && (
