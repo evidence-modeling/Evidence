@@ -335,7 +335,7 @@ describe('collapsed context projection', () => {
         sourceRef: channel,
         arrow: true,
         dashed: true,
-        label: '签约创建',
+        label: '报价单',
       });
     expect(project(graph, proposalId, 'absent').graph).toBe(graph);
     const partial = project(graph, 'buyer');
@@ -361,6 +361,87 @@ describe('collapsed context projection', () => {
           layout.nodeById.has(e.sourceRef) && layout.nodeById.has(e.targetRef),
       ),
     ).toBe(true);
+
+    const domainId = 'inventory';
+    const objectId = 'inventory.stock';
+    doc.entities.push(
+      {
+        type: 'entity',
+        category: 'context',
+        kind: 'domain',
+        id: domainId,
+        key: domainId,
+        name: 'Inventory',
+        label: '仓储领域',
+        rootRefs: [objectId],
+      },
+      {
+        type: 'entity',
+        category: 'participant',
+        kind: 'thing',
+        id: objectId,
+        key: objectId,
+        name: 'Stock',
+        label: '库存',
+        contextRef: domainId,
+      },
+    );
+    doc.relationships.push(
+      link('stockRef', 'references', proposalId, objectId),
+    );
+    const authored = createDomainGraph(doc);
+    const channelId = '996d1987-b6dd-59bd-a595-5b2cdb1a123a';
+    const all = project(
+      authored,
+      'buyer',
+      'seller',
+      'bank',
+      channelId,
+      domainId,
+    );
+    const board = computeFulfillmentLayout(all.graph, all);
+    expect(board.contextGroups).toHaveLength(0);
+    const representatives = new Map(
+      [...all.placeholders].map(([id, [summary]]) => [summary!.contextId, id]),
+    );
+    expect(all.placeholders.size).toBe(5);
+    expect(representatives.size).toBe(5);
+    const summary = (contextId: string) =>
+      all.placeholders.get(representatives.get(contextId)!)?.[0];
+    expect(summary('buyer')?.rows).toContainEqual({
+      label: '主要履约',
+      values: ['请求'],
+    });
+    expect(summary('bank')?.rows).toContainEqual({
+      label: '待核实',
+      values: ['签约双方', '签约凭证', '请求'],
+    });
+    expect(summary(channelId)?.rows).toContainEqual({
+      label: '渠道轮次',
+      values: ['报价单'],
+    });
+    expect(summary(domainId)?.rows).toContainEqual({
+      label: '领域对象',
+      values: ['库存'],
+    });
+    const stock = board.edges.find(
+      ({ targetRef }) => targetRef === representatives.get(domainId),
+    )!;
+    expect(stock).toMatchObject({
+      sourceRef: representatives.get(channelId),
+      label: '报价单',
+      crossContext: true,
+    });
+    expect(all.edgeOrigins.get(stock.relationshipId)).toEqual({
+      relationshipIds: ['stockRef'],
+      hiddenEntityRefs: [proposalId, objectId],
+    });
+    const revealed = project(authored, 'buyer', 'seller', 'bank', channelId);
+    expect(revealed.graph.getEntity(objectId)?.label).toBe('库存');
+    expect(revealed.graph.getEntity(proposalId)).toBeUndefined();
+    expect(project(authored).graph.getRelationship('stockRef')).toEqual(
+      doc.relationships.at(-1),
+    );
   });
 
   it('preserves the direction of the procurement confirmation supplying the escrow voucher', () => {

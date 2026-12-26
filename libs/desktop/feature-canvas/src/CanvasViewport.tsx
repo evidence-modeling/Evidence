@@ -117,11 +117,17 @@ interface CanvasViewportProps {
   onQuickMutate?: CanvasInteraction['onQuickMutate'];
   routeLabels?: CanvasInteraction['routeLabels'];
   projection?: CollapsedContextProjection;
-  focusedContractId?: string;
   domainFocus?: ReactNode;
   onOpenDomain?: (id: string) => void;
   onViewConcept?: CanvasInteraction['onViewConcept'];
   onFoldContext?: (id: string, collapsed: boolean) => void;
+  onRevealCollapsedNode?: CanvasInteraction['onRevealCollapsedNode'];
+  overviewActions?: {
+    collapseAll?: () => void;
+    expandAll?: () => void;
+    focusContract?: (viewport: CanvasViewTransform) => void;
+    returnToOverview?: () => void;
+  };
   layout: DomainGraphLayout;
   document: DomainModelDocument;
   viewMode: CanvasViewMode;
@@ -138,6 +144,7 @@ interface CanvasViewportProps {
   onEscapeFlow?: () => void;
   /** Incremented by navigation to reveal a canvas object or group. */
   focusRequest: CanvasFocusRequest | null;
+  onConsumeFocusRequest?: (token: number) => void;
   /**
    * Keyboard view commands, one token per key press.
    *
@@ -179,12 +186,19 @@ interface CanvasViewportProps {
   onClearSelection: () => void;
 }
 
+export type CanvasViewTransform = Viewport;
+
 export type CanvasFocusRequest = {
   token: number;
   /** Centre within the unobscured canvas when the dock is open. */
   aboveAiDock?: boolean;
   focusElement?: boolean;
-} & ({ nodeId: string } | { nodeIds: readonly string[] });
+} & (
+  | { nodeId: string }
+  | { nodeIds: readonly string[] }
+  | { viewport: CanvasViewTransform }
+  | { fit: 'graph' | 'scope' }
+);
 
 export type ZoomDirection = 'in' | 'out' | 'fit' | 'reset' | 'selection';
 
@@ -293,8 +307,9 @@ export const CanvasViewport = (props: CanvasViewportProps) => (
 const CanvasSurface = ({
   graph,
   projection,
-  focusedContractId,
   onFoldContext,
+  onRevealCollapsedNode,
+  overviewActions,
   onOpenDomain,
   onViewConcept,
   domainFocus,
@@ -315,6 +330,7 @@ const CanvasSurface = ({
   onClearFlow = noop,
   onEscapeFlow,
   focusRequest = null,
+  onConsumeFocusRequest,
   zoomCommand = null,
   hud,
   viewportMemory,
@@ -448,7 +464,8 @@ const CanvasSurface = ({
       dock.getBoundingClientRect().top - canvas.getBoundingClientRect().top;
     return dockTop > 0 ? Math.min(dockTop, viewportHeight) : viewportHeight;
   }, [viewportHeight]);
-  const foldTrigger = useRef<string | null>(null);
+  const foldTrigger = useRef<{ id: string; anchor?: DOMRect } | null>(null);
+  const overviewToolbarRef = useRef<HTMLDivElement>(null);
   const collapsedContexts = useMemo(
     () =>
       JSON.stringify(
@@ -464,23 +481,40 @@ const CanvasSurface = ({
   );
   const foldAtButton = useCallback(
     (id: string, collapsed: boolean) => {
-      foldTrigger.current = id;
+      const anchor = companionFlowControls
+        ? canvasRef.current
+            ?.querySelector<HTMLElement>(
+              `button[data-context-toggle="${CSS.escape(id)}"]`,
+            )
+            ?.getBoundingClientRect()
+        : undefined;
+      foldTrigger.current = { id, anchor };
       onFoldContext?.(id, collapsed);
     },
-    [onFoldContext],
+    [companionFlowControls, onFoldContext],
   );
   useEffect(() => {
-    const id = foldTrigger.current;
-    if (!id) return;
+    const trigger = foldTrigger.current;
+    if (!trigger) return;
     const frame = requestAnimationFrame(() => {
       const replacement = canvasRef.current?.querySelector<HTMLElement>(
-        `button[data-context-toggle="${CSS.escape(id)}"]`,
+        `button[data-context-toggle="${CSS.escape(trigger.id)}"]`,
       );
+      if (replacement && trigger.anchor?.width) {
+        const before = trigger.anchor;
+        const after = replacement.getBoundingClientRect();
+        const viewport = getViewport();
+        void setViewport({
+          ...viewport,
+          x: viewport.x + before.left - after.left,
+          y: viewport.y + before.top - after.top,
+        });
+      }
       replacement?.focus({ preventScroll: true });
       foldTrigger.current = null;
     });
     return () => cancelAnimationFrame(frame);
-  }, [collapsedContexts]);
+  }, [collapsedContexts, getViewport, setViewport]);
 
   const hiddenLabels = useMemo(
     () =>
@@ -861,6 +895,7 @@ const CanvasSurface = ({
     placed: boolean;
     width: number;
     height: number;
+    collapsedContexts: string;
   }>(null);
   const followTarget = JSON.stringify([
     flowId,
@@ -972,17 +1007,21 @@ const CanvasSurface = ({
       frameStep ||
       previous?.key !== followTarget ||
       (previous.layout !== layout &&
+        previous.collapsedContexts === collapsedContexts &&
         (followCompanionStep || board !== 'model')) ||
       (followCompanionStep &&
         (previous.width !== viewportWidth ||
           previous.height !== viewportHeight)) ||
-      (!previous.placed && stepBox)
+      (!previous.placed &&
+        stepBox &&
+        previous.collapsedContexts === collapsedContexts)
     )
       pendingFollow.current = true;
     lastFollowTarget.current = {
       key: followTarget,
       layout,
       placed: !!stepBox,
+      collapsedContexts,
       width: viewportWidth,
       height: viewportHeight,
     };
@@ -994,6 +1033,7 @@ const CanvasSurface = ({
     followTarget,
     board,
     layout,
+    collapsedContexts,
     stepBox,
     viewportInitialized,
     viewportSized,
@@ -1096,6 +1136,34 @@ const CanvasSurface = ({
       return;
     }
 
+    if ('viewport' in focusRequest || 'fit' in focusRequest) {
+      lastFocusToken.current = focusRequest.token;
+      if ('viewport' in focusRequest) {
+        void setViewport(focusRequest.viewport, { duration: 0 });
+      } else {
+        const bounds = boundsOf(
+          layout,
+          focusRequest.fit === 'scope' ? contextScope : null,
+        );
+        void fitBounds(bounds, { padding: FIT_PADDING, duration: 0 });
+      }
+      const toolbar = overviewToolbarRef.current;
+      if (toolbar) {
+        const { activeElement, body } = toolbar.ownerDocument;
+        if (
+          activeElement === body ||
+          (toolbar.contains(activeElement) &&
+            activeElement?.matches(':disabled'))
+        ) {
+          toolbar
+            .querySelector<HTMLElement>('button:not(:disabled)')
+            ?.focus({ preventScroll: true });
+        }
+      }
+      onConsumeFocusRequest?.(focusRequest.token);
+      return;
+    }
+
     const visibleHeight = focusRequest.aboveAiDock
       ? getVisibleHeight()
       : viewportHeight;
@@ -1135,12 +1203,14 @@ const CanvasSurface = ({
     if (edge !== undefined) setHoveredEdgeId(edge.relationshipId);
 
     lastFocusToken.current = focusRequest.token;
-    if (focusRequest.focusElement)
+    if (focusRequest.focusElement) {
+      const id = CSS.escape(focusRequest.nodeId);
       canvasRef.current
         ?.querySelector<HTMLElement>(
-          `[data-node-id="${CSS.escape(focusRequest.nodeId)}"]`,
+          `[data-node-id="${id}"], button[data-context-toggle="${id}"]`,
         )
         ?.focus({ preventScroll: true });
+    }
     const currentZoom = getZoom();
     void setCenter(
       point.x,
@@ -1152,11 +1222,14 @@ const CanvasSurface = ({
     );
   }, [
     focusRequest,
+    onConsumeFocusRequest,
     canvasVisible,
+    contextScope,
     layout,
     patchEdgeGuides,
     setCenter,
     setViewport,
+    fitBounds,
     getZoom,
     getVisibleHeight,
     viewportHeight,
@@ -1251,10 +1324,10 @@ const CanvasSurface = ({
       graph,
       placeholders: projection?.placeholders,
       edgeOrigins: projection?.edgeOrigins,
-      focusedContractId,
       onOpenDomain,
       onViewConcept,
       onFoldContext: onFoldContext && foldAtButton,
+      onRevealCollapsedNode,
       onQuickMutate,
       onDispatchIntent,
       onSelectNode,
@@ -1280,11 +1353,11 @@ const CanvasSurface = ({
       viewMode,
       routeLabels,
       projection,
-      focusedContractId,
       onOpenDomain,
       onViewConcept,
       onFoldContext,
       foldAtButton,
+      onRevealCollapsedNode,
       onQuickMutate,
       onDispatchIntent,
     ],
@@ -1528,7 +1601,7 @@ const CanvasSurface = ({
       )}
 
       {!domainFocus && !reading && (
-        <div className="pointer-events-none absolute inset-x-4 top-4 z-30 flex items-start justify-between gap-2">
+        <div className="pointer-events-none absolute inset-x-4 top-4 z-30 flex flex-wrap items-start justify-between gap-2">
           <CanvasScopeLegendPill
             compact={viewportWidth < 680}
             contextGroups={scopeGroups}
@@ -1536,6 +1609,53 @@ const CanvasSurface = ({
             onScopeChange={onScopeChange}
             viewMode={viewMode}
           />
+          {overviewActions && storyRange === 'story' && (
+            <div
+              ref={overviewToolbarRef}
+              role="group"
+              aria-label="全局四色图"
+              data-canvas-control=""
+              className="pointer-events-auto flex max-w-full flex-wrap gap-0.5 rounded-xl border border-border bg-surface/95 p-0.5 shadow-sm"
+            >
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                disabled={!overviewActions.collapseAll}
+                onClick={overviewActions.collapseAll}
+              >
+                全部收起
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                disabled={!overviewActions.expandAll}
+                onClick={overviewActions.expandAll}
+              >
+                全部展开
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                disabled={!overviewActions.focusContract}
+                onClick={() => overviewActions.focusContract?.(getViewport())}
+              >
+                聚焦当前合同
+              </Button>
+              {overviewActions.returnToOverview && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  onClick={overviewActions.returnToOverview}
+                >
+                  返回
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       )}
       {!domainFocus && readingStep && (!reading || readingStep.hasDetails) && (

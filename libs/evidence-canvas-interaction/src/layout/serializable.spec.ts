@@ -57,11 +57,9 @@ describe('toSerializableLayout', () => {
     const layout = computeFulfillmentLayout(projection.graph, projection);
     const persisted = JSON.parse(JSON.stringify(toSerializableLayout(layout)));
     expect(persisted.nodes).toEqual([
-      expect.objectContaining({
-        nodeType: 'virtual.collapsed_context',
-        box: expect.objectContaining({ width: 220, height: 104 }),
-      }),
+      expect.objectContaining({ nodeType: 'virtual.collapsed_context' }),
     ]);
+    expect(persisted.nodes[0].box).toEqual(layout.nodes[0]!.box);
     expect(persisted.nodes[0]).not.toHaveProperty('entity');
     expect(persisted.contextGroups).toEqual([]);
   });

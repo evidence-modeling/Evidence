@@ -9,7 +9,7 @@ function ChannelHeader({ data }: { data: ContextNodeData }) {
       {!!data.negotiationCount && (
         <span>{data.negotiationCount} 类协商凭证</span>
       )}
-      <FoldContextButton data={data} channel />
+      <FoldContextButton data={data} kind="channel" />
     </>
   );
 }

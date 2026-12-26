@@ -15,6 +15,7 @@ export {
   type CanvasGridStyle,
   type CanvasHudControls,
   type CanvasViewportMemory,
+  type CanvasViewTransform,
   type ZoomDirection,
 } from './CanvasViewport.js';
 export type { CanvasViewMode } from '@evidence/canvas-interaction';

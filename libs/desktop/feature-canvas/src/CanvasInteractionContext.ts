@@ -35,12 +35,12 @@ export interface CanvasInteraction {
   graph: DomainGraph;
   onQuickMutate?: CanvasQuickMutatorActions;
   onDispatchIntent?: (intent: CanvasAiIntent) => Promise<boolean>;
-  focusedContractId?: string;
   placeholders?: CollapsedContextProjection['placeholders'];
   edgeOrigins?: CollapsedContextProjection['edgeOrigins'];
   onOpenDomain?: (id: string) => void;
   onViewConcept?: (entityId?: string) => void;
   onFoldContext?: (contextId: string, collapsed: boolean) => void;
+  onRevealCollapsedNode?: (nodeId: string) => void;
   onSelectNode: (nodeId: string, additive: boolean) => void;
   onSelectEdge: (edgeId: string) => void;
 }

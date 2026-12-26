@@ -1653,7 +1653,7 @@ describe('CanvasViewport', () => {
       projection,
       layout: computeFulfillmentLayout(projection.graph, projection),
     });
-    const edge = screen.getByLabelText(/引用：交付确认.*交付请求/);
+    const edge = screen.getByLabelText(/交付确认.*：交付确认.*交付请求/);
     const line = edge.querySelector('[data-edge-line]')!;
     const list = () => screen.queryByRole('list', { name: '已收起的关联对象' });
 
@@ -1667,6 +1667,91 @@ describe('CanvasViewport', () => {
     expect(list()).toBeVisible();
     fireEvent.blur(edge);
     expect(list()).toBeNull();
+  });
+
+  it('opens a named evidence trace and locates the chosen hidden object', () => {
+    const model = createDesktopFixture();
+    const receipt = '6f95bdde-3c9e-530c-a110-0eb3b699638a';
+    model.relationships.push({
+      type: 'relationship',
+      kind: 'references',
+      id: 'delivery-inventory',
+      sourceRef: receipt,
+      targetRef: '5afa0590-beb3-53e9-a423-4578e2f61936',
+      label: '引用库存',
+    });
+    const graph = createDomainGraph(model);
+    const projection = collapseContextProjection({
+      graph,
+      collapsedContextIds: new Set(['e0d0675e-06b3-5915-af89-0107287723fe']),
+    });
+    const onRevealCollapsedNode = vi.fn();
+    setup({
+      document: model,
+      graph,
+      projection,
+      layout: computeFulfillmentLayout(projection.graph, projection),
+      onRevealCollapsedNode,
+    });
+    fireEvent.click(screen.getByRole('button', { name: '追溯：交付确认' }));
+    const list = screen.getByRole('list', { name: '已收起的关联对象' });
+    fireEvent.click(
+      within(list).getByRole('button', {
+        name: '展开并定位：交付确认',
+      }),
+    );
+    expect(onRevealCollapsedNode).toHaveBeenCalledExactlyOnceWith(receipt);
+  });
+
+  it('restores the exact transform captured by the contract focus control', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
+    const Harness = () => {
+      const [origin, setOrigin] = useState<{
+        x: number;
+        y: number;
+        zoom: number;
+      }>();
+      const [request, setRequest] =
+        useState<React.ComponentProps<typeof CanvasViewport>['focusRequest']>(
+          null,
+        );
+      return (
+        <CanvasViewport
+          graph={graph}
+          document={document}
+          layout={layout}
+          viewMode="simplified"
+          selection={{ kind: 'none' }}
+          focusRequest={request}
+          zoomCommand={null}
+          onSelectNode={vi.fn()}
+          onSelectEdge={vi.fn()}
+          onClearSelection={vi.fn()}
+          overviewActions={{
+            focusContract: (viewport) => {
+              setOrigin(viewport);
+              setRequest({
+                nodeIds: [layout.contextGroups[0]!.contextId],
+                token: 1,
+              });
+            },
+            returnToOverview: origin
+              ? () => setRequest({ viewport: origin, token: 2 })
+              : undefined,
+          }}
+        />
+      );
+    };
+    const { container } = render(<Harness />);
+    const original = viewportTransform(container);
+    fireEvent.click(screen.getByRole('button', { name: '聚焦当前合同' }));
+    await waitFor(() =>
+      expect(viewportTransform(container)).not.toBe(original),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '返回' }));
+    await waitFor(() => expect(viewportTransform(container)).toBe(original));
   });
 
   it('leaves the unselected canvas undimmed while crossing a card or context paper', () => {
@@ -1773,7 +1858,7 @@ describe('CanvasViewport', () => {
     };
     const { container } = render(<Harness />);
     const initial = viewportTransform(container);
-    fireEvent.click(screen.getByRole('button', { name: /收起为合约角色/ }));
+    fireEvent.click(screen.getByRole('button', { name: '收起合同：商品采购' }));
     const expand = await screen.findByRole('button', { name: /展开上下文/ });
     expect(expand.parentElement).toHaveClass('bottom-full');
     const projection = collapseContextProjection({
@@ -1796,7 +1881,7 @@ describe('CanvasViewport', () => {
     await waitFor(() => expect(viewportTransform(container)).toBe(initial));
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: /收起为合约角色/ }),
+        screen.getByRole('button', { name: '收起合同：商品采购' }),
       ).toHaveFocus(),
     );
   });

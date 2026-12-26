@@ -315,6 +315,12 @@ export const computeFulfillmentLayout = (
   getAvoidInstance();
   const root = buildLayoutTree(graph, projection?.collapsedPlaceholderIds);
   const topLevel = root.children!;
+  for (const node of topLevel) {
+    const summary = projection?.placeholders.get(node.id)?.[0];
+    if (!summary?.rows?.length) continue;
+    node.width = 280;
+    node.height += summary.rows.length * 28;
+  }
   const rank = causalOrder(graph);
   const ownerOf = new Map<string, string>();
   const panels = new Map<string, ReturnType<typeof placeContents>>();

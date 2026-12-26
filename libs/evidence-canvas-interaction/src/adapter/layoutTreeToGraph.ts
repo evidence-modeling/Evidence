@@ -86,8 +86,15 @@ export const layoutTreeToGraph = (
   const contextGroupById = new Map(
     contextGroups.map((group) => [group.contextId, group]),
   );
-  const ownerOf = (id: string) =>
-    nodeById.get(id)?.contextId ?? contextGroupById.get(id)?.contextId ?? null;
+  const ownerOf = (id: string) => {
+    const node = nodeById.get(id);
+    if (
+      node?.nodeType === 'virtual.collapsed_context' &&
+      node.entity.category === 'role'
+    )
+      return node.entity.contextRef;
+    return node?.contextId ?? contextGroupById.get(id)?.contextId ?? null;
+  };
   const edges = canvasRelationships(graph).flatMap((relationship) => {
     const points = routes.get(relationshipEdgeId(relationship.id));
     if (points === undefined) return [];

@@ -3,18 +3,15 @@ import { expect, it, vi } from 'vitest';
 import { NODE_STRATEGY_MANIFEST } from '../index';
 import { testNodeProps, TestNodeProviders } from '../testSupport';
 
-it('allows folding contract and channel paper and shares deletion markers and colors', () => {
+it('allows folding contract, channel and domain paper', () => {
   const onFoldContext = vi.fn();
   const types = [
     'context.contract',
     'context.pre_contract',
     'context.domain',
   ] as const;
-  const tree = (focusedContractId?: string) => (
-    <TestNodeProviders
-      viewMode="standard"
-      interaction={{ onFoldContext, focusedContractId }}
-    >
+  render(
+    <TestNodeProviders viewMode="standard" interaction={{ onFoldContext }}>
       {types.map((type) => {
         const { component: Strategy } = NODE_STRATEGY_MANIFEST[type];
         return (
@@ -33,13 +30,12 @@ it('allows folding contract and channel paper and shares deletion markers and co
           />
         );
       })}
-    </TestNodeProviders>
+    </TestNodeProviders>,
   );
-  const { rerender } = render(tree());
   const contract = within(
     screen.getByRole('group', { name: 'context.contract' }),
   );
-  const fold = contract.getByRole('button', { name: /合约上下文角色化/ });
+  const fold = contract.getByRole('button', { name: /收起合同/ });
   expect(fold).toHaveAttribute('aria-expanded', 'true');
   fireEvent.click(fold);
   expect(onFoldContext).toHaveBeenCalledExactlyOnceWith(
@@ -49,10 +45,9 @@ it('allows folding contract and channel paper and shares deletion markers and co
   expect(contract.getByText(/已删除 1 个对象 · 2 条关系/)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: /收起渠道/ }));
   expect(onFoldContext).toHaveBeenLastCalledWith('context.pre_contract', true);
-  expect(screen.getAllByRole('button')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: /收起领域/ }));
+  expect(onFoldContext).toHaveBeenLastCalledWith('context.domain', true);
   expect(
     screen.getByRole('group', { name: 'context.domain' }).getAttribute('style'),
   ).toContain('--color-domain-participant-border');
-  rerender(tree('context.contract'));
-  expect(contract.queryByRole('button')).not.toBeInTheDocument();
 });

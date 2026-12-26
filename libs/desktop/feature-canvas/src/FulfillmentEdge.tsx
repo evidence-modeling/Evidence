@@ -1,4 +1,9 @@
 import {
+  Button,
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
   ContextMenu,
   ContextMenuTrigger,
   ContextMenuContent,
@@ -11,6 +16,7 @@ import {
   roleificationIntent,
 } from '@evidence/desktop-contracts/canvas';
 import { diagnosticColor } from './diagnosticColor';
+import { useRef } from 'react';
 import { EdgeLabelRenderer, useStore, type EdgeProps } from '@xyflow/react';
 
 import { useCanvasInteraction } from './CanvasInteractionContext';
@@ -51,8 +57,11 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
     viewMode,
     reading,
     graph,
+    edgeOrigins,
+    onRevealCollapsedNode,
   } = useCanvasInteraction();
   const { focusStep, focusedStep } = useCanvasChainPresentation();
+  const traceLocating = useRef(false);
 
   if (data === undefined) return null;
   if (data.chain) {
@@ -128,6 +137,11 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
   } = data;
 
   const midpoint = pointOnRoute(edge.points, 0.5);
+  const trace =
+    !reading && !outOfScope && onRevealCollapsedNode
+      ? edgeOrigins?.get(edge.relationshipId)
+      : undefined;
+  const tracePoint = trace && (longestSegmentMidpoint(edge.points) ?? midpoint);
   const direction = activeVisit ?? flowOverlay;
   const sideLink =
     onEvidencePath && activeVisit ? undefined : flowOverlay?.participantLink;
@@ -480,7 +494,64 @@ export const FulfillmentEdge = ({ data }: EdgeProps<FulfillmentFlowEdge>) => {
             />
           );
         })}
-      {(hovered || (flowActive && data.selected)) && hiddenLabels ? (
+      {trace && tracePoint && onRevealCollapsedNode ? (
+        <EdgeLabelRenderer>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                data-canvas-control=""
+                className="nopan nodrag pointer-events-auto absolute z-[7] h-5 max-w-48 rounded-full bg-surface px-2 text-[10px] shadow-sm"
+                style={{
+                  opacity: hovered ? 1 : opacity,
+                  transform: `translate(-50%, -50%) translate(${tracePoint.x}px, ${tracePoint.y - (badgePoint ? 20 : 0)}px)`,
+                }}
+                aria-label={`追溯：${label}`}
+                onClick={(event) => event.stopPropagation()}
+              >
+                <span className="truncate">{label}</span>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              aria-label={`追溯：${label}`}
+              data-canvas-control=""
+              className="w-60 space-y-2 p-2 text-xs"
+              onCloseAutoFocus={(event) => {
+                if (traceLocating.current) event.preventDefault();
+                traceLocating.current = false;
+              }}
+            >
+              <p className="px-2 font-semibold">{label}</p>
+              <ul
+                aria-label="已收起的关联对象"
+                className="max-h-56 space-y-1 overflow-auto"
+              >
+                {trace.hiddenEntityRefs.map((id) => (
+                  <li key={id}>
+                    <PopoverClose asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="h-auto w-full justify-start whitespace-normal text-left"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          traceLocating.current = true;
+                          onRevealCollapsedNode(id);
+                        }}
+                      >
+                        展开并定位：{graph.getEntity(id)?.label ?? id}
+                      </Button>
+                    </PopoverClose>
+                  </li>
+                ))}
+              </ul>
+            </PopoverContent>
+          </Popover>
+        </EdgeLabelRenderer>
+      ) : (hovered || (flowActive && data.selected)) && hiddenLabels ? (
         <EdgeLabelRenderer>
           <div
             className="pointer-events-none absolute max-w-72 rounded border border-border bg-surface p-2 text-xs text-secondary-foreground shadow-sm"

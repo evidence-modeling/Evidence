@@ -15,7 +15,12 @@ export function useCanvasProjection(
   const semantics = useMemo(() => buildCanvasSemanticIndex(graph), [graph]);
   const business = useMemo(() => businessCanvasGraph(graph), [graph]);
   const projection = useMemo(
-    () => collapseContextProjection({ graph: business, collapsedContextIds }),
+    () =>
+      collapseContextProjection({
+        graph: business,
+        collapsedContextIds,
+        independentSummaries: true,
+      }),
     [business, collapsedContextIds],
   );
   const placement = useGraphLayout(

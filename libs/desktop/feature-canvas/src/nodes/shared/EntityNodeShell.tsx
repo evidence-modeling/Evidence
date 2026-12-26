@@ -597,11 +597,13 @@ export function EntityNodeShell({
           style={{ opacity: decorationOpacity }}
         >
           {collapsed.map(
-            ({ contextId, label, requestCount, negotiationCount }) => {
+            ({ contextId, label, requestCount, negotiationCount, kind }) => {
               const count =
-                negotiationCount === undefined
-                  ? `${requestCount} 项履约`
-                  : `${negotiationCount} 类协商凭证`;
+                kind === 'domain'
+                  ? undefined
+                  : negotiationCount === undefined
+                    ? `${requestCount} 项履约`
+                    : `${negotiationCount} 轮协商`;
               return (
                 <Button
                   key={contextId}
@@ -610,7 +612,7 @@ export function EntityNodeShell({
                   variant="outline"
                   className="max-w-full shrink-0"
                   data-context-toggle={contextId}
-                  aria-label={`展开上下文：${label}，${count}`}
+                  aria-label={`展开上下文：${label}${count ? `，${count}` : ''}`}
                   aria-expanded={false}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -618,7 +620,7 @@ export function EntityNodeShell({
                   }}
                 >
                   <span className="truncate">
-                    {count} · 展开
+                    {count && `${count} · `}展开
                     {collapsed.length > 1 ? label : '上下文'}
                   </span>
                 </Button>
