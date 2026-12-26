@@ -11,6 +11,9 @@ import {
   JourneyPrerequisiteBindingSchema,
   ReadStorySchema,
   ReadStoryStepSchema,
+  StoryActivitySchema,
+  StorytellingSchema,
+  type Storytelling,
   StoryCastBindingSchema,
   StoryFixtureASTSchema,
   StoryForkAnchorSchema,
@@ -37,7 +40,17 @@ const StepDraftSchema = StoryStepASTSchema.extend({
 const CastDraftSchema = z
   .array(StoryCastBindingSchema.extend({ roleRef: EntityRefSchema }))
   .describe('本例中担当指定角色的人或机构的显示名。');
+const StorytellingDraft = StorytellingSchema.extend({
+  activities: z
+    .array(
+      StoryActivitySchema.extend({ objectRef: EntityRefSchema.optional() }),
+    )
+    .optional(),
+}).describe(
+  '逐句记录业务活动。无 afterStepId 表示发生在首张凭证之前。活动不新增凭证和接口。',
+);
 const FullStoryDraftSchema = DomainStoryASTSyntaxSchema.extend({
+  storytelling: StorytellingDraft.optional(),
   primaryContextRef: EntityRefSchema,
   cast: CastDraftSchema.optional(),
   inputs: z
@@ -87,6 +100,9 @@ const FulfillmentStoryItemSchema = z
     cast: CastDraftSchema.optional().describe(
       '替换本故事的角色显示名，空数组清空。',
     ),
+    storytelling: StorytellingDraft.optional().describe(
+      '活动按 id 增补或纠正，注释按 stepId 更新。保留未提及的活动和已保存的凭证。',
+    ),
     forkFrom: StoryForkAnchorSchema.optional(),
     steps: z
       .strictObject({
@@ -97,11 +113,11 @@ const FulfillmentStoryItemSchema = z
       .optional(),
   })
   .refine(
-    ({ story, storyId, steps, forkFrom, cast }) =>
+    ({ story, storyId, steps, forkFrom, cast, storytelling }) =>
       story
-        ? !storyId && !steps && cast === undefined
-        : Boolean(storyId && (steps || cast) && !forkFrom),
-    '请提交完整 story，或使用 storyId 和 steps 或 cast 修改故事。',
+        ? !storyId && !steps && cast === undefined && !storytelling
+        : Boolean(storyId && (steps || cast || storytelling) && !forkFrom),
+    '请提交完整 story，或使用 storyId 和 steps、cast 或 storytelling 修改故事。',
   );
 const StoryItemSchema = z.discriminatedUnion('kind', [
   FulfillmentStoryItemSchema,
@@ -209,6 +225,48 @@ function resolveCast(
   }));
 }
 
+function mergeNarrativeItems<T>(
+  old: T[] | undefined,
+  incoming: T[],
+  key: (entry: T) => string,
+) {
+  const seen = new Set<string>();
+  const merged = new Map(old?.map((item) => [key(item), item]));
+  for (const item of incoming) {
+    const id = key(item);
+    if (seen.has(id)) throw new Error(`重复的故事活动或注释 '${id}'`);
+    seen.add(id);
+    merged.set(id, item);
+  }
+  return [...merged.values()];
+}
+
+function resolveNarrative(
+  draft: DomainModelDocument,
+  patch: z.output<typeof StorytellingDraft>,
+  current?: Storytelling,
+): Storytelling {
+  const { activities, steps, ...scope } = patch;
+  return {
+    ...current,
+    ...scope,
+    ...(activities && {
+      activities: mergeNarrativeItems(
+        current?.activities,
+        activities.map((item) =>
+          item.objectRef
+            ? { ...item, objectRef: entityIdOf(draft, item.objectRef) }
+            : item,
+        ),
+        (item) => item.id,
+      ),
+    }),
+    ...(steps && {
+      steps: mergeNarrativeItems(current?.steps, steps, (item) => item.stepId),
+    }),
+  };
+}
+
 function editSteps(
   draft: DomainModelDocument,
   story: z.output<typeof DomainStoryASTSchema>,
@@ -270,6 +328,13 @@ export function upsertStories(
         const edited = DomainStoryASTSchema.parse({
           ...story,
           ...(item.cast && { cast: resolveCast(draft, item.cast) }),
+          ...(item.storytelling && {
+            storytelling: resolveNarrative(
+              draft,
+              item.storytelling,
+              story.storytelling,
+            ),
+          }),
           ...(item.steps && { steps: editSteps(draft, story, item.steps) }),
         });
         stageById(draft.stories, edited, createdIds);
@@ -280,6 +345,9 @@ export function upsertStories(
         ...source,
         primaryContextRef: entityIdOf(draft, source.primaryContextRef),
         ...(source.cast && { cast: resolveCast(draft, source.cast) }),
+        ...(source.storytelling && {
+          storytelling: resolveNarrative(draft, source.storytelling),
+        }),
         ...(source.inputs && {
           inputs: source.inputs.map((slot) => ({
             ...slot,

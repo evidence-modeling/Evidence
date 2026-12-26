@@ -318,6 +318,110 @@
         "additionalProperties": false
       }
     },
+    "storytelling": {
+      "type": "object",
+      "properties": {
+        "perspective": {
+          "type": "string",
+          "enum": [
+            "as_is",
+            "to_be"
+          ]
+        },
+        "medium": {
+          "type": "string",
+          "enum": [
+            "pure",
+            "digitalized"
+          ]
+        },
+        "granularity": {
+          "type": "string",
+          "enum": [
+            "overview",
+            "detail"
+          ]
+        },
+        "activities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]*$"
+              },
+              "actor": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "activity": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "workObject": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "recipient": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "objectRef": {
+                "type": "string",
+                "minLength": 36,
+                "maxLength": 36,
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+              },
+              "afterStepId": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]*$"
+              },
+              "group": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "annotation": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
+            "required": [
+              "id",
+              "actor",
+              "activity",
+              "workObject"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stepId": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]*$"
+              },
+              "group": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "annotation": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
+            "required": [
+              "stepId"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "notes": {
       "type": "string",
       "pattern": "\\S"

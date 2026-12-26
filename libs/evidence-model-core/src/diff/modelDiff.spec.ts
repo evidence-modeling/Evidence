@@ -43,6 +43,24 @@ describe('diffDomainModels', () => {
       { changeType: 'modified', fields: ['cast'] },
     ]);
   });
+  it('shows activity-only corrections without counting a payment step change', () => {
+    const base = clone();
+    base.stories.push(createPaymentStory());
+    const target = structuredClone(base);
+    target.stories[0]!.storytelling = {
+      activities: [
+        {
+          id: 'preview',
+          actor: '小林',
+          activity: '试读',
+          workObject: '第一节',
+        },
+      ],
+    };
+    expect(diffDomainModels(base, target).stories).toMatchObject([
+      { changeType: 'modified', fields: ['storytelling'], changedStepIds: [] },
+    ]);
+  });
   it('returns target step identities for additions and order changes', () => {
     const base = clone();
     base.stories.push(createPaymentStory());

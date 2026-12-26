@@ -198,6 +198,34 @@ export const StoryInputSlotSchema = z.strictObject({
 });
 export type StoryInputSlot = z.infer<typeof StoryInputSlotSchema>;
 
+// Narrative activities can describe work without emitting a new evidence fact.
+// Anchors are local step IDs so a change in sequence never retargets a note.
+export const StoryActivitySchema = z.strictObject({
+  id: StoryStepIdSchema,
+  actor: nonEmptyText,
+  activity: nonEmptyText,
+  workObject: nonEmptyText,
+  recipient: nonEmptyText.optional(),
+  objectRef: EntityIdSchema.optional(),
+  afterStepId: StoryStepIdSchema.optional(),
+  group: nonEmptyText.optional(),
+  annotation: nonEmptyText.optional(),
+});
+const StoryStepNoteSchema = z.strictObject({
+  stepId: StoryStepIdSchema,
+  group: nonEmptyText.optional(),
+  annotation: nonEmptyText.optional(),
+});
+export const StorytellingSchema = z.strictObject({
+  perspective: z.enum(['as_is', 'to_be']).optional(),
+  medium: z.enum(['pure', 'digitalized']).optional(),
+  granularity: z.enum(['overview', 'detail']).optional(),
+  activities: z.array(StoryActivitySchema).optional(),
+  steps: z.array(StoryStepNoteSchema).optional(),
+});
+export type Storytelling = z.infer<typeof StorytellingSchema>;
+export type StoryActivity = z.infer<typeof StoryActivitySchema>;
+
 export const DomainStoryASTSyntaxSchema = z
   .object({
     type: z.literal('story'),
@@ -213,6 +241,7 @@ export const DomainStoryASTSyntaxSchema = z
     forkedFrom: StoryForkAnchorSchema.optional(),
     fixtures: z.array(StoryFixtureASTSchema).optional(),
     steps: z.array(StoryStepASTSchema).min(1),
+    storytelling: StorytellingSchema.optional(),
     notes: nonEmptyText.optional(),
     assumptionRefs: z.array(DomainIdSchema).optional(),
   })
@@ -278,6 +307,32 @@ export const DomainStoryASTSchema = DomainStoryASTSyntaxSchema.superRefine(
         });
       }
       seenIds.add(step.id);
+    }
+    if (story.storytelling) {
+      const anchors = new Set(story.steps.map(({ id }) => id));
+      for (const collection of ['activities', 'steps'] as const) {
+        const keys = new Set<string>();
+        for (const [index, entry] of (
+          story.storytelling[collection] ?? []
+        ).entries()) {
+          const key = 'id' in entry ? entry.id : entry.stepId;
+          const anchor = 'id' in entry ? entry.afterStepId : entry.stepId;
+          const path = ['storytelling', collection, index];
+          if (keys.has(key))
+            ctx.addIssue({
+              code: 'custom',
+              path,
+              message: `重复的故事活动或注释 '${key}'`,
+            });
+          if (anchor && !anchors.has(anchor))
+            ctx.addIssue({
+              code: 'custom',
+              path,
+              message: `故事活动引用的步骤 '${anchor}' 不存在`,
+            });
+          keys.add(key);
+        }
+      }
     }
   },
 );

@@ -47,6 +47,98 @@ function paymentSession() {
   return { session, request, edit };
 }
 
+it('retells work around a payment without changing the evidence or losing corrections on undo', () => {
+  const { session } = paymentSession();
+  const before = session.getDocument();
+  const story = before.stories[0]!;
+  const preview = {
+    id: 'preview',
+    actor: '读者',
+    activity: '试读',
+    workObject: '文章',
+    group: '选购',
+  };
+  const after = {
+    ...preview,
+    id: 'read',
+    activity: '阅读',
+    group: '交付',
+    afterStepId: 'request',
+    objectRef: 'request.payment',
+    workObject: '账单',
+  };
+  session.dispatch({
+    operator: 'upsert_stories',
+    input: {
+      stories: [
+        {
+          kind: 'fulfillment',
+          storyId: story.id,
+          storytelling: {
+            perspective: 'as_is',
+            medium: 'pure',
+            activities: [preview, after],
+          },
+        },
+      ],
+    },
+  });
+  const first = session.getDocument().stories[0]!;
+  expect(first.storytelling?.activities?.[1]?.objectRef).toBe(
+    story.steps[1]!.workObjectRef,
+  );
+  session.dispatch({
+    operator: 'upsert_stories',
+    input: {
+      stories: [
+        {
+          kind: 'fulfillment',
+          storyId: story.id,
+          storytelling: {
+            granularity: 'overview',
+            activities: [{ ...preview, workObject: '文章节选' }],
+            steps: [{ stepId: 'request', annotation: '按订单核对' }],
+          },
+        },
+      ],
+    },
+  });
+  const corrected = session.getDocument().stories[0]!;
+  expect(corrected.steps).toEqual(story.steps);
+  expect(corrected.storytelling).toMatchObject({
+    perspective: 'as_is',
+    medium: 'pure',
+    granularity: 'overview',
+    activities: [{ workObject: '文章节选' }, { afterStepId: 'request' }],
+    steps: [{ annotation: '按订单核对' }],
+  });
+  for (const activities of [
+    [{ ...after, afterStepId: 'unknown' }],
+    [preview, preview],
+    [{ ...after, objectRef: 'thing.unknown' }],
+  ]) {
+    expect(() =>
+      session.dispatch({
+        operator: 'upsert_stories',
+        input: {
+          stories: [
+            {
+              kind: 'fulfillment',
+              storyId: story.id,
+              storytelling: { activities },
+            },
+          ],
+        },
+      }),
+    ).toThrow();
+    expect(session.getDocument().stories[0]).toEqual(corrected);
+  }
+  session.undo();
+  expect(session.getDocument().stories[0]).toEqual(first);
+  session.undo();
+  expect(session.getDocument()).toEqual(before);
+});
+
 it('clears only the requested description and keeps derived read records intact on undo', () => {
   const document = createProcurementModel();
   const story = { ...createPaymentStory(), description: '原说明' };
