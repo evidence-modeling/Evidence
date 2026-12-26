@@ -31,11 +31,26 @@ export interface ComposerHandle {
   loadFiles: (files: readonly File[]) => void;
 }
 
-const modeLabels = {
-  automatic: { title: '自动建模', submit: '开始建模' },
-  rapid: { title: '快速起草', submit: '开始 AI 起草' },
-  guided: { title: '引导式建模', submit: '开始引导' },
-} satisfies Record<ModelingMode, { title: string; submit: string }>;
+const modelingModes = {
+  automatic: {
+    title: '自动建模',
+    submit: '开始建模',
+    hint: '材料直接起草，口述从事实开始，提问只读。',
+  },
+  rapid: {
+    title: '快速起草',
+    submit: '开始 AI 起草',
+    hint: '从业务材料起草履约主线，标出待拍板事项与争议举证。',
+  },
+  guided: {
+    title: '引导式建模',
+    submit: '开始引导',
+    hint: '从一笔业务出发，逐步核对动作和凭证。',
+  },
+} satisfies Record<
+  ModelingMode,
+  { title: string; submit: string; hint: string }
+>;
 
 export function DashboardAiComposer({
   ref,
@@ -266,7 +281,7 @@ export function DashboardAiComposer({
                   setMode(value);
               }}
             >
-              {Object.entries(modeLabels).map(([value, { title }]) => (
+              {Object.entries(modelingModes).map(([value, { title }]) => (
                 <ToggleGroupItem key={value} type="button" value={value}>
                   {title}
                 </ToggleGroupItem>
@@ -371,11 +386,7 @@ export function DashboardAiComposer({
                   ? '正在打开建模工作区…'
                   : !aiConfigured
                     ? '原文会带到画布，不会自动发送给 AI。'
-                    : mode === 'guided'
-                      ? '从一笔业务出发，逐步核对动作和凭证。'
-                      : mode === 'rapid'
-                        ? '从业务材料起草履约主线，标出待拍板事项与争议举证。'
-                        : '材料直接起草，口述从事实开始，提问只读。'}
+                    : modelingModes[mode].hint}
             </p>
             <Button
               type="submit"
@@ -392,7 +403,7 @@ export function DashboardAiComposer({
                 className="size-4"
                 data-icon="inline-start"
               />
-              {aiConfigured ? modeLabels[mode].submit : '打开草稿'}
+              {aiConfigured ? modelingModes[mode].submit : '打开草稿'}
               <span aria-hidden="true">{shortcut}↵</span>
             </Button>
           </div>

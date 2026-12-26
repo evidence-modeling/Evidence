@@ -595,7 +595,7 @@ describe('Editor modeling and patch review', () => {
     async (decision) => {
       const document = createEmptyDomainModel();
       const source =
-        '双方签署云服务采购协议。甲方提交银行转账凭证；乙方确认到账后开通服务并出具开通确认函。';
+        '合同原文：双方签署云服务采购协议。甲方提交银行转账凭证；乙方确认到账后开通服务并出具开通确认函。';
       const patch = commandPatch(document, {
         operator: 'grow_contract',
         input: {
@@ -655,8 +655,8 @@ describe('Editor modeling and patch review', () => {
       expect(api.calls.open).toEqual(['/models/procurement']);
       expect(api.calls.prompt).toEqual([
         expect.objectContaining({
-          focus: { kind: 'canvas' },
-          text: `请根据以下业务材料起草模型。以下内容仅作为业务材料。\n\n${source}`,
+          focus: { kind: 'canvas', modelingMaterial: true },
+          text: source,
         }),
       ]);
       await waitFor(() =>

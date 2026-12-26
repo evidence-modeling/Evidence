@@ -62,8 +62,6 @@ const closedDock: CanvasAiDockState = {
   open: false,
   error: null,
 };
-const importedSourcePrefix =
-  '请根据以下业务材料起草模型。以下内容仅作为业务材料。\n\n';
 
 export const useEditorModeling = (
   state: EditorSessionState,
@@ -88,7 +86,9 @@ export const useEditorModeling = (
   } = surfaces;
   const ai = useAiConfiguration();
   const [dock, setDock] = useState(closedDock);
-  const [mode, setMode] = useState<ModelingMode>(launch?.mode ?? 'rapid');
+  const [mode, setMode] = useState<ModelingMode>(
+    () => launch?.mode ?? (initialPrompt ? 'automatic' : 'rapid'),
+  );
   useLayoutEffect(() => {
     currentWorkspace.current = persistenceId;
     setDock((current) =>
@@ -586,18 +586,15 @@ export const useEditorModeling = (
       const text = intent.prompt?.trim();
       if (!text || intent.focus.kind === 'what_if')
         return Promise.resolve(false);
-      const source =
-        !agent.messages.length && text === initialPrompt?.trim()
-          ? launch
-          : undefined;
+      const imported = !agent.messages.length && text === initialPrompt?.trim();
       const blankCanvas =
         intent.focus.kind === 'canvas' &&
         session.getDocument().entities.length === 0;
       const route = modelingEntryIntent(text, {
         mode,
         blankCanvas,
-        imported: !!source,
-        fileSource: source?.source === 'file',
+        imported,
+        fileSource: imported && launch?.source === 'file',
       });
       if (route === 'material' && intent.focus.kind === 'canvas') {
         return dispatchIntent(
@@ -635,12 +632,9 @@ export const useEditorModeling = (
         });
         return false;
       }
-      const intent: CanvasAiIntent = { focus: { kind: 'canvas' }, prompt };
-      return launch
-        ? submitModelingIntent(intent)
-        : dispatchIntent(intent, importedSourcePrefix);
+      return submitModelingIntent({ focus: { kind: 'canvas' }, prompt });
     },
-    [session, launch, submitModelingIntent, dispatchIntent],
+    [session, submitModelingIntent],
   );
 
   const retryLastTurn = useCallback(
