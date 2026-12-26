@@ -6,6 +6,7 @@ import {
   isFulfillmentConfirmation,
   isFulfillmentRequest,
   ownerContextOf,
+  timeAttributeOf,
   type EntityAST,
 } from '@evidence/schema';
 import type { DomainGraph } from './graph.js';
@@ -31,6 +32,94 @@ type BusinessQuestionCode =
   | 'foreign_evidence_provider'
   | 'unsigned_channel_offer';
 
+interface BusinessQuestionAnswer {
+  readonly id: string;
+  readonly label: string;
+  readonly recommended?: boolean;
+}
+
+const remedies = [
+  { id: 'compensate', label: '按约启动补偿' },
+  { id: 'negotiate', label: '由双方另行协商处置' },
+] as const;
+
+const questionAnswers: Record<
+  BusinessQuestionCode,
+  readonly BusinessQuestionAnswer[]
+> = {
+  missing_fulfillment_confirmation: [
+    { id: 'counterparty-confirmation', label: '由另一方确认完成' },
+    { id: 'provider-confirmation', label: '由履行方提交完成凭证' },
+    { id: 'independent-proof', label: '由独立凭证证明完成' },
+  ],
+  counterparty_obligation: [
+    { id: 'deliver', label: '另一方还应按约交付' },
+    { id: 'other-obligation', label: '另一方还有其他约定义务' },
+    { id: 'no-obligation', label: '合同没有约定后续义务' },
+  ],
+  dead_end_request: [
+    { id: 'continue', label: '仍需继续履行原约定' },
+    ...remedies,
+  ],
+  unhedged_breach_chain: [
+    { id: 'continue', label: '继续要求履行原补偿' },
+    { id: 'escalate', label: '进入约定的争议处理' },
+    { id: 'negotiate', label: '由双方另行协商处置' },
+  ],
+  missing_breach_rule: [
+    { id: 'unfulfilled', label: '未履行约定义务时触发' },
+    { id: 'rejected', label: '履行结果未达到约定标准时触发' },
+    { id: 'business-review', label: '由约定的业务方核实后触发' },
+  ],
+  unpaired_fulfillment_stub: [
+    { id: 'existing-request', label: '确认一项已有的履约请求' },
+    { id: 'unmodeled-request', label: '对应的履约请求还未记录' },
+    { id: 'supporting-proof', label: '这是辅助凭证，只用于核对事实' },
+  ],
+  foreign_evidence_provider: [
+    { id: 'external', label: '由独立第三方或渠道提供' },
+    { id: 'fixed', label: '这是这项业务的固定事实依据' },
+  ],
+  direct_foreign_confirmation: [
+    { id: 'fixed', label: '这是固定的事实依据' },
+    { id: 'replaceable', label: '可以由符合条件的其他方提供' },
+  ],
+  unbound_role_socket: [
+    { id: 'existing', label: '复用已有的外部凭证' },
+    { id: 'external', label: '由外部提供方按约出具' },
+  ],
+  missing_channel_subject: [
+    { id: 'existing', label: '渠道办理的是已有的业务标的' },
+    { id: 'new', label: '渠道办理的是尚未记录的业务标的' },
+    { id: 'service', label: '渠道只协商服务' },
+  ],
+  vacant_responsibility: [
+    { id: 'requester', label: '由提出请求的一方负责' },
+    { id: 'fulfiller', label: '由履行义务的一方负责' },
+    { id: 'third-party', label: '由约定的第三方负责' },
+  ],
+  unbound_party_role: [
+    { id: 'existing', label: '由已知的参与方担任' },
+    { id: 'per-case', label: '每笔业务按实际参与方决定' },
+  ],
+  untraced_key_amount: [
+    { id: 'agreement', label: '金额按合同条款计算' },
+    { id: 'evidence', label: '金额以实际业务凭证为准' },
+    { id: 'negotiated', label: '金额由双方另行核定' },
+  ],
+  unsigned_channel_offer: [
+    { id: 'signed', label: '双方已按这轮报价签约' },
+    { id: 'negotiating', label: '双方仍在协商条款' },
+    { id: 'closed', label: '这轮协商已结束，双方未签约' },
+  ],
+};
+
+const deadlineAnswers: readonly BusinessQuestionAnswer[] = [
+  { id: 'continue-after-deadline', label: '到期后仍需继续履约' },
+  { id: 'expire', label: '到期自动结束' },
+  ...remedies,
+];
+
 export interface BusinessQuestionStep {
   readonly storyId: string;
   readonly storyTitle: string;
@@ -45,6 +134,7 @@ export interface BusinessQuestion {
   readonly code: BusinessQuestionCode;
   readonly title: string;
   readonly question: string;
+  readonly answers: readonly BusinessQuestionAnswer[];
   readonly entityId: string;
   readonly entityLabel: string;
   readonly relatedEntityIds: readonly string[];
@@ -62,6 +152,7 @@ interface Candidate {
   readonly question: string;
   readonly entity: EntityAST;
   readonly related?: readonly string[];
+  readonly answers?: readonly BusinessQuestionAnswer[];
 }
 
 /** Discover discussion topics from current evidence and its modeled relationships. */
@@ -124,18 +215,25 @@ export function deriveBusinessQuestions(
     const entity = graph.getEntity(issue.inquiry?.nodeId ?? issue.targetNodeId);
     const subject = graph.getEntity(issue.targetNodeId);
     if (!entity || !subject) continue;
+    const hasDeadline =
+      code === 'dead_end_request' &&
+      isFulfillmentRequest(subject) &&
+      !!timeAttributeOf(subject, 'deadline');
     candidates.push({
       id: issue.id,
       code,
       priority: healthQuestionPriority[code],
       title: issue.title,
-      question: `关于「${subject.label}」，${
-        code === 'direct_foreign_confirmation'
-          ? '这张外部凭证由独立第三方或渠道提供，还是已有业务中的固定事实依据？'
-          : issue.question
-      }`,
+      question: hasDeadline
+        ? `「${subject.label}」超过约定期限仍未履行时，双方如何处理？`
+        : `关于「${subject.label}」，${
+            code === 'direct_foreign_confirmation'
+              ? '这张外部凭证由独立第三方或渠道提供，还是已有业务中的固定事实依据？'
+              : issue.question
+          }`,
       entity,
       related: [subject.id, ...issue.relatedNodeIds],
+      answers: hasDeadline ? deadlineAnswers : undefined,
     });
   }
 
@@ -159,11 +257,22 @@ export function deriveBusinessQuestions(
       candidates.push({
         id: `missing_fulfillment_confirmation:${request.id}`,
         code: 'missing_fulfillment_confirmation',
-        priority: 0,
+        priority: timeAttributeOf(request, 'deadline') ? 4 : 0,
         title: '履约完成依据',
         question: `如何确认「${request.label}」已履行？谁能出示完成的依据？`,
         entity: request,
         related: proofs.map(({ id }) => id),
+        answers:
+          proofs.length === 1
+            ? [
+                {
+                  id: 'existing-proof',
+                  label: `先用「${proofs[0]!.label}」核对是否完成`,
+                  recommended: true,
+                },
+                ...questionAnswers.missing_fulfillment_confirmation,
+              ]
+            : undefined,
       });
     }
 
@@ -254,7 +363,7 @@ export function deriveBusinessQuestions(
 
   return candidates
     .sort((a, b) => a.priority - b.priority || compareText(a.id, b.id))
-    .map(({ id, code, title, question, entity, related }) => {
+    .map(({ id, code, title, question, entity, related, answers }) => {
       const relatedEntityIds = [...new Set(related)]
         .filter((ref) => ref !== entity.id && graph.getEntity(ref))
         .sort(compareText);
@@ -291,6 +400,7 @@ export function deriveBusinessQuestions(
         code,
         title,
         question,
+        answers: answers ?? questionAnswers[code],
         entityId: entity.id,
         entityLabel: entity.label,
         relatedEntityIds,

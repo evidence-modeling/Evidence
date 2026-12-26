@@ -44,7 +44,13 @@ describe('business questions', () => {
         ],
       }),
     );
-    const fingerprint = before.find((item) => item.id === id)?.fingerprint;
+    const question = before.find((item) => item.id === id)!;
+    expect(question.answers).toContainEqual({
+      id: 'existing-proof',
+      label: '先用「银行回单」核对是否完成',
+      recommended: true,
+    });
+    const fingerprint = question.fingerprint;
     model.stories = [
       {
         ...story,
@@ -79,8 +85,43 @@ describe('business questions', () => {
         code: 'counterparty_obligation',
         entityId: confirmation.workObjectRef,
         relatedEntityIds: expect.arrayContaining([request.workObjectRef]),
+        answers: expect.arrayContaining([
+          { id: 'deliver', label: '另一方还应按约交付' },
+          { id: 'no-obligation', label: '合同没有约定后续义务' },
+        ]),
       }),
     );
+  });
+
+  it('asks about expiry without supplying a deadline and retires the choice once expiry is modeled', () => {
+    const model = createProcurementModel();
+    const story = createPaymentStory();
+    model.stories = [story];
+    const request = story.steps[1]!.workObjectRef;
+    const proof = model.entities.find(
+      ({ key }) => key === 'evidence.bank-slip',
+    )!;
+    const id = `dead_end_request:${request}`;
+    const question = deriveBusinessQuestions(createDomainGraph(model)).find(
+      (item) => item.id === id,
+    );
+    expect(question?.question).toBe(
+      '「付款请求」超过约定期限仍未履行时，双方如何处理？',
+    );
+    expect(question?.answers).toContainEqual({
+      id: 'expire',
+      label: '到期自动结束',
+    });
+
+    model.relationships.push(
+      relationship('relation.expiry', proof.id, request, {
+        flowKind: 'automatic_expiry',
+        terminalRemedyKind: 'auto_expire',
+      }),
+    );
+    expect(
+      deriveBusinessQuestions(createDomainGraph(model)),
+    ).not.toContainEqual(expect.objectContaining({ id }));
   });
 
   it.each([
