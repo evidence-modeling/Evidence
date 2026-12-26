@@ -106,6 +106,34 @@ const setup = (
 };
 
 describe('shared model tool registry', () => {
+  it('returns only business questions in the selected context or by question ID', async () => {
+    const model = createProcurementModel();
+    const story = createPaymentStory();
+    model.stories.push(story);
+    const { tool, commitOperator } = setup(model);
+    const scan = tool(names.scanModelHealth);
+    const { value } = await scan.run({
+      view: 'business_questions',
+      contextRef: story.primaryContextRef,
+      limit: 1,
+    });
+    expect(value).toMatchObject({
+      questions: [
+        expect.objectContaining({
+          contextRef: story.primaryContextRef,
+          steps: expect.arrayContaining([
+            expect.objectContaining({ storyId: story.id }),
+          ]),
+        }),
+      ],
+    });
+    await expect(
+      scan.run({ view: 'business_questions', issueId: 'missing' }),
+    ).resolves.toMatchObject({
+      value: { matchedQuestionCount: 0, questions: [] },
+    });
+    expect(commitOperator).not.toHaveBeenCalled();
+  });
   it('rejects retired step declarations on story writes and patches before committing', async () => {
     const model = createProcurementModel();
     const story = createPaymentStory();

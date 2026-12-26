@@ -54,6 +54,11 @@ export {
   type ModelHealthIssue,
 } from './model/modelHealth.js';
 export { negativeCoverageGaps } from './model/negativeCoverage.js';
+export {
+  deriveBusinessQuestions,
+  type BusinessQuestion,
+  type BusinessQuestionStep,
+} from './model/businessQuestions.js';
 
 export * from './model/graphCapabilities.js';
 export { diffDomainModels, type ModelDiff } from './diff/modelDiff.js';

@@ -12,6 +12,7 @@ import {
   isDomainParticipant,
   storyStepObservations,
   createDomainGraph,
+  deriveBusinessQuestions,
   deriveContextMapGraph,
   aggregateTree,
   inspectModelHealth,
@@ -783,9 +784,16 @@ export const createModelTools = (
       name: MODEL_TOOL_NAMES.scanModelHealth,
       label: '履约建模法体检',
       description:
-        '只读检查当前模型中的权责、异常处置、负向故事覆盖、标的物和跨合同协作。发现项是待澄清的线索，不是合同结论，也不阻塞保存或交付。全量体检请省略 issueId 或传 null；传入具体发现项 ID 可复核该项。',
+        '只读检查当前模型中的权责、异常处置、负向故事覆盖、标的物和跨合同协作。传入 view=business_questions 可查询由当前事实发现的待讨论问题及其故事、步骤和凭证。全量查询可省略 issueId；传入具体 ID 可复核该项。',
       parameters: z
         .object({
+          view: z.enum(['health', 'business_questions']).nullish(),
+          contextRef: z
+            .string()
+            .trim()
+            .min(1)
+            .nullish()
+            .describe('可选；仅在 business_questions 视图中按上下文 ID 筛选。'),
           issueId: z
             .string()
             .trim()
@@ -804,10 +812,20 @@ export const createModelTools = (
         })
         .strict(),
       readOnly: true,
-      run: async ({ issueId, limit }) => {
-        const report = inspectModelHealth(
-          createDomainGraph(await ports.loadDocument()),
-        );
+      run: async ({ issueId, limit, view, contextRef }) => {
+        const graph = createDomainGraph(await ports.loadDocument());
+        if (view === 'business_questions') {
+          const questions = deriveBusinessQuestions(graph).filter(
+            (item) =>
+              (issueId == null || item.id === issueId) &&
+              (contextRef == null || item.contextRef === contextRef),
+          );
+          return json({
+            matchedQuestionCount: questions.length,
+            questions: questions.slice(0, limit ?? 20),
+          });
+        }
+        const report = inspectModelHealth(graph);
         const matches =
           issueId == null
             ? report.issues
