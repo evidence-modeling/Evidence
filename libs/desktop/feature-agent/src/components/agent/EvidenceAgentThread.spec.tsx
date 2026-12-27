@@ -749,7 +749,7 @@ describe('EvidenceAgentThread', () => {
     expect(
       screen.getByRole('heading', { name: '画布 AI 对话已就绪' }),
     ).toBeVisible();
-    expect(screen.getByText(/选择对话模式/)).toBeVisible();
+    expect(screen.getByText(/可以直接提问/)).toBeVisible();
   });
 
   it('offers AI configuration and surfaces a stop error without mounting a composer', () => {

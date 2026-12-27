@@ -39,7 +39,6 @@ function sketch(
         threadOpen={false}
         openCanvasAi={vi.fn()}
         expandConversation={vi.fn()}
-        closeCanvasAi={vi.fn()}
         focusComposer={vi.fn()}
         error={null}
         checkpoints={{
@@ -206,7 +205,7 @@ it('keeps receipt actions tied to the original revision across collapse and hide
   expect(screen.queryByText(/技术详情/)).toBeNull();
 });
 
-it('preserves the reading viewport and counts uncapped modeling text across collapse', () => {
+it('preserves the reading viewport and uncapped modeling text across collapse', () => {
   const start = vi.fn();
   const view = (threadOpen: boolean) => sketch(false, start, { threadOpen });
   const { container, rerender } = render(view(true));
@@ -215,7 +214,6 @@ it('preserves the reading viewport and counts uncapped modeling text across coll
   )!;
   const input = screen.getByRole('textbox', { name: '业务场景' });
   fireEvent.change(input, { target: { value: '稿'.repeat(701) } });
-  expect(screen.getByText('701 字')).toBeVisible();
   expect(screen.getByRole('button', { name: '发送' })).toBeEnabled();
   viewport.scrollTop = 40;
   fireEvent.scroll(viewport);
@@ -443,12 +441,13 @@ it('submits the imported draft once and preserves input typed during the request
 
 it('keeps identical handwritten text separate from a controlled selection', async () => {
   const dispatchIntent = vi.fn(async () => true);
-  const onQuestion = vi.fn(async () => undefined);
+  const onQuestion = vi.fn(() => ({ scope: 'receipt', text: '核对合同？' }));
   render(
     sketch(false, vi.fn(), {
       initialPrompt: undefined,
       threadOpen: true,
       dispatchIntent,
+      draftScope: 'receipt',
       onQuestion,
       suggestions: [{ id: 'once', question: '核对合同？' }],
     }),
@@ -470,6 +469,7 @@ it('keeps identical handwritten text separate from a controlled selection', asyn
   fireEvent.click(button);
   fireEvent.click(button);
   expect(onQuestion).toHaveBeenCalledExactlyOnceWith('once');
+  expect(input).toHaveValue('核对合同？');
   expect(dispatchIntent).toHaveBeenCalledTimes(1);
 });
 

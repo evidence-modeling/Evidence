@@ -1,4 +1,7 @@
-import type { AgentTurnFocus } from '@evidence/desktop-contracts/agentIpc';
+import type {
+  AgentTurnFocus,
+  InquiryFocus,
+} from '@evidence/desktop-contracts/agentIpc';
 import { ArrowUpRight, Crosshair } from 'lucide-react';
 import { useMemo } from 'react';
 import { Badge, Button, badgeVariants, cn } from '@evidence/desktop-ui-kit';
@@ -20,7 +23,7 @@ function EvidenceThreadWelcome({ guided = false }: { guided?: boolean }) {
       <p className="text-xs text-muted-foreground">
         {guided
           ? '输入业务内容，开始对话。'
-          : '在输入框选择对话模式，再输入业务内容。'}
+          : '可以直接提问，也可以描述要修改的业务。'}
       </p>
     </div>
   );
@@ -53,7 +56,14 @@ export interface EvidenceAgentThreadProps {
 
   renderAssistantMessageFooter?: ThreadComponents['renderAssistantMessageFooter'];
   compactToolGroup?: ThreadComponents['compactToolGroup'];
-  renderQuestionAction?: ThreadComponents['renderAssistantActionBarExtra'];
+  renderQuestionAction?: ThreadComponents['renderUserMessageAction'];
+  renderThreadFooter?: ThreadComponents['renderThreadFooter'];
+  previewHandlers?: (
+    focus: InquiryFocus,
+  ) => Pick<
+    React.HTMLAttributes<HTMLElement>,
+    'onMouseEnter' | 'onMouseLeave' | 'onFocus' | 'onBlur'
+  >;
   replayDisabled?: boolean;
   guided?: boolean;
   canLocateMessage?: (messageId: string) => boolean;
@@ -72,6 +82,8 @@ export const EvidenceAgentThread = ({
   compactToolGroup,
   renderAssistantMessageFooter,
   renderQuestionAction,
+  renderThreadFooter,
+  previewHandlers,
   replayDisabled,
   guided,
   canLocateMessage,
@@ -111,24 +123,20 @@ export const EvidenceAgentThread = ({
       compactToolGroup,
       toolResultNeedsAttention: (name, result) =>
         toolResultNeedsAttention(name, result, modelRevision),
-      renderAssistantActionBarExtra: (messageId) => {
-        const edit = renderQuestionAction?.(messageId);
-        if (!onLocateMessage || !canLocateMessage?.(messageId)) return edit;
-        return (
-          <>
-            {edit}
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              onClick={() => onLocateMessage(messageId)}
-            >
-              <Crosshair aria-hidden="true" className="size-3.5" />
-              定位变更
-            </Button>
-          </>
-        );
-      },
+      renderUserMessageAction: renderQuestionAction,
+      renderThreadFooter,
+      renderAssistantActionBarExtra: (messageId) =>
+        onLocateMessage && canLocateMessage?.(messageId) ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            onClick={() => onLocateMessage(messageId)}
+          >
+            <Crosshair aria-hidden="true" className="size-3.5" />
+            定位变更
+          </Button>
+        ) : null,
       renderUserMessageHeader: (messageId) => {
         const focus = focusByMessageId.get(messageId);
         if (!focus) return null;
@@ -155,6 +163,11 @@ export const EvidenceAgentThread = ({
               badgeVariants({ variant }),
               'max-w-full cursor-pointer hover:underline focus-visible:outline-ring',
             )}
+            {...previewHandlers?.(
+              focus.kind === 'what_if'
+                ? { kind: 'entities', nodeIds: [focus.entityId] }
+                : focus,
+            )}
             onClick={() => onSelectFocus(focus)}
           >
             <span className="truncate">{caption}</span>
@@ -172,6 +185,8 @@ export const EvidenceAgentThread = ({
       modelRevision,
       renderAssistantMessageFooter,
       renderQuestionAction,
+      renderThreadFooter,
+      previewHandlers,
       replayDisabled,
       guided,
       canLocateMessage,
@@ -213,8 +228,10 @@ export const EvidenceAgentThread = ({
             {stopError}
           </p>
         )}
-        {(aiConfigured || messages.length > 0) && (
+        {aiConfigured || messages.length > 0 ? (
           <Thread components={components} />
+        ) : (
+          renderThreadFooter?.()
         )}
       </div>
     </ToolPresentation.Provider>

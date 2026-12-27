@@ -16,7 +16,14 @@ import {
 import type { BusinessQuestion } from '@evidence/model-core';
 import { canonicalStepRef } from '@evidence/schema';
 import { matchesCanvasFocus } from '@evidence/model-session/view';
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   AgentComposer,
   getGuidedProposal,
@@ -61,6 +68,8 @@ const modelingModeLabels = {
 } as const;
 const modelingModes = ['automatic', 'rapid', 'guided'] as const;
 export const EditorAiComposer = ({
+  focused,
+  setFocused,
   state,
   surfaces,
   modeling,
@@ -78,6 +87,8 @@ export const EditorAiComposer = ({
   glossaryQuestion,
   discussion,
 }: {
+  focused: boolean;
+  setFocused: (focused: boolean) => void;
   state: EditorSessionState;
   surfaces: EditorSurfaces;
   modeling: EditorModeling;
@@ -243,6 +254,50 @@ export const EditorAiComposer = ({
     surfaces.selectedFlowId,
     surfaces.activeFlowStep,
   ]);
+  // Merely inspecting another graph node must not retarget an unfinished message.
+  const [pin, setPin] = useState<{
+    selection: EditorSessionState['selection'];
+    flowId: typeof surfaces.selectedFlowId;
+    step: typeof surfaces.activeFlowStep;
+  }>();
+  const canPin =
+    !glossary &&
+    !reviewSubject &&
+    !discussionItem &&
+    !composerDraft &&
+    !whatIfFocus &&
+    !variationDraft;
+  const pinned =
+    canPin &&
+    pin?.flowId === surfaces.selectedFlowId &&
+    pin?.step === surfaces.activeFlowStep
+      ? pin
+      : undefined;
+  const selection = pinned?.selection ?? state.selection;
+  const trackDraft = useCallback(
+    (editing: boolean) => {
+      if (!editing || !canPin) {
+        setPin(undefined);
+        return;
+      }
+      if (!pinned)
+        setPin({
+          selection,
+          flowId: surfaces.selectedFlowId,
+          step: surfaces.activeFlowStep,
+        });
+    },
+    [
+      canPin,
+      pinned,
+      selection,
+      surfaces.selectedFlowId,
+      surfaces.activeFlowStep,
+    ],
+  );
+  const selected = focusOfSelection(state.selection);
+  const offerReference =
+    pinned && selected && !matchesCanvasFocus(selected, selection);
   const explicitFocus = useMemo(
     () =>
       glossary?.focus ??
@@ -251,9 +306,9 @@ export const EditorAiComposer = ({
       variationDraft ??
       (composerDraft?.intent
         ? composerDraft.focus
-        : focusOfSelection(state.selection)),
+        : focusOfSelection(selection)),
     [
-      state.selection,
+      selection,
       glossary,
       discussionFocus,
       variationDraft,
@@ -329,7 +384,6 @@ export const EditorAiComposer = ({
   const storyQuestion =
     glossary || discussionItem ? undefined : storyConversation.question;
   const canvasDraftScope = useMemo(() => {
-    const selection = state.selection;
     if (selection.kind === 'entities')
       return JSON.stringify([
         'canvas',
@@ -339,7 +393,7 @@ export const EditorAiComposer = ({
     if (selection.kind === 'relationship')
       return JSON.stringify(['canvas', 'relationship', selection.edgeId]);
     return undefined;
-  }, [state.selection]);
+  }, [selection]);
   const conversationDraftScope =
     discussionScope ?? storyConversation.currentScope ?? canvasDraftScope;
   const scope =
@@ -366,7 +420,7 @@ export const EditorAiComposer = ({
   const current = () =>
     !blocked && state.session.revision() === revision && !agent.running;
   const suggestedDiscussion =
-    !glossary && !reviewSubject && !toolDraft && !readOnlyMode
+    !glossary && !reviewSubject && !toolDraft && !readOnlyMode && !storyQuestion
       ? discussion?.recommended
       : undefined;
   const visibleDiscussion = discussionItem ?? suggestedDiscussion;
@@ -379,6 +433,7 @@ export const EditorAiComposer = ({
     enabled:
       !glossary &&
       !suggestedDiscussion &&
+      !guided &&
       current() &&
       threadOpen &&
       (review.subject
@@ -445,30 +500,14 @@ export const EditorAiComposer = ({
       selecting.current = false;
     }
   };
-  const onQuestion = async (id: string) => {
+  const onQuestion = (id: string) => {
     const item = resolve(id);
     if (!item || !scope || selecting.current || !current()) return;
-    selecting.current = true;
-    try {
-      if (review.subject) {
-        await review.send(item.question);
-        return;
-      }
-      if (!storyFocus || toolDraft || !storyConversation.resolved) return;
-      setReadOnly(scope, true);
-      await dispatchIntent(
-        {
-          prompt: item.question,
-          focus: storyFocus,
-          readOnly: true,
-          sketch: false,
-        },
-        '',
-        scope,
-      );
-    } finally {
-      selecting.current = false;
-    }
+    if (review.subject) return { scope, text: item.question };
+    if (!storyFocus || toolDraft || guided || !storyConversation.resolved)
+      return;
+    setReadOnly(scope, true);
+    return { scope: storyQuestionDraftScope(scope), text: item.question };
   };
   const glossaryTurns = useMemo(() => {
     return new Map(
@@ -548,6 +587,24 @@ export const EditorAiComposer = ({
         : state.graph.getEntity(ref)?.label,
     [state.flows, state.graph],
   );
+  const { previewInquiry } = navigation;
+  useLayoutEffect(() => {
+    if (!threadOpen) return;
+    return () => previewInquiry(null);
+  }, [threadOpen, previewInquiry, revision]);
+  const previewHandlers = useCallback(
+    (focus: InquiryFocus) => {
+      const show = () => previewInquiry(focus);
+      const hide = () => previewInquiry(null);
+      return {
+        onMouseEnter: show,
+        onMouseLeave: hide,
+        onFocus: show,
+        onBlur: hide,
+      };
+    },
+    [previewInquiry],
+  );
   const selectFocus = useCallback(
     (focus: AgentTurnFocus) => {
       if (focus.kind === 'what_if')
@@ -575,7 +632,7 @@ export const EditorAiComposer = ({
               if (
                 playback.locate({ ...receiptSource, source: 'receipt' }, false)
               )
-                closeCanvasAi(false);
+                setFocused(false);
               else toast.info('凭证已变化，请从故事导航重新选择。');
             }),
         }
@@ -596,7 +653,7 @@ export const EditorAiComposer = ({
                   toast.info('故事或步骤已变化，请从故事导航重新选择。');
                   return;
                 }
-                closeCanvasAi(false);
+                setFocused(false);
               },
               onReview: ({ kind, id }) => {
                 const item = inbox.find(
@@ -659,6 +716,10 @@ export const EditorAiComposer = ({
           ? {
               setReadOnly: (enabled) => setReadOnly(modeScope, enabled),
               writeDraftScope: conversationDraftScope,
+              label:
+                modeling.mode === 'automatic'
+                  ? '自动'
+                  : modelingModeLabels[modeling.mode],
               unavailable:
                 readOnlyStory && !storyConversation.resolved
                   ? '本步凭证尚未就绪，草稿已保留。'
@@ -862,7 +923,20 @@ export const EditorAiComposer = ({
       commandBarRef={surfaces.commandBarRef}
       threadOpen={threadOpen}
       openCanvasAi={openCanvasAi}
-      closeCanvasAi={closeCanvasAi}
+      onEditingChange={trackDraft}
+      referenceAction={
+        offerReference && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            title={`切换到${canvasFocusLabel(state.graph, selected)}的草稿，保留当前草稿`}
+            onClick={() => setPin(undefined)}
+          >
+            切换到所选
+          </Button>
+        )
+      }
       expandConversation={modeling.expandConversation}
       focusComposer={modeling.focusComposer}
       onDismissFocus={
@@ -878,8 +952,11 @@ export const EditorAiComposer = ({
                   ? modeling.dismissComposerDraft
                   : composerDraft?.intent
                     ? modeling.dismissComposerDraft
-                    : state.selection.kind !== 'none'
-                      ? () => state.session.clearSelection()
+                    : selection.kind !== 'none'
+                      ? () => {
+                          setPin(undefined);
+                          state.session.clearSelection();
+                        }
                       : undefined
       }
       checkpoints={checkpoints}
@@ -986,8 +1063,13 @@ export const EditorAiComposer = ({
               })
             )
               return;
-            closeCanvasAi(false);
-            if (destination === 'delivery') surfaces.showDelivery();
+            setFocused(false);
+            previewInquiry(null);
+
+            if (destination === 'delivery') {
+              closeCanvasAi(false);
+              surfaces.showDelivery();
+            }
           };
           return (
             <div className="flex min-w-0 flex-wrap items-center gap-1">
@@ -997,6 +1079,10 @@ export const EditorAiComposer = ({
                 variant="outline"
                 title={source.label}
                 className="min-w-0 max-w-full"
+                {...previewHandlers({
+                  kind: 'entities',
+                  nodeIds: [source.entityId],
+                })}
                 onClick={() => go('receipt')}
               >
                 <FileText aria-hidden />{' '}
@@ -1046,16 +1132,14 @@ export const EditorAiComposer = ({
       onLocateMessage={glossary ? undefined : locate}
       resolveFocusLabel={resolveLabel}
       onSelectFocus={glossary ? undefined : selectFocus}
+      previewHandlers={glossary ? undefined : previewHandlers}
       aiConfigured={reviewSubject ? review.aiAvailable : ai?.aiConfigured}
       onConfigureAi={ai?.openSettings}
-      settings={
+      discussion={
         <>
           {discussion && visibleDiscussion && (
-            <div className="flex w-full min-w-0 flex-col gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs">
-              <p
-                id={discussionQuestionId}
-                className="font-medium wrap-anywhere"
-              >
+            <div className="flex w-full min-w-0 flex-col gap-2 py-2 text-sm">
+              <p id={discussionQuestionId} className="wrap-anywhere">
                 {visibleDiscussion.question}
               </p>
               <BusinessAnswerChoices
@@ -1133,6 +1217,10 @@ export const EditorAiComposer = ({
               )}
             </div>
           )}
+        </>
+      }
+      settings={
+        <>
           {ai && <AiModelStatusPill size="xs" />}
           {ai?.aiConfigured && sessionState?.phase === 'error' && (
             <div className="flex w-full flex-wrap items-center gap-2 text-xs">
@@ -1244,7 +1332,8 @@ export const EditorAiComposer = ({
           whatIf={!reviewSubject && activeFocus.kind === 'what_if'}
           busy={agent.running}
           activity={activity}
-          onStop={agent.stop}
+          focused={focused}
+          onToggleFocus={() => setFocused(!focused)}
         />
       )}
     />

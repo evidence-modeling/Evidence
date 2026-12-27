@@ -1142,7 +1142,7 @@ export async function checkQuestions(editor, context, temp, requests) {
   const thread = page.getByRole('region', { name: '画布 AI 对话' });
   const readOnly = page
     .getByRole('radiogroup', { name: '对话模式' })
-    .getByRole('radio', { name: '只读提问', checked: true });
+    .getByRole('radio', { name: '仅讨论', checked: true });
   await page.keyboard.press('ControlOrMeta+L');
   await questions.waitFor();
   assert((await questions.getByRole('button').count()) <= 3);
@@ -1195,6 +1195,9 @@ export async function checkQuestions(editor, context, temp, requests) {
   await questions
     .getByRole('button', { name: '这些字段来自哪里？' })
     .press('Enter');
+  assert.equal(await input.inputValue(), '这些字段来自哪里？');
+  assert.equal(requests.length, 0);
+  await input.press('Enter');
   const next = questions.getByRole('button', {
     name: '如果买 5 件，总价是多少？',
   });
@@ -1212,6 +1215,7 @@ export async function checkQuestions(editor, context, temp, requests) {
   await input.fill('单价草稿');
   await questions.waitFor({ state: 'hidden' });
   assert.equal(await viewport.evaluate((node) => node.scrollTop), 90);
+  assert.deepEqual(await lensGeometry(review), layout);
   await page.getByRole('button', { name: '选择讨论对象' }).click();
   await page.getByRole('menuitem', { name: '订单总价', exact: true }).click();
   await page.getByRole('button', { name: '退出审阅讨论' }).waitFor();
@@ -1231,8 +1235,17 @@ export async function checkQuestions(editor, context, temp, requests) {
     await page.evaluate(() => document.activeElement?.textContent),
     '单价来自哪张凭证？',
   );
+  // Opening a field can scroll it into view in the shorter split pane.
+  // Returning to the receipt keeps the step and camera; sending must not scroll.
+  const resumed = await lensGeometry(review);
+  assert.equal(resumed.active, layout.active);
+  assert.equal(resumed.camera, layout.camera);
+  assert.equal(resumed.field, layout.field);
   await snapshot(page, 'follow-ups');
   await next.click();
+  assert.equal(await input.inputValue(), '如果买 5 件，总价是多少？');
+  assert.equal(requests.length, 1);
+  await input.press('Enter');
   await thread.getByText(/假设单价不变.*75.00/).waitFor();
   await thread
     .getByRole('button', { name: '第 1 步 · 订单总价' })
@@ -1241,7 +1254,7 @@ export async function checkQuestions(editor, context, temp, requests) {
   // A streaming reply can render the receipt before its follow-ups and save settle.
   await page.getByRole('button', { name: '发送问题' }).waitFor();
   assert.equal(await questions.count(), 0);
-  assert.deepEqual(await lensGeometry(review), layout);
+  assert.deepEqual(await lensGeometry(review), resumed);
   assert.deepEqual(requests, [
     { hypothetical: false, readOnly: true, prior: false },
     { hypothetical: true, readOnly: true, prior: true },

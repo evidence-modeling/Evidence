@@ -400,6 +400,8 @@ describe('Editor modeling and patch review', () => {
     fireEvent.click(
       screen.getByRole('button', { name: '交付请求（履约请求）' }),
     );
+    expect(input).toHaveValue('全局问题');
+    fireEvent.click(screen.getByRole('button', { name: '切换到所选' }));
     expect(input).toHaveValue('');
     fireEvent.change(input, { target: { value: '留待下轮的问题' } });
     fireEvent.keyDown(window, { key: 'l', metaKey: true });
@@ -432,15 +434,19 @@ describe('Editor modeling and patch review', () => {
     expect(api.calls.prompt[1].turnId).not.toBe(first.turnId);
     // The original reply already matches while the regenerated turn is pending.
     await waitFor(() => expect(screen.getAllByText('已核对')).toHaveLength(2));
+    expect(input).toHaveValue('留待下轮的问题');
+    fireEvent.click(screen.getByRole('button', { name: '切换到所选' }));
     expect(input).toHaveValue('');
     fireEvent.change(input, { target: { value: '交付确认的草稿' } });
     fireEvent.click(
       screen.getByRole('button', { name: '交付请求（履约请求）' }),
     );
+    fireEvent.click(screen.getByRole('button', { name: '切换到所选' }));
     expect(input).toHaveValue('留待下轮的问题');
     fireEvent.click(
       screen.getByRole('button', { name: '交付确认（履约确认）' }),
     );
+    fireEvent.click(screen.getByRole('button', { name: '切换到所选' }));
     expect(input).toHaveValue('交付确认的草稿');
     fireEvent.click(screen.getByRole('button', { name: '移除对话对象' }));
     expect(screen.getByRole('textbox', { name: '业务场景' })).toHaveValue(
@@ -1455,7 +1461,9 @@ describe('Editor modeling and patch review', () => {
             alternate.id + '#' + step.id,
           ),
         );
-        fireEvent.click(screen.getByRole('button', { name: /展开建模进展/ }));
+        expect(
+          screen.getByRole('region', { name: '画布 AI 对话' }),
+        ).toBeVisible();
         fireEvent.click(
           await activity.findByRole('button', { name: '去审阅' }),
         );
@@ -2275,7 +2283,7 @@ describe('Editor modeling and patch review', () => {
       }),
     ]);
     expect(within(panel).queryByRole('textbox')).toBeNull();
-    expect(within(panel).getByRole('button', { name: '停止' })).toBeEnabled();
+    expect(screen.getAllByRole('button', { name: '停止' })).toHaveLength(1);
     expect(
       within(screen.getByRole('form', { name: 'AI 指令' })).getByRole(
         'button',
@@ -2317,6 +2325,7 @@ describe('Editor modeling and patch review', () => {
     fireEvent.click(within(settings).getByRole('button', { name: '取消' }));
 
     fireEvent.click(clear);
+    fireEvent.click(screen.getByRole('button', { name: '确认清空' }));
     expect(clear).toBeDisabled();
     expect(dock).toBeVisible();
     expect(
@@ -2390,7 +2399,7 @@ describe('Editor modeling and patch review', () => {
     fireEvent.click(toggle);
     expect(screen.getByRole('region', { name: '画布 AI 对话' })).toBe(body);
     expect(body).toHaveFocus();
-    fireEvent.click(toggle);
+    fireEvent.click(within(body).getByRole('button', { name: '收起对话' }));
     expect(panel).toHaveAttribute('inert');
     expect(panel).toContainElement(body);
     expect(api.calls.abort).toEqual([]);
@@ -2501,6 +2510,32 @@ describe('Editor modeling and patch review', () => {
     fireEvent.keyDown(request, { key: 'Escape' });
     expect(request).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('region', { name: 'AI 指令' })).toBeVisible();
+  });
+
+  it('keeps an unfinished question bound to the original graph selection until explicitly switched', async () => {
+    const api = readyProject();
+    render(<EditorScreen rootPath="/models/procurement" />);
+    await readyCanvas();
+    const request = screen.getByRole('button', {
+      name: '交付请求（履约请求）',
+    });
+    const confirmation = screen.getByRole('button', {
+      name: '交付确认（履约确认）',
+    });
+    fireEvent.click(request);
+    fireEvent.keyDown(window, { key: 'l', metaKey: true });
+    const input = screen.getByRole('textbox', { name: '业务场景' });
+    fireEvent.change(input, { target: { value: '谁应交付？' } });
+    fireEvent.click(confirmation);
+    expect(input).toHaveValue('谁应交付？');
+    expect(screen.getByRole('button', { name: '切换到所选' })).toBeVisible();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() =>
+      expect(api.calls.prompt[0]?.focus).toMatchObject({
+        kind: 'entities',
+        nodeIds: ['9f790b4d-f91f-59f1-afa0-5408679f49dd'],
+      }),
+    );
   });
 
   it('preserves global and selected turns through focus changes and visits to other surfaces', async () => {
@@ -2850,6 +2885,7 @@ describe('Editor modeling and patch review', () => {
       );
     }
     fireEvent.click(thread.getByRole('button', { name: '清空会话' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认清空' }));
     expect(thread.queryByRole('button', { name: '定位变更' })).toBeNull();
   });
 
@@ -3264,7 +3300,7 @@ describe('Editor modeling and patch review', () => {
     expect(globalConversation).toHaveTextContent(example);
     expect(within(globalConversation).queryByRole('textbox')).toBeNull();
     fireEvent.click(
-      within(globalConversation).getByRole('button', { name: '收起' }),
+      within(globalConversation).getByRole('button', { name: '收起对话' }),
     );
     expect(api.calls.persistence).toHaveLength(1);
     expect(
@@ -3347,7 +3383,7 @@ describe('Editor modeling and patch review', () => {
         0,
       ),
     );
-    fireEvent.click(within(sourcing).getByRole('button', { name: '收起' }));
+    fireEvent.click(within(sourcing).getByRole('button', { name: '收起对话' }));
     await selectCanvasFlow(/买卖付款/);
     const stage = await screen.findByRole('region', { name: '业务故事' });
     const story = within(stage);

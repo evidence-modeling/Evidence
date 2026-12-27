@@ -80,8 +80,10 @@ const checkLabels = {
 export function ModelingProgressView({
   progress,
   context,
+  hasReceipt,
 }: {
   progress: ModelingProgress;
+  hasReceipt?: boolean;
   context: ModelingContext;
 }) {
   const {
@@ -114,23 +116,23 @@ export function ModelingProgressView({
   return (
     <section
       aria-label="建模进展"
-      className="my-1 space-y-1.5 rounded-lg border border-border bg-background p-2 text-xs leading-relaxed"
+      className="my-1 space-y-1.5 py-1 text-xs leading-relaxed"
     >
       <Activity
         entry={current}
         headline={summary}
         onLocate={context.onLocate}
       />
-      {(saved || replayedStories > 0 || staticCheck) && (
+      {(replayedStories > 0 || (!hasReceipt && (saved || staticCheck))) && (
         <ul
           aria-label="本轮执行结果"
           className="flex flex-wrap gap-x-2 gap-y-1 text-muted-foreground"
         >
-          {saved && <li>模型已保存</li>}
+          {!hasReceipt && saved && <li>模型已保存</li>}
           {replayedStories > 0 && (
             <li>{replayedStories} 个故事已完成离线回放</li>
           )}
-          {staticCheck && (
+          {!hasReceipt && staticCheck && (
             <li
               className={staticCheck === 'blocked' ? 'text-warning' : undefined}
             >
@@ -139,7 +141,7 @@ export function ModelingProgressView({
           )}
         </ul>
       )}
-      {review && review.length > 0 && (
+      {!hasReceipt && review && review.length > 0 && (
         <div className="space-y-1 rounded-md border border-warning-border bg-warning-subtle px-2 py-1 text-warning">
           <div className="flex items-center gap-1.5 font-medium">
             <CircleHelp aria-hidden className="size-3.5" />

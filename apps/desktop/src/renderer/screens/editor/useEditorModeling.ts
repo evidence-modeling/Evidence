@@ -87,7 +87,7 @@ export const useEditorModeling = (
   const ai = useAiConfiguration();
   const [dock, setDock] = useState(closedDock);
   const [mode, setMode] = useState<ModelingMode>(
-    () => launch?.mode ?? (initialPrompt ? 'automatic' : 'rapid'),
+    () => launch?.mode ?? 'automatic',
   );
   useLayoutEffect(() => {
     currentWorkspace.current = persistenceId;

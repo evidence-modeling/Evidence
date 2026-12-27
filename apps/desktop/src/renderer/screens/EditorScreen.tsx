@@ -228,6 +228,9 @@ const EditorWorkspace = ({
     initialPrompt,
   );
   const { liveModel, modelActionsBlocked } = modeling;
+  const [conversationFocused, setConversationFocused] = useState(false);
+  if (!modeling.threadOpen && conversationFocused)
+    setConversationFocused(false);
   const review = useEditorReview(state, surfaces, modeling);
   const [commentListOpen, setCommentListOpen] = useState(false);
   const [rehearsalInteraction, setRehearsalInteraction] = useState(0);
@@ -2182,8 +2185,12 @@ ${intent.prompt}`,
         )}
         <StoryFirstStage
           inert={activeOverlay !== null}
+          threadOpen={modeling.threadOpen}
+          focused={conversationFocused}
           composer={
             <EditorAiComposer
+              focused={conversationFocused}
+              setFocused={setConversationFocused}
               glossaryQuestion={glossaryQuestion}
               key={state.rootPath}
               hasContract={!!stepRouteId}

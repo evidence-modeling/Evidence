@@ -363,11 +363,15 @@ export async function checkDockExit(page, dock, reduced) {
   assert.deepEqual(await story.boundingBox(), before);
   await input.fill('未发送的草稿');
   await settle(dock);
-  const height = (await dock.boundingBox()).height;
+  const split = await dock.boundingBox();
+  assert(
+    before.y + before.height <= split.y + 1,
+    'Conversation must not obscure the story',
+  );
   const thread = await body.elementHandle();
   const readerHeight = (await body.boundingBox()).height;
-  await body.getByRole('button', { name: '展开阅读' }).click();
-  const restore = body.getByRole('button', { name: '恢复大小', pressed: true });
+  await body.getByRole('button', { name: '专注对话' }).click();
+  const restore = body.getByRole('button', { name: '返回剧本' });
   await restore.waitFor();
   assert((await body.boundingBox()).height > readerHeight);
   await restore.click();
@@ -392,15 +396,15 @@ export async function checkDockExit(page, dock, reduced) {
       const evidence = JSON.stringify({
         action: 'close dock',
         fraction,
-        height,
+        split,
         sample,
       });
-      assert(Math.abs(sample.height - height) <= 1, evidence);
+      assert.equal(sample.height, 0, evidence);
       assert(
         sample.inert && sample.opacity > 0 && (!fraction || sample.opacity < 1),
         evidence,
       );
-      assert.equal(sample.composer, 44, evidence);
+      assert(sample.composer > 0 && sample.composer < split.height, evidence);
     }
     await page.keyboard.press('ControlOrMeta+L');
     await resumeMotion(page);

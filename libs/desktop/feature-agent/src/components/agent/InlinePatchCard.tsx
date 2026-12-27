@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { RotateCcw, X } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import {
   Button,
   DropdownMenu,
@@ -29,7 +29,6 @@ export interface InlinePatchCardProps {
   };
   onOpenStory?: (flowId: string) => void;
   onRevert: () => void;
-  onDismiss?: () => void;
   onRestore: (turnId: string) => void;
 }
 
@@ -135,7 +134,6 @@ export const InlinePatchCard = ({
   receipt,
   onOpenStory,
   onRevert,
-  onDismiss,
   onRestore,
 }: InlinePatchCardProps) => {
   const { rows, title, flowId } = useMemo(() => {
@@ -207,7 +205,7 @@ export const InlinePatchCard = ({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" size="xs" variant="outline" disabled={busy}>
-              历史 Checkpoint
+              版本历史
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -227,17 +225,6 @@ export const InlinePatchCard = ({
               ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        {onDismiss && (
-          <Button
-            type="button"
-            size="icon-xs"
-            variant="ghost"
-            aria-label="收起变更摘要"
-            onClick={onDismiss}
-          >
-            <X aria-hidden="true" />
-          </Button>
-        )}
       </div>
       {receipt && (
         <div

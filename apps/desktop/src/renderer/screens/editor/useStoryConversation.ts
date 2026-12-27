@@ -377,6 +377,7 @@ export function useStoryConversation({
     return {
       flowId: flow.flowId,
       stepKey: receipt.ref,
+      entityId: receipt.entityId,
       fieldName,
       label: '第 ' + receipt.sequence + ' 步 · ' + label,
       source: 'receipt' as const,

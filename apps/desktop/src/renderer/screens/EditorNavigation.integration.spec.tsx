@@ -141,12 +141,14 @@ describe('EditorScreen stage navigation', () => {
     };
     fireEvent.change(input, { target: { value: '全局草稿' } });
     fireEvent.click(agreement);
+    fireEvent.click(composer.getByRole('button', { name: '切换到所选' }));
     expect(agreement).toHaveAttribute('aria-pressed', 'true');
     expect(input).toHaveValue('');
     fireEvent.change(input, { target: { value: '采购协议草稿' } });
     reject('agreement.pdf');
 
     fireEvent.click(request);
+    fireEvent.click(composer.getByRole('button', { name: '切换到所选' }));
     expect(request).toHaveAttribute('aria-pressed', 'true');
     expect(input).toHaveValue('');
     expect(composer.queryByRole('alert')).toBeNull();
@@ -157,6 +159,7 @@ describe('EditorScreen stage navigation', () => {
     expect(send).toBeEnabled();
 
     fireEvent.click(agreement);
+    fireEvent.click(composer.getByRole('button', { name: '切换到所选' }));
     expect(input).toHaveValue('采购协议草稿');
     expect(composer.getByRole('alert')).toBeVisible();
     expect(send).toBeDisabled();
@@ -167,6 +170,7 @@ describe('EditorScreen stage navigation', () => {
     expect(api.calls.prompt).toHaveLength(0);
 
     fireEvent.click(request);
+    fireEvent.click(composer.getByRole('button', { name: '切换到所选' }));
     expect(input).toHaveValue('交付请求草稿');
     expect(send).toBeEnabled();
     fireEvent.click(send);
@@ -319,7 +323,7 @@ describe('EditorScreen stage navigation', () => {
       expect(api.calls.persistence).toHaveLength(0);
 
       const input = composer.getByRole('textbox', { name: '业务场景' });
-      fireEvent.change(input, { target: { value: '普通建模问题' } });
+      fireEvent.change(input, { target: { value: '怎么核对签约日期？' } });
       fireEvent.click(composer.getByRole('button', { name: '发送建模请求' }));
       const ordinaryReply = (
         await composer.findByText('普通建模回复')
@@ -330,7 +334,7 @@ describe('EditorScreen stage navigation', () => {
       );
       await waitFor(() => expect(api.calls.prompt).toHaveLength(3));
       expect(api.calls.prompt[2]).toMatchObject({
-        text: '普通建模问题',
+        text: '怎么核对签约日期？',
         retryOfTurnId: api.calls.prompt[1]?.turnId,
       });
     },

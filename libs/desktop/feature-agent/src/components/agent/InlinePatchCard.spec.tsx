@@ -55,7 +55,7 @@ it('shows applied changes and exposes rollback without an approval action', () =
   expect(changes.textContent).toBe(
     `修改 · ${document.relationships[0].label} → 新名称`,
   );
-  expect(screen.getByRole('button', { name: '历史 Checkpoint' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '版本历史' })).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: '撤回本轮' }));
   expect(onRevert).toHaveBeenCalledOnce();
   expect(session.getDocument()).toBe(document);

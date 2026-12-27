@@ -270,8 +270,7 @@ it('keeps a valid review proposal when the runtime completes before stop', async
     return { ...result, reviewProposal: paymentProposal(input) };
   };
   send(await discuss(), twoDays);
-  const dock = within(screen.getByRole('region', { name: '画布 AI 对话' }));
-  fireEvent.click(await dock.findByRole('button', { name: '停止' }));
+  fireEvent.click(await screen.findByRole('button', { name: '停止' }));
   await waitFor(() => expect(abort).toHaveBeenCalledOnce());
   await act(async () => finish());
   expect(
@@ -431,11 +430,7 @@ it.each(['rejected', 'stopped', 'mismatched'] as const)(
       );
       if (outcome === 'stopped') {
         await waitFor(() => expect(finish).toBeDefined());
-        fireEvent.click(
-          within(
-            screen.getByRole('region', { name: '画布 AI 对话' }),
-          ).getByRole('button', { name: '停止' }),
-        );
+        fireEvent.click(screen.getByRole('button', { name: '停止' }));
         await waitFor(() =>
           expect(abort).toHaveBeenCalledExactlyOnceWith({
             rootPath,
@@ -1341,6 +1336,9 @@ it('keeps the draft when sending a follow-up on the active review item', async (
   fireEvent.click(
     await screen.findByRole('button', { name: '为什么需要确认？' }),
   );
+  expect(input).toHaveValue('为什么需要确认？');
+  expect(api.calls.prompt).toHaveLength(0);
+  fireEvent.keyDown(input, { key: 'Enter' });
   await waitFor(() => expect(api.calls.prompt).toHaveLength(1));
   expect(api.calls.prompt[0]?.focus).toMatchObject({
     kind: 'canvas',
@@ -1400,7 +1398,7 @@ it('returns a read-only answer to its cited field, contract and checks, then ret
   expect(api.calls.prompt[0]?.focus).not.toHaveProperty('storyQuestion');
   expect(api.calls.prompt[0]?.focus).not.toHaveProperty('readOnly');
   expect(dock().queryByRole('button', { name: '查看契约' })).toBeNull();
-  fireEvent.click(screen.getByRole('radio', { name: '只读提问' }));
+  fireEvent.click(screen.getByRole('radio', { name: '仅讨论' }));
   send(input, '付款申请什么时候发出？');
   await waitFor(() => expect(api.calls.prompt).toHaveLength(2));
   expect(api.calls.prompt[1]?.focus).toMatchObject({
@@ -1418,8 +1416,9 @@ it('returns a read-only answer to its cited field, contract and checks, then ret
   await card(delivery);
   resolve();
   await screen.findByRole('button', { name: '第 2 步 · 演练时点' });
+  fireEvent.click(screen.getByRole('button', { name: '专注对话' }));
   fireEvent.click(cite());
-  expect(screen.getByRole('button', { name: '展开对话' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '专注对话' })).toBeVisible();
   await waitFor(() =>
     expect(
       document.querySelector(
@@ -1427,7 +1426,6 @@ it('returns a read-only answer to its cited field, contract and checks, then ret
       ),
     ).toHaveFocus(),
   );
-  expand();
   fireEvent.click(dock().getByRole('button', { name: '查看契约' }));
   await waitFor(() =>
     expect(
@@ -1436,7 +1434,6 @@ it('returns a read-only answer to its cited field, contract and checks, then ret
       ),
     ).toHaveFocus(),
   );
-  expand();
   fireEvent.click(screen.getByRole('button', { name: '交付检查' }));
   const sheet = await screen.findByRole('dialog', { name: '交付中心' });
   expect(
@@ -1546,9 +1543,8 @@ it('opens the exact receipt draft from recents even when its other mode is empty
   await card(payment);
   fireEvent.click(screen.getByRole('button', { name: '展开对话' }));
   const input = screen.getByRole('textbox', { name: '业务场景' });
-  const mode = () => screen.getByRole('radio', { name: '只读提问' });
-  const changeMode = () =>
-    screen.getByRole('radio', { name: '分析 / 修改模型' });
+  const mode = () => screen.getByRole('radio', { name: '仅讨论' });
+  const changeMode = () => screen.getByRole('radio', { name: '自动' });
   fireEvent.change(input, { target: { value: '付款建模草稿' } });
   fireEvent.click(mode());
   expect(input).toHaveValue('');
@@ -1582,8 +1578,8 @@ it('keeps explicit writes out of read-only canvas questions until the user switc
   const { api } = await setup();
   const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
   const input = composer.getByRole('textbox', { name: '业务场景' });
-  const question = composer.getByRole('radio', { name: '只读提问' });
-  const modeling = composer.getByRole('radio', { name: '分析 / 修改模型' });
+  const question = composer.getByRole('radio', { name: '仅讨论' });
+  const modeling = composer.getByRole('radio', { name: '自动' });
   const write = '请把付款期限改为 30 天';
 
   expect(modeling).toBeChecked();
@@ -1628,6 +1624,8 @@ it('clears draft-only recents and isolates workspaces with no configured model',
   fireEvent.change(input, { target: { value: '不应跨工作区保留的草稿' } });
   expect(screen.getByRole('button', { name: '清空会话' })).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: '清空会话' }));
+  expect(input).toHaveValue('不应跨工作区保留的草稿');
+  fireEvent.click(screen.getByRole('button', { name: '确认清空' }));
   expect(input).toHaveValue('');
   const history = await openConversationMenu('最近对话');
   expect(history).toHaveTextContent('还没有对话或草稿');
@@ -1734,7 +1732,7 @@ it('Q02 Q03 Q05 Q07 replaces questions once, scopes read-only mode and never fal
   fireEvent.keyDown(window, { key: 'l', metaKey: true });
   const input = screen.getByRole('textbox', { name: '业务场景' });
   const group = () => screen.queryByRole('group', { name: '建议问题' });
-  const mode = () => screen.getByRole('radio', { name: '只读提问' });
+  const mode = () => screen.getByRole('radio', { name: '仅讨论' });
   const initial = await screen.findByRole('group', { name: '建议问题' });
   expect(within(initial).getAllByRole('button').length).toBeLessThanOrEqual(3);
   expect(api.calls.prompt).toHaveLength(0);
@@ -1743,6 +1741,9 @@ it('Q02 Q03 Q05 Q07 replaces questions once, scopes read-only mode and never fal
   });
   fireEvent.click(first);
   fireEvent.click(first);
+  expect(input).toHaveValue('这些字段来自哪里？');
+  expect(api.calls.prompt).toHaveLength(0);
+  fireEvent.keyDown(input, { key: 'Enter' });
   const follow = await screen.findByRole('button', { name: next });
   expect(api.calls.prompt).toHaveLength(1);
   expect(api.calls.prompt[0]?.text).toBe('这些字段来自哪里？');
@@ -1750,7 +1751,7 @@ it('Q02 Q03 Q05 Q07 replaces questions once, scopes read-only mode and never fal
   expect(within(group()!).getAllByRole('button')).toHaveLength(1);
   fireEvent.change(input, { target: { value: '保留这句话' } });
   expect(group()).toBeNull();
-  fireEvent.click(screen.getByRole('radio', { name: '分析 / 修改模型' }));
+  fireEvent.click(screen.getByRole('radio', { name: '自动' }));
   expect(input).toHaveValue('');
   expect(screen.queryByRole('button', { name: '编辑问题' })).toBeNull();
   fireEvent.change(input, { target: { value: '独立的建模草稿' } });
@@ -1765,6 +1766,8 @@ it('Q02 Q03 Q05 Q07 replaces questions once, scopes read-only mode and never fal
   expect(input).toHaveValue('保留这句话');
   fireEvent.change(input, { target: { value: '' } });
   fireEvent.click(await screen.findByRole('button', { name: next }));
+  expect(input).toHaveValue(next);
+  fireEvent.keyDown(input, { key: 'Enter' });
   await waitFor(() => expect(api.calls.prompt).toHaveLength(2));
   expect(api.calls.prompt[1]).toMatchObject({
     text: next,
@@ -1815,6 +1818,9 @@ it('Q11 shows only validated clarification questions and leaves approval to the 
   expect(confirmation()).toBeNull();
   expect(input).toHaveValue('');
   fireEvent.click(action);
+  expect(input).toHaveValue(question);
+  expect(api.calls.prompt).toHaveLength(1);
+  fireEvent.keyDown(input, { key: 'Enter' });
   await waitFor(() => expect(api.calls.prompt).toHaveLength(2));
   expect(api.calls.prompt[1]).toMatchObject({
     text: question,

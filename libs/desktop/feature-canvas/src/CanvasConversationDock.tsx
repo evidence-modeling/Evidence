@@ -1,6 +1,21 @@
-import { Badge, Button, KbdChord, cn } from '@evidence/desktop-ui-kit';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+  Badge,
+  Button,
+  KbdChord,
+  cn,
+} from '@evidence/desktop-ui-kit';
 import { Bot, ChevronDown, Maximize2, Minimize2, Trash2 } from 'lucide-react';
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useRef, type ReactNode, type RefObject } from 'react';
+
 export interface CanvasAiControls {
   hasMessages: boolean;
   hasDrafts?: boolean;
@@ -8,10 +23,6 @@ export interface CanvasAiControls {
   onClear?: () => void;
   content: ReactNode;
 }
-
-const minHeight = 220;
-const maxHeight = `max(${minHeight}px, calc(100dvh - ${minHeight}px))`;
-const standardHeight = `clamp(${minHeight}px, min(22rem, 42vh), ${maxHeight})`;
 
 export function CanvasConversationDock({
   id,
@@ -24,7 +35,8 @@ export function CanvasConversationDock({
   whatIf,
   busy,
   activity,
-  onStop,
+  focused,
+  onToggleFocus,
 }: {
   id: string;
   inline?: boolean;
@@ -36,17 +48,12 @@ export function CanvasConversationDock({
   whatIf: boolean;
   busy: boolean;
   activity?: string;
-  onStop?: () => void;
+  focused: boolean;
+  onToggleFocus: () => void;
 }) {
-  const [height, setHeight] = useState<number>();
-  const [expanded, setExpanded] = useState(false);
-  const drag = useRef<{ id: number; top: number; height: number } | null>(null);
-  const resize = (next: number) => {
-    setExpanded(false);
-    setHeight(
-      Math.max(minHeight, Math.min(window.innerHeight - minHeight, next)),
-    );
-  };
+  const clearTriggerRef = useRef<HTMLButtonElement>(null);
+  const canClear = !busy && (session.hasMessages || session.hasDrafts);
+  const focusAction = focused ? '返回剧本' : '专注对话';
   return (
     <section
       id={id}
@@ -56,76 +63,24 @@ export function CanvasConversationDock({
       data-canvas-ai="dock"
       data-canvas-control=""
       data-evidence-capture-hide=""
-      style={{
-        height: expanded
-          ? maxHeight
-          : (height ?? (inline && !activity ? '16rem' : standardHeight)),
-        maxHeight,
-      }}
       className={cn(
-        '@container/dock pointer-events-auto flex min-h-0 flex-col overflow-hidden bg-surface',
-        inline
-          ? 'shrink border-b border-border'
-          : 'rounded-xl border border-border shadow-hud',
+        '@container/dock pointer-events-auto flex min-h-0 flex-col bg-surface',
+        inline ? 'flex-1' : 'rounded-xl border border-border shadow-hud',
       )}
     >
-      <button
-        type="button"
-        aria-label="调整对话高度，使用上下方向键"
-        aria-controls={id}
-        className="group flex h-3 w-full shrink-0 cursor-ns-resize touch-none items-center justify-center bg-background select-none focus-visible:outline-ring"
-        onPointerDown={(event) => {
-          if (event.button !== 0 || drag.current || !ref.current) return;
-          drag.current = {
-            id: event.pointerId,
-            top: event.clientY,
-            height: ref.current.getBoundingClientRect().height,
-          };
-          event.currentTarget.setPointerCapture(event.pointerId);
-        }}
-        onPointerMove={(event) => {
-          const start = drag.current;
-          if (start && start.id === event.pointerId)
-            resize(start.height + start.top - event.clientY);
-        }}
-        onLostPointerCapture={() => {
-          drag.current = null;
-        }}
-        onKeyDown={(event) => {
-          if (
-            !ref.current ||
-            (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')
-          )
-            return;
-          event.preventDefault();
-          resize(
-            ref.current.getBoundingClientRect().height +
-              (event.key === 'ArrowUp' ? 24 : -24),
-          );
-        }}
-      >
-        <span
-          aria-hidden
-          className="h-1 w-10 rounded-full bg-border-strong group-hover:bg-primary"
-        />
-      </button>
-      <div className="flex shrink-0 items-center gap-2 border-b border-border bg-background px-3 py-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2 border-b border-border bg-background px-3 py-2">
+        <div className="flex min-w-0 flex-[1_1_5rem] items-center gap-2">
           <h2 className="flex shrink-0 items-center gap-1.5 text-xs font-semibold whitespace-nowrap">
             <Bot aria-hidden className="size-4 text-primary" />
-            画布 AI 对话
+            AI 对话
           </h2>
-          {focusLabel ? (
+          {focusLabel && (
             <Badge
               variant={whatIf ? 'warning' : 'info'}
-              className="min-w-0 shrink"
+              className="min-w-0 shrink @max-sm/dock:sr-only"
               title={focusLabel}
             >
               <span className="truncate">当前焦点 · {focusLabel}</span>
-            </Badge>
-          ) : context ? null : (
-            <Badge className="min-w-0 shrink">
-              <span className="truncate">单线程 · 绑定画布</span>
             </Badge>
           )}
           {busy && (
@@ -138,51 +93,69 @@ export function CanvasConversationDock({
             </span>
           )}
         </div>
-        <div className="ms-auto flex shrink-0 items-center gap-1 [&_svg]:size-3.5">
+        <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-1">
           {headerActions}
-          {busy && onStop && (
-            <Button
-              type="button"
-              variant="destructive"
-              size="xs"
-              onClick={onStop}
-            >
-              停止
-            </Button>
-          )}
           <Button
             type="button"
             variant="ghost"
             size="xs"
-            title={expanded ? '恢复大小' : '展开阅读'}
-            aria-pressed={expanded}
-            onClick={() => setExpanded((value) => !value)}
+            title={focusAction}
+            onClick={onToggleFocus}
           >
-            {expanded ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
-            <span className="@max-lg/dock:sr-only">
-              {expanded ? '恢复大小' : '展开阅读'}
-            </span>
+            {focused ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+            <span className="@max-xs/dock:sr-only">{focusAction}</span>
           </Button>
           {session.onClear && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              title="清空会话"
-              disabled={busy || !(session.hasMessages || session.hasDrafts)}
-              onClick={() => {
-                ref.current?.focus();
-                session.onClear?.();
-              }}
-            >
-              <Trash2 aria-hidden />
-              <span className="@max-lg/dock:sr-only">清空会话</span>
-            </Button>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  title="清空会话"
+                  ref={clearTriggerRef}
+                  disabled={!canClear}
+                >
+                  <Trash2 aria-hidden />
+                  <span className="@max-lg/dock:sr-only">清空会话</span>
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent
+                onCloseAutoFocus={(event) => {
+                  if (!clearTriggerRef.current?.disabled) return;
+                  event.preventDefault();
+                  ref.current?.focus();
+                }}
+              >
+                <AlertDialogHeader>
+                  <AlertDialogTitle>清空会话？</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    对话记录和未发送的草稿将被清空，且无法恢复。
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel asChild>
+                    <Button variant="outline">取消</Button>
+                  </AlertDialogCancel>
+                  <AlertDialogAction asChild>
+                    <Button
+                      variant="destructive"
+                      disabled={!canClear}
+                      onClick={session.onClear}
+                    >
+                      确认清空
+                    </Button>
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           )}
           <Button
             type="button"
             variant="ghost"
             size="xs"
+            title="收起"
+            aria-label="收起对话"
             className="bg-muted"
             onClick={session.onClose}
           >

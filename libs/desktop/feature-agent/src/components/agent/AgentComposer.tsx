@@ -171,6 +171,9 @@ interface AgentComposerProps
     },
   ) => ReactNode;
   settings?: ReactNode;
+  discussion?: ReactNode;
+  onEditingChange?: (editing: boolean) => void;
+  referenceAction?: ReactNode;
   sendLabel?: string;
   guided?: {
     onConfirm: (prompt: string) => void;
@@ -180,10 +183,11 @@ interface AgentComposerProps
   mode?: {
     setReadOnly: (enabled: boolean) => void;
     writeDraftScope: string | undefined;
+    label: string;
     unavailable?: string;
   };
   readOnlyStoryScope?: string;
-  onQuestion?: (id: string) => Promise<void>;
+  onQuestion?: (id: string) => { scope: string; text: string } | undefined;
   renderModeling?: (
     hasDraft: boolean,
     prefill: (text: string) => void,
@@ -193,7 +197,6 @@ interface AgentComposerProps
   threadOpen: boolean;
   openCanvasAi: () => void;
   expandConversation: () => void;
-  closeCanvasAi: () => void;
   focusComposer: () => void;
   onDismissFocus?: () => void;
   reviewScope?: string;
@@ -354,11 +357,13 @@ function useProgressByReply(
 }
 
 function GuidedProposalFooter({
+  reference,
   proposal,
   disabled,
   onConfirm,
   onDecline,
 }: {
+  reference?: ReactNode;
   proposal: GuidedProposal;
   disabled: boolean;
   onConfirm: () => void;
@@ -378,7 +383,8 @@ function GuidedProposalFooter({
         <span className="font-medium">影响范围：</span>
         {proposal.impact}
       </p>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {reference}
         <Button type="button" size="xs" disabled={disabled} onClick={onConfirm}>
           确认并更新
         </Button>
@@ -423,7 +429,6 @@ function ScopedAgentComposer(
     commandBarRef,
     settings,
     openCanvasAi,
-    closeCanvasAi,
     expandConversation,
     checkpoints,
     onOpenStory,
@@ -469,11 +474,15 @@ function ScopedAgentComposer(
   );
   useComposerDraft(props.reviewDraft, false, onReviewDraftEdit);
   const [composing, setComposing] = useState(false);
-  const choosing = useRef(false);
+  const { onEditingChange } = props;
   const panelId = useId();
   const hintId = useId();
   const modeHintId = useId();
   const text = drafts.get(scope)?.text ?? '';
+  const editing = !!text || composing;
+  useLayoutEffect(() => {
+    onEditingChange?.(editing);
+  }, [editing, onEditingChange, scope]);
   const needsWriteMode =
     !!mode && readOnlyMode && !composing && requestsModelChange(text);
   const writeDraftExists = !!mode && !!drafts.get(mode.writeDraftScope)?.text;
@@ -538,8 +547,7 @@ function ScopedAgentComposer(
     scope,
   ]);
   const characterLimit = reviewScope ? props.reviewCharacterLimit : undefined;
-  const characterCount =
-    characterLimit === undefined ? text.length : text.trim().length;
+  const characterCount = characterLimit === undefined ? 0 : text.trim().length;
   const overLimit =
     characterLimit !== undefined && characterCount > characterLimit;
   // Keep the viewport mounted so collapse preserves scroll and follow state.
@@ -608,8 +616,31 @@ function ScopedAgentComposer(
                 : mode
                   ? '描述要分析或修改的模型内容…'
                   : '询问 AI，或描述修改意见…';
-  const [dismissedPatch, setDismissedPatch] = useState<string>();
+
   const patch = checkpoints.latest;
+  const ownedPatch = useMemo(
+    () =>
+      patch &&
+      agent.messages.some(
+        (message) =>
+          message.id === patch.turnId && message.role === 'assistant',
+      ),
+    [agent.messages, patch],
+  );
+  const receipt = patch && !props.readOnlyQuestion && (
+    <div className="my-1 rounded-lg border border-border bg-background px-3 py-2">
+      <InlinePatchCard
+        checkpoint={patch}
+        receipt={props.receipt}
+        history={checkpoints.history}
+        busy={modelActionsBlocked}
+        canRevert={checkpoints.canRevert}
+        onOpenStory={onOpenStory}
+        onRevert={checkpoints.revert}
+        onRestore={checkpoints.restore}
+      />
+    </div>
+  );
   const latestResponse = agent.messages.findLast(
     ({ role }) => role === 'assistant',
   );
@@ -660,9 +691,17 @@ function ScopedAgentComposer(
         aria-label="AI 指令"
         data-region="editor-ai-composer"
         ref={commandBarRef}
-        className="relative mx-auto flex w-full flex-col items-center"
+        className={cn(
+          'relative mx-auto flex w-full min-w-0 flex-col',
+          threadOpen && 'h-full min-h-0',
+        )}
       >
-        <div className="pointer-events-none absolute inset-x-0 bottom-full mb-2 flex max-h-[max(220px,calc(100dvh-200px))] flex-col gap-1">
+        <div
+          className={cn(
+            'flex min-w-0 flex-col',
+            threadOpen ? 'min-h-32 flex-1' : 'shrink-0',
+          )}
+        >
           <div
             id={panelId}
             data-surface-motion="dock"
@@ -671,8 +710,9 @@ function ScopedAgentComposer(
             inert={!threadOpen}
             aria-hidden={!threadOpen || undefined}
             className={cn(
-              'pointer-events-auto flex min-h-0 origin-bottom flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-overlay',
-              !threadOpen && 'absolute inset-x-0 bottom-full',
+              'flex min-h-0 flex-1 origin-bottom flex-col overflow-hidden bg-surface',
+              !threadOpen &&
+                'pointer-events-none absolute inset-x-0 bottom-full h-0',
             )}
           >
             {opened && (
@@ -685,23 +725,87 @@ function ScopedAgentComposer(
                     compactToolGroup={compactToolGroup}
                     replayDisabled={readOnlyMode}
                     guided={guidedMode}
+                    previewHandlers={
+                      threadOpen ? props.previewHandlers : undefined
+                    }
+                    renderThreadFooter={() => (
+                      <>
+                        {threadOpen && !ownedPatch && receipt}
+                        {props.discussion}
+                        {props.onQuestion &&
+                          threadOpen &&
+                          !text &&
+                          !composing &&
+                          !savedDraft &&
+                          !materialRejected &&
+                          !agent.running &&
+                          !modelActionsBlocked &&
+                          props.aiConfigured !== false && (
+                            <ThreadFollowupSuggestions
+                              onSelect={(id) => {
+                                if (
+                                  currentScope.current !== scope ||
+                                  isMaterialRejected() ||
+                                  aui.composer().getState().text ||
+                                  composing
+                                )
+                                  return;
+                                const question = props.onQuestion?.(id);
+                                if (!question) return;
+                                if (question.scope === scope)
+                                  replaceQuestion(question.text);
+                                else {
+                                  if (!drafts.get(question.scope)?.text)
+                                    updateDraft(question.scope, question.text);
+                                  focusComposer();
+                                }
+                              }}
+                            />
+                          )}
+                      </>
+                    )}
                     renderAssistantMessageFooter={(id) => {
                       const progress = progressByReply.get(id);
                       const proposal = guided?.proposal;
+                      const reference =
+                        proposal?.messageId === id
+                          ? agent.focusByMessageId.get(id + ':user')
+                          : undefined;
                       return (
                         <>
                           {progress && modelingContext && (
                             <ModelingProgressView
+                              hasReceipt={
+                                patch?.turnId === id && !!props.receipt
+                              }
                               progress={progress}
                               context={modelingContext}
                             />
                           )}
+                          {patch?.turnId === id && receipt}
                           {guided &&
                             proposal?.messageId === id &&
                             agent.messages.at(-1)?.id === id &&
                             status?.type === 'complete' && (
                               <GuidedProposalFooter
                                 proposal={proposal}
+                                reference={
+                                  props.onSelectFocus &&
+                                  (reference?.kind === 'entities' ||
+                                    reference?.kind === 'relationship') && (
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      variant="ghost"
+                                      {...props.previewHandlers?.(reference)}
+                                      onClick={() =>
+                                        props.onSelectFocus?.(reference)
+                                      }
+                                    >
+                                      在图中查看依据
+                                    </Button>
+                                  )
+                                }
                                 onDecline={() => {
                                   guided.onDecline(id);
                                   focusComposer();
@@ -733,7 +837,7 @@ function ScopedAgentComposer(
                       );
                     }}
                     renderQuestionAction={(id) => {
-                      const question = questions.get(id + ':user');
+                      const question = questions.get(id);
                       if (!question) return null;
                       return (
                         <Button
@@ -785,105 +889,11 @@ function ScopedAgentComposer(
                     },
                   },
                 )}
-                <div className="max-h-[min(10rem,22dvh)] shrink-0 space-y-1 overflow-auto border-t border-border p-2">
-                  {savedDraft && (
-                    <DraftRestore
-                      draft={savedDraft}
-                      label="恢复原草稿"
-                      discardLabel="丢弃原草稿"
-                      onRestore={() => {
-                        replaceQuestion(savedDraft);
-                        discardSaved();
-                      }}
-                      onDiscard={discardSaved}
-                    />
-                  )}
-                  {props.onQuestion &&
-                    threadOpen &&
-                    !text &&
-                    !composing &&
-                    !savedDraft &&
-                    !materialRejected &&
-                    !agent.running &&
-                    !modelActionsBlocked &&
-                    props.aiConfigured !== false && (
-                      <ThreadFollowupSuggestions
-                        onSelect={async (id) => {
-                          if (
-                            choosing.current ||
-                            currentScope.current !== scope ||
-                            isMaterialRejected() ||
-                            aui.composer().getState().text ||
-                            composing
-                          )
-                            return;
-                          choosing.current = true;
-                          focusComposer();
-                          try {
-                            await props.onQuestion?.(id);
-                          } finally {
-                            choosing.current = false;
-                          }
-                        }}
-                      />
-                    )}
-                  <div className="flex flex-wrap items-center gap-1 empty:hidden">
-                    {settings}
-                  </div>
-                  <div
-                    id={hintId}
-                    className="flex justify-between gap-2 text-control-xs text-muted-foreground"
-                  >
-                    <span>Enter 发送 · Shift + Enter 换行</span>
-                    <span
-                      className={cn(
-                        'shrink-0 tabular-nums',
-                        overLimit && 'text-destructive',
-                      )}
-                    >
-                      {characterCount}
-                      {characterLimit === undefined
-                        ? ' 字'
-                        : ' / ' + characterLimit}
-                    </span>
-                  </div>
-                  {submissionError && (
-                    <p role="alert" className="text-xs text-destructive">
-                      {submissionError}
-                    </p>
-                  )}
-                </div>
               </>
             )}
           </div>
-          {patch &&
-            !props.readOnlyQuestion &&
-            dismissedPatch !== patch.turnId && (
-              <div
-                data-region="turn-checkpoint-bar"
-                className="pointer-events-auto max-h-[min(8rem,25dvh)] w-full shrink-0 overflow-auto rounded-lg border border-border bg-surface p-2 shadow-hud"
-              >
-                <InlinePatchCard
-                  checkpoint={patch}
-                  receipt={props.receipt}
-                  history={checkpoints.history}
-                  busy={modelActionsBlocked}
-                  canRevert={checkpoints.canRevert}
-                  onOpenStory={onOpenStory}
-                  onRevert={checkpoints.revert}
-                  onRestore={checkpoints.restore}
-                  onDismiss={() => {
-                    setDismissedPatch(patch.turnId);
-                    commandBarRef.current
-                      ?.querySelector<HTMLElement>(
-                        '[data-canvas-thread-toggle]',
-                      )
-                      ?.focus();
-                  }}
-                />
-              </div>
-            )}
-          {!threadOpen && activity && (
+          {!threadOpen && !ownedPatch && receipt}
+          {!threadOpen && (activity || (ownedPatch && receipt)) && (
             <button
               type="button"
               aria-controls={panelId}
@@ -900,7 +910,7 @@ function ScopedAgentComposer(
                 className="min-w-0 flex-1 truncate text-start"
                 title={activity}
               >
-                {activity}
+                {activity ?? patch?.summary}
               </span>
               {!!latestProgress?.pending && (
                 <span className="shrink-0 text-warning">
@@ -916,98 +926,16 @@ function ScopedAgentComposer(
         </div>
         <div
           className={cn(
-            'pointer-events-auto w-full min-w-0 border border-input bg-surface shadow-hud focus-within:border-primary',
-            mode || threadOpen ? 'rounded-2xl' : 'rounded-full',
+            'w-full min-w-0 shrink-0 rounded-2xl border border-input bg-surface focus-within:border-primary focus-within:ring-1 focus-within:ring-ring',
             engineeringLens && 'border-dev-border',
           )}
         >
-          {mode && (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 pt-1.5">
-              <ToggleGroup
-                aria-label="对话模式"
-                role="radiogroup"
-                type="single"
-                value={readOnlyMode ? 'question' : 'modeling'}
-                disabled={agent.running || composing}
-                onValueChange={(value) => {
-                  if (value) mode.setReadOnly(value === 'question');
-                }}
-              >
-                <ToggleGroupItem type="button" value="question">
-                  只读提问
-                </ToggleGroupItem>
-                <ToggleGroupItem type="button" value="modeling">
-                  分析 / 修改模型
-                </ToggleGroupItem>
-              </ToggleGroup>
-              <p
-                id={modeHintId}
-                role="status"
-                className="min-w-0 text-xs text-muted-foreground empty:sr-only"
-              >
-                {modeHint}
-              </p>
-              {needsWriteMode && (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  disabled={agent.running}
-                  onClick={() => {
-                    if (!writeDraftExists)
-                      updateDraft(
-                        mode.writeDraftScope,
-                        aui.composer().getState().text,
-                      );
-                    mode.setReadOnly(false);
-                    focusComposer();
-                  }}
-                >
-                  切换到修改模型
-                </Button>
-              )}
-            </div>
-          )}
           <div
             data-slot="editor-ai-input-row"
             className="flex min-h-11 min-w-0 items-center gap-1.5 py-1.5 pr-1.5 pl-3"
           >
-            <Sparkles
-              aria-hidden="true"
-              className="size-4 shrink-0 text-primary"
-            />
-            {(reviewScope ||
-              props.draftScope ||
-              activeFocus.kind !== 'canvas') && (
-              <div className="flex min-h-6 max-w-[38%] min-w-0 shrink-0 items-center rounded-full bg-accent text-xs font-medium text-primary">
-                <span
-                  title={label}
-                  className={threadOpen ? 'sr-only' : 'max-w-28 truncate px-2'}
-                >
-                  {label}
-                </span>
-                {onDismissFocus && (
-                  <Button
-                    type="button"
-                    size="icon-xs"
-                    variant="ghost"
-                    className={cn('shrink-0', !threadOpen && '-ms-1')}
-                    aria-label={
-                      reviewScope
-                        ? '退出审阅讨论'
-                        : props.readOnlyQuestion
-                          ? '取消词典提问'
-                          : '移除对话对象'
-                    }
-                    onClick={() => {
-                      onDismissFocus();
-                      if (!reviewScope) focusComposer();
-                    }}
-                  >
-                    <X size={12} aria-hidden="true" />
-                  </Button>
-                )}
-              </div>
+            {!threadOpen && (
+              <Sparkles aria-hidden className="size-4 shrink-0 text-primary" />
             )}
             <ThreadComposer
               compact
@@ -1043,24 +971,145 @@ function ScopedAgentComposer(
               }}
               beforeSend={
                 <Button
+                  hidden={threadOpen}
                   type="button"
                   size="icon-xs"
                   variant="ghost"
-                  aria-label={threadOpen ? '收起对话' : '展开对话'}
-                  title={threadOpen ? '收起对话' : '展开对话'}
+                  aria-label="展开对话"
+                  title="展开对话"
                   aria-controls={panelId}
                   aria-expanded={threadOpen}
                   data-canvas-thread-toggle=""
-                  onPointerDown={(event) => {
-                    if (threadOpen) event.preventDefault();
-                  }}
-                  onClick={threadOpen ? closeCanvasAi : expandConversation}
+                  onClick={expandConversation}
                 >
                   <MessageSquare size={14} aria-hidden="true" />
                 </Button>
               }
             />
           </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-2 pb-1.5 empty:hidden">
+            {(reviewScope ||
+              props.draftScope ||
+              activeFocus.kind !== 'canvas') && (
+              <div className="flex min-h-6 max-w-[38%] min-w-0 shrink-0 items-center rounded-full bg-accent text-xs font-medium text-primary">
+                <span title={label} className="max-w-40 truncate px-2">
+                  {label}
+                </span>
+                {onDismissFocus && (
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    className={cn('shrink-0', !threadOpen && '-ms-1')}
+                    aria-label={
+                      reviewScope
+                        ? '退出审阅讨论'
+                        : props.readOnlyQuestion
+                          ? '取消词典提问'
+                          : '移除对话对象'
+                    }
+                    onClick={() => {
+                      onDismissFocus();
+                      if (!reviewScope) focusComposer();
+                    }}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {props.referenceAction}
+            <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1 empty:hidden">
+              {mode && (
+                <div className="flex min-w-0 flex-wrap items-center gap-1">
+                  <ToggleGroup
+                    className="shrink-0"
+                    aria-label="对话模式"
+                    role="radiogroup"
+                    type="single"
+                    value={readOnlyMode ? 'question' : 'modeling'}
+                    disabled={agent.running || composing}
+                    onValueChange={(value) => {
+                      if (value) mode.setReadOnly(value === 'question');
+                    }}
+                  >
+                    <ToggleGroupItem
+                      type="button"
+                      value="question"
+                      title="仅讨论，不修改模型"
+                    >
+                      仅讨论
+                    </ToggleGroupItem>
+                    <ToggleGroupItem
+                      type="button"
+                      value="modeling"
+                      title="根据输入分析或修改模型"
+                    >
+                      {mode.label}
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                  <p
+                    id={modeHintId}
+                    role="status"
+                    className="min-w-0 text-xs text-muted-foreground empty:sr-only"
+                  >
+                    {modeHint}
+                  </p>
+                  {needsWriteMode && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={agent.running}
+                      onClick={() => {
+                        if (!writeDraftExists)
+                          updateDraft(
+                            mode.writeDraftScope,
+                            aui.composer().getState().text,
+                          );
+                        mode.setReadOnly(false);
+                        focusComposer();
+                      }}
+                    >
+                      切换到修改模型
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {threadOpen && settings}
+            </div>
+            <span
+              id={hintId}
+              className={cn(
+                'text-xs text-muted-foreground',
+                characterLimit === undefined && 'sr-only',
+                overLimit && 'text-destructive',
+              )}
+            >
+              <span className="sr-only">Enter 发送 · Shift + Enter 换行</span>
+              {characterLimit !== undefined &&
+                characterCount + ' / ' + characterLimit}
+            </span>
+          </div>
+          {savedDraft && (
+            <DraftRestore
+              draft={savedDraft}
+              label="恢复原草稿"
+              discardLabel="丢弃原草稿"
+              onRestore={() => {
+                replaceQuestion(savedDraft);
+                discardSaved();
+              }}
+              onDiscard={discardSaved}
+            />
+          )}
+          {submissionError && (
+            <p role="alert" className="px-3 pb-2 text-xs text-destructive">
+              {submissionError}
+            </p>
+          )}
         </div>
       </div>
     </>
