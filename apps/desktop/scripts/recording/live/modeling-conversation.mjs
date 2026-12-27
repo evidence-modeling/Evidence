@@ -9,7 +9,9 @@ import { openEditor, withDesktop } from '../runtime/desktop.mjs';
 import { checkEncoder, encode } from '../runtime/media.mjs';
 import { copyFixture, withRecordingTemp } from '../runtime/workspace.mjs';
 import { normalizedFacts } from './boundary.mjs';
-import { button, configure, endpoint, model } from './settings.mjs';
+import { button, configure, endpoint } from './settings.mjs';
+
+const model = 'auto/gpt-6.3-astra';
 
 const flow = 'payment';
 const requested = `${flow}#requested`;
@@ -37,22 +39,18 @@ const scenarios = {
 };
 const prompts = {
   lease:
-    '从零建立观测设备租赁模型并一次保存。新建“天文观测”领域，登记两个独立业务主体“星野社”和“远山器材”，标的是“天文望远镜”。在“设备租赁”合同上下文中，星野社担任承租方（买方），远山器材担任出租方（卖方），双方订立“望远镜租赁协议”。建立“社团租用望远镜”故事，只记录一步：2026年12月1日北京时间上午9点，承租方向出租方签署该协议。不要添加租金、支付、交付或归还。',
-  domain: `请在同一次修改中新增一个独立领域“${domainLabel}”，并在这个新领域里登记一个业务主体“${labLabel}”。直接保存，不创建合同、角色或故事，不改变任何原有对象。`,
+    '我们做天文观测，想把设备租赁这块先记下来。星野社向远山器材租天文望远镜，星野社是承租方，远山器材是出租方。2026 年 12 月 1 日北京时间上午 9 点，星野社向远山器材签了《望远镜租赁协议》。这笔就叫“社团租用望远镜”，先记到签约这一步，帮我存好。',
+  domain: `我们新开了一块业务叫“${domainLabel}”，先把“${labLabel}”登记在这边。`,
   choices:
-    '我想让青禾物流负责配送，但还没决定是买方还是卖方委托。请先问我由哪方委托，把这两个选择列成可点选的业务选项，暂不修改模型。',
-  renovation:
-    '当前这一步的原件里，约定施工范围是什么？请引用这个字段的原文，不修改模型。',
-  default: '请核对货款支付申请原件，告诉我这笔采购的数量和单价，附上字段来源。',
-  payment:
-    '只看当前这一步，货款支付申请上的数量和单价分别是多少？用原件字段回答即可。',
-  total: '那么这笔采购的总价是多少？请核对现有原件或正式计算来源，不修改模型。',
-  edit: '把这一步货款支付申请的示例数量从 10 改为 12，单价不变。请只改这一项，保存后正式回放这条故事。',
-  updated:
-    '现在这笔采购的总额是多少？请按已保存的最新示例和正式计算来源核对，不要再改模型。',
-  party:
-    '在“业务主体”领域新增一个独立的业务主体“青禾物流”，请实际建模并保存。不要改动现有合同、角色和故事。',
-  clarify: '把这一步货款支付申请里的数字改一下，保存后告诉我。',
+    '这批货让青禾物流送。还没定是买方叫车还是卖方叫车，先把两种安排列出来让我选吧。',
+  renovation: '装修合同里，施工范围那一栏的原话是什么？',
+  default: '帮我看下付款申请，这笔采购买了多少，单价多少？',
+  payment: '这张申请单上填的数量和单价是多少？',
+  total: '那这笔一共多少钱？',
+  edit: '这张付款申请的数量填错了，10 改成 12，单价不变。改好存下来，再把整个流程走一遍。',
+  updated: '改完以后，这笔一共要付多少？',
+  party: `把“${partyLabel}”也登记到“业务主体”里，跟买方、卖方并列。具体由谁找他们送货还没定，先只登记公司。`,
+  clarify: '这张付款申请上有个数填错了，帮我改一下。',
 };
 const usage = `用法：node apps/desktop/scripts/recording/live/modeling-conversation.mjs \\
   --scenario <场景> --output <新的输出目录> --i-approve-live-model \\
@@ -417,6 +415,49 @@ async function watch(page, report) {
         await page.evaluate(() => window.__evidenceRecordingUnsubscribe());
     },
   };
+}
+
+// The shared HTTP fixture uses API names as display labels. Give only this
+// recording's copy business names before opening it or taking the baseline.
+async function preparePurchaseExample(workspace) {
+  const title = '签约和支付货款';
+  const names = {
+    id: '单号',
+    signed_at: '签约时间',
+    started_at: '申请时间',
+    expired_at: '付款期限',
+    quantity: '数量',
+    unit_price: '单价',
+    confirmed_at: '确认时间',
+    total_amount: '货款总额',
+    note: '备注',
+  };
+  for (const file of [
+    'model.json',
+    storyFile,
+    'read-stories/read-story--context-procurement-040ffd5925d4.json',
+    'rules/rule--total-amount.json',
+    'entities/evidence-contract--agreement.json',
+    'entities/evidence-fulfillment-request--payment.json',
+    'entities/evidence-fulfillment-confirmation--payment.json',
+  ]) {
+    const target = path.join(workspace, '.evidence/model', file);
+    const item = JSON.parse(await readFile(target, 'utf8'));
+    if (item.type === 'fm_model') item.name = '采购付款';
+    if (item.type === 'story') item.title = title;
+    if (item.type === 'read_story') item.title = `查阅${title} · 采购`;
+    if (item.type === 'rule') {
+      item.label = '货款总额';
+      item.description = '按申请单上的数量和单价计算货款。';
+    }
+    for (const field of item.attributes ?? []) {
+      if (Object.hasOwn(names, field.name)) {
+        field.label = names[field.name];
+        field.meaning = field.label;
+      }
+    }
+    await writeFile(target, JSON.stringify(item, null, 2) + '\n');
+  }
 }
 
 async function snapshot(workspace, signal) {
@@ -947,7 +988,7 @@ async function perform({ page, workspace, report, config, signal, journal }) {
           const group = timelines.filter({ has: row }).last();
           await group.locator(row).first().waitFor({ timeout: 3000 });
           requireResult(
-            !/完成 \d+ 项建模调整/.test(await group.innerText()),
+            !/已保存 \d+ 项修改/.test(await group.innerText()),
             '待审批计划被计为已保存。',
           );
           await group
@@ -1117,13 +1158,12 @@ async function perform({ page, workspace, report, config, signal, journal }) {
         await input.filter({ visible: true }).waitFor();
         await page.waitForFunction(
           (text) =>
-            document
-              .querySelector('textarea[aria-label="业务场景"]')
-              ?.value.includes(text),
+            document.querySelector('textarea[aria-label="业务场景"]')?.value ===
+            text,
           candidate,
           { timeout: 3000 },
         );
-        const edited = `${await input.inputValue()}，仍需核实`;
+        const edited = `${candidate.replace(/[。！？]+$/u, '')}，我再跟他们确认一下。`;
         await input.fill(edited);
         await delay(500);
         requireResult(
@@ -1198,7 +1238,7 @@ async function perform({ page, workspace, report, config, signal, journal }) {
           receipt.operatorCount = writes.length;
           requireResult(
             (await summary.innerText()).includes(
-              `完成 ${receipt.operatorCount} 项建模调整`,
+              `已保存 ${receipt.operatorCount} 项修改`,
             ),
             '完成的建模调整数与提交不一致。',
           );
@@ -1253,6 +1293,11 @@ async function perform({ page, workspace, report, config, signal, journal }) {
           (await summary.getAttribute('aria-expanded')) === 'false',
           '未能折叠操作组。',
         );
+        if (finished.answer)
+          await assistant
+            .locator('[data-slot="answer-text"]')
+            .last()
+            .scrollIntoViewIfNeeded();
       }
       await delay(1200);
       const replay = events.findLast((event) =>
@@ -1520,6 +1565,7 @@ async function main(argv) {
           ? path.join(temp, 'observatory')
           : await copyFixture(temp, fixture);
       if (fixture === 'blank') await mkdir(workspace);
+      if (fixture === 'procurement') await preparePurchaseExample(workspace);
       report.stage = 'launch';
       try {
         return await withDesktop(
@@ -1527,7 +1573,7 @@ async function main(argv) {
           async ({ dashboard, appDigest, appVersion }) => {
             Object.assign(report, { appDigest, appVersion });
             report.stage = 'configure';
-            await configure(dashboard);
+            await configure(dashboard, model);
             if (fixture === 'blank') {
               report.stage = 'create-blank';
               const empty = await dashboard.evaluate(async (targetPath) => {

@@ -5,7 +5,7 @@ export const button = (page, name) =>
 
 // Only called with a fresh withDesktop profile. The built-in loopback provider
 // requires no user credentials. Do not run a billed connection test.
-export async function configure(dashboard) {
+export async function configure(dashboard, modelId = model) {
   await button(dashboard, '立即配置').click();
   const dialog = dashboard.getByRole('dialog', { name: '设置', exact: true });
   await button(dialog, '添加自定义端点').click();
@@ -16,9 +16,9 @@ export async function configure(dashboard) {
   await dashboard
     .getByRole('option', { name: 'openai-responses', exact: true })
     .click();
-  await dialog.getByLabel('模型 ID（逗号分隔）').fill(model);
+  await dialog.getByLabel('模型 ID（逗号分隔）').fill(modelId);
   await button(dialog, '保存端点').click();
-  await dialog.getByRole('option', { name: model }).click();
+  await dialog.getByRole('option', { name: modelId }).click();
   await button(dialog, '保存并应用').click();
   await dialog.getByText('已应用默认模型。', { exact: true }).waitFor();
   await dialog.press('Escape');
