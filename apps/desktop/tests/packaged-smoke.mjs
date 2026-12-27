@@ -1055,7 +1055,7 @@ Represent(e,p,r)`);
     0,
   );
   await thread.getByRole('button', { name: '取消任务' }).click();
-  await thread.getByText(/本轮已取消/).waitFor();
+  await thread.getByText(/操作已停止/).waitFor();
   const label = (id) =>
     JSON.stringify(document.entities.find((entity) => entity.id === id).label);
   const signing = (
@@ -1074,7 +1074,7 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   })) {
     await edit(signing({ [field]: value }));
     const block = thread.getByRole('region', { name: '待处理' });
-    await block.getByText('未保存：请修正工作稿。').waitFor();
+    await block.getByText(/工作稿未通过检查/).waitFor();
     assert(!(await block.textContent()).includes(value));
     await checkBridge(false);
   }
@@ -1091,7 +1091,7 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   );
   await thread.getByRole('button', { name: '批准本次修改' }).waitFor();
   await thread.getByRole('button', { name: '取消任务' }).click();
-  await thread.getByText(/本轮已取消/).waitFor();
+  await thread.getByText(/操作已停止/).waitFor();
   await edit(assume('medium'));
   await savedVersion.waitFor();
   await thread.getByRole('button', { name: '收起对话', exact: true }).click();

@@ -1203,14 +1203,12 @@ export async function checkQuestions(editor, context, temp, requests) {
   const firstQuestion = '这些字段来自哪里？';
   const secondQuestion = '如果买 5 件，总价是多少？';
   const firstAnswer = thread.getByText(/签约凭证记录 3 件.*核算总价.*45.00/);
-  const finished = thread
-    .getByRole('status')
-    .filter({ hasText: '本轮已结束 · 无新保存' });
+  const running = thread.getByRole('button', { name: '停止任务', exact: true });
   await input.fill(firstQuestion);
   assert.equal(requests.length, 0);
   await send.click();
   await firstAnswer.waitFor();
-  await finished.waitFor();
+  await running.waitFor({ state: 'hidden' });
   const sources = thread.getByRole('region', { name: '来源', exact: true });
   await snapshot(page, 'chat-sources');
   await thread.getByRole('button', { name: /^全部来源/ }).click();
@@ -1235,7 +1233,7 @@ export async function checkQuestions(editor, context, temp, requests) {
     exact: true,
   });
   await rehearsal.getByText(/假设推演 · 不写回模型/).waitFor();
-  await finished.last().waitFor();
+  await running.waitFor({ state: 'hidden' });
   await thread.getByText(firstQuestion, { exact: true }).waitFor();
   await firstAnswer.waitFor();
   await thread.getByText(secondQuestion, { exact: true }).waitFor();
@@ -1250,6 +1248,7 @@ export async function checkQuestions(editor, context, temp, requests) {
         viewport.getBoundingClientRect().bottom
     );
   });
+  await rehearsal.getByText('查看推演', { exact: true }).click();
   await rehearsal.getByText('¥75.00', { exact: true }).waitFor();
   await snapshot(page, 'chat-what-if');
 
