@@ -98335,6 +98335,4277 @@
               ]
             }
           ]
+        },
+        {
+          "type": "frame",
+          "id": "m1U9At",
+          "x": 32660,
+          "y": 5030,
+          "name": "03l · 工作台 · 剧本阅读与底部提问",
+          "width": 1440,
+          "height": 900,
+          "fill": "$ui:background",
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "id": "uk2WM",
+              "type": "ref",
+              "ref": "ui:Toolbar",
+              "name": "工作台栏",
+              "width": 1440,
+              "height": 56,
+              "descendants": {
+                "ui:Project": {
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "pULqk",
+                      "name": "layers",
+                      "width": 26,
+                      "height": 26,
+                      "library": "lucide",
+                      "icon": "layers",
+                      "fill": "$ui:primary"
+                    },
+                    {
+                      "type": "text",
+                      "id": "BNKz1",
+                      "name": "Evidence",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "700",
+                      "content": "Evidence"
+                    },
+                    {
+                      "type": "text",
+                      "id": "wgPRd",
+                      "name": "│",
+                      "fill": "$ui:border-strong",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "normal",
+                      "content": "│"
+                    },
+                    {
+                      "type": "text",
+                      "id": "UcHjf",
+                      "name": "业务建模",
+                      "fill": "$ui:secondary-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "content": "业务建模"
+                    },
+                    {
+                      "id": "LiIZ5",
+                      "type": "ref",
+                      "ref": "ui:e226VT",
+                      "name": "流程导航 · 已展开",
+                      "descendants": {
+                        "ui:DqHX8": {
+                          "icon": "panel-left"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "ui:Lens": {
+                  "children": [
+                    {
+                      "id": "N7YWSi",
+                      "type": "ref",
+                      "ref": "ui:ToggleActive",
+                      "name": "业务视角",
+                      "width": 104,
+                      "height": 32,
+                      "descendants": {
+                        "ui:YDSWy": {
+                          "enabled": true,
+                          "icon": "book-open"
+                        },
+                        "ui:ToggleActiveLabel": {
+                          "content": "业务视角"
+                        }
+                      }
+                    },
+                    {
+                      "id": "YITVR",
+                      "type": "ref",
+                      "ref": "ui:Toggle",
+                      "name": "工程视角",
+                      "width": 104,
+                      "height": 32,
+                      "descendants": {
+                        "ui:bsHcu": {
+                          "enabled": true,
+                          "icon": "code-xml"
+                        },
+                        "ui:ToggleLabel": {
+                          "content": "工程视角"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "ui:Actions": {
+                  "children": [
+                    {
+                      "id": "Aai4a",
+                      "type": "ref",
+                      "ref": "ui:DiaNr",
+                      "name": "专注演练",
+                      "descendants": {
+                        "ui:NRhIa": {
+                          "enabled": true,
+                          "icon": "presentation"
+                        },
+                        "ui:SKde4": {
+                          "content": "专注演练"
+                        },
+                        "ui:Oz8R6": {
+                          "enabled": false
+                        }
+                      }
+                    },
+                    {
+                      "id": "dRCre",
+                      "type": "ref",
+                      "ref": "ui:zuvfI",
+                      "name": "search",
+                      "descendants": {
+                        "ui:g4InGl": {
+                          "icon": "search"
+                        }
+                      }
+                    },
+                    {
+                      "id": "EDubN",
+                      "type": "ref",
+                      "ref": "ui:zuvfI",
+                      "name": "circle-help",
+                      "descendants": {
+                        "ui:g4InGl": {
+                          "icon": "circle-help"
+                        }
+                      }
+                    },
+                    {
+                      "id": "tqyvp",
+                      "type": "ref",
+                      "ref": "ui:e226VT",
+                      "name": "伴随图 · 已展开",
+                      "descendants": {
+                        "ui:DqHX8": {
+                          "icon": "panel-right"
+                        }
+                      }
+                    },
+                    {
+                      "id": "LflvL",
+                      "type": "ref",
+                      "ref": "ui:zuvfI",
+                      "name": "settings",
+                      "descendants": {
+                        "ui:g4InGl": {
+                          "icon": "settings"
+                        }
+                      }
+                    },
+                    {
+                      "id": "qIqBC",
+                      "type": "ref",
+                      "ref": "ui:Delivery",
+                      "name": "交付",
+                      "descendants": {
+                        "ui:studio116": {
+                          "enabled": false
+                        },
+                        "ui:DeliveryLabel": {
+                          "content": "交付"
+                        },
+                        "ui:studio119": {
+                          "enabled": false
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "JOCkY",
+              "name": "建模工作台",
+              "width": "fill_container",
+              "height": 844,
+              "fill": "$ui:border-strong",
+              "gap": 1,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "g9U3g",
+                  "name": "故事导航",
+                  "width": 256,
+                  "height": 844,
+                  "fill": "$ui:surface",
+                  "layout": "vertical",
+                  "gap": 15,
+                  "padding": 18,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "OUVMa",
+                      "name": "流程导航",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "流程导航"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fsiY6",
+                      "name": "搜索角色、凭证与故事",
+                      "height": 32,
+                      "stroke": "$ui:border-strong",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 6,
+                      "layout": "vertical",
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "PrigG",
+                          "name": "搜索角色、凭证与故事",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500",
+                          "lineHeight": 1.45,
+                          "content": "搜索角色、凭证与故事"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "ihwsA",
+                      "name": "待核实事项　　 1",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "待核实事项　　 1"
+                    },
+                    {
+                      "type": "text",
+                      "id": "WFs98",
+                      "name": "待讨论问题　　 2",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "待讨论问题　　 2"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "gb5Rf",
+                      "name": "段间距",
+                      "width": 1,
+                      "height": 4,
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "AIj9i",
+                      "name": "当前业务",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "当前业务"
+                    },
+                    {
+                      "type": "text",
+                      "id": "VVF2p",
+                      "name": "当前故事",
+                      "fill": "$ui:primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "当前故事"
+                    },
+                    {
+                      "type": "text",
+                      "id": "E5E97",
+                      "name": "　01　提交订单",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　01　提交订单"
+                    },
+                    {
+                      "type": "text",
+                      "id": "l3gxOu",
+                      "name": "　02　发出账单",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　02　发出账单"
+                    },
+                    {
+                      "type": "text",
+                      "id": "OEpta",
+                      "name": "　03　支付资料费",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　03　支付资料费"
+                    },
+                    {
+                      "type": "text",
+                      "id": "LinTd",
+                      "name": "　04　开通阅读",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　04　开通阅读"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "zJqdC",
+                      "name": "段间距",
+                      "width": 1,
+                      "height": 4,
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "XSf9f",
+                      "name": "其他情况",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "其他情况"
+                    },
+                    {
+                      "type": "text",
+                      "id": "UpFaE",
+                      "name": "　到期未付清",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　到期未付清"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Q6mCk",
+                      "name": "　未开通与退款",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　未开通与退款"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "lhqFk",
+                      "name": "段间距",
+                      "width": 1,
+                      "height": 4,
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "nIaV4",
+                      "name": "目标业务",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "目标业务"
+                    },
+                    {
+                      "type": "text",
+                      "id": "oMTUh",
+                      "name": "　赠送资料给朋友",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　赠送资料给朋友"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "R1V09",
+                      "name": "段间距",
+                      "width": 1,
+                      "height": 4,
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "kkp8Y",
+                      "name": "业务旅程",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "业务旅程"
+                    },
+                    {
+                      "type": "text",
+                      "id": "x5vi7",
+                      "name": "　从选购到阅读",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　从选购到阅读"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "oM9BQ",
+                  "name": "业务故事",
+                  "width": 762,
+                  "height": 844,
+                  "fill": "$ui:background",
+                  "layout": "vertical",
+                  "gap": 12,
+                  "padding": [
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "GDJDv",
+                      "name": "故事工具",
+                      "width": "fill_container",
+                      "height": 40,
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qa8qZ",
+                          "name": "小林为什么买了这门专栏",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 21,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "小林为什么买了这门专栏"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "UWk6L",
+                          "name": "留白",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "X4z9Jl",
+                          "name": "从头复述",
+                          "height": 32,
+                          "stroke": "$ui:primary",
+                          "strokeWidth": 1,
+                          "fill": "$ui:primary",
+                          "cornerRadius": 6,
+                          "layout": "vertical",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "justifyContent": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mH0zm",
+                              "name": "从头复述",
+                              "fill": "$ui:surface",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "lineHeight": 1.45,
+                              "content": "从头复述"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "u977QR",
+                          "name": "双例",
+                          "height": 32,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 6,
+                          "layout": "vertical",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "justifyContent": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "VMPoI",
+                              "name": "双例",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "lineHeight": 1.45,
+                              "content": "双例"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "d3zrJU",
+                      "name": "已保存本地草稿　·　待讨论 1 项",
+                      "fill": "$ui:primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "lineHeight": 1.45,
+                      "content": "已保存本地草稿　·　待讨论 1 项"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "yCHXT",
+                      "name": "小林　试读　《如何落地业务建模》第一节",
+                      "width": "fill_container",
+                      "height": 50,
+                      "stroke": "$ui:border-strong",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 9,
+                      "gap": 18,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "zg1M5",
+                          "name": "01",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "01"
+                        },
+                        {
+                          "type": "text",
+                          "id": "B0ZJIE",
+                          "name": "小林　试读　《如何落地业务建模》第一节",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500",
+                          "lineHeight": 1.45,
+                          "content": "小林　试读　《如何落地业务建模》第一节"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "AqINQ",
+                          "name": "留白",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "text",
+                          "id": "eJufq",
+                          "name": "⌄",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 16,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.45,
+                          "content": "⌄"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "J0jjh",
+                      "name": "小林　提交　专栏订阅订单",
+                      "width": "fill_container",
+                      "height": 50,
+                      "stroke": "$ui:border-strong",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 9,
+                      "gap": 18,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Ra9vg",
+                          "name": "02",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "02"
+                        },
+                        {
+                          "type": "text",
+                          "id": "FKCoV",
+                          "name": "小林　提交　专栏订阅订单",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500",
+                          "lineHeight": 1.45,
+                          "content": "小林　提交　专栏订阅订单"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Q70J83",
+                          "name": "留白",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "text",
+                          "id": "B9Hyld",
+                          "name": "⌄",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 16,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.45,
+                          "content": "⌄"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "JknNp",
+                      "name": "极客时间　出具　199 元账单",
+                      "width": "fill_container",
+                      "height": 50,
+                      "stroke": "$ui:border-strong",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 9,
+                      "gap": 18,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Xg0hF",
+                          "name": "03",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "03"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Q8si5r",
+                          "name": "极客时间　出具　199 元账单",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500",
+                          "lineHeight": 1.45,
+                          "content": "极客时间　出具　199 元账单"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "G06hXV",
+                          "name": "留白",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Xc67M",
+                          "name": "⌄",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 16,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.45,
+                          "content": "⌄"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "NASqQ",
+                      "name": "小林　支付　199 元",
+                      "width": "fill_container",
+                      "height": 66,
+                      "stroke": "$ui:primary",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 9,
+                      "gap": 18,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "v1oJ7",
+                          "name": "04",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "04"
+                        },
+                        {
+                          "type": "text",
+                          "id": "wkqck",
+                          "name": "小林　支付　199 元",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500",
+                          "lineHeight": 1.45,
+                          "content": "小林　支付　199 元"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "CDOPq",
+                          "name": "留白",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Zxuk9",
+                          "name": "查看依据",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.45,
+                          "content": "查看依据"
+                        },
+                        {
+                          "type": "text",
+                          "id": "surPP",
+                          "name": "⌄",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 16,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.45,
+                          "content": "⌄"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "t1msfZ",
+                      "name": "付款核对",
+                      "width": "fill_container",
+                      "height": 178,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 11,
+                      "padding": 20,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "tt7Vv",
+                          "name": "付款凭证",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 16,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "付款凭证"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "uvZPw",
+                          "name": "实收金额",
+                          "width": "fill_container",
+                          "height": 26,
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "u06q4u",
+                              "name": "实收金额",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "实收金额"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "t2xnlq",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "gap": 12,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "XI4iO",
+                              "name": "199 元",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "199 元"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "RvFte",
+                          "name": "核对依据",
+                          "width": "fill_container",
+                          "height": 26,
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "GaW1u",
+                              "name": "核对依据",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "核对依据"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "f4Uja",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "gap": 12,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "JRVDg",
+                              "name": "专栏订阅账单　↗",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "专栏订阅账单　↗"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "TRTId",
+                          "name": "收款方",
+                          "width": "fill_container",
+                          "height": 26,
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "V9Je4f",
+                              "name": "收款方",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "收款方"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "y4BAfy",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "gap": 12,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "QA6Ay",
+                              "name": "极客时间",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "极客时间"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "V3qyrN",
+                      "name": "开通",
+                      "width": "fill_container",
+                      "height": 52,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 8,
+                      "gap": 12,
+                      "padding": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "WOBFS",
+                          "name": "05",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "05"
+                        },
+                        {
+                          "type": "text",
+                          "id": "hd5or",
+                          "name": "极客时间　开通　专栏阅读权限",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "极客时间　开通　专栏阅读权限"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "wzMYJ",
+                      "name": "阅读余量",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "gap": 12,
+                      "alignItems": "center"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "MIC9L",
+                      "name": "对话输入器",
+                      "width": "fill_container",
+                      "height": 62,
+                      "stroke": "$ui:border-strong",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 15,
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": [
+                        12,
+                        16
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "kCp4j",
+                          "name": "引用和发送",
+                          "width": "fill_container",
+                          "height": 34,
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "JyaXi",
+                              "name": "付款凭证　×",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mMB78",
+                                  "name": "付款凭证　×",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "付款凭证　×"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "V9yl3",
+                              "name": "询问 AI，或描述修改…",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "询问 AI，或描述修改…"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "A9hqoL",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "gap": 12,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "nC82q",
+                              "name": "自动 ⌄",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "自动 ⌄"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "TY8CX",
+                              "name": "↑",
+                              "height": 29,
+                              "fill": "$ui:primary",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "nVKuu",
+                                  "name": "↑",
+                                  "fill": "$ui:surface",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "↑"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Uxze7",
+                  "name": "伴随四色图",
+                  "width": 420,
+                  "height": 844,
+                  "fill": "$ui:surface",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "padding": 20,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "PPmeJ",
+                      "name": "伴随四色图",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "伴随四色图"
+                    },
+                    {
+                      "type": "text",
+                      "id": "vBPsD",
+                      "name": "当前步骤　　 整个故事　　　　打开全局图",
+                      "fill": "$ui:primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "当前步骤　　 整个故事　　　　打开全局图"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ngz9w",
+                      "name": "单据关联",
+                      "width": 380,
+                      "height": 530,
+                      "fill": "$ui:background",
+                      "cornerRadius": 9,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "O8BE2",
+                          "x": 190,
+                          "y": 79,
+                          "name": "凭证关联",
+                          "width": 2,
+                          "height": 385,
+                          "fill": "$ui:border-strong",
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mmYl4",
+                          "x": 86,
+                          "y": 78,
+                          "name": "凭证关联",
+                          "width": 212,
+                          "height": 2,
+                          "fill": "$ui:border-strong",
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mtrV0",
+                          "x": 18,
+                          "y": 48,
+                          "name": "发起方",
+                          "width": 140,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "YFDrQ",
+                              "name": "发起方",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "发起方"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "UvK8i",
+                          "x": 217,
+                          "y": 48,
+                          "name": "履约方",
+                          "width": 140,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "B438x",
+                              "name": "履约方",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "履约方"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "SeJiK",
+                          "x": 78,
+                          "y": 146,
+                          "name": "业务约定",
+                          "width": 224,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "zGQGQ",
+                              "name": "业务约定",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "业务约定"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "IbaTP",
+                          "x": 78,
+                          "y": 239,
+                          "name": "履约请求",
+                          "width": 224,
+                          "height": 52,
+                          "stroke": "$ui:primary",
+                          "strokeWidth": 2,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dBv2G",
+                              "name": "履约请求",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "履约请求"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "PHDVY",
+                          "x": 78,
+                          "y": 332,
+                          "name": "履约结果",
+                          "width": 224,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dMTLi",
+                              "name": "履约结果",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "履约结果"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "hQNHR",
+                          "x": 78,
+                          "y": 425,
+                          "name": "依据凭证",
+                          "width": 224,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Urd7f",
+                              "name": "依据凭证",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "依据凭证"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "ZhRru",
+                      "name": "当前依据",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "当前依据"
+                    },
+                    {
+                      "type": "text",
+                      "id": "afRV2",
+                      "name": "业务约定 → 履约请求",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "业务约定 → 履约请求"
+                    },
+                    {
+                      "type": "text",
+                      "id": "buLBP",
+                      "name": "静态检查 · 未发现阻塞",
+                      "fill": "$ui:primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "静态检查 · 未发现阻塞"
+                    },
+                    {
+                      "type": "text",
+                      "id": "m7tnh",
+                      "name": "业务审核 · 1 项待核实",
+                      "fill": "$ui:domain-role",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "业务审核 · 1 项待核实"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "xBpdQ",
+          "x": 34180,
+          "y": 5030,
+          "name": "03m · 工作台 · 剧本对话分区",
+          "width": 1440,
+          "height": 900,
+          "fill": "$ui:background",
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "id": "Bgxkd",
+              "type": "ref",
+              "ref": "ui:Toolbar",
+              "name": "工作台栏",
+              "width": 1440,
+              "height": 56,
+              "descendants": {
+                "ui:Project": {
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "U8lYxy",
+                      "name": "layers",
+                      "width": 26,
+                      "height": 26,
+                      "library": "lucide",
+                      "icon": "layers",
+                      "fill": "$ui:primary"
+                    },
+                    {
+                      "type": "text",
+                      "id": "rN6tw",
+                      "name": "Evidence",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "700",
+                      "content": "Evidence"
+                    },
+                    {
+                      "type": "text",
+                      "id": "OoW6P",
+                      "name": "│",
+                      "fill": "$ui:border-strong",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "normal",
+                      "content": "│"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fxZO8",
+                      "name": "业务建模",
+                      "fill": "$ui:secondary-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "content": "业务建模"
+                    },
+                    {
+                      "id": "rScwu",
+                      "type": "ref",
+                      "ref": "ui:e226VT",
+                      "name": "流程导航 · 已展开",
+                      "descendants": {
+                        "ui:DqHX8": {
+                          "icon": "panel-left"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "ui:Lens": {
+                  "children": [
+                    {
+                      "id": "eg59g",
+                      "type": "ref",
+                      "ref": "ui:ToggleActive",
+                      "name": "业务视角",
+                      "width": 104,
+                      "height": 32,
+                      "descendants": {
+                        "ui:YDSWy": {
+                          "enabled": true,
+                          "icon": "book-open"
+                        },
+                        "ui:ToggleActiveLabel": {
+                          "content": "业务视角"
+                        }
+                      }
+                    },
+                    {
+                      "id": "ftttA",
+                      "type": "ref",
+                      "ref": "ui:Toggle",
+                      "name": "工程视角",
+                      "width": 104,
+                      "height": 32,
+                      "descendants": {
+                        "ui:bsHcu": {
+                          "enabled": true,
+                          "icon": "code-xml"
+                        },
+                        "ui:ToggleLabel": {
+                          "content": "工程视角"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "ui:Actions": {
+                  "children": [
+                    {
+                      "id": "Rh4fm",
+                      "type": "ref",
+                      "ref": "ui:DiaNr",
+                      "name": "专注演练",
+                      "descendants": {
+                        "ui:NRhIa": {
+                          "enabled": true,
+                          "icon": "presentation"
+                        },
+                        "ui:SKde4": {
+                          "content": "专注演练"
+                        },
+                        "ui:Oz8R6": {
+                          "enabled": false
+                        }
+                      }
+                    },
+                    {
+                      "id": "B0DXH",
+                      "type": "ref",
+                      "ref": "ui:zuvfI",
+                      "name": "search",
+                      "descendants": {
+                        "ui:g4InGl": {
+                          "icon": "search"
+                        }
+                      }
+                    },
+                    {
+                      "id": "RnZj9",
+                      "type": "ref",
+                      "ref": "ui:zuvfI",
+                      "name": "circle-help",
+                      "descendants": {
+                        "ui:g4InGl": {
+                          "icon": "circle-help"
+                        }
+                      }
+                    },
+                    {
+                      "id": "zTY4b",
+                      "type": "ref",
+                      "ref": "ui:e226VT",
+                      "name": "伴随图 · 已展开",
+                      "descendants": {
+                        "ui:DqHX8": {
+                          "icon": "panel-right"
+                        }
+                      }
+                    },
+                    {
+                      "id": "yV2FU",
+                      "type": "ref",
+                      "ref": "ui:zuvfI",
+                      "name": "settings",
+                      "descendants": {
+                        "ui:g4InGl": {
+                          "icon": "settings"
+                        }
+                      }
+                    },
+                    {
+                      "id": "x3k3l",
+                      "type": "ref",
+                      "ref": "ui:Delivery",
+                      "name": "交付",
+                      "descendants": {
+                        "ui:studio116": {
+                          "enabled": false
+                        },
+                        "ui:DeliveryLabel": {
+                          "content": "交付"
+                        },
+                        "ui:studio119": {
+                          "enabled": false
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "jICcx",
+              "name": "建模工作台",
+              "width": "fill_container",
+              "height": 844,
+              "fill": "$ui:border-strong",
+              "gap": 1,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "iJldU",
+                  "name": "故事导航",
+                  "width": 256,
+                  "height": 844,
+                  "fill": "$ui:surface",
+                  "layout": "vertical",
+                  "gap": 15,
+                  "padding": 18,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "K85Hg",
+                      "name": "流程导航",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "流程导航"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "m09apQ",
+                      "name": "搜索角色、凭证与故事",
+                      "height": 32,
+                      "stroke": "$ui:border-strong",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 6,
+                      "layout": "vertical",
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "c82enS",
+                          "name": "搜索角色、凭证与故事",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500",
+                          "lineHeight": 1.45,
+                          "content": "搜索角色、凭证与故事"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "hSDDa",
+                      "name": "待核实事项　　 1",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "待核实事项　　 1"
+                    },
+                    {
+                      "type": "text",
+                      "id": "LizHQ",
+                      "name": "待讨论问题　　 2",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "待讨论问题　　 2"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "GJMAT",
+                      "name": "段间距",
+                      "width": 1,
+                      "height": 4,
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "CWdrL",
+                      "name": "当前业务",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "当前业务"
+                    },
+                    {
+                      "type": "text",
+                      "id": "PAQOH",
+                      "name": "当前故事",
+                      "fill": "$ui:primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "当前故事"
+                    },
+                    {
+                      "type": "text",
+                      "id": "HJi96",
+                      "name": "　01　提交订单",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　01　提交订单"
+                    },
+                    {
+                      "type": "text",
+                      "id": "N0vkO3",
+                      "name": "　02　发出账单",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　02　发出账单"
+                    },
+                    {
+                      "type": "text",
+                      "id": "WGqgh",
+                      "name": "　03　支付资料费",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　03　支付资料费"
+                    },
+                    {
+                      "type": "text",
+                      "id": "SrDHs",
+                      "name": "　04　开通阅读",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　04　开通阅读"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "o98Kf",
+                      "name": "段间距",
+                      "width": 1,
+                      "height": 4,
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "SLBxN",
+                      "name": "其他情况",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "其他情况"
+                    },
+                    {
+                      "type": "text",
+                      "id": "sqZZ1",
+                      "name": "　到期未付清",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　到期未付清"
+                    },
+                    {
+                      "type": "text",
+                      "id": "ezULw",
+                      "name": "　未开通与退款",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　未开通与退款"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "g3k2BY",
+                      "name": "段间距",
+                      "width": 1,
+                      "height": 4,
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "i2Bc4L",
+                      "name": "目标业务",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "目标业务"
+                    },
+                    {
+                      "type": "text",
+                      "id": "o7O2S",
+                      "name": "　赠送资料给朋友",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　赠送资料给朋友"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "GrYEU",
+                      "name": "段间距",
+                      "width": 1,
+                      "height": 4,
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "M2BUu",
+                      "name": "业务旅程",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "业务旅程"
+                    },
+                    {
+                      "type": "text",
+                      "id": "h0Laly",
+                      "name": "　从选购到阅读",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　从选购到阅读"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "J3jr3D",
+                  "name": "业务故事",
+                  "width": 762,
+                  "height": 844,
+                  "fill": "$ui:background",
+                  "layout": "vertical",
+                  "gap": 12,
+                  "padding": [
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "vhL7A",
+                      "name": "故事工具",
+                      "width": "fill_container",
+                      "height": 40,
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "YTpZ9",
+                          "name": "小林为什么买了这门专栏",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 21,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "小林为什么买了这门专栏"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "sPpNr",
+                          "name": "留白",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "HZcFT",
+                          "name": "从头复述",
+                          "height": 32,
+                          "stroke": "$ui:primary",
+                          "strokeWidth": 1,
+                          "fill": "$ui:primary",
+                          "cornerRadius": 6,
+                          "layout": "vertical",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "justifyContent": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "YacyF",
+                              "name": "从头复述",
+                              "fill": "$ui:surface",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "lineHeight": 1.45,
+                              "content": "从头复述"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "gLQFW",
+                          "name": "双例",
+                          "height": 32,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 6,
+                          "layout": "vertical",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "justifyContent": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "d0O36",
+                              "name": "双例",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "lineHeight": 1.45,
+                              "content": "双例"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "GhNvl",
+                      "name": "小林　提交　专栏订阅订单",
+                      "width": "fill_container",
+                      "height": 50,
+                      "stroke": "$ui:border-strong",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 9,
+                      "gap": 18,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "gt5JB",
+                          "name": "02",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "02"
+                        },
+                        {
+                          "type": "text",
+                          "id": "xpvoR",
+                          "name": "小林　提交　专栏订阅订单",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500",
+                          "lineHeight": 1.45,
+                          "content": "小林　提交　专栏订阅订单"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Mfl4s",
+                          "name": "留白",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "text",
+                          "id": "em2Tn",
+                          "name": "⌄",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 16,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.45,
+                          "content": "⌄"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "DA9PC",
+                      "name": "极客时间　出具　199 元账单",
+                      "width": "fill_container",
+                      "height": 50,
+                      "stroke": "$ui:border-strong",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 9,
+                      "gap": 18,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "y9Ojc",
+                          "name": "03",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "03"
+                        },
+                        {
+                          "type": "text",
+                          "id": "I0EBW",
+                          "name": "极客时间　出具　199 元账单",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500",
+                          "lineHeight": 1.45,
+                          "content": "极客时间　出具　199 元账单"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "l1WF9",
+                          "name": "留白",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "text",
+                          "id": "r1lC5",
+                          "name": "⌄",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 16,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.45,
+                          "content": "⌄"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "MV8zY",
+                      "name": "小林　支付　199 元",
+                      "width": "fill_container",
+                      "height": 66,
+                      "stroke": "$ui:primary",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 9,
+                      "gap": 18,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "M66fVr",
+                          "name": "04",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "04"
+                        },
+                        {
+                          "type": "text",
+                          "id": "jflSJ",
+                          "name": "小林　支付　199 元",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "500",
+                          "lineHeight": 1.45,
+                          "content": "小林　支付　199 元"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qDuN1",
+                          "name": "留白",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "text",
+                          "id": "GYbbp",
+                          "name": "查看依据",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.45,
+                          "content": "查看依据"
+                        },
+                        {
+                          "type": "text",
+                          "id": "z0qDW",
+                          "name": "⌄",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 16,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.45,
+                          "content": "⌄"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "VsaH6",
+                      "name": "对话",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": {
+                        "top": 1
+                      },
+                      "fill": "$ui:surface",
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": [
+                        8,
+                        16
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "QSKGs",
+                          "name": "对话标题栏",
+                          "width": "fill_container",
+                          "height": 34,
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "J1IgHk",
+                              "name": "AI 对话",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "AI 对话"
+                            },
+                            {
+                              "type": "text",
+                              "id": "FYkuI",
+                              "name": "小林购买专栏　⌄",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "小林购买专栏　⌄"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "aFGSS",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "gap": 12,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "pXyVp",
+                              "name": "历史　　 专注对话　　 收起",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "历史　　 专注对话　　 收起"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mHxSN",
+                          "name": "用户事实",
+                          "width": "fill_container",
+                          "height": 38,
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "Ao7Wt",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "gap": 12,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "v2ClsX",
+                              "name": "小林支付了 199 元，请记到付款凭证上。",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "Sjkvq",
+                                  "name": "小林支付了 199 元，请记到付款凭证上。",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "小林支付了 199 元，请记到付款凭证上。"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "E5udQQ",
+                          "name": "›　已核对订单和账单",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "›　已核对订单和账单"
+                        },
+                        {
+                          "type": "text",
+                          "id": "KmOB8",
+                          "name": "已记录小林的付款。实收 199 元，和账单金额一致。",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "已记录小林的付款。实收 199 元，和账单金额一致。"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "FPgcu",
+                          "name": "本轮回执",
+                          "width": "fill_container",
+                          "height": 42,
+                          "fill": "$ui:background",
+                          "cornerRadius": 8,
+                          "gap": 12,
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "gLmjk",
+                              "name": "已保存 · 付款凭证",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "lineHeight": 1.45,
+                              "content": "已保存 · 付款凭证"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "ECRiq",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "gap": 12,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "Q9HiZK",
+                              "name": "定位变更　　 查看变更　　 撤回本轮",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "定位变更　　 查看变更　　 撤回本轮"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "Yd0pw",
+                          "name": "如果付款后没有开通专栏，平台会怎么处理？",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "如果付款后没有开通专栏，平台会怎么处理？"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "JTETn",
+                          "name": "可编辑建议",
+                          "width": "fill_container",
+                          "height": 32,
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "jYBhZ",
+                              "name": "自动退款",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "N9LJ5C",
+                                  "name": "自动退款",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "自动退款"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "JHCWx",
+                              "name": "人工补开通",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "yNAKf",
+                                  "name": "人工补开通",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "人工补开通"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "GSCeC",
+                              "name": "稍后讨论",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "ZxLzv",
+                                  "name": "稍后讨论",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "稍后讨论"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "v6Zb3",
+                      "name": "对话输入器",
+                      "width": "fill_container",
+                      "height": 106,
+                      "stroke": "$ui:border-strong",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 15,
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": [
+                        12,
+                        16
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "d4qX2",
+                          "name": "继续提问，或描述修改…",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "继续提问，或描述修改…"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "LSUJJ",
+                          "name": "引用和发送",
+                          "width": "fill_container",
+                          "height": 34,
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "H3SbW",
+                              "name": "付款凭证　×",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "O4sNO7",
+                                  "name": "付款凭证　×",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "付款凭证　×"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "A1cDmK",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "gap": 12,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "TH1fZ",
+                              "name": "自动 ⌄",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "自动 ⌄"
+                            },
+                            {
+                              "type": "text",
+                              "id": "eTa0c",
+                              "name": "模型 ⌄",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "模型 ⌄"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Z00IhY",
+                              "name": "↑",
+                              "height": 29,
+                              "fill": "$ui:primary",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "VXM6c",
+                                  "name": "↑",
+                                  "fill": "$ui:surface",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "↑"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "WJ8fN",
+                  "name": "伴随四色图",
+                  "width": 420,
+                  "height": 844,
+                  "fill": "$ui:surface",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "padding": 20,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "ybdws",
+                      "name": "伴随四色图",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "伴随四色图"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dLjmV",
+                      "name": "当前步骤　　 整个故事　　　　打开全局图",
+                      "fill": "$ui:primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "当前步骤　　 整个故事　　　　打开全局图"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "KacxR",
+                      "name": "单据关联",
+                      "width": 380,
+                      "height": 530,
+                      "fill": "$ui:background",
+                      "cornerRadius": 9,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "W9AKR",
+                          "x": 190,
+                          "y": 79,
+                          "name": "凭证关联",
+                          "width": 2,
+                          "height": 385,
+                          "fill": "$ui:border-strong",
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "yryl8",
+                          "x": 86,
+                          "y": 78,
+                          "name": "凭证关联",
+                          "width": 212,
+                          "height": 2,
+                          "fill": "$ui:border-strong",
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Fq8nZ",
+                          "x": 18,
+                          "y": 48,
+                          "name": "发起方",
+                          "width": 140,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qhOXV",
+                              "name": "发起方",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "发起方"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "NRtAF",
+                          "x": 217,
+                          "y": 48,
+                          "name": "履约方",
+                          "width": 140,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "G8zuoy",
+                              "name": "履约方",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "履约方"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "V32cP",
+                          "x": 78,
+                          "y": 146,
+                          "name": "业务约定",
+                          "width": 224,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "wMNXH",
+                              "name": "业务约定",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "业务约定"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "biyet",
+                          "x": 78,
+                          "y": 239,
+                          "name": "履约请求",
+                          "width": 224,
+                          "height": 52,
+                          "stroke": "$ui:primary",
+                          "strokeWidth": 2,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "wq0Yi",
+                              "name": "履约请求",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "履约请求"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "QoNMF",
+                          "x": 78,
+                          "y": 332,
+                          "name": "履约结果",
+                          "width": 224,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "u9g9w",
+                              "name": "履约结果",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "履约结果"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "iOjvA",
+                          "x": 78,
+                          "y": 425,
+                          "name": "依据凭证",
+                          "width": 224,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "l40x1u",
+                              "name": "依据凭证",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "依据凭证"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "aLAg1",
+                      "name": "当前依据",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "当前依据"
+                    },
+                    {
+                      "type": "text",
+                      "id": "FCnYi",
+                      "name": "业务约定 → 履约请求",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "业务约定 → 履约请求"
+                    },
+                    {
+                      "type": "text",
+                      "id": "l5xIr",
+                      "name": "静态检查 · 未发现阻塞",
+                      "fill": "$ui:primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "静态检查 · 未发现阻塞"
+                    },
+                    {
+                      "type": "text",
+                      "id": "QDNdS",
+                      "name": "业务审核 · 1 项待核实",
+                      "fill": "$ui:domain-role",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "业务审核 · 1 项待核实"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "tIY96",
+          "x": 35700,
+          "y": 5030,
+          "name": "03n · 工作台 · 专注对话与凭证定位",
+          "width": 1440,
+          "height": 900,
+          "fill": "$ui:background",
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "id": "oToZA",
+              "type": "ref",
+              "ref": "ui:Toolbar",
+              "name": "工作台栏",
+              "width": 1440,
+              "height": 56,
+              "descendants": {
+                "ui:Project": {
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fpkVQ",
+                      "name": "layers",
+                      "width": 26,
+                      "height": 26,
+                      "library": "lucide",
+                      "icon": "layers",
+                      "fill": "$ui:primary"
+                    },
+                    {
+                      "type": "text",
+                      "id": "X7AFVi",
+                      "name": "Evidence",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "700",
+                      "content": "Evidence"
+                    },
+                    {
+                      "type": "text",
+                      "id": "p5uaQc",
+                      "name": "│",
+                      "fill": "$ui:border-strong",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "normal",
+                      "content": "│"
+                    },
+                    {
+                      "type": "text",
+                      "id": "WMwDL",
+                      "name": "业务建模",
+                      "fill": "$ui:secondary-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "content": "业务建模"
+                    },
+                    {
+                      "id": "e16cp",
+                      "type": "ref",
+                      "ref": "ui:e226VT",
+                      "name": "流程导航 · 已展开",
+                      "descendants": {
+                        "ui:DqHX8": {
+                          "icon": "panel-left"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "ui:Lens": {
+                  "children": [
+                    {
+                      "id": "CSaYW",
+                      "type": "ref",
+                      "ref": "ui:ToggleActive",
+                      "name": "业务视角",
+                      "width": 104,
+                      "height": 32,
+                      "descendants": {
+                        "ui:YDSWy": {
+                          "enabled": true,
+                          "icon": "book-open"
+                        },
+                        "ui:ToggleActiveLabel": {
+                          "content": "业务视角"
+                        }
+                      }
+                    },
+                    {
+                      "id": "F95CM",
+                      "type": "ref",
+                      "ref": "ui:Toggle",
+                      "name": "工程视角",
+                      "width": 104,
+                      "height": 32,
+                      "descendants": {
+                        "ui:bsHcu": {
+                          "enabled": true,
+                          "icon": "code-xml"
+                        },
+                        "ui:ToggleLabel": {
+                          "content": "工程视角"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "ui:Actions": {
+                  "children": [
+                    {
+                      "id": "OUskj",
+                      "type": "ref",
+                      "ref": "ui:DiaNr",
+                      "name": "专注演练",
+                      "descendants": {
+                        "ui:NRhIa": {
+                          "enabled": true,
+                          "icon": "presentation"
+                        },
+                        "ui:SKde4": {
+                          "content": "专注演练"
+                        },
+                        "ui:Oz8R6": {
+                          "enabled": false
+                        }
+                      }
+                    },
+                    {
+                      "id": "NjV72",
+                      "type": "ref",
+                      "ref": "ui:zuvfI",
+                      "name": "search",
+                      "descendants": {
+                        "ui:g4InGl": {
+                          "icon": "search"
+                        }
+                      }
+                    },
+                    {
+                      "id": "E6aRNh",
+                      "type": "ref",
+                      "ref": "ui:zuvfI",
+                      "name": "circle-help",
+                      "descendants": {
+                        "ui:g4InGl": {
+                          "icon": "circle-help"
+                        }
+                      }
+                    },
+                    {
+                      "id": "NkzmC",
+                      "type": "ref",
+                      "ref": "ui:e226VT",
+                      "name": "伴随图 · 已展开",
+                      "descendants": {
+                        "ui:DqHX8": {
+                          "icon": "panel-right"
+                        }
+                      }
+                    },
+                    {
+                      "id": "fRgm2",
+                      "type": "ref",
+                      "ref": "ui:zuvfI",
+                      "name": "settings",
+                      "descendants": {
+                        "ui:g4InGl": {
+                          "icon": "settings"
+                        }
+                      }
+                    },
+                    {
+                      "id": "wbNUB",
+                      "type": "ref",
+                      "ref": "ui:Delivery",
+                      "name": "交付",
+                      "descendants": {
+                        "ui:studio116": {
+                          "enabled": false
+                        },
+                        "ui:DeliveryLabel": {
+                          "content": "交付"
+                        },
+                        "ui:studio119": {
+                          "enabled": false
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "lWPI7",
+              "name": "建模工作台",
+              "width": "fill_container",
+              "height": 844,
+              "fill": "$ui:border-strong",
+              "gap": 1,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "ki7Gk",
+                  "name": "故事导航",
+                  "width": 256,
+                  "height": 844,
+                  "fill": "$ui:surface",
+                  "layout": "vertical",
+                  "gap": 15,
+                  "padding": 18,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "zIYDR",
+                      "name": "流程导航",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "流程导航"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "IY0oW",
+                      "name": "搜索角色、凭证与故事",
+                      "height": 32,
+                      "stroke": "$ui:border-strong",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 6,
+                      "layout": "vertical",
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "justifyContent": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "BmMpR",
+                          "name": "搜索角色、凭证与故事",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500",
+                          "lineHeight": 1.45,
+                          "content": "搜索角色、凭证与故事"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "mufqN",
+                      "name": "待核实事项　　 1",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "待核实事项　　 1"
+                    },
+                    {
+                      "type": "text",
+                      "id": "g6EqK",
+                      "name": "待讨论问题　　 2",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "待讨论问题　　 2"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "FVbwN",
+                      "name": "段间距",
+                      "width": 1,
+                      "height": 4,
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "BQHzS",
+                      "name": "当前业务",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "当前业务"
+                    },
+                    {
+                      "type": "text",
+                      "id": "CoSMu",
+                      "name": "当前故事",
+                      "fill": "$ui:primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "当前故事"
+                    },
+                    {
+                      "type": "text",
+                      "id": "PDvGU",
+                      "name": "　01　提交订单",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　01　提交订单"
+                    },
+                    {
+                      "type": "text",
+                      "id": "jGeR9",
+                      "name": "　02　发出账单",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　02　发出账单"
+                    },
+                    {
+                      "type": "text",
+                      "id": "AMlEr",
+                      "name": "　03　支付资料费",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　03　支付资料费"
+                    },
+                    {
+                      "type": "text",
+                      "id": "ynyRm",
+                      "name": "　04　开通阅读",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　04　开通阅读"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "caNnU",
+                      "name": "段间距",
+                      "width": 1,
+                      "height": 4,
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "PzCzn",
+                      "name": "其他情况",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "其他情况"
+                    },
+                    {
+                      "type": "text",
+                      "id": "R5THL",
+                      "name": "　到期未付清",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　到期未付清"
+                    },
+                    {
+                      "type": "text",
+                      "id": "IPT77",
+                      "name": "　未开通与退款",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　未开通与退款"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "l7FcUJ",
+                      "name": "段间距",
+                      "width": 1,
+                      "height": 4,
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "eJRqC",
+                      "name": "目标业务",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "目标业务"
+                    },
+                    {
+                      "type": "text",
+                      "id": "b5vMBu",
+                      "name": "　赠送资料给朋友",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　赠送资料给朋友"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "lFSOx",
+                      "name": "段间距",
+                      "width": 1,
+                      "height": 4,
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "KzT0b",
+                      "name": "业务旅程",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "业务旅程"
+                    },
+                    {
+                      "type": "text",
+                      "id": "HAXEG",
+                      "name": "　从选购到阅读",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "　从选购到阅读"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "i9kAF",
+                  "name": "业务故事",
+                  "width": 762,
+                  "height": 844,
+                  "fill": "$ui:background",
+                  "layout": "vertical",
+                  "gap": 12,
+                  "padding": [
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dOXy0",
+                      "name": "对话",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": {
+                        "top": 1
+                      },
+                      "fill": "$ui:surface",
+                      "layout": "vertical",
+                      "gap": 16,
+                      "padding": [
+                        8,
+                        16
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "j55OPi",
+                          "name": "对话标题栏",
+                          "width": "fill_container",
+                          "height": 34,
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "yWwxj",
+                              "name": "AI 对话",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "AI 对话"
+                            },
+                            {
+                              "type": "text",
+                              "id": "Li0Be",
+                              "name": "小林购买专栏　⌄",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "小林购买专栏　⌄"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rSpvh",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "gap": 12,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "o11dW9",
+                              "name": "历史　　 返回剧本　　 收起",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "历史　　 返回剧本　　 收起"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dS7Fb",
+                          "name": "问题",
+                          "width": "fill_container",
+                          "height": 40,
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "Fz0R0",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "gap": 12,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Vl2rX",
+                              "name": "这笔 199 元是怎么确定的？",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "rFwvP",
+                                  "name": "这笔 199 元是怎么确定的？",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "这笔 199 元是怎么确定的？"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "Xun7N",
+                          "name": "账单按订阅订单的成交价收款，支付流水也显示到账 199 元。",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "账单按订阅订单的成交价收款，支付流水也显示到账 199 元。"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "HXFv0",
+                          "name": "引用来源",
+                          "width": "fill_container",
+                          "height": 32,
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "f2P4G",
+                              "name": "订阅订单 ↗",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "Dq3do",
+                                  "name": "订阅订单 ↗",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "订阅订单 ↗"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "LNcwC",
+                              "name": "专栏账单 ↗",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "DkIJH",
+                                  "name": "专栏账单 ↗",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "专栏账单 ↗"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rNCB3",
+                              "name": "付款凭证 ↗",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "gqjxC",
+                                  "name": "付款凭证 ↗",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "付款凭证 ↗"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "hqWmb",
+                          "name": "复制　　 更多",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "复制　　 更多"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "xQ5yz",
+                          "name": "用户事实",
+                          "width": "fill_container",
+                          "height": 38,
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "R6wKY",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "gap": 12,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "m6eMB",
+                              "name": "小林支付了 199 元，请记到付款凭证上。",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qZKkx",
+                                  "name": "小林支付了 199 元，请记到付款凭证上。",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "小林支付了 199 元，请记到付款凭证上。"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "Xj4A0",
+                          "name": "›　已核对订单和账单",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "›　已核对订单和账单"
+                        },
+                        {
+                          "type": "text",
+                          "id": "gspaP",
+                          "name": "已记录小林的付款。实收 199 元，和账单金额一致。",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "已记录小林的付款。实收 199 元，和账单金额一致。"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "f90bu",
+                          "name": "本轮回执",
+                          "width": "fill_container",
+                          "height": 42,
+                          "fill": "$ui:background",
+                          "cornerRadius": 8,
+                          "gap": 12,
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qjKAV",
+                              "name": "已保存 · 付款凭证",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "lineHeight": 1.45,
+                              "content": "已保存 · 付款凭证"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Kujy6",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "gap": 12,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "j8N4k",
+                              "name": "定位变更　　 查看变更　　 撤回本轮",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "定位变更　　 查看变更　　 撤回本轮"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "ndKxD",
+                          "name": "如果付款后没有开通专栏，平台会怎么处理？",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "如果付款后没有开通专栏，平台会怎么处理？"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "wHEr2",
+                          "name": "可编辑建议",
+                          "width": "fill_container",
+                          "height": 32,
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "gYxDu",
+                              "name": "自动退款",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "u8B2W",
+                                  "name": "自动退款",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "自动退款"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "tWbZX",
+                              "name": "人工补开通",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "cVSZv",
+                                  "name": "人工补开通",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "人工补开通"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "F4KKNY",
+                              "name": "稍后讨论",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "YW1zD",
+                                  "name": "稍后讨论",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "稍后讨论"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "S0mvkf",
+                          "name": "建议预览",
+                          "width": "fill_container",
+                          "height": 86,
+                          "stroke": "$ui:border",
+                          "strokeWidth": 1,
+                          "cornerRadius": 8,
+                          "layout": "vertical",
+                          "gap": 12,
+                          "padding": 12,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qCv9K",
+                              "name": "建议 · 尚未写入　　付款后增加人工审核，再开通阅读权限。",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "建议 · 尚未写入　　付款后增加人工审核，再开通阅读权限。"
+                            },
+                            {
+                              "type": "text",
+                              "id": "Xv5hk",
+                              "name": "在图中查看依据　　 确认并更新　　 保留原约定",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "在图中查看依据　　 确认并更新　　 保留原约定"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Y1DFr",
+                      "name": "对话输入器",
+                      "width": "fill_container",
+                      "height": 106,
+                      "stroke": "$ui:border-strong",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 15,
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": [
+                        12,
+                        16
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ZDayN",
+                          "name": "付款后需要人工审核，审核通过再开通。",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "付款后需要人工审核，审核通过再开通。"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "CQacy",
+                          "name": "引用和发送",
+                          "width": "fill_container",
+                          "height": 34,
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qjS2m",
+                              "name": "付款凭证　×",
+                              "height": 29,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "rI5LU",
+                                  "name": "付款凭证　×",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "付款凭证　×"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "T0XM99",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "gap": 12,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "WQM2o",
+                              "name": "自动 ⌄",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "自动 ⌄"
+                            },
+                            {
+                              "type": "text",
+                              "id": "iclgA",
+                              "name": "模型 ⌄",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.45,
+                              "content": "模型 ⌄"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "E5VWjW",
+                              "name": "↑",
+                              "height": 29,
+                              "fill": "$ui:primary",
+                              "cornerRadius": 8,
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "LxG4e",
+                                  "name": "↑",
+                                  "fill": "$ui:surface",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.45,
+                                  "content": "↑"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "et7Ys",
+                  "name": "伴随四色图",
+                  "width": 420,
+                  "height": 844,
+                  "fill": "$ui:surface",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "padding": 20,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "UL7b0",
+                      "name": "伴随四色图",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "伴随四色图"
+                    },
+                    {
+                      "type": "text",
+                      "id": "ufjgv",
+                      "name": "当前步骤　　 整个故事　　　　打开全局图",
+                      "fill": "$ui:primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "当前步骤　　 整个故事　　　　打开全局图"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dtFNW",
+                      "name": "单据关联",
+                      "width": 380,
+                      "height": 530,
+                      "fill": "$ui:background",
+                      "cornerRadius": 9,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "oB8Cz",
+                          "x": 190,
+                          "y": 79,
+                          "name": "凭证关联",
+                          "width": 2,
+                          "height": 385,
+                          "fill": "$ui:border-strong",
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "rD0yN",
+                          "x": 86,
+                          "y": 78,
+                          "name": "凭证关联",
+                          "width": 212,
+                          "height": 2,
+                          "fill": "$ui:border-strong",
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "UpL6A",
+                          "x": 18,
+                          "y": 48,
+                          "name": "发起方",
+                          "width": 140,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "q8ywYf",
+                              "name": "发起方",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "发起方"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "KLHf2",
+                          "x": 217,
+                          "y": 48,
+                          "name": "履约方",
+                          "width": 140,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Vrdj0",
+                              "name": "履约方",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "履约方"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "lZ52S",
+                          "x": 78,
+                          "y": 146,
+                          "name": "业务约定",
+                          "width": 224,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "e5WYLQ",
+                              "name": "业务约定",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "业务约定"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "C3bkS",
+                          "x": 78,
+                          "y": 239,
+                          "name": "履约请求",
+                          "width": 224,
+                          "height": 52,
+                          "stroke": "$ui:primary",
+                          "strokeWidth": 2,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "n78SWr",
+                              "name": "履约请求",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "履约请求"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "UbKTE",
+                          "x": 78,
+                          "y": 332,
+                          "name": "履约结果",
+                          "width": 224,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "YGT0p",
+                              "name": "履约结果",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "履约结果"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "AQG65",
+                          "x": 78,
+                          "y": 425,
+                          "name": "依据凭证",
+                          "width": 224,
+                          "height": 52,
+                          "stroke": "$ui:border-strong",
+                          "strokeWidth": 1,
+                          "fill": "$ui:surface",
+                          "cornerRadius": 10,
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": 14,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "UbE8J",
+                              "name": "依据凭证",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "600",
+                              "lineHeight": 1.45,
+                              "content": "依据凭证"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "GDwNK",
+                      "name": "当前依据",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "lineHeight": 1.45,
+                      "content": "当前依据"
+                    },
+                    {
+                      "type": "text",
+                      "id": "y0SGd",
+                      "name": "业务约定 → 履约请求",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "业务约定 → 履约请求"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Mkyrx",
+                      "name": "静态检查 · 未发现阻塞",
+                      "fill": "$ui:primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "静态检查 · 未发现阻塞"
+                    },
+                    {
+                      "type": "text",
+                      "id": "lC7eZ",
+                      "name": "业务审核 · 1 项待核实",
+                      "fill": "$ui:domain-role",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "normal",
+                      "lineHeight": 1.45,
+                      "content": "业务审核 · 1 项待核实"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ]
     }
