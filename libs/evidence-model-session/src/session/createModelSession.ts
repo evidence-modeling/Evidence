@@ -1,6 +1,16 @@
 import { createModelSelection } from './modelSelection.js';
 import { freeze } from 'immer';
-import { type DomainModelDocument, equalJsonData } from '@evidence/schema';
+import {
+  type DomainModelDocument,
+  equalJsonData,
+  digestCanonicalJson,
+} from '@evidence/schema';
+import type {
+  ChangePlan,
+  ModelVersion,
+  PlanScope,
+} from '@evidence/model-core/change-plan';
+import { executeChangePlan, type PlanResult } from './changePlan.js';
 import {
   type ValidationResult,
   strictValidateDomainModel,
@@ -59,6 +69,8 @@ interface HistoryEntry {
 
 export interface ModelSession {
   getDocument(): DomainModelDocument;
+  version(): ModelVersion;
+  applyPlan(plan: ChangePlan, scope: PlanScope): PlanResult;
   getGraph(): DomainGraph;
   getSelection(): ModelSelection;
   validate(): ValidationResult;
@@ -109,6 +121,12 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
     : 100;
   const listeners = new Set<(event: ModelSessionEvent) => void>();
   let document = freeze(options.document, true);
+  let revision = 0;
+  let digest: string | undefined;
+  const version = () => ({
+    revision,
+    digest: (digest ??= digestCanonicalJson(document)),
+  });
   let graph: DomainGraph | undefined;
 
   let undoStack: HistoryEntry[] = [];
@@ -133,6 +151,8 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
   const getGraph = () => (graph ??= createDomainGraph(document));
   const selection = createModelSelection(getGraph, emit);
   const updateDocument = (next: DomainModelDocument) => {
+    revision++;
+    digest = undefined;
     document = next;
     graph = undefined;
     selection.reconcile(next);
@@ -219,7 +239,8 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
       next = applyModelPatches(next, transaction.patches);
       edits.push(freeze(structuredClone(transaction), true));
     }
-    if (!edits.length) return;
+    const last = edits.at(-1);
+    if (!last) return;
     if (turn) {
       const latest = checkpoints.at(-1);
       const previous =
@@ -227,13 +248,9 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
         undoStack.at(-1)?.checkpoint === latest
           ? latest
           : undefined;
-      writeCheckpoint(
-        next,
-        edits,
-        turn,
-        modelOperatorLabel(edits.at(-1)!.operator),
-        { previous },
-      );
+      writeCheckpoint(next, edits, turn, modelOperatorLabel(last.operator), {
+        previous,
+      });
     } else commit({ before: document, after: next, transactions: edits });
   };
   const dispatch = <TName extends ModelOperatorName>(
@@ -312,6 +329,20 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
         });
     },
     getDocument: () => document,
+    version,
+    applyPlan(plan, scope) {
+      assertWritable();
+      const result = executeChangePlan(
+        document,
+        version(),
+        plan,
+        scope,
+        maintainReads,
+      );
+      if (result.status === 'applied')
+        commit({ before: document, after: result.document, transactions: [] });
+      return result;
+    },
     getGraph,
     ...selection.actions,
     validate: () => strictValidateDomainModel(document),

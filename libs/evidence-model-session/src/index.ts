@@ -34,6 +34,7 @@ export {
   selectedEdgeIdOf,
 } from './session/types.js';
 export { applyModelPatches } from './session/jsonPatches.js';
+export type { PlanResult } from './session/changePlan.js';
 export type { ModelSelection, ModelSessionEvent } from './session/types.js';
 
 export {
