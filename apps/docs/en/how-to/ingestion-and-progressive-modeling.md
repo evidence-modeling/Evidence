@@ -34,8 +34,7 @@ Press `Cmd/Ctrl+L` and use **选择讨论对象** to switch between the current 
 
 When the input is empty, you may see up to three suggested questions based on the fields, rules and other details of the current step. Each answer can replace these questions or clear the row.
 
-Selecting a question sends it immediately and turns on **只读提问** for that receipt. Asking how much five items would cost leaves the actual quantity unchanged. Typed questions stay read-only until you turn this mode off. Open **建模操作** to complete a model or rehearse another example. Review revisions still require separate confirmation.
-
+Selecting a question fills in an editable draft and turns on **仅讨论** for that receipt. Press Enter to send. Drag the divider to see more of the story or conversation. **专注对话** fills just the middle pane. **返回剧本** restores the split, with the companion graph still available. Asking how much five items would cost leaves the actual quantity unchanged. Typed questions stay read-only until you turn this mode off. Open **建模操作** to complete a model or rehearse another example. Review revisions still require separate confirmation.
 When Evidence can verify a cited receipt or field against the current revision, select the citation to jump to that step. You can also open the contract (**查看契约**) or delivery checks (**交付检查**) from the answer.
 
 Use **编辑问题** to revise a question, then send it again when ready. Choose **恢复原草稿** to retrieve any text you had typed before editing. If the system blocks clipboard access, copy the selected answer manually.
