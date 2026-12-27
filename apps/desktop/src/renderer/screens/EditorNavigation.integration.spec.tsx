@@ -23,6 +23,7 @@ import {
   selectStoryTool,
   selectWorkbenchTab,
 } from '../../../tests/editorScreenFixture';
+import { spyModelingRequests } from '../../../tests/modelingFixture';
 
 describe('EditorScreen stage navigation', () => {
   // The object list is virtualized. A viewport shim lets jsdom render rows for
@@ -85,7 +86,6 @@ describe('EditorScreen stage navigation', () => {
     ).toBeVisible();
     expect(delivery.queryByText('指定的契约目标已失效。')).toBeNull();
     expect(api.calls.persistence).toHaveLength(0);
-    expect(api.calls.prompt).toHaveLength(0);
     expect(invoke).not.toHaveBeenCalled();
   });
 
@@ -112,233 +112,8 @@ describe('EditorScreen stage navigation', () => {
     await waitFor(() => expect(restored).toHaveFocus());
     expect(restored).toHaveAttribute('aria-current', 'true');
     expect(api.calls.persistence).toHaveLength(0);
-    expect(api.calls.prompt).toHaveLength(0);
     expect(invoke).not.toHaveBeenCalled();
   });
-
-  it('U1 keeps draft and rejected material with the actual canvas object', async () => {
-    const api = readyProject();
-    render(<EditorScreen rootPath="/models/procurement" />);
-    await readyCanvas();
-    const agreement = await screen.findByRole('button', {
-      name: /^采购协议（/,
-    });
-    const request = screen.getByRole('button', { name: /^交付请求（/ });
-    const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
-    const input = composer.getByRole('textbox', { name: '业务场景' });
-    const send = composer.getByRole('button', { name: '发送建模请求' });
-    const reject = (name: string) => {
-      fireEvent.drop(input, {
-        dataTransfer: {
-          files: [new File(['合同'], name, { type: 'application/pdf' })],
-          types: ['Files'],
-        },
-      });
-      expect(composer.getByRole('alert')).toHaveTextContent(
-        '当前对话无法发送附件',
-      );
-      expect(send).toBeDisabled();
-    };
-    fireEvent.change(input, { target: { value: '全局草稿' } });
-    fireEvent.click(agreement);
-    fireEvent.click(composer.getByRole('button', { name: '切换到所选' }));
-    expect(agreement).toHaveAttribute('aria-pressed', 'true');
-    expect(input).toHaveValue('');
-    fireEvent.change(input, { target: { value: '采购协议草稿' } });
-    reject('agreement.pdf');
-
-    fireEvent.click(request);
-    fireEvent.click(composer.getByRole('button', { name: '切换到所选' }));
-    expect(request).toHaveAttribute('aria-pressed', 'true');
-    expect(input).toHaveValue('');
-    expect(composer.queryByRole('alert')).toBeNull();
-    fireEvent.change(input, { target: { value: '交付请求草稿' } });
-    expect(send).toBeEnabled();
-    reject('request.pdf');
-    fireEvent.click(composer.getByRole('button', { name: '忽略附件' }));
-    expect(send).toBeEnabled();
-
-    fireEvent.click(agreement);
-    fireEvent.click(composer.getByRole('button', { name: '切换到所选' }));
-    expect(input).toHaveValue('采购协议草稿');
-    expect(composer.getByRole('alert')).toBeVisible();
-    expect(send).toBeDisabled();
-    fireEvent.keyDown(input, { key: 'Enter' });
-    fireEvent.click(composer.getByRole('button', { name: '移除对话对象' }));
-    expect(input).toHaveValue('全局草稿');
-    expect(composer.queryByRole('alert')).toBeNull();
-    expect(api.calls.prompt).toHaveLength(0);
-
-    fireEvent.click(request);
-    fireEvent.click(composer.getByRole('button', { name: '切换到所选' }));
-    expect(input).toHaveValue('交付请求草稿');
-    expect(send).toBeEnabled();
-    fireEvent.click(send);
-    await waitFor(() => expect(api.calls.prompt).toHaveLength(1));
-    expect(api.calls.prompt[0]).toMatchObject({
-      text: '交付请求草稿',
-      focus: { kind: 'entities' },
-    });
-    expect(api.calls.persistence).toHaveLength(0);
-  });
-
-  it('U1 preserves a staged batch and an edited field draft when a direct review succeeds', async () => {
-    const api = readyProject(createReadyChainStoryFixture());
-    const prompt = api.agent.prompt;
-    const finish = deferred<void>();
-    vi.spyOn(api.agent, 'prompt').mockImplementation(async (input) => {
-      const result = await prompt(input);
-      if (api.calls.prompt.length === 1) await finish.promise;
-      return result;
-    });
-    render(<EditorScreen rootPath="/models/procurement" />);
-    const script = within(
-      await screen.findByRole('region', { name: '业务故事' }),
-    );
-    fireEvent.click(
-      await script.findByRole('button', { name: '添加修改意见' }),
-    );
-    fireEvent.change(script.getByPlaceholderText('说明这一步应该怎么改'), {
-      target: { value: '保留另一个批次' },
-    });
-    fireEvent.click(script.getByRole('button', { name: '保存修改意见' }));
-    await selectStoryTool('修改意见');
-    fireEvent.click(
-      await screen.findByRole('button', { name: '生成 AI 修订草稿' }),
-    );
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: '修改意见' })).toBeNull(),
-    );
-    const composer = screen.getByRole<HTMLTextAreaElement>('textbox', {
-      name: '业务场景',
-    });
-    expect(composer.value).toContain('保留另一个批次');
-
-    await selectStoryTool('字段审阅');
-    const fields = within(
-      await screen.findByRole('dialog', { name: '字段审阅' }),
-    );
-    const [field] = fields.getAllByRole('button', { name: /^审阅字段 / });
-    assert(field);
-    fireEvent.keyDown(field, { key: 'ArrowDown' });
-    fireEvent.click(
-      await screen.findByRole('menuitem', { name: '直接让 AI 修改此字段' }),
-    );
-    const directDraft =
-      await script.findByPlaceholderText('说明这一步应该怎么改');
-    const original = '核对直接修订的日期';
-    fireEvent.change(directDraft, { target: { value: original } });
-    expect(api.calls.prompt).toHaveLength(0);
-    const directSend = script.getByRole('button', { name: '交给 AI 修改' });
-    act(() => {
-      fireEvent.click(directSend);
-      fireEvent.click(directSend);
-    });
-    await waitFor(() => expect(api.calls.prompt).toHaveLength(1));
-    fireEvent.change(directDraft, { target: { value: '发送期间编辑' } });
-    fireEvent.change(directDraft, { target: { value: original } });
-    await act(async () => finish.resolve());
-    expect(directDraft).toHaveValue(original);
-    expect(directDraft).toBeVisible();
-    expect(composer.value).toContain('保留另一个批次');
-    expect(api.calls.prompt[0]?.focus).toMatchObject({
-      kind: 'canvas',
-      storyReviewFocus: {
-        comments: [expect.objectContaining({ comment: original })],
-      },
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: '发送建模请求' }));
-    await waitFor(() => expect(api.calls.prompt).toHaveLength(2));
-    expect(api.calls.prompt[1]?.focus).toMatchObject({
-      kind: 'canvas',
-      storyReviewFocus: {
-        comments: [expect.objectContaining({ comment: '保留另一个批次' })],
-      },
-    });
-  });
-
-  it.each([true, false])(
-    'U1 submits a direct field review once and offers no transcript replay (success: %s)',
-    async (success) => {
-      const api = readyProject(createReadyChainStoryFixture());
-      const originalPrompt = api.agent.prompt;
-      vi.spyOn(api.agent, 'prompt').mockImplementation(async (input) => {
-        await originalPrompt(input);
-        const review =
-          input.focus?.kind === 'canvas' && input.focus.storyReviewFocus;
-        if (review && !success)
-          return { success: false, error: '字段修订中断' };
-        api.agentMock.emitEvent(
-          {
-            type: 'assistant-message',
-            parts: [
-              { type: 'text', text: review ? '字段修订回复' : '普通建模回复' },
-            ],
-            done: true,
-          },
-          input,
-        );
-        return { success: true };
-      });
-      render(<EditorScreen rootPath="/models/procurement" />);
-      await readyCanvas();
-      await screen.findByRole('region', { name: '业务故事' });
-      await selectStoryTool('字段审阅');
-      const fields = within(
-        await screen.findByRole('dialog', { name: '字段审阅' }),
-      );
-      const [field] = fields.getAllByRole('button', { name: /^审阅字段 / });
-      assert(field);
-      fireEvent.keyDown(field, { key: 'ArrowDown' });
-      fireEvent.click(
-        await screen.findByRole('menuitem', { name: '直接让 AI 修改此字段' }),
-      );
-      fireEvent.change(
-        await screen.findByPlaceholderText('说明这一步应该怎么改'),
-        {
-          target: { value: '按确认后的签约日期修改' },
-        },
-      );
-      fireEvent.click(screen.getByRole('button', { name: '交给 AI 修改' }));
-      await waitFor(() => expect(api.calls.prompt).toHaveLength(1));
-      expect(api.calls.prompt[0]).toMatchObject({
-        focus: {
-          kind: 'canvas',
-          storyReviewFocus: {
-            comments: [
-              expect.objectContaining({ comment: '按确认后的签约日期修改' }),
-            ],
-          },
-        },
-      });
-      const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
-      const reviewReply = (
-        await composer.findByText(success ? '字段修订回复' : '字段修订中断')
-      ).closest<HTMLElement>('[data-role="assistant"]');
-      assert(reviewReply);
-      for (const name of ['重新生成', '继续', '重试', '编辑问题'])
-        expect(within(reviewReply).queryByRole('button', { name })).toBeNull();
-      expect(api.calls.prompt).toHaveLength(1);
-      expect(api.calls.persistence).toHaveLength(0);
-
-      const input = composer.getByRole('textbox', { name: '业务场景' });
-      fireEvent.change(input, { target: { value: '怎么核对签约日期？' } });
-      fireEvent.click(composer.getByRole('button', { name: '发送建模请求' }));
-      const ordinaryReply = (
-        await composer.findByText('普通建模回复')
-      ).closest<HTMLElement>('[data-role="assistant"]');
-      assert(ordinaryReply);
-      fireEvent.click(
-        within(ordinaryReply).getByRole('button', { name: '重新生成' }),
-      );
-      await waitFor(() => expect(api.calls.prompt).toHaveLength(3));
-      expect(api.calls.prompt[2]).toMatchObject({
-        text: '怎么核对签约日期？',
-        retryOfTurnId: api.calls.prompt[1]?.turnId,
-      });
-    },
-  );
 
   it('T1 opens the story tools from one contextual menu and restores focus', async () => {
     const model = createReadyChainStoryFixture();
@@ -420,7 +195,6 @@ describe('EditorScreen stage navigation', () => {
     expect(invoke).not.toHaveBeenCalled();
     fireEvent.click(drawer.getByRole('button', { name: '关闭' }));
     await waitFor(() => expect(trigger).toHaveFocus());
-    expect(api.calls.prompt).toHaveLength(0);
     expect(api.calls.persistence).toHaveLength(0);
   });
 
@@ -543,7 +317,6 @@ describe('EditorScreen stage navigation', () => {
     );
     const input = screen.getByRole('textbox', { name: '业务场景' });
     expect((input as HTMLTextAreaElement).value).toContain('交付请求');
-    expect(api.calls.prompt).toHaveLength(0);
     expect(api.calls.persistence).toHaveLength(0);
   });
 
@@ -562,13 +335,13 @@ describe('EditorScreen stage navigation', () => {
       (screen.getByRole('textbox', { name: '业务场景' }) as HTMLTextAreaElement)
         .value,
     ).toContain(model.stories[0]!.title);
-    expect(api.calls.prompt).toHaveLength(0);
     expect(api.calls.persistence).toHaveLength(0);
   });
 
   it('T3 compares the real direct order and quote-based order quantities and unit prices', async () => {
     const { document } = await loadStoryLensScenario('normal');
     const api = readyProject(document);
+    const modeling = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
     await screen.findByRole('heading', { name: '直接签约' });
     await selectStoryTool('双例同屏对照');
@@ -633,20 +406,16 @@ describe('EditorScreen stage navigation', () => {
     expect((input as HTMLTextAreaElement).value).toContain(
       '对照例：经询价报价签约',
     );
-    expect(api.calls.prompt).toHaveLength(0);
+    expect(modeling.starts).toHaveLength(0);
     expect(api.calls.persistence).toHaveLength(0);
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() =>
-      expect(api.calls.prompt[0]?.focus).toMatchObject({
-        kind: 'canvas',
-        reviewRequest: {
-          kind: 'variation',
-          storyId: 'direct-order',
-          comparisonFlowId: 'order-from-quotation',
-          variationKind: 'roleify_and_invert_dependency',
-        },
-      }),
-    );
+    await waitFor(() => expect(modeling.starts).toHaveLength(1));
+    expect(modeling.starts[0]).toMatchObject({
+      action: {
+        kind: 'prompt',
+        text: expect.stringContaining('对照例：经询价报价签约'),
+      },
+    });
   });
 
   it('restores the right comparison field and shows unavailable if the runtime disconnects', async () => {
@@ -930,7 +699,6 @@ describe('EditorScreen stage navigation', () => {
     expect(screen.getByRole('textbox', { name: '业务场景' })).toHaveValue(
       draft,
     );
-    expect(api.calls.prompt).toEqual([]);
     expect(start).not.toHaveBeenCalled();
     expect(invoke).not.toHaveBeenCalled();
     expect(api.calls.persistence).toHaveLength(0);
@@ -1013,7 +781,6 @@ describe('EditorScreen stage navigation', () => {
     );
     await expectField('invoice_number', '7');
     expect(api.calls.persistence).toHaveLength(0);
-    expect(api.calls.prompt).toHaveLength(0);
   });
 
   it('keeps a credential with no observed fields searchable as a read-only preview', async () => {

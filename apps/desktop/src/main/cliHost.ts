@@ -21,7 +21,7 @@ export interface CliOptions {
   executable: string;
   drafts: string;
   resolveProfiles?: (origins: string[], roles: string[]) => Promise<string>;
-  resolveLaunchSpec?: (directory: string) => Promise<BuiltinPiLaunchConfig>;
+  resolveLaunchSpec?: () => Promise<BuiltinPiLaunchConfig>;
   resolveSubscription?: (
     providerId: string,
   ) => ReturnType<NonNullable<BuiltinPiLaunchConfig['resolveSubscription']>>;
@@ -99,10 +99,10 @@ export async function launchCli(options: CliOptions) {
   const { stdin: input, stdout: output } = child;
   child.on('message', (value: unknown) => {
     if (!value || typeof value !== 'object') return;
-    const { id, directory, origins, roles, subscriptionProvider } = value as {
+    const { id, modeling, origins, roles, subscriptionProvider } = value as {
       subscriptionProvider?: string;
       id: string;
-      directory?: string;
+      modeling?: true;
       origins?: string[];
       roles?: string[];
     };
@@ -122,9 +122,9 @@ export async function launchCli(options: CliOptions) {
         .then(reply, () => reply());
       return;
     }
-    if (typeof directory !== 'string' || !path.isAbsolute(directory)) return;
+    if (modeling !== true) return;
     void Promise.resolve()
-      .then(() => options.resolveLaunchSpec?.(directory))
+      .then(() => options.resolveLaunchSpec?.())
       .then(reply, () => reply());
   });
   let dead = false;

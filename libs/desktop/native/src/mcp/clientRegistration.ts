@@ -4,7 +4,11 @@ import { stat, lstat, mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { readRegularFile, writeFileAtomically } from '@evidence/model-io';
-import { MCP_HTTP_URL_ENV, MCP_BEARER_TOKEN_ENV } from '@evidence/mcp/bridge';
+import {
+  MCP_HTTP_URL_ENV,
+  MCP_BEARER_TOKEN_ENV,
+  MODELING_MCP_VERSION_HEADER,
+} from '@evidence/mcp/modeling';
 
 export interface McpClientConfig {
   client: string;
@@ -66,7 +70,10 @@ export const evidenceMcpServerEntry = ({
   transport === 'http'
     ? {
         url: endpoint,
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          [MODELING_MCP_VERSION_HEADER]: '2',
+        },
       }
     : {
         command: executablePath,
@@ -137,7 +144,7 @@ function identify(
       : config?.env?.[MCP_BEARER_TOKEN_ENV];
   if (
     typeof endpoint === 'string' &&
-    /^http:[/][/]127[.]0[.]0[.]1:[0-9]{1,5}[/]mcp$/.test(endpoint) &&
+    /^http:[/][/]127[.]0[.]0[.]1:[0-9]{1,5}[/](modeling|mcp)$/.test(endpoint) &&
     typeof token === 'string' &&
     /^[a-zA-Z0-9_-]{43}$/.test(token)
   ) {
@@ -147,7 +154,16 @@ function identify(
       endpoint,
       token,
     });
-    if (isDeepStrictEqual(entry, template)) return 'rotate';
+    if (isDeepStrictEqual(entry, template))
+      return endpoint.endsWith('/modeling') ? 'rotate' : 'upgrade';
+    if (
+      transport === 'http' &&
+      isDeepStrictEqual(entry, {
+        url: endpoint,
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    )
+      return 'upgrade';
     if (
       transport === 'stdio' &&
       isDeepStrictEqual(entry, {

@@ -77,6 +77,8 @@ export function useWorkbenchHandoff({
   const glossaryQuestion = useGlossaryQuestion({
     state,
     openConversation: modeling.focusComposer,
+    stageDraft: ({ prompt, focus }) =>
+      modeling.stageComposerDraft({ focus, prompt }).accepted,
     openTerm: glossary.openCitation,
   });
   const startBusinessDiscussion = (

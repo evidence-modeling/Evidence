@@ -26,7 +26,7 @@ export interface FieldRevisionDraftIntent extends CanvasAiIntent {
 export const roleificationIntent = {
   label: '角色化并反转依赖',
   prompt:
-    '请核对所选履约确认的核心合同与外部提供方，和我确认能力角色的业务含义与名称后，再用 roleify_and_invert_dependency 提交反转依赖的补丁。',
+    '请核对所选履约确认的核心合同与外部提供方，和我确认能力角色的业务含义与名称后，提出反转依赖的修订方案。',
 };
 
 export interface CanvasQuickMutatorActions {

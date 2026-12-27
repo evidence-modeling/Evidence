@@ -1,10 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import { readPublishedOpenApi } from '@evidence/api';
+import {
+  buildDelivery,
+  projectDeliveryTopologySummary,
+  queryApiNetwork,
+  readPublishedOpenApi,
+} from '@evidence/api';
+import {
+  readWorkspaceConfig,
+  resolveWorkspaceConfig,
+} from '@evidence/model-io';
+import type { CompileHandle } from '@evidence/compiler';
 import { queryWorkspaceImplementation } from '@evidence/delivery-pipeline';
 import {
   buildFmCheckReport,
   createStoryIndex,
   pendingAssumptionsOf,
+  type StoryIndex,
 } from '@evidence/model-core';
 import type { PlanScope } from '@evidence/model-core/change-plan';
 import type {
@@ -16,6 +27,13 @@ import {
   digestCanonicalJson,
   type DomainModelDocument as Document,
 } from '@evidence/schema';
+import {
+  findOccurrence,
+  inspectFlowImpact,
+  inspectRuleScope,
+  inspectSources,
+  occurrenceKey,
+} from './inspectEvidence.js';
 
 type Query = Exclude<
   Extract<ModelingRequest, { name: 'inspect' }>['arguments'],
@@ -32,6 +50,12 @@ export class References {
   private keys = new Map<string, Ref>();
   private issued = new Map<string, { kind: Ref['kind']; key: string }>();
   private cursors = new Map<string, { query: string; offset: number }>();
+  private traces?: { digest: string; index: StoryIndex };
+  storyIndex(doc: Document, base: ModelingBase): StoryIndex {
+    if (this.traces?.digest !== base.digest)
+      this.traces = { digest: base.digest, index: createStoryIndex(doc) };
+    return this.traces.index;
+  }
   issue(kind: Ref['kind'], key: string): Ref {
     const index = `${kind}:${key}`;
     let ref = this.keys.get(index);
@@ -47,13 +71,13 @@ export class References {
     return found?.kind === ref.kind ? found.key : undefined;
   }
   handles(base: ModelingBase, modelId: string, subject: string) {
-    const result = new Map<
-      string,
-      { base: ModelingBase; modelId: string; subject: string; entityId: string }
-    >();
-    for (const [id, { kind, key }] of this.issued)
-      if (['entity', 'role', 'context'].includes(kind))
-        result.set(id, { base, modelId, subject, entityId: key });
+    const result = new Map<string, CompileHandle>();
+    for (const [id, { kind, key }] of this.issued) {
+      if (kind === 'story' || kind === 'journey')
+        result.set(id, { base, modelId, subject, kind, key });
+      else if (kind === 'entity' || kind === 'role' || kind === 'context')
+        result.set(id, { base, modelId, subject, kind: 'entity', key });
+    }
     return result;
   }
   page(args: Query, base: ModelingBase, items: unknown[]) {
@@ -161,46 +185,124 @@ export async function inspect(
   const denied = { status: 'denied', reason: 'view.unavailable' };
   if (!key) return stale;
   const all = scope.contexts === 'all';
-  if (
-    all &&
-    (args.ref?.kind === 'step' ||
-      args.ref?.kind === 'example' ||
-      args.ref?.kind === 'source')
-  ) {
-    for (const f of createStoryIndex(doc).flows)
-      for (const step of f.steps) {
-        if (
-          key === `${f.flowId}:${step.ref}` ||
-          (key === step.ref && f.flowId === step.storyId)
-        )
-          rows.set(key, {
-            key,
-            kind: args.ref.kind,
-            title: step.ref,
-            value: step,
-            parent: f.flowId,
-          });
-      }
-  }
+  const storyIndex = () => refs.storyIndex(doc, base);
+  const occurrence =
+    all && args.ref && ['step', 'example', 'source'].includes(args.ref.kind)
+      ? findOccurrence(storyIndex().flows, key)
+      : undefined;
+  if (occurrence && args.ref)
+    rows.set(key, {
+      key,
+      kind: args.ref.kind,
+      title: occurrence.fact.ref,
+      value: occurrence.fact,
+      parent: occurrence.flow.flowId,
+    });
   const focus = rows.get(key);
   if (!focus || (args.ref && args.ref.kind !== focus.kind)) return stale;
   const ref = (row: Item) => refs.issue(row.kind, row.key);
   const page = (items: unknown[]) => refs.page(args, base, items);
+  if (args.view === 'relationships') {
+    const matches = (row: Item) =>
+      row.key === key || (focus.kind === 'context' && row.parent === key);
+    const endpoint = (row: Item) => ({ ref: ref(row), title: row.title });
+    return page(
+      doc.relationships.flatMap((edge) => {
+        // catalog also checks visibility of the representatives on the edge.
+        const row = rows.get(edge.id);
+        const source = rows.get(edge.sourceRef);
+        const target = rows.get(edge.targetRef);
+        if (!row || !source || !target || !(matches(source) || matches(target)))
+          return [];
+        return [
+          {
+            ref: ref(row),
+            title: row.title,
+            kind: edge.kind,
+            source: endpoint(source),
+            target: endpoint(target),
+          },
+        ];
+      }),
+    );
+  }
+  if (args.view === 'topology' || args.view === 'next_hops') {
+    if (
+      !all ||
+      (args.view === 'topology' &&
+        focus.kind !== 'model' &&
+        focus.kind !== 'context')
+    )
+      return denied;
+    const { delivery } = resolveWorkspaceConfig(readWorkspaceConfig(root));
+    const candidate = buildDelivery(doc, delivery, () => false);
+    const item = (name: string, value: unknown) => ({
+      name,
+      type: typeof value,
+      value,
+    });
+    if (args.view === 'next_hops') {
+      const result = queryApiNetwork(candidate.network, {
+        roleRef: key,
+        routeId: args.routeId,
+      });
+      if ('status' in result) return denied;
+      if ('entrypoints' in result)
+        return page(
+          result.entrypoints.map((entry) => item('entrypoint', entry)),
+        );
+      return page([
+        item('route', result.route),
+        ...result.links.map((link) => item('link', link)),
+        ...result.affordances.map((action) => item('action', action)),
+      ]);
+    }
+    const summary = projectDeliveryTopologySummary(candidate);
+    const addresses = new Map(
+      candidate.routes.map(({ id, method, path }) => [id, { method, path }]),
+    );
+    const whole = focus.kind === 'model';
+    return page(
+      [
+        ...summary.contexts.flatMap(({ routes, ...context }) =>
+          whole || context.id === key
+            ? [
+                item('context', context),
+                ...routes.map((routeId) =>
+                  item('operation', {
+                    context: context.id,
+                    routeId,
+                    ...addresses.get(routeId),
+                  }),
+                ),
+              ]
+            : [],
+        ),
+        ...summary.links
+          .filter((link) => whole || link.from === key || link.to === key)
+          .map((link) => item('link', link)),
+        ...summary.limitations.map((note) => item('limitation', note)),
+      ].filter(({ name }) => !args.fields || args.fields.includes(name)),
+    );
+  }
   const include = (name: string) => !args.fields || args.fields.includes(name);
   if (args.view === 'outline' || args.view === 'search') {
     const depth = args.depth ?? 2;
     if (all && (focus.kind === 'story' || focus.kind === 'journey')) {
-      const flow = createStoryIndex(doc).flows.find((f) => f.flowId === key);
-      for (const step of flow?.steps ?? []) {
-        const id = `${key}:${step.ref}`;
-        rows.set(id, {
-          key: id,
-          kind: 'step',
-          title: step.ref,
-          parent: key,
-          value: step,
-        });
-      }
+      const flow = storyIndex().flows.find(
+        (f) => f.flowId === key && f.source === 'authored',
+      );
+      if (flow)
+        for (const step of flow.steps) {
+          const id = occurrenceKey(flow, step.ref);
+          rows.set(id, {
+            key: id,
+            kind: 'step',
+            title: step.ref,
+            parent: key,
+            value: step,
+          });
+        }
     }
     const children = new Set([...rows.values()].map((r) => r.parent));
     const items = [];
@@ -238,6 +340,32 @@ export async function inspect(
         type: Array.isArray(value) ? 'array' : typeof value,
         value,
       }));
+  if (
+    args.view === 'sources' &&
+    (occurrence || focus.kind === 'story' || focus.kind === 'journey')
+  ) {
+    const { flows, graph } = storyIndex();
+    const flow =
+      occurrence?.flow ??
+      flows.find((f) => f.flowId === key && f.source === 'authored');
+    if (
+      !flow ||
+      (flow.journey &&
+        doc.journeys.find((j) => j.id === flow.flowId)?.status ===
+          'NEEDS_REBIND')
+    )
+      return stale;
+    return page(
+      inspectSources(
+        graph,
+        flow,
+        occurrence?.fact,
+        focus.kind !== 'source',
+        refs,
+        include,
+      ),
+    );
+  }
   if (args.view === 'detail' || args.view === 'sources') {
     const data = fields(focus.value).filter(
       ({ name, value }) =>
@@ -260,13 +388,7 @@ export async function inspect(
   const rule = doc.rules.find((r) => r.id === key);
   if (args.view === 'rule_scope')
     return rule
-      ? page(
-          fields({
-            contextRef: rule.contextRef,
-            kind: rule.kind,
-            bindings: rule.bindings,
-          }),
-        )
+      ? page(inspectRuleScope(storyIndex().graph, rule, refs, include))
       : denied;
   if (args.view === 'bindings') {
     if (!rule) return denied;
@@ -280,13 +402,53 @@ export async function inspect(
     );
   }
   if (args.view === 'impact') {
-    const dependents = [...rows.values()].filter(
-      (r) =>
-        r !== focus &&
-        (r.parent === key ||
-          JSON.stringify(r.value).includes(JSON.stringify(key))),
-    );
-    return page(dependents.map((r) => ({ ref: ref(r), summary: r.title })));
+    const { flows, graph } = storyIndex();
+    const dependents = new Set([
+      ...doc.relationships
+        .filter(
+          (r) =>
+            r.sourceRef === key ||
+            r.targetRef === key ||
+            r.representativeRefs?.includes(key),
+        )
+        .map(({ id }) => id),
+      ...doc.rules
+        .filter(
+          (r) =>
+            r.contextRef === key ||
+            r.target?.entityRef === key ||
+            r.trigger?.subjectRef === key ||
+            r.trigger?.requestRef === key ||
+            Object.values(r.bindings).some(
+              (binding) => 'ref' in binding && binding.ref === key,
+            ),
+        )
+        .map(({ id }) => id),
+      ...doc.entities
+        .filter((e) =>
+          e.attributes?.some(
+            (a) =>
+              a.derivedByRuleRef === key ||
+              (a.source?.kind === 'reference' && a.source.entityRef === key),
+          ),
+        )
+        .map(({ id }) => id),
+    ]);
+    return page([
+      ...[...dependents].flatMap((id) => {
+        const row = rows.get(id);
+        return row && row !== focus
+          ? [{ ref: ref(row), summary: row.title }]
+          : [];
+      }),
+      ...inspectFlowImpact(
+        graph,
+        flows,
+        { key, kind: focus.kind, occurrence },
+        refs,
+        include,
+      ),
+    ]);
   }
   if (args.view === 'implementation') {
     if (focus.kind !== 'step' || !focus.parent) return denied;

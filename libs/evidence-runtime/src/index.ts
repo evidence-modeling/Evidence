@@ -40,11 +40,7 @@ export {
 } from './acceptanceReportFormats.js';
 export * from './host.js';
 export * from './starterModels.js';
-export * from './agentRuntimeService.js';
-export * from './mcpSession.js';
 export * from './localConfig.js';
-export * from './liveInput.js';
-export * from './approvals.js';
 export * from './workspaceMcp.js';
-export * from './workspaceAgent.js';
+export * from './modeling/workbench.js';
 export * from './workspaceSettingsService.js';

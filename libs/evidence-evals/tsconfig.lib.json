@@ -24,6 +24,12 @@
       "path": "../evidence-mcp/tsconfig.lib.json"
     },
     {
+      "path": "../evidence-protocol/tsconfig.lib.json"
+    },
+    {
+      "path": "../evidence-runtime/tsconfig.lib.json"
+    },
+    {
       "path": "../evidence-fulfillment/tsconfig.lib.json"
     },
     {

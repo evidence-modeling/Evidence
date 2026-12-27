@@ -1,11 +1,16 @@
-import {
-  AgentTurnFocusSchema,
-  CanvasSelectionSchema,
-  FollowUpsSchema,
-  ReviewProposalSchema,
-  StoryAnswerSourceSchema,
-} from './agent.js';
 import { z } from 'zod';
+import {
+  ModelingBaseSchema,
+  ModelingOperationRefSchema,
+  ModelingRefSchema,
+} from './modelingRequests.js';
+import {
+  ModelingSourceLocationSchema,
+  ModelingWorkbenchDecisionSchema,
+  ModelingWorkbenchEventSchema,
+  ModelingWorkbenchSnapshotSchema,
+  ModelingWorkbenchStartSchema,
+} from './modelingEvents.js';
 import {
   businessCounterexampleName,
   businessExpectationSchema,
@@ -24,7 +29,7 @@ export {
   type SaveBusinessCounterexample,
 } from './storyCounterexamples.js';
 
-export const VERSION = { major: 4, minor: 0 } as const;
+export const VERSION = { major: 5, minor: 0 } as const;
 export const MAX_FRAME_BYTES = 4 * 1024 * 1024;
 export const MAX_HEADER_BYTES = 1024;
 export const HANDSHAKE_TIMEOUT_MS = 5000;
@@ -50,6 +55,8 @@ const query = {
 const flow = { ...query, flowId: id };
 const empty = z.strictObject({});
 const task = { ...session, taskId: id };
+const workbenchClient = { ...session, clientId: z.uuid() };
+const workbenchTask = { ...workbenchClient, taskId: z.uuid() };
 const path = z
   .string()
   .min(1)
@@ -78,6 +85,28 @@ const target = z
 export const parameters = {
   initialize: z.strictObject({ version, buildId: id.optional() }),
   shutdown: empty,
+  'modeling.start': ModelingWorkbenchStartSchema.extend(workbenchClient),
+  'modeling.snapshot': z.strictObject(workbenchTask),
+  'modeling.locate': z.strictObject({
+    ...workbenchTask,
+    base: ModelingBaseSchema,
+    ref: ModelingRefSchema,
+    field: id,
+  }),
+  'modeling.decide': ModelingWorkbenchDecisionSchema.extend(workbenchTask),
+  'modeling.cancel': z.strictObject(workbenchTask),
+  'modeling.verify': z.strictObject({
+    ...workbenchTask,
+    ref: ModelingOperationRefSchema,
+  }),
+  'modeling.release': z.strictObject(workbenchClient),
+  'modeling.history': z.strictObject(session),
+  'modeling.external': z.strictObject({
+    ...workbenchClient,
+    call: z
+      .strictObject({ version: z.literal(2), name: id, arguments: jsonObject })
+      .optional(),
+  }),
   'workspace.open': z.strictObject({
     root: path,
     readOnly: z.boolean().optional(),
@@ -100,22 +129,8 @@ export const parameters = {
   }),
   'workspace.status': z.strictObject(session),
   'workspace.regenerate': z.strictObject(mutation),
-  'mcp.read': z.strictObject({ ...session, request: jsonObject }),
-  'mcp.write': z.strictObject({
-    ...mutation,
-    request: jsonObject,
-    mcpOperationId: z.uuid().optional(),
-    trackOperation: z.literal(true).optional(),
-  }),
   'sensors.run': z.strictObject({ ...query, scope: z.array(id).optional() }),
   'sensors.latest': z.strictObject(session),
-  'agent.state': z.strictObject(session),
-  'agent.warm': z.strictObject(session),
-  'agent.reset': z.strictObject(session),
-  'agent.selection': z.strictObject({
-    ...session,
-    selection: CanvasSelectionSchema,
-  }),
   'workspace.snapshot': z.strictObject(session),
   'workspace.flush': z.strictObject(session),
   'workspace.detach': z.strictObject({
@@ -233,28 +248,7 @@ export const parameters = {
   'debug.reset': z.strictObject({ ...query, chainId: z.uuid() }),
   'debug.stop': z.strictObject({ ...session, chainId: z.uuid() }),
   'debug.run': z.strictObject({ ...flow, ...task, target: target.optional() }),
-  'agent.start': z.strictObject({
-    ...mutation,
-    ...task,
-    prompt: z.string().min(1),
-    retryOfTurnId: z.uuid().optional(),
-    focus: AgentTurnFocusSchema.optional(),
-  }),
-  'agent.reply': z.strictObject({
-    ...mutation,
-    ...task,
-    message: z.string().min(1),
-    focus: AgentTurnFocusSchema.optional(),
-  }),
-  'agent.cancel': z.strictObject(task),
-  'agent.reviewDiscard': z.strictObject({ ...session, previewId: z.uuid() }),
   'task.cancel': z.strictObject(task),
-  'approval.resolve': z.strictObject({
-    ...task,
-    ...mutation,
-    approvalId: id,
-    allow: z.boolean(),
-  }),
   'events.resume': z.strictObject({ ...session, after: counter }),
 };
 export type Method = keyof typeof parameters;
@@ -342,12 +336,11 @@ export const event = z
         'applied',
         'artifacts',
         'persistence',
-        'agentState',
+        'modeling',
         'persisted',
         'delivered',
         'conflict',
         'progress',
-        'approval',
         'completed',
         'cancelled',
         'failed',
@@ -355,43 +348,14 @@ export const event = z
       data: jsonObject,
     }),
   })
-  .refine(({ params: { type, data, taskId, revision } }) => {
-    if ('followUps' in data) {
-      const group = FollowUpsSchema.safeParse(data.followUps);
-      if (
-        type !== 'completed' ||
-        !group.success ||
-        group.data.requestId !== taskId ||
-        group.data.revision !== revision ||
-        'storyAnswerSource' in data === 'reviewProposal' in data ||
-        'proofOutcome' in data ||
-        'checkpointId' in data
-      )
-        return false;
-    }
-    if ('storyAnswerSource' in data) {
-      const source = StoryAnswerSourceSchema.safeParse(data.storyAnswerSource);
-      if (
-        type !== 'completed' ||
-        !taskId ||
-        !source.success ||
-        source.data.revision !== revision
-      )
-        return false;
-    }
-    if ('reviewProposal' in data) {
-      const proposal = ReviewProposalSchema.safeParse(data.reviewProposal);
-      if (
-        type !== 'completed' ||
-        !proposal.success ||
-        ('followUps' in data &&
-          (proposal.data.preview ||
-            !['clarify', 'explain'].includes(proposal.data.suggestion.kind))) ||
-        proposal.data.requestId !== taskId ||
-        proposal.data.revision !== revision
-      )
-        return false;
-    }
+  .refine(({ params: { type, data, taskId } }) => {
+    if (type === 'modeling')
+      return z
+        .strictObject({
+          clientId: z.uuid(),
+          event: ModelingWorkbenchEventSchema,
+        })
+        .safeParse(data).success;
     if (type === 'completed' && 'suites' in data && 'input' in data)
       return !!taskId && acceptanceIdentity.safeParse(data.input).success;
     if (
@@ -473,6 +437,21 @@ export function parseResult(input: unknown, request: Request) {
       )
     )
       throw Error('Session ID mismatch');
+  } else if (request.method === 'modeling.snapshot') {
+    const snapshot = ModelingWorkbenchSnapshotSchema.parse(
+      projection.parse(result).data,
+    );
+    if (snapshot.taskId !== request.params.taskId)
+      throw Error('Task ID mismatch');
+  } else if (request.method === 'modeling.locate') {
+    z.strictObject({ location: ModelingSourceLocationSchema.nullable() }).parse(
+      projection.parse(result).data,
+    );
+  } else if (
+    request.method === 'modeling.release' ||
+    (request.method === 'modeling.external' && !request.params.call)
+  ) {
+    empty.parse(result);
   } else if ('operationId' in request.params) {
     const acknowledged = receipt.parse(result);
     if (acknowledged.operationId !== request.params.operationId)

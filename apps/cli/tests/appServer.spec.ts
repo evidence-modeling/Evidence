@@ -62,7 +62,7 @@ it('handles a split header, split UTF-8 and multiple frames and negotiates the p
   child.stdin.write(
     Buffer.concat([
       frame(0, 'shutdown'),
-      frame(1, 'initialize', { version: { major: 2, minor: 0 } }),
+      frame(1, 'initialize', { version: { major: 4, minor: 1 } }),
       frame(2, 'initialize', { version: VERSION, buildId: 'bad' }),
       hello.subarray(0, 12),
     ]),
@@ -148,27 +148,44 @@ it.each([
   await finished(1);
 });
 
-it('keeps workspace.detach and private launch material unavailable on public stdio', async () => {
+it('rejects old app RPC commands and keeps private launch and external binding off public stdio', async () => {
   const { child, records, finished } = start();
   const replies = records();
   child.stdin.end(
     Buffer.concat([
       hello,
-      frame(1, 'workspace.detach', { sessionId: 's' }),
-      frame(2, 'agent.start', {
+      ...[
+        'workspace.detach',
+        'agent.start',
+        'agent.reply',
+        'approval.resolve',
+        'mcp.read',
+        'mcp.write',
+        'modeling.external',
+      ].map((method, index) =>
+        frame(index + 1, method, { sessionId: 's', clientId: 'foreign' }),
+      ),
+      frame(8, 'modeling.start', {
         sessionId: 's',
-        operationId: 'op',
-        taskId: 'task',
-        expectedRevision: 0,
-        prompt: 'test',
-        apiKey: 'redacted',
+        clientId: 'c',
+        version: 1,
+        taskId: 't',
+        turnId: 'turn',
+        mode: 'R',
+        action: { kind: 'prompt', text: 'test' },
+        apiKey: 'forged',
       }),
-      frame(3, 'shutdown'),
+      frame(9, 'shutdown'),
     ]),
   );
-  const [ready, detached, launchMaterial] = await replies;
-  expect(ready.result?.capabilities).not.toContain('workspace.detach');
-  expect(detached.error?.data.code).toBe('METHOD_NOT_FOUND');
-  expect(launchMaterial.error?.data.code).toBe('INVALID_PARAMS');
+  const [ready, ...responses] = await replies;
+  expect(ready.result?.capabilities).not.toContain('modeling.external');
+  for (let id = 1; id <= 7; id++)
+    expect(responses.find((item) => item.id === id)?.error?.data.code).toBe(
+      'METHOD_NOT_FOUND',
+    );
+  expect(responses.find((item) => item.id === 8)?.error?.data.code).toBe(
+    'INVALID_PARAMS',
+  );
   await finished();
 });

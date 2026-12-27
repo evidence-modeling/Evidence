@@ -673,9 +673,7 @@ class AiConfigService {
     });
   }
 
-  async resolveLaunchSpec(
-    sessionDirectory: string,
-  ): Promise<BuiltinPiLaunchConfig> {
+  async resolveLaunchSpec(): Promise<BuiltinPiLaunchConfig> {
     await this.queue;
     const current = this.load();
     const state = await current.catch(() => undefined);
@@ -686,7 +684,6 @@ class AiConfigService {
       providerId: model.provider,
       modelId: model.id,
       thinkingLevel: thinkingLevel(model, state.settings),
-      sessionDirectory,
     };
     if (state.subscriptions.get(model.provider)?.selected) {
       return { ...spec, subscription: true };

@@ -43,7 +43,8 @@ const RESULT_UNKNOWN = 'CLI_DISCONNECTED_RESULT_UNKNOWN';
 export function isControlMethod(method: string) {
   return (
     method === 'task.cancel' ||
-    method === 'agent.cancel' ||
+    method === 'modeling.cancel' ||
+    method === 'modeling.release' ||
     method === 'workspace.close' ||
     method === 'workspace.detach' ||
     method === 'debug.stop'

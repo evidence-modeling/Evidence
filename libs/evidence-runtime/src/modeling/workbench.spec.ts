@@ -1,0 +1,701 @@
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { buffer } from 'node:stream/consumers';
+import { gunzipSync } from 'node:zlib';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterEach, expect, it } from 'vitest';
+import { createStoryIndex } from '@evidence/model-core';
+import { createHarnessTelemetry } from '@evidence/agent';
+import { createEmptyDomainModel } from '@evidence/schema';
+import { parseRequest, parseResult, type Method } from '@evidence/protocol';
+import {
+  MODELING_WORKBENCH_VERSION,
+  ModelingWorkbenchSnapshotSchema,
+  type ModelingWorkbenchEvent,
+} from '@evidence/protocol/modeling';
+import { openEditor } from '../editor.js';
+import { createRuntimeHost } from '../host.js';
+import {
+  createWorkspace,
+  readWorkspaceSnapshot,
+  workspaceFingerprint,
+} from '../workspaces.js';
+import { openModelingWorkbench, type ModelingWorkbench } from './workbench.js';
+
+const roots = new Set<string>();
+const cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const close of cleanups.splice(0).reverse()) await close();
+  await Promise.all(
+    [...roots].map((root) => rm(root, { recursive: true, force: true })),
+  );
+  roots.clear();
+});
+async function workspace(procurement = false) {
+  const root = await mkdtemp(join(tmpdir(), 'evidence-workbench-'));
+  roots.add(root);
+  const document = procurement
+    ? (
+        await readWorkspaceSnapshot(
+          resolve(
+            import.meta.dirname,
+            '../../../evidence-model-core/tests/fixtures/acceptance/procurement',
+          ),
+        )
+      ).document
+    : createEmptyDomainModel({ name: '专栏工作台' });
+  await createWorkspace(root, document, { githubWorkflows: false });
+  return { root, document };
+}
+const seed = `const domain = Context("课程业务", {kind:"domain"})
+Party("溪桥课堂", {domain:domain})`;
+const assignments = `const domain = FindContext("课程业务")
+const author = Person("陈老师", {domain:domain})
+const writing = Context("课程创作", {kind:"pre_contract"})
+const first = Role(writing, "约稿方", {kind:"party"})
+Role(writing, "试写作者", {kind:"party"})
+Assign(FindParty("溪桥课堂"), first)
+Assign(author, FindRole(writing,"试写作者"))`;
+const rename = 'Change(FindParty("溪桥课堂"),{label:"溪桥学院"})';
+
+it('requires a separate decision to save a confirmed representation and never reuses it on a later edit', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root);
+  cleanups.push(() => editor.close(true));
+  const taskId = randomUUID();
+  const events: ModelingWorkbenchEvent[] = [];
+  const task = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: 'desktop',
+      subject: 'owner',
+      mode: 'W',
+      contexts: 'all',
+      createContexts: true,
+      approver: 'owner',
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify: (event) => events.push(event),
+  });
+  cleanups.push(() => task.close());
+  const program = `${seed}\nconst editor = Person("小林", {domain:domain})\nconst c = Context("课程创作", {kind:"pre_contract"})\nconst role = Role(c,"约稿方",{kind:"party"})\nconst platform = FindParty("溪桥课堂")\nAssign(platform,role)\nRepresent(editor,platform,role)`;
+  const submit = () =>
+    task.run(randomUUID(), { kind: 'eml', program, intent: 'apply' });
+  const card = () => {
+    const event = events.findLast((event) => event.kind === 'task.blocked');
+    if (!event?.proposal) throw Error(JSON.stringify(event));
+    return event.proposal;
+  };
+  const original = await workspaceFingerprint(root);
+  await submit();
+  const facts = card();
+  expect(facts.facts).toEqual([
+    expect.stringMatching(/小林.*溪桥课堂.*课程创作.*约稿方/),
+  ]);
+  await task.decide({ ...facts, approved: true });
+  const change = card();
+  expect(change.facts).toBeUndefined();
+  expect(change.proposalRef).not.toEqual(facts.proposalRef);
+  expect(change.digest).not.toBe(facts.digest);
+  expect(change.operationId).toBe(facts.operationId);
+  await task.decide({ ...facts, approved: true });
+  expect(await workspaceFingerprint(root)).toBe(original);
+  expect(editor.snapshot().canUndo).toBe(false);
+  await task.decide({ ...change, approved: false });
+  expect(await workspaceFingerprint(root)).toBe(original);
+  await submit();
+  const retry = card();
+  expect(retry.facts).toEqual(facts.facts);
+  expect(retry.operationId).not.toBe(change.operationId);
+  await task.decide({ ...retry, approved: true });
+  await task.decide({ ...card(), approved: true });
+  const { document } = await readWorkspaceSnapshot(root);
+  expect(
+    document.relationships.find((r) => r.kind === 'plays_role')
+      ?.representativeRefs,
+  ).toEqual([document.entities.find((e) => e.label === '小林')?.id]);
+  expect(editor.snapshot().revision).toBe(1);
+});
+
+it('attributes a direct overlapping editor overwrite and saved checkpoint undo to their own modeling turns', async () => {
+  const { root } = await workspace();
+  const feedback: { kind: string; turnId: string }[] = [];
+  const editor = await openEditor(root, {
+    applied: (_state, event) => {
+      if (event) feedback.push(event);
+    },
+  });
+  cleanups.push(() => editor.close(true));
+  const taskId = randomUUID();
+  const events: ModelingWorkbenchEvent[] = [];
+  const task = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: taskId,
+      subject: 'editor',
+      mode: 'W',
+      contexts: 'all',
+      createContexts: true,
+      approver: taskId,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify: (event) => events.push(event),
+  });
+  cleanups.push(() => task.close());
+  async function apply(program: string) {
+    const turnId = randomUUID();
+    await task.run(turnId, { kind: 'eml', program, intent: 'apply' });
+    const blocked = events.findLast(
+      (event) => event.turnId === turnId && event.kind === 'task.blocked',
+    );
+    if (blocked?.kind === 'task.blocked' && blocked.proposal)
+      await task.decide({ ...blocked.proposal, approved: true });
+    const committed = events.findLast(
+      (event) => event.turnId === turnId && event.kind === 'model.committed',
+    );
+    if (committed?.kind !== 'model.committed')
+      throw Error('Expected an actual saved modeling checkpoint');
+    return committed.checkpoint.id;
+  }
+  const mutation = () => ({
+    sessionId: editor.state().sessionId,
+    expectedRevision: editor.state().revision,
+    operationId: randomUUID(),
+  });
+  const renameManually = (name: string) =>
+    editor.edit({
+      method: 'model.apply',
+      params: {
+        ...mutation(),
+        operator: 'update_model_manifest',
+        input: { name },
+      },
+    });
+  await apply(seed);
+  const overwritten = await apply(rename);
+  const entity = editor
+    .snapshot()
+    .document.entities.find(({ label }) => label === '溪桥学院');
+  if (!entity) throw Error('Expected the modeling change');
+  editor.edit({
+    method: 'model.apply',
+    params: {
+      ...mutation(),
+      operator: 'upsert_entities',
+      input: { entities: [{ ref: entity.id, label: '人工名称' }] },
+    },
+  });
+  expect(feedback).toEqual([
+    { kind: 'overwrite_ai_write', turnId: overwritten },
+  ]);
+  const untouched = await apply(
+    'Change(FindParty("人工名称"),{label:"溪桥学堂"})',
+  );
+  renameManually('没有改动参与方');
+  expect(feedback).toHaveLength(1);
+  editor.edit({ method: 'model.undo', params: mutation() });
+  editor.edit({ method: 'model.undo', params: mutation() });
+  expect(feedback).toEqual([
+    { kind: 'overwrite_ai_write', turnId: overwritten },
+    { kind: 'undo_ai_write', turnId: untouched },
+  ]);
+});
+it('previews separately, repairs an actual invalid working draft and shares hand-edit history and durable undo', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root);
+  cleanups.push(() => editor.close(true));
+  const taskId = randomUUID();
+  const events: ModelingWorkbenchEvent[] = [];
+  const task = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: taskId,
+      subject: 'desktop-modeler',
+      mode: 'W',
+      contexts: 'all',
+      approver: taskId,
+      createContexts: true,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify: (event) => events.push(event),
+  });
+  cleanups.push(() => task.close());
+  const apply = (program: string, intent: 'preview' | 'apply' = 'apply') =>
+    task.run(randomUUID(), { kind: 'eml', program, intent });
+  const before = await workspaceFingerprint(root);
+  await apply(seed, 'preview');
+  expect(events.map(({ kind }) => kind)).toEqual([
+    'task.started',
+    'draft.checked',
+    'task.finished',
+  ]);
+  expect(await workspaceFingerprint(root)).toBe(before);
+  expect(editor.snapshot().canUndo).toBe(false);
+
+  await apply(seed);
+  const seeded = await workspaceFingerprint(root);
+  expect(seeded).not.toBe(before);
+  await apply(assignments.replace('writing,"试写作者"', 'writing,"失踪作者"'));
+  expect(
+    events.findLast((event) => event.kind === 'task.blocked'),
+  ).toMatchObject({ reason: 'invalid', diagnostics: [{ line: 7 }] });
+  expect(await workspaceFingerprint(root)).toBe(seeded);
+  await task.run(randomUUID(), {
+    kind: 'repair',
+    edits: [{ find: '失踪作者', replace: '试写作者' }],
+  });
+  const latest = events.at(-1);
+  const repaired = events.filter((event) => event.turnId === latest?.turnId);
+  const highImpact = repaired.findLast(
+    (event) => event.kind === 'task.blocked' && event.reason === 'approval',
+  );
+  if (highImpact?.kind === 'task.blocked' && highImpact.proposal) {
+    await task.decide({ ...highImpact.proposal, approved: true });
+  }
+  expect(events.at(-1), JSON.stringify(repaired)).toMatchObject({
+    status: 'completed',
+    saved: true,
+  });
+  const commit = events.findLast((event) => event.kind === 'model.committed');
+  if (!commit || commit.checkpoint.kind !== 'checkpoint')
+    throw Error('missing checkpoint');
+  expect(editor.snapshot()).toMatchObject({
+    revision: 2,
+    persistedRevision: 2,
+    canUndo: true,
+  });
+  expect(
+    (await readWorkspaceSnapshot(root)).document.relationships.filter(
+      (edge) => edge.kind === 'plays_role',
+    ),
+  ).toHaveLength(2);
+  const edit = (name: string) =>
+    editor.edit({
+      method: 'model.apply',
+      params: {
+        sessionId: editor.state().sessionId,
+        operationId: randomUUID(),
+        expectedRevision: editor.state().revision,
+        operator: 'update_model_manifest',
+        input: { name },
+      },
+    });
+  edit('人工更新名称');
+  await task.run(randomUUID(), {
+    kind: 'undo',
+    checkpoint: { kind: 'checkpoint', id: commit.checkpoint.id },
+    base: commit.base,
+  });
+  expect(
+    events.findLast((event) => event.kind === 'task.blocked'),
+  ).toMatchObject({ reason: 'stale' });
+  editor.edit({
+    method: 'model.undo',
+    params: {
+      sessionId: editor.state().sessionId,
+      operationId: randomUUID(),
+      expectedRevision: 3,
+    },
+  });
+  editor.edit({
+    method: 'model.undo',
+    params: {
+      sessionId: editor.state().sessionId,
+      operationId: randomUUID(),
+      expectedRevision: 4,
+    },
+  });
+  await editor.flush();
+  expect(await workspaceFingerprint(root)).toBe(seeded);
+  expect((await readWorkspaceSnapshot(root)).document.relationships).toEqual(
+    [],
+  );
+  const reopened = await openEditor(root, { readOnly: true });
+  cleanups.push(() => reopened.close());
+  expect(reopened.snapshot()).toMatchObject({
+    canUndo: false,
+    revision: 3,
+    persistedRevision: 3,
+  });
+  expect(
+    await task.port.call('inspect', {
+      view: 'operation',
+      ref: { kind: 'operation', id: commit.operationId },
+    }),
+  ).toMatchObject({
+    data: { receipt: { status: 'committed', base: commit.base } },
+  });
+  expect(task.snapshot().events.map(({ sequence }) => sequence)).toEqual(
+    events.map((_, index) => index + 1),
+  );
+});
+
+it('keeps proposals read-only to tools and revokes an old version after concurrent manual editing', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root);
+  cleanups.push(() => editor.close(true));
+  const taskId = randomUUID();
+  const events: ModelingWorkbenchEvent[] = [];
+  const task = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: taskId,
+      subject: 'desktop-modeler',
+      mode: 'W',
+      contexts: 'all',
+      approver: taskId,
+      createContexts: true,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify: (event) => events.push(event),
+  });
+  cleanups.push(() => task.close());
+  const apply = (program: string) =>
+    task.run(randomUUID(), { kind: 'eml', program, intent: 'apply' });
+  await apply(seed);
+  await apply(rename);
+  function card() {
+    const event = events.findLast(
+      (item) => item.kind === 'task.blocked' && item.reason === 'approval',
+    );
+    if (event?.kind !== 'task.blocked' || !event.proposal)
+      throw Error('no proposal');
+    return event.proposal;
+  }
+  const first = card();
+  expect(first.diff).toMatchObject([{ before: '溪桥课堂', after: '溪桥学院' }]);
+  expect(await task.port.call('review', { view: 'pending' })).toMatchObject({
+    data: { items: [{ ref: first.proposalRef }] },
+  });
+  expect(
+    await task.port.call('review', { view: 'impact', ref: first.proposalRef }),
+  ).toMatchObject({ status: 'ok', data: { items: first.impact } });
+  await expect(
+    task.port.call('review', {
+      view: 'decision',
+      ref: first.proposalRef,
+      decision: 'approved',
+    }),
+  ).rejects.toThrow();
+  await task.decide({ ...first, approved: false });
+  expect(
+    await task.port.call('review', {
+      view: 'decision',
+      ref: first.proposalRef,
+    }),
+  ).toMatchObject({ data: { decision: 'rejected' } });
+  await apply(rename);
+  const stale = card();
+  editor.edit({
+    method: 'model.apply',
+    params: {
+      sessionId: editor.state().sessionId,
+      operationId: randomUUID(),
+      expectedRevision: 1,
+      operator: 'update_model_manifest',
+      input: { name: '另一窗口人工编辑' },
+    },
+  });
+  await task.decide({ ...stale, approved: true });
+  expect(
+    events.findLast((event) => event.kind === 'task.blocked'),
+  ).toMatchObject({ reason: 'stale' });
+  expect(
+    (await readWorkspaceSnapshot(root)).document.entities.some(
+      ({ label }) => label === '溪桥学院',
+    ),
+  ).toBe(false);
+  await apply(rename);
+  const approved = card();
+  await task.decide({ ...approved, approved: true });
+  expect(
+    await task.port.call('review', {
+      view: 'decision',
+      ref: approved.proposalRef,
+    }),
+  ).toMatchObject({ data: { decision: 'approved' } });
+  expect(editor.snapshot().revision).toBe(3);
+});
+
+it('exports one metadata-only trace per turn with discrete compile, preflight, approval wait and durable publication spans', async () => {
+  const { root } = await workspace();
+  const exported: {
+    name: string;
+    traceId: string;
+    parentSpanId: string;
+    spanId: string;
+    startTimeUnixNano: string;
+    endTimeUnixNano: string;
+    attributes: {
+      key: string;
+      value: { stringValue?: string; intValue?: string; doubleValue?: number };
+    }[];
+  }[] = [];
+  const server = createServer(async (request, response) => {
+    const bytes = await buffer(request);
+    const body = JSON.parse(
+      (request.headers['content-encoding'] === 'gzip'
+        ? gunzipSync(bytes)
+        : bytes
+      ).toString(),
+    ) as {
+      resourceSpans: { scopeSpans: { spans: typeof exported }[] }[];
+    };
+    for (const { scopeSpans } of body.resourceSpans)
+      for (const { spans } of scopeSpans) exported.push(...spans);
+    response.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+  });
+  await once(server.listen(0, '127.0.0.1'), 'listening');
+  cleanups.push(async () => {
+    const closed = once(server, 'close');
+    server.close();
+    await closed;
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('no endpoint');
+  const telemetry = await createHarnessTelemetry({
+    LANGFUSE_BASE_URL: `http://127.0.0.1:${address.port}`,
+    LANGFUSE_PUBLIC_KEY: 'pk-lf-workbench-test',
+    LANGFUSE_SECRET_KEY: 'sk-lf-workbench-test',
+    EVIDENCE_OTEL_CAPTURE_CONTENT: '1',
+  });
+  const editor = await openEditor(root);
+  cleanups.push(() => editor.close(true));
+  const taskId = randomUUID(),
+    turnId = randomUUID();
+  let proposal: Extract<
+    ModelingWorkbenchEvent,
+    { kind: 'task.blocked' }
+  >['proposal'];
+  const task = await openModelingWorkbench(editor, {
+    telemetry,
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: taskId,
+      subject: 'desktop-modeler',
+      mode: 'W',
+      contexts: 'all',
+      approver: taskId,
+      createContexts: true,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify(event) {
+      if (event.kind === 'task.blocked' && event.proposal)
+        proposal = event.proposal;
+    },
+  });
+  cleanups.push(() => task.close());
+  try {
+    await task.run(randomUUID(), {
+      kind: 'eml',
+      program: seed,
+      intent: 'apply',
+    });
+    await task.run(turnId, { kind: 'eml', program: rename, intent: 'apply' });
+    if (!proposal) throw Error('missing proposal');
+    await task.decide({ ...proposal, approved: true });
+  } finally {
+    await telemetry.shutdown();
+  }
+  expect(
+    exported.filter(({ name }) => name === 'invoke_agent evidence-pi'),
+  ).toHaveLength(2);
+  const attribute = (span: (typeof exported)[number], key: string) =>
+    span.attributes.find((attr) => attr.key === key)?.value;
+  const traced = exported.find(
+    (span) =>
+      span.name === 'invoke_agent evidence-pi' &&
+      attribute(span, 'evidence.turn.id')?.stringValue === turnId,
+  );
+  if (!traced)
+    throw Error(
+      JSON.stringify(
+        exported.map(({ name, attributes }) => [
+          name,
+          attributes.map(({ key }) => key),
+        ]),
+      ),
+    );
+  const children = exported.filter(
+    ({ parentSpanId, traceId }) =>
+      parentSpanId === traced.spanId && traceId === traced.traceId,
+  );
+  expect(children.map(({ name }) => name)).toEqual([
+    'compile',
+    'preflight',
+    'approval_wait',
+    'commit',
+  ]);
+  for (const [index, span] of children.entries()) {
+    expect(BigInt(span.endTimeUnixNano)).toBeGreaterThanOrEqual(
+      BigInt(span.startTimeUnixNano),
+    );
+    if (index > 0)
+      expect(BigInt(span.startTimeUnixNano)).toBeGreaterThanOrEqual(
+        BigInt(children[index - 1]!.endTimeUnixNano),
+      );
+    expect(attribute(span, 'evidence.operation.id')?.stringValue).not.toBe(
+      proposal.operationId,
+    );
+  }
+  expect(
+    attribute(traced, 'evidence.workbench.first_visible_ms'),
+  ).toBeDefined();
+  expect(attribute(traced, 'evidence.workbench.first_write_ms')).toBeDefined();
+  expect(
+    attribute(traced, 'evidence.workbench.approval_wait_ms'),
+  ).toBeDefined();
+  expect(JSON.stringify(exported)).not.toMatch(
+    /溪桥课堂|溪桥学院|课程业务|workbench-/,
+  );
+});
+
+it('isolates host tasks by owner, replays a real story and rejects expired source navigation', async () => {
+  const { root, document } = await workspace(true);
+  const flow =
+    createStoryIndex(document).flows.find(
+      ({ flowId }) => flowId === 'product-procurement',
+    ) ??
+    createStoryIndex(document).flows.find(
+      ({ source }) => source === 'authored',
+    )!;
+  let done = Promise.withResolvers<ModelingWorkbenchEvent>();
+  const runtime = createRuntimeHost(({ params }) => {
+    if (params.type !== 'modeling') return;
+    const event = params.data.event as ModelingWorkbenchEvent;
+    if (event.kind === 'task.finished') done.resolve(event);
+  });
+  cleanups.push(() => runtime.shutdown(true));
+  const request = async (method: Method, params: Record<string, unknown>) => {
+    const parsed = parseRequest(method, params);
+    return parseResult(await runtime.handle(parsed), parsed);
+  };
+  const { sessionId } = await request('workspace.open', { root });
+  const taskId = randomUUID(),
+    clientId = randomUUID();
+  const before = await workspaceFingerprint(root);
+  const scope = {
+    version: MODELING_WORKBENCH_VERSION,
+    mode: 'R',
+    selection: { flowId: flow.flowId },
+    sessionId,
+    taskId,
+    clientId,
+  };
+  await request('modeling.start', {
+    ...scope,
+    turnId: randomUUID(),
+    action: { kind: 'replay' },
+  });
+  await done.promise;
+  const snapshot = ModelingWorkbenchSnapshotSchema.parse(
+    (await request('modeling.snapshot', { sessionId, clientId, taskId })).data,
+  );
+  const rehearsal = snapshot.events.find(
+    (event) => event.kind === 'rehearsal.finished',
+  );
+  expect(rehearsal).toMatchObject({
+    passed: true,
+    compiledCount: flow.steps.length,
+    totalCount: flow.steps.length,
+  });
+  const sources = snapshot.events.find(
+    (event) => event.kind === 'source.resolved',
+  );
+  if (sources?.kind !== 'source.resolved') throw Error('no source');
+  const source = sources.sources.find((item) => item.jump)!;
+  const locator = {
+    sessionId,
+    clientId,
+    taskId,
+    ref: source.ref,
+    base: sources.base,
+    field: source.field,
+  };
+  expect(await request('modeling.locate', locator)).toMatchObject({
+    data: { location: { flowId: flow.flowId } },
+  });
+  await expect(
+    request('modeling.snapshot', { sessionId, taskId, clientId: randomUUID() }),
+  ).rejects.toThrow('MODELING_TASK_UNAVAILABLE');
+  done = Promise.withResolvers<ModelingWorkbenchEvent>();
+  await request('modeling.start', {
+    ...scope,
+    turnId: randomUUID(),
+    action: { kind: 'what_if', omit: [flow.steps[0]!.ref] },
+  });
+  await done.promise;
+  expect(await workspaceFingerprint(root)).toBe(before);
+  const varied = ModelingWorkbenchSnapshotSchema.parse(
+    (await request('modeling.snapshot', { sessionId, clientId, taskId })).data,
+  );
+  expect(
+    varied.events.findLast((event) => event.kind === 'rehearsal.finished'),
+  ).toMatchObject({ mode: 'what_if', passed: false });
+  await request('model.apply', {
+    sessionId,
+    expectedRevision: 0,
+    operationId: randomUUID(),
+    operator: 'update_model_manifest',
+    input: { name: '改版' },
+  });
+  expect(await request('modeling.locate', locator)).toMatchObject({
+    data: { location: null },
+  });
+});
+
+it('aborts an in-flight turn without turning cancellation into a failed operation', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root, { readOnly: true });
+  cleanups.push(() => editor.close());
+  const started = Promise.withResolvers<void>();
+  const events: ModelingWorkbenchEvent[] = [];
+  const taskId = randomUUID();
+  const task: ModelingWorkbench = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: taskId,
+      subject: 'desktop-modeler',
+      mode: 'R',
+      contexts: 'all',
+      createContexts: false,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify: (event) => events.push(event),
+    prompt: () => ({
+      async run({ signal }) {
+        started.resolve();
+        const stopping = Promise.withResolvers<void>();
+        signal.addEventListener('abort', () => stopping.reject(signal.reason), {
+          once: true,
+        });
+        await stopping.promise;
+        return { status: 'cancelled' };
+      },
+    }),
+  });
+  cleanups.push(() => task.close());
+  const before = await workspaceFingerprint(root);
+  const pending = task.run(randomUUID(), {
+    kind: 'prompt',
+    text: '核对已存凭证',
+  });
+  await started.promise;
+  task.cancel();
+  await pending;
+  expect(events.map(({ kind }) => kind)).toEqual([
+    'task.started',
+    'task.finished',
+  ]);
+  expect(events.at(-1)).toMatchObject({ status: 'cancelled', saved: false });
+  expect(await workspaceFingerprint(root)).toBe(before);
+});

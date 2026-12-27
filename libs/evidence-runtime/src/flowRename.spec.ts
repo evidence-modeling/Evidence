@@ -2,11 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import {
-  createEvidenceTools,
-  TOOL_NAMES,
-  type EvidenceMcpAppClient,
-} from '@evidence/mcp';
+import { evaluateScenario } from '@evidence/fulfillment';
+import { previewFlowRename } from '@evidence/model-session/contracts';
 import {
   createPaymentStory,
   createProcurementModel,
@@ -16,9 +13,7 @@ import {
   strictValidateDomainModel,
 } from '@evidence/model-core';
 import { applyModelPatches } from '@evidence/model-session';
-import { isRecord } from '@evidence/schema';
 import { openEditor } from './editor.js';
-import { bindWorkspaceMcp } from './workspaceMcp.js';
 import { createWorkspace, readWorkspaceSnapshot } from './workspaces.js';
 
 function fixture() {
@@ -110,61 +105,31 @@ function fixture() {
 }
 
 it('commits previewed typed references together, reopens on disk, and undoes once', async () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'mcp-rename-flow-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'editor-rename-flow-'));
   const document = fixture();
   expect(strictValidateDomainModel(document).issues).toEqual([]);
   try {
     await createWorkspace(root, document);
     const editor = await openEditor(root);
     const initial = editor.snapshot();
-    const binding = bindWorkspaceMcp(editor);
     try {
-      const client = {
-        getDomainModel: (options) =>
-          binding.handle(initial.sessionId, {
-            method: 'get_domain_model',
-            ...options,
-          }),
-        commitOperator: (request) =>
-          binding.handle(initial.sessionId, {
-            method: 'commit_model_operator',
-            request,
-          }),
-        readModelDiagnostics: () =>
-          Promise.reject(new Error('sensors not run in this test')),
-      } as Pick<
-        EvidenceMcpAppClient,
-        'getDomainModel' | 'commitOperator' | 'readModelDiagnostics'
-      >;
-      const tools = createEvidenceTools(client as EvidenceMcpAppClient);
-      const tool = (name: string) => tools.find((item) => item.name === name)!;
-      const preview = tool(TOOL_NAMES.previewFlowRename);
-      const commit = tool(TOOL_NAMES.rename_flow);
-      const replay = tool(TOOL_NAMES.evaluateRuleOrScenario);
-      const before = (
-        await replay.run({ mode: 'scenario', storyId: 'finance' })
-      ).value;
-      expect(before).toMatchObject({
-        steps: expect.arrayContaining([
-          expect.objectContaining({
-            ref: 'requests#request',
-            status: 201,
-            values: expect.objectContaining({ requested_minor_units: 200 }),
-          }),
-        ]),
-      });
+      const before = evaluateScenario(initial.document, 'finance');
+      expect(before).toContainEqual(
+        expect.objectContaining({
+          ref: 'requests#request',
+          status: 201,
+          values: expect.objectContaining({ requested_minor_units: 200 }),
+        }),
+      );
 
       const rename = {
         source: { kind: 'story', id: 'requests' },
         mode: 'id',
         newId: 'finance-requests',
-      };
-      const { value } = await preview.run({ rename });
-      const { previewRevision, changes } = value as {
-        previewRevision: string;
-        changes: { path: string; before: string; after: string }[];
-      };
-      expect(value).toMatchObject({
+      } as const;
+      const preview = previewFlowRename(initial.document, rename);
+      const { previewRevision, changes } = preview;
+      expect(preview).toMatchObject({
         externalReferenceWarning: expect.stringContaining('外部'),
       });
       expect(editor.snapshot()).toEqual(initial);
@@ -182,16 +147,18 @@ it('commits previewed typed references together, reopens on disk, and undoes onc
           `/readStories/${initial.document.readStories.findIndex(({ id }) => id === 'read-request')}/steps/0/sourceStepRef`,
         ].sort(),
       );
-      expect(await commit.run({ rename, previewRevision })).toMatchObject({
-        value: {
-          success: true,
-          revision: 1,
-          undoable: true,
-          renameChanges: changes,
-          createdIds: [],
-          checkStatus: 'unavailable',
+      editor.edit({
+        method: 'model.apply',
+        params: {
+          sessionId: initial.sessionId,
+          operationId: 'rename',
+          expectedRevision: 0,
+          operator: 'rename_flow',
+          input: { rename, previewRevision },
         },
       });
+      await editor.flush();
+      expect(editor.snapshot()).toMatchObject({ revision: 1, canUndo: true });
       expect(editor.snapshot().document).toEqual(
         applyModelPatches(
           initial.document,
@@ -202,16 +169,13 @@ it('commits previewed typed references together, reopens on disk, and undoes onc
           })),
         ),
       );
-      const after = (await replay.run({ mode: 'scenario', storyId: 'finance' }))
-        .value;
-      if (!isRecord(before) || !Array.isArray(before.steps) || !isRecord(after))
-        throw Error('Missing replay steps');
+      const after = evaluateScenario(editor.snapshot().document, 'finance');
       const oldRef = 'requests#request';
       const newRef = 'finance-requests#request';
       const oldInstance = storyStepInstanceId(oldRef, {});
       const newInstance = storyStepInstanceId(newRef, {});
       // The typed provenance moves with the request. Values and conclusions must not.
-      const expected = JSON.stringify(before.steps, (key, value: unknown) => {
+      const expected = JSON.stringify(before, (key, value: unknown) => {
         if (key === 'storyId' && value === rename.source.id)
           return rename.newId;
         if (
@@ -230,10 +194,10 @@ it('commits previewed typed references together, reopens on disk, and undoes onc
           return value.map((id) => (id === oldInstance ? newInstance : id));
         return value;
       });
-      expect(after.steps).toEqual(JSON.parse(expected));
-      await expect(
-        replay.run({ mode: 'scenario', storyId: 'requests' }),
-      ).rejects.toThrow('没有找到故事');
+      expect(JSON.parse(JSON.stringify(after))).toEqual(JSON.parse(expected));
+      expect(evaluateScenario(editor.snapshot().document, 'requests')).toEqual(
+        [],
+      );
 
       const reopened = await openEditor(root, { readOnly: true });
       try {
@@ -267,7 +231,6 @@ it('commits previewed typed references together, reopens on disk, and undoes onc
         initial.document,
       );
     } finally {
-      binding.close();
       await editor.close();
     }
   } finally {

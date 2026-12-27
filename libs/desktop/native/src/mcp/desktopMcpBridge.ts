@@ -1,13 +1,9 @@
 import type { WebContents } from 'electron';
-import type {
-  EvidenceMcpAppRequest,
-  EvidenceMcpAppResult,
-} from '@evidence/mcp/bridge';
+import type { ModelingPort } from '@evidence/mcp/modeling';
 import {
   startMcpBridgeRuntime,
   type McpBridgeRuntimeOptions,
 } from './bridgeRuntime.js';
-import { createMcpRequestHandler } from './requestHandler.js';
 import { registerMcpIpc } from './ipcHandlers.js';
 import {
   mcpClientConfigs,
@@ -19,18 +15,10 @@ import {
 
 type Authorize = (preview: RegistrationPreview) => Promise<boolean>;
 export interface DesktopMcpBridgeOptions
-  extends Pick<
-    McpBridgeRuntimeOptions,
-    | 'getActiveContents'
-    | 'getSessionContents'
-    | 'commitOperator'
-    | 'publishStatus'
-  > {
+  extends Pick<McpBridgeRuntimeOptions, 'publishStatus'> {
   ipcMain: Parameters<typeof registerMcpIpc>[0]['ipcMain'];
-  readSession: (
-    contents: WebContents,
-    request: EvidenceMcpAppRequest,
-  ) => Promise<EvidenceMcpAppResult | undefined>;
+  selectSender: () => WebContents | null;
+  bindModeling: (sender: WebContents) => ModelingPort & { close(): void };
   authorize: Authorize;
   authorizeInitialRegistration?: Authorize;
   platform: NodeJS.Platform;
@@ -53,7 +41,6 @@ export async function startDesktopMcpBridge(
 ): Promise<DesktopMcpBridge> {
   const {
     ipcMain,
-    readSession,
     authorize,
     authorizeInitialRegistration,
     platform,
@@ -64,16 +51,7 @@ export async function startDesktopMcpBridge(
     ...ports
   } = options;
   const configs = mcpClientConfigs({ platform });
-  const runtime = await startMcpBridgeRuntime({
-    ...ports,
-    createHandler: ({ contents, ...deps }) =>
-      createMcpRequestHandler({
-        ...deps,
-        readSession: contents
-          ? (request) => readSession(contents, request)
-          : undefined,
-      }),
-  });
+  const runtime = await startMcpBridgeRuntime(ports);
   let closing: Promise<void> | undefined;
   async function register(confirm: Authorize) {
     if (closing) throw Error('MCP bridge 已关闭。');

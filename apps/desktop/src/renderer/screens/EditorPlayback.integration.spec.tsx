@@ -13,7 +13,7 @@ import {
   deliveryTimeoutRule,
   storySnapshot,
 } from '@evidence/desktop-testing/story';
-import { resolveStoryTraces, createDomainGraph } from '@evidence/model-core';
+import { resolveStoryTraces } from '@evidence/model-core';
 import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
 import { executeOperator } from '@evidence/model-session';
 import { createEmptyDomainModel } from '@evidence/schema';
@@ -30,7 +30,6 @@ import {
 } from '@evidence/desktop-testing/desktopApi';
 import { createDesktopFixture } from '@evidence/desktop-testing';
 import {
-  commandPatch,
   createReadyChainStoryFixture,
   deferred,
   findGlossary,
@@ -41,6 +40,7 @@ import {
   selectStoryTool,
   selectWorkbenchTab,
 } from '../../../tests/editorScreenFixture';
+import { spyModelingRequests } from '../../../tests/modelingFixture';
 
 async function showEntireStory() {
   const graph = within(
@@ -76,91 +76,7 @@ function withDeliveryAnalysis(api: DesktopApiMock) {
 }
 
 describe('Editor playback', () => {
-  it.each(['drawer', 'canvas'] as const)(
-    'applies rehearsal samples from the %s',
-    async (entry) => {
-      const model = createDesktopStoryFixture();
-      const story = model.stories[0]!;
-      const step = story.steps[0]!;
-      const asOf = step.asOf;
-      delete step.asOf;
-      const api = readyProject(model);
-      withDeliveryAnalysis(api);
-      const prompt = api.agent.prompt;
-      api.agent.prompt = async (input) => {
-        const result = await prompt(input);
-        api.agentMock.commitPatch(
-          commandPatch(model, {
-            operator: 'upsert_stories',
-            input: {
-              stories: [
-                {
-                  kind: 'fulfillment',
-                  storyId: story.id,
-                  steps: {
-                    upsert: [
-                      {
-                        ...step,
-                        asOf,
-                        narration: '模拟演练样本，仅用于规则试算与验收测试',
-                      },
-                    ],
-                  },
-                },
-              ],
-            },
-          }),
-          step.workObjectRef,
-        );
-        api.agentMock.emitEvent(
-          {
-            type: 'assistant-message',
-            parts: [{ type: 'text', text: '模拟演练样本已拟定' }],
-            done: true,
-          },
-          input,
-        );
-        return result;
-      };
-      render(
-        <AiConfigurationProvider>
-          <EditorScreen rootPath="/models/procurement" />
-        </AiConfigurationProvider>,
-      );
-      await readyCanvas();
-      await selectCanvasFlow();
-      const drawer = within(screen.getByRole('region', { name: '业务故事' }));
-      const action = await drawer.findByRole('button', {
-        name: /补全前 \d 步示例单据/,
-      });
-      expect(drawer.getByText('待补示例单据')).toBeVisible();
-      expect(
-        drawer.queryByText(/尚未记录具体交易实例|业务事实待补齐/),
-      ).toBeNull();
-      fireEvent.keyDown(window, { key: 'l', metaKey: true });
-      if (entry === 'drawer') fireEvent.click(action);
-      else {
-        fireEvent.keyDown(screen.getByRole('button', { name: '建模操作' }), {
-          key: 'Enter',
-        });
-        fireEvent.click(
-          await screen.findByRole('menuitem', {
-            name: /为前 [0-9]+ 步拟定模拟演练数据/,
-          }),
-        );
-      }
-      expect(
-        await screen.findByRole('button', { name: '撤回本轮' }),
-      ).toBeEnabled();
-      expect(api.calls.prompt[0]?.focus).toMatchObject({
-        kind: 'canvas',
-        rehearsal: { flowId: story.id, fromStep: 1 },
-      });
-      expect(api.calls.prompt[0]?.text).toContain('补齐自洽的模拟演练数据');
-    },
-  );
-
-  it('allows business rehearsal while hiding the engineering gap', async () => {
+  it('starts business rehearsal while hiding the engineering gap', async () => {
     const model = createDesktopStoryFixture();
     const step = model.stories[0]!.steps[0]!;
     delete step.asOf;
@@ -169,6 +85,7 @@ describe('Editor playback', () => {
       ({ timeRole }) => !timeRole,
     );
     const api = readyProject(model);
+    const modeling = spyModelingRequests(api);
     withDeliveryAnalysis(api);
     render(
       <AiConfigurationProvider>
@@ -185,12 +102,16 @@ describe('Editor playback', () => {
     });
     expect(rehearsal).toBeEnabled();
     fireEvent.click(rehearsal);
-    await waitFor(() =>
-      expect(api.calls.prompt[0]?.focus).toMatchObject({
-        kind: 'canvas',
-        rehearsal: { flowId: model.stories[0].id, fromStep: 1 },
-      }),
-    );
+    await waitFor(() => expect(modeling.starts).toHaveLength(1));
+    expect(modeling.starts[0]).toMatchObject({
+      action: {
+        kind: 'prompt',
+        text: expect.stringContaining('模拟演练样本'),
+      },
+    });
+    expect(modeling.starts[0]?.action).not.toMatchObject({
+      text: expect.stringContaining('upsert_stories'),
+    });
   });
 
   it.each([1, 3, 7])(
@@ -1037,7 +958,6 @@ describe('Editor playback', () => {
       }),
     );
     fireEvent.click(await sandbox.findByRole('button', { name: /^到期仍未/ }));
-    expect(api.calls.prompt).toHaveLength(0);
     expect(
       sandbox.queryByRole('button', { name: '和 AI 一起续写异常分支' }),
     ).toBeNull();
@@ -1096,6 +1016,7 @@ describe('Editor playback', () => {
     const document = createDesktopStoryFixture();
     const request = document.stories[0]!.steps[1]!;
     const api = readyProject(document);
+    const modeling = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
     await readyCanvas();
     await selectCanvasFlow();
@@ -1121,326 +1042,15 @@ describe('Editor playback', () => {
     );
     const input = screen.getByRole('textbox', { name: '业务场景' });
     expect(input).toHaveFocus();
+    expect((input as HTMLTextAreaElement).value).toContain('续写异常分支');
     fireEvent.change(input, { target: { value: '如果采购方主动撤单呢？' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() =>
-      expect(api.calls.prompt[0]?.focus).toEqual({
-        kind: 'what_if',
-        flowId: 'procurement',
-        storyId: 'procurement',
-        stepId: request.id,
-        stepRef: `procurement#${request.id}`,
-        entityId: request.workObjectRef,
-      }),
-    );
-  });
-
-  it('continues a multi-turn What-If interview and reviews a compensation fork in playback', async () => {
-    const document = createDesktopStoryFixture();
-    document.rules = [];
-    const [, request, receipt] = document.stories[0]!.steps;
-    const breachAsOf = '2026-11-12T09:00:00.000Z';
-    receipt.asOf = '2026-11-11T08:30:00Z';
-    const label = '双方逐项复核后共同签署的用户故事交付验收凭证';
-    document.entities.find(({ id }) => id === receipt.workObjectRef)!.label =
-      label;
-    const condition = `超期后才出具《${label}》`;
-    const exceptionStory = '供应方申请补验。';
-    const confirmedStory = '由采购方复核并出具补验回执，确认这个处置，请记录。';
-    const followUp = '由谁复核，凭什么确认补验完成？';
-    const api = readyProject(document);
-    const prompt = api.agent.prompt;
-    api.agent.prompt = async (input) => {
-      const result = await prompt(input);
-      expect(input.focus).toMatchObject({
-        kind: 'what_if',
-        flowId: 'procurement',
-        storyId: 'procurement',
-        stepId: request.id,
-        entityId: request.workObjectRef,
-        triggerKind: 'late_confirmation',
-      });
-      if (input.text === exceptionStory) {
-        api.agentMock.emitEvent(
-          {
-            type: 'assistant-message',
-            parts: [{ type: 'text', text: followUp }],
-            done: true,
-          },
-          input,
-        );
-      } else {
-        expect(input.text).toBe(confirmedStory);
-        const patch = commandPatch(document, {
-          operator: 'grow_fulfillment',
-          input: {
-            contractContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
-            breachOutcomes: [
-              {
-                requestRef: request.workObjectRef,
-                condition,
-                breachRule: deliveryTimeoutRule,
-                forkSource: {
-                  storyId: 'procurement',
-                  stepId: request.id,
-                  asOf: breachAsOf,
-                  values: { expired_at: breachAsOf },
-                },
-                outcome: {
-                  kind: 'remedy_pair',
-                  remedyRequest: {
-                    name: 'Reinspection Request',
-                    label: '补验申请',
-                    deadlineMeaning: '按约定时限完成补验',
-                    responsibleRoleRef: 'd3b950a6-2c37-5e79-ab67-bf0d3bcf8f05',
-                  },
-                  remedyConfirmation: {
-                    name: 'Reinspection Receipt',
-                    label: '补验回执',
-                    responsibleRoleRef: '60db6e9d-fb72-5844-a565-ecfdfeabe61b',
-                  },
-                },
-              },
-            ],
-          },
-        });
-        api.agentMock.commitPatch(patch, request.workObjectRef);
-        api.agentMock.emitEvent(
-          {
-            type: 'assistant-message',
-            parts: [{ type: 'text', text: '已生成补验分支，请复核。' }],
-            done: true,
-          },
-          input,
-        );
-      }
-      return result;
-    };
-    render(
-      <AiConfigurationProvider>
-        <EditorScreen rootPath="/models/procurement" />
-      </AiConfigurationProvider>,
-    );
-    await readyCanvas();
-    await selectCanvasFlow();
-    await screen.findByRole('article', { name: '业务单据' });
-    const next = screen.getByRole('button', { name: /下一步/ });
-    fireEvent.click(next);
-    const pane = within(screen.getByRole('region', { name: '业务故事' }));
-    await act(async () => undefined);
-    fireEvent.click(
-      pane.getByRole('button', {
-        name: '如果违约或超时',
-        expanded: false,
-      }),
-    );
-    for (const name of [/^到期仍未/, /^超时后才/]) {
-      const card = await pane.findByRole('button', { name });
-      expect(card).toHaveTextContent(`《${label}》`);
-      fireEvent.click(card);
-      await waitFor(() => expect(card).toHaveAttribute('aria-pressed', 'true'));
-      expect(
-        await pane.findByRole('region', { name: '后续故事中断' }),
-      ).toHaveTextContent(`第 3 步 · ${label}`);
-      expect(next).toBeDisabled();
-    }
-    expect(api.calls.prompt).toHaveLength(0);
-    expect(pane.queryByRole('form', { name: '固化违约分支' })).toBeNull();
-    fireEvent.click(
-      pane.getByRole('button', { name: '和 AI 一起续写异常分支' }),
-    );
-    const input = screen.getByRole('textbox', { name: '业务场景' });
-    expect(input).toHaveFocus();
-    expect(input).toHaveAttribute(
-      'placeholder',
-      '讲出接下来的异常故事，或说明为何不算违约…',
-    );
-    const dock = screen.getByRole('region', { name: '画布 AI 对话' });
-    const send = (text: string) => {
-      fireEvent.change(input, { target: { value: text } });
-      fireEvent.keyDown(input, { key: 'Enter' });
-    };
-    send(exceptionStory);
-    await waitFor(() => expect(dock).toHaveTextContent(followUp));
-    await waitFor(() => expect(input).toHaveValue(''));
-    expect(api.calls.persistence).toHaveLength(0);
-    expect(pane.getByRole('button', { name: /^超时后才/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    send(confirmedStory);
-    await screen.findByRole('region', { name: '本轮模型修改' });
-    expect(dock).toHaveTextContent('已生成补验分支，请复核。');
-    expect(dock).toHaveTextContent(exceptionStory);
-    expect(dock).toHaveTextContent(confirmedStory);
-    expect(dock).toHaveTextContent(followUp);
-    expect(api.calls.prompt).toHaveLength(2);
-    expect(api.calls.prompt[1]?.focus).toEqual(api.calls.prompt[0]?.focus);
-    expect(screen.getByRole('region', { name: '业务故事' })).toBeVisible();
-    expect(
-      screen
-        .getByRole('region', { name: '业务故事' })
-        .querySelector('[data-story-step="2"]'),
-    ).toHaveAttribute('aria-current', 'step');
-    await waitFor(() => expect(api.calls.persistence).toHaveLength(1));
-    const saved = api.calls.persistence[0]!.document;
-    expect(saved.rules.filter(({ kind }) => kind === 'breach')).toEqual([
-      expect.objectContaining(deliveryTimeoutRule),
-    ]);
-    expect(saved.stories[0]).toEqual(document.stories[0]);
-    expect(saved.stories.at(-1)).toMatchObject({
-      kind: 'breach_branch',
-      forkedFrom: {
-        storyId: 'procurement',
-        stepId: request.id,
-        reason: condition,
-        asOf: breachAsOf,
-      },
-      steps: [
-        {
-          asOf: breachAsOf,
-          values: { expired_at: breachAsOf },
-        },
-      ],
+    await waitFor(() => expect(modeling.starts).toHaveLength(1));
+    expect(modeling.starts[0]).toMatchObject({
+      selection: expect.objectContaining({ flowId: 'procurement' }),
+      action: { kind: 'prompt', text: '如果采购方主动撤单呢？' },
     });
-    expect(
-      createDomainGraph(saved).breachOutcomesOf(request.workObjectRef),
-    ).toMatchObject([
-      {
-        kind: 'compensation_pair',
-        edge: { notes: condition, breachRuleRef: deliveryTimeoutRule.id },
-        compensation: {
-          request: { label: '补验申请' },
-          confirmations: [{ label: '补验回执' }],
-        },
-      },
-    ]);
-    expect(
-      await pane.findByRole('button', {
-        name: '查看分支「补验申请」',
-      }),
-    ).toBeEnabled();
-    expect(
-      await screen.findByRole('button', { name: '分支 · 补验申请' }),
-    ).toBeEnabled();
-    fireEvent.click(await pane.findByRole('button', { name: /^超时后才/ }));
-    await act(async () => undefined);
-    expect(
-      pane.getByRole('region', { name: '已约定的异常处置' }),
-    ).toHaveTextContent(condition);
-  });
-
-  it('reviews a correction to the current rule in the shared conversation and recalculates the story', async () => {
-    const document = createDesktopStoryFixture();
-    const request = document.stories[0]!.steps[1]!;
-    const rule = document.rules[0]!;
-    const expression =
-      'confirmation.confirmed_at <= request.expired_at + duration("24h")';
-    const authorization = '双方已确认可在原期限后一日内签收，请修订完成规则。';
-    const api = readyProject(document);
-    api.story.read = vi.fn(async ({ flowId }) =>
-      storySnapshot(
-        resolveStoryTraces(api.agentMock.liveModel()!.document),
-        flowId,
-      ),
-    );
-    const prompt = api.agent.prompt;
-    api.agent.prompt = async (input) => {
-      const result = await prompt(input);
-      expect(input.focus).toMatchObject({
-        kind: 'what_if',
-        entityId: request.workObjectRef,
-        triggerKind: 'late_confirmation',
-        targetedRuleId: rule.id,
-      });
-      if (input.text === authorization) {
-        api.agentMock.commitPatch(
-          commandPatch(
-            document,
-            {
-              operator: 'mutate_rules',
-              input: { upsert: [{ ruleId: rule.id, patch: { expression } }] },
-            },
-            '双方确认展期条件',
-          ),
-          request.workObjectRef,
-        );
-        api.agentMock.emitEvent(
-          {
-            type: 'assistant-message',
-            parts: [{ type: 'text', text: '已更新完成规则，请复核。' }],
-            done: true,
-          },
-          input,
-        );
-      } else {
-        expect(input.text).toContain('放行依据');
-        api.agentMock.emitEvent(
-          {
-            type: 'assistant-message',
-            parts: [{ type: 'text', text: '双方同意的展期是多久？' }],
-            done: true,
-          },
-          input,
-        );
-      }
-      return result;
-    };
-    render(<EditorScreen rootPath="/models/procurement" />);
-    await readyCanvas();
-    await selectCanvasFlow();
-    await screen.findByRole('article', { name: '业务单据' });
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
-    const pane = within(screen.getByRole('region', { name: '业务故事' }));
-    await act(async () => undefined);
-    fireEvent.click(
-      pane.getByRole('button', {
-        name: '如果违约或超时',
-        expanded: false,
-      }),
-    );
-    fireEvent.click(await pane.findByRole('button', { name: /^超时后才/ }));
-    expect(
-      await pane.findByRole('region', { name: '后续故事中断' }),
-    ).toHaveTextContent('交付确认');
-    fireEvent.keyDown(window, { key: 'l', metaKey: true });
-    fireEvent.keyDown(screen.getByRole('button', { name: '建模操作' }), {
-      key: 'Enter',
-    });
-    fireEvent.click(
-      await screen.findByRole('menuitem', { name: '质疑当前判定规则' }),
-    );
-    const dock = await screen.findByRole('region', { name: '画布 AI 对话' });
-    await within(dock).findByText('双方同意的展期是多久？');
-    const input = screen.getByRole('textbox', { name: '业务场景' });
-    fireEvent.change(input, { target: { value: authorization } });
-    const send = screen.getByRole('button', { name: '发送推演请求' });
-    await waitFor(() => expect(send).toBeEnabled());
-    fireEvent.click(send);
-    await waitFor(() => expect(api.calls.persistence).toHaveLength(1));
-    expect(screen.getByRole('region', { name: '业务故事' })).toBeVisible();
-    expect(api.calls.persistence[0]!.document.rules[0]!.expression).toBe(
-      expression,
-    );
-    expect(api.calls.persistence[0]!.document.stories).toEqual(
-      document.stories,
-    );
-    await waitFor(() =>
-      expect(vi.mocked(api.story.read).mock.lastCall?.[0].revision).toBe(
-        api.agentMock.liveModel()!.revision,
-      ),
-    );
-    fireEvent.click(await pane.findByRole('button', { name: /^超时后才/ }));
-    expect(
-      await pane.findByRole('region', { name: '后续故事中断' }),
-    ).toHaveTextContent('交付确认');
-    expect(dock).toHaveTextContent('双方同意的展期是多久？');
-    expect(dock).toHaveTextContent(authorization);
-    expect(
-      screen
-        .getByRole('region', { name: '业务故事' })
-        .querySelector('[data-story-step="2"]'),
-    ).toHaveAttribute('aria-current', 'step');
+    expect(request.workObjectRef).toBeTruthy();
   });
 
   it('plays on the stage with the companion graph folded', async () => {
@@ -1850,7 +1460,6 @@ describe('Editor playback', () => {
         expect(startSession).not.toHaveBeenCalled();
         expect(invoke).not.toHaveBeenCalled();
         expect(api.calls.persistence).toHaveLength(0);
-        expect(api.calls.prompt).toHaveLength(0);
       } finally {
         vi.useRealTimers();
       }
@@ -1910,7 +1519,6 @@ describe('Editor playback', () => {
       expect(startSession).not.toHaveBeenCalled();
       expect(invoke).not.toHaveBeenCalled();
       expect(api.calls.persistence).toHaveLength(0);
-      expect(api.calls.prompt).toHaveLength(0);
     } finally {
       vi.useRealTimers();
     }

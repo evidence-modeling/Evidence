@@ -25,15 +25,9 @@ import {
   projectModelStories,
   type FlowScenarioTrace,
 } from '@evidence/model-core';
-import {
-  unconfiguredAgentSessionState,
-  type AgentEventPayload,
-  type AgentTurnIdentity,
-  type AgentSessionState,
-  type AgentPromptInput,
-  type CanvasContextRegistration,
-  type SensorReport,
-  type SensorReportPayload,
+import type {
+  SensorReport,
+  SensorReportPayload,
 } from '@evidence/desktop-contracts/agentIpc';
 import type { ArtifactStatus } from '@evidence/desktop-contracts/delivery';
 import type { EvidenceDesktopApi } from '@evidence/desktop-contracts/ipc';
@@ -172,14 +166,8 @@ export const healthyReport = (
   ...overrides,
 });
 
-/** Test hooks for the agent surface; nothing here touches real IPC. */
+/** Publish deterministic editor projections and sensor reports to renderer tests. */
 export interface AgentMockController {
-  emitSessionState: (state: AgentSessionState) => void;
-  /** Streams one agent event to every renderer subscriber. */
-  emitEvent: (
-    event: AgentEventPayload['event'],
-    turn: AgentTurnIdentity,
-  ) => void;
   /** Streams one sensor verdict to every renderer subscriber. */
   emitReport: (report: SensorReport) => void;
   /** Publishes a new snapshot from the simulated server. */
@@ -189,15 +177,12 @@ export interface AgentMockController {
     turnId?: string,
   ) => PatchCommittedPayload;
   liveModel: () => LiveModelInput | undefined;
-  /** Canvas selections the renderer published. */
-  canvasContexts: CanvasContextRegistration[];
 }
 
 /** Test hooks for the MCP bridge; nothing here touches a real socket. */
 export interface McpMockController {
   /** Main asks the renderer to answer one tool call. */
   request: (request: McpRendererRequest) => void;
-  requestWrite: (patch: ModelPatchRequest) => void;
   /** Answers the renderer sent back, in order. */
   responses: McpRendererResponse[];
   /** Broadcasts a bridge status to the renderer. */
@@ -219,9 +204,7 @@ export interface DesktopApiMock extends EvidenceDesktopApi {
     showOpenDialog: number;
     showCreateDialog: number;
     create: CreateProjectInput[];
-    prompt: AgentPromptInput[];
-    warmSession: string[];
-    abort: string[];
+    modeling: Record<string, unknown>[];
     triggerSensors: string[];
     modelChanged: string[];
     deliveryLivePreview: string[];
@@ -290,9 +273,7 @@ export const installDesktopApi = ({
     showOpenDialog: 0,
     showCreateDialog: 0,
     create: [],
-    prompt: [],
-    warmSession: [],
-    abort: [],
+    modeling: [],
     triggerSensors: [],
     modelChanged: [],
     deliveryLivePreview: [],
@@ -303,11 +284,6 @@ export const installDesktopApi = ({
       ? openResult.project.rootPath
       : '/models/procurement';
 
-  const sessionListeners = new Set<(state: AgentSessionState) => void>();
-  const sessionStates = new Map<string, AgentSessionState>();
-  const sessionStateFor = (root: string) =>
-    sessionStates.get(root) ?? unconfiguredAgentSessionState(root);
-  const eventListeners = new Set<(payload: AgentEventPayload) => void>();
   const reportListeners = new Set<(payload: SensorReportPayload) => void>();
   const artifactListeners = new Set<(status: ArtifactStatus) => void>();
   const persistenceListeners = new Set<(status: PersistenceStatus) => void>();
@@ -381,7 +357,6 @@ export const installDesktopApi = ({
     });
   }
   let nextPatchId = 0;
-  const canvasContexts: CanvasContextRegistration[] = [];
   let latest: SensorReport | null = null;
 
   const mcpRequestListeners = new Set<(request: McpRendererRequest) => void>();
@@ -403,9 +378,6 @@ export const installDesktopApi = ({
       for (const listener of mcpRequestListeners) {
         listener(request);
       }
-    },
-    requestWrite(request) {
-      commitPatch(request, 'mcp');
     },
     responses: mcpResponses,
     emitStatus: (next) => {
@@ -455,15 +427,6 @@ export const installDesktopApi = ({
   };
 
   const agentMock: AgentMockController = {
-    emitSessionState: (state) => {
-      sessionStates.set(state.rootPath, state);
-      for (const listener of sessionListeners) listener(state);
-    },
-    emitEvent: (event, { rootPath, persistenceId, turnId }) => {
-      for (const listener of eventListeners) {
-        listener({ rootPath, persistenceId, turnId, event });
-      }
-    },
     emitReport: (report) => {
       latest = report;
       if (!live?.editorId) return;
@@ -476,16 +439,11 @@ export const installDesktopApi = ({
       }
     },
     liveModel: () => live,
-    commitPatch: (
-      request,
-      focusNodeId,
-      turnId = calls.prompt.at(-1)?.turnId,
-    ) => {
+    commitPatch: (request, focusNodeId, turnId) => {
       const payload = commitPatch(request, 'agent', focusNodeId, turnId);
       if (!payload) throw new Error('Expected a model change');
       return payload;
     },
-    canvasContexts,
   };
 
   let workspaceSettings: WorkspaceSettingsSnapshot = {
@@ -611,6 +569,12 @@ export const installDesktopApi = ({
         return result;
       },
       saveDraft: async () => ({ success: false, canceled: true }),
+      async decideModeling() {
+        throw Error('MODEL_WORKBENCH_NOT_BOUND');
+      },
+      async openSecondEditor(rootPath) {
+        calls.openEditorWindow.push(rootPath);
+      },
       listTemplates: async () => ({ success: true, templates }),
       openExample: async (archetypeId) => {
         calls.openExample.push(archetypeId);
@@ -649,6 +613,30 @@ export const installDesktopApi = ({
       },
       async request(sessionId, method, params = {}) {
         if (!live || live.editorId !== sessionId) throw Error('SESSION_CLOSED');
+        if (method === 'modeling.history')
+          return { revision: live.revision, data: { sessions: [] } };
+        if (method === 'modeling.start') {
+          calls.modeling.push(params);
+          return { sessionId, taskId: params.taskId, accepted: true };
+        }
+        if (method === 'modeling.snapshot') {
+          const task = calls.modeling.find(
+            ({ taskId }) => taskId === params.taskId,
+          );
+          if (!task) throw Error('MODELING_TASK_NOT_FOUND');
+          return {
+            revision: live.revision,
+            data: {
+              taskId: task.taskId,
+              sequence: 0,
+              revision: live.revision,
+              events: [],
+              active: true,
+            },
+          };
+        }
+        if (method === 'modeling.cancel' || method === 'modeling.release')
+          return { revision: live.revision, data: {} };
         if (method === 'story.deleteImpact')
           return {
             revision: live.revision,
@@ -756,26 +744,6 @@ export const installDesktopApi = ({
       },
     },
     agent: {
-      discardReviewPreview: async () => undefined,
-      getSessionState: async ({ rootPath }) => sessionStateFor(rootPath),
-      warmSession: async ({ rootPath }) => {
-        calls.warmSession.push(rootPath);
-        return sessionStateFor(rootPath);
-      },
-      onSessionStateChanged: (listener) => {
-        sessionListeners.add(listener);
-        return () => sessionListeners.delete(listener);
-      },
-      prompt: async (input) => {
-        calls.prompt.push(input);
-
-        return { success: true };
-      },
-      abort: async ({ rootPath }) => {
-        calls.abort.push(rootPath);
-
-        return { success: true };
-      },
       triggerSensors: async ({ rootPath }) => {
         calls.triggerSensors.push(rootPath);
         latest = sensorReport;
@@ -783,14 +751,6 @@ export const installDesktopApi = ({
         return sensorReport;
       },
       latestReport: async () => latest,
-      publishCanvasContext: async (input) => {
-        canvasContexts.push(input);
-      },
-      onEvent: (listener) => {
-        eventListeners.add(listener);
-
-        return () => eventListeners.delete(listener);
-      },
       onReport: (listener) => {
         reportListeners.add(listener);
 

@@ -47,6 +47,7 @@ type Options = {
   id: string;
   rootPath: string;
   sourceDigest: string;
+  initialRevision?: number;
   write: (
     document: DomainModelDocument,
     sourceDigest: string,
@@ -62,11 +63,12 @@ export function createLivePersistence({
   id,
   rootPath,
   sourceDigest,
+  initialRevision = 0,
   write,
   publish,
   committed,
 }: Options) {
-  let revision = 0;
+  let revision = initialRevision;
   let writes = 0;
   let pending: LivePersistenceInput | undefined;
   let running: Promise<void> | undefined;
@@ -76,7 +78,7 @@ export function createLivePersistence({
   let disposed = false;
   let latest: PersistenceStatus = {
     persistenceId: id,
-    revision: 0,
+    revision: initialRevision,
     kind: 'persisted',
   };
 
@@ -155,6 +157,13 @@ export function createLivePersistence({
     rootPath,
     status: () => latest,
     hasPending: () => !!(pending || running),
+    adopt(saved: PersistedModel) {
+      ++writes;
+      revision = saved.revision;
+      sourceDigest = saved.sourceDigest;
+      emit({ kind: 'persisted', revision });
+      committed(saved);
+    },
     async matchesDisk(fingerprint: () => Promise<string | null>) {
       while (!disposed) {
         if (running) {

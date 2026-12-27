@@ -139,7 +139,7 @@ function businessSuggestion(
     return {
       title: '拆分为履约对',
       prompt:
-        '请确认这张凭证对应的业务请求和交付事实，再用 upsert_entities 的 split_to_pair 形成履约对。',
+        '请确认这张凭证对应的业务请求和交付事实，再为两者拟定履约关系，供我审阅。',
     };
   return {
     title: '澄清权责与时限',
@@ -269,7 +269,7 @@ function scopedActionsFor(
       {
         title: '把当前骨架固化为首条业务流',
         prompt:
-          '请按现有主线凭证及已知角色顺序调用 upsert_stories，为故事步骤补齐自洽的模拟时点、实例值和旁白。',
+          '请按现有主线凭证及已知角色顺序，为故事步骤拟定自洽的模拟时点、实例值和旁白，供我审阅。',
       },
       {
         title: '按自动推导流程逐项填平缺口',
@@ -370,13 +370,7 @@ export function gapSlotPrompt(
     suggestedPrompt,
   }: BusinessStoryProjection['gapSlots'][number],
 ) {
-  const focus = {
-    target: {
-      kind: 'gap_slot',
-      gapSlotFocus: { flowId, stepSequence, entityId, kind },
-    },
-  };
-  return `请先调用 get_focus_context，传入 ${JSON.stringify(focus)}，读取目标步骤和当前缺口。${suggestedPrompt}`;
+  return `请先查看业务流 ${JSON.stringify(flowId)} 第 ${stepSequence} 步凭证 ${JSON.stringify(entityId)} 的当前缺口（${kind}）。${suggestedPrompt}`;
 }
 
 export function canvasFocusLabel(graph: DomainGraph, focus: AgentTurnFocus) {

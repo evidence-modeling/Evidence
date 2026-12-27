@@ -99,6 +99,7 @@ interface StoryDrawerProps {
   onOpenBranchEntity?: (nodeId: string) => void;
   onDiscussWhatIf?: (focus: WhatIfFocus) => void;
   activeReviewStep?: number;
+  sourceStepRefs?: ReadonlySet<string>;
   stepFocusVersion?: number;
   onReviewStep?: (flowId: string, stepRef: string) => boolean;
   diff?: StoryProjectionDiff;
@@ -203,6 +204,7 @@ export const StoryDrawer = ({
   onOpenPrerequisite,
   onDiscussWhatIf,
   activeReviewStep,
+  sourceStepRefs,
   stepFocusVersion,
   onReviewStep,
   diff,
@@ -675,6 +677,7 @@ export const StoryDrawer = ({
             <StoryScriptView
               key={projection.flowId}
               projection={projection}
+              sourceStepRefs={sourceStepRefs}
               onCorrect={onCorrect}
               retellingReview={retellingReview}
               activeStep={activeStep}

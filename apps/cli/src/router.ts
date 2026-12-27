@@ -2,6 +2,7 @@ import { Console } from 'node:console';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { cac, type CAC, type Command } from 'cac';
+import { workbenchCommand } from './commands/workbench.js';
 import {
   stringOption,
   type CommandContext,
@@ -54,8 +55,18 @@ function createCli(context: CommandContext): CAC {
       );
     });
   cli
-    .command('agent [action]', 'Start a conversation or run exec --prompt')
+    .command(
+      'agent [action]',
+      'Start a short modeling task or run exec --prompt',
+    )
     .option('--prompt <text>', 'Run a single prompt')
+    .option('--edit', 'Allow modeling instead of read-only discussion')
+    .option('--flow <id>', 'Selected story or journey')
+    .option('--step <ref>', 'Selected story occurrence')
+    .option(
+      '--json',
+      'Emit versioned progress as JSON Lines; never approve interactively',
+    )
     .action(async (action: string | undefined, options: CommandOptions) =>
       (await import('./commands/agent.js')).agentCommand(
         action,
@@ -64,8 +75,38 @@ function createCli(context: CommandContext): CAC {
       ),
     );
   cli
-    .command('mcp', 'Serve MCP tools on a workspace or an authorized bridge')
+    .command(
+      'workbench <action>',
+      'Check or apply EML, ask, replay, or verify a modeling operation',
+    )
+    .option('--input <file>', 'EML source for preview or apply')
+    .option('--flow <id>', 'Selected story or journey')
+    .option('--step <ref>', 'Selected story occurrence')
+    .option('--omit <ref>', 'Temporarily omit this occurrence in what-if')
+    .option('--prompt <text>', 'Business question for ask')
+    .option('--edit', 'Allow modeling instead of read-only discussion for ask')
+    .option(
+      '--operation <uuid>',
+      'Inspect the receipt of the original operation',
+    )
+    .option(
+      '--json',
+      'Emit versioned progress as JSON Lines; never approve interactively',
+    )
+    .action(async (action: string, options: CommandOptions) =>
+      workbenchCommand(action, options, context),
+    );
+  cli
+    .command(
+      'mcp',
+      'Serve modeling v2 tools on a workspace or authorized bridge',
+    )
     .option('--stdio', 'Use standard I/O')
+    .option('--edit', 'Authorize workspace modeling; default is read-only')
+    .option(
+      '--flow <id>',
+      'Bind the workspace connection to a selected story or journey',
+    )
     .option(
       '--bridge',
       'Use EVIDENCE_MCP_HTTP_URL and EVIDENCE_MCP_BEARER_TOKEN instead of --workspace',

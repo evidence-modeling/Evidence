@@ -4,7 +4,9 @@ import {
   type ScenarioEvaluation,
 } from '@evidence/fulfillment';
 import {
+  createStoryIndex,
   deriveStoryStepInputs,
+  matchesRuleBinding,
   storyReplaySource,
   storyStepInstanceId,
   storyStepObservations,
@@ -15,6 +17,7 @@ import {
   type FlowStepTrace,
   type ResolvedStoryFixture,
   type ResolvedStoryStep,
+  type StoryIndex,
 } from '@evidence/model-core';
 import type {
   ModelingRef,
@@ -31,7 +34,7 @@ import {
   type StoryFixtureAST,
   type StoryStepAST,
 } from '@evidence/schema';
-import { StoryReader } from '../storyService.js';
+import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
 
 export interface RehearsalRefs {
   resolve(ref: ModelingRef): string | undefined;
@@ -44,14 +47,6 @@ type Diff = Extract<ModelingResponse, { mode: 'what_if' }>['data']['diff'];
 type Source = Replay['sources'][number];
 type JsonValue = Source['value'];
 
-// Qualified by the selected flow, not the author: a journey can call the same
-// author more than once. A local step in its own story has one canonical key.
-function occurrenceKey(flow: FlowScenarioTrace, traceRef: string): string {
-  return !flow.journey && traceRef.startsWith(`${flow.flowId}#`)
-    ? traceRef
-    : `${flow.flowId}:${traceRef}`;
-}
-
 function inputsOf(graph: DomainGraph, step: ResolvedStoryStep) {
   const entity = graph.getEntity(step.workObjectRef)!;
   return deriveStoryStepInputs(
@@ -62,17 +57,65 @@ function inputsOf(graph: DomainGraph, step: ResolvedStoryStep) {
   );
 }
 
+/** A collection member is not a prerequisite required to address or emit the consumer. */
+function collectionMember(
+  graph: DomainGraph,
+  consumer: ResolvedStoryStep,
+  evidence: ResolvedStoryStep,
+): boolean {
+  const source = evidence.workObjectRef;
+  const target = consumer.workObjectRef;
+  if (
+    Object.values(consumer.pathParameters ?? {}).some(
+      ({ stepRef }) => stepRef === evidence.ref,
+    ) ||
+    graph
+      .attributesOf(target)
+      .some(
+        ({ source: field }) =>
+          field?.kind === 'reference' && field.entityRef === source,
+      ) ||
+    graph
+      .outgoing(target)
+      .some(
+        (edge) =>
+          edge.targetRef === source &&
+          edge.targetCardinality?.min === 1 &&
+          edge.targetCardinality.max === 1,
+      )
+  )
+    return false;
+  let many = false;
+  for (const rule of graph.rules()) {
+    if (
+      rule.target?.entityRef !== target &&
+      rule.trigger?.subjectRef !== target
+    )
+      continue;
+    for (const binding of Object.values(rule.bindings)) {
+      if (
+        !('ref' in binding) ||
+        !matchesRuleBinding(graph, source, binding.ref)
+      )
+        continue;
+      if (binding.cardinality !== 'many') return false;
+      many = true;
+    }
+  }
+  return many;
+}
+
 function replayPrefix(
   doc: DomainModelDocument,
   flow: FlowScenarioTrace,
   graph: DomainGraph,
   steps: readonly ResolvedStoryStep[],
   omitted: ReadonlySet<string>,
+  detached: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
+  affected: ReadonlySet<string> = new Set(),
 ) {
-  // Reify the already expanded case so a change affects exactly one occurrence
-  // of a delegated step, not every call of its author. The sandbox has no edits
-  // to entities, rules, roles or relationships. Unavailable references still
-  // point to the omitted fact; do not remove dependency edges to make it pass.
+  // Reify the expanded case, so an overlay affects the selected occurrence, not
+  // the author or another call. Keep required dependency edges to missing facts.
   const runId = flow.flowId;
   const localIds = new Map<string, string>();
   const localId = (ref: string) => {
@@ -124,10 +167,12 @@ function replayPrefix(
             workObjectRef: step.workObjectRef,
             targetActorRef: step.targetActorRef,
             asOf: step.asOf,
-            basedOn: step.basedOn.map(localId),
+            basedOn: step.basedOn
+              .filter((ref) => !detached.get(step.ref)?.has(ref))
+              .map(localId),
             pathParameters: pathParameters(step.pathParameters),
             values: values(step),
-            expect: step.expect,
+            expect: affected.has(step.ref) ? undefined : step.expect,
           },
         ],
   );
@@ -167,6 +212,7 @@ export function rehearse(
   doc: DomainModelDocument,
   args: Request,
   refs: RehearsalRefs,
+  readIndex: () => StoryIndex = () => createStoryIndex(doc),
 ): ModelingResponse {
   const key = refs.resolve(args.ref);
   if (!key) return denied('演练引用不可用。');
@@ -203,7 +249,7 @@ export function rehearse(
   const validation = strictValidateDomainModel(doc);
   if (!validation.valid)
     return blocked('invalid_model', '已存模型未通过校验，无法执行演练。');
-  const { flows, graph } = new StoryReader(doc).index;
+  const { flows, graph } = readIndex();
   const authored = flows.filter(({ source }) => source === 'authored');
   let flow =
     args.ref.kind === 'step'
@@ -216,16 +262,10 @@ export function rehearse(
         );
   let target: FlowStepTrace | undefined;
   if (!flow && (args.ref.kind === 'step' || args.ref.kind === 'example')) {
-    const separator = key.indexOf(':');
-    const flowId = key.slice(
-      0,
-      separator === -1 ? key.indexOf('#') : separator,
-    );
-    const traceRef = separator === -1 ? key : key.slice(separator + 1);
-    const candidate = authored.find(({ flowId: id }) => id === flowId);
-    if (candidate && (separator !== -1 || !candidate.journey)) {
-      target = candidate.steps.find(({ ref }) => ref === traceRef);
-      if (target) flow = candidate;
+    const occurrence = findOccurrence(authored, key);
+    if (occurrence && 'stepId' in occurrence.fact) {
+      target = occurrence.fact;
+      flow = occurrence.flow;
     }
   }
   if (!flow) {
@@ -263,50 +303,66 @@ export function rehearse(
   const varied = new Map<string, ResolvedStoryStep>();
   const omitted = new Set<string>();
   const changedFields = new Map<string, Set<string>>();
+  const affected = new Set<string>();
+  const optionalOmissions = new Set<string>();
+  const detached = new Map<string, Set<string>>();
   if (args.mode === 'what_if') {
     const byRef = new Map(original.map((step) => [step.ref, step]));
     const fixtures = new Map(
       selected.fixtures.map((fixture) => [fixture.ref, fixture]),
     );
-    const prefix = `${selected.flowId}:`;
+    const ancestors = target && new Set([target.ref]);
+    if (ancestors) {
+      const dependencies = new Map<string, readonly string[]>([
+        ...traces.map(({ ref, basedOn }) => [ref, basedOn] as const),
+        ...selected.fixtures.map(
+          ({ ref, dependsOn }) => [ref, dependsOn] as const,
+        ),
+      ]);
+      for (const ref of ancestors)
+        for (const parent of dependencies.get(ref) ?? []) ancestors.add(parent);
+    }
+    const changedTimes = new Set<string>();
     for (const change of args.changes) {
       const changeKey = refs.resolve(change.ref);
-      const traceRef = changeKey?.startsWith(prefix)
-        ? changeKey.slice(prefix.length)
-        : changeKey &&
-            !selected.journey &&
-            changeKey.startsWith(`${selected.flowId}#`)
-          ? changeKey
+      const occurrence = changeKey && findOccurrence(authored, changeKey);
+      const traceRef =
+        occurrence && occurrence.flow === selected
+          ? occurrence.fact.ref
           : undefined;
-      const step = traceRef === undefined ? undefined : byRef.get(traceRef);
-      const allowed = step && (!target || step.ref === target.ref);
+      if (traceRef === undefined || (ancestors && !ancestors.has(traceRef)))
+        return denied('只能更改所选演练范围内的已存实例。');
+      const step = byRef.get(traceRef);
       if (change.kind === 'missing_evidence') {
-        const fixture =
-          change.ref.kind === 'source' &&
-          traceRef !== undefined &&
-          fixtures.get(traceRef);
-        if (fixture && (!target || target.basedOn.includes(fixture.ref))) {
-          omitted.add(fixture.ref);
-        } else if (
-          step &&
-          isEvidenceEntity(graph.getEntity(step.workObjectRef)) &&
-          (allowed ||
-            (change.ref.kind === 'source' &&
-              target?.basedOn.includes(step.ref)))
-        ) {
-          omitted.add(step.ref);
-        } else return denied('只能从所选演练中省略已有的凭证或前提。');
+        if (omitted.has(traceRef)) return denied('同一凭证不能重复省略。');
+        if (
+          (change.ref.kind === 'source' && fixtures.has(traceRef)) ||
+          (step && isEvidenceEntity(graph.getEntity(step.workObjectRef)))
+        )
+          omitted.add(traceRef);
+        else return denied('只能从所选演练中省略已有的凭证或前提。');
         continue;
       }
-      if (!allowed || !step || change.ref.kind === 'field')
+      if (!step || change.ref.kind === 'field')
         return denied('只能更改所选演练步骤的输入或时点。');
       const current = varied.get(step.ref) ?? step;
       if (change.kind === 'input') {
-        const field = inputsOf(graph, step).find(
-          ({ name }) => name === change.field,
-        );
+        const field =
+          inputsOf(graph, step).find(({ name }) => name === change.field) ??
+          storyStepObservations(
+            graph.getEntity(step.workObjectRef)!,
+            graph.rules(),
+            graph,
+          ).find(
+            ({ name, source }) =>
+              source &&
+              name === change.field &&
+              Object.hasOwn(step.values, name),
+          );
         if (!field || !isStoryValueOfType(change.value, field.valueType))
-          return denied('只能更改类型正确的已声明调用方输入。');
+          return denied('只能更改类型正确的已声明输入或已存观测值。');
+        if (changedFields.get(step.ref)?.has(field.name))
+          return denied('同一字段不能重复更改。');
         varied.set(step.ref, {
           ...current,
           values: { ...current.values, [field.name]: change.value },
@@ -315,6 +371,9 @@ export function rehearse(
         if (!fields) changedFields.set(step.ref, (fields = new Set()));
         fields.add(field.name);
       } else {
+        if (changedTimes.has(step.ref))
+          return denied('同一步骤时点不能重复更改。');
+        changedTimes.add(step.ref);
         if (!isTimestampText(change.asOf))
           return denied('演练时点必须包含秒和时区。');
         varied.set(step.ref, { ...current, asOf: change.asOf });
@@ -322,13 +381,38 @@ export function rehearse(
     }
     for (const [ref, variant] of varied) {
       const saved = byRef.get(ref)!;
+      if (omitted.has(ref)) return denied('同一凭证不能同时省略并更改。');
       if (
         saved.asOf === variant.asOf &&
         equalJsonData(saved.values, variant.values)
       )
         varied.delete(ref);
-      else if (omitted.has(ref)) return denied('同一凭证不能同时省略并更改。');
     }
+    for (const ref of omitted) {
+      const evidence = byRef.get(ref);
+      if (!evidence) continue;
+      const consumers = traces.filter(
+        (trace) => trace.basedOn.includes(ref) && !omitted.has(trace.ref),
+      );
+      for (const trace of consumers) {
+        const consumer = byRef.get(trace.ref)!;
+        if (!collectionMember(graph, consumer, evidence)) continue;
+        let edges = detached.get(consumer.ref);
+        if (!edges) detached.set(consumer.ref, (edges = new Set()));
+        edges.add(ref);
+      }
+      if (
+        consumers.length &&
+        consumers.every((consumer) => detached.get(consumer.ref)?.has(ref))
+      )
+        optionalOmissions.add(ref);
+    }
+    for (const ref of [...varied.keys(), ...omitted]) affected.add(ref);
+    for (const fixture of selected.fixtures)
+      if (fixture.dependsOn.some((ref) => affected.has(ref)))
+        affected.add(fixture.ref);
+    for (const step of traces)
+      if (step.basedOn.some((ref) => affected.has(ref))) affected.add(step.ref);
   }
 
   if (journey?.prerequisites?.length) {
@@ -364,7 +448,7 @@ export function rehearse(
     : original;
   const outcomes =
     varied.size || omitted.size
-      ? replayPrefix(doc, selected, graph, steps, omitted)
+      ? replayPrefix(doc, selected, graph, steps, omitted, detached, affected)
       : baseline;
   const diff: Diff = [];
   const gaps: Replay['gaps'] = [];
@@ -393,9 +477,13 @@ export function rehearse(
   const supplied = new Set<string>();
   let blockingRef: ModelingRef | undefined;
   let compiledCount = 0;
-  const verdicts = steps.map((step, i) => {
+  const verdicts = steps.flatMap((step, i) => {
     const ref = stepRef(step.ref);
     const actual = outcomes.get(step.ref);
+    if (optionalOmissions.has(step.ref)) {
+      addDiff(ref, 'evidence', true, undefined);
+      return [];
+    }
     const addGap = (code: string, message: string) =>
       gaps.push({ code, message, ref });
     const gapCount = gaps.length;
@@ -412,7 +500,9 @@ export function rehearse(
         storyStepObservations(entity, graph.rules(), graph),
       ))
         addGap(issue.kind, issue.message);
-      const dependencies = traces[i]!.basedOn;
+      const dependencies = traces[i]!.basedOn.filter(
+        (parent) => !detached.get(step.ref)?.has(parent),
+      );
       if (
         dependencies.some((parent) => {
           const before = earlier.get(parent)?.asOf;
@@ -424,6 +514,23 @@ export function rehearse(
         addGap('causal_clock', '演练时点早于前置凭证。');
       if (actual) {
         for (const message of actual.gaps) addGap('execution_failed', message);
+        const binding = actual.bindingDiagnostic;
+        if (binding) {
+          addSource(ref, 'bindingDiagnostic', {
+            issues: binding.issues,
+            ...(binding.binding && { binding: binding.binding }),
+            candidates: binding.candidates.map(
+              ({ entityRef, instanceId, references }) => ({
+                entityRef,
+                ...(instanceId && { instanceId }),
+                references,
+              }),
+            ),
+          });
+        }
+        const transitions = actual.evidence?.requestTransitions;
+        if (transitions?.length)
+          addSource(ref, 'requestTransitions', transitions);
         for (const rule of actual.rules) {
           if (rule.error) addGap('rule_failed', rule.error);
           if (isJsonValue(rule.value))
@@ -461,6 +568,12 @@ export function rehearse(
       if (omitted.has(step.ref)) addDiff(ref, 'evidence', true, undefined);
       const before = baseline.get(step.ref);
       addDiff(ref, 'status', before?.status, actual?.status);
+      addDiff(
+        ref,
+        'requestTransitions',
+        before?.evidence?.requestTransitions,
+        actual?.evidence?.requestTransitions,
+      );
       const fields = new Set([
         ...Object.keys(before?.values ?? {}),
         ...Object.keys(actual?.values ?? {}),
@@ -492,7 +605,7 @@ export function rehearse(
       gaps.length === gapCount;
     if (passed) compiledCount++;
     else blockingRef ??= ref;
-    return { ref, passed };
+    return [{ ref, passed }];
   });
   for (let i = selected.fixtures.length - 1; i >= 0; i--) {
     const fixture = selected.fixtures[i]!;

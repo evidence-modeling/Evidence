@@ -14,7 +14,7 @@ type QuestionState = Pick<
   'persistenceId' | 'persistenceRevision' | 'persistence' | 'reloadError'
 > & { session: Pick<EditorSessionState['session'], 'getGraph' | 'revision'> };
 
-type QuestionFocus = {
+export type QuestionFocus = {
   kind: 'entities';
   nodeIds: readonly string[];
   readOnly: true;
@@ -37,6 +37,7 @@ export interface GlossaryQuestions {
   dismiss: () => void;
   clear: () => void;
   open: (question: GlossaryQuestion) => string | false;
+  stageDraft?: (input: { prompt: string; focus: QuestionFocus }) => boolean;
   isValid: (context: QuestionContext) => boolean;
   beginSend: (context: QuestionContext) => boolean;
   answer: (
@@ -88,10 +89,12 @@ export function useGlossaryQuestion({
   state,
   openConversation,
   openTerm,
+  stageDraft,
 }: {
   state: QuestionState;
   openConversation: () => void;
   openTerm: (term: TermRef, contextId: string) => void;
+  stageDraft?: GlossaryQuestions['stageDraft'];
 }): GlossaryQuestions {
   const [workspace, setWorkspace] = useState(state.persistenceId);
   const [active, setActive] = useState<QuestionContext>();
@@ -189,9 +192,17 @@ export function useGlossaryQuestion({
         draft: { text: question.prompt },
         prefix: questionPrefix({ revision: persistenceRevision, sources }),
       };
+      if (stageDraft) {
+        if (
+          !stageDraft({
+            prompt: context.prefix + question.prompt,
+            focus,
+          })
+        )
+          return false;
+      } else openConversation();
       current.active = context;
       setActive(context);
-      openConversation();
       return context.id;
     },
     isValid: (context: QuestionContext) => isCurrent(context, state),

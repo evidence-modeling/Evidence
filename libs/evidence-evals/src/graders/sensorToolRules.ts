@@ -267,9 +267,16 @@ export function gradeWriteTrajectory(
         writeIds.delete(event.toolCallId)
       ) {
         afterWrite = index + 1;
+        const v2Receipt =
+          event.status === 'completed' && event.name === 'execute'
+            ? parseResult(event.rawOutput)
+            : undefined;
         inlineCheck =
           event.status === 'completed' &&
-          !!sensorCheck(event.name, event.rawOutput);
+          (!!sensorCheck(event.name, event.rawOutput) ||
+            (object(v2Receipt) &&
+              v2Receipt.status === 'committed' &&
+              Array.isArray(v2Receipt.checks)));
       }
     }
     const after = trace.slice(afterWrite);

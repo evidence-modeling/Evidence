@@ -90,7 +90,8 @@ export class WorkspaceCall {
   }
 }
 
-export function editModel(call: WorkspaceCall, request: EditRequest) {
+export async function editModel(call: WorkspaceCall, request: EditRequest) {
+  await call.editor.waitForPublication();
   if (call.session.operationReceipts.has(request.params.operationId))
     throw Error('OPERATION_ID_REUSED');
   return call.editor.edit(request);
@@ -115,15 +116,8 @@ export function operationHandler<M extends ReceiptMethod>(
       if (prior.key !== key) throw Error('OPERATION_ID_REUSED');
       return prior.receipt;
     }
-    const agentOperation =
-      request.method === 'agent.start' ||
-      request.method === 'agent.reply' ||
-      request.method === 'approval.resolve';
-    // Agent receipts check capacity first. Approval revisions bind to the ticket.
-    if (!agentOperation) call.assertRevision(expectedRevision);
+    call.assertRevision(expectedRevision);
     if (receipts.size >= 10000) throw Error('SESSION_OPERATION_LIMIT');
-    if (agentOperation && request.method !== 'approval.resolve')
-      call.assertRevision(expectedRevision);
     const commit = (result: OperationResult) => {
       const receipt = {
         sessionId,

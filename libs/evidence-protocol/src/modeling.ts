@@ -1,4 +1,5 @@
 import { z } from 'zod';
+export * from './modelingEvents.js';
 import {
   MODELING_PROTOCOL_VERSION,
   ModelingExecuteRequestSchema,

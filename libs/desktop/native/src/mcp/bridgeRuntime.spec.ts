@@ -1,209 +1,177 @@
-import { randomUUID } from 'node:crypto';
-import { createEmptyDomainModel } from '@evidence/schema';
+import { EventEmitter } from 'node:events';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { createMcpBearerToken, TOOL_NAMES } from '@evidence/mcp';
+import { ErrorCode } from '@modelcontextprotocol/sdk/types.js';
+import type { WebContents } from 'electron';
+import {
+  MODELING_MCP_CAPABILITIES,
+  MODELING_MCP_VERSION_HEADER,
+  ModelingMcpRequestError,
+  type ModelingPort,
+  type ModelingToolDefinition,
+} from '@evidence/mcp/modeling';
 import { expect, it, vi } from 'vitest';
 import { startMcpBridgeRuntime } from './bridgeRuntime.js';
-import { createMcpRequestHandler } from './requestHandler.js';
 
-const appState = {
-  isRunning: true,
-  activeProject: {
-    rootPath: '/workspace',
-    modelRoot: '/workspace/.evidence/model',
-    modelId: 'procurement',
-    documentRevision: 2,
-  },
-  selection: null,
-  sensorsSummary: null,
-  mcp: { connections: 0, calls: 0 },
+const tool: ModelingToolDefinition = {
+  name: 'get_state',
+  description: 'Read the bound modeling state.',
+  inputSchema: { type: 'object', additionalProperties: false },
+  outputSchema: { type: 'object', required: ['status'] },
+  annotations: { readOnlyHint: true },
 };
-
-const editor = () => {
-  const sent: { channel: string; payload: unknown }[] = [];
-  const contents = {
-    isDestroyed: () => false,
-    send: (channel: string, payload: unknown) =>
-      sent.push({ channel, payload }),
-    capturePage: vi.fn(async () => ({
-      toPNG: () => Buffer.from('png'),
-      getSize: () => ({ width: 320, height: 120 }),
-    })),
-  };
+const sender = () => {
+  const events = new EventEmitter();
+  let destroyed = false;
   return {
-    contents: contents as never,
-    sent,
-    capturePage: contents.capturePage,
+    contents: Object.assign(events, {
+      isDestroyed: () => destroyed,
+    }) as unknown as WebContents,
+    destroy() {
+      destroyed = true;
+      events.emit('destroyed');
+    },
   };
 };
-
-type Options = Parameters<typeof startMcpBridgeRuntime>[0];
-const setup = (options: Partial<Options> = {}) =>
-  startMcpBridgeRuntime({
-    getActiveContents: () => null,
-    commitOperator: async () => {
-      throw new Error('Unexpected MCP write');
-    },
-    createHandler: (deps) => createMcpRequestHandler(deps),
-    publishStatus: () => undefined,
-    ...options,
-  });
-
+const fakePort = (call: ModelingPort['call']) => ({
+  listTools: () => [tool],
+  call: vi.fn(call),
+  close: vi.fn(),
+});
+const state = (model: string) => ({ status: 'ok', model });
 const connect = async (endpoint: string, token: string) => {
-  const client = new Client({ name: 'test', version: '1.0.0' });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(endpoint), {
-      requestInit: { headers: { Authorization: `Bearer ${token}` } },
-    }),
-  );
-  return client;
+  const client = new Client({ name: 'MCP client', version: '1' });
+  const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
+    requestInit: {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        [MODELING_MCP_VERSION_HEADER]: '2',
+      },
+    },
+  });
+  await client.connect(transport);
+  return { client, transport };
 };
 
-it('routes authenticated agent calls to the owning editor and revokes expired credentials', async () => {
-  const owner = editor();
-  const foreground = editor();
-  let sessionToken: string | undefined = createMcpBearerToken();
-  const read = vi
-    .fn<(_contents: unknown, _request: unknown) => Promise<typeof appState>>()
-    .mockResolvedValue(appState);
-  const runtime = await setup({
-    getActiveContents: () => foreground.contents,
-    getSessionContents: (token) =>
-      token === sessionToken ? owner.contents : null,
-    createHandler: ({ contents, ...deps }) =>
-      createMcpRequestHandler({
-        ...deps,
-        readSession: (request) => read(contents, request),
-      }),
+it('keeps the first editor through focus changes and rejects its closed grant and session id', async () => {
+  const first = sender();
+  const second = sender();
+  let selected = first.contents;
+  const firstPort = fakePort(async (name, args) => {
+    if (name !== 'get_state') throw new ModelingMcpRequestError('unknown_tool');
+    if (Object.keys(args as object).length)
+      throw new ModelingMcpRequestError('invalid_arguments', [
+        { path: ['path'] },
+      ]);
+    return state('first');
   });
-  const client = await connect(runtime.endpoint, sessionToken);
+  const secondPort = fakePort(async () => state('second'));
+  const bindModeling = vi.fn((target: WebContents) =>
+    target === first.contents ? firstPort : secondPort,
+  );
+  const runtime = await startMcpBridgeRuntime({
+    selectSender: () => selected,
+    bindModeling,
+    publishStatus: vi.fn(),
+  });
+  const { client, transport } = await connect(runtime.endpoint, runtime.token);
+  const sessionId = transport.sessionId!;
   try {
-    expect(
-      (await client.listTools()).tools.some(
-        ({ name }) => name === TOOL_NAMES.appState,
-      ),
-    ).toBe(true);
-    const pending = client.callTool({ name: TOOL_NAMES.appState });
-    expect((await pending).content).toEqual([
-      { type: 'text', text: expect.stringContaining('procurement') },
-    ]);
-    expect(read).toHaveBeenCalledExactlyOnceWith(owner.contents, {
-      method: TOOL_NAMES.appState,
-    });
-    expect(owner.sent).toEqual([]);
-    expect(runtime.status()).toMatchObject({ listening: true, calls: 1 });
-    expect(JSON.stringify(runtime.status())).not.toContain(runtime.token);
-    sessionToken = undefined;
-    await expect(
-      client.callTool({ name: TOOL_NAMES.appState }),
-    ).rejects.toMatchObject({ code: 401 });
-    expect(foreground.sent).toEqual([]);
-  } finally {
-    await client.close();
-    await runtime.dispose();
-  }
-});
-
-it('routes a write once to the CLI with its operation identity and no renderer round trip', async () => {
-  const owner = editor();
-  const operationId = randomUUID();
-  const operation = {
-    operationId,
-    status: 'committed',
-    revision: 3,
-    editorSessionId: randomUUID(),
-    checkpointId: randomUUID(),
-    sourceDigest: `sha256:${'0'.repeat(64)}`,
-  } as const;
-  const writer = vi.fn<Options['commitOperator']>().mockResolvedValue({
-    success: true,
-    appliedCommands: ['trace_evidence'],
-    createdIds: [],
-    createdEntities: [],
-    revision: 3,
-    undoable: true,
-    diagnostics: [],
-    operation,
-  });
-  const runtime = await setup({
-    getActiveContents: () => owner.contents,
-    commitOperator: writer,
-    createHandler: (deps) =>
-      createMcpRequestHandler({
-        ...deps,
-        readSession: async () => ({
-          document: createEmptyDomainModel(),
-          summary: { contracts: 0, fulfillments: 0, entities: 0, rules: 0 },
-        }),
-      }),
-  });
-  const client = await connect(runtime.endpoint, runtime.token);
-  try {
-    const input = {
-      anchorEvidenceRef: 'evidence.receipt',
-      tracesTo: [{ targetRef: 'evidence.request' }],
-    };
-    const pending = client.callTool({
-      name: TOOL_NAMES.trace_evidence,
-      arguments: input,
-      _meta: { 'evidence/modelOperation': { operationId } },
-    });
-    const reply = await pending;
-    expect(owner.sent).toEqual([]);
-    expect(writer).toHaveBeenCalledWith(
-      owner.contents,
-      expect.objectContaining({
-        operator: 'trace_evidence',
-        command: {
-          operator: 'trace_evidence',
-          input: expect.objectContaining(input),
-        },
-        baseline: expect.objectContaining({ manifest: expect.any(Object) }),
-      }),
-      operationId,
-      true,
+    expect(client.getServerCapabilities()).toMatchObject(
+      MODELING_MCP_CAPABILITIES,
     );
-    expect(writer).toHaveBeenCalledTimes(1);
-    expect(reply).toMatchObject({
-      content: [{ type: 'text', text: expect.any(String) }],
-      structuredContent: { operation },
+    expect(await client.listTools()).toEqual({ tools: [tool] });
+    await expect(
+      client.callTool({ name: 'get_domain_model' }),
+    ).rejects.toMatchObject({
+      code: ErrorCode.InvalidParams,
+      data: { code: 'unknown_tool' },
     });
-    const [{ text }] = reply.content as [{ text: string }];
-    expect(JSON.parse(text)).toMatchObject({ success: true });
+    await expect(
+      client.callTool({ name: 'get_state', arguments: { path: '/foreign' } }),
+    ).rejects.toMatchObject({
+      code: ErrorCode.InvalidParams,
+      data: { code: 'invalid_arguments', issues: [{ path: ['path'] }] },
+    });
+    selected = second.contents;
+    await expect(client.callTool({ name: 'get_state' })).resolves.toMatchObject(
+      { structuredContent: state('first') },
+    );
+    expect(bindModeling).toHaveBeenCalledExactlyOnceWith(first.contents);
+    expect(secondPort.call).not.toHaveBeenCalled();
+
+    first.destroy();
+    await expect(client.listTools()).rejects.toMatchObject({
+      code: ErrorCode.InternalError,
+    });
+    await expect(client.callTool({ name: 'get_state' })).rejects.toMatchObject({
+      code: ErrorCode.InternalError,
+    });
+    expect(firstPort.close).toHaveBeenCalledOnce();
+    expect(bindModeling).toHaveBeenCalledTimes(1);
+    await transport.terminateSession();
+    const reply = await fetch(runtime.endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${runtime.token}`,
+        'Mcp-Session-Id': sessionId,
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    expect(reply.status).toBe(404);
+
+    const reconnected = await connect(runtime.endpoint, runtime.token);
+    try {
+      await expect(
+        reconnected.client.callTool({ name: 'get_state' }),
+      ).resolves.toMatchObject({ structuredContent: state('second') });
+      expect(bindModeling).toHaveBeenLastCalledWith(second.contents);
+    } finally {
+      await reconnected.client.close();
+    }
+    expect(JSON.stringify(runtime.status())).not.toContain(runtime.token);
   } finally {
     await client.close();
     await runtime.dispose();
   }
+  expect(secondPort.close).toHaveBeenCalledOnce();
+  expect(runtime.status().listening).toBe(false);
 });
 
-it('captures only the authorized canvas and restores its controls', async () => {
-  const owner = editor();
-  const runtime = await setup({ getActiveContents: () => owner.contents });
-  const client = await connect(runtime.endpoint, runtime.token);
+it('rejects unauthorized and old-version clients before binding an editor', async () => {
+  const selectSender = vi.fn(() => sender().contents);
+  const runtime = await startMcpBridgeRuntime({
+    selectSender,
+    bindModeling: () => fakePort(async () => state('unused')),
+    publishStatus: vi.fn(),
+  });
   try {
-    const pending = client.callTool({ name: TOOL_NAMES.screenshot });
-    await vi.waitFor(() => expect(owner.sent).toHaveLength(1));
-    const { requestId } = owner.sent[0]!.payload as { requestId: string };
-    runtime.respond(editor().contents, {
-      requestId,
-      success: true,
-      result: null,
-    });
-    const rect = { x: 24, y: 24, width: 320, height: 120 };
-    runtime.respond(owner.contents, { requestId, success: true, result: rect });
-    expect((await pending).content).toContainEqual({
-      type: 'image',
-      mimeType: 'image/png',
-      data: Buffer.from('png').toString('base64'),
-    });
-    expect(owner.capturePage).toHaveBeenCalledWith(rect);
-    expect(owner.sent.slice(1).map(({ payload }) => payload)).toEqual([
-      true,
-      false,
-    ]);
+    for (const headers of [
+      {},
+      {
+        Authorization: `Bearer ${runtime.token}`,
+        [MODELING_MCP_VERSION_HEADER]: '1',
+      },
+    ]) {
+      const client = new Client({ name: 'client', version: '1' });
+      const transport = new StreamableHTTPClientTransport(
+        new URL(runtime.endpoint),
+        { requestInit: { headers } },
+      );
+      try {
+        await expect(client.connect(transport)).rejects.toMatchObject(
+          headers.Authorization
+            ? { data: { code: 'unsupported_modeling_version' } }
+            : { code: 401 },
+        );
+      } finally {
+        await client.close();
+      }
+    }
+    expect(selectSender).not.toHaveBeenCalled();
   } finally {
-    await client.close();
     await runtime.dispose();
   }
 });

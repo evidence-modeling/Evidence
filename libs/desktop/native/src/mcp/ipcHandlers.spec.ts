@@ -1,21 +1,12 @@
 import { ipcMain } from 'electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
 import type { McpStatus } from '@evidence/desktop-contracts/mcpIpc';
-
 import type { McpBridgeRuntime } from './bridgeRuntime.js';
 
 const handlers = new Map<string, (...args: unknown[]) => unknown>();
-const listeners = new Map<string, (...args: unknown[]) => unknown>();
 
 vi.mock('electron', () => ({
   ipcMain: {
-    on: (channel: string, listener: (...args: unknown[]) => unknown) => {
-      listeners.set(channel, listener);
-    },
-    removeListener: (channel: string) => {
-      listeners.delete(channel);
-    },
     handle: (channel: string, handler: (...args: unknown[]) => unknown) => {
       handlers.set(channel, handler);
     },
@@ -27,54 +18,30 @@ vi.mock('electron', () => ({
 
 const { registerMcpIpc } = await import('./ipcHandlers.js');
 
-const runtimeOf = (
-  status: McpStatus,
-): Pick<McpBridgeRuntime, 'status' | 'respond'> => ({
-  status: () => status,
-  respond: vi.fn<McpBridgeRuntime['respond']>(),
-});
+const status: McpStatus = {
+  listening: true,
+  endpoint: 'http://127.0.0.1:1234/modeling',
+  connections: 0,
+  calls: 0,
+  registeredClients: [],
+  error: null,
+};
 
 describe('registerMcpIpc', () => {
   beforeEach(() => {
     handlers.clear();
-    listeners.clear();
   });
 
-  it('answers the status pull the header makes on mount', async () => {
-    const status: McpStatus = {
-      listening: true,
-      endpoint: '/tmp/evidence-mcp.sock',
-      connections: 0,
-      calls: 0,
-      registeredClients: [],
-      error: null,
-    };
-
-    registerMcpIpc({ ipcMain, runtime: runtimeOf(status) });
-
-    expect(await handlers.get('evidence:mcp:status')?.()).toEqual(status);
-  });
-
-  it('forwards renderer responses to the bridge and unregisters on dispose', () => {
-    const runtime = runtimeOf({
-      listening: true,
-      endpoint: '/tmp/evidence-mcp.sock',
-      connections: 1,
-      calls: 0,
-      registeredClients: [],
-      error: null,
+  it('answers the status pull the header makes on mount and unregisters on dispose', async () => {
+    const registration = registerMcpIpc({
+      ipcMain,
+      runtime: { status: () => status } satisfies Pick<
+        McpBridgeRuntime,
+        'status'
+      >,
     });
-    const registration = registerMcpIpc({ ipcMain, runtime });
-
-    const sender = {};
-    const response = { requestId: 'one', success: true, result: 1 };
-    listeners.get('evidence:mcp:response')?.({ sender }, response);
-
-    expect(runtime.respond).toHaveBeenCalledExactlyOnceWith(sender, response);
-
+    expect(await handlers.get('evidence:mcp:status')?.()).toEqual(status);
     registration.dispose();
-
-    expect(listeners.size).toBe(0);
     expect(handlers.size).toBe(0);
   });
 });

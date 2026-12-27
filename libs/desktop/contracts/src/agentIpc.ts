@@ -1,96 +1,82 @@
-import { z } from 'zod';
-import { CanvasSelectionSchema } from '@evidence/protocol/agent';
-import type {
-  FollowUps,
-  AgentTurnFocus,
-  ReviewProposal,
-  StoryAnswerSource,
-} from '@evidence/protocol/agent';
-export {
-  AgentTurnFocusSchema,
-  WhatIfFocusSchema,
-  ReviewProposalSchema,
-  type FollowUps,
-  type FollowUpQuestion,
-  questionKey,
-  type StoryAnswerSource,
-  type StoryQuestion,
-  type ReviewProposal,
-  type ReviewDiscussion,
-  type ReviewExecution,
-  PatchFeedbackSchema,
-  type AgentTurnFocus,
-  type WhatIfFocus,
-  type InquiryFocus,
-  type GuidedModelingPhase,
-  type RehearsalScope,
-  type CanvasContext,
-} from '@evidence/protocol/agent';
-import type {
-  AgentSessionState,
-  AgentStreamEvent,
-} from '@evidence/agent/browser';
-export type {
-  AgentSessionPhase,
-  AgentSessionState,
-} from '@evidence/agent/browser';
 import type { SensorReport } from '@evidence/model-core';
+
+import type { StoryReviewFocus } from '@evidence/model-session';
+import type { StoryReviewRequest } from '@evidence/model-session/story-review';
+
+export interface RehearsalScope {
+  flowId: string;
+  fromStep: number;
+  toStep: number;
+}
+
+export interface WhatIfFocus {
+  kind: 'what_if';
+  flowId: string;
+  storyId: string;
+  stepId: string;
+  stepRef?: string;
+  entityId: string;
+  triggerSummary?: string;
+  triggerKind?:
+    | 'missing_confirmation'
+    | 'late_confirmation'
+    | 'deficit'
+    | 'quality_failed'
+    | 'missing_proof';
+  targetedRuleId?: string;
+}
+
+type StoryStep = { storyId: string; stepId: string };
+export interface ReviewDiscussion {
+  target:
+    | { kind: 'assumption' | 'dispute'; id: string }
+    | (StoryStep & { kind: 'step'; fieldName?: string });
+  flowId?: string;
+  step?: StoryStep;
+  sequence?: number;
+}
+
+type GuidedModeling = 'retell' | 'discuss' | 'write' | 'handover';
+export type InquiryFocus = (
+  | {
+      kind: 'entities';
+      nodeIds: readonly string[];
+      businessQuestion?: { id: string; fingerprint: string; stepRef?: string };
+      rehearsal?: RehearsalScope;
+    }
+  | { kind: 'relationship'; edgeId: string }
+) & {
+  readOnly?: true;
+  guidedModeling?: GuidedModeling;
+  inquiry?: 'trace';
+};
+
+/** Local composer and canvas selection; this is never an Agent tool input. */
+export type AgentTurnFocus =
+  | InquiryFocus
+  | WhatIfFocus
+  | {
+      kind: 'canvas';
+      readOnly?: true;
+      storyReviewFocus?: StoryReviewFocus;
+      reviewRequest?: StoryReviewRequest;
+      reviewExecution?:
+        | { kind: 'assumption'; revision: number; previewId: string }
+        | { kind: 'dispute'; revision: number };
+      reviewDiscussion?: ReviewDiscussion;
+      guidedModeling?: GuidedModeling | 'start';
+      modelingMaterial?: true;
+      rehearsal?: RehearsalScope;
+    };
 
 export type {
   StoryReviewComment,
   StoryReviewFocus,
 } from '@evidence/model-session';
 
-/** Every call carries the project root so the main process can key its runtimes. */
+/** Every diagnostic call carries the project root so main can key its runtimes. */
 export interface AgentProjectInput {
   rootPath: string;
-}
-
-export const unconfiguredAgentSessionState = (
-  rootPath: string,
-): AgentSessionState => ({
-  rootPath,
-  phase: 'unconfigured',
-});
-
-export interface AgentTurnIdentity extends AgentProjectInput {
-  persistenceId: string;
-  turnId: string;
-}
-
-export interface AgentPromptInput extends AgentTurnIdentity {
-  text: string;
-  focus?: AgentTurnFocus;
-  retryOfTurnId?: string;
-  /** The editor's last published document revision. */
-  revision?: number;
-}
-
-export type AgentActionResult =
-  | { success: true }
-  | { success: false; error: string };
-
-/** On settlement, replay committed events if the renderer missed any live broadcasts. */
-export type AgentPromptResult = AgentActionResult & {
-  cancelled?: true;
-  /** No task was registered, so an explicit resubmission starts a new turn. */
-  notStarted?: true;
-  events?: readonly AgentStreamEvent[];
-  reviewProposal?: ReviewProposal;
-  storyAnswerSource?: StoryAnswerSource;
-  followUps?: FollowUps;
-  proofOutcome?: 'unchanged' | 'incomplete' | 'ready';
-  checkpointId?: string;
-};
-
-export interface AgentEventPayload extends AgentTurnIdentity {
-  event: AgentStreamEvent;
-}
-
-export interface SensorReportPayload {
-  rootPath: string;
-  persistenceId: string;
-  report: SensorReport;
 }
 
 export interface SensorReportInput extends AgentProjectInput {
@@ -103,36 +89,18 @@ export interface SensorTriggerInput extends SensorReportInput {
   scopeRefs?: readonly string[];
 }
 
-export const CanvasContextRegistrationSchema = z
-  .object({
-    rootPath: z.string().min(1),
-    selection: CanvasSelectionSchema,
-  })
-  .strict();
-export type CanvasContextRegistration = z.infer<
-  typeof CanvasContextRegistrationSchema
->;
+export interface SensorReportPayload {
+  rootPath: string;
+  persistenceId: string;
+  report: SensorReport;
+}
 
-/** The agent surface the renderer may reach. */
+/** Deterministic model diagnostics still available to the renderer. */
 export interface EvidenceAgentApi {
-  getSessionState: (input: AgentProjectInput) => Promise<AgentSessionState>;
-  warmSession: (input: AgentProjectInput) => Promise<AgentSessionState>;
-  onSessionStateChanged: (
-    listener: (state: AgentSessionState) => void,
-  ) => () => void;
-  prompt: (input: AgentPromptInput) => Promise<AgentPromptResult>;
-  abort: (input: AgentTurnIdentity) => Promise<AgentActionResult>;
-  discardReviewPreview: (
-    input: AgentProjectInput & { persistenceId: string; previewId: string },
-  ) => Promise<void>;
   triggerSensors: (input: SensorTriggerInput) => Promise<SensorReport>;
   latestReport: (input: SensorReportInput) => Promise<SensorReport | null>;
-  /** Publishes the current selection so tools can read it. */
-  publishCanvasContext: (input: CanvasContextRegistration) => Promise<void>;
-  /** Subscribes to streamed agent activity; returns an unsubscribe. */
-  onEvent: (listener: (payload: AgentEventPayload) => void) => () => void;
-  /** Subscribes to sensor verdicts; returns an unsubscribe. */
+  /** Subscribes to deterministic sensor verdicts; returns an unsubscribe. */
   onReport: (listener: (payload: SensorReportPayload) => void) => () => void;
 }
 
-export type { AgentStreamEvent, SensorReport };
+export type { SensorReport };

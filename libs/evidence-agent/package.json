@@ -13,12 +13,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
-    },
-    "./browser": {
-      "@evidence/source": "./src/browser.ts",
-      "types": "./dist/browser.d.ts",
-      "import": "./dist/browser.js",
-      "default": "./dist/browser.js"
     }
   },
   "nx": {
@@ -27,7 +21,6 @@
       "type:lib",
       "layer:orchestration",
       "platform:node",
-      "surface:browser-safe",
       "scope:agent"
     ],
     "targets": {
@@ -44,7 +37,6 @@
     "@langfuse/client": "6.2.0",
     "@langfuse/otel": "6.2.0",
     "@langfuse/tracing": "6.2.0",
-    "@modelcontextprotocol/sdk": "1.32.2",
     "@opentelemetry/api": "1.10.0",
     "@opentelemetry/core": "2.12.1",
     "@opentelemetry/exporter-trace-otlp-proto": "0.223.2",

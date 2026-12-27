@@ -73,7 +73,7 @@ describe('sandboxed preload bridge', () => {
     );
   });
 
-  it('does not warm a retired workspace when its opening response arrives last', async () => {
+  it('does not bind a retired workspace when its opening response arrives last', async () => {
     const old = Promise.withResolvers<unknown>();
     const opened = (persistenceId: string) => ({
       success: true,
@@ -85,17 +85,15 @@ describe('sandboxed preload bridge', () => {
       .mocked(ipcRenderer.invoke)
       .mockClear()
       .mockReturnValueOnce(old.promise)
-      .mockResolvedValueOnce(opened('next'))
-      .mockResolvedValueOnce({ revision: 0, data: {} });
+      .mockResolvedValueOnce(opened('next'));
     const retired = api.projects.open('/test');
     await api.projects.open('/test');
     old.resolve(opened('old'));
     await expect(retired).rejects.toThrow('SESSION_CLOSED');
-    expect(
-      invoke.mock.calls
-        .filter(([, , method]) => method === 'agent.warm')
-        .map(([, handle]) => handle),
-    ).toEqual(['next']);
+    expect(invoke.mock.calls.map(([, path]) => path)).toEqual([
+      '/test',
+      '/test',
+    ]);
   });
 
   it('rejects legacy delivery previews before exposing them to the renderer', async () => {
@@ -111,7 +109,6 @@ describe('sandboxed preload bridge', () => {
         persistenceId: 'preview-session',
         snapshot: { sessionId: 'preview-session', revision },
       })
-      .mockResolvedValueOnce({ revision, data: {} })
       .mockResolvedValueOnce({ revision, data })
       .mockResolvedValueOnce({ revision, data: current });
     await api.projects.open(rootPath);

@@ -41,9 +41,44 @@ export interface GenerationSpan {
   finish(response: AssistantMessage, error?: GenerationErrorInfo): void;
   interrupt(cancelled: boolean, error?: GenerationErrorInfo): void;
 }
+export interface GenerationTraceInput {
+  attempt: number;
+  input: Record<string, number>;
+  tools: string[];
+  maxOutput: number;
+}
+export interface ModelingStage {
+  phase:
+    | 'inspect'
+    | 'compile'
+    | 'preflight'
+    | 'approval_wait'
+    | 'commit'
+    | 'rehearse';
+  /** Start measured against the host monotonic clock. */
+  startedAt: number;
+  durationMs: number;
+  status: string;
+  operationId?: string;
+  compiledCount?: number;
+  totalCount?: number;
+  passed?: boolean;
+}
+export interface ModelingProgress {
+  elapsedMs: number;
+  firstVisibleMs?: number;
+  firstWriteMs?: number;
+  longestNoProgressMs: number;
+  approvalWaitMs: number;
+  fixAttempts: number;
+}
 export interface TurnSpan {
   readonly parent: SpanContext;
-  startGeneration(model: RequestModel, context: Context): GenerationSpan;
+  startGeneration(
+    model: RequestModel,
+    context: Context,
+    accounting?: GenerationTraceInput,
+  ): GenerationSpan;
   startTool(name: string, callId: string, args: unknown): void;
   endTool(
     name: string,
@@ -52,6 +87,12 @@ export interface TurnSpan {
     output?: string,
     details?: unknown,
   ): void;
+  recordModelingOutcome?: (outcome: {
+    status: string;
+    reason?: string;
+  }) => void;
+  recordModelingStage?(stage: ModelingStage): void;
+  recordModelingProgress?(progress: ModelingProgress): void;
   recordRequestRetry?: () => void;
   recordResponse?: (text: string) => void;
 }
@@ -74,6 +115,7 @@ export interface HarnessTelemetry {
       modelId?: string;
       writeTools?: ReadonlySet<string>;
       workspaceExample?: string;
+      modelingProtocol?: 2;
       systemPrompt: string;
       userText: string;
     },

@@ -15,6 +15,7 @@ import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import type { AiConfigStatus } from '@evidence/desktop-contracts/aiConfig';
 import { AiConfigurationProvider } from './AiConfiguration';
 import { selectCanvasFlow } from '../../../tests/editorScreenFixture';
+import { spyModelingRequests } from '../../../tests/modelingFixture';
 import { EditorScreen } from '../screens/EditorScreen';
 
 const setup = async () => {
@@ -42,24 +43,26 @@ const setup = async () => {
     publishStatus = listener;
     return () => undefined;
   };
+  const modeling = spyModelingRequests(api);
   render(
     <AiConfigurationProvider>
       <EditorScreen rootPath="/models/procurement" />
     </AiConfigurationProvider>,
   );
   await screen.findByRole('textbox', { name: '业务场景' });
-  return { api, publishStatus };
+  return { api, publishStatus, modeling };
 };
 
 describe('AI model onboarding integration', () => {
   it('enables canvas storming when a configured model becomes available', async () => {
-    const { api, publishStatus } = await setup();
+    const { api, publishStatus, modeling } = await setup();
     fireEvent.keyDown(window, { key: 'k', metaKey: true, shiftKey: true });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('业务场景'), {
       target: { value: '澄清付款条件' },
     });
-    fireEvent.submit(screen.getByRole('form', { name: 'AI 指令' }));
+    const send = screen.getByRole('button', { name: '发送' });
+    expect(send).toBeDisabled();
     expect(screen.getByLabelText('业务场景')).toHaveValue('澄清付款条件');
     fireEvent.click(screen.getByRole('button', { name: '配置 AI 模型' }));
     expect(await screen.findByText(/没有可用模型/)).toBeVisible();
@@ -76,20 +79,21 @@ describe('AI model onboarding integration', () => {
         }),
       ),
     );
-    await waitFor(() =>
-      expect(screen.getByLabelText('业务场景')).not.toHaveAttribute('readonly'),
-    );
+    await waitFor(() => expect(send).toBeEnabled());
     expect(
       screen.getByRole('button', { name: '配置大模型' }),
     ).toHaveTextContent('Flash Gateway');
     expect(screen.getByLabelText('业务场景')).toHaveValue('澄清付款条件');
-    fireEvent.submit(screen.getByRole('form', { name: 'AI 指令' }));
-    await waitFor(() => expect(api.calls.prompt).toHaveLength(1));
+    fireEvent.click(send);
+    await waitFor(() => expect(modeling.starts).toHaveLength(1));
+    expect(modeling.starts[0]).toMatchObject({
+      action: { kind: 'prompt', text: '澄清付款条件' },
+    });
     expect(api.calls.open).toHaveLength(1);
     expect(api.calls.persistence).toEqual([]);
   });
   it('plays recorded narration and baseline prose with no AI configured', async () => {
-    const { api } = await setup();
+    const { modeling } = await setup();
     await selectCanvasFlow();
     await screen.findByRole('article', { name: '业务单据' });
     expect(screen.getByRole('article', { name: '本幕叙事' })).toHaveTextContent(
@@ -99,7 +103,7 @@ describe('AI model onboarding integration', () => {
     expect(screen.getByRole('article', { name: '本幕叙事' })).toHaveTextContent(
       '交付请求',
     );
-    expect(api.calls.prompt).toEqual([]);
+    expect(modeling.starts).toEqual([]);
   });
   it('exposes model settings through the command palette', async () => {
     await setup();

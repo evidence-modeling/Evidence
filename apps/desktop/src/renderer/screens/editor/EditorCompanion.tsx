@@ -88,19 +88,6 @@ export function EditorCompanion({
       following={surfaces.cameraFollowMode === 'auto'}
       onFollowChange={(follow) => {
         surfaces.setCameraFollowMode(follow ? 'auto' : 'manual');
-        if (
-          follow &&
-          modeling.graphChanges &&
-          canvas.navigation.storyRange === 'story' &&
-          !stage.domain
-        ) {
-          canvas.navigation.locateChanges(modeling.graphChanges.nodeIds);
-        }
-      }}
-      changeLabel={stage.domain ? undefined : modeling.graphChanges?.label}
-      onLocateChanges={() => {
-        if (modeling.graphChanges)
-          canvas.navigation.locateChanges(modeling.graphChanges.nodeIds);
       }}
       onRangeChange={
         canvas.navigation.flowHighlight && !stage.domain

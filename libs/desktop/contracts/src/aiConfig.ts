@@ -12,7 +12,7 @@ export const AI_ENDPOINT_APIS = [
   'openai-responses',
   'anthropic-messages',
 ] as const;
-export { AI_NOT_CONFIGURED } from '@evidence/protocol/agent';
+export const AI_NOT_CONFIGURED = 'AI_NOT_CONFIGURED';
 export type AiThinkingLevel = (typeof AI_THINKING_LEVELS)[number];
 
 export interface AiModelDescriptor {

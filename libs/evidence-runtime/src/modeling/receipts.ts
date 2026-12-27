@@ -6,6 +6,8 @@ import {
   type ModelingExecuteResponse as Result,
 } from '@evidence/protocol/modeling';
 import { createLocalConfig } from '../localConfig.js';
+import { digestCanonicalJson } from '@evidence/schema';
+import { workspaceIdentities } from '../lease.js';
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const source = z.string().regex(/^sha256:[a-f0-9]{64}$/);
@@ -40,6 +42,52 @@ export function denied(operationId: string, reason: string): Result {
   return { operationId, status: 'denied', committed: false, reason };
 }
 
+function receiptStore(root: string, scope: string, actual: string) {
+  const file = path.join(
+    workspacePaths(root).cache,
+    'modeling-operations.json',
+  );
+  const initial: z.infer<typeof book> = {
+    scope,
+    source: actual,
+    revision: 0,
+    entries: [],
+  };
+  checkWorkspacePath(root, file, 'file');
+  const store = createLocalConfig(
+    file,
+    book,
+    initial,
+    '无法读取模型提交回执。',
+  );
+  const saved = store.read();
+  return { file, store, state: saved.scope === scope ? saved : initial };
+}
+
+/** Reopening an editor may continue a durable receipt sequence, but never
+ * rewrites recovery entries without the modeling queue's write authority. */
+export function modelingReceiptRevision(
+  root: string,
+  modelId: string,
+  actual: string,
+): number {
+  const scope = digestCanonicalJson([
+    digestCanonicalJson(workspaceIdentities(root)),
+    modelId,
+  ]);
+  const { state } = receiptStore(root, scope, actual);
+  let revision = state.revision + Number(state.source !== actual);
+  for (const entry of state.entries) {
+    if (
+      entry.pending &&
+      entry.after === actual &&
+      entry.result.status === 'committed'
+    )
+      revision = Math.max(revision, entry.result.base.revision);
+  }
+  return revision;
+}
+
 /** Access only inside the workspace queue and lease. A pending result is a
  * prediction, not evidence: never expose it without a matching disk revision. */
 export function receipts(
@@ -49,20 +97,7 @@ export function receipts(
   now: number,
   recovery?: { operationId: string; committed: boolean },
 ) {
-  const file = path.join(
-    workspacePaths(root).cache,
-    'modeling-operations.json',
-  );
-  const initial = { scope, source: actual, revision: 0, entries: [] };
-  checkWorkspacePath(root, file, 'file');
-  const store = createLocalConfig(
-    file,
-    book,
-    initial,
-    '无法读取模型提交回执。',
-  );
-  const saved = store.read();
-  const state = saved.scope === scope ? saved : initial;
+  const { file, store, state } = receiptStore(root, scope, actual);
   const entries = new Map(state.entries.map((e) => [e.result.operationId, e]));
   const save = () => {
     checkWorkspacePath(root, file, 'file');

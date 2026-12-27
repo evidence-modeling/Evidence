@@ -68,6 +68,7 @@ export function EditorReadingStage({
   menu,
   returnPath,
   repairs,
+  sourceStepRefs,
 }: {
   projection: ReturnType<typeof remoteProjection>;
   ai: ReturnType<typeof useAiConfiguration>;
@@ -97,6 +98,7 @@ export function EditorReadingStage({
   menu: WorkbenchMenu;
   returnPath: WorkbenchReturn;
   repairs: WorkbenchRepairs;
+  sourceStepRefs?: ReadonlySet<string>;
 }) {
   const {
     glossaryOpen,
@@ -123,6 +125,7 @@ export function EditorReadingStage({
       className="h-full min-h-0"
     >
       <StoryReviewStage
+        sourceStepRefs={sourceStepRefs}
         onCompareStories={comparisonNav.openComparison}
         changeReview={
           storyHandle
@@ -224,8 +227,9 @@ export function EditorReadingStage({
             step,
             sequence: scene.stepIndex,
           });
+          modeling.focusComposer();
         }}
-        onDiscussReview={(assumption, scene) =>
+        onDiscussReview={(assumption, scene) => {
           review.open({
             label: `待确认 · ${assumption.summary}`,
             target: { kind: 'assumption', id: assumption.id },
@@ -235,9 +239,10 @@ export function EditorReadingStage({
                 step: { storyId: scene.storyId, stepId: scene.stepId },
                 sequence: scene.stepIndex,
               }),
-          })
-        }
-        onDiscussDispute={(dispute, scene) =>
+          });
+          modeling.focusComposer();
+        }}
+        onDiscussDispute={(dispute, scene) => {
           review.open({
             label: `核对举证 · ${dispute.title}`,
             target: { kind: 'dispute', id: dispute.id },
@@ -246,8 +251,9 @@ export function EditorReadingStage({
               step: { storyId: scene.storyId, stepId: scene.stepId },
               sequence: scene.stepIndex,
             }),
-          })
-        }
+          });
+          modeling.focusComposer();
+        }}
         onDisputeSource={(id, scene, source) => {
           if (!selectedFlowId) return;
           const stepKey = state.flows

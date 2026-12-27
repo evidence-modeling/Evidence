@@ -73,6 +73,7 @@ export interface ProjectIpcOptions {
     initialPrompt?: string,
     startAiDraft?: boolean,
     modeling?: ProjectSourceHandoff['modeling'],
+    newWindow?: boolean,
   ) => unknown;
   ownsProject?: (sender: WebContents, rootPath: string) => boolean;
   takeInitialPrompt?: (sender: WebContents) => ProjectSourceHandoff | undefined;
@@ -360,6 +361,19 @@ export function registerProjectIpc({
       )
         return { success: false, error: '当前窗口无法核对此工作区。' };
       return projects.inspectDisk(sender, root);
+    },
+  );
+  ipcMain.handle(
+    EVIDENCE_IPC_CHANNELS.openSecondEditor,
+    async ({ sender, senderFrame }, root: string) => {
+      if (
+        !isAbsolutePath(root) ||
+        !senderFrame ||
+        senderFrame !== sender.mainFrame ||
+        !ownsProject(sender, root)
+      )
+        throw Error('INVALID_WORKSPACE_HANDLE');
+      await openEditorWindow(root, undefined, undefined, undefined, true);
     },
   );
   ipcMain.handle(

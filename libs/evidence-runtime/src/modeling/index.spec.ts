@@ -3,7 +3,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { startModelingHttp } from '@evidence/mcp/modeling';
+import {
+  MODELING_MCP_CAPABILITIES,
+  startModelingHttp,
+} from '@evidence/mcp/modeling';
 import * as io from '@evidence/model-io';
 import { createEmptyDomainModel } from '@evidence/schema';
 import {
@@ -341,6 +344,7 @@ it('binds references and cursors to the authorized version, and restricts A by a
   const r = await open({ ...grant, client: 'r', mode: 'R', contexts: [] });
   expect(r.port.listTools().map((t) => t.name)).toEqual([
     'get_state',
+    'read_guide',
     'inspect',
     'rehearse',
   ]);
@@ -357,6 +361,14 @@ it('binds references and cursors to the authorized version, and restricts A by a
     (e) => e.label === '溪桥课堂',
   )!.id;
   grant.mode = 'A';
+  expect(host.port.listTools().map((tool) => tool.name)).toEqual([
+    'get_state',
+    'read_guide',
+    'inspect',
+    'execute',
+    'rehearse',
+    'review',
+  ]);
   grant.targets = [{ id, fields: ['notes'] }];
   expect(await execute(host, request(base, rename))).toMatchObject({
     status: 'denied',
@@ -544,9 +556,105 @@ it('runs the persisted procurement story, inspects a step and simulates missing 
   expect(await workspaceFingerprint(root)).toBe(before);
 });
 
+it('pages candidate topology and resolves only reachable role routes, without publishing', async () => {
+  const { host, root, grant, base } = await setup(true);
+  grant.mode = 'R';
+  const original = await workspaceFingerprint(root);
+  const {
+    data: { model },
+  } = await state(host);
+  const topology = await inspect(host, {
+    view: 'topology',
+    ref: model,
+    limit: 1,
+  });
+  if (topology.view !== 'topology') throw Error('Missing topology');
+  expect(topology.items[0]?.name).toBe('context');
+  expect(topology.nextCursor).toBeTruthy();
+  const operations = await inspect(host, {
+    view: 'topology',
+    ref: model,
+    fields: ['operation'],
+    limit: 30,
+  });
+  if (operations.view !== 'topology') throw Error('Missing operations');
+  expect(operations.items).toContainEqual(
+    expect.objectContaining({
+      value: expect.objectContaining({
+        routeId: expect.stringMatching(/^route\.sign\./),
+        method: 'POST',
+        path: expect.stringMatching(/^\//),
+      }),
+    }),
+  );
+  const outline = await inspect(host, { view: 'outline', depth: 2, limit: 30 });
+  if (outline.view !== 'outline') throw Error('Missing roles');
+  const roles = outline.items.filter(({ ref }) => ref.kind === 'role');
+  const discovered = [];
+  for (const { ref } of roles) {
+    const page = await inspect(host, { view: 'next_hops', ref });
+    if (page.view !== 'next_hops') throw Error('Missing entrypoints');
+    for (const entry of page.items) {
+      const { routeId } = entry.value as { routeId: string };
+      const result = await inspect(host, { view: 'next_hops', ref, routeId });
+      expect(result).toMatchObject({
+        items: expect.arrayContaining([
+          { name: 'route', type: 'object', value: entry.value },
+        ]),
+      });
+      discovered.push(routeId);
+    }
+  }
+  expect(discovered.length).toBeGreaterThan(0);
+  await expect(
+    host.port.call('inspect', {
+      view: 'next_hops',
+      ref: roles[0]!.ref,
+      routeId: 'absent',
+    }),
+  ).resolves.toMatchObject({ status: 'denied' });
+  await expect(
+    host.port.call('inspect', { view: 'next_hops', ref: model }),
+  ).rejects.toMatchObject({ code: 'invalid_arguments' });
+  expect((await state(host)).base).toEqual(base);
+  expect(await workspaceFingerprint(root)).toEqual(original);
+  await expect(
+    readFile(join(root, '.evidence/delivery/release/openapi.json')),
+  ).rejects.toMatchObject({ code: 'ENOENT' });
+  await host.close();
+});
+
+it('exposes relationship endpoints only if both are in scope, never a partial delivery graph', async () => {
+  const { host, grant, root } = await setup(true);
+  const doc = (await readWorkspaceSnapshot(root)).document;
+  const context = doc.entities.find(
+    (e) => e.category === 'context' && e.label === '采购',
+  )!;
+  const readEdges = async () => {
+    const page = await inspect(host, { view: 'outline' });
+    if (page.view !== 'outline') throw Error('Missing outline');
+    const ref = page.items.find((entry) => entry.title === context.label)!.ref;
+    const result = await inspect(host, { view: 'relationships', ref });
+    if (result.view !== 'relationships') throw Error('Missing edges');
+    return { ref, edges: result.items };
+  };
+  const all = await readEdges();
+  expect(all.edges.some(({ kind }) => kind === 'plays_role')).toBe(true);
+  grant.contexts = [context.id];
+  grant.mode = 'R';
+  const { ref, edges } = await readEdges();
+  expect(edges.some(({ kind }) => kind === 'references')).toBe(true);
+  expect(edges.some(({ kind }) => kind === 'plays_role')).toBe(false);
+  await expect(
+    host.port.call('inspect', { view: 'topology', ref }),
+  ).resolves.toMatchObject({ status: 'denied' });
+  await host.close();
+});
+
 it('uses v2 validation and real transactions over authenticated MCP HTTP', async () => {
   const { host, base } = await setup();
   const server = await startModelingHttp(host.port);
+  let session: string | undefined;
   try {
     const call = async (method: string, params: unknown) => {
       const response = await fetch(server.endpoint, {
@@ -555,18 +663,35 @@ it('uses v2 validation and real transactions over authenticated MCP HTTP', async
           Authorization: `Bearer ${server.token}`,
           'Content-Type': 'application/json',
           Accept: 'application/json, text/event-stream',
+          ...(session && { 'Mcp-Session-Id': session }),
         },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
       });
+      if (method === 'initialize')
+        session = response.headers.get('Mcp-Session-Id')!;
       const body = await response.text();
       return JSON.parse(body.startsWith('{') ? body : body.split('data: ')[1]);
     };
+    expect(
+      (
+        await call('initialize', {
+          protocolVersion: '2025-03-26',
+          clientInfo: { name: 'runtime-test', version: '1' },
+          capabilities: MODELING_MCP_CAPABILITIES,
+        })
+      ).result.capabilities,
+    ).toMatchObject(MODELING_MCP_CAPABILITIES);
+    expect(session).toBeTruthy();
     const listed = await call('tools/list', {});
-    expect(listed.result.tools.map((t: { name: string }) => t.name)).toEqual([
+    expect(
+      listed.result.tools.map((tool: { name: string }) => tool.name),
+    ).toEqual([
       'get_state',
+      'read_guide',
       'inspect',
       'execute',
       'rehearse',
+      'review',
     ]);
     const result = await call('tools/call', {
       name: 'execute',

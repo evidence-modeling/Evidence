@@ -11,6 +11,7 @@ import type {
 import type { EvidenceAgentApi } from './agentIpc.js';
 import type { EvidenceMcpApi } from './mcpIpc.js';
 import type { EvidenceStoryApi } from './story.js';
+import type { ModelingWorkbenchDecision } from '@evidence/protocol/modeling';
 import type {
   CreateProjectDialogResult,
   CreateProjectInput,
@@ -54,6 +55,7 @@ export const EVIDENCE_IPC_CHANNELS = {
   projectsRevealInFinder: 'evidence:projects:reveal-in-finder',
   projectsResolveDefaultPath: 'evidence:projects:resolve-default-path',
   openEditorWindow: 'evidence:project:open-editor-window',
+  openSecondEditor: 'evidence:project:open-second-editor',
   toggleWindowMaximize: 'evidence:window:toggle-maximize',
 
   artifactStatus: 'evidence:project:artifact-status',
@@ -92,6 +94,12 @@ export interface EvidenceDesktopApi {
       params?: Record<string, unknown>,
     ) => Promise<unknown>;
     onRuntimeEvent: (listener: (event: unknown) => void) => () => void;
+    decideModeling: (
+      handle: string,
+      taskId: string,
+      decision: ModelingWorkbenchDecision,
+    ) => Promise<boolean>;
+    openSecondEditor: (rootPath: string) => Promise<void>;
     inspectDisk: (rootPath: string) => Promise<InspectDiskResult>;
     readPersistenceStatus: (
       persistenceId: string,

@@ -1,9 +1,10 @@
 import {
   createRuntimeHost,
+  createWorkbenchPromptFactory,
   capabilities,
   EditorError,
 } from '@evidence/runtime';
-import { agentPorts } from './commands/agent.js';
+import { modelingConfig } from './commands/modelingConfig.js';
 import type { BuiltinPiLaunchConfig } from '@evidence/agent';
 import { randomUUID } from 'node:crypto';
 import type { Readable, Writable } from 'node:stream';
@@ -12,7 +13,6 @@ import {
   MAX_FRAME_BYTES,
   VERSION,
   isCurrentVersion,
-  methods,
   parseRequest,
   parseResult,
   requestId,
@@ -144,8 +144,10 @@ export async function serve(
   const disconnect = () => lost();
   // Electron uses a separate inherited IPC pipe for launch material. No launch
   // parameters or credentials are accepted by the public JSON-RPC transport.
-  let supported = capabilities;
-  const agent = agentPorts();
+  const supported: typeof capabilities = automated
+    ? [...capabilities, 'workspace.detach', 'modeling.external']
+    : capabilities;
+  const resolveCliModel = modelingConfig();
   function privateRequest<T>(fields: Record<string, unknown>, code: string) {
     return new Promise<T>((resolve, reject) => {
       const id = randomUUID();
@@ -179,21 +181,20 @@ export async function serve(
       });
     });
   }
-  if (automated)
-    agent.resolveLaunchSpec = async (directory) => {
-      const config = await privateRequest<BuiltinPiLaunchConfig>(
-        { directory },
-        'AI_NOT_CONFIGURED',
-      );
-      if (config.subscription) {
-        config.resolveSubscription = () =>
-          privateRequest(
-            { subscriptionProvider: config.providerId },
-            '订阅授权不可用，请在 AI 模型服务中重新登录。',
-          );
-      }
-      return config;
-    };
+  async function resolveDesktopModel() {
+    const config = await privateRequest<BuiltinPiLaunchConfig>(
+      { modeling: true },
+      'AI_NOT_CONFIGURED',
+    );
+    if (config.subscription) {
+      config.resolveSubscription = () =>
+        privateRequest(
+          { subscriptionProvider: config.providerId },
+          '订阅授权不可用，请在 AI 模型服务中重新登录。',
+        );
+    }
+    return config;
+  }
   const host = createRuntimeHost(
     (message) => {
       if (!lifetime.signal.aborted)
@@ -201,12 +202,14 @@ export async function serve(
     },
     {
       automated,
-      acceptsFollowUps: () => initialized,
       resolveProfiles: automated
         ? (origins, roles) =>
             privateRequest<string>({ origins, roles }, 'HTTP_AUTH_UNAVAILABLE')
         : undefined,
-      agent,
+      modelingApprovals: automated,
+      modelingPrompt: createWorkbenchPromptFactory(
+        automated ? resolveDesktopModel : resolveCliModel,
+      ),
       drafts: process.env.EVIDENCE_DRAFTS_DIR,
       templates: templates ?? process.env.EVIDENCE_STARTERS_DIR,
     },
@@ -260,7 +263,6 @@ export async function serve(
         return rpcError(-32004, 'PROTOCOL_VERSION_MISMATCH');
       if (request.params.buildId && request.params.buildId !== buildId)
         return rpcError(-32000, 'BUILD_MISMATCH');
-      if (automated) supported = [...capabilities, 'workspace.detach'];
       initialized = true;
       clearTimeout(handshakeTimer);
       return {
@@ -287,8 +289,6 @@ export async function serve(
         closing = false;
       }
     }
-    if (!supported.includes(request.method))
-      return rpcError(-32601, 'METHOD_NOT_FOUND');
     const slot = admission.get(raw)!;
     const { size } = slot;
     if (
@@ -333,7 +333,7 @@ export async function serve(
       return handleError(error);
     }
   }
-  for (const method of methods)
+  for (const method of ['initialize', ...supported])
     connection.onRequest(method, (params: object, token: CancellationToken) =>
       dispatch(method, params, token),
     );

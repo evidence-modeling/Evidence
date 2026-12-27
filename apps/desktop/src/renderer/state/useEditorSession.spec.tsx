@@ -1,4 +1,3 @@
-import { createEmptyDomainModel } from '@evidence/schema';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createDesktopFixture } from '@evidence/desktop-testing';
@@ -236,29 +235,13 @@ describe('editor live persistence', () => {
     act(releaseOldPause);
     expect(projection.client.isDocumentLocked()).toBe(true);
     act(releasePause);
+    expect(projection.client.isDocumentLocked()).toBe(false);
     await act(async () => {
-      expect(
-        await hook.result.current.state.prompt(
-          {
-            rootPath: project.rootPath,
-            persistenceId: 'recovered',
-            turnId: 'cancel',
-            text: '取消提问',
-          },
-          () => true,
-        ),
-      ).toMatchObject({
-        notStarted: true,
-        cancelled: true,
-        error: '访谈已取消。',
-      });
-      expect(projection.client.isDocumentLocked()).toBe(false);
       await projection.client.requestEdit({
         operator: 'update_model_manifest',
         input: { name: '恢复后编辑' },
       });
     });
-    expect(api.calls.prompt).toEqual([]);
     expect(hook.result.current.state.document.manifest.name).toBe('恢复后编辑');
     expect(projection.baselineDocument).toBe(reloaded);
     expect(request).toHaveBeenCalledWith(
@@ -460,85 +443,4 @@ describe('editor live persistence', () => {
     expect(hook.result.current.state.document).toBe(before);
     expect(hook.result.current.state.reloadError).toBe('Git 冲突标记');
   });
-});
-
-it('locks while a turn is pending and reconciles missed events after cancellation', async () => {
-  const base = createEmptyDomainModel();
-  const { api, project, hook, projection } = await setup(base);
-  const key = 'evidence.modelingPerformance.v1';
-  sessionStorage.removeItem(key);
-  const turnId = crypto.randomUUID();
-  api.agent.prompt = async () => {
-    expect(projection.client.isDocumentLocked()).toBe(true);
-    await expect(projection.client.undo()).rejects.toThrow(
-      'EDITOR_UNAVAILABLE',
-    );
-    api.agentMock.commitPatch(
-      commandPatch(base, {
-        operator: 'grow_contract',
-        input: {
-          contracts: [
-            {
-              key: 'contract',
-              name: 'Sample Agreement',
-              label: '采购协议',
-              roles: [
-                { key: 'buyer', label: '甲方' },
-                { key: 'seller', label: '乙方' },
-              ],
-              contractEvidence: {
-                key: 'agreement',
-                label: '合同凭证',
-                name: 'Agreement',
-              },
-            },
-          ],
-        },
-      }),
-      undefined,
-      turnId,
-    );
-
-    return {
-      success: false,
-      error: 'cancelled',
-      events: [
-        {
-          type: 'turn-usage',
-          usage: {
-            llmTurns: 3,
-            inputTokens: 450,
-            outputTokens: 70,
-            cacheReadTokens: 0,
-            cacheWriteTokens: 0,
-            costUsd: null,
-          },
-        },
-      ],
-    };
-  };
-  await act(async () => {
-    expect(
-      await hook.result.current.state.prompt({
-        rootPath: project.rootPath,
-        persistenceId: 'editor',
-        text: 'draft',
-        turnId,
-      }),
-    ).toMatchObject({ success: false });
-  });
-  expect(projection.client.isDocumentLocked()).toBe(false);
-  expect(projection.client.getCheckpoints()).toHaveLength(1);
-  expect(projection.client.getDocument().entities.length).toBeGreaterThan(0);
-  await act(async () => {
-    await projection.client.undo();
-  });
-  expect(projection.client.getDocument()).toEqual(base);
-  await vi.waitFor(
-    () =>
-      expect(
-        JSON.parse(sessionStorage.getItem(key) ?? '{}').samples,
-      ).toMatchObject([{ completed: false, progressUpdates: 1, llmTurns: 3 }]),
-    { timeout: 3000 },
-  );
 });

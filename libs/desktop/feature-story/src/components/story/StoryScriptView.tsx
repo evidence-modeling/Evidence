@@ -49,6 +49,7 @@ export interface StoryEngineeringNavigation {
 export function StoryScriptView({
   projection,
   storytelling = projection.storytelling,
+  sourceStepRefs,
   onCorrect,
   retellingReview,
   activeStep,
@@ -92,6 +93,7 @@ export function StoryScriptView({
 }: {
   projection: BusinessStoryProjection;
   storytelling?: Storytelling;
+  sourceStepRefs?: ReadonlySet<string>;
   onCorrect?: (value: Correction) => Promise<boolean>;
   retellingReview?: RetellingReview;
   activeStep?: number;
@@ -353,7 +355,7 @@ export function StoryScriptView({
   return (
     <div ref={timeline} className="grid gap-3" data-story-timeline="">
       {cards()}
-      {scope && (
+      {scope && !sourceStepRefs && (
         <StoryRetelling
           scope={scope}
           flowId={projection.flowId}
@@ -374,10 +376,11 @@ export function StoryScriptView({
           }}
         />
       )}
-      {!overview && before}
-      {!overview &&
+      {!overview && !sourceStepRefs && before}
+      {(sourceStepRefs || !overview) &&
         scenes.map((scene, index) => {
           const key = storyProjectionStepKey(scene);
+          if (sourceStepRefs && !sourceStepRefs.has(key)) return null;
           const act = actByStep.get(scene.stepIndex);
           const previousAct = actByStep.get(scenes[index - 1]?.stepIndex);
           const open = expandedStep === scene.stepIndex;

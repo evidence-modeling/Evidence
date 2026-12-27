@@ -10,6 +10,16 @@ import {
 } from 'electron';
 import { createActor, fromPromise, setup } from 'xstate';
 import type { Method } from '@evidence/protocol';
+import {
+  MODELING_PROTOCOL_VERSION,
+  ModelingWorkbenchDecisionSchema,
+  ModelingWorkbenchSnapshotSchema,
+  negotiateModelingProtocol,
+} from '@evidence/protocol/modeling';
+import {
+  ModelingMcpRequestError,
+  type ModelingPort,
+} from '@evidence/mcp/modeling';
 import type { EditorSnapshot } from '@evidence/model-session';
 import {
   readPublishedDocumentation,
@@ -24,12 +34,6 @@ import type {
   ReloadProjectInput,
   InspectDiskResult,
 } from '@evidence/desktop-contracts/projects';
-import type {
-  EvidenceMcpAppRequest,
-  EvidenceMcpAppResult,
-  McpPatchInput,
-  McpPatchResult,
-} from '@evidence/mcp';
 import { EVIDENCE_IPC_CHANNELS as channels } from '@evidence/desktop-contracts/ipc';
 import type { CliSupervisor } from './cliSupervisor';
 import type { RuntimeEvent } from './cliHost';
@@ -48,7 +52,7 @@ type Binding = {
   root: string;
   identity: string;
   revision: number;
-  turn?: { id: string; approvals: Set<string>; dialogs: AbortController };
+  externalClients?: Set<string>;
 };
 type EditorWindow = { lifecycle: WindowLifecycle; binding?: Binding };
 const resultUnknown = 'CLI_DISCONNECTED_RESULT_UNKNOWN';
@@ -134,11 +138,6 @@ export function createWorkspaceWindows(
       return true;
     },
   }).start();
-  function retireTurn(b: Binding) {
-    const turn = b.turn;
-    b.turn = undefined;
-    turn?.dialogs.abort();
-  }
   function owner(sender: WebContents, handle?: string) {
     const window = editors.get(sender);
     const b = window?.binding;
@@ -176,69 +175,16 @@ export function createWorkspaceWindows(
     b.revision = Math.max(b.revision, Number(result.revision));
     return result.data;
   }
-  async function ask(b: Binding, event: RuntimeEvent) {
-    const { approvalId, operator, actionDigest } = event.data;
-    const turn = b.turn;
-    // The host broadcasts each ticket to every window on the workspace.
-    if (
-      !turn ||
-      turn.id !== event.taskId ||
-      typeof approvalId !== 'string' ||
-      turn.approvals.has(approvalId) ||
-      editors.get(b.sender)?.lifecycle.state().matches('closing')
-    )
-      return;
-    turn.approvals.add(approvalId);
-    const win = BrowserWindow.fromWebContents(b.sender);
-    const answer =
-      win &&
-      (await dialog
-        .showMessageBox(win, {
-          type: 'question',
-          message: '允许助手修改工作区？',
-          detail: [b.root, operator, actionDigest].join('\n'),
-          buttons: ['拒绝', '仅允许本次'],
-          defaultId: 0,
-          cancelId: 0,
-          signal: turn.dialogs.signal,
-        })
-        .catch(() => null));
-    if (
-      turn !== b.turn ||
-      editors.get(b.sender)?.binding !== b ||
-      !owns(b.sender, b.root)
-    )
-      return;
-    await request(b, 'approval.resolve', {
-      approvalId,
-      taskId: turn.id,
-      operationId: randomUUID(),
-      // Reviews can contain multiple staged writes with distinct revisions.
-      expectedRevision: event.revision,
-      allow: answer?.response === 1,
-    });
-  }
   function notify(
     sender: WebContents,
     event: RuntimeEvent | { type: 'disconnected'; sessionId: string },
   ) {
     const b = editors.get(sender)?.binding;
     if (!b || b.handle !== event.sessionId) return;
-    if (event.type === 'disconnected') {
-      retireTurn(b);
-    } else {
+    if (event.type !== 'disconnected') {
       if (!supervisor.connected(b.handle)) return;
-      if (
-        b.turn &&
-        b.turn.id === event.taskId &&
-        (event.type === 'completed' ||
-          event.type === 'cancelled' ||
-          event.type === 'failed')
-      )
-        retireTurn(b);
       if (event.type === 'applied')
         b.revision = Math.max(b.revision, event.revision);
-      if (event.type === 'approval') void ask(b, event).catch(() => undefined);
       if (event.type === 'persistence' || event.type === 'artifacts') {
         const status = {
           ...(event.data.status as object),
@@ -262,12 +208,17 @@ export function createWorkspaceWindows(
       if (!discard) throw Error(resultUnknown);
       return;
     }
-    if (b.turn) {
-      const taskId = b.turn.id;
-      retireTurn(b);
-      // A shared Runtime session can outlive its initiating window.
-      await request(b, 'agent.cancel', { taskId });
+    if (b.externalClients) {
+      const clients = [...b.externalClients];
+      b.externalClients.clear();
+      b.externalClients = undefined;
+      await Promise.allSettled(
+        clients.map((clientId) =>
+          request(b, 'modeling.external', { clientId }),
+        ),
+      );
     }
+    await request(b, 'modeling.release');
     await supervisor.close(
       b.id,
       b.handle,
@@ -604,30 +555,74 @@ export function createWorkspaceWindows(
     },
   );
   ipcMain.handle(
+    runtimeChannels.modelingDecision,
+    async (
+      { sender, senderFrame },
+      handle: string,
+      taskId: string,
+      input: unknown,
+    ) => {
+      if (!senderFrame || senderFrame !== sender.mainFrame)
+        throw Error(invalidHandle);
+      const b = owner(sender, handle);
+      const decision = ModelingWorkbenchDecisionSchema.parse(input);
+      const snapshot = ModelingWorkbenchSnapshotSchema.parse(
+        (await request(b, 'modeling.snapshot', { taskId })).data,
+      );
+      const card = snapshot.events.findLast(
+        (event) => event.kind === 'task.blocked' && event.reason === 'approval',
+      );
+      const proposal =
+        card?.kind === 'task.blocked' ? card.proposal : undefined;
+      if (
+        !proposal ||
+        proposal.proposalRef.id !== decision.proposalRef.id ||
+        proposal.digest !== decision.digest
+      )
+        throw Error('APPROVAL_EXPIRED');
+      const parent = parentFor(sender);
+      if (!parent) throw Error('WINDOW_UNAVAILABLE');
+      const { facts } = proposal;
+      const result = await dialog.showMessageBox(parent, {
+        type: 'question',
+        message: facts
+          ? decision.approved
+            ? '确认经办授权事实？此步不会保存修改。'
+            : '否认经办授权并放弃本次修改？'
+          : decision.approved
+            ? '批准本次模型修改？'
+            : '拒绝本次模型修改？',
+        detail: (facts ?? proposal.impact.map(({ summary }) => summary)).join(
+          '\n',
+        ),
+        buttons: [
+          '返回工作台',
+          decision.approved ? (facts ? '确认事实' : '批准并保存') : '确认拒绝',
+        ],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (result.response !== 1) return false;
+      if (owner(sender, handle) !== b) throw Error('APPROVAL_EXPIRED');
+      await request(b, 'modeling.decide', { taskId, ...decision });
+      return true;
+    },
+  );
+  ipcMain.handle(
     runtimeChannels.invoke,
     async (
-      { sender },
+      { sender, senderFrame },
       handle: string,
       method: Method,
       params: Record<string, unknown>,
     ) => {
       const b = owner(sender, handle);
-      if (method !== 'agent.start' && method !== 'agent.reply')
-        return supervisor.invoke(sender.id, b.handle, method, params);
-      if (b.turn) throw Error('TURN_BUSY');
-      if (typeof params.taskId !== 'string') throw Error('INVALID_PARAMS');
-      const turn = {
-        id: params.taskId,
-        approvals: new Set<string>(),
-        dialogs: new AbortController(),
-      };
-      b.turn = turn;
-      try {
-        return await supervisor.invoke(sender.id, b.handle, method, params);
-      } catch (error) {
-        if (b.turn === turn) retireTurn(b);
-        throw error;
-      }
+      if (
+        method.startsWith('modeling.') &&
+        (!senderFrame || senderFrame !== sender.mainFrame)
+      )
+        throw Error(invalidHandle);
+      return supervisor.invoke(sender.id, b.handle, method, params);
     },
   );
   return {
@@ -732,23 +727,67 @@ export function createWorkspaceWindows(
           })
         : (await request(b, 'workspace.settings')).data;
     },
-    async mcpWrite(
+    bindMcpModeling(
       sender: WebContents,
-      patch: McpPatchInput,
-      mcpOperationId?: string,
-      trackOperation?: true,
-    ) {
-      return (await mutate(owner(sender), 'mcp.write', {
-        request: patch,
-        ...(mcpOperationId && { mcpOperationId }),
-        ...(trackOperation && { trackOperation }),
-      })) as McpPatchResult;
-    },
-    async mcpRead(sender: WebContents, message: EvidenceMcpAppRequest) {
-      const result = await request(owner(sender), 'mcp.read', {
-        request: message,
-      });
-      return (result.data as { value: EvidenceMcpAppResult }).value;
+      clientId: string,
+    ): ModelingPort & { close(): void } {
+      const binding = owner(sender);
+      const clients = (binding.externalClients ??= new Set());
+      if (clients.has(clientId) || clients.size >= 64)
+        throw Error('MODELING_CLIENT_LIMIT');
+      const negotiated = negotiateModelingProtocol(MODELING_PROTOCOL_VERSION);
+      if (!negotiated.ok) throw Error(negotiated.error.code);
+      const { protocol } = negotiated;
+      const expires = Date.now() + 15 * 60_000;
+      const authorized = () => {
+        if (
+          !clients.has(clientId) ||
+          Date.now() >= expires ||
+          owner(sender, binding.handle) !== binding
+        )
+          throw Error('MODELING_GRANT_REVOKED');
+      };
+      clients.add(clientId);
+      return {
+        listTools() {
+          authorized();
+          return protocol.listTools('R');
+        },
+        async call(name, args, signal) {
+          authorized();
+          const parsed = protocol.parseRequest('R', name, args);
+          if (!parsed.ok) {
+            if ('denied' in parsed) return parsed.denied;
+            throw new ModelingMcpRequestError(
+              parsed.error.code === 'unknown_tool'
+                ? 'unknown_tool'
+                : 'invalid_arguments',
+              parsed.error.issues,
+            );
+          }
+          const result = await supervisor.request(
+            binding.id,
+            binding.handle,
+            'modeling.external',
+            {
+              clientId,
+              call: { version: MODELING_PROTOCOL_VERSION, ...parsed.request },
+            },
+            signal,
+          );
+          authorized();
+          const data = result.data;
+          if (!data || typeof data !== 'object' || !('value' in data))
+            throw Error('INVALID_MODELING_RESULT');
+          return data.value;
+        },
+        close() {
+          if (clients.delete(clientId) && supervisor.connected(binding.handle))
+            void request(binding, 'modeling.external', { clientId }).catch(
+              () => undefined,
+            );
+        },
+      };
     },
     async resetModels() {
       await Promise.all(
@@ -759,8 +798,7 @@ export function createWorkspaceWindows(
             !supervisor.connected(binding.handle)
           )
             return;
-          await request(binding, 'agent.reset');
-          await request(owner(binding.sender, binding.handle), 'agent.warm');
+          await request(binding, 'modeling.release');
         }),
       );
     },

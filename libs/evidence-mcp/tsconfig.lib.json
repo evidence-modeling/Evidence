@@ -1,32 +1,7 @@
 {
   "extends": "../../tsconfig.lib-node.json",
   "include": ["src/**/*.ts"],
-  "references": [
-    {
-      "path": "../evidence-sensors/tsconfig.lib.json"
-    },
-    {
-      "path": "../evidence-schema/tsconfig.lib.json"
-    },
-    {
-      "path": "../evidence-model-session/tsconfig.lib.json"
-    },
-    {
-      "path": "../evidence-model-core/tsconfig.lib.json"
-    },
-    {
-      "path": "../evidence-fulfillment/tsconfig.lib.json"
-    },
-    {
-      "path": "../evidence-delivery-pipeline/tsconfig.lib.json"
-    },
-    {
-      "path": "../evidence-delivery-contracts/tsconfig.lib.json"
-    },
-    {
-      "path": "../evidence-api/tsconfig.lib.json"
-    }
-  ],
+  "references": [],
   "exclude": [
     "vitest.config.ts",
     "vitest.config.mts",

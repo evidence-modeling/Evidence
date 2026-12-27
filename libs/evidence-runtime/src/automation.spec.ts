@@ -2,16 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { it, expect, vi } from 'vitest';
-import {
-  parseRequest,
-  parseResult,
-  state,
-  type Method,
-} from '@evidence/protocol';
-import {
-  createPaymentStory,
-  createProcurementModel,
-} from '@evidence/model-core/testing';
+import { parseRequest, state, type Method } from '@evidence/protocol';
 import { createRuntimeHost } from './host.js';
 import { createWorkspace, readWorkspaceSnapshot } from './workspaces.js';
 import { commitModelDirectory, openWorkspace } from '@evidence/model-io';
@@ -92,56 +83,7 @@ it.each(['preview', 'failed preview', 'close'] as const)(
   15000,
 );
 
-it('returns a redacted rejected operation across the desktop RPC boundary, not an unknown write', async () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'mcp-rejected-'));
-  const host = createRuntimeHost(vi.fn(), { automated: true });
-  try {
-    await createWorkspace(root, createProcurementModel());
-    const { sessionId, revision } = state.parse(
-      await host.handle(parseRequest('workspace.open', { root })),
-    );
-    const baseline = (await readWorkspaceSnapshot(root)).document;
-    for (const field of ['id', 'signed_at']) {
-      const story = createPaymentStory();
-      story.steps[0]!.values = { quantity: 1, [field]: 'private-value' };
-      const operator = 'upsert_stories';
-      const input = { stories: [{ kind: 'fulfillment', story }] };
-      const request = parseRequest('mcp.write', {
-        sessionId,
-        operationId: `reject-${field}`,
-        expectedRevision: revision,
-        trackOperation: true,
-        request: {
-          operator,
-          rationale: 'sign',
-          command: { operator, input },
-          baseline,
-        },
-      });
-      const receipt = parseResult(await host.handle(request), request);
-      expect(receipt).toMatchObject({
-        revision,
-        data: {
-          success: false,
-          error: 'OPERATION_FAILED',
-          code: 'story.value',
-          target: { path: ['stories', 0, 'steps', 0, 'values', field] },
-          undoable: false,
-          operation: { status: 'rejected', reason: 'WRITE_REJECTED' },
-        },
-      });
-      expect(JSON.stringify(receipt)).not.toMatch(
-        /private-value|domain model issue/,
-      );
-    }
-    expect((await readWorkspaceSnapshot(root)).document).toEqual(baseline);
-  } finally {
-    await host.shutdown(true);
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-it('uses one lease and revision for MCP, editor undo, delivery and external-change protection', async () => {
+it('uses one lease and revision for manual edits, undo, delivery and external-change protection', async () => {
   const notify = vi.fn();
   const host = createRuntimeHost(notify, { automated: true });
   const root = mkdtempSync(path.join(tmpdir(), 'server-'));
@@ -156,56 +98,16 @@ it('uses one lease and revision for MCP, editor undo, delivery and external-chan
     });
     expect((await call('workspace.open', { root })).sessionId).toBe(sessionId);
     await expect(openEditor(root)).rejects.toThrow('WORKSPACE_BUSY');
-    const baseline = (await readWorkspaceSnapshot(root)).document;
-    const request = {
-      operator: 'update_model_manifest',
-      rationale: 'rename',
-      command: { operator: 'update_model_manifest', input: { name: 'second' } },
-      baseline,
-    };
-    const { data } = await call('mcp.read', {
-      sessionId,
-      request: {
-        method: 'get_model_operation',
-        control: { reserve: request.operator },
-      },
-    });
-    if (!data || typeof data !== 'object' || !('value' in data))
-      throw new Error('Missing operation reservation');
-    const { value } = data;
-    if (
-      !value ||
-      typeof value !== 'object' ||
-      !('operations' in value) ||
-      !Array.isArray(value.operations)
-    )
-      throw new Error('Missing operation evidence');
-    const mcpOperationId: unknown = value.operations[0]?.operationId;
-    expect(mcpOperationId).toEqual(expect.any(String));
     const write = {
       sessionId,
       operationId: 'rename',
       expectedRevision: 0,
-      request,
-      mcpOperationId,
+      operator: 'update_model_manifest',
+      input: { name: 'second' },
     };
-    const receipt = await call('mcp.write', write);
-    const expectedOperation = {
-      operationId: mcpOperationId,
-      status: 'committed',
-      revision: 1,
-    };
-    expect(receipt).toMatchObject({
-      revision: 1,
-      data: { success: true, operation: expectedOperation },
-    });
-    expect(await call('mcp.write', write)).toEqual(receipt);
-    expect(
-      await call('mcp.read', {
-        sessionId,
-        request: { method: 'get_model_operation', operationId: mcpOperationId },
-      }),
-    ).toMatchObject({ data: { value: { operations: [expectedOperation] } } });
+    const receipt = await call('model.apply', write);
+    expect(receipt).toMatchObject({ revision: 1 });
+    expect(await call('model.apply', write)).toEqual(receipt);
     await expect(
       call('model.undo', {
         sessionId,

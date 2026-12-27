@@ -176,6 +176,45 @@ it('A02 binds fields and amount rules to verified hosts and invalidates old draf
   act(() => expect(result.current.open(question)).toBe(false));
 });
 
+it('stages a read-only glossary draft through the workbench when available', async () => {
+  const { graph, state, document } = await fixture();
+  const purchaser = graph.entities().find(({ label }) => label === '采购企业')!;
+  const buyer = graph.entities().find(({ label }) => label === '采购方')!;
+  const stageDraft = vi.fn(() => true);
+  const openConversation = vi.fn();
+  const openTerm = vi.fn();
+  const hook = renderHook(() =>
+    useGlossaryQuestion({ state, openConversation, openTerm, stageDraft }),
+  );
+  const question: GlossaryQuestion = {
+    terms: [
+      { kind: 'object', entityId: purchaser.id },
+      { kind: 'object', entityId: buyer.id },
+    ],
+    labels: [purchaser.label, buyer.label],
+    nodeIds: [purchaser.id, buyer.id],
+    prompt: '采购企业和采购方有什么区别？',
+  };
+  act(() => {
+    expect(hook.result.current.open(question)).toEqual(expect.any(String));
+  });
+  expect(openConversation).not.toHaveBeenCalled();
+  expect(stageDraft).toHaveBeenCalledWith({
+    prompt: expect.stringContaining('采购企业和采购方有什么区别？'),
+    focus: {
+      kind: 'entities',
+      nodeIds: [purchaser.id, buyer.id],
+      readOnly: true,
+    },
+  });
+  expect(hook.result.current.active?.focus).toEqual({
+    kind: 'entities',
+    nodeIds: [purchaser.id, buyer.id],
+    readOnly: true,
+  });
+  expect(document).toBeTruthy();
+});
+
 it('invalidates active questions and old citations on a same-session rebind', async () => {
   const { graph, result, rerender, state, openTerm } = await fixture();
   const entity = graph.entities().find(({ label }) => label === '采购企业')!;

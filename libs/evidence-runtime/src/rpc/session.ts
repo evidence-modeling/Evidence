@@ -1,49 +1,54 @@
-import { MAX_FRAME_BYTES, event, type Params } from '@evidence/protocol';
-import type { AgentTurnFocus } from '@evidence/protocol/agent';
-import type { DomainModelDocument } from '@evidence/schema';
+import { MAX_FRAME_BYTES, event } from '@evidence/protocol';
+import type { SensorReport } from '@evidence/model-core';
+import type { ModelingPort } from '@evidence/mcp/modeling';
+import { EntityIdSchema, type DomainModelDocument } from '@evidence/schema';
+import { workspacePaths } from '@evidence/model-io';
+import { createSensorsEngine } from '@evidence/sensors';
 import { AcceptanceInputError } from '../acceptanceInputs.js';
-import { AgentTurnCancelledError } from '../agentRuntimeService.js';
 import type { WorkspaceAutomation } from '../automation.js';
 import type { WorkspaceEditor } from '../editor.js';
+import { ModelingFeedback } from '../modeling/feedback.js';
 import { PreviewLane } from '../previewLane.js';
 import { StoryReader } from '../storyService.js';
-import { WriteScopeUnresolvedError } from '../turnWriteScope.js';
 import type { RuntimeEvent } from '../rpc.js';
-import type { WorkspaceAgent } from '../workspaceAgent.js';
-import { bindWorkspaceMcp, type WorkspaceMcpBinding } from '../workspaceMcp.js';
 import type { WorkspaceOwner } from '../workspaceOwner.js';
 import { ChainSessions } from './chainSessions.js';
 import type { OperationReceipt } from './request.js';
+import type { ModelingClient } from './handlers/modeling.js';
 
 export type Notification = {
   jsonrpc: '2.0';
   method: 'event';
   params: RuntimeEvent;
 };
-type RetryableTurn = { focus?: AgentTurnFocus; prompt: string };
 type Pending = { controller: AbortController; done: Promise<void> };
 
 export const json = (value: unknown): unknown =>
   JSON.parse(JSON.stringify(value));
 
+const sensors = createSensorsEngine();
+
 export class WorkspaceSession {
   readonly baseline: DomainModelDocument;
   readonly previews = new PreviewLane();
+  readonly feedback = new ModelingFeedback();
+  readonly modeling = new Map<string, ModelingClient>();
   readonly operationReceipts = new Map<
     string,
     { key: string; receipt: OperationReceipt }
   >();
   readonly chains: ChainSessions;
   private stories?: StoryReader;
-  private mcpBinding?: WorkspaceMcpBinding;
+  readonly externalModeling = new Map<
+    string,
+    Promise<{ port: ModelingPort; close(): void }>
+  >();
+  private sensorReport?: { revision: number; report: SensorReport };
   private readonly events: Notification[] = [];
   private readonly tasks = new Map<string, Pending>();
-  // Only ordinary Agent tasks can be retried, within their original scope.
-  private readonly seen = new Map<string, RetryableTurn | null>();
-  private activeTurn?: string;
+  private readonly seen = new Set<string>();
   private sequence = 0;
   private closed = false;
-  agent?: WorkspaceAgent;
   automation?: WorkspaceAutomation;
   clients = 1;
 
@@ -58,10 +63,6 @@ export class WorkspaceSession {
     this.chains = new ChainSessions(resolveProfiles);
   }
 
-  get turn() {
-    return this.activeTurn;
-  }
-
   get seq() {
     return this.sequence;
   }
@@ -74,15 +75,33 @@ export class WorkspaceSession {
     return (this.stories ??= new StoryReader(document));
   }
 
+  latestSensors(revision: number) {
+    return this.sensorReport?.revision === revision
+      ? this.sensorReport.report
+      : null;
+  }
+
+  async runSensors(
+    snapshot: ReturnType<WorkspaceEditor['snapshot']>,
+    scope?: string[],
+    signal?: AbortSignal,
+  ) {
+    const { report } = await sensors.runFullSensors({
+      modelRoot: workspacePaths(this.editor.root).model,
+      document: snapshot.document,
+      baseDocument: this.baseline,
+      scopeRefs: scope?.map((ref) => EntityIdSchema.parse(ref)),
+      signal,
+    });
+    signal?.throwIfAborted();
+    if (this.isOpen && this.editor.state().revision === snapshot.revision)
+      this.sensorReport = { revision: snapshot.revision, report };
+    return report;
+  }
+
   invalidate() {
     this.stories = undefined;
     this.previews.invalidate();
-  }
-
-  mcp() {
-    return (this.mcpBinding ??= bindWorkspaceMcp(this.editor, {
-      canWrite: () => !this.turn,
-    }));
   }
 
   emit(
@@ -127,32 +146,17 @@ export class WorkspaceSession {
     };
   }
 
-  originalTurn(taskId: string) {
-    return this.seen.get(taskId);
-  }
-
-  startTurn(
-    taskId: string,
-    signal: AbortSignal | undefined,
-    execute: (signal: AbortSignal) => Promise<unknown>,
-    retry: RetryableTurn | null,
-  ) {
-    this.startTask(taskId, signal, execute, retry);
-    this.activeTurn = taskId;
-  }
-
   startTask(
     taskId: string,
     requestSignal: AbortSignal | undefined,
     execute: (signal: AbortSignal) => Promise<unknown>,
-    retry: RetryableTurn | null = null,
   ) {
     requestSignal?.throwIfAborted();
     if (this.seen.has(taskId)) throw Error('TASK_ID_REUSED');
     if (this.tasks.size >= 8 || this.seen.size >= 10000)
       throw Error('TASK_LIMIT');
     const { sessionId, revision } = this.editor.state();
-    this.seen.set(taskId, retry);
+    this.seen.add(taskId);
     const controller = new AbortController();
     const signal = requestSignal
       ? AbortSignal.any([requestSignal, controller.signal])
@@ -162,76 +166,57 @@ export class WorkspaceSession {
       data: unknown,
     ) => {
       this.tasks.delete(taskId);
-      if (this.turn === taskId) this.activeTurn = undefined;
       this.emit(revision, type, data, taskId);
     };
     const done = Promise.resolve()
       .then(() => execute(signal))
       .then(
-        // The Agent may already have committed its result and be flushing it.
         (data) =>
-          signal.aborted && this.turn !== taskId
-            ? finish('cancelled', {})
-            : finish('completed', data),
+          signal.aborted ? finish('cancelled', {}) : finish('completed', data),
         (error: unknown) =>
           finish(
-            (
-              this.turn === taskId
-                ? error instanceof AgentTurnCancelledError
-                : signal.aborted
-            )
-              ? 'cancelled'
-              : 'failed',
-            signal.aborted
-              ? {}
-              : error instanceof AcceptanceInputError
-                ? { code: error.code }
-                : error instanceof WriteScopeUnresolvedError
-                  ? { code: error.code, message: error.message }
-                  : {},
+            signal.aborted ? 'cancelled' : 'failed',
+            !signal.aborted && error instanceof AcceptanceInputError
+              ? { code: error.code }
+              : {},
           ),
       );
     this.tasks.set(taskId, { controller, done });
     return { sessionId, taskId, accepted: true };
   }
 
-  cancelTask(taskId: string, agentOnly = false) {
+  cancelTask(taskId: string) {
     const task = this.tasks.get(taskId);
-    const accepted =
-      !!task &&
-      !task.controller.signal.aborted &&
-      (this.turn === taskId ? !!this.agent?.canCancelTurn(taskId) : !agentOnly);
+    const accepted = !!task && !task.controller.signal.aborted;
     if (accepted) task.controller.abort();
     return { sessionId: this.editor.state().sessionId, taskId, accepted };
   }
 
-  resolveApproval({
-    approvalId,
-    taskId,
-    expectedRevision,
-    allow,
-  }: Params<'approval.resolve'>) {
-    if (
-      !this.agent ||
-      this.turn !== taskId ||
-      this.tasks.get(taskId)?.controller.signal.aborted
-    )
-      throw Error('APPROVAL_EXPIRED');
-    this.agent.resolve(approvalId, taskId, expectedRevision, allow);
+  async stopModeling() {
+    const external = [...this.externalModeling.values()];
+    this.externalModeling.clear();
+    await Promise.allSettled(
+      external.map(async (port) => (await port).close()),
+    );
+    const clients = [...this.modeling.values()];
+    this.modeling.clear();
+    await Promise.allSettled(
+      clients.map(async (client) => {
+        client.cancelled = client.released = true;
+        await (await client.ready).close();
+      }),
+    );
   }
-
   async stopWork() {
     for (const task of this.tasks.values()) task.controller.abort();
     await this.chains.close();
     await Promise.allSettled([...this.tasks.values()].map((task) => task.done));
-    await this.agent?.close();
-    this.agent = undefined;
+    await this.feedback.close();
   }
 
   finishClose() {
     this.previews.invalidate('SESSION_CLOSED');
     this.stories = undefined;
-    this.mcpBinding?.close();
     this.closed = true;
   }
 }

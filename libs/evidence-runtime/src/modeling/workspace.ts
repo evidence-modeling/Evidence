@@ -26,6 +26,7 @@ import type {
 } from '@evidence/protocol/modeling';
 import { workspaceIdentities, withWorkspaceLease } from '../lease.js';
 import { WorkspaceQueue } from '../workspaceOwner.js';
+import type { PersistedModel } from '../livePersistence.js';
 import { readWorkspaceSnapshot } from '../workspaces.js';
 import {
   receipts,
@@ -37,6 +38,11 @@ import {
 } from './receipts.js';
 import { References } from './inspect.js';
 import { rehearse } from './rehearse.js';
+import {
+  measureStage,
+  stageEnd,
+  type ObserveModelingStage,
+} from './workbenchTrace.js';
 
 const queue = new WorkspaceQueue();
 type Snapshot = Awaited<ReturnType<typeof readWorkspaceSnapshot>>;
@@ -45,6 +51,26 @@ export interface OpenState {
   session: ModelSession;
   base: ModelingBase;
   book: Receipts;
+}
+export type VerifiedModelingSave = Pick<
+  PersistedModel,
+  'document' | 'sourceDigest'
+> & {
+  sourcePaths: Snapshot['sourcePaths'];
+};
+export interface ActiveModelingEditor {
+  read(): Promise<{
+    snapshot: Snapshot;
+    revision: number;
+    session: ModelSession;
+    recovery?: { operationId: string; committed: boolean };
+  }>;
+  layout(document: DomainModelDocument): Snapshot['sourcePaths'];
+  publish(
+    current: OpenState,
+    write: () => Promise<VerifiedModelingSave>,
+    adopt: () => void,
+  ): Promise<VerifiedModelingSave>;
 }
 export interface Publication {
   operationId: string;
@@ -70,6 +96,7 @@ export class Workspace {
   constructor(
     readonly root: string,
     readonly now: () => number,
+    private readonly editor?: ActiveModelingEditor,
   ) {
     this.identity = digest(workspaceIdentities(root));
     this.model = workspacePaths(root).model;
@@ -78,6 +105,25 @@ export class Workspace {
     return this.identity === digest(workspaceIdentities(this.root));
   }
   run<T>(work: (current: OpenState) => Promise<T>): Promise<T> {
+    const editor = this.editor;
+    if (editor)
+      return queue.run([this.root], async () => {
+        const { snapshot, revision, session, recovery } = await editor.read();
+        const { document, sourceDigest } = snapshot;
+        if (!this.owned()) throw Error('workspace.replaced');
+        return work({
+          snapshot,
+          session,
+          base: { revision, digest: digest(document) },
+          book: receipts(
+            this.root,
+            digest([this.identity, document.manifest.id]),
+            sourceDigest,
+            this.now(),
+            recovery,
+          ),
+        });
+      });
     return queue.run([this.root], () =>
       withWorkspaceLease([this.root], async () => {
         if (!this.owned()) throw Error('workspace.replaced');
@@ -124,13 +170,20 @@ export class Workspace {
       }),
     );
   }
-  async publish(current: OpenState, op: Publication): Promise<Result> {
+  async publish(
+    current: OpenState,
+    op: Publication,
+    observe?: ObserveModelingStage,
+  ): Promise<Result> {
     const { snapshot, base, book } = current;
     const { operationId, owner, fingerprint } = op;
     if (book.uncertain) return unknown(operationId);
     if (!this.owned() || !op.verify())
       return denied(operationId, 'publication.revoked');
-    const sourcePaths = this.layouts.get(op.document) ?? snapshot.sourcePaths;
+    const sourcePaths =
+      this.editor?.layout(op.document) ??
+      this.layouts.get(op.document) ??
+      snapshot.sourcePaths;
     const ordered = resolveModelDirectorySnapshot(op.document, sourcePaths);
     const predicted = {
       revision: base.revision + 1,
@@ -163,7 +216,7 @@ export class Workspace {
       result,
     };
     let persisted = false;
-    try {
+    const write = async (): Promise<VerifiedModelingSave> => {
       const saved = await commitModelDirectory(this.model, op.document, {
         expectedDigest: snapshot.sourceDigest,
         sourcePaths,
@@ -187,15 +240,46 @@ export class Workspace {
         actual.sourceDigest !== entry.after ||
         digest(actual.document) !== predicted.digest
       )
-        return unknown(operationId);
-      op.adopt(checkpoint.id);
-      this.revision = predicted.revision;
-      this.source = saved.sourceDigest;
-      this.layouts.set(op.document, actual.sourcePaths);
-      result.checks = checks(actual.document, predicted, op.affected);
+        throw new ModelTransactionUnknownError();
+      return actual;
+    };
+    const adopt = () => op.adopt(checkpoint.id);
+    const finishCommit = stageEnd(observe, 'commit', operationId);
+    let measuredCommit = false;
+    try {
+      let actual: VerifiedModelingSave;
+      if (this.editor)
+        actual = await this.editor.publish(current, write, adopt);
+      else {
+        actual = await write();
+        adopt();
+        this.revision = predicted.revision;
+        this.source = actual.sourceDigest;
+        this.layouts.set(op.document, actual.sourcePaths);
+      }
+      finishCommit?.(result);
+      measuredCommit = true;
+      result.checks = checks(
+        actual.document,
+        predicted,
+        op.affected,
+        observe,
+        operationId,
+      );
       book.record({ ...entry, pending: false });
       return result;
     } catch (error) {
+      if (!measuredCommit)
+        finishCommit?.({
+          status:
+            persisted || error instanceof ModelTransactionUnknownError
+              ? 'unknown'
+              : error instanceof ModelSourceChangedError
+                ? 'stale'
+                : op.verify()
+                  ? 'failed'
+                  : 'cancelled',
+        });
       if (
         persisted ||
         error instanceof ModelTransactionUnknownError ||
@@ -240,6 +324,8 @@ function checks(
   document: DomainModelDocument,
   base: ModelingBase,
   affected: string[],
+  observe?: ObserveModelingStage,
+  operationId?: string,
 ) {
   const results: Extract<Result, { status: 'committed' }>['checks'] = [
     { code: 'persistence.reread', passed: true },
@@ -258,7 +344,9 @@ function checks(
           : undefined;
       if (!kind) continue;
       const ref = { kind, id: refs.issue(kind, id).id } as const;
-      const replay = rehearse(document, { mode: 'replay', base, ref }, refs);
+      const replay = measureStage(observe, 'rehearse', operationId, () =>
+        rehearse(document, { mode: 'replay', base, ref }, refs),
+      );
       const passed = 'passed' in replay && replay.passed;
       results.push({
         code: 'rehearsal.replay',

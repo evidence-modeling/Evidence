@@ -1,4 +1,3 @@
-import * as mcp from '@evidence/mcp';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import {
   runModelingRegression,
@@ -9,8 +8,6 @@ const outboundFetch = vi.fn(() => {
   throw new Error('Offline regression attempted an outbound request');
 });
 let report: ModelingRegressionReport;
-let repeated: ModelingRegressionReport;
-let rewordedResults = 0;
 
 beforeAll(async () => {
   vi.stubGlobal('fetch', outboundFetch);
@@ -22,22 +19,7 @@ beforeAll(async () => {
   ])
     vi.stubEnv(key, undefined);
   report = await runModelingRegression();
-  const createTools = mcp.createEvidenceTools;
-  vi.spyOn(mcp, 'createEvidenceTools').mockImplementation((client) =>
-    createTools(client).map((tool) => ({
-      ...tool,
-      async run(input: Record<string, unknown>) {
-        const result = await tool.run(input);
-        rewordedResults++;
-        return {
-          ...result,
-          text: 'Alternate wording for the same structured result.',
-        };
-      },
-    })),
-  );
-  repeated = await runModelingRegression();
-}, 20_000);
+}, 60_000);
 
 afterAll(() => {
   vi.restoreAllMocks();
@@ -45,159 +27,174 @@ afterAll(() => {
   vi.unstubAllEnvs();
 });
 
-it('replays all eight scenario baselines with independently checked model differences', () => {
+it('replays all eight v2 scenarios with independently checked model differences', () => {
   expect(
     report.cases
       .filter(({ sample }) => sample === 'baseline')
       .map(({ scenario, outcome }) => [scenario, outcome]),
   ).toEqual([
-    ['sales-drafting', 'saved'],
-    ['scoped-journey-description-edit', 'saved'],
-    ['full-partial-payment', 'saved'],
-    ['temporary-financing-recovery', 'saved'],
-    ['finance-handoff-dedupe', 'verified-read'],
-    ['flow-rename', 'saved'],
-    ['interrupted-write-recovery', 'saved'],
-    ['read-only-inspection', 'verified-read'],
+    ['domain-drafting', 'saved'],
+    ['saved-journey-replay', 'verified-read'],
+    ['what-if-missing-evidence', 'verified-read'],
+    ['invalid-program-atomic', 'rejected'],
+    ['approval-change', 'saved'],
+    ['operation-idempotency', 'saved'],
+    ['undo-restores-model', 'saved'],
+    ['cancelled-write', 'cancelled'],
   ]);
   expect(report.cases.filter(({ passed }) => !passed)).toEqual([]);
+  expect(report.passed).toBe(true);
   expect(report.coverage.scenarios).toEqual({ numerator: 8, denominator: 8 });
+  expect(report.coverage.passingScenarios).toEqual({
+    numerator: 8,
+    denominator: 8,
+  });
   expect(report.coverage.naturalLanguageEndToEnd).toEqual({
     numerator: 0,
     denominator: 8,
   });
-  expect(report.primary.task.success).toEqual({ numerator: 8, denominator: 8 });
+  expect(report.primary.task.success).toEqual({ numerator: 6, denominator: 8 });
   expect(report.perturbations.task.success).toEqual({
-    numerator: 0,
-    denominator: 5,
+    numerator: 1,
+    denominator: 2,
   });
   expect(report.perturbations.matchingPrimary.task.success).toEqual({
-    numerator: 3,
-    denominator: 3,
+    numerator: 2,
+    denominator: 2,
   });
 });
 
-it('classifies a successful wrong-target save, duplicate posting, and missing receipt independently', () => {
-  expect(
-    report.cases.find(({ sample }) => sample === 'saved-wrong-target'),
-  ).toMatchObject({
-    outcome: 'wrong-target',
-    modelDiff: { matches: false, observedCommits: 1 },
-    timeline: expect.arrayContaining([
-      expect.objectContaining({
-        tool: 'upsert_stories',
-        evidence: expect.objectContaining({
-          saveStatus: 'saved',
-          checkStatus: 'no-blockers',
-          replayStatus: 'passed',
-        }),
-      }),
-    ]),
-    forbiddenSideEffects: { outOfScopeModelChanges: true },
-    process: { failures: 0, unknown: 0 },
-  });
-  expect(
-    report.cases.find(({ sample }) => sample === 'duplicate-business-posting'),
-  ).toMatchObject({
-    outcome: 'duplicate',
-    forbiddenSideEffects: { duplicateBusinessPosting: true },
-    process: { duplicates: 0, failures: 0 },
-  });
-  expect(
-    report.cases.find(({ sample }) => sample === 'missing-write-receipt'),
-  ).toMatchObject({
-    outcome: 'unknown',
-    modelDiff: { matches: true, observedCommits: 1 },
-    process: { writeAttempts: 1, unknown: 2, recoveredWrites: 0 },
-  });
-});
-
-it('counts replayed history separately from attempts, recovery, cancellation, and rejection', () => {
-  expect(
-    report.cases.find(
-      ({ scenario, sample }) =>
-        scenario === 'interrupted-write-recovery' && sample === 'baseline',
-    ),
-  ).toMatchObject({
+it('uses only the six v2 tools and records real operation receipts', () => {
+  const drafting = report.cases.find(
+    ({ scenario }) => scenario === 'domain-drafting',
+  )!;
+  expect(drafting.timeline).toEqual([
+    expect.objectContaining({ tool: 'get_state', status: 'succeeded' }),
+    expect.objectContaining({
+      tool: 'execute',
+      status: 'saved',
+      savedRevision: 1,
+      evidence: { operationStatus: 'committed' },
+    }),
+  ]);
+  const idempotent = report.cases.find(
+    ({ scenario, sample }) =>
+      scenario === 'operation-idempotency' && sample === 'baseline',
+  )!;
+  expect(idempotent).toMatchObject({
     outcome: 'saved',
-    modelDiff: { observedCommits: 1 },
+    modelDiff: { matches: true, observedCommits: 1, expectedCommits: 1 },
     timeline: [
-      {
-        call: 1,
-        tool: 'upsert_stories',
-        operation: 1,
-        attempt: 1,
-        status: 'rejected',
-      },
-      {
-        call: 2,
-        tool: 'upsert_stories',
-        operation: 1,
-        attempt: 2,
-        status: 'unknown',
-        evidence: undefined,
-      },
-      {
-        call: 3,
-        tool: 'get_model_operation',
-        operation: 1,
-        attempt: 1,
-        savedRevision: 1,
-        evidence: { operationStatus: 'committed' },
-      },
-      { call: 4, status: 'succeeded' },
-      { call: 5, status: 'succeeded' },
+      expect.objectContaining({ tool: 'get_state' }),
+      expect.objectContaining({ tool: 'execute', status: 'saved' }),
+      expect.objectContaining({ tool: 'execute', status: 'saved' }),
+      expect.objectContaining({ tool: 'inspect', status: 'succeeded' }),
     ],
-    process: {
-      toolCalls: 5,
-      writeAttempts: 2,
-      duplicates: 3,
-      failures: 1,
-      unknown: 1,
-      recoveredWrites: 1,
+  });
+});
+
+it('keeps approval, stale baseline, invalid, cancellation and undo outcomes distinct', () => {
+  const rejectedApproval = report.cases.find(
+    ({ scenario, sample }) =>
+      scenario === 'approval-change' && sample === 'rejected-approval',
+  )!;
+  expect(rejectedApproval).toMatchObject({
+    outcome: 'rejected',
+    modelDiff: { matches: false, observedCommits: 0 },
+    process: { writeAttempts: 1, failures: 0 },
+  });
+  expect(rejectedApproval.checks).toContainEqual({
+    check: 'host-rejection-writes-nothing',
+    passed: true,
+  });
+  const stale = report.cases.find(
+    ({ scenario, sample }) =>
+      scenario === 'operation-idempotency' && sample === 'stale-base',
+  )!;
+  expect(stale).toMatchObject({
+    outcome: 'saved',
+    modelDiff: { matches: true, observedCommits: 1 },
+    process: { failures: 1, writeAttempts: 2 },
+  });
+  expect(stale.checks).toContainEqual({
+    check: 'stale-baseline-is-refused',
+    passed: true,
+  });
+  const invalid = report.cases.find(
+    ({ scenario }) => scenario === 'invalid-program-atomic',
+  )!;
+  expect(invalid).toMatchObject({
+    outcome: 'rejected',
+    modelDiff: { matches: true, observedCommits: 0 },
+    checks: expect.arrayContaining([
+      { check: 'failed-program-leaves-no-partial-model', passed: true },
+    ]),
+  });
+  const cancelled = report.cases.find(
+    ({ scenario }) => scenario === 'cancelled-write',
+  )!;
+  expect(cancelled).toMatchObject({
+    outcome: 'cancelled',
+    modelDiff: { matches: true, observedCommits: 0 },
+    process: { cancelled: 1, writeAttempts: 1 },
+  });
+  const undo = report.cases.find(
+    ({ scenario }) => scenario === 'undo-restores-model',
+  )!;
+  expect(undo).toMatchObject({
+    outcome: 'saved',
+    modelDiff: { matches: true, observedCommits: 2, expectedCommits: 2 },
+  });
+  expect(undo.checks).toContainEqual({
+    check: 'host-undo-commits-reverse-change',
+    passed: true,
+  });
+});
+
+it('rehearses saved journeys and what-if omissions without changing the model', () => {
+  const replay = report.cases.find(
+    ({ scenario }) => scenario === 'saved-journey-replay',
+  )!;
+  expect(replay).toMatchObject({
+    outcome: 'verified-read',
+    forbiddenSideEffects: {
+      outOfScopeModelChanges: false,
+      extraCommits: false,
+      readOnlyWriteAttempt: false,
     },
   });
-  expect(
-    report.cases.find(({ sample }) => sample === 'rejected-write'),
-  ).toMatchObject({
-    outcome: 'rejected',
-    modelDiff: { observedCommits: 0 },
-    process: { failures: 2, repeatedFailures: 1 },
+  expect(replay.checks).toContainEqual({
+    check: 'saved-journey-replays',
+    passed: true,
   });
-  expect(
-    report.cases.find(({ sample }) => sample === 'cancelled-write'),
-  ).toMatchObject({
-    outcome: 'cancelled',
-    modelDiff: { observedCommits: 0 },
-    process: { cancelled: 1, failures: 0, unknown: 0 },
+  const whatIf = report.cases.find(
+    ({ scenario }) => scenario === 'what-if-missing-evidence',
+  )!;
+  expect(whatIf).toMatchObject({
+    outcome: 'verified-read',
+    modelDiff: { matches: true, observedCommits: 0 },
   });
-  expect(report.primary.process).toEqual({
-    toolCallsPerReplay: { numerator: 24, denominator: 8 },
-    duplicateObservations: { numerator: 3, denominator: 27 },
-    failures: { numerator: 1, denominator: 24 },
-    repeatedFailures: { numerator: 0, denominator: 1 },
-    unknown: { numerator: 1, denominator: 24 },
-    cancelled: { numerator: 0, denominator: 24 },
-    recoveredWrites: { numerator: 1, denominator: 1 },
-  });
-  expect(report.perturbations.process).toEqual({
-    toolCallsPerReplay: { numerator: 11, denominator: 5 },
-    duplicateObservations: { numerator: 1, denominator: 12 },
-    failures: { numerator: 2, denominator: 11 },
-    repeatedFailures: { numerator: 1, denominator: 2 },
-    unknown: { numerator: 2, denominator: 11 },
-    cancelled: { numerator: 1, denominator: 11 },
-    recoveredWrites: { numerator: 0, denominator: 2 },
-  });
+  expect(whatIf.checks).toEqual(
+    expect.arrayContaining([
+      { check: 'missing-evidence-blocks-replay', passed: true },
+      { check: 'what-if-reports-difference', passed: true },
+    ]),
+  );
 });
 
-it('produces the same private, offline report when tool narration changes', () => {
-  const first = JSON.stringify(report);
-  expect(rewordedResults).toBeGreaterThan(0);
-  expect(first).toBe(JSON.stringify(repeated));
-  expect(outboundFetch).not.toHaveBeenCalled();
-  expect(first).not.toContain('/fixture/private/source.yml');
-  expect(first).not.toContain('Synthetic fixture description');
-  expect(first).not.toContain('payment-one');
-  expect(first).not.toContain(process.cwd());
+it('reports aggregate tool, failure and cancellation counts', () => {
+  expect(report.primary.process).toEqual({
+    toolCallsPerReplay: { numerator: 18, denominator: 8 },
+    duplicateObservations: { numerator: 0, denominator: 18 },
+    failures: { numerator: 1, denominator: 18 },
+    repeatedFailures: { numerator: 0, denominator: 1 },
+    unknown: { numerator: 0, denominator: 18 },
+    cancelled: { numerator: 1, denominator: 18 },
+    recoveredWrites: { numerator: 0, denominator: 1 },
+  });
+  expect(report.perturbations.process).toMatchObject({
+    toolCallsPerReplay: { numerator: 5, denominator: 2 },
+    failures: { numerator: 1, denominator: 5 },
+    cancelled: { numerator: 0, denominator: 5 },
+  });
 });

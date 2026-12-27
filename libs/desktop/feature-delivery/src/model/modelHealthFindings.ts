@@ -335,7 +335,7 @@ export function repairIntent(
         ? '请核对规则定义、依据和样例断言，区分业务事实录入与规则定义有误。说明差异并提出修订草稿供我确认。'
         : !bulk && first.repair === 'inquiry'
           ? '先复核当前模型，再用业务问题请我澄清。'
-          : '请复核并修复以下交付阻断。业务事实不足时登记待确认口径，修复后运行 run_sensors。';
+          : '请复核以下交付阻断并拟定修改。业务事实不足时登记待确认口径，修复后重新运行模型检查。';
   return {
     focus:
       !bulk && first.entityId

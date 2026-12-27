@@ -3,12 +3,6 @@
   "include": ["src/**/*.ts"],
   "references": [
     {
-      "path": "../evidence-schema/tsconfig.lib.json"
-    },
-    {
-      "path": "../evidence-model-session/tsconfig.lib.json"
-    },
-    {
       "path": "../evidence-delivery-contracts/tsconfig.lib.json"
     }
   ],

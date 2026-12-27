@@ -1,4 +1,4 @@
-import { rehearsalPrefixPrompt } from '@evidence/model-core';
+import { rehearsalPrompt } from './rehearsalPrompt';
 import {
   ChainDebugDrawer,
   ChainStepDrawer,
@@ -166,7 +166,7 @@ export function EditorChainDrawer({
             : (scope: RehearsalScope) => {
                 void modeling.dispatchIntent({
                   focus: { kind: 'canvas' },
-                  prompt: rehearsalPrefixPrompt(
+                  prompt: rehearsalPrompt(
                     scope.flowId,
                     scope.fromStep,
                     scope.toStep,

@@ -78,7 +78,7 @@ export const EditorCanvasStage = ({
   const { canvasStageRef, canvasMemory, canvasLens } = surfaces;
   const { changeScope, scope, focusRequest, zoomCommand, foldContext } =
     navigation;
-  const { graphChanges, dispatchIntent, modelActionsBlocked } = modeling;
+  const { dispatchIntent, modelActionsBlocked } = modeling;
   const storySummaries = useMemo(() => {
     const summaries = new Map<number, readonly DocumentCardField[]>();
     const summarize = (scene: StoryScene, sequence: number) => {
@@ -273,12 +273,6 @@ export const EditorCanvasStage = ({
           onConsumeFocusRequest={navigation.consumeFocusRequest}
           zoomCommand={zoomCommand}
           viewportMemory={canvasMemory}
-          overlay={
-            !domainFocus && navigation.storyRange === 'story' && !scope
-              ? graphChanges?.overlay
-              : undefined
-          }
-          frameRequest={graphChanges}
           routeLabels={canvasLens === 'engineering' ? routeLabels : undefined}
           hud={(controls) => (
             <div className="flex min-w-0 flex-col items-center gap-2">

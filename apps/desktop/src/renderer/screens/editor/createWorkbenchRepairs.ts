@@ -1,9 +1,6 @@
 import type { ToolSource } from './useToolReturn';
-import {
-  rehearsalPrefixPrompt,
-  rehearsalRangeOf,
-  type SensorIssue,
-} from '@evidence/model-core';
+import { rehearsalPrompt } from './rehearsalPrompt';
+import { rehearsalRangeOf, type SensorIssue } from '@evidence/model-core';
 import type { StoryLocation } from '@evidence/desktop-feature-story';
 import {
   repairIntent,
@@ -108,7 +105,7 @@ export function createWorkbenchRepairs({
         ...intent,
         ...(rehearsal && {
           rehearsal,
-          prompt: `${rehearsalPrefixPrompt(rehearsal.flowId, rehearsal.fromStep, rehearsal.toStep)}
+          prompt: `${rehearsalPrompt(rehearsal.flowId, rehearsal.fromStep, rehearsal.toStep)}
 ${intent.prompt}`,
         }),
       },

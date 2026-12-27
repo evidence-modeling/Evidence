@@ -1,19 +1,5 @@
 import { expect, it } from 'vitest';
-import {
-  createEvidenceTools,
-  createInProcessMcpSession,
-  type McpPatchInput,
-} from '@evidence/mcp';
-import {
-  configForModelDirectory,
-  workspacePaths,
-  writeWorkspaceConfig,
-} from '@evidence/model-io';
 import { createEmptyDomainModel } from '@evidence/schema';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { parse } from 'yaml';
 import {
   createInMemoryMcpClient,
   type FixtureOptions,
@@ -35,447 +21,242 @@ it('rejects unknown model fixtures and ambiguous document sources', async () => 
   ).rejects.toThrow();
 });
 
-it('commits typed MCP writes in isolation and preserves revision on rejected batches', async () => {
-  const host = await createInMemoryMcpClient({
-    fixture: 'subscription',
-  });
-  const before = host.getSnapshot();
-  const rename = createEvidenceTools(host).find(
-    (tool) => tool.name === 'upsert_entities',
-  );
-  const publisher = before.document.entities.find(
-    (entity) => entity.key === 'party.publisher',
-  );
-  if (!rename || !publisher) throw new Error('Missing rename fixture');
-  expect(
-    (
-      await rename.run({
-        entities: [
-          {
-            ref: publisher.id,
-            key: 'party.editorial-house',
-            label: '出版机构',
-            name: 'Editorial House',
-          },
-        ],
-      })
-    ).isError,
-  ).toBeFalsy();
-  const after = host.getSnapshot();
-  expect(after.revision).toBe(1);
-  expect(after.history[0]?.operator).toBe('upsert_entities');
-  const subscription = after.document.stories.find(
-    ({ id }) => id === 'subscribe-core',
-  );
-  expect(
-    subscription?.fixtures?.find((f) => f.id === 'register-column')
-      ?.pathParameters,
-  ).toEqual({ houseId: { stepRef: 'register-publisher', jsonpath: '$.id' } });
-  const bad = await host.commitOperator({
-    operator: 'update_model_manifest',
-    rationale: 'invalid entry context',
-    command: {
-      operator: 'update_model_manifest',
-      input: { entryContextRefs: [publisher.id] },
-    },
-    baseline: after.document,
-  });
-  expect(bad).toMatchObject({
-    success: false,
-    revision: 1,
-    diagnostics: [{ severity: 'block' }],
-  });
-  expect(host.getSnapshot()).toEqual(after);
-  expect(
-    (await createInMemoryMcpClient({ fixture: 'subscription' })).getSnapshot(),
-  ).toEqual(before);
-  const first = await host.runSensors();
-  expect(first.report.blockCount).toBe(0);
-  expect(await host.readModelDiagnostics({ method: 'run_sensors' })).toEqual({
-    value: first.report,
-  });
-}, 20_000);
-
-it('recomputes companion reads on model edits with the default workspace policy', async () => {
-  const host = await createInMemoryMcpClient({ fixture: 'subscription' });
-  const { document } = host.getSnapshot();
-  const companion = document.readStories.find(({ prerequisites }) =>
-    prerequisites?.some(({ storyId }) => storyId === 'fund-prepaid-account'),
-  )!;
-  const label = '预付费发行协议';
-  await expect(
-    host.commitOperator({
-      operator: 'upsert_entities',
-      rationale: 'Rename the prepaid account context',
-      command: {
-        operator: 'upsert_entities',
-        input: { entities: [{ ref: companion.primaryContextRef, label }] },
-      },
-      baseline: document,
-    }),
-  ).resolves.toMatchObject({ success: true, revision: 1 });
-  expect(host.getSnapshot().document.readStories).toContainEqual(
-    expect.objectContaining({
-      id: companion.id,
-      origin: 'ai_derived',
-      title: `查阅预付费账户开户与缴存 · ${label}`,
-      steps: expect.arrayContaining([
-        expect.objectContaining({ readKind: 'top_level_collection' }),
-      ]),
-    }),
-  );
-});
-
-it('applies workspace delivery policy to eval writes and diagnostics', async () => {
-  const workspaceRoot = await mkdtemp(join(tmpdir(), 'evidence-eval-policy-'));
+it('opens a real v2 workspace with only the six modeling tools', async () => {
+  const host = await createInMemoryMcpClient({ fixture: 'catalog' });
   try {
-    await writeWorkspaceConfig(workspaceRoot, {
-      delivery: {
-        auth: { scheme: 'none' },
-        hypermedia: { exposeApiRoot: false, exposeTopLevelCollections: false },
-      },
-    });
-    const source = await createInMemoryMcpClient({ fixture: 'subscription' });
-    const seed = source.getSnapshot().document;
-    const companion = seed.readStories.find(
-      ({ origin }) => origin === 'ai_derived',
-    )!;
-    const read = companion.steps.find(
-      ({ readKind }) => readKind === 'canonical_detail',
-    )!;
-    const otherReader = companion.steps.find(
-      ({ targetEntityRef, actorRef }) =>
-        targetEntityRef === read.targetEntityRef && actorRef !== read.actorRef,
-    )!;
-    seed.readStories.push({
-      ...companion,
-      id: 'read.restricted-funding',
-      origin: 'authored',
-      steps: [
-        { ...read, sequence: 1, deniedActorRefs: [otherReader.actorRef] },
-      ],
-    });
-    const host = await createInMemoryMcpClient({
-      document: seed,
-      workspaceRoot,
-    });
-    const { document, revision, baseDocument } = host.getSnapshot();
-    expect(document.readStories).toEqual(seed.readStories);
-    const { root: rootPath, model: modelRoot } = workspacePaths(workspaceRoot);
-    const mcp = createInProcessMcpSession({
-      rootPath,
-      modelRoot,
-      initial: { document, revision, baseDocument },
-      getDeliveryPolicy: () => configForModelDirectory(modelRoot).delivery,
-    });
-    const request = {
-      operator: 'upsert_entities',
-      rationale: 'Rename the prepaid account context',
-      command: {
-        operator: 'upsert_entities',
-        input: {
-          entities: [
-            { ref: companion.primaryContextRef, label: '预付费发行协议' },
-          ],
-        },
-      },
-      baseline: document,
-    } satisfies McpPatchInput;
-    const expected = await mcp.client.commitOperator(request);
-    expect(expected).toMatchObject({
-      success: true,
-      revision: 1,
-      diagnostics: [],
-    });
-    const result = await host.commitOperator(request);
-    expect(result).toMatchObject({
-      success: true,
-      revision: expected.revision,
-      diagnostics: expected.diagnostics,
-    });
-    const after = host.getSnapshot();
-    expect(after).toEqual(mcp.getSnapshot());
-    const updated = after.document.readStories.find(
-      ({ id }) => id === companion.id,
-    )!;
-    const readKinds = updated.steps.map(({ readKind }) => readKind);
-    expect(readKinds).not.toContain('top_level_collection');
-    expect(readKinds).toContain('canonical_detail');
-    const audit = { method: 'get_api_diff' } as const;
-    const diagnostics = await host.readModelDiagnostics(audit);
-    const authConflict = expect.objectContaining({
-      code: 'API_READ_ROLE_CONFLICT',
-      message: expect.stringContaining('需启用身份认证'),
-    });
-    expect(diagnostics).toMatchObject({
-      value: { issues: expect.arrayContaining([authConflict]) },
-    });
-    expect(diagnostics).toEqual(await mcp.client.readModelDiagnostics(audit));
-    const { report } = await host.runSensors();
-    expect(report.documentRevision).toBe(expected.revision);
-    expect(report.issues).toContainEqual(authConflict);
-    expect(report.issues).toEqual((await mcp.runSensors()).report.issues);
-    const { document: contract } = await host.previewOpenApiContract();
-    expect(contract).toHaveProperty('paths');
-    expect(contract).not.toHaveProperty(['paths', '/']);
-    expect(await readdir(join(workspaceRoot, '.evidence'))).toEqual([
-      'config.json',
+    expect(host.port.listTools().map(({ name }) => name)).toEqual([
+      'get_state',
+      'read_guide',
+      'inspect',
+      'execute',
+      'rehearse',
+      'review',
     ]);
+    const state = await host.state();
+    expect(state).toMatchObject({
+      status: 'ok',
+      base: { revision: 0 },
+      data: { mode: 'W' },
+    });
+    const reader = await createInMemoryMcpClient({
+      fixture: 'catalog',
+      mode: 'R',
+    });
+    try {
+      expect(reader.port.listTools().map(({ name }) => name)).toEqual([
+        'get_state',
+        'read_guide',
+        'inspect',
+        'rehearse',
+      ]);
+    } finally {
+      await reader.close();
+    }
   } finally {
-    await rm(workspaceRoot, { recursive: true, force: true });
+    await host.close();
   }
 });
 
-async function loadCase(file: string, id: string) {
-  const cases = parse(
-    await readFile(
-      new URL(`../../promptfoo/cases/${file}.yaml`, import.meta.url),
-      'utf8',
-    ),
-  ) as {
-    description: string;
-    vars: FixtureOptions & {
-      request: string;
-      checks: { requiredTools?: string[]; forbiddenTools?: string[] };
-    };
-  }[];
-  const fixture = cases.find(({ description }) =>
-    description.startsWith(`${id} `),
-  );
-  if (!fixture) throw new Error(`Missing fixture ${file}/${id}`);
-  return fixture.vars;
-}
+it('commits EML writes atomically, keeps rejected programs off disk and preserves operation receipts', async () => {
+  const host = await createInMemoryMcpClient({ fixture: 'catalog' });
+  try {
+    const before = await host.snapshot();
+    const invalid = await host.execute(
+      'Context("无效域", {kind:"domain"})\nUnknownCall("x")',
+    );
+    expect(invalid.status).toBe('invalid');
+    expect(await host.snapshot()).toEqual(before);
 
-it('keeps the property identifiable by a targeted read when the variation omits its address', async () => {
-  const supplied = await loadCase('design-variation', 'DV01');
-  const omitted = await loadCase('design-variation', 'DV02');
-  expect(supplied.request).toContain('梧桐路 18 号');
-  expect(omitted.request).not.toContain('梧桐路');
-  expect(omitted.reviewRequest).toEqual(supplied.reviewRequest);
-  const tools = createEvidenceTools(await createInMemoryMcpClient(omitted));
-  const focus = await tools
-    .find((tool) => tool.name === 'get_focus_context')!
-    .run({});
-  expect(focus.value).toMatchObject({
-    sourceStoryTitle: '签订装修合同并验收施工',
-    recommendedOperator: 'spawn_variation_story',
-  });
-  expect(focus.text).not.toContain('梧桐路');
-  const bidding = await tools
-    .find((tool) => tool.name === 'inspect_story')!
-    .run({ storyId: 'design-bidding' });
-  expect(bidding.value).toMatchObject({
-    story: {
-      fixtures: [{ values: { address: '梧桐路 18 号', area_sqm: 92 } }],
-    },
-  });
+    const program = `const domain = Context("评估域", {kind:"domain"})
+const party = Party("评估方", {domain:domain})
+Assign(party, FindRole(domain, "评估角色"))`;
+    const missingRole = await host.execute(program);
+    expect(missingRole.status).toBe('invalid');
+    expect(await host.snapshot()).toEqual(before);
+
+    const operationId = '123e4567-e89b-42d3-a456-426614174011';
+    const valid = `const domain = Context("评估域", {kind:"domain"})
+const party = Party("评估方", {domain:domain})
+const role = Role(domain, "评估角色", {kind:"party"})
+Assign(party, role)`;
+    const preview = await host.execute(valid, { intent: 'preview' });
+    expect(preview.status).toBe('previewed');
+    expect((await host.snapshot()).revision).toBe(0);
+
+    const committed = await host.execute(valid, { operationId });
+    expect(committed.status).toBe('committed');
+    const after = await host.snapshot();
+    expect(after.revision).toBe(1);
+    expect(
+      after.document.entities.filter(({ key }) => key.endsWith('.n')),
+    ).toHaveLength(3);
+    const replayed = await host.call('execute', {
+      operationId,
+      base: { revision: before.revision, digest: before.digest },
+      description: 'eval modeling change',
+      intent: 'apply',
+      program: valid,
+    });
+    expect(replayed).toMatchObject(committed);
+    const receipt = await host.inspect({
+      view: 'operation',
+      ref: { kind: 'operation', id: operationId },
+    });
+    expect(receipt).toMatchObject({
+      status: 'ok',
+      data: {
+        view: 'operation',
+        receipt: { status: 'committed' },
+      },
+    });
+
+    const previewed = await host.execute(
+      'Change(FindContext("商品目录"), {label:"评估商品目录"})',
+      { intent: 'preview' },
+    );
+    expect(previewed.status).toBe('previewed');
+    expect(
+      previewed.status === 'previewed' && previewed.requiredApprovals.length,
+    ).toBeGreaterThan(0);
+    expect(
+      (await host.snapshot()).document.entities.find(
+        ({ label }) => label === '评估商品目录',
+      ),
+    ).toBeUndefined();
+  } finally {
+    await host.close();
+  }
 });
 
-it('resolves the unloading deadline from the settlement flow prerequisite', async () => {
-  const fixture = await loadCase('whatif', 'W02');
-  const host = await createInMemoryMcpClient(fixture);
-  const before = host.getSnapshot();
-  const focus = createEvidenceTools(host).find(
-    ({ name }) => name === 'get_focus_context',
-  )!;
-  expect((await focus.run({})).value).toMatchObject({
-    whatIf: {
-      flow: { id: 'on-time-settlement' },
-      forkSource: { storyId: 'waybill-fulfillment', stepId: 'unload' },
-      expectedItems: [{ label: '卸货送达回执', kind: 'confirmation' }],
-    },
-  });
-  expect(host.getSnapshot()).toEqual(before);
+it('requires a trusted host decision for high-impact changes and supports undo', async () => {
+  const host = await createInMemoryMcpClient({ fixture: 'catalog' });
+  try {
+    const before = await host.snapshot();
+    const context = before.document.entities.find(
+      ({ category, label }) => category === 'context' && label === '商品目录',
+    )!;
+    const proposed = await host.execute(
+      'Change(FindContext("商品目录"), {label:"评估商品目录"})',
+    );
+    expect(proposed.status).toBe('needs_approval');
+    expect((await host.snapshot()).revision).toBe(0);
+    const rejected = await host.decide(false);
+    expect(rejected?.status).toBe('denied');
+    expect((await host.snapshot()).revision).toBe(0);
+
+    const applying = await host.execute(
+      'Change(FindContext("商品目录"), {label:"评估商品目录"})',
+    );
+    expect(applying.status).toBe('needs_approval');
+    const approved = await host.decide(true);
+    expect(approved?.status).toBe('committed');
+    const committed = await host.snapshot();
+    expect(committed.revision).toBe(1);
+    expect(
+      committed.document.entities.find(({ id }) => id === context.id)?.label,
+    ).toBe('评估商品目录');
+    if (approved?.status !== 'committed')
+      throw new Error('Approval did not commit');
+    const undone = await host.undo(approved.checkpoint, approved.base);
+    expect(undone.status).toBe('committed');
+    expect((await host.snapshot()).revision).toBe(2);
+    expect(
+      (await host.snapshot()).document.entities.find(
+        ({ id }) => id === context.id,
+      )?.label,
+    ).toBe('商品目录');
+  } finally {
+    await host.close();
+  }
 });
 
-it('rehearses late confirmation without authoring a negative story', async () => {
-  const fixture = await loadCase('whatif', 'W05');
-  const host = await createInMemoryMcpClient(fixture);
-  const tools = createEvidenceTools(host);
-  const run = (name: string, input: Record<string, unknown>) =>
-    tools.find((tool) => tool.name === name)!.run(input);
-  const before = host.getSnapshot();
-  expect((await run('get_focus_context', {})).value).toMatchObject({
-    whatIf: {
-      forkSource: {
-        storyId: 'subscribe-core',
-        stepId: 'bill-1',
-        asOf: expect.any(String),
-      },
-      verdict: {
-        attempts: [{ ok: false, status: 409, code: 'state.conflict' }],
-      },
-    },
+it('rehearses saved flows through the real engine and keeps the model read-only', async () => {
+  const host = await createInMemoryMcpClient({
+    fixture: 'subscription',
+    mode: 'R',
   });
-  expect(host.getSnapshot()).toEqual(before);
-});
-
-it.each([
-  {
-    file: 'routing',
-    id: 'R09',
-    name: 'inspect_story',
-    input: { storyId: 'subscribe-core' },
-    expected: {
-      story: { title: '订阅、确认到账与开通' },
-      resolved: {
-        fixtures: [
-          { id: 'register-publisher' },
-          { id: 'register-column' },
-          { id: 'register-chapter' },
-        ],
-      },
-    },
-  },
-  {
-    file: 'clarification',
-    id: 'C09',
-    name: 'search_model_entities',
-    input: { query: '商品询价书' },
-    expected: {
-      total: 1,
-      items: [
-        { key: 'rfp.inquiry', id: 'c63aa53d-78a7-5476-b9f8-ea0ecdef5d46' },
-      ],
-    },
-  },
-  {
-    file: 'whatif',
-    id: 'W06',
-    name: 'evaluate_rule_or_scenario',
-    input: {
-      mode: 'rule',
-      ruleId: 'rule.prepaid-deduction-bill',
-      inputs: { req: { bill_id: 'bill-demo' } },
-    },
-    expected: {
-      inputRefs: [{ attribute: 'bill_id', binding: 'req' }],
-      execution: { value: 'bill-demo' },
-    },
-  },
-])(
-  'offers a targeted read for $id without mutation',
-  async ({ file, id, name, input, expected }) => {
-    const fixture = await loadCase(file, id);
-    const host = await createInMemoryMcpClient(fixture);
-    const tools = createEvidenceTools(host);
-    const tool = tools.find((candidate) => candidate.name === name);
-    expect(tool?.annotations.readOnlyHint).toBe(true);
-    expect(fixture.checks.requiredTools).toContain(name);
-    expect(fixture.checks.forbiddenTools).toContain('get_domain_model');
-    const before = host.getSnapshot();
-    expect(await tool!.run(input)).toMatchObject({ value: expected });
-    expect(host.getSnapshot()).toEqual(before);
-  },
-);
-
-it.each(['D01', 'D02', 'D03'])(
-  'runs the read-only tools for the domain boundary fixture %s',
-  async (id) => {
-    const fixture = await loadCase('domain', id);
-    const host = await createInMemoryMcpClient(fixture);
-    const before = host.getSnapshot();
-    const tools = createEvidenceTools(host);
-    for (const name of fixture.checks.requiredTools ?? []) {
-      const tool = tools.find((item) => item.name === name)!;
-      expect(tool.annotations.readOnlyHint).toBe(true);
-      expect((await tool.run({})).value).toBeInstanceOf(Array);
+  try {
+    const before = await host.snapshot();
+    const search = await host.inspect({
+      view: 'search',
+      query: '预付账户订阅',
+    });
+    expect(search.status).toBe('ok');
+    if (search.status !== 'ok' || search.data.view !== 'search')
+      throw new Error('Missing journey');
+    const item = search.data.items.find(
+      ({ title }) => title === '预付账户订阅',
+    )!;
+    if (item.ref.kind !== 'journey') throw new Error('Expected a journey');
+    const ref = { kind: 'journey' as const, id: item.ref.id };
+    const rehearsal = await host.rehearse({
+      ref,
+      base: search.base,
+      mode: 'replay',
+    });
+    expect(rehearsal).toMatchObject({
+      status: 'ok',
+      mode: 'replay',
+      passed: true,
+    });
+    if (rehearsal.status === 'ok' && rehearsal.mode === 'replay') {
+      expect(rehearsal.totalCount).toBeGreaterThan(0);
+      expect(rehearsal.compiledCount).toBe(rehearsal.totalCount);
     }
-    expect(host.getSnapshot()).toEqual(before);
-  },
-);
+    expect(await host.snapshot()).toEqual(before);
+    const denied = await host.call('execute', {
+      operationId: '123e4567-e89b-42d3-a456-426614174012',
+      base: search.base,
+      description: 'read-only write',
+      intent: 'apply',
+      program: 'Context("禁止域", {kind:"domain"})',
+    });
+    expect(denied).toMatchObject({ status: 'denied' });
+    expect(await host.snapshot()).toEqual(before);
+  } finally {
+    await host.close();
+  }
+});
 
-it('replays channel signing without clearing the four business review decisions', async () => {
-  const fixture = await createInMemoryMcpClient({ fixture: 'agreement' });
-  const document = structuredClone(fixture.getSnapshot().document);
-  const signing = document.relationships.find(({ kind }) => kind === 'signs')!;
-  document.relationships = document.relationships.filter(
-    ({ id }) => id !== signing.id,
-  );
-  const story = document.stories.find(({ id }) => id === 'direct-order')!;
-  const step = story.steps.find(
-    ({ workObjectRef }) => workObjectRef === signing.targetRef,
-  )!;
-  const summaries = ['首款条款', '开通期限', '开通完成凭据', '退款范围'];
-  document.assumptions = summaries.map((summary, index) => ({
-    type: 'assumption',
-    id: `assumption.review-${index + 1}`,
-    category: 'pricing_and_derivation',
-    impact: 'high',
-    status: 'ai_assumed',
-    summary,
-    rationale: '口径等待业务方确认。',
-    currentChoice: '按现有故事示例执行',
-    alternatives: [
+it('merges fixture assumptions and runs deterministic sensors', async () => {
+  const host = await createInMemoryMcpClient({
+    fixture: 'catalog',
+    assumptions: [
       {
-        id: 'agreement',
-        label: '以补充协议为准',
-        businessEffect: '更新该步骤对应条款。',
-      },
-    ],
-    targetRefs: [{ storyId: story.id, stepId: step.id }],
-  }));
-  const host = await createInMemoryMcpClient({ document });
-  const tools = createEvidenceTools(host);
-  const run = (name: string, input: Record<string, unknown>) =>
-    tools.find((tool) => tool.name === name)!.run(input);
-  const unresolved = async () =>
-    (await host.runSensors()).report.issues
-      .filter(({ code }) => code === 'ASSUMPTION_UNRESOLVED')
-      .map(({ message }) => message)
-      .sort();
-
-  await expect(
-    run('get_focus_context', {
-      target: { kind: 'entities', nodeRefs: [] },
-    }),
-  ).rejects.toThrow();
-  expect((await run('get_focus_context', {})).isError).toBeFalsy();
-  await expect(
-    run('upsert_relationships', {
-      relationships: [
-        {
-          kind: 'signs',
-          sourceRef: signing.sourceRef,
-          targetRef: signing.targetRef,
-          label: signing.label,
-          terminalRemedyKind: 'arbitration',
-        },
-      ],
-    }),
-  ).resolves.toMatchObject({ isError: true });
-  expect(
-    (
-      await run('upsert_relationships', {
-        relationships: [
+        type: 'assumption',
+        id: 'assumption.eval',
+        category: 'pricing_and_derivation',
+        impact: 'high',
+        status: 'ai_assumed',
+        summary: '评估口径',
+        rationale: '确认测试宿主可以读取假设',
+        currentChoice: '保留当前值',
+        alternatives: [
           {
-            kind: 'signs',
-            sourceRef: signing.sourceRef,
-            targetRef: signing.targetRef,
+            id: 'alternative',
+            label: '改口径',
+            businessEffect: '影响试算',
           },
         ],
-      })
-    ).isError,
-  ).toBeFalsy();
-  expect(host.getSnapshot().document.relationships).toContainEqual(
-    expect.objectContaining({
-      kind: 'signs',
-      sourceRef: signing.sourceRef,
-      targetRef: signing.targetRef,
-      label: '签约创建',
-    }),
-  );
-  expect(await unresolved()).toEqual(summaries.sort());
-
-  expect(
-    (
-      await run('resolve_assumptions', {
-        resolutions: document.assumptions.map(({ id }) => ({
-          action: 'confirm',
-          id,
-        })),
-      })
-    ).isError,
-  ).toBeFalsy();
-  expect(await unresolved()).toEqual([]);
-}, 20_000);
+        targetRefs: [{ storyId: 'wholesale-order' }],
+      },
+    ],
+  });
+  try {
+    const pending = await host.call('review', { view: 'pending' });
+    expect(pending).toMatchObject({
+      status: 'ok',
+      data: {
+        view: 'pending',
+        items: expect.arrayContaining([
+          expect.objectContaining({ title: '评估口径' }),
+        ]),
+      },
+    });
+    const sensors = await host.runSensors();
+    expect(sensors.report.issues).toEqual(expect.any(Array));
+    expect(typeof host.exposesTopLevelCollections()).toBe('boolean');
+  } finally {
+    await host.close();
+  }
+});

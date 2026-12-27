@@ -1,5 +1,4 @@
 import { deriveModelId } from '../../modelId.js';
-import type { EvidenceMcpAppRequest, McpPatchInput } from '@evidence/mcp';
 import { isProjectTemplateId } from '@evidence/model-core';
 import type { Params } from '@evidence/protocol';
 import { createEmptyDomainModel } from '@evidence/schema';
@@ -109,24 +108,6 @@ export function createWorkspaceHandlers(
         return { data: {}, revision: call.editor.state().revision };
       },
     ),
-    'mcp.read': async (call, { params }) => {
-      const message = params.request as EvidenceMcpAppRequest;
-      if (message.method === 'commit_model_operator')
-        throw Error('INVALID_PARAMS');
-      return call.view({
-        value: await call.session.mcp().handle(params.sessionId, message),
-      });
-    },
-    'mcp.write': operationHandler<'mcp.write'>(async (call, { params }) => {
-      await call.requireSavedAtRevision();
-      const data = await call.session.mcp().handle(params.sessionId, {
-        method: 'commit_model_operator',
-        request: params.request as unknown as McpPatchInput,
-        operationId: params.mcpOperationId,
-        trackOperation: params.trackOperation,
-      });
-      return { data, revision: call.editor.state().revision };
-    }),
     'story.syncReads': editModel,
     'model.apply': editModel,
     'model.undo': editModel,

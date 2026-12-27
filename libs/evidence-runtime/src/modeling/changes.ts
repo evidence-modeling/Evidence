@@ -42,6 +42,10 @@ export function differences(
       previous ||
       kind === 'rule' ||
       kind === 'dispute' ||
+      (kind === 'assumption' &&
+        value &&
+        'impact' in value &&
+        value.impact === 'high') ||
       (kind === 'relationship' && value && 'representativeRefs' in value)
     )
       requiredApprovals.push(item);
@@ -59,6 +63,19 @@ export function differences(
             'representativeRefs',
             'expression',
             'title',
+            'summary',
+            'impact',
+            'status',
+            'currentChoice',
+            'rationale',
+            'alternatives',
+            'targetRefs',
+            'challengerRole',
+            'claim',
+            'fieldTarget',
+            'evidenceChain',
+            'verdict',
+            'suggestedGapFix',
           ].includes(name),
         ),
       );
@@ -97,17 +114,44 @@ export function differences(
   for (const s of model.stories)
     if (s.changeType !== 'unchanged')
       add(
-        after.journeys.some((j) => j.id === s.id) ? 'journey' : 'story',
+        [s.target, s.base].some((flow) => flow && 'rootStoryId' in flow)
+          ? 'journey'
+          : 'story',
         s.id,
         s.title,
         s.base,
         s.target,
       );
-  if (!equalJsonData(before.disputes, after.disputes))
-    for (const d of after.disputes ?? []) {
-      const prior = before.disputes?.find((p) => p.id === d.id);
-      if (!equalJsonData(prior, d)) add('dispute', d.id, d.id, prior, d);
+  if (!equalJsonData(before.assumptions, after.assumptions)) {
+    const previous = new Map(
+      before.assumptions?.map((item) => [item.id, item]),
+    );
+    for (const assumption of after.assumptions ?? []) {
+      const prior = previous.get(assumption.id);
+      previous.delete(assumption.id);
+      if (!equalJsonData(prior, assumption))
+        add('assumption', assumption.id, assumption.summary, prior, assumption);
     }
+    for (const assumption of previous.values())
+      add(
+        'assumption',
+        assumption.id,
+        assumption.summary,
+        assumption,
+        undefined,
+      );
+  }
+  if (!equalJsonData(before.disputes, after.disputes)) {
+    const previous = new Map(before.disputes?.map((item) => [item.id, item]));
+    for (const dispute of after.disputes ?? []) {
+      const prior = previous.get(dispute.id);
+      previous.delete(dispute.id);
+      if (!equalJsonData(prior, dispute))
+        add('dispute', dispute.id, dispute.title, prior, dispute);
+    }
+    for (const dispute of previous.values())
+      add('dispute', dispute.id, dispute.title, dispute, undefined);
+  }
   for (const id of affected) {
     const journey = before.journeys.find((j) => j.id === id);
     const flow =

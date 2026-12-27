@@ -53,16 +53,45 @@ const source = z.strictObject({
   field: modelingText,
   value: z.json(),
 });
-const impact = z.strictObject({
+const sourceOrigin = z.strictObject({
+  flow: ModelingRefSchema,
+  story: ModelingRefSchema,
+  step: ModelingRefSchema,
+  evidence: ModelingRefSchema,
+  instancePath: z.array(modelingText),
+  valueSource: z.discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.enum(['authored', 'instance', 'clock', 'capability']),
+    }),
+    z.strictObject({
+      kind: z.literal('reference'),
+      ref: ModelingRefSchema,
+      field: modelingText,
+    }),
+    z.strictObject({
+      kind: z.literal('derivation'),
+      rule: ModelingRefSchema,
+      inputs: z.array(
+        z.strictObject({
+          ref: ModelingRefSchema,
+          field: modelingText,
+          binding: modelingText,
+          included: z.boolean().optional(),
+        }),
+      ),
+    }),
+  ]),
+});
+export const ModelingImpactSchema = z.strictObject({
   ref: ModelingRefSchema,
   summary: modelingText,
 });
-const gap = z.strictObject({
+export const ModelingGapSchema = z.strictObject({
   code: modelingText,
   message: modelingText,
   ref: ModelingRefSchema.optional(),
 });
-const change = z.discriminatedUnion('kind', [
+export const ModelingChangeSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('added'),
     ref: ModelingRefSchema,
@@ -100,13 +129,13 @@ const draft = {
   editId: ModelingEditIdSchema,
   editVersion: ModelingEditVersionSchema,
 };
-const previewed = z.strictObject({
+export const ModelingPreviewSchema = z.strictObject({
   ...notCommitted,
   status: z.literal('previewed'),
-  diff: z.array(change),
-  impact: z.array(impact),
-  gaps: z.array(gap),
-  requiredApprovals: z.array(impact),
+  diff: z.array(ModelingChangeSchema),
+  impact: z.array(ModelingImpactSchema),
+  gaps: z.array(ModelingGapSchema),
+  requiredApprovals: z.array(ModelingImpactSchema),
 });
 const invalid = z.strictObject({
   ...notCommitted,
@@ -127,9 +156,9 @@ const needsApproval = z.strictObject({
   status: z.literal('needs_approval'),
   proposalRef: ModelingProposalRefSchema,
   summary: modelingText,
-  impact: z.array(impact),
+  impact: z.array(ModelingImpactSchema),
 });
-const committed = z.strictObject({
+export const ModelingCommitSchema = z.strictObject({
   status: z.literal('committed'),
   operationId: ModelingOperationIdSchema,
   committed: z.literal(true),
@@ -160,11 +189,11 @@ const unknown = z.strictObject({
   }),
 });
 export const ModelingExecuteResponseSchema = z.discriminatedUnion('status', [
-  previewed,
+  ModelingPreviewSchema,
   invalid,
   needsFacts,
   needsApproval,
-  committed,
+  ModelingCommitSchema,
   unchanged,
   stale.extend(notCommitted),
   denied.extend(notCommitted),
@@ -242,7 +271,7 @@ export const ModelingInspectResponseSchema = readResponse(
     page('outline', outlineItem),
     page('search', outlineItem),
     page('detail', field),
-    page('sources', source),
+    page('sources', source.extend({ origin: sourceOrigin.optional() })),
     page(
       'bindings',
       z.strictObject({
@@ -252,7 +281,22 @@ export const ModelingInspectResponseSchema = readResponse(
       }),
     ),
     page('rule_scope', field),
-    page('impact', impact),
+    page(
+      'impact',
+      ModelingImpactSchema.extend({ fields: z.array(modelingText).optional() }),
+    ),
+    page(
+      'relationships',
+      z.strictObject({
+        ref: ModelingRefSchema.extend({ kind: z.literal('relationship') }),
+        title: modelingText,
+        kind: modelingText,
+        source: outlineItem,
+        target: outlineItem,
+      }),
+    ),
+    page('topology', field),
+    page('next_hops', field),
     page('report', field),
     page('openapi', field),
     page('implementation', field),
@@ -268,7 +312,7 @@ const rehearsal = {
   passed: z.boolean(),
   compiledCount: count,
   totalCount: count,
-  gaps: z.array(gap),
+  gaps: z.array(ModelingGapSchema),
   sources: z.array(source),
 };
 const rehearsalData = {
@@ -290,7 +334,10 @@ export const ModelingRehearseResponseSchema = z.union([
       z.strictObject({
         ...rehearsal,
         mode: z.literal('what_if'),
-        data: z.strictObject({ ...rehearsalData, diff: z.array(change) }),
+        data: z.strictObject({
+          ...rehearsalData,
+          diff: z.array(ModelingChangeSchema),
+        }),
       }),
     ])
     .superRefine(({ compiledCount, totalCount, passed, data }, ctx) => {
@@ -320,7 +367,10 @@ export const ModelingRehearseResponseSchema = z.union([
 export const ModelingReviewResponseSchema = readResponse(
   z.discriminatedUnion('view', [
     z.strictObject({ view: z.literal('pending'), items: z.array(outlineItem) }),
-    z.strictObject({ view: z.literal('impact'), items: z.array(impact) }),
+    z.strictObject({
+      view: z.literal('impact'),
+      items: z.array(ModelingImpactSchema),
+    }),
     z.strictObject({
       view: z.literal('decision'),
       ref: ModelingRefSchema,

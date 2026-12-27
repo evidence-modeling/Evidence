@@ -1,4 +1,3 @@
-import { caseChecks, defaultMaxToolCalls } from '../graders/caseChecks.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,20 +7,17 @@ import {
   type ModelThinkingLevel,
 } from '@earendil-works/pi-ai';
 import {
-  composeEvidenceSystemPrompt,
-  createIsolatedPiModelRuntime,
   createHarnessTelemetry,
-  createPiEvaluationSession,
-  EVIDENCE_PROMPT_SECTIONS,
+  createIsolatedPiModelRuntime,
+  createPiModelingRunner,
   PI_AGENT_DIR_ENV,
-  type AgentStreamEvent,
   type HarnessTelemetry,
-  type PiAgentSession,
-  type PiSessionUsage,
-  type PromptSectionKey,
+  type PiModelingRunner,
 } from '@evidence/agent';
-import { createEvidenceMcpServer, createEvidenceTools } from '@evidence/mcp';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import {
+  createModelingTask,
+  type ModelingTaskObservation,
+} from '@evidence/runtime/modeling';
 import type { DomainModelDocument } from '@evidence/schema';
 import type { SensorOutcome } from '@evidence/sensors';
 import type {
@@ -30,8 +26,10 @@ import type {
   CallApiOptionsParams,
   ProviderResponse,
 } from 'promptfoo';
+import { caseChecks } from '../graders/caseChecks.js';
 import {
   createInMemoryMcpClient,
+  type EvalModelingHost,
   type FixtureOptions,
 } from '../harness/inMemoryMcpClient.js';
 import {
@@ -58,6 +56,7 @@ type ToolUpdate = { toolCallId: string; name?: string } & (
 );
 
 export interface EvidenceMetadata {
+  protocolVersion?: 2;
   toolCalls: ToolUpdate[];
   turnEnds: number[];
   /** Final assistant reply from each completed user turn, in order. */
@@ -92,20 +91,32 @@ interface ProviderConfig {
   providerId?: string;
   modelId?: string;
   thinkingLevel?: ModelThinkingLevel;
-  omitPromptSections?: readonly PromptSectionKey[];
+  /** Legacy prompt ablation is not available on the v2 modeling runtime. */
+  omitPromptSections?: unknown;
 }
 
-/** @public Loaded by Promptfoo from the suite configuration. */
-export default class EvidenceProvider implements ApiProvider {
+/** Historical suite files remain readable, but are no longer model entrypoints. */
+export default class RetiredSuiteProvider {
+  constructor() {
+    throw new Error(
+      'This historical evaluation suite is read-only. Use pnpm evals:workbench for modeling v2.',
+    );
+  }
+}
+
+export class EvidenceProvider implements ApiProvider {
   private readonly mode?: ProviderConfig['mode'];
   private readonly suite?: string;
   private readonly provider: string;
   private readonly captureTrace: boolean;
   private readonly modelId: string;
   private readonly thinkingLevel?: ModelThinkingLevel;
-  private readonly omit?: readonly PromptSectionKey[];
 
   constructor({ config = {} }: { config?: ProviderConfig } = {}) {
+    if (config.omitPromptSections !== undefined)
+      throw new Error(
+        'omitPromptSections is unavailable: the v2 modeling runtime owns one shipped instruction set.',
+      );
     this.provider =
       config.providerId ?? process.env.EVIDENCE_EVAL_PROVIDER ?? 'openai';
     this.modelId =
@@ -114,23 +125,10 @@ export default class EvidenceProvider implements ApiProvider {
     this.suite = config.suite;
     this.captureTrace = config.captureTrace ?? hasLangfuseKeys();
     this.thinkingLevel = config.thinkingLevel;
-    const omit = config.omitPromptSections;
-    if (
-      omit !== undefined &&
-      (!Array.isArray(omit) ||
-        omit.some(
-          (key) =>
-            typeof key !== 'string' ||
-            !Object.hasOwn(EVIDENCE_PROMPT_SECTIONS, key),
-        ))
-    ) {
-      throw new Error(`Invalid omitPromptSections: ${JSON.stringify(omit)}`);
-    }
-    this.omit = omit;
   }
 
   id() {
-    return `evidence-${this.mode ?? 'pi'}:${this.provider}:${this.modelId}:${this.thinkingLevel ?? 'default'}:omit-${this.omit?.join(',') || 'none'}`;
+    return `evidence-v2:${this.provider}:${this.modelId}:${this.thinkingLevel ?? 'default'}`;
   }
 
   private async modelOptions(directory: string) {
@@ -161,11 +159,11 @@ export default class EvidenceProvider implements ApiProvider {
         agentDir,
         providerId: this.provider,
         modelId: this.modelId,
-        thinkingLevel: this.thinkingLevel,
-        sessionDirectory: path.join(directory, 'sessions'),
+        ...(this.thinkingLevel && { thinkingLevel: this.thinkingLevel }),
       },
     };
   }
+
   async callApi(
     prompt: string,
     context?: CallApiContextParams,
@@ -231,185 +229,233 @@ export default class EvidenceProvider implements ApiProvider {
       !turns.every((t) => typeof t === 'string' && t.trim())
     )
       throw new Error('turns must contain non-empty follow-up messages');
-    const host = await createInMemoryMcpClient(vars as FixtureOptions);
-    const beforeDocument = host.getSnapshot().document;
-    const tools = createEvidenceTools(host);
-    const server = createEvidenceMcpServer({ tools });
-    const directory = await mkdtemp(path.join(tmpdir(), 'evidence-eval-'));
-    const toolCalls: ToolUpdate[] = [];
-    const turnEnds: number[] = [];
-    const turnOutputs: string[] = [];
-    const turnSnapshots: EvidenceMetadata['turnSnapshots'] = [];
-    let sensorOutcome: SensorOutcome | undefined;
-    const observed: { usage?: PiSessionUsage } = {};
-    let turn: {
-      usage?: PiSessionUsage;
-      traceId?: string;
-      settled?: Extract<AgentStreamEvent, { type: 'agent-settled' }>;
-    } = {};
-    let draftMetrics: EvidenceMetadata['draftMetrics'];
-    let turnOutput = '';
-    let session: PiAgentSession | undefined;
-    let errorMessage: string | undefined;
     const signal = options?.abortSignal;
-    const onAbort = () => {
-      void session?.abort().catch(() => undefined);
-    };
+    signal?.throwIfAborted();
+    const directory = await mkdtemp(path.join(tmpdir(), 'evidence-eval-'));
+    let host: EvalModelingHost | undefined;
+    let pi: PiModelingRunner | undefined;
     try {
-      signal?.throwIfAborted();
+      const fixture = vars.fixture as FixtureOptions['fixture'] | undefined;
+      const document = vars.document as DomainModelDocument | undefined;
+      const assumptions = vars.assumptions as
+        | DomainModelDocument['assumptions']
+        | undefined;
+      host = await createInMemoryMcpClient({
+        ...(fixture !== undefined && { fixture }),
+        ...(document !== undefined && { document }),
+        ...(assumptions !== undefined && { assumptions }),
+        mode: checks?.noWriteToolsCalled ? 'R' : 'W',
+      });
+      const beforeDocument = (await host.snapshot()).document;
+      const writeTools = host.port
+        .listTools()
+        .filter((tool) => tool.annotations.readOnlyHint === false)
+        .map(({ name }) => name);
+      const toolCalls: ToolUpdate[] = [];
+      const turnEnds: number[] = [];
+      const turnOutputs: string[] = [];
+      const turnSnapshots: EvidenceMetadata['turnSnapshots'] = [];
+      let sensorOutcome: SensorOutcome | undefined;
+      let errorMessage: string | undefined;
+      let draftMetrics: EvidenceMetadata['draftMetrics'];
+      const observations: ModelingTaskObservation[] = [];
       const { config, modelRuntime } = await this.modelOptions(directory);
       signal?.throwIfAborted();
-      session = createPiEvaluationSession(
-        {
-          cwd: directory,
-          config,
-          mcpServers: [],
-          instructions: this.omit
-            ? [composeEvidenceSystemPrompt({ omit: this.omit })]
-            : [],
-          onTurnTrace: ({ parent }) => {
-            turn.traceId = parent.traceId;
-          },
-        },
-        {
-          telemetry,
-          modelRuntime,
-          // S06 can use one generation per tool call and one final answer.
-          maxGenerationsPerPrompt:
-            checks?.reviewEvidence?.mode === 'alternateAcceptance'
-              ? (checks.maxToolCalls ?? defaultMaxToolCalls) + 1
-              : undefined,
-          async localMcp() {
-            const [local, remote] = InMemoryTransport.createLinkedPair();
-            await server.connect(remote);
-            return local;
-          },
-          onUsage(value) {
-            observed.usage = turn.usage = value;
-          },
-        },
-      );
-      session.subscribe((event) => {
-        switch (event.type) {
-          case 'tool-call-started':
-            toolCalls.push({
-              sessionUpdate: 'tool_call',
-              toolCallId: event.toolCallId,
-              name: event.toolName,
-              title: event.toolName,
-              status: 'in_progress',
-              rawInput: event.input,
-            });
-            break;
-          case 'tool-call-completed':
-            toolCalls.push({
-              sessionUpdate: 'tool_call_update',
-              toolCallId: event.toolCallId,
-              name: event.toolName,
-              status: event.isError ? 'failed' : 'completed',
-              rawOutput: event.output,
-            });
-            break;
-          case 'assistant-message': {
-            const text = event.parts
-              .flatMap((part) => (part.type === 'text' ? [part.text] : []))
-              .join('');
-            if (text) turnOutput = text;
-            break;
-          }
-          case 'agent-settled':
-            turn.settled = event;
-            break;
-        }
+      const baseRunner = createPiModelingRunner({
+        cwd: host.root,
+        config,
+        modelRuntime,
+        ...(telemetry && { telemetry }),
       });
-      signal?.addEventListener('abort', onAbort, { once: true });
-      await session.start();
-      const sessionId = session.getSessionId()!;
-      for (const text of [prompt, ...turns]) {
-        turnOutput = '';
-        turn = {};
+      const recordingRunner: PiModelingRunner = {
+        run(turn) {
+          return baseRunner.run({
+            ...turn,
+            async call(name, args, callId, toolSignal) {
+              const toolCallId = callId || randomUUID();
+              toolCalls.push({
+                sessionUpdate: 'tool_call',
+                toolCallId,
+                name,
+                title: name,
+                status: 'in_progress',
+                rawInput: args,
+              });
+              try {
+                const output = await turn.call(name, args, callId, toolSignal);
+                toolCalls.push({
+                  sessionUpdate: 'tool_call_update',
+                  toolCallId,
+                  name,
+                  status: 'completed',
+                  rawOutput: output,
+                });
+                return output;
+              } catch (error) {
+                toolCalls.push({
+                  sessionUpdate: 'tool_call_update',
+                  toolCallId,
+                  name,
+                  status: 'failed',
+                  rawOutput:
+                    error instanceof Error ? error.message : String(error),
+                });
+                throw error;
+              }
+            },
+          });
+        },
+        dispose: () => baseRunner.dispose(),
+      };
+      pi = recordingRunner;
+      const taskId = randomUUID();
+      const task = createModelingTask({
+        port: host.port,
+        pi: recordingRunner,
+        taskId,
+        observe: (event) => observations.push(event),
+      });
+      const modelStart = performance.now();
+      const messages = [prompt, ...turns];
+      for (const [index, text] of messages.entries()) {
         signal?.throwIfAborted();
+        const turnId = randomUUID();
         const started = performance.now();
-        await session.prompt(text, {
-          turnId: randomUUID(),
-          retry: { taskId: sessionId, requestAttempt: 1 },
-          userTextOffset: 0,
-          emptyModel:
-            turnEnds.length === 0 && beforeDocument.entities.length === 0,
+        const result = await task.run({
+          turnId,
+          text,
+          ...(signal && { signal }),
+          discussionOnly: checks?.noWriteToolsCalled === true,
         });
         const latencyMs = Math.round(performance.now() - started);
-        const { usage: turnUsage, traceId, settled } = turn;
-        const { llmTurns, firstInputTokens } = turnUsage ?? {};
-        draftMetrics ??= { llmTurns, firstInputTokens, latencyMs, traceId };
-        turnEnds.push(toolCalls.length);
-        if (settled?.aborted) throw new Error('Pi turn was cancelled');
-        if (settled?.incomplete)
-          throw new Error('Pi model reached its output token limit');
-        turnOutputs.push(turnOutput);
-        const { document } = host.getSnapshot();
+        const turnObservations = observations.filter(
+          (event) => event.turnId === turnId,
+        );
+        const generations = turnObservations.filter(
+          (
+            event,
+          ): event is Extract<
+            ModelingTaskObservation,
+            { kind: 'generation' }
+          > => event.kind === 'generation',
+        );
+        if (result.status === 'completed') {
+          turnOutputs.push(result.answer.answer);
+        } else if (result.status === 'cancelled') {
+          errorMessage = 'Pi turn was cancelled';
+          break;
+        } else {
+          turnOutputs.push('');
+          errorMessage =
+            result.status === 'failed'
+              ? (result.message ?? `Modeling task failed: ${result.reason}`)
+              : result.status === 'paused'
+                ? `Modeling task paused: ${result.reason}`
+                : `Modeling task invalid answer: ${result.reason}`;
+        }
+        const snapshot = await host.snapshot();
         sensorOutcome = await host.runSensors();
         const blockerCodes = sensorOutcome.report.issues.flatMap(
           ({ severity, code }) => (severity === 'block' ? [code] : []),
         );
+        const llmTurns = generations.length;
         turnSnapshots.push({
-          turn: turnEnds.length,
-          document,
+          turn: index + 1,
+          document: snapshot.document,
           blockCount: blockerCodes.length,
           blockerCodes,
           llmTurns,
           latencyMs,
         });
+        turnEnds.push(toolCalls.length);
+        if (!draftMetrics) {
+          const firstUsage = generations.find((event) => event.usage)?.usage;
+          draftMetrics = {
+            llmTurns,
+            ...(firstUsage && {
+              firstInputTokens:
+                (firstUsage.input ?? 0) +
+                (firstUsage.cacheRead ?? 0) +
+                (firstUsage.cacheWrite ?? 0),
+            }),
+            latencyMs,
+          };
+        }
+        if (result.status !== 'completed') break;
       }
-      if (!observed.usage) throw new Error('Missing Pi session usage');
-    } catch (error) {
-      sensorOutcome = undefined; // A turn may have written before it failed.
-      errorMessage = error instanceof Error ? error.message : String(error);
-      if (turnEnds.at(-1) !== toolCalls.length) turnEnds.push(toolCalls.length);
+      if (!draftMetrics)
+        draftMetrics = {
+          llmTurns: 0,
+          latencyMs: Math.round(performance.now() - modelStart),
+        };
+      const finalSnapshot = await host.snapshot();
+      sensorOutcome ??= await host.runSensors();
+      const generationUsage = observations
+        .filter(
+          (
+            event,
+          ): event is Extract<
+            ModelingTaskObservation,
+            { kind: 'generation' }
+          > => event.kind === 'generation',
+        )
+        .map((event) => event.usage)
+        .filter((usage) => usage !== undefined);
+      const tokenUsage = generationUsage.length
+        ? generationUsage.reduce(
+            (total, usage) => ({
+              input: total.input + (usage.input ?? 0),
+              output: total.output + (usage.output ?? 0),
+              cacheRead: total.cacheRead + (usage.cacheRead ?? 0),
+              cacheWrite: total.cacheWrite + (usage.cacheWrite ?? 0),
+            }),
+            { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          )
+        : undefined;
+      const promptTokens = tokenUsage
+        ? tokenUsage.input + tokenUsage.cacheRead + tokenUsage.cacheWrite
+        : undefined;
+      const metadata: EvidenceMetadata = {
+        protocolVersion: 2,
+        toolCalls,
+        turnEnds,
+        turnOutputs,
+        turnSnapshots,
+        draftMetrics,
+        writeTools,
+        beforeDocument: structuredClone(beforeDocument),
+        finalDocument: structuredClone(finalSnapshot.document),
+        sensorOutcome,
+        exposeTopLevelCollections: host.exposesTopLevelCollections(),
+      };
+      return {
+        output: turns.length
+          ? turnOutputs
+              .map((reply, index) => `[第 ${index + 1} 轮回复]\n${reply}`)
+              .join('\n\n')
+          : (turnOutputs[0] ?? ''),
+        error: errorMessage,
+        tokenUsage:
+          tokenUsage && promptTokens !== undefined
+            ? {
+                prompt: promptTokens,
+                completion: tokenUsage.output,
+                cached: tokenUsage.cacheRead,
+                total: promptTokens + tokenUsage.output,
+              }
+            : undefined,
+        metadata,
+      };
     } finally {
-      signal?.removeEventListener('abort', onAbort);
       try {
-        await session?.dispose();
+        await pi?.dispose();
       } finally {
         try {
-          await server.close();
+          await host?.close();
         } finally {
           await rm(directory, { recursive: true, force: true });
         }
       }
     }
-    const { usage } = observed;
-    const tokens = usage?.tokens;
-    const metadata: EvidenceMetadata = {
-      toolCalls,
-      turnEnds,
-      turnOutputs,
-      turnSnapshots,
-      draftMetrics,
-      writeTools: tools
-        .filter((t) => t.annotations.readOnlyHint === false)
-        .map((t) => t.name),
-      beforeDocument,
-      finalDocument: sensorOutcome
-        ? turnSnapshots.at(-1)!.document
-        : host.getSnapshot().document,
-      sensorOutcome: sensorOutcome ?? (await host.runSensors()),
-      exposeTopLevelCollections: host.exposesTopLevelCollections(),
-    };
-    return {
-      output: turns.length
-        ? turnOutputs
-            .map((reply, index) => `[第 ${index + 1} 轮回复]\n${reply}`)
-            .join('\n\n')
-        : (turnOutputs[0] ?? turnOutput),
-      error: errorMessage,
-      tokenUsage: tokens && {
-        prompt: tokens.input + tokens.cacheRead + tokens.cacheWrite,
-        completion: tokens.output,
-        cached: tokens.cacheRead,
-        total: tokens.total,
-      },
-      cost: usage?.cost,
-      metadata,
-    };
   }
 }

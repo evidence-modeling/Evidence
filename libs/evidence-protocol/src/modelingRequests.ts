@@ -117,11 +117,20 @@ export const ModelingInspectRequestSchema = z.discriminatedUnion('view', [
       'bindings',
       'rule_scope',
       'impact',
+      'relationships',
+      'topology',
       'report',
       'openapi',
       'implementation',
     ]),
     ref: ModelingRefSchema,
+  }),
+  z.strictObject({
+    view: z.literal('next_hops'),
+    ref: ModelingRefSchema.extend({ kind: z.literal('role') }),
+    routeId: modelingText.max(512).optional(),
+    limit: inspectPage.limit,
+    cursor: inspectPage.cursor,
   }),
   z.strictObject({
     view: z.literal('operation'),
@@ -155,7 +164,7 @@ const rehearsalRef = ModelingRefSchema.extend({
   kind: z.enum(['example', 'story', 'journey', 'step']),
 });
 const inputRef = ModelingRefSchema.extend({
-  kind: z.enum(['example', 'step', 'field']),
+  kind: z.enum(['example', 'step', 'field', 'source']),
 });
 const evidenceInExampleRef = ModelingRefSchema.extend({
   kind: z.enum(['example', 'step', 'source']),

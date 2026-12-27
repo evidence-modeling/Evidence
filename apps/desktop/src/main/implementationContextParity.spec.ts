@@ -1,4 +1,3 @@
-import { startEvidenceMcpHttp, type EvidenceMcpAppResult } from '@evidence/mcp';
 import { WORKSPACE_RELATIVE_PATHS, workspacePaths } from '@evidence/model-io';
 import { parseRequest } from '@evidence/protocol';
 import { createRuntimeHost, type EditorState } from '@evidence/runtime';
@@ -31,7 +30,7 @@ const target = {
 };
 type OccurrenceQuery = ImplementationQuery & { target: typeof target };
 
-it('D5: keeps CLI, MCP, and Desktop implementation context in parity across all four views', async () => {
+it('D5: keeps CLI and Desktop implementation context in parity across all four views', async () => {
   const rootPath = mkdtempSync(path.join(tmpdir(), 'implementation-parity-'));
   const paths = workspacePaths(rootPath);
   const listeners = new Set<(message: unknown) => void>();
@@ -76,45 +75,6 @@ it('D5: keeps CLI, MCP, and Desktop implementation context in parity across all 
   agent.bind(rootPath, sessionId, revision);
   const { implementationContext } = workspaceQueries(agent, bridge);
 
-  const mcp = await startEvidenceMcpHttp({
-    async handleRequest(message) {
-      const result = (await request('mcp.read', {
-        sessionId,
-        request: message,
-      })) as { data: { value: EvidenceMcpAppResult } };
-      return result.data.value;
-    },
-  });
-  onTestFinished(() => mcp.close());
-
-  const queryMcp = async (args: ImplementationQuery) => {
-    const response = await fetch(mcp.endpoint, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${mcp.token}`,
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: { name: 'get_implementation_context', arguments: args },
-      }),
-    });
-    expect(response.status).toBe(200);
-    const reply = (await response.json()) as {
-      result: { isError?: boolean; content: [{ type: 'text'; text: string }] };
-    };
-    expect(reply).toMatchObject({
-      result: { content: [{ type: 'text', text: expect.any(String) }] },
-    });
-    return {
-      isError: reply.result.isError ?? false,
-      value: JSON.parse(reply.result.content[0].text) as unknown,
-    };
-  };
-
   const queryCli = async (
     { flowId, occurrenceId }: typeof target,
     audience: Audience,
@@ -154,10 +114,6 @@ it('D5: keeps CLI, MCP, and Desktop implementation context in parity across all 
         expect(interaction).not.toHaveProperty('observations');
     }
     expect(JSON.parse(cli.stdout[0]!), `CLI ${audience}`).toEqual(view);
-    expect(await queryMcp(args), `MCP ${audience}`).toEqual({
-      isError: false,
-      value: view,
-    });
     return view;
   };
 
@@ -327,10 +283,6 @@ it('D5: keeps CLI, MCP, and Desktop implementation context in parity across all 
     status: 1,
     stdout: [],
     stderr: [expect.stringContaining('SLICE_TARGET')],
-  });
-  expect(await queryMcp({ target: swapped, audience: 'full' })).toMatchObject({
-    isError: true,
-    value: { error: { message: expect.stringContaining('SLICE_TARGET') } },
   });
   await expect(
     implementationContext({
@@ -578,10 +530,9 @@ it('D5: keeps CLI, MCP, and Desktop implementation context in parity across all 
     if (view.status !== 'available' || view.audience !== 'full')
       throw Error('Expected the restored full view');
     restored = view;
-    expect(await queryMcp({ target, audience: 'full' })).toEqual({
-      isError: false,
-      value: restored,
-    });
+    const cliRestored = await queryCli(target, 'full');
+    expect(cliRestored.status).toBe(0);
+    expect(JSON.parse(cliRestored.stdout[0]!)).toEqual(restored);
     expect(restored.card.data.rules).toContainEqual(
       expect.objectContaining({
         id: 'rule.order-total',

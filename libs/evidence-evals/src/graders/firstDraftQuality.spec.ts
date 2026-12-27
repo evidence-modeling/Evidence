@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { createEvidenceTools, createInProcessMcpSession } from '@evidence/mcp';
 import { DomainModelDocumentSchema } from '@evidence/model-core';
+import { executeOperator } from '@evidence/model-session';
 import type { DomainModelDocument } from '@evidence/schema';
 import { beforeAll, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import {
+  evalMaintainReads,
+  loadEvalDocument,
+  runEvalSensors,
+} from '../harness/evalFixtures.js';
 import type { EvidenceMetadata } from '../promptfoo/evidenceProvider.js';
 import { caseChecks, type CaseChecks } from './caseChecks.js';
 import { gradeSensors } from './sensorAssertions.js';
@@ -23,20 +27,14 @@ beforeAll(async () => {
   if (!fixture?.document) throw new Error('Missing existing-order fixture');
   checks = caseChecks.parse(fixture.checks);
   const beforeDocument = DomainModelDocumentSchema.parse(fixture.document);
-  const modelRoot = fileURLToPath(directory);
-  // Exercise the tools without invoking the API baseline comparator.
-  const host = createInProcessMcpSession({
-    rootPath: modelRoot,
-    modelRoot,
-    initial: { document: beforeDocument, revision: 0 },
-  });
-  const tools = createEvidenceTools(host.client);
+  let finalDocument = await loadEvalDocument({ document: beforeDocument });
   const toolCalls: EvidenceMetadata['toolCalls'] = [];
-  async function call(name: string, input: Record<string, unknown>) {
-    const tool = tools.find((candidate) => candidate.name === name);
-    if (!tool) throw new Error(`Missing ${name}`);
-    const response = await tool.run(input);
-    expect(response.isError, response.text).not.toBe(true);
+  async function call(
+    name: string,
+    input: Record<string, unknown>,
+    output: (current: DomainModelDocument) => Promise<unknown> | unknown,
+  ) {
+    const response = await output(finalDocument);
     toolCalls.push(
       {
         sessionUpdate: 'tool_call',
@@ -50,21 +48,23 @@ beforeAll(async () => {
         toolCallId: name,
         name,
         status: 'completed',
-        rawOutput: response.text,
+        rawOutput: JSON.stringify(response),
       },
     );
   }
-  await call('get_modeling_bootstrap_context', {
-    businessBrief: fixture.material,
-  });
-  await call('grow_fulfillment', {
+  await call(
+    'get_modeling_bootstrap_context',
+    { businessBrief: fixture.material },
+    () => ({ matches: [], patterns: [] }),
+  );
+  const fulfillmentInput = {
     contractContextRef: 'context.supply-order',
     evidences: [
       {
         key: 'evidence.goods-receipt',
         name: 'Goods Receipt',
         label: '到货签收',
-        kind: 'other_evidence',
+        kind: 'other_evidence' as const,
         responsibleRoleRef: 'role.buyer',
         tracesTo: [
           {
@@ -75,15 +75,25 @@ beforeAll(async () => {
         ],
       },
     ],
+  };
+  await call('grow_fulfillment', fulfillmentInput, (current) => {
+    const outcome = executeOperator(
+      current,
+      { operator: 'grow_fulfillment', input: fulfillmentInput },
+      evalMaintainReads,
+    );
+    finalDocument = outcome.document;
+    return { success: true, saveStatus: 'saved', revision: 1 };
   });
-  await call('run_sensors', {});
+  await call('run_sensors', {}, async (current) => {
+    const outcome = await runEvalSensors(current, beforeDocument);
+    return { issues: outcome.report.issues };
+  });
   trial = {
-    beforeDocument,
-    finalDocument: host.getSnapshot().document,
-    sensorOutcome: await host.runSensors(),
-    writeTools: tools
-      .filter(({ annotations }) => annotations.readOnlyHint === false)
-      .map(({ name }) => name),
+    beforeDocument: structuredClone(beforeDocument),
+    finalDocument: structuredClone(finalDocument),
+    sensorOutcome: await runEvalSensors(finalDocument, beforeDocument),
+    writeTools: ['grow_fulfillment'],
     toolCalls,
     turnEnds: [toolCalls.length],
     turnSnapshots: [],

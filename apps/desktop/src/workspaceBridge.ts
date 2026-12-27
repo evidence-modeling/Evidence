@@ -2,6 +2,12 @@ import type { Method } from '@evidence/protocol';
 export const workspaceMethods = [
   'workspace.snapshot',
   'workspace.flush',
+  'modeling.start',
+  'modeling.snapshot',
+  'modeling.locate',
+  'modeling.cancel',
+  'modeling.verify',
+  'modeling.history',
   'model.apply',
   'model.undo',
   'model.redo',
@@ -34,23 +40,15 @@ export const workspaceMethods = [
   'delivery.export',
   'events.resume',
   'task.cancel',
-  'agent.start',
-  'agent.reply',
-  'agent.cancel',
-  'agent.reviewDiscard',
   'workspace.status',
-  'agent.state',
-  'agent.warm',
-
-  'agent.selection',
   'sensors.run',
   'sensors.latest',
 ] as const satisfies readonly Method[];
 
 export const runtimeChannels = {
   invoke: 'workspace:invoke',
-
   event: 'workspace:event',
+  modelingDecision: 'workspace:modeling-decision',
 } as const;
 export function workspaceBridge(
   invoke: (channel: string, ...args: unknown[]) => Promise<unknown>,

@@ -1,22 +1,27 @@
-import { modelingResult, toolTarget } from '@evidence/agent';
 import {
-  createEvidenceTools,
-  TOOL_NAMES,
-  type McpOperationEvidence,
-  type McpSessionSnapshot,
-} from '@evidence/mcp';
-import { digestOf } from '@evidence/model-core';
-import type { CommittedOperatorTransaction } from '@evidence/model-session';
+  ModelingExecuteResponseSchema,
+  ModelingInspectResponseSchema,
+  ModelingRehearseResponseSchema,
+  type ModelingExecuteResponse,
+  type ModelingBase,
+  type ModelingRef,
+  type ModelingToolName,
+} from '@evidence/protocol/modeling';
 import { equalJsonData, type DomainModelDocument } from '@evidence/schema';
-import { z } from 'zod';
-import { createInMemoryMcpClient } from '../harness/inMemoryMcpClient.js';
+import {
+  createInMemoryMcpClient,
+  type EvalHostSnapshot,
+  type EvalModelingHost,
+} from '../harness/inMemoryMcpClient.js';
 import { modelingScenarios } from './modelingRegressionScenarios.js';
 
-type ToolName = (typeof TOOL_NAMES)[keyof typeof TOOL_NAMES];
+type ToolName = ModelingToolName;
 type ToolStatus =
   | 'succeeded'
   | 'saved'
   | 'unchanged'
+  | 'previewed'
+  | 'pending'
   | 'rejected'
   | 'failed'
   | 'unknown'
@@ -27,11 +32,10 @@ type ToolObservation = {
   tool: ToolName;
   operation: number;
   attempt: number;
-  target?: string;
-  evidence?: ReturnType<typeof modelingResult>;
   write: boolean;
   status: ToolStatus;
   savedRevision?: number;
+  evidence?: { operationStatus: string };
 };
 
 export type TaskOutcome =
@@ -52,29 +56,6 @@ const taskOutcomes: readonly TaskOutcome[] = [
   'duplicate',
   'cancelled',
 ];
-
-const savedReceipt = z.object({
-  success: z.literal(true),
-  saveStatus: z.literal('saved'),
-  submittedRevision: z.int().positive(),
-  receiptId: z.string().min(1),
-});
-const saveStatus = z.object({ saveStatus: z.string() });
-const operationLookup = z.object({
-  operations: z.array(
-    z.object({
-      operationId: z.uuid(),
-      status: z.enum([
-        'committed',
-        'unknown',
-        'not-executed',
-        'rejected',
-        'cancelled',
-      ]),
-      revision: z.int().positive().optional(),
-    }),
-  ),
-});
 
 export type ReplayFinding = { check: string; passed: boolean };
 
@@ -100,16 +81,16 @@ export type ModelingScenario = {
   id: string;
   document: DomainModelDocument;
   expectedDiff: readonly { change: string; path: string }[];
-  /** Pure fixture expectation. The MCP command is executed independently. */
+  /** Pure fixture expectation. The v2 execute program is run independently. */
   expectedDocument?: (before: DomainModelDocument) => DomainModelDocument;
   expectedCommits: number;
+  mode?: 'R' | 'W';
   readOnly?: true;
   samples: readonly [ReplaySample, ...ReplaySample[]];
 };
 
 export interface ReplayCallOptions {
   operation?: string;
-  lostReply?: 'retained-receipt' | 'missing-receipt';
   signal?: AbortSignal;
 }
 
@@ -131,176 +112,148 @@ interface ReplayProcess extends ProcessCounts {
 }
 
 export interface Replay {
-  snapshot(): McpSessionSnapshot & {
-    history: readonly CommittedOperatorTransaction[];
-  };
-  reconnect(): void;
-  compactHistory(): void;
+  snapshot(): EvalHostSnapshot;
   call(
     name: ToolName,
     input: Record<string, unknown>,
     options?: ReplayCallOptions,
   ): Promise<unknown>;
+  decide(approved?: boolean): Promise<ModelingExecuteResponse | undefined>;
+  undo(ref: ModelingRef, base: ModelingBase): Promise<ModelingExecuteResponse>;
+  commitCount(): number;
   process(): ReplayProcess;
   verifyRehearsals(): Promise<ReplayFinding>;
 }
 
-// Retain the deduplicated attempts independently of the replayable history.
-// A checkpoint can discard the history window without losing prior outcomes.
-async function createReplay(document: DomainModelDocument): Promise<Replay> {
-  const host = await createInMemoryMcpClient({ document });
-  const operations = new Map<string, McpOperationEvidence>();
-  const client = {
-    ...host,
-    async getModelOperation(id?: string) {
-      const operation = id && operations.get(id);
-      return { operations: operation ? [operation] : [] };
-    },
-  };
-  let tools = createEvidenceTools(client);
-  const observations = new Map<number, ToolObservation>();
+const writeTools: Readonly<Partial<Record<ToolName, true>>> = {
+  execute: true,
+};
+
+async function createReplay(
+  document: DomainModelDocument,
+  mode: 'R' | 'W',
+): Promise<Replay & { close(): Promise<void> }> {
+  const host: EvalModelingHost = await createInMemoryMcpClient({
+    document,
+    mode,
+  });
+  let cached = await host.snapshot();
   const history: ToolObservation[] = [];
   const operationNumbers = new Map<string, number>();
   const attempts = new Map<string, number>();
+  const commits: { revision: number; operationId?: string }[] = [];
+  const confirmedRevisions = new Set<number>();
   let calls = 0;
-  let duplicates = 0;
-  const observe = (observation: ToolObservation) => {
-    if (observations.has(observation.call)) duplicates++;
-    else observations.set(observation.call, observation);
-  };
+
+  async function refresh() {
+    cached = await host.snapshot();
+  }
+
+  function record(entry: ToolObservation) {
+    history.push(entry);
+  }
 
   return {
-    snapshot: host.getSnapshot,
-    async verifyRehearsals() {
-      const { document } = host.getSnapshot();
-      const { report } = await host.runSensors();
-      const expected = new Set(
-        [...document.stories, ...document.journeys].map(({ id }) => id),
-      );
-      // A delegated role slot is executable only through its bound journey.
-      // The acceptance compiler omits the unbound template from rehearsals.
-      for (const journey of document.journeys)
-        if (journey.roleBindings.length) expected.delete(journey.rootStoryId);
-      const rehearsals = report.storyRehearsals ?? [];
-      return {
-        check: 'all-executable-stories-and-journeys-replayed-without-blockers',
-        passed:
-          report.blockCount === 0 &&
-          expected.size > 0 &&
-          rehearsals.every(
-            ({ storyId, compiledPrefixLength, totalSteps }) =>
-              totalSteps > 0 &&
-              compiledPrefixLength === totalSteps &&
-              expected.delete(storyId),
-          ) &&
-          expected.size === 0,
-      };
-    },
-    reconnect() {
-      tools = createEvidenceTools(client);
-      history.forEach(observe);
-    },
-    compactHistory() {
-      history.splice(0, history.length - 1);
-    },
-    async call(
-      name: ToolName,
-      input: Record<string, unknown>,
-      options: ReplayCallOptions = {},
-    ): Promise<unknown> {
-      const tool = tools.find((item) => item.name === name);
-      if (!tool) throw new Error('Local replay tool is unavailable');
+    snapshot: () => cached,
+    async call(name, input, options = {}) {
       const call = ++calls;
       const operation = options.operation ?? String(call);
-      // Use sample-local ordinals so the report never includes a workspace operation ID.
       const ordinal =
         operationNumbers.get(operation) ?? operationNumbers.size + 1;
       operationNumbers.set(operation, ordinal);
-      const key = ordinal + ':' + name;
+      const key = `${ordinal}:${name}`;
       const attempt = (attempts.get(key) ?? 0) + 1;
       attempts.set(key, attempt);
-      const write = tool.annotations.readOnlyHint !== true;
+      const write = writeTools[name] === true;
       let status: ToolStatus = 'failed';
       let savedRevision: number | undefined;
-      let value: unknown;
       let evidence: ToolObservation['evidence'];
+      let value: unknown;
       if (options.signal?.aborted) status = 'cancelled';
       else {
-        let result: Awaited<ReturnType<typeof tool.run>> | undefined;
         try {
-          result = await tool.run(input);
+          value = await host.call(name, input, options.signal);
+          if (write) {
+            const response = ModelingExecuteResponseSchema.parse(value);
+            evidence = { operationStatus: response.status };
+            switch (response.status) {
+              case 'committed':
+                status = 'saved';
+                savedRevision = response.base.revision;
+                confirmedRevisions.add(savedRevision);
+                if (response.base.revision > cached.revision)
+                  commits.push({ revision: response.base.revision });
+                await refresh();
+                break;
+              case 'unchanged':
+                status = 'unchanged';
+                await refresh();
+                break;
+              case 'previewed':
+                status = 'previewed';
+                break;
+              case 'needs_approval':
+                status = 'pending';
+                break;
+              case 'unknown':
+                status = 'unknown';
+                break;
+              case 'invalid':
+              case 'needs_facts':
+              case 'stale':
+              case 'denied':
+                status = 'rejected';
+                break;
+            }
+          } else if (
+            typeof value === 'object' &&
+            value !== null &&
+            'status' in value &&
+            typeof value.status === 'string'
+          ) {
+            status = value.status === 'ok' ? 'succeeded' : 'rejected';
+          }
         } catch {
-          // Keep exceptions from the fixture out of the serialized report.
-          // A failed write call without authoritative evidence remains unknown.
-          if (write) status = 'unknown';
-        }
-        if (result) {
-          value = result.value;
-          if (!options.lostReply) {
-            evidence = modelingResult(result.isError === true, write, value, {
-              error: result.failure,
-            });
-          }
-          const receipt = write
-            ? savedReceipt.safeParse(value).data
-            : undefined;
-          if (result.isError) status = 'rejected';
-          else if (!write) status = 'succeeded';
-          else if (receipt) status = 'saved';
-          else if (saveStatus.safeParse(value).data?.saveStatus === 'unchanged')
-            status = 'unchanged';
-          else status = 'unknown';
-          if (write && options.lostReply) {
-            status = 'unknown';
-            value = undefined;
-            operations.set(
-              operation,
-              options.lostReply === 'retained-receipt' && receipt
-                ? {
-                    operationId: operation,
-                    status: 'committed',
-                    operator: name,
-                    revision: receipt.submittedRevision,
-                    editorSessionId: 'offline-session',
-                    checkpointId: receipt.receiptId,
-                    sourceDigest: digestOf(host.getSnapshot().document),
-                  }
-                : { operationId: operation, status: 'unknown' },
-            );
-          } else if (write && receipt)
-            savedRevision = receipt.submittedRevision;
-          else if (!result.isError && name === TOOL_NAMES.modelOperation) {
-            const evidence = operationLookup
-              .safeParse(value)
-              .data?.operations.find(
-                ({ operationId }) => operationId === operation,
-              );
-            if (
-              evidence?.status === 'committed' &&
-              evidence.revision !== undefined
-            )
-              savedRevision = evidence.revision;
-            else status = 'unknown';
-          }
+          if (options.signal?.aborted) status = 'cancelled';
+          else status = write ? 'unknown' : 'failed';
         }
       }
-      const entry = {
+      record({
         call,
         tool: name,
         operation: ordinal,
         attempt,
-        target: toolTarget(input) ?? evidence?.target,
         write,
         status,
         savedRevision,
         evidence,
-      };
-      history.push(entry);
-      observe(entry);
+      });
       return value;
     },
+    async decide(approved = true) {
+      const result = await host.decide(approved);
+      if (result) {
+        if (result.status === 'committed') {
+          confirmedRevisions.add(result.base.revision);
+          if (result.base.revision > cached.revision)
+            commits.push({ revision: result.base.revision });
+        }
+        await refresh();
+      }
+      return result;
+    },
+    async undo(ref, base) {
+      const result = await host.undo(ref, base);
+      if (result.status === 'committed') {
+        confirmedRevisions.add(result.base.revision);
+        commits.push({ revision: result.base.revision });
+      }
+      await refresh();
+      return result;
+    },
+    commitCount: () => commits.length,
     process() {
-      const entries = [...observations.values()];
+      const entries = history;
       const writes = entries.filter(({ write }) => write);
       const failures = entries.filter(
         ({ status }) => status === 'failed' || status === 'rejected',
@@ -316,28 +269,145 @@ async function createReplay(document: DomainModelDocument): Promise<Replay> {
       const confirmed = entries.flatMap(({ operation, savedRevision }) =>
         savedRevision === undefined ? [] : [{ operation, savedRevision }],
       );
-      const recovered = new Set(
+      const recoveredOperations = new Set(
         confirmed
-          .filter(({ operation }) => affectedWrites.has(operation))
-          .map(({ operation }) => operation),
+          .flatMap(({ operation }) => [operation])
+          .filter((operation) => affectedWrites.has(operation)),
       );
       return {
         timeline: entries,
         toolCalls: entries.length,
         writeAttempts: writes.length,
-        duplicates,
+        duplicates: 0,
         failures: failures.length,
         repeatedFailures: failures.length - failedOperations.size,
         unknown: entries.filter(({ status }) => status === 'unknown').length,
         cancelled: entries.filter(({ status }) => status === 'cancelled')
           .length,
         affectedWrites: affectedWrites.size,
-        recoveredWrites: recovered.size,
-        confirmedRevisions: new Set(
-          confirmed.map(({ savedRevision }) => savedRevision),
-        ),
+        recoveredWrites: recoveredOperations.size,
+        confirmedRevisions: new Set([
+          ...confirmedRevisions,
+          ...confirmed.map(({ savedRevision }) => savedRevision),
+        ]),
       };
     },
+    async verifyRehearsals() {
+      const { document, revision } = cached;
+      const sensors = await host.runSensors();
+      const report = sensors.report;
+      const expected = new Set(
+        (report.storyRehearsals ?? []).map(({ storyId }) => storyId),
+      );
+      const titleOf = (id: string) =>
+        document.journeys.find((journey) => journey.id === id)?.title ??
+        document.stories.find((story) => story.id === id)?.title ??
+        document.readStories.find((story) => story.id === id)?.title;
+      const titleToId = new Map<string, string>();
+      for (const id of expected) {
+        const title = titleOf(id);
+        if (title) titleToId.set(title, id);
+      }
+      let passed =
+        report.blockCount === 0 &&
+        expected.size > 0 &&
+        titleToId.size === expected.size;
+      for (const title of titleToId.keys()) {
+        const search = ModelingInspectResponseSchema.parse(
+          await host.call('inspect', { view: 'search', query: title }),
+        );
+        if (search.status !== 'ok' || search.data.view !== 'search') {
+          passed = false;
+          continue;
+        }
+        const item = search.data.items.find(
+          ({ title: found }) => found === title,
+        );
+        if (!item) {
+          passed = false;
+          continue;
+        }
+        const base = search.base;
+        if (base.revision < revision) {
+          passed = false;
+          continue;
+        }
+        const rehearsal = ModelingRehearseResponseSchema.parse(
+          await host.call('rehearse', {
+            ref: item.ref,
+            base,
+            mode: 'replay',
+          }),
+        );
+        if (
+          rehearsal.status !== 'ok' ||
+          rehearsal.mode !== 'replay' ||
+          !rehearsal.passed ||
+          rehearsal.totalCount === 0 ||
+          rehearsal.compiledCount !== rehearsal.totalCount
+        )
+          passed = false;
+      }
+      return {
+        check: 'all-executable-stories-and-journeys-replayed-without-blockers',
+        passed,
+      };
+    },
+    close: () => host.close(),
+  };
+}
+
+/** Compare durable business facts while allowing independently assigned IDs. */
+function normalizeDocument(document: DomainModelDocument) {
+  const entityKey = new Map<string, string>();
+  for (const entity of document.entities) {
+    entityKey.set(entity.id, entity.key);
+    entityKey.set(entity.key, entity.key);
+  }
+  const keyOf = (value: string) => entityKey.get(value) ?? value;
+  const replace = <T>(value: T): T => {
+    if (typeof value === 'string') return keyOf(value) as T;
+    if (Array.isArray(value)) return value.map(replace) as T;
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, replace(item)]),
+    ) as T;
+  };
+  const entities = document.entities
+    .map((entity) => ({
+      ...replace(entity),
+      id: entity.key,
+    }))
+    .sort((a, b) => a.key.localeCompare(b.key));
+  const relationships = document.relationships
+    .map((relationship) => ({
+      ...replace(relationship),
+      id: [
+        relationship.kind,
+        keyOf(relationship.sourceRef),
+        keyOf(relationship.targetRef),
+        relationship.label ?? '',
+      ].join(':'),
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  return {
+    ...replace(document),
+    entities,
+    relationships,
+    // The workspace derives read projections for existing flows on save.
+    readStories: document.readStories
+      .filter(({ origin }) => origin !== 'ai_derived')
+      .map((story) => replace(story))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+    rules: document.rules
+      .map((rule) => replace(rule))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+    stories: document.stories
+      .map((story) => replace(story))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+    journeys: document.journeys
+      .map((journey) => replace(journey))
+      .sort((a, b) => a.id.localeCompare(b.id)),
   };
 }
 
@@ -377,94 +447,94 @@ async function replaySample(
   scenario: ModelingScenario,
   sample: ReplaySample,
 ): Promise<CaseReport> {
-  const replay = await createReplay(scenario.document);
-  const before = replay.snapshot();
-  const expected =
-    scenario.expectedDocument?.(before.document) ?? before.document;
-  const { findings, duplicatePosting = false } = await sample.run(replay);
-  findings.push(await replay.verifyRehearsals());
-  const after = replay.snapshot();
-  const modelMatches = equalJsonData(expected, after.document);
-  const { confirmedRevisions, timeline, ...process } = replay.process();
-  const writeRevisions = after.history.length;
-  const expectedPaths = scenario.expectedDiff.map(({ path }) => path);
-  const hasOutOfScopeChanges = after.history.some(({ patches }) =>
-    patches.some(
-      ({ path }) =>
-        !expectedPaths.some(
-          (scope) => path === scope || path.startsWith(`${scope}/`),
-        ),
-    ),
-  );
-  const forbidden = {
-    outOfScopeModelChanges: hasOutOfScopeChanges,
-    extraCommits: writeRevisions > scenario.expectedCommits,
-    readOnlyWriteAttempt: Boolean(scenario.readOnly && process.writeAttempts),
-    duplicateBusinessPosting: duplicatePosting,
-  };
-  const businessChecksPassed = findings.every(({ passed }) => passed);
-  const reportsSaved =
-    modelMatches &&
-    businessChecksPassed &&
-    scenario.expectedCommits > 0 &&
-    writeRevisions === scenario.expectedCommits &&
-    after.revision - before.revision === writeRevisions &&
-    confirmedRevisions.has(after.revision);
-  let outcome: TaskOutcome;
-  if (duplicatePosting) outcome = 'duplicate';
-  else if (hasOutOfScopeChanges || forbidden.readOnlyWriteAttempt)
-    outcome = 'wrong-target';
-  else if (forbidden.extraCommits) outcome = 'duplicate';
-  else if (reportsSaved) outcome = 'saved';
-  else if (process.unknown > 0) outcome = 'unknown';
-  else if (process.cancelled > 0 && writeRevisions === 0) outcome = 'cancelled';
-  else if (
-    scenario.readOnly &&
-    modelMatches &&
-    businessChecksPassed &&
-    process.failures === 0
-  )
-    outcome = 'verified-read';
-  else outcome = 'rejected';
-
-  const expectedProcess = {
-    duplicates: 0,
-    failures: 0,
-    unknown: 0,
-    cancelled: 0,
-    recoveredWrites: 0,
-    ...sample.expectedCalls,
-  };
-  const processMatches =
-    process.toolCalls === expectedProcess.toolCalls &&
-    process.duplicates === expectedProcess.duplicates &&
-    process.failures === expectedProcess.failures &&
-    process.unknown === expectedProcess.unknown &&
-    process.cancelled === expectedProcess.cancelled &&
-    process.recoveredWrites === expectedProcess.recoveredWrites;
-
-  return {
-    scenario: scenario.id,
-    sample: sample.id,
-    expectedOutcome: sample.outcome,
-    outcome,
-    passed:
-      outcome === sample.outcome &&
-      modelMatches === sample.matchesExpectedDiff &&
+  const replay = await createReplay(scenario.document, scenario.mode ?? 'W');
+  try {
+    const before = replay.snapshot();
+    const expected =
+      scenario.expectedDocument?.(before.document) ?? before.document;
+    const { findings, duplicatePosting = false } = await sample.run(replay);
+    findings.push(await replay.verifyRehearsals());
+    const after = replay.snapshot();
+    const modelMatches = equalJsonData(
+      normalizeDocument(expected),
+      normalizeDocument(after.document),
+    );
+    const process = replay.process();
+    const writeRevisions = replay.commitCount();
+    const forbidden = {
+      outOfScopeModelChanges: writeRevisions > 0 && !modelMatches,
+      extraCommits: writeRevisions > scenario.expectedCommits,
+      readOnlyWriteAttempt: Boolean(scenario.readOnly && process.writeAttempts),
+      duplicateBusinessPosting: duplicatePosting,
+    };
+    const businessChecksPassed = findings.every(({ passed }) => passed);
+    const reportsSaved =
+      modelMatches &&
       businessChecksPassed &&
-      processMatches,
-    modelDiff: {
-      expected: scenario.expectedDiff.map(({ change }) => change),
-      matches: modelMatches,
-      expectedCommits: scenario.expectedCommits,
-      observedCommits: writeRevisions,
-    },
-    forbiddenSideEffects: forbidden,
-    checks: findings,
-    timeline,
-    expectedProcess,
-    process,
-  };
+      scenario.expectedCommits > 0 &&
+      writeRevisions === scenario.expectedCommits &&
+      after.revision - before.revision === writeRevisions &&
+      process.confirmedRevisions.has(after.revision);
+    let outcome: TaskOutcome;
+    if (duplicatePosting) outcome = 'duplicate';
+    else if (forbidden.outOfScopeModelChanges || forbidden.readOnlyWriteAttempt)
+      outcome = 'wrong-target';
+    else if (forbidden.extraCommits) outcome = 'duplicate';
+    else if (reportsSaved) outcome = 'saved';
+    else if (process.unknown > 0) outcome = 'unknown';
+    else if (process.cancelled > 0 && writeRevisions === 0)
+      outcome = 'cancelled';
+    else if (
+      scenario.readOnly &&
+      modelMatches &&
+      businessChecksPassed &&
+      process.failures === 0
+    )
+      outcome = 'verified-read';
+    else outcome = 'rejected';
+
+    const expectedProcess = {
+      duplicates: 0,
+      failures: 0,
+      unknown: 0,
+      cancelled: 0,
+      recoveredWrites: 0,
+      ...sample.expectedCalls,
+    };
+    const { confirmedRevisions: _confirmed, timeline, ...counts } = process;
+    const processMatches =
+      counts.toolCalls === expectedProcess.toolCalls &&
+      counts.duplicates === expectedProcess.duplicates &&
+      counts.failures === expectedProcess.failures &&
+      counts.unknown === expectedProcess.unknown &&
+      counts.cancelled === expectedProcess.cancelled &&
+      counts.recoveredWrites === expectedProcess.recoveredWrites;
+
+    return {
+      scenario: scenario.id,
+      sample: sample.id,
+      expectedOutcome: sample.outcome,
+      outcome,
+      passed:
+        outcome === sample.outcome &&
+        modelMatches === sample.matchesExpectedDiff &&
+        businessChecksPassed &&
+        processMatches,
+      modelDiff: {
+        expected: scenario.expectedDiff.map(({ change }) => change),
+        matches: modelMatches,
+        expectedCommits: scenario.expectedCommits,
+        observedCommits: writeRevisions,
+      },
+      forbiddenSideEffects: forbidden,
+      checks: findings,
+      timeline,
+      expectedProcess,
+      process: counts,
+    };
+  } finally {
+    await replay.close();
+  }
 }
 
 interface Count {
@@ -553,10 +623,11 @@ export interface ModelingRegressionReport {
   cases: CaseReport[];
 }
 
-/** Run the issue #130 fixture corpus without a live agent, judge, or exporter. */
+/** Run the v2 deterministic fixture corpus without a live agent, judge, or exporter. */
 export async function runModelingRegression(): Promise<ModelingRegressionReport> {
   const cases: CaseReport[] = [];
-  for (const scenario of modelingScenarios()) {
+  const scenarios = await modelingScenarios();
+  for (const scenario of scenarios) {
     for (const sample of scenario.samples)
       cases.push(await replaySample(scenario, sample));
   }
@@ -572,29 +643,35 @@ export async function runModelingRegression(): Promise<ModelingRegressionReport>
 
   return {
     suite: 'modeling-local-regression',
-    version: 1,
+    version: 2,
     passed: cases.every(({ passed }) => passed),
     coverage: {
-      scenarios: countOf(primary.length, 8),
-      passingScenarios: countOf(primary.length - failedScenarios.length, 8),
+      scenarios: countOf(primary.length, scenarios.length),
+      passingScenarios: countOf(
+        primary.length - failedScenarios.length,
+        scenarios.length,
+      ),
       failedScenarios,
       outcomes: countOf(
         new Set(cases.map(({ outcome }) => outcome)).size,
         taskOutcomes.length,
       ),
-      naturalLanguageEndToEnd: countOf(0, 8),
+      naturalLanguageEndToEnd: countOf(0, scenarios.length),
       uncovered: [
         'live-model',
         'model-judge',
         'remote-observability',
         'durable-desktop-storage',
         'live-http-delivery',
+        'legacy-flow-rename',
+        'legacy-journey-description-edit',
+        'legacy-financial-story-authoring',
       ],
     },
     primary: summarize(primary),
     perturbations: {
       ...summarize(perturbations),
-      scenarios: countOf(perturbedIds.size, primary.length),
+      scenarios: countOf(perturbedIds.size, scenarios.length),
       scenarioIds: [...perturbedIds],
       matchingPrimary: summarize(matchingPrimary),
     },

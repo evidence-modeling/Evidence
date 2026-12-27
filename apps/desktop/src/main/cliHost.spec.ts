@@ -10,7 +10,7 @@ import {
   readdirSync,
   writeFileSync,
 } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -73,9 +73,8 @@ it('requests subscription grants over the private host channel and fails closed 
     executable,
     drafts: root,
     onEvent,
-    resolveLaunchSpec: async (sessionDirectory) => ({
+    resolveLaunchSpec: async () => ({
       agentDir: root,
-      sessionDirectory,
       providerId: 'openai',
       modelId: 'gpt-4o-mini',
       subscription: true,
@@ -87,17 +86,29 @@ it('requests subscription grants over the private host channel and fails closed 
       root,
       name: '订阅测试',
     });
-    await host.call('agent.start', {
+    const taskId = randomUUID();
+    await host.call('modeling.start', {
       sessionId,
-      operationId: 'start',
-      taskId: 'expired',
-      expectedRevision: 0,
-      prompt: '检查模型',
+      taskId,
+      clientId: randomUUID(),
+      turnId: randomUUID(),
+      version: 1,
+      mode: 'R',
+      action: { kind: 'prompt', text: '检查模型' },
     });
     await vi.waitFor(
       () =>
         expect(onEvent).toHaveBeenCalledWith(
-          expect.objectContaining({ taskId: 'expired', type: 'failed' }),
+          expect.objectContaining({
+            taskId,
+            type: 'modeling',
+            data: expect.objectContaining({
+              event: expect.objectContaining({
+                kind: 'task.finished',
+                status: 'failed',
+              }),
+            }),
+          }),
         ),
       { timeout: 5000 },
     );
@@ -318,36 +329,33 @@ it('serializes two windows and the MCP bridge while blocking standalone writers'
     const blocked = compile();
     expect(blocked.status).toBe(1);
     expect(blocked.stderr).toContain('WORKSPACE_BUSY');
-    const baseline = (
-      (await supervisor.invoke(1, first.handle, 'workspace.snapshot'))
-        .data as EditorSnapshot
-    ).document;
     const command = {
       operator: 'update_model_manifest',
       input: { name: 'bridge' },
     };
     const input = {
+      ...command,
       expectedRevision: 0,
-      operationId: 'bridge-write',
-      request: {
-        operator: command.operator,
-        command,
-        baseline,
-        rationale: 'test',
-      },
+      operationId: 'manual-write',
     };
+    // Electron IPC can still receive a method name outside the typed contract.
     await expect(
-      supervisor.invoke(1, first.handle, 'mcp.write', input),
+      supervisor.invoke(
+        1,
+        first.handle,
+        'mcp.write' as Parameters<typeof supervisor.invoke>[2],
+        input,
+      ),
     ).rejects.toThrow('INVALID_WORKSPACE_METHOD');
-    const receipt = await supervisor.request(
+    const receipt = await supervisor.invoke(
       1,
       first.handle,
-      'mcp.write',
+      'model.apply',
       input,
     );
-    expect(receipt).toMatchObject({ revision: 1, data: { success: true } });
+    expect(receipt).toMatchObject({ revision: 1 });
     expect(
-      await supervisor.request(1, first.handle, 'mcp.write', input),
+      await supervisor.invoke(1, first.handle, 'model.apply', input),
     ).toEqual(receipt);
     await expect(
       supervisor.invoke(2, second.handle, 'model.apply', {

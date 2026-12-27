@@ -9,7 +9,6 @@ import {
   grader,
   model,
 } from '../release/batches.mjs';
-import { approvedConfig } from '../release/release-gate.mjs';
 import { judgeAttempts, judgeReliability } from '../release/judge-attempts.mjs';
 import {
   applyBlindReview,
@@ -191,22 +190,13 @@ export function collectLegacy(queue, directory) {
 }
 
 async function run(options) {
-  const {
-    report,
-    sha256: digest,
-    output,
-    authorize,
-    budget,
-    collect,
-  } = options;
-  if (!report || !digest || !output || (collect && (authorize || budget)))
+  const { report, sha256: digest, output, collect } = options;
+  if (!report || !digest || !output)
     throw new Error(
       'Expected --report FILE --sha256 DIGEST --output NEW_DIRECTORY',
     );
   const source = checkedJson(readFileSync(report), digest, report);
-  const { judgeInput, judgeFrozenReply } = await import(
-    '../../dist/promptfoo/judgeAssert.js'
-  );
+  const { judgeInput } = await import('../../dist/promptfoo/judgeAssert.js');
   const queue = legacyQueue(source, digest, judgeInput);
   if (collect) {
     const result = collectLegacy(queue, collect);
@@ -215,22 +205,15 @@ async function run(options) {
     if (result.pendingHuman.length) process.exitCode = 1;
     return;
   }
-  if (authorize) approvedConfig({ stage: 'calibration', authorize, budget });
   mkdirSync(output, { mode: 0o700 });
   save(join(output, 'queue.json'), {
     reportSha256: digest,
-    budget,
-    authorized: !!authorize,
+    authorized: false,
     tasks: queue.map(({ blindInput, frozen, ...trial }) => ({
       ...trial,
       answerSha256: sha256(frozen.answer),
     })),
   });
-  if (!authorize) return;
-  const { cache } = await import('promptfoo');
-  cache.disableCache();
-  const summary = await retryLegacy(queue, output, judgeFrozenReply);
-  if (summary.pending) process.exitCode = 1;
 }
 
 if (
@@ -246,8 +229,6 @@ if (
       sha256: { type: 'string' },
       output: { type: 'string' },
       collect: { type: 'string' },
-      authorize: { type: 'boolean' },
-      budget: { type: 'string' },
     },
   });
   await run(values);

@@ -34,8 +34,8 @@ export function useWorkbenchHealth({
   const generateScenario = (storyId: string | null) => {
     const story = state.document.stories.find(({ id }) => id === storyId);
     const prompt = story
-      ? `请以所选验收场景「${story.title}」（故事 ID ${story.id}）为依据，核对异常处置和负向边界。业务违约用 upsert_stories 的 forkFrom 续写完整补偿；纯技术拒收由验收层派生，CEL 门槛反例用 mutate_rules 写入 counterexamples 并引用故事步骤，不要写进领域故事。`
-      : '请根据当前模型的核心合同与履约对，核对端到端主流程所需的当事人、请求、确认与因果步骤。为已确认的业务流程用 upsert_stories 的 fulfillment 条目 提交完整故事，填写唯一 id、title、type: "story"、kind: "primary"、合同 primaryContextRef 和 steps，使其可投影为 HTTP / Bruno 验收用例。';
+      ? `请以所选验收场景「${story.title}」（故事 ID ${story.id}）为依据，核对异常处置和负向边界。业务违约请续写完整补偿流程；纯技术拒收由验收层派生，规则门槛反例请引用故事步骤，不要写进领域故事。`
+      : '请根据当前模型的核心合同与履约对，核对端到端主流程所需的当事人、请求、确认与因果步骤。为已确认的业务流程提交完整故事，说明唯一标识、标题、类型、主合同上下文与步骤，使其可投影为 HTTP / Bruno 验收用例。';
     closeDelivery();
     showReview();
     void modeling.dispatchIntent({

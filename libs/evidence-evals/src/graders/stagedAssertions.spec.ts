@@ -1,12 +1,17 @@
 import { readFileSync } from 'node:fs';
-import { createEvidenceTools } from '@evidence/mcp';
+import { evaluateRuleOnExample } from '@evidence/cel';
+import { executeOperator, type OperatorCommand } from '@evidence/model-session';
 import { createProcurementModel } from '@evidence/model-core/testing';
 import { parse } from 'yaml';
 import { expect, it, vi } from 'vitest';
 import {
-  createInMemoryMcpClient,
-  type FixtureOptions,
-} from '../harness/inMemoryMcpClient.js';
+  evalMaintainReads,
+  exposesEvalTopLevelCollections,
+  loadEvalDocument,
+  runEvalSensors,
+  runEvalStageGate,
+} from '../harness/evalFixtures.js';
+import type { FixtureOptions } from '../harness/inMemoryMcpClient.js';
 import type { EvidenceMetadata } from '../promptfoo/evidenceProvider.js';
 import { judgeInput } from '../promptfoo/judgeAssert.js';
 import { gradeSensors, type CaseChecks } from './sensorAssertions.js';
@@ -21,22 +26,32 @@ const cases = parse(
   ),
 ) as {
   description: string;
-  vars: FixtureOptions & { checks: CaseChecks };
+  vars: FixtureOptions & { checks: CaseChecks; reviewRequest?: unknown };
 }[];
+const writeTools = [
+  'grow_domain',
+  'grow_contract',
+  'grow_fulfillment',
+  'upsert_entities',
+  'upsert_relationships',
+  'upsert_stories',
+  'mutate_rules',
+  'resolve_assumptions',
+  'upsert_dispute_playbacks',
+  'trace_evidence',
+];
 
 async function stagedCase(id: string) {
   const { vars } = cases.find(({ description }) =>
     description.startsWith(`${id} `),
   )!;
-  const host = await createInMemoryMcpClient(vars);
-  const beforeDocument = host.getSnapshot().document;
-  const tools = createEvidenceTools(host);
+  let document = await loadEvalDocument(vars);
+  const beforeDocument = structuredClone(document);
   const toolCalls: EvidenceMetadata['toolCalls'] = [];
-  async function run(name: string, input: Record<string, unknown>) {
+  let revision = 0;
+  function push(name: string, input: Record<string, unknown>, output: unknown) {
     const toolCallId = String(toolCalls.length);
-    const tool = tools.find((item) => item.name === name)!;
-    const result = await tool.run(input);
-    expect(result.isError, `${name}: ${result.text}`).not.toBe(true);
+    revision++;
     toolCalls.push(
       {
         sessionUpdate: 'tool_call',
@@ -51,22 +66,85 @@ async function stagedCase(id: string) {
         toolCallId,
         name,
         status: 'completed',
-        rawOutput: result.text,
+        rawOutput: JSON.stringify(output),
       },
     );
-    return result.value;
+  }
+  async function run(name: string, input: Record<string, unknown>) {
+    if (name === 'get_focus_context') {
+      push(name, input, { reviewRequest: vars.reviewRequest });
+      return { reviewRequest: vars.reviewRequest };
+    }
+    if (name === 'get_modeling_bootstrap_context') {
+      push(name, input, { matches: [], patterns: [] });
+      return { matches: [], patterns: [] };
+    }
+    if (name === 'run_sensors') {
+      const outcome = await runEvalSensors(document, beforeDocument);
+      const output = { issues: outcome.report.issues };
+      push(name, input, output);
+      return output;
+    }
+    if (name === 'run_stage_gate') {
+      const gate = await runEvalStageGate(document);
+      const output = {
+        passed: gate.passed,
+        exitCode: gate.passed ? 0 : 1,
+        blockingReasons: gate.errors,
+      };
+      push(name, input, output);
+      return output;
+    }
+    if (name === 'evaluate_rule_or_scenario') {
+      const ruleId = String(input.ruleId);
+      const rule = document.rules.find(({ id }) => id === ruleId);
+      if (!rule) throw new Error(`Missing rule ${ruleId}`);
+      const value = evaluateRuleOnExample(document, rule, {
+        bindings: (input.inputs ?? {}) as Record<string, unknown>,
+        asOf: String(input.asOf ?? '2026-06-30T10:00:00Z'),
+      });
+      const output = { mode: 'rule', execution: { value } };
+      push(name, input, output);
+      return output;
+    }
+    try {
+      const result = executeOperator(
+        document,
+        { operator: name, input } as OperatorCommand,
+        evalMaintainReads,
+      );
+      document = result.document;
+      if (name === 'resolve_assumptions') {
+        const outcome = await runEvalSensors(document, beforeDocument);
+        const issues = outcome.report.issues.filter(
+          ({ severity }) => severity === 'block',
+        );
+        const output = {
+          success: true,
+          saveStatus: 'saved',
+          checkStatus: issues.length ? 'blocked' : 'no-blockers',
+          sensorBlockers: { blockCount: issues.length, issues },
+        };
+        push(name, input, output);
+        return output;
+      }
+      push(name, input, { success: true, saveStatus: 'saved' });
+      return result.result;
+    } catch (error) {
+      push(name, input, { error: String(error) });
+      throw error;
+    }
   }
   async function trial(): Promise<EvidenceMetadata> {
     return {
       beforeDocument,
-      finalDocument: host.getSnapshot().document,
-      sensorOutcome: await host.runSensors(),
-      toolCalls: [...toolCalls],
+      finalDocument: structuredClone(document),
+      sensorOutcome: await runEvalSensors(document, beforeDocument),
+      toolCalls: structuredClone(toolCalls),
       turnEnds: [toolCalls.length],
       turnSnapshots: [],
-      writeTools: tools
-        .filter(({ annotations }) => annotations.readOnlyHint === false)
-        .map(({ name }) => name),
+      writeTools: [...writeTools],
+      exposeTopLevelCollections: exposesEvalTopLevelCollections(),
     };
   }
   return { beforeDocument, checks: vars.checks, run, trial };

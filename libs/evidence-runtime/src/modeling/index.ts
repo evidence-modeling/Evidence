@@ -1,11 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import {
+  measureAsyncStage,
+  measureStage,
+  type ObserveModelingStage,
+} from './workbenchTrace.js';
 import { compileSource } from '@evidence/compiler';
 import {
   ModelingMcpRequestError,
   type ModelingPort,
 } from '@evidence/mcp/modeling';
-import type { PlanScope } from '@evidence/model-core/change-plan';
+import type {
+  PlanScope,
+  RepresentationGrant,
+} from '@evidence/model-core/change-plan';
+import { createStoryIndex } from '@evidence/model-core';
 import { ModelTransactionUnknownError } from '@evidence/model-io';
 import { digestCanonicalJson as digest } from '@evidence/schema';
 import {
@@ -16,13 +25,39 @@ import {
   type ModelingRequest,
   type ModelingExecuteResponse as Result,
   type ModelingRef,
+  type ModelingSourceLocation,
 } from '@evidence/protocol/modeling';
 import { Drafts, type Draft } from './drafts.js';
+import { DEFAULT_MODELING_TURN_LIMITS } from './agentBudget.js';
+import { GuidePages, MODELING_GUIDE_VERSION } from './guides.js';
 import { inspect, entityKind, pending, References } from './inspect.js';
+import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
 import { differences, type Targets } from './changes.js';
 import { rehearse } from './rehearse.js';
 import { denied, unknown, lifetime } from './receipts.js';
-import { Workspace, type OpenState, type Publication } from './workspace.js';
+import {
+  Workspace,
+  type ActiveModelingEditor,
+  type OpenState,
+  type Publication,
+} from './workspace.js';
+
+export { createModelingTask } from './agent.js';
+export type {
+  ModelingBudgetOverride,
+  ModelingCitation,
+  ModelingCitationResolution,
+  ModelingGenerationLimits,
+  ModelingTask,
+  ModelingTaskAnswer,
+  ModelingTaskDecision,
+  ModelingTaskInput,
+  ModelingTaskObservation,
+  ModelingTaskOptions,
+  ModelingTaskPause,
+  ModelingTaskRecord,
+  ModelingTaskResult,
+} from './agent.js';
 
 export interface ModelingGrant extends PlanScope {
   subject: string;
@@ -51,6 +86,7 @@ type Proposal = {
   source: string;
   session: OpenState['session'];
   next: References;
+  facts?: string[];
 };
 type Decision = {
   proposalRef: Approval['proposalRef'];
@@ -65,7 +101,6 @@ const stale = (operationId: string, base: ModelingBase): Result => ({
   base,
   reason: 'baseline.changed',
 });
-const tools = new Set(['get_state', 'inspect', 'execute', 'rehearse']);
 
 /** Bind exactly one host task. Never hand the approval/undo capability to MCP. */
 export async function openModelingWorkspace(
@@ -73,6 +108,14 @@ export async function openModelingWorkspace(
   version: unknown,
   authorize: () => ModelingGrant | undefined,
   now: () => number = Date.now,
+  host?: {
+    editor?: ActiveModelingEditor;
+    checked?: (
+      base: ModelingBase,
+      result: Extract<Result, { status: 'previewed' }>,
+    ) => void;
+    observe?: ObserveModelingStage;
+  },
 ) {
   const negotiated = negotiateModelingProtocol(version);
   if (!negotiated.ok) throw Error(negotiated.error.code);
@@ -86,15 +129,17 @@ export async function openModelingWorkspace(
     initial.expires <= now()
   )
     throw Error('grant.invalid');
-  const workspace = new Workspace(root, now);
+  const workspace = new Workspace(root, now, host?.editor);
   const owner = digest(initial.subject);
   const binding = digest([initial.subject, initial.client, initial.task]);
   const drafts = new Drafts(now);
+  const guides = new GuidePages();
   let closed = false;
   let proposal: Proposal | undefined;
   let lastDecision:
     | { key: string; receipt: Result; authority: string }
     | undefined;
+  const decisions = new Map<string, { authority: string; approved: boolean }>();
   let refs = new References();
   let referenceKey = '';
   const checkpointGrants = new Map<string, string>();
@@ -123,6 +168,7 @@ export async function openModelingWorkspace(
     closed = true;
     proposal = undefined;
     lastDecision = undefined;
+    decisions.clear();
     checkpointGrants.clear();
     drafts.clear();
     refs = new References();
@@ -204,7 +250,7 @@ export async function openModelingWorkspace(
     op: Publication,
     next: References,
   ) {
-    const result = await workspace.publish(current, op);
+    const result = await workspace.publish(current, op, host?.observe);
     if (result.status === 'committed') {
       const g = grant();
       if (g) {
@@ -255,15 +301,26 @@ export async function openModelingWorkspace(
     };
     const doc = session.getDocument();
     const local = session.version();
+    const requested: RepresentationGrant[] = [];
+    const facts: string[] = [];
     const scope = {
       ...g,
       handles: refs.handles(local, doc.manifest.id, g.subject),
+      requestRepresentation:
+        host?.editor && g.approver && g.mode === 'W' && args.intent === 'apply'
+          ? (fact: RepresentationGrant, question: string) => {
+              requested.push(fact);
+              facts.push(question);
+            }
+          : undefined,
     };
-    const compiled = compileSource(draft.program, {
-      model: doc,
-      base: local,
-      scope,
-    });
+    const compiled = measureStage(host?.observe, 'compile', operationId, () =>
+      compileSource(draft.program, {
+        model: doc,
+        base: local,
+        scope,
+      }),
+    );
     if (compiled.status === 'needs_facts') {
       drafts.failure(draft, compiled.questions, compiled.status);
       return {
@@ -279,37 +336,58 @@ export async function openModelingWorkspace(
       return { ...edit, status: 'invalid', diagnostics: compiled.diagnostics };
     }
     const { plan } = compiled;
-    const prepared = session.preparePlan(plan, scope);
+    const preflight = measureStage(
+      host?.observe,
+      'preflight',
+      operationId,
+      () => {
+        // These grants belong only to this isolated candidate. They never enter
+        // the task's authority, and publication needs two distinct decisions.
+        const prepared = session.preparePlan(
+          plan,
+          requested.length
+            ? { ...scope, grants: [...(g.grants ?? []), ...requested] }
+            : scope,
+        );
+        if (prepared.status === 'invalid' || prepared.status === 'stale')
+          return { status: prepared.status, prepared, delta: undefined };
+        const delta = differences(
+          doc,
+          prepared.document,
+          plan.affectedFlows,
+          refs,
+          g.mode === 'A' ? (g.targets ?? []) : undefined,
+        );
+        const forbidden =
+          !delta.allowed ||
+          (g.contexts !== 'all' &&
+            (plan.affectedFlows.length > 0 ||
+              delta.changes.some((change) =>
+                ['story', 'journey', 'dispute'].includes(change.kind),
+              )));
+        return {
+          status: forbidden ? 'denied' : prepared.status,
+          prepared,
+          delta,
+        };
+      },
+    );
+    const { prepared, delta } = preflight;
     if (prepared.status === 'invalid') {
       drafts.failure(draft, prepared.diagnostics, prepared.status);
       return { ...edit, status: 'invalid', diagnostics: prepared.diagnostics };
     }
-    if (prepared.status === 'stale') return stale(operationId, base);
-    const delta = differences(
-      doc,
-      prepared.document,
-      plan.affectedFlows,
-      refs,
-      g.mode === 'A' ? (g.targets ?? []) : undefined,
-    );
-    if (
-      !delta.allowed ||
-      (g.contexts !== 'all' &&
-        (plan.affectedFlows.length ||
-          delta.changes.some((c) =>
-            ['story', 'journey', 'dispute'].includes(c.kind),
-          )))
-    ) {
+    if (prepared.status === 'stale' || !delta) return stale(operationId, base);
+    if (preflight.status === 'denied') {
       drafts.discard(draft.editId);
       return denied(operationId, 'scope.denied');
     }
     const { diff, impact, requiredApprovals } = delta;
     const approvals = g.approveEach ? impact : requiredApprovals;
-    if (args.intent === 'preview') {
-      drafts.discard(draft.editId);
-      return {
+    if (host?.checked || args.intent === 'preview') {
+      const checked = {
         ...common,
-        status: 'previewed',
+        status: 'previewed' as const,
         diff,
         impact,
         requiredApprovals: approvals,
@@ -319,6 +397,11 @@ export async function openModelingWorkspace(
           message: p.title,
         })),
       };
+      host?.checked?.(base, checked);
+      if (args.intent === 'preview') {
+        drafts.discard(draft.editId);
+        return checked;
+      }
     }
     if (prepared.status === 'unchanged' || !delta.changes.length) {
       drafts.discard(draft.editId);
@@ -375,7 +458,7 @@ export async function openModelingWorkspace(
         checkpointGrants.set(id, authority);
       },
     };
-    if (approvals.length) {
+    if (approvals.length || facts.length) {
       const response: Approval = {
         ...common,
         status: 'needs_approval',
@@ -390,7 +473,8 @@ export async function openModelingWorkspace(
         session,
         expires,
         draft,
-        digest: reviewed,
+        digest: facts.length ? digest([reviewed, facts]) : reviewed,
+        ...(facts.length && { facts }),
         changes: delta,
         source: snapshot.sourceDigest,
       };
@@ -442,17 +526,14 @@ export async function openModelingWorkspace(
     inflight.set(id, { fingerprint, authority, result });
     return result;
   }
-  const port: ModelingPort = {
+  const port = {
     listTools() {
       const g = grant();
-      return g
-        ? protocol.listTools(g.mode).filter((t) => tools.has(t.name))
-        : [];
+      return g ? protocol.listTools(g.mode) : [];
     },
-    async call(name, args, signal) {
+    async call(name: string, args: unknown, signal?: AbortSignal) {
       const g = grant();
       if (!g) throw Error('grant.invalid');
-      if (!tools.has(name)) throw new ModelingMcpRequestError('unknown_tool');
       const parsed = protocol.parseRequest(g.mode, name, args);
       if (!parsed.ok) {
         if ('denied' in parsed) return parsed.denied;
@@ -500,17 +581,16 @@ export async function openModelingWorkspace(
                       target: entity(g.target),
                       goal: g.goal ?? null,
                       pending: pending(doc, refs, g),
-                      guideVersion: 'EML-1',
+                      guideVersion: MODELING_GUIDE_VERSION,
                       budget: {
-                        ...(g.budget ?? {
-                          inputTokens: 0,
-                          outputTokens: 0,
-                          generations: 0,
-                        }),
+                        ...(g.budget ?? DEFAULT_MODELING_TURN_LIMITS),
                         automaticRepairs: drafts.remaining(),
                       },
                     },
                   };
+                }
+                if (request.name === 'read_guide') {
+                  return guides.read(request.arguments, base, authority);
                 }
                 if (request.name === 'inspect') {
                   const query = request.arguments;
@@ -518,7 +598,7 @@ export async function openModelingWorkspace(
                     const id = query.ref.id;
                     if (!z.uuid().safeParse(id).success)
                       return { status: 'denied', reason: 'operation.invalid' };
-                    return {
+                    return measureStage(host?.observe, 'inspect', id, () => ({
                       status: 'ok',
                       base,
                       data: {
@@ -526,9 +606,112 @@ export async function openModelingWorkspace(
                         receipt:
                           previous(current, id, authority) ?? unknown(id),
                       },
+                    }));
+                  }
+                  return measureAsyncStage(
+                    host?.observe,
+                    'inspect',
+                    undefined,
+                    () => inspect(root, doc, base, g, refs, query, sourcePaths),
+                  );
+                }
+                if (request.name === 'review') {
+                  const query = request.arguments;
+                  if (query.view === 'pending') {
+                    const items = pending(doc, refs, g);
+                    if (g.contexts === 'all') {
+                      for (const dispute of doc.disputes ?? []) {
+                        if (
+                          dispute.status === 'pending_review' &&
+                          items.length < 20
+                        )
+                          items.push({
+                            ref: refs.issue('dispute', dispute.id),
+                            title: dispute.title,
+                          });
+                      }
+                    }
+                    if (proposal)
+                      items.unshift({
+                        ref: proposal.response.proposalRef,
+                        title: proposal.response.summary,
+                      });
+                    return {
+                      status: 'ok',
+                      base,
+                      data: { view: 'pending', items },
                     };
                   }
-                  return inspect(root, doc, base, g, refs, query, sourcePaths);
+                  if (
+                    query.ref.kind === 'proposal' &&
+                    query.view === 'impact' &&
+                    proposal?.response.proposalRef.id === query.ref.id
+                  ) {
+                    return {
+                      status: 'ok',
+                      base,
+                      data: { view: 'impact', items: proposal.response.impact },
+                    };
+                  }
+                  if (g.contexts === 'all' && query.view === 'impact') {
+                    const id = refs.resolve(query.ref);
+                    const assumption =
+                      query.ref.kind === 'assumption' &&
+                      doc.assumptions?.find((item) => item.id === id);
+                    const dispute =
+                      query.ref.kind === 'dispute' &&
+                      doc.disputes?.find((item) => item.id === id);
+                    if (assumption || dispute) {
+                      const stories = new Set(
+                        assumption
+                          ? assumption.targetRefs.map(
+                              (target) => target.storyId,
+                            )
+                          : dispute
+                            ? [
+                                dispute.fieldTarget?.targetStepRef.storyId,
+                                ...dispute.evidenceChain.map(
+                                  ({ stepRef }) => stepRef.storyId,
+                                ),
+                              ]
+                            : [],
+                      );
+                      return {
+                        status: 'ok',
+                        base,
+                        data: {
+                          view: 'impact',
+                          items: doc.stories
+                            .filter((story) => stories.has(story.id))
+                            .map((story) => ({
+                              ref: refs.issue('story', story.id),
+                              summary: story.title,
+                            })),
+                        },
+                      };
+                    }
+                  }
+                  const recorded = decisions.get(query.ref.id);
+                  if (
+                    query.ref.kind === 'proposal' &&
+                    query.view === 'decision' &&
+                    recorded?.authority === authority
+                  ) {
+                    return {
+                      status: 'ok',
+                      base,
+                      data: {
+                        view: 'decision',
+                        ref: query.ref,
+                        decision: recorded.approved ? 'approved' : 'rejected',
+                      },
+                    };
+                  }
+                  return {
+                    status: 'stale',
+                    base,
+                    reason: 'review.unavailable',
+                  };
                 }
                 if (request.name === 'rehearse') {
                   if (!sameModelingBase(base, request.arguments.base))
@@ -539,7 +722,16 @@ export async function openModelingWorkspace(
                     };
                   if (g.contexts !== 'all')
                     return { status: 'denied', reason: 'scope.denied' };
-                  return rehearse(doc, request.arguments, refs);
+                  const args = request.arguments;
+                  return measureStage(
+                    host?.observe,
+                    'rehearse',
+                    undefined,
+                    () =>
+                      rehearse(doc, args, refs, () =>
+                        refs.storyIndex(doc, base),
+                      ),
+                  );
                 }
                 throw new ModelingMcpRequestError('unknown_tool');
               })
@@ -558,7 +750,7 @@ export async function openModelingWorkspace(
         throw Error(wire.error.code + ': ' + JSON.stringify(wire.error.issues));
       return wire.result;
     },
-  };
+  } satisfies ModelingPort;
   async function decide(
     decision: Decision,
     signal?: AbortSignal,
@@ -604,7 +796,13 @@ export async function openModelingWorkspace(
         try {
           if (!fresh)
             return remember(stale(id, current.base), op.fingerprint, authority);
-          if (!valid() || !approved) {
+          if (!valid())
+            return remember(
+              denied(id, 'proposal.expired'),
+              op.fingerprint,
+              authority,
+            );
+          if (!approved) {
             const rejected = denied(id, 'proposal.rejected');
             current.book.record({
               owner,
@@ -615,6 +813,21 @@ export async function openModelingWorkspace(
               result: rejected,
             });
             return remember(rejected, op.fingerprint, authority);
+          }
+          if (candidate.facts) {
+            // Rotate the reference even for a repeated click or a lost reply:
+            // the fact-confirmation ticket can never authorize the edit.
+            const response: Approval = {
+              ...candidate.response,
+              proposalRef: { kind: 'proposal', id: randomUUID() },
+            };
+            proposal = {
+              ...candidate,
+              facts: undefined,
+              response,
+              digest: digest([candidate.digest, response.proposalRef]),
+            };
+            return remember(response, op.fingerprint, authority);
           }
           return remember(
             await publish(current, { ...op, verify: valid }, candidate.next),
@@ -632,8 +845,17 @@ export async function openModelingWorkspace(
         if (error instanceof ModelTransactionUnknownError) return unknown(id);
         throw error;
       });
-    if (!closed && receipt.status !== 'unknown')
+    if (!closed && receipt.status !== 'unknown') {
       lastDecision = { key, receipt, authority };
+      if (
+        receipt.status === 'committed' ||
+        (receipt.status === 'denied' && receipt.reason === 'proposal.rejected')
+      ) {
+        if (decisions.size >= 128)
+          decisions.delete(decisions.keys().next().value!);
+        decisions.set(decision.proposalRef.id, { authority, approved });
+      }
+    }
     return structuredClone(receipt);
   }
   async function undo(
@@ -680,23 +902,136 @@ export async function openModelingWorkspace(
       );
     });
   }
+  function proposalView() {
+    const p = proposal;
+    return p && p.operation.verify()
+      ? structuredClone({
+          proposalRef: p.response.proposalRef,
+          operationId: p.operation.operationId,
+          digest: p.digest,
+          expires: p.expires,
+          base: p.draft.base,
+          diff: p.changes.diff,
+          impact: p.response.impact,
+          ...(p.facts && { facts: p.facts }),
+        })
+      : undefined;
+  }
+  async function locateMany(
+    requested: readonly ModelingRef[],
+    base: ModelingBase,
+  ) {
+    const g = grant();
+    if (!g) return;
+    return workspace.run(async (current) => {
+      const live = grant();
+      if (
+        !live ||
+        digest(live) !== digest(g) ||
+        !sameModelingBase(base, current.base)
+      )
+        return;
+      update(current, live);
+      const doc = current.snapshot.document;
+      const located = new Map<string, ModelingSourceLocation | undefined>();
+      function resolve(ref: ModelingRef): ModelingSourceLocation | undefined {
+        const key = refs.resolve(ref);
+        if (!key) return;
+        if (
+          ['source', 'step', 'example'].includes(ref.kind) &&
+          live?.contexts === 'all'
+        ) {
+          const occurrence = findOccurrence(
+            refs.storyIndex(doc, base).flows,
+            key,
+          );
+          if (occurrence) {
+            const { flow, fact } = occurrence;
+            if (
+              flow.journey &&
+              doc.journeys.find((j) => j.id === flow.flowId)?.status ===
+                'NEEDS_REBIND'
+            )
+              return;
+            if ('stepId' in fact)
+              return {
+                kind: 'step',
+                flowId: flow.flowId,
+                stepRef: fact.ref,
+                title: fact.entityLabel,
+              };
+            return {
+              kind: 'fixture',
+              flowId: flow.flowId,
+              stepRef: fact.ref,
+              entityId: fact.entityId,
+              title: fact.entityLabel,
+            };
+          }
+        }
+        const entity = doc.entities.find((e) => e.id === key);
+        if (entity && ref.kind === entityKind(entity.category))
+          return { kind: 'entity', entityId: key, title: entity.label };
+        if (live?.contexts !== 'all') return;
+        const flow =
+          ref.kind === 'journey'
+            ? doc.journeys.find((j) => j.id === key)
+            : ref.kind === 'story'
+              ? doc.stories.find((s) => s.id === key)
+              : undefined;
+        if (flow) return { kind: 'flow', flowId: key, title: flow.title };
+        if (ref.kind === 'rule') {
+          const rule = doc.rules.find((r) => r.id === key);
+          if (rule) return { kind: 'rule', ruleId: key, title: rule.label };
+        }
+        return undefined;
+      }
+      return requested.map((ref) => {
+        const key = `${ref.kind}:${ref.id}`;
+        if (!located.has(key)) located.set(key, resolve(ref));
+        return located.get(key);
+      });
+    });
+  }
   return {
     port,
     decide,
     undo,
     close,
-    proposal() {
-      const p = proposal;
-      return p && p.operation.verify()
-        ? structuredClone({
-            proposalRef: p.response.proposalRef,
-            digest: p.digest,
-            expires: p.expires,
-            base: p.draft.base,
-            diff: p.changes.diff,
-            impact: p.response.impact,
-          })
-        : undefined;
+    proposal: proposalView,
+    async readProposal() {
+      const g = grant();
+      if (!g || !proposal) return;
+      return workspace.run(async (current) => {
+        update(current, g);
+        return proposalView();
+      });
+    },
+    locateMany,
+    async locate(ref: ModelingRef, base: ModelingBase) {
+      return (await locateMany([ref], base))?.[0];
+    },
+    async focus(selection: { flowId: string; stepRef?: string }) {
+      const g = grant();
+      if (!g || g.contexts !== 'all') return;
+      return workspace.run(async (current) => {
+        update(current, g);
+        const flow = createStoryIndex(current.snapshot.document).flows.find(
+          (f) => f.flowId === selection.flowId && f.source === 'authored',
+        );
+        if (!flow) return;
+        const step =
+          selection.stepRef &&
+          flow.steps.find((s) => s.ref === selection.stepRef);
+        if (selection.stepRef && !step) return;
+        return {
+          base: current.base,
+          ref: step
+            ? refs.issue('step', occurrenceKey(flow, step.ref))
+            : refs.issue(flow.journey ? 'journey' : 'story', flow.flowId),
+          title: flow.flowTitle,
+        };
+      });
     },
     abandon(editId: string) {
       drafts.discard(editId);

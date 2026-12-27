@@ -42,25 +42,58 @@ it('lists real MCP tools and closes stdio before a CLI turn opens the same proje
           method: 'initialize',
           params: {
             protocolVersion: '2025-03-26',
-            capabilities: {},
+            capabilities: {
+              experimental: { 'evidence/modeling': { version: 2 } },
+            },
             clientInfo: { name: 'test', version: '1' },
           },
         },
         { id: 2, method: 'tools/list', params: {} },
+        {
+          id: 3,
+          method: 'tools/call',
+          params: {
+            name: 'update_model_manifest',
+            arguments: { name: 'Forbidden' },
+          },
+        },
       ]
         .map((req) => JSON.stringify({ jsonrpc: '2.0', ...req }))
         .join('\n') + '\n',
     );
     expect(mcp.status, mcp.stderr).toBe(0);
-    expect(mcp.stdout).toContain('run_sensors');
+    const replies = mcp.stdout
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    expect(
+      replies
+        .find(({ id }) => id === 2)
+        .result.tools.map(({ name }: { name: string }) => name),
+    ).toEqual(['get_state', 'read_guide', 'inspect', 'rehearse']);
+    expect(replies.find(({ id }) => id === 3)).toMatchObject({
+      error: { data: { code: 'unknown_tool' } },
+    });
     const result = await execute(
       process.execPath,
-      [cli, 'agent', 'exec', '--prompt', 'rename twice', ...ws],
+      [cli, 'agent', 'exec', '--prompt', '检查要补充的材料', '--json', ...ws],
       { env: { ...env, ...model.env }, timeout: 12000 },
     );
-    expect(result.stdout.trim()).toBe('本机离线测试');
+    expect(
+      result.stdout
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line)),
+    ).toContainEqual(
+      expect.objectContaining({
+        kind: 'task.finished',
+        status: 'completed',
+        answer: '本机离线测试',
+        saved: false,
+      }),
+    );
     expect(JSON.parse(run(['inspect', '--json', ...ws]).stdout)).toMatchObject({
-      modelName: 'Second',
+      modelName: 'Test',
     });
   } finally {
     await model.close();

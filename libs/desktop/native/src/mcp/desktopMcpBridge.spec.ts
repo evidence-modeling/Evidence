@@ -1,8 +1,9 @@
-import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { EventEmitter } from 'node:events';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { startEvidenceMcpHttp } from '@evidence/mcp/bridge';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { startModelingHttp } from '@evidence/mcp/modeling';
 import {
   startDesktopMcpBridge,
   type DesktopMcpBridgeOptions,
@@ -13,29 +14,28 @@ vi.mock('node:os', async (original) => ({
   ...(await original<typeof import('node:os')>()),
   homedir: () => home,
 }));
-vi.mock('@evidence/mcp/bridge', async (original) => ({
-  ...(await original<typeof import('@evidence/mcp/bridge')>()),
-  startEvidenceMcpHttp: vi.fn(),
+vi.mock('@evidence/mcp/modeling', async (original) => ({
+  ...(await original<typeof import('@evidence/mcp/modeling')>()),
+  startModelingHttp: vi.fn(),
 }));
 const close = vi.fn(async () => undefined);
 const ipc = {
   handle: vi.fn(),
-  on: vi.fn(),
   removeHandler: vi.fn(),
-  removeListener: vi.fn(),
 };
-const send = vi.fn();
-const owner = { isDestroyed: () => false, send };
 const publishStatus = vi.fn();
 const authorize = vi.fn(async () => true);
+const boundClose = vi.fn();
 const start = (options: Partial<DesktopMcpBridgeOptions> = {}) =>
   startDesktopMcpBridge({
     ipcMain: ipc as unknown as DesktopMcpBridgeOptions['ipcMain'],
-    getActiveContents: () => owner as never,
-    readSession: async () => undefined,
-    commitOperator: async () => {
-      throw Error('unexpected write');
-    },
+    selectSender: () =>
+      Object.assign(new EventEmitter(), { isDestroyed: () => false }) as never,
+    bindModeling: () => ({
+      listTools: () => [],
+      call: async () => ({}),
+      close: boundClose,
+    }),
     publishStatus,
     authorize,
     platform: 'darwin',
@@ -48,22 +48,23 @@ const start = (options: Partial<DesktopMcpBridgeOptions> = {}) =>
 beforeEach(async () => {
   vi.clearAllMocks();
   home = await mkdtemp(path.join(tmpdir(), 'bridge-'));
-  vi.mocked(startEvidenceMcpHttp).mockResolvedValue({
-    endpoint: 'http://127.0.0.1:1234/mcp',
+  vi.mocked(startModelingHttp).mockResolvedValue({
+    endpoint: 'http://127.0.0.1:1234/modeling',
     token: 'a'.repeat(43),
     close,
   });
 });
 afterEach(() => rm(home, { recursive: true, force: true }));
+
 it('unwinds partial IPC setup and closes the listener when startup fails', async () => {
   ipc.handle.mockImplementationOnce(() => {
     throw Error('occupied');
   });
   await expect(start()).rejects.toThrow('occupied');
-  expect(ipc.removeListener).toHaveBeenCalledOnce();
   expect(ipc.removeHandler).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledOnce();
 });
+
 it('closes HTTP if the initial status cannot be delivered', async () => {
   await expect(
     start({
@@ -74,21 +75,19 @@ it('closes HTTP if the initial status cannot be delivered', async () => {
   ).rejects.toThrow('lost window');
   expect(close).toHaveBeenCalledOnce();
 });
-it('ignores a foreign reply and rejects a pending screenshot before releasing HTTP once', async () => {
+
+it('serves the v2 modeling endpoint and disposes listener and IPC once', async () => {
   const bridge = await start();
-  const [{ handleRequest }] = vi.mocked(startEvidenceMcpHttp).mock.calls[0]!;
-  const pending = handleRequest({ method: 'get_canvas_screenshot' }, {});
-  const [, request] = send.mock.calls[0]!;
-  ipc.on.mock.calls[0]![1](
-    { sender: {} },
-    { requestId: request.requestId, success: true, result: null },
+  const [_openPort, hooks] = vi.mocked(startModelingHttp).mock.calls[0]!;
+  hooks?.onConnectionChange?.(1);
+  expect(publishStatus).toHaveBeenLastCalledWith(
+    expect.objectContaining({ connections: 1 }),
   );
-  const rejected = expect(pending).rejects.toThrow('已关闭');
-  await Promise.all([bridge.dispose(), bridge.dispose(), rejected]);
+  await Promise.all([bridge.dispose(), bridge.dispose()]);
   expect(close).toHaveBeenCalledOnce();
-  expect(ipc.removeHandler).toHaveBeenCalledOnce();
-  expect(ipc.removeListener).toHaveBeenCalledBefore(close);
+  expect(ipc.removeHandler).toHaveBeenCalledWith('evidence:mcp:status');
 });
+
 it('leaves clients untouched on ordinary startup and tracks partial registration and restore', async () => {
   const cursor = path.join(home, '.cursor', 'mcp.json');
   const claude = path.join(
@@ -127,6 +126,7 @@ it('leaves clients untouched on ordinary startup and tracks partial registration
     await bridge.dispose();
   }
 });
+
 it('uses isolated startup authorization only once and asks again for menu requests', async () => {
   await mkdir(path.join(home, '.cursor'));
   const initial = vi.fn(async () => false);

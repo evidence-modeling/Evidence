@@ -11,7 +11,7 @@ const EDITOR_SIZE = { width: 1440, height: 900 };
 
 let dashboardWindow: BrowserWindow | null = null;
 let editorWindowOpenCount = 0;
-const editorWindows = new Map<string, BrowserWindow>();
+const editorWindows = new Map<BrowserWindow, string>();
 const initialPrompts = new WeakMap<WebContents, ProjectSourceHandoff>();
 
 const getPreloadPath = (): string => path.join(__dirname, 'preload.js');
@@ -98,14 +98,15 @@ export function closeDashboardFor(sender: WebContents) {
 }
 
 /**
- * Opens the model workspace for one project root, focusing the existing editor
- * window instead of stacking duplicates for the same tree.
+ * By default focus the existing editor. Explicit new windows attach to the same
+ * CLI session rather than taking independent writer leases.
  */
 export const openEditorWindow = async (
   rootPath: string,
   initialPrompt?: string,
   startAiDraft?: boolean,
   modeling?: ProjectSourceHandoff['modeling'],
+  newWindow = false,
 ): Promise<BrowserWindow> => {
   // A symlink and its target must never open independent writers.
   try {
@@ -113,9 +114,13 @@ export const openEditorWindow = async (
   } catch {
     rootPath = path.resolve(rootPath);
   }
-  const existing = editorWindows.get(rootPath);
+  const existing = newWindow
+    ? undefined
+    : [...editorWindows].find(
+        ([window, root]) => root === rootPath && !window.isDestroyed(),
+      )?.[0];
 
-  if (existing !== undefined && !existing.isDestroyed()) {
+  if (existing !== undefined) {
     if (initialPrompt !== undefined)
       throw new Error('此工作区已在打开的工作台中，请关闭该窗口后重试。');
     if (existing.isMinimized()) existing.restore();
@@ -146,7 +151,7 @@ export const openEditorWindow = async (
   });
 
   editorWindowOpenCount += 1;
-  editorWindows.set(rootPath, window);
+  editorWindows.set(window, rootPath);
   if (initialPrompt !== undefined)
     initialPrompts.set(window.webContents, {
       initialPrompt,
@@ -154,9 +159,7 @@ export const openEditorWindow = async (
       ...(modeling && { modeling }),
     });
   window.on('closed', () => {
-    if (editorWindows.get(rootPath) === window) {
-      editorWindows.delete(rootPath);
-    }
+    editorWindows.delete(window);
   });
   try {
     await loadRendererRoute(
@@ -183,7 +186,7 @@ export function ownsEditorProject(
   rootPath: string,
 ): boolean {
   if (sender.isDestroyed()) return false;
-  for (const [root, window] of editorWindows) {
+  for (const [window, root] of editorWindows) {
     if (
       !window.isDestroyed() &&
       window.webContents === sender &&
@@ -195,7 +198,7 @@ export function ownsEditorProject(
 }
 
 export const listEditorWindows = (): readonly BrowserWindow[] => [
-  ...editorWindows.values(),
+  ...editorWindows.keys(),
 ];
 
 export function viewMenu(

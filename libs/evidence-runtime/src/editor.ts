@@ -8,7 +8,9 @@ import {
   commitModelDirectory,
   configForModelDirectory,
   ModelSourceChangedError,
+  ModelTransactionUnknownError,
   openWorkspace,
+  recoverModelTransaction,
   resolveModelDirectorySnapshot,
 } from '@evidence/model-io';
 import {
@@ -18,13 +20,12 @@ import {
   type OperatorCommand,
   type TurnCheckpoint,
 } from '@evidence/model-session';
-import type {
-  LiveModelInput,
-  PatchTransaction,
-} from '@evidence/protocol/agent';
+import type { EditorFeedback } from './modeling/feedback.js';
 import type { Request } from '@evidence/protocol';
 import {
   compactCanonicalJson,
+  equalJsonData,
+  unescapeJsonPointerSegment,
   type DomainModelDocument,
 } from '@evidence/schema';
 import { assertValidDomainModel } from '@evidence/model-core';
@@ -36,7 +37,8 @@ import {
   type PersistenceStatus,
 } from './livePersistence.js';
 import { workspaceFingerprint, readWorkspaceSnapshot } from './workspaces.js';
-import { createMcpOperations, type McpOperations } from './mcpOperations.js';
+import type { ActiveModelingEditor } from './modeling/workspace.js';
+import { modelingReceiptRevision } from './modeling/receipts.js';
 
 export type EditRequest = Extract<
   Request,
@@ -71,7 +73,8 @@ interface ImplementationSnapshot {
 }
 export interface WorkspaceEditor {
   readonly root: string;
-  readonly mcpOperations: McpOperations;
+  readonly modeling: ActiveModelingEditor;
+  waitForPublication(): Promise<void>;
   state(): EditorState;
   status(): PersistenceStatus;
   checkSource(): Promise<boolean>;
@@ -87,7 +90,6 @@ export interface WorkspaceEditor {
     currentCheckpointId?: string;
   };
   hasOperation(id: string): boolean;
-  commitTurn(transactions: readonly PatchTransaction[]): EditReceipt;
   edit(request: EditRequest): EditReceipt;
   flush(retry?: boolean): Promise<EditorState>;
   verifySaved(): Promise<void>;
@@ -106,7 +108,7 @@ interface Options {
   owner?: WorkspaceOwner;
   readOnly?: boolean;
   expectedDigest?: string;
-  applied?: (state: EditorState, feedback?: LiveModelInput['feedback']) => void;
+  applied?: (state: EditorState, feedback?: EditorFeedback) => void;
   persisted?: (model: PersistedModel) => void;
   status?: (status: PersistenceStatus) => void;
 }
@@ -131,6 +133,10 @@ export async function openEditor(
         return false;
       }
     };
+    const workspace = openWorkspace(root);
+    const recovered = writable
+      ? await recoverModelTransaction(workspace.model)
+      : undefined;
     const initial = await readWorkspaceSnapshot(root);
     if (
       !ownsSource() ||
@@ -138,7 +144,6 @@ export async function openEditor(
         options.expectedDigest !== initial.sourceDigest)
     )
       throw new EditorError('SOURCE_CHANGED', 0);
-    const workspace = openWorkspace(initial.root);
     const projectReads = createReadStoryProjection(
       () => configForModelDirectory(workspace.model).delivery,
     );
@@ -147,7 +152,6 @@ export async function openEditor(
       maintainReads: createReadStorySynthesizer(projectReads),
     });
     const sessionId = randomUUID();
-    const mcpOperations = createMcpOperations(initial.root, sessionId);
     let savedSourcePaths = initial.sourcePaths;
     const layouts = new WeakMap<
       DomainModelDocument,
@@ -166,11 +170,21 @@ export async function openEditor(
       layouts.set(document, savedSourcePaths);
       return savedSourcePaths;
     };
-    let revision = 0,
-      persistedRevision = 0,
+    const initialRevision = modelingReceiptRevision(
+      root,
+      initial.document.manifest.id,
+      initial.sourceDigest,
+    );
+    let revision = initialRevision,
+      persistedRevision = initialRevision,
       sourceDigest = initial.sourceDigest,
       closing = false,
       closed = false;
+    let publication: Promise<void> | undefined;
+    let recovery = recovered;
+    const waitForPublication = async () => {
+      if (publication) await publication.catch(() => undefined);
+    };
     const fail = (code: string): never => {
       throw new EditorError(code, revision);
     };
@@ -189,6 +203,7 @@ export async function openEditor(
       id: sessionId,
       rootPath: initial.root,
       sourceDigest,
+      initialRevision,
       async write(document, expectedDigest, sourcePaths) {
         try {
           if (!ownsSource())
@@ -220,13 +235,14 @@ export async function openEditor(
         persistedRevision = saved.revision;
         sourceDigest = saved.sourceDigest;
         savedSourcePaths = saved.sourcePaths ?? savedSourcePaths;
-        mcpOperations.persisted(saved.revision, saved.sourceDigest);
         options.persisted?.(saved);
       },
     });
     const checkSource = async () => {
       if (closed) return true;
+      await waitForPublication();
       const ok = await queue.matchesDisk(async () => {
+        await waitForPublication();
         const digest = await workspaceFingerprint(initial.root).catch(
           () => null,
         );
@@ -237,6 +253,7 @@ export async function openEditor(
     };
     const flush = async (retry = false) => {
       if (closed) fail('SESSION_CLOSED');
+      if (publication) await publication;
       const result = await queue.flush(retry);
       if (!result.success || queue.status().kind === 'conflict')
         fail(
@@ -254,11 +271,12 @@ export async function openEditor(
           fail('SOURCE_CHANGED');
       } while (queue.hasPending());
     };
-    const track = trackPatchFeedback();
-    let feedback: LiveModelInput['feedback'];
-    model.subscribe((event) => {
-      if (event.type === 'document-changed') feedback = track(event);
-    });
+    const track = options.applied && trackCheckpointFeedback();
+    let feedback: EditorFeedback | undefined;
+    if (track)
+      model.subscribe((event) => {
+        if (event.type === 'document-changed') feedback = track(event);
+      });
     const publishChange = () => {
       const document = model.getDocument();
       queue.enqueue({
@@ -270,56 +288,84 @@ export async function openEditor(
       options.applied?.(state(), feedback);
       feedback = undefined;
     };
-    return {
-      mcpOperations,
-      commitTurn(transactions) {
-        if (!writable) fail('READ_ONLY');
+    const modeling: ActiveModelingEditor = {
+      async read() {
         if (closing || closed) fail('SESSION_CLOSED');
-        if (!transactions.length) throw new EditorError('EMPTY_TURN', revision);
-        const {
-          id: operationId,
-          turnId,
-          focusNodeId,
-          baseRevision,
-        } = transactions[0];
-        const digest = createHash('sha256')
-          .update(compactCanonicalJson(transactions))
-          .digest('hex');
-        const previous = receipts.get(operationId);
-        if (previous) {
-          if (previous.digest !== digest) fail('OPERATION_ID_REUSED');
-          return structuredClone(previous.receipt);
+        if (writable) {
+          do {
+            await verifySaved();
+          } while (queue.hasPending());
+        } else if (!(await checkSource())) fail('SOURCE_CHANGED');
+        if (closing || closed) fail('SESSION_CLOSED');
+        const document = model.getDocument();
+        if (document !== lastDocument) {
+          lastSnapshot = resolveModelDirectorySnapshot(
+            document,
+            layoutFor(document),
+          );
+          lastDocument = document;
         }
-        if (receipts.size >= 10000) fail('SESSION_OPERATION_LIMIT');
-        if (queue.status().kind === 'conflict') fail('SOURCE_CHANGED');
-        if (
-          baseRevision !== revision ||
-          transactions.some(
-            (tx, i) =>
-              tx.turnId !== turnId ||
-              tx.baseRevision !== revision + i ||
-              tx.revision !== revision + i + 1 ||
-              !tx.patches.length,
-          )
-        )
-          fail('REVISION_CONFLICT');
-        model.applyCommittedTurn(transactions, { turnId, focusNodeId });
-        revision += transactions.length;
-        mcpOperations.applied(transactions, revision, turnId);
-        const receipt = {
-          sessionId,
-          operationId,
+        return {
+          snapshot: { ...initial, ...lastSnapshot, sourceDigest },
           revision,
-          checkpointId: turnId,
+          session: model,
+          recovery,
         };
-        receipts.set(operationId, { digest, receipt });
-        publishChange();
-        return structuredClone(receipt);
       },
+      layout: layoutFor,
+      publish(current, write, adopt) {
+        if (
+          closing ||
+          closed ||
+          !writable ||
+          publication ||
+          !ownsSource() ||
+          revision !== current.base.revision ||
+          sourceDigest !== current.snapshot.sourceDigest ||
+          queue.hasPending()
+        )
+          throw new ModelSourceChangedError('编辑器版本已经变更。');
+        const saving = Promise.resolve().then(async () => {
+          try {
+            const result = await write();
+            adopt();
+            ++revision;
+            const document = model.getDocument();
+            layouts.set(document, result.sourcePaths);
+            lastDocument = document;
+            lastSnapshot = result;
+            recovery = undefined;
+            options.applied?.(state(), feedback);
+            feedback = undefined;
+            queue.adopt({
+              ...result,
+              persistenceId: sessionId,
+              rootPath: initial.root,
+              revision,
+            });
+            return result;
+          } catch (error) {
+            if (error instanceof ModelTransactionUnknownError)
+              queue.markExternalChange();
+            throw error;
+          } finally {
+            publication = undefined;
+          }
+        });
+        publication = saving.then(
+          () => undefined,
+          () => undefined,
+        );
+        return saving;
+      },
+    };
+    return {
+      modeling,
+      waitForPublication,
       root: initial.root,
       status: queue.status,
       implementationSnapshot(document, queryRevision) {
-        // MCP clones committed snapshots. Staged agent edits have their own revision.
+        // Reuse the known layout when querying the editor's committed revision.
         const authoring =
           queryRevision === revision ? model.getDocument() : document;
         if (authoring !== lastDocument) {
@@ -351,6 +397,7 @@ export async function openEditor(
         if (closing || closed || request.params.sessionId !== sessionId)
           fail('SESSION_CLOSED');
         if (!writable) fail('READ_ONLY');
+        if (publication) fail('MODEL_PUBLICATION_IN_PROGRESS');
         const digest = createHash('sha256')
           .update(compactCanonicalJson([request.method, request.params]))
           .digest('hex');
@@ -440,6 +487,7 @@ export async function openEditor(
         if (closing) fail('SESSION_CLOSING');
         closing = true;
         try {
+          await waitForPublication();
           if (discard) await queue.pause();
           else await verifySaved();
           if (teardown) {
@@ -462,39 +510,93 @@ export async function openEditor(
   }
 }
 
-/** Attribute live feedback to the original committed AI turn. */
-function trackPatchFeedback() {
-  const agentTurns = new Set<string>();
-  let recent: { turnId: string; paths: Set<string> } | undefined;
+/** Locate the same model member in the before/after checkpoint, even if arrays were reordered. */
+function checkpointValue(
+  document: unknown,
+  reference: unknown,
+  pointer: string,
+) {
+  for (const part of pointer
+    .slice(1)
+    .split('/')
+    .map(unescapeJsonPointerSegment)) {
+    if (
+      Array.isArray(document) &&
+      Array.isArray(reference) &&
+      /^\d+$/.test(part)
+    ) {
+      const selected = reference[Number(part)];
+      const id =
+        selected && typeof selected === 'object' && 'id' in selected
+          ? selected.id
+          : undefined;
+      document =
+        typeof id === 'string'
+          ? document.find(
+              (row) =>
+                row && typeof row === 'object' && 'id' in row && row.id === id,
+            )
+          : document[Number(part)];
+      reference = selected;
+      continue;
+    }
+    if (
+      !document ||
+      typeof document !== 'object' ||
+      !Object.hasOwn(document, part)
+    )
+      return undefined;
+    document = Reflect.get(document, part);
+    reference =
+      reference &&
+      typeof reference === 'object' &&
+      Object.hasOwn(reference, part)
+        ? Reflect.get(reference, part)
+        : undefined;
+  }
+  return document;
+}
+
+function trackCheckpointFeedback() {
+  let recent: TurnCheckpoint | undefined;
   return (
     event: Extract<ModelSessionEvent, { type: 'document-changed' }>,
-  ): LiveModelInput['feedback'] => {
+  ): EditorFeedback | undefined => {
     const previous = recent;
     recent = undefined;
     if (event.action === 'reload') return;
     const { checkpoint } = event;
+    if (event.action === 'undo' && checkpoint)
+      return { kind: 'undo_ai_write', turnId: checkpoint.turnId };
+    if (event.action !== 'commit') return;
+    if (checkpoint?.restoredTurnId)
+      return { kind: 'undo_ai_write', turnId: checkpoint.restoredTurnId };
     const edits =
       'transaction' in event ? [event.transaction] : event.transactions;
-    const turnId =
-      checkpoint?.transactions[0]?.source === 'agent'
-        ? checkpoint.turnId
-        : undefined;
-    if (event.action === 'undo' && turnId)
-      return { kind: 'undo_ai_write', turnId };
-    if (event.action !== 'commit') return;
-    const restored = checkpoint?.restoredTurnId;
-    if (restored && agentTurns.has(restored))
-      return { kind: 'undo_ai_write', turnId: restored };
-    const paths = edits.flatMap((tx) =>
-      tx.patches.flatMap((p) => (p.op === 'replace' ? [p.path] : [])),
-    );
-    if (turnId) {
-      agentTurns.add(turnId);
-      recent = { turnId, paths: new Set(paths) };
+    if (checkpoint && !edits.length) {
+      recent = checkpoint;
     } else if (
       previous &&
-      edits[0]?.source === 'ui' &&
-      paths.some((path) => previous.paths.has(path))
+      edits.some(
+        (edit) =>
+          edit.source === 'ui' &&
+          edit.patches.some(
+            (patch) =>
+              patch.op === 'replace' &&
+              !equalJsonData(
+                checkpointValue(
+                  previous.beforeDocument,
+                  previous.afterDocument,
+                  patch.path,
+                ),
+                checkpointValue(
+                  previous.afterDocument,
+                  previous.afterDocument,
+                  patch.path,
+                ),
+              ),
+          ),
+      )
     ) {
       return { kind: 'overwrite_ai_write', turnId: previous.turnId };
     }

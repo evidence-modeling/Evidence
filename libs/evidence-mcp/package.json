@@ -14,24 +14,6 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./browser": {
-      "@evidence/source": "./src/browser.ts",
-      "types": "./dist/browser.d.ts",
-      "import": "./dist/browser.js",
-      "default": "./dist/browser.js"
-    },
-    "./cli": {
-      "@evidence/source": "./src/cli.ts",
-      "types": "./dist/cli.d.ts",
-      "import": "./dist/cli.js",
-      "default": "./dist/cli.js"
-    },
-    "./bridge": {
-      "@evidence/source": "./src/bridge.ts",
-      "types": "./dist/bridge.d.ts",
-      "import": "./dist/bridge.js",
-      "default": "./dist/bridge.js"
-    },
     "./modeling": {
       "@evidence/source": "./src/modeling.ts",
       "types": "./dist/modeling.d.ts",
@@ -41,37 +23,15 @@
   },
   "nx": {
     "name": "evidence-mcp",
-    "targets": {
-      "test": {
-        "inputs": [
-          "...",
-          "{workspaceRoot}/apps/docs/reference/mcp-tools.md",
-          "{workspaceRoot}/apps/docs/en/reference/mcp-tools.md",
-          "{workspaceRoot}/apps/docs/how-to/ai-and-mcp.md",
-          "{workspaceRoot}/apps/docs/en/how-to/ai-and-mcp.md",
-          "{workspaceRoot}/libs/evidence-agent/src/prompts/*.ts"
-        ]
-      }
-    },
     "tags": [
       "type:lib",
       "layer:orchestration",
       "platform:node",
-      "surface:browser-safe",
       "scope:mcp"
     ]
   },
   "dependencies": {
-    "@evidence/api": "workspace:*",
-    "@evidence/delivery-contracts": "workspace:*",
-    "@evidence/delivery-pipeline": "workspace:*",
-    "@evidence/fulfillment": "workspace:*",
-    "@evidence/model-core": "workspace:*",
-    "@evidence/model-session": "workspace:*",
-    "@evidence/schema": "workspace:*",
-    "@evidence/sensors": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "tslib": "^2.3.0",
-    "zod": "4.6.7"
+    "tslib": "^2.3.0"
   }
 }

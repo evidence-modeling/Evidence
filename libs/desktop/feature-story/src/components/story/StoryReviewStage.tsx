@@ -45,6 +45,7 @@ import {
 
 export const StoryReviewStage = ({
   source,
+  sourceStepRefs,
   graph,
   edits,
   revision,
@@ -166,6 +167,7 @@ export const StoryReviewStage = ({
   selectedFlowId: string | null;
   selectFlowStep: (flowId: string, stepRef: string) => boolean;
   activeFlowStep: number | null;
+  sourceStepRefs?: ReadonlySet<string>;
   stepFocusVersion: number;
   engineering: boolean;
   openDomain: (contextRef: string) => void;
@@ -597,6 +599,7 @@ export const StoryReviewStage = ({
       rehearsalInterruption={rehearsalInterruption}
       interactionInterruption={interactionInterruption}
       activeReviewStep={activeFlowStep ?? undefined}
+      sourceStepRefs={sourceStepRefs}
       stepFocusVersion={stepFocusVersion}
       onReviewStep={selectFlowStep}
       diff={storyDiff}

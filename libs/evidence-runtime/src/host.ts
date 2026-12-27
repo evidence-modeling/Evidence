@@ -5,23 +5,33 @@ import type { startChainDebug } from './chainDebugService.js';
 import { DetachedWorkspaces } from './detachedWorkspaces.js';
 import { openEditor } from './editor.js';
 import { workspaceIdentities } from './lease.js';
-import { createAgentHandlers } from './rpc/handlers/agent.js';
+import { externalModeling } from './rpc/handlers/externalModeling.js';
+import { sensorHandlers } from './rpc/handlers/sensors.js';
+import { createModelingHandlers } from './rpc/handlers/modeling.js';
+import type { WorkbenchPromptFactory } from './modeling/workbench.js';
+import { readModelingHistory } from './modeling/history.js';
 import { debugHandlers } from './rpc/handlers/debug.js';
 import { deliveryHandlers } from './rpc/handlers/delivery.js';
 import { storyHandlers } from './rpc/handlers/story.js';
 import { createWorkspaceHandlers } from './rpc/handlers/workspace.js';
 import {
-  operationHandler,
   WorkspaceCall,
   type RpcRequest,
   type SessionHandlers,
 } from './rpc/request.js';
 import { WorkspaceSession, type Notification } from './rpc/session.js';
-import type { AgentPorts } from './workspaceAgent.js';
 import { WorkspaceOwner, WorkspaceQueue } from './workspaceOwner.js';
 
 export const capabilities: Method[] = [
   'shutdown',
+  'modeling.start',
+  'modeling.snapshot',
+  'modeling.locate',
+  'modeling.decide',
+  'modeling.cancel',
+  'modeling.verify',
+  'modeling.release',
+  'modeling.history',
   'workspace.open',
   'workspace.create',
   'workspace.snapshot',
@@ -33,14 +43,8 @@ export const capabilities: Method[] = [
   'workspace.configure',
   'workspace.status',
   'workspace.regenerate',
-  'mcp.read',
-  'mcp.write',
   'sensors.run',
   'sensors.latest',
-  'agent.state',
-  'agent.warm',
-  'agent.reset',
-  'agent.selection',
   'workspace.close',
   'model.apply',
   'model.undo',
@@ -73,11 +77,6 @@ export const capabilities: Method[] = [
   'debug.reset',
   'debug.stop',
   'debug.run',
-  'agent.start',
-  'agent.reply',
-  'agent.cancel',
-  'agent.reviewDiscard',
-  'approval.resolve',
   'task.cancel',
   'events.resume',
 ];
@@ -85,10 +84,10 @@ export const capabilities: Method[] = [
 export function createRuntimeHost(
   notify: (message: Notification) => void,
   options: {
-    acceptsFollowUps?: () => boolean;
     automated?: boolean;
     resolveProfiles?: Parameters<typeof startChainDebug>[2];
-    agent?: AgentPorts;
+    modelingPrompt?: WorkbenchPromptFactory;
+    modelingApprovals?: boolean;
     drafts?: string;
     templates?: string;
   } = {},
@@ -105,7 +104,19 @@ export function createRuntimeHost(
   const handlers: SessionHandlers = {
     ...workspace.handlers,
     ...storyHandlers,
-    ...createAgentHandlers(options),
+    ...sensorHandlers,
+    'modeling.history': async (call) =>
+      call.view({
+        sessions: await readModelingHistory(call.root, call.signal),
+      }),
+    'modeling.external': (call, request) => {
+      if (!options.automated) throw Error('METHOD_NOT_FOUND');
+      return externalModeling(call, request);
+    },
+    ...createModelingHandlers(
+      options.modelingPrompt,
+      options.modelingApprovals,
+    ),
     ...deliveryHandlers,
     ...debugHandlers,
     'workspace.close': (call, { params }) =>
@@ -113,15 +124,7 @@ export function createRuntimeHost(
     'workspace.detach': (call, { params }) =>
       release(call.session, params.discard, true),
     'events.resume': (call, { params }) => call.session.resume(params.after),
-    'agent.cancel': (call, { params }) =>
-      call.session.cancelTask(params.taskId, true),
     'task.cancel': (call, { params }) => call.session.cancelTask(params.taskId),
-    'approval.resolve': operationHandler<'approval.resolve'>(
-      (call, { params }) => {
-        call.session.resolveApproval(params);
-        return { data: { taskId: params.taskId, accepted: true } };
-      },
-    ),
   };
 
   async function open(
@@ -148,7 +151,7 @@ export function createRuntimeHost(
         owner,
         applied: (state, feedback) => {
           session.invalidate();
-          if (!session.turn) session.agent?.synchronize(feedback);
+          if (feedback) session.feedback.record(feedback.turnId, feedback.kind);
           session.emit(state.revision, 'applied');
         },
         persisted: (saved) => {
@@ -200,6 +203,7 @@ export function createRuntimeHost(
     detach = false,
   ) {
     let retire: (() => void) | undefined;
+    await session.stopModeling();
     await session.editor.close(discard, async () => {
       await session.stopWork();
       if (detach && !discard && session.automation) {
@@ -233,7 +237,10 @@ export function createRuntimeHost(
   ): Promise<unknown> {
     signal?.throwIfAborted();
     if (stopping) throw Error('HOST_CLOSING');
-    if (request.method === 'agent.cancel' || request.method === 'task.cancel')
+    if (
+      request.method === 'task.cancel' ||
+      request.method === 'modeling.cancel'
+    )
       return dispatch(request, signal);
     const { params } = request;
     const session =
@@ -243,7 +250,9 @@ export function createRuntimeHost(
     if ('destination' in params) paths.push(params.destination);
     if (
       request.method === 'delivery.preview' ||
-      request.method === 'story.reviewChanges'
+      request.method === 'story.reviewChanges' ||
+      request.method === 'modeling.decide' ||
+      request.method === 'modeling.verify'
     ) {
       // Serialize snapshot capture with edits, not the lifetime of an analysis.
       const { result } = await requests.run(paths, async () => ({
@@ -286,13 +295,6 @@ export function createRuntimeHost(
       (method === 'acceptance.run' || method.startsWith('debug.'))
     )
       throw Error('READ_ONLY');
-    if (
-      session.turn &&
-      'operationId' in params &&
-      !method.startsWith('agent.') &&
-      method !== 'approval.resolve'
-    )
-      throw Error('TURN_BUSY');
     return handlers[method](call, request);
   }
 

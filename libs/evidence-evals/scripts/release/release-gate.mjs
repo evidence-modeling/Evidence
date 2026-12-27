@@ -950,6 +950,10 @@ export function inspectReviewedRun(
 }
 
 export async function main(options, signal) {
+  if (options.stage !== 'replay' || options.authorize)
+    throw new Invalid(
+      'The legacy Agent release gate supports historical --stage replay only. Use pnpm evals:workbench for the current modeling v2 campaign.',
+    );
   const { revision, stage = 'local', checkout, worktree } = options;
   if (
     !revision ||
@@ -1386,9 +1390,14 @@ if (
       checkout: { type: 'boolean' },
     },
   }).values;
-  const status = await main(
-    { ...values, reviewRun, reviewFile, blindReview },
-    control.signal,
-  );
-  if (!['completed', 'passed'].includes(status.gate)) process.exitCode = 1;
+  try {
+    const status = await main(
+      { ...values, reviewRun, reviewFile, blindReview },
+      control.signal,
+    );
+    if (!['completed', 'passed'].includes(status.gate)) process.exitCode = 1;
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 2;
+  }
 }

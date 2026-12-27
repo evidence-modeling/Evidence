@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { fullBatches, grader, model } from '../release/batches.mjs';
 import { collectLegacy, legacyQueue } from './rejudge.mjs';
@@ -140,6 +147,14 @@ test('recovers only frozen invalid judgments, checks receipts before accepting b
       magpie: { baseUrl, api: 'openai-responses', models: [{ id: model }] },
     },
   });
+  const env = {
+    ...process.env,
+    OPENAI_API_BASE_URL: baseUrl,
+    OPENAI_API_KEY: 'fixture',
+    EVIDENCE_PI_AGENT_DIR: dir,
+    PROMPTFOO_DISABLE_TELEMETRY: '1',
+    PROMPTFOO_DISABLE_UPDATE: '1',
+  };
   const run = (out, ...args) =>
     exec(
       process.execPath,
@@ -153,29 +168,40 @@ test('recovers only frozen invalid judgments, checks receipts before accepting b
         join(dir, out),
         ...args,
       ],
-      {
-        env: {
-          ...process.env,
-          OPENAI_API_BASE_URL: baseUrl,
-          OPENAI_API_KEY: 'fixture',
-          EVIDENCE_PI_AGENT_DIR: dir,
-        },
-      },
+      { env },
     );
   await run('offline');
   const tasks = read(join(dir, 'offline/queue.json')).tasks;
   assert.equal(tasks.length, 3);
   assert.ok(tasks.every((task) => !task.frozen && !task.blindInput));
-  await assert.rejects(run('unauthorized', '--authorize'), /budget/);
-  assert.equal(calls.length, 0);
   await assert.rejects(
-    run('online', '--authorize', '--budget', 'fixture'),
-    (err) => {
-      assert.equal(err.code, 1, err.stderr);
-      return true;
-    },
+    run('unauthorized', '--authorize', '--budget', 'fixture'),
+    /Unknown option '--authorize'/,
   );
+  assert.equal(calls.length, 0);
   const online = join(dir, 'online');
+  mkdirSync(online);
+  await exec(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
+    import { readFileSync } from 'node:fs';
+    import { cache } from 'promptfoo';
+    import { legacyQueue, retryLegacy } from ${JSON.stringify(pathToFileURL(script).href)};
+    import { judgeInput, judgeFrozenReply } from ${JSON.stringify(pathToFileURL(join(project, 'dist/promptfoo/judgeAssert.js')).href)};
+    const [file, digest, output] = process.argv.slice(1);
+    cache.disableCache();
+    const report = JSON.parse(readFileSync(file, 'utf8'));
+    await retryLegacy(legacyQueue(report, digest, judgeInput), output, judgeFrozenReply);
+  `,
+      file,
+      digest,
+      online,
+    ],
+    { cwd: project, env },
+  );
   const summaryFile = join(online, 'summary.json');
   const summary = read(summaryFile);
   assert.equal(summary.pending, 1);

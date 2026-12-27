@@ -1,0 +1,227 @@
+import { z } from 'zod';
+import {
+  ModelingBaseSchema,
+  ModelingModeSchema,
+  ModelingOperationRefSchema,
+  ModelingProposalRefSchema,
+  ModelingRefSchema,
+  modelingHandle,
+} from './modelingRequests.js';
+import {
+  ModelingCommitSchema,
+  ModelingDiagnosticSchema,
+  ModelingPreviewSchema,
+} from './modelingResponses.js';
+
+export const MODELING_WORKBENCH_VERSION = 1;
+const id = z.uuid();
+const text = z
+  .string()
+  .min(1)
+  .max(64 * 1024);
+export const ModelingWorkbenchSelectionSchema = z.strictObject({
+  flowId: modelingHandle,
+  stepRef: z.string().min(1).max(2048).optional(),
+});
+export const ModelingSourceLocationSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('step'),
+    flowId: modelingHandle,
+    stepRef: z.string().min(1),
+    title: text,
+  }),
+  z.strictObject({
+    kind: z.literal('flow'),
+    flowId: modelingHandle,
+    title: text,
+  }),
+  z.strictObject({
+    kind: z.literal('entity'),
+    entityId: modelingHandle,
+    title: text,
+  }),
+  z.strictObject({
+    kind: z.literal('rule'),
+    ruleId: modelingHandle,
+    title: text,
+  }),
+  z.strictObject({
+    kind: z.literal('fixture'),
+    flowId: modelingHandle,
+    stepRef: z.string().min(1),
+    entityId: modelingHandle,
+    title: text,
+  }),
+]);
+export const ModelingWorkbenchSourceSchema = z.strictObject({
+  ref: ModelingRefSchema,
+  field: text,
+  value: z.json(),
+  title: text,
+  jump: z.boolean(),
+  location: ModelingSourceLocationSchema.optional(),
+});
+const preview = ModelingPreviewSchema;
+const commit = ModelingCommitSchema;
+export const ModelingProposalCardSchema = z.strictObject({
+  proposalRef: ModelingProposalRefSchema,
+  operationId: id,
+  digest: z.string().regex(/^[0-9a-f]{64}$/),
+  base: ModelingBaseSchema,
+  expires: z.int().positive(),
+  diff: preview.shape.diff,
+  impact: preview.shape.impact,
+  facts: z.array(text).min(1).optional(),
+});
+export const ModelingWorkbenchDecisionSchema = ModelingProposalCardSchema.pick({
+  proposalRef: true,
+  digest: true,
+}).extend({ approved: z.boolean() });
+
+const envelope = {
+  version: z.literal(MODELING_WORKBENCH_VERSION),
+  taskId: id,
+  turnId: id,
+  sequence: z.int().positive(),
+  base: ModelingBaseSchema,
+};
+export const ModelingWorkbenchEventSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    ...envelope,
+    kind: z.literal('task.started'),
+    mode: ModelingModeSchema,
+    selection: ModelingWorkbenchSelectionSchema.optional(),
+    title: text.optional(),
+  }),
+  z.strictObject({
+    ...envelope,
+    kind: z.literal('source.resolved'),
+    sources: z.array(ModelingWorkbenchSourceSchema).min(1),
+  }),
+  z.strictObject({
+    ...envelope,
+    kind: z.literal('draft.checked'),
+    operationId: id,
+    diff: preview.shape.diff,
+    impact: preview.shape.impact,
+    gaps: preview.shape.gaps,
+    requiredApprovals: preview.shape.requiredApprovals,
+  }),
+  z.strictObject({
+    ...envelope,
+    kind: z.literal('task.blocked'),
+    operationId: id.optional(),
+    reason: z.enum([
+      'facts',
+      'invalid',
+      'approval',
+      'stale',
+      'unknown',
+      'denied',
+      'budget',
+      'failed',
+    ]),
+    questions: z.array(text).optional(),
+    candidates: z.array(text).optional(),
+    diagnostics: z.array(ModelingDiagnosticSchema).optional(),
+    code: text.optional(),
+    proposal: ModelingProposalCardSchema.optional(),
+    operationRef: ModelingOperationRefSchema.optional(),
+  }),
+  z.strictObject({
+    ...envelope,
+    kind: z.literal('model.committed'),
+    operationId: id,
+    checkpoint: ModelingRefSchema,
+    changes: z.array(ModelingRefSchema),
+    checks: commit.shape.checks,
+  }),
+  z.strictObject({
+    ...envelope,
+    kind: z.literal('rehearsal.finished'),
+    mode: z.enum(['replay', 'what_if']),
+    passed: z.boolean(),
+    compiledCount: z.int().nonnegative(),
+    totalCount: z.int().nonnegative(),
+    firstFailure: ModelingRefSchema.optional(),
+    gaps: preview.shape.gaps,
+    differences: preview.shape.diff.optional(),
+  }),
+  z.strictObject({
+    ...envelope,
+    kind: z.literal('task.finished'),
+    status: z.enum(['completed', 'blocked', 'cancelled', 'failed']),
+    saved: z.boolean(),
+    verified: z.boolean(),
+    answer: text.optional(),
+    unresolved: z.array(text).optional(),
+  }),
+]);
+export type ModelingWorkbenchEvent = z.infer<
+  typeof ModelingWorkbenchEventSchema
+>;
+export type ModelingWorkbenchSelection = z.infer<
+  typeof ModelingWorkbenchSelectionSchema
+>;
+export type ModelingWorkbenchDecision = z.infer<
+  typeof ModelingWorkbenchDecisionSchema
+>;
+export type ModelingSourceLocation = z.infer<
+  typeof ModelingSourceLocationSchema
+>;
+export type ModelingWorkbenchSource = z.infer<
+  typeof ModelingWorkbenchSourceSchema
+>;
+
+export const ModelingWorkbenchActionSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('prompt'), text }),
+  z.strictObject({
+    kind: z.literal('eml'),
+    program: text,
+    intent: z.enum(['preview', 'apply']),
+  }),
+  z.strictObject({
+    kind: z.literal('repair'),
+    edits: z
+      .array(z.strictObject({ find: text, replace: z.string().max(64 * 1024) }))
+      .min(1)
+      .max(16),
+  }),
+  z.strictObject({
+    kind: z.literal('replay'),
+    wholeFlow: z.boolean().optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('undo'),
+    base: ModelingBaseSchema,
+    checkpoint: ModelingRefSchema.extend({ kind: z.literal('checkpoint') }),
+  }),
+  z.strictObject({
+    kind: z.literal('what_if'),
+    omit: z.array(z.string().min(1).max(2048)).min(1).max(32),
+  }),
+]);
+export type ModelingWorkbenchAction = z.infer<
+  typeof ModelingWorkbenchActionSchema
+>;
+export const ModelingWorkbenchStartSchema = z.strictObject({
+  version: z.literal(MODELING_WORKBENCH_VERSION),
+  taskId: id,
+  turnId: id,
+  mode: z.enum(['R', 'W']),
+  selection: ModelingWorkbenchSelectionSchema.optional(),
+  action: ModelingWorkbenchActionSchema,
+});
+export type ModelingWorkbenchStart = z.infer<
+  typeof ModelingWorkbenchStartSchema
+>;
+export const ModelingWorkbenchSnapshotSchema = z.strictObject({
+  taskId: id,
+  sequence: z.int().nonnegative(),
+  revision: z.int().nonnegative(),
+  events: z.array(ModelingWorkbenchEventSchema),
+  active: z.boolean(),
+});
+export type ModelingWorkbenchSnapshot = z.infer<
+  typeof ModelingWorkbenchSnapshotSchema
+>;

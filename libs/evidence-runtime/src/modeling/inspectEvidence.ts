@@ -1,0 +1,378 @@
+import {
+  matchesRuleBinding,
+  storyCapabilitySource,
+  storyReplaySource,
+  type DomainGraph,
+  type FlowFixtureTrace,
+  type FlowScenarioTrace,
+  type FlowStepTrace,
+} from '@evidence/model-core';
+import type {
+  ModelingRef as Ref,
+  ModelingInspectResponseSchema,
+} from '@evidence/protocol/modeling';
+import type { output } from 'zod';
+import {
+  equalJsonData,
+  isJsonValue,
+  isRuleClockBinding,
+  ownerContextOf,
+  type RuleAST,
+} from '@evidence/schema';
+import type { References } from './inspect.js';
+
+type Inspection = Extract<
+  output<typeof ModelingInspectResponseSchema>,
+  { status: 'ok' }
+>;
+type Page = Extract<Inspection['data'], { items: unknown[] }>;
+type Items<View extends Page['view']> = Extract<Page, { view: View }>['items'];
+type Fact = FlowStepTrace | FlowFixtureTrace;
+export type Occurrence = { flow: FlowScenarioTrace; fact: Fact };
+
+export const occurrenceKey = (flow: FlowScenarioTrace, traceRef: string) =>
+  !flow.journey && traceRef.startsWith(`${flow.flowId}#`)
+    ? traceRef
+    : `${flow.flowId}:${traceRef}`;
+
+export function findOccurrence(
+  flows: readonly FlowScenarioTrace[],
+  key: string,
+): Occurrence | undefined {
+  const separator = key.indexOf(':');
+  const flowId =
+    separator < 0 ? key.slice(0, key.indexOf('#')) : key.slice(0, separator);
+  const flow = flows.find(
+    (f) => f.flowId === flowId && f.source === 'authored',
+  );
+  if (!flow || (separator < 0 && flow.journey)) return undefined;
+  const traceRef = separator < 0 ? key : key.slice(separator + 1);
+  const fact =
+    flow.steps.find(({ ref }) => ref === traceRef) ??
+    flow.fixtures.find(({ ref }) => ref === traceRef);
+  return fact ? { flow, fact } : undefined;
+}
+
+const dependencies = (fact: Fact) =>
+  'stepId' in fact ? fact.basedOn : fact.dependsOn;
+const fieldsOf = (fact: Fact) =>
+  'stepId' in fact ? fact.receiptFields : undefined;
+
+export function inspectSources(
+  graph: DomainGraph,
+  flow: FlowScenarioTrace,
+  focus: Fact | undefined,
+  upstream: boolean,
+  refs: References,
+  include: (field: string) => boolean,
+): Items<'sources'> {
+  const facts = [...flow.fixtures, ...flow.steps];
+  const byRef = new Map(facts.map((f) => [f.ref, f]));
+  const source = (ref: string) =>
+    refs.issue('source', occurrenceKey(flow, ref));
+  const selected = focus ? new Set([focus.ref]) : undefined;
+  if (selected && upstream)
+    for (const ref of selected) {
+      const fact = byRef.get(ref);
+      if (!fact) continue;
+      for (const parent of dependencies(fact)) selected.add(parent);
+      for (const field of Object.values(fieldsOf(fact) ?? {})) {
+        if (field.kind === 'reference') selected.add(field.source.ref);
+        else for (const operand of field.operands) selected.add(operand.ref);
+      }
+    }
+  const stories = new Map(
+    graph.document.stories.map((story) => [story.id, story]),
+  );
+  const flowRef = refs.issue(flow.journey ? 'journey' : 'story', flow.flowId);
+  const items: Items<'sources'> = [];
+  for (const fact of facts) {
+    if (selected && !selected.has(fact.ref)) continue;
+    const id = 'stepId' in fact ? fact.stepId : fact.fixtureId;
+    const local = `${fact.storyId}#${id}`;
+    const story = stories.get(fact.storyId);
+    const step = 'stepId' in fact;
+    const saved = step
+      ? story?.steps.find((s) => s.id === id)
+      : story?.fixtures?.find((f) => f.id === id);
+    const resolved = step ? storyReplaySource(fact) : storyReplaySource(fact);
+    const entity = graph.getEntity(fact.entityId);
+    if (!entity) continue;
+    const origin = {
+      flow: flowRef,
+      story: refs.issue('story', fact.storyId),
+      step: refs.issue(step ? 'step' : 'source', local),
+      evidence: refs.issue(
+        entity.category === 'role' ? 'role' : 'entity',
+        fact.entityId,
+      ),
+      instancePath: fact.ref.slice(0, fact.ref.indexOf('#')).split('/'),
+    };
+    if (step && fact.asOf && include('asOf'))
+      items.push({
+        ref: source(fact.ref),
+        field: 'asOf',
+        value: fact.asOf,
+        origin: {
+          ...origin,
+          valueSource: {
+            kind:
+              resolved && 'instanceClock' in resolved && resolved.instanceClock
+                ? 'instance'
+                : 'authored',
+          },
+        },
+      });
+    for (const [name, value] of Object.entries(fact.values)) {
+      const field = `values.${name}`;
+      if ((!include(field) && !include(name)) || !isJsonValue(value)) continue;
+      const attribute = graph.attribute(fact.entityId, name);
+      const provenance = fieldsOf(fact)?.[name];
+      let valueSource: NonNullable<
+        Items<'sources'>[number]['origin']
+      >['valueSource'];
+      if (provenance?.kind === 'reference')
+        valueSource = {
+          kind: 'reference',
+          ref: source(provenance.source.ref),
+          field: `values.${provenance.source.attribute}`,
+        };
+      else if (provenance?.kind === 'derivation')
+        valueSource = {
+          kind: 'derivation',
+          rule: refs.issue('rule', provenance.ruleRef),
+          inputs: provenance.operands.map(
+            ({ ref, attribute, binding, included }) => ({
+              ref: source(ref),
+              field: `values.${attribute}`,
+              binding,
+              ...(included !== undefined && { included }),
+            }),
+          ),
+        };
+      else if (attribute && storyCapabilitySource(entity, attribute, graph))
+        valueSource = { kind: 'capability' };
+      else if (
+        attribute?.timeRole === 'start' ||
+        attribute?.timeRole === 'occurrence'
+      )
+        valueSource = { kind: 'clock' };
+      else
+        valueSource = {
+          kind:
+            (resolved &&
+              'instanceOverrideFields' in resolved &&
+              resolved.instanceOverrideFields?.includes(name)) ||
+            !equalJsonData(saved?.values[name], resolved?.values[name])
+              ? 'instance'
+              : 'authored',
+        };
+      items.push({
+        ref: source(fact.ref),
+        field,
+        value: value as Items<'sources'>[number]['value'],
+        origin: { ...origin, valueSource },
+      });
+    }
+  }
+  return items;
+}
+
+export function inspectRuleScope(
+  graph: DomainGraph,
+  rule: RuleAST,
+  refs: References,
+  include: (name: string) => boolean,
+): Items<'rule_scope'> {
+  const fields: Items<'rule_scope'> = [];
+  for (const [name, binding] of Object.entries(rule.bindings)) {
+    if (!include(name)) continue;
+    if ('type' in binding) {
+      fields.push({
+        name,
+        type: binding.type,
+        value: {
+          source: isRuleClockBinding(name, binding) ? 'clock' : 'input',
+        },
+      });
+      continue;
+    }
+    const entity = graph.getEntity(binding.ref);
+    if (!entity) continue;
+    const many = binding.cardinality === 'many';
+    const attributes = graph
+      .attributesOf(binding.ref)
+      .map(({ name, label, valueType, required }) => ({
+        name,
+        label,
+        type: valueType ?? 'dynamic',
+        required,
+      }));
+    const integerField = attributes.find(({ type }) => type === 'int');
+    const moneyField = attributes.find(({ type }) => type === 'money');
+    const example = moneyField
+      ? `cnySum(${name}.map(item, item.${moneyField.name}))`
+      : integerField
+        ? `${name}.map(item, item.${integerField.name}).sum()`
+        : `${name}.size()`;
+    fields.push({
+      name,
+      type: many ? 'list' : 'record',
+      sourceRefs: [
+        refs.issue(
+          entity.category === 'role'
+            ? 'role'
+            : entity.category === 'context'
+              ? 'context'
+              : 'entity',
+          entity.id,
+        ),
+      ],
+      value: {
+        cardinality: many ? 'many' : 'one',
+        fields: attributes,
+        ...(many
+          ? {
+              operations: [
+                'size',
+                'all',
+                'exists',
+                'exists_one',
+                'map',
+                'filter',
+                ...(integerField ? ['sum'] : []),
+                ...(moneyField ? ['cnySum'] : []),
+                ...(attributes.some(
+                  ({ type }) => type === 'string' || type === 'id',
+                )
+                  ? ['uniqueKeys', 'sameKeys']
+                  : []),
+              ],
+              example,
+            }
+          : {
+              operations: [
+                'field selection',
+                'in',
+                ...(moneyField
+                  ? [
+                      'cnyExact',
+                      'cnyPercentage',
+                      'cnyMin',
+                      'cnyAdd',
+                      'cnySubtract',
+                    ]
+                  : []),
+              ],
+              ...(attributes[0] && {
+                example: `${name}.${attributes[0].name}`,
+              }),
+            }),
+      },
+    });
+  }
+  if (
+    rule.trigger?.event === 'before_write' ||
+    rule.trigger?.event === 'on_write'
+  )
+    for (const name of ['previous', 'next', 'operation'])
+      if (include(name) && !Object.hasOwn(rule.bindings, name))
+        fields.push({
+          name,
+          type: name === 'operation' ? 'string' : 'dynamic',
+          value: { source: 'write' },
+        });
+  return fields;
+}
+
+export function inspectFlowImpact(
+  graph: DomainGraph,
+  flows: readonly FlowScenarioTrace[],
+  target: { kind: Ref['kind']; key: string; occurrence?: Occurrence },
+  refs: References,
+  include: (field: string) => boolean,
+): Items<'impact'> {
+  const results: Items<'impact'> = [];
+  const rule =
+    target.kind === 'rule'
+      ? graph.rules().find(({ id }) => id === target.key)
+      : undefined;
+  const author =
+    target.kind === 'step' &&
+    target.occurrence &&
+    !target.key.includes(':') &&
+    'stepId' in target.occurrence.fact
+      ? target.occurrence.fact
+      : undefined;
+  for (const flow of flows) {
+    if (
+      flow.source !== 'authored' ||
+      (!author && target.occurrence && target.occurrence.flow !== flow)
+    )
+      continue;
+    const affected = new Set<string>();
+    const direct = (f: Fact) =>
+      target.occurrence
+        ? author
+          ? 'stepId' in f &&
+            f.storyId === author.storyId &&
+            f.stepId === author.stepId
+          : f === target.occurrence.fact
+        : target.kind === 'story'
+          ? f.storyId === target.key
+          : target.kind === 'journey'
+            ? flow.flowId === target.key
+            : target.kind === 'role'
+              ? matchesRuleBinding(graph, f.entityId, target.key) ||
+                ('stepId' in f &&
+                  (f.actorRef === target.key ||
+                    f.targetActorRef === target.key))
+              : target.kind === 'context'
+                ? ownerContextOf(graph.getEntity(f.entityId)) === target.key
+                : f.entityId === target.key;
+    for (const fact of [...flow.fixtures, ...flow.steps]) {
+      const isOrigin = direct(fact);
+      const attributes = Object.entries(fieldsOf(fact) ?? {}).flatMap(
+        ([field, trace]) => {
+          const touched =
+            trace.kind === 'reference'
+              ? affected.has(trace.source.ref)
+              : trace.ruleRef === rule?.id ||
+                trace.operands.some(({ ref }) => affected.has(ref));
+          return touched ? [`values.${field}`] : [];
+        },
+      );
+      if (rule?.target?.entityRef === fact.entityId)
+        attributes.push(`values.${rule.target.attribute}`);
+      const downstream = dependencies(fact).some((ref) => affected.has(ref));
+      if (
+        !(
+          isOrigin ||
+          downstream ||
+          attributes.length ||
+          rule?.trigger?.subjectRef === fact.entityId
+        )
+      )
+        continue;
+      affected.add(fact.ref);
+      if (fact === target.occurrence?.fact) continue;
+      const fields = [...new Set(attributes)].filter(
+        (field) => include(field) || include(field.slice('values.'.length)),
+      );
+      results.push({
+        ref: refs.issue(
+          'stepId' in fact ? 'step' : 'source',
+          occurrenceKey(flow, fact.ref),
+        ),
+        summary: `${flow.flowTitle} · ${fact.entityLabel}`,
+        ...(fields.length > 0 && { fields }),
+      });
+    }
+    if (affected.size && flow.flowId !== target.key)
+      results.push({
+        ref: refs.issue(flow.journey ? 'journey' : 'story', flow.flowId),
+        summary: flow.flowTitle,
+      });
+  }
+  return results;
+}

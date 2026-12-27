@@ -45,6 +45,8 @@ export const WorkbenchTopBar = ({
   checking,
   modelActionsBlocked,
   commands,
+  modelingOpen,
+  onOpenModeling,
 }: {
   state: EditorSessionState;
   surfaces: EditorSurfaces;
@@ -57,6 +59,8 @@ export const WorkbenchTopBar = ({
   checking: boolean;
   modelActionsBlocked: boolean;
   commands: readonly CommandItem[];
+  modelingOpen: boolean;
+  onOpenModeling: () => void;
 }) => {
   const palette = commands.find(({ id }) => id === 'view.palette');
   const help = commands.find(({ id }) => id === 'view.shortcuts');
@@ -190,6 +194,17 @@ export const WorkbenchTopBar = ({
         </ToggleGroupItem>
       </ToggleGroup>
       <div className="flex min-w-0 items-center justify-end gap-0.5 @max-[480px]/workspace:contents @min-[920px]/workspace:gap-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          aria-expanded={modelingOpen}
+          className="evidence-no-drag hidden @min-[920px]/workspace:inline-flex"
+          data-workbench-trigger="modeling"
+          onClick={onOpenModeling}
+        >
+          建模任务
+        </Button>
         {(surfaces.selectedFlowId || layout.focusedReading) && (
           <Button
             type="button"
@@ -266,16 +281,24 @@ export const WorkbenchTopBar = ({
                 variant="ghost"
                 size="icon"
                 aria-label="更多工作台操作"
-                className={
-                  state.project.draft
-                    ? '@min-[1180px]/workspace:hidden'
-                    : '@min-[920px]/workspace:hidden'
-                }
+                className="evidence-no-drag"
               >
                 <Ellipsis size={14} aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={onOpenModeling}>
+                建模任务
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() =>
+                  void window.evidenceAPI.projects
+                    .openSecondEditor(state.rootPath)
+                    .catch(() => toast.error('无法打开第二个编辑窗口。'))
+                }
+              >
+                在新窗口打开当前项目
+              </DropdownMenuItem>
               {state.project.draft && (
                 <DropdownMenuItem
                   disabled={

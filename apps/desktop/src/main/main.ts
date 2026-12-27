@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { realpathSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 
 import {
   app,
@@ -11,6 +12,7 @@ import {
   nativeTheme,
   safeStorage,
   protocol,
+  type WebContents,
 } from 'electron';
 import { createAiConfiguration } from '@evidence/desktop-native/ai';
 import { registerAiConfigIpc } from './ai/aiConfigIpc';
@@ -105,7 +107,7 @@ const startApplication = async (): Promise<void> => {
         });
         return response === 1;
       }),
-    resolveLaunchSpec: (dir) => aiConfig.resolveLaunchSpec(dir),
+    resolveLaunchSpec: () => aiConfig.resolveLaunchSpec(),
     resolveSubscription: async (providerId) => {
       try {
         return await aiConfig.resolveSubscription(providerId);
@@ -183,7 +185,7 @@ const startApplication = async (): Promise<void> => {
           : (transport === 'http'
               ? 'Cursor 将直接连接本机 HTTP 服务。'
               : 'Claude Desktop 将通过随包 CLI 执行 mcp --stdio --bridge。') +
-            ' 客户端配置会保存本次连接的令牌，允许读取和修改活动项目。',
+            ' 客户端配置会保存本次连接的令牌，允许只读检查当前选定的编辑窗口模型。',
         '私有备份目录 ' + backupDirectory,
       ].join(String.fromCharCode(10)),
       buttons: ['取消', '确认'],
@@ -193,6 +195,24 @@ const startApplication = async (): Promise<void> => {
     return response === 1;
   };
 
+  let lastEditor: WebContents | null = null;
+  app.on('browser-window-focus', (_event, window) => {
+    if (listEditorWindows().includes(window)) lastEditor = window.webContents;
+  });
+  const selectSender = (): WebContents | null => {
+    const editors = listEditorWindows().filter(
+      (window) => !window.isDestroyed(),
+    );
+    const focused = BrowserWindow.getFocusedWindow();
+    if (focused && editors.includes(focused)) return focused.webContents;
+    if (
+      lastEditor &&
+      !lastEditor.isDestroyed() &&
+      editors.some((window) => window.webContents === lastEditor)
+    )
+      return lastEditor;
+    return editors.length === 1 ? editors[0]!.webContents : null;
+  };
   const bridge = await startDesktopMcpBridge({
     ipcMain,
     platform: process.platform,
@@ -211,13 +231,8 @@ const startApplication = async (): Promise<void> => {
             path.dirname(userData) &&
           p.configPath.startsWith(path.dirname(userData) + path.sep)
       : undefined,
-    readSession: persistence.mcpRead,
-    getActiveContents: () => {
-      const [active] = listEditorWindows();
-
-      return active?.webContents ?? null;
-    },
-    commitOperator: persistence.mcpWrite,
+    selectSender,
+    bindModeling: (sender) => persistence.bindMcpModeling(sender, randomUUID()),
     publishStatus: (status) => {
       for (const window of BrowserWindow.getAllWindows()) {
         if (!window.isDestroyed()) {

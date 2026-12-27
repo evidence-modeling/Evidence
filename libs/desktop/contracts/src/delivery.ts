@@ -34,10 +34,6 @@ import type { DevelopmentStatus } from '@evidence/protocol';
 export type { DevelopmentStatus } from '@evidence/protocol';
 import type { DeliveryPreview } from './projects.js';
 
-export {
-  LiveDeliveryInputSchema,
-  type LiveDeliveryInput,
-} from '@evidence/protocol/agent';
 export type {
   DeliveryDomainContextMeta,
   DeliveryContractFlowMeta,

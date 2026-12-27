@@ -7,7 +7,6 @@ import {
   type StoryLocationSource,
   type TriageItem,
 } from '@evidence/desktop-feature-story';
-import type { ReviewSource } from './EditorReviewProposal';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorModeling } from './useEditorModeling';
@@ -15,6 +14,12 @@ import type { EditorReview } from './useEditorReview';
 import type { WorkbenchReading } from './useWorkbenchReading';
 import type { WorkbenchTriage } from './useWorkbenchTriage';
 import type { EditorPlayback } from './useEditorPlayback';
+
+type ReviewSource = {
+  storyId: string;
+  stepId: string;
+  fieldName?: string;
+};
 
 export function useReviewNavigation({
   surfaces,
@@ -87,6 +92,7 @@ export function useReviewNavigation({
       step,
       sequence: scene.stepIndex,
     });
+    modeling.focusComposer();
   };
   const discussTriage = () => {
     const item = filteredInbox[0];

@@ -40,8 +40,70 @@ export function modelingResult(
   write: boolean,
   output?: unknown,
   details?: unknown,
+  modelingProtocol?: 2,
 ) {
   const structured = record(details);
+  const page = record(structured?.data);
+  if (modelingProtocol === 2) {
+    const source = record(page?.receipt) ?? structured;
+    const status = oneOf(
+      source?.status,
+      'ok',
+      'previewed',
+      'invalid',
+      'needs_facts',
+      'needs_approval',
+      'committed',
+      'unchanged',
+      'stale',
+      'denied',
+      'unknown',
+      'stopped',
+      'invalid_arguments',
+      'draft_required',
+      'repair_budget',
+      'failed',
+    );
+    const base = record(source?.base);
+    const revision =
+      typeof base?.revision === 'number' && Number.isSafeInteger(base.revision)
+        ? base.revision
+        : undefined;
+    const resultKind =
+      status === 'unknown'
+        ? 'unknown'
+        : status === undefined || status === 'failed' || isError
+          ? 'failed'
+          : ['ok', 'committed', 'unchanged', 'previewed'].includes(status)
+            ? 'completed'
+            : 'business_rejected';
+    return {
+      resultKind,
+      operationId:
+        typeof source?.operationId === 'string'
+          ? digestBytes(source.operationId)
+          : undefined,
+      operationStatus: status,
+      target: undefined,
+      revision,
+      reason: undefined,
+      resultCode: status,
+      recovery: page?.view === 'operation' ? ['inspect'] : undefined,
+      saveStatus:
+        status === 'committed'
+          ? 'saved'
+          : status === 'unknown' || status === 'unchanged'
+            ? status
+            : undefined,
+      checkStatus: undefined,
+      replayStatus:
+        typeof structured?.passed !== 'boolean'
+          ? undefined
+          : structured.passed
+            ? 'passed'
+            : 'partial',
+    } as const;
+  }
   const result =
     typeof output !== 'string'
       ? record(output)

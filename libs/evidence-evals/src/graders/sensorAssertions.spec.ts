@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { createEvidenceTools } from '@evidence/mcp';
 import {
   createPaymentStory,
   createProcurementModel,
@@ -16,9 +15,12 @@ import {
   type RelationshipAST,
 } from '@evidence/schema';
 import {
-  createInMemoryMcpClient,
-  type FixtureOptions,
-} from '../harness/inMemoryMcpClient.js';
+  evalMaintainReads,
+  exposesEvalTopLevelCollections,
+  loadEvalDocument,
+  runEvalSensors,
+} from '../harness/evalFixtures.js';
+import type { FixtureOptions } from '../harness/inMemoryMcpClient.js';
 import type { EvidenceMetadata } from '../promptfoo/evidenceProvider.js';
 import { caseChecks } from './caseChecks.js';
 import { gradeSensors, type CaseChecks } from './sensorAssertions.js';
@@ -64,10 +66,7 @@ it.each(['grow_fulfillment', 'upsert_entities'])(
     const fixture = cases.find((c) => c.description.startsWith('R06 '));
     if (!fixture) throw new Error('Missing R06 fixture');
     const { checks } = fixture.vars;
-    const host = await createInMemoryMcpClient(fixture.vars);
-    const beforeDocument = host.getSnapshot().document;
-    const tool = createEvidenceTools(host).find((t) => t.name === name);
-    if (!tool) throw new Error('Missing tool ' + name);
+    const beforeDocument = await loadEvalDocument(fixture.vars);
     const notice = {
       key: 'evidence.return-notice',
       name: 'Return Notice',
@@ -122,23 +121,40 @@ it.each(['grow_fulfillment', 'upsert_entities'])(
               },
             ],
           };
-    const result = await tool.run(input);
-    expect(result.isError, result.text).not.toBe(true);
-    const finalDocument = host.getSnapshot().document;
-    const metadata: EvidenceMetadata = {
+    const outcome = executeOperator(
       beforeDocument,
-      finalDocument,
-      sensorOutcome: await host.runSensors(),
-      exposeTopLevelCollections: host.exposesTopLevelCollections(),
+      { operator: name, input } as OperatorCommand,
+      evalMaintainReads,
+    );
+    const finalDocument = outcome.document;
+    const sensors = await runEvalSensors(finalDocument, beforeDocument);
+    const blocks = sensors.report.issues.filter(
+      ({ severity }) => severity === 'block',
+    );
+    const receiptText = JSON.stringify({
+      success: true,
+      saveStatus: 'saved',
+      revision: 1,
+      undoable: true,
+      appliedCommands: [name],
+      createdIds: outcome.createdIds,
+      createdEntities: outcome.createdEntities,
+      sensorBlockers: { blockCount: blocks.length, issues: blocks },
+    });
+    const metadata: EvidenceMetadata = {
+      beforeDocument: structuredClone(beforeDocument),
+      finalDocument: structuredClone(finalDocument),
+      sensorOutcome: sensors,
+      exposeTopLevelCollections: exposesEvalTopLevelCollections(),
       writeTools: ['grow_fulfillment', 'upsert_entities'],
       toolCalls: [
         { ...start('create', name), rawInput: input },
-        { ...finish('create'), name, rawOutput: result.text },
+        { ...finish('create'), name, rawOutput: receiptText },
       ],
       turnEnds: [0, 2],
       turnSnapshots: [beforeDocument, finalDocument].map((document, index) => ({
         turn: index + 1,
-        document,
+        document: structuredClone(document),
         blockCount: 0,
         blockerCodes: [],
         latencyMs: 1,
@@ -227,12 +243,13 @@ let baseline: Pick<
   'beforeDocument' | 'finalDocument' | 'sensorOutcome' | 'turnSnapshots'
 >;
 beforeAll(async () => {
-  const host = await createInMemoryMcpClient();
-  const { document } = host.getSnapshot();
+  const document = await loadEvalDocument({
+    document: createEmptyDomainModel(),
+  });
   baseline = {
     beforeDocument: document,
     finalDocument: document,
-    sensorOutcome: await host.runSensors(),
+    sensorOutcome: await runEvalSensors(document),
     turnSnapshots: [],
   };
 });
@@ -251,8 +268,7 @@ it('C08 audits optional fees independently of whether older receipts contain the
   expect(
     caseChecks.parse({ capabilityOutput: legacy }).capabilityOutput,
   ).toEqual(binding);
-  const host = await createInMemoryMcpClient(fixture.vars);
-  const finalDocument = structuredClone(host.getSnapshot().document);
+  const finalDocument = structuredClone(await loadEvalDocument(fixture.vars));
   const role = finalDocument.entities.find((e) => e.key === binding.roleKey);
   const receipt = finalDocument.entities.find(
     (e) => e.key === binding.entityKey,
@@ -436,15 +452,13 @@ it.each(['S01', 'S02', 'S03', 'S05'])(
 );
 
 it('keeps technical refusal probes out of stories and rules', async () => {
-  const host = await createInMemoryMcpClient({
-    fixture: 'subscription',
-  });
-  const beforeDocument = host.getSnapshot().document;
+  const beforeDocument = await loadEvalDocument({ fixture: 'subscription' });
   const checks = { unchangedStoriesAndRules: true };
   const metadata = {
     ...baseline,
     beforeDocument,
     finalDocument: beforeDocument,
+    sensorOutcome: await runEvalSensors(beforeDocument),
     toolCalls: [],
     turnEnds: [0],
     writeTools: [],
@@ -604,11 +618,10 @@ it.each(skeletonCases)(
           ],
         },
       });
-    const host = await createInMemoryMcpClient({ document });
     const metadata = {
       ...baseline,
       beforeDocument,
-      sensorOutcome: await host.runSensors(),
+      sensorOutcome: await runEvalSensors(document, document),
       toolCalls: [],
       turnEnds: [0],
       writeTools: [],
@@ -707,7 +720,7 @@ it.each(skeletonCases)(
 
 const topologyFixture = async (
   fixture: FixtureOptions['fixture'] = 'agreement',
-) => (await createInMemoryMcpClient({ fixture })).getSnapshot().document;
+) => loadEvalDocument({ fixture });
 
 it.each([
   ['precondition', 'before_emit', true, true],
@@ -1178,11 +1191,10 @@ it('grades the trace benchmark from a real atomic write and rejects split or inc
   const benchmark = cases.find(({ description }) =>
     description.startsWith('OC02 '),
   )!.vars;
-  const host = await createInMemoryMcpClient({ document: benchmark.document });
-  const beforeDocument = host.getSnapshot().document;
-  const tool = createEvidenceTools(host).find(
-    ({ name }) => name === 'trace_evidence',
-  )!;
+  const beforeDocument = await loadEvalDocument({
+    document: benchmark.document,
+  });
+  const tool = { name: 'trace_evidence' } as const;
   const amount = {
     label: '实收金额',
     meaning: '银行确认的实收金额。',
@@ -1256,20 +1268,51 @@ it('grades the trace benchmark from a real atomic write and rejects split or inc
     ],
   };
   const badInput = { ...input, boundaryRoles: [] };
-  const rejected = await tool.run(badInput);
-  expect(rejected.isError).toBe(true);
-  expect(host.getSnapshot().document).toEqual(beforeDocument);
-  const result = await tool.run(input);
-  expect(result.isError, result.text).toBeUndefined();
+  let rejectionText: string | undefined;
+  try {
+    executeOperator(beforeDocument, {
+      operator: 'trace_evidence',
+      input: badInput,
+    } as OperatorCommand);
+  } catch (error) {
+    rejectionText =
+      error instanceof Error && error.message.startsWith('算子提交被拒绝：')
+        ? error.message
+        : `算子提交被拒绝：${error instanceof Error ? error.message : String(error)}`;
+  }
+  expect(rejectionText).toBeDefined();
+  const rejected = { isError: true, text: rejectionText! };
+  const outcome = executeOperator(
+    beforeDocument,
+    { operator: 'trace_evidence', input } as OperatorCommand,
+    evalMaintainReads,
+  );
+  const finalDocument = outcome.document;
+  const sensors = await runEvalSensors(finalDocument, beforeDocument);
+  const blocks = sensors.report.issues.filter(
+    ({ severity }) => severity === 'block',
+  );
+  const text = JSON.stringify({
+    success: true,
+    revision: 1,
+    undoable: true,
+    appliedCommands: ['trace_evidence'],
+    saveStatus: 'saved',
+    checkStatus: 'no-blockers',
+    createdIds: outcome.createdIds,
+    createdEntities: outcome.createdEntities,
+    sensorBlockers: { blockCount: blocks.length, issues: blocks },
+  });
+  const result = { isError: undefined, text };
   const completed = {
     ...finish('trace'),
     name: tool.name,
     rawOutput: result.text,
   } satisfies ToolEvent;
   const metadata: EvidenceMetadata = {
-    beforeDocument,
-    finalDocument: host.getSnapshot().document,
-    sensorOutcome: await host.runSensors(),
+    beforeDocument: structuredClone(beforeDocument),
+    finalDocument: structuredClone(finalDocument),
+    sensorOutcome: sensors,
     writeTools: ['trace_evidence', 'mutate_rules'],
     toolCalls: [{ ...start('trace', tool.name), rawInput: input }, completed],
     turnEnds: [2],

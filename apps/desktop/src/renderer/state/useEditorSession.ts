@@ -3,10 +3,6 @@ import type {
   DomainGraph,
   ValidationResult,
 } from '@evidence/model-core';
-import type {
-  AgentPromptInput,
-  AgentPromptResult,
-} from '@evidence/desktop-contracts/agentIpc';
 import type { remoteProjection } from './remoteProjection';
 import { createActor, type ActorRefFrom, type SnapshotFrom } from 'xstate';
 import {
@@ -14,7 +10,6 @@ import {
   errorMessage,
   initialStatus,
 } from './editorPersistence';
-import { observeDraft } from './modelingPerformance';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   ModelSelection,
@@ -40,10 +35,6 @@ export interface EditorSessionState {
   session: EditorClient;
   flows: readonly FlowScenarioTrace[];
   pauseEdits: () => Promise<() => void>;
-  prompt: (
-    input: AgentPromptInput,
-    isCancelled?: () => boolean,
-  ) => Promise<AgentPromptResult>;
   document: DomainModelDocument;
   graph: DomainGraph;
   semantics: CanvasSemanticIndex;
@@ -144,87 +135,6 @@ export const useEditorSession = (
       });
     }
   }, [projection, persistenceId]);
-  const prompt = useCallback(
-    async (
-      input: AgentPromptInput,
-      isCancelled?: () => boolean,
-    ): Promise<AgentPromptResult> => {
-      if (
-        input.persistenceId !== projection.handle ||
-        session.isDocumentLocked()
-      )
-        return {
-          success: false,
-          notStarted: true,
-          error: '当前画布暂时不可编辑。',
-        };
-      const handle = projection.handle;
-      const active = () =>
-        actor.current?.getSnapshot().matches('connected') &&
-        projection.handle === handle;
-      projection.setLocked(true);
-      const started = performance.now();
-      let draft: ReturnType<typeof observeDraft>,
-        response: AgentPromptResult | undefined;
-      try {
-        await projection.drain();
-        if (!active()) return { success: false, error: 'CLI 已断开连接。' };
-        const review =
-          input.focus?.kind === 'canvas'
-            ? (input.focus.reviewDiscussion ?? input.focus.reviewExecution)
-            : undefined;
-        if (input.focus?.kind === 'canvas' && input.focus.reviewExecution)
-          await projection.refresh();
-        if (!active()) return { success: false, error: 'CLI 已断开连接。' };
-        const revision = review?.revision ?? input.revision;
-        if (revision !== undefined && revision !== session.revision())
-          return {
-            success: false,
-            notStarted: true,
-            error: '审阅版本已变化，请重新核对。',
-          };
-        if (isCancelled?.())
-          return {
-            success: false,
-            notStarted: true,
-            cancelled: true,
-            error: '访谈已取消。',
-          };
-        if (!session.getDocument().entities.length)
-          draft = observeDraft(input, started);
-        const before = session.revision();
-        try {
-          response = await window.evidenceAPI.agent.prompt({
-            ...input,
-            revision: session.revision(),
-          });
-        } finally {
-          if (review && active()) await projection.refresh();
-        }
-        if (!review && active()) await projection.refresh();
-        if (!active()) throw Error('CLI 连接已断开，操作结果未知。');
-        if (session.revision() > before)
-          draft?.progress(input.turnId, session.getDocument().entities);
-        return response;
-      } catch (error) {
-        // The reply may contain a live preview even if snapshot refresh failed.
-        const previewId = response?.reviewProposal?.preview?.id;
-        if (previewId)
-          void window.evidenceAPI.agent
-            .discardReviewPreview({
-              rootPath: input.rootPath,
-              persistenceId: handle,
-              previewId,
-            })
-            .catch(() => undefined);
-        throw error;
-      } finally {
-        draft?.settle(response);
-        if (active()) projection.setLocked(false);
-      }
-    },
-    [session, projection],
-  );
   const snapshot = useMemo(() => {
     void version; // Refresh only for session events, not persistence notifications.
     return {
@@ -264,7 +174,6 @@ export const useEditorSession = (
             projection.setLocked(false);
         };
       },
-      prompt,
       persistenceRevision: revision,
       runtimeConnected: connected,
       reloadError,

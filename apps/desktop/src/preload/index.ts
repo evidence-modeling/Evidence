@@ -110,6 +110,14 @@ const api: EvidenceDesktopApi = {
     },
     request: bridge.request,
     onRuntimeEvent: bridge.subscribe,
+    decideModeling: (handle, taskId, decision) =>
+      ipcRenderer.invoke(
+        runtimeChannels.modelingDecision,
+        handle,
+        taskId,
+        decision,
+      ),
+    openSecondEditor: request(WORKSPACE.openSecondEditor),
     inspectDisk: request(WORKSPACE.inspectDisk),
     readPersistenceStatus: (handle) => status(handle, 'persistence'),
     onPersistenceStatus: subscribe(WORKSPACE.persistenceStatus),

@@ -182,7 +182,7 @@ it('keeps both clients on a failed detach until an explicit retry or discard', a
   }
 });
 
-it('keeps MCP reads available when the source changes after the watcher closes', async () => {
+it('keeps model reads available when the source changes after the watcher closes', async () => {
   const root = await setup();
   const { host, call } = fixture();
   const automate = automation.automateWorkspace;
@@ -201,8 +201,7 @@ it('keeps MCP reads available when the source changes after the watcher closes',
   );
   try {
     const { sessionId } = await call('workspace.open', { root });
-    const read = () =>
-      call('mcp.read', { sessionId, request: { method: 'get_domain_model' } });
+    const read = () => call('model.inspect', { sessionId, revision: 0 });
     const before = await read();
     await expect(call('workspace.close', { sessionId })).rejects.toThrow(
       'SOURCE_CHANGED',

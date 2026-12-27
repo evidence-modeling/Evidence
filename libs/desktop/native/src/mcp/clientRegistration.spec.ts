@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   evidenceMcpServerEntry,
   restoreEvidenceMcpRegistration,
@@ -9,7 +9,7 @@ import {
   synchronizeEvidenceMcpRegistration,
 } from './clientRegistration.js';
 
-const endpoint = 'http://127.0.0.1:32123/mcp';
+const endpoint = 'http://127.0.0.1:32123/modeling';
 const options = {
   endpoint,
   token: 'token',
@@ -61,6 +61,44 @@ it('uses Streamable HTTP for Cursor and the stdio adapter for Claude Desktop', (
   });
 });
 
+it('upgrades a legacy /mcp registration template to the v2 modeling endpoint', async () => {
+  const configPath = path.join(root, 'legacy.json');
+  const token = 'L'.repeat(43);
+  await writeFile(
+    configPath,
+    JSON.stringify({
+      mcpServers: {
+        'evidence-desktop': {
+          url: 'http://127.0.0.1:32123/mcp',
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      },
+    }),
+  );
+  const authorize = vi.fn(async () => true);
+  const result = await synchronizeEvidenceMcpRegistration({
+    ...options,
+    token: 'N'.repeat(43),
+    configs: [{ client: 'Cursor', configPath, transport: 'http' }],
+    authorize,
+  });
+  expect(result.updated).toEqual(['Cursor']);
+  expect(authorize).toHaveBeenCalledWith(
+    expect.objectContaining({ action: 'upgrade' }),
+  );
+  expect(JSON.parse(await readFile(configPath, 'utf8'))).toMatchObject({
+    mcpServers: {
+      'evidence-desktop': {
+        url: 'http://127.0.0.1:32123/modeling',
+        headers: {
+          Authorization: `Bearer ${'N'.repeat(43)}`,
+          'Evidence-Modeling-Version': '2',
+        },
+      },
+    },
+  });
+});
+
 it('rotates credentials in a private config while preserving other servers and settings', async () => {
   const configPath = path.join(root, 'mcp.json');
   const register = (token: string) =>
@@ -84,7 +122,10 @@ it('rotates credentials in a private config while preserving other servers and s
       other: { command: 'other' },
       'evidence-desktop': {
         url: endpoint,
-        headers: { Authorization: 'Bearer ' + 'new'.padEnd(43, 'x') },
+        headers: {
+          Authorization: 'Bearer ' + 'new'.padEnd(43, 'x'),
+          'Evidence-Modeling-Version': '2',
+        },
       },
     },
   });

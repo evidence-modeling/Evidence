@@ -167,10 +167,8 @@ describe('managed Evidence AI configuration', () => {
     for (const file of ['settings.json', 'models.json', 'credentials.json'])
       expect(await read(file)).not.toContain(key);
     await expect(read('auth.json')).rejects.toMatchObject({ code: 'ENOENT' });
-    const sessionDirectory = path.join(agentDir, 'transcripts');
-    expect(await service.resolveLaunchSpec(sessionDirectory)).toEqual({
+    expect(await service.resolveLaunchSpec()).toEqual({
       agentDir,
-      sessionDirectory,
       apiKey: key,
       providerId,
       modelId,
@@ -215,11 +213,9 @@ describe('managed Evidence AI configuration', () => {
       modelId: google.id,
       thinkingLevel,
     });
-    const sessionDirectory = path.join(agentDir, 'transcripts');
-    const spec = await service.resolveLaunchSpec(sessionDirectory);
+    const spec = await service.resolveLaunchSpec();
     expect(spec).toEqual({
       agentDir,
-      sessionDirectory,
       providerId: 'google',
       modelId: google.id,
       thinkingLevel,
@@ -250,9 +246,7 @@ describe('managed Evidence AI configuration', () => {
       activeProviderId: providerId,
       activeModelId: modelId,
     });
-    await expect(reopened.resolveLaunchSpec(agentDir)).resolves.toMatchObject(
-      builtin,
-    );
+    await expect(reopened.resolveLaunchSpec()).resolves.toMatchObject(builtin);
     expect(await read('agents.json')).toBe(oldSelection);
   });
 
@@ -302,7 +296,7 @@ describe('managed Evidence AI configuration', () => {
       },
     });
     await prompted.promise;
-    expect(await service.resolveLaunchSpec(agentDir)).toMatchObject({
+    expect(await service.resolveLaunchSpec()).toMatchObject({
       apiKey: key,
     });
     expect(
@@ -317,7 +311,7 @@ describe('managed Evidence AI configuration', () => {
     await expect(pending).rejects.toThrow('取消');
     pendingCode.resolve('late code');
     const reopened = reloadFromDisk();
-    await expect(reopened.resolveLaunchSpec(agentDir)).resolves.toMatchObject({
+    await expect(reopened.resolveLaunchSpec()).resolves.toMatchObject({
       apiKey: key,
     });
     await reopened.loginSubscription(providerId, interaction);
@@ -325,7 +319,7 @@ describe('managed Evidence AI configuration', () => {
       expect.stringMatching(/^[a-f\d-]{36}$/),
       deviceIds[0],
     ]);
-    const spec = await reopened.resolveLaunchSpec(agentDir);
+    const spec = await reopened.resolveLaunchSpec();
     expect(spec).toMatchObject({ ...model, subscription: true });
     expect(spec).not.toHaveProperty('apiKey');
     const encrypted = await read('credentials.json');
@@ -354,14 +348,14 @@ describe('managed Evidence AI configuration', () => {
       hasEnvKey: true,
       subscription: { selected: true, state: 'signed-out' },
     });
-    await expect(reopened.resolveLaunchSpec(agentDir)).rejects.toThrow();
+    await expect(reopened.resolveLaunchSpec()).rejects.toThrow();
     await expect(reopened.resolveSubscription(providerId)).rejects.toThrow(
       '重新登录',
     );
     await reopened.saveProviderKey({ providerId, apiKey: '' });
-    await expect(reopened.resolveLaunchSpec(agentDir)).rejects.toThrow();
+    await expect(reopened.resolveLaunchSpec()).rejects.toThrow();
     await reopened.saveProviderKey({ providerId, apiKey: null });
-    await expect(reopened.resolveLaunchSpec(agentDir)).resolves.toMatchObject({
+    await expect(reopened.resolveLaunchSpec()).resolves.toMatchObject({
       ...model,
       apiKey: 'fixture-ambient-key',
     });
@@ -425,7 +419,7 @@ describe('managed Evidence AI configuration', () => {
       subscription: { selected: true, state: 'expired' },
     });
     expect(JSON.stringify(status)).not.toContain('rotated-refresh');
-    await expect(reopened.resolveLaunchSpec(agentDir)).rejects.toThrow();
+    await expect(reopened.resolveLaunchSpec()).rejects.toThrow();
     await expect(reopened.testConnection(model)).resolves.toMatchObject({
       success: false,
       error: expect.stringContaining('重新登录'),
@@ -435,11 +429,11 @@ describe('managed Evidence AI configuration', () => {
     await expect(
       reopened.loginSubscription(providerId, interaction),
     ).rejects.toThrow('订阅登录未完成');
-    await expect(reopened.resolveLaunchSpec(agentDir)).rejects.toThrow();
+    await expect(reopened.resolveLaunchSpec()).rejects.toThrow();
     const reauthorized = subscriptionGrant();
     login.mockResolvedValueOnce(reauthorized);
     await reopened.loginSubscription(providerId, interaction);
-    await expect(reopened.resolveLaunchSpec(agentDir)).resolves.toMatchObject({
+    await expect(reopened.resolveLaunchSpec()).resolves.toMatchObject({
       ...model,
       subscription: true,
     });
@@ -504,7 +498,7 @@ describe('managed Evidence AI configuration', () => {
     expect(
       empty.providerCredentials.find((row) => row.providerId === providerId),
     ).toMatchObject({ subscription: { selected: true, state: 'connected' } });
-    await expect(reopened.resolveLaunchSpec('unused')).rejects.toThrow();
+    await expect(reopened.resolveLaunchSpec()).rejects.toThrow();
   });
 
   it('retains the subscription choice but not its secret after a memory-only restart', async () => {
@@ -515,7 +509,7 @@ describe('managed Evidence AI configuration', () => {
     });
     mockLogin(async () => subscriptionGrant());
     await service.loginSubscription(providerId, interaction);
-    await expect(service.resolveLaunchSpec(agentDir)).resolves.toMatchObject({
+    await expect(service.resolveLaunchSpec()).resolves.toMatchObject({
       subscription: true,
     });
     expect(await read('credentials.json')).not.toContain(
@@ -530,7 +524,7 @@ describe('managed Evidence AI configuration', () => {
       hasEnvKey: true,
       subscription: { selected: true, state: 'signed-out' },
     });
-    await expect(reopened.resolveLaunchSpec(agentDir)).rejects.toThrow();
+    await expect(reopened.resolveLaunchSpec()).rejects.toThrow();
   });
 
   it('reports subscription rate limits without API key advice and expires unauthorized probes', async () => {

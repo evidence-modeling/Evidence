@@ -1,14 +1,14 @@
 import { EventEmitter } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import type { WebContents } from 'electron';
 import { createWorkspaceWindows } from './workspaceWindows';
 import { createCliSupervisor } from './cliSupervisor';
-import { createWorkspace } from '@evidence/runtime';
-import { executeOperator } from '@evidence/model-session';
-import { startPiModel } from '../../../../test-fixtures/piModel.mjs';
+import { createWorkspace, readWorkspaceSnapshot } from '@evidence/runtime';
+import { createEmptyDomainModel } from '@evidence/schema';
 import {
-  loadStoryLensScenario,
-  paymentDisputeId,
-} from '../../tests/fixtures/storyLensCutover';
+  ModelingWorkbenchEventSchema,
+  type ModelingWorkbenchEvent,
+} from '@evidence/protocol/modeling';
 import { runtimeChannels } from '../workspaceBridge';
 import { writeModelDirectory } from '@evidence/model-io';
 import {
@@ -129,81 +129,52 @@ const invoke = async <T = unknown>(
   channel: string,
   sender: object,
   ...args: unknown[]
-) => (await mocks.handlers.get(channel)!({ sender }, ...args)) as T;
+) =>
+  (await mocks.handlers.get(channel)!(
+    {
+      sender,
+      senderFrame: 'mainFrame' in sender ? sender.mainFrame : undefined,
+    },
+    ...args,
+  )) as T;
 
 const editor = (id: number) =>
   Object.assign(new EventEmitter(), {
     id,
+    mainFrame: {},
     send: vi.fn(),
     isDestroyed: vi.fn(() => false),
   });
 
-it('routes a single-use review to its initiating window and ignores late approval after cancellation', async () => {
+it('confirms facts then saves only after a separate current proposal approved in the owning window', async () => {
   const root = await realpath(
-    await mkdtemp(path.join(tmpdir(), 'review-approval-')),
+    await mkdtemp(path.join(tmpdir(), 'workbench-approval-')),
   );
-  const { document } = await loadStoryLensScenario('dispute');
-  const draft = executeOperator(document, {
-    operator: 'review_dispute',
-    input: { id: paymentDisputeId, status: 'gap_reported' },
-  }).document;
-  const dispute = draft.disputes![0];
-  const proof = {
-    ...dispute,
-    evidenceChain: [
-      ...dispute.evidenceChain,
-      {
-        stepRef: dispute.fieldTarget!.targetStepRef,
-        proofField: 'paid_minor',
-        proofValue: 4500,
-        evidenceLabel: '支付回执',
-        explanation: '从现有回执重算。',
-      },
-    ],
-  };
-  const directory = path.resolve(
-    import.meta.dirname,
-    '../../../../dist/cli-host',
-  );
-  const tool = 'upsert_dispute_playbacks';
-  const model = await startPiModel(
-    path.join(root, '.pi-fixture'),
-    (request) => {
-      if (request.toolResults.length) return { text: '已核对支付流水。' };
-      expect(request.tools).toContain(tool);
-      return { tool: { name: tool, arguments: { disputes: [proof] } } };
-    },
-  );
-  const supervisor = createCliSupervisor({
-    directory,
-    drafts: root,
-    executable: process.execPath,
-    resolveLaunchSpec: async (sessionDirectory) => ({
-      ...model.config,
-      sessionDirectory,
-    }),
-  });
-  const request = vi.spyOn(supervisor, 'request');
   const projectCatalog = createProjectCatalog({
     starterModelsDirectory,
     recentProjectsFile: path.join(root, 'recents.json'),
   });
-  const projects = createWorkspaceWindows(
-    supervisor,
-    projectCatalog,
-    () => true,
-  );
+  const projects = connect(projectCatalog, root, () => true);
   const first = editor(1),
     second = editor(2);
-  const popup = new EventEmitter();
-  const window = Object.assign(popup, { isDestroyed: () => false });
-  mocks.fromWebContents.mockReturnValue(window);
+  const parent = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false,
+  });
   const late = Promise.withResolvers<{ response: number }>();
+  mocks.fromWebContents.mockReturnValue(parent);
   mocks.confirmClose
     .mockReturnValueOnce(late.promise)
-    .mockResolvedValueOnce({ response: 1 });
+    .mockResolvedValue({ response: 1 });
+  const initial = createEmptyDomainModel({ name: '审批测试' });
+  const program = `const domain = Context("课程业务", {kind:"domain"})
+const platform = Party("溪桥课堂", {domain:domain})
+const editor = Person("小林", {domain:domain})
+const c = Context("课程创作", {kind:"pre_contract"})
+const role = Role(c,"约稿方",{kind:"party"})
+Assign(platform,role)
+Represent(editor,platform,role)`;
   try {
-    await createWorkspace(root, draft, { githubWorkflows: false });
+    await createWorkspace(root, initial, { githubWorkflows: false });
     registerProjectIpc({
       projects,
       projectCatalog,
@@ -212,93 +183,124 @@ it('routes a single-use review to its initiating window and ignores late approva
       ownsProject: () => true,
       openEditorWindow: vi.fn(),
     });
-    const open = async (sender: object) => {
-      const result = await invoke<OpenProjectResult>(
-        channels.open,
-        sender,
-        root,
-      );
-      if (!result.success) throw Error(result.error);
-      return result.persistenceId;
-    };
-    await open(first);
-    const handle = await open(second);
-    mocks.fromWebContents.mockClear();
+    const firstWindow = await invoke<OpenProjectResult>(
+      channels.open,
+      first,
+      root,
+    );
+    if (!firstWindow.success) throw Error(firstWindow.error);
+    const opened = await invoke<OpenProjectResult>(channels.open, second, root);
+    if (!opened.success) throw Error(opened.error);
+    const handle = opened.persistenceId;
     const call = (method: string, params: object) =>
       invoke(runtimeChannels.invoke, second, handle, method, params);
-    const start = (taskId: string) =>
-      call('agent.start', {
+    const start = () => {
+      const taskId = randomUUID();
+      return call('modeling.start', {
         taskId,
-        operationId: taskId,
-        expectedRevision: 0,
-        prompt: '核对支付流水',
-        focus: {
-          kind: 'canvas',
-          reviewRequest: { kind: 'dispute', disputeId: paymentDisputeId },
-          reviewExecution: { kind: 'dispute', revision: 0 },
-        },
-      });
-    const resolutions = () =>
-      request.mock.calls.filter(
-        ([, , method]) => method === 'approval.resolve',
+        turnId: randomUUID(),
+        version: 1,
+        mode: 'W',
+        action: { kind: 'eml', program, intent: 'apply' },
+      }).then(() => taskId);
+    };
+    function events(taskId: string): ModelingWorkbenchEvent[] {
+      return second.send.mock.calls.flatMap(([channel, notification]) =>
+        channel === runtimeChannels.event &&
+        notification.type === 'modeling' &&
+        notification.taskId === taskId
+          ? [ModelingWorkbenchEventSchema.parse(notification.data.event)]
+          : [],
       );
-    const terminal = (taskId: string, type: string) =>
-      vi.waitFor(
-        () =>
-          expect(second.send).toHaveBeenCalledWith(
-            runtimeChannels.event,
-            expect.objectContaining({ taskId, type }),
-          ),
+    }
+    async function card(taskId: string, facts: boolean) {
+      return vi.waitFor(
+        () => {
+          const event = events(taskId).findLast(
+            (item) =>
+              item.kind === 'task.blocked' &&
+              item.reason === 'approval' &&
+              !!item.proposal?.facts === facts,
+          );
+          if (event?.kind !== 'task.blocked' || !event.proposal)
+            throw Error('Awaiting approval');
+          const { proposalRef, digest } = event.proposal;
+          return { proposalRef, digest, approved: true };
+        },
         { timeout: 5000 },
       );
-    await start('cancel');
-    await vi.waitFor(() => expect(mocks.confirmClose).toHaveBeenCalledOnce(), {
-      timeout: 5000,
-    });
+    }
+    const cancelled = await start();
+    const fact = await card(cancelled, true);
+    await expect(
+      invoke(runtimeChannels.modelingDecision, first, handle, cancelled, fact),
+    ).rejects.toThrow();
+    mocks.fromWebContents.mockClear();
+    const pending = invoke(
+      runtimeChannels.modelingDecision,
+      second,
+      handle,
+      cancelled,
+      fact,
+    );
+    const denied = expect(pending).rejects.toThrow();
+    await vi.waitFor(() => expect(mocks.confirmClose).toHaveBeenCalledOnce());
     expect(mocks.fromWebContents).toHaveBeenCalledExactlyOnceWith(second);
-    const signal: AbortSignal = mocks.confirmClose.mock.calls[0][1].signal;
-    expect(signal.aborted).toBe(false);
-    await call('agent.cancel', { taskId: 'cancel' });
-    await terminal('cancel', 'cancelled');
-    expect(signal.aborted).toBe(true);
+    await call('modeling.cancel', { taskId: cancelled });
     late.resolve({ response: 1 });
-    await expect(call('workspace.snapshot', {})).resolves.toMatchObject({
-      revision: 0,
-    });
-    expect(resolutions()).toHaveLength(0);
-    await start('approved');
-    await terminal('approved', 'completed');
-    expect(resolutions()).toEqual([
-      [
-        second.id,
+    await denied;
+    expect(await call('workspace.snapshot', {})).toMatchObject({ revision: 0 });
+
+    const approved = await start();
+    const facts = await card(approved, true);
+    await expect(
+      invoke(runtimeChannels.invoke, second, handle, 'modeling.decide', {
+        taskId: approved,
+        ...facts,
+      }),
+    ).rejects.toThrow();
+    expect(
+      await invoke(
+        runtimeChannels.modelingDecision,
+        second,
         handle,
-        'approval.resolve',
-        expect.objectContaining({
-          taskId: 'approved',
-          allow: true,
-          expectedRevision: 0,
-        }),
-      ],
-    ]);
-    await expect(call('workspace.snapshot', {})).resolves.toMatchObject({
-      revision: 1,
-      data: {
-        document: {
-          disputes: [
-            expect.objectContaining({
-              id: paymentDisputeId,
-              status: 'pending_review',
-            }),
-          ],
-        },
-      },
-    });
+        approved,
+        facts,
+      ),
+    ).toBe(true);
+    expect(await call('workspace.snapshot', {})).toMatchObject({ revision: 0 });
+    const change = await card(approved, false);
+    expect(change.digest).not.toBe(facts.digest);
+    await expect(
+      invoke(runtimeChannels.modelingDecision, second, handle, approved, facts),
+    ).rejects.toThrow();
+    expect(
+      await invoke(
+        runtimeChannels.modelingDecision,
+        second,
+        handle,
+        approved,
+        change,
+      ),
+    ).toBe(true);
+    await vi.waitFor(
+      () =>
+        expect(events(approved)).toContainEqual(
+          expect.objectContaining({ kind: 'task.finished', saved: true }),
+        ),
+      { timeout: 5000 },
+    );
+    await call('workspace.flush', {});
+    const { document } = await readWorkspaceSnapshot(root);
+    expect(
+      document.relationships.find(({ kind }) => kind === 'plays_role')
+        ?.representativeRefs,
+    ).toEqual([document.entities.find(({ label }) => label === '小林')?.id]);
   } finally {
     late.resolve({ response: 0 });
     mocks.confirmClose.mockReset();
     mocks.fromWebContents.mockReset();
-    await model.close();
-    await supervisor.shutdown();
+    await stopHosts();
     await rm(root, { recursive: true, force: true });
   }
 }, 25000);
@@ -1338,16 +1340,19 @@ it('remembers only successful CLI creates and opens and preserves starter files'
     const recoveryRequests = vi.spyOn(host, 'request');
     mocks.confirmClose.mockResolvedValueOnce({ response: 1 });
     expect(await projects.drain()).toBe(true);
-    expect(recoveryRequests).toHaveBeenCalledExactlyOnceWith(
-      sender.id,
-      reopened.persistenceId,
-      'workspace.flush',
-      {},
-    );
+    const release = [sender.id, reopened.persistenceId, 'modeling.release', {}];
+    expect(recoveryRequests.mock.calls).toEqual([
+      release,
+      [sender.id, reopened.persistenceId, 'workspace.flush', {}],
+      release,
+    ]);
     const [failedClose, retriedClose] = closeRequests.mock.invocationCallOrder;
-    const [flushed] = recoveryRequests.mock.invocationCallOrder;
+    const [released, flushed, releasedAgain] =
+      recoveryRequests.mock.invocationCallOrder;
+    expect(released).toBeLessThan(failedClose);
     expect(failedClose).toBeLessThan(flushed);
-    expect(flushed).toBeLessThan(retriedClose);
+    expect(flushed).toBeLessThan(releasedAgain);
+    expect(releasedAgain).toBeLessThan(retriedClose);
     expect(projects.hasPending()).toBe(false);
     expect(
       JSON.parse(

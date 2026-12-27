@@ -13,13 +13,13 @@ const request = {
   jsonrpc: '2.0',
   id: 0,
   method: 'initialize',
-  params: { version: { major: 4, minor: 0 }, buildId: 'demo' },
+  params: { version: { major: 5, minor: 0 }, buildId: 'demo' },
 };
 const response = {
   jsonrpc: '2.0',
   id: 0,
   result: {
-    version: { major: 4, minor: 0 },
+    version: { major: 5, minor: 0 },
     buildId: 'demo',
     capabilities: ['shutdown'],
     maxFrameBytes: MAX_FRAME_BYTES,
@@ -251,113 +251,35 @@ it('checks acceptance input identity and preparation failures on both event boun
   ).toBe(false);
 });
 
-it('binds a validated review proposal to the completed task and revision', () => {
-  const proposal = {
-    rootPath: '/project',
-    requestId: 'discussion',
-    revision: 1,
-    original: '记录意见',
-    target: { kind: 'step', storyId: 'order', stepId: 'sign' },
-    suggestion: { kind: 'note' },
-    sources: [],
+it('accepts versioned modeling events, not legacy streaming event types', () => {
+  const taskId = 'c108f6ad-d803-4a56-b5f1-b7cec13c8e4a';
+  const params = { sessionId: 'project', seq: 1, revision: 0, taskId };
+  const message = {
+    version: 1,
+    taskId,
+    turnId: 'b2df69a2-39d5-41fa-9515-460999babedd',
+    sequence: 1,
+    base: { revision: 0, digest: 'a'.repeat(64) },
+    kind: 'task.finished',
+    status: 'completed',
+    saved: false,
+    verified: false,
+    answer: 'model answer',
   };
-  const accepts = (reviewProposal: unknown, type = 'completed') =>
-    event.safeParse({
-      jsonrpc: '2.0',
-      method: 'event',
-      params: {
-        sessionId: 'project',
-        seq: 1,
-        revision: 1,
-        taskId: 'discussion',
-        type,
-        data: { reviewProposal },
-      },
-    }).success;
-  expect(accepts(proposal)).toBe(true);
-  expect(accepts(proposal, 'progress')).toBe(false);
-  expect(accepts({ ...proposal, revision: 0 })).toBe(false);
-  expect(accepts({ ...proposal, requestId: 'previous' })).toBe(false);
-  expect(accepts({ ...proposal, suggestion: {} })).toBe(false);
-});
-
-it('accepts questions only on one verified completion of the same task and revision', () => {
-  const origin = { storyId: 'order', stepId: 'pay', sequence: 2 };
-  const storyAnswerSource = {
-    flowId: 'order',
-    revision: 1,
-    origin,
-    source: origin,
-  };
-  const reviewProposal = {
-    rootPath: '/test',
-    requestId: 'turn',
-    revision: 1,
-    target: { kind: 'step', storyId: 'order', stepId: 'pay' },
-    original: '36',
-    suggestion: {
-      kind: 'clarify',
-      known: [],
-      unresolved: ['单位'],
-      question: '单位是什么？',
-    },
-    sources: [],
-  };
-  const item = { topic: 'source', question: '付款依据是什么？' };
-  const followUps = { requestId: 'turn', revision: 1, items: [item] };
-  const accepts = (data: unknown, type = 'completed') =>
-    event.safeParse({
-      jsonrpc: '2.0',
-      method: 'event',
-      params: {
-        sessionId: 's',
-        taskId: 'turn',
-        revision: 1,
-        seq: 1,
-        type,
-        data,
-      },
-    }).success;
-  expect(accepts({ storyAnswerSource, followUps })).toBe(true);
-  expect(accepts({ reviewProposal, followUps })).toBe(true);
-  expect(accepts({ storyAnswerSource })).toBe(true);
-  for (const type of ['progress', 'failed', 'cancelled', 'approval'])
-    expect(accepts({ storyAnswerSource, followUps }, type)).toBe(false);
-  for (const invalid of [
-    { followUps },
-    { reviewProposal, storyAnswerSource, followUps },
-    { storyAnswerSource, followUps, checkpointId: 'write' },
-    {
-      reviewProposal: { ...reviewProposal, suggestion: { kind: 'note' } },
-      followUps,
-    },
-  ])
-    expect(accepts(invalid)).toBe(false);
-  for (const patch of [
-    { requestId: 'other' },
-    { revision: 0 },
-    { items: [] },
-    { items: Array(4).fill(item) },
-    { items: [{ ...item, command: 'approve' }] },
-    { items: [{ ...item, topic: 'approve' }] },
-    ...[
-      'a\nb',
-      'https://example.org',
-      '<button>',
-      '**bold**',
-      '甲'.repeat(65),
-    ].map((question) => ({ items: [{ ...item, question }] })),
-  ])
-    expect(
-      accepts({ storyAnswerSource, followUps: { ...followUps, ...patch } }),
-    ).toBe(false);
+  const wire = (type: string, data: unknown) => ({
+    jsonrpc: '2.0',
+    method: 'event',
+    params: { ...params, type, data },
+  });
+  const clientId = '53619ca3-dca2-41a1-bb9e-a41f16491791';
   expect(
-    accepts({
-      storyAnswerSource,
-      followUps: {
-        ...followUps,
-        items: [{ ...item, question: '𠮷'.repeat(64) }],
-      },
-    }),
+    event.safeParse(wire('modeling', { clientId, event: message })).success,
   ).toBe(true);
+  expect(
+    event.safeParse(
+      wire('modeling', { clientId, event: { ...message, version: 0 } }),
+    ).success,
+  ).toBe(false);
+  for (const type of ['agentState', 'approval'])
+    expect(event.safeParse(wire(type, {})).success).toBe(false);
 });

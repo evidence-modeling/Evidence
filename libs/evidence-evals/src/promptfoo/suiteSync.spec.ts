@@ -2,7 +2,6 @@ import { caseChecks } from '../graders/caseChecks.js';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { expect, it } from 'vitest';
-import { EVIDENCE_PROMPT_SECTIONS } from '@evidence/agent';
 import { businessPresets, matchBusinessPatterns } from '@evidence/model-core';
 import generateHomepageCases from '../../promptfoo/homepageCases.mjs';
 
@@ -85,12 +84,22 @@ it('keeps S06 review and loop checks independent of generation count and uses sh
   });
 });
 
-it('compares every removable section on three trials of every regression case', () => {
+// The v2 runtime ships one modeling task instruction set in @evidence/runtime.
+// These legacy section names remain only as the static ablation configuration
+// until the Promptfoo prompt suite is regenerated; Provider rejects the option.
+const legacyPromptSections = [
+  'role',
+  'modeling',
+  'rehearsal',
+  'storming',
+  'clarification',
+  'whatIf',
+  'workflow',
+] as const;
+it('keeps the legacy ablation configuration aligned with the recorded sections', () => {
   const ablation = yaml('ablation');
   expect(ablation.evaluateOptions.repeat).toBe(3);
-  expect(ablation.providers).toHaveLength(
-    Object.keys(EVIDENCE_PROMPT_SECTIONS).length,
-  );
+  expect(ablation.providers).toHaveLength(legacyPromptSections.length);
   expect(
     ablation.providers.map(
       (p: { label: string; config: { omitPromptSections: string[] } }) => [
@@ -101,7 +110,7 @@ it('compares every removable section on three trials of every regression case', 
   ).toEqual(
     expect.arrayContaining([
       ['baseline-full', []],
-      ...Object.keys(EVIDENCE_PROMPT_SECTIONS)
+      ...legacyPromptSections
         .filter((key) => key !== 'role')
         .map((key) => [`omit-${key}`, [key]]),
     ]),

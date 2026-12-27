@@ -93,7 +93,7 @@ export function EditorDelivery({
               closeDeliveryForAction();
               void modeling.dispatchIntent({
                 focus: { kind: 'entities', nodeIds: [entityId] },
-                prompt: `请为「${capability}」补充一条可执行的故事。查阅操作请创建独立 read_story，写操作请使用业务或领域故事，复用已有前置步骤并运行 run_sensors。`,
+                prompt: `请为「${capability}」补充一条可执行的故事。查阅操作请与写操作分别按业务或领域故事组织，复用已有前置步骤，并核对相关验收检查。`,
                 sketch: false,
               });
             }

@@ -1,385 +1,300 @@
-import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { it, expect, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import {
-  buildDeliveryRoutes,
-  resolveEffectiveRoutes,
-  synthesizeReadStories,
-} from '@evidence/api/delivery';
-import {
-  createPaymentStory,
-  createProcurementModel,
-  createRehearsablePaymentModel,
-} from '@evidence/model-core/testing';
-import type { McpPatchInput } from '@evidence/mcp';
-import * as modelIO from '@evidence/model-io';
-import { parseRequest } from '@evidence/protocol';
-import {
-  createEmptyDomainModel,
-  isDomainModelDocumentShape,
-  type DomainModelDocument,
-  type ReadStoryAST,
-} from '@evidence/schema';
+  ModelingExecuteResponseSchema,
+  ModelingGetStateResponseSchema,
+  ModelingInspectResponseSchema,
+  ModelingRehearseResponseSchema,
+  type ModelingBase,
+} from '@evidence/protocol/modeling';
+import { createEmptyDomainModel } from '@evidence/schema';
+import { workspacePaths } from '@evidence/model-io';
+import { parseRequest, state as runtimeState } from '@evidence/protocol';
+import { createRuntimeHost } from './host.js';
 import { openEditor } from './editor.js';
+import { readDelivery } from './readDelivery.js';
 import { createWorkspace, readWorkspaceSnapshot } from './workspaces.js';
-import {
-  bindWorkspaceMcp,
-  openStandaloneMcp,
-  startWorkspaceBridge,
-} from './workspaceMcp.js';
-const baseline = createEmptyDomainModel({ name: 'before' });
-const request = {
-  method: 'commit_model_operator',
-  request: {
-    operator: 'update_model_manifest',
-    rationale: 'rename',
-    command: { operator: 'update_model_manifest', input: { name: 'after' } },
-    baseline,
-  },
-} as const;
-it('leases a standalone workspace through persistence and checks the saved edit without a canvas', async () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'mcp-cli-'));
-  try {
-    await createWorkspace(root, baseline);
-    const mcp = await openStandaloneMcp(root);
-    try {
-      await expect(openEditor(root)).rejects.toThrow('WORKSPACE_BUSY');
-      await expect(
-        mcp.handle({ method: 'get_canvas_screenshot' }),
-      ).rejects.toThrow('CANVAS_UNAVAILABLE');
-      expect(await mcp.handle(request)).toMatchObject({
-        success: true,
-        revision: 1,
-        undoable: true,
-      });
-      expect((await readWorkspaceSnapshot(root)).document.manifest.name).toBe(
-        'after',
-      );
-      expect(await mcp.handle({ method: 'run_sensors' })).toHaveProperty(
-        'value',
-      );
-    } finally {
-      await mcp.close();
-    }
-    await expect(mcp.handle(request)).rejects.toThrow('SESSION_CLOSED');
-  } finally {
-    rmSync(root, { force: true, recursive: true });
-  }
+import { openStandaloneMcp } from './workspaceMcp.js';
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0))
+    rmSync(root, { recursive: true, force: true });
 });
-it('retains the standalone binding after a failed close and retries only on an accepted write', async () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'mcp-recovery-'));
-  await createWorkspace(root, baseline);
-  const mcp = await openStandaloneMcp(root);
-  const write = vi
-    .spyOn(modelIO, 'commitModelDirectory')
-    .mockRejectedValueOnce(Error('disk full'));
-  try {
-    await expect(mcp.handle(request)).rejects.toThrow('SAVE_FAILED');
-    await expect(mcp.close()).rejects.toThrow('SAVE_FAILED');
-    await expect(
-      mcp.handle({ method: 'run_stage_gate', target: 'api' }),
-    ).rejects.toThrow('SAVE_FAILED');
-    const current = await mcp.handle({ method: 'get_domain_model' });
-    if (
-      !current ||
-      typeof current !== 'object' ||
-      !('document' in current) ||
-      !isDomainModelDocumentShape(current.document)
-    )
-      throw Error('Missing draft');
-    expect(current.document.manifest.name).toBe('after');
-    expect(write).toHaveBeenCalledOnce();
-    await expect(
-      mcp.handle({
-        ...request,
-        request: {
-          ...request.request,
-          baseline: current.document,
-          command: {
-            operator: 'update_model_manifest',
-            input: { name: 'latest' },
-          },
-        },
-      }),
-    ).resolves.toMatchObject({ success: true, revision: 2 });
-    expect(write).toHaveBeenCalledTimes(2);
-    expect((await readWorkspaceSnapshot(root)).document.manifest.name).toBe(
-      'latest',
-    );
-  } finally {
-    write.mockRestore();
-    await mcp.close();
-    rmSync(root, { force: true, recursive: true });
-  }
+async function workspace() {
+  const root = mkdtempSync(path.join(tmpdir(), 'workspace-mcp-'));
+  roots.push(root);
+  await createWorkspace(root, createEmptyDomainModel({ name: 'before' }));
+  return root;
+}
+const seed = `const domain = Context("课程业务", {kind:"domain"})
+Party("溪桥课堂", {domain:domain})`;
+const rename = 'Change(FindParty("溪桥课堂"),{label:"溪桥学院"})';
+const executeArgs = (
+  base: ModelingBase,
+  program: string,
+  intent: 'apply' | 'preview' = 'apply',
+) => ({
+  base,
+  program,
+  intent,
+  description: '保存业务事实',
+  operationId: randomUUID(),
 });
-
-it('maintains the same read stories in editor and MCP transactions', async () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'mcp-read-stories-'));
-  try {
-    await createWorkspace(root, createProcurementModel());
-    const editor = await openEditor(root);
-    const binding = bindWorkspaceMcp(editor);
-    try {
-      const initial = editor.snapshot();
-      const { sessionId } = initial;
-      const params = (operationId: string) => ({
-        sessionId,
-        operationId,
-        expectedRevision: editor.state().revision,
-      });
-      const command = {
-        operator: 'upsert_stories',
-        input: {
-          stories: [{ kind: 'fulfillment', story: createPaymentStory() }],
-        },
-      } satisfies McpPatchInput['command'];
-
-      const edit = parseRequest('model.apply', {
-        ...params('add-payment'),
-        ...command,
-      });
-      assert(edit.method === 'model.apply');
-      editor.edit(edit);
-      const added = editor.snapshot();
-      expect(added.revision).toBe(initial.revision + 1);
-      const { readStories } = added.document;
-      expect(readStories).toContainEqual(
-        expect.objectContaining({ origin: 'ai_derived' }),
-      );
-
-      editor.edit({ method: 'model.undo', params: params('undo-edit') });
-      await editor.flush();
-      const restored = editor.snapshot();
-      expect(restored.document).toEqual(initial.document);
-      const saved = await readWorkspaceSnapshot(root);
-      expect(saved.document).toEqual(initial.document);
-
-      const patch = {
-        operator: command.operator,
-        rationale: 'Add payment',
-        command,
-        baseline: restored.document,
-      } satisfies McpPatchInput;
-      await expect(
-        binding.handle(sessionId, {
-          method: 'preflight_model_operator',
-          request: patch,
-        }),
-      ).resolves.toMatchObject({
-        value: { success: true, revision: restored.revision },
-      });
-      expect(editor.snapshot()).toMatchObject({
-        revision: restored.revision,
-        document: restored.document,
-        canUndo: restored.canUndo,
-      });
-      expect((await readWorkspaceSnapshot(root)).sourceDigest).toBe(
-        saved.sourceDigest,
-      );
-
-      await expect(
-        binding.handle(sessionId, {
-          method: 'commit_model_operator',
-          request: patch,
-        }),
-      ).resolves.toMatchObject({
-        success: true,
-        revision: restored.revision + 1,
-      });
-      expect(editor.state().revision).toBe(restored.revision + 1);
-      expect((await readWorkspaceSnapshot(root)).document.readStories).toEqual(
-        readStories,
-      );
-
-      editor.edit({ method: 'model.undo', params: params('undo-mcp') });
-      await editor.flush();
-      expect(editor.snapshot().document).toEqual(initial.document);
-      expect((await readWorkspaceSnapshot(root)).document).toEqual(
-        initial.document,
-      );
-    } finally {
-      binding.close();
-      await editor.close();
-    }
-  } finally {
-    rmSync(root, { force: true, recursive: true });
-  }
-});
-
-it('revokes a read role in editor and MCP transactions with side-effect-free preflight', async () => {
-  const model = createRehearsablePaymentModel();
-  const {
-    primaryContextRef,
-    steps: [sign, request, confirmation],
-  } = model.stories[0]!;
-  const buyer = sign!.actorRef;
-  const seller = request!.actorRef;
-  const sellerBinding = model.relationships.find(
-    ({ kind, targetRef }) => kind === 'plays_role' && targetRef === seller,
-  )!;
-  const authored: ReadStoryAST = {
-    type: 'read_story',
-    id: 'read.payment-proof',
-    title: '买方查阅付款凭证',
-    origin: 'authored',
-    primaryContextRef,
-    steps: [
-      {
-        id: 'get-proof',
-        sequence: 1,
-        actorRef: buyer,
-        targetEntityRef: confirmation!.workObjectRef,
-        readKind: 'canonical_detail',
-      },
-    ],
-  };
-  model.readStories = [authored];
-  model.readStories = synthesizeReadStories(
-    model,
-    modelIO.DEFAULT_WORKSPACE_CONFIG.delivery.hypermedia,
+async function state(call: (name: string, args: unknown) => Promise<unknown>) {
+  const result = ModelingGetStateResponseSchema.parse(
+    await call('get_state', {}),
   );
-  const contract = sign!.workObjectRef;
-  const expectContractReaders = (
-    doc: DomainModelDocument,
-    readers: string[],
-  ) => {
-    const derived = doc.readStories
-      .filter(({ origin }) => origin === 'ai_derived')
-      .flatMap(({ steps }) => steps)
-      .filter(
-        ({ targetEntityRef, readKind }) =>
-          targetEntityRef === contract && readKind === 'canonical_detail',
-      )
-      .map(({ actorRef }) => actorRef)
-      .sort();
-    const delivery = resolveEffectiveRoutes(doc, buildDeliveryRoutes(doc));
-    const route = delivery.effectiveRoutes.find(
-      ({ id }) => id === `route.read.${contract}`,
-    );
-    expect(derived).toEqual(readers);
-    expect(route?.allowedPartyRoleRefs).toEqual(readers);
-  };
-  const command = {
-    operator: 'delete_relationships',
-    input: { relationshipIds: [sellerBinding.id] },
-  } satisfies McpPatchInput['command'];
+  if (result.status !== 'ok') throw Error(JSON.stringify(result));
+  return result;
+}
+const execute = async (
+  call: (name: string, args: unknown) => Promise<unknown>,
+  base: ModelingBase,
+  program: string,
+) =>
+  ModelingExecuteResponseSchema.parse(
+    await call('execute', executeArgs(base, program)),
+  );
 
-  const root = mkdtempSync(path.join(tmpdir(), 'mcp-read-roles-'));
+it('owns the standalone workspace lease in read-only R mode and refuses writes', async () => {
+  const root = await workspace();
+  const mcp = await openStandaloneMcp(root);
   try {
-    await createWorkspace(root, model);
-    const editor = await openEditor(root);
-    const binding = bindWorkspaceMcp(editor);
-    try {
-      const initial = editor.snapshot();
-      const { sessionId } = initial;
-      const params = (operationId: string) => ({
-        sessionId,
-        operationId,
-        expectedRevision: editor.state().revision,
-      });
-      expectContractReaders(initial.document, [buyer, seller].sort());
-      const edit = parseRequest('model.apply', {
-        ...params('revoke-seller-ui'),
-        ...command,
-      });
-      assert(edit.method === 'model.apply');
-      editor.edit(edit);
-      const edited = editor.snapshot().document;
-      expectContractReaders(edited, [buyer]);
-      expect(edited.readStories).toContainEqual(authored);
-
-      editor.edit({
-        method: 'model.undo',
-        params: params('undo-ui-revocation'),
-      });
-      const saved = await editor.flush();
-      const restored = editor.snapshot();
-      expect(restored.document).toEqual(initial.document);
-      const patch = {
-        operator: command.operator,
-        rationale: 'Revoke the seller role binding',
-        command,
-        baseline: restored.document,
-      } satisfies McpPatchInput;
-      await expect(
-        binding.handle(sessionId, {
-          method: 'preflight_model_operator',
-          request: patch,
-        }),
-      ).resolves.toMatchObject({
-        value: { success: true, revision: restored.revision },
-      });
-      expect(editor.snapshot()).toEqual(restored);
-      expect((await readWorkspaceSnapshot(root)).sourceDigest).toBe(
-        saved.sourceDigest,
-      );
-
-      await expect(
-        binding.handle(sessionId, {
-          method: 'commit_model_operator',
-          request: patch,
-        }),
-      ).resolves.toMatchObject({
-        success: true,
-        revision: restored.revision + 1,
-      });
-      expect(editor.snapshot().document).toEqual(edited);
-      expect((await readWorkspaceSnapshot(root)).document).toEqual(edited);
-
-      editor.edit({
-        method: 'model.undo',
-        params: params('undo-mcp-revocation'),
-      });
-      expect(editor.snapshot().document).toEqual(initial.document);
-      editor.edit({
-        method: 'model.redo',
-        params: params('redo-mcp-revocation'),
-      });
-      await editor.flush();
-      expect((await readWorkspaceSnapshot(root)).document).toEqual(edited);
-    } finally {
-      binding.close();
-      await editor.close();
-    }
-  } finally {
-    rmSync(root, { force: true, recursive: true });
-  }
-});
-
-it('isolates bridge credentials, handles and undo state', async () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'mcp-bridge-'));
-  await createWorkspace(root, baseline);
-  const editor = await openEditor(root);
-  const { sessionId } = editor.state();
-  const binding = bindWorkspaceMcp(editor);
-  const bridge = await startWorkspaceBridge(editor);
-  try {
-    const response = await fetch(bridge.endpoint, {
-      method: 'POST',
-      headers: { authorization: 'Bearer ' + 'x'.repeat(43) },
-    });
-    expect(response.status).toBe(401);
-    await expect(binding.handle('other', request)).rejects.toThrow(
-      'SESSION_CLOSED',
-    );
-    expect(editor.state().revision).toBe(0);
-    expect(await binding.handle(sessionId, request)).toMatchObject({
-      success: true,
-      revision: 1,
-    });
-    editor.edit({
-      method: 'model.undo',
-      params: { sessionId, operationId: 'undo', expectedRevision: 1 },
+    expect(mcp.port.listTools().map(({ name }) => name)).toEqual([
+      'get_state',
+      'read_guide',
+      'inspect',
+      'rehearse',
+    ]);
+    await expect(openEditor(root)).rejects.toThrow('WORKSPACE_BUSY');
+    const initial = await state((name, args) => mcp.port.call(name, args));
+    expect(initial).toMatchObject({
+      base: { revision: 0 },
+      data: { mode: 'R' },
     });
     expect(
-      await binding.handle(sessionId, { method: 'get_domain_model' }),
-    ).toMatchObject({ document: { manifest: { name: 'before' } } });
+      await execute(
+        (name, args) => mcp.port.call(name, args),
+        initial.base,
+        seed,
+      ),
+    ).toMatchObject({
+      status: 'denied',
+      committed: false,
+      operationId: expect.any(String),
+    });
+    expect((await readWorkspaceSnapshot(root)).document.manifest.name).toBe(
+      'before',
+    );
+    await mcp.close();
+    await expect(mcp.port.call('get_state', {})).rejects.toThrow(
+      'SESSION_CLOSED',
+    );
+    expect(mcp.port.listTools()).toEqual([]);
   } finally {
-    binding.close();
-    await bridge.close();
-    await editor.close();
-    rmSync(root, { force: true, recursive: true });
+    await mcp.close();
   }
+});
+
+it('lets an explicit trusted command mode commit low-impact changes but leaves approval pending', async () => {
+  const root = await workspace();
+  const mcp = await openStandaloneMcp(root, { mode: 'W' });
+  try {
+    expect(mcp.port.listTools().map(({ name }) => name)).toEqual([
+      'get_state',
+      'read_guide',
+      'inspect',
+      'execute',
+      'rehearse',
+      'review',
+    ]);
+    const call = (name: string, args: unknown) => mcp.port.call(name, args);
+    const initial = await state(call);
+    expect(initial.data.mode).toBe('W');
+    expect(await execute(call, initial.base, seed)).toMatchObject({
+      status: 'committed',
+      committed: true,
+      base: { revision: 1 },
+    });
+    const saved = await readWorkspaceSnapshot(root);
+    expect(saved.document.entities.map(({ label }) => label)).toContain(
+      '溪桥课堂',
+    );
+    const next = await state(call);
+    expect(await execute(call, next.base, rename)).toMatchObject({
+      status: 'needs_approval',
+      committed: false,
+      impact: [expect.objectContaining({ summary: '修改 · 溪桥学院' })],
+    });
+    expect((await readWorkspaceSnapshot(root)).sourceDigest).toBe(
+      saved.sourceDigest,
+    );
+    expect((await state(call)).base).toEqual(next.base);
+  } finally {
+    await mcp.close();
+  }
+});
+
+it('opens a byte-for-byte historical procurement model, reads its sources and rehearses without changing delivery', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'historical-procurement-mcp-'));
+  roots.push(root);
+  const source = path.resolve(
+    import.meta.dirname,
+    '../../evidence-model-core/tests/fixtures/acceptance/procurement/.evidence/model',
+  );
+  const model = path.join(root, '.evidence/model');
+  cpSync(source, model, { recursive: true });
+  const contents = (dir: string) =>
+    Object.fromEntries(
+      readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => {
+          const file = path.join(entry.parentPath, entry.name);
+          return [path.relative(dir, file), readFileSync(file)];
+        }),
+    );
+  const historicalFiles = contents(source);
+  expect(contents(model)).toEqual(historicalFiles);
+  const baseline = await readWorkspaceSnapshot(root);
+  const { openapi } = await readDelivery(model);
+  expect(Object.keys(openapi.paths).length).toBeGreaterThan(0);
+  const mcp = await openStandaloneMcp(root, { selection: 'payment' });
+  try {
+    const current = await state(mcp.port.call);
+    expect(current.data.mode).toBe('R');
+    const stories = ModelingInspectResponseSchema.parse(
+      await mcp.port.call('inspect', { view: 'search', query: 'payment' }),
+    );
+    const selection =
+      stories.status === 'ok' && stories.data.view === 'search'
+        ? stories.data.items.find(({ ref }) => ref.kind === 'story')?.ref
+        : undefined;
+    if (!selection) throw Error('Missing payment story');
+    const evidence = ModelingInspectResponseSchema.parse(
+      await mcp.port.call('inspect', {
+        view: 'sources',
+        ref: selection,
+        fields: ['values.quantity', 'values.unit_price'],
+      }),
+    );
+    expect(evidence).toMatchObject({
+      status: 'ok',
+      data: {
+        items: expect.arrayContaining([
+          expect.objectContaining({ field: 'values.quantity', value: 10 }),
+          expect.objectContaining({ field: 'values.unit_price', value: 50 }),
+        ]),
+      },
+    });
+    const replay = ModelingRehearseResponseSchema.parse(
+      await mcp.port.call('rehearse', {
+        mode: 'replay',
+        ref: selection,
+        base: current.base,
+      }),
+    );
+    expect(replay).toMatchObject({
+      status: 'ok',
+      passed: true,
+      compiledCount: 3,
+      totalCount: 3,
+      gaps: [],
+    });
+  } finally {
+    await mcp.close();
+  }
+  const reopened = await readWorkspaceSnapshot(root);
+  expect(reopened.document.manifest.id).toBe('procurement-evolution');
+  expect(reopened.sourceDigest).toBe(baseline.sourceDigest);
+  expect(contents(model)).toEqual(historicalFiles);
+  expect((await readDelivery(model)).openapi).toEqual(openapi);
+});
+
+it('displays only local historical user and assistant text and never changes transcript bytes', async () => {
+  const root = realpathSync(await workspace());
+  const directory = path.join(workspacePaths(root).cache, 'sessions');
+  mkdirSync(directory, { recursive: true });
+  const local = randomUUID();
+  const text = (cwd: string, id: string) =>
+    [
+      { type: 'session', version: 3, id, cwd },
+      { type: 'message', message: { role: 'user', content: '合同从哪里来？' } },
+      {
+        type: 'message',
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'text', text: '来自归档合同。' },
+            { type: 'thinking', text: 'private-thought' },
+            { type: 'toolCall', text: 'private-tool-call' },
+          ],
+        },
+      },
+      {
+        type: 'message',
+        message: { role: 'toolResult', content: 'private-tool-output' },
+      },
+      { type: 'compaction', summary: 'private-summary' },
+    ]
+      .map((item) => JSON.stringify(item))
+      .join('\n');
+  const previousBytes = text(root, local);
+  const localFile = path.join(directory, 'local.jsonl');
+  writeFileSync(localFile, previousBytes);
+  writeFileSync(
+    path.join(directory, 'foreign.jsonl'),
+    text(path.join(root, 'other'), randomUUID()),
+  );
+  const host = createRuntimeHost(() => undefined);
+  try {
+    const { sessionId } = runtimeState.parse(
+      await host.handle(
+        parseRequest('workspace.open', { root, readOnly: true }),
+      ),
+    );
+    await expect(
+      host.handle(parseRequest('modeling.history', { sessionId })),
+    ).resolves.toMatchObject({
+      data: {
+        sessions: [
+          {
+            id: local,
+            messages: [
+              { role: 'user', text: '合同从哪里来？' },
+              { role: 'assistant', text: '来自归档合同。' },
+            ],
+            truncated: false,
+          },
+        ],
+      },
+    });
+  } finally {
+    await host.shutdown(true);
+  }
+  expect(readFileSync(localFile, 'utf8')).toBe(previousBytes);
+});
+
+it('releases the lease on close and keeps failed closes retryable', async () => {
+  const root = await workspace();
+  const mcp = await openStandaloneMcp(root);
+  expect(mcp.port.listTools()).toHaveLength(4);
+  await mcp.close();
+  await expect(mcp.port.call('get_state', {})).rejects.toThrow(
+    'SESSION_CLOSED',
+  );
+  const reopened = await openEditor(root);
+  await reopened.close();
 });

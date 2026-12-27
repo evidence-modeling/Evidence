@@ -1,47 +1,26 @@
-export { PI_AGENT_DIR_ENV } from './completion/modelOptions.js';
+export type { BuiltinPiLaunchConfig } from './harness/piModelRuntime.js';
 export {
-  MCP_WRITE_APPROVAL_MS,
-  type PiMcpServer,
-} from './harness/mcpToPiTools.js';
-
-// ─── Agent session and prompts ───────────────────────────────────────────
-export {
-  CLARIFICATION_PROMPT,
-  composeEvidenceSystemPrompt,
-  EVIDENCE_PROMPT_SECTIONS,
-  L1_STORY_DRAFTING_PROMPT,
-  type PromptSectionKey,
-  STORY_SAMPLE_INSTRUCTIONS,
-  STORMING_PROMPT,
-  WHAT_IF_PROMPT,
-  WORKFLOW_PROMPT,
-} from './prompts/index.js';
-export {
-  GUIDED_MODELING_INSTRUCTIONS,
-  INTENT_ROUTING_INSTRUCTIONS,
-  STORY_ENTRY_INSTRUCTIONS,
-} from './prompts/workflow.js';
-export { STORY_NARRATION_INSTRUCTIONS } from './prompts/modeling.js';
-
-export type { AgentStreamEvent } from './client/streamEvents.js';
-
-export {
-  createPiAgentSession,
-  createPiEvaluationSession,
-  type BuiltinPiLaunchConfig,
-  type PiAgentSession,
-  type PiAgentSessionOptions,
-  type PiSessionUsage,
-} from './harness/piAgentSession.js';
-export {
+  PI_AGENT_DIR_ENV,
   AI_HARNESS_CONFIG_ENV,
   createIsolatedPiModelRuntime,
 } from './completion/modelOptions.js';
 export {
   createHarnessTelemetry,
   type TurnTrace,
+  type TurnSpan,
   type FeedbackKind,
   type HarnessTelemetry,
 } from './telemetry/otelHarnessTracer.js';
+export {
+  createPiModelingRunner,
+  type PiInputEstimate,
+  type PiModelingGeneration,
+  type PiModelingGenerationResult,
+  type PiModelingRunner,
+  type PiModelingRunnerOptions,
+  type PiModelingStreamEvent,
+  type PiModelingTurn,
+  type PiModelingTurnResult,
+} from './harness/piModelingRunner.js';
 export { redactTraceText } from './telemetry/redactTraceText.js';
 export { modelingResult, toolTarget } from './telemetry/modelingTool.js';

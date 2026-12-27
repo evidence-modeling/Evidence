@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { caseChecks } from './caseChecks.js';
-import EvidenceProvider from '../promptfoo/evidenceProvider.js';
+import { EvidenceProvider } from '../promptfoo/evidenceProvider.js';
 
 it.each([
   { draftDependencies: false },

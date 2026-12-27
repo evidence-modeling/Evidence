@@ -41,6 +41,7 @@ export interface CliSupervisor {
     handle: string,
     method: Method,
     params?: Record<string, unknown>,
+    signal?: AbortSignal,
   ): Promise<Record<string, unknown>>;
   invoke(
     windowId: number,
@@ -120,6 +121,23 @@ const referenceLifecycle = setup({
     disconnected: { type: 'final' },
   },
 });
+function windowEvent(event: RuntimeEvent, handle: string): RuntimeEvent {
+  // Keep the shared session cursor contiguous without leaking another window's task.
+  if (
+    (event.type === 'modeling' || event.type === 'failed') &&
+    typeof event.data.clientId === 'string'
+  ) {
+    if (event.data.clientId !== handle)
+      return {
+        sessionId: handle,
+        seq: event.seq,
+        revision: event.revision,
+        type: 'progress',
+        data: {},
+      };
+  }
+  return { ...event, sessionId: handle };
+}
 export function createCliSupervisor(options: CliOptions): CliSupervisor {
   let running: Promise<Host> | undefined;
   let retired = Promise.resolve();
@@ -145,7 +163,7 @@ export function createCliSupervisor(options: CliOptions): CliSupervisor {
             if (running !== starting) return;
             for (const [handle, owner] of handles)
               if (owner.sessionId === message.sessionId)
-                owner.notify({ ...message, sessionId: handle });
+                owner.notify(windowEvent(message, handle));
           },
         }),
       )
@@ -186,6 +204,7 @@ export function createCliSupervisor(options: CliOptions): CliSupervisor {
     handle: string,
     method: Method,
     params: Record<string, unknown> = {},
+    signal?: AbortSignal,
   ): Promise<Record<string, unknown>> {
     const owner = ownerOf(windowId, handle);
     if ('sessionId' in params) throw Error('INVALID_WORKSPACE_METHOD');
@@ -201,10 +220,17 @@ export function createCliSupervisor(options: CliOptions): CliSupervisor {
       if (!chainId) throw Error('CHAIN_EXPIRED');
       params = { ...params, chainId };
     }
-    const pending = host.call(method, {
-      ...params,
-      sessionId: owner.sessionId,
-    });
+    const pending = host.call(
+      method,
+      {
+        ...params,
+        ...(method.startsWith('modeling.') &&
+          method !== 'modeling.external' &&
+          method !== 'modeling.history' && { clientId: handle }),
+        sessionId: owner.sessionId,
+      },
+      signal,
+    );
     owner.pending.add(pending);
     let result;
     try {
@@ -225,7 +251,8 @@ export function createCliSupervisor(options: CliOptions): CliSupervisor {
       Object.assign(result.data, { sessionId: handle });
     if (method === 'events.resume') {
       const resumed = replay.parse(result);
-      for (const event of resumed.events) event.params.sessionId = handle;
+      for (const event of resumed.events)
+        event.params = windowEvent(event.params, handle);
       return resumed;
     }
     return result;

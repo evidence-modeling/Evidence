@@ -8,6 +8,9 @@ import { expect, it } from 'vitest';
 import {
   createModelingMcpServer,
   ModelingMcpRequestError,
+  MODELING_MCP_CAPABILITIES,
+  MODELING_MCP_VERSION_HEADER,
+  runModelingBridgeStdio,
   startModelingHttp,
   type ModelingPort,
 } from './modeling.js';
@@ -37,10 +40,31 @@ const port: ModelingPort = {
   },
 };
 
-it.each(['in-memory', 'HTTP', 'stdio'] as const)(
-  'serves the same structured result and authorization over %s',
-  async (kind) => {
-    const client = new Client({ name: 'modeling-test', version: '1.0.0' });
+it.each(
+  ['in-memory', 'HTTP', 'stdio'].flatMap((kind) => [
+    { kind, version: 1 },
+    { kind, version: 2 },
+  ]),
+)(
+  'uses only modeling v2 over $kind (requested $version)',
+  async ({ kind, version }) => {
+    const client = new Client(
+      { name: 'modeling-test', version: '1.0.0' },
+      {
+        capabilities: { experimental: { 'evidence/modeling': { version } } },
+      },
+    );
+    const connect = async (transport: Parameters<Client['connect']>[0]) => {
+      if (version === 2) await client.connect(transport);
+      else
+        await expect(client.connect(transport)).rejects.toMatchObject({
+          code: ErrorCode.InvalidParams,
+          data: {
+            code: 'unsupported_modeling_version',
+            supportedVersions: [2],
+          },
+        });
+    };
     let closeHost: (() => Promise<void>) | undefined;
     try {
       if (kind === 'in-memory') {
@@ -48,17 +72,17 @@ it.each(['in-memory', 'HTTP', 'stdio'] as const)(
         closeHost = () => mcp.close();
         const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
         await mcp.connect(serverSide);
-        await client.connect(clientSide);
+        await connect(clientSide);
       } else if (kind === 'HTTP') {
         const { endpoint, token, close } = await startModelingHttp(port);
         closeHost = close;
-        await client.connect(
+        await connect(
           new StreamableHTTPClientTransport(new URL(endpoint), {
             requestInit: { headers: { Authorization: `Bearer ${token}` } },
           }),
         );
       } else {
-        await client.connect(
+        await connect(
           new StdioClientTransport({
             command: process.execPath,
             cwd: import.meta.dirname,
@@ -85,6 +109,10 @@ it.each(['in-memory', 'HTTP', 'stdio'] as const)(
         );
       }
 
+      if (version !== 2) return;
+      expect(client.getServerCapabilities()).toMatchObject(
+        MODELING_MCP_CAPABILITIES,
+      );
       await expect(client.listTools()).resolves.toEqual({ tools: [tool] });
       await expect(client.callTool({ name: 'get_state' })).resolves.toEqual({
         structuredContent: state,
@@ -145,6 +173,7 @@ it('rejects unauthenticated calls, foreign origins and mismatched hosts before d
   try {
     expect(new URL(endpoint).hostname).toBe('127.0.0.1');
     await expect(post({})).resolves.toBe(401);
+    await expect(post(auth)).resolves.toBe(400);
     await expect(
       post({ authorization: `Bearer ${'X'.repeat(43)}` }),
     ).resolves.toBe(401);
@@ -168,6 +197,66 @@ it('rejects unauthenticated calls, foreign origins and mismatched hosts before d
   }
 });
 
+it.each([undefined, 1])(
+  'forwards a stdio bridge client without rewriting an explicit old version: %s',
+  async (version) => {
+    const listener = await startModelingHttp(port);
+    const client = new Client(
+      { name: 'modeling-bridge-test', version: '1.0.0' },
+      version === undefined
+        ? {}
+        : {
+            capabilities: {
+              experimental: { 'evidence/modeling': { version } },
+            },
+          },
+    );
+    try {
+      const connecting = client.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          cwd: import.meta.dirname,
+          args: [
+            '--conditions=@evidence/source',
+            '--input-type=module',
+            '-e',
+            `import { runModelingBridgeStdio } from '@evidence/mcp/modeling';
+          await runModelingBridgeStdio({
+            endpoint: ${JSON.stringify(listener.endpoint)},
+            token: ${JSON.stringify(listener.token)},
+          });`,
+          ],
+          stderr: 'pipe',
+        }),
+      );
+      if (version !== undefined) {
+        await expect(connecting).rejects.toMatchObject({
+          data: { code: 'unsupported_modeling_version' },
+        });
+        return;
+      }
+      await connecting;
+      await expect(client.listTools()).resolves.toEqual({ tools: [tool] });
+      await expect(client.callTool({ name: 'get_state' })).resolves.toEqual({
+        structuredContent: state,
+        content: [{ type: 'text', text: JSON.stringify(state) }],
+      });
+    } finally {
+      await client.close();
+      await listener.close();
+    }
+  },
+);
+
+it('rejects a bridge endpoint that is not the modeling loopback path', async () => {
+  await expect(
+    runModelingBridgeStdio({
+      endpoint: 'http://127.0.0.1:1234/mcp',
+      token: 'a'.repeat(43),
+    }),
+  ).rejects.toThrow('Expected an Evidence modeling MCP loopback URL.');
+});
+
 it.each(['cancel', 'disconnect', 'shutdown'] as const)(
   'aborts an active port call on HTTP %s',
   async (action) => {
@@ -176,7 +265,7 @@ it.each(['cancel', 'disconnect', 'shutdown'] as const)(
     const work = Promise.withResolvers<unknown>();
     const listener = await startModelingHttp({
       ...port,
-      async call(_name, _args, signal) {
+      async call(...[_name, _args, signal]: Parameters<ModelingPort['call']>) {
         signal!.addEventListener('abort', () => stopped.resolve(), {
           once: true,
         });
@@ -190,7 +279,10 @@ it.each(['cancel', 'disconnect', 'shutdown'] as const)(
       await client.connect(
         new StreamableHTTPClientTransport(new URL(listener.endpoint), {
           requestInit: {
-            headers: { Authorization: `Bearer ${listener.token}` },
+            headers: {
+              Authorization: `Bearer ${listener.token}`,
+              [MODELING_MCP_VERSION_HEADER]: '2',
+            },
           },
         }),
       );

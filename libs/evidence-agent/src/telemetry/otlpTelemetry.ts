@@ -30,6 +30,7 @@ import {
   type FeedbackKind,
   type GenerationErrorInfo,
   type GenerationSpan,
+  type GenerationTraceInput,
   type HarnessTelemetry,
   type RequestModel,
   type TurnIdentity,
@@ -150,8 +151,10 @@ export function otlpTelemetry(
     context: Context,
     parent: Span,
     turn: TurnIdentity,
+    captureContent = capture,
+    accounting?: GenerationTraceInput,
   ): GenerationSpan => {
-    const input = capture
+    const input = captureContent
       ? context.messages
           .filter((message) => message.role !== 'system')
           .slice(-8)
@@ -167,6 +170,17 @@ export function otlpTelemetry(
           [genAi.provider]: model.provider,
           [genAi.model]: model.id,
           [genAi.input]: input?.length ? JSON.stringify(input) : undefined,
+          ...(accounting && {
+            'evidence.generation.attempt': accounting.attempt,
+            'evidence.generation.tools': accounting.tools,
+            'evidence.generation.output_limit': accounting.maxOutput,
+            ...Object.fromEntries(
+              Object.entries(accounting.input).map(([key, value]) => [
+                `evidence.generation.estimate.${key}`,
+                value,
+              ]),
+            ),
+          }),
           ...observation('generation', {
             model: model.id,
             input: input?.length ? input : undefined,
@@ -184,7 +198,9 @@ export function otlpTelemetry(
     const recordError = (error: GenerationErrorInfo) => {
       const { name, code, causeCode, elapsedMs, provider, receivedChunks } =
         error;
-      const message = capture ? redactTraceText(error.message) : undefined;
+      const message = captureContent
+        ? redactTraceText(error.message)
+        : undefined;
       span.setAttributes({
         'evidence.error.name': name,
         'evidence.error.code': code,
@@ -212,9 +228,17 @@ export function otlpTelemetry(
         if (finished) return;
         finished = true;
         const { usage, stopReason } = response;
+        const hasUsage =
+          !accounting ||
+          !!(
+            usage.input ||
+            usage.output ||
+            usage.cacheRead ||
+            usage.cacheWrite
+          );
         const failed = stopReason === 'error';
         const output =
-          capture && !failed && response.content.length
+          captureContent && !failed && response.content.length
             ? [traceMessage(response)]
             : undefined;
         const reasoning = Math.min(usage.reasoning ?? 0, usage.output);
@@ -226,10 +250,13 @@ export function otlpTelemetry(
           [genAi.provider]: response.provider,
           [genAi.responseModel]: response.responseModel ?? response.model,
           [genAi.finishReasons]: [stopReason],
-          [genAi.inputTokens]: usage.input + usage.cacheRead + usage.cacheWrite,
-          [genAi.outputTokens]: usage.output,
-          [genAi.cacheReadTokens]: usage.cacheRead,
-          [genAi.cacheWriteTokens]: usage.cacheWrite,
+          ...(hasUsage && {
+            [genAi.inputTokens]:
+              usage.input + usage.cacheRead + usage.cacheWrite,
+            [genAi.outputTokens]: usage.output,
+            [genAi.cacheReadTokens]: usage.cacheRead,
+            [genAi.cacheWriteTokens]: usage.cacheWrite,
+          }),
           [genAi.output]: output ? JSON.stringify(output) : undefined,
           ...observation('generation', {
             model: response.responseModel ?? response.model,
@@ -238,20 +265,22 @@ export function otlpTelemetry(
             modelParameters: response.thinkingLevel
               ? { thinkingLevel: response.thinkingLevel }
               : undefined,
-            usageDetails: {
-              input: usage.input,
-              output: usage.output - reasoning,
-              ...(usage.cacheRead > 0 && {
-                input_cached_tokens: usage.cacheRead,
-              }),
-              ...(usage.cacheWrite > cacheWrite1h && {
-                input_cache_creation: usage.cacheWrite - cacheWrite1h,
-              }),
-              ...(cacheWrite1h > 0 && {
-                input_cache_creation_1h: cacheWrite1h,
-              }),
-              ...(reasoning > 0 && { output_reasoning_tokens: reasoning }),
-            },
+            usageDetails: hasUsage
+              ? {
+                  input: usage.input,
+                  output: usage.output - reasoning,
+                  ...(usage.cacheRead > 0 && {
+                    input_cached_tokens: usage.cacheRead,
+                  }),
+                  ...(usage.cacheWrite > cacheWrite1h && {
+                    input_cache_creation: usage.cacheWrite - cacheWrite1h,
+                  }),
+                  ...(cacheWrite1h > 0 && {
+                    input_cache_creation_1h: cacheWrite1h,
+                  }),
+                  ...(reasoning > 0 && { output_reasoning_tokens: reasoning }),
+                }
+              : undefined,
             costDetails: usage.cost.totalFromProvider
               ? { total: usage.cost.total }
               : undefined,
@@ -327,7 +356,8 @@ export function otlpTelemetry(
         [LangfuseOtelSpanAttributes.TRACE_SESSION_ID]: turn.sessionId,
         'evidence.task.id': turn.taskId ?? turn.turnId,
       });
-      const input = capture ? redactTraceText(turn.userText) : undefined;
+      const captureContent = capture && turn.modelingProtocol !== 2;
+      const input = captureContent ? redactTraceText(turn.userText) : undefined;
       const promptDigest = digestBytes(turn.systemPrompt);
       const root = tracer.startSpan(
         TURN_TRACE_NAME,
@@ -378,13 +408,15 @@ export function otlpTelemetry(
       try {
         const result = await run({
           parent: root.spanContext(),
-          startGeneration(model, request) {
+          startGeneration(model, request, accounting) {
             const generation = startGeneration(
               'generate-model-response',
               model,
               request,
               root,
               turn,
+              captureContent,
+              accounting,
             );
             generations.add(generation);
             return {
@@ -398,11 +430,61 @@ export function otlpTelemetry(
               },
             };
           },
+          recordModelingStage(stage) {
+            const {
+              phase,
+              startedAt,
+              durationMs,
+              status,
+              operationId,
+              compiledCount,
+              totalCount,
+              passed,
+            } = stage;
+            const startTime = performance.timeOrigin + startedAt;
+            const child = tracer.startSpan(
+              phase,
+              {
+                startTime,
+                attributes: {
+                  ...identity(turn),
+                  ...experiment?.attributes,
+                  'evidence.operation.id':
+                    operationId && digestBytes(operationId),
+                  'evidence.stage.status': status,
+                  'evidence.stage.duration_ms': durationMs,
+                  'evidence.rehearsal.compiled_count': compiledCount,
+                  'evidence.rehearsal.total_count': totalCount,
+                  'evidence.rehearsal.passed': passed,
+                  ...observation('span', { metadata: { phase, status } }),
+                },
+              },
+              context,
+            );
+            child.end(startTime + durationMs);
+          },
+          recordModelingProgress(progress) {
+            root.setAttributes({
+              'evidence.workbench.elapsed_ms': progress.elapsedMs,
+              'evidence.workbench.first_visible_ms': progress.firstVisibleMs,
+              'evidence.workbench.first_write_ms': progress.firstWriteMs,
+              'evidence.workbench.longest_no_progress_ms':
+                progress.longestNoProgressMs,
+              'evidence.workbench.approval_wait_ms': progress.approvalWaitMs,
+              'evidence.workbench.fix_attempts': progress.fixAttempts,
+            });
+          },
+          recordModelingOutcome({ status, reason }) {
+            root.setAttributes({
+              'evidence.task.status': status,
+              'evidence.task.pause_reason': reason,
+            });
+          },
           recordRequestRetry() {
             requestRetries++;
           },
           startTool(name, callId, args) {
-            const input = capture ? traceJson(args) : undefined;
+            const input = captureContent ? traceJson(args) : undefined;
             const target = toolTarget(args);
             if (target) targets.set(callId, target);
             const span = tracer.startSpan(
@@ -444,7 +526,7 @@ export function otlpTelemetry(
               );
             sensorStarts.delete(callId);
             const content =
-              capture && !isError && output
+              captureContent && !isError && output
                 ? redactTraceText(output)
                 : undefined;
             if (content) {
@@ -466,7 +548,13 @@ export function otlpTelemetry(
               }
               previousBlocks = codes;
             }
-            const evidence = modelingResult(isError, wasWrite, output, details);
+            const evidence = modelingResult(
+              isError,
+              wasWrite,
+              output,
+              details,
+              turn.modelingProtocol,
+            );
             const operationId =
               evidence.operationId ??
               digestBytes(
@@ -517,7 +605,7 @@ export function otlpTelemetry(
             });
             span.end();
           },
-          recordResponse: capture
+          recordResponse: captureContent
             ? (text) => {
                 if (text && response.length < 2048)
                   response = [response, redactTraceText(text)]
@@ -580,14 +668,18 @@ export function otlpTelemetry(
         });
         root.setStatus({
           code:
-            stopReason === 'error'
+            stopReason === 'error' || stopReason === 'provider_error'
               ? SpanStatusCode.ERROR
               : stopReason === 'cancelled'
                 ? SpanStatusCode.UNSET
                 : SpanStatusCode.OK,
         });
-        if (stopReason === 'error') failures.add('turn_error');
-        if (pendingWrites.size || writes > checkedWrites)
+        if (stopReason === 'error' || stopReason === 'provider_error')
+          failures.add('turn_error');
+        if (
+          turn.modelingProtocol !== 2 &&
+          (pendingWrites.size || writes > checkedWrites)
+        )
           failures.add('write_without_sensors');
         markFailures(root, 'evidence-modeling', failures);
         root.end();

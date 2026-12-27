@@ -115,14 +115,7 @@ export function currentCriteria(
     throw new Error(`Missing replay materials: ${missingMaterials.join(', ')}`);
   return cases;
 }
-export async function replay({
-  archive,
-  output,
-  human,
-  judge,
-  authorize,
-  signal,
-}) {
+export async function replay({ archive, output, human }) {
   const trials = readArchive(archive);
   const { default: assert } = await import(
     '../../dist/promptfoo/sensorAssert.js'
@@ -142,38 +135,6 @@ export async function replay({
       result.human = review.source ? (review.adjudication ?? null) : review;
     }
   }
-  if (judge) {
-    if (!authorize || invalid.length)
-      throw new Error(
-        'Fixed-answer judging requires explicit approval and complete evidence',
-      );
-    const { replayEcho } = await import('./echo.mjs');
-    const inputs = trials.map(({ suite, caseId, repeatIndex, row }) => {
-      const { request, turns, material } = criteria.get(caseId);
-      const { criterion } = criteria.get(caseId);
-      return {
-        suite,
-        caseId,
-        repeatIndex,
-        request,
-        turns,
-        criterion,
-        material,
-        answer: row.response.output,
-      };
-    });
-    merge(
-      results,
-      'judge',
-      await replayEcho(inputs, {
-        outputDir: resolve(judge),
-        baseUrl: process.env.OPENAI_API_BASE_URL,
-        apiKey: process.env.OPENAI_API_KEY,
-        authorized: true,
-        signal,
-      }),
-    );
-  }
   const summary = {
     trials: results.length,
     unscorable: invalid.map(key),
@@ -181,7 +142,6 @@ export async function replay({
     flips,
     ...(human && {
       originalJudgeErrors: judgeErrors(results, 'original'),
-      currentJudgeErrors: judgeErrors(results, 'current'),
     }),
     toolFailures: results
       .flatMap((r) => r.calls ?? [])
@@ -204,8 +164,6 @@ if (
       archive: { type: 'string' },
       output: { type: 'string' },
       human: { type: 'string' },
-      judge: { type: 'string' },
-      authorize: { type: 'boolean' },
     },
   });
   if (!values.archive || !values.output)

@@ -1,6 +1,6 @@
 import type { GlossaryOrigin } from './editor/useToolReturn';
 import { remoteProjection } from '../state/remoteProjection';
-import { useLayoutEffect, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { EditorSnapshot } from '@evidence/model-session/view';
 import type {
   EvidenceProjectSummary,
@@ -55,15 +55,7 @@ import { EditorChainDrawer } from './editor/EditorChainDrawer';
 import { EditorDelivery } from './editor/EditorDelivery';
 import { EditorGlossary } from './editor/EditorGlossary';
 import { EditorReviewDialogs } from './editor/EditorReviewDialogs';
-
-const receiptSaveLabels = {
-  queued: '未保存',
-  writing: '正在保存…',
-  persisted: '已保存',
-  failed: '保存失败',
-  conflict: '文件已在外部更新',
-  unknown: 'CLI 连接中断',
-};
+import { ModelingWorkbenchPanel } from './editor/ModelingWorkbenchPanel';
 
 export const EditorScreen = ({ rootPath }: { rootPath: string }) => {
   const [queryClient] = useState(() => new QueryClient());
@@ -143,12 +135,38 @@ const EditorWorkspace = ({
       : undefined;
   useStoryQueryScope(storyHandle, project.rootPath, state.persistenceRevision);
   const reviewComments = useStoryReviewComments(state.persistenceId);
+  const [modelingPanelOpen, setModelingPanelOpen] = useState(false);
+  const [legacyPrompt, setLegacyPrompt] = useState<{
+    id: number;
+    text: string;
+    mode: 'R' | 'W';
+  }>();
+  const promptSequence = useRef(0);
+  const requestModelingPrompt = useCallback(
+    (text: string, mode: 'R' | 'W') => {
+      if (
+        !text.trim() ||
+        !state.runtimeConnected ||
+        state.persistence.kind === 'conflict' ||
+        state.session.isDocumentLocked()
+      )
+        return false;
+      promptSequence.current += 1;
+      setModelingPanelOpen(true);
+      setLegacyPrompt({
+        id: promptSequence.current,
+        text,
+        mode,
+      });
+      return true;
+    },
+    [state],
+  );
   const modeling = useEditorModeling(
     state,
     surfaces,
     reviewComments,
-    modelingLaunch,
-    initialPrompt,
+    requestModelingPrompt,
   );
   const { modelActionsBlocked } = modeling;
   const [conversationFocused, setConversationFocused] = useState(false);
@@ -315,6 +333,32 @@ const EditorWorkspace = ({
   const { stepRouteId } = stepInfo;
   const { openNextTriage } = reviews;
   const { step } = story;
+  const [sourceReturn, setSourceReturn] = useState<{
+    flowId: string;
+    stepKey?: string;
+  }>();
+  const [sourceFilter, setSourceFilter] = useState<{
+    flowId: string;
+    revision: number;
+    refs: ReadonlySet<string>;
+  }>();
+  const sourceStepRefs =
+    sourceFilter?.flowId === selectedFlowId &&
+    sourceFilter.revision === state.persistenceRevision
+      ? sourceFilter.refs
+      : undefined;
+  const currentFlow = playback.localFlows.find(
+    (flow) => flow.flowId === selectedFlowId,
+  );
+  const workbenchSelection =
+    currentFlow?.source === 'authored'
+      ? {
+          flowId: currentFlow.flowId,
+          stepRef: currentFlow.steps.find(
+            (entry) => entry.sequence === surfaces.activeFlowStep,
+          )?.ref,
+        }
+      : undefined;
   const commandsUI = useWorkspaceCommands(
     session,
     surfaces,
@@ -473,6 +517,8 @@ const EditorWorkspace = ({
         checking={health.checking}
         modelActionsBlocked={modelActionsBlocked}
         commands={commands}
+        onOpenModeling={() => setModelingPanelOpen((open) => !open)}
+        modelingOpen={modelingPanelOpen}
       />
       <div
         data-region="workspace-stage"
@@ -513,38 +559,14 @@ const EditorWorkspace = ({
             <EditorAiComposer
               focused={conversationFocused}
               setFocused={setConversationFocused}
-              glossaryQuestion={glossaryNav.glossaryQuestion}
               key={state.rootPath}
-              hasContract={!!stepInfo.stepRouteId}
               state={state}
               surfaces={surfaces}
               modeling={modeling}
-              review={review}
-              triage={triage.storyTriage}
-              inbox={triage.inbox}
-              discussion={{
-                active: inquiries.discussions.active,
-                recommended: checks.pendingPersistence
-                  ? undefined
-                  : inquiries.recommendedDiscussion,
-                answerDraft: inquiries.discussions.answerDraft,
-                blocked: inquiries.discussionBlocked,
-                isReplyCurrent: inquiries.discussions.isReplyCurrent,
-                onStart: glossaryNav.startBusinessDiscussion,
-                onLater: inquiries.discussions.postpone,
-                onAnswer: inquiries.discussions.answer,
-                onDismiss: inquiries.discussions.dismiss,
-              }}
-              receiptStatus={{
-                save: receiptSaveLabels[checks.persistence.kind],
-                check: health.receiptCheckStatus,
-              }}
-              onOpenReview={reviews.openTriageItem}
-              locateReviewSource={reviews.locateReviewSource}
-              navigation={canvas.navigation}
-              playback={playback}
+              requestModelingPrompt={requestModelingPrompt}
               initialPrompt={initialPrompt}
               startAiDraft={startAiDraft}
+              initialMode={modelingLaunch?.mode === 'guided' ? 'R' : 'W'}
             />
           }
         >
@@ -568,6 +590,7 @@ const EditorWorkspace = ({
             surfaces={surfaces}
             state={state}
             storyHandle={storyHandle}
+            sourceStepRefs={sourceStepRefs}
             reviewComments={reviewComments}
             modeling={modeling}
             review={review}
@@ -619,6 +642,89 @@ const EditorWorkspace = ({
           stepInfo={stepInfo}
           returnPath={returnPath}
           repairs={repairs}
+        />
+        <ModelingWorkbenchPanel
+          key={state.persistenceId}
+          handle={state.persistenceId}
+          revision={state.persistenceRevision}
+          connected={state.runtimeConnected && !checks.externalConflict}
+          selection={workbenchSelection}
+          flowTitle={currentFlow?.flowTitle}
+          steps={
+            currentFlow?.steps.map(({ ref, sequence, entityId }) => ({
+              ref,
+              sequence,
+              label:
+                state.session
+                  .getDocument()
+                  .entities.find((entity) => entity.id === entityId)?.label ??
+                ref,
+            })) ?? []
+          }
+          projects={window.evidenceAPI.projects}
+          aiAvailable={ai?.aiConfigured === true}
+          request={legacyPrompt}
+          onRequestHandled={(id) => {
+            setLegacyPrompt((current) =>
+              current?.id === id ? undefined : current,
+            );
+          }}
+          storyFiltered={!!sourceStepRefs}
+          onSourceFilter={(refs) => {
+            if (refs?.size && selectedFlowId)
+              setSourceFilter({
+                flowId: selectedFlowId,
+                revision: state.persistenceRevision,
+                refs,
+              });
+            else setSourceFilter(undefined);
+          }}
+          onLocate={(location, field) => {
+            if (workbenchSelection)
+              setSourceReturn(
+                (previous) =>
+                  previous ?? {
+                    flowId: workbenchSelection.flowId,
+                    stepKey: workbenchSelection.stepRef,
+                  },
+              );
+            if (location.kind === 'step' || location.kind === 'flow') {
+              playback.locate({
+                flowId: location.flowId,
+                stepKey:
+                  location.kind === 'step' ? location.stepRef : undefined,
+                fieldName: field.startsWith('values.') ? field.slice(7) : field,
+                source: 'receipt',
+              });
+            } else if (
+              location.kind === 'entity' ||
+              location.kind === 'fixture'
+            )
+              glossaryNav.glossary.view(location.entityId);
+            else {
+              const rule = state.session
+                .getDocument()
+                .rules.find((item) => item.id === location.ruleId);
+              if (rule) glossaryNav.glossary.view(rule.contextRef);
+            }
+          }}
+          onReturn={
+            sourceReturn &&
+            (() => {
+              playback.locate({ ...sourceReturn, source: 'receipt' });
+              setSourceReturn(undefined);
+            })
+          }
+          open={modelingPanelOpen}
+          onClose={() => {
+            setModelingPanelOpen(false);
+            setSourceFilter(undefined);
+            workspaceRef.current
+              ?.querySelector<HTMLButtonElement>(
+                '[data-workbench-trigger="modeling"]',
+              )
+              ?.focus();
+          }}
         />
         {overlay.activeOverlay && (
           <button

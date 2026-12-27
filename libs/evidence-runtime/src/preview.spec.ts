@@ -14,7 +14,6 @@ import {
 } from '@evidence/model-io';
 import { previewDelivery } from './preview.js';
 import { StoryReader } from './storyService.js';
-import { parseLiveDeliveryInput } from './liveInput.js';
 const input = async () => {
   const document = (
     await readModelRoot(
@@ -31,8 +30,7 @@ const input = async () => {
     baseDocument: structuredClone(document),
   };
 };
-const analyze = (value: unknown) =>
-  previewDelivery(parseLiveDeliveryInput(value));
+const analyze = previewDelivery;
 const fixtureInput = async (name: string) => {
   const rootPath = path.resolve(
     import.meta.dirname,
@@ -509,8 +507,7 @@ describe('runtime delivery preview', () => {
     });
   });
 
-  it('keeps a malformed model envelope out and reports an attributed draft diagnostic without diffing', async () => {
-    expect(() => parseLiveDeliveryInput(null)).toThrow('无效的 API 预览请求');
+  it('reports an attributed draft diagnostic without diffing', async () => {
     const value = await input();
     const edge = value.document.relationships.find(
       ({ kind }) => kind === 'references',

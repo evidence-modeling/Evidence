@@ -1,9 +1,11 @@
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { VERSION } from '@evidence/protocol';
+import { ModelingWorkbenchEventSchema } from '@evidence/protocol/modeling';
 import { startOfflineModel } from './fixtures/offlineModel.js';
 import { cli, start } from './workspaceServer.js';
 it('shares one writer at v7, reports a stale client, resumes notifications and releases on EOF', async () => {
@@ -205,193 +207,8 @@ it('promotes only managed drafts, reuses receipts, detects replay gaps and rejec
   }
 }, 45000);
 
-it('persists each authorized agent write before turn completion and restores one checkpoint', async () => {
-  const root = mkdtempSync(resolve(tmpdir(), 'agent-writes-'));
-  const model = await startOfflineModel(root);
-  const { call, events, terminal, close } = start(undefined, model.env);
-  try {
-    await call('initialize', { version: VERSION });
-    const { sessionId } = await call('workspace.create', {
-      root,
-      name: 'Before',
-    });
-    await call('agent.start', {
-      sessionId,
-      operationId: 'start',
-      taskId: 'rename',
-      expectedRevision: 0,
-      prompt: 'rename twice',
-    });
-    const done = await terminal('rename');
-    expect(events.some((e) => e.params.type === 'approval')).toBe(false);
-    expect(
-      events
-        .filter((e) => ['applied', 'persisted'].includes(e.params.type))
-        .map(({ params }) => [params.type, params.revision]),
-    ).toEqual([
-      ['applied', 1],
-      ['persisted', 1],
-      ['applied', 2],
-      ['persisted', 2],
-    ]);
-    expect(done).toMatchObject({
-      type: 'completed',
-      data: { revision: 2, checkpointId: 'rename' },
-    });
-    const inspect = async (revision: number) =>
-      (await call('model.inspect', { sessionId, revision })).data;
-    expect(await inspect(2)).toMatchObject({ modelName: 'Second' });
-    const restored = await call('checkpoint.restore', {
-      sessionId,
-      operationId: 'restore',
-      expectedRevision: 2,
-      checkpointId: 'rename',
-    });
-    expect(restored.revision).toBe(3);
-    expect(await inspect(3)).toMatchObject({ modelName: 'Before' });
-  } finally {
-    await model.close();
-    await close();
-    rmSync(root, { recursive: true, force: true });
-  }
-}, 30000);
-
-it('keeps a persisted edit undoable when the agent fails later in the turn', async () => {
-  const root = mkdtempSync(resolve(tmpdir(), 'interrupted-writes-'));
-  const model = await startOfflineModel(root);
-  const { call, terminal, close } = start(undefined, model.env);
-  try {
-    await call('initialize', { version: VERSION });
-    const { sessionId } = await call('workspace.create', {
-      root,
-      name: 'Before',
-    });
-    await call('agent.start', {
-      sessionId,
-      operationId: 'start',
-      taskId: 'interrupted',
-      expectedRevision: 0,
-      prompt: 'fail after rename',
-    });
-    expect((await terminal('interrupted')).type).toBe('failed');
-    const inspect = async (revision: number) =>
-      (await call('model.inspect', { sessionId, revision })).data;
-    expect(await inspect(1)).toMatchObject({ modelName: 'First' });
-    await call('model.undo', {
-      sessionId,
-      operationId: 'undo',
-      expectedRevision: 1,
-    });
-    expect(await inspect(2)).toMatchObject({ modelName: 'Before' });
-  } finally {
-    await model.close();
-    await close();
-    rmSync(root, { recursive: true, force: true });
-  }
-}, 30000);
-
-it.each([0, 2])(
-  'cancels an acknowledged Pi task only through its owning session after %i writes',
-  async (writes) => {
-    const a = mkdtempSync(resolve(tmpdir(), 'cancel-owner-'));
-    const b = mkdtempSync(resolve(tmpdir(), 'cancel-other-'));
-    const model = await startOfflineModel(a);
-    const { call, events, terminal, close } = start(undefined, model.env);
-    try {
-      await call('initialize', { version: VERSION });
-      const owner = await call('workspace.create', { root: a, name: 'Owner' });
-      const other = await call('workspace.create', { root: b, name: 'Other' });
-      const taskId = 'cancel-turn';
-      await call('agent.start', {
-        sessionId: owner.sessionId,
-        operationId: 'start',
-        taskId,
-        expectedRevision: 0,
-        prompt: writes
-          ? 'rename twice and wait for cancellation'
-          : 'wait for cancellation',
-      });
-      await expect
-        .poll(
-          () =>
-            events
-              .filter(
-                ({ params }) =>
-                  params.taskId === taskId && params.type === 'progress',
-              )
-              .map(({ params }) => params.data.event),
-          { timeout: 8000 },
-        )
-        .toContainEqual(
-          expect.objectContaining({
-            type: 'assistant-message',
-            parts: expect.arrayContaining([
-              { type: 'text', text: '本机离线测试' },
-            ]),
-          }),
-        );
-      expect(
-        await call('task.cancel', { sessionId: other.sessionId, taskId }),
-      ).toMatchObject({ accepted: false });
-      expect(
-        await call('task.cancel', { sessionId: owner.sessionId, taskId }),
-      ).toMatchObject({ accepted: true });
-      expect(await terminal(taskId)).toMatchObject({
-        sessionId: owner.sessionId,
-        revision: 0,
-        type: 'cancelled',
-      });
-      expect(
-        await call('agent.cancel', { sessionId: owner.sessionId, taskId }),
-      ).toMatchObject({ accepted: false });
-      expect(
-        await call('workspace.snapshot', { sessionId: owner.sessionId }),
-      ).toMatchObject({
-        revision: writes,
-        data: { persistedRevision: writes },
-      });
-      expect(
-        events.filter(
-          ({ params }) =>
-            params.sessionId === owner.sessionId && params.type === 'applied',
-        ),
-      ).toHaveLength(writes);
-      expect(
-        events.filter(
-          ({ params }) =>
-            params.taskId === taskId &&
-            ['cancelled', 'failed', 'completed'].includes(params.type),
-        ),
-      ).toHaveLength(1);
-      if (writes) {
-        const restored = await call('checkpoint.restore', {
-          sessionId: owner.sessionId,
-          operationId: 'restore',
-          expectedRevision: writes,
-          checkpointId: taskId,
-        });
-        expect(restored.revision).toBe(writes + 1);
-        expect(
-          (
-            await call('model.inspect', {
-              sessionId: owner.sessionId,
-              revision: writes + 1,
-            })
-          ).data,
-        ).toMatchObject({ modelName: 'Owner' });
-      }
-    } finally {
-      await model.close();
-      await close();
-      rmSync(a, { recursive: true, force: true });
-      rmSync(b, { recursive: true, force: true });
-    }
-  },
-  15000,
-);
-
-it('deduplicates offline Pi turns, replays progress and emits one terminal event per turn', async () => {
-  const root = mkdtempSync(resolve(tmpdir(), 'p6-offline-'));
+it('supports an offline v2 Pi task and resumes its same terminal event without replaying work', async () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'v2-offline-task-'));
   const model = await startOfflineModel(root);
   const { call, events, close } = start(undefined, model.env);
   try {
@@ -400,40 +217,79 @@ it('deduplicates offline Pi turns, replays progress and emits one terminal event
       root,
       name: 'Offline',
     });
-    for (const method of ['agent.start', 'agent.reply'] as const) {
-      const args = {
-        sessionId,
-        operationId: method,
-        taskId: method,
-        expectedRevision: 0,
-        ...(method === 'agent.start'
-          ? { prompt: 'test' }
-          : { message: 'again' }),
-      };
-      const first = await call(method, args);
-      expect(await call(method, args)).toEqual(first);
-      await expect
-        .poll(
-          async () => {
-            await call('workspace.snapshot', { sessionId });
-            return events
-              .filter(
-                (e) =>
-                  e.params.taskId === method &&
-                  ['completed', 'failed', 'cancelled'].includes(e.params.type),
-              )
-              .map((e) => e.params.type);
-          },
-          { timeout: 8000 },
-        )
-        .toEqual(['completed']);
-    }
+    const clientId = randomUUID();
+    const taskId = randomUUID();
+    const turnId = randomUUID();
+    const args = {
+      sessionId,
+      clientId,
+      taskId,
+      turnId,
+      version: 1,
+      mode: 'R',
+      action: { kind: 'prompt', text: '检查要补充的材料' },
+    } as const;
+    expect(await call('modeling.start', args)).toMatchObject({
+      accepted: true,
+      taskId,
+    });
+    await expect
+      .poll(
+        () =>
+          events.flatMap(({ params }) => {
+            if (params.type !== 'modeling' || params.taskId !== taskId)
+              return [];
+            const parsed = ModelingWorkbenchEventSchema.parse(
+              params.data.event,
+            );
+            return parsed.kind === 'task.finished' ? [parsed] : [];
+          }),
+        { timeout: 8000 },
+      )
+      .toEqual([
+        expect.objectContaining({
+          status: 'completed',
+          saved: false,
+          verified: false,
+          answer: '本机离线测试',
+        }),
+      ]);
     const replay = await call('events.resume', { sessionId, after: 0 });
     expect(replay.events).toEqual(events);
-    expect(JSON.stringify(events)).toContain('本机离线测试');
+    expect(await call('workspace.snapshot', { sessionId })).toMatchObject({
+      revision: 0,
+    });
+    const heldId = randomUUID();
+    await call('modeling.start', {
+      ...args,
+      taskId: heldId,
+      turnId: randomUUID(),
+      action: { kind: 'prompt', text: '等待取消' },
+    });
+    await model.held;
+    await expect(
+      call('modeling.cancel', {
+        sessionId,
+        taskId: heldId,
+        clientId: randomUUID(),
+      }),
+    ).rejects.toThrow('MODELING_TASK_UNAVAILABLE');
+    await call('modeling.cancel', { sessionId, taskId: heldId, clientId });
+    await expect
+      .poll(() =>
+        events.flatMap(({ params }) => {
+          if (params.type !== 'modeling' || params.taskId !== heldId) return [];
+          const event = ModelingWorkbenchEventSchema.parse(params.data.event);
+          return event.kind === 'task.finished' ? [event.status] : [];
+        }),
+      )
+      .toEqual(['cancelled']);
+    expect(await call('workspace.snapshot', { sessionId })).toMatchObject({
+      revision: 0,
+    });
   } finally {
     await model.close();
     await close();
     rmSync(root, { recursive: true, force: true });
   }
-}, 30000);
+}, 15000);
