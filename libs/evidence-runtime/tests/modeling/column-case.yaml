@@ -12,6 +12,7 @@ inputs:
   pitch:
     first: { submitted: 1, decision: returned }
     second: { total: 3, outlineRevised: true, decision: accepted }
+    representation: { editorActsForPlatform: true, scope: commissioning }
   agreement:
     signed: '2026-08-07'
     plannedArticles: 30
@@ -48,11 +49,16 @@ inputs:
       account: demo-wallet-reader
       method: balance_debit
       priorTopUp: 10000
+      billed: '2026-08-12T09:00:00+08:00'
       transaction: DEMO-DEBIT-20260812
       received: 3900
       paidAt: '2026-08-12T09:02:00+08:00'
       openedAt: '2026-08-12T09:07:00+08:00'
-  deadlines: { paymentHours: 24, accessMinutesAfterReceipt: 30 }
+  deadlines:
+    paymentHours: 24
+    accessMinutesAfterReceipt: 30
+    # 截止时点仍有效；超过截止时点才逾期。
+    inclusive: true
   obligationDeadlines:
     advance: '2026-08-07T18:00:00+08:00'
     royalty: '2026-09-02T23:59:00+08:00'
@@ -70,6 +76,7 @@ inputs:
     order: DEMO-20260815-RETURN
     paidOn: '2026-08-15'
     method: balance_debit
+    transaction: DEMO-DEBIT-20260815-RETURN
     received: 3900
     fifthDue: '2026-08-22'
     fourthBridged: true
@@ -83,6 +90,34 @@ inputs:
     relistOnly: true
     compensationOn: '2026-08-31'
     compensationReceived: 10000
+  # 演练条件，不是交易的历史时间。原事实只有日期时，显式指定模拟时点；
+  # 未给出日期的编辑事件也只在演练中定时。全部为 UTC+08:00。
+  rehearsalClock:
+    firstPitch: '2026-08-03T09:00:00+08:00'
+    returnedPitch: '2026-08-03T10:00:00+08:00'
+    secondPitch: '2026-08-06T09:00:00+08:00'
+    acceptedPitch: '2026-08-06T10:00:00+08:00'
+    agreement: '2026-08-07T09:00:00+08:00'
+    advance: '2026-08-07T10:00:00+08:00'
+    commissionedFirstThree: '2026-08-07T11:00:00+08:00'
+    firstThreeReceivedBy: '2026-08-09T10:00:00+08:00'
+    initialWeeklyReview: '2026-08-10T10:00:00+08:00'
+    revisedWeeklyReview: '2026-08-11T09:00:00+08:00'
+    fourthCommissioned: '2026-08-11T10:00:00+08:00'
+    fourthReceived: '2026-08-14T14:00:00+08:00'
+    weeklyCheck: '2026-08-16T18:00:00+08:00'
+    walletTopUp: '2026-08-12T08:00:00+08:00'
+    alternativeBilled: '2026-08-15T09:00:00+08:00'
+    alternativePaid: '2026-08-15T09:05:00+08:00'
+    alternativeOpened: '2026-08-15T09:10:00+08:00'
+    fifthDue: '2026-08-22T09:00:00+08:00'
+    missedUpdate: '2026-08-29T09:00:00+08:00'
+    takenDown: '2026-08-30T09:00:00+08:00'
+    refund: '2026-08-30T10:00:00+08:00'
+    compensation: '2026-08-31T10:00:00+08:00'
+    settlement: '2026-09-01T09:00:00+08:00'
+    remittance: '2026-09-02T09:00:00+08:00'
+    relistInquiry: '2026-09-03T09:00:00+08:00'
 expected:
   accessDeadlineA: '2026-08-10T09:45:00+08:00'
   paymentDeadlineA: '2026-08-11T09:00:00+08:00'
