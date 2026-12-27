@@ -80,8 +80,11 @@ describe('modeling conversation', () => {
   });
 
   it('shows live tool activity and unverified answer progress in the conversation', async () => {
-    const { api, modeling } = await openEditor();
+    const api = readyProject(createDesktopStoryFixture());
     const emit = captureRuntimeEvents(api);
+    const modeling = spyModelingRequests(api);
+    render(<EditorScreen rootPath="/models/procurement" />);
+    await readyCanvas();
     const region = composer();
     fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
       target: { value: '这笔订单可以交付吗？' },
@@ -98,6 +101,15 @@ describe('modeling conversation', () => {
         turnId: start.turnId,
         sequence: 1,
         base,
+        kind: 'task.started',
+        mode: 'R',
+      },
+      {
+        version: 1,
+        taskId: start.taskId,
+        turnId: start.turnId,
+        sequence: 2,
+        base,
         kind: 'task.activity',
         activityId: crypto.randomUUID(),
         phase: 'tool',
@@ -110,7 +122,7 @@ describe('modeling conversation', () => {
         version: 1,
         taskId: start.taskId,
         turnId: start.turnId,
-        sequence: 2,
+        sequence: 3,
         base,
         kind: 'assistant.delta',
         text: '正在核对付款状态……',
@@ -119,7 +131,7 @@ describe('modeling conversation', () => {
         version: 1,
         taskId: start.taskId,
         turnId: start.turnId,
-        sequence: 3,
+        sequence: 4,
         base,
         kind: 'task.finished',
         status: 'completed',
