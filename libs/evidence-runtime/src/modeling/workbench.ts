@@ -432,6 +432,23 @@ export async function openModelingWorkbench(
         'mode' in result
       ) {
         verified ||= result.mode === 'replay' && result.passed;
+        // A diff references steps, whereas inspected citations reference sources.
+        // Resolve the steps independently; hypothetical values are not citations.
+        const differences =
+          'diff' in result.data ? result.data.diff : undefined;
+        let stepLocations: Record<string, ModelingSourceLocation> | undefined;
+        if (differences?.length) {
+          const steps = differences.flatMap(({ ref }) =>
+            ref.kind === 'step' ? [ref] : [],
+          );
+          const locations = steps.length
+            ? await host.locateMany(steps, result.base)
+            : undefined;
+          locations?.forEach((location, index) => {
+            if (location?.kind === 'step')
+              (stepLocations ??= {})[steps[index]!.id] = location;
+          });
+        }
         emit(
           {
             kind: 'rehearsal.finished',
@@ -443,7 +460,8 @@ export async function openModelingWorkbench(
               result.data.blockingRef ??
               result.data.steps.find((step) => !step.passed)?.ref,
             gaps: result.gaps,
-            ...('diff' in result.data && { differences: result.data.diff }),
+            ...(differences && { differences }),
+            ...(stepLocations && { stepLocations }),
           },
           result.base,
         );

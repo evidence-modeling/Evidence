@@ -146,6 +146,9 @@ export const ModelingWorkbenchEventSchema = z.discriminatedUnion('kind', [
     firstFailure: ModelingRefSchema.optional(),
     gaps: preview.shape.gaps,
     differences: preview.shape.diff.optional(),
+    stepLocations: z
+      .record(modelingHandle, ModelingSourceLocationSchema)
+      .optional(),
   }),
   z.strictObject({
     ...envelope,

@@ -637,9 +637,18 @@ it('isolates host tasks by owner, replays a real story and rejects expired sourc
   const varied = ModelingWorkbenchSnapshotSchema.parse(
     (await request('modeling.snapshot', { sessionId, clientId, taskId })).data,
   );
-  expect(
-    varied.events.findLast((event) => event.kind === 'rehearsal.finished'),
-  ).toMatchObject({ mode: 'what_if', passed: false });
+  const simulation = varied.events.findLast(
+    (event) => event.kind === 'rehearsal.finished',
+  );
+  expect(simulation).toMatchObject({ mode: 'what_if', passed: false });
+  const omission = simulation?.differences?.find(
+    (change) => change.field === 'evidence',
+  );
+  expect(simulation?.stepLocations?.[omission!.ref.id]).toMatchObject({
+    kind: 'step',
+    flowId: flow.flowId,
+    stepRef: flow.steps[0]!.ref,
+  });
   await request('model.apply', {
     sessionId,
     expectedRevision: 0,
