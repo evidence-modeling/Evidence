@@ -1,6 +1,8 @@
 import { useId, useState } from 'react';
 import {
   ArrowRight,
+  CircleCheck,
+  CircleDot,
   FileText,
   FlaskConical,
   Play,
@@ -65,7 +67,94 @@ function valueText(value: unknown, attribute?: AttributeAST) {
 }
 const fieldLabel = (field: string) => fieldText[field] ?? field;
 
+const activityStatusText = {
+  started: '进行中',
+  completed: '已完成',
+  failed: '需要关注',
+} as const;
+const activityToolLabels: Record<string, string> = {
+  get_state: '读取当前模型',
+  inspect: '核对业务来源',
+  read_guide: '读取建模规则',
+  execute: '生成模型修改草稿',
+  rehearse: '回放业务流程',
+};
+
 type Turn = NonNullable<ModelingConversationState['active']>;
+function ActivityTimeline({ turn }: { turn: Turn }) {
+  const activities = new Map<string, (typeof turn.activities)[number]>();
+  for (const activity of turn.activities)
+    activities.set(activity.activityId, activity);
+  const rows = [...activities.values()];
+  if (!rows.length && !turn.draft) return null;
+  return (
+    <section
+      className="my-2 space-y-2 rounded-xl border border-border bg-background p-3 text-sm"
+      aria-label="建模进展"
+    >
+      {rows.length > 0 && (
+        <>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            核对过程
+          </p>
+          <ol className="space-y-3">
+            {rows.map((activity) => {
+              const active = activity.status === 'started';
+              const failed = activity.status === 'failed';
+              const Icon = active ? CircleDot : CircleCheck;
+              const color = failed
+                ? 'text-destructive'
+                : active
+                  ? 'text-primary'
+                  : 'text-emerald-600';
+              return (
+                <li
+                  key={activity.activityId}
+                  className="flex items-start gap-2"
+                >
+                  <Icon
+                    aria-hidden
+                    className={`mt-0.5 size-4 shrink-0 ${color}`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium">
+                        {activityToolLabels[activity.toolName ?? ''] ??
+                          activity.label}
+                      </span>
+                      <span className={`shrink-0 text-xs ${color}`}>
+                        {activityStatusText[activity.status]}
+                      </span>
+                    </div>
+                    {activity.detail && (
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {activity.detail}
+                      </p>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
+      {turn.draft && !turn.finished?.answer && (
+        <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold">回答草稿</span>
+            <span className="font-mono text-[10px] text-amber-700">
+              尚未核验
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            模型正在整理回答；来源和当前版本核验完成后才会成为正式结论。
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Sources({
   chat,
   turn,
@@ -343,6 +432,7 @@ export function ModelingConversation({
           ))}
         </ul>
       )}
+      <ActivityTimeline turn={turn} />
       {blocked && (
         <section
           aria-label="待处理"

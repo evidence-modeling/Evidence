@@ -79,6 +79,67 @@ describe('modeling conversation', () => {
     expect(modeling.starts).toHaveLength(1);
   });
 
+  it('shows live tool activity and unverified answer progress in the conversation', async () => {
+    const { api, modeling } = await openEditor();
+    const emit = captureRuntimeEvents(api);
+    const region = composer();
+    fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
+      target: { value: '这笔订单可以交付吗？' },
+    });
+    fireEvent.click(region.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(modeling.starts).toHaveLength(1));
+    const start = modeling.starts[0]!;
+    const live = api.agentMock.liveModel()!;
+    const base = { revision: live.revision, digest: 'a'.repeat(64) };
+    const events: ModelingWorkbenchEvent[] = [
+      {
+        version: 1,
+        taskId: start.taskId,
+        turnId: start.turnId,
+        sequence: 1,
+        base,
+        kind: 'task.activity',
+        activityId: crypto.randomUUID(),
+        phase: 'tool',
+        status: 'started',
+        label: '核对业务来源',
+        toolName: 'inspect',
+        callId: 'call-1',
+      },
+      {
+        version: 1,
+        taskId: start.taskId,
+        turnId: start.turnId,
+        sequence: 2,
+        base,
+        kind: 'assistant.delta',
+        text: '正在核对付款状态……',
+      },
+      {
+        version: 1,
+        taskId: start.taskId,
+        turnId: start.turnId,
+        sequence: 3,
+        base,
+        kind: 'task.finished',
+        status: 'completed',
+        saved: false,
+        verified: false,
+      },
+    ];
+    act(() => {
+      for (const event of events)
+        emit({
+          type: 'modeling',
+          sessionId: live.editorId,
+          data: { event },
+        });
+    });
+    expect(await region.findByText('核对业务来源')).toBeVisible();
+    expect(await region.findByText('回答草稿')).toBeVisible();
+    expect(await region.findByText('正在核对付款状态……')).toBeVisible();
+  });
+
   it('shows old session history read-only and never sends it as model context', async () => {
     const expired = crypto.randomUUID();
     sessionStorage.setItem(

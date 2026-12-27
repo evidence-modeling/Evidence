@@ -94,10 +94,17 @@ function summarize(current: ModelingWorkbenchEvent[]) {
   const rehearsal = current.findLast(
     (event) => event.kind === 'rehearsal.finished',
   );
+  const draft = current
+    .filter((event) => event.kind === 'assistant.delta')
+    .map((event) => event.text)
+    .join('');
+  const activities = current.filter((event) => event.kind === 'task.activity');
 
   return {
     finished,
     answer: response?.kind === 'task.finished' ? response.answer : undefined,
+    draft,
+    activities,
     blocked,
     preview,
     commit,
@@ -131,7 +138,7 @@ function transcript(events: ModelingWorkbenchEvent[], requests: Request[]) {
     messages.push({
       id,
       role: 'assistant',
-      content: turn.answer ?? [],
+      content: turn.answer ?? turn.draft ?? [],
     });
   }
   return { messages, turns, latest: last?.id ?? events.at(-1)?.turnId };
