@@ -196,6 +196,8 @@ export const EditorAiComposer = ({
     modeling.openCanvasAi();
   });
   const { mode, setMode } = chat;
+  const blankModel =
+    state.document.entities.length === 0 && state.document.stories.length === 0;
   const historyVisible =
     !chat.task || showHistory || (!chat.busy && !chat.messages.length);
   const archive = useMemo(
@@ -349,7 +351,9 @@ export const EditorAiComposer = ({
                       canShowAssistantActions: (id) =>
                         historyVisible || !!chat.turns.get(id)?.answer,
                       renderUserMessageAction: () => null,
-                      Welcome: ConversationWelcome,
+                      Welcome: blankModel
+                        ? BlankModelWelcome
+                        : ConversationWelcome,
                       renderUserMessageHeader: (id) =>
                         !historyVisible && id === `user:${chat.latest}` ? (
                           <TurnStart key={id} />
@@ -509,9 +513,11 @@ export const EditorAiComposer = ({
               sendDisabled={sendDisabled || !!tool}
               data-canvas-composer=""
               placeholder={
-                threadOpen
-                  ? '询问当前故事、原件或业务规则…'
-                  : '描述业务流程、涉及的对象和希望修改的内容…'
+                blankModel
+                  ? '描述谁参与业务、做了什么、留下什么凭证…'
+                  : threadOpen
+                    ? '询问当前故事、原件或业务规则…'
+                    : '描述业务流程、涉及的对象和希望修改的内容…'
               }
               disabled={blocked}
               onFocus={() => {
@@ -607,6 +613,17 @@ function TurnStart() {
     viewport.scrollTop = viewport.scrollHeight;
   }, []);
   return <span aria-hidden ref={anchor} className="block h-0" />;
+}
+
+function BlankModelWelcome() {
+  return (
+    <div className="space-y-1 px-2 text-sm">
+      <p className="font-medium">从一件具体的业务开始</p>
+      <p className="text-xs text-muted-foreground">
+        「仅讨论」可以先梳理业务事实。选择「编辑模型」后，才能创建并保存对象和故事。
+      </p>
+    </div>
+  );
 }
 
 function ConversationWelcome() {
