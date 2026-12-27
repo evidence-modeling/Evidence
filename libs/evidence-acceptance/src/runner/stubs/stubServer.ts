@@ -233,8 +233,10 @@ export async function startContractStubs(
       ids.set(seed.ref, instanceId);
     }
   }
-  const parents = (step: SuiteStep) =>
-    step.dependencies.flatMap((ref) => ids.get(ref) ?? []);
+  // A discovery GET and the preceding write can resolve to the same fact.
+  const parents = (step: SuiteStep) => [
+    ...new Set(step.dependencies.flatMap((ref) => ids.get(ref) ?? [])),
+  ];
   const app = new Hono();
   const problem = (http: HttpContext, code: FixedProblemCode) => {
     const { status } = fixedProblem(code);

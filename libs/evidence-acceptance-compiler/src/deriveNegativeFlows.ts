@@ -180,8 +180,11 @@ export function deriveNegativeFlows(
       });
       ids.set(seed.ref, id);
     }
-    const parents = (step: AcceptanceStep) =>
-      step.dependencies.flatMap((ref) => ids.get(ref) ?? []);
+    // Delivery adds a discovery GET alongside its producer. Both edges can
+    // identify the same business fact, unlike two explicit story inputs.
+    const parents = (step: AcceptanceStep) => [
+      ...new Set(step.dependencies.flatMap((ref) => ids.get(ref) ?? [])),
+    ];
     const command = (step: AcceptanceStep) => ({
       entityRef: step.route.entityRef,
       routeId: step.route.id,
