@@ -24,6 +24,7 @@ import {
   workspaceFingerprint,
 } from '../workspaces.js';
 import { openModelingWorkbench, type ModelingWorkbench } from './workbench.js';
+import { withToolActivity } from './workbenchActivity.js';
 
 const roots = new Set<string>();
 const cleanups: (() => Promise<void>)[] = [];
@@ -240,6 +241,16 @@ it('previews separately, repairs an actual invalid working draft and shares hand
 
   await apply(seed);
   const seeded = await workspaceFingerprint(root);
+  const published = events.find((event) => event.kind === 'model.committed');
+  const entity = published?.changes.find(
+    (ref) => published.locations?.[ref.id]?.title === '溪桥课堂',
+  );
+  if (!published || !entity) throw Error('Missing committed party');
+  expect(await task.locate(published.base, entity, 'change')).toMatchObject({
+    kind: 'entity',
+    title: '溪桥课堂',
+  });
+  expect(await task.locate(published.base, entity, 'other')).toBeUndefined();
   expect(seeded).not.toBe(before);
   await apply(assignments.replace('writing,"试写作者"', 'writing,"失踪作者"'));
   expect(
@@ -709,7 +720,7 @@ it('aborts an in-flight turn without turning cancellation into a failed operatio
   expect(await workspaceFingerprint(root)).toBe(before);
 });
 
-it('publishes tool activity and unverified answer deltas during a prompt', async () => {
+it('coalesces long answers without losing tool results, citations or contiguous recovery', async () => {
   const { root } = await workspace();
   const editor = await openEditor(root, { readOnly: true });
   cleanups.push(() => editor.close());
@@ -727,19 +738,31 @@ it('publishes tool activity and unverified answer deltas during a prompt', async
       expires: Number.MAX_SAFE_INTEGER,
     }),
     notify: (event) => events.push(event),
-    prompt: () => ({
-      async run({ onStream }) {
-        onStream?.({ kind: 'tool_started', name: 'inspect', callId: 'call-1' });
-        onStream?.({
-          kind: 'tool_finished',
-          name: 'inspect',
-          callId: 'call-1',
-        });
-        onStream?.({
-          kind: 'answer_delta',
-          text: '已找到相关订单。',
-          verified: false,
-        });
+    prompt: ({ onActivity }) => ({
+      async run({ onStream, onValidation, signal }) {
+        await withToolActivity(
+          onActivity,
+          'inspect',
+          { view: 'sources' },
+          'call-1',
+          signal,
+          async () => ({
+            status: 'ok',
+            data: { items: [{ field: 'quantity' }] },
+          }),
+        );
+        onStream?.({ kind: 'answer_start' });
+        for (const text of JSON.stringify({
+          answer: '订单'.repeat(1001),
+          citations: [],
+          unresolved: [],
+        }))
+          onStream?.({ kind: 'answer_delta', text, verified: false });
+        onValidation?.('sources');
+        const snapshot = ModelingWorkbenchSnapshotSchema.parse(task.snapshot());
+        expect(snapshot.draft?.text).toBe('订单'.repeat(1001));
+        expect(snapshot.events[0]?.kind).toBe('task.started');
+        onValidation?.('revision');
         return { status: 'completed', answer: '已找到相关订单。' };
       },
     }),
@@ -761,9 +784,51 @@ it('publishes tool activity and unverified answer deltas during a prompt', async
         toolName: 'inspect',
       }),
       expect.objectContaining({
-        kind: 'assistant.delta',
-        text: '已找到相关订单。',
+        kind: 'assistant.draft',
+        text: '订单'.repeat(1001),
       }),
     ]),
   );
+  const snapshot = task.snapshot();
+  expect(snapshot.draft).toBeUndefined();
+  expect(snapshot.events.map((e) => e.sequence)).toEqual(
+    snapshot.events.map((_, i) => i + 1),
+  );
+  expect(snapshot.events.at(-1)).toMatchObject({
+    kind: 'task.finished',
+    answer: '已找到相关订单。',
+  });
 });
+
+it.each([
+  'invalid_arguments',
+  'denied',
+  'stale',
+  'unknown',
+  'invalid',
+  'needs_approval',
+  'needs_facts',
+  'unchanged',
+])(
+  'projects %s without echoing program text or inventing a commit',
+  async (status) => {
+    const events: unknown[] = [];
+    const signal = new AbortController().signal;
+    await withToolActivity(
+      (event) => events.push(event),
+      'execute',
+      { intent: 'apply', program: 'private program' },
+      'call',
+      signal,
+      async () => ({ status }),
+    );
+    expect(events.at(-1)).toMatchObject({
+      outcome: status,
+      label: '提交模型修改',
+      status: ['needs_approval', 'needs_facts', 'unchanged'].includes(status)
+        ? 'completed'
+        : 'failed',
+    });
+    expect(JSON.stringify(events)).not.toMatch(/private program|已保存/);
+  },
+);

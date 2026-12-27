@@ -5,7 +5,6 @@ import {
   type BuiltinPiLaunchConfig,
   type HarnessTelemetry,
   type PiModelingRunner,
-  type PiModelingStreamEvent,
   type TurnTrace,
 } from '@evidence/agent';
 import type { ModelingPort } from '@evidence/mcp/modeling';
@@ -13,7 +12,7 @@ import {
   MODELING_PROTOCOL_VERSION,
   MODELING_WORKBENCH_VERSION,
   ModelingGetStateResponseSchema,
-  ModelingWorkbenchEventSchema,
+  ModelingWorkbenchDurableEventSchema,
   sameModelingBase,
   type ModelingBase,
   type ModelingExecuteResponse,
@@ -23,21 +22,32 @@ import {
   type ModelingWorkbenchAction,
   type ModelingWorkbenchDecision,
   type ModelingWorkbenchEvent,
+  type ModelingWorkbenchDraft,
   type ModelingWorkbenchSelection,
   type ModelingWorkbenchSnapshot,
   type ModelingWorkbenchSource,
 } from '@evidence/protocol/modeling';
-import { digestCanonicalJson } from '@evidence/schema';
+import {
+  canonicalStepRef,
+  digestCanonicalJson,
+  equalJsonData,
+} from '@evidence/schema';
 import type { WorkspaceEditor } from '../editor.js';
 import { openModelingWorkspace, type ModelingGrant } from './index.js';
 import { createModelingTask, type ModelingTaskPause } from './agent.js';
 import type { ModelingTaskInput } from './agentTurnPreparation.js';
 import { beginWorkbenchTrace } from './workbenchTrace.js';
+import { createAnswerDraft } from './answerDraft.js';
+import { withToolActivity, type ActivitySink } from './workbenchActivity.js';
 
-type EventBody<E = ModelingWorkbenchEvent> = E extends ModelingWorkbenchEvent
+type StoredEvent = ModelingWorkbenchSnapshot['events'][number];
+type EventBody<E = StoredEvent> = E extends StoredEvent
   ? Omit<E, 'version' | 'taskId' | 'turnId' | 'sequence' | 'base'>
   : never;
-type Citation = Pick<ModelingWorkbenchSource, 'ref' | 'field' | 'value'>;
+type Citation = Pick<
+  ModelingWorkbenchSource,
+  'ref' | 'field' | 'fieldLabel' | 'value'
+>;
 type Finished = Extract<
   ModelingWorkbenchEvent,
   { kind: 'task.finished' }
@@ -51,8 +61,10 @@ export interface WorkbenchPromptResult {
   status: Finished;
   answer?: string;
   unresolved?: string[];
+  candidates?: string[];
   sources?: (Citation & { base: ModelingBase })[];
   blocked?: Blocked;
+  code?: string;
 }
 export interface WorkbenchPromptRunner {
   run(
@@ -61,6 +73,7 @@ export interface WorkbenchPromptRunner {
   close?(): Promise<void> | void;
 }
 export type WorkbenchPromptFactory = (input: {
+  onActivity: ActivitySink;
   port: ModelingPort;
   root: string;
   taskId: string;
@@ -72,20 +85,25 @@ const pauseKind: Record<ModelingTaskPause, Blocked> = {
   needs_approval: 'approval',
   write_unknown: 'unknown',
   stale: 'stale',
-  selection_conflict: 'facts',
-  no_new_evidence: 'facts',
+  selection_conflict: 'stale',
+  no_new_evidence: 'failed',
   repair_budget: 'budget',
-  incomplete: 'budget',
+  incomplete: 'failed',
+  invalid_arguments: 'failed',
+  repair_stalled: 'invalid',
+  read_failed: 'failed',
+  read_denied: 'denied',
   turn_budget: 'budget',
   task_budget: 'budget',
   context_budget: 'budget',
+  generation_budget: 'budget',
 };
 
 /** Resolve provider credentials in the trusted host, only for an actual prompt. */
 export function createWorkbenchPromptFactory(
   resolve: (root: string) => Promise<BuiltinPiLaunchConfig>,
 ): WorkbenchPromptFactory {
-  return ({ port, root, taskId }) => {
+  return ({ port, root, taskId, onActivity }) => {
     let pi: PiModelingRunner | undefined;
     const task = createModelingTask({
       port,
@@ -97,7 +115,13 @@ export function createWorkbenchPromptFactory(
             turn.signal.throwIfAborted();
             pi = createPiModelingRunner({ cwd: root, config });
           }
-          return pi.run(turn);
+          return pi.run({
+            ...turn,
+            call: (name, args, callId, signal) =>
+              withToolActivity(onActivity, name, args, callId, signal, () =>
+                turn.call(name, args, callId, signal),
+              ),
+          });
         },
         async dispose() {
           await pi?.dispose();
@@ -114,18 +138,27 @@ export function createWorkbenchPromptFactory(
               answer: result.answer.answer,
               sources: result.answer.citations,
               unresolved: result.answer.unresolved,
+              candidates: result.answer.candidates,
             };
           case 'paused':
             return {
               status: 'blocked',
               blocked: pauseKind[result.reason],
-              unresolved: result.record?.unresolved,
+              code: result.reason,
+              unresolved:
+                result.reason === 'needs_facts'
+                  ? result.record?.unresolved
+                  : undefined,
             };
           case 'cancelled':
             return { status: 'cancelled' };
           default:
             return {
               status: 'failed',
+              code:
+                result.status === 'invalid_answer'
+                  ? 'invalid_answer'
+                  : result.reason,
               blocked:
                 result.status === 'failed' && result.reason === 'permission'
                   ? 'denied'
@@ -184,6 +217,7 @@ export async function openModelingWorkbench(
   let closed = false;
   let turnId: string | undefined;
   const starting = editor.snapshot();
+  let beforeStories = starting.document.stories;
   let base: ModelingBase = {
     revision: starting.revision,
     digest: digestCanonicalJson(starting.document),
@@ -201,12 +235,13 @@ export async function openModelingWorkbench(
     | undefined;
   let sequence = 0;
   const turns = new Set<string>();
-  const events: ModelingWorkbenchEvent[] = [];
+  const events: StoredEvent[] = [];
+  let liveDraft: ModelingWorkbenchDraft | undefined;
   const shownSources = new Set<string>();
   const results = new Map<string, string>();
   function emit(payload: EventBody, at = base) {
     if (!turnId || closed) return;
-    const event = ModelingWorkbenchEventSchema.parse({
+    const event = ModelingWorkbenchDurableEventSchema.parse({
       ...payload,
       version: MODELING_WORKBENCH_VERSION,
       taskId,
@@ -214,6 +249,8 @@ export async function openModelingWorkbench(
       sequence: sequence + 1,
       base: at,
     });
+    if (payload.kind === 'task.finished' || payload.kind === 'model.committed')
+      liveDraft = undefined;
     sequence = event.sequence;
     events.push(event);
     if (events.length > 96) events.shift();
@@ -286,7 +323,7 @@ export async function openModelingWorkbench(
     )
       return;
     const items: ModelingWorkbenchSource[] = [];
-    citations.forEach(({ ref, field, value }, index) => {
+    citations.forEach(({ ref, field, fieldLabel, value }, index) => {
       const key = sourceKey(at, ref, field);
       if (shownSources.has(key)) return;
       shownSources.add(key);
@@ -294,8 +331,9 @@ export async function openModelingWorkbench(
       const source = {
         ref,
         field,
+        fieldLabel,
         value,
-        title: location?.title ?? field,
+        title: location?.title ?? fieldLabel ?? field,
         jump: !!location,
         location,
       };
@@ -303,7 +341,44 @@ export async function openModelingWorkbench(
     });
     if (items.length) emit({ kind: 'source.resolved', sources: items }, at);
   }
-  function accept(
+  async function changedSteps(
+    locations: Record<string, ModelingSourceLocation>,
+    at: ModelingBase,
+  ) {
+    const current = editor.snapshot();
+    const previous = beforeStories;
+    beforeStories = current.document.stories;
+    const steps: { ref: ModelingRef; location: ModelingSourceLocation }[] = [];
+    if (current.revision !== at.revision) return steps;
+    for (const location of Object.values(locations)) {
+      if (location.kind !== 'flow') continue;
+      const { flowId } = location;
+      const story = beforeStories.find((item) => item.id === flowId);
+      if (!story) continue;
+      const old = new Map(
+        previous
+          .find((item) => item.id === flowId)
+          ?.steps.map((step) => [step.id, step]),
+      );
+      for (const step of story.steps) {
+        if (equalJsonData(old.get(step.id), step)) continue;
+        const stepRef = canonicalStepRef(flowId, step.id);
+        const focus = await host.focus({ flowId, stepRef });
+        if (!focus || !sameModelingBase(at, focus.base)) continue;
+        steps.push({
+          ref: focus.ref,
+          location: {
+            kind: 'step',
+            flowId,
+            stepRef,
+            title: `${location.title} · 第 ${step.sequence} 步`,
+          },
+        });
+      }
+    }
+    return steps;
+  }
+  async function accept(
     result: ModelingExecuteResponse,
     attemptBase = base,
     verifiedReceipt = false,
@@ -316,22 +391,37 @@ export async function openModelingWorkbench(
     switch (result.status) {
       case 'previewed':
         return;
-      case 'committed':
+      case 'committed': {
         if (result.base.revision < base.revision) return;
         base = result.base;
         draft = undefined;
         saved = true;
+        verified = false;
         status = 'completed';
         if (promptTrace && !verifiedReceipt)
           options.attribute?.(result.checkpoint.id, promptTrace);
+        // Navigation is optional: an unavailable location cannot invalidate a receipt.
+        const targets = await host
+          .locateMany(result.changes, result.base)
+          .catch(() => undefined);
+        const locations: Record<string, ModelingSourceLocation> = {};
+        targets?.forEach((target, index) => {
+          const change = result.changes[index];
+          if (change && target) locations[change.id] = target;
+        });
         emit({
           kind: 'model.committed',
+          ...(targets && {
+            locations,
+            steps: await changedSteps(locations, result.base).catch(() => []),
+          }),
           operationId,
           checkpoint: result.checkpoint,
           changes: result.changes,
           checks: result.checks,
         });
         return;
+      }
       case 'unchanged':
         if (result.base.revision >= base.revision) base = result.base;
         draft = undefined;
@@ -418,7 +508,7 @@ export async function openModelingWorkbench(
       if ('base' in result && result.base.revision >= base.revision)
         base = result.base;
       if (name === 'execute' && 'operationId' in result) {
-        accept(result, (args as ExecuteArgs).base);
+        await accept(result, (args as ExecuteArgs).base);
       } else if (
         name === 'inspect' &&
         result.status === 'ok' &&
@@ -432,16 +522,20 @@ export async function openModelingWorkbench(
         result.status === 'ok' &&
         'mode' in result
       ) {
-        verified ||= result.mode === 'replay' && result.passed;
+        if (result.mode === 'replay') verified = result.passed;
         // A diff references steps, whereas inspected citations reference sources.
         // Resolve the steps independently; hypothetical values are not citations.
         const differences =
           'diff' in result.data ? result.data.diff : undefined;
         let stepLocations: Record<string, ModelingSourceLocation> | undefined;
-        if (differences?.length) {
-          const steps = differences.flatMap(({ ref }) =>
+        const firstFailure =
+          result.data.blockingRef ??
+          result.data.steps.find((step) => !step.passed)?.ref;
+        if (differences?.length || firstFailure) {
+          const steps: ModelingRef[] = (differences ?? []).flatMap(({ ref }) =>
             ref.kind === 'step' ? [ref] : [],
           );
+          if (firstFailure?.kind === 'step') steps.push(firstFailure);
           const locations = steps.length
             ? await host.locateMany(steps, result.base)
             : undefined;
@@ -457,9 +551,7 @@ export async function openModelingWorkbench(
             passed: result.passed,
             compiledCount: result.compiledCount,
             totalCount: result.totalCount,
-            firstFailure:
-              result.data.blockingRef ??
-              result.data.steps.find((step) => !step.passed)?.ref,
+            firstFailure,
             gaps: result.gaps,
             ...(differences && { differences }),
             ...(stepLocations && { stepLocations }),
@@ -473,6 +565,7 @@ export async function openModelingWorkbench(
     },
   } satisfies ModelingPort;
   const runner = options.prompt?.({
+    onActivity: emit,
     port,
     root: editor.root,
     taskId,
@@ -521,7 +614,9 @@ export async function openModelingWorkbench(
         verified = saved = false;
         shownSources.clear();
         let answer: string | undefined;
+        let cited: { ref: ModelingRef; field: string }[] | undefined;
         let unresolved: string[] | undefined;
+        let candidates: string[] | undefined;
         let started = false;
         try {
           telemetry ??= await createHarnessTelemetry();
@@ -549,6 +644,7 @@ export async function openModelingWorkbench(
               )
             : undefined;
           const at = focus?.base ?? current;
+          beforeStories = editor.snapshot().document.stories;
           base = at;
           emit({
             kind: 'task.started',
@@ -563,57 +659,107 @@ export async function openModelingWorkbench(
           switch (action.kind) {
             case 'prompt': {
               if (!runner) throw Error('AI_NOT_CONFIGURED');
-              const activityIds = new Map<string, string>();
-              const activityLabel = (event: PiModelingStreamEvent) => {
-                if (event.kind === 'answer_delta') return '整理业务回答';
-                switch (event.name) {
-                  case 'get_state':
-                    return '读取当前模型';
-                  case 'inspect':
-                    return '核对业务来源';
-                  case 'read_guide':
-                    return '读取建模规则';
-                  case 'execute':
-                    return '生成模型修改草稿';
-                  case 'rehearse':
-                    return '回放业务流程';
-                  default:
-                    return '处理业务信息';
-                }
-              };
-              const stream = (event: PiModelingStreamEvent) => {
-                if (event.kind === 'answer_delta') {
-                  emit({ kind: 'assistant.delta', text: event.text });
+              const projection = createAnswerDraft();
+              let update = 0;
+              let timer: ReturnType<typeof setTimeout> | undefined;
+              let text = '';
+              let ended = false;
+              const flush = () => {
+                clearTimeout(timer);
+                timer = undefined;
+                if (
+                  ended ||
+                  closed ||
+                  signal.aborted ||
+                  nextTurnId !== turnId ||
+                  text === (liveDraft?.text ?? '')
+                )
                   return;
-                }
-                const activityId =
-                  event.kind === 'tool_started'
-                    ? randomUUID()
-                    : (activityIds.get(event.callId) ?? randomUUID());
-                if (event.kind === 'tool_started')
-                  activityIds.set(event.callId, activityId);
-                emit({
-                  kind: 'task.activity',
-                  activityId,
-                  phase: 'tool',
-                  status:
-                    event.kind === 'tool_started' ? 'started' : 'completed',
-                  label: activityLabel(event),
-                  toolName: event.name,
-                  callId: event.callId,
-                });
+                liveDraft = {
+                  version: MODELING_WORKBENCH_VERSION,
+                  taskId,
+                  turnId: nextTurnId,
+                  base,
+                  sequence,
+                  kind: 'assistant.draft',
+                  update: ++update,
+                  text,
+                };
+                notify(liveDraft);
               };
-              const result = await runner.run({
-                turnId: nextTurnId,
-                text: action.text,
-                signal,
-                focus: focus && { ref: focus.ref },
-                discussionOnly: initial.mode === 'R',
-                traceSpan: trace?.span,
-                onStream: stream,
-              });
-              answer = result.answer;
+              let stage:
+                | {
+                    activityId: string;
+                    phase: 'validation' | 'answer';
+                    label: string;
+                  }
+                | undefined;
+              const endStage = (success: boolean) => {
+                if (stage)
+                  emit({
+                    kind: 'task.activity',
+                    ...stage,
+                    status: success ? 'completed' : 'failed',
+                    outcome: signal.aborted ? 'cancelled' : undefined,
+                  });
+                stage = undefined;
+              };
+              const startStage = (
+                label: string,
+                phase: 'validation' | 'answer',
+              ) => {
+                endStage(true);
+                stage = { activityId: randomUUID(), phase, label };
+                emit({ kind: 'task.activity', ...stage, status: 'started' });
+              };
+              let result: WorkbenchPromptResult | undefined;
+              try {
+                result = await runner.run({
+                  turnId: nextTurnId,
+                  text: action.text,
+                  signal,
+                  focus: focus && { ref: focus.ref },
+                  followPrevious: turns.size > 1,
+                  discussionOnly: initial.mode === 'R',
+                  traceSpan: trace?.span,
+                  onStream(event) {
+                    if (ended || signal.aborted) return;
+                    if (
+                      event.kind === 'answer_start' ||
+                      event.kind === 'tool_started'
+                    ) {
+                      projection.reset();
+                      text = '';
+                      flush();
+                      endStage(false);
+                    } else if (event.kind === 'answer_delta') {
+                      text = projection.push(event.text);
+                      if (text && !stage) startStage('整理业务回答', 'answer');
+                      if (!text || !liveDraft?.text) flush();
+                      else timer ??= setTimeout(flush, 40);
+                    }
+                  },
+                  onValidation(phase) {
+                    if (ended || signal.aborted) return;
+                    flush();
+                    startStage(
+                      phase === 'sources'
+                        ? '核验回答中的原件字段'
+                        : '确认模型版本与权限',
+                      'validation',
+                    );
+                  },
+                });
+              } finally {
+                ended = true;
+                clearTimeout(timer);
+                liveDraft = undefined;
+                endStage(result?.status === 'completed' && !signal.aborted);
+              }
+              answer =
+                result.status === 'completed' ? result.answer : undefined;
               unresolved = result.unresolved;
+              candidates = result.candidates;
               // A verified publication stays visible even if the answer is interrupted.
               if (result.status !== 'completed') status = result.status;
               if (
@@ -625,9 +771,18 @@ export async function openModelingWorkbench(
                     event.reason === result.blocked,
                 )
               )
-                emit({ kind: 'task.blocked', reason: result.blocked });
-              for (const cited of result.sources ?? [])
-                await addSources(cited.base, [cited]);
+                emit({
+                  kind: 'task.blocked',
+                  reason: result.blocked,
+                  code: result.code,
+                });
+              if (answer && result.sources?.length) {
+                const current = result.sources.filter((source) =>
+                  sameModelingBase(source.base, base),
+                );
+                await addSources(base, current);
+                cited = current.map(({ ref, field }) => ({ ref, field }));
+              }
               break;
             }
             case 'eml':
@@ -670,7 +825,9 @@ export async function openModelingWorkbench(
               break;
             }
             case 'undo':
-              accept(await host.undo(action.checkpoint, action.base, signal));
+              await accept(
+                await host.undo(action.checkpoint, action.base, signal),
+              );
               break;
             case 'replay':
             case 'what_if': {
@@ -716,8 +873,10 @@ export async function openModelingWorkbench(
             status,
             saved,
             verified,
-            answer,
-            unresolved,
+            answer: status === 'completed' ? answer : undefined,
+            ...(status === 'completed' && cited && { cited }),
+            unresolved: status === 'cancelled' ? undefined : unresolved,
+            ...(status === 'completed' && candidates && { candidates }),
           });
           if (!host.proposal() || status === 'cancelled')
             await trace?.finish(status);
@@ -748,7 +907,7 @@ export async function openModelingWorkbench(
             await telemetry
               ?.recordFeedback(promptTrace, 'reject_patch')
               .catch(() => undefined);
-          accept(result);
+          await accept(result);
         } catch (error) {
           failed(error);
         }
@@ -769,12 +928,13 @@ export async function openModelingWorkbench(
           result.data.view === 'operation'
         ) {
           results.delete(ref.id);
-          accept(result.data.receipt, base, true);
+          await accept(result.data.receipt, base, true);
           emit({ kind: 'task.finished', status, saved, verified });
-        }
+        } else throw Error('operation.unavailable');
       });
     },
     cancel() {
+      liveDraft = undefined;
       controller?.abort();
       trace?.approvalEnd('cancelled');
       if (!active && host.proposal()) {
@@ -804,6 +964,7 @@ export async function openModelingWorkbench(
         sequence,
         revision: editor.state().revision,
         events: [...events],
+        ...(liveDraft && { draft: liveDraft }),
         active: !!active,
       };
     },
@@ -813,15 +974,29 @@ export async function openModelingWorkbench(
       // journey can contain more fields than a fixed-size lookup cache.
       const visible = events.some(
         (event) =>
-          event.kind === 'source.resolved' &&
           sameModelingBase(event.base, at) &&
-          event.sources.some(
-            (source) =>
-              source.jump &&
-              source.field === field &&
-              source.ref.kind === ref.kind &&
-              source.ref.id === ref.id,
-          ),
+          ((event.kind === 'model.committed' &&
+            field === 'change' &&
+            ((!!event.locations?.[ref.id] &&
+              event.changes.some(
+                (change) => change.kind === ref.kind && change.id === ref.id,
+              )) ||
+              event.steps?.some(
+                (step) => step.ref.kind === ref.kind && step.ref.id === ref.id,
+              ))) ||
+            (event.kind === 'rehearsal.finished' &&
+              field === 'rehearsal' &&
+              ref.kind === 'step' &&
+              event.firstFailure?.id === ref.id &&
+              !!event.stepLocations?.[ref.id]) ||
+            (event.kind === 'source.resolved' &&
+              event.sources.some(
+                (source) =>
+                  source.jump &&
+                  source.field === field &&
+                  source.ref.kind === ref.kind &&
+                  source.ref.id === ref.id,
+              ))),
       );
       return visible ? host.locate(ref, at) : undefined;
     },

@@ -56,6 +56,7 @@ export const ModelingSourceLocationSchema = z.discriminatedUnion('kind', [
 export const ModelingWorkbenchSourceSchema = z.strictObject({
   ref: ModelingRefSchema,
   field: text,
+  fieldLabel: text.optional(),
   value: z.json(),
   title: text,
   jump: z.boolean(),
@@ -85,97 +86,126 @@ const envelope = {
   sequence: z.int().positive(),
   base: ModelingBaseSchema,
 };
+// Drafts point at the latest durable sequence; they never advance it.
+const draft = z.strictObject({
+  ...envelope,
+  kind: z.literal('assistant.draft'),
+  update: z.int().positive(),
+  text: z.string().max(64 * 1024),
+});
+export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
+  'kind',
+  [
+    z.strictObject({
+      ...envelope,
+      kind: z.literal('task.activity'),
+      activityId: id,
+      phase: z.enum(['tool', 'validation', 'answer']),
+      status: z.enum(['started', 'completed', 'failed']),
+      label: text,
+      detail: text.optional(),
+      toolName: text.optional(),
+      callId: text.optional(),
+      outcome: text.optional(),
+      view: text.optional(),
+      durationMs: z.number().nonnegative().optional(),
+    }),
+    z.strictObject({
+      ...envelope,
+      kind: z.literal('task.started'),
+      mode: ModelingModeSchema,
+      selection: ModelingWorkbenchSelectionSchema.optional(),
+      title: text.optional(),
+    }),
+    z.strictObject({
+      ...envelope,
+      kind: z.literal('source.resolved'),
+      sources: z.array(ModelingWorkbenchSourceSchema).min(1),
+    }),
+    z.strictObject({
+      ...envelope,
+      kind: z.literal('draft.checked'),
+      operationId: id,
+      diff: preview.shape.diff,
+      impact: preview.shape.impact,
+      gaps: preview.shape.gaps,
+      requiredApprovals: preview.shape.requiredApprovals,
+    }),
+    z.strictObject({
+      ...envelope,
+      kind: z.literal('task.blocked'),
+      operationId: id.optional(),
+      reason: z.enum([
+        'facts',
+        'invalid',
+        'approval',
+        'stale',
+        'unknown',
+        'denied',
+        'budget',
+        'failed',
+      ]),
+      questions: z.array(text).optional(),
+      candidates: z.array(text).optional(),
+      diagnostics: z.array(ModelingDiagnosticSchema).optional(),
+      code: text.optional(),
+      proposal: ModelingProposalCardSchema.optional(),
+      operationRef: ModelingOperationRefSchema.optional(),
+    }),
+    z.strictObject({
+      ...envelope,
+      kind: z.literal('model.committed'),
+      operationId: id,
+      checkpoint: ModelingRefSchema,
+      changes: z.array(ModelingRefSchema),
+      locations: z
+        .record(modelingHandle, ModelingSourceLocationSchema)
+        .optional(),
+      steps: z
+        .array(
+          z.strictObject({
+            ref: ModelingRefSchema,
+            location: ModelingSourceLocationSchema,
+          }),
+        )
+        .optional(),
+      checks: commit.shape.checks,
+    }),
+    z.strictObject({
+      ...envelope,
+      kind: z.literal('rehearsal.finished'),
+      mode: z.enum(['replay', 'what_if']),
+      passed: z.boolean(),
+      compiledCount: z.int().nonnegative(),
+      totalCount: z.int().nonnegative(),
+      firstFailure: ModelingRefSchema.optional(),
+      gaps: preview.shape.gaps,
+      differences: preview.shape.diff.optional(),
+      stepLocations: z
+        .record(modelingHandle, ModelingSourceLocationSchema)
+        .optional(),
+    }),
+    z.strictObject({
+      ...envelope,
+      kind: z.literal('task.finished'),
+      status: z.enum(['completed', 'blocked', 'cancelled', 'failed']),
+      saved: z.boolean(),
+      verified: z.boolean(),
+      answer: text.optional(),
+      cited: z
+        .array(z.strictObject({ ref: ModelingRefSchema, field: text }))
+        .max(24)
+        .optional(),
+      unresolved: z.array(text).optional(),
+      candidates: z.array(text).max(5).optional(),
+    }),
+  ],
+);
 export const ModelingWorkbenchEventSchema = z.discriminatedUnion('kind', [
-  z.strictObject({
-    ...envelope,
-    kind: z.literal('task.activity'),
-    activityId: id,
-    phase: z.enum(['tool', 'validation', 'answer']),
-    status: z.enum(['started', 'completed', 'failed']),
-    label: text,
-    detail: text.optional(),
-    toolName: text.optional(),
-    callId: text.optional(),
-  }),
-  z.strictObject({
-    ...envelope,
-    kind: z.literal('assistant.delta'),
-    text,
-  }),
-  z.strictObject({
-    ...envelope,
-    kind: z.literal('task.started'),
-    mode: ModelingModeSchema,
-    selection: ModelingWorkbenchSelectionSchema.optional(),
-    title: text.optional(),
-  }),
-  z.strictObject({
-    ...envelope,
-    kind: z.literal('source.resolved'),
-    sources: z.array(ModelingWorkbenchSourceSchema).min(1),
-  }),
-  z.strictObject({
-    ...envelope,
-    kind: z.literal('draft.checked'),
-    operationId: id,
-    diff: preview.shape.diff,
-    impact: preview.shape.impact,
-    gaps: preview.shape.gaps,
-    requiredApprovals: preview.shape.requiredApprovals,
-  }),
-  z.strictObject({
-    ...envelope,
-    kind: z.literal('task.blocked'),
-    operationId: id.optional(),
-    reason: z.enum([
-      'facts',
-      'invalid',
-      'approval',
-      'stale',
-      'unknown',
-      'denied',
-      'budget',
-      'failed',
-    ]),
-    questions: z.array(text).optional(),
-    candidates: z.array(text).optional(),
-    diagnostics: z.array(ModelingDiagnosticSchema).optional(),
-    code: text.optional(),
-    proposal: ModelingProposalCardSchema.optional(),
-    operationRef: ModelingOperationRefSchema.optional(),
-  }),
-  z.strictObject({
-    ...envelope,
-    kind: z.literal('model.committed'),
-    operationId: id,
-    checkpoint: ModelingRefSchema,
-    changes: z.array(ModelingRefSchema),
-    checks: commit.shape.checks,
-  }),
-  z.strictObject({
-    ...envelope,
-    kind: z.literal('rehearsal.finished'),
-    mode: z.enum(['replay', 'what_if']),
-    passed: z.boolean(),
-    compiledCount: z.int().nonnegative(),
-    totalCount: z.int().nonnegative(),
-    firstFailure: ModelingRefSchema.optional(),
-    gaps: preview.shape.gaps,
-    differences: preview.shape.diff.optional(),
-    stepLocations: z
-      .record(modelingHandle, ModelingSourceLocationSchema)
-      .optional(),
-  }),
-  z.strictObject({
-    ...envelope,
-    kind: z.literal('task.finished'),
-    status: z.enum(['completed', 'blocked', 'cancelled', 'failed']),
-    saved: z.boolean(),
-    verified: z.boolean(),
-    answer: text.optional(),
-    unresolved: z.array(text).optional(),
-  }),
+  ModelingWorkbenchDurableEventSchema,
+  draft,
 ]);
+export type ModelingWorkbenchDraft = z.infer<typeof draft>;
 export type ModelingWorkbenchEvent = z.infer<
   typeof ModelingWorkbenchEventSchema
 >;
@@ -238,7 +268,8 @@ export const ModelingWorkbenchSnapshotSchema = z.strictObject({
   taskId: id,
   sequence: z.int().nonnegative(),
   revision: z.int().nonnegative(),
-  events: z.array(ModelingWorkbenchEventSchema),
+  events: z.array(ModelingWorkbenchDurableEventSchema),
+  draft: draft.optional(),
   active: z.boolean(),
 });
 export type ModelingWorkbenchSnapshot = z.infer<

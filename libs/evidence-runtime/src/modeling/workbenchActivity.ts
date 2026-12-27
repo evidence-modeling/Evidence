@@ -1,0 +1,175 @@
+import { randomUUID } from 'node:crypto';
+import type {
+  ModelingRequest,
+  ModelingWorkbenchEvent,
+} from '@evidence/protocol/modeling';
+
+type Activity = Omit<
+  Extract<ModelingWorkbenchEvent, { kind: 'task.activity' }>,
+  'version' | 'taskId' | 'turnId' | 'sequence' | 'base'
+>;
+export type ActivitySink = (activity: Activity) => void;
+const views = {
+  outline: '查看业务目录',
+  search: '查找业务对象',
+  detail: '查看对象字段',
+  sources: '核对原件字段',
+  bindings: '追溯凭证依据',
+  rule_scope: '检查规则适用范围',
+  impact: '检查变更影响',
+  relationships: '查找关联凭证',
+  topology: '梳理业务关系',
+  report: '查看检查报告',
+  openapi: '核对接口契约',
+  implementation: '核对实现情况',
+  next_hops: '查找后续步骤',
+  operation: '查证原操作',
+  pending: '查看待处理事项',
+  decision: '核对决策记录',
+  replay: '正式回放业务流程',
+  what_if: '推演假设（不写入）',
+  preview: '预检模型修改',
+  apply: '提交模型修改',
+  repair: '修正工作稿',
+};
+const tools: Record<ModelingRequest['name'], string> = {
+  get_state: '读取当前模型',
+  inspect: '核对业务来源',
+  read_guide: '查阅建模规则',
+  execute: '检查模型修改',
+  review: '核对待处理事项',
+  rehearse: '回放业务流程',
+};
+const topics = {
+  language: '建模语法',
+  roles: '业务角色',
+  fulfillment: '履约条件',
+  money: '金额规则',
+  time: '业务时点',
+  journey: '业务旅程',
+  breach: '违约处理',
+  review: '审核流程',
+  repair: '工作稿修正',
+};
+const descriptions = {
+  previewed: '预检通过，未保存',
+  committed: '已保存',
+  unchanged: '没有需要保存的变更',
+  needs_facts: '等待补充事实',
+  needs_approval: '等待批准',
+  invalid: '工作稿未通过检查',
+  denied: '未获授权',
+  stale: '模型版本已变化',
+  unknown: '写入结果待查证',
+  invalid_arguments: '调用参数不符合要求',
+  draft_required: '需继续修正原工作稿',
+  repair_budget: '已到自动修正上限',
+  stopped: '未执行',
+  cancelled: '已停止',
+  failed: '执行未成功',
+};
+function allowed<T extends object>(map: T, key: unknown) {
+  return typeof key === 'string' && Object.hasOwn(map, key)
+    ? (key as keyof T)
+    : undefined;
+}
+function field(obj: unknown, key: string): unknown {
+  return obj && typeof obj === 'object' ? Reflect.get(obj, key) : undefined;
+}
+function summary(result: object, outcome: string) {
+  const reason = allowed(descriptions, outcome);
+  if (reason) return descriptions[reason];
+  const count = field(result, 'compiledCount'),
+    total = field(result, 'totalCount');
+  if (typeof count === 'number' && typeof total === 'number')
+    return `${count} / ${total} 步 · ${field(result, 'passed') ? '通过' : '存在缺口'}`;
+  const data = field(result, 'data');
+  const items = field(data, 'items') ?? field(data, 'sections');
+  if (Array.isArray(items)) {
+    const titles = items
+      .slice(0, 2)
+      .map((item) => field(item, 'fieldLabel') ?? field(item, 'title'))
+      .filter((v): v is string => typeof v === 'string')
+      .map((v) => v.slice(0, 40));
+    return items.length
+      ? `${items.length} 项${titles.length ? ' · ' + titles.join('、') : ''}${field(data, 'nextCursor') ? '（还有更多）' : ''}`
+      : '本次未找到匹配项';
+  }
+  return undefined;
+}
+
+/** Only project known business metadata, never a program, search query or provider error. */
+export async function withToolActivity<T extends object>(
+  emit: ActivitySink,
+  name: string,
+  args: unknown,
+  callId: string,
+  signal: AbortSignal,
+  call: () => Promise<T>,
+): Promise<T> {
+  const tool = allowed(tools, name);
+  if (!tool) return call();
+  const view = allowed(
+    views,
+    tool === 'execute'
+      ? field(args, 'editId')
+        ? 'repair'
+        : field(args, 'intent')
+      : (field(args, 'view') ?? field(args, 'mode')),
+  );
+  const requested = field(args, 'topics');
+  const sections =
+    tool === 'read_guide' && Array.isArray(requested)
+      ? requested
+          .flatMap((k) => {
+            const topic = allowed(topics, k);
+            return topic ? [topics[topic]] : [];
+          })
+          .slice(0, 3)
+      : [];
+  const label = view
+    ? views[view]
+    : sections.length
+      ? `查阅${sections.join('、')}`
+      : tools[tool];
+  const common = {
+    kind: 'task.activity',
+    activityId: randomUUID(),
+    phase: 'tool',
+    toolName: tool,
+    callId,
+    view,
+    label,
+  } as const;
+  const start = performance.now();
+  emit({ ...common, status: 'started' });
+  let result: T | undefined;
+  try {
+    result = await call();
+    return result;
+  } finally {
+    const value = field(result, 'status');
+    const outcome =
+      value === 'ok'
+        ? field(result, 'passed') === false
+          ? 'gaps'
+          : 'ok'
+        : (allowed(descriptions, value) ??
+          (signal.aborted ? 'cancelled' : 'failed'));
+    const success = [
+      'ok',
+      'previewed',
+      'committed',
+      'unchanged',
+      'needs_facts',
+      'needs_approval',
+    ].includes(outcome);
+    emit({
+      ...common,
+      status: success ? 'completed' : 'failed',
+      outcome,
+      durationMs: Math.round(performance.now() - start),
+      detail: summary(result ?? {}, outcome),
+    });
+  }
+}

@@ -40,12 +40,23 @@ function describe(event: ModelingWorkbenchEvent): string[] {
       return [
         `${event.mode === 'R' ? '仅讨论 / 只读' : '编辑模型'} · v${event.base.revision}${event.title ? ` · ${event.title}` : ''}`,
       ];
-    case 'task.activity':
+    case 'task.activity': {
+      const state =
+        event.outcome === 'needs_approval'
+          ? '等待批准'
+          : event.outcome === 'needs_facts'
+            ? '等待补充事实'
+            : event.outcome === 'cancelled'
+              ? '已停止'
+              : { started: '进行中', completed: '已完成', failed: '失败' }[
+                  event.status
+                ];
       return [
-        `${{ started: '进行中', completed: '已完成', failed: '失败' }[event.status]} · ${event.label}${event.detail ? `：${event.detail}` : ''}`,
+        `${state} · ${event.label}${event.detail && event.detail !== state ? `：${event.detail}` : ''}`,
       ];
-    case 'assistant.delta':
-      // Deltas can be partial JSON. Only task.finished carries a validated answer.
+    }
+    case 'assistant.draft':
+      // The CLI prints only validated answers, including in JSON mode.
       return [];
     case 'source.resolved':
       return event.sources.map(
@@ -178,6 +189,7 @@ export async function workbenchCommand(
           unsuccessful = event.status !== 'completed';
         if (event.kind === 'rehearsal.finished')
           rehearsalFailed = !event.passed;
+        if (event.kind === 'assistant.draft') return;
         if (binaryOutput) ctx.stdout(JSON.stringify(event));
         else for (const line of describe(event)) ctx.stdout(line);
       },
