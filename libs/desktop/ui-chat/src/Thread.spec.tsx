@@ -117,6 +117,85 @@ describe('Thread', () => {
     expect(action).toHaveBeenCalledExactlyOnceWith('edited');
   });
 
+  it('puts the host edit action on the matching user question before its reply', () => {
+    const edit = vi.fn();
+    render(
+      <ExternalThreadProvider
+        adapter={{
+          messages: [
+            { id: 'editable', role: 'user', content: '更新哪项交付？' },
+            { id: 'reply', role: 'assistant', content: '已更新交付请求' },
+            { id: 'read-only', role: 'user', content: '只读问题' },
+          ],
+          convertMessage: (message: ThreadMessageLike) => message,
+          onNew: vi.fn(),
+        }}
+      >
+        <Thread
+          components={{
+            renderUserMessageAction: (messageId) =>
+              messageId === 'editable' ? (
+                <button type="button" onClick={() => edit(messageId)}>
+                  编辑问题
+                </button>
+              ) : null,
+          }}
+        />
+      </ExternalThreadProvider>,
+    );
+
+    const question = screen.getByText('更新哪项交付？');
+    const message = question.closest<HTMLElement>('[data-role="user"]');
+    assert(message);
+    const action = within(message).getByRole('button', { name: '编辑问题' });
+    expect(screen.getAllByRole('button', { name: '编辑问题' })).toEqual([
+      action,
+    ]);
+    expect(question.compareDocumentPosition(action)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    action.focus();
+    expect(action).toHaveFocus();
+    fireEvent.click(action);
+    expect(edit).toHaveBeenCalledExactlyOnceWith('editable');
+  });
+
+  it.each([false, true])(
+    'puts host footer content in the scroll viewport (with messages: %s)',
+    async (hasMessages) => {
+      const { container } = render(
+        <ExternalThreadProvider
+          adapter={{
+            messages: hasMessages
+              ? [{ id: 'reply', role: 'assistant', content: '核对结果' }]
+              : [],
+            convertMessage: (message: ThreadMessageLike) => message,
+            onNew: vi.fn(),
+          }}
+        >
+          <Thread
+            components={{
+              renderThreadFooter: () => <button type="button">下一步</button>,
+            }}
+          />
+          <ThreadComposer />
+        </ExternalThreadProvider>,
+      );
+      const viewport = container.querySelector<HTMLElement>(
+        '[data-slot="aui_thread-viewport"]',
+      );
+      assert(viewport);
+      const footer = within(viewport).getByRole('button', { name: '下一步' });
+      const previous = await within(viewport).findByText(
+        hasMessages ? '核对结果' : '有什么想讨论的？',
+      );
+      expect(previous.compareDocumentPosition(footer)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      expect(within(viewport).queryByRole('textbox')).toBeNull();
+    },
+  );
+
   it('keeps a denied retry error visible and leaves recovery available on other replies', () => {
     const onReload = vi.fn(async () => undefined);
     render(
@@ -496,11 +575,12 @@ describe('Thread', () => {
       <ExternalThreadProvider
         adapter={{ messages: [], convertMessage: (message) => message, onNew }}
       >
-        <ThreadComposer characterLimit={4} />
+        <ThreadComposer compact sendLabel="继续提问" characterLimit={4} />
       </ExternalThreadProvider>,
     );
     const input = screen.getByRole('textbox');
-    const send = screen.getByRole('button', { name: '发送' });
+    const send = screen.getByRole('button', { name: '继续提问' });
+    expect(send).toHaveAttribute('aria-label', '继续提问');
     fireEvent.change(input, { target: { value: '中文审阅稿' } });
     expect(input).toHaveValue('中文审阅稿');
     expect(send).toBeDisabled();
@@ -544,12 +624,19 @@ describe('Thread', () => {
           <Thread />
         </ExternalThreadProvider>,
       );
-      for (const label of ['复制', '重新生成', '导出 Markdown']) {
-        expect(
-          within(screen.getByRole('button', { name: label })).getByText(label),
-        ).not.toHaveClass('sr-only');
-      }
-      fireEvent.click(screen.getByRole('button', { name: '导出 Markdown' }));
+      expect(screen.getByRole('button', { name: '复制' })).toBeVisible();
+      const reload = screen.getByRole('button', { name: '重新生成' });
+      expect(reload).toBeVisible();
+      const more = screen.getByRole('button', { name: '更多操作' });
+      expect(screen.queryByText('导出 Markdown')).toBeNull();
+      more.focus();
+      fireEvent.keyDown(more, { key: 'ArrowDown' });
+      const menu = await screen.findByRole('menu', { name: '更多操作' });
+      const download = within(menu).getByRole('menuitem', {
+        name: '导出 Markdown',
+      });
+      await waitFor(() => expect(download).toHaveFocus());
+      fireEvent.keyDown(download, { key: 'Enter' });
       expect(createObjectURL).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'text/markdown',
@@ -557,7 +644,8 @@ describe('Thread', () => {
         }),
       );
       expect(click).toHaveBeenCalledOnce();
-      fireEvent.click(screen.getByRole('button', { name: '重新生成' }));
+      await waitFor(() => expect(more).toHaveFocus());
+      fireEvent.click(reload);
       await waitFor(() =>
         expect(onReload).toHaveBeenCalledWith('user', expect.anything()),
       );

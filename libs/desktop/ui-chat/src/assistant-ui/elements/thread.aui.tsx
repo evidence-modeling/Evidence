@@ -20,7 +20,16 @@ import {
   ToolGroupTrigger,
 } from './tool-group.aui';
 import { TooltipIconButton } from './tooltip-icon-button';
-import { Button, Skeleton, cn } from '@evidence/desktop-ui-kit';
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Skeleton,
+  cn,
+} from '@evidence/desktop-ui-kit';
 import {
   ActionBarPrimitive,
   AuiIf,
@@ -47,6 +56,7 @@ import {
   ChevronRightIcon,
   CopyIcon,
   DownloadIcon,
+  EllipsisIcon,
   PencilIcon,
   RefreshCwIcon,
   TriangleAlertIcon,
@@ -182,7 +192,9 @@ const reasoningDuration = (timing: ThreadGroupPart['timing']) =>
  * `summarizeToolGroup` customize the card and its group heading. When `TaskGroup`
  * is set, tools with a nested conversation render through it.
  * `renderUserMessageHeader` adds context immediately above a user bubble.
- * `renderAssistantActionBarExtra` adds actions beside the copy button.
+ * `renderUserMessageAction` replaces the user message's built-in edit action.
+ * `renderAssistantActionBarExtra` adds actions beside the reply controls.
+ * `renderThreadFooter` adds content after the messages in the scroll viewport.
  * `canReloadMessage` controls regeneration and error recovery for each reply.
  */
 export type ThreadComponents = {
@@ -198,8 +210,10 @@ export type ThreadComponents = {
   compactToolGroup?: (messageId: string, count: number) => string | undefined;
   TaskGroup?: ComponentType<{ group: ThreadGroupPart }> | undefined;
   renderUserMessageHeader?: (messageId: string) => ReactNode;
+  renderUserMessageAction?: (messageId: string) => ReactNode;
   renderAssistantMessageFooter?: (messageId: string) => ReactNode;
   renderAssistantActionBarExtra?: (messageId: string) => ReactNode;
+  renderThreadFooter?: () => ReactNode;
   canReloadMessage?: (messageId: string) => boolean;
 };
 
@@ -301,7 +315,7 @@ const ThreadHistorySkeleton: FC = () => (
 export const Thread: FC<{ components?: ThreadComponents }> = ({
   components = EMPTY_COMPONENTS,
 }) => {
-  const { Welcome = ThreadWelcome } = components;
+  const { Welcome = ThreadWelcome, renderThreadFooter } = components;
   return (
     <ThreadComponentsContext.Provider value={components}>
       <ThreadPrimitive.Root className="aui-root aui-thread-root @container flex min-h-0 flex-1 flex-col bg-surface [--composer-radius:1rem]">
@@ -328,6 +342,7 @@ export const Thread: FC<{ components?: ThreadComponents }> = ({
               <ThreadPrimitive.Messages>
                 {() => <ThreadMessage />}
               </ThreadPrimitive.Messages>
+              {renderThreadFooter?.()}
             </div>
             <ThreadPrimitive.ViewportFooter className="aui-thread-viewport-footer sticky bottom-0 mt-auto flex flex-col overflow-visible">
               <ThreadScrollToBottom />
@@ -565,6 +580,7 @@ export const ThreadComposer: FC<ThreadComposerProps> = ({
         <ComposerAction
           ComposerExtra={ComposerExtra}
           beforeSend={beforeSend}
+          compact={compact}
           sendLabel={sendLabel}
           disabled={sendDisabled}
         />
@@ -601,9 +617,10 @@ export const ThreadComposer: FC<ThreadComposerProps> = ({
 const ComposerAction: FC<
   Pick<
     ThreadComposerProps,
-    'ComposerExtra' | 'beforeSend' | 'disabled' | 'sendLabel'
+    'ComposerExtra' | 'beforeSend' | 'compact' | 'disabled' | 'sendLabel'
   >
-> = ({ ComposerExtra, beforeSend, disabled, sendLabel }) => {
+> = ({ ComposerExtra, beforeSend, compact, disabled, sendLabel }) => {
+  const accessibleSendLabel = sendLabel || '发送';
   // The stop control only cancels the send while no run it could stop is going.
   const isSending = useAuiState(
     (s) =>
@@ -622,7 +639,7 @@ const ComposerAction: FC<
           }
         >
           <ComposerPrimitive.Send disabled={disabled} asChild>
-            {sendLabel ? (
+            {sendLabel && !compact ? (
               <Button
                 type="button"
                 size="xs"
@@ -633,15 +650,18 @@ const ComposerAction: FC<
               </Button>
             ) : (
               <TooltipIconButton
-                tooltip="发送"
+                tooltip={accessibleSendLabel}
                 side="bottom"
                 type="button"
                 variant="default"
                 size="icon"
-                className="aui-composer-send size-7 rounded-full"
-                aria-label="发送"
+                className="aui-composer-send size-7 shrink-0 rounded-full"
+                aria-label={accessibleSendLabel}
               >
-                <ArrowUpIcon className="aui-composer-send-icon size-4" />
+                <ArrowUpIcon
+                  aria-hidden
+                  className="aui-composer-send-icon size-4"
+                />
               </TooltipIconButton>
             )}
           </ComposerPrimitive.Send>
@@ -882,7 +902,6 @@ const AssistantActionBar: FC = () => {
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning
-      autohide={extra ? 'never' : 'not-last'}
       className="aui-assistant-action-bar-root text-muted-foreground col-start-3 row-start-2 -ms-1 flex flex-wrap gap-1"
     >
       <CopyAnswer />
@@ -923,14 +942,40 @@ const AssistantActionBar: FC = () => {
           </Button>
         </ActionBarPrimitive.Reload>
       </AuiIf>
-      <ActionBarPrimitive.ExportMarkdown asChild>
-        <Button type="button" variant="ghost" size="xs">
-          <DownloadIcon aria-hidden className="size-3.5" />
-          导出 Markdown
-        </Button>
-      </ActionBarPrimitive.ExportMarkdown>
+      <AssistantMoreActions />
       {extra}
     </ActionBarPrimitive.Root>
+  );
+};
+
+const AssistantMoreActions: FC = () => {
+  const canExport = useAuiState(
+    (s) =>
+      s.message.status?.type !== 'running' &&
+      s.message.parts.some(
+        (part) => part.type === 'text' && part.text.length > 0,
+      ),
+  );
+  if (!canExport) return null;
+
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <TooltipIconButton type="button" tooltip="更多操作">
+          <EllipsisIcon aria-hidden />
+        </TooltipIconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" sideOffset={4}>
+        <DropdownMenuGroup>
+          <DropdownMenuItem asChild>
+            <ActionBarPrimitive.ExportMarkdown>
+              <DownloadIcon aria-hidden className="size-3.5" />
+              导出 Markdown
+            </ActionBarPrimitive.ExportMarkdown>
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
 
@@ -1037,23 +1082,29 @@ const UserImagePart: ImageMessagePartComponent = (part) => (
 );
 
 const UserMessage: FC = () => {
-  const { renderUserMessageHeader } = useContext(ThreadComponentsContext);
+  const { renderUserMessageHeader, renderUserMessageAction } = useContext(
+    ThreadComponentsContext,
+  );
   const messageId = useAuiState((s) => s.message.id);
+  const canEdit = useAuiState((s) => s.thread.capabilities.edit);
   const header = renderUserMessageHeader?.(messageId);
+  const action = renderUserMessageAction
+    ? renderUserMessageAction(messageId)
+    : canEdit && defaultUserEditAction;
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
-      className="motion-safe:animate-message-enter grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto] [&:where(>*)]:col-start-2"
+      className="motion-safe:animate-message-enter grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
       data-role="user"
       data-message-id={messageId}
     >
-      <div className="flex flex-wrap justify-end gap-2 empty:hidden">
+      <div className="col-start-2 flex flex-wrap justify-end gap-2 empty:hidden">
         <MessagePrimitive.Attachments>
           {() => <HistoryAttachment />}
         </MessagePrimitive.Attachments>
       </div>
 
-      <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">
+      <div className="aui-user-message-content-wrapper col-start-2 min-w-0">
         {header && (
           <div
             data-slot="aui_user-message-header"
@@ -1062,7 +1113,7 @@ const UserMessage: FC = () => {
             {header}
           </div>
         )}
-        <div className="aui-user-message-content peer bg-muted text-foreground rounded-(--composer-radius) px-4 py-2 wrap-break-word empty:hidden">
+        <div className="aui-user-message-content bg-muted text-foreground rounded-(--composer-radius) px-4 py-2 wrap-break-word empty:hidden">
           <MessagePrimitive.Parts
             components={{
               File: UserFilePart,
@@ -1071,36 +1122,34 @@ const UserMessage: FC = () => {
             }}
           />
         </div>
-        <AuiIf condition={(s) => s.thread.capabilities.edit}>
-          <div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 peer-empty:hidden rtl:translate-x-full">
-            <UserActionBar />
-          </div>
-        </AuiIf>
       </div>
 
-      <BranchPicker
-        data-slot="aui_user-branch-picker"
-        className="col-span-full col-start-1 -me-1 justify-end"
-      />
+      <div className="col-span-full flex flex-wrap items-center justify-end gap-1 empty:hidden">
+        <BranchPicker data-slot="aui_user-branch-picker" />
+        {action ? (
+          <ActionBarPrimitive.Root
+            hideWhenRunning
+            className="aui-user-action-bar-root flex items-center"
+          >
+            {action}
+          </ActionBarPrimitive.Root>
+        ) : null}
+      </div>
     </MessagePrimitive.Root>
   );
 };
 
-const UserActionBar: FC = () => {
-  return (
-    <ActionBarPrimitive.Root
-      hideWhenRunning
-      autohide="not-last"
-      className="aui-user-action-bar-root flex flex-col items-end"
+const defaultUserEditAction = (
+  <ActionBarPrimitive.Edit asChild>
+    <TooltipIconButton
+      type="button"
+      tooltip="编辑"
+      className="aui-user-action-edit"
     >
-      <ActionBarPrimitive.Edit asChild>
-        <TooltipIconButton tooltip="编辑" className="aui-user-action-edit">
-          <PencilIcon />
-        </TooltipIconButton>
-      </ActionBarPrimitive.Edit>
-    </ActionBarPrimitive.Root>
-  );
-};
+      <PencilIcon aria-hidden />
+    </TooltipIconButton>
+  </ActionBarPrimitive.Edit>
+);
 
 const EditComposer: FC = () => {
   return (
