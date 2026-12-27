@@ -88,6 +88,22 @@ const envelope = {
 export const ModelingWorkbenchEventSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     ...envelope,
+    kind: z.literal('task.activity'),
+    activityId: id,
+    phase: z.enum(['tool', 'validation', 'answer']),
+    status: z.enum(['started', 'completed', 'failed']),
+    label: text,
+    detail: text.optional(),
+    toolName: text.optional(),
+    callId: text.optional(),
+  }),
+  z.strictObject({
+    ...envelope,
+    kind: z.literal('assistant.delta'),
+    text,
+  }),
+  z.strictObject({
+    ...envelope,
     kind: z.literal('task.started'),
     mode: ModelingModeSchema,
     selection: ModelingWorkbenchSelectionSchema.optional(),

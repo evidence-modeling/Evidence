@@ -708,3 +708,62 @@ it('aborts an in-flight turn without turning cancellation into a failed operatio
   expect(events.at(-1)).toMatchObject({ status: 'cancelled', saved: false });
   expect(await workspaceFingerprint(root)).toBe(before);
 });
+
+it('publishes tool activity and unverified answer deltas during a prompt', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root, { readOnly: true });
+  cleanups.push(() => editor.close());
+  const taskId = randomUUID();
+  const events: ModelingWorkbenchEvent[] = [];
+  const task = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: taskId,
+      subject: 'desktop-modeler',
+      mode: 'R',
+      contexts: 'all',
+      createContexts: false,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify: (event) => events.push(event),
+    prompt: () => ({
+      async run({ onStream }) {
+        onStream?.({ kind: 'tool_started', name: 'inspect', callId: 'call-1' });
+        onStream?.({
+          kind: 'tool_finished',
+          name: 'inspect',
+          callId: 'call-1',
+        });
+        onStream?.({
+          kind: 'answer_delta',
+          text: '已找到相关订单。',
+          verified: false,
+        });
+        return { status: 'completed', answer: '已找到相关订单。' };
+      },
+    }),
+  });
+  cleanups.push(() => task.close());
+  await task.run(randomUUID(), { kind: 'prompt', text: '查找订单' });
+  expect(events).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        kind: 'task.activity',
+        phase: 'tool',
+        status: 'started',
+        toolName: 'inspect',
+      }),
+      expect.objectContaining({
+        kind: 'task.activity',
+        phase: 'tool',
+        status: 'completed',
+        toolName: 'inspect',
+      }),
+      expect.objectContaining({
+        kind: 'assistant.delta',
+        text: '已找到相关订单。',
+      }),
+    ]),
+  );
+});

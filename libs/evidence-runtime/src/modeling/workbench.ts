@@ -5,6 +5,7 @@ import {
   type BuiltinPiLaunchConfig,
   type HarnessTelemetry,
   type PiModelingRunner,
+  type PiModelingStreamEvent,
   type TurnTrace,
 } from '@evidence/agent';
 import type { ModelingPort } from '@evidence/mcp/modeling';
@@ -562,6 +563,46 @@ export async function openModelingWorkbench(
           switch (action.kind) {
             case 'prompt': {
               if (!runner) throw Error('AI_NOT_CONFIGURED');
+              const activityIds = new Map<string, string>();
+              const activityLabel = (event: PiModelingStreamEvent) => {
+                if (event.kind === 'answer_delta') return '整理业务回答';
+                switch (event.name) {
+                  case 'get_state':
+                    return '读取当前模型';
+                  case 'inspect':
+                    return '核对业务来源';
+                  case 'read_guide':
+                    return '读取建模规则';
+                  case 'execute':
+                    return '生成模型修改草稿';
+                  case 'rehearse':
+                    return '回放业务流程';
+                  default:
+                    return '处理业务信息';
+                }
+              };
+              const stream = (event: PiModelingStreamEvent) => {
+                if (event.kind === 'answer_delta') {
+                  emit({ kind: 'assistant.delta', text: event.text });
+                  return;
+                }
+                const activityId =
+                  event.kind === 'tool_started'
+                    ? randomUUID()
+                    : (activityIds.get(event.callId) ?? randomUUID());
+                if (event.kind === 'tool_started')
+                  activityIds.set(event.callId, activityId);
+                emit({
+                  kind: 'task.activity',
+                  activityId,
+                  phase: 'tool',
+                  status:
+                    event.kind === 'tool_started' ? 'started' : 'completed',
+                  label: activityLabel(event),
+                  toolName: event.name,
+                  callId: event.callId,
+                });
+              };
               const result = await runner.run({
                 turnId: nextTurnId,
                 text: action.text,
@@ -569,6 +610,7 @@ export async function openModelingWorkbench(
                 focus: focus && { ref: focus.ref },
                 discussionOnly: initial.mode === 'R',
                 traceSpan: trace?.span,
+                onStream: stream,
               });
               answer = result.answer;
               unresolved = result.unresolved;
