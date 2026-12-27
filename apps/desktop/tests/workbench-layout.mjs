@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { copyFixture } from '../scripts/recording/runtime/workspace.mjs';
+import {
+  copyFixture,
+  treeDigest,
+} from '../scripts/recording/runtime/workspace.mjs';
 
 // Check rendered geometry against the active theme, not the default pixel
 // values: sm and md happen to coincide in the first reskin experiment.
@@ -1137,140 +1140,79 @@ export async function checkQuestions(editor, context, temp, requests) {
     .click();
   const review = page.getByRole('region', { name: '业务故事', exact: true });
   await review.getByRole('button', { name: '订单总价 ¥45.00' }).waitFor();
-  const input = page.getByRole('textbox', { name: '业务场景' });
-  const questions = page.getByRole('group', { name: '建议问题' });
-  const thread = page.getByRole('region', { name: '画布 AI 对话' });
-  const readOnly = page
-    .getByRole('radiogroup', { name: '对话模式' })
-    .getByRole('radio', { name: '仅讨论', checked: true });
-  await page.keyboard.press('ControlOrMeta+L');
-  await questions.waitFor();
-  assert((await questions.getByRole('button').count()) <= 3);
+  await page.getByRole('button', { name: '建模任务', exact: true }).click();
+  const task = page.getByRole('complementary', {
+    name: '建模任务',
+    exact: true,
+  });
+  const input = task.getByRole('textbox', { name: '问题或补充事实' });
+  const send = task.getByRole('button', { name: '提交问题' });
+  await task
+    .getByRole('combobox', { name: '任务权限' })
+    .getByText('仅讨论 / 只读', { exact: true })
+    .waitFor();
   for (const width of [1440, 1180, 1279, 1280, 1359, 1360, 820, 390, 320]) {
     await resizeWorkbench(page, width, width === 1440 ? 900 : 760);
     const before = await lensGeometry(review);
     const position = await input.boundingBox();
+    assert(position && position.x >= 0 && position.x + position.width <= width);
     await input.fill('草稿');
-    await questions.waitFor({ state: 'hidden' });
+    assert(await send.isEnabled());
     assert.deepEqual(await lensGeometry(review), before);
-    assert.deepEqual(
-      await input.boundingBox(),
-      position,
-      `${width}px with a draft`,
-    );
-    await input.fill('');
-    await questions.waitFor();
-    assert.deepEqual(await lensGeometry(review), before);
-    assert.deepEqual(
-      await input.boundingBox(),
-      position,
-      `${width}px after clearing`,
-    );
+    await input.clear();
+    assert(await send.isDisabled());
+    assert.deepEqual(await input.boundingBox(), position);
     await snapshot(page, 'questions-' + width);
   }
-  const singleLine = await input.boundingBox();
-  await input.fill('第一行\n第二行');
-  assert((await input.boundingBox()).height > singleLine.height);
-  await input.fill('');
-  await questions.waitFor();
-  assert.deepEqual(await input.boundingBox(), singleLine);
   await resizeWorkbench(page, 1440, 900);
-  const layout = await lensGeometry(review);
-  await input.focus();
-  const ime = await context.newCDPSession(page);
-  await ime.send('Input.imeSetComposition', {
-    text: '单价',
-    selectionStart: 2,
-    selectionEnd: 2,
-  });
-  await questions.waitFor({ state: 'hidden' });
-  assert.equal(await input.inputValue(), '单价');
-  await ime.send('Input.imeSetComposition', {
-    text: '',
-    selectionStart: 0,
-    selectionEnd: 0,
-  });
-  await ime.detach();
-  await questions.waitFor();
-  await questions
-    .getByRole('button', { name: '这些字段来自哪里？' })
-    .press('Enter');
-  assert.equal(await input.inputValue(), '这些字段来自哪里？');
+  const before = await lensGeometry(review);
+  const model = path.join(sample, '.evidence/model');
+  const original = await treeDigest(model);
+  await input.fill('这些字段来自哪里？');
   assert.equal(requests.length, 0);
-  await input.press('Enter');
-  const next = questions.getByRole('button', {
-    name: '如果买 5 件，总价是多少？',
-  });
-  await next.waitFor();
-  await readOnly.waitFor();
-  assert.equal(await thread.getByText(/evidence-story|followUps/).count(), 0);
-  assert.equal(
-    await input.getAttribute('placeholder'),
-    '询问本步凭证、规则或依据…',
-  );
-  const viewport = thread.locator('[data-slot="aui_thread-viewport"]');
-  await viewport.evaluate((node) => {
-    node.scrollTop = 90;
-  });
-  await input.fill('单价草稿');
-  await questions.waitFor({ state: 'hidden' });
-  assert.equal(await viewport.evaluate((node) => node.scrollTop), 90);
-  assert.deepEqual(await lensGeometry(review), layout);
-  await page.getByRole('button', { name: '选择讨论对象' }).click();
-  await page.getByRole('menuitem', { name: '订单总价', exact: true }).click();
-  await page.getByRole('button', { name: '退出审阅讨论' }).waitFor();
-  assert.equal(await input.inputValue(), '');
-  await viewport.evaluate((node) => {
-    node.scrollTop = 0;
-  });
-  await page.getByRole('button', { name: '最近对话' }).click();
-  await page.getByRole('menuitem', { name: /单价草稿/ }).click();
-  await readOnly.waitFor();
-  assert.equal(await input.inputValue(), '单价草稿');
-  assert.equal(await viewport.evaluate((node) => node.scrollTop), 90);
-  await input.fill('');
-  await next.waitFor();
-  await next.press('Shift+Tab');
-  assert.equal(
-    await page.evaluate(() => document.activeElement?.textContent),
-    '单价来自哪张凭证？',
-  );
-  // Opening a field can scroll it into view in the shorter split pane.
-  // Returning to the receipt keeps the step and camera; sending must not scroll.
-  const resumed = await lensGeometry(review);
-  assert.equal(resumed.active, layout.active);
-  assert.equal(resumed.camera, layout.camera);
-  assert.equal(resumed.field, layout.field);
-  await snapshot(page, 'follow-ups');
-  await next.click();
-  assert.equal(await input.inputValue(), '如果买 5 件，总价是多少？');
-  assert.equal(requests.length, 1);
-  await input.press('Enter');
-  await thread.getByText(/假设单价不变.*75.00/).waitFor();
-  await thread
-    .getByRole('button', { name: '第 1 步 · 订单总价' })
-    .nth(1)
+  await send.click();
+  await task.getByText(/签约凭证记录 3 件.*核算总价.*45.00/).waitFor();
+  await task
+    .getByRole('status')
+    .filter({ hasText: '本轮已结束 · 无新保存' })
     .waitFor();
-  // A streaming reply can render the receipt before its follow-ups and save settle.
-  await page.getByRole('button', { name: '发送问题' }).waitFor();
-  assert.equal(await questions.count(), 0);
-  assert.deepEqual(await lensGeometry(review), resumed);
+  const sources = task.getByRole('region', { name: '来源' });
+  const source = sources
+    .getByRole('button', { name: /total_amount_minor|订单总价/ })
+    .first();
+  await source.waitFor();
+  assert.deepEqual(await lensGeometry(review), before);
+  await source.click();
+  await review
+    .locator(
+      '[data-story-lens="business"] [data-story-field="total_amount_minor"][aria-current="true"]',
+    )
+    .waitFor();
+  await task.getByRole('button', { name: '返回原选区' }).click();
+  await input.fill('如果买 5 件，总价是多少？');
+  await send.click();
+  await task
+    .getByText(/假设单价不变.*实际推演总价.*75.00.*正式签约数量还是 3/)
+    .waitFor();
+  const rehearsal = task.getByRole('region', { name: '演练结果' });
+  await rehearsal.getByText(/假设推演 · 不写回模型/).waitFor();
+  await task
+    .getByRole('status')
+    .filter({ hasText: '本轮已结束 · 无新保存' })
+    .waitFor();
   assert.deepEqual(requests, [
     { hypothetical: false, readOnly: true, prior: false },
-    { hypothetical: true, readOnly: true, prior: true },
+    { hypothetical: true, readOnly: true, prior: false },
   ]);
-  await page.keyboard.press('Escape');
-  await thread.waitFor({ state: 'hidden' });
-  await page
-    .getByRole('banner', { name: '工作台顶栏' })
-    .getByRole('status')
-    .waitFor({ state: 'detached' });
+  assert.equal(await treeDigest(model), original);
+  await task.getByRole('button', { name: '收起' }).click();
+  await task.waitFor({ state: 'hidden' });
   await Promise.all([
     page.waitForEvent('close'),
     page.close({ runBeforeUnload: true }),
   ]);
   await editor.bringToFront();
   console.log(
-    'Conversation passed at nine widths, two read-only requests, no layout shift or repeated questions',
+    'Modeling task passed at nine widths: read-only sourced question and isolated recalculation',
   );
 }

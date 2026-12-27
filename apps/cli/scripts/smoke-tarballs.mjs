@@ -15,6 +15,7 @@ import {
   withPaymentServer,
 } from '../../../libs/evidence-acceptance/tests/support/paymentServer.mjs';
 import { checkAppServer } from './app-server-smoke.mjs';
+import { checkInstalledModeling } from './modeling-smoke.mjs';
 import { brunoBinding } from './default-delivery-manifest.mjs';
 import { smokeDefaultDelivery } from './default-delivery-smoke.mjs';
 import {
@@ -149,6 +150,10 @@ async function smokeInstalledCli() {
   assert.match(await evidence('--help'), /^Usage: evidence /m);
   const buildId = await verifyHostResources(installedRoot);
   checkAppServer(process.execPath, [cli], { cwd: project, env, buildId });
+  await checkInstalledModeling(cli, project, env);
+  console.log(
+    'Installed v2 MCP, offline guide, original evidence and unchanged model passed',
+  );
   console.log(
     'Installed CLI app-server handshake and protocol mismatch passed',
   );

@@ -1,51 +1,42 @@
-name: Agent evaluations
+name: Modeling workbench evaluations
 
 on:
   pull_request:
     paths:
-      - 'libs/evidence-agent/**'
-      - 'libs/evidence-sensors/**'
-      - 'libs/evidence-mcp/**'
-      - 'libs/evidence-schema/**'
-      - 'libs/evidence-delivery-contracts/**'
-      - 'libs/evidence-model-core/**'
-      - 'libs/evidence-fulfillment/**'
-      - 'libs/evidence-model-session/**'
-      - 'libs/evidence-evals/**'
+      - 'apps/cli/**'
+      - 'apps/desktop/**'
+      - 'libs/desktop/**'
+      - 'libs/evidence-*/**'
+      - 'test-fixtures/piModel.mjs'
+      - '.github/scripts/modeling-workbench.mjs'
+      - '.github/scripts/modelingWorkbench/**'
+      - 'package.json'
       - '.github/workflows/agent-evals.yml'
       - 'pnpm-lock.yaml'
   workflow_dispatch:
     inputs:
       stage:
-        description: Evaluation stage
+        description: Offline workbench validation or historical replay (neither grants release approval)
         type: choice
         required: true
         default: local
-        options: [local, replay, calibration, focused, diagnostic, formal]
+        options: [local, replay]
       revision:
-        description: Full candidate SHA, required for controlled runs
+        description: Candidate revision; replay requires the full SHA
         type: string
-      cases:
-        description: Space-separated suite/case IDs for focused evaluation
-        type: string
-      budget:
-        description: Approved provider budget reference including 30 calibration calls per online run
-        type: string
-      authorize:
-        description: Authorize paid calls within the approved provider budget
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
-defaults:
-  run:
-    shell: bash
-
 concurrency:
   group: agent-evals-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NX_DAEMON: 'false'
+  NX_NO_CLOUD: 'true'
+  PROMPTFOO_DISABLE_TELEMETRY: '1'
+  PROMPTFOO_DISABLE_UPDATE: '1'
 
 jobs:
   local:
@@ -56,50 +47,35 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.revision || github.sha }}
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
           persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run offline evaluation checks
-        env:
-          REVISION: ${{ inputs.revision || github.sha }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - run: pnpm install --frozen-lockfile
+      - name: Run offline engineering and domain checks
         run: >-
-          node libs/evidence-evals/scripts/release/release-gate.mjs --checkout --revision "$REVISION"
-          --output "$RUNNER_TEMP/gate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --stage local
-      - name: Summarize the PR scope
-        if: always()
+          pnpm nx run-many --targets=build,test --parallel=2 --output-style=static
+          --projects=cli,evidence-schema,evidence-delivery-contracts,evidence-cel,evidence-model-core,evidence-model-session,evidence-fulfillment,evidence-api,evidence-acceptance-compiler,evidence-sensors,evidence-language,evidence-protocol,evidence-mcp,evidence-agent,evidence-runtime,evidence-evals,evidence-delivery-pipeline
+      - name: Verify historical grader and report readers without model access
+        run: pnpm nx run evidence-evals:replay-check
+      - name: Evaluate modeling v2 offline
         run: |
-          dir="$RUNNER_TEMP/gate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          if [[ -f "$dir/status.json" ]]; then
-            jq '{runId, revision, stage, gate, batches: [.batches[] | {name, exitCode}]} + (if .engineeringScope then {engineeringScope} else {} end)' "$dir/status.json" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          for log in "$dir/projects.log" "$dir/project-tests.log"; do
-            if [[ -f "$log" ]]; then
-              # Only expose failed Nx task names from the private batch log.
-              awk '/^Failed tasks:/{failed=1} failed && /^- (cli|evidence-[a-z-]+):(build|test)$/{print $2}' "$log"
-            fi
-          done
+          report="$RUNNER_TEMP/modeling-workbench-local.json"
+          node --import tsx --conditions=@evidence/source .github/scripts/modeling-workbench.mjs --local > "$report"
+          jq -e '.kind == "local" and .passed == true and (.findings | length > 0) and .offlineDomain.passed == true' "$report"
+          echo 'Offline workbench and domain checks passed. Real gateway, performance, and release approval are not assessed here.' >> "$GITHUB_STEP_SUMMARY"
 
-  controlled:
-    if: github.event_name == 'workflow_dispatch' && inputs.stage != 'local'
+  replay:
+    if: github.event_name == 'workflow_dispatch' && inputs.stage == 'replay'
     runs-on: self-hosted
-    environment: ${{ inputs.stage == 'formal' && 'release-formal' || 'evaluation-controlled' }}
-    timeout-minutes: 360
+    environment: evaluation-controlled
+    timeout-minutes: 30
     steps:
-      - name: Check the requested scope
+      - name: Check the requested revision
         env:
           REVISION: ${{ inputs.revision }}
-          STAGE: ${{ inputs.stage }}
-          AUTHORIZED: ${{ inputs.authorize }}
-          BUDGET: ${{ inputs.budget }}
-        run: |
-          [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]
-          if [[ "$STAGE" != replay ]]; then
-            [[ "$AUTHORIZED" == true && -n "$BUDGET" ]]
-          fi
+        run: '[[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]'
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.revision }}
@@ -108,54 +84,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run the pinned evaluation
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm nx build evidence-evals
+      - name: Read the frozen archive without running a model or judge
         env:
-          REVISION: ${{ inputs.revision }}
-          STAGE: ${{ inputs.stage }}
-          CASES: ${{ inputs.cases }}
-          BUDGET: ${{ inputs.budget }}
           ARCHIVE: ${{ vars.P5_ARCHIVE }}
           REVIEWS: ${{ vars.P5_REVIEWS }}
-          CALIBRATION: ${{ vars.P5_CALIBRATION }}
-          BASELINE: ${{ vars.P5_BASELINE }}
-          POLICY: ${{ vars.P5_POLICY }}
-          EVIDENCE_PI_AGENT_DIR: ${{ vars.EVIDENCE_PI_AGENT_DIR }}
-          OPENAI_API_BASE_URL: ${{ vars.OPENAI_API_BASE_URL }}
-          OPENAI_API_KEY: ${{ inputs.stage != 'replay' && secrets.OPENAI_API_KEY || '' }}
         run: |
-          file="$RUNNER_TEMP/gate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          args=(--checkout --revision "$REVISION" --stage "$STAGE" --output "$file")
-          if [[ "$STAGE" == replay ]]; then
-            args+=(--archive "$ARCHIVE")
-            if [[ -n "$REVIEWS" ]]; then args+=(--human "$REVIEWS"); fi
-          else
-            args+=(--authorize --budget "$BUDGET")
-          fi
-          if [[ "$STAGE" == focused ]]; then
-            read -r -a ids <<< "$CASES"
-            for id in "${ids[@]}"; do args+=(--case "$id"); done
-          fi
-          if [[ "$STAGE" == formal ]]; then
-            args+=(--calibration "$CALIBRATION" --baseline "$BASELINE" --policy "$POLICY")
-          fi
-          node libs/evidence-evals/scripts/release/release-gate.mjs "${args[@]}"
-          if [[ "$STAGE" == formal ]]; then
-            jq -e --arg revision "$REVISION" '.stage == "formal" and .revision == $revision and .gate == "passed" and .decision.gate == "passed" and .decision.performance.gate == "passed" and .decision.expectedTasks == 127 and .decision.observedTasks == 127 and (.runId | length > 0) and (.policy.sha256 | length == 64) and (.calibration.sha256 | length == 64)
-              and .roundCalibration.gate == "completed"
-              and .roundCalibration.runId == .runId
-              and .roundCalibration.fingerprint == .judgeFingerprint
-              and (.roundCalibration.routes | length > 0)
-              and .roundCalibration.coverage == [.roundCalibration.routes[] | . + {development: 22, holdout: 8}]
-              and .roundCalibration.unverifiedTasks == []
-              and .calibrationEvidence.version == 2
-              and .calibrationEvidence.runId == .runId
-              and .calibrationEvidence.development.counts.correct == 22
-              and .calibrationEvidence.holdout.counts.correct == 8' "$file/status.json"
-          fi
-      - name: Summarize the evaluated scope
-        if: always()
-        run: |
-          file="$RUNNER_TEMP/gate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/status.json"
-          if [[ -f "$file" ]]; then
-            jq '{runId, revision, stage, gate, policy, calibration, roundCalibration, selection, batches: [.batches[] | {name, exitCode, counts, calibration, calibrationRoutes}], decision: (.decision | if . then {expectedTasks, observedTasks, usage, performance, suites, redlines: (.redlines | length), unresolved: (.unresolved | length)} else null end)}' "$file" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          umask 077
+          test -n "$ARCHIVE"
+          output="$RUNNER_TEMP/historical-replay-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
+          args=(--archive "$ARCHIVE" --output "$output")
+          if [[ -n "$REVIEWS" ]]; then args+=(--human "$REVIEWS"); fi
+          node libs/evidence-evals/scripts/p5/replay.mjs "${args[@]}"
+          echo 'Historical archive replay completed offline; it is not current release evidence.' >> "$GITHUB_STEP_SUMMARY"

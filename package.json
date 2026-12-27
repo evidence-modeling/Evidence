@@ -34,16 +34,11 @@
     "release:preflight": "node .github/scripts/release/preflight.mjs",
     "knip": "knip",
     "knip:prod": "knip --production --include-entry-exports",
-    "evals:regression": "nx run evidence-evals:eval-regression --",
-    "evals:capability": "nx run evidence-evals:eval-capability --",
-    "evals:ablation": "nx run evidence-evals:eval-ablation --",
-    "evals:matrix": "nx run evidence-evals:eval-matrix --",
-    "evals:view": "promptfoo view",
+    "evals:workbench": "node --import tsx --conditions=@evidence/source .github/scripts/modeling-workbench.mjs",
     "docs:dev": "pnpm --filter @evidence/docs dev",
     "docs:build": "nx build docs",
     "docs:preview": "pnpm --filter @evidence/docs preview",
-    "c4:build": "node apps/docs/scripts/build-architecture.mjs",
-    "evals:grader-calibration": "nx run evidence-evals:eval-grader-calibration --"
+    "c4:build": "node apps/docs/scripts/build-architecture.mjs"
   },
   "private": true,
   "packageManager": "pnpm@12.16.1",

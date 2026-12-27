@@ -41,6 +41,10 @@ import {
 import pkg from '../package.json' with { type: 'json' };
 import { checkAppServer } from '../../cli/scripts/app-server-smoke.mjs';
 import {
+  readTools,
+  withModelingCli,
+} from '../../cli/scripts/modeling-smoke.mjs';
+import {
   acceptancePlan,
   assertDefaultDelivery,
   defaultDeliveryCases,
@@ -131,33 +135,6 @@ async function until(promise, ms, label) {
   } finally {
     clearTimeout(timer);
   }
-}
-
-async function withRpc(args, extra, check) {
-  const child = launch(args, { ...extra, ELECTRON_RUN_AS_NODE: '1' });
-  child.stderr.pipe(process.stderr);
-  const lines = createInterface({ input: child.stdout })[
-    Symbol.asyncIterator
-  ]();
-  let serial = 0;
-  const send = (message) =>
-    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
-  async function request(method, params) {
-    const id = ++serial;
-    send({ id, method, params });
-    for (;;) {
-      const { value, done } = await lines.next();
-      assert(!done, `${method}: unexpected EOF`);
-      const reply = JSON.parse(value);
-      if (reply.id !== id) continue;
-      assert(!reply.error, JSON.stringify(reply.error));
-      return reply.result;
-    }
-  }
-  await until(check(request, send), 30000, args.at(-1));
-  child.stdin.end();
-  const [code] = await until(children.get(child), 10000, 'stdio shutdown');
-  assert.equal(code, 0);
 }
 
 async function checkMotion(editor) {
@@ -321,7 +298,7 @@ async function checkAssumptionMotion(editor, context) {
     ),
   ]);
   const inbox = page.getByRole('region', { name: '待确认收件箱' });
-  const review = page.getByRole('region', { name: '业务故事' });
+  const review = page.getByRole('region', { name: '业务故事', exact: true });
   const topBar = page.getByRole('banner', { name: '工作台顶栏' });
   const pending = topBar.getByRole('button', { name: '待确认 1' });
   const blockedDelivery = topBar.getByRole('button', {
@@ -480,18 +457,36 @@ async function run() {
   const questions = [];
   const probe = 'Read the packaged Pi probe workspace';
   const probeName = 'Packaged Pi probe';
-  const probeAnswer = 'Read the workspace through MCP.';
   const agentDir = questionsOnly
     ? path.join(temp, 'profile', 'pi-agent')
     : path.join(temp, 'pi-agent');
   model = await startPiModel(agentDir, ({ prompt, toolResults, tools }) => {
-    if (!prompt.endsWith(probe)) return answerQuestion(prompt, questions);
+    const input = JSON.parse(prompt);
+    if (input.question !== probe)
+      return answerQuestion(prompt, toolResults, tools, questions);
+    assert.deepEqual(tools.toSorted(), readTools);
     if (!toolResults.length) {
-      assert(tools.includes('get_domain_model'));
-      return { tool: { name: 'get_domain_model', arguments: {} } };
+      return {
+        tool: {
+          name: 'inspect',
+          arguments: {
+            view: 'sources',
+            ref: input.state.model,
+            fields: ['name'],
+          },
+        },
+      };
     }
-    assert.equal(JSON.parse(toolResults[0]).document.manifest.name, probeName);
-    return { text: probeAnswer };
+    const [source] = JSON.parse(toolResults[0]).data.items;
+    assert.equal(source.value, probeName);
+    assert(source.citation);
+    return {
+      text: JSON.stringify({
+        answer: `{{${source.citation}}}`,
+        citations: [source.citation],
+        unresolved: [],
+      }),
+    };
   });
   const probeWorkspace = path.join(temp, 'pi-probe');
   await mkdir(probeWorkspace);
@@ -502,10 +497,18 @@ async function run() {
       timeout: 30000,
     });
   await cli('init', '--no-github', '--name', probeName);
-  assert.equal(
-    (await cli('agent', 'exec', '--prompt', probe)).stdout.trim(),
-    probeAnswer,
-  );
+  const events = (
+    await cli('agent', 'exec', '--prompt', probe, '--json')
+  ).stdout
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  const end = events.at(-1);
+  assert.equal(end.kind, 'task.finished');
+  assert.equal(end.status, 'completed');
+  assert.equal(end.answer, probeName);
+  assert.equal(end.saved, false);
+  assert(events.some((event) => event.kind === 'source.resolved'));
   checkpoint('Pi model turn and MCP read passed');
   if (runtimeOnly) return;
 
@@ -633,7 +636,7 @@ async function run() {
   );
 
   const topBar = editor.getByRole('banner', { name: '工作台顶栏' });
-  const review = editor.getByRole('region', { name: '业务故事' });
+  const review = editor.getByRole('region', { name: '业务故事', exact: true });
   const canvasTools = editor.getByRole('group', { name: '画布工具' });
   const canvas = editor.locator('[data-region="canvas-viewport"]');
   const stage = editor.locator('[data-region="story-first-stage"]');
@@ -927,6 +930,7 @@ async function run() {
   const endpoint = new URL(entry.url);
   assert.equal(endpoint.origin, `http://127.0.0.1:${endpoint.port}`);
   const auth = entry.headers?.Authorization;
+  assert.equal(entry.headers?.['Evidence-Modeling-Version'], '2');
   assert(
     typeof auth === 'string' && auth.startsWith('Bearer ') && auth.length > 7,
     'Missing Cursor MCP bearer token',
@@ -954,206 +958,142 @@ async function run() {
       'Inconsistent bridge registration',
     );
   }
-  const storyId = 'smoke-signing';
-  const assumptionId = 'assumption.packaged-smoke';
-  await withRpc(
-    [cliEntry, 'mcp', '--stdio', '--bridge'],
-    proxyEnv,
-    async (request, send) => {
-      const info = await request('initialize', {
-        protocolVersion: '2025-03-26',
-        capabilities: {},
-        clientInfo: { name: 'smoke', version: '1' },
-      });
-      assert(info.serverInfo.name);
-      send({ method: 'notifications/initialized' });
-      const { tools } = await request('tools/list', {});
-      for (const name of [
-        'get_app_state',
-        'get_domain_model',
-        'get_modeling_bootstrap_context',
-        'get_focus_context',
-        'upsert_relationships',
-        'run_sensors',
-        'search_model_entities',
-        'inspect_story',
-        'upsert_stories',
-        'record_assumptions',
-        'evaluate_rule_or_scenario',
-        'inspect_context_map',
-        'get_api_topology',
-        'preview_openapi_contract',
-        'get_canvas_screenshot',
-        'run_stage_gate',
-        'get_api_diff',
-      ]) {
-        assert(
-          tools.some((tool) => tool.name === name),
-          `Missing MCP tool ${name}`,
-        );
-      }
-      const callTool = async (name, args = {}) => {
-        const response = request('tools/call', { name, arguments: args });
-        if (name === 'upsert_stories' || name === 'record_assumptions')
-          checkpoint(name + ' submitted');
-        const result = await response;
-        assert(!result.isError, `${name}: ${result.content[0].text}`);
-        return JSON.parse(result.content[0].text);
-      };
-      assert.equal((await callTool('get_app_state')).isRunning, true);
-      const screenshot = await request('tools/call', {
-        name: 'get_canvas_screenshot',
-        arguments: {},
-      });
-      assert(!screenshot.isError, screenshot.content[0].text);
-      const image = screenshot.content.find((part) => part.type === 'image');
-      assert.equal(image?.mimeType, 'image/png');
-      assert.equal(
-        Buffer.from(image.data, 'base64').subarray(0, 8).toString('hex'),
-        '89504e470d0a1a0a',
-      );
-      await editor.waitForFunction(
-        () => document.body.dataset.evidenceCapture === 'false',
-      );
-      checkpoint('MCP returned a PNG and restored canvas controls');
-      assert.ok((await callTool('get_focus_context')).selection);
-      const index = await callTool('search_model_entities', {
-        category: 'context',
-        limit: 1,
-      });
-      assert(index.total > 0);
-      const [context] = index.items;
-      assert.equal(
-        (
-          await callTool('get_focus_context', {
-            target: { kind: 'entities', nodeRefs: [context.id] },
-          })
-        ).entity.id,
-        context.id,
-      );
-      const readStories = async () =>
-        (await callTool('inspect_story', { includeDrift: false })).stories;
-      const initialStories = await readStories();
-      assert(Array.isArray(initialStories));
-      assert.equal(
-        (await callTool('run_sensors', { includeKeyDataDetails: true }))
-          .keyDataAudit.producedBy,
-        'native',
-      );
-      checkpoint(
-        'MCP bridge and model reads passed (' + tools.length + ' tools)',
-      );
-      const stepId = 'signed';
-      const asOf = '2026-03-31T10:00:00Z';
-      assert(contract.contextRef && contract.roleRefs?.length >= 2);
-      // This starter declares an agreed total, no instance id and an occurrence
-      // clock supplied by asOf. The separate HATEOAS fixture does declare an id.
-      const signing = (extra = {}) => ({
-        stories: [
-          {
-            kind: 'fulfillment',
-            story: {
-              type: 'story',
-              kind: 'primary',
-              id: storyId,
-              title: '签署采购协议',
-              primaryContextRef: contract.contextRef,
-              steps: [
-                {
-                  id: stepId,
-                  sequence: 1,
-                  actorRef: contract.roleRefs[0],
-                  targetActorRef: contract.roleRefs[1],
-                  activity: '签署',
-                  workObjectRef: contract.id,
-                  asOf,
-                  basedOn: [],
-                  values: {
-                    quantity: 1,
-                    total_minor_units: 100,
-                    ...extra,
-                  },
-                },
-              ],
-            },
-          },
-        ],
-      });
-      for (const [field, value] of Object.entries({
-        id: 'smoke-contract',
-        signed_at: asOf,
-      })) {
-        const rejected = await request('tools/call', {
-          name: 'upsert_stories',
-          arguments: signing({ [field]: value }),
+  const checkBridge = (afterSigning) =>
+    withModelingCli(
+      exe,
+      [cliEntry, 'mcp', '--stdio', '--bridge'],
+      { cwd: temp, env: { ...env, ...proxyEnv, ELECTRON_RUN_AS_NODE: '1' } },
+      async (call, { base, data }, names) => {
+        assert.deepEqual(names, readTools);
+        assert.equal(data.mode, 'R');
+        const index = await call('inspect', { view: 'outline', limit: 1 });
+        assert.equal(index.data.items.length, 1);
+        const detail = await call('inspect', {
+          view: 'detail',
+          ref: index.data.items[0].ref,
         });
-        assert.equal(
-          rejected.isError,
-          true,
-          'Unexpectedly accepted values.' + field,
+        assert(detail.data.items.length);
+        const matches = await call('inspect', {
+          view: 'search',
+          query: '签署采购协议',
+          depth: 2,
+        });
+        const stories = matches.data.items.filter(
+          ({ ref }) => ref.kind === 'story',
         );
-        const { error } = rejected.structuredContent;
-        assert.equal(error.code, 'story.value');
-        assert.deepEqual(error.target.path, [
-          'stories',
-          0,
-          'steps',
-          0,
-          'values',
-          field,
-        ]);
-        assert.match(rejected.content[0].text, /\bOPERATION_FAILED\b/);
-        assert(
-          !JSON.stringify(rejected).includes(value),
-          'Rejected value echoed to MCP',
-        );
-        assert.deepEqual(
-          await readStories(),
-          initialStories,
-          `Rejected values.${field} changed the saved stories`,
-        );
-      }
-      checkpoint('procurement input rejections verified');
-      const written = await callTool('upsert_stories', signing());
-      assert.equal(written.saveStatus, 'saved');
-      assert(written.createdIds.includes(storyId));
-      assert(
-        written.rehearsals.some(
-          ({ storyId: id, totalSteps, documentRevision, kind }) =>
-            id === storyId &&
-            totalSteps === 1 &&
-            documentRevision === written.revision &&
-            kind === 'offline-replay',
-        ),
-      );
-      checkpoint('signing saved and replayed at revision ' + written.revision);
-      const recorded = await callTool('record_assumptions', {
-        assumptions: [
-          {
-            type: 'assumption',
-            id: assumptionId,
-            impact: 'high',
-            status: 'ai_assumed',
-            category: 'pricing_and_derivation',
-            summary: '现付不计折扣',
-            rationale: '折扣条件尚待确认。',
-            currentChoice: '不计折扣',
-            alternatives: [
-              {
-                id: 'discount',
-                label: '计入折扣',
-                businessEffect: '结算金额减少。',
-              },
-            ],
-            targetRefs: [{ storyId, stepId }],
-          },
-        ],
-      });
-      assert.equal(recorded.saveStatus, 'saved');
-      assert(recorded.createdIds.includes(assumptionId));
-      assert(recorded.revision > written.revision);
-      checkpoint('assumption saved at revision ' + recorded.revision);
-    },
+        assert.equal(stories.length, afterSigning ? 1 : 0);
+        if (afterSigning) {
+          const replay = await call('rehearse', {
+            mode: 'replay',
+            base,
+            ref: stories[0].ref,
+          });
+          assert.equal(replay.passed, true);
+          assert.equal(replay.totalCount, 1);
+          assert.equal(replay.compiledCount, 1);
+          assert.deepEqual(replay.gaps, []);
+        }
+      },
+    );
+  await checkBridge(false);
+  checkpoint(
+    'Read-only v2 bridge, offline guide and old-tool rejections passed',
+  );
+
+  // Edits belong to the trusted workbench, never the external read-only bridge.
+  await topBar.getByRole('button', { name: '建模任务' }).click();
+  const panel = editor.getByRole('complementary', { name: '建模任务' });
+  const program = panel.getByRole('textbox', { name: 'EML 工作稿' });
+  const edit = async (source) => {
+    const reset = panel.getByRole('button', { name: '新建任务' });
+    if (await reset.isVisible()) await reset.click();
+    for (const [name, option] of [
+      ['任务权限', '编辑模型'],
+      ['操作', 'EML 工作稿'],
+    ]) {
+      await panel.getByRole('combobox', { name, exact: true }).click();
+      await editor.getByRole('option', { name: option, exact: true }).click();
+    }
+    await program.fill(source);
+    await panel.getByRole('button', { name: '申请提交' }).click();
+  };
+  await edit(`const d = Context("课程业务",{kind:"domain"})
+const e = Person("小林",{domain:d})
+const p = Party("溪桥课堂",{domain:d})
+const c = Context("课程创作",{kind:"pre_contract"})
+const r = Role(c,"约稿方",{kind:"party"})
+Assign(p,r)
+Represent(e,p,r)`);
+  await panel.getByRole('button', { name: '确认经办授权事实' }).waitFor();
+  await panel
+    .getByText(/课程业务 \/ 小林.*课程业务 \/ 溪桥课堂.*课程创作 \/ 约稿方/)
+    .waitFor();
+  assert.equal(
+    await panel.getByRole('button', { name: '批准本次修改' }).count(),
+    0,
+  );
+  await panel.getByRole('button', { name: '取消任务' }).click();
+  await panel.getByText(/本轮已取消/).waitFor();
+  const label = (id) =>
+    JSON.stringify(document.entities.find((entity) => entity.id === id).label);
+  const signing = (
+    extra = {},
+  ) => `const c = FindContext(${label(contract.contextRef)})
+const agreement = FindEvidence(c, ${label(contract.id)})
+const s = Story("签署采购协议", {context: c})
+const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(contract.roleRefs[0])}), target: FindRole(c, ${label(contract.roleRefs[1])}), activity: "签署", asOf: "2026-03-31T10:00:00Z", values: {quantity: 1, total_minor_units: 100${Object.entries(
+    extra,
+  )
+    .map(([field, value]) => `, ${field}: ${JSON.stringify(value)}`)
+    .join('')}}})`;
+  for (const [field, value] of Object.entries({
+    id: 'smoke-contract',
+    signed_at: '2026-03-30T10:00:00Z',
+  })) {
+    await edit(signing({ [field]: value }));
+    const block = panel.getByRole('region', { name: '待处理' });
+    await block.getByText('未保存：请修正工作稿。').waitFor();
+    assert(!(await block.textContent()).includes(value));
+    await checkBridge(false);
+  }
+  await edit(signing());
+  await panel.getByText(/已保存版本/).waitFor();
+  await checkBridge(true);
+  checkpoint(
+    'Saved signing story, fresh bridge replay and invalid-input isolation passed',
+  );
+  const assume = (impact) =>
+    `Assume(Step(FindStory("签署采购协议"), "signed"), {impact: "${impact}", category: "pricing_and_derivation", summary: "现付不计折扣", rationale: "折扣条件尚待确认。", currentChoice: "不计折扣", alternatives: [{id: "discount", label: "计入折扣", businessEffect: "结算金额减少。"}]})`;
+  await edit(
+    'Assume(Step(FindStory("签署采购协议"), "signed"), {impact:"high",category:"pricing_and_derivation",summary:"汇率锁定在签约日",rationale:"跨币种结算日尚待确认。",currentChoice:"签约日",alternatives:[{id:"payment",label:"付款日",businessEffect:"折算金额可能变化。"}]})',
+  );
+  await panel.getByRole('button', { name: '批准本次修改' }).waitFor();
+  await panel.getByRole('button', { name: '取消任务' }).click();
+  await panel.getByText(/本轮已取消/).waitFor();
+  await edit(assume('medium'));
+  await panel.getByText(/已保存版本/).waitFor();
+  await panel.getByRole('button', { name: '收起' }).click();
+  const current = await editor.evaluate(async (root) => {
+    const result = await window.evidenceAPI.projects.open(root);
+    if (!result.success) throw Error(result.error);
+    return result.snapshot.document;
+  }, workspace);
+  const storyId = current.stories.find(
+    ({ title }) => title === '签署采购协议',
+  ).id;
+  const [assumption] = current.assumptions.filter(
+    ({ summary }) => summary === '现付不计折扣',
+  );
+  assert(
+    !current.assumptions.some(({ summary }) => summary === '汇率锁定在签约日'),
+  );
+  assert(!current.entities.some(({ label }) => label === '小林'));
+  assert.equal(assumption.impact, 'medium');
+  assert.equal(assumption.status, 'ai_assumed');
+  assert.deepEqual(assumption.targetRefs, [{ storyId, stepId: 'signed' }]);
+  const assumptionId = assumption.id;
+  checkpoint(
+    'Cancelled high-impact proposal; saved and located a new pending assumption',
   );
 
   // Renderer and delivery waits are independent of the stdio session timeout.
