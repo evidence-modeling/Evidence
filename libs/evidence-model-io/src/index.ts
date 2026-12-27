@@ -24,11 +24,16 @@ export {
   resolveModelDirectorySnapshot,
   writeModelDirectory,
   commitModelDirectory,
-  ModelSourceChangedError,
 } from './adapters/diskAdapter.js';
+export {
+  recoverModelTransaction,
+  type ModelTransactionOptions,
+} from './adapters/modelTransaction.js';
+export { ModelTransactionUnknownError } from './adapters/modelTransactionGate.js';
 
 export {
   modelDigestOf,
+  ModelSourceChangedError,
   readModelFingerprint,
   readModelRoot,
   readModelRootBytes,

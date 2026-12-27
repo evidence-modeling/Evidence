@@ -13,6 +13,12 @@ import {
   type ModelSourceParseResult,
 } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
+import {
+  ModelTransactionUnknownError,
+  readIdleTransactionToken,
+} from './modelTransactionGate.js';
+
+export class ModelSourceChangedError extends Error {}
 
 const sourceTrees = new Set<string>(MODEL_SOURCE_TREES);
 
@@ -92,10 +98,8 @@ const collectSourcePaths = async (
   }
 };
 
-/**
- * Managed files under a model root, with their original bytes.
- */
-export async function readModelRootBytes(
+/** Internal: only the journal owner may inspect sources during publication. */
+export async function readModelRootBytesUnchecked(
   root: string,
 ): Promise<ModelRootBytes[]> {
   const paths: string[] = [];
@@ -112,6 +116,26 @@ export async function readModelRootBytes(
         })),
       )),
     );
+  return files;
+}
+
+/** Managed source bytes from one side of each journaled publication. */
+export async function readModelRootBytes(
+  root: string,
+): Promise<ModelRootBytes[]> {
+  const token = readIdleTransactionToken(root);
+  let files: ModelRootBytes[];
+  try {
+    files = await readModelRootBytesUnchecked(root);
+  } catch (error) {
+    if (readIdleTransactionToken(root) !== token)
+      throw new ModelTransactionUnknownError(error);
+    throw error;
+  }
+  // Detect a publication that began and finished during the scan as well
+  // as a writer that is still active, even for ordinary non-verifying reads.
+  if (readIdleTransactionToken(root) !== token)
+    throw new ModelTransactionUnknownError();
   return files;
 }
 

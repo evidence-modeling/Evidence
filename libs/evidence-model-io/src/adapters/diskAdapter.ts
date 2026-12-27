@@ -3,9 +3,15 @@ import { withStagedOutputs, writeFileAtomically } from './atomicIo.js';
 import {
   committedModelDigest,
   isModelSourcePath,
+  ModelSourceChangedError,
   readModelRootFiles,
   readStableModelRoot,
+  type StableModelRoot,
 } from './modelRoot.js';
+import {
+  publishModelTransaction,
+  type ModelTransactionOptions,
+} from './modelTransaction.js';
 import path from 'node:path';
 
 import {
@@ -87,8 +93,15 @@ function parseOrderedModelFiles(files: ModelSourceFile[]) {
   );
 }
 
+export type ModelDirectorySnapshot = Pick<
+  StableModelRoot,
+  'document' | 'issues' | 'sourcePaths' | 'files'
+> & { sourceDigest: string };
+
 /** Read authoring inputs together with the byte revision required for a commit. */
-export async function readModelDirectory(root: string) {
+export async function readModelDirectory(
+  root: string,
+): Promise<ModelDirectorySnapshot> {
   const { document, issues, sourcePaths, files, digest } =
     await readStableModelRoot(root);
   return { document, issues, sourcePaths, files, sourceDigest: digest };
@@ -99,8 +112,6 @@ const readIfPresent = (absolute: string) =>
     if (error.code !== 'ENOENT') throw error;
     return undefined;
   });
-
-export class ModelSourceChangedError extends Error {}
 
 const assertExpected = (
   relative: string,
@@ -213,9 +224,11 @@ export async function commitModelDirectory(
   {
     expectedDigest,
     sourcePaths,
+    transaction,
   }: {
     expectedDigest?: string;
     sourcePaths?: ReadonlyMap<string, string>;
+    transaction?: ModelTransactionOptions;
   } = {},
 ): Promise<
   WriteModelResult & {
@@ -254,52 +267,64 @@ export async function commitModelDirectory(
       unchanged.push(file.path);
     } else {
       written.push(file.path);
-      staged.push({
-        file: path.join(modelDirectory, file.path),
-        content: file.content,
-      });
+      staged.push({ file: file.path, content: file.content });
     }
   }
   const removed = [...previous.keys()];
   for (const relative of removed)
-    staged.push({ file: path.join(modelDirectory, relative), content: null });
+    staged.push({ file: relative, content: null });
 
   const saved = parseOrderedModelFiles(desired);
   if (saved.issues.length)
     throw new Error(
       saved.issues.map(({ path, message }) => `${path}: ${message}`).join('\n'),
     );
-  const changedPaths = [...written, ...removed];
+  const sourceDigest = committedModelDigest(desired, retainedDigests);
   if (staged.length) {
-    for (const relative of changedPaths)
-      await assertSourceFile(modelDirectory, relative);
-    const beforePublish = async () => {
-      if ((await current.rereadDigest()) !== current.digest)
-        throw new ModelSourceChangedError(
-          'WORKSPACE_CHANGED: 写入期间磁盘上的模型已变更，请检查文件后重新加载。',
-        );
-      for (const relative of changedPaths)
-        await assertSourceFile(modelDirectory, relative);
-    };
-    const first = staged[0]!;
-    if (staged.length === 1 && first.content !== null) {
-      // A single replacement needs no backup gap between two renames.
-      await writeFileAtomically(first.file, first.content, {
-        beforeRename: beforePublish,
-      });
+    for (const { file } of staged) await assertSourceFile(modelDirectory, file);
+    if (transaction) {
+      await publishModelTransaction(
+        modelDirectory,
+        current,
+        sourceDigest,
+        staged,
+        transaction,
+      );
     } else {
-      await withStagedOutputs({ files: staged }, async (swap) => {
-        await beforePublish();
-        swap();
-        return true;
-      });
+      const beforePublish = async () => {
+        if ((await current.rereadDigest()) !== current.digest)
+          throw new ModelSourceChangedError(
+            'WORKSPACE_CHANGED: 写入期间磁盘上的模型已变更，请检查文件后重新加载。',
+          );
+        for (const { file } of staged)
+          await assertSourceFile(modelDirectory, file);
+      };
+      const first = staged[0]!;
+      if (staged.length === 1 && first.content !== null) {
+        // A single replacement needs no backup gap between two renames.
+        await writeFileAtomically(
+          path.join(modelDirectory, first.file),
+          first.content,
+          { beforeRename: beforePublish },
+        );
+      } else {
+        const files = staged.map(({ file, content }) => ({
+          file: path.join(modelDirectory, file),
+          content,
+        }));
+        await withStagedOutputs({ files }, async (swap) => {
+          await beforePublish();
+          swap();
+          return true;
+        });
+      }
     }
   }
   return {
     written,
     unchanged,
     removed,
-    sourceDigest: committedModelDigest(desired, retainedDigests),
+    sourceDigest,
     savedDocument: saved.document,
     sourcePaths: saved.sourcePaths,
   };
