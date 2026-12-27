@@ -25,9 +25,12 @@ export class RuleBindingError extends Error {
     readonly alias: string,
     readonly entityRef: string,
     sources: readonly RuleBindingCandidate[],
+    repeatedInstanceId?: string,
   ) {
     super(
-      `${ruleRef}: binding '${alias}' requires one '${entityRef}' example, found ${sources.length}.`,
+      repeatedInstanceId !== undefined
+        ? `${ruleRef}: binding '${alias}' selects '${entityRef}' instance '${repeatedInstanceId}' more than once.`
+        : `${ruleRef}: binding '${alias}' requires one '${entityRef}' example, found ${sources.length}.`,
     );
     this.candidates = sources.map(({ entityRef, instanceId, stepRef }) => ({
       entityRef,
@@ -101,9 +104,24 @@ export function resolveRuleBindings(
       matchesRuleBinding(graph, entityRef, binding.ref),
     );
     if (mode === 'preview' && !sources.length) return;
-    if (binding.cardinality === 'many')
+    if (binding.cardinality === 'many') {
+      const seen = new Set<string>();
+      for (const { instanceId } of sources) {
+        if (instanceId === undefined) continue;
+        if (seen.has(instanceId)) {
+          if (mode === 'preview') return;
+          throw new RuleBindingError(
+            rule.id,
+            alias,
+            binding.ref,
+            sources,
+            instanceId,
+          );
+        }
+        seen.add(instanceId);
+      }
       bindings[alias] = sources.map(({ values }) => values);
-    else if (sources.length === 1) bindings[alias] = sources[0]!.values;
+    } else if (sources.length === 1) bindings[alias] = sources[0]!.values;
     else if (mode === 'preview') return;
     else if (!sources.length && mode.has(binding.ref)) bindings[alias] = null;
     else throw new RuleBindingError(rule.id, alias, binding.ref, sources);

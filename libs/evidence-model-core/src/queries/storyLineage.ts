@@ -65,6 +65,7 @@ export interface OwnedStoryStep extends StoryFactOwner {
   rehearsal?: {
     authoredAsOf?: string;
     timeShiftMs: number;
+    overriddenClock?: true;
     values?: StoryStepAST['values'];
   };
 }
@@ -113,6 +114,7 @@ export function applyStoryRehearsal(
     rehearsal: {
       authoredAsOf: step.asOf,
       timeShiftMs,
+      ...(override?.asOf !== undefined && { overriddenClock: true }),
       values: override?.values,
     },
   };

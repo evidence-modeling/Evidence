@@ -263,6 +263,53 @@ it('distinguishes deadline, verified incident and unrelated events and retains s
   expect(runtime.get('request')?.requestState).toBe('breached');
 });
 
+it('rejects repeated selection of the same original for a many rule binding', () => {
+  if (!request || !receipt) throw new Error('Missing payment fixtures');
+  const requestRef = request.workObjectRef;
+  const receiptRef = receipt.workObjectRef;
+  const unique: RuleAST = {
+    ...completion,
+    kind: 'precondition',
+    expression: 'size(requests) == 1',
+    id: 'rule.original-once',
+    trigger: { event: 'before_emit', subjectRef: receiptRef },
+    bindings: { requests: { ref: requestRef, cardinality: 'many' } },
+  };
+  const runtime = createFulfillmentRuntime(
+    { ...model, rules: [...model.rules, unique] },
+    ports,
+  );
+  expect(runtime.dispatch(command)).toMatchObject({ ok: true });
+  expect(
+    runtime.dispatch({
+      entityRef: requestRef,
+      actingRoleRef: request!.actorRef,
+      callerInputs: requestInputs,
+      parentInstanceIds: ['contract'],
+      injectedInstanceId: 'original',
+      asOf: request.asOf,
+    }),
+  ).toMatchObject({ ok: true });
+  const receive = {
+    entityRef: receiptRef,
+    actingRoleRef: receipt.actorRef,
+    callerInputs: { paid_minor_units: 200 },
+    asOf: receipt.asOf,
+  };
+  expect(
+    runtime.dispatch({
+      ...receive,
+      parentInstanceIds: ['original', 'original'],
+    }),
+  ).toMatchObject({
+    ok: false,
+    failedRuleRef: unique.id,
+    message: expect.stringContaining("instance 'original' more than once"),
+  });
+  expect(
+    runtime.dispatch({ ...receive, parentInstanceIds: ['original'] }),
+  ).toMatchObject({ ok: true });
+});
 it('evaluates only explicit clock predicates at the exact deadline', () => {
   if (!request) throw new Error('Missing payment request');
   const requestRef = request.workObjectRef;

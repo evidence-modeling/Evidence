@@ -74,9 +74,9 @@ export const validateTypedValue = (
       }
       if (
         typeof value['minorUnits'] !== 'number' ||
-        !Number.isInteger(value['minorUnits'])
+        !Number.isSafeInteger(value['minorUnits'])
       ) {
-        return 'minorUnits must be an integer';
+        return 'minorUnits must be a safe integer';
       }
       if (
         typeof value['currency'] !== 'string' ||

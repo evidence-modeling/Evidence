@@ -62,6 +62,8 @@ export interface ResolvedStoryStep extends StoryStepAST {
   instanceLabel?: string;
   actorInstanceName?: string;
   recipientInstanceName?: string;
+  instanceOverrideFields?: readonly string[];
+  instanceClock?: true;
 }
 
 export interface ResolvedStoryFixture extends StoryFixtureAST {
@@ -253,6 +255,13 @@ function expand(
         ...owner,
         ...(actorInstanceName && { actorInstanceName }),
         ...(recipientInstanceName && { recipientInstanceName }),
+        ...(rehearsal?.values && {
+          instanceOverrideFields: Object.keys(rehearsal.values),
+        }),
+        ...(rehearsal &&
+          (rehearsal.overriddenClock || rehearsal.timeShiftMs) && {
+            instanceClock: true as const,
+          }),
         sequence: index + 1,
         values: replaceReplayIds(values, ids) as StoryStepAST['values'],
         basedOn: dependencies,

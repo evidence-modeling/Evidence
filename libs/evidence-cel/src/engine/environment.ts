@@ -1,4 +1,5 @@
 import { Environment } from '@marcbachmann/cel-js';
+import { royaltyFunctions } from './royaltyFunctions.js';
 
 function sum(values: readonly bigint[]) {
   let total = 0n;
@@ -16,7 +17,7 @@ function sum(values: readonly bigint[]) {
 export function createCelEnvironment(
   options: ConstructorParameters<typeof Environment>[0],
 ) {
-  return new Environment(options).registerFunction({
+  const env = new Environment(options).registerFunction({
     name: 'sum',
     receiverType: 'list',
     returnType: 'int',
@@ -24,4 +25,6 @@ export function createCelEnvironment(
     params: [],
     handler: sum,
   });
+  for (const definition of royaltyFunctions) env.registerFunction(definition);
+  return env;
 }

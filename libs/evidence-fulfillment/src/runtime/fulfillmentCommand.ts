@@ -138,6 +138,19 @@ export function createFulfillmentCommandProcessor(
       ...facts.lineage(parents).filter((f) => f.entityRef !== entityRef),
       candidate,
     ];
+    // Lineage visits each ancestor once. Keep repeated *explicit* selections
+    // visible to rules so a collection cannot silently accept the same original.
+    if (command.parentInstanceIds.length > 1) {
+      const selected = new Set<string>();
+      for (const parent of command.parentInstanceIds) {
+        if (selected.has(parent)) {
+          const source = ruleFacts.find(
+            ({ instanceId }) => instanceId === parent,
+          );
+          if (source) ruleFacts.push(source);
+        } else selected.add(parent);
+      }
+    }
     const triggered = model.rulesBySubject.get(entityRef) ?? [];
     const check = (rule: RuleAST) => {
       const outcome = executeRule(graph, rule, () =>
