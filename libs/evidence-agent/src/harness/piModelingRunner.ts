@@ -79,6 +79,7 @@ export type PiModelingGenerationResult = PiModelingGeneration & {
 };
 
 export type PiModelingStreamEvent =
+  | { kind: 'answer_start' }
   | { kind: 'answer_delta'; text: string; verified: false }
   | { kind: 'tool_started' | 'tool_finished'; name: string; callId: string };
 
@@ -281,6 +282,11 @@ export function createPiModelingRunner({
           let final: AssistantMessage | undefined;
           const unsubscribe = session.subscribe((event) => {
             if (
+              event.type === 'message_start' &&
+              event.message.role === 'assistant'
+            ) {
+              turn.onStream?.({ kind: 'answer_start' });
+            } else if (
               event.type === 'message_end' &&
               event.message.role === 'assistant'
             ) {

@@ -19,6 +19,7 @@ import {
 } from '../telemetry/otelHarnessTracer.js';
 import {
   createPiModelingRunner,
+  type PiModelingStreamEvent,
   type PiModelingTurn,
 } from './piModelingRunner.js';
 
@@ -48,12 +49,14 @@ it('exports real Pi generations and tool spans to a local collector without busi
     telemetry,
   });
   try {
+    const stream: PiModelingStreamEvent[] = [];
     const turn: PiModelingTurn = {
       taskId: 'fixture-task',
       turnId: 'fixture-turn',
       instructions: 'private-instructions',
       input: { question: 'private-question', materials: ['private-contract'] },
       signal: new AbortController().signal,
+      onStream: (event) => stream.push(event),
       tools: [
         {
           name: 'inspect',
@@ -84,6 +87,21 @@ it('exports real Pi generations and tool spans to a local collector without busi
       stopReason: 'end_turn',
       text: 'private-model-answer',
     });
+    const toolStarted = stream.find(({ kind }) => kind === 'tool_started');
+    if (!toolStarted || !('callId' in toolStarted))
+      throw Error('missing tool start');
+    expect(stream.slice(0, 4)).toEqual([
+      { kind: 'answer_start' },
+      { kind: 'tool_started', name: 'inspect', callId: expect.any(String) },
+      { kind: 'tool_finished', name: 'inspect', callId: toolStarted?.callId },
+      { kind: 'answer_start' },
+    ]);
+    let streamedAnswer = '';
+    for (const event of stream.slice(4)) {
+      expect(event).toMatchObject({ kind: 'answer_delta', verified: false });
+      if (event.kind === 'answer_delta') streamedAnswer += event.text;
+    }
+    expect(streamedAnswer).toBe('private-model-answer');
     const spans = exporter.getFinishedSpans();
     const [root] = spans.filter(({ name }) => name === TURN_TRACE_NAME);
     expect(root.attributes).toMatchObject({
