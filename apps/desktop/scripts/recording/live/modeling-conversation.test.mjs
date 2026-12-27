@@ -104,6 +104,8 @@ test('the event receipt preserves the failure stage but never serializes raw evi
     view: 'sources',
     outcome: 'denied',
     detail: value,
+    category: 'read',
+    items: [{ category: 'read', label: value, detail: value }],
   });
   const records = [
     reason,
@@ -135,5 +137,7 @@ test('the event receipt preserves the failure stage but never serializes raw evi
   assert.equal(activity.tool, 'inspect');
   assert.equal(activity.view, 'sources');
   assert.equal(activity.outcome, 'denied');
+  assert.equal(activity.itemCount, 1);
+  assert.equal(activity.category, 'read');
   assert.ok(!JSON.stringify(records).includes(value));
 });

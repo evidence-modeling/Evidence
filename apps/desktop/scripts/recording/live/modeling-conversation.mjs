@@ -241,6 +241,8 @@ export function projectEvent(event) {
         view: event.view && (known(event.view, views) ?? 'unlisted'),
         outcome:
           event.outcome && (known(event.outcome, outcomes) ?? 'unlisted'),
+        category: known(event.category, ['read', 'write', 'check', 'delivery']),
+        itemCount: event.items?.length,
         durationMs: event.durationMs,
       };
     case 'source.resolved':
@@ -893,6 +895,24 @@ async function perform({ page, workspace, report, config, signal, journal }) {
         );
         receipt.proposalMatches = true;
         if (proposalOnly) {
+          const pending = messages().find(
+            (e) => e.kind === 'task.activity' && e.outcome === 'needs_approval',
+          );
+          const group = thread.locator('[data-slot="tool-group-root"]').last();
+          await group
+            .getByText(/等待批准/)
+            .first()
+            .waitFor({ timeout: 3000 });
+          requireResult(
+            pending?.items?.some((item) => item.category === 'write') &&
+              !/完成 \d+ 项建模调整/.test(await group.innerText()),
+            '待审批计划未展示，或被计为已保存。',
+          );
+          await group
+            .locator('[data-slot="tool-group-trigger"]')
+            .scrollIntoViewIfNeeded();
+          await delay(750);
+          await screenshot(`${name}-activity`);
           requireResult(
             !finished.saved &&
               !messages().some((e) => e.kind === 'model.committed'),
@@ -948,6 +968,11 @@ async function perform({ page, workspace, report, config, signal, journal }) {
                 event.kind === 'task.activity' && event.toolName === 'execute',
             ));
       }
+      const failure = events.findLast(
+        (e) => e.kind === 'task.blocked' && e.reason === 'failed',
+      );
+      if (failure && finished.status !== 'completed')
+        throw new RunFailure(`本轮核对中断：${safeCode(failure.code)}。`);
       if (expected)
         receipt.answeredFromCurrentSources =
           finished.status === 'completed' &&
@@ -1070,21 +1095,125 @@ async function perform({ page, workspace, report, config, signal, journal }) {
         receipt.savedCardVisible = true;
         await delay(1200);
       }
-      if (name === 'payment' || name === 'default') {
-        const summary = thread
-          .locator('summary')
-          .filter({ hasText: /核对过程/ })
-          .last();
-        if (await summary.isVisible()) {
-          const disclosure = summary.locator('..');
-          if ((await disclosure.getAttribute('open')) === null)
-            await summary.click();
-          await disclosure.locator('ol').waitFor({ timeout: 3000 });
-          await delay(1500);
-          await screenshot(`${name}-activity`);
-          if ((await disclosure.getAttribute('open')) !== null)
-            await summary.click();
+      if (
+        [
+          'payment',
+          'default',
+          'total',
+          'renovation',
+          'lease',
+          'domain',
+          'party',
+        ].includes(name)
+      ) {
+        const group = thread.locator('[data-slot="tool-group-root"]').last();
+        const summary = group.locator('[data-slot="tool-group-trigger"]');
+        await summary.waitFor({ timeout: 5000 });
+        if ((await summary.getAttribute('aria-expanded')) !== 'true')
+          await summary.click();
+        const source = events.find(
+          (e) =>
+            e.kind === 'task.activity' &&
+            e.view === 'sources' &&
+            e.status === 'completed' &&
+            e.items?.length &&
+            (name !== 'total' ||
+              e.items.some((i) => i.detail?.includes('计算'))),
+        );
+        const plan = events.find(
+          (e) =>
+            e.kind === 'task.activity' &&
+            e.toolName === 'execute' &&
+            e.outcome === 'committed' &&
+            e.items?.length,
+        );
+        if (name === 'lease' || name === 'domain') {
+          requireResult(
+            plan?.outcome === 'committed' &&
+              plan.items.filter((i) => i.category === 'write').length >= 2,
+            '未展开已提交的多项建模调整。',
+          );
+          for (const item of plan.items)
+            await group
+              .getByText(`${item.label} · ${item.detail}`, { exact: true })
+              .first()
+              .waitFor({ timeout: 3000 });
+          receipt.operatorCount = plan.items.filter(
+            (item) => item.category === 'write',
+          ).length;
+          requireResult(
+            (await summary.innerText()).includes(
+              `完成 ${receipt.operatorCount} 项建模调整`,
+            ),
+            '完成的建模调整数与提交不一致。',
+          );
+        } else if (name !== 'party') {
+          requireResult(source, '未展示实际读取的业务凭证和字段。');
+          const card = group
+            .getByRole('button', {
+              name: `${source.label} · ${source.detail}`,
+              exact: true,
+            })
+            .first();
+          if ((await card.getAttribute('aria-expanded')) !== 'true')
+            await card.click();
+          const body = group
+            .locator('[data-status]')
+            .filter({
+              has: page.getByRole('button', {
+                name: `${source.label} · ${source.detail}`,
+                exact: true,
+                expanded: true,
+              }),
+            })
+            .first();
+          await body.getByRole('list').waitFor({ timeout: 3000 });
+          const contents = await body.innerText();
+          for (const item of source.items)
+            requireResult(
+              contents.includes(item.label) && contents.includes(item.detail),
+              '读取卡片缺少原件位置或字段结果。',
+            );
+          receipt.readFieldsVisible = source.items.length;
         }
+        requireResult(
+          !/\b(?:inspect|read_guide|execute|get_state|src_\w+)\b/u.test(
+            await group.innerText(),
+          ),
+          '业务视角泄露工具标识。',
+        );
+        const focusButton = button(region, '专注对话');
+        const focused = await focusButton.isVisible();
+        if (focused) await focusButton.click();
+        await summary.scrollIntoViewIfNeeded();
+        await delay(1200);
+        await screenshot(`${name}-activity`);
+        if (name === 'lease') {
+          await group.locator('[data-status]').last().scrollIntoViewIfNeeded();
+          await delay(800);
+          await screenshot(`${name}-relationships`);
+        }
+        if (name === 'renovation') {
+          await page.getByRole('radio', { name: '工程视角' }).click();
+          await group
+            .getByText(/inspect · sources · ok · \d+ ms/)
+            .first()
+            .waitFor({ timeout: 3000 });
+          await screenshot(`${name}-engineering`);
+          await page.getByRole('radio', { name: '业务视角' }).click();
+          requireResult(
+            !/inspect · sources/.test(await group.innerText()),
+            '切回业务视角后仍显示工具名。',
+          );
+          receipt.lensSwitchVerified = true;
+        }
+        if (focused) await button(region, '返回剧本').click();
+        if ((await summary.getAttribute('aria-expanded')) === 'true')
+          await summary.click();
+        requireResult(
+          (await summary.getAttribute('aria-expanded')) === 'false',
+          '未能折叠操作组。',
+        );
       }
       await delay(1200);
       const replay = events.findLast((event) =>
