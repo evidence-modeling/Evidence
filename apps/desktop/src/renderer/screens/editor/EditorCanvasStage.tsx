@@ -230,6 +230,7 @@ export const EditorCanvasStage = ({
             !engineering && navigation.flowHighlight?.source !== 'structural'
           }
           selection={state.selection}
+          inquiryPreview={navigation.inquiryPreview}
           visible={surfaces.layout.companionGraphOpen}
           playback={{
             ...playback.controls,

@@ -51,6 +51,8 @@ import {
   type ContextScope,
   type DomainGraphLayout,
   type HighlightResult,
+  type Point,
+  type Rect,
 } from '@evidence/canvas-interaction';
 import {
   primaryNodeIdOf,
@@ -62,7 +64,8 @@ import type {
   DiagnosticIndex,
   SensorIssue,
 } from '@evidence/model-core';
-import type { DomainModelDocument } from '@evidence/schema';
+import { ownerContextOf, type DomainModelDocument } from '@evidence/schema';
+import type { InquiryFocus } from '@evidence/desktop-contracts/agentIpc';
 import type { CanvasAiIntent } from '@evidence/desktop-contracts/canvas';
 
 import {
@@ -132,6 +135,8 @@ interface CanvasViewportProps {
   document: DomainModelDocument;
   viewMode: CanvasViewMode;
   selection: ModelSelection;
+  /** A read-only reference preview, independent of selection and review marks. */
+  inquiryPreview?: InquiryFocus | null;
   flowHighlight?: FlowHighlightResult | null;
   playback?: FlowPlaybackControls;
   /** A clipped, mounted canvas defers step following until shown. */
@@ -196,6 +201,7 @@ export type CanvasFocusRequest = {
 } & (
   | { nodeId: string }
   | { nodeIds: readonly string[] }
+  | { edgeId: string }
   | { viewport: CanvasViewTransform }
   | { fit: 'graph' | 'scope' }
 );
@@ -269,6 +275,11 @@ const reducedMotion = (): boolean =>
 const nodeBox = (layout: DomainGraphLayout, id: string) =>
   layout.nodeById.get(id)?.worldBox ??
   layout.contextGroupById.get(id)?.worldBox;
+const centerOf = (box: Rect) => ({
+  x: box.x + box.width / 2,
+  y: box.y + box.height / 2,
+});
+
 const selectedBox = (layout: DomainGraphLayout, selection: ModelSelection) => {
   const points =
     selection.kind === 'relationship'
@@ -320,6 +331,7 @@ const CanvasSurface = ({
   document,
   viewMode,
   selection,
+  inquiryPreview,
   flowHighlight = null,
   playback,
   visible = true,
@@ -1124,6 +1136,16 @@ const CanvasSurface = ({
     resetZoom,
   ]);
 
+  const referenceBox = useCallback(
+    (id: string) => {
+      const box = nodeBox(layout, id);
+      if (box) return box;
+      const owner = ownerContextOf(graph.getEntity(id));
+      // The business projection can represent an internal object only by its context.
+      return owner ? nodeBox(layout, owner) : undefined;
+    },
+    [graph, layout],
+  );
   const lastFocusToken = useRef<number | null>(null);
   useEffect(() => {
     if (
@@ -1170,7 +1192,7 @@ const CanvasSurface = ({
     const duration = reducedMotion() ? 0 : 250;
 
     if ('nodeIds' in focusRequest) {
-      const boxes = focusRequest.nodeIds.map((id) => nodeBox(layout, id));
+      const boxes = focusRequest.nodeIds.map(referenceBox);
       if (!boxes.every((box) => box !== undefined)) return;
       const bounds = boundsOfRects(boxes);
       if (bounds === null) return;
@@ -1186,24 +1208,35 @@ const CanvasSurface = ({
         ),
         { duration },
       );
+      onConsumeFocusRequest?.(focusRequest.token);
       return;
     }
 
-    const node = layout.nodeById.get(focusRequest.nodeId);
-    const group = layout.contextGroupById.get(focusRequest.nodeId);
-    const edge = layout.edgeById.get(focusRequest.nodeId);
-    const box = node?.worldBox ?? group?.worldBox;
-    const point = box
-      ? { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-      : edge
-        ? longestSegmentMidpoint(edge.points)
-        : patchEdgeGuides.get(focusRequest.nodeId)?.point;
-
+    let point: Point | undefined;
+    if ('edgeId' in focusRequest) {
+      const { edgeId } = focusRequest;
+      const route = layout.edgeById.get(edgeId);
+      if (route) {
+        point = longestSegmentMidpoint(route.points);
+        setHoveredEdgeId(edgeId);
+      } else {
+        const edge = graph.getRelationship(edgeId);
+        if (edge) {
+          const source = referenceBox(edge.sourceRef);
+          const target = referenceBox(edge.targetRef);
+          const endpoint = source ?? target;
+          if (source && target) point = edgeGuideBetween(source, target).point;
+          else if (endpoint) point = centerOf(endpoint);
+        }
+      }
+    } else {
+      const box = referenceBox(focusRequest.nodeId);
+      if (box) point = centerOf(box);
+    }
     if (point === undefined) return;
-    if (edge !== undefined) setHoveredEdgeId(edge.relationshipId);
 
     lastFocusToken.current = focusRequest.token;
-    if (focusRequest.focusElement) {
+    if (focusRequest.focusElement && 'nodeId' in focusRequest) {
       const id = CSS.escape(focusRequest.nodeId);
       canvasRef.current
         ?.querySelector<HTMLElement>(
@@ -1220,13 +1253,15 @@ const CanvasSurface = ({
         duration,
       },
     );
+    onConsumeFocusRequest?.(focusRequest.token);
   }, [
     focusRequest,
     onConsumeFocusRequest,
     canvasVisible,
     contextScope,
+    graph,
     layout,
-    patchEdgeGuides,
+    referenceBox,
     setCenter,
     setViewport,
     fitBounds,
@@ -1375,6 +1410,63 @@ const CanvasSurface = ({
           }),
     [layout.nodeById, layout.contextGroupById, overlay],
   );
+
+  const inquiryMarks = useMemo(() => {
+    if (!canvasVisible || !inquiryPreview) return null;
+    let refs: readonly string[];
+    if (inquiryPreview.kind === 'relationship') {
+      const edge = graph.getRelationship(inquiryPreview.edgeId);
+      if (!edge) return null;
+      const origins = projection?.edgeOrigins;
+      const route =
+        layout.edgeById.get(edge.id) ??
+        (origins?.size
+          ? layout.edges.find(({ relationshipId }) =>
+              origins.get(relationshipId)?.relationshipIds.includes(edge.id),
+            )
+          : undefined);
+      if (route)
+        return (
+          <polyline
+            data-inquiry-edge-id={edge.id}
+            points={route.points.map(({ x, y }) => `${x},${y}`).join(' ')}
+            strokeWidth={4}
+            vectorEffect="non-scaling-stroke"
+          />
+        );
+      refs = [edge.sourceRef, edge.targetRef];
+    } else refs = inquiryPreview.nodeIds;
+
+    const boxes = new Map<string, Rect>();
+    const foldedOwners = new Set<string>();
+    for (const id of refs) {
+      if (!graph.getEntity(id)) continue;
+      const box = nodeBox(layout, id);
+      if (box) boxes.set(id, box);
+      else foldedOwners.add(projection?.hiddenOwners.get(id) ?? id);
+    }
+    if (foldedOwners.size && projection)
+      for (const [id, summaries] of projection.placeholders) {
+        if (!summaries.some(({ contextId }) => foldedOwners.has(contextId)))
+          continue;
+        const box = nodeBox(layout, id);
+        if (box) boxes.set(id, box);
+      }
+    if (!boxes.size) return null;
+    return [...boxes].map(([id, { x, y, width, height }]) => (
+      <rect
+        key={id}
+        data-inquiry-node-id={id}
+        x={x - 8}
+        y={y - 8}
+        width={width + 16}
+        height={height + 16}
+        rx={8}
+        strokeWidth={2}
+        vectorEffect="non-scaling-stroke"
+      />
+    ));
+  }, [canvasVisible, graph, inquiryPreview, layout, projection]);
 
   return (
     <div
@@ -1557,6 +1649,19 @@ const CanvasSurface = ({
                     change={change}
                   />
                 ))}
+                {inquiryMarks && (
+                  <svg
+                    aria-hidden="true"
+                    className="absolute left-0 top-0 size-px overflow-visible"
+                    fill="none"
+                    stroke="var(--color-info)"
+                    strokeDasharray="5 4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    {inquiryMarks}
+                  </svg>
+                )}
               </div>
             </ViewportPortal>
 

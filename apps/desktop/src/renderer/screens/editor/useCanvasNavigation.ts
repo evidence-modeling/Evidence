@@ -57,6 +57,7 @@ export const useCanvasNavigation = (
     | 'setContextCollapsed'
     | 'closeDelivery'
     | 'closeGlossary'
+    | 'domainFocus'
     | 'exitStageView'
     | 'setCameraFollowMode'
   > & {
@@ -163,6 +164,15 @@ export const useCanvasNavigation = (
   const [focusRequest, setFocusRequest] = useState<CanvasFocusRequest | null>(
     null,
   );
+  const consumeFocusRequest = useCallback(
+    (token: number) =>
+      setFocusRequest((request) => (request?.token === token ? null : request)),
+    [],
+  );
+  const [inquiryPreview, previewInquiry]: [
+    InquiryFocus | null,
+    (focus: InquiryFocus | null) => void,
+  ] = useState<InquiryFocus | null>(null);
   const [zoomCommand, setZoomCommand] = useState<{
     direction: ZoomDirection;
     token: number;
@@ -310,14 +320,14 @@ export const useCanvasNavigation = (
   );
 
   const focusEdge = useCallback(
-    (edgeId: string, aboveAiDock = false) => {
+    (edgeId: string) => {
       if (!semantics.getRelationship(edgeId)) return;
       setStoryRange('story');
       revealOwners(edgeId);
       if (membership && !membership.edgeIds.has(edgeId)) setSelectedScope(null);
       state.session.selectEdge(edgeId);
       tokenRef.current += 1;
-      setFocusRequest({ nodeId: edgeId, token: tokenRef.current, aboveAiDock });
+      setFocusRequest({ edgeId, token: tokenRef.current });
     },
     [
       revealOwners,
@@ -329,36 +339,51 @@ export const useCanvasNavigation = (
     ],
   );
 
+  const openInquiryLocation = useCallback(() => {
+    previewInquiry(null);
+    if (surfaces.domainFocus) surfaces.exitStageView();
+    surfaces.layout.openCompanionGraph();
+    surfaces.setCameraFollowMode('manual');
+  }, [
+    previewInquiry,
+    surfaces.domainFocus,
+    surfaces.exitStageView,
+    surfaces.layout.openCompanionGraph,
+    surfaces.setCameraFollowMode,
+  ]);
   const focusInquiry = useCallback(
     (focus: InquiryFocus) => {
       if (focus.kind === 'relationship') {
-        focusEdge(focus.edgeId, true);
+        if (!semantics.getRelationship(focus.edgeId)) return;
+        openInquiryLocation();
+        focusEdge(focus.edgeId);
         return;
       }
-      const nodeIds = focus.nodeIds.filter((id) => state.graph.getEntity(id));
-      if (nodeIds.length === 0) return;
+      const nodeIds = focus.nodeIds.filter((id) => graph.getEntity(id));
+      if (!nodeIds.length) return;
+      openInquiryLocation();
       if (nodeIds.length === 1) {
-        focusNode(nodeIds[0], true);
+        focusNode(nodeIds[0]);
         return;
       }
       setStoryRange('story');
-      const session = state.session;
       session.selectNodes(nodeIds);
       if (membership && outsideScope(session.getSelection(), membership))
         setSelectedScope(null);
       nodeIds.forEach(revealOwners);
-      tokenRef.current += 1;
-      setFocusRequest({ nodeIds, token: tokenRef.current, aboveAiDock: true });
+      setFocusRequest({ nodeIds, token: ++tokenRef.current });
     },
     [
       focusEdge,
       focusNode,
-      setStoryRange,
-      state.graph,
-      state.session,
+      graph,
       membership,
-      setSelectedScope,
+      openInquiryLocation,
       revealOwners,
+      semantics,
+      session,
+      setSelectedScope,
+      setStoryRange,
     ],
   );
 
@@ -433,11 +458,12 @@ export const useCanvasNavigation = (
     focusNode,
     focusEdge,
     focusInquiry,
+    inquiryPreview,
+    previewInquiry,
     focusIssue,
     resolveIssueTarget,
     focusRequest,
-    consumeFocusRequest: (token: number) =>
-      setFocusRequest((request) => (request?.token === token ? null : request)),
+    consumeFocusRequest,
     zoomCommand,
     requestZoom,
     revealOnGraph,

@@ -7,7 +7,7 @@ import { createModelSession } from '@evidence/model-session';
 import { isContractContext, isFulfillmentRequest } from '@evidence/schema';
 import { useCanvasNavigation } from './useCanvasNavigation';
 
-it('folds every context, reveals one object and returns from contract focus to the saved board', () => {
+const setupNavigation = () => {
   const document = createDesktopFixture();
   const session = createModelSession({ document });
   const graph = session.getGraph();
@@ -15,6 +15,8 @@ it('folds every context, reveals one object and returns from contract focus to t
     isContractContext(graph.getEntity(id)),
   )!;
   const request = graph.entitiesInContext(core).find(isFulfillmentRequest)!;
+  const setCameraFollowMode = vi.fn();
+  const openCompanionGraph = vi.fn();
   const { result } = renderHook(() => {
     const [collapsedContextIds, setCollapsedContextIds] = useState<
       ReadonlySet<string>
@@ -48,9 +50,10 @@ it('folds every context, reveals one object and returns from contract focus to t
       setPreviewFlowStep: vi.fn(),
       closeDelivery: vi.fn(),
       closeGlossary: vi.fn(),
+      domainFocus: null,
       exitStageView: vi.fn(),
-      setCameraFollowMode: vi.fn(),
-      layout: { openCompanionGraph: vi.fn() },
+      setCameraFollowMode,
+      layout: { openCompanionGraph },
     } satisfies Parameters<typeof useCanvasNavigation>[1];
     const state = { document, graph, session, selection, canvas, semantics };
     const navigation = useCanvasNavigation(
@@ -68,7 +71,19 @@ it('folds every context, reveals one object and returns from contract focus to t
     );
     return { navigation, collapsedContextIds, canvas };
   });
+  return {
+    result,
+    session,
+    graph,
+    core,
+    request,
+    setCameraFollowMode,
+    openCompanionGraph,
+  };
+};
 
+it('folds every context, reveals one object and returns from contract focus to the saved board', () => {
+  const { result, session, graph, core, request } = setupNavigation();
   act(() => session.select(request.id));
   act(() => result.current.navigation.overviewActions.collapseAll!());
   const allIds = result.current.collapsedContextIds;
@@ -119,4 +134,46 @@ it('folds every context, reveals one object and returns from contract focus to t
   act(() => result.current.navigation.overviewActions.expandAll!());
   expect(result.current.collapsedContextIds.size).toBe(0);
   expect(session.getSelection()).toEqual(savedSelection);
+});
+
+it('leaves the selection, camera and story range alone until a reference is opened', () => {
+  const {
+    result,
+    session,
+    graph,
+    request,
+    setCameraFollowMode,
+    openCompanionGraph,
+  } = setupNavigation();
+  act(() => {
+    session.selectAttribute(request.id, request.attributes![0]!.name);
+    result.current.navigation.changeStoryRange('step');
+  });
+  const selection = session.getSelection();
+  const edgeId = graph.relationships()[0]!.id;
+  const focus = { kind: 'relationship', edgeId } as const;
+
+  act(() => result.current.navigation.previewInquiry(focus));
+  expect(session.getSelection()).toEqual(selection);
+  expect(result.current.navigation.storyRange).toBe('step');
+  expect(result.current.navigation.focusRequest).toBeNull();
+  expect(setCameraFollowMode).not.toHaveBeenCalled();
+  expect(openCompanionGraph).not.toHaveBeenCalled();
+  act(() => result.current.navigation.previewInquiry(null));
+  expect(session.getSelection()).toEqual(selection);
+
+  act(() =>
+    result.current.navigation.focusInquiry({
+      kind: 'relationship',
+      edgeId: request.id,
+    }),
+  );
+  expect(result.current.navigation.focusRequest).toBeNull();
+  expect(session.getSelection()).toEqual(selection);
+
+  act(() => result.current.navigation.focusInquiry(focus));
+  expect(openCompanionGraph).toHaveBeenCalledOnce();
+  expect(setCameraFollowMode).toHaveBeenCalledWith('manual');
+  expect(result.current.navigation.focusRequest).toMatchObject({ edgeId });
+  expect(session.getSelection()).toEqual({ kind: 'relationship', edgeId });
 });

@@ -2170,12 +2170,12 @@ describe('CanvasViewport', () => {
   });
 
   it.each([
-    '9f790b4d-f91f-59f1-afa0-5408679f49dd',
-    'c972e527-0f1b-5bbd-a650-05566aeecf0b',
-    'relation.buyer-plays-role',
+    { nodeId: '9f790b4d-f91f-59f1-afa0-5408679f49dd' },
+    { nodeId: 'c972e527-0f1b-5bbd-a650-05566aeecf0b' },
+    { edgeId: 'relation.buyer-plays-role' },
   ])(
-    'centres the sidebar target %s without dimming the canvas',
-    async (nodeId) => {
+    'centres the sidebar target %j without dimming the canvas',
+    async (target) => {
       const props = {
         document,
         graph,
@@ -2192,19 +2192,72 @@ describe('CanvasViewport', () => {
       const before = viewportTransform(container);
 
       rerender(
-        <CanvasViewport {...props} focusRequest={{ nodeId, token: 1 }} />,
+        <CanvasViewport {...props} focusRequest={{ ...target, token: 1 }} />,
       );
 
       await waitFor(() =>
         expect(viewportTransform(container)).not.toBe(before),
       );
       expectUndimmedCanvas(container);
-      if (layout.edgeById.has(nodeId))
+      if (target.edgeId)
         expect(
           container.querySelector('[data-responsibility-popover]'),
         ).toHaveTextContent('采购方企业扮演采购方');
     },
   );
+
+  it('draws a reference preview without replacing selection or the latest change marks', () => {
+    const nodeId = '9f790b4d-f91f-59f1-afa0-5408679f49dd';
+    const edgeId = 'relation.buyer-plays-role';
+    const props = {
+      document,
+      graph,
+      layout,
+      viewMode: 'standard' as const,
+      selection: {
+        kind: 'entities' as const,
+        nodeIds: [nodeId],
+        primaryId: nodeId,
+        attributeName: null,
+      },
+      focusRequest: null,
+      zoomCommand: null,
+      onSelectNode: vi.fn(),
+      onSelectEdge: vi.fn(),
+      onClearSelection: vi.fn(),
+      overlay: {
+        marks: new Map([[nodeId, 'modified' as const]]),
+        edgeMarks: new Map(),
+        removedEdges: [],
+        contextRemovals: new Map(),
+      },
+    };
+    const { container, rerender } = render(<CanvasViewport {...props} />);
+    const before = viewportTransform(container);
+    const preview = () =>
+      container.querySelector(`[data-inquiry-edge-id="${edgeId}"]`);
+    rerender(
+      <CanvasViewport
+        {...props}
+        inquiryPreview={{ kind: 'relationship', edgeId }}
+      />,
+    );
+    expect(preview()).toBeInTheDocument();
+    expect(
+      container.querySelector(`[data-edge-id="${edgeId}"]`),
+    ).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      container.querySelector(`[data-node-id="${nodeId}"]`),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(viewportTransform(container)).toBe(before);
+    const change = () =>
+      container.querySelector(`[data-overlay-node-id="${nodeId}"]`);
+    expect(change()).toHaveAttribute('data-overlay-change', 'modified');
+
+    rerender(<CanvasViewport {...props} inquiryPreview={null} />);
+    expect(preview()).not.toBeInTheDocument();
+    expect(change()).toHaveAttribute('data-overlay-change', 'modified');
+  });
 
   it('frames all objects of a historical selection above the open dock', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
