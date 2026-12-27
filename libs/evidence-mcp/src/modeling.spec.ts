@@ -1,0 +1,215 @@
+import { request } from 'node:http';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { ErrorCode } from '@modelcontextprotocol/sdk/types.js';
+import { expect, it } from 'vitest';
+import {
+  createModelingMcpServer,
+  ModelingMcpRequestError,
+  startModelingHttp,
+  type ModelingPort,
+} from './modeling.js';
+
+const tool = {
+  name: 'get_state',
+  description: 'Read the bound modeling state.',
+  inputSchema: { type: 'object', additionalProperties: false },
+  outputSchema: { type: 'object', required: ['status'] },
+  annotations: { readOnlyHint: true },
+};
+const state = { status: 'ok', base: { revision: 4, digest: 'fixture' } };
+const port: ModelingPort = {
+  listTools: () => [tool],
+  async call(name, args) {
+    if (name === 'get_state') {
+      if (Object.keys(args as object).length) {
+        throw new ModelingMcpRequestError('invalid_arguments', [
+          { path: ['path'] },
+        ]);
+      }
+      return state;
+    }
+    if (name === 'execute') return { status: 'denied', committed: false };
+    if (name === 'inspect') throw new Error('private workspace path');
+    throw new ModelingMcpRequestError('unknown_tool');
+  },
+};
+
+it.each(['in-memory', 'HTTP', 'stdio'] as const)(
+  'serves the same structured result and authorization over %s',
+  async (kind) => {
+    const client = new Client({ name: 'modeling-test', version: '1.0.0' });
+    let closeHost: (() => Promise<void>) | undefined;
+    try {
+      if (kind === 'in-memory') {
+        const mcp = createModelingMcpServer(port);
+        closeHost = () => mcp.close();
+        const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+        await mcp.connect(serverSide);
+        await client.connect(clientSide);
+      } else if (kind === 'HTTP') {
+        const { endpoint, token, close } = await startModelingHttp(port);
+        closeHost = close;
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL(endpoint), {
+            requestInit: { headers: { Authorization: `Bearer ${token}` } },
+          }),
+        );
+      } else {
+        await client.connect(
+          new StdioClientTransport({
+            command: process.execPath,
+            cwd: import.meta.dirname,
+            args: [
+              '--conditions=@evidence/source',
+              '--input-type=module',
+              '-e',
+              `import { runModelingStdio, ModelingMcpRequestError } from '@evidence/mcp/modeling';
+              await runModelingStdio({
+                listTools: () => [${JSON.stringify(tool)}],
+                async call(name, args) {
+                  if (name === 'get_state') {
+                    if (Object.keys(args).length) throw new ModelingMcpRequestError('invalid_arguments', [{ path: ['path'] }]);
+                    return ${JSON.stringify(state)};
+                  }
+                  if (name === 'execute') return { status: 'denied', committed: false };
+                  if (name === 'inspect') throw new Error('private workspace path');
+                  throw new ModelingMcpRequestError('unknown_tool');
+                }
+              });`,
+            ],
+            stderr: 'pipe',
+          }),
+        );
+      }
+
+      await expect(client.listTools()).resolves.toEqual({ tools: [tool] });
+      await expect(client.callTool({ name: 'get_state' })).resolves.toEqual({
+        structuredContent: state,
+        content: [{ type: 'text', text: JSON.stringify(state) }],
+      });
+      await expect(client.callTool({ name: 'execute' })).resolves.toMatchObject(
+        {
+          structuredContent: { status: 'denied', committed: false },
+        },
+      );
+      await expect(
+        client.callTool({ name: 'get_state', arguments: { path: '/foreign' } }),
+      ).rejects.toMatchObject({
+        code: ErrorCode.InvalidParams,
+        data: { code: 'invalid_arguments', issues: [{ path: ['path'] }] },
+      });
+      await expect(client.callTool({ name: 'old_tool' })).rejects.toMatchObject(
+        {
+          code: ErrorCode.InvalidParams,
+          data: { code: 'unknown_tool' },
+        },
+      );
+      await expect(client.callTool({ name: 'inspect' })).rejects.toMatchObject({
+        code: ErrorCode.InternalError,
+        message: 'MCP error -32603: Modeling request failed.',
+        data: undefined,
+      });
+    } finally {
+      await client.close();
+      await closeHost?.();
+    }
+  },
+);
+
+it('rejects unauthenticated calls, foreign origins and mismatched hosts before dispatch', async () => {
+  const listener = await startModelingHttp(port);
+  const { endpoint, token } = listener;
+  const auth = { authorization: `Bearer ${token}` };
+  const body = JSON.stringify({
+    jsonrpc: '2.0',
+    method: 'tools/call',
+    id: 1,
+    params: { name: 'get_state' },
+  });
+  const post = async (headers: Record<string, string>) => {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        accept: 'application/json, text/event-stream',
+        'content-type': 'application/json',
+        ...headers,
+      },
+      body,
+    });
+    await response.body?.cancel();
+    return response.status;
+  };
+  try {
+    expect(new URL(endpoint).hostname).toBe('127.0.0.1');
+    await expect(post({})).resolves.toBe(401);
+    await expect(
+      post({ authorization: `Bearer ${'X'.repeat(43)}` }),
+    ).resolves.toBe(401);
+    await expect(post({ ...auth, origin: 'http://localhost' })).resolves.toBe(
+      403,
+    );
+    const hostStatus = Promise.withResolvers<number | undefined>();
+    const foreignHost = request(
+      endpoint,
+      { method: 'POST', headers: { ...auth, host: 'foreign.example' } },
+      (res) => {
+        res.resume();
+        hostStatus.resolve(res.statusCode);
+      },
+    );
+    foreignHost.on('error', hostStatus.reject);
+    foreignHost.end();
+    await expect(hostStatus.promise).resolves.toBe(403);
+  } finally {
+    await listener.close();
+  }
+});
+
+it.each(['cancel', 'disconnect', 'shutdown'] as const)(
+  'aborts an active port call on HTTP %s',
+  async (action) => {
+    const started = Promise.withResolvers<void>();
+    const stopped = Promise.withResolvers<void>();
+    const work = Promise.withResolvers<unknown>();
+    const listener = await startModelingHttp({
+      ...port,
+      async call(_name, _args, signal) {
+        signal!.addEventListener('abort', () => stopped.resolve(), {
+          once: true,
+        });
+        started.resolve();
+        return work.promise;
+      },
+    });
+    const client = new Client({ name: 'modeling-test', version: '1.0.0' });
+    const cancel = new AbortController();
+    try {
+      await client.connect(
+        new StreamableHTTPClientTransport(new URL(listener.endpoint), {
+          requestInit: {
+            headers: { Authorization: `Bearer ${listener.token}` },
+          },
+        }),
+      );
+      const outcome = client
+        .callTool({ name: 'get_state' }, undefined, { signal: cancel.signal })
+        .then(
+          () => 'completed',
+          () => 'interrupted',
+        );
+      await started.promise;
+      if (action === 'cancel') cancel.abort();
+      if (action === 'disconnect') await client.close();
+      if (action === 'shutdown') await listener.close();
+      await stopped.promise;
+      await expect(outcome).resolves.toBe('interrupted');
+    } finally {
+      work.resolve(state);
+      await client.close();
+      await listener.close();
+    }
+  },
+);
