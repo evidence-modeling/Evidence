@@ -3,7 +3,7 @@ model {
     evidence-protocol = component 'evidence-protocol' {
       #layer-contract
       technology 'TypeScript / Zod / JSON-RPC'
-      summary 'Versioned CLI app server requests, responses and events'
+      summary 'Versioned CLI app server messages and a standalone modeling contract'
       metadata {
         nxProject 'evidence-protocol'
         surface 'protocol'
@@ -32,6 +32,8 @@ model {
       -[inproc]-> evidence.libs.evidence-model-session 'Manages transactions, history, checkpoints and read story maintenance'
       -[inproc]-> evidence.libs.evidence-agent 'Runs Pi sessions and consumes Pi events'
       -[inproc]-> evidence.libs.evidence-model-core 'Checks, compiles and traces model snapshots'
+      -[testdep]-> evidence.libs.evidence-compiler 'Compiles EML for isolated workspace integration tests'
+      -[testdep]-> evidence.libs.evidence-cel 'Checks compiled rule behavior in integration tests'
       -[inproc]-> evidence.libs.evidence-acceptance 'Runs window-scoped hypermedia debug sessions with contract stubs or a configured backend'
       -[inproc]-> evidence.libs.evidence-api 'Builds story route snapshots'
       -[inproc]-> evidence.libs.evidence-acceptance-compiler 'Compiles story readiness and chain steps'
@@ -97,6 +99,33 @@ model {
       -[inproc]-> evidence.libs.evidence-schema 'Parses FM syntax before checking graph semantics'
     }
 
+    evidence-language = component 'evidence-language' {
+      #layer-domain
+      technology 'TypeScript / EML parser'
+      summary 'Parses Evidence Modeling Language into a bounded AST with source ranges and diagnostics'
+      metadata {
+        nxProject 'evidence-language'
+        layer 'domain'
+        platform 'universal'
+        scope 'model'
+      }
+    }
+
+    evidence-compiler = component 'evidence-compiler' {
+      #layer-domain
+      technology 'TypeScript / In-memory model compilation'
+      summary 'Compiles EML and a read-only model snapshot into an ordered change plan or diagnostics'
+      metadata {
+        nxProject 'evidence-compiler'
+        layer 'domain'
+        platform 'universal'
+        scope 'model'
+      }
+      -[inproc]-> evidence.libs.evidence-language 'Parses EML and retains source ranges'
+      -[inproc]-> evidence.libs.evidence-model-core 'Resolves model references and shares change-plan types'
+      -[inproc]-> evidence.libs.evidence-schema 'Uses the existing domain document and its vocabulary'
+    }
+
     evidence-fulfillment = component 'evidence-fulfillment' {
       #layer-domain
       technology 'TypeScript / In-memory fulfillment runtime'
@@ -116,7 +145,7 @@ model {
     evidence-model-session = component 'evidence-model-session' {
       #layer-domain
       technology 'TypeScript / Immer / RFC 6902'
-      summary 'Typed model operators, atomic patch transactions, undo and redo, and editor selection'
+      summary 'Executes operators and compiled plans; owns atomic patch transactions, history and editor selection'
       metadata {
         nxProject 'evidence-model-session'
         layer 'domain'

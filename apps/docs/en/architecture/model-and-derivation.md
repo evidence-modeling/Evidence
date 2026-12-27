@@ -6,18 +6,26 @@ nxProjects:
   - evidence-model-core
   - evidence-fulfillment
   - evidence-model-session
+  - evidence-language
+  - evidence-compiler
+  - evidence-runtime
   - evidence-cel
   - evidence-canvas-interaction
 nxTargets:
   - evidence-model-core:test
   - evidence-fulfillment:test
   - evidence-model-session:test
+  - evidence-language:test
+  - evidence-compiler:test
+  - evidence-runtime:test
   - evidence-cel:test
   - cli:build
 covers:
   - libs/evidence-model-core/src/index.ts
   - libs/evidence-fulfillment/src/index.ts
   - libs/evidence-model-session/src/index.ts
+  - libs/evidence-language/src/index.ts
+  - libs/evidence-compiler/src/index.ts
   - libs/evidence-cel/src/index.ts
 ---
 
@@ -29,7 +37,7 @@ import { withBase } from 'vitepress'
 
 This module sits in `layer:domain` (`platform:universal`), implementing the in-memory graph, controlled mutations, native CEL parsing and evaluation, offline story replay and projection, and static consistency/scope gates.
 
-The three model packages share `layer:domain` and `platform:universal`. Dependency direction is **session → fulfillment → core**; session also reads core directly. Each package has a Vite bundle test that rejects Node built-ins.
+The three engines below share `layer:domain` and `platform:universal`. Dependency direction is **session → fulfillment → core**; session also reads core directly. Each package has a Vite bundle test that rejects Node built-ins.
 
 - [`evidence-model-core`](/en/libraries/evidence-model-core): Read-only graph, static gates, diagnostics, and story projection.
 - [`evidence-fulfillment`](/en/libraries/evidence-fulfillment): Canonical route addressing, scenario replay, What-If evaluation, and dynamic story drift.
@@ -63,6 +71,12 @@ The three model packages share `layer:domain` and `platform:universal`. Dependen
    - The renderer sends typed edit requests. Agent and MCP callers submit commands through the tool registry. The CLI runtime checks revisions and uses `createModelSession` to apply operators and maintain undo/redo history.
    - Each window selects objects locally and renders a read-only projection of the confirmed revision.
 
+### EML compilation and execution boundary
+
+Evidence Modeling Language (EML) describes one edit, not a second model source file. `@evidence/language` parses text into an AST with source ranges or returns diagnostics. It does not depend on the domain model. `@evidence/compiler` resolves references against a read-only snapshot and uses `@evidence/model-core` and `@evidence/schema` to produce an ordered change plan. Compilation errors return diagnostics without editing the model. Both libraries carry `type:lib`, `layer:domain`, `platform:universal`, and `scope:model`.
+
+`@evidence/model-core/change-plan` defines the plan types. `evidence-model-session` executes plans on an isolated draft without depending on the compiler. A plan that fails validation leaves no partial changes. The compiler is a test-only dependency of `evidence-runtime` for isolated workspace integration tests. `@evidence/protocol/modeling` defines the standalone protocol contract; the production Agent, MCP registry, and desktop write entry points still use the existing operator path above.
+
 ---
 
 ## 3. Native CEL & Transient Example Oracle (`evidence-cel`)
@@ -90,6 +104,7 @@ The three model packages share `layer:domain` and `platform:universal`. Dependen
 
 ```sh
 pnpm nx run-many -t test -p evidence-model-core,evidence-fulfillment,evidence-model-session
+pnpm nx run-many -t test -p evidence-language,evidence-compiler
 pnpm nx test evidence-cel
 
 pnpm nx build cli

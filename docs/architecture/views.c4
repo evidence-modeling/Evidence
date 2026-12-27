@@ -40,7 +40,7 @@ views {
   // L3A: Core Modeling, Projection & Acceptance Pipeline
   view core-pipeline {
     title 'L3 · Core Pipeline (Schema -> Model -> API -> Acceptance)'
-    description 'Business evidence and mutable aggregates share model validation, API projection and HTTP acceptance'
+    description 'Model validation, EML change planning, API projection and HTTP acceptance'
     include
       evidence.cli,
       evidence.libs.evidence-runtime,
@@ -48,6 +48,8 @@ views {
       evidence.libs.evidence-delivery-contracts,
       evidence.libs.evidence-cel,
       evidence.libs.evidence-model-core,
+      evidence.libs.evidence-language,
+      evidence.libs.evidence-compiler,
       evidence.libs.evidence-fulfillment,
       evidence.libs.evidence-model-session,
       evidence.libs.evidence-canvas-interaction,

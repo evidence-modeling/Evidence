@@ -39,8 +39,10 @@
     "TypeScript / CEL": "TypeScript / CEL",
     "TypeScript / ESM": "TypeScript / ESM",
     "TypeScript / Electron IPC DTOs": "TypeScript / Electron IPC 数据对象",
+    "TypeScript / EML parser": "TypeScript / EML 解析器",
     "TypeScript / Immer / RFC 6902": "TypeScript / Immer / RFC 6902",
     "TypeScript / In-memory fulfillment runtime": "TypeScript / 内存履约运行时",
+    "TypeScript / In-memory model compilation": "TypeScript / 内存模型编译",
     "TypeScript / In-memory story compilation": "TypeScript / 内存故事编译",
     "TypeScript / Node.js": "TypeScript / Node.js",
     "TypeScript / Zod / JSON-RPC": "TypeScript / Zod / JSON-RPC",
@@ -70,7 +72,7 @@
     },
     "core-pipeline": {
       "title": "L3 · 核心流水线（Schema → Model → API → Acceptance）",
-      "description": "业务凭证与可变聚合共用模型校验、API 投影和 HTTP 验收"
+      "description": "模型校验、EML 变更计划、API 投影与 HTTP 验收"
     },
     "agent-mcp": {
       "title": "L3 · Agent、MCP 桥接、传感器与离线评测",
@@ -167,13 +169,13 @@
       "summary": "存储 Electron userData、最近项目、加密 AI 凭据与本地会话缓存"
     },
     "evidence.libs": {
-      "title": "工作区共享库（28 个包）",
+      "title": "工作区共享库（30 个包）",
       "summary": "横跨 schema、domain、io、projection、orchestration 与 desktop 分层的 Nx 库"
     },
     "evidence.libs.evidence-protocol": {
       "title": "evidence-protocol",
       "technology": "TypeScript / Zod / JSON-RPC",
-      "summary": "定义 CLI 应用服务的版本化请求、响应和事件"
+      "summary": "定义 CLI 应用服务的版本化消息及独立的建模协议契约"
     },
     "evidence.libs.evidence-runtime": {
       "title": "evidence-runtime",
@@ -200,6 +202,16 @@
       "technology": "TypeScript / CEL",
       "summary": "检查模型图语义，解析故事血缘，按目录规则匹配业务范式"
     },
+    "evidence.libs.evidence-language": {
+      "title": "evidence-language",
+      "technology": "TypeScript / EML 解析器",
+      "summary": "将 Evidence 建模语言解析为有界 AST，记录源码范围与诊断"
+    },
+    "evidence.libs.evidence-compiler": {
+      "title": "evidence-compiler",
+      "technology": "TypeScript / 内存模型编译",
+      "summary": "将 EML 与只读模型快照编译为有序变更计划，或返回诊断"
+    },
     "evidence.libs.evidence-fulfillment": {
       "title": "evidence-fulfillment",
       "technology": "TypeScript / 内存履约运行时",
@@ -208,7 +220,7 @@
     "evidence.libs.evidence-model-session": {
       "title": "evidence-model-session",
       "technology": "TypeScript / Immer / RFC 6902",
-      "summary": "类型化模型算子、原子补丁事务、撤销和重做，以及编辑器选区"
+      "summary": "执行类型化算子和编译计划，管理原子补丁事务、历史记录与编辑器选区"
     },
     "evidence.libs.evidence-canvas-interaction": {
       "title": "evidence-canvas-interaction",
@@ -308,6 +320,11 @@
   },
   "edgeLabels": {
     "[...]": "[...]",
+    "Compiles EML for isolated workspace integration tests": "在隔离工作区集成测试中编译 EML",
+    "Checks compiled rule behavior in integration tests": "在集成测试中检查编译后的规则行为",
+    "Parses EML and retains source ranges": "解析 EML 并保留源码范围",
+    "Resolves model references and shares change-plan types": "解析模型引用并共享变更计划类型",
+    "Uses the existing domain document and its vocabulary": "复用现有领域文档及其词汇",
     "Parses tool failures through the recovery entry": "通过恢复契约入口解析工具错误",
     "Reads FM values and rejection constraints": "读取 FM 值类型与拒绝条件",
     "Reads workspace policy and implementation queries": "读取工作区策略和实现查询",

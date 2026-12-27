@@ -6,18 +6,26 @@ nxProjects:
   - evidence-model-core
   - evidence-fulfillment
   - evidence-model-session
+  - evidence-language
+  - evidence-compiler
+  - evidence-runtime
   - evidence-cel
   - evidence-canvas-interaction
 nxTargets:
   - evidence-model-core:test
   - evidence-fulfillment:test
   - evidence-model-session:test
+  - evidence-language:test
+  - evidence-compiler:test
+  - evidence-runtime:test
   - evidence-cel:test
   - cli:build
 covers:
   - libs/evidence-model-core/src/index.ts
   - libs/evidence-fulfillment/src/index.ts
   - libs/evidence-model-session/src/index.ts
+  - libs/evidence-language/src/index.ts
+  - libs/evidence-compiler/src/index.ts
   - libs/evidence-cel/src/index.ts
 ---
 
@@ -29,7 +37,7 @@ import { withBase } from 'vitepress'
 
 本模块位于 `layer:domain`（`platform:universal`），承载核心图结构、渐进式变更算子、原生 CEL 求值、离线故事推演与投影，以及静态质量检查。
 
-三个模型包同属 `layer:domain` 与 `platform:universal`。依赖方向为 **会话层 → 履约层 → 内核**，会话层也直接读取内核。三个包均通过 Vite 打包测试拒绝 Node 内置模块。
+以下三个模型引擎同属 `layer:domain` 与 `platform:universal`。依赖方向为 **会话层 → 履约层 → 内核**，会话层也直接读取内核。三个包均通过 Vite 打包测试拒绝 Node 内置模块。
 
 - [`evidence-model-core`](/libraries/evidence-model-core): 只读图谱、静态门禁、诊断和故事投影。
 - [`evidence-fulfillment`](/libraries/evidence-fulfillment): 规范路由寻址、情景回放、What-If 推演和动态故事漂移。
@@ -63,6 +71,12 @@ import { withBase } from 'vitepress'
    - 桌面编辑器发送类型化编辑请求。Agent 与 MCP 通过工具注册表提交命令。CLI 运行时核对版本，并用 `createModelSession` 执行算子、管理撤销和重做历史。
    - 各窗口独立维护选区，渲染已确认版本的只读投影。
 
+### EML 编译与执行边界
+
+EML（Evidence Modeling Language）表达一次编辑，不是第二份模型源文件。`@evidence/language` 只做解析，返回带源码范围的 AST 或诊断，不依赖领域模型。`@evidence/compiler` 结合只读快照解析引用，复用 `@evidence/model-core` 和 `@evidence/schema` 产出有序变更计划；编译失败只返回诊断，不改模型。两库都标记为 `type:lib`、`layer:domain`、`platform:universal`、`scope:model`。
+
+计划类型由 `@evidence/model-core/change-plan` 定义。`evidence-model-session` 在隔离草稿中执行计划，不反向依赖编译器；不通过校验的计划不产生部分变更。对 `evidence-runtime` 而言，编译器只是隔离工作区集成测试的依赖。`@evidence/protocol/modeling` 定义独立的协议契约，生产 Agent、MCP 注册表与桌面写入入口仍走上述既有算子路径。
+
 ---
 
 ## 3. 原生 CEL 解析与瞬态样例 Oracle（`evidence-cel`）
@@ -90,6 +104,7 @@ import { withBase } from 'vitepress'
 
 ```sh
 pnpm nx run-many -t test -p evidence-model-core,evidence-fulfillment,evidence-model-session
+pnpm nx run-many -t test -p evidence-language,evidence-compiler
 pnpm nx test evidence-cel
 
 # 用已有模型运行静态门禁与离线故事推演

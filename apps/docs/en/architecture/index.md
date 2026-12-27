@@ -5,6 +5,8 @@ docType: architecture
 nxProjects:
   - evidence-schema
   - evidence-model-core
+  - evidence-language
+  - evidence-compiler
   - evidence-api
   - evidence-acceptance-compiler
   - evidence-acceptance
@@ -13,6 +15,8 @@ nxProjects:
 nxTargets:
   - evidence-schema:test
   - evidence-model-core:test
+  - evidence-language:test
+  - evidence-compiler:test
   - evidence-api:test
   - evidence-acceptance-compiler:test
   - evidence-acceptance:test
@@ -36,7 +40,7 @@ Use the table to find the owner of a rule. The LikeC4 component and sequence vie
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Modeling       | `schema` defines documents and reference constraints, `model-core` resolves relationships and rule bindings, and `cel` evaluates typed values. The catalog specifies which explicit denials rule out an archetype and which signals only prompt a question. |
 | Story          | `model-core` expands stories and journeys and retains step provenance. Read steps resolve in `sequence` order. `api` checks their sources, roles and GET routes.                                                                                            |
-| Authoring      | `model-session` applies an operator, maintains derived read stories and records undo history in one transaction. Changes to route inputs also trigger projection.                                                                                           |
+| Authoring      | `language` parses transient edit programs and `compiler` produces change plans. `model-session` executes plans and operators, maintains derived read stories, and records undo history.                                                                     |
 | Simulation     | `fulfillment` binds the same predecessor instances, routes and path captures for rehearsal and What-If. What-If changes assumptions in an isolated runtime.                                                                                                 |
 | Delivery       | `api` projects contracts. `delivery-pipeline` selects outputs, checks ownership and publishes while the revision remains current.                                                                                                                           |
 | Verification   | `sensors` aggregates diagnostics, `acceptance-compiler` compiles plans and `acceptance` runs HTTP checks. Runtime decides the outcome for each command and stage.                                                                                           |
@@ -132,11 +136,11 @@ Search and diagnostic navigation resolve object identities from the full model. 
 
 ## 6. Modular Pipeline Guides
 
-| Stage                   | Guide                                                                             | Core Packages                                                                                                          | Input → Output                                                                                       |
-| :---------------------- | :-------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------- |
-| **Module 1**            | [Schema Contracts & Workspace IO](/en/architecture/schema-and-io)                 | `evidence-schema`, `evidence-model-io`                                                                                 | `.evidence/model/*.json` → `DomainModelDocument` + `modelDigest`                                     |
-| **Module 2**            | [Model Building, CEL & Static Gates](/en/architecture/model-and-derivation)       | `evidence-model-core`, `evidence-fulfillment`, `evidence-model-session`, `evidence-cel`, `evidence-canvas-interaction` | Operators / CEL → `DomainGraph`, `ModelSession`, `FmCheckReport`, `SensorReport` / `DiagnosticIndex` |
-| **Module 3**            | [OpenAPI 3.1 & Hypermedia Projection](/en/architecture/api-projection)            | `evidence-api`                                                                                                         | Validated model and stories → `EvidenceApiSnapshot`, OpenAPI 3.1, `topology.json`                    |
-| **Module 4**            | [Acceptance Compilation & Black-Box Gates](/en/architecture/acceptance-and-gates) | `evidence-acceptance-compiler`, `evidence-acceptance`, `evidence-delivery-pipeline`                                    | Stories + routes → acceptance suite, negative derived flows, `oasdiff` & HTTP/Fuzz reports           |
-| **Diagram Maintenance** | [Living C4: Maintaining Architecture Diagrams](/en/architecture/living-docs)      | `docs/architecture/*.c4`, `apps/docs/scripts/`                                                                         | LikeC4 model and translations → bilingual interactive sites and PNGs                                 |
-| **Agent Harness**       | [Agent Harness & Self-Evolution Loop](/en/architecture/agent-harness)             | `evidence-agent`, `evidence-sensors`, `evidence-mcp`, `evidence-evals`                                                 | Isolated prompts + disabled builtin tools + native sensors + Promptfoo repeat stability / ablation   |
+| Stage                   | Guide                                                                             | Core Packages                                                                                                                                                    | Input → Output                                                                                                          |
+| :---------------------- | :-------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------- |
+| **Module 1**            | [Schema Contracts & Workspace IO](/en/architecture/schema-and-io)                 | `evidence-schema`, `evidence-model-io`                                                                                                                           | `.evidence/model/*.json` → `DomainModelDocument` + `modelDigest`                                                        |
+| **Module 2**            | [Model Building, CEL & Static Gates](/en/architecture/model-and-derivation)       | `evidence-language`, `evidence-compiler`, `evidence-model-core`, `evidence-fulfillment`, `evidence-model-session`, `evidence-cel`, `evidence-canvas-interaction` | EML → change plan; operators / CEL → `DomainGraph`, `ModelSession`, `FmCheckReport`, `SensorReport` / `DiagnosticIndex` |
+| **Module 3**            | [OpenAPI 3.1 & Hypermedia Projection](/en/architecture/api-projection)            | `evidence-api`                                                                                                                                                   | Validated model and stories → `EvidenceApiSnapshot`, OpenAPI 3.1, `topology.json`                                       |
+| **Module 4**            | [Acceptance Compilation & Black-Box Gates](/en/architecture/acceptance-and-gates) | `evidence-acceptance-compiler`, `evidence-acceptance`, `evidence-delivery-pipeline`                                                                              | Stories + routes → acceptance suite, negative derived flows, `oasdiff` & HTTP/Fuzz reports                              |
+| **Diagram Maintenance** | [Living C4: Maintaining Architecture Diagrams](/en/architecture/living-docs)      | `docs/architecture/*.c4`, `apps/docs/scripts/`                                                                                                                   | LikeC4 model and translations → bilingual interactive sites and PNGs                                                    |
+| **Agent Harness**       | [Agent Harness & Self-Evolution Loop](/en/architecture/agent-harness)             | `evidence-agent`, `evidence-sensors`, `evidence-mcp`, `evidence-evals`                                                                                           | Isolated prompts + disabled builtin tools + native sensors + Promptfoo repeat stability / ablation                      |

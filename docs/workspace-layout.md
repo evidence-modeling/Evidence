@@ -179,7 +179,9 @@ Tags drive `@nx/enforce-module-boundaries` in `eslint.config.mjs`:
   the delivery pipeline composes acceptance and API, but acceptance cannot
   depend on delivery, Agent, or desktop).
 - Model packages form a one-way graph: `evidence-model-session` depends on `evidence-fulfillment` for canonical route addressing, and both depend on the read-only `evidence-model-core`.
-- `@evidence/protocol` defines the versioned JSON-RPC messages shared by the CLI and desktop. Its schemas are browser-safe.
+- `libs/evidence-language` (`@evidence/language`) parses Evidence Modeling Language (EML) without depending on other workspace packages. `libs/evidence-compiler` (`@evidence/compiler`) reads the parsed program and model snapshot through `@evidence/language`, `@evidence/model-core`, and `@evidence/schema`. Both are tagged `type:lib`, `layer:domain`, `platform:universal`, and `scope:model`.
+- The compiler emits an ordered plan or diagnostics without editing the workspace. The plan types live in `@evidence/model-core/change-plan`; `evidence-model-session` executes plans on an isolated draft without depending on the compiler. The compiler is a test-only dependency of `evidence-runtime` for isolated workspace integration tests.
+- `@evidence/protocol` defines the versioned JSON-RPC messages shared by the CLI and desktop. Its schemas are browser-safe. Its standalone `/modeling` contract is not wired to the production Agent, MCP, or desktop entry points.
 - `@evidence/runtime` owns the write lock, model session, save queue, Pi turns, story execution and delivery. Terminal commands call the runtime directly. Electron supervises the bundled `app-server --stdio` child, authorizes each window handle, and supplies the Pi model configuration over a private channel. Pi runs inside that CLI process.
 - Renderer features use `@evidence/model-session/view` for read-only projections and local selection. The desktop build checks rendered chunks for workspace writers.
 - `desktop-contracts` contains transport types, channel constants and input
