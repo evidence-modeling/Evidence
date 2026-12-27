@@ -212,6 +212,7 @@ describe('modeling conversation', () => {
         activityId: crypto.randomUUID(),
         category: 'write',
         toolName: 'execute',
+        callId: 'explicit-write',
         label: '核对 2 项建模调整',
         outcome: 'committed',
         items: [
@@ -273,8 +274,194 @@ describe('modeling conversation', () => {
     expect(region.queryByText(/inspect|topology|execute/)).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: '工程视角' }));
     expect(await region.findByText('inspect · sources · ok')).toBeVisible();
+    expect(region.getByText('采样地块：南坡')).toBeVisible();
     fireEvent.click(screen.getByRole('radio', { name: '业务视角' }));
     expect(region.queryByText(/inspect|topology|execute/)).toBeNull();
+  });
+
+  it.each(['denied', 'cancelled', 'saved'] as const)(
+    'replaces one pending decision with its %s result in the same reply',
+    async (outcome) => {
+      const api = readyProject(createDesktopStoryFixture());
+      const emit = captureRuntimeEvents(api);
+      const modeling = spyModelingRequests(api);
+      render(<EditorScreen rootPath="/models/procurement" />);
+      await readyCanvas();
+      const region = composer();
+      fireEvent.click(region.getByRole('radio', { name: '编辑模型' }));
+      fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
+        target: { value: '修改供货条件' },
+      });
+      fireEvent.click(region.getByRole('button', { name: '发送' }));
+      await waitFor(() => expect(modeling.starts).toHaveLength(1));
+      const { taskId, turnId } = modeling.starts[0]!;
+      const live = api.agentMock.liveModel()!;
+      const base = { revision: live.revision, digest: 'a'.repeat(64) };
+      const operationId = crypto.randomUUID();
+      const common = { taskId, turnId, base, version: 1 as const };
+      const publish = (...events: ModelingWorkbenchEvent[]) =>
+        act(() => {
+          for (const event of events)
+            emit({
+              type: 'modeling',
+              sessionId: live.editorId,
+              data: { event },
+            });
+        });
+      const done = {
+        ...common,
+        kind: 'task.finished' as const,
+        verified: false,
+        saved: false,
+      };
+      publish(
+        {
+          ...common,
+          kind: 'task.blocked',
+          sequence: 1,
+          reason: 'approval',
+          operationId,
+          proposal: {
+            operationId,
+            base,
+            digest: 'b'.repeat(64),
+            expires: Date.now() + 60000,
+            proposalRef: { kind: 'proposal', id: 'pending' },
+            diff: [],
+            impact: [],
+          },
+        },
+        { ...done, sequence: 2, status: 'blocked' },
+      );
+      const approve = await region.findByRole('button', {
+        name: '批准本次修改',
+      });
+      const reply = approve.closest('[data-role="assistant"]')!;
+      if (outcome === 'saved') {
+        publish(
+          {
+            ...common,
+            sequence: 3,
+            kind: 'model.committed',
+            operationId,
+            checkpoint: { kind: 'checkpoint', id: 'changed' },
+            changes: [{ kind: 'entity', id: 'subject' }],
+            checks: [],
+          },
+          { ...done, sequence: 4, status: 'failed', saved: true },
+        );
+        expect(
+          await region.findByRole('region', {
+            name: `已保存版本 ${base.revision}`,
+          }),
+        ).toBeVisible();
+        expect(reply).toHaveTextContent('变更已保存，但回答中断');
+      } else if (outcome === 'denied') {
+        publish(
+          {
+            ...common,
+            sequence: 3,
+            kind: 'task.blocked',
+            reason: 'denied',
+            code: 'proposal.rejected',
+            operationId,
+          },
+          { ...done, sequence: 4, status: 'blocked' },
+        );
+        expect(await region.findByText(/已拒绝此项修改/)).toBeVisible();
+      } else {
+        publish({ ...done, sequence: 3, status: 'cancelled' });
+        expect(
+          await region.findByText(/操作已停止，没有新的保存/),
+        ).toBeVisible();
+      }
+      expect(reply).toBeInTheDocument();
+      expect(region.queryByRole('button', { name: '批准本次修改' })).toBeNull();
+      expect(region.queryByText(/待批准/)).toBeNull();
+      expect(modeling.starts).toHaveLength(1);
+    },
+  );
+
+  it('restores concurrent reads once in start order and annotates only the verified occurrence', async () => {
+    const api = readyProject(createDesktopStoryFixture());
+    const taskId = crypto.randomUUID();
+    sessionStorage.setItem(
+      'modeling-task:editor',
+      JSON.stringify({ id: taskId, mode: 'R' }),
+    );
+    const common = {
+      version: 1 as const,
+      taskId,
+      turnId: crypto.randomUUID(),
+      base: { revision: 0, digest: 'a'.repeat(64) },
+    };
+    const first = {
+      ...common,
+      kind: 'task.activity' as const,
+      activityId: crypto.randomUUID(),
+      label: '读取甲',
+      phase: 'tool' as const,
+      toolName: 'inspect',
+      callId: 'call-a',
+      status: 'started' as const,
+    };
+    const second = {
+      ...first,
+      activityId: crypto.randomUUID(),
+      label: '读取乙',
+      callId: 'call-b',
+    };
+    const refs = ['甲', '乙'].map((title, i) => ({
+      ref: { kind: 'entity' as const, id: `entity-${i}` },
+      field: 'label',
+      title,
+      jump: true,
+      value: '相同值',
+    }));
+    const events: ModelingWorkbenchEvent[] = [
+      { ...first, sequence: 1 },
+      { ...second, sequence: 2 },
+      { ...second, sequence: 3, status: 'completed', detail: '第二份' },
+      { ...first, sequence: 4, status: 'completed', detail: '第一份' },
+      { ...common, kind: 'source.resolved', sequence: 5, sources: refs },
+      {
+        ...common,
+        kind: 'task.finished',
+        sequence: 6,
+        status: 'completed',
+        verified: true,
+        saved: false,
+        answer: '相同值、相同值。',
+        cited: refs.map(({ ref, field }) => ({ ref, field })).reverse(),
+        citationMarks: [{ end: 7, sources: [1] }],
+      },
+    ];
+    const original = api.projects.request.bind(api.projects);
+    const request = vi
+      .spyOn(api.projects, 'request')
+      .mockImplementation(async (handle, method, params) => {
+        if (method === 'modeling.snapshot')
+          return {
+            sessionId: handle,
+            revision: 0,
+            data: { taskId, sequence: 6, revision: 0, active: false, events },
+          } as never;
+        return original(handle, method, params);
+      });
+    render(<EditorScreen rootPath="/models/procurement" />);
+    await readyCanvas();
+    const region = composer();
+    fireEvent.click(region.getByRole('button', { name: '展开对话' }));
+    expect(await region.findByText('相同值、相同值[1]。')).toBeVisible();
+    const sources = within(region.getByRole('region', { name: '来源' }));
+    expect(sources.getAllByRole('button')[0]).toHaveTextContent(/\[1\].*乙/);
+    fireEvent.click(region.getByRole('button', { name: '查阅 2 项上下文' }));
+    expect(
+      (await region.findAllByText(/^读取[甲乙]/)).map((n) => n.textContent),
+    ).toEqual(['读取甲 · 第一份', '读取乙 · 第二份']);
+    expect(
+      request.mock.calls.some(([, method]) => method === 'modeling.start'),
+    ).toBe(false);
   });
 
   it('shows old session history read-only and never sends it as model context', async () => {

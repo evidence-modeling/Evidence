@@ -1202,7 +1202,9 @@ export async function checkQuestions(editor, context, temp, requests) {
   const original = await treeDigest(model);
   const firstQuestion = '这些字段来自哪里？';
   const secondQuestion = '如果买 5 件，总价是多少？';
-  const firstAnswer = thread.getByText(/签约凭证记录 3 件.*核算总价.*45.00/);
+  const firstAnswer = thread.getByText(
+    /签约凭证记录 3\[1\] 件.*核算总价.*45.00/,
+  );
   const running = thread.getByRole('button', { name: '停止任务', exact: true });
   await input.fill(firstQuestion);
   assert.equal(requests.length, 0);
@@ -1226,7 +1228,7 @@ export async function checkQuestions(editor, context, temp, requests) {
   await input.fill(secondQuestion);
   await send.click();
   await thread
-    .getByText(/假设单价不变.*实际推演总价.*75.00.*正式签约数量还是 3/)
+    .getByText(/假设单价不变.*实际推演总价.*75.00.*正式签约数量还是 3\[1\] 件/)
     .waitFor();
   const rehearsal = thread.getByRole('region', {
     name: '演练结果',
