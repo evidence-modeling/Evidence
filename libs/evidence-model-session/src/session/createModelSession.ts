@@ -67,10 +67,20 @@ interface HistoryEntry {
   readonly checkpoint?: TurnCheckpoint;
 }
 
+export type PreparedPlan =
+  | Exclude<PlanResult, { document: DomainModelDocument }>
+  | { status: 'unchanged'; document: DomainModelDocument }
+  | {
+      status: 'prepared';
+      document: DomainModelDocument;
+      publish(turnId: string, summary: string): void;
+    };
+
 export interface ModelSession {
   getDocument(): DomainModelDocument;
   version(): ModelVersion;
   applyPlan(plan: ChangePlan, scope: PlanScope): PlanResult;
+  preparePlan(plan: ChangePlan, scope: PlanScope): PreparedPlan;
   getGraph(): DomainGraph;
   getSelection(): ModelSelection;
   validate(): ValidationResult;
@@ -342,6 +352,33 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
       if (result.status === 'applied')
         commit({ before: document, after: result.document, transactions: [] });
       return result;
+    },
+    preparePlan(plan, scope) {
+      const result = executeChangePlan(
+        document,
+        version(),
+        plan,
+        scope,
+        maintainReads,
+      );
+      if (result.status === 'stale' || result.status === 'invalid')
+        return result;
+      if (result.status === 'unchanged')
+        return { status: 'unchanged', document };
+      const preparedAt = revision;
+      return {
+        status: 'prepared',
+        document: result.document,
+        publish(turnId, summary) {
+          assertWritable();
+          if (revision !== preparedAt)
+            throw new ModelMutationError(
+              'transaction.stale',
+              '模型基线已变化。',
+            );
+          writeCheckpoint(result.document, [], { turnId }, summary);
+        },
+      };
     },
     getGraph,
     ...selection.actions,

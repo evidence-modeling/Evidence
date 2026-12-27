@@ -28,6 +28,34 @@ const remove = (subject: ModelSession, ...entityIds: string[]) =>
     input: { entityRefs: entityIds, cascade: true },
   });
 
+it('keeps a prepared plan invisible until publication and never reapplies it after undo', () => {
+  const s = session();
+  const before = s.getDocument();
+  const prepared = s.preparePlan(
+    {
+      base: s.version(),
+      reads: [],
+      writes: [],
+      requiredDecisions: [],
+      affectedFlows: [],
+      commands: [{ op: 'rename', ref: before.entities[0].id, label: '新名称' }],
+      sourceMap: [{ line: 1, column: 1 }],
+    },
+    { contexts: 'all', createContexts: false },
+  );
+  if (prepared.status !== 'prepared') throw Error(prepared.status);
+  expect(s.getDocument()).toBe(before);
+  expect(s.canUndo()).toBe(false);
+  expect(s.getCheckpoints()).toEqual([]);
+  prepared.publish('batch', '一次变更');
+  expect(s.getDocument().entities[0].label).toBe('新名称');
+  expect(s.getCheckpoints()[0].beforeDocument).toBe(before);
+  expect(s.undo()).toBe(true);
+  expect(() => prepared.publish('batch', '过期')).toThrow('基线');
+  expect(s.getDocument()).toBe(before);
+  expect(s.canUndo()).toBe(false);
+});
+
 describe('operator dispatch', () => {
   it('updates immutably and emits semantic metadata for commit, undo and redo', () => {
     const subject = session();
