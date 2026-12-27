@@ -103,7 +103,7 @@ const tools = [
   ),
   tool(
     'execute',
-    'Submit one local EML edit: {operationId,base,description,intent:"apply"|"preview",program}. Apply includes preflight and any host approval. For a failed draft send {operationId,base,description,intent,editId,editVersion,edits:[{find,replace}]} instead. Never resend a write with unknown status.',
+    'Submit one local EML edit: {operationId,base,description,intent:"apply"|"preview",program}. Separate EML statements with real newlines, never semicolons. Apply includes preflight and any host approval. For a failed draft send {operationId,base,description,intent,editId,editVersion,edits:[{find,replace}]} instead. Never resend a write with unknown status.',
     writeModes,
     ModelingExecuteRequestSchema,
     ModelingExecuteResponseSchema,

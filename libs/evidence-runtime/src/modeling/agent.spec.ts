@@ -1434,20 +1434,34 @@ it('corrects a bad tool parameter, accepts distinct empty searches, and register
         const inspect = (args: object) =>
           turn.call('inspect', args, randomUUID(), turn.signal);
         const guide = { topics: ['language'] };
+        const invalidGuide = await turn.call(
+          'read_guide',
+          { topic: 'language' },
+          randomUUID(),
+          turn.signal,
+        );
+        expect(invalidGuide).toMatchObject({
+          status: 'invalid_arguments',
+          retryWith: guide,
+        });
+        expect(
+          await turn.call('read_guide', guide, randomUUID(), turn.signal),
+        ).toMatchObject({ status: 'ok' });
+        const roles = { topics: ['roles'] };
         expect(
           await turn.call(
             'read_guide',
-            { ...guide, cursor: 'EML-1' },
+            { ...roles, cursor: 'EML-1' },
             randomUUID(),
             turn.signal,
           ),
         ).toMatchObject({
           status: 'invalid_arguments',
           reason: 'cursor.expired',
-          retryWith: guide,
+          retryWith: roles,
         });
         expect(
-          await turn.call('read_guide', guide, randomUUID(), turn.signal),
+          await turn.call('read_guide', roles, randomUUID(), turn.signal),
         ).toMatchObject({ status: 'ok' });
         expect(
           await inspect({ view: 'search', query: '青禾物流', limit: 0 }),

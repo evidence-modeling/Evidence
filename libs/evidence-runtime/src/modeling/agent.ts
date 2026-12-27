@@ -24,6 +24,7 @@ import {
   type ModelingTurnBudget,
 } from './agentBudget.js';
 import {
+  MODELING_CREATION_SYNTAX,
   MODELING_TASK_INSTRUCTIONS,
   prepareModelingTaskTurn,
   type ModelingTaskInput,
@@ -453,7 +454,10 @@ export function createModelingTask({
         taskId,
         turnId,
         signal,
-        instructions: MODELING_TASK_INSTRUCTIONS,
+        instructions:
+          !focus && offered.has('execute')
+            ? `${MODELING_TASK_INSTRUCTIONS}\n${MODELING_CREATION_SYNTAX}`
+            : MODELING_TASK_INSTRUCTIONS,
         onTraceSpan: input.onTraceSpan,
         traceSpan: input.traceSpan,
         onStream:
@@ -550,7 +554,14 @@ export function createModelingTask({
             return {
               status: 'invalid_arguments',
               issues: parsed.error.issues?.slice(0, 8),
-              next: '按工具参数定义和 issues 的路径纠正；复制本轮基线与 ref，不要原样重试。',
+              ...(name === 'read_guide'
+                ? {
+                    next: '只传 topics 数组，按 retryWith 先读取语言指南，不附加其他字段。',
+                    retryWith: { topics: ['language'] },
+                  }
+                : {
+                    next: '按工具参数定义和 issues 的路径纠正；复制本轮基线与 ref，不要原样重试。',
+                  }),
             };
           }
           const { request } = parsed;
@@ -707,6 +718,12 @@ export function createModelingTask({
               );
             if (operation) {
               report(operation.status);
+              if (operation.status === 'committed') {
+                return {
+                  ...operation,
+                  next: '已提交。按 checks 报告保存检查结果。未要求其他操作时直接给出最终回答，不需要查重或再次读取。',
+                };
+              }
               return operation;
             }
             if (response.status === 'denied') {
