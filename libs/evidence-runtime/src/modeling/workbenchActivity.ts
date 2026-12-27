@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type {
   ModelingRequest,
   ModelingWorkbenchEvent,
@@ -9,6 +10,23 @@ type Activity = Omit<
   'version' | 'taskId' | 'turnId' | 'sequence' | 'base'
 >;
 export type ActivitySink = (activity: Activity) => void;
+export type BusinessActivity = Pick<
+  Activity,
+  'label' | 'detail' | 'category' | 'items' | 'operationId'
+>;
+// A Pi invocation encloses its validated port call. Host-initiated reads have
+// no parent. Keep parallel calls isolated without changing tool arguments.
+const invocation = new AsyncLocalStorage<{ business?: BusinessActivity }>();
+export function recordActivity(describe: () => BusinessActivity) {
+  const current = invocation.getStore();
+  if (!current) return;
+  // Narration must never abort a transaction or replace its authoritative receipt.
+  try {
+    current.business = describe();
+  } catch {
+    current.business = undefined;
+  }
+}
 const views = {
   outline: '查看业务目录',
   search: '查找业务对象',
@@ -17,12 +35,12 @@ const views = {
   bindings: '追溯凭证依据',
   rule_scope: '检查规则适用范围',
   impact: '检查变更影响',
-  relationships: '查找关联凭证',
-  topology: '梳理业务关系',
-  report: '查看检查报告',
-  openapi: '核对接口契约',
-  implementation: '核对实现情况',
-  next_hops: '查找后续步骤',
+  relationships: '梳理业务上下文关系',
+  topology: '梳理接口交付拓扑',
+  report: '业务一致性检查',
+  openapi: '核对已发布接口契约',
+  implementation: '核对步骤实现情况',
+  next_hops: '查询角色业务入口',
   operation: '查证原操作',
   pending: '查看待处理事项',
   decision: '核对决策记录',
@@ -33,7 +51,7 @@ const views = {
   repair: '修正工作稿',
 };
 const tools: Record<ModelingRequest['name'], string> = {
-  get_state: '读取当前模型',
+  get_state: '核对工作区状态',
   inspect: '核对业务来源',
   read_guide: '查阅建模规则',
   execute: '检查模型修改',
@@ -104,10 +122,11 @@ export async function withToolActivity<T extends object>(
   emit: ActivitySink,
   name: string,
   args: unknown,
-  callId: string,
-  signal: AbortSignal,
+  callId: string | undefined,
+  signal: AbortSignal | undefined,
   call: () => Promise<T>,
 ): Promise<T> {
+  if (invocation.getStore()) return call();
   const tool = allowed(tools, name);
   if (!tool) return call();
   const view = allowed(
@@ -133,8 +152,20 @@ export async function withToolActivity<T extends object>(
     : sections.length
       ? `查阅${sections.join('、')}`
       : tools[tool];
+  const category =
+    tool === 'execute' && view !== 'preview'
+      ? 'write'
+      : tool === 'rehearse' || view === 'report' || view === 'preview'
+        ? 'check'
+        : view &&
+            ['topology', 'next_hops', 'implementation', 'openapi'].includes(
+              view,
+            )
+          ? 'delivery'
+          : 'read';
   const common = {
     kind: 'task.activity',
+    category,
     activityId: randomUUID(),
     phase: 'tool',
     toolName: tool,
@@ -143,10 +174,12 @@ export async function withToolActivity<T extends object>(
     label,
   } as const;
   const start = performance.now();
-  emit({ ...common, status: 'started' });
+  if (callId || tool === 'execute' || tool === 'rehearse')
+    emit({ ...common, status: 'started' });
+  const context: { business?: BusinessActivity } = {};
   let result: T | undefined;
   try {
-    result = await call();
+    result = await invocation.run(context, call);
     return result;
   } finally {
     const value = field(result, 'status');
@@ -156,7 +189,7 @@ export async function withToolActivity<T extends object>(
           ? 'gaps'
           : 'ok'
         : (allowed(descriptions, value) ??
-          (signal.aborted ? 'cancelled' : 'failed'));
+          (signal?.aborted ? 'cancelled' : 'failed'));
     const success = [
       'ok',
       'previewed',
@@ -165,12 +198,17 @@ export async function withToolActivity<T extends object>(
       'needs_facts',
       'needs_approval',
     ].includes(outcome);
+    const business =
+      success || outcome === 'gaps' || outcome === 'unknown'
+        ? context.business
+        : undefined;
     emit({
       ...common,
+      ...business,
       status: success ? 'completed' : 'failed',
       outcome,
       durationMs: Math.round(performance.now() - start),
-      detail: summary(result ?? {}, outcome),
+      detail: business?.detail ?? summary(result ?? {}, outcome),
     });
   }
 }

@@ -38,7 +38,12 @@ import { createModelingTask, type ModelingTaskPause } from './agent.js';
 import type { ModelingTaskInput } from './agentTurnPreparation.js';
 import { beginWorkbenchTrace } from './workbenchTrace.js';
 import { createAnswerDraft } from './answerDraft.js';
-import { withToolActivity, type ActivitySink } from './workbenchActivity.js';
+import {
+  recordActivity,
+  withToolActivity,
+  type ActivitySink,
+} from './workbenchActivity.js';
+import { describeRead, describePlan } from './businessActivity.js';
 
 type StoredEvent = ModelingWorkbenchSnapshot['events'][number];
 type EventBody<E = StoredEvent> = E extends StoredEvent
@@ -225,6 +230,7 @@ export async function openModelingWorkbench(
   let active: Promise<void> | undefined;
   let controller: AbortController | undefined;
   let saved = false;
+  let validating = false;
   let verified = false;
   let status: Finished = 'completed';
   let telemetry: HarnessTelemetry | undefined = options.telemetry;
@@ -274,7 +280,17 @@ export async function openModelingWorkbench(
       observe(stage) {
         trace?.observe(stage);
       },
-      checked(at, checked) {
+      read(request, result, document, refs) {
+        recordActivity(() =>
+          describeRead(request, result, document, refs, validating),
+        );
+      },
+      checked(at, checked, plan, document) {
+        if (plan && document)
+          recordActivity(() => ({
+            ...describePlan(plan, editor.snapshot().document, document),
+            operationId: checked.operationId,
+          }));
         const { operationId, diff, impact, gaps, requiredApprovals } = checked;
         emit(
           {
@@ -504,7 +520,10 @@ export async function openModelingWorkbench(
       signal?.throwIfAborted();
       if (name === 'execute' && (args as { editId?: string } | null)?.editId)
         trace?.repair();
-      const result = await host.port.call(name, args, signal);
+      const invoke = () => host.port.call(name, args, signal);
+      const result = active
+        ? await withToolActivity(emit, name, args, undefined, signal, invoke)
+        : await invoke();
       if ('base' in result && result.base.revision >= base.revision)
         base = result.base;
       if (name === 'execute' && 'operationId' in result) {
@@ -611,7 +630,7 @@ export async function openModelingWorkbench(
       const next = new AbortController();
       const work = track(async () => {
         status = 'completed';
-        verified = saved = false;
+        validating = verified = saved = false;
         shownSources.clear();
         let answer: string | undefined;
         let cited: { ref: ModelingRef; field: string }[] | undefined;
@@ -741,6 +760,7 @@ export async function openModelingWorkbench(
                   },
                   onValidation(phase) {
                     if (ended || signal.aborted) return;
+                    validating = true;
                     flush();
                     startStage(
                       phase === 'sources'

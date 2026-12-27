@@ -11,6 +11,7 @@ import {
   type ModelingPort,
 } from '@evidence/mcp/modeling';
 import type {
+  ChangePlan,
   PlanScope,
   RepresentationGrant,
 } from '@evidence/model-core/change-plan';
@@ -22,6 +23,7 @@ import {
   type ModelingBase,
   type ModelingMode,
   type ModelingRequest,
+  type ModelingResponse,
   type ModelingExecuteResponse as Result,
   type ModelingRef,
   type ModelingSourceLocation,
@@ -112,6 +114,14 @@ export async function openModelingWorkspace(
     checked?: (
       base: ModelingBase,
       result: Extract<Result, { status: 'previewed' }>,
+      plan?: ChangePlan,
+      document?: OpenState['snapshot']['document'],
+    ) => void;
+    read?: (
+      request: ModelingRequest,
+      result: Extract<ModelingResponse, { status: 'ok' }>,
+      document: OpenState['snapshot']['document'],
+      refs: References,
     ) => void;
     observe?: ObserveModelingStage;
   },
@@ -414,7 +424,12 @@ export async function openModelingWorkspace(
           message: p.title,
         })),
       };
-      host?.checked?.(base, checked);
+      host?.checked?.(
+        base,
+        checked,
+        g.contexts === 'all' ? plan : undefined,
+        prepared.document,
+      );
       if (args.intent === 'preview') {
         drafts.discard(draft.editId);
         return checked;
@@ -563,6 +578,9 @@ export async function openModelingWorkspace(
       }
       const { request } = parsed;
       const authority = digest(g);
+      let reading:
+        | { document: OpenState['snapshot']['document']; refs: References }
+        | undefined;
       const result =
         request.name === 'execute'
           ? await runExecute(request.arguments, g, signal)
@@ -577,6 +595,8 @@ export async function openModelingWorkspace(
                   base,
                   snapshot: { document: doc, sourcePaths },
                 } = current;
+                if (host?.read && g.contexts === 'all')
+                  reading = { document: doc, refs };
                 if (request.name === 'get_state') {
                   const entity = (id?: string) => {
                     const e = doc.entities.find((e) => e.id === id);
@@ -765,6 +785,8 @@ export async function openModelingWorkspace(
       const wire = protocol.serializeResponse(request, result);
       if (!wire.ok)
         throw Error(wire.error.code + ': ' + JSON.stringify(wire.error.issues));
+      if (reading && wire.result.status === 'ok')
+        host?.read?.(request, wire.result, reading.document, reading.refs);
       return wire.result;
     },
   } satisfies ModelingPort;

@@ -93,6 +93,7 @@ const draft = z.strictObject({
   update: z.int().positive(),
   text: z.string().max(64 * 1024),
 });
+const activityCategory = z.enum(['read', 'write', 'check', 'delivery']);
 export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
   'kind',
   [
@@ -104,6 +105,18 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
       status: z.enum(['started', 'completed', 'failed']),
       label: text,
       detail: text.optional(),
+      category: activityCategory.optional(),
+      operationId: id.optional(),
+      items: z
+        .array(
+          z.strictObject({
+            label: text,
+            detail: text.optional(),
+            category: activityCategory,
+          }),
+        )
+        .max(1024)
+        .optional(),
       toolName: text.optional(),
       callId: text.optional(),
       outcome: text.optional(),

@@ -231,11 +231,17 @@ it('previews separately, repairs an actual invalid working draft and shares hand
     task.run(randomUUID(), { kind: 'eml', program, intent });
   const before = await workspaceFingerprint(root);
   await apply(seed, 'preview');
-  expect(events.map(({ kind }) => kind)).toEqual([
-    'task.started',
-    'draft.checked',
-    'task.finished',
-  ]);
+  expect(
+    events.find((e) => e.kind === 'task.activity' && e.status === 'completed'),
+  ).toMatchObject({
+    outcome: 'previewed',
+    detail: '预检通过，未保存',
+    items: [
+      { category: 'write', detail: '课程业务' },
+      { category: 'write', detail: '溪桥课堂' },
+    ],
+  });
+  expect(events.some((e) => e.kind === 'model.committed')).toBe(false);
   expect(await workspaceFingerprint(root)).toBe(before);
   expect(editor.snapshot().canUndo).toBe(false);
 
@@ -263,6 +269,22 @@ it('previews separately, repairs an actual invalid working draft and shares hand
   });
   const latest = events.at(-1);
   const repaired = events.filter((event) => event.turnId === latest?.turnId);
+  const operations = repaired.find(
+    (e) => e.kind === 'task.activity' && e.status === 'completed',
+  );
+  expect(operations).toMatchObject({
+    items: expect.arrayContaining([
+      expect.objectContaining({ category: 'read', detail: '溪桥课堂' }),
+      expect.objectContaining({
+        category: 'write',
+        detail: '溪桥课堂 担任 约稿方',
+      }),
+      expect.objectContaining({
+        category: 'write',
+        detail: '陈老师 担任 试写作者',
+      }),
+    ]),
+  });
   const highImpact = repaired.findLast(
     (event) => event.kind === 'task.blocked' && event.reason === 'approval',
   );
