@@ -5,6 +5,7 @@ import {
   entitySignature,
   isContractContext,
   isContractEntity,
+  isPartyRole,
   isPreContractContext,
   isEvidenceMoment,
   isFulfillmentConfirmation,
@@ -17,6 +18,7 @@ import {
   isChannelEvidence,
   isNegotiationReference,
 } from '../queries/channelNegotiation.js';
+import { isRepresentationParty } from '../queries/representation.js';
 import {
   addIssue,
   entityOf,
@@ -318,6 +320,56 @@ function validateDomainHierarchies(
   }
 }
 
+function validateRepresentatives(
+  edge: RelationshipAST,
+  path: Path,
+  source: EntityAST | undefined,
+  target: EntityAST | undefined,
+  resolve: (id: string) => EntityAST | undefined,
+  ctx: IssueContext,
+): void {
+  if (edge.kind !== 'plays_role' || edge.representativeRefs === undefined)
+    return;
+  if (
+    (source && !isRepresentationParty(source)) ||
+    (target && !isPartyRole(target))
+  )
+    addIssue(
+      ctx,
+      'relationship.representativeRefs.endpoints',
+      [...path, 'representativeRefs'],
+      'Representatives require a Participant Party playing a Party Role.',
+      edge.id,
+    );
+  for (const [position, ref] of edge.representativeRefs.entries()) {
+    const representative = resolve(ref);
+    if (representative === undefined)
+      addIssue(
+        ctx,
+        'relationship.representativeRefs.unresolved',
+        [...path, 'representativeRefs', position],
+        `Unknown representative '${ref}'.`,
+        edge.id,
+      );
+    else if (!isRepresentationParty(representative))
+      addIssue(
+        ctx,
+        'relationship.representativeRefs.notParty',
+        [...path, 'representativeRefs', position],
+        `Representative '${ref}' must be a Participant Party.`,
+        edge.id,
+      );
+    else if (ref === edge.sourceRef)
+      addIssue(
+        ctx,
+        'relationship.representativeRefs.self',
+        [...path, 'representativeRefs', position],
+        `Representative '${ref}' must differ from the represented Party.`,
+        edge.id,
+      );
+  }
+}
+
 export const validateRelationships = (
   document: DomainModelDocument,
   index: ModelIndex,
@@ -380,6 +432,7 @@ export const validateRelationships = (
         `unknown targetRef '${edge.targetRef}'.`,
         edge.id,
       );
+    validateRepresentatives(edge, path, source, target, resolve, ctx);
     if (source === undefined || target === undefined) continue;
     if (source.id === target.id) {
       addIssue(

@@ -5,6 +5,7 @@ import {
   DomainJourneyASTSchema,
   DomainStoryASTSchema,
   EntityASTSchema,
+  RelationshipASTSchema,
 } from '../src/index.js';
 import { generateSchemaArtifacts } from '../src/schemaArtifacts.js';
 import { loadFixtureModel } from './support/fixtures.js';
@@ -47,6 +48,35 @@ describe('published FM JSON Schemas', () => {
       expect(readSchema(file)).toBe(generated);
     },
   );
+
+  it('preserves and constrains representative references in both schema formats', () => {
+    const validate = validatorFor('relationship');
+    const assignment = {
+      type: 'relationship',
+      id: 'relationship.assignment',
+      kind: 'plays_role',
+      label: 'Assign',
+      sourceRef: entity.id,
+      targetRef: entity.id,
+    };
+    const delegation = { ...assignment, representativeRefs: [entity.id] };
+    for (const [candidate, valid] of [
+      [assignment, true],
+      [{ ...assignment, representativeRefs: [] }, true],
+      [delegation, true],
+      [{ ...assignment, representativeRefs: [entity.id, entity.id] }, false],
+      [{ ...delegation, kind: 'references' }, false],
+      [{ ...delegation, kind: 'signs' }, false],
+      [{ ...delegation, representativeRefs: ['not-an-entity-id'] }, false],
+    ] as const) {
+      expect(validate(candidate)).toBe(valid);
+      expect(RelationshipASTSchema.safeParse(candidate).success).toBe(valid);
+    }
+    expect(RelationshipASTSchema.parse(delegation)).toEqual(delegation);
+    expect(RelationshipASTSchema.parse(assignment)).not.toHaveProperty(
+      'representativeRefs',
+    );
+  });
 
   it('validates a compiled snapshot using the released component schema IDs', () => {
     const validate = validatorFor('compiled-model');

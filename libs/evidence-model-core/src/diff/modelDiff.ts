@@ -169,6 +169,7 @@ const RELATIONSHIP_FIELDS = Object.keys({
   label: true,
   sourceRef: true,
   targetRef: true,
+  representativeRefs: true,
   sourceCardinality: true,
   targetCardinality: true,
   notes: true,

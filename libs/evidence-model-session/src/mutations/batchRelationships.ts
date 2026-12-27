@@ -19,6 +19,7 @@ export const UpsertRelationshipItemSchema = z
   .omit({
     id: true,
     type: true,
+    representativeRefs: true,
   })
   .partial()
   .extend({

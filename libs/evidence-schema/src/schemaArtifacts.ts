@@ -215,6 +215,13 @@ const contractMetadata = () => {
         }),
       ),
       {
+        if: has('representativeRefs'),
+        then: fields({
+          kind: is('plays_role'),
+          representativeRefs: { uniqueItems: true },
+        }),
+      },
+      {
         if: has('terminalRemedyKind'),
         then: {
           ...has('flowKind'),

@@ -105,6 +105,7 @@ describe('diffDomainModels', () => {
     'notes',
     'fulfillmentAction',
     'callbackRoleRefs',
+    'representativeRefs',
     'timeRole',
     'source',
   ] as const)(
@@ -112,7 +113,10 @@ describe('diffDomainModels', () => {
     (field) => {
       const base = clone();
       const target = clone();
-      const edge = target.relationships[0]!;
+      const edge =
+        field === 'representativeRefs'
+          ? target.relationships.find(({ kind }) => kind === 'plays_role')!
+          : target.relationships[0]!;
       const request = target.entities.find(
         ({ key }) => key === 'request.payment',
       );
@@ -122,6 +126,15 @@ describe('diffDomainModels', () => {
         ({ name }) => name === 'started_at',
       )!;
       if (field === 'notes') edge.notes = '按约定时间交付';
+      if (field === 'representativeRefs') {
+        const party = target.entities.find(
+          (entity) =>
+            entity.category === 'participant' &&
+            entity.kind === 'party' &&
+            entity.id !== edge.sourceRef,
+        )!;
+        edge.representativeRefs = [party.id];
+      }
       if (field === 'fulfillmentAction')
         request.fulfillmentAction = '支付验收款';
       if (field === 'callbackRoleRefs')
@@ -134,7 +147,7 @@ describe('diffDomainModels', () => {
       ] as const) {
         const diff = diffDomainModels(before, after);
         expect(diff.summary.modifiedCount).toBe(1);
-        if (field === 'notes') {
+        if (field === 'notes' || field === 'representativeRefs') {
           expect(
             diff.relationships.find(({ id }) => id === edge.id),
           ).toMatchObject({ changeType: 'modified', fields: [field] });

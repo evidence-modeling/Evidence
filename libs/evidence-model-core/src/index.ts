@@ -359,6 +359,11 @@ export {
 } from './queries/domainHierarchy.js';
 export { isDomainParticipant } from './queries/domainParticipant.js';
 export {
+  checkRepresentation,
+  type RepresentationDecision,
+  type RepresentationRequest,
+} from './queries/representation.js';
+export {
   channelEntryHost,
   channelParticipantReferences,
   channelSubjectInputs,

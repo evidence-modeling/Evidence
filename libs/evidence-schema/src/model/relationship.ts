@@ -82,6 +82,12 @@ export const RelationshipASTSchema = z
     breachRuleRef: DomainIdSchema.optional(),
     sourceRef: EntityIdSchema,
     targetRef: EntityIdSchema,
+    representativeRefs: z
+      .array(EntityIdSchema)
+      .optional()
+      .describe(
+        'Participant Parties allowed to act for the source Party in the target Party Role; absence grants no authority.',
+      ),
     label: z.string().min(1),
     sourceCardinality: CardinalityASTSchema.optional(),
     targetCardinality: CardinalityASTSchema.optional(),
@@ -89,6 +95,30 @@ export const RelationshipASTSchema = z
   })
   .strict()
   .superRefine((edge, ctx) => {
+    if (edge.representativeRefs !== undefined) {
+      if (edge.kind !== 'plays_role') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['representativeRefs'],
+          message: 'Only plays_role relationships can declare representatives.',
+          params: { validationCode: 'relationship.representativeRefs.kind' },
+        });
+      } else if (edge.representativeRefs.length > 1) {
+        const seen = new Set<string>();
+        for (const [index, ref] of edge.representativeRefs.entries()) {
+          if (seen.has(ref))
+            ctx.addIssue({
+              code: 'custom',
+              path: ['representativeRefs', index],
+              message: `Representative '${ref}' must be listed only once.`,
+              params: {
+                validationCode: 'relationship.representativeRefs.duplicate',
+              },
+            });
+          seen.add(ref);
+        }
+      }
+    }
     if (
       edge.flowKind === 'automatic_expiry' &&
       edge.terminalRemedyKind !== 'auto_expire'

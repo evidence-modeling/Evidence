@@ -209,6 +209,12 @@ export const entityReferences = (
       removable: false,
     });
   for (const relationship of document.relationships) {
+    if (relationship.representativeRefs?.includes(entityId))
+      references.push({
+        id: relationship.id,
+        description: `relationship '${relationship.id}' representativeRefs`,
+        removable: false,
+      });
     if (
       relationship.sourceRef === entityId ||
       relationship.targetRef === entityId
