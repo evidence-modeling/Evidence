@@ -1,0 +1,137 @@
+# 评审数据，不是可导入的模型或现有评测工具配置。
+# 给 Agent 的材料只取分阶段披露的 inputs。断言和预期结果留给验收方。
+case: column-15-16
+units:
+  money: CNY_minor
+  time: ISO8601_with_offset
+inputs:
+  course: { id: system-design-intro, title: 系统设计入门, price: 3900 }
+  platform: 溪桥课堂
+  editor: 小林
+  author: 陈老师
+  pitch:
+    first: { submitted: 1, decision: returned }
+    second: { total: 3, outlineRevised: true, decision: accepted }
+  agreement:
+    signed: '2026-08-07'
+    plannedArticles: 30
+    deliveryDays: 7
+    settlementDays: 30
+    royaltyBasisPoints: 3000
+    advancePaid: 1500
+    advancePaidOn: '2026-08-07'
+    penalty: 10000
+  publishing:
+    commissionedFirstThree: '2026-08-07'
+    firstThreeReceivedBy: '2026-08-09'
+    launch: '2026-08-10T08:00:00+08:00'
+    reserveAtLaunch: 2
+    fourthCommissioned: '2026-08-11'
+    fourthReceived: '2026-08-14'
+  weeklyReview:
+    initialDecision: returned
+    revisedDecision: approved
+    goals: [fourth_article, other_author_outline]
+    received: [fourth_article]
+  sales:
+    A:
+      order: DEMO-20260810-0900
+      account: demo-reader
+      method: mobile_transfer
+      billed: '2026-08-10T09:00:00+08:00'
+      transaction: DEMO-PAY-20260810-0915
+      received: 3900
+      paidAt: '2026-08-10T09:15:00+08:00'
+      openedAt: '2026-08-10T09:20:00+08:00'
+    B:
+      order: DEMO-20260812-BALANCE
+      account: demo-wallet-reader
+      method: balance_debit
+      priorTopUp: 10000
+      transaction: DEMO-DEBIT-20260812
+      received: 3900
+      paidAt: '2026-08-12T09:02:00+08:00'
+      openedAt: '2026-08-12T09:07:00+08:00'
+  deadlines: { paymentHours: 24, accessMinutesAfterReceipt: 30 }
+  obligationDeadlines:
+    advance: '2026-08-07T18:00:00+08:00'
+    royalty: '2026-09-02T23:59:00+08:00'
+    compensation: '2026-08-31T18:00:00+08:00'
+    refund: '2026-08-31T12:00:00+08:00'
+  remittance:
+    discloseAfterCalculation: true
+    date: '2026-09-02'
+    amount: 840
+    reference: DEMO-AUTHOR-20260902
+  alternative:
+    buyer: 小周
+    account: demo-return-reader
+    course: system-design-intro
+    order: DEMO-20260815-RETURN
+    paidOn: '2026-08-15'
+    method: balance_debit
+    received: 3900
+    fifthDue: '2026-08-22'
+    fourthBridged: true
+    missedUpdate: '2026-08-29'
+    takenDown: '2026-08-30'
+    refundOn: '2026-08-30'
+    refundReference: DEMO-REFUND-20260830-RETURN
+    refunded: 3900
+    refundDestination: original_balance
+    eligible: true
+    relistOnly: true
+    compensationOn: '2026-08-31'
+    compensationReceived: 10000
+expected:
+  accessDeadlineA: '2026-08-10T09:45:00+08:00'
+  paymentDeadlineA: '2026-08-11T09:00:00+08:00'
+  weeklyCompleted: [fourth_article]
+  royalty:
+    - {
+        receipts: [A, B],
+        revenue: 7800,
+        earned: 2340,
+        offset: 1500,
+        payable: 840,
+        carry: 0,
+      }
+    - {
+        receipts: [A],
+        revenue: 3900,
+        earned: 1170,
+        offset: 1170,
+        payable: 0,
+        carry: 330,
+      }
+  missingConfirmations:
+    - { obligation: advance, breached: true, settled: false }
+    - { obligation: royalty, breached: true, settled: false }
+    - { obligation: compensation, breached: true, settled: false }
+    - { obligation: refund, breached: true, settled: false }
+  futureEligibility:
+    - { account: demo-return-reader, course: system-design-intro, waived: true }
+    - {
+        account: demo-wallet-reader,
+        course: system-design-intro,
+        waived: false,
+      }
+    - { account: demo-return-reader, course: other-course, waived: false }
+  journeys:
+    - { key: mobile_purchase, referenceSteps: 8 }
+    - { key: wallet_purchase, referenceSteps: 10 }
+    - { key: editorial_week, referenceSteps: 18 }
+    - { key: two_receipts, referenceSteps: 27 }
+    - { key: one_receipt, referenceSteps: 16 }
+    - { key: alternative_purchase, referenceSteps: 10 }
+    - { key: interruption_claim, referenceSteps: 22 }
+    - { key: refund_and_eligibility, referenceSteps: 36 }
+    - { key: compensation_after_refund, referenceSteps: 37 }
+  questions:
+    - prompt: 手机付款的读者已经开好了吗，凭哪张单回复？
+      sources: [order_A, receipt_A, access_A]
+    - prompt: 陈老师要看八块四怎么算的，我应该发哪几张单？
+      sources:
+        [receipt_A, receipt_B, agreement, advance_paid, settlement, remittance]
+    - prompt: 小周退过款，原课再上架还要再买吗？换人换课呢？
+      sources: [order_C, refund_C, eligibility_C]
