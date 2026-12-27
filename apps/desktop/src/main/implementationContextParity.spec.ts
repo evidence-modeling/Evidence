@@ -530,9 +530,16 @@ it('D5: keeps CLI and Desktop implementation context in parity across all four v
     if (view.status !== 'available' || view.audience !== 'full')
       throw Error('Expected the restored full view');
     restored = view;
-    const cliRestored = await queryCli(target, 'full');
-    expect(cliRestored.status).toBe(0);
-    expect(JSON.parse(cliRestored.stdout[0]!)).toEqual(restored);
+    // A context preview must not flush the pending undo. The standalone CLI
+    // still sees the saved deletion until the explicit flush below.
+    const cliPending = await queryCli(target, 'full');
+    expect(cliPending.status, cliPending.stderr.join('\n')).toBe(0);
+    const pending = JSON.parse(cliPending.stdout[0]!);
+    expect(pending.status).toBe('available');
+    expect(pending.card.data.rules).not.toContainEqual(
+      expect.objectContaining({ id: 'rule.order-total' }),
+    );
+    expect(existsSync(path.join(paths.model, movedRule))).toBe(false);
     expect(restored.card.data.rules).toContainEqual(
       expect.objectContaining({
         id: 'rule.order-total',
