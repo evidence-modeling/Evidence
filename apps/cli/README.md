@@ -148,13 +148,40 @@ and keep the CI toolchain version aligned with the exporter. See the
 [CI gates guide](https://evidence-modeling.github.io/Evidence/en/how-to/ci-gates) for
 workflow inputs, permissions, and upgrades.
 
+## Modeling workbench
+
+Use a short, read-only task to ask about evidence in a saved workspace:
+
+```sh
+evidence agent exec --workspace . --prompt "Which receipt proves payment?"
+```
+
+Set `EVIDENCE_PI_AGENT_DIR` to the absolute Pi configuration directory and
+`EVIDENCE_PI_HARNESS_CONFIG` to a JSON object with `providerId`, `modelId`, and
+optionally `apiKey` and `thinkingLevel`. Keep credentials private. Model provider
+charges can apply. `workbench ask` takes the same arguments; add `--edit` only
+if you intend to change the model. `evidence agent` accepts terminal input but
+never resumes the previous full Pi inference history.
+
+Use `workbench preview --input change.eml` to check EML without saving and
+`workbench apply --input change.eml` to request a commit. Review high-impact
+proposals in a real interactive terminal. For a `Represent` draft with missing
+evidence of the authority to act, confirm that fact only if the source supports
+it, then separately approve the edit. `workbench replay --flow <id>` runs a
+saved example; `workbench what-if --flow <id> --omit <ref>` does not change it.
+These commands do not need a model provider. Use `--json` for a versioned event
+stream without interactive approval, and check `task.finished`, not intermediate
+output. If a submission has an unknown result, query the original UUID with
+`workbench verify --operation <uuid>` rather than resubmitting. A save or replay
+is not HTTP acceptance.
+
+The JSON operators in `model apply` and manual `assumption resolve` remain human CLI
+commands. They are not MCP tools or Agent permissions.
+
 ## Local services
 
-- `evidence app-server --stdio` uses JSON-RPC 2.0 over standard input and output. Precede each UTF-8 JSON message with `Content-Length: <byte count>\r\n\r\n`. Headers are limited to 1 KiB and each message to 4 MiB. Send `initialize` with `{"version":{"major":4,"minor":0}}` within five seconds. Incompatible frames and handshake versions report `PROTOCOL_VERSION_MISMATCH`. Pair Desktop with its bundled CLI. In 4.0, `agent.configure` is removed; the `agent.state` response's `data` has `rootPath`, `phase`, and an optional `error`.
-- To receive a large workspace result, include a UUID as `params.transferId`. The server sends ordered `chunk` notifications with that UUID, the session and revision, the chunk count, a zero-based index, the SHA-256 digest, and base64 content. Verify the final result's `transfer` metadata and the digest before using the assembled UTF-8 JSON result. Transfers contain up to 128 chunks.
-- Cancel an outstanding request with `$/cancelRequest` and cancel an acknowledged background task with `task.cancel` using its session and task IDs. After a lost connection, reopen the workspace and read its authoritative snapshot before deciding whether to issue another write.
-- `evidence mcp --stdio --workspace .` owns a standalone session until EOF. Use `evidence mcp --stdio --bridge` with the authorized desktop endpoint and token to work with the open canvas.
-- To use Pi from the terminal, set `EVIDENCE_PI_AGENT_DIR` to the absolute path of the Pi configuration directory and `EVIDENCE_PI_HARNESS_CONFIG` to a JSON object with `providerId`, `modelId`, and optionally `apiKey` and `thinkingLevel`. Run `evidence agent` interactively or `evidence agent exec --prompt "Review the contract"` for one turn. Provider charges can apply.
+- `evidence mcp --stdio --workspace .` serves an independent workspace read-only by default. The client must advertise the `evidence/modeling` v2 capability during MCP initialization. Use `--flow <id>` to select a saved story or journey, or add `--edit` for a trusted write client after closing the project's other writers. `evidence mcp --stdio --bridge` uses desktop registration credentials for a read-only connection. After connecting, check `tools/list` and `get_state`. Modeling v2 replaces earlier tools and payloads; see [Connect and upgrade MCP clients](https://evidence-modeling.github.io/Evidence/en/how-to/ai-and-mcp#upgrade-to-modeling-v2).
+- `evidence app-server --stdio` is the paired Desktop–CLI JSON-RPC channel, not the public MCP interface. It uses Content-Length framing and a 5.0 handshake. Use the CLI shipped with the desktop build rather than mixing versions. See the [CLI reference](https://evidence-modeling.github.io/Evidence/en/reference/cli#modeling-workbench) for task commands and flags.
 
 See the [Evidence documentation](https://evidence-modeling.github.io/Evidence/) and
 [issue tracker](https://github.com/evidence-modeling/Evidence/issues).

@@ -33,7 +33,7 @@ covers:
 ### 什么时候选 CEL `derivation`，什么时候选 `capability-output`？
 
 - **用内联 CEL `derivation`**：确定性的算术、区间扣款、日期加减或前置单据聚合（如 `order.quantity * order.unit_price_minor`）。
-- **用边界角色能力 `capability-output`**：涉及复杂领域算法、工作日历/费率表或外部网关调用（如 `video-vip-membership` 中 `role.entitlement-calculator` 的 `calculate_entitlement_window`、`role.payment-channel` 的 `execute_auto_debit`）。先通过 `upsert_entities` 声明操作的 `inputs`、`outputs`、`errors`（`409`/`422`/`502`/`503`）及 `idempotency`，通过 `upsert_relationships` 关联凭证，再用 `upsert_entities`（`source.kind: "capability-output"`，新字段可加 `createFromOutput: true`）绑定到目标属性。
+- **用边界角色能力 `capability-output`**：涉及复杂领域算法、工作日历/费率表或外部网关调用（如 `video-vip-membership` 中 `role.entitlement-calculator` 的 `calculate_entitlement_window`、`role.payment-channel` 的 `execute_auto_debit`）。先声明操作的 `inputs`、`outputs`、`errors`（`409`/`422`/`502`/`503`）及 `idempotency`，关联凭证，再使用（`source.kind: "capability-output"`，新字段可加 `createFromOutput: true`）绑定到目标属性。
 
 ::: warning 待决定的字段来源会阻塞 API 阶段门禁
 尚未指定来源、能力输出或派生规则的关键数据在体检中记为待决，会使 `isStageGateReady` 保持关闭：模型依然可以保存到磁盘，但阶段门禁不会放行发布。
@@ -53,7 +53,7 @@ covers:
 
 ### 分次回款：按截止时刻累计
 
-如果同一请款允许分次支付，单笔确认不必等于应收总额。在 `grow_fulfillment` 的完成规则中，将同币种金额表示为最小货币单位的整数，筛选截至约定时刻（含）已到账的确认，再判断合计是否足额：
+如果同一请款允许分次支付，单笔确认不必等于应收总额。在履约完成规则中，将同币种金额表示为最小货币单位的整数，筛选截至约定时刻（含）已到账的确认，再判断合计是否足额：
 
 ```cel
 confirmations.filter(c, c.confirmed_at <= request.expired_at).map(c, c.paid_minor_units).sum() >= request.requested_minor_units

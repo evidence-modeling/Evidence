@@ -58,22 +58,24 @@ Expand **What if this step breaches the agreement or times out?** at the bottom 
 
 1. **Spot Frozen Downstream Steps**: Selecting **Late Confirmation** highlights which downstream steps lose their causal basis and freeze.
 2. **View modeled remedies**: Click **View Branch** on a recorded remedy to jump straight into `late-settlement` — comparing 8 hours early (`85,000` invoice, `0` penalty) against 26 hours late (`5,000` deducted across two 24-hour intervals, `80,000` invoice).
-3. **Co-Author a New Branch with AI**: Select a hypothesis and click **Continue Breach Branch with AI** (or prompt directly from the request for unmodeled cancellations), specifying who takes over, which compensation document is issued, and what downstream steps stop. The authored branch applies when the turn settles and can be reverted from the checkpoint summary.
+3. **Record an agreed remedy separately**: Open **建模任务** (Modeling Tasks) for the corresponding request and start an editing task. Specify who takes over, which receipt confirms the new obligation and which downstream steps stop. Check the actual draft and any high-impact proposal. After a confirmed save, replay the new branch; the hypothesis itself is still read-only.
 4. **Return to Normal Flow**: Click the active hypothesis again or click **Resume Normal Flow**.
 
 ### Three Guardrails for What-If Breach Discovery
 
-- **Retry, cancellation, or manual handoff ≠ compensation**: Use `grow_fulfillment` only for a genuine new compensating obligation. If no confirmation record is known, add only the request and breach edge. Undecided options like "retry or stop auto-renewal" remain open clarification items.
+- **Retry, cancellation, or manual handoff ≠ compensation**: Use a separate editing task to model a remedy branch only when an actual new compensating obligation is agreed. If no confirmation record is known, add only the request and breach edge. Undecided options like "retry or stop auto-renewal" remain open clarification items.
 - **Separate overdue non-delivery from late confirmation**: `missing_confirmation` (`on_deadline`) establishes only that no confirmation arrived by the deadline—never invent penalty totals without actual late confirmation data; `late_confirmation` (`on_emit`) computes deductions from the actual confirmation timestamp and values.
 - **Never fabricate CEL for unmodeled business calendars**: When terms specify "three business days" without a modeled calendar or start event, retain the business condition for clarification instead of converting it to `72h`.
 
 ### Bridge to Delivery Center: Flow-by-Flow API Review
 
-Press `Alt+D` to open the **Delivery Center** and jump from the story browser into **Flow Review** to inspect how each story step maps to its OpenAPI route, stripped derived inputs, and `403` / `409` / `422` / `502` / `503` acceptance examples.
+Press `Cmd/Ctrl+E` to open the **Delivery Center** and jump from the story browser into **Flow Review** to inspect how each story step maps to its OpenAPI route, stripped derived inputs, and `403` / `409` / `422` / `502` / `503` acceptance examples.
 
 Choose a read story and a GET to review its readers. Removing a reader adds a 403 test and saves the story as `authored`. Keep at least one reader. Open the Bruno preview to inspect the copied prerequisites. The gap list shows operations on active entities. Select an operation there to ask AI for a story.
 
 ## Compare late payments and late deliveries
+
+The earlier footage shows the evidence and business rules. For current task controls see [Modeling Tasks](./ingestion-and-progressive-modeling).
 
 <DemoFilm scene="story-whatif" title="What if payment confirmation arrives late?">
   The third-party payment window closes 24 hours after billing. A late confirmation interrupts steps 3, 8, 9 and 10, including the request for access. Restore the normal flow to check the original receipt. This offline replay leaves the prepaid plan’s HTTP 409 case untested.

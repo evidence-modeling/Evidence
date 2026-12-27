@@ -58,9 +58,9 @@ import { withBase } from 'vitepress'
 ## 2. 桌面编辑和外部工具共用建模事务
 
 <div class="ev-diagram-card">
-  <img :src="withBase('/diagrams/c4/static/zh/flow-desktop-mcp-write.png')" alt="桌面端与 MCP 单一事务写通道" loading="lazy" />
-  <div class="ev-diagram-caption"><a :href="withBase('/diagrams/c4/zh/index.html#/view/flow-desktop-mcp-write/')" target="_self">在 LikeC4 中查看桌面 MCP 写入时序</a></div>
-  <div class="ev-diagram-caption">动态流 · 无论来自桌面 UI 还是内置 Pi / 外部 MCP 工具，所有模型变更都经类型化算子与宿主原子事务进入同一撤销栈</div>
+  <img :src="withBase('/diagrams/c4/static/zh/flow-desktop-mcp-write.png')" alt="桌面写入与外部 MCP 只读查询" loading="lazy" />
+  <div class="ev-diagram-caption"><a :href="withBase('/diagrams/c4/zh/index.html#/view/flow-desktop-mcp-write/')" target="_self">在 LikeC4 中查看桌面写入与外部 MCP 读取</a></div>
+  <div class="ev-diagram-caption">手工操作及 EML 编译后的变更由负责该工作区的运行时核对和保存，桌面授权桥接只读；独立 MCP stdio 通过 `--edit` 获得自己的写入租约。</div>
 </div>
 
 1. **直读材料与人工确认**
@@ -68,14 +68,14 @@ import { withBase } from 'vitepress'
 2. **只读图谱与受控变更**
    - 内核的 `createDomainGraph` 构建实体索引、履约对（`FulfillmentPair`）与关系拓扑；`evidence-model-session` 的私有变更函数在 Immer 草稿上执行原地变更并校验业务守卫（例如禁止自引用关系、禁止删除仍被派生规则引用的目标属性、`plays_role` 方向检验）。
 3. **统一算子契约与 `ModelSession`（`evidence-model-session`）**
-   - 桌面编辑器发送类型化编辑请求。Agent 与 MCP 通过工具注册表提交命令。CLI 运行时核对版本，并用 `createModelSession` 执行算子、管理撤销和重做历史。
+   - 桌面编辑器发送类型化编辑请求。Pi 和独立获授权的写客户端通过建模协议提交有界 EML。CLI 运行时核对版本，并用 `createModelSession` 执行算子、管理撤销和重做历史。
    - 各窗口独立维护选区，渲染已确认版本的只读投影。
 
 ### EML 编译与执行边界
 
 EML（Evidence Modeling Language）表达一次编辑，不是第二份模型源文件。`@evidence/language` 只做解析，返回带源码范围的 AST 或诊断，不依赖领域模型。`@evidence/compiler` 结合只读快照解析引用，复用 `@evidence/model-core` 和 `@evidence/schema` 产出有序变更计划；编译失败只返回诊断，不改模型。两库都标记为 `type:lib`、`layer:domain`、`platform:universal`、`scope:model`。
 
-计划类型由 `@evidence/model-core/change-plan` 定义。`evidence-model-session` 在隔离草稿中执行计划，不反向依赖编译器。`@evidence/runtime/modeling` 使用解析器识别重复诊断，调用编译器准备变更，在写租约内校验并保存，重读成功后才发布历史。它把 `@evidence/protocol/modeling` 接到独立的 `@evidence/mcp/modeling` 传输端口。生产 Agent、MCP 注册表与桌面写入入口仍走上述既有算子路径。
+计划类型由 `@evidence/model-core/change-plan` 定义。`evidence-model-session` 在隔离草稿中执行计划，不反向依赖编译器。`@evidence/runtime/modeling` 使用解析器识别重复诊断，调用编译器准备变更，在写租约内校验并保存，重读成功后才发布历史。Pi 直接调用运行时端口，`@evidence/mcp/modeling` 对外提供同一契约。桌面手工操作与人用 CLI 仍由工作区宿主执行类型化操作。
 
 ---
 

@@ -27,9 +27,9 @@ features:
   - title: Align Roles Around Agreements & Evidence
     details: Stop talking past dashboards, forms, and DB tables. Start with "Agreement → Evidence → Reference & Calculation" using Domain Storytelling and FM—without generating app code.
     link: /en/concepts/domain-storytelling-and-fm
-  - title: React Flow Overview & AI Turn Gate
-    details: An FM Schema core keeps data unambiguous while a deterministic React Flow canvas renders the business overview for conversational AI modeling and script review with checkpoint history.
-    link: /en/concepts/philosophy
+  - title: Modeling Tasks & Canvas
+    details: Follow verified sources in a short read-only task, or preview a bounded edit and approve the specific high-impact proposal. Inspect the saved result and replay separately.
+    link: /en/how-to/ingestion-and-progressive-modeling
   - title: CEL Derivation & Capability Contracts
     details: Evaluate totals, deadlines, and cross-period references via CEL rules or capability outputs; strip derived fields from request inputs and verify HTTP 422 rejections.
     link: /en/how-to/cel-derivation
@@ -40,7 +40,7 @@ features:
     details: Export extension-free HAL-only OpenAPI 3.1 (ready for typegen & mocks), .evidence/INDEX.md slice cards, and black-box HTTP acceptance paired with oasdiff and in-place Engineering Lens debugging.
     link: /en/how-to/ai-coding-workflow
   - title: Opt-In OTLP / Langfuse Observability
-    details: Disabled by default. Trace turn-level model usage and MCP tool calls, attribute implicit human review feedback, and import candidate traces into Promptfoo suites.
+    details: Disabled by default. Inspect metadata for model requests, tools and task outcomes without exporting business text.
     link: /en/how-to/observability
 ---
 
@@ -50,6 +50,8 @@ import DemoFilm from '../.vitepress/theme/DemoFilm.vue'
 </script>
 
 <span id="desktop-workbench-cli-preview"></span>
+
+This earlier recording shows the business evidence. Use [Modeling Tasks](/en/how-to/ingestion-and-progressive-modeling) for the current task controls.
 
 <DemoFilm scene="overview" title="Why is the column still locked after a ¥39 charge?">
   The publisher issues a bill. The subscriber records payment against that bill using the transfer receipt. The publisher checks the amount and the 24-hour deadline before granting the requested access.

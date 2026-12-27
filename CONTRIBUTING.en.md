@@ -72,12 +72,11 @@ Run the narrowest targeted check during iteration (for example `pnpm nx test cli
 
 ## 4. Modifying Prompts, Models, or Pi Runtime
 
-Changes to prompts in `libs/evidence-agent`, default model presets, or the Pi runtime require running the Promptfoo suites documented in [libs/evidence-evals/README.md](libs/evidence-evals/README.md):
+Changes to prompts in `libs/evidence-agent`, default model presets, or the Pi runtime require [workbench evaluations](libs/evidence-evals/README.md):
 
-- **Regression & Capability**: `pnpm evals:regression` validates deterministic safety checks and independent rubric grading; use `pnpm evals:capability` for exploratory tasks and record pass rates, failed turns, and tool traces.
-- **Instruction Ablation**: Run `pnpm evals:ablation` when trimming or rewriting prompt sections to compare guardrail integrity, pass rates, and token usage on the same model.
-- **Three-Run Model Matrix**: Run `pnpm evals:matrix` before switching default models or upgrading Pi and review repeat stability, prompt-injection controls, and errors in Promptfoo or compare runs in Langfuse Experiments.
-- **Trace feedback**: Open zero-score or `eval-candidate` traces in Langfuse and use **Add to Dataset** to collect candidates. Sanitize inputs and author independent assertions before adding a case to `capability`. See [docs/observability-langfuse.md](docs/observability-langfuse.md).
+- **Local regression**: Run `pnpm evals:workbench` to check the protocol, permissions, saved-model replay and sources. It does not call a paid model.
+- **Real models**: Run three independent [workbench evaluations](libs/evidence-evals/README.md) on an authorized gateway. Keep the model and route fixed when comparing prompts. Retain failures, cache usage and gateway timings. Offline results cannot substitute for missing evidence.
+- **Trace feedback**: Collect zero-score or `eval-candidate` traces in Langfuse. Sanitize inputs and write independent business assertions. Do not replay legacy tool writes. See [docs/observability-langfuse.md](docs/observability-langfuse.md).
 
 ---
 

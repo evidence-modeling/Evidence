@@ -40,7 +40,7 @@ Double-click a domain title to inspect the aggregate and its lifecycle. Press `E
 | `Esc`                                   | Return to the current workspace | Close an active conversation or dialog, or clear the current canvas selection.     |
 | `Cmd/Ctrl+S`                            | Flush edits and sync drafts     | Immediately drain pending disk writes and refresh delivery drafts.                 |
 | `Cmd/Ctrl+Shift+R`                      | Rerun model checks              | Rerun model checks and refresh delivery readiness, just like the preflight action. |
-| `Cmd/Ctrl+Z`                            | Undo kept edit                  | Undo the last kept AI turn or manual model edit.                                   |
+| `Cmd/Ctrl+Z`                            | Undo saved edit                 | Undo the last saved AI change or manual model edit.                                |
 | `Cmd/Ctrl+Shift+Z` / `Cmd/Ctrl+Y`       | Redo edit                       | Reapply the last undone AI turn or manual model edit.                              |
 
 In the composer, press `Enter` to send or `Shift+Enter` for a new line. In **最近对话** or **选择讨论对象**, press `Esc` to return to the menu button. Press it again to collapse the conversation. Switching subjects keeps the draft unsent.
@@ -54,7 +54,6 @@ In the composer, press `Enter` to send or `Shift+Enter` for a new line. In **最
 | Pinch / `Cmd/Ctrl+wheel`                 | Zoom centered at the cursor.                                                             |
 | Click card / `Cmd/Ctrl+click`            | Select an entity and highlight its causal chain; toggle multi-selection with `Cmd/Ctrl`. |
 | Click a cardinality label                | Cycle relationship cardinality under Engineering Lens.                                   |
-| `Delete` / `Backspace`                   | Delete a selected relationship when references allow it and no AI turn is pending.       |
+| `Delete` / `Backspace`                   | Delete a selected relationship when references allow it.                                 |
 
-::: tip Turn Review Lock
-:::
+Use **建模任务** in the header to choose read-only or edit mode, check proposals and follow sources. See [Modeling tasks](../how-to/ingestion-and-progressive-modeling).

@@ -1,58 +1,40 @@
 ---
 title: Draft stories and journeys from business material
-description: Draft from business material, review assumptions and dispute evidence, and inspect the live contract and acceptance suite.
+description: Trace evidence, preview EML, decide on changes and rehearse stories in the desktop modeling workbench.
 docType: how-to
 nxProjects:
   - evidence-agent
+  - evidence-runtime
   - desktop
-nxTargets:
-  - evidence-agent:test
-  - desktop:test
 covers:
-  - libs/evidence-agent/src/prompts/l1-story-drafting.ts
-  - apps/desktop/src/renderer/components/dashboard/DashboardAiComposer.tsx
+  - apps/desktop/src/renderer/screens/editor/ModelingWorkbenchPanel.tsx
+  - libs/evidence-runtime/src/modeling/workbench.ts
 ---
 
 # Draft stories and journeys from business material
 
-Paste a rough description, contract clauses, or a service blueprint on the Evidence Modeling home screen. You can also drop a Markdown, TXT, or DOCX file. Start AI Drafting opens a local draft workspace and begins modeling. With no assistant configured, Open Draft brings the source into the editor to send after setup.
+Create a blank project, use a business template, or open an existing `.evidence/` workspace. Dashboard patterns and material matching are suggestions only; check actual terms and records for amounts, deadlines, roles and acceptance results. Bring a piece of business material or choose a step in an existing story. Natural-language questions require [built-in Pi configuration](./ai-and-mcp); manual EML and rehearsal do not need a model service.
 
-The conversation shows the current modeling action and any recorded rationale. Expand **建模过程** for the decisions in this turn or **技术详情** for tool calls. After collapsing the conversation, click the summary above the input to return. Choose **去审阅** to inspect an open question without accepting it.
+## Choose a task and its permissions
 
-A saved change has not necessarily passed checks. An offline replay applies only to stories completed in that revision, not to live HTTP acceptance. **业务状态变化** compares observed values for the same field on the same business object across a step. It is not a diff of edits to the model.
+1. Open **建模任务** (Modeling Tasks) in the editor header or its overflow menu. Choose a story or composed journey, then choose a particular step if you want to focus on one record.
+2. **任务权限** (Task Permissions) defaults to **仅讨论 / 只读** (Discussion Only / Read-only). Choose **业务问题** (Business Question), enter a question or supply facts, and select **提交问题** (Submit Question). For example, from a course-access confirmation, ask “Which receipt proves the platform received payment? How long after that was access granted?” Follow sources back to the story. Verify the amount, time and original record without assuming a missing field means zero or no activity.
+3. Follow-up questions can reuse still-valid references in the same task. Changing the visible story or step does not retarget the task; choose **新建任务** (New Task) to use the current selection. You can read, move the selection, or select **取消任务** (Cancel Task) during execution. Cancellation does not automatically undo a change already saved.
 
-## Review the first draft in the script view
+## Move from discussion to editing
 
-A business description is enough to start. The assistant models the mainline with roles and records, then composes a Journey when multiple stages or parties hand work off to one another. Simulated dates, amounts, and other values make the steps concrete. Narration explains who acted, what record they produced, and how it connects to earlier steps. Ask to discuss before making edits for a read-only turn.
+1. Select **新建任务**, then set **编辑模型** (Edit Model). Request a bounded change, such as recording an access request, completion receipt and 30-minute deadline from an agreed contract. If the material does not show who signed, whether payment arrived or when the clock starts, verify the missing fact first. Simulated examples are not payment receipts.
+2. To write EML directly, select **EML 工作稿** (EML Draft). Choose **预检（未保存）** (Preview, Not Saved), review the diff, impact and gaps, then choose **申请提交** (Request Commit). If a diagnostic points to a location, use **局部修正原工作稿** (Repair Original Draft) to make an exact replacement. Preview, diagnostics and pending approval do not mean the model was saved.
 
-Open a story in the left rail. Journeys group steps by act. Select a receipt value to inspect its source. Press `Shift+D` to see the raw value, field source and applicable rules in the same step. Use the controls by the story title to rehearse the steps in order.
+   If a draft uses `Represent` without evidence of the authority to act, requesting a commit first shows the three parties and the applicable context. Choose **确认经办授权事实** (Confirm Authority to Act) only if the source supports it. Otherwise choose **否认授权并放弃修改** (Deny Authority and Discard Change). Confirming the fact does not save anything; separately approve the change. A new submission after rejection needs a fresh confirmation.
 
-- **Disputes** pair a claim with the rehearsal evidence. Check the amount or time against the referenced receipt. If evidence is missing, review the gap and authorize a follow-up before accepting the new evidence.
-- **Story tools** let you compare two examples, explore exceptions and inspect the lifecycle of the current domain.
+3. A high-impact change such as replacing an original payment receipt or changing a royalty percentage pauses execution. Check the old and new values, impacted objects and what needs rechecking, then select **批准本次修改** (Approve This Change) or **拒绝本次修改** (Reject This Change). Confirming a fact in chat does not approve a write. If the revision has changed, reread instead of accepting the stale proposal. The story's assumptions and disputes inbox still reviews business terms; approving a particular write is separate.
+4. Read the result: **已保存** (Saved) means there is a durable receipt, and **正式回放通过** (Formal Replay Passed) means an actual replay passed in this turn. When the committed revision is still current and its checkpoint is available, use **撤销本次修改** (Undo This Change). On a disconnect or unknown result, use **查证原操作** (Verify Original Operation); do not resend a possibly saved write.
 
-Press `Cmd/Ctrl+L` and use **选择讨论对象** to switch between the current receipt, a field, a pending assumption or a dispute. Switching subjects invalidates the previous proposal. Use **最近对话** to return to the original step and resume its draft. Unsent drafts last only for the current workspace session.
+## Check replay, hypotheses and delivery separately
 
-When the input is empty, you may see up to three suggested questions based on the fields, rules and other details of the current step. Each answer can replace these questions or clear the row.
+- Choose a story or journey with a saved example, then use **回放当前选区** (Replay Selection). With a step selected, **回放全流程** (Replay Whole Flow) is also available. Check the actual step count and first gap. An automatically inferred flow without a saved example is not a successful replay.
+- Under **假设推演：移除本次输入凭证** (What-If: Omit Input Evidence), select the steps to exclude temporarily. For example, keep only one platform receipt and compare the settlement. This does not change the original records, settlement or story. Rerun when the model revision changes.
+- Use `Shift+D` to inspect rules, field sources and negative cases for the selected step. Use `Cmd/Ctrl+E` to open the Delivery Center. A save or a passed formal replay does not substitute for [HTTP acceptance against your service](./ci-gates).
 
-Selecting a question fills in an editable draft and turns on **仅讨论** for that receipt. Press Enter to send. Drag the divider to see more of the story or conversation. **专注对话** fills just the middle pane. **返回剧本** restores the split, with the companion graph still available. Asking how much five items would cost leaves the actual quantity unchanged. Typed questions stay read-only until you turn this mode off. Open **建模操作** to complete a model or rehearse another example. Review revisions still require separate confirmation.
-When Evidence can verify a cited receipt or field against the current revision, select the citation to jump to that step. You can also open the contract (**查看契约**) or delivery checks (**交付检查**) from the answer.
-
-Use **编辑问题** to revise a question, then send it again when ready. Choose **恢复原草稿** to retrieve any text you had typed before editing. If the system blocks clipboard access, copy the selected answer manually.
-
-## Review assumptions before release
-
-Open an assumption from the inbox. Choose **沿用当前口径** to accept it locally. To change the terms, choose **补充意图** and describe the conditions. Check the assistant’s proposal and example values before confirming a revision. If a condition is unclear, continue the discussion. You can stop or reject the proposal.
-
-In the story checklist, select the assumptions you have verified and confirm that selection. Disputes require individual review. Open the history to revisit a decision. OpenAPI and Bruno generation can continue with pending assumptions. Strict checks and release gates require all assumptions to be resolved.
-
-The Delivery button shows real modeling blockers or the current flow’s ready-step count. Use the pending count in the top bar to jump to the next assumption, or open an assumption or dispute from the left inbox. Press `Shift+D` to inspect contract details and negative cases. Ready steps appear in the OpenAPI rehearsal examples and Bruno collection.
-
-## Revise, inspect changes, and restore a checkpoint
-
-- Add a comment to a step or select a receipt field to attach a precise comment. You can also send a single field revision immediately.
-- Submit the collected comments to revise the relevant records, rules, values, and narration in one turn.
-- Ordinary modeling edits apply when the turn settles. View story changes to see added and removed steps and old and new values. Revert the turn or choose an earlier checkpoint from history. The restore itself can be undone with `Cmd/Ctrl+Z`.
-
-When the draft is ready, use **Save to Local Project…** in the editor header and choose a directory or code repository. Choose another directory if it already contains an Evidence workspace. Use the engineering lens (`Shift+D`) and Delivery Center for modeling gaps, CEL, API contracts, and negative cases such as 422 or 409 responses.
-
-Try the three sample inputs in separate drafts. [Ingestion playground](https://github.com/evidence-modeling/example-ingestion-playground)
+Bring one brief at a time from the [ingestion playground](https://github.com/evidence-modeling/example-ingestion-playground). Older examples can show different menus and commands; use the modeling task workflow on this page instead of copying their tool calls. For the terminal equivalent, see [Modeling Workbench](../reference/cli#modeling-workbench).

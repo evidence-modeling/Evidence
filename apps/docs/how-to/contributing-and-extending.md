@@ -1,6 +1,6 @@
 ---
 title: 贡献者与扩展开发指南
-description: 如何新增 Nx 库、声明边界标签与 source 导出条件，以及扩展 MCP 工具与 Promptfoo 评测用例。
+description: 新增 Nx 库、扩展建模查询并验证协议变更。
 docType: how-to
 nxProjects:
   - evidence-schema
@@ -11,8 +11,9 @@ nxTargets:
   - evidence-mcp:test
   - evidence-evals:test
 covers:
-  - libs/evidence-mcp/src/server/toolset.ts
-  - libs/evidence-evals/promptfoo/regression.yaml
+  - libs/evidence-protocol/src/modeling.ts
+  - libs/evidence-mcp/src/modeling.ts
+  - libs/evidence-evals/src/modelingWorkbench/index.ts
   - eslint.config.mjs
 ---
 
@@ -45,42 +46,13 @@ pnpm exec nx sync
 
 > 如果新增、删除了 Nx 包或调整了包间依赖，请对照 `pnpm exec nx graph` 更新 `docs/architecture/` 下受影响的 `.c4` 文件与 `i18n.zh-CN.json`。
 
-## 2. 扩展 MCP 工具
+## 2. 修改建模契约
 
-模型写入算子和只读分析工具使用同一套注册机制，确保桌面界面、内置 Pi 与外部 MCP 客户端的行为一致：
+六个工具定义在 `@evidence/protocol/modeling`，内部领域算子不会自动成为 Agent 工具。新查询优先扩展 `inspect` 的有界视图，不为每项能力另发工具。编辑通过 EML 编译器和 `execute`，领域规则仍归已有领域库。运行时绑定工作区、主体与授权，MCP 负责传输。请求与响应检验、生成 Schema 和双语工具参考一起更新。测试读取范围、拒绝、旧版本以及持久化回执，不对 Agent 暴露内部算子 Schema。
 
-1. **定义共享输入契约**：需要复用的 Zod 输入 Schema 放在 `libs/evidence-schema/src/contracts/` 并从根入口导出（由 `evidence-schema` 统一校验，确保零额外字段 `.strict()`）。
-2. **注册工具实现**：
-   - 领域写算子注册在 [`operators/registry.ts`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-model-session/src/operators/registry.ts)，MCP 自动发布工具、标注写入语义并通过 `commitOperator` 提交。通用领域只读工具定义在 [`server/modelTools.ts`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-mcp/src/server/modelTools.ts)。
-   - 若为桌面宿主侧查询或投影预览工具，添加到 [`libs/evidence-mcp/src/server/toolset.ts`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-mcp/src/server/toolset.ts) 的 `TOOL_NAMES` 与 `createEvidenceTools`，只读工具使用 `READ_ONLY` 注解。
-3. **补充契约与单测**：在 `libs/evidence-mcp/src/server/toolset.spec.ts` 与 `libs/evidence-mcp/src/server/operatorParity.spec.ts` 覆盖畸形入参拒绝与事务回滚行为，并在 `apps/docs/reference/mcp-tools.md`（及 `/en/` 镜像页）同步工具清单。
+## 3. 验证建模行为
 
-```sh
-pnpm nx lint evidence-schema
-pnpm nx test evidence-mcp
-```
-
-## 3. 在 `evidence-evals` 中补充 Promptfoo 评测用例
-
-涉及建模提示词、工具描述或模型配置变更时，建议将典型问题或失败轨迹沉淀为确定性回归用例：
-
-1. **编写用例**：在 `libs/evidence-evals/promptfoo/cases/`（由 `regression.yaml`、`capability.yaml` 或专题 YAML 引入）新增条目：
-   - `vars.example`：指定基准示例目录（如 `commodity-rfp`、`freight-dispatch` 或 `video-vip-membership`）；
-   - `vars.selection` & `vars.request`：描述画布选区上下文与用户自然语言请求；
-   - `vars.criterion`：供裁判模型评判的业务正确性标准；
-   - `vars.checks`：确定性传感器断言（如 `readBeforeWrite`、`requiredTools`、`noWriteToolsCalled`）。
-2. **先跑离线单测，再按需执行 Promptfoo 评测**：
-
-```sh
-# 离线回环单测（无需 API Key）
-pnpm nx test evidence-evals
-
-# 如需运行真实模型回归 / 能力探索（需配置 OPENAI_API_KEY 或本地端点）
-pnpm evals:capability
-pnpm evals:regression
-```
-
-> 若从桌面 Langfuse 轨迹回流案例，用 **Add to Dataset** 收集候选，人工脱敏并补写 `vars.criterion` 与 `vars.checks` 后再放入 `capability` 验证。
+为当前工具和权限编写独立的业务预期，先验证协议、运行时和传输，再把可复现的业务事实加进[工作台评测](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-evals/README.md)。不要把录制的旧工具历史当成用例答案。本地测试不能证明线上模型效果、真实网关性能或目标服务 HTTP 验收通过。把观测答案和时间用于诊断，不当作事实依据。
 
 ## 4. 提交 PR 前的检查
 
@@ -100,6 +72,6 @@ pnpm exec nx sync:check
 ## 延伸阅读
 
 - [Living C4：维护架构图](/architecture/living-docs) — 更新 LikeC4 模型与翻译，并生成双语架构图。
-- [Agent 驾驭架构与自进化闭环（Agent Harness）](/architecture/agent-harness) — 了解建模 Agent 的运行时约束、Promptfoo 回归评测与仓库的包边界规则。
+- [Agent 驾驭架构与工程约束](/architecture/agent-harness) — 建模运行时约束、评测边界和仓库导入规则。
 - [MCP 工具清单与写入边界](/reference/mcp-tools) — 查看现有全部 MCP 工具名称与只读/写入语义。
-- [采集 OTLP / Langfuse 建模轨迹与评测回流](/how-to/observability) — 配置追踪采集并回流评测草稿。
+- [采集 OTLP / Langfuse 建模轨迹](/how-to/observability) — 配置追踪采集并读取建模元数据。

@@ -74,10 +74,9 @@ pnpm docs:dev           # 本地预览中英双语文档站
 
 涉及 `libs/evidence-agent` 提示词、默认模型配置或 Pi 运行时版本变更时，须完成对应评测（详见 [libs/evidence-evals/README.md](libs/evidence-evals/README.md)）：
 
-- **回归与能力评测**：`pnpm evals:regression` 检查确定性断言与业务裁判基线；探索新能力运行 `pnpm evals:capability`，保留通过率、失败轮次与工具轨迹。
-- **指令消融**：删减或重写系统指令段落时运行 `pnpm evals:ablation`，同一模型下核对权限红线、通过率变化与 token 开销。
-- **三轮矩阵对比**：切换默认模型或升级 Pi 时运行 `pnpm evals:matrix`，在 Promptfoo 查看三轮稳定性、注入防护与执行错误；也可在 Langfuse Experiments 对比运行。
-- **真实轨迹回流**：在 Langfuse 打开零分或带 `eval-candidate` 标签的轨迹，用 **Add to Dataset** 收集候选。人工脱敏并补写业务断言后，先加入 `capability` 验证。详见 [docs/observability-langfuse.md](docs/observability-langfuse.md)。
+- **本地回归**：运行 `pnpm evals:workbench`，核对建模协议、权限、正式模型回放和来源。该命令不调用付费模型。
+- **真实模型**：在获准网关独立运行三次[工作台评测](libs/evidence-evals/README.md)。比较提示词时固定模型与路由，保留失败轮次、缓存用量和网关耗时。缺少真实证据时不得用离线结果替代。
+- **真实轨迹回流**：从 Langfuse 收集零分或带 `eval-candidate` 标签的候选。人工脱敏并编写独立业务断言，不能重放旧工具写入。详见 [docs/observability-langfuse.md](docs/observability-langfuse.md)。
 
 ---
 

@@ -29,35 +29,36 @@ Examples use an installed CLI. Run each command from the workspace root or pass 
 
 ## Command Summary
 
-| Command                | Key Options                                                             | Purpose                                                                                         |
-| ---------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `init`                 | `--name <name>`, `--no-github`                                          | Initialize `.evidence/` in an existing directory (fails if already initialized).                |
-| `check`                | `--scope <id>` (repeatable), `--json`, `--strict`                       | Run in-memory static model consistency and scoped responsibility checks.                        |
-| `story`                | `--flow <id>`, `--format markdown\|json\|text`, `--export`, `--compact` | Project declared stories, narration, and `plays_role` metadata offline.                         |
-| `test`                 | See [`test`](#test)                                                     | Execute the published acceptance plan against `--target`.                                       |
-| `verify <stage>`       | See [`verify`](#verify)                                                 | Run formal verification and write applicable reports.                                           |
-| `export`               | See [`export`](#export)                                                 | Generate or byte-verify the published contract, offline reference, cards and acceptance assets. |
-| `mock`                 | `--flow <id>`, `--port <number>`                                        | [Replay one published flow](#mock) on the loopback interface.                                   |
-| `render`               | See [`render`](#render)                                                 | Rebuild Markdown offline from publication JSON or a single report JSON file.                    |
-| `context <capability>` | See [`context`](#context)                                               | Query one capability against the saved model.                                                   |
-| `impact`               | `--baseline-workspace <dir>`                                            | Compare implementation and regression scope across saved models.                                |
-| `diff <base> <target>` | `--format markdown\|json`                                               | Compare two workspaces or OpenAPI specs using pinned `oasdiff`.                                 |
-| `compile`              | `--compact`                                                             | Check and write `.evidence/derived/model.json`.                                                 |
-| `inspect`              | `--json` / `--digest`                                                   | Print model name and entity, relationship, and rule counts.                                     |
-| `lineage`              | `--compact`                                                             | Write `.evidence/derived/lineage.json` attribute provenance report.                             |
-| `model apply`          | `--input <file>` `--if-digest <sha>` `--json`                           | Apply a single operator or a JSON batch and print receipts.                                     |
-| `assumption resolve`   | `--input <file>` `--if-digest <sha>` `--json`                           | Record decisions about pending assumptions.                                                     |
-| `journey run`          | `--flow <id>`                                                           | Run an authored journey from saved data.                                                        |
-| `story simulate`       | `--flow <id>` `--step <ref>` [`--trigger <id>`]                         | Preview a change without saving.                                                                |
-| `agent` / `agent exec` | `--prompt <text>`                                                       | Chat interactively with Pi or run one prompt.                                                   |
-| `mcp`                  | `--stdio` and either `--workspace <dir>` or `--bridge`                  | Serve tools independently or connect to an authorized editor.                                   |
-| `app-server`           | `--stdio`                                                               | Serve app-server protocol 4.0 with Content-Length framed JSON-RPC over local pipes.             |
+| Command                | Key Options                                                                          | Purpose                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `init`                 | `--name <name>`, `--no-github`                                                       | Initialize `.evidence/` in an existing directory (fails if already initialized).                |
+| `check`                | `--scope <id>` (repeatable), `--json`, `--strict`                                    | Run in-memory static model consistency and scoped responsibility checks.                        |
+| `story`                | `--flow <id>`, `--format markdown\|json\|text`, `--export`, `--compact`              | Project declared stories, narration, and `plays_role` metadata offline.                         |
+| `test`                 | See [`test`](#test)                                                                  | Execute the published acceptance plan against `--target`.                                       |
+| `verify <stage>`       | See [`verify`](#verify)                                                              | Run formal verification and write applicable reports.                                           |
+| `export`               | See [`export`](#export)                                                              | Generate or byte-verify the published contract, offline reference, cards and acceptance assets. |
+| `mock`                 | `--flow <id>`, `--port <number>`                                                     | [Replay one published flow](#mock) on the loopback interface.                                   |
+| `render`               | See [`render`](#render)                                                              | Rebuild Markdown offline from publication JSON or a single report JSON file.                    |
+| `context <capability>` | See [`context`](#context)                                                            | Query one capability against the saved model.                                                   |
+| `impact`               | `--baseline-workspace <dir>`                                                         | Compare implementation and regression scope across saved models.                                |
+| `diff <base> <target>` | `--format markdown\|json`                                                            | Compare two workspaces or OpenAPI specs using pinned `oasdiff`.                                 |
+| `compile`              | `--compact`                                                                          | Check and write `.evidence/derived/model.json`.                                                 |
+| `inspect`              | `--json` / `--digest`                                                                | Print model name and entity, relationship, and rule counts.                                     |
+| `lineage`              | `--compact`                                                                          | Write `.evidence/derived/lineage.json` attribute provenance report.                             |
+| `model apply`          | `--input <file>` `--if-digest <sha>` `--json`                                        | Apply a single operator or a JSON batch and print receipts.                                     |
+| `assumption resolve`   | `--input <file>` `--if-digest <sha>` `--json`                                        | Record decisions about pending assumptions.                                                     |
+| `journey run`          | `--flow <id>`                                                                        | Run an authored journey from saved data.                                                        |
+| `story simulate`       | `--flow <id>` `--step <ref>` [`--trigger <id>`]                                      | Preview a change without saving.                                                                |
+| `agent`                | `exec --prompt <text>`, optional `--edit`, `--flow`, `--step`, `--json`              | Run a short modeling task, read-only by default.                                                |
+| `workbench`            | `ask`, `preview`, `apply`, `replay`, `what-if`, `verify`                             | Use the modeling workbench from the terminal.                                                   |
+| `mcp`                  | `--stdio`, with `--workspace <dir>` (optional `--edit`, `--flow <id>`) or `--bridge` | Serve an independent workspace or connect read-only to an authorized desktop session.           |
+| `app-server`           | `--stdio`                                                                            | Serve paired desktop JSON-RPC over local pipes.                                                 |
 
 ## Editing a saved workspace
 
 The desktop ships its own CLI. It needs no global CLI or system Node installation. Close the editor for this project before running a separate writer. Read commands see saved data. If a digest changes, inspect the current model before deciding whether to reapply an edit.
 
-Try the following in a disposable copy of an existing project. Save this array as `ops.json`.
+The `model apply` JSON operators and `assumption resolve` are manual CLI commands, not MCP tools or built-in assistant permissions. Try the following in a disposable copy of an existing project. Save this array as `ops.json`.
 
 ```json
 [{ "operator": "update_model_manifest", "input": { "name": "终端起草的采购订单" } }]
@@ -74,13 +75,27 @@ evidence export --verify --strict
 
 Use `persistedRevision` to confirm a save. Batch steps can use `model.undo`, `model.redo`, `checkpoint.create` and `checkpoint.restore` as their `method`. Checkpoints have a `name` local to the batch. To confirm a real pending assumption, pass a file like `{"resolutions":[{"id":"replace-with-id","action":"confirm"}]}` to `assumption resolve --input`.
 
-## Running Pi from the terminal
+## Short modeling tasks {#modeling-workbench}
 
-Set `EVIDENCE_PI_AGENT_DIR` to the absolute path of the Pi configuration directory and `EVIDENCE_PI_HARNESS_CONFIG` to a JSON object with `providerId`, `modelId`, and optionally `apiKey` and `thinkingLevel`. Keep credentials out of committed files. Run `evidence agent` to chat, or `evidence agent exec --prompt "Review the contract"` for one turn. Provider charges can apply. See [MCP registration and migration](../how-to/ai-and-mcp) for connecting external clients.
+Run `evidence agent exec --workspace . --prompt "Which receipt proves payment?"` or `evidence workbench ask` with the same options. The default is read-only; use `--edit` explicitly for a write task. `evidence agent` accepts prompts interactively in a terminal; it does not resume an old inference session. Use `--flow <id>` and optionally `--step <ref>` to target a saved story or journey occurrence. Provider charges may apply.
+
+Set `EVIDENCE_PI_AGENT_DIR` to the absolute Pi configuration directory and `EVIDENCE_PI_HARNESS_CONFIG` to a JSON object with `providerId`, `modelId`, and optionally `apiKey` and `thinkingLevel`. Keep credentials out of source control. The following actions do not require Pi credentials:
+
+| Action         | Command and result                                                                                                                               |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Preview EML    | `evidence workbench preview --workspace . --input change.eml` checks the draft without saving.                                                   |
+| Apply EML      | `evidence workbench apply --workspace . --input change.eml` requests a commit. Use a real interactive terminal to review a high-impact proposal. |
+| Replay         | `evidence workbench replay --workspace . --flow <id>` runs a saved example. Add `--step <ref>` to select an occurrence.                          |
+| What-If        | `evidence workbench what-if --workspace . --flow <id> --omit <ref>` temporarily omits the selected occurrence without changing the model.        |
+| Verify a write | `evidence workbench verify --workspace . --operation <uuid>` queries the original receipt. Do not resubmit an unknown write.                     |
+
+If a draft uses `Represent` without evidence of the authority to act, the interactive terminal (without `--json`) shows the three parties and the context, then asks you to confirm that fact. Answer `y` only if the source supports it. The terminal separately asks whether to approve the specific change; the first confirmation does not save it. After a denial or rejection, a new submission requires fresh confirmation.
+
+Use `--json` on task actions to emit versioned JSON Lines. Read `task.finished` for the task status, `saved` and `verified`; a preview may complete without either a save or a passed replay. JSON output never interactively approves a proposal. `workbench verify` emits the receipt query result rather than task progress. These are not delivery acceptance results. For external clients, see [Configure AI & MCP](../how-to/ai-and-mcp).
 
 ## App-server protocol
 
-App-server clients must send `{"version":{"major":4,"minor":0}}` to `initialize`. Configure the Pi model outside app-server: `agent.configure` was removed, and the `agent.state` response's `data` has `rootPath`, `phase`, and an optional `error`. The phases are `unconfigured`, `warming`, `ready`, and `error`. Use the CLI bundled with the desktop build rather than mixing versions.
+`app-server` is the paired Desktop–CLI channel, not the public MCP endpoint. It uses Content-Length framed JSON-RPC and the 5.0 handshake. Use the CLI bundled with the desktop build; do not mix versions.
 
 ---
 
@@ -125,7 +140,7 @@ evidence context signContractCommodityOrder --audience frontend
 evidence context 'order-from-quotation#sign' --flow order-from-quotation --audience testing
 ```
 
-The default `full` view returns the complete card and associated tasks. `frontend` returns integration tasks, field ownership, results the current role can read and possible next actions. `backend` returns service tasks, calculations and HTTP obligations. `testing` returns occurrences, HTTP obligations and business gaps. Views share the same `selection` and `verificationDigest`. Use `omitted` to see which fields were left out and follow the `full` query for more detail. An `uncompiled` result preserves the step and its reason. The desktop Delivery Center and MCP `get_implementation_context` tool query their captured revisions. For offline handoff, follow `tasks.md` from `.evidence/INDEX.md`. Action availability depends on the current HAL representation.
+The default `full` view returns the complete card and associated tasks. `frontend` returns integration tasks, field ownership, results the current role can read and possible next actions. `backend` returns service tasks, calculations and HTTP obligations. `testing` returns occurrences, HTTP obligations and business gaps. Views share the same `selection` and `verificationDigest`. Use `omitted` to see which fields were left out and follow the `full` query for more detail. An `uncompiled` result preserves the step and its reason. Use the desktop Delivery Center for the corresponding view of an open project. MCP `inspect` provides a read-only `implementation` view within its grant. For offline handoff, follow `tasks.md` from `.evidence/INDEX.md`. Action availability depends on the current HAL representation.
 
 ## `impact`
 

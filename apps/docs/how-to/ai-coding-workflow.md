@@ -55,7 +55,7 @@ jq '.data.cases[] | select(.flowId == "direct-order" or .flowId == "order-from-q
 
 先校验权限，再校验请求体。禁填字段反例提交 `total_amount_minor`，预期得到 `422` 与问题类型 `https://evidence.local/problems/input.forbiddenField`。用例有字段指针时核对指针，没有字段指针的 `403` 保留为操作级错误。异步场景可参考委托检测案例，从卡片和计划中找到 `202` 后的后续读取与完成条件，在约定范围内轮询该读取。
 
-从 `plan.json` 的 `data.batches` 查看研发先后，从任务的 `scenarioPrerequisites` 查看某次执行需要的账本和前置。卡片的 `dependsOn` 描述能力依赖。用 [`evidence impact`](../reference/cli#impact) 比较新旧业务摘要、依赖、任务及验证输入变化，用 `evidence diff` 另查 OpenAPI 兼容性。CLI 的 [`evidence context`](../reference/cli#context) 查询保存的模型，MCP 的 [`get_implementation_context`](../reference/mcp-tools) 和桌面交付中心在各自捕获的修订上查询同一套交互和任务。交叉核对时先对齐模型及策略摘要。`frontend` 给出前端对接任务和当前角色有权读取的结果，`backend` 给出服务任务和核算依据，`testing` 给出 HTTP 义务和业务缺口，`full` 提供完整卡及关联任务。
+从 `plan.json` 的 `data.batches` 查看研发先后，从任务的 `scenarioPrerequisites` 查看某次执行需要的账本和前置。卡片的 `dependsOn` 描述能力依赖。用 [`evidence impact`](../reference/cli#impact) 比较新旧业务摘要、依赖、任务及验证输入变化，用 `evidence diff` 另查 OpenAPI 兼容性。CLI 的 [`evidence context`](../reference/cli#context) 查询保存的模型，可用桌面交付中心或 [MCP `inspect` 的 `implementation` 视图](../reference/mcp-tools)，将当前捕捉的修订与保存版本核对。交叉核对时先对齐模型及策略摘要。`frontend` 给出前端对接任务和当前角色有权读取的结果，`backend` 给出服务任务和核算依据，`testing` 给出 HTTP 义务和业务缺口，`full` 提供完整卡及关联任务。
 
 ## 3. 交接 Bruno 并执行正式验收
 

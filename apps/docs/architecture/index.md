@@ -51,7 +51,7 @@ import { withBase } from 'vitepress'
 | 交付     | `api` 生成契约。`delivery-pipeline` 选择产物、检查文件归属，并在版本仍有效时发布。                                                                           |
 | 验证     | `sensors` 汇总诊断，`acceptance-compiler` 编译计划，`acceptance` 执行 HTTP 验收。Runtime 按命令和阶段给出结论。                                              |
 | 工作区   | Runtime 持有写入租约，协调保存和发布。`model-io` 统一源文件范围、字节摘要及受管文件读写。                                                                    |
-| 智能协作 | Agent 管理对话，MCP 暴露工具。Runtime 按当前轮次决定是否审批，并核对写入回执。内存评估与生产会话共用派生查阅逻辑。                                           |
+| 智能协作 | Pi 运行有界建模任务，MCP 向外部客户端提供同一 v2 契约。Runtime 核对权限、版本和持久回执。                                                                    |
 
 桌面工作台、CLI 和协议层把这些决定呈现给用户或调用方。比如同一条故事步骤从工作台打开联调时，导航按故事和步骤引用定位，交付功能再核对用例来自哪一次调用。
 
@@ -104,14 +104,14 @@ L2 展示五个运行单元和一处本地存储。`evidence-evals` 作为独立
   <div class="ev-diagram-caption">L3A · 从 Schema 与建模，到 OpenAPI 投影、验收编译与工作区交付</div>
 </div>
 
-CLI 将单次导出和持续同步交给 Runtime。Runtime 等待在途发布完成后释放工作区租约。只读比较由 CLI 直接调用 Acceptance，再选择输出格式和退出码。模型内核提供焦点事实，MCP 据此决定下一问。
+CLI 将单次导出和持续同步交给 Runtime。Runtime 等待在途发布完成后释放工作区租约。只读比较由 CLI 直接调用 Acceptance，再选择输出格式和退出码。建模端口提供有界事实查询，MCP 只负责传送请求和结果。
 
 ### 4.2 Agent、MCP 桥、原生传感器与离线评测
 
 <div class="ev-diagram-card">
   <img :src="withBase('/diagrams/c4/static/zh/agent-mcp.png')" alt="L3 Agent、MCP、传感器与离线评测" loading="lazy" />
   <div class="ev-diagram-caption"><a :href="withBase('/diagrams/c4/zh/index.html#/view/agent-mcp/')" target="_self">在 LikeC4 中查看 Agent 与 MCP</a></div>
-  <div class="ev-diagram-caption">L3B · desktop-native 将 MCP 请求交给对应窗口的 CLI 会话，evidence-runtime 负责模型写入、传感器检查与产物发布</div>
+  <div class="ev-diagram-caption">L3 · Pi 直接调用建模运行时；获授权的桌面 MCP 桥只读该工作区。Runtime 保存获授权的编辑，并委托验证和发布。</div>
 </div>
 
 ### 4.3 桌面端工作台与 Typed IPC 边界
@@ -136,8 +136,8 @@ CLI 将单次导出和持续同步交给 Runtime。Runtime 等待在途发布完
 </div>
 
 <div class="ev-diagram-card">
-  <img :src="withBase('/diagrams/c4/static/zh/flow-desktop-mcp-write.png')" alt="桌面 MCP 写入转交所属 CLI 会话，保存模型并发布产物的时序" loading="lazy" />
-  <div class="ev-diagram-caption"><a :href="withBase('/diagrams/c4/zh/index.html#/view/flow-desktop-mcp-write/')" target="_self">在 LikeC4 中查看桌面 MCP 写入时序</a></div>
+  <img :src="withBase('/diagrams/c4/static/zh/flow-desktop-mcp-write.png')" alt="桌面写入与授权外部 MCP 读取均经过所属 CLI 会话的时序" loading="lazy" />
+  <div class="ev-diagram-caption"><a :href="withBase('/diagrams/c4/zh/index.html#/view/flow-desktop-mcp-write/')" target="_self">在 LikeC4 中查看桌面写入与外部 MCP 读取</a></div>
 </div>
 
 ## 6. 按核心流水线分模块阅读
@@ -149,4 +149,4 @@ CLI 将单次导出和持续同步交给 Runtime。Runtime 等待在途发布完
 | **模块三**     | [OpenAPI 3.1 与超媒体投影](/architecture/api-projection)           | `evidence-api`                                                                                                                                                   | 已校验模型和故事 → `EvidenceApiSnapshot`、OpenAPI 3.1、`topology.json`                                               |
 | **模块四**     | [用例编译、契约比对与黑盒验收](/architecture/acceptance-and-gates) | `evidence-acceptance-compiler`、`evidence-acceptance`、`evidence-delivery-pipeline`                                                                              | 领域故事 + 投影路由 → 验收清单、负向派生用例、`oasdiff` & HTTP/Fuzz 报告                                             |
 | **架构图维护** | [Living C4：维护架构图](/architecture/living-docs)                 | `docs/architecture/*.c4`、`apps/docs/scripts/`                                                                                                                   | LikeC4 模型与翻译 → 双语交互站与 PNG                                                                                 |
-| **Agent 驾驭** | [Agent 驾驭架构与自进化闭环](/architecture/agent-harness)          | `evidence-agent`、`evidence-sensors`、`evidence-mcp`、`evidence-evals`                                                                                           | 隔离提示词 + 禁用内置文件工具 + 原生传感器 + Promptfoo 三轮回归 / 消融                                               |
+| **Agent 驾驭** | [Agent 驾驭架构与工程约束](/architecture/agent-harness)            | `evidence-agent`、`evidence-runtime`、`evidence-mcp`、`evidence-protocol`                                                                                        | 有界任务、按权限提供工具、局部预检与持久回执                                                                         |

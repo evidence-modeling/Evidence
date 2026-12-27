@@ -64,20 +64,22 @@ views {
     autoLayout TopBottom 95 60
   }
 
-  // L3B: Agent, MCP, Sensors & Evals
+  // L3B: Modeling Agent, MCP & Acceptance
   view agent-mcp {
-    title 'L3 · Agent, MCP, Sensors & Evals'
-    description 'How CLI-hosted Pi and external MCP clients share guarded model tools, with native sensors and offline Pi evaluations'
+    title 'L3 · Modeling Agent, MCP & Acceptance'
+    description 'The runtime binds the six-tool contract for Pi and MCP; isolated acceptance composes the real host, protocol and runner'
     include
       evidence.desktop-host,
       evidence.desktop-renderer,
       evidence.cli,
       evidence.libs.evidence-runtime,
       evidence.libs.desktop-native,
+      evidence.libs.evidence-protocol,
       evidence.libs.evidence-mcp,
       evidence.libs.evidence-agent,
       evidence.libs.evidence-sensors,
       evidence.eval-harness,
+      evidence.libs.evidence-evals,
       evidence.libs.evidence-model-core,
       evidence.libs.evidence-fulfillment,
       evidence.libs.evidence-model-session,
@@ -91,7 +93,7 @@ views {
   // L3C: Desktop Workbench Features & IPC Boundary
   view desktop-workbench {
     title 'L3 · Desktop Workbench & IPC Boundary'
-    description 'Electron host/renderer split, typed IPC contracts, UI primitives, and five browser feature modules'
+    description 'Browser features consume checked workbench events; the CLI runtime shares revisions and undo with manual editing'
     include
       evidence.desktop-host,
       evidence.desktop-renderer,
@@ -99,6 +101,7 @@ views {
       evidence.libs.evidence-runtime,
       evidence.libs.desktop-native,
       evidence.libs.desktop-contracts,
+      evidence.libs.evidence-protocol,
       evidence.libs.desktop-ui-kit,
       evidence.libs.desktop-ui-chat,
       evidence.libs.desktop-feature-canvas,
@@ -143,25 +146,29 @@ views {
     evidence.libs.evidence-acceptance -> external-tooling 'Invokes oasdiff 1.46.0 for native diff'
   }
 
-  // Dynamic View 2: Desktop + MCP Single-Transaction Write Invariant
+  // Dynamic View 2: Desktop write ownership and read-only MCP access
   dynamic view flow-desktop-mcp-write {
     variant sequence
-    title 'Flow · Desktop & MCP Single-Transaction Write'
-    description 'Desktop MCP calls use the owning CLI session for model changes and publication'
+    title 'Flow · Desktop Write & External MCP Read'
+    description 'Workbench and manual writes share one editor lease, revision and undo history. The desktop MCP bridge can read but cannot write or approve.'
 
-    mcp-clients -> evidence.libs.evidence-mcp 'Calls guarded write tool over MCP HTTP or stdio'
-    evidence.libs.evidence-mcp -> evidence.libs.evidence-mcp 'Validates tool input and builds a model write request'
-    evidence.libs.evidence-mcp -> evidence.libs.desktop-native 'Submits typed operator commit with baseline'
-    evidence.libs.desktop-native -> evidence.desktop-host 'Delegates to the owning editor window'
-    evidence.desktop-host -> evidence.cli 'Sends one operator request to the bound CLI session'
-    evidence.cli -> evidence.libs.evidence-runtime 'Dispatches the session request'
-    evidence.libs.evidence-runtime -> evidence.libs.evidence-model-session 'Validates and prepares PatchTransaction'
-    evidence.libs.evidence-runtime -> evidence.libs.evidence-model-io 'Commits the queued model revision with a digest guard'
-    evidence.libs.evidence-model-io -> workspace-fs 'Writes changed .evidence/model/*.json atomically'
-    evidence.libs.evidence-runtime -> evidence.libs.evidence-sensors 'Computes SensorReport & stage gates'
-    evidence.libs.evidence-runtime -> evidence.libs.evidence-delivery-pipeline 'Publishes artifacts for the saved revision'
-    evidence.libs.evidence-runtime -> evidence.cli 'Reports revision and publication status'
-    evidence.cli -> evidence.desktop-host 'Returns session events'
-    evidence.desktop-host -> evidence.desktop-renderer 'Forwards events to the owning editor'
+    modeler -> evidence.desktop-renderer 'Requests an edit from the modeling workbench'
+    evidence.desktop-renderer -> evidence.desktop-host 'Sends modeling.start via projects.request'
+    evidence.desktop-host -> evidence.cli 'Routes the request to the owning app-server workspace session'
+    evidence.cli -> evidence.libs.evidence-runtime 'Dispatches to the editor-bound modeling port'
+    evidence.libs.evidence-runtime -> evidence.libs.evidence-protocol 'Parses the v2 request for the bound grant'
+    evidence.libs.evidence-runtime -> evidence.libs.evidence-compiler 'Compiles EML against the current snapshot'
+    evidence.libs.evidence-runtime -> evidence.libs.evidence-model-session 'Preflights the ordered plan on an isolated draft'
+    evidence.libs.evidence-runtime -> evidence.libs.evidence-model-io 'Commits with the editor lease and source guard'
+    evidence.libs.evidence-model-io -> workspace-fs 'Commits model sources and rereads the saved snapshot'
+    evidence.libs.evidence-runtime -> evidence.libs.evidence-model-session 'Adopts one transaction into the shared undo history'
+    evidence.cli <- evidence.libs.evidence-runtime 'Returns the operation receipt and actual check results'
+    evidence.desktop-host <- evidence.cli 'Forwards typed modeling and editor events'
+    evidence.desktop-renderer <- evidence.desktop-host 'Applies editor updates for the bound window'
+    mcp-clients -> evidence.desktop-host 'Calls inspect on the authorized R-mode bridge'
+    evidence.desktop-host -> evidence.cli 'Forwards the read through modeling.external'
+    evidence.cli -> evidence.libs.evidence-runtime 'Reads from the same editor through a distinct R-mode grant'
+    evidence.desktop-host <- evidence.cli 'Returns the scoped read result'
+    mcp-clients <- evidence.desktop-host 'Receives only the allowed evidence projection'
   }
 }

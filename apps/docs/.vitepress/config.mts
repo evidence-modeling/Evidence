@@ -254,7 +254,7 @@ export default defineConfig({
                 link: '/architecture/living-docs',
               },
               {
-                text: 'Agent 驾驭架构与自进化闭环',
+                text: 'Agent 驾驭架构与工程约束',
                 link: '/architecture/agent-harness',
               },
             ],
@@ -482,7 +482,7 @@ export default defineConfig({
                 link: '/en/architecture/living-docs',
               },
               {
-                text: 'Agent Harness & Self-Evolution Loop',
+                text: 'Agent Harness & Engineering Guardrails',
                 link: '/en/architecture/agent-harness',
               },
             ],

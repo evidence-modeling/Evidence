@@ -33,7 +33,7 @@ Press `Cmd/Ctrl+1` to open the **Business Glossary**. Select a document and then
 ### Choosing Between Inline CEL `derivation` and `capability-output`
 
 - **Use inline CEL `derivation`** for deterministic arithmetic, window deductions, date math, or collection rollups (e.g., `order.quantity * order.unit_price_minor`).
-- **Use boundary role `capability-output`** when a calculation belongs to a domain engine or external gateway (such as `calculate_entitlement_window` on `role.entitlement-calculator` or `execute_auto_debit` on `role.payment-channel` in `video-vip-membership`). Declare `inputs`, `outputs`, `errors` (`409`/`422`/`502`/`503`), and `idempotency` via `upsert_entities`, link the role to the evidence with `upsert_relationships`, and bind the field using `upsert_entities` (`source.kind: "capability-output"`, with `createFromOutput: true` for new attributes).
+- **Use boundary role `capability-output`** when a calculation belongs to a domain engine or external gateway (such as `calculate_entitlement_window` on `role.entitlement-calculator` or `execute_auto_debit` on `role.payment-channel` in `video-vip-membership`). Declare `inputs`, `outputs`, `errors` (`409`/`422`/`502`/`503`), and `idempotency`, link the role to the evidence, and bind the field (`source.kind: "capability-output"`, with `createFromOutput: true` for new attributes).
 
 ::: warning Missing Provenance Blocks the API Stage Gate
 Key attributes awaiting a provider, capability output, or derivation rule do not stop you from saving `.evidence/model/`, but they keep `isStageGateReady` closed until resolved.
@@ -53,7 +53,7 @@ Read the procurement model’s rule to check the binding, expression and target.
 
 ### Add installments through the deadline
 
-When one request allows installments, no single receipt needs to cover the full amount. In the `grow_fulfillment` completion rule, use integer minor units in one currency. Include receipts confirmed exactly at the deadline:
+When one request allows installments, no single receipt needs to cover the full amount. In the fulfillment completion rule, use integer minor units in one currency. Include receipts confirmed exactly at the deadline:
 
 ```cel
 confirmations.filter(c, c.confirmed_at <= request.expired_at).map(c, c.paid_minor_units).sum() >= request.requested_minor_units

@@ -55,7 +55,7 @@ import DemoFilm from '../.vitepress/theme/DemoFilm.vue'
 
 ## 专栏订阅的四个业务问题 {#subscription}
 
-打开 `column-subscription`，按问题选择演示。新增云桥支付使用独立副本，其余三个专题使用原始示例。
+打开 `column-subscription`，按问题选择演示。新增云桥支付使用独立副本，其余三个专题使用原始示例。录屏用于查看业务依据，部分操作早于当前建模入口。请以现有模型为参考，按[当前建模任务](../how-to/ingestion-and-progressive-modeling)提问、修改和演练，不照搬旧 MCP 调用。
 
 <DemoFilm selectable scene="subscription-proof" title="谁能证明这笔 39 元已付？">
   内容提供方出账，第三方支付机构或预付账户发行方出具实付凭证。订阅方登记到账，内容提供方核验后开通。
@@ -80,7 +80,7 @@ import DemoFilm from '../.vitepress/theme/DemoFilm.vue'
 - 货运分服务验收将托运依赖指向独立的 HTTP 端点，专门验证结算。[货运调度 README](https://github.com/evidence-modeling/example-freight-dispatch#readme)
 - 完整采购应用提供服务与浏览器验收入口。[采购应用 README](https://github.com/evidence-modeling/example-commodity-rfp/tree/48bd63d77ef59af2b37171bc6e261b297c7f0557#readme)
 
-订单和货运案例使用 Node.js 22.22.2 或更新的 22.x 版本。在各自仓库根目录运行 `scripts/install-evidence` 与 `scripts/evidence --version`。输出应为 `evidence/<版本>`，版本与仓库根目录的 `.evidence-cli-version` 一致。业务命令与测试环境以案例 README 为准。
+订单和货运案例使用 Node.js 22.22.2 或更新的 22.x 版本。在各自仓库根目录运行 `scripts/install-evidence` 与 `scripts/evidence --version`。输出应为 `evidence/<版本>`，版本与仓库根目录的 `.evidence-cli-version` 一致。业务检查、导出和测试环境以案例 README 为准。固定版本是为复现案例交付，不是为连接旧建模工具。
 
 ## 采购签约与场景回放
 

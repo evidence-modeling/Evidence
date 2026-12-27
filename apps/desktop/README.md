@@ -1,9 +1,6 @@
 # @evidence/desktop
 
-Electron desktop workspace for models built with 履约建模法. It opens a
-local `<project>/.evidence/model` directory, draws the model as an interactive
-canvas and writes edits back to the same JSON files that Git, the sensors and
-the MCP tools already read.
+Electron desktop workspace for Fulfillment Modeling (履约建模法). Open a local `<project>/.evidence/model` directory, inspect its interactive story and canvas, and edit through the workspace runtime. The same saved model is the source for Git, delivery checks and authorized modeling tools.
 
 ## Run
 
@@ -40,16 +37,13 @@ the local installer, version preview and GitHub release commands.
 - **Shift+D** switches between **业务视角** and **工程视角** in the same step, keeping the selected field, scroll position and camera. **Cmd/Ctrl+B** toggles the navigator and **Cmd/Ctrl+I** toggles the companion graph. The graph opens as an overlay below 1180 px and the navigator below 920 px. Opening chain debugging below 1360 px closes the navigator until you reopen it.
 - Select a story step to open its receipt. **查看核算依据** explains a calculated result with the values used in the rehearsal. **依据凭证** leads back to earlier steps. The companion graph starts with **整个故事** and highlights the selected evidence. Click a receipt or numbered path to return to the step. Manual pan and zoom keep the camera in place.
 - In **双例对照**, choose **只看差异** to compare roles, receipts and field values. Follow a source and return to resume at the same position.
-- Use **仅讨论** to ask without changing the model. **自动** distinguishes questions from requests to update the draft. Each mode keeps its own draft. Check the progress and actual changes before accepting a result.
+- Open **建模任务** in the header or overflow menu. Choose **仅讨论 / 只读** to inspect the selected story and its sources without changing it. Choose **新建任务** before switching to **编辑模型** or a different selection.
 - **变更与回归** compares the current model with the opening version or a turn checkpoint. A published OpenAPI baseline is available for contract comparison. In **如果违约或超时**, choose **保存业务反例** and specify an expected outcome. Run one or all saved cases against the current version in **业务回归集**.
 - Step diagnostics show missing examples and rule errors where they occur, with repair or retry actions. In **工程视角**, **工程契约 X 光** also shows the route, exposure, roles, field sources and CEL rules. Delivery distinguishes static coverage, rehearsal, stub responses and backend HTTP receipts. Returning from debugging restores the selected acceptance case.
 - **概念词典** in the graph toolbar or **Cmd/Ctrl+1** opens the Business Glossary. Search by name or key and press Enter to read the first result. Follow links between objects, fields and rules. **辨析概念** compares two objects. **列表** filters objects by business boundary and route binding. **导出 CSV** includes every matching object, including rows outside the viewport. Direct canvas edits offer **撤回** for four seconds.
 - **交付** or **Cmd/Ctrl+E** opens the delivery center. Its preflight lists blockers and links to their story steps or graph objects. **Cmd/Ctrl+Shift+R** reruns checks. The three tabs are **OpenAPI 3.1 契约** with context filtering and read-only JSON preview, **会话变更 (Diff)**, and **Bruno 黑盒验收**.
 - **Cmd/Ctrl+K** searches commands and business objects. Open **支撑域** to follow a service credential to the story. Choose a candidate field when the model links only the credential. Drag during playback to take over the camera, then choose **重新跟随** to resume tracking.
-- **Cmd/Ctrl+L** focuses the AI composer. In a story, use **选择讨论对象** to discuss the receipt, a field, an assumption or a dispute. **最近对话** returns to the original step and restores its unsent draft within this workspace session. Switching subjects invalidates a pending proposal. Clicking the story or graph leaves the conversation open. **Esc** dismisses a menu first, then closes the conversation. Drag the horizontal separator or use its arrow keys to resize the conversation. **专注对话** fills the middle pane; **返回剧本** restores the split. The companion graph stays available. Review **查看变更** and **撤回本轮** on the reply that changed the draft.
-- **停止** requests cancellation of the current turn. If the turn finishes first, its result stands. Edits already saved remain available for undo. If the CLI disconnects, reload the project and check the model before sending another request. The editor never resends the turn automatically. Glossary questions stay read-only in conversation history.
-- With an empty composer, a story can offer up to three **建议问题**. The first questions come from the current step. Each answer can replace them or clear the row. Selecting one prepares an editable question in **仅讨论** for that receipt. Press Enter to send it. Use **建模操作** to start an explicit task such as a rehearsal. A revision still needs separate confirmation.
-- Verified citations link to the source receipt or field, its contract and delivery checks. Use **编辑问题** to revise a question and **恢复原草稿** to bring back any unsent text.
+- Follow verified sources in **建模任务** to a receipt or field. If the revision changed, reread the source. **取消任务** stops pending work; it does not undo a change already saved. On disconnect, check the original operation and persisted model instead of resending.
 - At a fulfillment request, **如果违约或超时** offers the exceptions
   the model can establish locally. These include overdue non-delivery (**到期未交**),
   late confirmation (**超时确认**), a quantity or payment shortfall (**量额不足**),
@@ -62,22 +56,8 @@ the local installer, version preview and GitHub release commands.
   Contracts, confirmations and supporting documents show a compact **前往** link
   when the related request is available, plus any branches anchored to that step.
   The flow list shows acceptance coverage and groups rejected scenarios under **负面验收用例**.
-- Choose **和 AI 一起续写异常分支** to pause playback and open the shared canvas
-  conversation. A selected hypothesis supplies its evidence and affected steps.
-  For an unexpected cancellation or another open-ended exception, open the
-  conversation directly from the request and describe who acts next and which
-  document confirms the outcome. The current step anchors the branch. Use
-  **配置大模型** to set up the agent if needed. You can question a rule, propose
-  compensation or a terminal handoff, and review changes in the same conversation.
-  Ordinary modeling turns apply when they settle. Use the checkpoint summary to revert the turn or restore a previous version.
-  **Esc** closes the active AI thread or focuses the current canvas selection.
-  Opening **概念词典** pauses playback. Follow a field into **交付中心** and
-  use the return buttons to retrace your steps. Playback stays paused at the
-  selected call. If the model changes, select the destination again. A missing
-  field opens its object with a notice. A missing acceptance case requires a
-  new selection.
-- In **待确认收件箱**, check the proposed changes before choosing **确认这项修订**. Changing the question, target or model revision invalidates an open preview. Each **仅允许本次** prompt applies to one proposed write. If a write is denied or fails, review the proposal again before retrying.
-- Preparing a draft from **修改意见** leaves it in the composer until you send it. If a step is no longer available, correct the affected comments before submitting the batch. Edits made while a request is running remain in the list, even if the wording matches the original.
+- Hypotheses are read-only. To record a remedy after confirming the applicable condition and obligations, start a separate edit task scoped to the corresponding story. Review the saved change and replay it; an unrelated successful replay is not acceptance of the remedy.
+- In **待确认收件箱**, inspect business assumptions and disputes. Confirming a business fact is separate from selecting **批准本次修改** on a specific high-impact proposal. A revision change invalidates an open proposal.
 - Open **链式联调** from **故事工具**, **联调此步** from the central contract,
   or **在工程视角原位联调** from a step in delivery. Inspect the example before sending any requests. Use **运行至此** or press **Cmd/Ctrl+Enter** in the positive run panel to run
   just the unpassed prerequisites and stop after that node. If a prerequisite
@@ -122,16 +102,8 @@ The AI badge opens **AI 模型服务** directly. The model and thinking level ap
   subscription never activates those keys. **测试连接** exercises the current draft
   with a streaming tool call before **保存并应用**. Local endpoints such as
   Ollama can be used without entering a key.
-- Canvas drafting and document import use the selected Pi model.
-  When it creates or revises story steps, it writes `narration` into the story
-  files under `.evidence/model/` as part of the same reviewable edit.
 
-For workspaces with the former `description` field on a story step, rename it
-to `narration`. Any `.evidence/cache/narration.json` file can be removed.
-
-Pi runs directly in the CLI runtime; MCP tools still use the stdio bridge. The
-runtime stages model changes for end-of-turn review. Pi stores transcripts under
-`.evidence/cache/sessions/` and resumes the latest session for the workspace.
+Pi runs directly in the bundled CLI runtime. Each turn starts a fresh in-memory session with the selected model, current task and verified evidence, not the previous full inference history. Updates to a story, including `narration`, belong in `.evidence/model/`.
 
 ## Bundled instructions, no interpreter
 
@@ -139,13 +111,7 @@ The sensors run in-process, so the installer works on a machine with no Python
 and no checkout of this repository. Nothing is discovered from the project
 either: an opened folder only has to hold its `.evidence/` sources.
 
-- The instructions the session starts with are code —
-  `@evidence/agent/src/prompts/` (role, modeling red lines,
-  the turn loop). The built-in Pi harness uses these as its system prompt and
-  disables project skill, extension and context-file discovery.
-- Every sensor — consistency, key data and the stage gate —
-  is TypeScript. `@evidence/agent` reads the model once per run
-  and decides from that one read.
+The runtime bundles the modeling guides and EML compiler. Pi cannot discover workspace skills, extensions or context files, and receives no built-in file or Shell tools. Manual EML, offline story rehearsal and the deterministic diagnostics do not require a model endpoint.
 
 See [ENVIRONMENT.md](../../ENVIRONMENT.md) for the workspace the checks and API
 projection come from. The renderer composes native canvas, diagnostics, story and
@@ -184,7 +150,7 @@ Renderer behavior is shared through Nx libraries:
 | story, delivery, modeling agent UI/hooks                           | `desktop-feature-story`, `desktop-feature-delivery`, `desktop-feature-agent` |
 | business glossary                                                  | `desktop-feature-ledger`                                                     |
 | chat thread and message parts                                      | `desktop-ui-chat`                                                            |
-| browser agent stream event DTOs                                    | `@evidence/agent/browser`                                                    |
+| modeling task events, sources and decisions                        | `@evidence/protocol/modeling`                                                |
 | domain story acceptance compilation                                | `@evidence/acceptance-compiler`                                              |
 | shared scripted API/renderer fixtures                              | `@evidence/desktop-testing` (tests only)                                     |
 
@@ -194,7 +160,7 @@ selection, layout and cross-feature behavior. Electron main owns windows, system
 The editor assembles the five features through callbacks and slots. Story owns
 navigation, comparisons and the review inbox. Delivery owns one chain session
 per workspace and indexes findings by step. Canvas computes layout and displays
-the session snapshot. Agent adapts the chat thread and imported drafts. Ledger
+the session snapshot. Agent tracks the checkpoints for each turn. Ledger
 owns row projection, filtering and CSV downloads.
 
 Only main imports the four entries of `@evidence/desktop-native`. The project
@@ -229,7 +195,7 @@ Terminal command ─────────────────────
                                                        └─ diagnostics and delivery
 ```
 
-Electron starts the bundled `cli-host/dist/cli.js app-server --stdio` in Node mode. Desktop and CLI handshake using the paired build ID and app-server protocol 4.0 over Content-Length frames. Replace or restore both together.
+Electron starts the bundled `cli-host/dist/cli.js app-server --stdio` in Node mode. Desktop and CLI handshake using the paired build ID and app-server protocol 5.0 over Content-Length frames. Replace or restore both together.
 Keep the RunAsNode fuse enabled. Startup verifies resources and negotiates a build
 and protocol version. The desktop works without a separate installation of Node,
 the CLI or oasdiff. Both development and packaged builds use the CLI host's
@@ -262,8 +228,7 @@ Cancel to stay on the canvas, or choose **放弃修改并重新加载** to adopt
 checked version. If the files change again, inspect them again. Reconnecting
 never resubmits edits.
 Reopen with a complete matching build. Never mix a different CLI into the app.
-For rollback, preserve unsaved material, close all writers and first test a copy
-of the project with the previous complete desktop distribution.
+Preserve unsaved material and keep a separate copy before validating an upgrade. Do not mix builds or use old MCP registrations to continue a task.
 
 - There is no Save button. `Cmd/Ctrl+S` flushes queued edits immediately or
   regenerates artifacts for an already persisted model. Normal close and quit
@@ -332,33 +297,11 @@ The dashboard closes when the workbench opens by default. Reopen it from
 **文件 → 打开首页** (**Cmd/Ctrl+Shift+H**). The **工作台与通用** settings include
 the default project directory and whether to reopen the last project on launch.
 
-Select a card, a set of cards, or a relationship to see the available actions.
-Choose a suggested question, click **问 AI…**, or press **/** to open the
-conversation beside the selected object or relationship. Follow-up questions
-carry the same selection. **Cmd/Ctrl+Shift+K** opens the conversation for a
-selection or the single-line canvas command when there is no selection. The
-empty canvas offers a business-scenario guide. Review a turn with **保留** or
-**撤销修改** before editing the model again. For a breach finding in **体检**, choose
-**在画布中推演** to focus **如果违约或超时** at the request's declared scenario step.
-If the request has no flow example yet, use **定位** to find its card and add
-an example to a business flow to enable playback for that request.
+Select a story or step and open **建模任务**. To preview EML, start an edit task, choose **EML 工作稿**, then select **预检（未保存）**. **申请提交** requests a write. Review the exact changes before approving or rejecting a high-impact proposal. Check the receipt for the saved version and use **撤销本次修改** when its checkpoint is still current.
 
-## Agent and sensors
+## Agent and checks
 
-The main process authorizes a workspace and supplies Pi's selected model
-configuration over a private Electron-to-CLI channel. The CLI runtime hosts Pi,
-uses Pi's events for the conversation stream, and checks operation permissions
-and revisions before committing changes. It also keeps turn checkpoints.
-The editor follows events and reloads a snapshot after a gap. Undo and checkpoint
-restoration send commands back to that same session. Inquiries are read-only.
-
-- Key data that still owes a provider decision is a warning, not a static error,
-  but it keeps `isStageGateReady` false — the model can be saved, the gate stays
-  shut.
-- Modeling turns run one at a time. Canvas inquiries, MCP writes and simulated
-  breach branches share the review card. Model edits, history, the glossary and
-  the delivery center become available once the active turn and its review are
-  settled. Only kept changes reach persistence and delivery projections.
+The main process authorizes the project and privately supplies the selected model to the bundled CLI. The runtime verifies revisions and permissions and owns model writes. It emits structured events for validated sources, previews, commits, pauses and rehearsal results. The editor can reread a snapshot after a missed event without resubmitting edits. Saving can leave unresolved business gaps. Formal replay and target-service HTTP acceptance remain independent.
 
 ## Key data, CEL and fulfillment editing (phase 4)
 
@@ -371,26 +314,24 @@ restoration send commands back to that same session. Inquiries are read-only.
 - The central step contract displays CEL invariants, fulfillment decisions and
   matching counterexamples. The sensor engine reports
   syntax and reference problems independently of model persistence.
-- In the delivery center, **AI 生成验收场景** returns to the canvas to discuss
-  negative cases for the selected story or an end-to-end scenario for the model.
-  After you accept the patch, the delivery pipeline regenerates acceptance cases.
-- A `fulfillment_request` exposes its completion condition, the confirmation that
-  decides it and the breach condition. In playback, **和 AI 一起续写异常分支** opens a
-  canvas conversation about the request or selected hypothesis and lets you review a branch patch.
+- Update the story through an editing task if a negative example or end-to-end scenario is missing. Regenerate artifacts from the saved model, then run HTTP checks against an authorized service.
+- A `fulfillment_request` exposes its completion condition, the confirming record and its breach conditions. Use a saved example to rehearse the consequences before deciding whether to model a remedy.
 
 ## MCP transport
 
-Cursor uses authenticated loopback HTTP. Claude Desktop uses the bundled
-`mcp --stdio --bridge` command. **文件 → 注册或更新 MCP 客户端…** previews each
-change before writing the managed entry. Repeat after restarting the desktop
-because its endpoint and token rotate. **文件 → 恢复 MCP 注册…** restores a
-matching registration from the private `userData/mcp-backups` directory.
-See [client migration](../docs/en/how-to/ai-and-mcp.md) for custom commands.
+From the intended editor, **文件 → 注册或更新 MCP 客户端…** previews changes
+before updating the managed client entry. Cursor uses authorized loopback
+Streamable HTTP with the generated version header; Claude Desktop uses the
+packaged `mcp --stdio --bridge` command. Focus the intended editor before
+connecting. The session is read-only and cannot follow you to another workspace;
+reconnect from the intended editor after expiry or closure. Register again after
+restarting Desktop. Do not share the token or client configuration.
 
-The desktop provides window authorization and captures the selected canvas.
-The runtime checks revisions and executes MCP tools using the same editor
-history. For an independent session, close the project and use
-`evidence mcp --stdio --workspace .`. Canvas capture requires a connected editor.
+Use `tools/list`, then `get_state`, to verify the grant and workspace. For an
+independent workspace use `evidence mcp --stdio --workspace .` (read-only by default).
+Explicit `--edit` enables independent modeling; close other writers first. It does
+not inherit desktop approvals or canvas state. Legacy MCP tools and in-progress tasks are
+not compatible with modeling v2. See [MCP configuration and upgrade](../docs/en/how-to/ai-and-mcp.md#upgrade-to-modeling-v2).
 
 ## Application icons
 

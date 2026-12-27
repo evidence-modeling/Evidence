@@ -15,7 +15,6 @@
     "Model APIs": "模型 API",
     "MCP": "MCP",
     "MCP SDK / Loopback Streamable HTTP": "MCP SDK / 回环 Streamable HTTP",
-    "MCP over authenticated loopback HTTP or stdio bridge": "通过认证回环 HTTP 或 stdio 桥接的 MCP",
     "Native Binary + GitHub Actions": "原生二进制 + GitHub Actions",
     "Node.js + Browser-Safe / OpenAPI 3.1": "Node.js + 浏览器安全入口 / OpenAPI 3.1",
     "Node.js / Cross-Stage Sensors & Stage Gates": "Node.js / 跨阶段传感器与门禁",
@@ -27,8 +26,7 @@
     "OTLP / Langfuse": "OTLP / Langfuse",
     "OTLP HTTP / Langfuse Traces": "OTLP HTTP / Langfuse 追踪",
     "Pi SDK + OpenTelemetry / Langfuse": "Pi SDK + OpenTelemetry / Langfuse",
-    "Promptfoo + Node.js (libs/evidence-evals)": "Promptfoo + Node.js（libs/evidence-evals）",
-    "React / AI Turns & Checkpoints": "React / AI 对话轮次与检查点",
+    "React / Turn Checkpoints": "React / 轮次检查点",
     "React / Delivery Hub": "React / 交付中心",
     "React / Key Data Ledger": "React / 关键数据台账",
     "React / React Flow": "React / React Flow",
@@ -50,7 +48,9 @@
     "TypeScript / libavoid-js": "TypeScript / libavoid-js",
     "VitePress (apps/docs)": "VitePress（apps/docs）",
     "Vitest / React Testing Library Fixtures": "Vitest / React Testing Library 测试夹具",
-    "Vitest Fixture Import": "Vitest 测试夹具导入"
+    "Vitest Fixture Import": "Vitest 测试夹具导入",
+    "Node.js (repository script)": "Node.js（仓库脚本）",
+    "MCP over authenticated loopback HTTP or stdio": "通过认证回环 HTTP 或标准输入输出的 MCP"
   },
   "notations": {
     "Person": "角色",
@@ -75,20 +75,20 @@
       "description": "模型校验、EML 变更计划、API 投影与 HTTP 验收"
     },
     "agent-mcp": {
-      "title": "L3 · Agent、MCP 桥接、传感器与离线评测",
-      "description": "CLI 托管的 Pi 与外部 MCP 客户端共用受控模型工具；原生传感器检查变更，离线评测验证 Pi 的表现"
+      "title": "L3 · 建模 Agent、MCP 与验收",
+      "description": "运行时为 Pi 和 MCP 绑定六工具契约；隔离验收组合真实宿主、协议和运行器"
     },
     "desktop-workbench": {
       "title": "L3 · 桌面工作台与 Typed IPC 边界",
-      "description": "Electron 主进程/渲染进程隔离、IPC 契约、UI 控件与五个浏览器端特性模块"
+      "description": "浏览器功能消费已校验的工作台事件；CLI 运行时与手工编辑共享修订和撤销"
     },
     "flow-schema-to-acceptance": {
       "title": "动态流 · 从 Schema 到模型再到黑盒验收",
       "description": ".evidence/model JSON AST 经校验、CEL 求值与 OpenAPI 3.1 投影到达 HTTP 门禁的确定性数据流"
     },
     "flow-desktop-mcp-write": {
-      "title": "动态流 · 桌面端与 MCP 单一事务写通道",
-      "description": "桌面桥接将请求交给所属窗口的 CLI 会话，Runtime 执行变更、保存并发布结果"
+      "title": "流程 · 桌面写入与外部 MCP 读取",
+      "description": "工作台与手工写入共用编辑器租约、修订和撤销历史。桌面 MCP 桥只读，不能写入或裁决提案。"
     }
   },
   "elements": {
@@ -127,7 +127,7 @@
     "telemetry-backend": {
       "title": "OTLP / Langfuse 可观测后端",
       "technology": "OTLP HTTP / Langfuse Traces",
-      "summary": "按需开启的轨迹接收端，用于收集 Agent 轮次、MCP 调用与评测回流"
+      "summary": "按需接收脱敏后的建模轮次、工具调用和工作台阶段轨迹"
     },
     "external-tooling": {
       "title": "oasdiff 与 Schemathesis",
@@ -141,17 +141,17 @@
     "evidence.desktop-renderer": {
       "title": "桌面渲染进程 UI",
       "technology": "Electron Renderer / React / React Flow",
-      "summary": "承载可视化画布、检查器、故事播放、What-If、总台账与逐轮补丁审阅"
+      "summary": "承载画布、故事播放、假设推演、台账及可查看来源和裁决提案的工作台"
     },
     "evidence.desktop-host": {
       "title": "桌面主进程宿主",
       "technology": "Electron Main + Preload (Node.js)",
-      "summary": "负责窗口、IPC、系统授权和编辑器的 CLI 宿主"
+      "summary": "将窗口权限、类型化 IPC 和 MCP 连接绑定到 CLI 托管的会话"
     },
     "evidence.cli": {
       "title": "Evidence 统一 CLI",
       "technology": "Node.js / cac (apps/cli)",
-      "summary": "执行工作区命令，并托管桌面运行时与内置 Pi 建模助手"
+      "summary": "执行工作区命令和 stdio MCP，托管桌面及终端的建模运行时"
     },
     "evidence.docs-site": {
       "title": "中英双语文档站",
@@ -159,9 +159,9 @@
       "summary": "提供中英文教程、指南、Schema 参考与 Living C4 架构图谱"
     },
     "evidence.eval-harness": {
-      "title": "Agent 评测运行器",
-      "technology": "Promptfoo + Node.js (libs/evidence-evals)",
-      "summary": "面向 Pi + MCP 的离线回归、能力基准、消融与模型矩阵评测套件"
+      "title": "工作台验收入口",
+      "technology": "Node.js（仓库脚本）",
+      "summary": "在隔离工作区验收建模工作台；确定性本地验证与真实网关评测独立运行"
     },
     "evidence.workspace-storage": {
       "title": "本地缓存与运行时数据",
@@ -169,18 +169,18 @@
       "summary": "存储 Electron userData、最近项目、加密 AI 凭据与本地会话缓存"
     },
     "evidence.libs": {
-      "title": "工作区共享库（30 个包）",
+      "title": "工作区共享库",
       "summary": "横跨 schema、domain、io、projection、orchestration 与 desktop 分层的 Nx 库"
     },
     "evidence.libs.evidence-protocol": {
       "title": "evidence-protocol",
       "technology": "TypeScript / Zod / JSON-RPC",
-      "summary": "定义 CLI 应用服务的版本化消息及独立的建模协议契约"
+      "summary": "定义版本化的编辑器 JSON-RPC、六个建模工具及结构化工作台事件"
     },
     "evidence.libs.evidence-runtime": {
       "title": "evidence-runtime",
       "technology": "TypeScript / Node.js",
-      "summary": "通过类型化 RPC 处理工作区租约、修订、审批和发布"
+      "summary": "管理工作区租约、共享编辑事务队列、建模授权、内置指南及引用核验"
     },
     "evidence.libs.evidence-schema": {
       "title": "evidence-schema",
@@ -260,12 +260,12 @@
     "evidence.libs.evidence-agent": {
       "title": "evidence-agent",
       "technology": "Pi SDK + OpenTelemetry / Langfuse",
-      "summary": "托管 Pi 会话、含故事旁白写作规范的系统提示词和按需启用的遥测"
+      "summary": "每轮启动独立的内存 Pi 会话，只提供受限工具并记录脱敏遥测"
     },
     "evidence.libs.evidence-mcp": {
       "title": "evidence-mcp",
       "technology": "MCP SDK / 回环 Streamable HTTP",
-      "summary": "维护模型工具注册表，并通过回环 HTTP 和 stdio 代理提供建模、传感器、截图与交付查询工具"
+      "summary": "通过 stdio 或认证回环 HTTP 暴露宿主绑定的建模端口，不持有工作区写权限"
     },
     "evidence.libs.desktop-contracts": {
       "title": "desktop-contracts",
@@ -304,8 +304,8 @@
     },
     "evidence.libs.desktop-feature-agent": {
       "title": "desktop-feature-agent",
-      "technology": "React / AI 对话与轮次 Checkpoint",
-      "summary": "适配对话线程、导入草图并展示轮次检查点"
+      "technology": "React / 轮次检查点",
+      "summary": "订阅检查点历史并定位受影响的业务流"
     },
     "evidence.libs.desktop-feature-ledger": {
       "title": "desktop-feature-ledger",
@@ -316,6 +316,10 @@
       "title": "desktop-feature-story",
       "technology": "React / 故事与 What-If 播放器",
       "summary": "故事导航、审阅收件箱、对比、播放和 What-If 推演"
+    },
+    "evidence.libs.evidence-evals": {
+      "title": "evidence-evals",
+      "summary": "在真实建模宿主上验证协议发现、已存业务事实、演练、来源及度量证据"
     }
   },
   "edgeLabels": {
@@ -326,7 +330,6 @@
     "Parses EML and retains source ranges": "解析 EML 并保留源码范围",
     "Resolves model references and shares change-plan types": "解析模型引用并共享变更计划类型",
     "Uses the existing domain document and its vocabulary": "复用现有领域文档及其词汇",
-    "Parses tool failures through the recovery entry": "通过恢复契约入口解析工具错误",
     "Reads FM values and rejection constraints": "读取 FM 值类型与拒绝条件",
     "Reads workspace policy and implementation queries": "读取工作区策略和实现查询",
     "Reads workspace policy": "读取工作区策略",
@@ -341,9 +344,8 @@
     "Shares DomainModelDocument & diagnostics DTOs": "共享 DomainModelDocument 与诊断数据对象",
     "Shares delivery preview & OpenAPI DTOs": "共享交付预览与 OpenAPI 数据对象",
     "Uses schema value types and category labels": "使用 Schema 值类型与分类标签",
-    "Validates MCP tool schemas and model patches": "校验 MCP 工具 Schema 与模型补丁",
-    "Validates prompt outputs and model structures": "校验提示输出与模型结构",
-    "Validates schema compliance in graders": "在评分器中校验 Schema 合规性",
+    "Hashes operation identifiers for telemetry": "将操作号转为摘要后记录",
+    "Classifies tool failures for telemetry": "按工具失败类型记录观测数据",
     "Vitest fixtures": "Vitest 测试夹具",
     "Consumes browser-safe delivery routes and hypermedia types": "使用浏览器安全的交付路由和超媒体类型",
     "Rehearses fulfillment scenarios and candidate negative flows": "回放履约情景与候选负向流程",
@@ -374,63 +376,39 @@
     "Renders the manifest and optional Bruno files": "渲染验收清单及可选的 Bruno 文件",
     "Commits generated files through workspace I/O": "通过工作区 I/O 提交生成文件",
     "Prepares delivery route fixtures for CLI tests": "为 CLI 测试准备交付路由夹具",
-    "Shares Agent stream event types": "共享 Agent 事件流类型",
     "Scaffolds workspaces and synchronizes release and acceptance artifacts": "初始化工作区并同步发布与验收产物",
-    "Hosts the Pi modeling assistant": "托管 Pi 建模助手",
     "Builds FM documents with the current schema": "按当前 Schema 构造 FM 文档",
     "Uses hypermedia contracts in chain integration tests": "在联调集成测试中使用超媒体契约",
     "Tests artifact generation": "测试产物生成",
     "Sets up workspace fixtures on disk": "在磁盘上准备工作区夹具",
     "Exercises sensors in main-process and integration tests": "在主进程与集成测试中运行传感器",
-    "Validates and prepares PatchTransaction": "校验并准备补丁事务",
-    "Commits the queued model revision with a digest guard": "校验摘要后提交队列中的模型修订",
-    "Runs sensors and stage gates for MCP tools": "为 MCP 工具执行传感器与阶段门禁",
-    "Reads and restores ModelSession checkpoints": "读取与恢复 ModelSession Checkpoint",
     "Atomically writes release/, acceptance/, and workflows": "原子写出 release/、acceptance/ 与受管工作流",
     "Authors fulfillment models visually or via CLI": "通过桌面画布或 CLI 编写履约模型",
     "Requests a model check with scope and strict mode": "按指定范围和严格模式请求模型检查",
     "Validates graph semantics and runs FM checks": "校验模型图语义并运行 FM 检查",
     "Builds DomainGraph and evaluates contract topology": "构建 DomainGraph 并评估合约服务拓扑",
-    "Builds delivery topology and OpenAPI snapshots": "构建交付拓扑与 OpenAPI 快照",
     "Checks implementation context parity with the CLI command": "核对桌面与 CLI 的实现上下文一致性",
     "Reads compiled acceptance occurrences for story steps": "读取故事步骤的已编译验收实例",
-    "Reads implementation context from the current model snapshot": "从当前模型快照读取实现上下文",
     "Calls buildDelivery / buildProjection": "调用 buildDelivery / buildProjection 投影",
     "Calls delivery IPC ports": "调用交付中心 IPC 端口",
-    "Calls guarded write tool over MCP HTTP or stdio": "通过 MCP HTTP 或 stdio 调用受控写入工具",
     "Calls story/What-If IPC ports": "调用故事与 What-If IPC 端口",
-    "Calls typed contextBridge API and receives PatchTransactions": "调用类型化 contextBridge API 并接收 PatchTransaction",
     "Checks contract compatibility and suite readiness": "检查契约兼容性与验收套件就绪状态",
     "Compiles/evaluates CEL derivations & example bindings": "编译并求值 CEL 派生规则与样例绑定",
     "Compiles/evaluates CEL rules and lineage": "编译并求值 CEL 规则与属性血缘",
     "Composes shared UI primitives": "组合共享 UI 基础控件",
-    "Computes SensorReport & stage gates": "计算 SensorReport 与阶段门禁",
     "Computes saved contract diff & verification": "基于已保存模型计算契约差异与校验",
     "Resolves model targets and lays out the visible graph": "解析模型目标并布局可见图",
     "Configures loopback credentials and stdio forwarding": "配置回环凭据与 stdio 转发",
-    "Connects Pi via in-memory MCP transport": "通过内存 MCP 传输连接 Pi",
     "Consumes preload window.evidenceAPI types": "消费预加载暴露的 window.evidenceAPI 类型",
     "Consumes projected routes, hypermedia, and OpenAPI": "消费投影路由、超媒体与 OpenAPI 契约",
     "Delegates MCP bridge, sensors, and live delivery previews": "委托 MCP 桥接、传感器与实时交付预览",
     "Discovers workspace & loads .evidence/model/": "发现工作区并加载 .evidence/model/",
     "Discovers workspaces and writes derived files": "发现工作区并写出派生产物",
-    "Dispatches typed operator mutations": "通过 dispatch 下发类型化算子变更",
-    "Displays entity metadata": "展示实体元数据",
-    "Edits models, plays stories, reviews AI patch turns": "编辑模型、播放故事并审阅 AI 轮次补丁",
-    "Emits opt-in OTLP turn and tool traces": "发送按需开启的 OTLP 轮次与工具轨迹",
-    "Evaluates modeling prompts against configured models": "使用已配置的模型评测建模提示词",
     "Evaluates step-time CEL example expectations": "在步骤业务时标下求值 CEL 预期结果",
     "Executes evidence test --target <url> or diff": "执行 evidence test --target <url> 或 diff",
     "Exports OpenAPI 3.1 contracts and runs HTTP acceptance": "导出 OpenAPI 3.1 契约并执行 HTTP 验收",
-    "Exports opt-in turn and MCP spans": "导出按需开启的轮次与 MCP Span",
-    "Exports opt-in turn/MCP telemetry and imports traces": "导出轮次/MCP 遥测并回流轨迹至评测集",
-    "Grades post-turn model & stage gates": "评判轮次后模型质量与阶段门禁",
-    "Checks payment receipt bindings in activation rules": "核验开通规则中的到账凭证绑定",
-    "Hosts local MCP bridge server and request handler": "托管本地 MCP 桥接服务端与请求处理器",
     "Implements Electron IPC channels": "实现 Electron 主进程 IPC 通道",
     "Implements typed MCP/delivery IPC contracts": "实现类型化 MCP 与交付 IPC 契约",
-    "Imports Langfuse traces into regression suites": "将 Langfuse 轨迹导入回归评测套件",
-    "Imports browser-safe agent types": "导入浏览器安全版 Agent 类型",
     "Inspects API projection diagnostics and network": "检查 API 投影诊断与超媒体迁移网络",
     "Inspects and projects OpenAPI 3.1 contracts": "探查并投影 OpenAPI 3.1 契约",
     "Inspects entity and attribute schemas": "检查实体与属性 Schema",
@@ -440,19 +418,15 @@
     "Invokes oasdiff 1.46.0 for native diff": "调用 oasdiff 1.46.0 执行原生契约比对",
     "Invokes pinned oasdiff locally": "在本地调用固定版本 oasdiff",
     "Reads SensorReport and links issues to model entities": "读取 SensorReport 并将诊断关联至对应模型实体",
-    "Loads example benchmark fixtures": "加载示例基准评测夹具",
     "Reads and writes generated OpenAPI files through managed I/O": "通过受管 I/O 读写生成的 OpenAPI 文件",
     "Maps FM diagnostics and schema locations": "映射 FM 静态诊断与 Schema 路径",
-    "Mounts the AI conversation and checkpoint summary": "挂载 AI 对话与 Checkpoint 摘要",
     "Mounts story playback, What-If, and step contracts": "挂载故事播放、What-If 与步骤契约",
     "Builds What-If triggers and classifies contract fields": "构建 What-If 触发条件并分类契约字段",
     "Highlights and explains step contract rules": "高亮并解释步骤契约规则",
-    "Shares model selection types": "共享模型选区类型",
     "Opens and watches workspace model sources": "打开并监听工作区模型源文件",
     "Projects DomainGraph and story traces into lanes": "将 DomainGraph 与故事轨迹投影为泳道",
     "Queries rule bindings, entity labels, and DiagnosticIndex": "查询规则绑定、实体标签与 DiagnosticIndex",
     "Queues debounced atomic write to disk": "排队并防抖执行磁盘原子写入",
-    "Reads .evidence/model and writes release/ & acceptance/ outputs": "读取 .evidence/model 并写出 release/ 与 acceptance/ 产物",
     "Reads AST entities and relationships": "读取 AST 实体与关系",
     "Reads FM AST, rule bindings, and value types": "读取 FM AST、规则绑定与值类型",
     "Reads attribute metadata": "读取属性元数据",
@@ -465,13 +439,11 @@
     "Reads story ASTs": "读取故事 AST",
     "Reads/writes .evidence/model and derived artifacts": "读写 .evidence/model 与派生产物",
     "Reads/writes .evidence/model/, config.json, and workflows": "读写 .evidence/model/、config.json 与受管工作流",
-    "Renders assistant-ui thread": "渲染 assistant-ui 对话线程",
     "Renders controls and theme tokens": "渲染控件与主题 Token",
     "Renders delivery hub UI": "渲染交付中心界面",
     "Renders ledger table controls": "渲染台账表格控件",
     "Renders problems panel UI": "渲染问题列表界面",
     "Renders proposal reviews and draft recovery": "渲染提案审阅与草稿恢复界面",
-    "Renders review controls": "渲染审阅操作控件",
     "Renders route projections and contract diffs": "渲染路由投影与契约差异",
     "Renders shell controls & tokens": "渲染外壳控件与样式 Token",
     "Renders timeline and What-If cards": "渲染时间线与 What-If 推演卡片",
@@ -480,9 +452,7 @@
     "Returns OpenAPI 3.1 + HAL routes & topology": "返回 OpenAPI 3.1 与 HAL 路由及拓扑",
     "Returns files + SHA-256 model digest": "返回模型文件与 SHA-256 内容摘要",
     "Shares pending assumption types": "共享待确认假设类型",
-    "Runs Pi modeling provider against benchmarks": "在基准集上运行 Pi 建模评测提供者",
     "Requests model inference through Pi": "通过 Pi 请求模型推理",
-    "Calls authorized Evidence tools": "调用经授权的 Evidence 工具",
     "Runs Playwright HTTP acceptance steps": "通过 Playwright 运行 HTTP 验收步骤",
     "Runs FM check, key-data ledger, and composes SensorReport": "执行 FM 检查 与关键数据台账审计，汇总 SensorReport",
     "Runs check / story / export / test": "执行 check / story / export / test 命令",
@@ -491,7 +461,6 @@
     "Runs compiled HTTP acceptance": "执行编译后的 HTTP 验收",
     "Runs compiled HTTP black-box tests": "执行编译后的 HTTP 黑盒测试",
     "Runs diff, test, and deliverable rendering": "执行 diff、test 与交付产物渲染",
-    "Validates tool input and builds a model write request": "校验工具入参并构建模型写入请求",
     "Runs managed contract CI workflows": "执行受管的契约 CI 工作流",
     "Runs native sensors and stage gates on workspace models": "对工作区模型执行原生传感器与阶段门禁",
     "Runs non-interactive verification in CI workflows": "在 CI 工作流中执行非交互式验证",
@@ -499,12 +468,9 @@
     "Serializes and parses .evidence/model trees": "序列化并解析 .evidence/model 目录树",
     "Stores userData preferences, credentials, and cache": "存储 userData 偏好设置、加密凭据与本地缓存",
     "Streams model responses through the Pi SDK": "通过 Pi SDK 流式读取模型响应",
-    "Calls modeling tools through the MCP stdio bridge": "通过 MCP stdio 桥接调用建模工具",
-    "Submits typed operator commit with baseline": "携带模型基线提交类型化算子",
     "Shares delivery types and host test fixtures": "共享交付类型与主进程测试夹具",
     "Triggers background disk sensors": "触发后台磁盘传感器检查",
     "Triggers background native sensors on saved digest": "基于已落盘摘要触发后台原生传感器",
-    "Uses agent IPC types": "使用 Agent IPC 类型",
     "Uses canvas IPC types": "使用画布 IPC 类型",
     "Uses workspace creation IPC ports": "使用工作区创建 IPC 端口",
     "Checks AST shapes and encodes JSON pointers": "校验 AST 结构并编码 JSON Pointer",
@@ -516,7 +482,6 @@
     "Validates manifests and model files on load": "加载时校验清单与模型文件",
     "Validates patch & bumps host revision": "校验补丁并递增主进程修订号",
     "Validates suite manifests": "校验验收清单",
-    "Writes changed .evidence/model/*.json atomically": "原子写回变更的 .evidence/model/*.json 文件",
     "Parses FM syntax before checking graph semantics": "解析 FM 语法后检查图语义",
     "Evaluates and analyzes sandbox rule examples": "求值并分析沙箱规则样例",
     "Reads graphs, story steps, and rule evaluation primitives": "读取图谱、故事步骤与规则求值原语",
@@ -528,10 +493,6 @@
     "Edits models in projection and hypermedia tests": "在投影与超媒体测试中编辑模型",
     "Exercises authored changes in acceptance tests": "在验收测试中验证建模变更",
     "Builds edited model snapshots for sensor tests": "为传感器测试构建变更后的模型快照",
-    "Shares What-If evaluation types": "共享 What-If 求值类型",
-    "Reads operator definitions and prepares model transactions": "读取算子定义并准备模型事务",
-    "Computes structural diffs and static assertions": "计算结构差异与静态断言",
-    "Builds What-If context for the in-memory MCP client": "为内存 MCP 客户端构建 What-If 上下文",
     "Simulates What-If responses for tests": "为测试模拟假设推演响应",
     "Uses the RPC client to communicate with the CLI child": "使用 RPC 客户端与 CLI 子进程通信",
     "Shares What-If result types": "共享假设推演结果类型",
@@ -539,15 +500,11 @@
     "Opens workspaces and conditionally commits model sources": "打开工作区并按摘要条件提交模型源文件",
     "Shares domain document types": "共享领域文档类型",
     "Validates app server messages": "验证应用服务协议消息",
-    "Routes agent tools into workspace sessions": "将智能体工具调用路由至工作区会话",
     "Consumes versioned editor requests": "处理带版本的编辑请求",
     "Manages transactions, history, checkpoints and read story maintenance": "管理事务、历史、检查点与查询故事维护",
-    "Runs Pi sessions and consumes Pi events": "运行 Pi 会话并处理 Pi 事件",
     "Checks, compiles and traces model snapshots": "检查、编译模型快照并生成血缘",
-    "Builds story route snapshots": "构建故事路由快照",
     "Compiles story readiness and chain steps": "编译故事就绪状态和调用链步骤",
     "Evaluates isolated what-if scenarios": "执行隔离的假设推演",
-    "Checks live previews and persisted artifacts": "检查实时预览和已落盘交付物",
     "Shares patch, operator, and selection types": "共享补丁、算子与选区类型",
     "Projects story snapshots": "投影故事快照",
     "Builds What-If context for agent focus": "为 Agent 焦点构建 What-If 上下文",
@@ -567,21 +524,11 @@
     "Uses local configuration, templates, draft checks and launch types": "使用本机配置、模板、草稿判断与启动类型",
     "Checks model directories and updates external MCP client settings": "检查模型目录并更新外部 MCP 客户端设置",
     "Uses the project catalog, local settings, MCP bridge and AI configuration": "使用项目目录、本机设置、MCP 桥接与 AI 配置",
-    "Types window-bound MCP requests and results": "为绑定窗口的 MCP 请求与结果提供类型",
     "Uses model snapshot types for project summaries": "使用模型快照类型生成项目摘要",
     "Uses editor view types and dispatches requests": "使用编辑器视图类型并分派请求",
     "Resolves Pi configuration and checks model providers": "解析 Pi 配置并检查模型提供方",
     "Tests Pi provider connections": "测试 Pi 的模型服务连接",
-    "Supplies Pi configuration over private IPC": "通过私有 IPC 提供 Pi 配置",
-    "Delegates to the owning editor window": "委托请求所属的编辑器窗口",
-    "Sends one operator request to the bound CLI session": "向绑定的 CLI 会话发送一次算子请求",
-    "Dispatches the session request": "分派会话请求",
-    "Publishes artifacts for the saved revision": "发布已保存修订的产物",
-    "Reports revision and publication status": "报告修订与发布状态",
-    "Returns session events": "返回会话事件",
-    "Forwards events to the owning editor": "转发事件到所属编辑器",
     "Publishes guarded workspace revisions and verifies delivery artifacts": "按版本校验并发布工作区产物，验证已有交付物",
-    "Requests workspace services, exports and watched delivery": "调用工作区服务、单次导出和持续交付同步",
     "Identifies model manifests for comparison": "识别待比较的模型清单",
     "Uses review edits and checkpoint types": "使用审阅编辑和检查点类型",
     "Groups negative cases and maps readiness to flow progress": "归组负向用例并将就绪报告映射为流程进度",
@@ -590,9 +537,64 @@
     "Opens the entity ledger": "打开实体总台账",
     "Initializes edge routing and shares navigation types": "初始化连线路由并共享导航类型",
     "Reads story steps and resolves cross-feature navigation": "读取故事步骤并解析跨功能跳转",
-    "Queries focus facts and selects the next modeling question": "查询焦点事实并选择下一个建模问题",
     "Requests export or watches the workspace": "请求导出或监听工作区变化",
     "Synchronizes artifacts under a revision guard": "通过版本校验后同步交付物",
-    "Runs window-scoped hypermedia debug sessions with contract stubs or a configured backend": "在窗口内使用契约桩或已配置的后端运行超媒体联调"
+    "Runs window-scoped hypermedia debug sessions with contract stubs or a configured backend": "在窗口内使用契约桩或已配置的后端运行超媒体联调",
+    "Sends typed editor requests; receives patches and modeling events": "发送类型化编辑请求，接收模型补丁与建模事件",
+    "Exports opt-in redacted modeling telemetry": "按需导出脱敏建模遥测",
+    "Edits models, plays stories and reviews workbench proposals": "编辑模型、播放故事并审阅工作台提案",
+    "Supervises app-server --stdio and sends window-bound JSON-RPC": "监管 app-server --stdio，通过 JSON-RPC 发送绑定窗口的请求",
+    "Emits opt-in OTLP turns, generations, tools and stages": "按需发送轮次、生成请求、工具与阶段的 OTLP 轨迹",
+    "Validates modeling requests, replies and workbench events": "校验建模请求、回执和工作台事件",
+    "Runs fresh Pi turns through a bound modeling port": "通过已绑定的建模端口运行各自独立的 Pi 轮次",
+    "Exports opt-in redacted turns, generations and tool spans": "按需导出脱敏的轮次、生成与工具跨度",
+    "Binds the modeling transport port to a workspace and an authorization grant": "将建模传输端口绑定到工作区和相应授权",
+    "Serves the authorized modeling port over MCP stdio": "通过 MCP stdio 提供已授权的建模端口",
+    "Resolves model provider configuration": "解析模型提供商配置",
+    "Mounts modeling on the workspace runtime and runs delivery commands": "将建模入口挂接到工作区运行时，并执行交付命令",
+    "Repository entry point mounts real hosts in isolated workspaces": "仓库评测入口在隔离工作区挂载真实宿主",
+    "Repository entry point injects the shipped v2 validators": "仓库评测入口注入随制品提供的 v2 校验器",
+    "Repository entry point runs the same Pi short-task runner for gateway trials": "仓库评测入口用同一 Pi 短任务运行器执行网关试验",
+    "Exercises SDK MCP discovery and calls against the bound port": "通过 SDK MCP 验证绑定端口的工具发现和调用",
+    "Locates checkpoints for modeling turns": "定位建模轮次对应的检查点",
+    "Runs local regression scenarios in isolated workspaces": "在隔离工作区执行本地回归场景",
+    "Checks regression requests and responses against the public protocol": "按公开协议校验回归请求和响应",
+    "Validates workbench events and recovers sequence gaps via snapshots": "校验工作台事件，并通过快照恢复序列缺号",
+    "Routes the request to the owning app-server workspace session": "把请求路由到所属的 app-server 工作区会话",
+    "Dispatches to the editor-bound modeling port": "分派给绑定同一编辑器的建模端口",
+    "Compiles EML against the current snapshot": "以当前快照为基准编译 EML",
+    "Preflights the ordered plan on an isolated draft": "在隔离草稿上预检有序变更计划",
+    "Commits with the editor lease and source guard": "在编辑器租约和源文件守卫下提交",
+    "Commits model sources and rereads the saved snapshot": "提交模型源文件并重读已存快照",
+    "Adopts one transaction into the shared undo history": "将一次事务并入共享撤销历史",
+    "Returns the operation receipt and actual check results": "返回操作回执和实际检查结果",
+    "Applies editor updates for the bound window": "将编辑器更新应用到绑定的窗口",
+    "Runs approved gateway trials through the same Pi runner": "通过同一 Pi 运行器执行获准的网关试验",
+    "Runs local and gateway checks with the supplied host and codec": "使用传入的宿主和校验接口执行本地及网关检查",
+    "Resolves fixture workspace paths": "解析隔离评测的工作区路径",
+    "Creates a blank domain document for each run": "为每次运行创建空白领域模型",
+    "Verifies computed business values against saved examples": "用已存示例验证实际求得的业务值",
+    "Asserts saved authorizations and model facts": "断言已保存的授权和业务事实",
+    "Compares and records model and report digests": "比较并记录模型与报告摘要",
+    "Builds story routes and read-only delivery projections for inspect": "生成故事路由及供 inspect 查询的只读交付投影",
+    "Uses types for manual edits without writing workspace files": "使用手工编辑所需类型，不直接写工作区文件",
+    "Subscribes to editor checkpoint changes": "订阅编辑器检查点变更",
+    "Discovers and calls the authorized v2 modeling tools": "发现并调用已授权的 v2 建模工具",
+    "Uses stdio or authenticated loopback HTTP; R exposes four of six tools": "使用 stdio 或认证回环 HTTP；R 模式只公开六个中的四个工具",
+    "Runs static workspace and delivery checks outside the tool registry": "在工具注册表之外运行工作区静态检查和交付检查",
+    "Reads the open editor over its authorized R-mode MCP endpoint": "通过授权的 R 模式 MCP 端点读取已打开的编辑器",
+    "Reads and commits model sources; runs delivery publication separately": "读取和提交模型源文件；另行执行交付发布",
+    "Serves an authorized read-only MCP connection for the owning editor": "为所属编辑器提供授权的只读 MCP 连接",
+    "Binds external MCP reads to an authorized editor session": "将外部 MCP 读取绑定到已授权的编辑器会话",
+    "Requests an edit from the modeling workbench": "通过建模工作台发起编辑",
+    "Parses the v2 request for the bound grant": "按绑定的授权解析 v2 请求",
+    "Forwards typed modeling and editor events": "转发结构化建模事件和编辑器事件",
+    "Sends modeling.start via projects.request": "通过 projects.request 发送 modeling.start 请求",
+    "Calls inspect on the authorized R-mode bridge": "在授权的 R 模式桥上调用 inspect",
+    "Forwards the read through modeling.external": "通过 modeling.external 转发读取请求",
+    "Reads from the same editor through a distinct R-mode grant": "通过独立的 R 模式授权读取同一个编辑器",
+    "Returns the scoped read result": "返回授权范围内的读取结果",
+    "Receives only the allowed evidence projection": "仅接收授权范围内的证据投影",
+    "Standalone stdio selects R by default, or W only with explicit edit permission": "独立 stdio 默认为 R；只有显式授权编辑才使用 W"
   }
 }

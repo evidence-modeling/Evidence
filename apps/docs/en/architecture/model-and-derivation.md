@@ -58,9 +58,9 @@ The three engines below share `layer:domain` and `platform:universal`. Dependenc
 ## 2. Shared Transactions for Desktop Edits and External Tools
 
 <div class="ev-diagram-card">
-  <img :src="withBase('/diagrams/c4/static/en/flow-desktop-mcp-write.png')" alt="Desktop & MCP Single-Transaction Write" loading="lazy" />
-  <div class="ev-diagram-caption"><a :href="withBase('/diagrams/c4/en/index.html#/view/flow-desktop-mcp-write/')" target="_self">Explore the desktop MCP write sequence in LikeC4</a></div>
-  <div class="ev-diagram-caption">The CLI workspace session applies desktop and MCP edits through guarded operators and keeps their shared undo history.</div>
+  <img :src="withBase('/diagrams/c4/static/en/flow-desktop-mcp-write.png')" alt="Desktop writes and read-only external MCP" loading="lazy" />
+  <div class="ev-diagram-caption"><a :href="withBase('/diagrams/c4/en/index.html#/view/flow-desktop-mcp-write/')" target="_self">Explore desktop writes and external MCP reads in LikeC4</a></div>
+  <div class="ev-diagram-caption">The owning runtime verifies and saves manual or compiled edits. The authorized desktop bridge is read-only. Independent MCP stdio can acquire its own write lease with `--edit`.</div>
 </div>
 
 1. **Source material and confirmation**
@@ -68,14 +68,14 @@ The three engines below share `layer:domain` and `platform:universal`. Dependenc
 2. **Read-only graph and guarded mutators**
    - Core's `createDomainGraph` indexes entities, `FulfillmentPair`s, and relationships; private mutators in `evidence-model-session` run against Immer drafts with business guards (rejecting self-references, dangling derivation target removals, or invalid `plays_role` directions).
 3. **Unified Operators & `ModelSession` (`evidence-model-session`)**
-   - The renderer sends typed edit requests. Agent and MCP callers submit commands through the tool registry. The CLI runtime checks revisions and uses `createModelSession` to apply operators and maintain undo/redo history.
+   - The renderer sends typed edit requests. Pi and independently authorized write clients submit bounded EML through the modeling protocol. The CLI runtime checks revisions and uses `createModelSession` to apply operators and maintain undo/redo history.
    - Each window selects objects locally and renders a read-only projection of the confirmed revision.
 
 ### EML compilation and execution boundary
 
 Evidence Modeling Language (EML) describes one edit, not a second model source file. `@evidence/language` parses text into an AST with source ranges or returns diagnostics. It does not depend on the domain model. `@evidence/compiler` resolves references against a read-only snapshot and uses `@evidence/model-core` and `@evidence/schema` to produce an ordered change plan. Compilation errors return diagnostics without editing the model. Both libraries carry `type:lib`, `layer:domain`, `platform:universal`, and `scope:model`.
 
-`@evidence/model-core/change-plan` defines the plan types. `evidence-model-session` executes plans on an isolated draft without depending on the compiler. `@evidence/runtime/modeling` uses the parser to identify repeated diagnostics and the compiler to prepare changes. It validates and saves under the writer lease, then rereads the saved model before publishing history. It connects `@evidence/protocol/modeling` to a separate `@evidence/mcp/modeling` transport port. The production Agent, MCP registry and desktop write entry points still use the existing operator path above.
+`@evidence/model-core/change-plan` defines the plan types. `evidence-model-session` executes plans on an isolated draft without depending on the compiler. `@evidence/runtime/modeling` uses the parser to identify repeated diagnostics and the compiler to prepare changes. It validates and saves under the writer lease, then rereads the saved model before publishing history. Pi calls the runtime modeling port directly and `@evidence/mcp/modeling` exposes the same contracts externally. Manual editor and human CLI commands still use typed operations in the owning workspace.
 
 ---
 

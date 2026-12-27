@@ -32,13 +32,12 @@ composes OpenAPI, story reports and acceptance output, coordinates revision guar
 and publishes artifacts and workflows via model I/O. Runtime calls the pipeline for terminal commands and desktop sessions.
 It holds the watch lease through the last pending publication. Acceptance resolves
 comparison inputs and returns a diff or model diagnostics. The CLI formats these
-results and selects the exit code. MCP uses model facts to choose its next question.
+results and selects the exit code. The modeling host reads current facts and reports missing evidence separately from authorization and delivery.
 Renderer features can import the read-only compiler. Its root exposes story and acceptance projections. Separate `/implementation`, `/products`, `/verification` and `/extensions` entries keep planning, product selection, verification contracts and extension registration independent of the story entry.
 
 Only Electron main may import `@evidence/desktop-native` through `/projects`,
 `/config`, `/mcp` and `/ai`. These entries handle local metadata, settings,
-external clients and agent configuration. The CLI hosts the editor session.
-Runtime owns workspace writes and delivery publication.
+external client registration and model provider configuration. The CLI hosts the editor session. Runtime owns workspace writes and delivery publication.
 
 ## Published workspace files
 
@@ -180,16 +179,47 @@ Tags drive `@nx/enforce-module-boundaries` in `eslint.config.mjs`:
   depend on delivery, Agent, or desktop).
 - Model packages form a one-way graph: `evidence-model-session` depends on `evidence-fulfillment` for canonical route addressing, and both depend on the read-only `evidence-model-core`.
 - `libs/evidence-language` (`@evidence/language`) parses Evidence Modeling Language (EML) without depending on other workspace packages. `libs/evidence-compiler` (`@evidence/compiler`) reads the parsed program and model snapshot through `@evidence/language`, `@evidence/model-core`, and `@evidence/schema`. Both are tagged `type:lib`, `layer:domain`, `platform:universal`, and `scope:model`.
-- The compiler emits an ordered plan or diagnostics without editing the workspace. The plan types live in `@evidence/model-core/change-plan`; `evidence-model-session` executes plans on an isolated draft without depending on the compiler. `@evidence/runtime/modeling` uses the parser for repair fingerprints and the compiler for isolated transactions. It binds `@evidence/protocol/modeling` to the transport port in `@evidence/mcp/modeling` without changing the production tool registry.
-- `@evidence/protocol` defines the versioned JSON-RPC messages shared by the CLI and desktop. Its schemas are browser-safe. Its standalone `/modeling` contract is not wired to the production Agent, MCP, or desktop entry points.
-- `@evidence/runtime` owns the write lock, model session, save queue, Pi turns, story execution and delivery. Terminal commands call the runtime directly. Electron supervises the bundled `app-server --stdio` child, authorizes each window handle, and supplies the Pi model configuration over a private channel. Pi runs inside that CLI process.
-- Renderer features use `@evidence/model-session/view` for read-only projections and local selection. The desktop build checks rendered chunks for workspace writers.
+- The compiler emits an ordered plan or diagnostics without editing the workspace. The plan types live in `@evidence/model-core/change-plan`; `evidence-model-session` executes plans on an isolated draft without depending on the compiler. `@evidence/runtime/modeling` uses the parser for repair fingerprints and preflights compiled plans before any write.
+- `@evidence/protocol` defines browser-safe editor JSON-RPC and the `/modeling` v2 contract. The full modeling surface is `get_state`, `read_guide`, `inspect`, `execute`, `rehearse`, and `review`. R mode exposes only `get_state`, `read_guide`, `inspect`, and `rehearse`. Runtime binds the grant, model and task before exposing the port. `@evidence/mcp/modeling` adapts the port to MCP; it does not register primitive model operators or own a writer. `review` is a query, not a way to approve a proposal.
+- Runtime owns the workspace lease, model session and save queue. Desktop modeling uses the active editor's write path: manual edits and accepted modeling plans share the same revisions and undo history. Terminal commands call Runtime directly. Electron supervises `app-server --stdio`, binds each window to its authorized session, and sends provider configuration through a private channel. Only a trusted host can approve or reject a proposal, against the displayed revision and plan digest.
+- Renderer features use `@evidence/model-session/view` for projections and local selection. The workbench sends `modeling.*` requests over `projects.request`; it reads typed `modeling` events, recovers gaps with `modeling.snapshot`, and rechecks source locations through `modeling.locate`. It never persists source files. The desktop build checks rendered chunks for workspace writers.
 - `desktop-contracts` contains transport types, channel constants and input
   validation. Renderer features use domain or projection entry points for
   selection, story and delivery behavior.
 - The runtime uses `evidence-model-io` for workspace files. Native path selection, external client registration and process startup stay in the desktop shell.
 - A desktop window detaches after its final save. The runtime retains the writer lease until publication drains. Reopening creates a new session and shares the same publication queue. Explicit close and shutdown wait for the queue.
 - The runtime verifies the model, settings, suite and reachable contract files before acceptance. The HTTP runner consumes only prepared in-memory inputs. Reads and the final file swap share a per-workspace queue. HTTP requests run outside it.
+
+## Modeling entry points
+
+The desktop workbench, `evidence workbench ask --prompt <text>` and
+`evidence agent exec --prompt <text>` use the same short-task runner. Terminal
+questions are read-only unless started with `--edit`. Use `workbench preview
+--input <file>` to check EML without saving, or `workbench apply --input <file>`
+to request a write. `workbench replay --flow <id>` checks saved examples;
+`workbench what-if --flow <id> --omit <ref>` temporarily omits evidence without
+writing. A save receipt, successful replay and a passing HTTP acceptance run
+are three separate results.
+
+The authorized desktop MCP bridge uses `modeling.external` to read the open
+editor through its existing App Server session. Its separate R grant cannot
+write, approve a proposal, or borrow the window's own authoring permissions.
+Registered external clients use `mcp --stdio --bridge` to forward to the
+bound, authenticated loopback endpoint.
+`evidence mcp --stdio --workspace <dir>` binds a workspace at startup and is
+read-only by default. Explicit `--edit` grants W and obtains a writer lease;
+it does not let the MCP client approve high-impact edits. Neither route trusts a
+path, model or permission supplied in tool arguments, and neither maps legacy
+tool names. Use `inspect` with `view: operation` to check an unknown outcome,
+or `workbench verify --operation <uuid>` in a trusted terminal. Do not resubmit
+the write. Only a trusted workbench or interactive terminal may decide an
+actual proposal.
+
+The App Server handshake (`5.0`), modeling tool contract (`2`), and workbench
+event envelope (`1`) are distinct from the model storage format. The cutover
+does not rewrite workspace models or resume legacy inference sessions. The
+workspace-scoped `modeling.history` query returns old user and assistant text
+for display, not tool traces or context for the next turn.
 
 ## Business ownership
 
@@ -202,19 +232,27 @@ below omit `libs/evidence-`.
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Modeling       | [model-core](../libs/evidence-model-core/src) owns the model graph, rule facts, validation, and traceability. [schema](../libs/evidence-schema/src) owns data contracts, and [cel](../libs/evidence-cel/src) owns expressions.                                                                                                                                                                                                                         | **Static:** ESLint bars core imports from fulfillment and model-session. **Review:** Modeling produces model facts for consumers.                                                                                                                                                                                                                                              |
 | Story          | [model-core story](../libs/evidence-model-core/src/story) and [trace](../libs/evidence-model-core/src/trace) own stories, journeys, step provenance, and business changes. Core owns [domain queries](../libs/evidence-model-core/src/queries) and [semantic validation](../libs/evidence-model-core/src/validation).                                                                                                                                  | **Review:** Put new cross-story analysis in core and HTTP readiness in the acceptance compiler.                                                                                                                                                                                                                                                                                |
-| Authoring      | [model-session](../libs/evidence-model-session/src) owns operators, transactions, history, and when to maintain derived read stories.                                                                                                                                                                                                                                                                                                                  | **Static:** ESLint bars direct Agent imports from Runtime's editor and MCP session files. **Review:** Callers supply the projection. **Behavior:** [Workspace MCP tests](../libs/evidence-runtime/src/workspaceMcp.spec.ts) cover read-story maintenance and undo across editor and MCP transactions.                                                                          |
+| Authoring      | [model-session](../libs/evidence-model-session/src) owns operators, atomic changes, history and derived read-story maintenance. [Runtime modeling](../libs/evidence-runtime/src/modeling/index.ts) compiles and preflights EML against the current model.                                                                                                                                                                                              | [Workbench tests](../libs/evidence-runtime/src/modeling/workbench.spec.ts) exercise writes and undo through the same editor used for manual changes. Human-facing operators are not public MCP tools.                                                                                                                                                                          |
 | Simulation     | [fulfillment](../libs/evidence-fulfillment/src) owns fulfillment execution, state, and What-If.                                                                                                                                                                                                                                                                                                                                                        | **Static:** ESLint bars fulfillment imports from model-session. **Review:** Simulation consumes model facts and reports simulation results. HTTP acceptance has its own evidence.                                                                                                                                                                                              |
 | Delivery       | [api](../libs/evidence-api/src) owns routes and contract projection. [delivery-pipeline](../libs/evidence-delivery-pipeline/src) owns artifact plans, content, and guarded publication.                                                                                                                                                                                                                                                                | **Review:** Write through [model-io](../libs/evidence-model-io/src) and obtain the revision and publication authorization from Workspace. Select [export products](../libs/evidence-acceptance-compiler/src/products/index.ts) and build the [implementation plan](../libs/evidence-acceptance-compiler/src/implementation/index.ts) through their dedicated compiler entries. |
-| Verification   | model-core produces static check facts, [sensors](../libs/evidence-sensors/src) aggregate diagnostics, [acceptance-compiler](../libs/evidence-acceptance-compiler/src) compiles acceptance, and [acceptance](../libs/evidence-acceptance/src) runs it. Runtime applies the final model-check and delivery-verification decisions in [queries.ts](../libs/evidence-runtime/src/queries.ts) and [delivery.ts](../libs/evidence-runtime/src/delivery.ts). | **Review:** Entry points map results to presentation, protocol, and exit codes. Contract verification and MCP stage gates keep their own policies. **Behavior:** [Assumption gate tests](../apps/cli/src/commands/assumptionGates.spec.ts) compare CLI and RPC outcomes in strict and default modes.                                                                           |
+| Verification   | model-core produces static check facts, [sensors](../libs/evidence-sensors/src) aggregate diagnostics, [acceptance-compiler](../libs/evidence-acceptance-compiler/src) compiles acceptance, and [acceptance](../libs/evidence-acceptance/src) runs it. Runtime applies the final model-check and delivery-verification decisions in [queries.ts](../libs/evidence-runtime/src/queries.ts) and [delivery.ts](../libs/evidence-runtime/src/delivery.ts). | **Review:** Entry points map results to presentation, protocol, and exit codes. Domain replay, static validation and target HTTP checks are separate results. **Behavior:** [Assumption gate tests](../apps/cli/src/commands/assumptionGates.spec.ts) compare CLI and RPC outcomes in strict and default modes.                                                                |
 | Workspace      | Runtime's [workspaceOwner.ts](../libs/evidence-runtime/src/workspaceOwner.ts), [editor.ts](../libs/evidence-runtime/src/editor.ts), and [livePersistence.ts](../libs/evidence-runtime/src/livePersistence.ts) coordinate leases, revisions, saving, and publication. model-io adapts disk access.                                                                                                                                                      | **Review:** Workspace supplies the snapshot and publication guard. Verification determines passage. **Behavior:** [Artifact pipeline tests](../libs/evidence-runtime/src/artifactPipelineService.spec.ts) cover discarding stale publications.                                                                                                                                 |
-| Assistant      | [agent](../libs/evidence-agent/src) and Runtime's [agentRuntimeService.ts](../libs/evidence-runtime/src/agentRuntimeService.ts) own conversations, approvals, and tool calls.                                                                                                                                                                                                                                                                          | **Review:** Route model edits through shared operators. Keep [inProcessMcpSession.ts](../libs/evidence-mcp/src/runtime/inProcessMcpSession.ts) shared across production and evaluations for transactions and diagnostics.                                                                                                                                                      |
+| Assistant      | [Runtime modeling tasks](../libs/evidence-runtime/src/modeling/agent.ts) bind authorization, budgets and source verification. [The Pi runner](../libs/evidence-agent/src/harness/piModelingRunner.ts) starts one in-memory session per turn.                                                                                                                                                                                                           | It receives current context and allowed tools over the host port, not a transcript or a legacy inference session. [Bundled guides](../libs/evidence-runtime/src/modeling/guides.ts) are versioned and paged; sources are rechecked before a jump.                                                                                                                              |
 
 [CLI](../apps/cli), [protocol](../libs/evidence-protocol), and [MCP](../libs/evidence-mcp)
 adapt commands, transport, and tools. The [desktop app](../apps/desktop) and
 [desktop libraries](../libs/desktop) own presentation, interaction, and native
 integration. [canvas-interaction](../libs/evidence-canvas-interaction) owns canvas
-projection. [evals](../libs/evidence-evals) and [docs](../apps/docs) consume these
-capabilities for evaluation and documentation.
+projection. [docs](../apps/docs) consume these capabilities for documentation. The repository
+[workbench acceptance entry point](../.github/scripts/modeling-workbench.mjs)
+composes the real Runtime host, v2 schemas, Pi runner and
+[workbench evaluations](../libs/evidence-evals/src/modelingWorkbench). The campaign
+accepts host and validation ports. The separate local regression harness in
+`evidence-evals` mounts Runtime and validates requests with Protocol, so this Node
+test host uses `layer:service`. Production libraries cannot depend on `scope:evals`.
+It uses the SDK MCP adapter to test discovery and calls; deterministic
+local checks do not need a model. See [modeling telemetry](observability-langfuse.md)
+for the separate gateway campaign and its evidence requirements.
 
 The archetype catalog owns exclusions and clarification prompts. For example, denying a request for a quote excludes the matching procurement pattern. A deposit can prompt a question without adding a step to a story.
 
@@ -230,7 +268,7 @@ Nx checks project dependencies. `eslint.config.mjs` also checks these imports in
 
 ### Migration baseline
 
-- Runtime's [editor.ts](../libs/evidence-runtime/src/editor.ts) and [mcpSession.ts](../libs/evidence-runtime/src/mcpSession.ts) each imported the read-story synthesizer from `@evidence/agent/browser`. Both now call model-session. The [ESLint rule](../eslint.config.mjs) reports direct Agent imports in those two files.
+- Runtime’s [editor](../libs/evidence-runtime/src/editor.ts) and [modeling host](../libs/evidence-runtime/src/modeling/index.ts) use model-session for authoring; the assistant is not a dependency of model authoring. Built-in inference and MCP use the same modeling contract without translating obsolete tool names or restoring old inference state. The saved model does not depend on EML drafts, guide content or chat history.
 - [CLI check](../apps/cli/src/commands/check.ts) and the [workspace handler](../libs/evidence-runtime/src/rpc/handlers/workspace.ts) for `check.run` use `checkModel` to combine FM validity with the strict assumption gate.
 - [CLI export verification](../apps/cli/src/commands/export.ts) and the [delivery handler](../libs/evidence-runtime/src/rpc/handlers/delivery.ts) for `delivery.verify` use `deliveryVerification` to combine artifact drift, implementation validation and the strict assumption gate.
 
@@ -240,7 +278,7 @@ The authoritative system, container, and library dependency boundaries (all prod
 
 - Use `pnpm graph` to inspect actual project dependencies and `pnpm exec nx sync` to update TypeScript project references.
 - Run `pnpm schemas:generate` after changing JSON Schema contracts. Commit generated changes with their sources.
-- Run `pnpm c4:build /tmp/evidence-likec4` to build the official bilingual LikeC4 sites and PNG exports, or open the generated `en/` and `zh/` sites locally.
+- Run `pnpm --dir apps/docs exec likec4 validate --json --no-layout ../../docs/architecture` for a quick model check. Run `pnpm c4:build /tmp/evidence-likec4` for the official bilingual sites and PNG exports, including localization and browser checks.
 
 ## Common commands
 

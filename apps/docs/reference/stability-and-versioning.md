@@ -20,7 +20,7 @@ covers:
 | 接口     | 从哪里读取标识                                                                                                                                                                                                  | 何时停止                                                                                                               |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | CLI      | `evidence --version` 输出 `evidence/<SemVer>`，`evidence --help` 列出可用命令。生成的 CI 从应用仓库根的 `.evidence-cli-version` 读取精确版本。                                                                  | 安装失败、实际版本不符或所需平台包缺失时停止。命令失败须查看诊断和退出码。                                             |
-| MCP      | 在工作区根运行 `evidence mcp --stdio --workspace .`。从 `initialize` 读取协商的 `protocolVersion` 和 `serverInfo`，再从 `tools/list` 读取工具名和 `inputSchema`。                                               | 缺少工作区、桥接凭据无效或协议协商失败时停止。调用返回 `isError: true` 时按工具错误处理。                              |
+| MCP      | `initialize` 后分别核对传输 `protocolVersion`、服务器信息与 `evidence/modeling` 能力中的版本 `2`，再查 `tools/list` 与 `get_state`。                                                                            | 缺少工作区、凭据无效、建模能力不匹配或传输失败时停止。业务回执另行核对。                                               |
 | 模型     | `model/model.json` 的 `type` 为 `fm_model`，`id` 标识模型，`ruleLanguage` 为 `CEL`。按当前模型 Schema 校验，无独立格式版本。                                                                                    | `evidence check` 报结构、引用或规则错误时先修复模型。写入前发现来源变化应重新读取。                                    |
 | OpenAPI  | `delivery/release/openapi.json` 为自包含文档，`openapi` 为 `3.1.0`，`info.version` 为 `0.0.0`。                                                                                                                 | 文件缺失、引用不能在文档内解析或字节摘要与清单不符时停止。                                                             |
 | 实现任务 | `delivery/implementation/manifest.json` 和 `plan.json` 分别使用 `ImplementationManifest` 和 `ImplementationPlan`。按 `data.tasks[].taskId` 定位任务，再查 `operationRefs` 和 `obligationRefs`。无独立格式版本。 | `kind`、来源或计划摘要不符，或任务引用无法解析时停止。                                                                 |
@@ -28,11 +28,13 @@ covers:
 
 ## 区分版本、快照和摘要
 
-- CLI 的 SemVer 标识安装包。MCP 的协议版本与服务器自报版本分别记录。OpenAPI 的两个版本字段均不能用来判断 CLI 版本。
+- CLI SemVer 标识安装包。MCP 传输版本、Evidence 建模协议 v2、app-server 配套协议、EML 和持久化模型是不同的契约。OpenAPI 中的版本字段不能用于判断 CLI 版本。
 - 记录案例仓库和实际检出的提交 SHA，另记验证它的 CLI 版本和来源。候选包还需记录构建标识。
 - `evidence inspect --digest --json` 输出 `sourceDigest`，反映源文件路径与字节。实现和验收文件用 `kind`、`source`、`data` 表达当前结构。`source.modelDigest` 标识规范化模型，`source.policyDigest` 标识交付策略。清单中的 `byteDigest` 用于核对具体文件。
 
 ## 破坏性变更
+
+建模 v2 替换旧工具，不保留别名或载荷转换。协议切换不改写既有模型文件。重新注册外部客户端、核对 `tools/list`、迁移提示和脚本后新建任务。旧授权与提案不可复用。见[建模 v2 升级说明](../how-to/ai-and-mcp#upgrade-to-modeling-v2)。
 
 1. 保留用户模型、配置、手写文件和历史报告。同步更新当前消费者、CI 模板和测试，在工作区根执行 `evidence check`。遇到归属冲突时先保护本地改动，按[工作区迁移步骤](./workspace-layout#迁移已有工作区)解决冲突。
 2. 用当前 CLI 执行完整的 `evidence export`，再运行 `evidence export --verify`。验证只比较字节。版本不符或输入过期时明确失败，不自动转换旧产物、安装旧工具或回退到框架源码。

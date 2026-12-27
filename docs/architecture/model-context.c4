@@ -38,7 +38,7 @@ model {
   telemetry-backend = externalSystem 'OTLP / Langfuse Backend' {
     #external
     technology 'OTLP HTTP / Langfuse Traces'
-    summary 'Opt-in trace sink for agent turns, MCP tool calls, and eval import'
+    summary 'Opt-in trace sink for redacted modeling turns, tool calls and workbench stages'
   }
 
   external-tooling = externalSystem 'oasdiff & Schemathesis' {
@@ -54,7 +54,7 @@ model {
       #container
       #layer-app
       technology 'Electron Renderer / React / React Flow'
-      summary 'Visual canvas overview, inspector, story playback, What-If, ledger, and turn patch review'
+      summary 'Canvas, story playback, What-If, ledger, and the workbench for evidence and approvals'
       metadata {
         nxProject 'desktop'
         layer 'app'
@@ -67,7 +67,7 @@ model {
       #container
       #layer-app
       technology 'Electron Main + Preload (Node.js)'
-      summary 'Manages windows, IPC, system permissions and the CLI host for each editor'
+      summary 'Binds window authority, typed IPC and MCP connections to the CLI-hosted session'
       metadata {
         nxProject 'desktop'
         layer 'app'
@@ -81,7 +81,7 @@ model {
       #container
       #layer-app
       technology 'Node.js / cac (apps/cli)'
-      summary 'Runs workspace commands and hosts the desktop runtime with the built-in Pi assistant'
+      summary 'Runs workspace commands, stdio MCP, and the runtime for desktop and terminal modeling'
       metadata {
         nxProject 'cli'
         layer 'app'
@@ -103,17 +103,10 @@ model {
       }
     }
 
-    eval-harness = container 'Agent Evaluation Harness' {
+    eval-harness = container 'Workbench Acceptance Entry Point' {
       #container
-      #layer-orchestration
-      technology 'Promptfoo + Node.js (libs/evidence-evals)'
-      summary 'Offline regression, capability, ablation, and model matrix benchmarks for Pi + MCP'
-      metadata {
-        nxProject 'evidence-evals'
-        layer 'orchestration'
-        platform 'node'
-        scope 'evals'
-      }
+      technology 'Node.js (repository script)'
+      summary 'Isolated workbench acceptance with a deterministic local path and a separate real-gateway campaign'
     }
 
     workspace-storage = storage 'Local Workspace Cache & Runtime' {
@@ -122,13 +115,13 @@ model {
       summary 'Local Electron userData, recent projects, encrypted AI credentials, and agent logs'
     }
 
-    libs = subsystem 'Workspace Libraries (30 Packages)' {
+    libs = subsystem 'Workspace Libraries' {
       #internal-libs
       summary 'Layered Nx libraries across schema, domain, io, projection, orchestration, and desktop rings'
     }
 
     // Container-to-container runtime links
-    desktop-renderer -[ipc]-> desktop-host 'Calls typed contextBridge API and receives PatchTransactions'
+    desktop-renderer -[ipc]-> desktop-host 'Sends typed editor requests; receives patches and modeling events'
     desktop-host -[fs]-> workspace-storage 'Stores userData preferences, credentials, and cache'
   }
 
@@ -140,26 +133,27 @@ model {
 
   evidence -[fs]-> workspace-fs 'Reads/writes .evidence/model and derived artifacts'
   evidence -[llm]-> llm-providers 'Requests model inference through Pi'
-  mcp-clients -[mcp]-> evidence 'Calls authorized Evidence tools'
+  mcp-clients -[mcp]-> evidence 'Discovers and calls the authorized v2 modeling tools'
   evidence -[http]-> target-service 'Runs compiled HTTP acceptance'
-  evidence -[otlp]-> telemetry-backend 'Exports opt-in turn/MCP telemetry and imports traces'
+  evidence -[otlp]-> telemetry-backend 'Exports opt-in redacted modeling telemetry'
   evidence -[subprocess]-> external-tooling 'Invokes native oasdiff for breaking checks'
 
-  modeler -> evidence.desktop-renderer 'Edits models, plays stories, reviews AI patch turns'
+  modeler -> evidence.desktop-renderer 'Edits models, plays stories and reviews workbench proposals'
   modeler -> evidence.docs-site 'Reads bilingual modeling guides and architecture docs'
   engineer -> evidence.cli 'Runs check, story, export, test, and diff'
   ci-maintainer -> evidence.cli 'Runs non-interactive verification in CI workflows'
 
-  mcp-clients -[mcp]-> evidence.desktop-host 'Calls authorized Evidence tools'
+  mcp-clients -[mcp]-> evidence.desktop-host 'Reads the open editor over its authorized R-mode MCP endpoint'
+  mcp-clients -[mcp]-> evidence.cli 'Standalone stdio selects R by default, or W only with explicit edit permission'
   evidence.desktop-host -[llm]-> llm-providers 'Tests Pi provider connections'
-  evidence.desktop-host -[subprocess]-> evidence.cli 'Supplies Pi configuration over private IPC'
+  evidence.desktop-host -[subprocess]-> evidence.cli 'Supervises app-server --stdio and sends window-bound JSON-RPC'
   evidence.cli -[llm]-> llm-providers 'Requests model inference through Pi'
-  evidence.cli -[otlp]-> telemetry-backend 'Emits opt-in OTLP turn and tool traces'
+  evidence.cli -[otlp]-> telemetry-backend 'Emits opt-in OTLP turns, generations, tools and stages'
 
-  evidence.cli -[fs]-> workspace-fs 'Reads .evidence/model and writes release/ & acceptance/ outputs'
+  evidence.cli -[fs]-> workspace-fs 'Reads and commits model sources; runs delivery publication separately'
   evidence.cli -[http]-> target-service 'Runs compiled HTTP black-box tests'
   evidence.cli -[subprocess]-> external-tooling 'Invokes pinned oasdiff locally'
 
-  evidence.eval-harness -[llm]-> llm-providers 'Evaluates modeling prompts against configured models'
-  evidence.eval-harness -[otlp]-> telemetry-backend 'Imports Langfuse traces into regression suites'
+  evidence.eval-harness -[llm]-> llm-providers 'Runs approved gateway trials through the same Pi runner'
+
 }

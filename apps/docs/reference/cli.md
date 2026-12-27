@@ -29,35 +29,36 @@ covers:
 
 ## 命令总览
 
-| 命令                   | 参数概览                                                                | 用途                                                                    |
-| ---------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `init`                 | `--name <name>`、`--no-github`                                          | 在现有空目录初始化 `.evidence/` 工作区（若目录已初始化则报错）。        |
-| `check`                | `--scope <id>`（可重复）、`--json`、`--strict`                          | 内存中运行静态模型一致性与指定上下文责任范围检查。                      |
-| `story`                | `--flow <id>`、`--format markdown\|json\|text`、`--export`、`--compact` | 离线投影故事时间线、旁白与跨合同 `plays_role` 标注。                    |
-| `test`                 | 详见 [`test`](#test)                                                    | 对运行中的服务执行已发布的验收计划。                                    |
-| `verify <stage>`       | 详见 [`verify`](#verify)                                                | 运行正式验证并写出适用的报告。                                          |
-| `export`               | 详见 [`export`](#export)                                                | 生成或逐字节校验发布契约、离线文档、实现卡和验收产物。                  |
-| `mock`                 | `--flow <id>`、`--port <number>`                                        | 在回环地址上[回放已发布流程](#mock)。                                   |
-| `render`               | 详见 [`render`](#render)                                                | 仅从发布 JSON 或指定阶段的报告 JSON 离线重建 Markdown。                 |
-| `context <capability>` | 详见 [`context`](#context)                                              | 从已保存的模型查询单项能力。                                            |
-| `impact`               | `--baseline-workspace <dir>`                                            | 比较两个已保存模型的实现范围与复测范围。                                |
-| `diff <base> <target>` | `--format markdown\|json`                                               | 用固定版本 `oasdiff` 比较两个工作区或 OpenAPI JSON 文件的接口兼容性。   |
-| `compile`              | `--compact`                                                             | 校验并写出 `.evidence/derived/model.json` 编译快照。                    |
-| `inspect`              | `--json` / `--digest`                                                   | 打印模型名称与实体、关系、规则计数。                                    |
-| `lineage`              | `--compact`                                                             | 写出 `.evidence/derived/lineage.json` 关键属性溯源图。                  |
-| `model apply`          | `--input <file>` `--if-digest <sha>` `--json`                           | 提交单个算子或 JSON 批次并打印回执。                                    |
-| `assumption resolve`   | `--input <file>` `--if-digest <sha>` `--json`                           | 记录待确认假设的裁决。                                                  |
-| `journey run`          | `--flow <id>`                                                           | 根据已保存的模型运行旅程。                                              |
-| `story simulate`       | `--flow <id>` `--step <ref>` [`--trigger <id>`]                         | 从指定步骤试算，不保存。                                                |
-| `agent` / `agent exec` | `--prompt <text>`                                                       | 与 Pi 对话或执行一条指令。                                              |
-| `mcp`                  | `--stdio`，另选 `--workspace <dir>` 或 `--bridge`                       | 独立提供工具或连接已授权的编辑器。                                      |
-| `app-server`           | `--stdio`                                                               | 通过本地管道提供使用 Content-Length 帧的 app-server 4.0 JSON-RPC 服务。 |
+| 命令                   | 参数概览                                                                         | 用途                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `init`                 | `--name <name>`、`--no-github`                                                   | 在现有空目录初始化 `.evidence/` 工作区（若目录已初始化则报错）。      |
+| `check`                | `--scope <id>`（可重复）、`--json`、`--strict`                                   | 内存中运行静态模型一致性与指定上下文责任范围检查。                    |
+| `story`                | `--flow <id>`、`--format markdown\|json\|text`、`--export`、`--compact`          | 离线投影故事时间线、旁白与跨合同 `plays_role` 标注。                  |
+| `test`                 | 详见 [`test`](#test)                                                             | 对运行中的服务执行已发布的验收计划。                                  |
+| `verify <stage>`       | 详见 [`verify`](#verify)                                                         | 运行正式验证并写出适用的报告。                                        |
+| `export`               | 详见 [`export`](#export)                                                         | 生成或逐字节校验发布契约、离线文档、实现卡和验收产物。                |
+| `mock`                 | `--flow <id>`、`--port <number>`                                                 | 在回环地址上[回放已发布流程](#mock)。                                 |
+| `render`               | 详见 [`render`](#render)                                                         | 仅从发布 JSON 或指定阶段的报告 JSON 离线重建 Markdown。               |
+| `context <capability>` | 详见 [`context`](#context)                                                       | 从已保存的模型查询单项能力。                                          |
+| `impact`               | `--baseline-workspace <dir>`                                                     | 比较两个已保存模型的实现范围与复测范围。                              |
+| `diff <base> <target>` | `--format markdown\|json`                                                        | 用固定版本 `oasdiff` 比较两个工作区或 OpenAPI JSON 文件的接口兼容性。 |
+| `compile`              | `--compact`                                                                      | 校验并写出 `.evidence/derived/model.json` 编译快照。                  |
+| `inspect`              | `--json` / `--digest`                                                            | 打印模型名称与实体、关系、规则计数。                                  |
+| `lineage`              | `--compact`                                                                      | 写出 `.evidence/derived/lineage.json` 关键属性溯源图。                |
+| `model apply`          | `--input <file>` `--if-digest <sha>` `--json`                                    | 提交单个算子或 JSON 批次并打印回执。                                  |
+| `assumption resolve`   | `--input <file>` `--if-digest <sha>` `--json`                                    | 记录待确认假设的裁决。                                                |
+| `journey run`          | `--flow <id>`                                                                    | 根据已保存的模型运行旅程。                                            |
+| `story simulate`       | `--flow <id>` `--step <ref>` [`--trigger <id>`]                                  | 从指定步骤试算，不保存。                                              |
+| `agent`                | `exec --prompt <text>`，可选 `--edit`、`--flow`、`--step`、`--json`              | 运行短任务，默认只读。                                                |
+| `workbench`            | `ask`、`preview`、`apply`、`replay`、`what-if`、`verify`                         | 从终端使用建模工作台。                                                |
+| `mcp`                  | `--stdio`，另选 `--workspace <dir>`（可加 `--edit`、`--flow <id>`）或 `--bridge` | 独立访问工作区，或只读连接已授权的桌面会话。                          |
+| `app-server`           | `--stdio`                                                                        | 通过本地管道提供与桌面配套的 JSON-RPC 服务。                          |
 
 ## 编辑已保存的项目
 
 桌面自带 CLI，无需另装全局 CLI 或系统 Node。独立命令写入前请关闭该项目的编辑窗口。查询读取已保存的数据。若源文件摘要变化，请先核对当前模型，再决定是否重新应用修改。
 
-在已有项目的测试副本中，将以下内容保存为 `ops.json`。
+`model apply` 的 JSON 算子和 `assumption resolve` 是人用命令，不属于 MCP 或内置助手权限。在已有项目的测试副本中，将以下内容保存为 `ops.json`。
 
 ```json
 [{ "operator": "update_model_manifest", "input": { "name": "终端起草的采购订单" } }]
@@ -74,13 +75,27 @@ evidence export --verify --strict
 
 用 `persistedRevision` 确认保存版本。批次内可用 `method` 指定 `model.undo`、`model.redo`、`checkpoint.create` 和 `checkpoint.restore`。检查点的 `name` 只在本批次有效。确认待决假设时，将 `{"resolutions":[{"id":"替换为实际编号","action":"confirm"}]}` 保存成文件，传给 `assumption resolve --input`。
 
-## 在终端运行 Pi
+## 建模短任务 {#modeling-workbench}
 
-将 `EVIDENCE_PI_AGENT_DIR` 设为 Pi 配置目录的绝对路径，将 `EVIDENCE_PI_HARNESS_CONFIG` 设为包含 `providerId`、`modelId` 的 JSON 对象，也可指定 `apiKey` 和 `thinkingLevel`。不要把凭据写进版本控制。运行 `evidence agent` 可交互对话，运行 `evidence agent exec --prompt "审阅合同"` 可执行单轮请求。模型提供商可能收费。连接外部客户端请参阅 [MCP 注册与迁移](../how-to/ai-and-mcp)。
+运行 `evidence agent exec --workspace . --prompt "哪张凭证证明平台实收？"`，或用相同参数运行 `evidence workbench ask`。默认只读；需写入时显式传 `--edit`。`evidence agent` 在交互终端逐条接收问题，不接续旧推理会话。用 `--flow <id>` 和可选的 `--step <ref>` 选定已保存的故事、旅程或步骤实例。模型服务可能计费。
+
+将 `EVIDENCE_PI_AGENT_DIR` 设为 Pi 配置目录的绝对路径，将 `EVIDENCE_PI_HARNESS_CONFIG` 设为包含 `providerId`、`modelId` 的 JSON 对象，可加 `apiKey` 和 `thinkingLevel`。不要提交凭据。以下操作无需 Pi 凭据：
+
+| 操作     | 命令与结果                                                                                                    |
+| -------- | ------------------------------------------------------------------------------------------------------------- |
+| 预检 EML | `evidence workbench preview --workspace . --input change.eml`，检查工作稿，不保存。                           |
+| 提交 EML | `evidence workbench apply --workspace . --input change.eml`，申请提交。高影响提案须在真实交互终端核对并裁决。 |
+| 正式回放 | `evidence workbench replay --workspace . --flow <id>`，运行保存的示例，可用 `--step <ref>` 选定步骤实例。     |
+| 假设推演 | `evidence workbench what-if --workspace . --flow <id> --omit <ref>`，临时排除指定步骤实例，不写回模型。       |
+| 查证入模 | `evidence workbench verify --workspace . --operation <uuid>`，查原操作回执。结果不明时不重发写入。            |
+
+提交含 `Represent` 但缺少经办依据的草稿时，交互终端（不加 `--json`）先显示三方身份与上下文，并询问是否确认经办授权事实。仅在业务原件支持时答 `y`；然后才单独询问是否批准本次修改。第一次确认不保存；否认或拒绝后重新提交，要重新确认。
+
+任务操作加 `--json` 输出版本化 JSON Lines，从 `task.finished` 读取状态、`saved` 和 `verified`；预检完成不代表已保存或回放通过。JSON 模式不做交互批准。`workbench verify` 输出原回执查询结果而非进度流。这些结果不代替交付验收。外部连接见[配置 AI 与 MCP](../how-to/ai-and-mcp)。
 
 ## App-server 协议
 
-app-server 客户端须向 `initialize` 发送 `{"version":{"major":4,"minor":0}}`。Pi 模型在 app-server 外配置：`agent.configure` 已移除，`agent.state` 响应的 `data` 仅包含 `rootPath`、`phase` 和可选的 `error`。`phase` 可为 `unconfigured`、`warming`、`ready` 或 `error`。桌面应用须使用随包提供的 CLI，不要混用不同版本。
+`app-server` 是桌面与随包 CLI 的配套通道，不是公开 MCP 端点。它使用 Content-Length 帧的 JSON-RPC 和 5.0 握手。使用桌面发行包内的 CLI，不要混用版本。
 
 ---
 
@@ -125,7 +140,7 @@ evidence context signContractCommodityOrder --audience frontend
 evidence context 'order-from-quotation#sign' --flow order-from-quotation --audience testing
 ```
 
-默认的 `full` 视角返回完整卡片及关联任务。`frontend` 提供前端对接任务、字段责任、当前角色可读取的结果和后续操作，`backend` 提供服务端任务、核算和 HTTP 义务，`testing` 提供调用实例、HTTP 义务及业务缺口。`selection` 与 `verificationDigest` 在各视角保持一致。用 `omitted` 查省略项，按 `full` 续查。`uncompiled` 保留未编译步骤和原因。桌面交付中心与 MCP 的 `get_implementation_context` 查询各自捕获的修订。离线交接从 `.evidence/INDEX.md` 进入 `tasks.md`，当前操作资格以客户端收到的 HAL 关系为准。
+默认的 `full` 视角返回完整卡片及关联任务。`frontend` 提供前端对接任务、字段责任、当前角色可读取的结果和后续操作，`backend` 提供服务端任务、核算和 HTTP 义务，`testing` 提供调用实例、HTTP 义务及业务缺口。`selection` 与 `verificationDigest` 在各视角保持一致。用 `omitted` 查省略项，按 `full` 续查。`uncompiled` 保留未编译步骤和原因。打开项目时可从桌面交付中心查阅对应视图；MCP 的 `inspect` 在授权范围内提供只读 `implementation` 视图。离线交接从 `.evidence/INDEX.md` 进入 `tasks.md`，当前操作资格以客户端收到的 HAL 关系为准。
 
 ## `impact`
 

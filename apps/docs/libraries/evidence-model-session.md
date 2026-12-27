@@ -17,6 +17,8 @@ covers:
 
 # `evidence-model-session` 模型会话库
 
+本页面向类型化编程接口和手工编辑。下面的算子名称不是 MCP 工具，不能交给 Pi 调用。Agent 的入口见[建模协议 v2](../reference/mcp-tools)。
+
 `@evidence/model-session` 负责模型编辑。它使用 [`evidence-model-core`](/libraries/evidence-model-core) 的只读图谱，并在实体键变更时，通过 [`evidence-fulfillment`](/libraries/evidence-fulfillment) 的规范寻址同步故事路径参数。它不读写文件，也不调用 IPC。
 
 - **本地编辑：** `createModelSession` 管理当前文档、惰性图谱、选区与撤销/重做历史。通过 `session.dispatch` 提交类型化 `OperatorCommand`，不要调用私有变更函数。

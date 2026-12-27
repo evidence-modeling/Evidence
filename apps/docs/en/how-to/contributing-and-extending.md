@@ -1,6 +1,6 @@
 ---
 title: Contributing & Extending Evidence
-description: How to add Nx libraries with boundary tags and source exports, extend MCP tools, and add Promptfoo eval cases.
+description: Add Nx libraries, extend bounded modeling views and verify modeling protocol changes.
 docType: how-to
 nxProjects:
   - evidence-schema
@@ -11,14 +11,15 @@ nxTargets:
   - evidence-mcp:test
   - evidence-evals:test
 covers:
-  - libs/evidence-mcp/src/server/toolset.ts
-  - libs/evidence-evals/promptfoo/regression.yaml
+  - libs/evidence-protocol/src/modeling.ts
+  - libs/evidence-mcp/src/modeling.ts
+  - libs/evidence-evals/src/modelingWorkbench/index.ts
   - eslint.config.mjs
 ---
 
 # Contributing & Extending Evidence
 
-This guide walks through adding new Nx packages, extending the MCP tool surface, and adding Promptfoo evaluation cases to Evidence. For local setup and commit conventions, pair this with [`CONTRIBUTING.en.md`](https://github.com/evidence-modeling/Evidence/blob/main/CONTRIBUTING.en.md) and [`docs/workspace-layout.md`](https://github.com/evidence-modeling/Evidence/blob/main/docs/workspace-layout.md).
+This guide walks through adding new Nx packages, extending the MCP tool surface, and adding workbench evaluation cases to Evidence. For local setup and commit conventions, pair this with [`CONTRIBUTING.en.md`](https://github.com/evidence-modeling/Evidence/blob/main/CONTRIBUTING.en.md) and [`docs/workspace-layout.md`](https://github.com/evidence-modeling/Evidence/blob/main/docs/workspace-layout.md).
 
 ## 1. Adding a New Nx Library
 
@@ -45,42 +46,13 @@ pnpm exec nx sync
 
 > If you add or remove an Nx package or change cross-package dependencies, consult `pnpm exec nx graph` and update the affected `.c4` files and `i18n.zh-CN.json` under `docs/architecture/`.
 
-## 2. Extending MCP Tools
+## 2. Change the modeling contract
 
-Model write operators and read-only inspection tools share one registry so the desktop UI, built-in Pi, and external MCP clients stay consistent:
+The six tools are defined in `@evidence/protocol/modeling`. An internal model operator does not become an Agent tool. Extend the appropriate bounded view in `inspect` rather than adding a read tool per feature. Changes to editing go through the EML compiler and `execute`; keep domain rules in their existing libraries. The runtime binds model, principal and grant; the MCP adapter transports that port. Update request and response validation, generated schemas and both reference pages together. Test read scope, denial, stale revisions and durable receipts rather than exposing internal command schemas.
 
-1. **Define a Shared Input Contract**: place reusable Zod input schemas in `libs/evidence-schema/src/contracts/` and export them from the package root with `.strict()` validation.
-2. **Register the Tool Implementation**:
-   - Define domain writes in [`operators/registry.ts`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-model-session/src/operators/registry.ts). The MCP tool registry exposes them automatically with write annotations and submits them via `commitOperator`. Define framework-independent read tools in [`server/modelTools.ts`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-mcp/src/server/modelTools.ts).
-   - For desktop host queries or projection previews, add the tool to `TOOL_NAMES` and `createEvidenceTools` in [`libs/evidence-mcp/src/server/toolset.ts`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-mcp/src/server/toolset.ts) with `READ_ONLY` annotations.
-3. **Add Tests and Update Reference Docs**: add input-rejection and transaction tests in `libs/evidence-mcp/src/server/toolset.spec.ts` and `libs/evidence-mcp/src/server/operatorParity.spec.ts`, and document the new tool in `apps/docs/en/reference/mcp-tools.md` (and its Chinese mirror).
+## 3. Verify modeling behavior
 
-```sh
-pnpm nx lint evidence-schema
-pnpm nx test evidence-mcp
-```
-
-## 3. Adding Promptfoo Eval Cases in `evidence-evals`
-
-When changing agent prompts, tool descriptions, or model presets, capture key scenarios as deterministic eval cases:
-
-1. **Author the Case**: add a case entry under `libs/evidence-evals/promptfoo/cases/` (referenced by `regression.yaml`, `capability.yaml`, or domain-specific suites):
-   - `vars.example`: target example workspace (such as `commodity-rfp`, `freight-dispatch`, or `video-vip-membership`).
-   - `vars.selection` & `vars.request`: canvas selection context and user prompt.
-   - `vars.criterion`: business correctness expectation graded by the rubric.
-   - `vars.checks`: deterministic sensor assertions (e.g., `readBeforeWrite`, `requiredTools`, `noWriteToolsCalled`).
-2. **Run Offline Tests First, Then Promptfoo Suites**:
-
-```sh
-# Offline loopback unit tests (no API key required)
-pnpm nx test evidence-evals
-
-# Full model capability / regression evals (requires OPENAI_API_KEY or a local endpoint)
-pnpm evals:capability
-pnpm evals:regression
-```
-
-> To turn desktop traces into eval cases, collect candidates with **Add to Dataset** in Langfuse, sanitize inputs, and author explicit `vars.criterion` and `vars.checks` before running them in `capability`. Promote stable cases to `regression`.
+Exercise current tools and authorized roles against independently specified business expectations. Begin with protocol, runtime and transport cases. Add reproducible domain examples to the [workbench evaluations](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-evals/README.md), not captured tool history. Local tests do not verify a hosted model, real gateway performance or HTTP acceptance at a target service. Treat observed answers and timing as evidence, not ground truth.
 
 ## 4. Checks Before Opening a Pull Request
 
@@ -100,6 +72,6 @@ When a change affects a public example, regenerate and verify it in the example 
 ## Related Reading
 
 - [Living C4: Maintaining Architecture Diagrams](/en/architecture/living-docs) — update the LikeC4 model and translations and build the bilingual diagrams.
-- [Agent Harness & Self-Evolution Loop](/en/architecture/agent-harness) — runtime agent constraints, Promptfoo regression evals, and workspace package boundaries.
+- [Agent Harness & Engineering Guardrails](/en/architecture/agent-harness) — runtime constraints, evaluation boundaries and workspace imports.
 - [MCP Tools & Write Boundaries](/en/reference/mcp-tools) — complete inventory of read-only and write MCP tools.
-- [Trace Modeling Turns with OTLP & Langfuse](/en/how-to/observability) — enable tracing and import candidate traces for evals.
+- [Trace Modeling Turns with OTLP & Langfuse](/en/how-to/observability) — configure tracing and interpret modeling metadata.

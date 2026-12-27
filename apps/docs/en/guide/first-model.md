@@ -1,6 +1,6 @@
 ---
 title: Build Your First Model in 15 Minutes
-description: Go from plain-language requirements to AI-drafted stories, patch review, CEL derivations, OpenAPI 3.1 export, and black-box HTTP verification.
+description: Draft a model with a bounded modeling task, check a CEL derivation, export OpenAPI 3.1 and verify a test service.
 docType: guide
 nxProjects:
   - cli
@@ -18,36 +18,27 @@ covers:
 import DemoFilm from '../../.vitepress/theme/DemoFilm.vue'
 </script>
 
-This tutorial takes you from plain business text to an AI-drafted Fulfillment Model, human turn review with locked CEL derivations, exported OpenAPI 3.1 contracts, and black-box HTTP verification.
+Start with a piece of business material, check the draft and a CEL-derived amount, then export OpenAPI 3.1 and verify your service.
 
 ## Prerequisites
 
-- The desktop workbench is running, and built-in Pi is configured with a cloud model or a local endpoint such as Ollama (`Cmd/Ctrl+,`). See [Configure AI & MCP](../how-to/ai-and-mcp).
+- Start the desktop workbench. For natural-language tasks, configure a cloud model or local endpoint such as Ollama (`Cmd/Ctrl+,`). See [Configure AI & MCP](../how-to/ai-and-mcp).
 - An empty writable directory for your project workspace.
 - For the final step, a test backend implementing the exported contract.
 
-## Step 1: Import the Scenario and Review the First Skeleton
+## Step 1: Open a project and describe the agreement
 
-Choose a starting point from the dashboard.
-
-- **Use your own materials.** Paste text or drop a document. Expand the local suggestions to check the phrases, reasons and outstanding questions. You can continue even if nothing matches. Press `Cmd/Ctrl+I` on a return visit to expand the composer.
-- **Explore a business flow.** Browse all archetypes and fill in an editable outline. You can also select multiple [fulfillment patterns](../concepts/business-patterns) and draft from the combination. Confirm before replacing existing material. The example action opens the corresponding GitHub repository in your browser.
-- **Start with a complete model.** Choose a template, check its details and save location, then create the project. Review example prices, deadlines and responsibilities against your own agreement. Templates, the service blueprint and blank projects work offline without an AI provider.
-
-For this walkthrough, paste the scenario below into the composer.
+Create a blank project to draft from your own material. To follow along without AI, open the procurement workspace from the [example index](./examples). Templates work offline. Its role assignments, amounts and deadlines are examples, not your terms.
 
 > A buyer orders three items at ¥15 each. The system calculates the total. After payment, the buyer requests delivery. The supplier must deliver all items within 72 hours of that request and provide a dispatch note. Invoicing requires both payment and delivery receipts.
 
-Select **Start AI Drafting** to open a local draft. Review signing, payment, and delivery in the script view, including the simulated amounts and supporting records. Add comments where the model needs a correction, then submit them together. After review, choose **Save to Local Project…**.
+In the editor, open **建模任务** (Modeling Tasks). Start in **仅讨论 / 只读** and ask which records prove payment and delivery, and which event starts the deadline. To draft, select **新建任务** and **编辑模型**, then submit the confirmed terms and the scope you want. Review the actual differences and gaps; approve only the specific high-impact proposal you verified. See [Work with modeling tasks](../how-to/ingestion-and-progressive-modeling).
 
-## Step 2: Review on the Canvas and Lock Server-Side Derivation
+## Step 2: Verify the derivation and the example
 
-1. **Selection-Scoped Clarification**: Select the delivery request on the auto-laid-out canvas and press `/` to ask with context: _"When does the 72-hour window start, and which document proves full delivery on time?"_ Verify `responsibleRoleRef` and supporting references.
-2. **Check the order total in the Business Glossary**. Press `Cmd/Ctrl+1`, search for `total_amount_minor` and press Enter. Select **Engineering information** to review the derivation.
-   - Quantity (`quantity`) and unit price (`unit_price_minor`) are contract terms. Both signing requests include the SKU, quantity and unit price. For a quoted order, submit the terms agreed in the quotation.
-   - `total_amount_minor` must bind to a **CEL derivation rule (`quantity * unit_price_minor`)** with conflicting input sources removed so clients cannot override the payable amount. See [Server-Side CEL & Capability Outputs](../how-to/cel-derivation).
-3. **Review the checkpoint**. A completed turn applies automatically. Inspect story changes or restore a checkpoint from the summary bar.
-4. **Review the story and contract**: Select the story in the flow navigator and confirm the order total is `4,500` minor units. Press `Cmd/Ctrl+E` to open the Delivery Center. Review preflight blockers, then check the projected OpenAPI routes and examples for that story.
+1. Select the delivery request. Ask which event starts the 72-hour window and which receipt proves timely completion. Open the sources and compare them with the agreed terms.
+2. In the Business Glossary (`Cmd/Ctrl+1`), look up `total_amount_minor`. It must come from the CEL rule `quantity * unit_price_minor`, with no conflicting caller input. A quoted order must use the agreed quotation terms. See [Server-Side CEL & Capability Outputs](../how-to/cel-derivation).
+3. Run formal replay on the selected saved story or journey. A saved direct-order example with these inputs totals 4,500 minor units; if no example exists or playback reports gaps, do not claim replay passed. Check Delivery Center (`Cmd/Ctrl+E`) separately for publication blockers, projected routes and examples.
 
 ## Step 3: Export Contracts and Hand Off to Implementers
 
@@ -88,6 +79,8 @@ If any step fails, check `.evidence/delivery/implementation/triage.json` and the
 <span id="walkthrough-·-drafting-and-reviewing-three-documents"></span>
 
 ## How do the two signing paths differ?
+
+This earlier recording demonstrates the business example, not the current task controls.
 
 <DemoFilm scene="draft-review" title="Draft a purchase and review the assumptions">
   The direct order totals 3 × 1,500 = 4,500 minor units. Check the delivery request time and the deadline 72 hours later, then review the assumptions proposed by the AI.

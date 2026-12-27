@@ -55,7 +55,7 @@ import DemoFilm from '../../.vitepress/theme/DemoFilm.vue'
 
 ## Four questions about a paid column {#subscription}
 
-Open `column-subscription` and choose a question. The Yunqiao change runs in a separate copy. The other three demonstrations use the original example.
+Open `column-subscription` and choose a question. The Yunqiao variation uses a separate copy; the other three demonstrations use the original example. These recordings show business evidence and may predate the current modeling controls. Use the existing model as a reference and the [current task workflow](../how-to/ingestion-and-progressive-modeling) for questions, edits and replay. Do not copy older MCP calls.
 
 <DemoFilm selectable scene="subscription-proof" title="Who can prove the ¥39 payment?">
   The publisher bills the subscriber. The payment service or prepaid issuer supplies proof. The subscriber records receipt and the publisher verifies it before granting access.
@@ -80,7 +80,7 @@ Open `column-subscription` and choose a question. The Yunqiao change runs in a s
 - Scoped freight acceptance checks settlement with a waybill dependency on a separate HTTP endpoint. [Freight dispatch README](https://github.com/evidence-modeling/example-freight-dispatch#readme)
 - The complete procurement application provides the service and browser acceptance entry point. [Procurement README](https://github.com/evidence-modeling/example-commodity-rfp/tree/48bd63d77ef59af2b37171bc6e261b297c7f0557#readme)
 
-For order evolution and freight acceptance, use Node.js 22.22.2 or newer in the 22.x line. From each example repository root, run `scripts/install-evidence` and `scripts/evidence --version`. The output must match `evidence/<version>` for the exact version in the root `.evidence-cli-version`. Follow the example’s README for its commands and test setup.
+For order evolution and freight acceptance, use Node.js 22.22.2 or newer in the 22.x line. From each example repository root, run `scripts/install-evidence` and `scripts/evidence --version`. The output must match `evidence/<version>` for the exact version in the root `.evidence-cli-version`. Follow the example README for the application’s check, export and test setup. The pinned version reproduces that example’s publication, not an earlier modeling-tool connection.
 
 ## Procurement with TypeScript, HTTP and MSW
 

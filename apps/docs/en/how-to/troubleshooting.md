@@ -66,9 +66,9 @@ Open **Delivery Center** (`Cmd/Ctrl+E`) to review blockers. In the **Business Gl
 
 ## AI Assistants & MCP Bridge
 
-### 7. Canvas locks editing with a pending AI review prompt
+### 7. A modeling task is paused or the write result is unknown
 
-The editor pauses modeling and access to the Glossary while an AI turn is running. Once the turn settles, use the checkpoint summary to restore an earlier version if needed.
+Use the **建模任务** panel to find the reason. Supply missing facts, repair the draft or decide on the exact proposal as shown. A revision change invalidates prior approval. After a disconnect, verify the original operation and inspect the saved model before doing anything else; do not resend a possibly committed edit.
 
 ### 8. Local Ollama model replies with text instead of calling modeling tools
 
@@ -78,10 +78,10 @@ The editor pauses modeling and access to the Glossary while an AI turn is runnin
 
 ### 9. Cursor or Claude Desktop does not list `evidence-desktop` tools
 
-1. Launch the target client at least once so its config directory exists before starting Evidence;
-2. Keep a project open in the Evidence editor.
-3. After a restart, choose **文件 → 注册或更新 MCP 客户端…** to refresh the endpoint and token. For custom commands see [MCP setup](./ai-and-mcp).
-4. Reload MCP in the client and call `get_app_state` first.
+1. Launch the target client once so its configuration directory exists.
+2. Open and focus the intended Evidence editor. Start a new connection from that editor after switching projects, closing an editor, or letting the session expire.
+3. After restarting Desktop, select **文件 → 注册或更新 MCP 客户端…** to refresh the endpoint and token. If version negotiation fails, check that the generated configuration is active. For custom connections see [MCP setup](./ai-and-mcp).
+4. Reload MCP, look for four read-only tools in `tools/list`, and then confirm the model with `get_state`. The client cannot enable writes from a tool call. If you see an earlier tool set, follow the [client upgrade instructions](./ai-and-mcp#upgrade-to-modeling-v2).
 
 ---
 

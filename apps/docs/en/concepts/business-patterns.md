@@ -19,7 +19,7 @@ For how primitives represent obligations and evidence, see [Fulfillment Modeling
 
 ## Use or decline a candidate {#using-candidates}
 
-Matching returns read-only suggestions based on the business brief. Check `evidence` and `reason` first, then use the `spine`, `roles`, and questions to draft. Give confirmed model objects and the business material precedence. Adopt supported structures and leave unresolved amounts, deadlines, responsibilities, and acceptance outcomes as questions. If no candidate fits, draft from the material directly. [MCP tools and response fields](../reference/mcp-tools)
+Dashboard matching is a read-only suggestion. Check the matched source phrases and reasons, then use the suggested outline, roles and questions only where supported. Leave unresolved amounts, deadlines, responsibilities, and acceptance outcomes as questions. If no candidate fits, draft from the material directly. [Work with a modeling task](../how-to/ingestion-and-progressive-modeling).
 
 **Goods procurement.** For “request a quote before ordering,” adopt the quotation pattern and confirm whether the quoted or signed price governs and who can accept the quote. If it expires, confirm when the clock starts, when it ends, and what happens after expiry. The example’s 48 hours apply to that quotation. For “no quote needed, sign directly at a fixed price,” decline the quotation pattern and model direct signing. Check where the final contract gets its price and who can sign it.
 

@@ -1,52 +1,53 @@
 ---
-title: evidence-mcp 桌面桥接与 MCP 服务库
-description: 标准 Streamable HTTP、统一工具注册表与桌面模型会话。
+title: evidence-mcp 建模 MCP 传输库
+description: 将获授权的 MCP 客户端连接到建模 v2 端口。
 docType: library
 nxProjects:
   - evidence-mcp
-nxTargets:
-  - evidence-mcp:build
-  - evidence-mcp:test
-  - evidence-mcp:typecheck
-  - evidence-mcp:lint
+  - evidence-protocol
 covers:
-  - libs/evidence-mcp/src/index.ts
-  - libs/evidence-mcp/src/cli.ts
+  - libs/evidence-mcp/src/modeling.ts
+  - libs/evidence-protocol/src/modeling.ts
 ---
 
-# `evidence-mcp` 桌面桥接与 MCP 服务库
+# `evidence-mcp` 建模 MCP 传输库
 
-`@evidence/mcp` 为内置 Pi 和外部 MCP 客户端提供同一套模型工具。协议由 MCP SDK 承载；图谱查询交给 `evidence-model-core`，类型化写入交给 `evidence-model-session`，桌面授权、Electron IPC 和截图由桌面服务负责。
+`@evidence/mcp/modeling` 把建模 v2 端口接入标准 MCP SDK。工作区宿主绑定身份、版本与权限；MCP 服务不直接读写模型。内置 Pi 直接调用运行时端口，不经过 MCP。外部客户端只看到六工具契约中本次授权的工具。
 
-## 接入方式
+## 接入授权客户端
 
-桌面每次启动在 `127.0.0.1` 上分配新端口，生成新的 256 位 Bearer 令牌。客户端可从 Evidence 写入的注册配置取得当前 `url` 和 `Authorization`。不要把令牌写入仓库、日志或截图。服务仅接收匹配的本机 Host，拒绝带 Origin 的浏览器请求。
-
-支持 Streamable HTTP 的客户端可以直接连接。下面的 `endpoint` 和 `token` 取自当前启动实例的注册配置：
+从[注册客户端](../how-to/ai-and-mcp)取得本次回环 URL 与 Bearer 令牌，保存在私有配置中。服务拒绝不匹配的 Host 与浏览器 Origin，请勿公开暴露。下面的例子使用当前已授权的地址与令牌作为参数，不从仓库读取凭据：
 
 ```ts
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
-const client = new Client({ name: 'editor', version: '1.0.0' });
-const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
-  requestInit: { headers: { Authorization: `Bearer ${token}` } },
-});
-try {
-  await client.connect(transport);
-  const state = await client.callTool({ name: 'get_app_state' });
-} finally {
-  await client.close();
+export async function readModelingState(endpoint: string, token: string) {
+  const client = new Client({ name: 'model-reader', version: '1.0.0' }, { capabilities: { experimental: { 'evidence/modeling': { version: 2 } } } });
+  const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  try {
+    await client.connect(transport);
+    const capability = client.getServerCapabilities()?.experimental?.['evidence/modeling'];
+    if (capability?.version !== 2) {
+      throw new Error('Evidence modeling v2 is required');
+    }
+    return await client.callTool({ name: 'get_state', arguments: {} });
+  } finally {
+    try {
+      if (transport.sessionId) await transport.terminateSession();
+    } finally {
+      await client.close();
+    }
+  }
 }
 ```
 
-仅支持 stdio 的客户端使用 `evidence mcp --stdio --bridge`，通过 `EVIDENCE_MCP_HTTP_URL` 和 `EVIDENCE_MCP_BEARER_TOKEN` 接入同一个 HTTP 服务。Pi 也使用该桥接，持有仅能访问所属编辑窗口的独立令牌；令牌失效时不会回退到前台窗口。应用重启后，需重新确认外部客户端注册并重载客户端配置。
+## 宿主接口
 
-## 公开入口
+- `createModelingMcpServer(port)` 给已授权的 `ModelingPort` 创建 MCP 服务。
+- `runModelingStdio(port)` 经 stdio 提供绑定端口。连接桌面的 stdio 客户端可以使用授权的 `evidence mcp --stdio --bridge`，而不是另建端口。
+- `startModelingHttp(port)` 创建获授权的回环监听器；桌面提供工厂，在每次成功初始化时绑定一份会话端口。使用返回的端点，不写死地址。后续请求携带 `Mcp-Session-Id`；结束 HTTP 会话时释放该会话授权。
 
-- `startEvidenceMcpHttp({ handleRequest, ownsSessionToken? })`：返回回环端点、令牌和关闭方法。
-- `createEvidenceMcpServer`、`createEvidenceTools`、`TOOL_NAMES`：注册相同的工具，在内存测试和桌面共享行为。
-- `createInProcessMcpSession`：共享模型快照、修订版本、事务、传感器与交付查询；不负责持久化。
-- `@evidence/mcp/cli`：stdio 转发器 `runEvidenceMcpStdio({ endpoint, token })`。
-
-模型写入超时后，先用 `get_domain_model` 检查新修订是否已经提交，不要盲目重试。参见 [MCP 工具清单与边界](../reference/mcp-tools)；运行 `pnpm exec nx test evidence-mcp` 验证协议与工具。
+MCP 错误与业务结果不同。读取结构化结果；写入未知时用 `inspect` 查原操作，不能重发。视图与结果见[MCP 工具清单与边界](../reference/mcp-tools)。

@@ -3,7 +3,7 @@ model {
     evidence-protocol = component 'evidence-protocol' {
       #layer-contract
       technology 'TypeScript / Zod / JSON-RPC'
-      summary 'Versioned CLI app server messages and a standalone modeling contract'
+      summary 'Versioned editor JSON-RPC, six modeling tools and structured workbench events'
       metadata {
         nxProject 'evidence-protocol'
         surface 'protocol'
@@ -11,15 +11,13 @@ model {
         platform 'universal'
         scope 'shared'
       }
-      -[inproc]-> evidence.libs.evidence-model-session 'Shares patch, operator, and selection types'
-      -[inproc]-> evidence.libs.evidence-schema 'Shares DomainModelDocument & diagnostics DTOs'
       -[inproc]-> evidence.libs.evidence-delivery-contracts 'Reads workspace policy and implementation queries'
     }
 
     evidence-runtime = component 'evidence-runtime' {
       #layer-service
       technology 'TypeScript / Node.js'
-      summary 'Owns workspace leases, revisions, approvals and publication behind typed RPC handlers'
+      summary 'Owns workspace leases, the shared editor transaction queue, modeling grants, guides and citation checks'
       metadata {
         nxProject 'evidence-runtime'
         surface 'runtime'
@@ -27,19 +25,19 @@ model {
         platform 'node'
         scope 'shared'
       }
-      -[inproc]-> evidence.libs.evidence-mcp 'Routes agent tools into workspace sessions'
-      -[inproc]-> evidence.libs.evidence-protocol 'Consumes versioned editor requests'
+      -[inproc]-> evidence.libs.evidence-mcp 'Binds the modeling transport port to a workspace and an authorization grant'
+      -[inproc]-> evidence.libs.evidence-protocol 'Validates modeling requests, replies and workbench events'
       -[inproc]-> evidence.libs.evidence-model-session 'Manages transactions, history, checkpoints and read story maintenance'
-      -[inproc]-> evidence.libs.evidence-agent 'Runs Pi sessions and consumes Pi events'
+      -[inproc]-> evidence.libs.evidence-agent 'Runs fresh Pi turns through a bound modeling port'
       -[inproc]-> evidence.libs.evidence-model-core 'Checks, compiles and traces model snapshots'
       -[inproc]-> evidence.libs.evidence-language 'Identifies repeated diagnostics on working drafts'
       -[inproc]-> evidence.libs.evidence-compiler 'Compiles EML for isolated workspace transactions'
       -[testdep]-> evidence.libs.evidence-cel 'Checks compiled rule behavior in integration tests'
       -[inproc]-> evidence.libs.evidence-acceptance 'Runs window-scoped hypermedia debug sessions with contract stubs or a configured backend'
-      -[inproc]-> evidence.libs.evidence-api 'Builds story route snapshots'
+      -[inproc]-> evidence.libs.evidence-api 'Builds story routes and read-only delivery projections for inspect'
       -[inproc]-> evidence.libs.evidence-acceptance-compiler 'Compiles story readiness and chain steps'
       -[inproc]-> evidence.libs.evidence-fulfillment 'Evaluates isolated what-if scenarios'
-      -[inproc]-> evidence.libs.evidence-sensors 'Checks live previews and persisted artifacts'
+      -[inproc]-> evidence.libs.evidence-sensors 'Runs static workspace and delivery checks outside the tool registry'
       -[inproc]-> evidence.libs.evidence-model-io 'Opens workspaces and conditionally commits model sources'
       -[inproc]-> evidence.libs.evidence-delivery-pipeline 'Publishes guarded workspace revisions and verifies delivery artifacts'
       -[inproc]-> evidence.libs.evidence-schema 'Shares domain document types'
@@ -301,52 +299,55 @@ model {
 
     evidence-agent = component 'evidence-agent' {
       #layer-orchestration
-      #browser-safe
       technology 'Pi SDK + OpenTelemetry / Langfuse'
-      summary 'Hosts Pi sessions, system prompts with story narration guidance, and opt-in telemetry'
+      summary 'Runs one fresh in-memory Pi session per turn with bounded tools and redacted telemetry'
       metadata {
         nxProject 'evidence-agent'
         layer 'orchestration'
         platform 'node'
         scope 'agent'
-        surface 'browser-safe'
       }
-      -[inproc]-> evidence.libs.evidence-schema 'Validates prompt outputs and model structures'
-      -[inproc]-> evidence.libs.evidence-model-session 'Parses tool failures through the recovery entry'
+      -[inproc]-> evidence.libs.evidence-schema 'Hashes operation identifiers for telemetry'
+      -[inproc]-> evidence.libs.evidence-model-session 'Classifies tool failures for telemetry'
       -[llm]-> llm-providers 'Streams model responses through the Pi SDK'
-      -[mcp]-> evidence.libs.evidence-mcp 'Calls modeling tools through the MCP stdio bridge'
-      -[otlp]-> telemetry-backend 'Exports opt-in turn and MCP spans'
+      -[otlp]-> telemetry-backend 'Exports opt-in redacted turns, generations and tool spans'
     }
 
     evidence-mcp = component 'evidence-mcp' {
       #layer-orchestration
-      #browser-safe
       technology 'MCP SDK / Loopback Streamable HTTP'
-      summary 'Owns the model tool registry and serves modeling, sensor, screenshot, and delivery tools over loopback HTTP and stdio'
+      summary 'Exposes only the bound modeling port over stdio or authenticated loopback HTTP; does not own workspace writes'
       metadata {
         nxProject 'evidence-mcp'
         layer 'orchestration'
         platform 'node'
         scope 'mcp'
-        surface 'browser-safe'
       }
-      -[inproc]-> evidence.libs.evidence-sensors 'Runs sensors and stage gates for MCP tools'
-      -[inproc]-> evidence.libs.evidence-api 'Builds delivery topology and OpenAPI snapshots'
-      -[inproc]-> evidence.libs.evidence-delivery-pipeline 'Reads implementation context from the current model snapshot'
-      -[inproc]-> evidence.libs.evidence-model-core 'Queries focus facts and selects the next modeling question'
-      -[inproc]-> evidence.libs.evidence-fulfillment 'Shares What-If evaluation types'
-      -[inproc]-> evidence.libs.evidence-model-session 'Reads operator definitions and prepares model transactions'
-      -[inproc]-> evidence.libs.evidence-schema 'Validates MCP tool schemas and model patches'
-      -[inproc]-> evidence.libs.evidence-delivery-contracts 'Reads workspace policy and implementation queries'
+    }
+    evidence-evals = component 'evidence-evals' {
+      #layer-service
+      summary 'Checks discovery, saved facts, replay, citations and measurement evidence against real modeling hosts'
+      metadata {
+        nxProject 'evidence-evals'
+        layer 'service'
+        platform 'node'
+        scope 'evals'
+      }
+      -[inproc]-> evidence.libs.evidence-mcp 'Exercises SDK MCP discovery and calls against the bound port'
+      -[inproc]-> evidence.libs.evidence-runtime 'Runs local regression scenarios in isolated workspaces'
+      -[inproc]-> evidence.libs.evidence-protocol 'Checks regression requests and responses against the public protocol'
+      -[inproc]-> evidence.libs.evidence-cel 'Verifies computed business values against saved examples'
+      -[inproc]-> evidence.libs.evidence-model-core 'Asserts saved authorizations and model facts'
+      -[inproc]-> evidence.libs.evidence-schema 'Compares and records model and report digests'
     }
   }
 
-  mcp-clients -[mcp]-> evidence.libs.evidence-mcp 'Calls authorized Evidence tools'
+  mcp-clients -[mcp]-> evidence.libs.evidence-mcp 'Uses stdio or authenticated loopback HTTP; R exposes four of six tools'
 
   // CLI composition links into workspace libraries
-  evidence.cli -[inproc]-> evidence.libs.evidence-mcp 'Routes agent tools into workspace sessions'
-  evidence.cli -[inproc]-> evidence.libs.evidence-agent 'Hosts the Pi modeling assistant'
-  evidence.cli -[inproc]-> evidence.libs.evidence-runtime 'Requests workspace services, exports and watched delivery'
+  evidence.cli -[inproc]-> evidence.libs.evidence-mcp 'Serves the authorized modeling port over MCP stdio'
+  evidence.cli -[inproc]-> evidence.libs.evidence-agent 'Resolves model provider configuration'
+  evidence.cli -[inproc]-> evidence.libs.evidence-runtime 'Mounts modeling on the workspace runtime and runs delivery commands'
   evidence.cli -[inproc]-> evidence.libs.evidence-delivery-contracts 'Reads implementation queries'
   evidence.cli -[inproc]-> evidence.libs.evidence-protocol 'Validates app server messages'
   evidence.cli -[inproc]-> evidence.libs.evidence-acceptance 'Runs HTTP acceptance and contract diffing'
@@ -355,14 +356,11 @@ model {
   evidence.cli -[inproc]-> evidence.libs.evidence-model-io 'Discovers workspaces and writes derived files'
   evidence.cli -[inproc]-> evidence.libs.evidence-schema 'Validates FM documents and schemas'
 
-  // Eval harness composition links
-  evidence.eval-harness -[inproc]-> evidence.libs.evidence-agent 'Runs Pi modeling provider against benchmarks'
-  evidence.eval-harness -[inproc]-> evidence.libs.evidence-cel 'Checks payment receipt bindings in activation rules'
-  evidence.eval-harness -[inproc]-> evidence.libs.evidence-sensors 'Grades post-turn model & stage gates'
-  evidence.eval-harness -[inproc]-> evidence.libs.evidence-mcp 'Connects Pi via in-memory MCP transport'
-  evidence.eval-harness -[inproc]-> evidence.libs.evidence-model-core 'Computes structural diffs and static assertions'
-  evidence.eval-harness -[inproc]-> evidence.libs.evidence-fulfillment 'Builds What-If context for the in-memory MCP client'
-  evidence.eval-harness -[inproc]-> evidence.libs.evidence-model-session 'Shares model selection types'
-  evidence.eval-harness -[inproc]-> evidence.libs.evidence-model-io 'Loads example benchmark fixtures'
-  evidence.eval-harness -[inproc]-> evidence.libs.evidence-schema 'Validates schema compliance in graders'
+  // Repository workbench acceptance composes these library boundaries.
+  evidence.eval-harness -[inproc]-> evidence.libs.evidence-runtime 'Repository entry point mounts real hosts in isolated workspaces'
+  evidence.eval-harness -[inproc]-> evidence.libs.evidence-protocol 'Repository entry point injects the shipped v2 validators'
+  evidence.eval-harness -[inproc]-> evidence.libs.evidence-agent 'Repository entry point runs the same Pi short-task runner for gateway trials'
+  evidence.eval-harness -[inproc]-> evidence.libs.evidence-evals 'Runs local and gateway checks with the supplied host and codec'
+  evidence.eval-harness -[inproc]-> evidence.libs.evidence-model-io 'Resolves fixture workspace paths'
+  evidence.eval-harness -[inproc]-> evidence.libs.evidence-schema 'Creates a blank domain document for each run'
 }

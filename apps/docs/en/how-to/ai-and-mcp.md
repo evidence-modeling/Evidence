@@ -9,12 +9,13 @@ nxTargets:
   - evidence-mcp:test
   - evidence-agent:test
 covers:
-  - libs/evidence-mcp/src/server/mcpServer.ts
+  - libs/evidence-mcp/src/modeling.ts
+  - libs/evidence-protocol/src/modeling.ts
 ---
 
 # Configure AI Assistants & External MCP Clients
 
-**Pi** is the desktop workbench's built-in modeling assistant. Tools such as **Cursor** and **Claude Desktop** can inspect and edit the open model through the authorized MCP bridge without becoming the workbench's assistant.
+**Pi** is the built-in workbench assistant and runs short modeling tasks. External clients connect separately through an authorized MCP transport; they do not replace Pi or acquire the user’s approval permissions.
 
 ## Configure built-in Pi (cloud providers and local Ollama)
 
@@ -32,30 +33,29 @@ covers:
      - **Model ID**: exact pulled local model ID
    - Local endpoints may leave the API key blank.
 4. Click **Test Connection** to exercise the draft configuration with a live streaming tool call. Once verified, select your default model and click **Save & Apply**.
+5. Open **建模任务** (Modeling Tasks) from the editor header to ask or draft on a selected story or step.
 
 ::: info Credential & Config Storage
 Pi configuration lives under `pi-agent/` in the Electron `userData` directory. The app encrypts API keys and subscription credentials with Electron `safeStorage`. Without an OS keyring, credentials stay in memory only until the app exits.
 :::
 
-## Connect Cursor or Claude Desktop via MCP
+## Connect Cursor or Claude Desktop
 
-External MCP clients can inspect the open canvas selection, capture screenshots, run sensors, and execute guarded modeling operators:
+1. Start the client once and open the intended project in Evidence. From that editor, choose **文件 → 注册或更新 MCP 客户端…**. Review the project, destination and requested access before confirming. Evidence updates only the managed `mcpServers.evidence-desktop` entry.
+   - Cursor: `~/.cursor/mcp.json`
+   - Claude Desktop (macOS): `~/Library/Application Support/Claude/claude_desktop_config.json`
+   - Claude Desktop (Windows): `%APPDATA%\Claude\claude_desktop_config.json`
+2. Use the generated registration rather than inventing a client capability setting. Cursor’s Streamable HTTP registration supplies `Evidence-Modeling-Version: 2` and `Authorization: Bearer …` for the loopback `/modeling` endpoint. Claude Desktop’s registration runs the packaged `mcp --stdio --bridge`; the bridge supplies missing v2 metadata and tracks the remote HTTP session. An explicit incompatible version still fails. Custom stdio clients using the bridge set `EVIDENCE_MCP_HTTP_URL` and `EVIDENCE_MCP_BEARER_TOKEN` from the current registration and pass no `--workspace`, `--flow` or `--edit`. Never publish credentials, client configurations or private backups. After a desktop restart, register again to get the current endpoint and credentials.
+3. Focus the desired editor before connecting. Reload MCP, inspect `tools/list` and call `get_state` with `{}` to confirm the model, mode and selection. A desktop connection is read-only and bound to the editor chosen at connection time. Closing that editor revokes access, and sessions can expire. To switch projects or reopen an expired session, reconnect from the desired editor without reusing prior references. If there is no selection, use `inspect` to find the story or record. To edit or approve a proposal, use [Modeling Tasks](./ingestion-and-progressive-modeling).
 
-1. Launch the client once, then open the project in Evidence. Choose **文件 → 注册或更新 MCP 客户端…**. Review the destination and confirm each change. Evidence updates only `mcpServers.evidence-desktop` in these client files.
-   - **Cursor**: `~/.cursor/mcp.json`
-   - **Claude Desktop (macOS)**: `~/Library/Application Support/Claude/claude_desktop_config.json`
-   - **Claude Desktop (Windows)**: `%APPDATA%\Claude\claude_desktop_config.json`
-2. **Verify Tools**: Reload MCP or restart the client, confirm `evidence-desktop` appears, and call `get_focus_context` for the canvas selection. Use `get_app_state` only to confirm an uncertain workspace, `search_model_entities` to find UUIDs, and `inspect_story` or `evaluate_rule_or_scenario` for story inspection or rehearsal.
-3. Cursor uses Streamable HTTP with bearer authorization. Claude Desktop runs the bundled CLI in Electron Node mode with `mcp --stdio --bridge`. A custom client can run `evidence mcp --stdio --bridge` with `EVIDENCE_MCP_HTTP_URL` and `EVIDENCE_MCP_BEARER_TOKEN` from the authorized registration. Each desktop launch rotates the port and token. Register again and reload the client. Keep client files and private backups under `userData/mcp-backups` out of source control, logs and screenshots.
+For a standalone client, launch `evidence mcp --stdio --workspace .` at the workspace root. It opens read-only by default and does not inherit desktop selection or approvals. A raw stdio client must advertise the [`evidence/modeling` v2 capability](../reference/mcp-tools) during initialization. Use `--flow <id>` to select a saved story or journey. For a trusted write client, close the project’s other writers first, then explicitly add `--edit`. The writable connection has no approval UI; for a change that needs consent, review and submit it through a trusted desktop or terminal host instead of resending it over MCP.
 
-If a rehearsal cannot bind a rule to one record, inspect `bindingDiagnostic` on the failed step. Check the alias in `binding`, then compare instance IDs, source steps and paths in `candidates`. Two paths to one receipt still identify one record. Two receipts with the same amount and time remain distinct. Choose the intended references from `allowedBasedOn` and `allowedPathParameters`, then rerun the rehearsal.
+## Upgrade to modeling v2 {#upgrade-to-modeling-v2}
 
-### Upgrading a client
+These instructions apply to matched builds that support modeling v2. They do not establish channel availability or sign-off for installers, existing-model preservation, desktop interactions, live HTTP acceptance or gateway performance. Check the installed version and discovered tools before connecting.
 
-If a custom MCP configuration still uses `headless.js --mcp-stdio`, switch it to `evidence mcp --stdio --bridge`. The registration menu previews MCP file changes before each confirmation. If a file changed, review the difference before retrying. Roll back the desktop and its CLI together.
+1. Preserve the workspace's `.evidence/model/`, settings and local material. Install the matching Desktop and bundled CLI as a pair; independently installed clients should point at the current CLI. A tool protocol change does not convert your stored model or your CEL rules.
+2. Re-register managed connections, reload the client and rebuild custom calls from `tools/list`. Replace prompts and scripts built around bootstrap, full-model reads or per-operator writes. Use `get_state`, `inspect` and `read_guide` for bounded reads; `execute` for authorized EML; and `rehearse` for an actual replay or hypothesis. Removed tools, their payloads and in-progress legacy tasks are not accepted. The standard MCP transport version is separate from the modeling version.
+3. Start a new task. Old transcripts, grants and proposals cannot authorize or resume work. If a submission loses its connection, inspect the original operation rather than resending. Review the saved model before doing any further editing.
 
-For independent modeling, close the project in the editor and run `evidence mcp --stdio --workspace .` from the project root. This process owns the write lock until it exits. Canvas captures need a live editor.
-
-For a first draft, pass the material as `businessBrief` to `get_modeling_bootstrap_context`. Reuse existing objects and check the model's rules before writing. Use candidates when the material and confirmed facts support them. Flag conflicts for review and leave unresolved terms as assumptions. For a contract, add missing parts with `grow_contract` and `grow_fulfillment`, then use `trace_evidence` for known upstream sources and `upsert_stories` for the story. For a domain lifecycle, use `grow_domain` for missing domain items and `upsert_stories` for the story. Use `tracesTo` on the downstream record or domain Thing to point upstream and `playedBy` on a role to identify its player. Batch supporting records, boundary capabilities, field sources, and derivation rules with `trace_evidence`, then review the returned `sensorBlockers`. Use `get_focus_context` to revisit a specific object, relationship, or review request. [Matching a business brief](../reference/mcp-tools#business-pattern-matching)
-
-Every MCP mutation uses the CLI runtime for revision checks and feeds into the same review/undo pipeline as canvas interactions. See [MCP Tools & Boundaries](../reference/mcp-tools).
+When rehearsal cannot bind a rule to one record, inspect the step's bindings and sources. Compare instance IDs, source steps and reference paths. Multiple paths to the same receipt still identify one instance; two receipts for the same amount at the same time are not interchangeable. Correct the missing or ambiguous binding using business evidence before replaying.

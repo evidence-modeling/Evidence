@@ -51,11 +51,11 @@ For the internal projection pipeline (`buildProjection`, aggregate addressing, a
 
 The cleanest boundary across this chain separates **where a model may interpret intent** from **where deterministic code must calculate outcomes**:
 
-| Stage                                                               | Nature              | Why the Split Matters                                                                          | Mechanism                                                     |
-| ------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| **Upstream Clarification**: prose / chat → `.evidence/model/`       | **Inferential**     | Business text carries omissions and ambiguity; LLMs help extract structure for human review    | Desktop typed MCP operators + turn-level `Keep` / `Revert`    |
-| **Midstream Checks**: consistency & story timelines                 | **100% Computable** | Scope completeness, missing field provenance, and clock ordering cannot rely on prose judgment | `evidence check` and `evidence story` static & offline checks |
-| **Downstream Projection & Gates**: model → OpenAPI 3.1 + HTTP suite | **100% Computable** | Deterministic transformation produces byte-identical outputs for identical models              | `evidence export`, `--verify`, `oasdiff`, and `evidence test` |
+| Stage                                                               | Nature              | Why the Split Matters                                                                          | Mechanism                                                                  |
+| ------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| **Upstream Clarification**: prose / chat → `.evidence/model/`       | **Inferential**     | Business text carries omissions and ambiguity; LLMs help extract structure for human review    | Desktop task permissions, EML preview and approval for high-impact changes |
+| **Midstream Checks**: consistency & story timelines                 | **100% Computable** | Scope completeness, missing field provenance, and clock ordering cannot rely on prose judgment | `evidence check` and `evidence story` static & offline checks              |
+| **Downstream Projection & Gates**: model → OpenAPI 3.1 + HTTP suite | **100% Computable** | Deterministic transformation produces byte-identical outputs for identical models              | `evidence export`, `--verify`, `oasdiff`, and `evidence test`              |
 
 AI stays upstream where semantic interpretation helps turn messy business notes into structured stories and models. Once a human confirms the model in `.evidence/model/`, routes, HAL links, stripped inputs, examples, and HTTP assertions are computed deterministically—never improvised by a language model.
 

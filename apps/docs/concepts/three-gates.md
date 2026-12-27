@@ -38,4 +38,4 @@ CI 可用 `evidence verify contract` 统一运行严格模型检查、受管产�
 
 1. **`story` 正常，但 `test` 失败** → 模型与期待是对的，问题在后端服务实现或测试账本未重置。从第一条失败步骤的状态码、请求/响应体和金额断言排查。
 2. **`story` 中数值或流转已经不对** → 不要急着改后端代码；按 `Cmd/Ctrl+1` 打开业务概念词典，选中字段并开启「工程信息」，核对来源和 CEL 公式，修正并重新 `export` 后再交给实现方。
-3. **`check` 报作用域或来源阻塞** → 补齐 `responsibleRoleRef`、`upsert_entities` 或缺失的确认配对，确保 `export` 的阶段门禁开启。
+3. **`check` 报作用域或来源阻塞** → 补齐 `responsibleRoleRef`、缺失的字段来源或确认配对，确保 `export` 的阶段门禁开启。

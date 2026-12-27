@@ -82,7 +82,7 @@ specification {
   }
 
   relationship mcp {
-    technology 'MCP over authenticated loopback HTTP or stdio bridge'
+    technology 'MCP over authenticated loopback HTTP or stdio'
     line solid
     color amber
   }

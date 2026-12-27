@@ -1,52 +1,53 @@
 ---
-title: evidence-mcp Library
-description: Streamable HTTP, the shared MCP tool registry, and desktop modeling sessions.
+title: evidence-mcp Modeling MCP Transport
+description: Connect an authorized MCP client to the modeling v2 runtime port.
 docType: library
 nxProjects:
   - evidence-mcp
-nxTargets:
-  - evidence-mcp:build
-  - evidence-mcp:test
-  - evidence-mcp:typecheck
-  - evidence-mcp:lint
+  - evidence-protocol
 covers:
-  - libs/evidence-mcp/src/index.ts
-  - libs/evidence-mcp/src/cli.ts
+  - libs/evidence-mcp/src/modeling.ts
+  - libs/evidence-protocol/src/modeling.ts
 ---
 
-# `evidence-mcp` Library
+# `evidence-mcp` Modeling MCP Transport
 
-`@evidence/mcp` exposes one tool registry to built-in Pi and external MCP clients. The MCP SDK owns transport; `evidence-model-core` owns graph queries and `evidence-model-session` owns typed writes; desktop services own authorization, Electron IPC, and canvas capture.
+`@evidence/mcp/modeling` adapts the modeling v2 port to the standard MCP SDK. The workspace host binds identity, version and grant; the server does not read or write the model directly. Built-in Pi calls the runtime port without MCP. External clients see only the six-tool contract, narrowed to the connection's grant.
 
-## Connect a client
+## Connect an authorized client
 
-Every desktop launch allocates a new port on `127.0.0.1` and a fresh 256-bit bearer token. Read the current URL and Authorization header from the registered client configuration. Do not put the token in a repository, logs, or screenshots. The server requires the matching loopback Host and rejects browser Origin headers.
-
-Clients that support Streamable HTTP can connect directly. In this example, `endpoint` and `token` come from the registration for the current launch:
+Use the current loopback URL and bearer token from [client registration](../how-to/ai-and-mcp). Keep both in private configuration. The listener rejects nonmatching Host and browser Origin; do not make it public. The following example takes the current authorized endpoint and token as arguments, not from committed files:
 
 ```ts
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
-const client = new Client({ name: 'editor', version: '1.0.0' });
-const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
-  requestInit: { headers: { Authorization: `Bearer ${token}` } },
-});
-try {
-  await client.connect(transport);
-  const state = await client.callTool({ name: 'get_app_state' });
-} finally {
-  await client.close();
+export async function readModelingState(endpoint: string, token: string) {
+  const client = new Client({ name: 'model-reader', version: '1.0.0' }, { capabilities: { experimental: { 'evidence/modeling': { version: 2 } } } });
+  const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  try {
+    await client.connect(transport);
+    const capability = client.getServerCapabilities()?.experimental?.['evidence/modeling'];
+    if (capability?.version !== 2) {
+      throw new Error('Evidence modeling v2 is required');
+    }
+    return await client.callTool({ name: 'get_state', arguments: {} });
+  } finally {
+    try {
+      if (transport.sessionId) await transport.terminateSession();
+    } finally {
+      await client.close();
+    }
+  }
 }
 ```
 
-Stdio-only clients run `evidence mcp --stdio --bridge` with `EVIDENCE_MCP_HTTP_URL` and `EVIDENCE_MCP_BEARER_TOKEN` to reach the same HTTP server. Pi uses the bridge with a separate credential scoped to its own editor and cannot fall back to the foreground window if that credential is no longer valid. After restarting Evidence, confirm external client registration again and reload the client.
+## Host interfaces
 
-## Public entry points
+- `createModelingMcpServer(port)` creates a server for an already authorized `ModelingPort`.
+- `runModelingStdio(port)` serves the bound port over stdio. A desktop stdio client can use the authorized `evidence mcp --stdio --bridge` instead of creating a separate port.
+- `startModelingHttp(port)` creates an authenticated loopback listener. Desktop supplies a factory that binds a port per successful initialization. Use the generated endpoint, not a hard-coded address. Subsequent requests carry `Mcp-Session-Id`; terminating the HTTP session releases that session's grant.
 
-- `startEvidenceMcpHttp({ handleRequest, ownsSessionToken? })` returns a loopback endpoint, bearer token, and close method.
-- `createEvidenceMcpServer`, `createEvidenceTools`, and `TOOL_NAMES` define the same tools in desktop and in-process tests.
-- `createInProcessMcpSession` shares model snapshots, revisions, transactions, sensors, and delivery reads without owning persistence.
-- `@evidence/mcp/cli` provides `runEvidenceMcpStdio({ endpoint, token })` for stdio forwarding.
-
-After a write timeout, check `get_domain_model` for the committed revision before retrying. See [MCP Tools & Boundaries](../reference/mcp-tools) and run `pnpm exec nx test evidence-mcp` to verify protocol and tool behavior.
+An MCP error and a business result are distinct. Read structured tool output and verify the original operation with `inspect` for any unknown write. Never replay it. See [MCP tools and boundaries](../reference/mcp-tools) for the available views and results.

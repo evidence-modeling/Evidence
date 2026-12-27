@@ -50,21 +50,14 @@ Manual diagramming breaks down as soon as a model grows or an AI assistant adds 
    - Each fulfillment request (duration) shares a row with its exclusive confirmations (moment) and supporting evidence, while shared outcomes align naturally to the right;
    - Cross-context links render as dashed lines, and only `plays_role` relationships carry arrows so structural role bindings never look like temporal transitions.
 2. **Human Effort Focuses on High-Leverage Decisions**:
-   - Humans never waste time nudging box coordinates; manual intervention is focused on toggling the **Engineering Lens (`Shift+D`)** to inspect evolution stability tiers (core skeleton / domain policy / volatile edge), locate unisolated cross-contract links, and cycle cardinalities, auditing field provenance, and keeping or reverting AI turns.
+   - Humans never waste time nudging box coordinates; manual intervention is focused on toggling the **Engineering Lens (`Shift+D`)** to inspect evolution stability tiers (core skeleton / domain policy / volatile edge), locate unisolated cross-contract links, and cycle cardinalities, auditing field provenance, and reviewing specific proposed AI changes.
    - Inside the **Delivery Center (`Alt+D`)**, reviewers can audit either the story browser or step-by-step **Flow Review**, aligning every domain story step directly with its projected OpenAPI route and positive/negative examples.
 
-## Spatial Selection & Turn-Level Atomic Review
+## Selection and explicit permission
 
-Making AI-assisted modeling reliable requires both unambiguous context and reversible edits:
-
-- **Selection-Scoped Questions (Spatial Pointer)**: Select one or more cards or a relationship edge and press `/` to ask AI. The runtime gathers the selected entities, context neighborhood, and any active What-If hypothesis (`get_focus_context`) so the assistant never drifts off-topic.
-- **Typed Model Operators**: AI never edits `.evidence/model/*.json` files as raw text. Every write goes through typed domain operators (such as `upsert_entities`, `upsert_relationships`, `roleify_and_invert_dependency`).
-- **Atomic Keep / Revert Gate**:
-  - Each AI turn commits an atomic `PatchTransaction` in the Electron main process;
-  - While a turn is pending review, manual editing, the Glossary and the Delivery Center pause.
-  - Applied AI turns are recorded as single undoable entries. Restore a previous version from the checkpoint timeline.
-
-**Why a Deterministic Harness Instead of Prompt Rules Alone?** Prompt-only warnings such as "do not corrupt JSON" or "remember to validate after edits" still drift over long conversations or untrusted material. Evidence moves those guarantees into code: Pi sessions disable built-in shell/filesystem tools (`noTools: 'builtin'`) and workspace skill/context discovery (`noSkills` / `noContextFiles`), funnel every write through `.strict()` Zod-validated operators, verify changes with in-process native sensors, and feed checkpoint rollback and overwrite signals back into offline Promptfoo regression and ablation suites—see [Agent Harness & Self-Evolution Loop](/en/architecture/agent-harness).
+- **Anchor a task to a record.** Choose a story or receipt in **建模任务** (Modeling Tasks) before asking. Follow verified citations; a missing source remains an open question.
+- **Separate discussion from editing.** In read-only mode the write tool is absent. In edit mode Pi sends a bounded EML program, not raw JSON file edits. The runtime validates permissions and the model revision before it commits.
+- **Approve the specific change.** A high-impact proposal pauses for the trusted host to record a decision. A chat message does not approve it. Inspect the saved receipt or undo the eligible checkpoint; keep replay and delivery results separate. See [Agent Harness](../architecture/agent-harness).
 
 ## Why Executable API Contracts Instead of Natural-Language Specs?
 

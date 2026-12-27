@@ -9,12 +9,13 @@ nxTargets:
   - evidence-mcp:test
   - evidence-agent:test
 covers:
-  - libs/evidence-mcp/src/server/mcpServer.ts
+  - libs/evidence-mcp/src/modeling.ts
+  - libs/evidence-protocol/src/modeling.ts
 ---
 
 # 配置 AI 建模助手与外部 MCP 客户端
 
-**Pi** 是桌面工作台内置的建模助手。**Cursor** 和 **Claude Desktop** 等外部工具可通过授权的 MCP 桥接查询和修改当前打开的模型，但不会替换工作台内的助手。
+**Pi** 是工作台内置助手，按短任务运行。外部客户端另走授权 MCP 连接，不替换 Pi，也不获得用户批准修改的权限。
 
 ## 配置内置 Pi（云端模型与本地 Ollama）
 
@@ -32,7 +33,7 @@ covers:
      - **模型 ID**：本机已拉取的实际模型名
    - 本地端点允许将 API Key 留空。
 4. 点击 **「测试连接」**：工作台会用当前草稿执行一次真实的流式工具调用。测试通过后选中默认模型并点击「保存并应用」。
-5. 回到画布确认输入框旁的模型标识，即可选中任意节点提问或起草模型。
+5. 从编辑器顶栏打开「建模任务」，选择故事或步骤提问或起草。
 
 ::: info 凭据与配置存储位置
 Pi 的配置保存在应用数据目录下的 `pi-agent/`。桌面端使用 Electron `safeStorage` 加密保存 API Key 和订阅凭据；若系统密钥环不可用，凭据只保留在内存中，退出应用后需重新配置。
@@ -40,23 +41,21 @@ Pi 的配置保存在应用数据目录下的 `pi-agent/`。桌面端使用 Elec
 
 ## 通过 MCP 连接 Cursor 或 Claude Desktop
 
-外部编辑器或桌面 AI 客户端可通过 `evidence-desktop` MCP Server 读取当前画布选区、截图和模型状态，或调用受控模型算子：
+1. 先启动一次客户端，再在 Evidence 中打开要授权的项目。从该编辑窗口选择「文件 → 注册或更新 MCP 客户端…」，核对项目、目标文件与权限再确认。Evidence 只更新客户端配置中的 `mcpServers.evidence-desktop` 条目。
+   - Cursor：`~/.cursor/mcp.json`
+   - Claude Desktop（macOS）：`~/Library/Application Support/Claude/claude_desktop_config.json`
+   - Claude Desktop（Windows）：`%APPDATA%\Claude\claude_desktop_config.json`
+2. 使用生成的连接配置，不必在客户端自行设置实验能力。Cursor 的 Streamable HTTP 注册为本机 `/modeling` 端点提供 `Evidence-Modeling-Version: 2` 和 `Authorization: Bearer …`。Claude Desktop 的注册启动随包 `mcp --stdio --bridge`，由桥接补齐缺少的 v2 信息并跟踪 HTTP 会话；显式声明不兼容版本仍会失败。自定义 stdio 客户端用桥接时，从本次注册设置 `EVIDENCE_MCP_HTTP_URL` 和 `EVIDENCE_MCP_BEARER_TOKEN`，不传 `--workspace`、`--flow` 或 `--edit`。不要公开凭据、配置或私有备份。桌面重启后重新注册以更新地址与凭据。
+3. 聚焦目标编辑器再连接。重载后查看 `tools/list`，用 `{}` 调用 `get_state` 核对模型、模式和选区。桌面连接只读，绑定连接时选中的编辑器；关闭窗口会撤销权限，会话也会过期。换项目或会话过期时从目标编辑器重连，不沿用旧引用。没有选区就用 `inspect` 查目标故事或凭证。要编辑或批准提案，请用[建模任务](./ingestion-and-progressive-modeling)。
 
-1. 先启动一次目标客户端，再在 Evidence 中打开项目。选择 **文件 → 注册或更新 MCP 客户端…**，核对目标路径，逐项确认。Evidence 只更新以下文件的 `mcpServers.evidence-desktop` 条目。
-   - **Cursor**：`~/.cursor/mcp.json`
-   - **Claude Desktop（macOS）**：`~/Library/Application Support/Claude/claude_desktop_config.json`
-   - **Claude Desktop（Windows）**：`%APPDATA%\Claude\claude_desktop_config.json`
-2. **重启或重载客户端 MCP**：确认 `evidence-desktop` 状态就绪，列出可用工具后，用 `get_focus_context` 获取画布上下文；仅在工作区不明确时调用 `get_app_state`。找实体 UUID 时用 `search_model_entities`，查看故事或试算时分别用 `inspect_story` 和 `evaluate_rule_or_scenario`。
-3. Cursor 通过 Streamable HTTP 和 Bearer 令牌直连。Claude Desktop 用 Electron 的 Node 模式启动随包 CLI，参数为 `mcp --stdio --bridge`。自定义客户端可运行 `evidence mcp --stdio --bridge`，通过环境变量 `EVIDENCE_MCP_HTTP_URL` 和 `EVIDENCE_MCP_BEARER_TOKEN` 传入本次授权的地址和令牌。桌面每次重启都会轮换端口和令牌，请重新确认注册并重载客户端。客户端配置和 `userData/mcp-backups` 中的私有备份可能包含凭据，请勿提交、记录或截图分享。
+独立客户端可在工作区根运行 `evidence mcp --stdio --workspace .`，默认只读，不继承桌面选区或批准。直连 stdio 的客户端必须在初始化时声明 [`evidence/modeling` v2 能力](../reference/mcp-tools)，可用 `--flow <id>` 选定保存的故事或旅程。仅对可信写客户端，在关闭此项目的其他写入进程后显式添加 `--edit`。该写连接没有审批入口；遇到需要批准的变更，请在可信桌面或交互终端里核对并提交，别在 MCP 上重发。
 
-演练中若规则无法唯一绑定凭证，查看失败步骤的 `bindingDiagnostic`。用 `binding` 核对规则别名，再看 `candidates` 中的实例 ID、来源步骤和引用路径。同一凭证经多条路径传递仍是同一实例；金额和时间相同的两笔回款不能合并。按业务事实从 `allowedBasedOn` 和 `allowedPathParameters` 中选择引用，修改后重新演练。
+## 升级到建模 v2 {#upgrade-to-modeling-v2}
 
-### 迁移已有客户端
+这些步骤适用于支持建模 v2 的配套制品，不表示发布渠道上的任一版本都已切换，或安装包、数据保真、桌面交互、真实 HTTP 与网关性能均已验收。连接前核对实际版本和工具清单。
 
-如果自定义 MCP 配置仍使用 `headless.js --mcp-stdio`，请改用 `evidence mcp --stdio --bridge`。注册菜单会逐项预览文件变更，确认后才写入。如果配置已被修改，请先核对差异再重试。回退应用时，桌面与随包 CLI 要一起回退。
+1. 保留工作区的 `.evidence/model/`、设置和本地材料。桌面应用与随包 CLI 成对更新；独立客户端指向当前 CLI。工具协议换代不会转换已有模型或 CEL 规则。
+2. 重新注册受管连接，重载客户端，按 `tools/list` 重写自维护调用。替换依赖一次性启动上下文、全量读取和逐算子写入的提示或脚本。用 `get_state`、`inspect`、`read_guide` 做有界读取，获授权后用 `execute` 提交 EML，用 `rehearse` 运行回放或假设推演。旧工具、旧载荷与未完成的旧任务不再接受。标准 MCP 传输协议版本不同于建模协议版本。
+3. 新建任务。旧对话、授权与提案不能恢复成执行状态或作为批准。若提交后断开，先查证原操作，不重发。确认磁盘上的模型再决定如何继续编辑。
 
-独立建模时，先关闭该项目的编辑窗口，在项目根目录运行 `evidence mcp --stdio --workspace .`。进程退出后会释放写锁。截图等依赖画布的工具需连接已打开的编辑器。
-
-首轮起草先通过 `get_modeling_bootstrap_context` 的 `businessBrief` 传入材料。写入前复用已有对象并核对规则，只采纳有材料和已确认事实支持的候选。标出待审阅的冲突，把尚无依据的条款记为假设。合同业务用 `grow_contract` 和 `grow_fulfillment` 补齐缺项，再用 `trace_evidence` 追溯已知来源，用 `upsert_stories` 保存故事。领域生命周期用 `grow_domain` 补齐领域对象，再用 `upsert_stories` 保存故事。生长时在下游凭证或标的上用 `tracesTo` 指向上游，在角色上用 `playedBy` 指明扮演方。用 `trace_evidence` 同批提交支撑凭证、边界能力、字段来源与派生规则，再查看 `sensorBlockers`。回看指定对象、关系或审阅请求时使用 `get_focus_context`。[匹配业务材料](../reference/mcp-tools#business-pattern-matching)
-
-所有通过 MCP 提交的模型写入都会在 CLI 运行时经过版本校验，并与画布共用同一套逐轮审阅或撤销栈。完整工具清单见 [MCP 工具清单与边界](../reference/mcp-tools)。
+演练无法唯一绑定凭证时，用步骤的绑定和来源查看实例 ID、来源步骤与引用路径。同一原单通过多条路径传入仍是一个实例；金额和时点相同的两张原单不能合并。用业务原件纠正歧义或缺项后再重放。

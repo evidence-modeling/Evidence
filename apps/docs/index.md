@@ -27,9 +27,9 @@ features:
   - title: 聚焦核心约定，对齐跨角色共识
     details: 告别看板、表单与建表各说各话：从「约定 → 凭证 → 引用与核算」出发，用领域故事与履约建模法沉淀无歧义的数据与引用模型，不代写业务代码。
     link: /concepts/domain-storytelling-and-fm
-  - title: React Flow 导览与 AI 审阅门禁
-    details: 底层 FM Schema 协议保证机器无歧义；上层通过确定性 React Flow 画布呈现实况导览，结合对话式 AI 建模并支持在写入后查看变化或撤回整轮修改。
-    link: /concepts/philosophy
+  - title: 建模任务与画布
+    details: 用只读短任务追溯原件，或预检有明确范围的修改并审批具体高影响提案。保存和回放分别核对。
+    link: /how-to/ingestion-and-progressive-modeling
   - title: CEL 派生与能力契约隔离
     details: 金额、期限与跨期引用核算由服务端 CEL 规则或领域/第三方能力输出求值；导出 OpenAPI 时自动剥离入参并用 HTTP 422 负向用例验证。
     link: /how-to/cel-derivation
@@ -40,7 +40,7 @@ features:
     details: 导出 HAL OpenAPI 3.1、离线 Scalar、能力卡和实现任务。用 oasdiff 查兼容性，用 HTTP 验收测试部署上的服务。
     link: /how-to/ai-coding-workflow
   - title: 可选 OTLP / Langfuse 轨迹观测
-    details: 默认关闭遥测；可按轮次追踪工具调用和 token 用量，将审阅撤回与手动覆盖反馈回流至 Promptfoo 评测套件。
+    details: 默认关闭。按轮次查看模型请求、工具与任务结果的元数据，不导出业务正文。
     link: /how-to/observability
 ---
 
@@ -50,6 +50,8 @@ import DemoFilm from './.vitepress/theme/DemoFilm.vue'
 </script>
 
 <span id="桌面工作台与终端闭环一览"></span>
+
+以下旧录屏用于说明业务原件；当前工作台用法见[建模任务](/how-to/ingestion-and-progressive-modeling)。
 
 <DemoFilm scene="overview" title="读者已扣款 39 元，为什么还不能阅读？">
   内容平台先出账。读者委托支付机构划款，订阅方凭本笔账单的实付凭证登记到账。平台核对金额与 24 小时期限后，才能按开通申请发放阅读权限。

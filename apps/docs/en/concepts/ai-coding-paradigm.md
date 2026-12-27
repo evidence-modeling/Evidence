@@ -16,13 +16,13 @@ Evidence acts as a **control plane built on macro determinism and micro flexibil
 
 Compare three ways teams organize backend delivery:
 
-| Dimension                  | Traditional Hand-Coded Delivery                              | Prose Spec + Unconstrained AI                                   | Macro-Deterministic Control Plane (Evidence)                                          |
-| -------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| **Source of Truth**        | Scattered across tickets, PRDs, and ORM annotations          | Long Markdown specs drifting over long chats                    | **Typed Fulfillment Model (`.evidence/model/`)** + CEL rules                          |
-| **Boundary Enforcement**   | Caught intermittently during manual code review              | Prompt reminders ("never trust client totals") that still leak  | **Derived inputs stripped from OpenAPI 3.1** + fixed 6-step HTTP pipeline             |
-| **Human Review Focus**     | Reading boilerplate handlers and SQL migrations line by line | Rubber-stamping large diffs from sheer review fatigue           | **Auditing contracts and edge branches** (`Keep` / `Revert` turns and What-If probes) |
-| **Test Independence**      | Service and unit tests authored by the same developer        | Same session writes code and tests that match each other's bugs | **External black-box HTTP exam** exported before coding (`evidence test` + Bruno)     |
-| **Implementation Freedom** | Coupled to existing framework boilerplate                    | Free at first, but lacks a regression baseline during refactors | **Zero lock-in on `How`**: pass the HTTP suite in any language or ORM                 |
+| Dimension                  | Traditional Hand-Coded Delivery                              | Prose Spec + Unconstrained AI                                   | Macro-Deterministic Control Plane (Evidence)                                        |
+| -------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| **Source of Truth**        | Scattered across tickets, PRDs, and ORM annotations          | Long Markdown specs drifting over long chats                    | **Typed Fulfillment Model (`.evidence/model/`)** + CEL rules                        |
+| **Boundary Enforcement**   | Caught intermittently during manual code review              | Prompt reminders ("never trust client totals") that still leak  | **Derived inputs stripped from OpenAPI 3.1** + fixed 6-step HTTP pipeline           |
+| **Human Review Focus**     | Reading boilerplate handlers and SQL migrations line by line | Rubber-stamping large diffs from sheer review fatigue           | **Auditing contracts and edge branches** (specific proposals and What-If rehearsal) |
+| **Test Independence**      | Service and unit tests authored by the same developer        | Same session writes code and tests that match each other's bugs | **External black-box HTTP exam** exported before coding (`evidence test` + Bruno)   |
+| **Implementation Freedom** | Coupled to existing framework boilerplate                    | Free at first, but lacks a regression baseline during refactors | **Zero lock-in on `How`**: pass the HTTP suite in any language or ORM               |
 
 Most AI-assisted backend projects lose coherence not because models write bad syntax, but because teams never separate "what must be true externally" from prompts and application code.
 
@@ -31,7 +31,7 @@ Most AI-assisted backend projects lose coherence not because models write bad sy
 In a clean delivery loop, each participant holds one clear layer:
 
 - **Humans own the macro decisions**: what business evidence the system must record (**What**), the causal order and async seams across contexts (**Order**), and the Fulfillment Modeling method used to align multi-party obligations (**Methodology**).
-- **Evidence locks the boundary and the exam**: FM schemas and CEL expressions formalize agreements into repository files, then deterministically project extension-free OpenAPI 3.1 contracts, dependency-aware endpoint slices, and an immutable black-box HTTP acceptance suite (**Verification**). For how Evidence constrains its own modeling runtime, see [Agent Harness & Self-Evolution Loop](/en/architecture/agent-harness).
+- **Evidence locks the boundary and the exam**: FM schemas and CEL expressions formalize agreements into repository files, then deterministically project extension-free OpenAPI 3.1 contracts, dependency-aware endpoint slices, and an immutable black-box HTTP acceptance suite (**Verification**). For how Evidence constrains its own modeling runtime, see [Agent Harness & Engineering Guardrails](/en/architecture/agent-harness).
 - **Coding agents and engineers own the micro implementation**: every internal choice (**How**)—TypeScript, Go, Java, or Rust; relational tables or document stores; hexagonal layers or modular monolith—stays open. As long as HTTP routes, HAL `_links`, status codes, and server-derived values pass the black-box suite, internal code can evolve freely.
 
 In short, Evidence freezes the outside boundary and leaves the inside open. For the canvas design philosophy behind this separation, see [Why Evidence & Canvas Philosophy](/en/concepts/philosophy).
@@ -54,8 +54,8 @@ Full autonomy without checkpoints lets subtle business mistakes ship silently; p
 
 The fix is not more approvals—it is moving human judgment to **high-leverage, irreversible business commitments**:
 
-- **Fact-checking drafts**: Discuss unresolved branches in chat. When the main flow is clear, the assistant can lay down known evidence for people to review and keep or revert on the canvas.
-- **Checkpoint history**. Each desktop AI turn applies as one undoable edit. Review the story and restore any checkpoint in the timeline.
+- **Fact-checking drafts**: Discuss unresolved branches read-only. Switch to an editing task to record confirmed evidence. Review the actual change and approve any high-impact proposal separately.
+- **Checkpoint history**: Review the receipt and undo an eligible saved change while its revision is current. Pending proposals do not change the model.
 - **What-If breach decisions**: Humans decide how overdue deliveries, partial quantities, or missing evidence trigger remedy branches before backend handlers are written.
 - **Publication follows stories.** Review the stories behind each operation and check compatibility with `evidence diff`.
 

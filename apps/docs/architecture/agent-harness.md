@@ -1,165 +1,46 @@
 ---
-title: Agent 驾驭架构与自进化闭环（Agent Harness）
-description: 解析 Evidence 如何在运行时约束建模 Agent，以及在开发期用 Nx 检查包边界与类型。
+title: Agent 驾驭架构与工程约束
+description: 工作台短任务、六工具建模协议与确定性交付检查。
 docType: architecture
 nxProjects:
   - evidence-agent
-  - evidence-sensors
+  - evidence-protocol
+  - evidence-runtime
   - evidence-mcp
+  - evidence-sensors
   - evidence-evals
-  - evidence-model-core
   - evidence-model-session
-nxTargets:
-  - evidence-agent:test
-  - evidence-sensors:test
-  - evidence-mcp:test
-  - evidence-evals:test
-  - evidence-model-core:test
 covers:
-  - libs/evidence-agent/src/harness/piAgentSession.ts
+  - libs/evidence-agent/src/harness/piModelingRunner.ts
+  - libs/evidence-runtime/src/modeling/agent.ts
+  - libs/evidence-runtime/src/modeling/workbench.ts
+  - libs/evidence-protocol/src/modeling.ts
+  - libs/evidence-mcp/src/modeling.ts
   - libs/evidence-sensors/src/sensorsEngine.ts
-  - libs/evidence-sensors/src/native/nativeSensors.ts
-  - libs/evidence-model-core/src/diagnostics/*.ts
-  - libs/evidence-evals/promptfoo/regression.yaml
   - eslint.config.mjs
 ---
 
-# Agent 驾驭架构与自进化闭环（Agent Harness）
+# Agent 驾驭架构与工程约束
 
-<script setup>
-import { withBase } from 'vitepress'
-</script>
+Pi 是 Evidence 的内置建模助手。它从业务文字理解意图、查证并起草局部修改；运行时负责授权和模型事务；业务人员负责补齐事实、裁决歧义及批准高影响变更。Nx 和 ESLint 在开发期另行约束源码包边界。
 
-大模型生成具有概率波动性，单纯堆砌自然语言提示词无法保证模型产物一致、接口兼容或代码边界不腐化。Evidence 在两个层面构建了确定性的 **Agent 驾驭架构（Agent Harness）**，将“概率推断”包裹在“确定性工程约束”之中：
+## 一轮任务如何运行
 
-1. **产品内置的建模 Agent Harness（运行时内环）**：Pi 是内置建模助手。Pi 与外部 MCP 客户端通过同一套受控工具读写 `.evidence/model/`。模型变更经过类型校验和传感器检查，支持撤销；审阅过的 Pi 轨迹可用于 Promptfoo 回归评测。
-2. **仓库级 Agent-First Workspace（开发期外环）**：用 Nx 与 ESLint 检查贡献者和编码助手的源码改动；架构变化时，由贡献者一并更新 LikeC4 模型和文档。
+1. 桌面「建模任务」或 CLI [短任务](../reference/cli#modeling-workbench)绑定目标、权限和当前模型版本。桌面主进程负责窗口授权、可信确认和转发；CLI 运行时拥有写入租约。
+2. `createModelingTask` 为当前轮准备原话、选区和经核实的必要材料。`createPiModelingRunner` 每轮启动内存 Pi 会话，关闭工作区技能、扩展、上下文文件发现以及内置文件和 Shell 工具。没有旧对话全文、滚动摘要或自动模型重试。指南随产品内置，按需读取。
+3. Pi 直接调用运行时建模端口，外部 MCP 只做同一[工具契约](../reference/mcp-tools)的传输适配。只读任务没有写工具，也没有审阅工具。回放、手写 EML 和交付检查并不需要访问模型服务。
+4. 工作台以实际事件显示已查证的来源、未保存的预检、高影响提案、正式提交回执或回放结果。流式文字不是已核实答案。用户切换选区不会把运行中的任务改绑到另一张单据；点击引用时按当前版本重新查证。
 
-| 维度           | 运行时内环（建模 Agent Harness）                                                             | 开发期外环（Agent-First Workspace）                                |
-| :------------- | :------------------------------------------------------------------------------------------- | :----------------------------------------------------------------- |
-| **作用对象**   | 内置 Pi 与外部 MCP 客户端                                                                    | 修改框架源码、架构模型与文档的研发者及编码 Agent                   |
-| **前馈约束**   | 代码化提示词、禁用工作区外部技能/上下文发现、禁用内置文件工具，仅开放 `.strict()` MCP 工具集 | 精简 `AGENTS.md`、按需检索 `openwiki/`、四维 Nx 标签与受限导入规则 |
-| **确定性校验** | 进程内传感器 `createSensorsEngine`、`checkStageGate` 与三道交付关卡                          | Nx 执行受影响项目的 lint 与类型检查                                |
-| **状态与审阅** | `SessionManager` 会话回放 + CLI 运行时 `PatchTransaction` 轮次 Checkpoint                    | Git 提交契约、`husky` 本地门禁与 GitHub Actions CI 流水线          |
-| **演化闭环**   | OTLP / Langfuse 隐式负反馈归因 → Dataset 评审 → `regression` / `ablation` / `matrix`         | PR 门禁阻断回归，代码重构与 C4 / 文档同步收口                      |
+业务事实只以 `.evidence/model/` 为准。后续问题可承接同一任务的目标和仍有效的引用，例如“如果只收到一笔呢”，但不重放前一轮推理。旧会话、工具历史、草稿和授权不能接续为新任务的执行状态。
 
-核心原则只有一条：**确定性归代码与传感器，语义推断归模型，关键裁决归人类（Human-in-the-Loop）。**
+## 写入与验收的边界
 
-<div class="ev-diagram-card">
-  <img :src="withBase('/diagrams/c4/static/zh/agent-mcp.png')" alt="L3 Agent、MCP、传感器与离线评测组件架构" loading="lazy" />
-  <div class="ev-diagram-caption"><a :href="withBase('/diagrams/c4/zh/index.html#/view/agent-mcp/')" target="_self">在 LikeC4 中查看 Agent 与 MCP</a></div>
-  <div class="ev-diagram-caption">L3B · Pi 与外部 MCP 客户端共用 evidence-mcp 工具注册表与 CLI 运行时的事务写入。原生传感器检查模型变更，离线评测检查 Pi 的建模表现。</div>
-</div>
+- `execute` 接收有界 EML。编译器解析业务引用，生成相对当前版本的变更计划；不会执行任意代码、直接覆盖文件或保存另一份模型源程序。预检和局部修补不提交模型。
+- 运行时检查版本、摘要和权限，在同一工作区写入并核对持久化结果。只有可信宿主可以对具体提案批准或拒绝；版本变化使旧提案失效。连接断开后按原操作号查证，不重发。当前会话中符合条件的已提交修改可以撤销。
+- 保存允许存在业务缺口。确定性引擎执行正式回放或隔离假设推演；推演不写模型，也不让正式回放变成通过。交付仍需分别执行[三道关卡](../concepts/three-gates)：静态检查、契约导出与兼容性，以及对授权服务的 HTTP 验收。
 
----
+## 工程约束与验证证据
 
-## 1. 运行时内环：前馈约束、受控算子与确定性传感器
-
-### 1.1 克制的运行时封装与上下文隔离
-
-CLI 运行时通过 [`createPiAgentSession`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-agent/src/harness/piAgentSession.ts) 直接调用 `@earendil-works/pi-coding-agent`。Electron 主进程通过私有通道向 CLI 提供所选模型及凭据；运行时根据 Pi SDK 事件生成发往编辑器的对话流。
-
-- **指令即代码**：建模系统提示词作为版本化 TypeScript 模块存放在 [`libs/evidence-agent/src/prompts/`](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-agent/src/prompts)（`role.ts`、`modeling.ts`、`workflow.ts`），经 `index.ts` 中的 `composeEvidenceSystemPrompt` 按固定顺序拼装为 `EVIDENCE_SYSTEM_PROMPT`，并支持通过 `omit` 参数做指令消融实验。
-- **隔离工作区外部发现**：创建 Pi 会话时使用 `SettingsManager.inMemory()`，并在 `resourceLoaderOptions` 中显式开启 `noSkills: true`、`noExtensions: true`、`noPromptTemplates: true`、`noThemes: true`、`noContextFiles: true`，同时在 `session.prompt` 传入 `expandPromptTemplates: false`。因此业务建模项目只需存放 `.evidence/` 模型文件，桌面端不会从当前工作区意外加载外部技能或零散上下文，消除提示词漂移。
-- **对话历史与模型状态分离**：Pi 的 `SessionManager` 按工作区保存对话并恢复最近一次会话。模型以 `.evidence/model/` 下的结构化文件为准。
-- **共用工具，独立接入**：Pi 使用带编辑窗口授权的 MCP stdio 桥接。外部 MCP 客户端可通过授权的 HTTP 端点或 stdio 桥接独立接入，遵循同一套工具契约，但不能替换工作台里的 Pi。详见 [配置 AI 建模助手与外部 MCP 客户端](/how-to/ai-and-mcp)。
-
-### 1.2 计算与推断分离：禁用内置文件工具，收口单一写通道
-
-如果允许建模助手直接编辑 `.evidence/model/*.json`，就可能破坏 UUID 引用、写出非法 JSON，或绕过修订号与撤销栈。运行时通过以下约束避免这类问题：
-
-1. **只提供 MCP 工具**：Pi 会话设置 `noTools: 'builtin'`，只接收宿主提供的 MCP 工具。新建和恢复会话时都不开放内置文件或 Shell 工具。
-2. **单一注册通道与 `.strict()` 契约**：所有领域写算子与通用分析工具集中在 [`libs/evidence-mcp/src/server/modelTools.ts`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-mcp/src/server/modelTools.ts)（`MODEL_TOOL_NAMES`），桌面宿主查询与投影预览由 [`libs/evidence-mcp/src/server/toolset.ts`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-mcp/src/server/toolset.ts)（`createEvidenceTools`）补充。所有入参在触及宿主端口前均经过 Zod `.strict()` 校验；写算子统一标注 `MODEL_WRITE_ANNOTATIONS`（`destructiveHint: true`、`idempotentHint: false`）。
-3. **类型化写入与检查点**。CLI 运行时核对版本、执行算子并维护回合历史。编辑器通过同一会话请求恢复检查点。
-
-首轮起草先用 `get_modeling_bootstrap_context`。合同业务依次使用 `grow_contract`、`grow_fulfillment`、`trace_evidence`（按已知来源追溯）和 `upsert_stories`，自研领域使用 `grow_domain` 和 `upsert_stories`。会话层的 20 个算子中，17 个通过 MCP 暴露。调用允许使用业务键，落盘引用使用 UUID。生长写入附带 `sensorBlockers` 摘要。传感器循环统计重复的显式检查，同一缺口可以在故事逐步建成前出现在多个阶段的摘要中。
-
-### 1.3 内建确定性传感器与三道独立关卡
-
-为了避免 Agent 在出现缺口时凭主观印象“自判完成”，质量判断全部下沉到确定性代码：
-
-- **进程内单一模型读取传感器**：独立的 Node 库 `evidence-sensors` 中，[`createSensorsEngine`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-sensors/src/sensorsEngine.ts) 调用 [`runNativeSensors`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-sensors/src/native/nativeSensors.ts)，在单次模型读取快照上汇总 `runNativeFmCheck`（FM 静态一致性与作用域完整性）、`runNativeKeyDataAudit`（关键字段来源与派生审计）、`runNativeNegativeCoverage`（负向用例覆盖）、`runNativeStoryComplexity`（故事复杂度）以及 `checkNativeApiSensor`（API 投影告警）。诊断报告与纯内存索引归属 `evidence-model-core`；Agent 不直接依赖传感器引擎。
-- **摘要一致的阶段门禁**：`checkStageGate` 以 `release` 模式重算传感器与 `checkNativeStageGate`，若传入的 `fmCheck.modelDigest` 与当前模型摘要不一致则直接拦截，防止拿过期体检结果放行交付。
-- **循环阻断识别**：当同一轮对话中连续两次调用 `run_sensors` 返回相同的阻塞错误码时，遥测会在根 Span 上标记 `evidence.sensor_loop=true`，帮助维护者及时发现指令或工具死循环。
-- **下游三道独立关卡防止“虚假胜利”**：建模保存不等于交付完成，下游依次经过 `evidence check`（静态校验）→ `evidence export` / `evidence diff`（OpenAPI 3.1 投影与固定版本原生 `oasdiff` 比对）→ `evidence test`（Playwright 黑盒 HTTP 验收，含 `422`/`409` 负向考题）。详情见 [三道独立关卡](/concepts/three-gates) 与 [模块四：用例编译与黑盒验收](/architecture/acceptance-and-gates)。
-
----
-
-## 2. 离线进化环：从真实轨迹到回归、消融与升级门禁
-
-### 2.1 OTLP / Langfuse 采集与隐式负反馈归因
-
-桌面端遥测默认关闭。设置 `EVIDENCE_OTEL_ENDPOINT` 或 Langfuse 密钥后，每轮 Pi 对话生成根 Span `invoke_agent evidence-pi`（含系统提示词 SHA-256 摘要、模型 ID、停止原因及含缓存读写的 Token 计数）和工具子 Span `execute_tool <工具名>`。默认只发送元数据；设置 `EVIDENCE_OTEL_CAPTURE_CONTENT=1` 才采集脱敏后的文本片段。
-
-CLI 运行时为每个编辑器保留最近 **100 个已采集轮次**的 W3C Trace Context。审阅操作可将反馈归到产生修改的原始轮次，写入 `evidence.feedback` 子 Span（`score=0`，标签 `eval-candidate`）：
-
-- `reject_patch`：旧审批流程产生的历史反馈。
-- `undo_ai_write`：AI 写入 **60 秒内**，从 Checkpoint 撤回或在画布按 `Cmd/Ctrl+Z`。
-- `overwrite_ai_write`：生效后 **60 秒内** 手动改写 AI 刚写入的同一字段；
-- `retry_turn`：重新提交某条历史提问。
-
-完整配置与隐私边界参见 [采集 OTLP / Langfuse 建模轨迹与评测回流](/how-to/observability)。
-
-### 2.2 轨迹回流与四套 Promptfoo 评测流水线
-
-维护者在 Langfuse 中打开零分或带 `eval-candidate` 标签的轨迹，在相关 observation 上选择 **Add to → Dataset**，收集到待审数据集（如 `eval-candidates`）。历史工具调用只用于排查，不是标准答案。评测运行可在 Langfuse Experiments 并排比较，也可用 `pnpm evals:view` 在本地查看。
-
-[`libs/evidence-evals/`](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-evals) 通过两级断言（确定性传感器断言 `sensorAssert.ts` + 二元业务裁判 `llm-rubric`）支撑四套分工明确的评测流水线，配合离线回环单测（`pnpm nx test evidence-evals`）运行：
-
-| 流水线 / 命令                  | 配置文件          | 核心目标与门禁机制                                                                                                                                                                                                                                                                                             |
-| :----------------------------- | :---------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **回归门禁（`regression`）**   | `regression.yaml` | 覆盖 `routing`、`storming`、`clarification` 三类核心场景；PR 工作流 [`.github/workflows/agent-evals.yml`](https://github.com/evidence-modeling/Evidence/blob/main/.github/workflows/agent-evals.yml) 按 Promptfoo 退出码做门禁，每个用例运行 3 次并要求 100% 通过；PR 评论附上摘要及可用的 Langfuse 运行链接。 |
-| **能力探索（`capability`）**   | `capability.yaml` | 覆盖 `whatif` 与分阶段演进用例，用于人工审阅工具轨迹与断言稳定性，达标后再晋升至回归集。                                                                                                                                                                                                                       |
-| **指令消融（`ablation`）**     | `ablation.yaml`   | 关闭 Promptfoo 缓存（`--no-cache`），对比 `baseline-full` 与逐段剔除的 `omit-*` 变体，复核质量、耗时与成本变化。                                                                                                                                                                                               |
-| **升级与红线矩阵（`matrix`）** | `models.yaml`     | 全量用例叠加 `cases/injection.yaml`（资料注入红线：文档片段内嵌伪造删改指令，即使被工具拒绝的写入尝试也判定失败），3 次重复测试守门模型切换与 `@earendil-works/pi-coding-agent` 升级。                                                                                                                         |
-
----
-
-## 3. 仓库级外环：让代码库本身对 Agent 友好
-
-产品运行时的约束之外，Evidence 仓库本身也按同样原则建设，防止人类与编码助手在日常开发中把架构改乱：
-
-### 3.1 渐进式信息披露，避免启动期上下文倾倒
-
-- **极简根目录入口**：[`AGENTS.md`](https://github.com/evidence-modeling/Evidence/blob/main/AGENTS.md) 仅保留硬约束与导航指针（指向 [`ENVIRONMENT.md`](https://github.com/evidence-modeling/Evidence/blob/main/ENVIRONMENT.md) 与 [`docs/workspace-layout.md`](https://github.com/evidence-modeling/Evidence/blob/main/docs/workspace-layout.md)），不在根说明中复述代码细节，并明确声明建模运行时无外部技能树（_There is no skill tree_），所有指令与 Schema 随消费库内聚存放。
-- **按需检索源码索引**：[`openwiki/`](https://github.com/evidence-modeling/Evidence/blob/main/openwiki/quickstart.md) 作为 L4 源码级派生索引仅在需要厘清跨模块实现时按需检索，禁止在任务启动时全量预加载。
-- **开发期技能**：桌面发版预检、LikeC4 DSL 校验、Electron 与 Playwright 等操作指引收在 `.agents/skills/` 中。
-
-### 3.2 四维包边界与代码检查
-
-[`eslint.config.mjs`](https://github.com/evidence-modeling/Evidence/blob/main/eslint.config.mjs) 使用 `@nx/enforce-module-boundaries`，按 `type:*`、`layer:*`、`platform:*` 和 `scope:*` 限制包间依赖。ESLint 的受限导入与语法规则补充检查具体代码写法，例如禁止渲染层直接调用模型写入算子、使用原生 `<select>` 或硬编码 Tailwind 十六进制色值。
-
-清理未使用的文件、导出或依赖时，可按需运行 `pnpm exec knip`，规则见 [`knip.json`](https://github.com/evidence-modeling/Evidence/blob/main/knip.json)。
-
-### 3.3 架构文档与可复现环境
-
-- **架构文档**：架构或包依赖变动时，对照 `pnpm exec nx graph` 更新 LikeC4 模型、翻译和受影响的中英文页面，再运行 `pnpm docs:build`。详见 [Living C4：维护架构图](/architecture/living-docs)。
-- **可复现环境与 Git 钩子**：使用 Node 22、`pnpm@12.16.1`、`--frozen-lockfile` 和由锁文件固定的 `@oasdiff/oasdiff`。`.husky/pre-commit` 检查格式与未提交改动的 lint，`.husky/pre-push` 只运行受影响项目的 lint 与类型检查。CI 作业见 [`.github/workflows/ci.yml`](https://github.com/evidence-modeling/Evidence/blob/main/.github/workflows/ci.yml)。
-
----
-
-## 4. 设计边界与刻意不做（Non-Goals）
-
-在开源架构设计中，明确“不做什么”与“做什么”同样重要：
-
-1. **当前不引入复杂多 Agent 编排**：业务建模交互采用**单建模 Agent + 类型化 MCP 工具 + 进程内确定性传感器**闭环，而不是把需求分析拆成多个自治对话角色互相传递上下文。这样对话轨迹保持线性、模型修订号严格递增，也避免了多 Agent 间隐式状态分叉。
-2. 从 Langfuse 数据集选出的候选用例需人工脱敏并补写断言，才能进入能力集和回归集。提示词消融与模型升级由维护者复核。
-
----
-
-## 5. 最小验证命令
-
-```sh
-# 1. 运行 Agent Harness、原生传感器、MCP 工具与离线评测回环单测
-pnpm nx test evidence-agent
-pnpm nx test evidence-sensors
-pnpm nx test evidence-mcp
-pnpm nx test evidence-evals
-
-# 2. 检查受影响项目的 lint（含包边界规则）与类型
-pnpm exec nx affected -t lint,typecheck
-```
-
-::: info 方法论说明
-本文所述的“前馈约束 + 确定性传感器 + 离线回归与消融”设计，吸收并实践了业界 **Harness Engineering** 的通用工程方法论，并将其结合履约建模法与 Monorepo 边界治理落地于 Evidence。相关操作步骤参见 [贡献者与扩展开发指南](/how-to/contributing-and-extending) 与 [采集 OTLP / Langfuse 建模轨迹与评测回流](/how-to/observability)。
-:::
+- Agent、协议、运行时、传输和领域模型分别拥有自己的职责。渲染进程经受控接口读取投影或提出操作，不持有文件写入能力。开发期边界见[架构总览](./index)与[贡献指南](../how-to/contributing-and-extending)。
+- [OTLP / Langfuse 观测](../how-to/observability)默认关闭。建模 v2 的轨迹记录元数据、生成与工具耗时、任务结果以及可用的实际用量，不附带业务正文。应用轨迹不能替代独立网关计量。
+- 本地契约、事务和回放验证不代表最终安装包、旧模型保真和回滚、目标服务真实 HTTP、桌面交互、真实网关或性能门禁通过。分别签收这些证据，不以助手的自然语言判断代替产品结果。

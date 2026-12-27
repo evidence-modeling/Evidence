@@ -16,7 +16,6 @@ model {
       -[inproc]-> evidence.libs.evidence-protocol 'Consumes versioned editor requests'
       -[inproc]-> evidence.libs.evidence-acceptance 'Shares contract diff and live chain receipt DTO types'
       -[inproc]-> evidence.libs.evidence-acceptance-compiler 'Shares route negative case DTO types'
-      -[inproc]-> evidence.libs.evidence-agent 'Shares Agent stream event types'
       -[inproc]-> evidence.libs.evidence-api 'Shares delivery preview & OpenAPI DTOs'
       -[inproc]-> evidence.libs.evidence-model-core 'Shares story projection and diagnostic types'
       -[inproc]-> evidence.libs.evidence-fulfillment 'Shares What-If result types'
@@ -37,7 +36,7 @@ model {
       }
       -[inproc]-> evidence.libs.desktop-contracts 'Uses project, AI and MCP contracts'
       -[inproc]-> evidence.libs.evidence-agent 'Resolves Pi configuration and checks model providers'
-      -[inproc]-> evidence.libs.evidence-mcp 'Hosts local MCP bridge server and request handler'
+      -[inproc]-> evidence.libs.evidence-mcp 'Serves an authorized read-only MCP connection for the owning editor'
       -[inproc]-> evidence.libs.evidence-runtime 'Uses local configuration, templates, draft checks and launch types'
       -[inproc]-> evidence.libs.evidence-model-io 'Checks model directories and updates external MCP client settings'
       -[inproc]-> evidence.libs.evidence-schema 'Uses model snapshot types for project summaries'
@@ -105,7 +104,7 @@ model {
       -[inproc]-> evidence.libs.desktop-ui-kit 'Renders controls and theme tokens'
       -[inproc]-> evidence.libs.evidence-canvas-interaction 'Resolves model targets and lays out the visible graph'
       -[inproc]-> evidence.libs.evidence-model-core 'Queries DomainGraph and reads diagnostic overlays'
-      -[inproc]-> evidence.libs.evidence-model-session 'Dispatches typed operator mutations'
+      -[inproc]-> evidence.libs.evidence-model-session 'Uses types for manual edits without writing workspace files'
       -[inproc]-> evidence.libs.evidence-schema 'Reads AST entities and relationships'
       -[testdep]-> evidence.libs.desktop-testing 'Vitest fixtures'
     }
@@ -133,19 +132,15 @@ model {
 
     desktop-feature-agent = component 'desktop-feature-agent' {
       #layer-feature
-      technology 'React / AI Turns & Checkpoints'
-      summary 'Adapts the chat thread, imports sketches and presents turn checkpoints'
+      technology 'React / Turn Checkpoints'
+      summary 'Subscribes to checkpoint history and locates affected flows'
       metadata {
         nxProject 'desktop-feature-agent'
         layer 'feature'
         platform 'browser'
         scope 'desktop'
       }
-      -[inproc]-> evidence.libs.desktop-contracts 'Uses agent IPC types'
-      -[inproc]-> evidence.libs.desktop-ui-chat 'Renders assistant-ui thread'
-      -[inproc]-> evidence.libs.desktop-ui-kit 'Renders review controls'
-      -[inproc]-> evidence.libs.evidence-model-session 'Reads and restores ModelSession checkpoints'
-      -[inproc]-> evidence.libs.evidence-schema 'Displays entity metadata'
+      -[inproc]-> evidence.libs.evidence-model-session 'Subscribes to editor checkpoint changes'
       -[testdep]-> evidence.libs.desktop-testing 'Vitest fixtures'
     }
 
@@ -191,7 +186,7 @@ model {
   evidence.desktop-host -[inproc]-> evidence.libs.evidence-protocol 'Validates app server messages'
   evidence.desktop-host -[inproc]-> evidence.libs.desktop-contracts 'Implements Electron IPC channels'
   evidence.desktop-host -[inproc]-> evidence.libs.desktop-native 'Uses the project catalog, local settings, MCP bridge and AI configuration'
-  evidence.desktop-host -[inproc]-> evidence.libs.evidence-mcp 'Types window-bound MCP requests and results'
+  evidence.desktop-host -[inproc]-> evidence.libs.evidence-mcp 'Binds external MCP reads to an authorized editor session'
   evidence.desktop-host -[testdep]-> evidence.libs.evidence-api 'Uses hypermedia contracts in chain integration tests'
   evidence.desktop-host -[testdep]-> evidence.libs.evidence-delivery-pipeline 'Tests artifact generation'
   evidence.desktop-host -[testdep]-> evidence.libs.evidence-model-io 'Sets up workspace fixtures on disk'
@@ -201,14 +196,14 @@ model {
 
   // Desktop Renderer (Browser UI) composition edges
   evidence.desktop-renderer -[inproc]-> evidence.libs.desktop-contracts 'Consumes preload window.evidenceAPI types'
-  evidence.desktop-renderer -[inproc]-> evidence.libs.desktop-feature-agent 'Mounts the AI conversation and checkpoint summary'
+  evidence.desktop-renderer -[inproc]-> evidence.libs.evidence-protocol 'Validates workbench events and recovers sequence gaps via snapshots'
+  evidence.desktop-renderer -[inproc]-> evidence.libs.desktop-feature-agent 'Locates checkpoints for modeling turns'
   evidence.desktop-renderer -[inproc]-> evidence.libs.desktop-feature-canvas 'Mounts the canvas with read-only chain overlays'
   evidence.desktop-renderer -[inproc]-> evidence.libs.desktop-feature-delivery 'Mounts the delivery hub and chain session'
   evidence.desktop-renderer -[inproc]-> evidence.libs.desktop-feature-ledger 'Opens the entity ledger'
   evidence.desktop-renderer -[inproc]-> evidence.libs.desktop-feature-story 'Mounts story playback, What-If, and step contracts'
   evidence.desktop-renderer -[inproc]-> evidence.libs.desktop-ui-chat 'Renders proposal reviews and draft recovery'
   evidence.desktop-renderer -[inproc]-> evidence.libs.desktop-ui-kit 'Renders shell controls & tokens'
-  evidence.desktop-renderer -[inproc]-> evidence.libs.evidence-agent 'Imports browser-safe agent types'
   evidence.desktop-renderer -[testdep]-> evidence.libs.evidence-api 'Checks read story generation in integration tests'
   evidence.desktop-renderer -[inproc]-> evidence.libs.evidence-canvas-interaction 'Initializes edge routing and shares navigation types'
   evidence.desktop-renderer -[inproc]-> evidence.libs.evidence-model-core 'Reads story steps and resolves cross-feature navigation'

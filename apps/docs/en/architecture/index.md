@@ -45,7 +45,7 @@ Use the table to find the owner of a rule. The LikeC4 component and sequence vie
 | Delivery       | `api` projects contracts. `delivery-pipeline` selects outputs, checks ownership and publishes while the revision remains current.                                                                                                                           |
 | Verification   | `sensors` aggregates diagnostics, `acceptance-compiler` compiles plans and `acceptance` runs HTTP checks. Runtime decides the outcome for each command and stage.                                                                                           |
 | Workspace      | Runtime owns the writer lease and coordinates saving and publication. `model-io` determines source membership, hashes the bytes and manages file access.                                                                                                    |
-| Assistant      | Agent manages conversations and MCP exposes tools. Runtime applies the active turn's approval policy and checks write receipts. In-memory evaluations share derived read maintenance with production sessions.                                              |
+| Assistant      | Pi runs bounded modeling tasks. MCP exposes the same modeling v2 contract to external clients. The runtime verifies grants, revisions and durable receipts.                                                                                                 |
 
 The desktop workbench, CLI and protocol expose those decisions to callers. When a user opens a step for debugging, the workbench locates the flow and step by reference. The delivery feature then checks which occurrence of the call produced the case.
 
@@ -98,14 +98,14 @@ Packages declare their boundaries with `nx.tags`. When you run `nx lint`, `@nx/e
   <div class="ev-diagram-caption">L3A · From schema and modeling through OpenAPI projection, acceptance compilation, and workspace delivery</div>
 </div>
 
-The CLI calls Runtime for exports and continuous delivery. Runtime holds the workspace lease until pending publication finishes. For a read-only diff, the CLI calls Acceptance directly and chooses the output format and exit code. The model core supplies focus facts, and MCP decides which question to ask next.
+The CLI calls Runtime for exports and continuous delivery. Runtime holds the workspace lease until pending publication finishes. For a read-only diff, the CLI calls Acceptance directly and chooses the output format and exit code. The modeling port provides bounded reads of current facts; MCP only transports requests and results.
 
 ### 4.2 Agent, MCP Bridge, Native Sensors & Offline Evals
 
 <div class="ev-diagram-card">
   <img :src="withBase('/diagrams/c4/static/en/agent-mcp.png')" alt="L3 Agent, MCP, Sensors and Evals" loading="lazy" />
   <div class="ev-diagram-caption"><a :href="withBase('/diagrams/c4/en/index.html#/view/agent-mcp/')" target="_self">Explore Agent and MCP in LikeC4</a></div>
-  <div class="ev-diagram-caption">L3B · desktop-native routes MCP calls to the owning CLI session. evidence-runtime writes the model, runs sensors and publishes artifacts.</div>
+  <div class="ev-diagram-caption">L3 · Pi calls the modeling runtime directly. An authorized desktop MCP bridge reads from the owning workspace. Runtime saves approved edits and delegates verification and publication.</div>
 </div>
 
 ### 4.3 Desktop Workbench & Typed IPC Boundary
@@ -130,8 +130,8 @@ Search and diagnostic navigation resolve object identities from the full model. 
 </div>
 
 <div class="ev-diagram-card">
-  <img :src="withBase('/diagrams/c4/static/en/flow-desktop-mcp-write.png')" alt="Sequence showing how a desktop MCP write reaches the owning CLI session, saves the model, and publishes artifacts" loading="lazy" />
-  <div class="ev-diagram-caption"><a :href="withBase('/diagrams/c4/en/index.html#/view/flow-desktop-mcp-write/')" target="_self">Explore the desktop MCP write sequence in LikeC4</a></div>
+  <img :src="withBase('/diagrams/c4/static/en/flow-desktop-mcp-write.png')" alt="Sequence showing desktop writes and authorized external MCP reads through the owning CLI session" loading="lazy" />
+  <div class="ev-diagram-caption"><a :href="withBase('/diagrams/c4/en/index.html#/view/flow-desktop-mcp-write/')" target="_self">Explore desktop writes and external MCP reads in LikeC4</a></div>
 </div>
 
 ## 6. Modular Pipeline Guides
@@ -143,4 +143,4 @@ Search and diagnostic navigation resolve object identities from the full model. 
 | **Module 3**            | [OpenAPI 3.1 & Hypermedia Projection](/en/architecture/api-projection)            | `evidence-api`                                                                                                                                                   | Validated model and stories → `EvidenceApiSnapshot`, OpenAPI 3.1, `topology.json`                                       |
 | **Module 4**            | [Acceptance Compilation & Black-Box Gates](/en/architecture/acceptance-and-gates) | `evidence-acceptance-compiler`, `evidence-acceptance`, `evidence-delivery-pipeline`                                                                              | Stories + routes → acceptance suite, negative derived flows, `oasdiff` & HTTP/Fuzz reports                              |
 | **Diagram Maintenance** | [Living C4: Maintaining Architecture Diagrams](/en/architecture/living-docs)      | `docs/architecture/*.c4`, `apps/docs/scripts/`                                                                                                                   | LikeC4 model and translations → bilingual interactive sites and PNGs                                                    |
-| **Agent Harness**       | [Agent Harness & Self-Evolution Loop](/en/architecture/agent-harness)             | `evidence-agent`, `evidence-sensors`, `evidence-mcp`, `evidence-evals`                                                                                           | Isolated prompts + disabled builtin tools + native sensors + Promptfoo repeat stability / ablation                      |
+| **Agent Harness**       | [Agent Harness & Engineering Guardrails](/en/architecture/agent-harness)          | `evidence-agent`, `evidence-runtime`, `evidence-mcp`, `evidence-protocol`                                                                                        | Bounded tasks, scoped tools, local previews and durable receipts                                                        |
