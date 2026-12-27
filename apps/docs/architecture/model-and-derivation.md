@@ -75,7 +75,7 @@ import { withBase } from 'vitepress'
 
 EML（Evidence Modeling Language）表达一次编辑，不是第二份模型源文件。`@evidence/language` 只做解析，返回带源码范围的 AST 或诊断，不依赖领域模型。`@evidence/compiler` 结合只读快照解析引用，复用 `@evidence/model-core` 和 `@evidence/schema` 产出有序变更计划；编译失败只返回诊断，不改模型。两库都标记为 `type:lib`、`layer:domain`、`platform:universal`、`scope:model`。
 
-计划类型由 `@evidence/model-core/change-plan` 定义。`evidence-model-session` 在隔离草稿中执行计划，不反向依赖编译器；不通过校验的计划不产生部分变更。对 `evidence-runtime` 而言，编译器只是隔离工作区集成测试的依赖。`@evidence/protocol/modeling` 定义独立的协议契约，生产 Agent、MCP 注册表与桌面写入入口仍走上述既有算子路径。
+计划类型由 `@evidence/model-core/change-plan` 定义。`evidence-model-session` 在隔离草稿中执行计划，不反向依赖编译器。`@evidence/runtime/modeling` 使用解析器识别重复诊断，调用编译器准备变更，在写租约内校验并保存，重读成功后才发布历史。它把 `@evidence/protocol/modeling` 接到独立的 `@evidence/mcp/modeling` 传输端口。生产 Agent、MCP 注册表与桌面写入入口仍走上述既有算子路径。
 
 ---
 

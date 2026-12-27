@@ -75,7 +75,7 @@ The three engines below share `layer:domain` and `platform:universal`. Dependenc
 
 Evidence Modeling Language (EML) describes one edit, not a second model source file. `@evidence/language` parses text into an AST with source ranges or returns diagnostics. It does not depend on the domain model. `@evidence/compiler` resolves references against a read-only snapshot and uses `@evidence/model-core` and `@evidence/schema` to produce an ordered change plan. Compilation errors return diagnostics without editing the model. Both libraries carry `type:lib`, `layer:domain`, `platform:universal`, and `scope:model`.
 
-`@evidence/model-core/change-plan` defines the plan types. `evidence-model-session` executes plans on an isolated draft without depending on the compiler. A plan that fails validation leaves no partial changes. The compiler is a test-only dependency of `evidence-runtime` for isolated workspace integration tests. `@evidence/protocol/modeling` defines the standalone protocol contract; the production Agent, MCP registry, and desktop write entry points still use the existing operator path above.
+`@evidence/model-core/change-plan` defines the plan types. `evidence-model-session` executes plans on an isolated draft without depending on the compiler. `@evidence/runtime/modeling` uses the parser to identify repeated diagnostics and the compiler to prepare changes. It validates and saves under the writer lease, then rereads the saved model before publishing history. It connects `@evidence/protocol/modeling` to a separate `@evidence/mcp/modeling` transport port. The production Agent, MCP registry and desktop write entry points still use the existing operator path above.
 
 ---
 

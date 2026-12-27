@@ -320,7 +320,8 @@
   },
   "edgeLabels": {
     "[...]": "[...]",
-    "Compiles EML for isolated workspace integration tests": "在隔离工作区集成测试中编译 EML",
+    "Identifies repeated diagnostics on working drafts": "识别工作稿中重复的诊断",
+    "Compiles EML for isolated workspace transactions": "为隔离工作区事务编译 EML",
     "Checks compiled rule behavior in integration tests": "在集成测试中检查编译后的规则行为",
     "Parses EML and retains source ranges": "解析 EML 并保留源码范围",
     "Resolves model references and shares change-plan types": "解析模型引用并共享变更计划类型",
