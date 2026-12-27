@@ -640,7 +640,7 @@ async function run() {
   const canvasTools = editor.getByRole('group', { name: '画布工具' });
   const canvas = editor.locator('[data-region="canvas-viewport"]');
   const stage = editor.locator('[data-region="story-first-stage"]');
-  const composer = stage.locator('[data-region="editor-ai-composer"]');
+  const composer = stage.getByRole('region', { name: 'AI 指令', exact: true });
   const inputRow = composer.locator('[data-slot="editor-ai-input-row"]');
   const world = canvas.locator('.react-flow__viewport');
   await review.waitFor();
@@ -651,7 +651,7 @@ async function run() {
   );
   assert.equal(
     await topBar
-      .getByRole('button', { name: /待确认|待拍板|模型检查|重新检查/ })
+      .getByRole('button', { name: /待确认|待拍板|模型检查|重新检查|建模任务/ })
       .count(),
     0,
   );
@@ -807,7 +807,7 @@ async function run() {
   await editor.keyboard.press('ControlOrMeta+L');
   await thread.waitFor();
   assert(
-    await editor
+    await composer
       .getByRole('textbox', { name: '业务场景' })
       .evaluate((element) => document.activeElement === element),
   );
@@ -1001,39 +1001,61 @@ async function run() {
   );
 
   // Edits belong to the trusted workbench, never the external read-only bridge.
-  await topBar.getByRole('button', { name: '建模任务' }).click();
-  const panel = editor.getByRole('complementary', { name: '建模任务' });
-  const program = panel.getByRole('textbox', { name: 'EML 工作稿' });
-  const edit = async (source) => {
-    const reset = panel.getByRole('button', { name: '新建任务' });
-    if (await reset.isVisible()) await reset.click();
-    for (const [name, option] of [
-      ['任务权限', '编辑模型'],
-      ['操作', 'EML 工作稿'],
-    ]) {
-      await panel.getByRole('combobox', { name, exact: true }).click();
-      await editor.getByRole('option', { name: option, exact: true }).click();
-    }
+  await composer.getByRole('button', { name: '展开对话', exact: true }).click();
+  await thread.waitFor();
+  await composer.getByRole('radio', { name: '编辑模型', exact: true }).click();
+  const editMode = composer.getByRole('radio', {
+    name: '编辑模型',
+    exact: true,
+    checked: true,
+  });
+  const tools = composer.getByRole('button', { name: '工具', exact: true });
+  const newChat = thread.getByRole('button', { name: '新对话', exact: true });
+  const program = thread.getByRole('textbox', {
+    name: 'EML 工作稿',
+    exact: true,
+  });
+  const savedVersion = thread.getByText(/已保存版本/);
+  const submitDraft = async (source, preview = false) => {
+    await editMode.waitFor();
+    await tools.click();
+    await editor
+      .getByRole('menuitem', { name: 'EML 工作稿', exact: true })
+      .click();
+    assert.equal(await program.inputValue(), '');
     await program.fill(source);
-    await panel.getByRole('button', { name: '申请提交' }).click();
+    if (preview) {
+      await thread.getByRole('button', { name: '预检（未保存）' }).click();
+      await thread.getByText('预检差异 · 未保存').waitFor();
+      await checkBridge(false);
+      await thread.getByRole('button', { name: '继续编辑工作稿' }).click();
+      assert.equal(await program.inputValue(), source);
+    }
+    await thread.getByRole('button', { name: '申请提交', exact: true }).click();
+    await program.waitFor({ state: 'hidden' });
   };
-  await edit(`const d = Context("课程业务",{kind:"domain"})
+  const edit = async (source, preview = false) => {
+    await newChat.click();
+    await savedVersion.waitFor({ state: 'hidden' });
+    await submitDraft(source, preview);
+  };
+  await submitDraft(`const d = Context("课程业务",{kind:"domain"})
 const e = Person("小林",{domain:d})
 const p = Party("溪桥课堂",{domain:d})
 const c = Context("课程创作",{kind:"pre_contract"})
 const r = Role(c,"约稿方",{kind:"party"})
 Assign(p,r)
 Represent(e,p,r)`);
-  await panel.getByRole('button', { name: '确认经办授权事实' }).waitFor();
-  await panel
+  await thread.getByRole('button', { name: '确认经办授权事实' }).waitFor();
+  await thread
     .getByText(/课程业务 \/ 小林.*课程业务 \/ 溪桥课堂.*课程创作 \/ 约稿方/)
     .waitFor();
   assert.equal(
-    await panel.getByRole('button', { name: '批准本次修改' }).count(),
+    await thread.getByRole('button', { name: '批准本次修改' }).count(),
     0,
   );
-  await panel.getByRole('button', { name: '取消任务' }).click();
-  await panel.getByText(/本轮已取消/).waitFor();
+  await thread.getByRole('button', { name: '取消任务' }).click();
+  await thread.getByText(/本轮已取消/).waitFor();
   const label = (id) =>
     JSON.stringify(document.entities.find((entity) => entity.id === id).label);
   const signing = (
@@ -1051,13 +1073,13 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
     signed_at: '2026-03-30T10:00:00Z',
   })) {
     await edit(signing({ [field]: value }));
-    const block = panel.getByRole('region', { name: '待处理' });
+    const block = thread.getByRole('region', { name: '待处理' });
     await block.getByText('未保存：请修正工作稿。').waitFor();
     assert(!(await block.textContent()).includes(value));
     await checkBridge(false);
   }
-  await edit(signing());
-  await panel.getByText(/已保存版本/).waitFor();
+  await edit(signing(), true);
+  await savedVersion.waitFor();
   await checkBridge(true);
   checkpoint(
     'Saved signing story, fresh bridge replay and invalid-input isolation passed',
@@ -1067,16 +1089,17 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   await edit(
     'Assume(Step(FindStory("签署采购协议"), "signed"), {impact:"high",category:"pricing_and_derivation",summary:"汇率锁定在签约日",rationale:"跨币种结算日尚待确认。",currentChoice:"签约日",alternatives:[{id:"payment",label:"付款日",businessEffect:"折算金额可能变化。"}]})',
   );
-  await panel.getByRole('button', { name: '批准本次修改' }).waitFor();
-  await panel.getByRole('button', { name: '取消任务' }).click();
-  await panel.getByText(/本轮已取消/).waitFor();
+  await thread.getByRole('button', { name: '批准本次修改' }).waitFor();
+  await thread.getByRole('button', { name: '取消任务' }).click();
+  await thread.getByText(/本轮已取消/).waitFor();
   await edit(assume('medium'));
-  await panel.getByText(/已保存版本/).waitFor();
-  await panel.getByRole('button', { name: '收起' }).click();
+  await savedVersion.waitFor();
+  await thread.getByRole('button', { name: '收起对话', exact: true }).click();
+  await thread.waitFor({ state: 'hidden' });
   const current = await editor.evaluate(async (root) => {
-    const result = await window.evidenceAPI.projects.open(root);
+    const result = await window.evidenceAPI.projects.inspectDisk(root);
     if (!result.success) throw Error(result.error);
-    return result.snapshot.document;
+    return result.document;
   }, workspace);
   const storyId = current.stories.find(
     ({ title }) => title === '签署采购协议',

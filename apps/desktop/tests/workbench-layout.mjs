@@ -1140,24 +1140,56 @@ export async function checkQuestions(editor, context, temp, requests) {
     .click();
   const review = page.getByRole('region', { name: '业务故事', exact: true });
   await review.getByRole('button', { name: '订单总价 ¥45.00' }).waitFor();
-  await page.getByRole('button', { name: '建模任务', exact: true }).click();
-  const task = page.getByRole('complementary', {
-    name: '建模任务',
+  const composer = page.getByRole('region', { name: 'AI 指令', exact: true });
+  const thread = page.getByRole('region', {
+    name: '画布 AI 对话',
     exact: true,
   });
-  const input = task.getByRole('textbox', { name: '问题或补充事实' });
-  const send = task.getByRole('button', { name: '提交问题' });
-  await task
-    .getByRole('combobox', { name: '任务权限' })
-    .getByText('仅讨论 / 只读', { exact: true })
+  const input = composer.getByRole('textbox', {
+    name: '业务场景',
+    exact: true,
+  });
+  const send = composer.getByRole('button', { name: '发送', exact: true });
+  await composer.getByRole('button', { name: '展开对话', exact: true }).click();
+  await thread.waitFor();
+  await composer
+    .getByRole('radio', { name: '仅讨论', exact: true, checked: true })
     .waitFor();
+  assert.equal(
+    await page
+      .getByRole('textbox', { name: /^(业务场景|问题或补充事实)$/ })
+      .count(),
+    1,
+  );
+  assert.equal(
+    await page
+      .getByRole('button', { name: /^(发送|提交问题|建模任务)$/ })
+      .count(),
+    1,
+  );
+  assert.equal(
+    await page.getByRole('complementary', { name: '建模任务' }).count(),
+    0,
+  );
   for (const width of [1440, 1180, 1279, 1280, 1359, 1360, 820, 390, 320]) {
     await resizeWorkbench(page, width, width === 1440 ? 900 : 760);
+    // Wait for the expanded receipt to finish reflowing at this breakpoint, before typing.
+    await review.locator('[data-story-step="1"]').evaluate(async (row) => {
+      await document.fonts.ready;
+      let height = row.getBoundingClientRect().height;
+      for (let stable = 0; stable < 3; ) {
+        await new Promise(requestAnimationFrame);
+        const next = row.getBoundingClientRect().height;
+        stable = next === height ? stable + 1 : 0;
+        height = next;
+      }
+    });
     const before = await lensGeometry(review);
     const position = await input.boundingBox();
     assert(position && position.x >= 0 && position.x + position.width <= width);
     await input.fill('草稿');
     assert(await send.isEnabled());
+    await send.click({ trial: true });
     assert.deepEqual(await lensGeometry(review), before);
     await input.clear();
     assert(await send.isDisabled());
@@ -1168,19 +1200,23 @@ export async function checkQuestions(editor, context, temp, requests) {
   const before = await lensGeometry(review);
   const model = path.join(sample, '.evidence/model');
   const original = await treeDigest(model);
-  await input.fill('这些字段来自哪里？');
+  const firstQuestion = '这些字段来自哪里？';
+  const secondQuestion = '如果买 5 件，总价是多少？';
+  const firstAnswer = thread.getByText(/签约凭证记录 3 件.*核算总价.*45.00/);
+  const finished = thread
+    .getByRole('status')
+    .filter({ hasText: '本轮已结束 · 无新保存' });
+  await input.fill(firstQuestion);
   assert.equal(requests.length, 0);
   await send.click();
-  await task.getByText(/签约凭证记录 3 件.*核算总价.*45.00/).waitFor();
-  await task
-    .getByRole('status')
-    .filter({ hasText: '本轮已结束 · 无新保存' })
-    .waitFor();
-  const sources = task.getByRole('region', { name: '来源' });
-  const source = sources
-    .getByRole('button', { name: /total_amount_minor|订单总价/ })
-    .first();
+  await firstAnswer.waitFor();
+  await finished.waitFor();
+  const sources = thread.getByRole('region', { name: '来源', exact: true });
+  await snapshot(page, 'chat-sources');
+  await thread.getByRole('button', { name: /^全部来源/ }).click();
+  const source = sources.getByRole('button', { name: /订单总价/ }).first();
   await source.waitFor();
+  await sources.getByText('¥45.00', { exact: true }).waitFor();
   assert.deepEqual(await lensGeometry(review), before);
   await source.click();
   await review
@@ -1188,31 +1224,78 @@ export async function checkQuestions(editor, context, temp, requests) {
       '[data-story-lens="business"] [data-story-field="total_amount_minor"][aria-current="true"]',
     )
     .waitFor();
-  await task.getByRole('button', { name: '返回原选区' }).click();
-  await input.fill('如果买 5 件，总价是多少？');
+  await thread.getByRole('button', { name: '返回原选区', exact: true }).click();
+  await input.fill(secondQuestion);
   await send.click();
-  await task
+  await thread
     .getByText(/假设单价不变.*实际推演总价.*75.00.*正式签约数量还是 3/)
     .waitFor();
-  const rehearsal = task.getByRole('region', { name: '演练结果' });
+  const rehearsal = thread.getByRole('region', {
+    name: '演练结果',
+    exact: true,
+  });
   await rehearsal.getByText(/假设推演 · 不写回模型/).waitFor();
-  await task
-    .getByRole('status')
-    .filter({ hasText: '本轮已结束 · 无新保存' })
+  await finished.last().waitFor();
+  await thread.getByText(firstQuestion, { exact: true }).waitFor();
+  await firstAnswer.waitFor();
+  await thread.getByText(secondQuestion, { exact: true }).waitFor();
+  await page.waitForFunction(() => {
+    const viewport = document.querySelector(
+      '[data-slot="aui_thread-viewport"]',
+    );
+    const reply = viewport?.querySelector('[aria-label="演练结果"]');
+    return (
+      reply &&
+      reply.getBoundingClientRect().top <
+        viewport.getBoundingClientRect().bottom
+    );
+  });
+  await rehearsal.getByText('¥75.00', { exact: true }).waitFor();
+  await snapshot(page, 'chat-what-if');
+
+  await composer.getByRole('button', { name: '工具', exact: true }).click();
+  assert(
+    await page
+      .getByRole('menuitem', { name: 'EML 工作稿', exact: true })
+      .isDisabled(),
+  );
+  await page
+    .getByRole('menuitem', { name: '回放当前选区', exact: true })
+    .click();
+  await rehearsal
+    .getByText(/正式回放 · 通过 · [1-9]\d*\/[1-9]\d* 步/)
+    .waitFor();
+  await composer.getByRole('button', { name: '工具', exact: true }).click();
+  await page.getByRole('menuitem', { name: '假设推演', exact: true }).click();
+  const omit = thread.getByRole('region', { name: '假设推演', exact: true });
+  assert.equal(await omit.getByRole('checkbox').count(), 1);
+  await omit.getByRole('checkbox', { name: /^1\. 商品订单合同/ }).check();
+  await omit.getByRole('button', { name: '进行假设推演' }).click();
+  await rehearsal
+    .last()
+    .getByText(/假设推演 · 不写回模型 · 存在缺口/)
+    .waitFor();
+  await rehearsal
+    .last()
+    .getByRole('button', { name: '退出推演，查看正式模型' })
+    .click();
+  await rehearsal
+    .last()
+    .getByText(/正式回放 · 通过/)
     .waitFor();
   assert.deepEqual(requests, [
     { hypothetical: false, readOnly: true, prior: false },
     { hypothetical: true, readOnly: true, prior: false },
   ]);
   assert.equal(await treeDigest(model), original);
-  await task.getByRole('button', { name: '收起' }).click();
-  await task.waitFor({ state: 'hidden' });
+  await thread.getByRole('button', { name: '收起对话', exact: true }).click();
+  await thread.waitFor({ state: 'hidden' });
   await Promise.all([
     page.waitForEvent('close'),
     page.close({ runBeforeUnload: true }),
   ]);
   await editor.bringToFront();
   console.log(
-    'Modeling task passed at nine widths: read-only sourced question and isolated recalculation',
+    'Canvas AI conversation passed at nine widths: sourced follow-up, isolated recalculation and formal replay',
   );
 }
