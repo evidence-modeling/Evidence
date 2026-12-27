@@ -19,6 +19,11 @@ export {
 } from '@assistant-ui/react';
 export { unsupportedHistoryPart } from './messageContent.js';
 export {
+  ToolGroupRoot,
+  ToolGroupTrigger,
+  ToolGroupContent,
+} from './assistant-ui/elements/tool-group.aui.js';
+export {
   ToolCardShell,
   type ToolCardStatus,
 } from './assistant-ui/elements/tool-card.js';

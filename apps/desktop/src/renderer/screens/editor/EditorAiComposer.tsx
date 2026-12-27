@@ -360,11 +360,16 @@ export const EditorAiComposer = ({
                         ) : null,
                       renderAssistantMessageHeader: (id) =>
                         historyVisible ? null : (
-                          <ModelingProgress chat={chat} id={id} />
+                          <ModelingProgress
+                            chat={chat}
+                            id={id}
+                            engineering={surfaces.canvasLens === 'engineering'}
+                          />
                         ),
                       renderAssistantMessageFooter: (id) =>
                         historyVisible ? null : (
                           <ModelingConversation
+                            engineering={surfaces.canvasLens === 'engineering'}
                             chat={chat}
                             id={id}
                             onEditDraft={

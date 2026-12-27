@@ -1,11 +1,12 @@
 import { useId, useState } from 'react';
+import { CircleDot, ShieldCheck } from 'lucide-react';
 import {
-  Check,
-  CircleAlert,
-  CircleDot,
-  Minus,
-  ShieldCheck,
-} from 'lucide-react';
+  ToolCardShell,
+  ToolGroupRoot,
+  ToolGroupTrigger,
+  ToolGroupContent,
+  type ToolCardStatus,
+} from '@evidence/desktop-ui-chat';
 import { Button, cn } from '@evidence/desktop-ui-kit';
 import type { ModelingWorkbenchEvent } from '@evidence/protocol/modeling';
 import { ModelingEvidence, Changes } from './ModelingEvidence';
@@ -27,7 +28,7 @@ const recoveryByCode: Record<string, Notice> = {
     recovery: 'read',
   },
   invalid_arguments: {
-    text: '工具没有接受本次调用参数，核对未完成。请查看技术详情后重新核对。',
+    text: '本次核对请求的格式不正确，未能完成核对。可切换到工程视角查看原因。',
     recovery: 'read',
   },
   repair_stalled: {
@@ -131,107 +132,198 @@ const activityOutcomes: Record<
   cancelled: ['已停止', 'neutral'],
 };
 
-function ActivityRow({ activity }: { activity: Activity }) {
-  const outcome = activity.outcome;
-  const fallback =
-    activity.status === 'failed'
-      ? (['执行未成功', 'error'] as const)
-      : activity.status === 'started'
-        ? (['未返回结果', 'neutral'] as const)
-        : ([
-            activity.phase === 'tool' ? '调用已结束' : '已结束',
-            'neutral',
-          ] as const);
-  const [label, tone] =
-    (outcome && Object.hasOwn(activityOutcomes, outcome)
-      ? activityOutcomes[outcome]
-      : undefined) ?? fallback;
-  const Icon =
-    tone === 'success' ? Check : tone === 'neutral' ? Minus : CircleAlert;
-  const detail = activity.detail ?? label;
+function toolStatus(activity: Activity, running: boolean): ToolCardStatus {
+  if (activity.status === 'started') return running ? 'running' : 'cancelled';
+  if (activity.outcome === 'cancelled' || activity.outcome === 'stopped')
+    return 'cancelled';
+  const tone =
+    activity.outcome && Object.hasOwn(activityOutcomes, activity.outcome)
+      ? activityOutcomes[activity.outcome]?.[1]
+      : undefined;
+  if (tone === 'warning') return 'warn';
+  return activity.status === 'failed' || tone === 'error' ? 'error' : 'ok';
+}
+function activityTitle(a: Activity, running: boolean) {
+  if (a.status === 'started')
+    return running ? `正在${a.label}…` : `${a.label} · 未返回结果`;
+  const detail =
+    a.detail ??
+    (a.outcome && Object.hasOwn(activityOutcomes, a.outcome)
+      ? activityOutcomes[a.outcome]?.[0]
+      : undefined) ??
+    (a.status === 'failed' ? '执行未成功' : '已完成');
+  return `${a.label} · ${detail}`;
+}
+function groupTitle(rows: Activity[], running: boolean, attention: number) {
+  const current = running && rows.findLast((row) => row.status === 'started');
+  if (current) return activityTitle(current, true);
+  const [only] = rows;
+  if (
+    only &&
+    rows.length === 1 &&
+    !only.items?.some((item) => item.category === 'write')
+  )
+    return activityTitle(only, running);
+  const counts = { read: 0, write: 0, check: 0, delivery: 0 };
+  for (const row of rows) {
+    if (row.toolName === 'execute') {
+      const reads = row.items?.filter((i) => i.category === 'read').length ?? 0;
+      counts.read += reads;
+      if (row.outcome === 'committed')
+        counts.write += (row.items?.length ?? 0) - reads || 1;
+      else if (row.outcome === 'previewed') counts.check++;
+    } else if (toolStatus(row, running) === 'ok' || row.outcome === 'gaps')
+      counts[row.category ?? 'read']++;
+  }
+  const summary = [
+    counts.write && `完成 ${counts.write} 项建模调整`,
+    counts.read && `查阅 ${counts.read} 项上下文`,
+    counts.check &&
+      (counts.check === 1 ? '完成业务检查' : `完成 ${counts.check} 项业务检查`),
+    counts.delivery &&
+      (counts.delivery === 1
+        ? '完成交付核验'
+        : `完成 ${counts.delivery} 项交付核验`),
+  ]
+    .filter(Boolean)
+    .join('，');
   return (
-    <li className="flex items-start gap-2 py-1">
-      <Icon
-        aria-hidden
-        className={cn('mt-0.5 size-3.5 shrink-0', {
-          'text-success': tone === 'success',
-          'text-warning': tone === 'warning',
-          'text-destructive': tone === 'error',
-          'text-muted-foreground': tone === 'neutral',
-        })}
+    [summary, attention ? `${attention} 项需关注` : '']
+      .filter(Boolean)
+      .join(' · ') || '核对过程'
+  );
+}
+function ActivityGroup({
+  rows,
+  running,
+  engineering,
+  cancelled,
+}: {
+  rows: Activity[];
+  running: boolean;
+  engineering: boolean;
+  cancelled: boolean;
+}) {
+  const attention = rows.filter((row) =>
+    ['warn', 'error'].includes(toolStatus(row, running)),
+  ).length;
+  const current = running
+    ? rows.findLast((a) => a.status === 'started')
+    : undefined;
+  const active = !!current;
+  // A live expansion is transient. Keep explicit choices, but reveal new issues.
+  const [choice, choose] = useState<{ open: boolean; attention: number }>();
+  const open =
+    choice && choice.attention >= attention
+      ? choice.open
+      : active || attention > 0;
+  return (
+    <ToolGroupRoot
+      variant="ghost"
+      open={open}
+      onOpenChange={(open) => choose({ open, attention })}
+    >
+      <ToolGroupTrigger
+        className="max-w-full"
+        label={
+          cancelled ? '建模过程 · 已停止' : groupTitle(rows, running, attention)
+        }
+        active={active}
       />
-      <div className="min-w-0 space-y-1">
-        <p>
-          {activity.label}
-          <span className="text-muted-foreground"> · {detail}</span>
-        </p>
-        {(activity.toolName ||
-          activity.view ||
-          activity.durationMs !== undefined) && (
-          <details className="text-xs text-muted-foreground">
-            <summary className="min-h-6 cursor-pointer py-1">调用详情</summary>
-            <p className="mt-1 font-mono tabular-nums">
+      <ToolGroupContent unmount>
+        {rows.map((a) => {
+          if (a === current) return null;
+          const status = toolStatus(a, running);
+          const details = engineering ? (
+            <p className="font-mono tabular-nums">
               {[
-                activity.toolName,
-                activity.view,
-                activity.status === 'completed' ? '调用已结束' : label,
-                outcome,
-                activity.durationMs === undefined
-                  ? undefined
-                  : `${activity.durationMs} ms`,
+                a.toolName,
+                a.view,
+                a.outcome,
+                a.durationMs === undefined ? undefined : `${a.durationMs} ms`,
               ]
                 .filter(Boolean)
                 .join(' · ')}
             </p>
-          </details>
-        )}
-      </div>
-    </li>
+          ) : null;
+          const commands = a.toolName === 'execute' && a.items?.length;
+          const location = a.view === 'sources' && a.items?.[0]?.label;
+          const shared =
+            location &&
+            a.items?.every((item) => item.label === location && item.detail);
+          return (
+            <div key={a.activityId} className="min-w-0 space-y-1">
+              <ToolCardShell title={activityTitle(a, running)} status={status}>
+                {!commands && a.items?.length ? (
+                  <>
+                    {shared && <p className="font-medium">{location}</p>}
+                    <ul className="space-y-1">
+                      {a.items.map((item, i) => (
+                        <li key={i}>
+                          {shared
+                            ? item.detail
+                            : [item.label, item.detail]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </li>
+                      ))}
+                    </ul>
+                    {details}
+                  </>
+                ) : (
+                  details
+                )}
+              </ToolCardShell>
+              {commands ? (
+                <div className="ml-3 space-y-1 border-l border-border pl-2">
+                  {a.items?.map((item, i) => (
+                    <ToolCardShell
+                      key={i}
+                      title={`${item.category === 'write' && a.outcome !== 'committed' ? '拟' : ''}${item.label}${item.detail ? ` · ${item.detail}` : ''}`}
+                      status={item.category === 'read' ? 'ok' : status}
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      </ToolGroupContent>
+    </ToolGroupRoot>
   );
 }
 
 export function ModelingProgress({
   chat,
   id,
+  engineering,
 }: {
   chat: ModelingConversationState;
   id: string;
+  engineering: boolean;
 }) {
   const turn = chat.turns.get(id);
   if (!turn) return null;
   const running = id === chat.latest && chat.busy;
-  const current = running ? chat.activity : undefined;
+  const current =
+    running &&
+    !turn.activities.some((a) => a.phase === 'tool' && a.status === 'started')
+      ? chat.activity
+      : undefined;
   const draft = running ? chat.draft : undefined;
-  const started = current
-    ? turn.activities.findLast(({ status }) => status === 'started')
-    : undefined;
-  const history = started
-    ? turn.activities.filter(
-        ({ activityId }) => activityId !== started.activityId,
-      )
-    : turn.activities;
-  if (!history.length && !current && !draft) return null;
-  const callCount = history.reduce(
-    (count, row) => count + Number(row.phase === 'tool'),
-    0,
+  const history = turn.activities.filter(
+    (a) => a.phase === 'tool' || a.status === 'failed',
   );
+  if (!history.length && !current && !draft) return null;
   return (
     <div className="mb-2 min-w-0 space-y-2 [overflow-wrap:anywhere]">
       {history.length > 0 && (
-        <details className="rounded-md border border-border px-3 text-xs">
-          <summary className="min-h-6 cursor-pointer py-1 text-muted-foreground">
-            {turn.finished?.status === 'cancelled'
-              ? '建模过程 · 已停止'
-              : callCount > 0
-                ? `核对过程 · ${callCount} 次调用`
-                : '核对过程'}
-          </summary>
-          <ol role="list" className="border-t border-border py-1">
-            {history.map((activity) => (
-              <ActivityRow key={activity.activityId} activity={activity} />
-            ))}
-          </ol>
-        </details>
+        <ActivityGroup
+          rows={history}
+          running={running}
+          engineering={engineering}
+          cancelled={turn.finished?.status === 'cancelled'}
+        />
       )}
       {current && (
         <p className="flex items-start gap-2 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-sm font-medium text-primary">
@@ -400,6 +492,7 @@ function LocalRepair({ chat }: { chat: ModelingConversationState }) {
 }
 
 function BlockedNotice({
+  engineering,
   chat,
   turn,
   blocked,
@@ -408,6 +501,7 @@ function BlockedNotice({
   chat: ModelingConversationState;
   turn: Turn;
   blocked: Blocked;
+  engineering: boolean;
   latest: boolean;
 }) {
   const { proposal, code, diagnostics, reason } = blocked;
@@ -549,7 +643,7 @@ function BlockedNotice({
         </Button>
       ) : null}
       {canRepair && <LocalRepair key={blocked.sequence} chat={chat} />}
-      {(code || !!diagnostics?.length) && (
+      {engineering && (code || !!diagnostics?.length) && (
         <details className="text-xs text-muted-foreground">
           <summary className="min-h-6 cursor-pointer py-1">技术详情</summary>
           {code && <p>{code}</p>}
@@ -568,9 +662,11 @@ function BlockedNotice({
 export function ModelingConversation({
   chat,
   id,
+  engineering,
   onEditDraft,
 }: {
   chat: ModelingConversationState;
+  engineering: boolean;
   id: string;
   onEditDraft?: () => void;
 }) {
@@ -583,6 +679,7 @@ export function ModelingConversation({
     <div className="min-w-0 space-y-2 text-sm [overflow-wrap:anywhere]">
       {blocked && (
         <BlockedNotice
+          engineering={engineering}
           chat={chat}
           turn={turn}
           blocked={blocked}

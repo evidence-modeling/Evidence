@@ -102,7 +102,38 @@ function summarize(current: ModelingWorkbenchEvent[]) {
   >();
   for (const event of current)
     if (event.kind === 'task.activity') calls.set(event.activityId, event);
-  const activities = [...calls.values()];
+  const activities = [...calls.values()].map((activity) => {
+    if (
+      !activity.operationId ||
+      !['needs_approval', 'unknown'].includes(activity.outcome ?? '')
+    )
+      return activity;
+    const receipt = current.findLast(
+      (e) =>
+        (e.kind === 'model.committed' || e.kind === 'task.blocked') &&
+        e.operationId === activity.operationId,
+    );
+    if (receipt?.kind === 'model.committed')
+      return {
+        ...activity,
+        status: 'completed' as const,
+        outcome: 'committed',
+        detail: '已保存',
+      };
+    if (receipt?.kind === 'task.blocked' && receipt.reason === 'denied')
+      return {
+        ...activity,
+        status: 'failed' as const,
+        outcome: 'denied',
+        detail: '未获批准，未保存',
+      };
+    if (
+      finished?.status === 'cancelled' &&
+      activity.outcome === 'needs_approval'
+    )
+      return { ...activity, outcome: 'cancelled', detail: '已取消，未保存' };
+    return activity;
+  });
   const citations =
     response?.kind === 'task.finished' ? response.cited : undefined;
   const sources = current.flatMap((event) =>

@@ -163,6 +163,120 @@ describe('modeling conversation', () => {
     expect(region.queryByText(/回答草稿|正在核对付款状态/)).toBeNull();
   });
 
+  it('groups actual operations, expands findings and keeps tool codes out of business view', async () => {
+    const api = readyProject(createDesktopStoryFixture());
+    const emit = captureRuntimeEvents(api);
+    const modeling = spyModelingRequests(api);
+    render(<EditorScreen rootPath="/models/procurement" />);
+    await readyCanvas();
+    const region = composer();
+    fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
+      target: { value: '核对这次建模调整' },
+    });
+    fireEvent.click(region.getByRole('radio', { name: '编辑模型' }));
+    fireEvent.click(region.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(modeling.starts).toHaveLength(1));
+    const { taskId, turnId } = modeling.starts[0]!;
+    const live = api.agentMock.liveModel()!;
+    const common = {
+      version: 1 as const,
+      taskId,
+      turnId,
+      base: { revision: live.revision, digest: 'a'.repeat(64) },
+    };
+    const activity = {
+      ...common,
+      kind: 'task.activity' as const,
+      phase: 'tool' as const,
+      status: 'completed' as const,
+      outcome: 'ok',
+    };
+    const events: ModelingWorkbenchEvent[] = [
+      { ...common, sequence: 1, kind: 'task.started', mode: 'W' },
+      {
+        ...activity,
+        sequence: 2,
+        activityId: crypto.randomUUID(),
+        category: 'read',
+        toolName: 'inspect',
+        view: 'sources',
+        label: '读取原件《取样单》',
+        detail: '采样地块',
+        items: [
+          { category: 'read', label: '《取样单》', detail: '采样地块：南坡' },
+        ],
+      },
+      {
+        ...activity,
+        sequence: 3,
+        activityId: crypto.randomUUID(),
+        category: 'write',
+        toolName: 'execute',
+        label: '核对 2 项建模调整',
+        outcome: 'committed',
+        items: [
+          { category: 'write', label: '新增参与方', detail: '检测中心' },
+          {
+            category: 'write',
+            label: '建立业务关系',
+            detail: '检测中心 担任 复核方',
+          },
+        ],
+      },
+      {
+        ...activity,
+        sequence: 4,
+        activityId: crypto.randomUUID(),
+        category: 'delivery',
+        toolName: 'inspect',
+        view: 'topology',
+        label: '梳理接口交付拓扑',
+      },
+      {
+        ...activity,
+        sequence: 5,
+        activityId: crypto.randomUUID(),
+        category: 'check',
+        status: 'failed',
+        toolName: 'rehearse',
+        outcome: 'gaps',
+        label: '正式回放《取样》',
+        detail: '1 / 2 步 · 存在缺口',
+      },
+      {
+        ...common,
+        sequence: 6,
+        kind: 'task.finished',
+        status: 'completed',
+        saved: true,
+        verified: false,
+      },
+    ];
+    act(() => {
+      for (const event of events)
+        emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
+    });
+    expect(
+      await region.findByRole('button', {
+        name: '完成 2 项建模调整，查阅 1 项上下文，完成业务检查，完成交付核验 · 1 项需关注',
+        expanded: true,
+      }),
+    ).toBeVisible();
+    expect(
+      region.getByText('建立业务关系 · 检测中心 担任 复核方'),
+    ).toBeVisible();
+    fireEvent.click(
+      region.getByRole('button', { name: '读取原件《取样单》 · 采样地块' }),
+    );
+    expect(await region.findByText('采样地块：南坡')).toBeVisible();
+    expect(region.getByText('《取样单》')).toBeVisible();
+    expect(region.queryByText(/inspect|topology|execute/)).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: '工程视角' }));
+    expect(await region.findByText('inspect · sources · ok')).toBeVisible();
+    fireEvent.click(screen.getByRole('radio', { name: '业务视角' }));
+    expect(region.queryByText(/inspect|topology|execute/)).toBeNull();
+  });
+
   it('shows old session history read-only and never sends it as model context', async () => {
     const expired = crypto.randomUUID();
     sessionStorage.setItem(
