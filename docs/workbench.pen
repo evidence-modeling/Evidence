@@ -114848,43 +114848,168 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "kaCrM",
-                          "name": "核对原件 · · 正在核对支付流水和订阅账单",
+                          "type": "frame",
+                          "id": "DS3mS",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "600",
-                          "lineHeight": 1.55,
-                          "content": "· 正在核对支付流水和订阅账单",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "qwIQb",
-                          "name": "核对原件 · ✓ 找到专栏订阅订单　　查看订单",
-                          "width": "fill_container",
-                          "fill": "$ui:success",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "✓ 找到专栏订阅订单　　查看订单",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "V9503k",
-                          "name": "核对原件 · ✓ 账单应收 199 元　　定位",
-                          "width": "fill_container",
-                          "fill": "$ui:success",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "✓ 账单应收 199 元　　定位账单",
-                          "textGrowth": "fixed-width"
+                          "layout": "vertical",
+                          "gap": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "kaCrM",
+                              "name": "⌄  正在核对《支付流水》…",
+                              "width": "fill_container",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "600",
+                              "lineHeight": 1.55,
+                              "content": "⌄  正在核对《支付流水》…",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qwIQb",
+                              "name": "业务过程 · 可分别展开",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "padding": [
+                                0,
+                                0,
+                                0,
+                                6
+                              ],
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "r1qlq",
+                                  "name": "读取《专栏订阅订单》",
+                                  "width": "fill_container",
+                                  "stroke": "$ui:border",
+                                  "strokeWidth": {
+                                    "left": 1
+                                  },
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "padding": [
+                                    8,
+                                    12
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "a84d3w",
+                                      "name": "算子与结果",
+                                      "width": "fill_container",
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "h6uTy0",
+                                          "name": "✓",
+                                          "fill": "$ui:success",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "✓"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "u378pZ",
+                                          "name": "读取《专栏订阅订单》",
+                                          "fill": "$ui:foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "读取《专栏订阅订单》"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "aiOti",
+                                          "name": "订阅人、订单状态　›",
+                                          "width": "fill_container",
+                                          "fill": "$ui:muted-foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "订阅人、订单状态　›",
+                                          "textGrowth": "fixed-width"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "q0ecQE",
+                                  "name": "追溯《订阅账单》",
+                                  "width": "fill_container",
+                                  "stroke": "$ui:border",
+                                  "strokeWidth": {
+                                    "left": 1
+                                  },
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "padding": [
+                                    8,
+                                    12
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "V6KV9",
+                                      "name": "算子与结果",
+                                      "width": "fill_container",
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "R4sB1N",
+                                          "name": "✓",
+                                          "fill": "$ui:success",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "✓"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "MKpmk",
+                                          "name": "追溯《订阅账单》",
+                                          "fill": "$ui:foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "追溯《订阅账单》"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "oQd6x",
+                                          "name": "应收 199 元　›",
+                                          "width": "fill_container",
+                                          "fill": "$ui:muted-foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "应收 199 元　›",
+                                          "textGrowth": "fixed-width"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
                         }
                       ]
                     },
@@ -116177,53 +116302,50 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "bPICd",
-                          "name": "生成回答 · › 已核对订单、账单和支付流水",
-                          "width": "fill_container",
-                          "fill": "$ui:muted-foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "› 已核对订单、账单和支付流水",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "SQYTg",
-                          "name": "生成回答 · · 正在核验原件字段",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "600",
-                          "lineHeight": 1.55,
-                          "content": "· 正在核验原件字段",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
                           "type": "frame",
-                          "id": "PZMvT",
-                          "name": "工作区 · 生成回答",
+                          "id": "wfiK9",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:background",
-                          "cornerRadius": 8,
                           "layout": "vertical",
-                          "padding": 12,
+                          "gap": 10,
                           "children": [
                             {
                               "type": "text",
-                              "id": "v9EJw",
-                              "name": "生成回答 · ~回答草稿 · 尚未核验\n支付流",
+                              "id": "bPICd",
+                              "name": "›  查阅 3 份凭证，正在核对来源",
                               "width": "fill_container",
                               "fill": "$ui:muted-foreground",
                               "fontFamily": "Inter",
                               "fontSize": 13,
                               "fontWeight": "400",
                               "lineHeight": 1.55,
-                              "content": "回答草稿 · 尚未核验\n支付流水记录了小林的付款，账单上的应收金额与…",
+                              "content": "›  查阅 3 份凭证，正在核对来源",
                               "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "PZMvT",
+                              "name": "工作区 · 生成回答",
+                              "width": "fill_container",
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "layout": "vertical",
+                              "padding": 12,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "v9EJw",
+                                  "name": "生成回答 · ~回答草稿 · 尚未核验\n支付流",
+                                  "width": "fill_container",
+                                  "fill": "$ui:muted-foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "回答草稿 · 尚未核验\n支付流水记录了小林的付款，账单上的应收金额与…",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
                             }
                           ]
                         }
@@ -117518,43 +117640,127 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "DBgOL",
-                          "name": "结论与来源 · › 核对过程 · 3 次调用",
+                          "type": "frame",
+                          "id": "o9YL4O",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:muted-foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "› 核对过程 · 3 次调用",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "jya1C",
-                          "name": "结论与来源 · 小林支付的是本次专栏订阅账单，实",
-                          "width": "fill_container",
-                          "fill": "$ui:foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "小林支付的是本次专栏订阅账单，实收 199 元。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "hJqbi",
-                          "name": "结论与来源 · +支付流水 · 实收　　订阅账单",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "支付流水 · 实收　　订阅账单 · 应收　　全部来源 (3)",
-                          "textGrowth": "fixed-width"
+                          "layout": "vertical",
+                          "gap": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "DBgOL",
+                              "name": "›  查阅 2 份凭证，完成业务检查",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "›  查阅 2 份凭证，完成业务检查",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "jya1C",
+                              "name": "小林支付的是本次专栏订阅账单 [1]，实收 199 元 [2]。",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "小林支付的是本次专栏订阅账单 [1]，实收 199 元 [2]。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "hJqbi",
+                              "name": "操作",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "IIkci",
+                                  "name": "[1] 订阅账单 · 应收 ↗",
+                                  "height": 30,
+                                  "stroke": "$ui:border",
+                                  "strokeWidth": 1,
+                                  "cornerRadius": 7,
+                                  "padding": [
+                                    0,
+                                    10
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "a2cwEo",
+                                      "name": "[1] 订阅账单 · 应收 ↗",
+                                      "fill": "$ui:primary",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "500",
+                                      "content": "[1] 订阅账单 · 应收 ↗"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "VxwNk",
+                                  "name": "[2] 支付流水 · 实收 ↗",
+                                  "height": 30,
+                                  "stroke": "$ui:border",
+                                  "strokeWidth": 1,
+                                  "cornerRadius": 7,
+                                  "padding": [
+                                    0,
+                                    10
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "rDwao",
+                                      "name": "[2] 支付流水 · 实收 ↗",
+                                      "fill": "$ui:primary",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "500",
+                                      "content": "[2] 支付流水 · 实收 ↗"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "vylHI",
+                                  "name": "全部来源 (3)",
+                                  "height": 30,
+                                  "stroke": "$ui:border",
+                                  "strokeWidth": 1,
+                                  "cornerRadius": 7,
+                                  "padding": [
+                                    0,
+                                    10
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "K7Idz",
+                                      "name": "全部来源 (3)",
+                                      "fill": "$ui:primary",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "500",
+                                      "content": "全部来源 (3)"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
                         }
                       ]
                     },
@@ -118847,53 +119053,63 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "q48eTz",
-                          "name": "模型生长 · ✓ 已保存 · 付款确认　　定位",
-                          "width": "fill_container",
-                          "fill": "$ui:success",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "✓ 已保存 · 付款确认　　定位第 3 步",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "ZTvKd",
-                          "name": "模型生长 · · 正在检查开通阅读的前置条件",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "600",
-                          "lineHeight": 1.55,
-                          "content": "· 正在检查开通阅读的前置条件",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
                           "type": "frame",
-                          "id": "hbubm",
-                          "name": "工作区 · 模型生长",
+                          "id": "x41o5F",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:background",
-                          "cornerRadius": 8,
                           "layout": "vertical",
-                          "padding": 12,
+                          "gap": 10,
                           "children": [
                             {
                               "type": "text",
-                              "id": "bsvqi",
-                              "name": "模型生长 · ~工作稿 · 未保存\n新增步骤　",
+                              "id": "q48eTz",
+                              "name": "模型生长 · ✓ 已保存 · 付款确认　　定位",
                               "width": "fill_container",
-                              "fill": "$ui:muted-foreground",
+                              "fill": "$ui:success",
                               "fontFamily": "Inter",
                               "fontSize": 13,
                               "fontWeight": "400",
                               "lineHeight": 1.55,
-                              "content": "工作稿 · 未保存\n新增步骤　开通阅读　　　依据　付款确认",
+                              "content": "✓ 已保存 · 付款确认　　定位第 3 步",
                               "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "ZTvKd",
+                              "name": "模型生长 · · 正在检查开通阅读的前置条件",
+                              "width": "fill_container",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "600",
+                              "lineHeight": 1.55,
+                              "content": "· 正在检查开通阅读的前置条件",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "hbubm",
+                              "name": "工作区 · 模型生长",
+                              "width": "fill_container",
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "layout": "vertical",
+                              "padding": 12,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "bsvqi",
+                                  "name": "模型生长 · ~工作稿 · 未保存\n新增步骤　",
+                                  "width": "fill_container",
+                                  "fill": "$ui:muted-foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "工作稿 · 未保存\n新增步骤　开通阅读　　　依据　付款确认",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
                             }
                           ]
                         }
@@ -120188,68 +120404,79 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "YunAn",
-                          "name": "预检差异 · › 已核对付款原件",
-                          "width": "fill_container",
-                          "fill": "$ui:muted-foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "› 已核对付款原件",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "oqo5x",
-                          "name": "预检差异 · 工作稿已通过预检。只修改这次付款",
-                          "width": "fill_container",
-                          "fill": "$ui:foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "工作稿已通过预检。只修改这次付款，不改订阅账单。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
                           "type": "frame",
-                          "id": "SoLKV",
-                          "name": "工作区 · 预检差异",
+                          "id": "My74Q",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:background",
-                          "cornerRadius": 8,
                           "layout": "vertical",
-                          "padding": 12,
+                          "gap": 10,
                           "children": [
                             {
                               "type": "text",
-                              "id": "t4dUB",
-                              "name": "预检差异 · ~预检 · 尚未保存\n付款方式　",
+                              "id": "YunAn",
+                              "name": "预检差异 · › 已核对付款原件",
                               "width": "fill_container",
                               "fill": "$ui:muted-foreground",
                               "fontFamily": "Inter",
                               "fontSize": 13,
                               "fontWeight": "400",
                               "lineHeight": 1.55,
-                              "content": "预检 · 尚未保存\n付款方式　　　余额支付   →   银行转账",
+                              "content": "› 已核对付款原件",
                               "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "oqo5x",
+                              "name": "预检差异 · 工作稿已通过预检。只修改这次付款",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "工作稿已通过预检。只修改这次付款，不改订阅账单。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "SoLKV",
+                              "name": "工作区 · 预检差异",
+                              "width": "fill_container",
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "layout": "vertical",
+                              "gap": 8,
+                              "padding": 12,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "t4dUB",
+                                  "name": "预检差异 · ~预检 · 尚未保存\n付款方式　",
+                                  "width": "fill_container",
+                                  "fill": "$ui:muted-foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "预检 · 尚未保存\n付款方式　　　余额支付   →   银行转账",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "LulS5",
+                                  "name": "预检差异 · +查看变更　　定位付款确认",
+                                  "width": "fill_container",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "查看变更　　定位付款确认",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
                             }
                           ]
-                        },
-                        {
-                          "type": "text",
-                          "id": "LulS5",
-                          "name": "预检差异 · +查看变更　　定位付款确认",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "查看变更　　定位付款确认",
-                          "textGrowth": "fixed-width"
                         }
                       ]
                     },
@@ -121542,69 +121769,269 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "YqZbc",
-                          "name": "逐次回执 · › 建模过程 · 6 次调用",
+                          "type": "frame",
+                          "id": "QVf4c",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:muted-foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "› 建模过程 · 6 次调用",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "n2I8j",
-                          "name": "逐次回执 · 已补上付款确认和开通阅读。两步都",
-                          "width": "fill_container",
-                          "fill": "$ui:foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "已补上付款确认和开通阅读。两步都已保存。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "qFXIG",
-                          "name": "逐次回执 · ✓ v8　新增付款确认　　定位第",
-                          "width": "fill_container",
-                          "fill": "$ui:success",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "✓ v8　新增付款确认　　定位第 3 步",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "pCSJz",
-                          "name": "逐次回执 · ✓ v9　新增开通阅读　　定位第",
-                          "width": "fill_container",
-                          "fill": "$ui:success",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "✓ v9　新增开通阅读　　定位第 4 步",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "R7dgU",
-                          "name": "逐次回执 · +查看变更　　撤销最近修改",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "查看变更　　撤销最近修改",
-                          "textGrowth": "fixed-width"
+                          "layout": "vertical",
+                          "gap": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "YqZbc",
+                              "name": "⌄  完成 2 项建模调整，完成业务检查",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "⌄  完成 2 项建模调整，完成业务检查",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "n2I8j",
+                              "name": "业务过程 · 可分别展开",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "padding": [
+                                0,
+                                0,
+                                0,
+                                6
+                              ],
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "m0zez",
+                                  "name": "新增付款确认",
+                                  "width": "fill_container",
+                                  "stroke": "$ui:border",
+                                  "strokeWidth": {
+                                    "left": 1
+                                  },
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "padding": [
+                                    8,
+                                    12
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "tiPYQ",
+                                      "name": "算子与结果",
+                                      "width": "fill_container",
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "n5pHR",
+                                          "name": "✓",
+                                          "fill": "$ui:success",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "✓"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "w6B2O2",
+                                          "name": "新增付款确认",
+                                          "fill": "$ui:foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "新增付款确认"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "Trqy9",
+                                          "name": "第 3 步　·　已保存至版本 8",
+                                          "width": "fill_container",
+                                          "fill": "$ui:muted-foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "核对订阅账单与实际付款",
+                                          "textGrowth": "fixed-width"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "f35VB3",
+                                  "name": "新增开通阅读",
+                                  "width": "fill_container",
+                                  "stroke": "$ui:border",
+                                  "strokeWidth": {
+                                    "left": 1
+                                  },
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "padding": [
+                                    8,
+                                    12
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "H9vbs",
+                                      "name": "算子与结果",
+                                      "width": "fill_container",
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "K6wct",
+                                          "name": "✓",
+                                          "fill": "$ui:success",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "✓"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "cA2yA",
+                                          "name": "新增开通阅读",
+                                          "fill": "$ui:foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "新增开通阅读"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "fTP94",
+                                          "name": "第 4 步　·　已保存至版本 9",
+                                          "width": "fill_container",
+                                          "fill": "$ui:muted-foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "依赖付款确认",
+                                          "textGrowth": "fixed-width"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "EuV12",
+                              "name": "两次独立保存",
+                              "width": "fill_container",
+                              "stroke": "$ui:border",
+                              "strokeWidth": 1,
+                              "cornerRadius": 10,
+                              "layout": "vertical",
+                              "gap": 9,
+                              "padding": 12,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qFXIG",
+                                  "name": "✓  已保存 · 版本 8　　付款确认　　 定位第 3 步 ↗",
+                                  "width": "fill_container",
+                                  "fill": "$ui:success",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "✓  已保存 · 版本 8　　付款确认　　 定位第 3 步 ↗",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "pCSJz",
+                                  "name": "✓  已保存 · 版本 9　　开通阅读　　 定位第 4 步 ↗",
+                                  "width": "fill_container",
+                                  "fill": "$ui:success",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "✓  已保存 · 版本 9　　开通阅读　　 定位第 4 步 ↗",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "R7dgU",
+                                  "name": "操作",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "FzQUn",
+                                      "name": "查看变更",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "strokeWidth": 1,
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "xOVQ0",
+                                          "name": "查看变更",
+                                          "fill": "$ui:primary",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "查看变更"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "hxw8n",
+                                      "name": "撤销最近修改",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "strokeWidth": 1,
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "w7xZyV",
+                                          "name": "撤销最近修改",
+                                          "fill": "$ui:primary",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "撤销最近修改"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
                         }
                       ]
                     },
@@ -122897,66 +123324,151 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "w1inH",
-                          "name": "追问业务事实 · › 已核对账单和现有付款方式",
-                          "width": "fill_container",
-                          "fill": "$ui:muted-foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "› 已核对账单和现有付款方式",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "nudlJ",
-                          "name": "追问业务事实 · 账单上的订阅人是小林。这次由谁代",
-                          "width": "fill_container",
-                          "fill": "$ui:foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "账单上的订阅人是小林。这次由谁代付？",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "zVF8R",
-                          "name": "追问业务事实 · +同事代付　　公司代付　　其他安",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "同事代付　　公司代付　　其他安排",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
                           "type": "frame",
-                          "id": "E8ClWr",
-                          "name": "工作区 · 追问业务事实",
+                          "id": "mxzvR",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:background",
-                          "cornerRadius": 8,
                           "layout": "vertical",
-                          "padding": 12,
+                          "gap": 10,
                           "children": [
                             {
                               "type": "text",
-                              "id": "Oupwh",
-                              "name": "追问业务事实 · ~选择后填入输入框，可修改后再发",
+                              "id": "w1inH",
+                              "name": "追问业务事实 · › 已核对账单和现有付款方式",
                               "width": "fill_container",
                               "fill": "$ui:muted-foreground",
                               "fontFamily": "Inter",
                               "fontSize": 13,
                               "fontWeight": "400",
                               "lineHeight": 1.55,
-                              "content": "选择后填入输入框，可修改后再发送。",
+                              "content": "› 已核对账单和现有付款方式",
                               "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "nudlJ",
+                              "name": "追问业务事实 · 账单上的订阅人是小林。这次由谁代",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "账单上的订阅人是小林。这次由谁代付？",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "E8ClWr",
+                              "name": "工作区 · 追问业务事实",
+                              "width": "fill_container",
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "layout": "vertical",
+                              "gap": 8,
+                              "padding": 12,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "zVF8R",
+                                  "name": "操作",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "Spc9v",
+                                      "name": "同事代付",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "strokeWidth": 1,
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "R3LlFv",
+                                          "name": "同事代付",
+                                          "fill": "$ui:primary",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "同事代付"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "I6T7hE",
+                                      "name": "公司代付",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "strokeWidth": 1,
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "JvSpe",
+                                          "name": "公司代付",
+                                          "fill": "$ui:primary",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "公司代付"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "O46qK",
+                                      "name": "其他安排",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "strokeWidth": 1,
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "gmbvb",
+                                          "name": "其他安排",
+                                          "fill": "$ui:primary",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "其他安排"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "Oupwh",
+                                  "name": "追问业务事实 · ~选择后填入输入框，可修改后再发",
+                                  "width": "fill_container",
+                                  "fill": "$ui:muted-foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "选择后填入输入框，可修改后再发送。",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
                             }
                           ]
                         }
@@ -124251,68 +124763,155 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "s9cVaa",
-                          "name": "授权审批 · › 已检查变更影响",
-                          "width": "fill_container",
-                          "fill": "$ui:muted-foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "› 已检查变更影响",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "K65ImG",
-                          "name": "授权审批 · !这会影响所有订阅订单。请核对后",
-                          "width": "fill_container",
-                          "fill": "$ui:warning",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "这会影响所有订阅订单。请核对后再批准。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
                           "type": "frame",
-                          "id": "mtV5N",
-                          "name": "工作区 · 授权审批",
+                          "id": "C47yq",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:background",
-                          "cornerRadius": 8,
                           "layout": "vertical",
-                          "padding": 12,
+                          "gap": 10,
                           "children": [
                             {
                               "type": "text",
-                              "id": "HZfLL",
-                              "name": "授权审批 · ~待批准 · 尚未保存\n开通条件",
+                              "id": "s9cVaa",
+                              "name": "›  已核对变更影响，等待批准",
                               "width": "fill_container",
                               "fill": "$ui:muted-foreground",
                               "fontFamily": "Inter",
                               "fontSize": 13,
                               "fontWeight": "400",
                               "lineHeight": 1.55,
-                              "content": "待批准 · 尚未保存\n开通条件　到账并审核   →   到账即开通",
+                              "content": "›  已核对变更影响，等待批准",
                               "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mtV5N",
+                              "name": "待批准 · 由同一操作回执原位更新",
+                              "width": "fill_container",
+                              "stroke": "$ui:border",
+                              "strokeWidth": 1,
+                              "fill": "$ui:background",
+                              "cornerRadius": 8,
+                              "layout": "vertical",
+                              "gap": 10,
+                              "padding": 12,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "K65ImG",
+                                  "name": "等待批准 · 尚未保存",
+                                  "width": "fill_container",
+                                  "fill": "$ui:warning",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 15,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "等待批准 · 尚未保存",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "HZfLL",
+                                  "name": "这会影响所有订阅订单，请核对开通条件。\n到账并审核　→　到账即开通",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "这会影响所有订阅订单，请核对开通条件。\n到账并审核　→　到账即开通",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "apBnU",
+                                  "name": "操作",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "MCdGM",
+                                      "name": "查看影响",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "strokeWidth": 1,
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "ISOZD",
+                                          "name": "查看影响",
+                                          "fill": "$ui:primary",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "查看影响"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "u98Eog",
+                                      "name": "拒绝本次修改",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "strokeWidth": 1,
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "uYLuC",
+                                          "name": "拒绝本次修改",
+                                          "fill": "$ui:primary",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "拒绝本次修改"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "VIKXh",
+                                      "name": "批准本次修改",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "fill": "$ui:primary",
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "TyIni",
+                                          "name": "批准本次修改",
+                                          "fill": "$ui:background",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "批准本次修改"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
                             }
                           ]
-                        },
-                        {
-                          "type": "text",
-                          "id": "apBnU",
-                          "name": "授权审批 · +查看影响　　拒绝　　批准本次修",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "查看影响　　拒绝　　批准本次修改",
-                          "textGrowth": "fixed-width"
                         }
                       ]
                     },
@@ -125605,69 +126204,167 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "mClLi",
-                          "name": "提交与回放 · › 已完成 5 项操作",
+                          "type": "frame",
+                          "id": "LBhSb",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:muted-foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "› 已完成 5 项操作",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "s3G5b",
-                          "name": "提交与回放 · 小林的付款方式已改为银行转账，订",
-                          "width": "fill_container",
-                          "fill": "$ui:foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "小林的付款方式已改为银行转账，订阅账单不变。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "aZsmY",
-                          "name": "提交与回放 · ✓ v10　已保存 · 付款确认",
-                          "width": "fill_container",
-                          "fill": "$ui:success",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "✓ v10　已保存 · 付款确认　　查看差异",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "wrFGs",
-                          "name": "提交与回放 · ✓ 正式回放通过 · 4 / 4",
-                          "width": "fill_container",
-                          "fill": "$ui:success",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "✓ 正式回放通过 · 4 / 4 步　　查看回放",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "xF3t0",
-                          "name": "提交与回放 · +付款确认 · 付款方式　　定位",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "付款确认 · 付款方式　　定位第 3 步　　撤销",
-                          "textGrowth": "fixed-width"
+                          "layout": "vertical",
+                          "gap": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mClLi",
+                              "name": "›  完成 1 项建模调整，正式回放通过",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "›  完成 1 项建模调整，正式回放通过",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "s3G5b",
+                              "name": "提交与回放 · 小林的付款方式已改为银行转账，订",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "小林的付款方式已改为银行转账，订阅账单不变。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "TQsWE",
+                              "name": "版本与回放 · 按基线关联",
+                              "width": "fill_container",
+                              "stroke": "$ui:border",
+                              "strokeWidth": 1,
+                              "cornerRadius": 10,
+                              "layout": "vertical",
+                              "gap": 9,
+                              "padding": 12,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "aZsmY",
+                                  "name": "✓  已保存 · 版本 10　　付款确认",
+                                  "width": "fill_container",
+                                  "fill": "$ui:success",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "✓  已保存 · 版本 10　　付款确认",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "wrFGs",
+                                  "name": "正式回放通过 · 4 / 4 步　　查看回放 ›",
+                                  "width": "fill_container",
+                                  "fill": "$ui:muted-foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "正式回放通过 · 4 / 4 步　　查看回放 ›",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "xF3t0",
+                                  "name": "操作",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "o6qz6",
+                                      "name": "查看差异",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "strokeWidth": 1,
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "Z7Ytzf",
+                                          "name": "查看差异",
+                                          "fill": "$ui:primary",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "查看差异"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cgwUn",
+                                      "name": "定位第 3 步",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "strokeWidth": 1,
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "YhylX",
+                                          "name": "定位第 3 步",
+                                          "fill": "$ui:primary",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "定位第 3 步"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "ZR3jd",
+                                      "name": "撤销",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "strokeWidth": 1,
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "CuhrB",
+                                          "name": "撤销",
+                                          "fill": "$ui:primary",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "撤销"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
                         }
                       ]
                     },
@@ -126960,56 +127657,80 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "Zq4a6",
-                          "name": "已保存但回放未通过 · ✓ v11　已保存 · 付款确认",
+                          "type": "frame",
+                          "id": "P5RXm",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:success",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "✓ v11　已保存 · 付款确认",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "XpMJ7",
-                          "name": "已保存但回放未通过 · !正式回放未通过 · 3 / 4",
-                          "width": "fill_container",
-                          "fill": "$ui:warning",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "正式回放未通过 · 3 / 4 步",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "DBsFf",
-                          "name": "已保存但回放未通过 · 开通阅读时还没有到账凭证。请核对",
-                          "width": "fill_container",
-                          "fill": "$ui:foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "开通阅读时还没有到账凭证。请核对开通时间。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "g9wMx",
-                          "name": "已保存但回放未通过 · +定位第 4 步　　查看回放　　",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "定位第 4 步　　查看回放　　撤销",
-                          "textGrowth": "fixed-width"
+                          "layout": "vertical",
+                          "gap": 10,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "t07oz1",
+                              "name": "版本与回放 · 保留已保存结果",
+                              "width": "fill_container",
+                              "stroke": "$ui:border",
+                              "strokeWidth": 1,
+                              "cornerRadius": 10,
+                              "layout": "vertical",
+                              "gap": 9,
+                              "padding": 12,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "Zq4a6",
+                                  "name": "已保存但回放未通过 · ✓ v11　已保存 · 付款确认",
+                                  "width": "fill_container",
+                                  "fill": "$ui:success",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "✓ v11　已保存 · 付款确认",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "XpMJ7",
+                                  "name": "已保存但回放未通过 · !正式回放未通过 · 3 / 4",
+                                  "width": "fill_container",
+                                  "fill": "$ui:warning",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "正式回放未通过 · 3 / 4 步",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "DBsFf",
+                                  "name": "已保存但回放未通过 · 开通阅读时还没有到账凭证。请核对",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 15,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "开通阅读时还没有到账凭证。请核对开通时间。",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "g9wMx",
+                                  "name": "已保存但回放未通过 · +定位第 4 步　　查看回放　　",
+                                  "width": "fill_container",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "定位第 4 步　　查看回放　　撤销",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
+                            }
+                          ]
                         }
                       ]
                     },
@@ -128302,43 +129023,89 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "QKlzN",
-                          "name": "版本变化 · !当前账单已更新，上一次预检和批",
+                          "type": "frame",
+                          "id": "dJent",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:warning",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "当前账单已更新，上一次预检和批准请求已失效。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "z2HvIC",
-                          "name": "版本变化 · 我没有重新提交旧修改。请先核对最",
-                          "width": "fill_container",
-                          "fill": "$ui:foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "我没有重新提交旧修改。请先核对最新账单。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "xDFQO",
-                          "name": "版本变化 · +重新核对当前版本",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "重新核对当前版本",
-                          "textGrowth": "fixed-width"
+                          "layout": "vertical",
+                          "gap": 10,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "zeyn2",
+                              "name": "独立决策 · 版本变化",
+                              "width": "fill_container",
+                              "stroke": "$ui:border",
+                              "strokeWidth": 1,
+                              "cornerRadius": 10,
+                              "layout": "vertical",
+                              "gap": 9,
+                              "padding": 12,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "QKlzN",
+                                  "name": "版本变化 · !当前账单已更新，上一次预检和批",
+                                  "width": "fill_container",
+                                  "fill": "$ui:warning",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "当前账单已更新，上一次预检和批准请求已失效。",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "z2HvIC",
+                                  "name": "版本变化 · 我没有重新提交旧修改。请先核对最",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 15,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "我没有重新提交旧修改。请先核对最新账单。",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "xDFQO",
+                                  "name": "操作",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "UmPpT",
+                                      "name": "重新核对当前版本",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "fill": "$ui:primary",
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "VIXx7",
+                                          "name": "重新核对当前版本",
+                                          "fill": "$ui:background",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "重新核对当前版本"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
                         }
                       ]
                     },
@@ -129631,56 +130398,102 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "eylLh",
-                          "name": "写入待查证 · › 预检通过 · 1 项变更",
+                          "type": "frame",
+                          "id": "BOqgG",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:muted-foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "› 预检通过 · 1 项变更",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "oR6VA",
-                          "name": "写入待查证 · !保存时连接中断，暂时无法确认是",
-                          "width": "fill_container",
-                          "fill": "$ui:warning",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "保存时连接中断，暂时无法确认是否写入。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "JRUGI",
-                          "name": "写入待查证 · 请查证原操作，不要重复提交。",
-                          "width": "fill_container",
-                          "fill": "$ui:foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "请查证原操作，不要重复提交。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "ExDYs",
-                          "name": "写入待查证 · +查证原操作",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "查证原操作",
-                          "textGrowth": "fixed-width"
+                          "layout": "vertical",
+                          "gap": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "eylLh",
+                              "name": "›  预检 1 项调整，保存结果待查证",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "›  预检 1 项调整，保存结果待查证",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "LUVZb",
+                              "name": "独立决策 · 查证",
+                              "width": "fill_container",
+                              "stroke": "$ui:border",
+                              "strokeWidth": 1,
+                              "cornerRadius": 10,
+                              "layout": "vertical",
+                              "gap": 9,
+                              "padding": 12,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "oR6VA",
+                                  "name": "写入待查证 · !保存时连接中断，暂时无法确认是",
+                                  "width": "fill_container",
+                                  "fill": "$ui:warning",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "保存时连接中断，暂时无法确认是否写入。",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "JRUGI",
+                                  "name": "写入待查证 · 请查证原操作，不要重复提交。",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 15,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "请查证原操作，不要重复提交。",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "ExDYs",
+                                  "name": "操作",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "E7obtr",
+                                      "name": "查证原操作",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "fill": "$ui:primary",
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "n5fivQ",
+                                          "name": "查证原操作",
+                                          "fill": "$ui:background",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "查证原操作"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
                         }
                       ]
                     },
@@ -130973,56 +131786,80 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "NW74C",
-                          "name": "停止后保留回执 · › 建模过程 · 已停止",
+                          "type": "frame",
+                          "id": "O0Muyk",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:muted-foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "› 建模过程 · 已停止",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "NMnBF",
-                          "name": "停止后保留回执 · ✓ v12　付款确认已保存　　定",
-                          "width": "fill_container",
-                          "fill": "$ui:success",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "✓ v12　付款确认已保存　　定位付款确认",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "ABew3",
-                          "name": "停止后保留回执 · 你已停止本次操作。开通阅读尚未提",
-                          "width": "fill_container",
-                          "fill": "$ui:foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "你已停止本次操作。开通阅读尚未提交。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "ytefE",
-                          "name": "停止后保留回执 · +查看已保存变更　　撤销",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "查看已保存变更　　撤销",
-                          "textGrowth": "fixed-width"
+                          "layout": "vertical",
+                          "gap": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "NW74C",
+                              "name": "停止后保留回执 · › 建模过程 · 已停止",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "› 建模过程 · 已停止",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "ABew3",
+                              "name": "停止后保留回执 · 你已停止本次操作。开通阅读尚未提",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "你已停止本次操作。开通阅读尚未提交。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "sXjlO",
+                              "name": "停止后保留版本",
+                              "width": "fill_container",
+                              "stroke": "$ui:border",
+                              "strokeWidth": 1,
+                              "cornerRadius": 10,
+                              "layout": "vertical",
+                              "gap": 9,
+                              "padding": 12,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "NMnBF",
+                                  "name": "停止后保留回执 · ✓ v12　付款确认已保存　　定",
+                                  "width": "fill_container",
+                                  "fill": "$ui:success",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "✓ v12　付款确认已保存　　定位付款确认",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "ytefE",
+                                  "name": "停止后保留回执 · +查看已保存变更　　撤销",
+                                  "width": "fill_container",
+                                  "fill": "$ui:primary",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "查看已保存变更　　撤销",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
+                            }
+                          ]
                         }
                       ]
                     },
@@ -132315,43 +133152,115 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "p4NFpr",
-                          "name": "中断与恢复 · › 已核对订阅账单",
+                          "type": "frame",
+                          "id": "SCZwK",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:muted-foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "› 已核对订阅账单",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "yAOAA",
-                          "name": "中断与恢复 · !模型服务中断，未能核实到账时间",
-                          "width": "fill_container",
-                          "fill": "$ui:warning",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "模型服务中断，未能核实到账时间。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "Wbde7",
-                          "name": "中断与恢复 · +重新核对　　查看已有来源",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "重新核对　　查看已有来源",
-                          "textGrowth": "fixed-width"
+                          "layout": "vertical",
+                          "gap": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "p4NFpr",
+                              "name": "中断与恢复 · › 已核对订阅账单",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "› 已核对订阅账单",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "TPMsQ",
+                              "name": "独立决策 · 恢复",
+                              "width": "fill_container",
+                              "stroke": "$ui:border",
+                              "strokeWidth": 1,
+                              "cornerRadius": 10,
+                              "layout": "vertical",
+                              "gap": 9,
+                              "padding": 12,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "yAOAA",
+                                  "name": "中断与恢复 · !模型服务中断，未能核实到账时间",
+                                  "width": "fill_container",
+                                  "fill": "$ui:warning",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.55,
+                                  "content": "模型服务中断，未能核实到账时间。",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "Wbde7",
+                                  "name": "操作",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "qddgZ",
+                                      "name": "重新核对",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "strokeWidth": 1,
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "UYn7D",
+                                          "name": "重新核对",
+                                          "fill": "$ui:primary",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "重新核对"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "TGnXi",
+                                      "name": "查看已有来源",
+                                      "height": 30,
+                                      "stroke": "$ui:border",
+                                      "strokeWidth": 1,
+                                      "cornerRadius": 7,
+                                      "padding": [
+                                        0,
+                                        10
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "hyUmm",
+                                          "name": "查看已有来源",
+                                          "fill": "$ui:primary",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 12,
+                                          "fontWeight": "500",
+                                          "content": "查看已有来源"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
                         }
                       ]
                     },
@@ -133365,43 +134274,53 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "VKOg3",
-                          "name": "专注对话 · 连续追问 · › 核对过程 · 2 次调用",
+                          "type": "frame",
+                          "id": "HrVIp",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:muted-foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "› 核对过程 · 2 次调用",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "Ut4xc",
-                          "name": "专注对话 · 连续追问 · 付款确认记录的实收金额是 199",
-                          "width": "fill_container",
-                          "fill": "$ui:foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "付款确认记录的实收金额是 199 元。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "h4xcZb",
-                          "name": "专注对话 · 连续追问 · +付款确认 · 实收　　定位原件",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "付款确认 · 实收　　定位原件",
-                          "textGrowth": "fixed-width"
+                          "layout": "vertical",
+                          "gap": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "VKOg3",
+                              "name": "›  查阅《付款确认》，核验实收金额",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "›  查阅《付款确认》，核验实收金额",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "Ut4xc",
+                              "name": "专注对话 · 连续追问 · 付款确认记录的实收金额是 199",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "付款确认记录的实收金额是 199 元。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "h4xcZb",
+                              "name": "专注对话 · 连续追问 · +付款确认 · 实收　　定位原件",
+                              "width": "fill_container",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "付款确认 · 实收　　定位原件",
+                              "textGrowth": "fixed-width"
+                            }
+                          ]
                         },
                         {
                           "type": "frame",
@@ -133451,43 +134370,53 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "J8qa5Y",
-                          "name": "专注对话 · 连续追问 · › 已回放当前故事 · 4 步",
+                          "type": "frame",
+                          "id": "VHRA8",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:muted-foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "› 已回放当前故事 · 4 步",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "gOkGB",
-                          "name": "专注对话 · 连续追问 · 这次付款满足开通条件。正式回放已",
-                          "width": "fill_container",
-                          "fill": "$ui:foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "这次付款满足开通条件。正式回放已通过。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "GRtNr",
-                          "name": "专注对话 · 连续追问 · +查看回放　　定位开通阅读",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "查看回放　　定位开通阅读",
-                          "textGrowth": "fixed-width"
+                          "layout": "vertical",
+                          "gap": 10,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "J8qa5Y",
+                              "name": "专注对话 · 连续追问 · › 已回放当前故事 · 4 步",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "› 已回放当前故事 · 4 步",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "gOkGB",
+                              "name": "专注对话 · 连续追问 · 这次付款满足开通条件。正式回放已",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "这次付款满足开通条件。正式回放已通过。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "GRtNr",
+                              "name": "专注对话 · 连续追问 · +查看回放　　定位开通阅读",
+                              "width": "fill_container",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "查看回放　　定位开通阅读",
+                              "textGrowth": "fixed-width"
+                            }
+                          ]
                         }
                       ]
                     },
@@ -134501,107 +135430,420 @@
                           ]
                         },
                         {
-                          "type": "text",
-                          "id": "L6sZk",
-                          "name": "按实际读取分组",
-                          "width": "fill_container",
-                          "fill": "$ui:foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "⌄ 查阅 2 项上下文，完成业务检查",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "FNysA",
-                          "name": "选区 · 凭证和字段",
-                          "width": "fill_container",
-                          "fill": "$ui:success",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "✓ 读取《订阅订单》\n　 订阅人：小林　·　订单状态：已签署",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "Q4W61H",
-                          "name": "沿真实引用追溯",
-                          "width": "fill_container",
-                          "fill": "$ui:success",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "✓ 追溯《订阅账单》的计费依据\n　 应收：199 元　·　依据《订阅订单》的约定金额",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "dGUh7",
-                          "name": "最终回答 · 核验字段",
-                          "width": "fill_container",
-                          "fill": "$ui:success",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "✓ 核验《支付流水》的原件字段\n　 实收：199 元　·　入账状态：已到账",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
                           "type": "frame",
-                          "id": "D9Yxs",
-                          "name": "工作区 · 专注对话 · 展开过程",
+                          "id": "nptHA",
+                          "name": "助手消息 · 过程、回答与结果",
                           "width": "fill_container",
-                          "fill": "$ui:background",
-                          "cornerRadius": 8,
                           "layout": "vertical",
-                          "padding": 12,
+                          "gap": 10,
                           "children": [
                             {
                               "type": "text",
-                              "id": "Z43pF",
-                              "name": "专注对话 · 展开过程 · ~调用详情　inspect · ",
+                              "id": "L6sZk",
+                              "name": "⌄  查阅 2 份凭证，完成业务检查",
                               "width": "fill_container",
                               "fill": "$ui:muted-foreground",
                               "fontFamily": "Inter",
                               "fontSize": 13,
                               "fontWeight": "400",
                               "lineHeight": 1.55,
-                              "content": "核验依据 · 原件字段与计算规则一致",
+                              "content": "⌄  查阅 2 份凭证，完成业务检查",
                               "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "FNysA",
+                              "name": "业务过程 · 可分别展开",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "padding": [
+                                0,
+                                0,
+                                0,
+                                6
+                              ],
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "JtuxV",
+                                  "name": "读取《订阅订单》",
+                                  "width": "fill_container",
+                                  "stroke": "$ui:border",
+                                  "strokeWidth": {
+                                    "left": 1
+                                  },
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "padding": [
+                                    8,
+                                    12
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "VLp28",
+                                      "name": "算子与结果",
+                                      "width": "fill_container",
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "HY0ew",
+                                          "name": "✓",
+                                          "fill": "$ui:success",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "✓"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "Fjfvk",
+                                          "name": "读取《订阅订单》",
+                                          "fill": "$ui:foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "读取《订阅订单》"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "MErAs",
+                                          "name": "订阅人、订单状态　›",
+                                          "width": "fill_container",
+                                          "fill": "$ui:muted-foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "订阅人、订单状态　›",
+                                          "textGrowth": "fixed-width"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "cNfeg",
+                                  "name": "追溯《订阅账单》",
+                                  "width": "fill_container",
+                                  "stroke": "$ui:border",
+                                  "strokeWidth": {
+                                    "left": 1
+                                  },
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "padding": [
+                                    8,
+                                    12
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "A8cje",
+                                      "name": "算子与结果",
+                                      "width": "fill_container",
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "F7SO8t",
+                                          "name": "✓",
+                                          "fill": "$ui:success",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "✓"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "H6adaj",
+                                          "name": "追溯《订阅账单》",
+                                          "fill": "$ui:foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "追溯《订阅账单》"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "ACxmV",
+                                          "name": "依据《订阅订单》　⌄",
+                                          "width": "fill_container",
+                                          "fill": "$ui:muted-foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "依据《订阅订单》　⌄",
+                                          "textGrowth": "fixed-width"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "kfKyA",
+                                      "name": "　　 应收　199 元　·　来自订单约定金额",
+                                      "width": "fill_container",
+                                      "fill": "$ui:muted-foreground",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal",
+                                      "lineHeight": 1.55,
+                                      "content": "　　 应收　199 元　·　来自订单约定金额",
+                                      "textGrowth": "fixed-width"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "ObaBf",
+                                  "name": "核验《支付流水》",
+                                  "width": "fill_container",
+                                  "stroke": "$ui:border",
+                                  "strokeWidth": {
+                                    "left": 1
+                                  },
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "padding": [
+                                    8,
+                                    12
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "k5SHg",
+                                      "name": "算子与结果",
+                                      "width": "fill_container",
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "jpUWu",
+                                          "name": "✓",
+                                          "fill": "$ui:success",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "✓"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "y10p3",
+                                          "name": "核验《支付流水》",
+                                          "fill": "$ui:foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "核验《支付流水》"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "mzntJ",
+                                          "name": "实收、入账状态　⌄",
+                                          "width": "fill_container",
+                                          "fill": "$ui:muted-foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "实收、入账状态　⌄",
+                                          "textGrowth": "fixed-width"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "e6dQ1",
+                                      "name": "　　 实收　199 元　·　已到账",
+                                      "width": "fill_container",
+                                      "fill": "$ui:muted-foreground",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal",
+                                      "lineHeight": 1.55,
+                                      "content": "　　 实收　199 元　·　已到账",
+                                      "textGrowth": "fixed-width"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "lENp3",
+                                  "name": "系统核对",
+                                  "width": "fill_container",
+                                  "stroke": "$ui:border",
+                                  "strokeWidth": {
+                                    "left": 1
+                                  },
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "padding": [
+                                    8,
+                                    12
+                                  ],
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "UeQZl",
+                                      "name": "算子与结果",
+                                      "width": "fill_container",
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "M0IWdo",
+                                          "name": "✓",
+                                          "fill": "$ui:success",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "✓"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "VIG72",
+                                          "name": "系统核对",
+                                          "fill": "$ui:foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "系统核对"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "x87jf",
+                                          "name": "模型版本与权限　›",
+                                          "width": "fill_container",
+                                          "fill": "$ui:muted-foreground",
+                                          "fontFamily": "Inter",
+                                          "fontSize": 13,
+                                          "fontWeight": "normal",
+                                          "lineHeight": 1.55,
+                                          "content": "模型版本与权限　›",
+                                          "textGrowth": "fixed-width"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "NXNGN",
+                              "name": "小林的付款已到账，实收 199 元 [1]，与本次订阅账单一致 [2]。",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 15,
+                              "fontWeight": "400",
+                              "lineHeight": 1.55,
+                              "content": "小林的付款已到账，实收 199 元 [1]，与本次订阅账单一致 [2]。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "z87CQ",
+                              "name": "操作",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "GoUOR",
+                                  "name": "[1] 支付流水 · 实收 ↗",
+                                  "height": 30,
+                                  "stroke": "$ui:border",
+                                  "strokeWidth": 1,
+                                  "cornerRadius": 7,
+                                  "padding": [
+                                    0,
+                                    10
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "Ss5pL",
+                                      "name": "[1] 支付流水 · 实收 ↗",
+                                      "fill": "$ui:primary",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "500",
+                                      "content": "[1] 支付流水 · 实收 ↗"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "EmTik",
+                                  "name": "[2] 订阅账单 · 应收 ↗",
+                                  "height": 30,
+                                  "stroke": "$ui:border",
+                                  "strokeWidth": 1,
+                                  "cornerRadius": 7,
+                                  "padding": [
+                                    0,
+                                    10
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "qcCd4",
+                                      "name": "[2] 订阅账单 · 应收 ↗",
+                                      "fill": "$ui:primary",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "500",
+                                      "content": "[2] 订阅账单 · 应收 ↗"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "L75Np9",
+                                  "name": "全部来源 (3)",
+                                  "height": 30,
+                                  "stroke": "$ui:border",
+                                  "strokeWidth": 1,
+                                  "cornerRadius": 7,
+                                  "padding": [
+                                    0,
+                                    10
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "Qj9u3",
+                                      "name": "全部来源 (3)",
+                                      "fill": "$ui:primary",
+                                      "fontFamily": "Inter",
+                                      "fontSize": 12,
+                                      "fontWeight": "500",
+                                      "content": "全部来源 (3)"
+                                    }
+                                  ]
+                                }
+                              ]
                             }
                           ]
-                        },
-                        {
-                          "type": "text",
-                          "id": "NXNGN",
-                          "name": "专注对话 · 展开过程 · 小林的支付流水显示已到账，金额与",
-                          "width": "fill_container",
-                          "fill": "$ui:foreground",
-                          "fontFamily": "Inter",
-                          "fontSize": 15,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "小林的支付流水显示已到账，金额与本次订阅账单一致。",
-                          "textGrowth": "fixed-width"
-                        },
-                        {
-                          "type": "text",
-                          "id": "z87CQ",
-                          "name": "专注对话 · 展开过程 · +订阅账单 · 应收　　支付流水",
-                          "width": "fill_container",
-                          "fill": "$ui:primary",
-                          "fontFamily": "Inter",
-                          "fontSize": 13,
-                          "fontWeight": "400",
-                          "lineHeight": 1.55,
-                          "content": "订阅账单 · 应收　　支付流水 · 实收",
-                          "textGrowth": "fixed-width"
                         }
                       ]
                     },
