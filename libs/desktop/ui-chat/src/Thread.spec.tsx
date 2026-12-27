@@ -6,12 +6,14 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { assert, describe, expect, it, vi } from 'vitest';
+import { useAuiState } from '@assistant-ui/react';
 import {
   Thread,
   ThreadComposer,
   ToolCardShell,
   ThreadFollowupSuggestions,
   ExternalThreadProvider,
+  type ThreadComponents,
   type ThreadMessageLike,
 } from './index';
 
@@ -27,6 +29,23 @@ const mount = (messages: ThreadMessageLike[]) =>
       <Thread />
     </ExternalThreadProvider>,
   );
+
+function UserDataBoundaryProbe() {
+  const hasActivity = useAuiState(({ message }) => {
+    if (message.role !== 'user') return false;
+    return (
+      message.content.some(
+        (part) => part.type === 'data' && part.name === 'activity',
+      ) ||
+      message.attachments.some(({ content }) =>
+        content.some(
+          (part) => part.type === 'data' && part.name === 'activity',
+        ),
+      )
+    );
+  });
+  return hasActivity ? <span>未经授权的活动</span> : null;
+}
 
 const png =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
@@ -57,6 +76,201 @@ describe('Thread', () => {
         await screen.findByRole('button', { name: '已复制' }),
       ).toBeVisible();
       expect(screen.queryByText(/请手动复制/)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps mixed activity runs ordered and mounted by their first part', () => {
+    const dataPartNames = ['activity', 'summary'];
+    const onNew = vi.fn();
+    const components: ThreadComponents = {
+      renderActivityGroup: (messageId, children) => (
+        <div role="group" aria-label={`${messageId} 活动`}>
+          {children}
+        </div>
+      ),
+      renderDataPart: (_, name, data) => (
+        <span>{`${name}:${String(data)}`}</span>
+      ),
+      renderToolPart: (messageId, part) => (
+        <span>{`${messageId}:${part.toolCallId}`}</span>
+      ),
+    };
+    const content = [
+      { type: 'data-activity', id: 'activity-0', data: 0 },
+      { type: 'tool-call', toolCallId: 'tool-1', toolName: 'check' },
+      {
+        type: 'tool-call',
+        toolCallId: 'standalone',
+        toolName: 'review',
+        mcp: { app: { resourceUri: 'ui://review' } },
+      },
+      { type: 'tool-call', toolCallId: 'tool-2', toolName: 'check' },
+      { type: 'data-activity', id: 'activity-1', data: 1 },
+      { type: 'data-summary', data: 2 },
+      { type: 'data-activity', id: 'activity-3', data: 3 },
+    ] as const satisfies ThreadMessageLike['content'];
+    const view = (body: ThreadMessageLike['content']) => (
+      <ExternalThreadProvider
+        adapter={{
+          messages: [{ id: 'reply', role: 'assistant', content: body }],
+          convertMessage: (message) => message,
+          onNew,
+        }}
+        dataPartNames={dataPartNames}
+      >
+        <Thread components={components} />
+      </ExternalThreadProvider>
+    );
+
+    const { rerender } = render(view(content));
+    const groups = screen.getAllByRole('group', { name: 'reply 活动' });
+    expect(groups.map((group) => group.textContent)).toEqual([
+      'activity:0reply:tool-1',
+      'reply:tool-2activity:1',
+      'activity:3',
+    ]);
+    expect(groups[0]?.nextElementSibling).toBe(
+      screen.getByText('reply:standalone'),
+    );
+    expect(groups[1]?.nextElementSibling).toBe(screen.getByText('summary:2'));
+
+    rerender(view([{ type: 'text', text: '补充说明' }, ...content]));
+    const updated = screen.getAllByRole('group', { name: 'reply 活动' });
+    expect(updated[0]).toBe(groups[0]);
+    expect(updated[1]).toBe(groups[1]);
+  });
+
+  it('allows only opted-in integer references in assistant bodies', () => {
+    const allowed = {
+      type: 'data-activity',
+      id: 'reference',
+      data: 0,
+    } as const;
+    const messages: ThreadMessageLike[] = [
+      {
+        role: 'user',
+        content: [{ ...allowed, data: 10 }],
+        attachments: [
+          {
+            id: 'attachment',
+            type: 'document',
+            name: '旧附件',
+            contentType: 'text/plain',
+            status: { type: 'complete' },
+            content: [{ ...allowed, data: 11 }],
+          },
+        ],
+      },
+      {
+        id: 'reply',
+        role: 'assistant',
+        content: [
+          allowed,
+          { ...allowed, id: 'last', data: Number.MAX_SAFE_INTEGER },
+          { type: 'data-unlisted', data: 12 },
+          { type: 'data', name: 'activity', data: 13 },
+          { type: 'data-activity', data: -1 },
+          { type: 'data-activity', data: 1.5 },
+          { type: 'data-activity', data: Number.MAX_SAFE_INTEGER + 1 },
+          { type: 'data-activity', data: '14' },
+          { type: 'data-activity', data: { private: true } },
+        ],
+      },
+    ];
+    const renderDataPart: NonNullable<ThreadComponents['renderDataPart']> = (
+      id,
+      name,
+      data,
+    ) => <span>{`${id}:${name}:${String(data)}`}</span>;
+    const adapter = {
+      messages,
+      convertMessage: (message: ThreadMessageLike) => message,
+      onNew: vi.fn(),
+    };
+    const view = (names?: readonly string[]) => (
+      <ExternalThreadProvider adapter={adapter} dataPartNames={names}>
+        <Thread
+          components={{
+            renderDataPart,
+            renderUserMessageHeader: () => <UserDataBoundaryProbe />,
+          }}
+        />
+      </ExternalThreadProvider>
+    );
+    const { rerender } = render(view());
+    expect(screen.queryByText(/reply:activity:/)).toBeNull();
+    const unsupported = '此历史消息包含无法显示的内容。';
+    expect(screen.getAllByText(unsupported)).toHaveLength(11);
+
+    rerender(view(['activity']));
+    expect(
+      screen.getAllByText(/^reply:/).map((part) => part.textContent),
+    ).toEqual([
+      'reply:activity:0',
+      `reply:activity:${Number.MAX_SAFE_INTEGER}`,
+    ]);
+    expect(screen.getAllByText(unsupported)).toHaveLength(9);
+    expect(screen.queryByText('未经授权的活动')).toBeNull();
+  });
+
+  it('copies original text without activity or visual Markdown edits', async () => {
+    const writeText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    try {
+      render(
+        <ExternalThreadProvider
+          adapter={{
+            messages: [
+              {
+                id: 'reply',
+                role: 'assistant',
+                content: [
+                  { type: 'text', text: '**结果**' },
+                  { type: 'data-activity', id: 'activity', data: 1 },
+                  { type: 'text', text: '已完成。' },
+                ],
+              },
+            ],
+            onNew: vi.fn(),
+            convertMessage: (message) => message,
+          }}
+          dataPartNames={['activity']}
+        >
+          <Thread
+            components={{
+              preprocessAnswer: (id, text) =>
+                id === 'reply' ? text.replace('结果', '核验结果') : text,
+              renderDataPart: () => <span>活动详情</span>,
+            }}
+          />
+        </ExternalThreadProvider>,
+      );
+      expect(
+        await screen.findByText('核验结果', { selector: 'strong' }),
+      ).toBeVisible();
+      expect(screen.getByText('活动详情')).toBeVisible();
+      expect(await screen.findByText('已完成。')).toBeVisible();
+      const copy = screen.getByRole('button', { name: '复制' });
+      fireEvent.click(copy);
+      expect(
+        await screen.findByText('复制失败，请手动选择回复。'),
+      ).toBeVisible();
+      expect(selection?.toString()).toBe('');
+      fireEvent.click(copy);
+      expect(
+        await screen.findByRole('button', { name: '已复制' }),
+      ).toBeVisible();
+      expect(writeText.mock.calls).toEqual([
+        ['**结果**\n\n已完成。'],
+        ['**结果**\n\n已完成。'],
+      ]);
     } finally {
       vi.unstubAllGlobals();
     }

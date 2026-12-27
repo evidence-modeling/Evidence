@@ -15,9 +15,17 @@ export const unsupportedHistoryPart = {
 const assistantImageUrl =
   /^(data:image\/[^;,]+(?:;[^;,]+)*;base64,|https:\/\/|blob:)/i;
 
-function historicalPart(part: AttachmentPart): AttachmentPart;
-function historicalPart(part: Part, assistant: boolean): Part;
-function historicalPart(part: Part, assistant = false): Part {
+function readablePart(part: AttachmentPart): AttachmentPart;
+function readablePart(
+  part: Part,
+  assistant: boolean,
+  dataPartNames?: readonly string[],
+): Part;
+function readablePart(
+  part: Part,
+  assistant = false,
+  dataPartNames?: readonly string[],
+): Part {
   switch (part?.type) {
     case 'text':
       if (typeof part.text === 'string') return part;
@@ -56,6 +64,19 @@ function historicalPart(part: Part, assistant = false): Part {
       )
         return part;
       break;
+    default:
+      if (
+        assistant &&
+        dataPartNames?.length &&
+        typeof part?.type === 'string' &&
+        part.type.startsWith('data-') &&
+        'data' in part &&
+        typeof part.data === 'number' &&
+        Number.isSafeInteger(part.data) &&
+        part.data >= 0 &&
+        dataPartNames.includes(part.type.slice(5))
+      )
+        return part;
   }
   return unsupportedHistoryPart;
 }
@@ -74,20 +95,23 @@ function mapChanged<T>(
 }
 
 /** Keep unsupported history visible without handing it to upstream renderers or copy. */
-export function readableMessage(message: ThreadMessageLike): ThreadMessageLike {
+export function readableMessage(
+  message: ThreadMessageLike,
+  dataPartNames?: readonly string[],
+): ThreadMessageLike {
   if (message.role === 'system') return message;
-  const { content, attachments } = message;
+  const { role, content, attachments } = message;
   const parts =
     typeof content === 'string'
       ? content
       : mapChanged(content, (part) =>
-          historicalPart(part, message.role === 'assistant'),
+          readablePart(part, role === 'assistant', dataPartNames),
         );
   const materials =
     attachments &&
     mapChanged(attachments, (attachment) => {
       const parts = mapChanged(attachment.content, (part) =>
-        historicalPart(part),
+        readablePart(part),
       );
       return parts === attachment.content
         ? attachment

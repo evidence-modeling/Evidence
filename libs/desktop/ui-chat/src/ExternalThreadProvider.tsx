@@ -20,12 +20,20 @@ export type ExternalThreadAdapter = StoreAdapter & {
 export function ExternalThreadProvider({
   adapter,
   children,
-}: PropsWithChildren<{ adapter: ExternalThreadAdapter }>) {
+  dataPartNames,
+}: PropsWithChildren<{
+  adapter: ExternalThreadAdapter;
+  /** Allowlisted data names for nonnegative safe integer references in assistant message bodies. */
+  dataPartNames?: readonly string[];
+}>) {
   const convert = adapter.convertMessage;
   const convertMessage = useCallback(
     (message: ThreadMessageLike, index: number) =>
-      readableMessage(convert ? convert(message, index) : message),
-    [convert],
+      readableMessage(
+        convert ? convert(message, index) : message,
+        dataPartNames,
+      ),
+    [convert, dataPartNames],
   );
   const runtime = useExternalStoreRuntime({ ...adapter, convertMessage });
   return (

@@ -68,6 +68,7 @@ import {
 } from 'lucide-react';
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -203,6 +204,18 @@ export type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
   Welcome?: ComponentType | undefined;
   ToolCard?: ToolCallMessagePartComponent | undefined;
+  /** Wraps each consecutive run of non-standalone tool calls and activity data. */
+  renderActivityGroup?: (messageId: string, children: ReactNode) => ReactNode;
+  /** Renders an individual tool call in place of the default or ToolCard override. */
+  renderToolPart?: (messageId: string, part: ThreadToolPart) => ReactNode;
+  /** Renders a named data part, excluding the unsupported-history placeholder. */
+  renderDataPart?: (
+    messageId: string,
+    name: string,
+    data: unknown,
+  ) => ReactNode;
+  /** Transforms answer Markdown for display only; copy and export use the original text. */
+  preprocessAnswer?: (messageId: string, text: string) => string;
   summarizeToolGroup?: (
     parts: readonly ThreadToolPart[],
     active: boolean,
@@ -231,7 +244,8 @@ type ThreadGroupKey =
   | 'group-chainOfThought'
   | 'group-reasoning'
   | 'group-tool'
-  | 'group-task';
+  | 'group-task'
+  | 'group-activity';
 
 const TASK_GROUP_PATH: readonly ThreadGroupKey[] = [
   'group-chainOfThought',
@@ -247,6 +261,20 @@ const taskAwareGroupBy = (
     part.messages !== undefined &&
     path.length > 0
     ? TASK_GROUP_PATH
+    : path;
+};
+
+const ACTIVITY_GROUP_PATH = ['group-activity'] as const;
+
+const activityGroupBy = (
+  part: Parameters<typeof messageGroupBy>[0],
+  context?: Parameters<typeof messageGroupBy>[1],
+): readonly ThreadGroupKey[] => {
+  if (part.type === 'data' && part.name === 'activity')
+    return ACTIVITY_GROUP_PATH;
+  const path = messageGroupBy(part, context);
+  return part.type === 'tool-call' && path.length > 0
+    ? ACTIVITY_GROUP_PATH
     : path;
 };
 
@@ -738,13 +766,25 @@ const MessageError: FC<{ canReload: boolean }> = ({ canReload }) => {
 const AssistantMessage: FC = () => {
   const {
     TaskGroup: TaskGroupComponent,
+    renderActivityGroup,
+    renderToolPart,
+    renderDataPart,
+    preprocessAnswer,
     renderAssistantMessageHeader,
     renderAssistantMessageFooter,
     canShowAssistantActions,
     canReloadMessage,
   } = useContext(ThreadComponentsContext);
   const messageId = useAuiState((s) => s.message.id);
-  const groupBy = TaskGroupComponent ? taskAwareGroupBy : messageGroupBy;
+  const groupBy = renderActivityGroup
+    ? activityGroupBy
+    : TaskGroupComponent
+      ? taskAwareGroupBy
+      : messageGroupBy;
+  const preprocess = useCallback(
+    (text: string) => preprocessAnswer?.(messageId, text) ?? text,
+    [messageId, preprocessAnswer],
+  );
 
   return (
     <MessagePrimitive.Root
@@ -757,7 +797,10 @@ const AssistantMessage: FC = () => {
         className="text-foreground px-2 leading-relaxed wrap-break-word"
       >
         {renderAssistantMessageHeader?.(messageId)}
-        <MessagePrimitive.GroupedParts groupBy={groupBy}>
+        <MessagePrimitive.GroupedParts
+          groupBy={groupBy}
+          indicator={renderActivityGroup ? 'empty' : 'no-text'}
+        >
           {({ part, children }) => {
             switch (part.type) {
               case 'group-chainOfThought':
@@ -770,6 +813,8 @@ const AssistantMessage: FC = () => {
                 return (
                   <DefaultToolGroup group={part}>{children}</DefaultToolGroup>
                 );
+              case 'group-activity':
+                return renderActivityGroup?.(messageId, children);
               case 'group-reasoning': {
                 const running = part.status.type === 'running';
                 return (
@@ -787,16 +832,24 @@ const AssistantMessage: FC = () => {
               case 'text':
                 return (
                   <div data-slot="answer-text">
-                    <MarkdownText />
+                    <MarkdownText
+                      preprocess={preprocessAnswer ? preprocess : undefined}
+                    />
                   </div>
                 );
               case 'reasoning':
                 return <Reasoning {...part} />;
               case 'tool-call':
-                return <InlineTool {...part} />;
+                return renderToolPart ? (
+                  <>{renderToolPart(messageId, part)}</>
+                ) : (
+                  <InlineTool {...part} />
+                );
               case 'data':
-                return part.name === unsupportedContentName ? (
-                  <UnsupportedHistoryContent />
+                if (part.name === unsupportedContentName)
+                  return <UnsupportedHistoryContent />;
+                return renderDataPart ? (
+                  <>{renderDataPart(messageId, part.name, part.data)}</>
                 ) : (
                   part.dataRendererUI
                 );
@@ -851,6 +904,27 @@ const AssistantMessage: FC = () => {
   );
 };
 
+function selectAnswerText(root: Element | null): boolean {
+  const parts = root?.querySelectorAll('[data-slot="answer-text"]');
+  const selection = window.getSelection();
+  if (!selection || !parts?.length) return false;
+
+  const first = parts[0]!;
+  let last = first;
+  for (let index = 1; index < parts.length; index++) {
+    const next = parts[index]!;
+    // A DOM range cannot skip activity cards between text parts.
+    if (last.nextSibling !== next) return false;
+    last = next;
+  }
+  const range = document.createRange();
+  range.setStartBefore(first);
+  range.setEndAfter(last);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  return true;
+}
+
 const CopyAnswer: FC = () => {
   const aui = useAui();
   const { copyToClipboard, isCopied } = useCopyToClipboard();
@@ -871,18 +945,11 @@ const CopyAnswer: FC = () => {
           const root = event.currentTarget.closest('[data-role="assistant"]');
           setManual('');
           void copyToClipboard(aui.message.getCopyText(), () => {
-            const parts = root?.querySelectorAll('[data-slot="answer-text"]');
-            const selection = window.getSelection();
-            if (!selection || !parts?.length) {
-              setManual('复制失败，请手动选择回复。');
-              return;
-            }
-            const range = document.createRange();
-            range.setStartBefore(parts[0]!);
-            range.setEndAfter(parts[parts.length - 1]!);
-            selection.removeAllRanges();
-            selection.addRange(range);
-            setManual('已选中回复，请手动复制。');
+            setManual(
+              selectAnswerText(root)
+                ? '已选中回复，请手动复制。'
+                : '复制失败，请手动选择回复。',
+            );
           });
         }}
       >
