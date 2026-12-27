@@ -2478,20 +2478,32 @@ describe('EditorScreen', () => {
     await readyCanvas();
     const left = screen.getByRole('separator', { name: '调整流程导航宽度' });
     const right = screen.getByRole('separator', { name: '调整伴随图宽度' });
-    expect(left).toHaveAttribute('aria-valuenow', '274');
-    expect(right).toHaveAttribute('aria-valuenow', '389');
+    const widths = () => ({
+      left: Number(left.getAttribute('aria-valuenow')),
+      right: Number(right.getAttribute('aria-valuenow')),
+    });
+    const resizeWindow = (width: number) => {
+      vi.stubGlobal('innerWidth', width);
+      fireEvent.resize(window);
+    };
+    const wide = widths();
+    resizeWindow(1180);
+    const narrow = widths();
+    expect(narrow.left).toBeLessThan(wide.left);
+    expect(narrow.right).toBeLessThan(wide.right);
+
+    resizeWindow(1440);
+    const adjusted = { left: wide.left - 12, right: wide.right - 12 };
     fireEvent.keyDown(left, { key: 'ArrowLeft' });
-    expect(left).toHaveAttribute('aria-valuenow', '262');
+    expect(widths()).toEqual({ left: adjusted.left, right: wide.right });
     fireEvent.keyDown(right, { key: 'ArrowRight' });
-    expect(right).toHaveAttribute('aria-valuenow', '377');
-    vi.stubGlobal('innerWidth', 1180);
-    fireEvent.resize(window);
-    expect(left).toHaveAttribute('aria-valuenow', '262');
-    expect(right).toHaveAttribute('aria-valuenow', '377');
+    expect(widths()).toEqual(adjusted);
+    resizeWindow(1180);
+    expect(widths()).toEqual(adjusted);
     fireEvent.doubleClick(left);
+    expect(widths()).toEqual({ left: narrow.left, right: adjusted.right });
     fireEvent.keyDown(right, { key: 'Home' });
-    expect(left).toHaveAttribute('aria-valuenow', '254');
-    expect(right).toHaveAttribute('aria-valuenow', '330');
+    expect(widths()).toEqual(narrow);
   });
 
   it('preserves a collapsed companion graph when switching both lenses', async () => {

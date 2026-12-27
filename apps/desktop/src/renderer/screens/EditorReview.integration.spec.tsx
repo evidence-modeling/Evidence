@@ -1044,8 +1044,8 @@ it('D2 shows the observed and asserted proof values with source and blocks confi
   });
   const pane = await card(document.disputes![0]!.title);
   expect(pane.getByRole('button', { name: '渠道支付凭证' })).toBeVisible();
-  expect(pane.getByText('4500')).toBeVisible();
-  expect(pane.getByText('主张引用值 3200 与凭证不符')).toBeVisible();
+  expect(pane.getByText('¥45.00')).toBeVisible();
+  expect(pane.getByText('主张引用值 ¥32.00 与凭证不符')).toBeVisible();
   expect(pane.queryByRole('button', { name: '确认举证' })).toBeNull();
 });
 
