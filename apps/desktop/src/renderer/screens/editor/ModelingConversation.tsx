@@ -1,398 +1,565 @@
 import { useId, useState } from 'react';
 import {
-  ArrowRight,
-  CircleCheck,
+  Check,
+  CircleAlert,
   CircleDot,
-  FileText,
-  FlaskConical,
-  Play,
+  Minus,
   ShieldCheck,
 } from 'lucide-react';
-import { Button } from '@evidence/desktop-ui-kit';
+import { Button, cn } from '@evidence/desktop-ui-kit';
 import type { ModelingWorkbenchEvent } from '@evidence/protocol/modeling';
-import { formatBusinessQuantity } from '@evidence/model-core';
+import { ModelingEvidence, Changes } from './ModelingEvidence';
 import type { ModelingConversationState } from './useModelingConversation';
-import { JSON_VALUE_SCHEMAS, type AttributeAST } from '@evidence/schema';
+
 type Blocked = Extract<ModelingWorkbenchEvent, { kind: 'task.blocked' }>;
-const blockedText: Record<Blocked['reason'], string> = {
-  facts: '还缺业务事实。请核对下面的问题后继续。',
-  invalid: '未保存：请修正工作稿。',
-  approval: '需要你批准本次具体修改；聊天里的“同意”不会保存。',
-  stale: '模型或选区已变化。请重新核对，不会重发旧修改。',
-  unknown: '写入结果未知。请查证原操作，不要重新提交。',
-  denied: '本次操作未获授权或已被拒绝，未写入。',
-  budget: '本次工作已暂停；请缩小问题或补充事实。',
-  failed: '本次任务没有完成。',
-};
-const fieldText: Record<string, string> = {
-  label: '名称',
-  value: '值',
-  values: '原件字段',
-  formula: '算式',
-  outcome: '判定结果',
-  title: '标题',
-  asOf: '业务时点',
-  steps: '步骤',
-  status: '响应状态',
-  basedOn: '依据',
-  requestTransitions: '请求状态变化',
-  rejectedBy: '拒绝依据',
-  'values.payable': '应付',
-  'values.carry': '结转',
-  'values.revenue': '实收合计',
-  'values.received_amount': '实收金额',
-  'values.earned': '计提金额',
-  'values.offset': '抵扣金额',
-};
-function valueText(value: unknown, attribute?: AttributeAST) {
-  if (attribute) {
-    const formatted = formatBusinessQuantity(attribute, value, 'symbol');
-    if (formatted !== undefined) return formatted;
-  }
-  if (typeof value === 'string') return value;
-  if (
-    value &&
-    typeof value === 'object' &&
-    'currency' in value &&
-    value.currency === 'CNY'
-  ) {
-    const money = JSON_VALUE_SCHEMAS.money.safeParse(value);
-    if (money.success) {
-      const { minorUnits } = money.data;
-      const digits = String(Math.abs(minorUnits)).padStart(3, '0');
-      return `${minorUnits < 0 ? '-' : ''}${digits.slice(0, -2)}.${digits.slice(-2)} 元`;
-    }
-  }
-  return JSON.stringify(value);
-}
-const fieldLabel = (field: string) => fieldText[field] ?? field;
-
-const activityStatusText = {
-  started: '进行中',
-  completed: '已完成',
-  failed: '需要关注',
-} as const;
-const activityToolLabels: Record<string, string> = {
-  get_state: '读取当前模型',
-  inspect: '核对业务来源',
-  read_guide: '读取建模规则',
-  execute: '生成模型修改草稿',
-  rehearse: '回放业务流程',
-};
-
 type Turn = NonNullable<ModelingConversationState['active']>;
-function ActivityTimeline({ turn }: { turn: Turn }) {
-  const activities = new Map<string, (typeof turn.activities)[number]>();
-  for (const activity of turn.activities)
-    activities.set(activity.activityId, activity);
-  const rows = [...activities.values()];
-  if (!rows.length && !turn.draft) return null;
+type Activity = Turn['activities'][number];
+
+type Recovery = 'current' | 'read';
+type Notice = { text: string; recovery?: Recovery };
+const recoveryByCode: Record<string, Notice> = {
+  selection_conflict: {
+    text: '本次问题与所选业务范围不一致。请切换到相关故事或步骤，再重新核对。',
+    recovery: 'current',
+  },
+  no_new_evidence: {
+    text: '重复核对没有取得新结果，本轮已停止。可以换一份原件或缩小核对范围。',
+    recovery: 'read',
+  },
+  invalid_arguments: {
+    text: '工具没有接受本次调用参数，核对未完成。请查看技术详情后重新核对。',
+    recovery: 'read',
+  },
+  repair_stalled: {
+    text: '自动修正未能解决工作稿中的问题。请先核对差异，再逐项修正相关规则或字段。',
+  },
+  read_failed: {
+    text: '未能读取所需的原件。请确认原件仍在当前模型中，再重新核对。',
+    recovery: 'read',
+  },
+  read_denied: {
+    text: '当前没有权限读取所需的原件。请选择有权查看的原件，或请有权限的经办人核对。',
+  },
+  incomplete: {
+    text: '这次核对未能得出完整结论。请先选定一个步骤或一份凭证，再核对其中一个问题。',
+  },
+  provider_error: {
+    text: '模型服务中断，未能完成核对。请确认模型服务可用后再继续。',
+    recovery: 'read',
+  },
+  invalid_answer: {
+    text: '生成的回答未通过核验，不能作为结论。请指定要核对的原件或字段，再尝试。',
+    recovery: 'read',
+  },
+  host_error: {
+    text: '工作台未能完成本次操作。请先确认模型连接和下方已有记录，不要重复提交。',
+  },
+  permission: {
+    text: '本次操作不在当前权限内。可以先仅讨论，或请有权限的经办人处理。',
+  },
+  'scope.denied': {
+    text: '本次修改超出了允许的业务范围。请选择有权限的故事或步骤后再提出修改。',
+  },
+  'grant.revoked': {
+    text: '本次操作的权限已失效。请重新核对经办权限后再继续。',
+  },
+  'proposal.rejected': {
+    text: '已拒绝此项修改，不会保存这项提案。',
+  },
+  'proposal.expired': {
+    text: '批准请求已过期。请核对当前模型并重新预检，不要直接重发旧修改。',
+    recovery: 'current',
+  },
+  'workspace.uncertain': {
+    text: '暂时无法确认模型状态。请先恢复连接并查看已有变更回执，不要重复提交。',
+  },
+  repair_budget: {
+    text: '本次自动修正已到上限。请查看预检差异，先修正一处再重新预检。',
+  },
+  generation_budget: {
+    text: '本次回答超出了生成长度，草稿不能作为结论。请拆成更短的问题再问。',
+  },
+  turn_budget: {
+    text: '本轮核对次数已到上限。请把问题缩小到一个步骤或一份原件后再问。',
+  },
+  task_budget: {
+    text: '本次会话的核对次数已到上限。请新建对话，只核对尚未确认的部分。',
+  },
+  context_budget: {
+    text: '这次问题涉及的内容太多。请缩小选区，只提供与问题相关的事实和原件。',
+  },
+};
+const recoveryByReason: Record<Blocked['reason'], Notice> = {
+  facts: { text: '还缺业务事实，请补充原件、角色或适用条件后再继续。' },
+  invalid: { text: '工作稿未通过检查。请先修正诊断中的问题，再重新预检。' },
+  approval: { text: '需要批准本次具体修改；聊天里的“同意”不会保存。' },
+  stale: {
+    text: '模型版本或选区已变化，旧预检和批准请求已失效。请重新核对，不会重发旧修改。',
+    recovery: 'current',
+  },
+  unknown: { text: '暂时无法确认是否写入。请查证原操作，不要重复提交。' },
+  denied: {
+    text: '本次操作未获授权或已被拒绝。请核对经办权限，不要重新提交旧修改。',
+  },
+  budget: { text: '本次核对已到上限。请缩小到一个业务问题后再继续。' },
+  failed: {
+    text: '本次操作中断。请先查看已有来源和变更记录，再决定如何继续。',
+  },
+};
+
+const activityOutcomes: Record<
+  string,
+  [label: string, tone: 'success' | 'warning' | 'error' | 'neutral']
+> = {
+  ok: ['已核对', 'success'],
+  answered: ['已核验', 'success'],
+  passed: ['检查通过', 'success'],
+  previewed: ['预检通过，未保存', 'success'],
+  committed: ['已保存', 'success'],
+  unchanged: ['没有需要保存的变更', 'neutral'],
+  needs_facts: ['缺少业务事实', 'warning'],
+  needs_approval: ['等待批准', 'warning'],
+  gaps: ['存在缺口', 'warning'],
+  invalid: ['未通过检查', 'error'],
+  invalid_arguments: ['调用参数不符合要求', 'error'],
+  duplicate_read: ['没有新增依据', 'neutral'],
+  denied: ['未获授权', 'warning'],
+  stale: ['版本已变化', 'warning'],
+  unknown: ['写入结果待查证', 'warning'],
+  failed: ['执行未成功', 'error'],
+  stopped: ['未执行', 'neutral'],
+  cancelled: ['已停止', 'neutral'],
+};
+
+function ActivityRow({ activity }: { activity: Activity }) {
+  const outcome = activity.outcome;
+  const fallback =
+    activity.status === 'failed'
+      ? (['执行未成功', 'error'] as const)
+      : activity.status === 'started'
+        ? (['未返回结果', 'neutral'] as const)
+        : ([
+            activity.phase === 'tool' ? '调用已结束' : '已结束',
+            'neutral',
+          ] as const);
+  const [label, tone] =
+    (outcome && Object.hasOwn(activityOutcomes, outcome)
+      ? activityOutcomes[outcome]
+      : undefined) ?? fallback;
+  const Icon =
+    tone === 'success' ? Check : tone === 'neutral' ? Minus : CircleAlert;
+  const detail = activity.detail ?? label;
   return (
-    <section
-      className="my-2 space-y-2 rounded-xl border border-border bg-background p-3 text-sm"
-      aria-label="建模进展"
-    >
-      {rows.length > 0 && (
-        <>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            核对过程
-          </p>
-          <ol className="space-y-3">
-            {rows.map((activity) => {
-              const active = activity.status === 'started';
-              const failed = activity.status === 'failed';
-              const Icon = active ? CircleDot : CircleCheck;
-              const color = failed
-                ? 'text-destructive'
-                : active
-                  ? 'text-primary'
-                  : 'text-emerald-600';
-              return (
-                <li
-                  key={activity.activityId}
-                  className="flex items-start gap-2"
-                >
-                  <Icon
-                    aria-hidden
-                    className={`mt-0.5 size-4 shrink-0 ${color}`}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium">
-                        {activityToolLabels[activity.toolName ?? ''] ??
-                          activity.label}
-                      </span>
-                      <span className={`shrink-0 text-xs ${color}`}>
-                        {activityStatusText[activity.status]}
-                      </span>
-                    </div>
-                    {activity.detail && (
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {activity.detail}
-                      </p>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </>
-      )}
-      {turn.draft && !turn.finished?.answer && (
-        <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold">回答草稿</span>
-            <span className="font-mono text-[10px] text-amber-700">
-              尚未核验
-            </span>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            模型正在整理回答；来源和当前版本核验完成后才会成为正式结论。
-          </p>
-        </div>
-      )}
-    </section>
+    <li className="flex items-start gap-2 py-1">
+      <Icon
+        aria-hidden
+        className={cn('mt-0.5 size-3.5 shrink-0', {
+          'text-success': tone === 'success',
+          'text-warning': tone === 'warning',
+          'text-destructive': tone === 'error',
+          'text-muted-foreground': tone === 'neutral',
+        })}
+      />
+      <div className="min-w-0 space-y-1">
+        <p>
+          {activity.label}
+          <span className="text-muted-foreground"> · {detail}</span>
+        </p>
+        {(activity.toolName ||
+          activity.view ||
+          activity.durationMs !== undefined) && (
+          <details className="text-xs text-muted-foreground">
+            <summary className="min-h-6 cursor-pointer py-1">调用详情</summary>
+            <p className="mt-1 font-mono tabular-nums">
+              {[
+                activity.toolName,
+                activity.view,
+                activity.status === 'completed' ? '调用已结束' : label,
+                outcome,
+                activity.durationMs === undefined
+                  ? undefined
+                  : `${activity.durationMs} ms`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          </details>
+        )}
+      </div>
+    </li>
   );
 }
 
-function Sources({
+export function ModelingProgress({
+  chat,
+  id,
+}: {
+  chat: ModelingConversationState;
+  id: string;
+}) {
+  const turn = chat.turns.get(id);
+  if (!turn) return null;
+  const running = id === chat.latest && chat.busy;
+  const current = running ? chat.activity : undefined;
+  const draft = running ? chat.draft : undefined;
+  const started = current
+    ? turn.activities.findLast(({ status }) => status === 'started')
+    : undefined;
+  const history = started
+    ? turn.activities.filter(
+        ({ activityId }) => activityId !== started.activityId,
+      )
+    : turn.activities;
+  if (!history.length && !current && !draft) return null;
+  const callCount = history.reduce(
+    (count, row) => count + Number(row.phase === 'tool'),
+    0,
+  );
+  return (
+    <div className="mb-2 min-w-0 space-y-2 [overflow-wrap:anywhere]">
+      {history.length > 0 && (
+        <details className="rounded-md border border-border px-3 text-xs">
+          <summary className="min-h-6 cursor-pointer py-1 text-muted-foreground">
+            {turn.finished?.status === 'cancelled'
+              ? '建模过程 · 已停止'
+              : callCount > 0
+                ? `核对过程 · ${callCount} 次调用`
+                : '核对过程'}
+          </summary>
+          <ol role="list" className="border-t border-border py-1">
+            {history.map((activity) => (
+              <ActivityRow key={activity.activityId} activity={activity} />
+            ))}
+          </ol>
+        </details>
+      )}
+      {current && (
+        <p className="flex items-start gap-2 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-sm font-medium text-primary">
+          <CircleDot aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>{current.startsWith('正在') ? current : `正在${current}`}</span>
+        </p>
+      )}
+      {draft && (
+        <div className="rounded-md border border-warning-border bg-warning-subtle px-3 py-2">
+          <p className="mb-1 flex flex-wrap items-center gap-1 text-xs">
+            <strong>回答草稿</strong>
+            <span className="text-warning"> · 尚未核验</span>
+          </p>
+          <p className="text-sm whitespace-pre-wrap">{draft}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function uniqueLines(lines: readonly string[], seen = new Set<string>()) {
+  return lines.flatMap((line) => {
+    const value = line.trim();
+    const key = value
+      .normalize('NFKC')
+      .replace(/\s+/g, ' ')
+      .replace(/[。.!?]+$/u, '')
+      .trim();
+    if (!key || seen.has(key)) return [];
+    seen.add(key);
+    return [value];
+  });
+}
+
+function FactQuestions({
+  blocked,
   chat,
   turn,
   latest,
 }: {
+  blocked: Pick<Blocked, 'base' | 'questions' | 'candidates'>;
   chat: ModelingConversationState;
   turn: Turn;
   latest: boolean;
 }) {
-  const {
-    scope: {
-      revision,
-      connected,
-      steps,
-      storyFiltered,
-      onSourceFilter,
-      selection,
-    },
-    locate,
-  } = chat;
-  const [expanded, setExpanded] = useState(false);
-  const [sourcesOnly, setSourcesOnly] = useState(false);
-  const sourcesId = useId();
-  const sourceRows = turn.sources;
-  if (!sourceRows.length) return null;
-  const linked = sourceRows.filter(({ source }) => source.jump);
-  const shownSources = expanded
-    ? sourcesOnly
-      ? linked
-      : sourceRows
-    : linked.slice(0, 2);
-  const relatedSteps = new Set(
-    sourceRows.flatMap(({ event, source }) =>
-      source.location?.kind === 'step' &&
-      source.location.flowId === selection?.flowId &&
-      event.base.revision === revision
-        ? [source.location.stepRef]
-        : [],
-    ),
+  const seen = new Set<string>();
+  const pending = uniqueLines(
+    [...(blocked.questions ?? []), ...(turn.finished?.unresolved ?? [])],
+    seen,
   );
-
-  return (
-    <section className="mt-2 min-w-0 space-y-2 text-xs" aria-label="来源">
-      <div className="flex flex-wrap items-center gap-1">
-        {shownSources.map(({ event, source }, index) => {
-          const attribute =
-            source.location && event.base.revision === revision
-              ? chat.scope.sourceAttribute(source.location, source.field)
-              : undefined;
-          return (
-            <div
-              key={`${event.sequence}:${index}`}
-              className="flex min-w-0 max-w-full flex-wrap items-center gap-1 [overflow-wrap:anywhere]"
-            >
-              {source.jump ? (
-                <Button
-                  size="xs"
-                  variant="outline"
-                  className="h-auto max-w-full min-w-0 justify-start gap-1 py-1 text-left whitespace-normal text-primary"
-                  disabled={!connected || event.base.revision !== revision}
-                  onClick={() => void locate(event, source.ref, source.field)}
-                >
-                  <FileText aria-hidden />
-                  <span>
-                    {source.title} ·{' '}
-                    {attribute?.label ?? fieldLabel(source.field)}
-                  </span>
-                </Button>
-              ) : (
-                <strong>{source.title}</strong>
-              )}
-              {expanded && (
-                <span className="text-muted-foreground">
-                  {valueText(source.value, attribute)}
-                </span>
-              )}
-            </div>
-          );
-        })}
-        <Button
-          size="xs"
-          variant="ghost"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? '收起来源' : `全部来源（${sourceRows.length}）`}
-        </Button>
-      </div>
-      {expanded && (
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1" htmlFor={sourcesId}>
-            <input
-              id={sourcesId}
-              type="checkbox"
-              checked={sourcesOnly}
-              onChange={(e) => setSourcesOnly(e.target.checked)}
-            />
-            只看可定位原件（{linked.length}/{sourceRows.length} 项）
-          </label>
-          {latest && (storyFiltered || relatedSteps.size > 0) && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                onSourceFilter(storyFiltered ? undefined : relatedSteps)
-              }
-            >
-              {storyFiltered
-                ? '查看全流程'
-                : `在故事中仅看相关原件（${relatedSteps.size}/${steps.length} 步）`}
-            </Button>
-          )}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function Changes({
-  diff,
-  impact,
-}: Pick<NonNullable<Turn['preview']>, 'diff' | 'impact'>) {
+  const answer = turn.answer?.normalize('NFKC').replace(/\s+/g, ' ');
+  const questions = answer
+    ? pending.filter(
+        (question) =>
+          !answer.includes(question.normalize('NFKC').replace(/\s+/g, ' ')),
+      )
+    : pending;
+  const candidates = uniqueLines(blocked.candidates ?? [], seen);
+  const currentScope =
+    chat.sameSelection &&
+    blocked.base.revision === chat.scope.revision &&
+    (!turn.finished || turn.finished.base.revision === chat.scope.revision);
+  const canSupplement =
+    latest &&
+    currentScope &&
+    !!turn.finished &&
+    !chat.unavailable &&
+    chat.mode === chat.task?.mode;
   return (
     <>
-      <ul className="space-y-1 break-words pl-3">
-        {diff.map((change, index) => (
-          <li key={index}>
-            {fieldLabel(change.field)}：
-            {'before' in change ? valueText(change.before) : '（新增）'} →{' '}
-            {'after' in change ? valueText(change.after) : '（移除）'}
-          </li>
-        ))}
-      </ul>
-      {impact.map(({ summary }, index) => (
-        <p key={index}>影响：{summary}</p>
-      ))}
+      {questions.length === 0 ? (
+        !pending.length && <p>{recoveryByReason.facts.text}</p>
+      ) : questions.length === 1 ? (
+        <p>{questions[0]}</p>
+      ) : (
+        <ul className="list-disc space-y-1 pl-5">
+          {questions.map((question) => (
+            <li key={question}>{question}</li>
+          ))}
+        </ul>
+      )}
+      {latest ? (
+        <>
+          <div className="flex flex-wrap gap-1.5">
+            {candidates.map((candidate) => (
+              <Button
+                key={candidate}
+                size="xs"
+                variant="outline"
+                className="h-auto min-h-6 max-w-full whitespace-normal"
+                disabled={!canSupplement}
+                onClick={() => chat.supplement(`补充业务事实：${candidate}`)}
+              >
+                {candidate}
+              </Button>
+            ))}
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={!canSupplement}
+              onClick={() => chat.supplement('补充业务事实：')}
+            >
+              补充业务事实
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {!currentScope
+              ? '选区或版本已变化，请先重新核对。'
+              : chat.mode !== chat.task?.mode
+                ? '请切回本轮对话模式后补充。'
+                : '选择后填入输入框，可修改后再发送。补充事实不代表授权。'}
+          </p>
+        </>
+      ) : candidates.length > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          候选事实：{candidates.join('、')}
+        </p>
+      ) : null}
     </>
   );
 }
 
-function Rehearsal({
+function LocalRepair({ chat }: { chat: ModelingConversationState }) {
+  const [repair, setRepair] = useState({ find: '', replace: '' });
+  const fieldId = useId();
+  return (
+    <details>
+      <summary className="min-h-6 cursor-pointer">局部修正原工作稿</summary>
+      <div className="mt-2 space-y-2">
+        <label htmlFor={`${fieldId}-find`} className="block">
+          精确查找
+        </label>
+        <textarea
+          id={`${fieldId}-find`}
+          rows={2}
+          maxLength={65536}
+          className="block w-full rounded-md border border-input bg-background p-2"
+          value={repair.find}
+          onChange={(event) =>
+            setRepair({ ...repair, find: event.target.value })
+          }
+        />
+        <label htmlFor={`${fieldId}-replace`} className="block">
+          替换为
+        </label>
+        <textarea
+          id={`${fieldId}-replace`}
+          rows={2}
+          maxLength={65536}
+          className="block w-full rounded-md border border-input bg-background p-2"
+          value={repair.replace}
+          onChange={(event) =>
+            setRepair({ ...repair, replace: event.target.value })
+          }
+        />
+        <Button
+          size="sm"
+          disabled={chat.unavailable || !repair.find}
+          onClick={() => chat.begin({ kind: 'repair', edits: [repair] })}
+        >
+          应用局部修正
+        </Button>
+      </div>
+    </details>
+  );
+}
+
+function BlockedNotice({
   chat,
-  rehearsal,
+  turn,
+  blocked,
   latest,
 }: {
   chat: ModelingConversationState;
-  rehearsal: NonNullable<Turn['rehearsal']>;
+  turn: Turn;
+  blocked: Blocked;
   latest: boolean;
 }) {
-  const {
-    scope: { revision },
-    begin,
-    unavailable,
-    sameSelection,
-  } = chat;
-  const ruleChanges = rehearsal.differences?.filter(({ field }) =>
-    field.startsWith('rules.'),
-  );
-  const Icon = rehearsal.mode === 'what_if' ? FlaskConical : Play;
+  const { proposal, code, diagnostics, reason } = blocked;
+  const notice =
+    (reason !== 'unknown' && code && Object.hasOwn(recoveryByCode, code)
+      ? recoveryByCode[code]
+      : undefined) ?? recoveryByReason[reason];
+  const needsFacts = reason === 'facts' && (!code || code === 'needs_facts');
+  const canRepair =
+    latest &&
+    !proposal &&
+    chat.sameSelection &&
+    chat.mode === 'W' &&
+    blocked.base.revision === chat.scope.revision &&
+    (chat.action === 'eml' || chat.action === 'repair') &&
+    (needsFacts || reason === 'invalid' || code === 'repair_budget');
+  const canRetryRead =
+    latest &&
+    notice.recovery === 'read' &&
+    chat.sameSelection &&
+    blocked.base.revision === chat.scope.revision &&
+    chat.task?.mode === 'R' &&
+    chat.action === 'prompt';
+  const readPrompt = canRetryRead
+    ? chat.messages.find(({ id }) => id === `user:${blocked.turnId}`)?.content
+    : undefined;
+  const canRecheckSelection =
+    latest && notice.recovery === 'current' && !!chat.scope.selection;
+  const canApprove =
+    latest &&
+    chat.scope.connected &&
+    chat.sameSelection &&
+    !chat.busy &&
+    !chat.deciding &&
+    proposal?.base.revision === chat.scope.revision;
+
   return (
     <section
-      className="my-2 space-y-2 rounded-xl border border-border p-3 text-sm"
-      aria-label="演练结果"
-    >
-      <p className="font-medium text-primary">
-        <Icon aria-hidden className="mr-1 inline size-4" />
-        {rehearsal.mode === 'what_if'
-          ? '假设推演 · 不写回模型'
-          : '正式回放'} ·{' '}
-        {rehearsal.base.revision !== revision
-          ? '模型有新版本，待重新核算'
-          : rehearsal.passed
-            ? '通过'
-            : '存在缺口'}{' '}
-        · {rehearsal.compiledCount}/{rehearsal.totalCount} 步
-      </p>
-      {rehearsal.gaps.map(({ message }, index) => (
-        <p key={index}>{message}</p>
-      ))}
-
-      {rehearsal.differences?.map((change, index) => {
-        if (change.field.startsWith('rules.')) return null;
-        const location =
-          change.ref.kind === 'step' && rehearsal.base.revision === revision
-            ? rehearsal.stepLocations?.[change.ref.id]
-            : undefined;
-        const attribute =
-          location && chat.scope.sourceAttribute(location, change.field);
-        return change.field === 'evidence' ? (
-          <p key={index} className="text-xs text-muted-foreground">
-            移除输入凭证
-          </p>
-        ) : (
-          <div
-            key={index}
-            className="flex flex-wrap items-center gap-x-2 text-xs tabular-nums"
-          >
-            <span className="mr-auto">
-              {change.field.startsWith('input.') ? '输入 · ' : ''}
-              {attribute?.label ?? fieldLabel(change.field)}
-            </span>
-            <span className="text-muted-foreground">
-              {'before' in change
-                ? valueText(change.before, attribute)
-                : '（无）'}
-            </span>
-            <ArrowRight aria-label="变为" className="size-3" />
-            <strong className="text-primary">
-              {'after' in change
-                ? valueText(change.after, attribute)
-                : '（无）'}
-            </strong>
-          </div>
-        );
-      })}
-      {!!ruleChanges?.length && (
-        <details>
-          <summary>规则求值变化（{ruleChanges.length} 项）</summary>
-          <ul>
-            {ruleChanges.map((change, index) => (
-              <li key={index}>
-                {fieldLabel(change.field.slice(6))}：
-                {'before' in change ? valueText(change.before) : '（新增）'} →{' '}
-                {'after' in change ? valueText(change.after) : '（移除）'}
-              </li>
-            ))}
-          </ul>
-        </details>
+      aria-label={latest ? '待处理' : undefined}
+      className={cn(
+        'space-y-2 rounded-lg border p-3',
+        proposal ? 'border-warning-border bg-warning-subtle' : 'border-border',
       )}
-      {latest && rehearsal.mode === 'what_if' && (
+    >
+      {proposal ? (
+        <>
+          <h3 className="flex items-center gap-2 font-semibold">
+            <ShieldCheck aria-hidden className="size-4 shrink-0 text-warning" />
+            {proposal.facts ? '确认经办人' : '待批准 · 尚未保存'}
+          </h3>
+          {proposal.facts ? (
+            <>
+              <p>先核对经办授权。确认事实不会保存修改，还需单独批准变更。</p>
+              <ul className="list-disc pl-5">
+                {proposal.facts.map((fact, index) => (
+                  <li key={index}>{fact}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <>
+              <p>{notice.text}</p>
+              <Changes
+                diff={proposal.diff}
+                impact={proposal.impact}
+                stepAttribute={
+                  proposal.base.revision === chat.scope.revision
+                    ? chat.scope.stepAttribute
+                    : undefined
+                }
+              />
+            </>
+          )}
+          {latest && (
+            <>
+              {proposal.base.revision !== chat.scope.revision ? (
+                <p>版本已变；旧提案不能再保存。取消后可重新读取。</p>
+              ) : !chat.sameSelection ? (
+                <p>选区已变化。请返回原选区后审阅，或拒绝这项修改。</p>
+              ) : null}
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!chat.scope.connected || chat.busy || chat.deciding}
+                  onClick={() => void chat.decide(false)}
+                >
+                  {proposal.facts ? '否认授权并放弃修改' : '拒绝本次修改'}
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={!canApprove}
+                  onClick={() => void chat.decide(true)}
+                >
+                  {proposal.facts ? '确认经办授权事实' : '批准本次修改'}
+                </Button>
+              </div>
+            </>
+          )}
+        </>
+      ) : needsFacts ? (
+        <FactQuestions
+          blocked={blocked}
+          chat={chat}
+          turn={turn}
+          latest={latest}
+        />
+      ) : (
+        <p>{notice.text}</p>
+      )}
+      {latest && blocked.operationRef ? (
         <Button
-          size="xs"
+          size="sm"
           variant="outline"
-          disabled={unavailable || !sameSelection}
-          onClick={() => begin({ kind: 'replay' })}
+          disabled={!chat.scope.connected || chat.busy || chat.deciding}
+          onClick={chat.verify}
         >
-          退出推演，查看正式模型
+          查证原操作
         </Button>
+      ) : canRecheckSelection ? (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={chat.unavailable}
+          onClick={() => chat.begin({ kind: 'replay' }, 'R')}
+        >
+          {code === 'selection_conflict'
+            ? '重新核对当前选区'
+            : '重新核对当前版本'}
+        </Button>
+      ) : typeof readPrompt === 'string' ? (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={chat.unavailable}
+          onClick={() => chat.begin({ kind: 'prompt', text: readPrompt }, 'R')}
+        >
+          重新核对
+        </Button>
+      ) : null}
+      {canRepair && <LocalRepair key={blocked.sequence} chat={chat} />}
+      {(code || !!diagnostics?.length) && (
+        <details className="text-xs text-muted-foreground">
+          <summary className="min-h-6 cursor-pointer py-1">技术详情</summary>
+          {code && <p>{code}</p>}
+          {diagnostics?.map((diagnostic, index) => (
+            <p key={index}>
+              {diagnostic.code} · {diagnostic.line}:{diagnostic.column} ·{' '}
+              {diagnostic.message}
+            </p>
+          ))}
+        </details>
       )}
     </section>
   );
@@ -407,251 +574,59 @@ export function ModelingConversation({
   id: string;
   onEditDraft?: () => void;
 }) {
-  const [repair, setRepair] = useState({ find: '', replace: '' });
-  const fieldId = useId();
   const turn = chat.turns.get(id);
   if (!turn) return null;
-  const { finished, preview, commit, rehearsal } = turn;
   const latest = id === chat.latest;
-  const blocked = latest ? turn.blocked : undefined;
-  const proposal = blocked?.proposal;
-  const {
-    scope: { connected, revision },
-    begin,
-    decide,
-    unavailable,
-    deciding,
-    busy,
-  } = chat;
+  const { blocked, finished, commits, previews } = turn;
+  const saved = commits.length > 0 || finished?.saved;
   return (
     <div className="min-w-0 space-y-2 text-sm [overflow-wrap:anywhere]">
-      {!!finished?.unresolved?.length && (
-        <ul className="list-disc pl-5 text-sm">
-          {finished.unresolved.map((line, index) => (
-            <li key={index}>{line}</li>
-          ))}
-        </ul>
-      )}
-      <ActivityTimeline turn={turn} />
       {blocked && (
-        <section
-          aria-label="待处理"
-          className="my-2 space-y-2 rounded-xl border border-border p-3 text-sm"
-        >
-          {proposal && (
-            <h4 className="flex items-center gap-2 font-semibold">
-              <ShieldCheck aria-hidden className="size-4 text-primary" />
-              {proposal.facts ? '确认经办人' : '审核模型变更'}
-            </h4>
-          )}
-          {proposal?.facts ? (
-            <>
-              <p>先核对经办授权。确认事实不会保存修改，还需单独批准变更。</p>
-              <ul>
-                {proposal.facts.map((fact, index) => (
-                  <li key={index}>{fact}</li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p>{blockedText[blocked.reason]}</p>
-          )}
-          {!!blocked.questions?.length && (
-            <ul className="list-disc pl-5">
-              {blocked.questions.map((question, index) => (
-                <li key={index}>{question}</li>
-              ))}
-            </ul>
-          )}
-          {!!blocked.candidates?.length && (
-            <ul className="list-disc pl-5">
-              {blocked.candidates.map((candidate, index) => (
-                <li key={index}>{candidate}</li>
-              ))}
-            </ul>
-          )}
-
-          {blocked.operationRef && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!connected || busy}
-              onClick={chat.verify}
-            >
-              查证原操作
-            </Button>
-          )}
-          {proposal && !proposal.facts && (
-            <Changes diff={proposal.diff} impact={proposal.impact} />
-          )}
-          {(blocked.code || blocked.diagnostics?.length) && (
-            <details>
-              <summary>技术详情</summary>
-              {blocked.code && <p>{blocked.code}</p>}
-              {blocked.diagnostics?.map((diagnostic, index) => (
-                <p key={index}>
-                  {diagnostic.code} · {diagnostic.line}:{diagnostic.column} ·{' '}
-                  {diagnostic.message}
-                </p>
-              ))}
-            </details>
-          )}
-          {chat.sameSelection &&
-            chat.mode === 'W' &&
-            (chat.action === 'eml' || chat.action === 'repair') &&
-            ['facts', 'invalid'].includes(blocked.reason) && (
-              <details>
-                <summary>局部修正原工作稿</summary>
-                <label htmlFor={`${fieldId}-find`} className="block">
-                  精确查找
-                </label>
-                <textarea
-                  id={`${fieldId}-find`}
-                  rows={2}
-                  className="block w-full border border-border bg-background"
-                  value={repair.find}
-                  onChange={(event) =>
-                    setRepair({ ...repair, find: event.target.value })
-                  }
-                />
-
-                <label htmlFor={`${fieldId}-replace`} className="block">
-                  替换为
-                </label>
-                <textarea
-                  id={`${fieldId}-replace`}
-                  rows={2}
-                  className="block w-full border border-border bg-background"
-                  value={repair.replace}
-                  onChange={(event) =>
-                    setRepair({ ...repair, replace: event.target.value })
-                  }
-                />
-
-                <Button
-                  size="sm"
-                  disabled={
-                    unavailable ||
-                    !repair.find ||
-                    blocked.base.revision !== revision
-                  }
-                  onClick={() => begin({ kind: 'repair', edits: [repair] })}
-                >
-                  应用局部修正
-                </Button>
-              </details>
-            )}
-          {proposal && (
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!connected || deciding}
-                onClick={() => void decide(false)}
-              >
-                {proposal.facts ? '否认授权并放弃修改' : '拒绝本次修改'}
-              </Button>
-              <Button
-                size="sm"
-                disabled={
-                  !connected || deciding || proposal.base.revision !== revision
-                }
-                onClick={() => void decide(true)}
-              >
-                {proposal.facts ? '确认经办授权事实' : '批准本次修改'}
-              </Button>
-              {proposal.base.revision !== revision && (
-                <p>版本已变；旧提案不能再保存。取消后可重新读取。</p>
-              )}
-            </div>
-          )}
-        </section>
+        <BlockedNotice
+          chat={chat}
+          turn={turn}
+          blocked={blocked}
+          latest={latest}
+        />
       )}
-      {preview && !proposal && (
-        <details className="my-3 text-sm">
-          <summary>{commit ? '已保存变更' : '预检差异 · 未保存'}</summary>
-          <Changes diff={preview.diff} impact={preview.impact} />
-          {preview.requiredApprovals.length > 0 && (
-            <p>
-              需重新核对：
-              {preview.requiredApprovals
-                .map(({ summary }) => summary)
-                .join('；')}
-            </p>
-          )}
-          {preview.gaps.map(({ message }, index) => (
-            <p key={index}>缺口：{message}</p>
-          ))}
-        </details>
+      {!blocked &&
+        finished?.status === 'completed' &&
+        !!finished.unresolved?.length && (
+          <div className="space-y-2 text-muted-foreground">
+            <FactQuestions
+              chat={chat}
+              turn={turn}
+              latest={latest}
+              blocked={finished}
+            />
+          </div>
+        )}
+      <ModelingEvidence chat={chat} turn={turn} latest={latest} />
+      {finished?.status === 'cancelled' && (
+        <p className="text-muted-foreground">
+          {saved
+            ? '操作已停止，已保存的变更会保留。'
+            : '操作已停止，没有新的保存。'}
+        </p>
+      )}
+      {!blocked && !saved && finished?.status === 'failed' && (
+        <p className="text-muted-foreground">{recoveryByReason.failed.text}</p>
       )}
       {latest &&
         chat.action === 'eml' &&
         onEditDraft &&
-        !commit &&
-        !proposal &&
-        (preview || blocked) && (
+        !saved &&
+        !blocked?.proposal &&
+        (previews.length > 0 || blocked) && (
           <Button
             variant="outline"
             size="xs"
-            disabled={unavailable}
+            disabled={chat.unavailable}
             onClick={onEditDraft}
           >
             继续编辑工作稿
           </Button>
         )}
-      {commit && (
-        <div className="my-2 space-y-1 text-sm">
-          <p>
-            已保存版本 {commit.base.revision}，涉及 {commit.changes.length} 项。
-          </p>
-          {latest &&
-            chat.sameSelection &&
-            chat.mode === chat.task?.mode &&
-            commit.checkpoint.kind === 'checkpoint' &&
-            commit.base.revision === revision && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={unavailable}
-                onClick={() => {
-                  if (commit.checkpoint.kind === 'checkpoint')
-                    begin({
-                      kind: 'undo',
-                      base: commit.base,
-                      checkpoint: {
-                        kind: 'checkpoint',
-                        id: commit.checkpoint.id,
-                      },
-                    });
-                }}
-              >
-                撤销本次修改
-              </Button>
-            )}
-        </div>
-      )}
-
-      {rehearsal && (
-        <Rehearsal chat={chat} rehearsal={rehearsal} latest={latest} />
-      )}
-      <Sources chat={chat} turn={turn} latest={latest} />
-      {finished && (
-        <p
-          role={latest ? 'status' : undefined}
-          className="text-xs text-muted-foreground"
-        >
-          {
-            {
-              completed: '本轮已结束',
-              blocked: '本轮暂停',
-              cancelled: '本轮已取消',
-              failed: '本轮失败',
-            }[finished.status]
-          }{' '}
-          · {finished.saved ? '已保存' : '无新保存'}
-          {!rehearsal && finished.saved ? ' · 尚未正式回放' : ''}
-        </p>
-      )}
     </div>
   );
 }

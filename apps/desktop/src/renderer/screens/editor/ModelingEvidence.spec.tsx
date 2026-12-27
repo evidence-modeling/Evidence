@@ -1,0 +1,319 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import type {
+  ModelingRef,
+  ModelingSourceLocation,
+} from '@evidence/protocol/modeling';
+import { expect, it, vi } from 'vitest';
+import { Changes, ModelingEvidence } from './ModelingEvidence';
+import type { ModelingConversationState } from './useModelingConversation';
+
+type Chat = ModelingConversationState;
+type Turn = NonNullable<Chat['active']>;
+const taskId = 'test-task';
+const flowId = 'subscription';
+const payment: ModelingRef = { kind: 'step', id: 'payment' };
+const delivery: ModelingRef = { kind: 'step', id: 'delivery' };
+const paymentLocation: Extract<ModelingSourceLocation, { kind: 'step' }> = {
+  kind: 'step',
+  flowId,
+  stepRef: `${flowId}#pay`,
+  title: '付款确认',
+};
+const deliveryLocation: Extract<ModelingSourceLocation, { kind: 'step' }> = {
+  kind: 'step',
+  flowId,
+  stepRef: `${flowId}#deliver`,
+  title: '开通阅读',
+};
+
+function envelope(sequence: number, revision: number, digest = 'a'.repeat(64)) {
+  return {
+    version: 1 as const,
+    taskId,
+    turnId: 'test-turn',
+    sequence,
+    base: { revision, digest },
+  };
+}
+
+function preview(
+  sequence: number,
+  revision: number,
+  operationId: string,
+  title: string,
+): Turn['previews'][number] {
+  const pay = {
+    id: 'pay',
+    sequence: 3,
+    activity: '付款',
+    actorRef: 'actor-internal-id',
+  };
+  return {
+    ...envelope(sequence, revision),
+    kind: 'draft.checked',
+    operationId,
+    diff: [
+      {
+        kind: 'updated',
+        ref: { kind: 'story', id: 'story-handle' },
+        field: 'steps',
+        before: [{ ...pay, values: { payment_method: '余额支付' } }],
+        after: [{ ...pay, values: { payment_method: title } }],
+      },
+    ],
+    impact: [{ ref: payment, summary: `付款凭证 · ${title}` }],
+    gaps: [],
+    requiredApprovals: [],
+  };
+}
+
+function commit(
+  sequence: number,
+  revision: number,
+  operationId: string,
+): Turn['commits'][number] {
+  return {
+    ...envelope(sequence, revision),
+    kind: 'model.committed',
+    operationId,
+    checkpoint: { kind: 'checkpoint', id: `checkpoint-${revision}` },
+    changes: [payment],
+    locations: { [payment.id]: paymentLocation },
+    checks: [],
+  };
+}
+
+function setup(overrides: Partial<Turn>, currentTask = taskId) {
+  const turn: Turn = {
+    activities: [],
+    blocked: undefined,
+    answer: undefined,
+    finished: undefined,
+    commit: undefined,
+    preview: undefined,
+    rehearsal: undefined,
+    commits: [],
+    previews: [],
+    rehearsals: [],
+    sources: [],
+    ...overrides,
+  };
+  const locate = vi.fn<Chat['locate']>();
+  const begin = vi.fn<Chat['begin']>();
+  const onSourceFilter = vi.fn<Chat['scope']['onSourceFilter']>();
+  const chat = {
+    scope: {
+      revision: 11,
+      connected: true,
+      selection: { flowId },
+      storyFiltered: false,
+      sourceAttribute: vi.fn(),
+      stepAttribute: vi.fn(),
+      onSourceFilter,
+      steps: [
+        {
+          ref: paymentLocation.stepRef,
+          sequence: 3,
+          label: '付款确认',
+          canOmit: true,
+        },
+        {
+          ref: deliveryLocation.stepRef,
+          sequence: 4,
+          label: '开通阅读',
+          canOmit: true,
+        },
+      ],
+    },
+    locate,
+    begin,
+    task: { id: currentTask, mode: 'W' as const },
+    mode: 'W' as const,
+    sameSelection: true,
+    unavailable: false,
+  };
+  render(<ModelingEvidence chat={chat} turn={turn} latest />);
+  return { locate, begin, onSourceFilter };
+}
+
+it('keeps each publication’s own diff and replay, with only the live checkpoint undoable', () => {
+  const first = commit(2, 10, 'payment-one');
+  const current = commit(5, 11, 'payment-two');
+  const failure: Turn['rehearsals'][number] = {
+    ...envelope(6, 11),
+    kind: 'rehearsal.finished',
+    mode: 'replay',
+    passed: false,
+    compiledCount: 3,
+    totalCount: 4,
+    firstFailure: delivery,
+    gaps: [
+      { code: 'rehearsal.missing', message: '开通阅读时还没有到账凭证。' },
+    ],
+    stepLocations: { [delivery.id]: deliveryLocation },
+  };
+  const source = {
+    ref: payment,
+    field: 'values.received_amount',
+    fieldLabel: '实收金额',
+    value: '199 元',
+    title: '付款凭证',
+    jump: true,
+    location: paymentLocation,
+  };
+  const sourceEvent = {
+    ...envelope(7, 11),
+    kind: 'source.resolved' as const,
+    sources: [source],
+  };
+  const { locate, begin, onSourceFilter } = setup({
+    previews: [
+      preview(1, 9, 'payment-one', '银行转账'),
+      preview(4, 10, 'payment-two', '扫码支付'),
+      preview(8, 11, 'payment-next', '尚未入账'),
+    ],
+    commits: [first, current],
+    rehearsals: [
+      {
+        ...envelope(3, 10),
+        kind: 'rehearsal.finished',
+        mode: 'replay',
+        passed: true,
+        compiledCount: 4,
+        totalCount: 4,
+        gaps: [],
+      },
+      failure,
+    ],
+    sources: [{ event: sourceEvent, source }],
+    finished: {
+      ...envelope(9, 11),
+      kind: 'task.finished',
+      status: 'failed',
+      saved: true,
+      verified: false,
+    },
+  });
+  const older = within(screen.getByRole('region', { name: '已保存版本 10' }));
+  const latest = within(screen.getByRole('region', { name: '已保存版本 11' }));
+  expect(older.getByText('正式回放 · 通过 · 4/4 步')).toBeVisible();
+  expect(older.getByText('模型有新版本，待重新核算。')).toBeVisible();
+  expect(latest.getByText('正式回放未通过 · 3/4 步')).toBeVisible();
+  expect(latest.getByText('开通阅读时还没有到账凭证。')).toBeVisible();
+  fireEvent.click(older.getByText('查看差异', { exact: true }));
+  fireEvent.click(latest.getByText('查看差异', { exact: true }));
+  expect(older.getByText('银行转账', { exact: true })).toBeVisible();
+  expect(latest.getByText('扫码支付', { exact: true })).toBeVisible();
+  expect(
+    older.queryByText('扫码支付', { exact: true }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(/actor-internal-id|story-handle/),
+  ).not.toBeInTheDocument();
+  expect(screen.getByText('预检差异 · 未保存')).toBeVisible();
+  expect(
+    screen.getByText('变更已保存，但回答中断，未能给出最终结论。'),
+  ).toBeVisible();
+  expect(
+    older.queryByRole('button', { name: '撤销本次修改' }),
+  ).not.toBeInTheDocument();
+  expect(older.getByRole('button', { name: '定位付款确认' })).toBeDisabled();
+  fireEvent.click(latest.getByRole('button', { name: '定位第 3 步' }));
+  fireEvent.click(latest.getByRole('button', { name: '定位第 4 步' }));
+  expect(locate).toHaveBeenNthCalledWith(1, current, payment, 'change');
+  expect(locate).toHaveBeenNthCalledWith(2, failure, delivery, 'rehearsal');
+  fireEvent.click(latest.getByRole('button', { name: '撤销本次修改' }));
+  expect(begin).toHaveBeenCalledExactlyOnceWith({
+    kind: 'undo',
+    base: current.base,
+    checkpoint: current.checkpoint,
+  });
+  const sources = within(latest.getByRole('region', { name: '来源' }));
+  fireEvent.click(sources.getByRole('button', { name: '全部来源（1）' }));
+  fireEvent.click(
+    sources.getByRole('button', { name: '在故事中仅看相关原件（1/2 步）' }),
+  );
+  expect(onSourceFilter).toHaveBeenCalledExactlyOnceWith(
+    new Set([paymentLocation.stepRef]),
+  );
+  fireEvent.click(sources.getByRole('button', { name: '付款凭证 · 实收金额' }));
+  expect(locate).toHaveBeenNthCalledWith(3, sourceEvent, payment, source.field);
+});
+
+it('resolves the same field key independently for each work object without assuming a business domain', () => {
+  const step = (workObjectRef: string, sequence: number, quantity: number) => ({
+    id: `stage-${sequence}`,
+    sequence,
+    workObjectRef,
+    values: { quantity },
+  });
+  const before = [step('lab', 1, 2), step('land', 2, 4), step('other', 3, 7)];
+  const after = [step('lab', 1, 3), step('land', 2, 5), step('other', 3, 8)];
+  render(
+    <Changes
+      diff={[
+        {
+          ref: { kind: 'story', id: 'story' },
+          kind: 'updated',
+          field: 'steps',
+          before,
+          after,
+        },
+      ]}
+      impact={[]}
+      stepAttribute={(entity, name) =>
+        entity === 'other'
+          ? undefined
+          : {
+              name,
+              label: entity === 'lab' ? '样本管数' : '地块面积',
+              meaning: entity === 'lab' ? '试管计数' : '使用面积',
+              valueType: 'int',
+              required: true,
+              keyData: false,
+            }
+      }
+    />,
+  );
+  const difference = screen.getByRole('list', { name: '差异' });
+  expect(difference).toHaveTextContent('样本管数');
+  expect(difference).toHaveTextContent('地块面积');
+  expect(difference).toHaveTextContent('quantity');
+  expect(difference).not.toHaveTextContent('数量');
+});
+it('shows archived source evidence read-only even at the current revision', () => {
+  const source = {
+    ref: payment,
+    field: 'values.received_amount',
+    fieldLabel: '实收金额',
+    value: '199 元',
+    title: '付款凭证',
+    jump: true,
+    location: paymentLocation,
+  };
+  const event = {
+    ...envelope(2, 11),
+    kind: 'source.resolved' as const,
+    sources: [source],
+  };
+  const { locate, onSourceFilter } = setup(
+    { commits: [commit(1, 11, 'old-task')], sources: [{ event, source }] },
+    'different-task',
+  );
+  const receipt = within(screen.getByRole('region', { name: '已保存版本 11' }));
+  const sources = within(receipt.getByRole('region', { name: '来源' }));
+  fireEvent.click(sources.getByRole('button', { name: '全部来源（1）' }));
+  expect(sources.getByText('199 元')).toBeVisible();
+  expect(
+    sources.getByRole('button', { name: '付款凭证 · 实收金额' }),
+  ).toBeDisabled();
+  expect(
+    sources.queryByRole('button', { name: /相关原件/ }),
+  ).not.toBeInTheDocument();
+  expect(receipt.getByRole('button', { name: '定位付款确认' })).toBeDisabled();
+  expect(
+    receipt.queryByRole('button', { name: '撤销本次修改' }),
+  ).not.toBeInTheDocument();
+  expect(locate).not.toHaveBeenCalled();
+  expect(onSourceFilter).not.toHaveBeenCalled();
+});

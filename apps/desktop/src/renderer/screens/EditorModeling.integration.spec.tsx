@@ -122,34 +122,45 @@ describe('modeling conversation', () => {
         version: 1,
         taskId: start.taskId,
         turnId: start.turnId,
-        sequence: 3,
+        sequence: 2,
         base,
-        kind: 'assistant.delta',
+        kind: 'assistant.draft',
+        update: 1,
         text: '正在核对付款状态……',
       },
       {
         version: 1,
         taskId: start.taskId,
         turnId: start.turnId,
-        sequence: 4,
+        sequence: 3,
         base,
         kind: 'task.finished',
         status: 'completed',
+        answer: '已核实付款申请。',
         saved: false,
         verified: false,
       },
     ];
     act(() => {
-      for (const event of events)
+      for (const event of events.slice(0, -1))
         emit({
           type: 'modeling',
           sessionId: live.editorId,
           data: { event },
         });
     });
-    expect(await region.findByText('核对业务来源')).toBeVisible();
-    expect(await region.findByText('回答草稿')).toBeVisible();
+    expect(await region.findByText(/正在核对业务来源/)).toBeVisible();
+    expect(await region.findByText(/回答草稿/)).toBeVisible();
     expect(await region.findByText('正在核对付款状态……')).toBeVisible();
+    act(() =>
+      emit({
+        type: 'modeling',
+        sessionId: live.editorId,
+        data: { event: events.at(-1) },
+      }),
+    );
+    expect(await region.findByText('已核实付款申请。')).toBeVisible();
+    expect(region.queryByText(/回答草稿|正在核对付款状态/)).toBeNull();
   });
 
   it('shows old session history read-only and never sends it as model context', async () => {
@@ -239,6 +250,25 @@ describe('modeling conversation', () => {
         data: { event: blocked },
       }),
     );
+    act(() =>
+      emit({
+        type: 'modeling',
+        sessionId: live.editorId,
+        data: {
+          event: {
+            version: 1,
+            taskId: start.taskId,
+            turnId: start.turnId,
+            sequence: 2,
+            base,
+            kind: 'task.finished',
+            status: 'blocked',
+            saved: false,
+            verified: false,
+          },
+        },
+      }),
+    );
     const approve = await screen.findByRole('button', {
       name: '确认经办授权事实',
     });
@@ -308,7 +338,7 @@ describe('modeling conversation', () => {
     fireEvent.click(region.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(starts).toHaveLength(1));
     const cancelButton = await screen.findByRole('button', {
-      name: '取消任务',
+      name: '停止任务',
     });
     await waitFor(() => expect(cancelButton).toBeEnabled());
     fireEvent.click(cancelButton);
@@ -437,6 +467,75 @@ describe('modeling conversation', () => {
     });
   });
 
+  it.each(['blocked', 'completed'] as const)(
+    'offers one editable clarification without deciding or resubmitting a change (%s)',
+    async (status) => {
+      const api = readyProject(createDesktopStoryFixture());
+      const emit = captureRuntimeEvents(api);
+      const modeling = spyModelingRequests(api);
+      const approval = vi.spyOn(api.projects, 'decideModeling');
+      render(<EditorScreen rootPath="/models/procurement" />);
+      await readyCanvas();
+      const region = composer();
+      const input = region.getByRole('textbox', { name: '业务场景' });
+      fireEvent.change(input, { target: { value: '安排配送' } });
+      fireEvent.click(region.getByRole('button', { name: '发送' }));
+      await waitFor(() => expect(modeling.starts).toHaveLength(1));
+      const [start] = modeling.starts;
+      const live = api.agentMock.liveModel();
+      if (!start || !live) throw Error('missing active conversation');
+      const envelope = {
+        version: 1 as const,
+        taskId: start.taskId,
+        turnId: start.turnId,
+        base: { revision: live.revision, digest: 'c'.repeat(64) },
+      };
+      const question = '谁委托运输？';
+      const candidates = ['买方委托', '卖方委托'];
+      const events: ModelingWorkbenchEvent[] = [
+        { ...envelope, kind: 'task.started', sequence: 1, mode: start.mode },
+      ];
+      if (status === 'blocked')
+        events.push({
+          ...envelope,
+          kind: 'task.blocked',
+          sequence: 2,
+          reason: 'facts',
+          questions: [question],
+          candidates,
+        });
+      events.push({
+        ...envelope,
+        kind: 'task.finished',
+        sequence: events.length + 1,
+        status,
+        saved: false,
+        verified: false,
+        unresolved: [question],
+        ...(status === 'completed' && {
+          answer: `请问${question}`,
+          candidates,
+        }),
+      });
+      act(() => {
+        for (const event of events)
+          emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
+      });
+      expect(await region.findAllByText(/谁委托运输？/)).toHaveLength(1);
+      fireEvent.click(region.getByRole('button', { name: '买方委托' }));
+      await waitFor(() => expect(input).toHaveValue('补充业务事实：买方委托'));
+      expect(modeling.starts).toHaveLength(1);
+      expect(approval).not.toHaveBeenCalled();
+      fireEvent.change(input, { target: { value: '买方委托承运人' } });
+      fireEvent.click(region.getByRole('button', { name: '发送' }));
+      await waitFor(() =>
+        expect(modeling.starts[1]).toMatchObject({
+          taskId: start.taskId,
+          action: { text: '买方委托承运人' },
+        }),
+      );
+    },
+  );
   it('auto-starts a guided launch prompt read-only through modeling.start', async () => {
     const document = createDesktopStoryFixture();
     const api = installDesktopApi({

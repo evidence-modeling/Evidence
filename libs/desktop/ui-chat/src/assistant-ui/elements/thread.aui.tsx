@@ -193,6 +193,8 @@ const reasoningDuration = (timing: ThreadGroupPart['timing']) =>
  * is set, tools with a nested conversation render through it.
  * `renderUserMessageHeader` adds context immediately above a user bubble.
  * `renderUserMessageAction` replaces the user message's built-in edit action.
+ * `renderAssistantMessageHeader` adds context above the assistant's reply.
+ * `canShowAssistantActions` hides reply actions for non-reply messages.
  * `renderAssistantActionBarExtra` adds actions beside the reply controls.
  * `renderThreadFooter` adds content after the messages in the scroll viewport.
  * `canReloadMessage` controls regeneration and error recovery for each reply.
@@ -211,7 +213,9 @@ export type ThreadComponents = {
   TaskGroup?: ComponentType<{ group: ThreadGroupPart }> | undefined;
   renderUserMessageHeader?: (messageId: string) => ReactNode;
   renderUserMessageAction?: (messageId: string) => ReactNode;
+  renderAssistantMessageHeader?: (messageId: string) => ReactNode;
   renderAssistantMessageFooter?: (messageId: string) => ReactNode;
+  canShowAssistantActions?: (messageId: string) => boolean;
   renderAssistantActionBarExtra?: (messageId: string) => ReactNode;
   renderThreadFooter?: () => ReactNode;
   canReloadMessage?: (messageId: string) => boolean;
@@ -734,7 +738,9 @@ const MessageError: FC<{ canReload: boolean }> = ({ canReload }) => {
 const AssistantMessage: FC = () => {
   const {
     TaskGroup: TaskGroupComponent,
+    renderAssistantMessageHeader,
     renderAssistantMessageFooter,
+    canShowAssistantActions,
     canReloadMessage,
   } = useContext(ThreadComponentsContext);
   const messageId = useAuiState((s) => s.message.id);
@@ -750,6 +756,7 @@ const AssistantMessage: FC = () => {
         data-slot="aui_assistant-message-content"
         className="text-foreground px-2 leading-relaxed wrap-break-word"
       >
+        {renderAssistantMessageHeader?.(messageId)}
         <MessagePrimitive.GroupedParts groupBy={groupBy}>
           {({ part, children }) => {
             switch (part.type) {
@@ -831,13 +838,15 @@ const AssistantMessage: FC = () => {
         <MessageError canReload={canReloadMessage?.(messageId) ?? true} />
       </div>
 
-      <div
-        data-slot="aui_assistant-message-footer"
-        className="ms-2 flex min-h-6 items-center pt-1.5"
-      >
-        <BranchPicker />
-        <AssistantActionBar />
-      </div>
+      {(canShowAssistantActions?.(messageId) ?? true) && (
+        <div
+          data-slot="aui_assistant-message-footer"
+          className="ms-2 flex min-h-6 items-center pt-1.5"
+        >
+          <BranchPicker />
+          <AssistantActionBar />
+        </div>
+      )}
     </MessagePrimitive.Root>
   );
 };

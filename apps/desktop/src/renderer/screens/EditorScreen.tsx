@@ -559,6 +559,12 @@ const EditorWorkspace = ({
                   !checks.externalConflict &&
                   !state.reloadError,
                 selection: workbenchSelection,
+                stepNumber:
+                  playback.story.step?.ref === target
+                    ? playback.story.stepNumber
+                    : undefined,
+                stepAttribute: (entityId, name) =>
+                  state.graph.attribute(entityId, name),
                 sourceAttribute: (location, field) => {
                   if (
                     !field.startsWith('values.') &&
@@ -576,11 +582,7 @@ const EditorWorkspace = ({
                         ? location.entityId
                         : undefined;
                   return entityId
-                    ? state.graph
-                        .getEntity(entityId)
-                        ?.attributes?.find(
-                          (attribute) => attribute.name === name,
-                        )
+                    ? state.graph.attribute(entityId, name)
                     : undefined;
                 },
                 steps:

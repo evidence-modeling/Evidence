@@ -1,4 +1,10 @@
-import { MessageSquare, Sparkles, SquarePen, History } from 'lucide-react';
+import {
+  History,
+  MessageSquare,
+  Sparkles,
+  Square,
+  SquarePen,
+} from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -37,7 +43,7 @@ import {
   useModelingConversation,
   type ConversationScope,
 } from './useModelingConversation';
-import { ModelingConversation } from './ModelingConversation';
+import { ModelingConversation, ModelingProgress } from './ModelingConversation';
 import { ModelingTools, ToolEditor, type Tool } from './ModelingTools';
 
 type Mode = 'R' | 'W';
@@ -102,21 +108,41 @@ function InitialPromptSync({
 
 function DraftSync({
   modeling,
+  supplement,
+  root,
   onMode,
 }: {
   modeling: EditorModeling;
+  supplement?: { id: string; text: string };
+  root: EditorSurfaces['commandBarRef'];
   onMode: (mode: Mode) => void;
 }) {
   const aui = useAui();
   const draft = modeling.composerDraft;
   const applied = useRef<typeof draft>(undefined);
+  const activeSupplement = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    if (!draft || applied.current === draft) return;
-    applied.current = draft;
     const composer = aui.composer();
-    if (composer.getState().text !== draft.text) composer.setText(draft.text);
-    if (draft.mode) onMode(draft.mode);
-  }, [aui, draft, onMode]);
+    if (draft && applied.current !== draft) {
+      applied.current = draft;
+      if (composer.getState().text !== draft.text) composer.setText(draft.text);
+      if (draft.mode) onMode(draft.mode);
+    } else if (
+      !supplement &&
+      activeSupplement.current &&
+      composer.getState().text
+    ) {
+      // An edited supplement is still bound to the original question.
+      composer.setText('');
+    }
+    if (supplement && activeSupplement.current !== supplement.id) {
+      composer.setText(supplement.text);
+      root.current
+        ?.querySelector<HTMLElement>('[data-canvas-composer]')
+        ?.focus({ preventScroll: true });
+    }
+    activeSupplement.current = supplement?.id;
+  }, [aui, draft, onMode, root, supplement]);
   return null;
 }
 
@@ -250,7 +276,8 @@ export const EditorAiComposer = ({
     const step =
       scope.selection?.stepRef &&
       scope.steps.find((item) => item.ref === scope.selection?.stepRef);
-    if (step) return `${step.label} · 第 ${step.sequence} 步`;
+    if (step)
+      return `${step.label} · 第 ${scope.stepNumber || step.sequence} 步`;
     const entityId =
       state.selection.kind === 'entities'
         ? state.selection.nodeIds[0]
@@ -277,7 +304,12 @@ export const EditorAiComposer = ({
         request={requestModelingPrompt}
         onSent={() => modeling.completeComposerDraft()}
       />
-      <DraftSync modeling={modeling} onMode={setMode} />
+      <DraftSync
+        modeling={modeling}
+        supplement={chat.supplementDraft}
+        root={surfaces.commandBarRef}
+        onMode={setMode}
+      />
       <div
         role="region"
         aria-label="AI 指令"
@@ -314,15 +346,18 @@ export const EditorAiComposer = ({
                   <Thread
                     components={{
                       canReloadMessage: () => false,
+                      canShowAssistantActions: (id) =>
+                        historyVisible || !!chat.turns.get(id)?.answer,
                       renderUserMessageAction: () => null,
                       Welcome: ConversationWelcome,
                       renderUserMessageHeader: (id) =>
                         !historyVisible && id === `user:${chat.latest}` ? (
-                          <TurnStart
-                            key={id}
-                            settled={!!chat.active?.finished}
-                          />
+                          <TurnStart key={id} />
                         ) : null,
+                      renderAssistantMessageHeader: (id) =>
+                        historyVisible ? null : (
+                          <ModelingProgress chat={chat} id={id} />
+                        ),
                       renderAssistantMessageFooter: (id) =>
                         historyVisible ? null : (
                           <ModelingConversation
@@ -397,7 +432,8 @@ export const EditorAiComposer = ({
                       disabled={!online || chat.deciding}
                       onClick={chat.cancel}
                     >
-                      取消任务
+                      {chat.busy && <Square aria-hidden />}
+                      {chat.busy ? '停止任务' : '取消任务'}
                     </Button>
                   )}
                   {chat.task && archive.length > 0 && (
@@ -431,9 +467,9 @@ export const EditorAiComposer = ({
                 </>
               }
               focusLabel={focusLabel}
-              whatIf={chat.active?.rehearsal?.mode === 'what_if'}
+              whatIf={chat.active?.rehearsals.at(-1)?.mode === 'what_if'}
               busy={chat.busy}
-              activity="运行中…"
+              activity={chat.activity ?? '正在准备核对…'}
               focused={focused}
               onToggleFocus={() => setFocused(!focused)}
             />
@@ -451,7 +487,9 @@ export const EditorAiComposer = ({
               variant="ghost"
               onClick={modeling.expandConversation}
             >
-              {chat.proposal ? '有修改待确认' : '正在处理…'}
+              {chat.proposal
+                ? '有修改待确认'
+                : (chat.activity ?? '正在准备核对…')}
             </Button>
           )}
           <div
@@ -473,7 +511,7 @@ export const EditorAiComposer = ({
               placeholder={
                 threadOpen
                   ? '询问当前故事、原件或业务规则…'
-                  : '输入业务流程、核心单据或角色，例如：采购订单分批收货与对账…'
+                  : '描述业务流程、涉及的对象和希望修改的内容…'
               }
               disabled={blocked}
               onFocus={() => {
@@ -554,23 +592,20 @@ export const EditorAiComposer = ({
   );
 };
 
-// Keep the question with its answer unless the reader has scrolled away.
-function TurnStart({ settled }: { settled: boolean }) {
+// Reveal a newly submitted question without moving the surrounding canvas.
+// The thread viewport handles subsequent content growth and manual scrolling.
+function TurnStart() {
   const anchor = useRef<HTMLSpanElement>(null);
-  const submitted = useRef(false);
   useLayoutEffect(() => {
     const element = anchor.current;
-    if (!element) return;
-    if (submitted.current) {
-      const viewport = element
-        .closest('[data-slot="aui_thread-viewport"]')
-        ?.getBoundingClientRect();
-      const top = element.getBoundingClientRect().top;
-      if (!viewport || top < viewport.top || top >= viewport.bottom) return;
-    }
-    submitted.current = true;
-    element.scrollIntoView?.({ block: 'start', behavior: 'instant' });
-  }, [settled]);
+    const viewport = element?.closest<HTMLElement>(
+      '[data-slot="aui_thread-viewport"]',
+    );
+    if (!element || !viewport) return;
+    // A new submission resumes following the latest turn, even if a previous
+    // disclosure scrolled the reader away from the bottom.
+    viewport.scrollTop = viewport.scrollHeight;
+  }, []);
   return <span aria-hidden ref={anchor} className="block h-0" />;
 }
 

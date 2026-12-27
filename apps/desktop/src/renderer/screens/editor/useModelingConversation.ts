@@ -23,12 +23,14 @@ export type ConversationScope = {
   connected: boolean;
   revision: number;
   selection?: ModelingWorkbenchSelection;
+  stepNumber?: number;
   steps: readonly {
     ref: string;
     sequence: number;
     label: string;
     canOmit: boolean;
   }[];
+  stepAttribute(entityId: string, name: string): AttributeAST | undefined;
   sourceAttribute(
     location: ModelingSourceLocation,
     field: string,
@@ -94,26 +96,46 @@ function summarize(current: ModelingWorkbenchEvent[]) {
   const rehearsal = current.findLast(
     (event) => event.kind === 'rehearsal.finished',
   );
-  const draft = current
-    .filter((event) => event.kind === 'assistant.delta')
-    .map((event) => event.text)
-    .join('');
-  const activities = current.filter((event) => event.kind === 'task.activity');
+  const calls = new Map<
+    string,
+    Extract<ModelingWorkbenchEvent, { kind: 'task.activity' }>
+  >();
+  for (const event of current)
+    if (event.kind === 'task.activity') calls.set(event.activityId, event);
+  const activities = [...calls.values()];
+  const citations =
+    response?.kind === 'task.finished' ? response.cited : undefined;
+  const sources = current.flatMap((event) =>
+    event.kind === 'source.resolved'
+      ? event.sources.map((source) => ({ event, source }))
+      : [],
+  );
+  if (citations?.length) {
+    const rank = ({ source, event }: (typeof sources)[number]) =>
+      event.base.digest === response?.base.digest &&
+      citations.some(
+        (c) =>
+          c.ref.id === source.ref.id &&
+          c.ref.kind === source.ref.kind &&
+          c.field === source.field,
+      )
+        ? 0
+        : 1;
+    sources.sort((a, b) => rank(a) - rank(b));
+  }
 
   return {
     finished,
     answer: response?.kind === 'task.finished' ? response.answer : undefined,
-    draft,
     activities,
+    commits: current.filter((event) => event.kind === 'model.committed'),
+    previews: current.filter((event) => event.kind === 'draft.checked'),
+    rehearsals: current.filter((event) => event.kind === 'rehearsal.finished'),
     blocked,
     preview,
     commit,
     rehearsal,
-    sources: current.flatMap((event) =>
-      event.kind === 'source.resolved'
-        ? event.sources.map((source) => ({ event, source }))
-        : [],
-    ),
+    sources,
   };
 }
 
@@ -138,7 +160,7 @@ function transcript(events: ModelingWorkbenchEvent[], requests: Request[]) {
     messages.push({
       id,
       role: 'assistant',
-      content: turn.answer ?? turn.draft ?? [],
+      content: turn.answer ?? [],
     });
   }
   return { messages, turns, latest: last?.id ?? events.at(-1)?.turnId };
@@ -184,7 +206,22 @@ export function useModelingConversation(
     sequence: 0,
     events: [],
   });
-  const [events, setEvents] = useState<ModelingWorkbenchEvent[]>([]);
+  const [stream, setStream] = useState(streamRef.current);
+  const cancelledTurn = useRef<string | undefined>(undefined);
+  const [archive, setArchive] = useState<ModelingWorkbenchEvent[]>([]);
+  const [supplementDraft, setSupplement] = useState<{
+    id: string;
+    text: string;
+    turnId: string;
+    revision: number;
+    mode: Task['mode'];
+  }>();
+  function clearDraft() {
+    if (streamRef.current.draft) {
+      streamRef.current = { ...streamRef.current, draft: undefined };
+      setStream(streamRef.current);
+    }
+  }
   const live = useRef({ handle, connected, revision, selection, onLocate });
   useEffect(() => {
     live.current = { handle, connected, revision, selection, onLocate };
@@ -192,7 +229,8 @@ export function useModelingConversation(
   useEffect(() => {
     let mounted = true;
     let refreshing = false;
-    const pending = new Map<number, ModelingWorkbenchEvent>();
+    const pending = new Map<number, ModelingEventStream['events'][number]>();
+    let disconnected = !connected;
     const refresh = async (id: string) => {
       if (refreshing) return;
       refreshing = true;
@@ -202,6 +240,7 @@ export function useModelingConversation(
         })) as { sessionId: string; data: unknown };
         if (
           !mounted ||
+          disconnected ||
           result.sessionId !== handle ||
           taskRef.current?.id !== id
         )
@@ -224,7 +263,7 @@ export function useModelingConversation(
             event,
           ).state;
         }
-        setEvents(streamRef.current.events);
+        setStream(streamRef.current);
         const last = streamRef.current.events.at(-1);
         starting.current = false;
         setBusy(
@@ -242,6 +281,7 @@ export function useModelingConversation(
             setTask(undefined);
             sessionStorage.removeItem(storage);
           }
+          clearDraft();
           setError('无法恢复任务状态；没有重发原操作。');
         }
       } finally {
@@ -257,6 +297,9 @@ export function useModelingConversation(
       };
       if (envelope.sessionId !== handle || !taskRef.current) return;
       if (envelope.type === 'disconnected') {
+        disconnected = true;
+        clearDraft();
+        setSupplement(undefined);
         starting.current = false;
         setBusy(false);
         setDeciding(false);
@@ -268,10 +311,11 @@ export function useModelingConversation(
       ) {
         starting.current = false;
         setBusy(false);
+        clearDraft();
         setError('运行时未接受本次任务。请核对选区与版本。');
         return;
       }
-      if (envelope.type !== 'modeling') return;
+      if (disconnected || envelope.type !== 'modeling') return;
       const parsed = ModelingWorkbenchEventSchema.safeParse(
         envelope.data?.event,
       );
@@ -280,13 +324,15 @@ export function useModelingConversation(
       const next = receiveModelingEvent(streamRef.current, event);
       if (next.gap) {
         if (pending.size >= 96) pending.delete(pending.keys().next().value!);
-        pending.set(event.sequence, event);
+        if (event.kind !== 'assistant.draft')
+          pending.set(event.sequence, event);
+        clearDraft();
         void refresh(event.taskId);
         return;
       }
       if (next.state !== streamRef.current) {
         streamRef.current = next.state;
-        setEvents(next.state.events);
+        setStream(next.state);
         if (event.kind === 'task.started') setBusy(true);
         if (event.kind === 'task.finished') {
           starting.current = false;
@@ -302,17 +348,68 @@ export function useModelingConversation(
   }, [connected, handle, projects, storage]);
 
   const { messages, turns, latest } = useMemo(
-    () => transcript(events, requests),
-    [events, requests],
+    () =>
+      transcript(
+        archive.length ? [...archive, ...stream.events] : stream.events,
+        requests,
+      ),
+    [archive, stream.events, requests],
   );
   const active = latest ? turns.get(latest) : undefined;
   const proposal = active?.blocked?.proposal;
-  const unavailable = !connected || busy || deciding || !!proposal;
+  const unavailable =
+    !connected ||
+    busy ||
+    deciding ||
+    !!proposal ||
+    !!active?.blocked?.operationRef;
   const sameSelection =
     task?.selection?.flowId === selection?.flowId &&
     task?.selection?.stepRef === selection?.stepRef;
+  const bound = connected && sameSelection && task?.mode === mode;
+  const validSupplement =
+    bound &&
+    supplementDraft?.revision === revision &&
+    supplementDraft.turnId === latest &&
+    supplementDraft.mode === mode;
+  const draft =
+    bound &&
+    busy &&
+    cancelledTurn.current !== latest &&
+    stream.draft?.turnId === latest &&
+    stream.draft?.base.revision === revision
+      ? stream.draft.text
+      : undefined;
+  useEffect(() => {
+    if (!bound || streamRef.current.draft?.base.revision !== revision)
+      clearDraft();
+    if (supplementDraft && !validSupplement) setSupplement(undefined);
+  }, [bound, revision, supplementDraft, validSupplement]);
+  function supplement(text: string) {
+    if (
+      !bound ||
+      unavailable ||
+      !latest ||
+      !text.trim() ||
+      active?.finished?.base.revision !== revision
+    )
+      return;
+    setSupplement({
+      text,
+      id: crypto.randomUUID(),
+      revision,
+      turnId: latest,
+      mode,
+    });
+  }
   function begin(action: Action, requestedMode = mode) {
-    if (unavailable || starting.current) return false;
+    if (
+      unavailable ||
+      starting.current ||
+      (supplementDraft && !validSupplement)
+    )
+      return false;
+    setSupplement(undefined);
     const nextTask =
       task && sameSelection && task.mode === requestedMode
         ? task
@@ -324,14 +421,16 @@ export function useModelingConversation(
       kind: action.kind,
       label: describe(action, steps),
     };
-    setRequests((previous) =>
-      nextTask === task ? [...previous.slice(-95), request] : [request],
-    );
+    setRequests((previous) => [...previous.slice(-95), request]);
     if (nextTask !== task) {
+      // Keep the previous exchange readable, but never replay it under a new grant.
+      const previous = streamRef.current.events;
+      if (previous.length)
+        setArchive((history) => [...history, ...previous].slice(-96));
       taskRef.current = nextTask;
       setTask(nextTask);
       streamRef.current = { taskId: nextTask.id, sequence: 0, events: [] };
-      setEvents([]);
+      setStream(streamRef.current);
       try {
         sessionStorage.setItem(storage, JSON.stringify(nextTask));
       } catch {
@@ -366,13 +465,17 @@ export function useModelingConversation(
     taskRef.current = undefined;
     setTask(undefined);
     streamRef.current = { taskId: '', sequence: 0, events: [] };
-    setEvents([]);
+    setStream(streamRef.current);
+    setArchive([]);
+    setSupplement(undefined);
     setRequests([]);
     setError('');
     onSourceFilter();
     sessionStorage.removeItem(storage);
   }
   function cancel() {
+    cancelledTurn.current = latest;
+    clearDraft();
     if (task)
       void projects
         .request(handle, 'modeling.cancel', { taskId: task.id })
@@ -386,7 +489,17 @@ export function useModelingConversation(
         .catch(() => setError('暂时无法查证原操作。没有重试写入。'));
   }
   async function decide(approved: boolean) {
-    if (!proposal || !task || deciding) return;
+    if (
+      !proposal ||
+      !task ||
+      deciding ||
+      !connected ||
+      (approved &&
+        (!bound ||
+          proposal.base.revision !== revision ||
+          proposal.expires <= Date.now()))
+    )
+      return;
     setDeciding(true);
     try {
       await projects.decideModeling(handle, task.id, {
@@ -405,7 +518,13 @@ export function useModelingConversation(
     ref: unknown,
     field: string,
   ) {
-    if (!task || !connected || event.base.revision !== revision) return;
+    if (
+      !task ||
+      event.taskId !== task.id ||
+      !connected ||
+      event.base.revision !== revision
+    )
+      return;
     if (storyFiltered) onSourceFilter();
     const before = live.current;
     try {
@@ -457,6 +576,13 @@ export function useModelingConversation(
     turns,
     latest,
     active,
+    draft,
+    activity: busy
+      ? active?.activities.findLast((event) => event.status === 'started')
+          ?.label
+      : undefined,
+    supplement,
+    supplementDraft: validSupplement ? supplementDraft : undefined,
     sameSelection,
     action: requests.at(-1)?.kind,
   };

@@ -83,16 +83,14 @@ export function CanvasConversationDock({
               <span className="truncate">当前焦点 · {focusLabel}</span>
             </Badge>
           )}
-          {busy && (
-            <span
-              role="status"
-              title={activity}
-              className="min-w-0 truncate text-xs text-muted-foreground @max-sm/dock:sr-only"
-            >
-              {activity ?? '思考中…'}
-            </span>
-          )}
         </div>
+        <span
+          role="status"
+          title={busy ? activity : undefined}
+          className="order-last w-full min-w-0 truncate text-xs text-primary empty:absolute @sm/dock:order-none @sm/dock:w-auto @sm/dock:max-w-40"
+        >
+          {busy ? (activity ?? '思考中…') : ''}
+        </span>
         <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-1">
           {headerActions}
           <Button
