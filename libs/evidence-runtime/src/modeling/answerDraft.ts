@@ -24,6 +24,7 @@ function isJsonWhitespace(char: string) {
 function createDraftText() {
   let text = '';
   let visible = false;
+  let awaitingSource = false;
   let word = '';
   let wordMode: 'candidate' | 'plain' | 'hidden' = 'candidate';
   let uuid = true;
@@ -37,6 +38,8 @@ function createDraftText() {
   let fenceLineStart = false;
 
   function append(value: string) {
+    // Never join opposite sides of a missing value into a misleading sentence.
+    if (awaitingSource) return;
     text += value;
     visible ||= /\S/u.test(value);
   }
@@ -73,6 +76,8 @@ function createDraftText() {
         } else if (char === '"') quoted = true;
         else if (char === '{' || char === '[') {
           if (brackets.length === MAX_DEPTH) return false;
+          if (brackets.length === 1 && brackets[0] === '}' && char === '{')
+            awaitingSource = true;
           brackets.push(char === '{' ? '}' : ']');
         } else if (char === '}' || char === ']') {
           if (char !== brackets.pop()) return false;

@@ -6,7 +6,7 @@ const citation = '9df42423-cef4-4112-8e01-0a794885ae97';
 it('projects only the top-level answer through more than 1000 one-character chunks', () => {
   const draft = createAnswerDraft();
   const opening = '能核对到的业务事实。'.repeat(150);
-  const expected = `${opening}订单及金额已核对。标识不显示。`;
+  const expected = `${opening}订单`;
   const raw = JSON.stringify({
     details: [{ answer: '不显示的嵌套文本', secret: [true, -1.25e-9, null] }],
     note: '{"answer":"不显示的文本样例"}',
@@ -37,14 +37,16 @@ it('decodes split JSON escapes, escaped keys, and raw or escaped surrogate pairs
   expect(draft.push(String.raw`n\"到账\"\/\\完"}`)).toBe('收😃😃\n"到账"/\\完');
 });
 
-it('holds citation slots, identifiers, and technical blocks before any part becomes visible', () => {
+it('holds the rest of the sentence instead of splicing out an unverified value', () => {
+  const draft = createAnswerDraft();
+  expect(draft.push('{"answer":"读数为\\u007b')).toBe('读数为');
+  expect(draft.push('{calc:result}}，不是零。"}')).toBe('读数为');
+});
+
+it('holds identifiers and technical blocks before any part becomes visible', () => {
   const draft = createAnswerDraft();
   expect(draft.push('{"answer":"核对开始')).toBe('核对开始');
   for (const chunk of [
-    String.raw`\u007b`,
-    '{calc:',
-    'total}',
-    '}',
     citation.slice(0, 9),
     citation.slice(9, 19),
     citation.slice(19),
