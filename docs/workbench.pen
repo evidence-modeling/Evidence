@@ -134503,53 +134503,53 @@
                         {
                           "type": "text",
                           "id": "L6sZk",
-                          "name": "专注对话 · 展开过程 · ⌄ 核对过程 · 3 次调用",
+                          "name": "按实际读取分组",
                           "width": "fill_container",
                           "fill": "$ui:foreground",
                           "fontFamily": "Inter",
                           "fontSize": 15,
                           "fontWeight": "400",
                           "lineHeight": 1.55,
-                          "content": "⌄ 核对过程 · 3 次调用",
+                          "content": "⌄ 查阅 2 项上下文，完成业务检查",
                           "textGrowth": "fixed-width"
                         },
                         {
                           "type": "text",
                           "id": "FNysA",
-                          "name": "专注对话 · 展开过程 · ✓ 核对订阅订单 · 1 张订单",
+                          "name": "选区 · 凭证和字段",
                           "width": "fill_container",
                           "fill": "$ui:success",
                           "fontFamily": "Inter",
                           "fontSize": 13,
                           "fontWeight": "400",
                           "lineHeight": 1.55,
-                          "content": "✓ 核对订阅订单 · 1 张订单",
+                          "content": "✓ 读取《订阅订单》\n　 订阅人：小林　·　订单状态：已签署",
                           "textGrowth": "fixed-width"
                         },
                         {
                           "type": "text",
                           "id": "Q4W61H",
-                          "name": "专注对话 · 展开过程 · ✓ 核对订阅账单 · 应收 19",
+                          "name": "沿真实引用追溯",
                           "width": "fill_container",
                           "fill": "$ui:success",
                           "fontFamily": "Inter",
                           "fontSize": 13,
                           "fontWeight": "400",
                           "lineHeight": 1.55,
-                          "content": "✓ 核对订阅账单 · 应收 199 元",
+                          "content": "✓ 追溯《订阅账单》的计费依据\n　 应收：199 元　·　依据《订阅订单》的约定金额",
                           "textGrowth": "fixed-width"
                         },
                         {
                           "type": "text",
                           "id": "dGUh7",
-                          "name": "专注对话 · 展开过程 · ✓ 核对支付流水 · 实收 19",
+                          "name": "最终回答 · 核验字段",
                           "width": "fill_container",
                           "fill": "$ui:success",
                           "fontFamily": "Inter",
                           "fontSize": 13,
                           "fontWeight": "400",
                           "lineHeight": 1.55,
-                          "content": "✓ 核对支付流水 · 实收 199 元",
+                          "content": "✓ 核验《支付流水》的原件字段\n　 实收：199 元　·　入账状态：已到账",
                           "textGrowth": "fixed-width"
                         },
                         {
@@ -134572,7 +134572,7 @@
                               "fontSize": 13,
                               "fontWeight": "400",
                               "lineHeight": 1.55,
-                              "content": "调用详情　inspect · sources　　已完成 · 32 ms",
+                              "content": "核验依据 · 原件字段与计算规则一致",
                               "textGrowth": "fixed-width"
                             }
                           ]
