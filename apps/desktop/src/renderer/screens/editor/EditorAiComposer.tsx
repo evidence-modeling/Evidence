@@ -137,7 +137,7 @@ function DraftSync({
       composer.setText('');
     }
     if (supplement && activeSupplement.current !== supplement.id) {
-      composer.setText(supplement.text);
+      if (supplement.text) composer.setText(supplement.text);
       root.current
         ?.querySelector<HTMLElement>('[data-canvas-composer]')
         ?.focus({ preventScroll: true });
@@ -507,10 +507,10 @@ export const EditorAiComposer = ({
               data-canvas-composer=""
               placeholder={
                 blankModel
-                  ? '描述谁参与业务、做了什么、留下什么凭证…'
-                  : threadOpen
-                    ? '询问当前故事、原件或业务规则…'
-                    : '描述业务流程、涉及的对象和希望修改的内容…'
+                  ? '谁和谁做了什么？'
+                  : chat.mode === 'R'
+                    ? '想问点什么？'
+                    : '想加什么，或改哪里？'
               }
               disabled={blocked}
               onFocus={() => {
@@ -594,9 +594,9 @@ export const EditorAiComposer = ({
 function BlankModelWelcome() {
   return (
     <div className="space-y-1 px-2 text-sm">
-      <p className="font-medium">从一件具体的业务开始</p>
+      <p className="font-medium">先聊一笔实际的业务吧</p>
       <p className="text-xs text-muted-foreground">
-        「仅讨论」可以先梳理业务事实。选择「编辑模型」后，才能创建并保存对象和故事。
+        可以先聊聊经过，想存下来时再切到「编辑模型」。
       </p>
     </div>
   );
@@ -605,9 +605,9 @@ function BlankModelWelcome() {
 function ConversationWelcome() {
   return (
     <div className="space-y-1 px-2 text-sm">
-      <p className="font-medium">想核对哪一步？</p>
+      <p className="font-medium">想了解哪一步？</p>
       <p className="text-xs text-muted-foreground">
-        选中故事或凭证后提问，或从「工具」回放流程、推演不同结果。
+        选一张单子，问问谁开的、上面写了什么。
       </p>
     </div>
   );

@@ -450,12 +450,11 @@ export function useModelingConversation(
       clearDraft();
     if (supplementDraft && !validSupplement) setSupplement(undefined);
   }, [bound, revision, supplementDraft, validSupplement]);
-  function supplement(text: string) {
+  function supplement(text = '') {
     if (
       !bound ||
       unavailable ||
       !latest ||
-      !text.trim() ||
       active?.finished?.base.revision !== revision
     )
       return;

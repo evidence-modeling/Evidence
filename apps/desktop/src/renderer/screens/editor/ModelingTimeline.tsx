@@ -86,7 +86,14 @@ function activityTitle(activity: Activity, running: boolean) {
   return `${activity.label} · ${detail}`;
 }
 
-function groupTitle(rows: Rows, running: boolean, attention: number) {
+type Sources = NonNullable<ModelingConversationState['active']>['sources'];
+
+function groupTitle(
+  rows: Rows,
+  sources: Sources,
+  running: boolean,
+  attention: number,
+) {
   const counts = { read: 0, write: 0, check: 0, delivery: 0 };
   for (const row of rows) {
     if (row.toolName === 'execute') {
@@ -100,22 +107,33 @@ function groupTitle(rows: Rows, running: boolean, attention: number) {
     } else if (toolStatus(row, running) === 'ok' || row.outcome === 'gaps')
       counts[row.category ?? 'read']++;
   }
-  const summary = [
-    counts.write && `完成 ${counts.write} 项建模调整`,
-    counts.read && `查阅 ${counts.read} 项上下文`,
-    counts.check &&
-      (counts.check === 1 ? '完成业务检查' : `完成 ${counts.check} 项业务检查`),
-    counts.delivery &&
-      (counts.delivery === 1
-        ? '完成交付核验'
-        : `完成 ${counts.delivery} 项交付核验`),
-  ]
-    .filter(Boolean)
-    .join('，');
+  if (
+    !attention &&
+    !counts.write &&
+    !counts.delivery &&
+    rows.every((row) => row.toolName === 'inspect')
+  ) {
+    const titles = new Set<string>();
+    for (const { source, citation } of sources) {
+      if (!citation || !source.title) continue;
+      titles.add(source.title);
+      if (titles.size > 2) break;
+    }
+    if (titles.size) {
+      const [first, second] = titles;
+      return `查了《${first}》${second ? `、《${second}》` : ''}${titles.size > 2 ? '等' : ''}`;
+    }
+  }
   return (
-    [summary, attention ? `${attention} 项需关注` : '']
+    [
+      counts.write && `已保存 ${counts.write} 项修改`,
+      counts.read && `查阅 ${counts.read} 次`,
+      counts.check && `检查 ${counts.check} 次`,
+      counts.delivery && `交付检查 ${counts.delivery} 次`,
+      attention && `${attention} 项需关注`,
+    ]
       .filter(Boolean)
-      .join(' · ') || '核对过程'
+      .join(' · ') || '查看记录'
   );
 }
 
@@ -145,11 +163,13 @@ function useActivityDisclosure(active: boolean, attention: string[]) {
 
 export function ModelingTimeline({
   rows,
+  sources,
   running,
   cancelled,
   children,
 }: {
   rows: Rows;
+  sources: Sources;
   running: boolean;
   cancelled: boolean;
   children: ReactNode;
@@ -197,7 +217,7 @@ export function ModelingTimeline({
     !only.items?.some((item) => item.category === 'write')
   )
     label = activityTitle(only, running);
-  else label = groupTitle(business, running, attention.length);
+  else label = groupTitle(business, sources, running, attention.length);
   return (
     <ToolGroupRoot variant="ghost" data-modeling-timeline="" {...disclosure}>
       <ToolGroupTrigger

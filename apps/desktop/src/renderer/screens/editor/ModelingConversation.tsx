@@ -15,102 +15,64 @@ type Recovery = 'current' | 'read';
 type Notice = { text: string; recovery?: Recovery };
 const recoveryByCode: Record<string, Notice> = {
   selection_conflict: {
-    text: '本次问题与所选业务范围不一致。请切换到相关故事或步骤，再重新核对。',
+    text: '你选的步骤和上次问的不是同一处。',
     recovery: 'current',
   },
   no_new_evidence: {
-    text: '重复核对没有取得新结果，本轮已停止。可以换一份原件或缩小核对范围。',
+    text: '这次没查到新的依据。',
     recovery: 'read',
   },
   invalid_arguments: {
-    text: '本次核对请求的格式不正确，未能完成核对。可切换到工程视角查看原因。',
+    text: '查询格式有误，没能查到结果。',
     recovery: 'read',
   },
-  repair_stalled: {
-    text: '自动修正未能解决工作稿中的问题。请先核对差异，再逐项修正相关规则或字段。',
-  },
-  read_failed: {
-    text: '未能读取所需的原件。请确认原件仍在当前模型中，再重新核对。',
-    recovery: 'read',
-  },
-  read_denied: {
-    text: '当前没有权限读取所需的原件。请选择有权查看的原件，或请有权限的经办人核对。',
-  },
-  incomplete: {
-    text: '这次核对未能得出完整结论。请先选定一个步骤或一份凭证，再核对其中一个问题。',
-  },
-  provider_error: {
-    text: '模型服务中断，未能完成核对。请确认模型服务可用后再继续。',
-    recovery: 'read',
-  },
-  invalid_answer: {
-    text: '生成的回答未通过核验，不能作为结论。请指定要核对的原件或字段，再尝试。',
-    recovery: 'read',
-  },
-  host_error: {
-    text: '工作台未能完成本次操作。请先确认模型连接和下方已有记录，不要重复提交。',
-  },
-  permission: {
-    text: '本次操作不在当前权限内。可以先仅讨论，或请有权限的经办人处理。',
-  },
-  'scope.denied': {
-    text: '本次修改超出了允许的业务范围。请选择有权限的故事或步骤后再提出修改。',
-  },
-  'grant.revoked': {
-    text: '本次操作的权限已失效。请重新核对经办权限后再继续。',
-  },
-  'proposal.rejected': {
-    text: '已拒绝此项修改，不会保存这项提案。',
-  },
-  'proposal.expired': {
-    text: '批准请求已过期。请核对当前模型并重新预检，不要直接重发旧修改。',
-    recovery: 'current',
-  },
+  repair_stalled: { text: '自动修正没能解决问题，请手动修改草稿。' },
+  read_failed: { text: '没能打开这份凭证。', recovery: 'read' },
+  read_denied: { text: '你没有权限查看这份凭证。' },
+  incomplete: { text: '这次没查完。' },
+  provider_error: { text: 'AI 服务中断了。', recovery: 'read' },
+  invalid_answer: { text: '这条回答没通过核验。', recovery: 'read' },
+  host_error: { text: '操作中断了。先看保存记录，别重复提交。' },
+  permission: { text: '你没有权限执行这项操作。' },
+  'scope.denied': { text: '这项修改超出了你能编辑的范围。' },
+  'grant.revoked': { text: '这项授权已失效。' },
+  'proposal.rejected': { text: '已拒绝此项修改，未保存。' },
+  'proposal.expired': { text: '这次批准请求已过期。', recovery: 'current' },
   'workspace.uncertain': {
-    text: '暂时无法确认模型状态。请先恢复连接并查看已有变更回执，不要重复提交。',
+    text: '还不确定有没有保存。恢复连接后先查记录，别重复提交。',
   },
-  repair_budget: {
-    text: '本次自动修正已到上限。请查看预检差异，先修正一处再重新预检。',
-  },
-  generation_budget: {
-    text: '本次回答超出了生成长度，草稿不能作为结论。请拆成更短的问题再问。',
-  },
-  turn_budget: {
-    text: '本轮已达到输入量、输出量或模型调用次数上限。请只追问尚未确认的部分。',
-  },
-  task_budget: {
-    text: '本次会话已达到累计输入量、输出量或模型调用次数上限。请新建对话，只核对尚未确认的部分。',
-  },
-  context_budget: {
-    text: '这次问题涉及的内容太多。请缩小选区，只提供与问题相关的事实和原件。',
-  },
+  repair_budget: { text: '自动修正次数已用完，请手动修改草稿。' },
+  generation_budget: { text: '回答太长，没能写完。请分开问。' },
+  turn_budget: { text: '这轮已到处理上限。接着问还没弄清的部分就行。' },
+  task_budget: { text: '这段对话已到上限，请新建对话。' },
+  context_budget: { text: '材料太多了，请先选一份凭证。' },
 };
 const recoveryByReason: Record<Blocked['reason'], Notice> = {
-  facts: { text: '还缺业务事实，请补充原件、角色或适用条件后再继续。' },
-  invalid: { text: '工作稿未通过检查。请先修正诊断中的问题，再重新预检。' },
-  approval: { text: '需要批准本次具体修改；聊天里的“同意”不会保存。' },
+  facts: { text: '还缺信息，暂时办不了。' },
+  invalid: { text: '工作稿未通过检查，请修正后再试。' },
+  approval: { text: '这项修改还没批准。' },
   stale: {
-    text: '模型版本或选区已变化，旧预检和批准请求已失效。请重新核对，不会重发旧修改。',
+    text: '版本或选中的内容变了，之前的检查和批准请求已失效。',
     recovery: 'current',
   },
-  unknown: { text: '暂时无法确认是否写入。请查证原操作，不要重复提交。' },
-  denied: {
-    text: '本次操作未获授权或已被拒绝。请核对经办权限，不要重新提交旧修改。',
-  },
-  budget: { text: '本次核对已到上限。请缩小到一个业务问题后再继续。' },
-  failed: {
-    text: '本次操作中断。请先查看已有来源和变更记录，再决定如何继续。',
-  },
+  unknown: { text: '还不确定有没有保存。请先查证，别重复提交。' },
+  denied: { text: '这项操作没获批准。' },
+  budget: { text: '这次已到处理上限，请分开问。' },
+  failed: { text: '操作中断了。' },
 };
+
+function comparableLine(text: string) {
+  return text
+    .normalize('NFKC')
+    .replace(/\s+/g, ' ')
+    .replace(/[。.!?]+$/u, '')
+    .trim();
+}
 
 function uniqueLines(lines: readonly string[], seen = new Set<string>()) {
   return lines.flatMap((line) => {
     const value = line.trim();
-    const key = value
-      .normalize('NFKC')
-      .replace(/\s+/g, ' ')
-      .replace(/[。.!?]+$/u, '')
-      .trim();
+    const key = comparableLine(value);
     if (!key || seen.has(key)) return [];
     seen.add(key);
     return [value];
@@ -133,12 +95,9 @@ function FactQuestions({
     [...(blocked.questions ?? []), ...(turn.finished?.unresolved ?? [])],
     seen,
   );
-  const answer = turn.answer?.normalize('NFKC').replace(/\s+/g, ' ');
+  const answer = turn.answer && comparableLine(turn.answer);
   const questions = answer
-    ? pending.filter(
-        (question) =>
-          !answer.includes(question.normalize('NFKC').replace(/\s+/g, ' ')),
-      )
+    ? pending.filter((question) => !answer.includes(comparableLine(question)))
     : pending;
   const candidates = uniqueLines(blocked.candidates ?? [], seen);
   const currentScope =
@@ -154,7 +113,9 @@ function FactQuestions({
   return (
     <>
       {questions.length === 0 ? (
-        !pending.length && <p>{recoveryByReason.facts.text}</p>
+        !pending.length &&
+        !answer &&
+        !candidates.length && <p>{recoveryByReason.facts.text}</p>
       ) : questions.length === 1 ? (
         <p>{questions[0]}</p>
       ) : (
@@ -174,7 +135,7 @@ function FactQuestions({
                 variant="outline"
                 className="h-auto min-h-6 max-w-full whitespace-normal"
                 disabled={!canSupplement}
-                onClick={() => chat.supplement(`补充业务事实：${candidate}`)}
+                onClick={() => chat.supplement(candidate)}
               >
                 {candidate}
               </Button>
@@ -183,22 +144,28 @@ function FactQuestions({
               size="xs"
               variant="outline"
               disabled={!canSupplement}
-              onClick={() => chat.supplement('补充业务事实：')}
+              onClick={() => chat.supplement()}
             >
-              补充业务事实
+              自己填写
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
-            {!currentScope
-              ? '选区或版本已变化，请先重新核对。'
-              : chat.mode !== chat.task?.mode
-                ? '请切回本轮对话模式后补充。'
-                : '选择后填入输入框，可修改后再发送。补充事实不代表授权。'}
-          </p>
+          {!currentScope ? (
+            <p className="text-xs text-muted-foreground">
+              选中的内容或版本变了，请重新核对。
+            </p>
+          ) : chat.mode !== chat.task?.mode ? (
+            <p className="text-xs text-muted-foreground">
+              请切回原来的对话模式再回答。
+            </p>
+          ) : candidates.length > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              选好后可以改，点「发送」才会发出。
+            </p>
+          ) : null}
         </>
       ) : candidates.length > 0 ? (
         <p className="text-xs text-muted-foreground">
-          候选事实：{candidates.join('、')}
+          当时的选项：{candidates.join('、')}
         </p>
       ) : null}
     </>
@@ -313,7 +280,7 @@ function BlockedNotice({
           </h3>
           {proposal.facts ? (
             <>
-              <p>先核对经办授权。确认事实不会保存修改，还需单独批准变更。</p>
+              <p>这里只确认谁有权经办。保存还要另行批准。</p>
               <ul className="list-disc pl-5">
                 {proposal.facts.map((fact, index) => (
                   <li key={index}>{fact}</li>
@@ -321,25 +288,22 @@ function BlockedNotice({
               </ul>
             </>
           ) : (
-            <>
-              <p>{notice.text}</p>
-              <Changes
-                diff={proposal.diff}
-                impact={proposal.impact}
-                stepAttribute={
-                  proposal.base.revision === chat.scope.revision
-                    ? chat.scope.stepAttribute
-                    : undefined
-                }
-              />
-            </>
+            <Changes
+              diff={proposal.diff}
+              impact={proposal.impact}
+              stepAttribute={
+                proposal.base.revision === chat.scope.revision
+                  ? chat.scope.stepAttribute
+                  : undefined
+              }
+            />
           )}
           {latest && (
             <>
               {proposal.base.revision !== chat.scope.revision ? (
-                <p>版本已变；旧提案不能再保存。取消后可重新读取。</p>
+                <p>版本变了，这份修改不能再保存。</p>
               ) : !chat.sameSelection ? (
-                <p>选区已变化。请返回原选区后审阅，或拒绝这项修改。</p>
+                <p>请回到原来的位置审阅，或拒绝这项修改。</p>
               ) : null}
               <div className="flex flex-wrap justify-end gap-2">
                 <Button
@@ -430,6 +394,7 @@ export function modelingRenderers(
       return turn ? (
         <ModelingTimeline
           rows={turn.history}
+          sources={turn.sources}
           running={turn.running}
           cancelled={turn.finished?.status === 'cancelled'}
         >
@@ -543,7 +508,7 @@ export function modelingRenderers(
                   ? '操作已停止，已保存的变更会保留。'
                   : '操作已停止，没有新的保存。'
                 : saved
-                  ? '变更已保存，但回答中断，未能给出最终结论。'
+                  ? '变更已保存，但回答中断了。'
                   : recoveryByReason.failed.text}
             </p>
           );

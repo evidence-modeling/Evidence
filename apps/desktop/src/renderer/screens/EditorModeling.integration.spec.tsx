@@ -259,7 +259,7 @@ describe('modeling conversation', () => {
     });
     expect(
       await region.findByRole('button', {
-        name: '完成 2 项建模调整，查阅 1 项上下文，完成业务检查，完成交付核验 · 1 项需关注',
+        name: '已保存 2 项修改 · 查阅 1 次 · 检查 1 次 · 交付检查 1 次 · 1 项需关注',
         expanded: true,
       }),
     ).toBeVisible();
@@ -455,7 +455,7 @@ describe('modeling conversation', () => {
     expect(await region.findByText('相同值、相同值[1]。')).toBeVisible();
     const sources = within(region.getByRole('region', { name: '来源' }));
     expect(sources.getAllByRole('button')[0]).toHaveTextContent(/\[1\].*乙/);
-    fireEvent.click(region.getByRole('button', { name: '查阅 2 项上下文' }));
+    fireEvent.click(region.getByRole('button', { name: '查了《甲》、《乙》' }));
     expect(
       (await region.findAllByText(/^读取[甲乙]/)).map((n) => n.textContent),
     ).toEqual(['读取甲 · 第一份', '读取乙 · 第二份']);
@@ -598,9 +598,7 @@ describe('modeling conversation', () => {
         screen.getByRole('button', { name: '确认经办授权事实' }),
       ).toBeDisabled(),
     );
-    expect(
-      screen.getByText('版本已变；旧提案不能再保存。取消后可重新读取。'),
-    ).toBeVisible();
+    expect(screen.getByText('版本变了，这份修改不能再保存。')).toBeVisible();
     expect(decide).toHaveBeenCalledTimes(1);
   });
 
@@ -814,7 +812,7 @@ describe('modeling conversation', () => {
         verified: false,
         unresolved: [question],
         ...(status === 'completed' && {
-          answer: `请问${question}`,
+          answer: '请问谁委托运输',
           candidates,
         }),
       });
@@ -822,12 +820,15 @@ describe('modeling conversation', () => {
         for (const event of events)
           emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
       });
-      expect(await region.findAllByText(/谁委托运输？/)).toHaveLength(1);
+      expect(await region.findAllByText(/谁委托运输/)).toHaveLength(1);
       fireEvent.click(region.getByRole('button', { name: '买方委托' }));
-      await waitFor(() => expect(input).toHaveValue('补充业务事实：买方委托'));
+      await waitFor(() => expect(input).toHaveValue('买方委托'));
       expect(modeling.starts).toHaveLength(1);
       expect(approval).not.toHaveBeenCalled();
       fireEvent.change(input, { target: { value: '买方委托承运人' } });
+      fireEvent.click(region.getByRole('button', { name: '自己填写' }));
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue('买方委托承运人');
       fireEvent.click(region.getByRole('button', { name: '发送' }));
       await waitFor(() =>
         expect(modeling.starts[1]).toMatchObject({

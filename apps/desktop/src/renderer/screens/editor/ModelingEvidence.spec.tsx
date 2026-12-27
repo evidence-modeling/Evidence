@@ -423,6 +423,43 @@ it.each([true, false])(
   },
 );
 
+it('keeps background reads out of an uncited clarification until expanded', () => {
+  const source = {
+    ref: payment,
+    field: 'date',
+    fieldLabel: '日期',
+    title: '付款单',
+    value: '昨天',
+    jump: true,
+    location: paymentLocation,
+  };
+  setup({
+    sources: [
+      {
+        event: {
+          ...envelope(1, 11),
+          kind: 'source.resolved',
+          sources: [source],
+        },
+        source,
+      },
+    ],
+    finished: {
+      ...envelope(2, 11),
+      kind: 'task.finished',
+      status: 'completed',
+      saved: false,
+      verified: false,
+      answer: '由谁送货？',
+      unresolved: ['由谁送货？'],
+    },
+  });
+  const sources = within(screen.getByRole('region', { name: '来源' }));
+  expect(sources.queryByText('付款单 · 日期')).not.toBeInTheDocument();
+  fireEvent.click(sources.getByRole('button', { name: '全部来源（1）' }));
+  expect(sources.getByRole('button', { name: '付款单 · 日期' })).toBeVisible();
+});
+
 it('retains official citation order and numbers when expanding and filtering sources', () => {
   const row = (
     sequence: number,

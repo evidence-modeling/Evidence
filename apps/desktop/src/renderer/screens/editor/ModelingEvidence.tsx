@@ -361,10 +361,12 @@ function Sources({
   chat,
   rows,
   latest,
+  citedOnly = false,
 }: {
   chat: Chat;
   rows: SourceRow[];
   latest: boolean;
+  citedOnly?: boolean;
 }) {
   const { scope, locate } = chat;
   const [expanded, setExpanded] = useState(false);
@@ -382,7 +384,8 @@ function Sources({
   if (!expanded) {
     shown = [];
     for (const row of rows) {
-      if (row.citation === undefined && !row.source.jump) continue;
+      if (row.citation === undefined && (citedOnly || !row.source.jump))
+        continue;
       shown.push(row);
       if (shown.length === 2) break;
     }
@@ -829,20 +832,15 @@ function Saved({
         {preview ? (
           <PreviewDetails preview={preview} stepAttribute={stepAttribute} />
         ) : (
-          <>
-            <p className="text-muted-foreground">
-              本次回执没有对应的预检差异记录。
-            </p>
-            <ul className="flex flex-col gap-1 pl-3" aria-label="变更对象">
-              {commit.changes.map((ref) => (
-                <li key={`${ref.kind}:${ref.id}`}>
-                  {commit.locations?.[ref.id]?.title ??
-                    refText[ref.kind] ??
-                    '模型记录'}
-                </li>
-              ))}
-            </ul>
-          </>
+          <ul className="flex flex-col gap-1 pl-3" aria-label="变更对象">
+            {commit.changes.map((ref) => (
+              <li key={`${ref.kind}:${ref.id}`}>
+                {commit.locations?.[ref.id]?.title ??
+                  refText[ref.kind] ??
+                  '模型记录'}
+              </li>
+            ))}
+          </ul>
         )}
         {!!commit.checks.length && (
           <ul className="flex flex-col gap-1 pl-3" aria-label="保存后检查">
@@ -919,6 +917,17 @@ export function ModelingEvidence({
         </div>
       );
     case 'sources':
-      return <Sources chat={chat} rows={receipt.sources} latest={latest} />;
+      return (
+        <Sources
+          chat={chat}
+          rows={receipt.sources}
+          latest={latest}
+          citedOnly={
+            !!turn.blocked?.proposal ||
+            !!turn.finished?.unresolved?.length ||
+            !!turn.finished?.cited
+          }
+        />
+      );
   }
 }
