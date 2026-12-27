@@ -1,0 +1,305 @@
+import { DeliveryStepContext, stepFindings } from './DeliveryStepContext';
+import { Sparkles } from 'lucide-react';
+import { digestBytes, prettyCanonicalJson } from '@evidence/schema';
+import {
+  acceptanceReceipts,
+  DeliverySheet,
+} from '@evidence/desktop-feature-delivery';
+import { Button } from '@evidence/desktop-ui-kit';
+import type { EditorSurfaces } from './useEditorSurfaces';
+import type { EditorSessionState } from '../../state/useEditorSession';
+import type { EditorModeling } from './useEditorModeling';
+import type { WorkbenchDelivery } from './useWorkbenchDelivery';
+import type { WorkbenchTriage } from './useWorkbenchTriage';
+import type { EditorPlayback } from './useEditorPlayback';
+import type { WorkbenchCanvas } from './useWorkbenchCanvas';
+import type { WorkbenchChecks } from './useWorkbenchChecks';
+import type { WorkbenchHandoff } from './useWorkbenchHandoff';
+import type { WorkbenchChain } from './useWorkbenchChain';
+import type { WorkbenchHealth } from './useWorkbenchHealth';
+import type { WorkbenchStep } from './useWorkbenchStep';
+import type { WorkbenchReturn } from './useWorkbenchReturn';
+import type { WorkbenchRepairs } from './createWorkbenchRepairs';
+
+export function EditorDelivery({
+  surfaces,
+  state,
+  modeling,
+  hub,
+  triage,
+  playback,
+  canvas,
+  checks,
+  glossaryNav,
+  debug,
+  health,
+  stepInfo,
+  returnPath,
+  repairs,
+}: {
+  surfaces: EditorSurfaces;
+  state: EditorSessionState;
+  modeling: EditorModeling;
+  hub: WorkbenchDelivery;
+  triage: WorkbenchTriage;
+  playback: EditorPlayback;
+  canvas: WorkbenchCanvas;
+  checks: WorkbenchChecks;
+  glossaryNav: WorkbenchHandoff;
+  debug: WorkbenchChain;
+  health: WorkbenchHealth;
+  stepInfo: WorkbenchStep;
+  returnPath: WorkbenchReturn;
+  repairs: WorkbenchRepairs;
+}) {
+  const {
+    selectedFlowId,
+    deliveryOpen: isDeliveryOpen,
+    tool,
+    closeDeliveryForAction,
+  } = surfaces;
+  const { modelActionsBlocked } = modeling;
+  const { currentAnalysis } = hub;
+  const { diagnosticFocus, frontierBinding, focusedDebugIntent } = stepInfo;
+  const { persistenceId } = state;
+  return (
+    <DeliverySheet
+      {...glossaryNav.glossary.delivery}
+      open={isDeliveryOpen}
+      returnAction={
+        returnPath.target?.kind === 'delivery' && tool.label
+          ? { label: tool.label, run: returnPath.returnToTool }
+          : undefined
+      }
+      onOpenChange={(open) => {
+        if (!open && returnPath.target?.kind === 'delivery')
+          returnPath.returnToTool();
+        else surfaces.setDeliveryOpen(open);
+      }}
+      onCloseAutoFocus={(event) =>
+        surfaces.restoreSurfaceFocus(event, 'delivery')
+      }
+      tab={hub.deliveryTab}
+      onTabChange={hub.setDeliveryTab}
+      hub={
+        state.runtimeConnected
+          ? hub.delivery
+          : { ...hub.delivery, error: state.reloadError }
+      }
+      onGenerateStory={
+        modelActionsBlocked
+          ? undefined
+          : (entityId, capability) => {
+              closeDeliveryForAction();
+              void modeling.dispatchIntent({
+                focus: { kind: 'entities', nodeIds: [entityId] },
+                prompt: `请为「${capability}」补充一条可执行的故事。查阅操作请创建独立 read_story，写操作请使用业务或领域故事，复用已有前置步骤并运行 run_sensors。`,
+                sketch: false,
+              });
+            }
+      }
+      initialStoryId={selectedFlowId}
+      initialStepRef={returnPath.currentRef}
+      preserveSelectionOnOpen={surfaces.returningToDelivery}
+      openDocumentation={
+        state.runtimeConnected &&
+        persistenceId &&
+        currentAnalysis &&
+        !checks.externalConflict
+          ? async (target) => {
+              if (state.session.revision() !== currentAnalysis.revision)
+                throw Error('接口预览已过期，请重新打开当前接口。');
+              const result =
+                await window.evidenceAPI.projects.openDocumentation({
+                  ...target,
+                  handle: persistenceId,
+                  revision: currentAnalysis.revision,
+                  modelDigest: currentAnalysis.modelDigest,
+                  openApiDigest: digestBytes(
+                    prettyCanonicalJson(currentAnalysis.openapi),
+                  ),
+                });
+              if (!result.success) throw Error(result.error);
+            }
+          : undefined
+      }
+      openTarget={hub.deliveryTarget}
+      checkRequest={surfaces.deliveryCheckRequest}
+      checkCurrent={health.checkCurrent}
+      checkError={health.checkError}
+      checkContext={
+        stepInfo.missingDiagnosticStep ? (
+          <p role="status">原步骤已移除，已切换到全局检查。</p>
+        ) : (
+          diagnosticFocus &&
+          stepInfo.focusedDeliveryTitle && (
+            <DeliveryStepContext
+              title={stepInfo.focusedDeliveryTitle}
+              binding={stepInfo.diagnosticBinding}
+              route={
+                stepInfo.diagnosticRoute &&
+                stepInfo.diagnosticRoute.method.toUpperCase() +
+                  ' ' +
+                  stepInfo.diagnosticRoute.path
+              }
+              progress={stepInfo.localProgress}
+              hasExample={
+                stepInfo.readiness &&
+                !stepInfo.readiness.ownGaps.some(
+                  (gap) => gap.category === 'example',
+                )
+              }
+              current={
+                !!currentAnalysis &&
+                !health.checking &&
+                checks.diagnosticsComplete
+              }
+              pending={
+                triage.inbox.filter(
+                  (item) =>
+                    item.flowId === diagnosticFocus.flowId &&
+                    item.kind === 'assumption',
+                ).length
+              }
+              findings={stepFindings(stepInfo.focusedStepFindings)}
+              frontier={stepInfo.firstDeliveryGap}
+              onLocate={
+                frontierBinding && !checks.externalConflict
+                  ? () =>
+                      repairs.visitStory('check', {
+                        flowId: diagnosticFocus.flowId,
+                        stepKey: frontierBinding.ref,
+                        source: 'diagnostic',
+                      })
+                  : undefined
+              }
+              onDebug={
+                focusedDebugIntent &&
+                (() =>
+                  glossaryNav.openDeliveryStepDebug(
+                    diagnosticFocus.flowId,
+                    focusedDebugIntent,
+                  ))
+              }
+            />
+          )
+        )
+      }
+      stories={[...health.storyProgress.values()].filter(
+        ({ id }) =>
+          !currentAnalysis?.storyFlows.find(({ storyId }) => storyId === id)
+            ?.journey,
+      )}
+      sync={health.deliverySync}
+      acceptance={checks.artifacts?.acceptance ?? null}
+      findings={
+        diagnosticFocus && !stepInfo.missingDiagnosticStep
+          ? stepFindings([
+              ...stepInfo.focusedStepFindings,
+              ...(stepInfo.firstDeliveryGap
+                ? (health.findingsByStep
+                    .get(diagnosticFocus.flowId)
+                    ?.get(stepInfo.firstDeliveryGap) ?? [])
+                : []),
+              ...health.findings,
+            ])
+          : health.findings
+      }
+      checking={health.checking}
+      onCheck={health.checkAgain}
+      onHealthAction={repairs.handleHealthAction}
+      canDebug={(finding) => !!stepInfo.diagnosticDebugIntent(finding.story)}
+      busy={modelActionsBlocked || checks.externalConflict}
+      canLocate={(finding) =>
+        !checks.externalConflict &&
+        (finding.assumptionId
+          ? triage.inbox.some(
+              ({ kind, id, stepKey }) =>
+                kind === 'assumption' &&
+                id === finding.assumptionId &&
+                !!stepKey,
+            )
+          : finding.story
+            ? playback.localFlows.some(
+                ({ flowId, steps }) =>
+                  flowId === finding.story?.flowId &&
+                  steps.some(
+                    ({ sequence, stepId }) =>
+                      sequence === finding.story?.sequence &&
+                      stepId === finding.story.stepId,
+                  ),
+              )
+            : (!!finding.sensor &&
+                canvas.resolveIssueTarget(finding.sensor) !== null) ||
+              (!!finding.entityId &&
+                state.semantics.nodeById.has(finding.entityId)))
+      }
+      canRestore={
+        !hub.delivery.loading &&
+        !hub.delivery.stale &&
+        !checks.pendingPersistence &&
+        !checks.externalConflict
+      }
+      onRepairBlockers={
+        !health.blockers.length
+          ? undefined
+          : () => {
+              if (modelActionsBlocked || checks.externalConflict) return;
+              closeDeliveryForAction();
+              repairs.stageRepair(health.blockers, true);
+            }
+      }
+      pendingPersistence={checks.pendingPersistence}
+      externalChange={checks.externalConflict}
+      onJumpToFrontier={({ storyId, stepId, sequence }) => {
+        const binding = currentAnalysis?.storyFlows
+          .find((flow) => flow.storyId === storyId)
+          ?.steps.find(
+            (step) => step.stepId === stepId && step.sequence === sequence,
+          );
+        if (binding)
+          repairs.visitStory('bruno', {
+            flowId: storyId,
+            stepKey: binding.ref,
+            source: 'diagnostic',
+          });
+      }}
+      onFocusEntity={(entityRef, lens) =>
+        repairs.visitEntity(hub.deliveryTab, entityRef, lens)
+      }
+      onLocateStory={(flowId, stepRef, fieldName) =>
+        repairs.visitStory(hub.deliveryTab, {
+          flowId,
+          stepKey: stepRef,
+          fieldName,
+          source: 'receipt',
+          engineering: true,
+        })
+      }
+      acceptanceReceipts={
+        checks.deliveryDebugAnalysis &&
+        debug.chain.revision === state.persistenceRevision &&
+        debug.chain.snapshot?.flowId === debug.chainFlowId
+          ? acceptanceReceipts(debug.chain.snapshot, debug.chain.target)
+          : null
+      }
+      onDebugStep={glossaryNav.openDeliveryStepDebug}
+      renderScenarioAction={(storyId) => (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          disabled={modelActionsBlocked}
+          onClick={() => health.generateScenario(storyId)}
+        >
+          <Sparkles
+            aria-hidden="true"
+            className="size-3.5"
+            data-icon="inline-start"
+          />
+          AI 生成验收场景
+        </Button>
+      )}
+    />
+  );
+}

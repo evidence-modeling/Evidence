@@ -1,0 +1,108 @@
+import { useDeliveryFindings } from '@evidence/desktop-feature-delivery';
+import type { EditorSurfaces } from './useEditorSurfaces';
+import type { EditorSessionState } from '../../state/useEditorSession';
+import type { EditorModeling } from './useEditorModeling';
+import type { WorkbenchDelivery } from './useWorkbenchDelivery';
+import type { EditorPlayback } from './useEditorPlayback';
+import type { WorkbenchChecks } from './useWorkbenchChecks';
+
+export function useWorkbenchHealth({
+  surfaces,
+  state,
+  modeling,
+  hub,
+  playback,
+  checks,
+}: {
+  surfaces: EditorSurfaces;
+  state: EditorSessionState;
+  modeling: EditorModeling;
+  hub: WorkbenchDelivery;
+  playback: EditorPlayback;
+  checks: WorkbenchChecks;
+}) {
+  const { closeDelivery, showReview } = surfaces;
+  const { delivery, currentAnalysis } = hub;
+  const {
+    sensors,
+    diagnosticsComplete,
+    syncStatus,
+    artifacts,
+    externalConflict,
+  } = checks;
+  const deliverySync = currentAnalysis?.savedDelivery ?? syncStatus;
+  const generateScenario = (storyId: string | null) => {
+    const story = state.document.stories.find(({ id }) => id === storyId);
+    const prompt = story
+      ? `请以所选验收场景「${story.title}」（故事 ID ${story.id}）为依据，核对异常处置和负向边界。业务违约用 upsert_stories 的 forkFrom 续写完整补偿；纯技术拒收由验收层派生，CEL 门槛反例用 mutate_rules 写入 counterexamples 并引用故事步骤，不要写进领域故事。`
+      : '请根据当前模型的核心合同与履约对，核对端到端主流程所需的当事人、请求、确认与因果步骤。为已确认的业务流程用 upsert_stories 的 fulfillment 条目 提交完整故事，填写唯一 id、title、type: "story"、kind: "primary"、合同 primaryContextRef 和 steps，使其可投影为 HTTP / Bruno 验收用例。';
+    closeDelivery();
+    showReview();
+    void modeling.dispatchIntent({
+      focus: { kind: 'canvas' },
+      prompt,
+      sketch: false,
+    });
+  };
+
+  const { findings, findingsByStep, blockers, routeLabels, storyProgress } =
+    useDeliveryFindings({
+      graph: state.graph,
+      validation: state.validation,
+      analysis: currentAnalysis,
+      sensorIssues: sensors.issues,
+      sync: deliverySync,
+      acceptance: artifacts?.acceptance,
+      flows: playback.localFlows,
+    });
+
+  const checking = sensors.loading || delivery.loading;
+  const checkError =
+    sensors.error ??
+    (sensors.report?.unavailableSensors.length
+      ? '部分检查未能完成，请重新检查。'
+      : null);
+  const checkCurrent =
+    diagnosticsComplete &&
+    sensors.report?.passed === true &&
+    artifacts?.delivery.kind !== 'running' &&
+    artifacts?.acceptance.kind !== 'running';
+  let receiptCheckStatus = '待检查';
+  if (!externalConflict && state.runtimeConnected) {
+    if (sensors.loading) receiptCheckStatus = '检查中…';
+    else if (sensors.error !== null) receiptCheckStatus = '检查失败';
+    else if (sensors.report) {
+      const blockingChecks =
+        sensors.issues?.reduce(
+          (count, issue) => count + Number(issue.severity === 'block'),
+          0,
+        ) ?? sensors.report.blockCount;
+      if (blockingChecks > 0) receiptCheckStatus = `${blockingChecks} 项阻塞`;
+      else if (!sensors.report.passed) receiptCheckStatus = '发现阻塞';
+      else if (diagnosticsComplete) receiptCheckStatus = '未发现阻塞';
+      else receiptCheckStatus = '检查未完成';
+    }
+  }
+  const checkAgain = () => {
+    if (checking || !state.runtimeConnected) return;
+    void sensors.refresh();
+    delivery.refresh?.();
+  };
+
+  return {
+    deliverySync,
+    generateScenario,
+    findings,
+    findingsByStep,
+    blockers,
+    routeLabels,
+    storyProgress,
+    checking,
+    checkError,
+    checkCurrent,
+    receiptCheckStatus,
+    checkAgain,
+  };
+}
+
+export type WorkbenchHealth = ReturnType<typeof useWorkbenchHealth>;

@@ -1,0 +1,248 @@
+import { DomainFocusCanvas } from '@evidence/desktop-feature-canvas';
+import { primaryNodeIdOf } from '@evidence/model-session/view';
+import { Button } from '@evidence/desktop-ui-kit';
+import { EditorCanvasStage } from './EditorCanvasStage';
+import { CompanionGraphPane } from './CompanionGraphPane';
+import { EntityStoryLocation } from './EntityStoryLocation';
+import type { EditorSurfaces } from './useEditorSurfaces';
+import type {
+  EditorSessionState,
+  useEditorSession,
+} from '../../state/useEditorSession';
+import type { EditorModeling } from './useEditorModeling';
+import type { WorkbenchReading } from './useWorkbenchReading';
+import type { WorkbenchDelivery } from './useWorkbenchDelivery';
+import type { EditorPlayback } from './useEditorPlayback';
+import type { WorkbenchCanvas } from './useWorkbenchCanvas';
+import type { WorkbenchChecks } from './useWorkbenchChecks';
+import type { WorkbenchStage } from './useWorkbenchStage';
+import type { WorkbenchChain } from './useWorkbenchChain';
+import type { WorkbenchHealth } from './useWorkbenchHealth';
+import type { WorkbenchOverlay } from './useWorkbenchOverlay';
+import type { WorkbenchHandoff } from './useWorkbenchHandoff';
+import type { WorkbenchStep } from './useWorkbenchStep';
+import type { WorkbenchReturn } from './useWorkbenchReturn';
+import type { WorkbenchRepairs } from './createWorkbenchRepairs';
+
+export function EditorCompanion({
+  surfaces,
+  state,
+  session,
+  modeling,
+  annotations,
+  hub,
+  playback,
+  canvas,
+  checks,
+  stage,
+  debug,
+  health,
+  overlay,
+  glossaryNav,
+  stepInfo,
+  returnPath,
+  repairs,
+}: {
+  surfaces: EditorSurfaces;
+  state: EditorSessionState;
+  session: ReturnType<typeof useEditorSession>;
+  modeling: EditorModeling;
+  annotations: WorkbenchReading;
+  hub: WorkbenchDelivery;
+  playback: EditorPlayback;
+  canvas: WorkbenchCanvas;
+  checks: WorkbenchChecks;
+  stage: WorkbenchStage;
+  debug: WorkbenchChain;
+  health: WorkbenchHealth;
+  overlay: WorkbenchOverlay;
+  glossaryNav: WorkbenchHandoff;
+  stepInfo: WorkbenchStep;
+  returnPath: WorkbenchReturn;
+  repairs: WorkbenchRepairs;
+}) {
+  const { showDelivery, workspaceRef, layout, tool } = surfaces;
+  const { retryLayout, refreshProjection } = session;
+  const { liveModel } = modeling;
+  const { story } = playback;
+  const { graphFlow, graphDebugStep } = stepInfo;
+  return (
+    <CompanionGraphPane
+      contentRef={layout.companionPane.ref}
+      open={layout.companionGraphOpen}
+      overlay={layout.companionOverlay}
+      blocked={layout.sidebarOverlay}
+      closeOverlay={
+        layout.companionOverlay && overlay.closeOverlayButton('关闭临时伴随图')
+      }
+      onOpenGlossary={glossaryNav.glossary.openDefault}
+      onClose={() => {
+        layout.toggleCompanionGraph();
+        workspaceRef.current
+          ?.querySelector<HTMLElement>('[data-workbench-trigger="companion"]')
+          ?.focus({ preventScroll: true });
+      }}
+      range={
+        stepInfo.graphStepIndex < 0 ? 'story' : canvas.navigation.storyRange
+      }
+      following={surfaces.cameraFollowMode === 'auto'}
+      onFollowChange={(follow) => {
+        surfaces.setCameraFollowMode(follow ? 'auto' : 'manual');
+        if (
+          follow &&
+          modeling.graphChanges &&
+          canvas.navigation.storyRange === 'story' &&
+          !stage.domain
+        ) {
+          canvas.navigation.locateChanges(modeling.graphChanges.nodeIds);
+        }
+      }}
+      changeLabel={stage.domain ? undefined : modeling.graphChanges?.label}
+      onLocateChanges={() => {
+        if (modeling.graphChanges)
+          canvas.navigation.locateChanges(modeling.graphChanges.nodeIds);
+      }}
+      onRangeChange={
+        canvas.navigation.flowHighlight && !stage.domain
+          ? canvas.navigation.changeStoryRange
+          : undefined
+      }
+      stepCount={stepInfo.graphSteps.length}
+      stepIndex={
+        stepInfo.graphStepIndex < 0 ? undefined : stepInfo.graphStepIndex + 1
+      }
+    >
+      {(liveModel.error !== null || checks.sensors.error !== null) && (
+        <p
+          role="alert"
+          className="absolute inset-x-3 top-2 z-20 rounded border border-border bg-surface p-2 text-xs text-destructive"
+        >
+          {liveModel.error !== null
+            ? `实时模型同步失败：${liveModel.error}`
+            : `诊断失败：${checks.sensors.error}`}
+          {state.runtimeConnected && (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              className="ml-2"
+              onClick={() =>
+                liveModel.error !== null
+                  ? void refreshProjection()
+                  : void checks.sensors.refresh()
+              }
+            >
+              重试
+            </Button>
+          )}
+        </p>
+      )}
+      {checks.sensors.loading &&
+        liveModel.error === null &&
+        checks.sensors.error === null && (
+          <p
+            role="status"
+            className="pointer-events-none absolute right-2 top-2 z-20 rounded bg-surface px-2 py-1 text-xs text-muted-foreground"
+          >
+            正在计算诊断…
+          </p>
+        )}
+      <div className="h-full min-h-0">
+        <EditorCanvasStage
+          onViewConcept={glossaryNav.glossary.view}
+          chain={{
+            enabled: debug.chain.enabled,
+            busy: debug.chain.busy,
+            snapshot: debug.chain.snapshot,
+            network: hub.currentAnalysis?.preview.network,
+            focusedStep:
+              debug.chain.focusedStep ?? debug.chainTarget?.ref ?? null,
+            activeTarget: debug.chainTarget,
+            focusStep: debug.chain.focusStep,
+            openStep:
+              checks.deliveryDebugAnalysis && graphFlow
+                ? (step) =>
+                    debug.openStepDebug(
+                      graphFlow.storyId,
+                      {
+                        mode: 'positive',
+                        stepRef: step.ref,
+                        routeId: step.routeId,
+                      },
+                      '[data-workbench-trigger="companion"]',
+                    )
+                : undefined,
+          }}
+          domainFocus={
+            stage.domain && (
+              <DomainFocusCanvas
+                graph={state.graph}
+                contextRef={stage.domain.contextRef}
+                selection={primaryNodeIdOf(state.selection)}
+                routes={hub.delivery.analysis?.candidateRoutes}
+                onExit={surfaces.exitDomain}
+                onSelect={state.session.select}
+                onDelivery={showDelivery}
+                engineering={checks.engineering}
+                onToggleLens={surfaces.toggleCanvasLens}
+              />
+            )
+          }
+          state={state}
+          surfaces={surfaces}
+          navigation={canvas.navigation}
+          modeling={modeling}
+          playback={playback}
+          diagnostics={checks.diagnostics}
+          onOpenIssues={repairs.openCanvasIssues}
+          quickMutate={canvas.quickMutate}
+          routeLabels={health.routeLabels}
+          diagnosticsAvailable={checks.sensors.report !== null}
+          onRetryLayout={retryLayout}
+          onGraphStep={stepInfo.selectGraphStep}
+          readingRouteLabel={stepInfo.readingRouteLabel}
+          storyScenes={canvas.storyScenes}
+          activeField={annotations.activeField}
+          traceHop={annotations.traceHop}
+          readingScene={
+            !story.stale && story.scene?.stepIndex === surfaces.activeFlowStep
+              ? story.scene
+              : undefined
+          }
+          onOpenStepDebug={
+            graphFlow && graphDebugStep
+              ? () =>
+                  debug.openStepDebug(
+                    graphFlow.storyId,
+                    graphDebugStep,
+                    '[data-workbench-trigger="companion"]',
+                  )
+              : undefined
+          }
+          onNavigateGraphStory={(flowId, sequence, label) => {
+            const step = playback.localFlows
+              .find((flow) => flow.flowId === flowId)
+              ?.steps.find((step) => step.sequence === sequence);
+            if (step)
+              canvas.locateGraphStory({ flowId, stepKey: step.ref }, label);
+          }}
+          storyLocationAction={
+            tool.visit?.target.kind === 'entity'
+              ? returnPath.toolReturnButton
+              : state.selection.kind === 'entities' &&
+                state.selection.nodeIds.length === 1 && (
+                  <EntityStoryLocation
+                    key={state.selection.primaryId}
+                    label="定位关联故事"
+                    targets={canvas.entityStoryTargets.get(
+                      state.selection.primaryId,
+                    )}
+                    onLocate={(target) => canvas.locateGraphStory(target)}
+                  />
+                )
+          }
+        />
+      </div>
+    </CompanionGraphPane>
+  );
+}
