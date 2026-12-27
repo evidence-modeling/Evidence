@@ -1433,6 +1433,22 @@ it('corrects a bad tool parameter, accepts distinct empty searches, and register
       async run(turn) {
         const inspect = (args: object) =>
           turn.call('inspect', args, randomUUID(), turn.signal);
+        const guide = { topics: ['language'] };
+        expect(
+          await turn.call(
+            'read_guide',
+            { ...guide, cursor: 'EML-1' },
+            randomUUID(),
+            turn.signal,
+          ),
+        ).toMatchObject({
+          status: 'invalid_arguments',
+          reason: 'cursor.expired',
+          retryWith: guide,
+        });
+        expect(
+          await turn.call('read_guide', guide, randomUUID(), turn.signal),
+        ).toMatchObject({ status: 'ok' });
         expect(
           await inspect({ view: 'search', query: '青禾物流', limit: 0 }),
         ).toMatchObject({

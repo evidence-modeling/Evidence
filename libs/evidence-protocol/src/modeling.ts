@@ -87,7 +87,7 @@ const tools = [
   ),
   tool(
     'read_guide',
-    'Read one versioned topic only when blocked on EML syntax. Use language, roles, fulfillment, money, time, journey, breach, review or repair.',
+    'For missing EML syntax, start with {topics:["language"]}. Omit cursor on the first page; only use nextCursor returned for identical topics. Other topics: roles, fulfillment, money, time, journey, breach, review, repair.',
     allModes,
     ModelingReadGuideRequestSchema,
     ModelingReadGuideResponseSchema,

@@ -727,6 +727,17 @@ export function createModelingTask({
             }
             if (response.status === 'stale') {
               noteObstacle('invalid_arguments');
+              if (response.reason === 'cursor.expired') {
+                report('invalid_arguments');
+                return {
+                  status: 'invalid_arguments',
+                  reason: response.reason,
+                  next: '删除 cursor 参数后从第一页读取。只有继续相同查询时才能传入上页返回的 nextCursor，不使用版本号或引用。',
+                  ...(request.name === 'read_guide' && {
+                    retryWith: { topics: request.arguments.topics },
+                  }),
+                };
+              }
               report(response.status);
               return {
                 ...response,

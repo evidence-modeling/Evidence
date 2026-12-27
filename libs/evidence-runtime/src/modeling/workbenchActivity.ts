@@ -62,6 +62,7 @@ const descriptions = {
   stale: '模型版本已变化',
   unknown: '写入结果待查证',
   invalid_arguments: '调用参数不符合要求',
+  duplicate_read: '已有相同结果，没有新增依据',
   draft_required: '需继续修正原工作稿',
   repair_budget: '已到自动修正上限',
   stopped: '未执行',
