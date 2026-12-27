@@ -40,6 +40,13 @@ function describe(event: ModelingWorkbenchEvent): string[] {
       return [
         `${event.mode === 'R' ? '仅讨论 / 只读' : '编辑模型'} · v${event.base.revision}${event.title ? ` · ${event.title}` : ''}`,
       ];
+    case 'task.activity':
+      return [
+        `${{ started: '进行中', completed: '已完成', failed: '失败' }[event.status]} · ${event.label}${event.detail ? `：${event.detail}` : ''}`,
+      ];
+    case 'assistant.delta':
+      // Deltas can be partial JSON. Only task.finished carries a validated answer.
+      return [];
     case 'source.resolved':
       return event.sources.map(
         ({ title, field, value }) =>
