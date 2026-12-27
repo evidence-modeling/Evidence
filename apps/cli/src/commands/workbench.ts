@@ -53,6 +53,10 @@ function describe(event: ModelingWorkbenchEvent): string[] {
                 ];
       return [
         `${state} · ${event.label}${event.detail && event.detail !== state ? `：${event.detail}` : ''}`,
+        ...(event.items ?? []).map(
+          (item) =>
+            `  ${item.category === 'write' && event.outcome !== 'committed' ? '拟' : ''}${item.label}${item.detail ? ` · ${item.detail}` : ''}`,
+        ),
       ];
     }
     case 'assistant.draft':

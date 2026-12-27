@@ -97,7 +97,10 @@ it('lists real MCP tools and closes stdio before a CLI turn opens the same proje
       [cli, 'workbench', 'ask', '--prompt', '检查要补充的材料', ...ws],
       { env: { ...env, ...model.env }, timeout: 12000 },
     );
-    expect(stdout).toMatch(/进行中 · 读取当前模型[\s\S]*已完成 · 读取当前模型/);
+    expect(stdout).toMatch(
+      /进行中 · 核对工作区状态[\s\S]*已完成 · 核对工作区状态：Test · 版本 0 · 仅讨论/,
+    );
+    expect(stdout).toContain('复核模型版本与权限：Test · 版本 0');
     expect(stdout.match(/本机离线测试/g)).toHaveLength(1);
     expect(stdout).not.toContain('"citations"');
     expect(JSON.parse(run(['inspect', '--json', ...ws]).stdout)).toMatchObject({
