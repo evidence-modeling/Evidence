@@ -53,11 +53,44 @@ it('keeps the recorded currency and its minor unit scale for verified values', (
       new Map([
         ['price', { ...original, value: { currency, minorUnits: 1250 } }],
       ]),
-    );
+    )?.answer;
   expect(render('JPY')).toMatch(/1,250$/);
   expect(render('KWD')).toMatch(/1\.250$/);
   expect(render('XYZ')).toBe('1250 XYZ（最小货币单位）');
   expect(render('wrong')).toBeUndefined();
+});
+
+it('anchors substituted values and computed results to verified operands, not matching prose', () => {
+  const story = { kind: 'story' as const, id: 'story' };
+  const original = {
+    base: { revision: 1, digest: 'a'.repeat(64) },
+    ref: { kind: 'source' as const, id: 'record' },
+    origin: {
+      flow: story,
+      story,
+      step: { kind: 'step' as const, id: 'step' },
+      evidence: { kind: 'entity' as const, id: 'receipt' },
+      instancePath: [],
+      valueSource: { kind: 'authored' as const },
+    },
+  };
+  expect(
+    renderModelingAnswer(
+      '同值 10；{{a}} × {{b}} = {{calc:t}}',
+      new Map([
+        ['b', { ...original, field: 'values.b', value: 12 }],
+        ['a', { ...original, field: 'values.a', value: 10 }],
+      ]),
+      [{ id: 't', op: 'multiply', operands: ['a', 'b'] }],
+    ),
+  ).toEqual({
+    answer: '同值 10；10 × 12 = 120',
+    citationMarks: [
+      { end: 8, sources: [2] },
+      { end: 13, sources: [1] },
+      { end: 19, sources: [2, 1] },
+    ],
+  });
 });
 
 interface ModelRequest {

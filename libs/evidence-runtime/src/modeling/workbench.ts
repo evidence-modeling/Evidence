@@ -68,6 +68,10 @@ export interface WorkbenchPromptResult {
   unresolved?: string[];
   candidates?: string[];
   sources?: (Citation & { base: ModelingBase })[];
+  citationMarks?: Extract<
+    StoredEvent,
+    { kind: 'task.finished' }
+  >['citationMarks'];
   blocked?: Blocked;
   code?: string;
 }
@@ -142,6 +146,7 @@ export function createWorkbenchPromptFactory(
               status: 'completed',
               answer: result.answer.answer,
               sources: result.answer.citations,
+              citationMarks: result.answer.citationMarks,
               unresolved: result.answer.unresolved,
               candidates: result.answer.candidates,
             };
@@ -634,6 +639,7 @@ export async function openModelingWorkbench(
         shownSources.clear();
         let answer: string | undefined;
         let cited: { ref: ModelingRef; field: string }[] | undefined;
+        let citationMarks: WorkbenchPromptResult['citationMarks'];
         let unresolved: string[] | undefined;
         let candidates: string[] | undefined;
         let started = false;
@@ -802,6 +808,8 @@ export async function openModelingWorkbench(
                 );
                 await addSources(base, current);
                 cited = current.map(({ ref, field }) => ({ ref, field }));
+                if (current.length === result.sources.length)
+                  citationMarks = result.citationMarks;
               }
               break;
             }
@@ -895,6 +903,7 @@ export async function openModelingWorkbench(
             verified,
             answer: status === 'completed' ? answer : undefined,
             ...(status === 'completed' && cited && { cited }),
+            ...(status === 'completed' && citationMarks && { citationMarks }),
             unresolved: status === 'cancelled' ? undefined : unresolved,
             ...(status === 'completed' && candidates && { candidates }),
           });

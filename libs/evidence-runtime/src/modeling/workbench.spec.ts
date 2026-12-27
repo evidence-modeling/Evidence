@@ -24,7 +24,7 @@ import {
   workspaceFingerprint,
 } from '../workspaces.js';
 import { openModelingWorkbench, type ModelingWorkbench } from './workbench.js';
-import { withToolActivity } from './workbenchActivity.js';
+import { recordActivity, withToolActivity } from './workbenchActivity.js';
 
 const roots = new Set<string>();
 const cleanups: (() => Promise<void>)[] = [];
@@ -237,7 +237,7 @@ it('previews separately, repairs an actual invalid working draft and shares hand
     outcome: 'previewed',
     detail: '预检通过，未保存',
     items: [
-      { category: 'write', detail: '课程业务' },
+      { category: 'write', operator: 'create', detail: '课程业务' },
       { category: 'write', detail: '溪桥课堂' },
     ],
   });
@@ -277,6 +277,7 @@ it('previews separately, repairs an actual invalid working draft and shares hand
       expect.objectContaining({ category: 'read', detail: '溪桥课堂' }),
       expect.objectContaining({
         category: 'write',
+        operator: 'link',
         detail: '溪桥课堂 担任 约稿方',
       }),
       expect.objectContaining({
@@ -742,6 +743,29 @@ it('aborts an in-flight turn without turning cancellation into a failed operatio
   expect(await workspaceFingerprint(root)).toBe(before);
 });
 
+it('retains only the checked operation identity when a write is cancelled', async () => {
+  const operationId = randomUUID();
+  const controller = new AbortController();
+  const events: unknown[] = [];
+  await withToolActivity(
+    (e) => events.push(e),
+    'execute',
+    {},
+    'call-1',
+    controller.signal,
+    async () => {
+      recordActivity(() => ({
+        operationId,
+        label: 'unpublished details',
+        items: [{ label: 'unpublished details', category: 'write' }],
+      }));
+      controller.abort();
+      return { status: 'cancelled' };
+    },
+  );
+  expect(events.at(-1)).toMatchObject({ operationId, outcome: 'cancelled' });
+  expect(JSON.stringify(events)).not.toContain('unpublished details');
+});
 it('coalesces long answers without losing tool results, citations or contiguous recovery', async () => {
   const { root } = await workspace();
   const editor = await openEditor(root, { readOnly: true });

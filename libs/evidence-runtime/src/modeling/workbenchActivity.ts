@@ -204,6 +204,10 @@ export async function withToolActivity<T extends object>(
         : undefined;
     emit({
       ...common,
+      ...(outcome === 'cancelled' &&
+        context.business?.operationId && {
+          operationId: context.business.operationId,
+        }),
       ...business,
       status: success ? 'completed' : 'failed',
       outcome,

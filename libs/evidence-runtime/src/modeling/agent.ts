@@ -895,7 +895,7 @@ export function createModelingTask({
         return {
           status: 'completed',
           answer: {
-            answer: rendered,
+            ...rendered,
             citations: resolved.citations,
             unresolved: answer.unresolved,
             ...(answer.unresolved.length && answer.candidates?.length

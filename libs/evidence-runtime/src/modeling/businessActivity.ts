@@ -421,8 +421,11 @@ export function describePlan(
   const items = plan.reads
     .slice(0, 512)
     .map((key) => row('查阅建模依据', name(key)));
-  const write = (label: string, detail: string) => row(label, detail, 'write');
   for (const c of plan.commands) {
+    const write = (label: string, detail: string): Item => ({
+      ...row(label, detail, 'write'),
+      operator: c.op,
+    });
     switch (c.op) {
       case 'create': {
         const e = after.entities.find((e) => e.key === c.entity.key);

@@ -37,6 +37,7 @@ export type ModelingCitationResolution =
 export interface ModelingTaskAnswer {
   answer: string;
   citations: ModelingCitation[];
+  citationMarks?: { end: number; sources: number[] }[];
   unresolved: string[];
   candidates?: string[];
 }
@@ -238,7 +239,11 @@ export function renderModelingAnswer(
   cited: ReadonlyMap<string, ModelingCitation>,
   calculations?: z.infer<typeof finalAnswer>['calculations'],
 ) {
-  let computed: Map<string, string> | undefined;
+  const positions = new Map(
+    Array.from(cited.keys(), (key, index) => [key, index + 1]),
+  );
+  const marks: NonNullable<ModelingTaskAnswer['citationMarks']> = [];
+  let computed: Map<string, { value: string; sources: number[] }> | undefined;
   for (const {
     id,
     operands: [left, right],
@@ -249,38 +254,53 @@ export function renderModelingAnswer(
     const b = cited.get(right);
     const value = a && b && multiplySources(a, b);
     if (value === undefined) return;
-    computed.set(id, value);
+    computed.set(id, {
+      value,
+      sources: [positions.get(left)!, positions.get(right)!],
+    });
   }
   let invalid = false;
-  const text = answer.replace(/\{\{([^{}]*)\}\}/g, (_match, id: string) => {
-    if (id.startsWith('calc:')) {
-      const value = computed?.get(id.slice(5));
-      if (value !== undefined) return value;
-    }
-    const citation = cited.get(id);
-    if (!citation) {
+  let shift = 0;
+  const text = answer.replace(
+    /\{\{([^{}]*)\}\}/g,
+    (match, id: string, offset: number) => {
+      const substitute = (value: string, sources: number[]) => {
+        shift += value.length - match.length;
+        if (value.length)
+          marks.push({ end: offset + match.length + shift, sources });
+        return value;
+      };
+      if (id.startsWith('calc:')) {
+        const result = computed?.get(id.slice(5));
+        if (result) return substitute(result.value, result.sources);
+      }
+      const citation = cited.get(id);
+      if (!citation) {
+        invalid = true;
+        return '';
+      }
+      const { value: sourceValue } = citation;
+      if (
+        isRecord(sourceValue) &&
+        JSON_VALUE_SCHEMAS.money.safeParse(sourceValue).success
+      ) {
+        const amount = formatBusinessQuantity(
+          { valueType: 'money' },
+          sourceValue,
+          'symbol',
+        );
+        if (amount !== undefined)
+          return substitute(amount, [positions.get(id)!]);
+      }
+      if (typeof sourceValue === 'string' || typeof sourceValue === 'number')
+        return substitute(String(sourceValue), [positions.get(id)!]);
       invalid = true;
       return '';
-    }
-    const { value: sourceValue } = citation;
-    if (
-      isRecord(sourceValue) &&
-      JSON_VALUE_SCHEMAS.money.safeParse(sourceValue).success
-    ) {
-      const amount = formatBusinessQuantity(
-        { valueType: 'money' },
-        sourceValue,
-        'symbol',
-      );
-      if (amount !== undefined) return amount;
-    }
-    if (typeof sourceValue === 'string') return sourceValue;
-    if (typeof sourceValue === 'number') return String(sourceValue);
-    invalid = true;
-    return '';
-  });
+    },
+  );
   if (invalid || /\{\{|\}\}|src_[a-f0-9]{8}_\d+/i.test(text)) return;
-  return text;
+  if (!text) return;
+  return { answer: text, ...(marks.length && { citationMarks: marks }) };
 }
 
 /** Recheck scope, snapshot and field on every click; never silently rebind a stale jump. */

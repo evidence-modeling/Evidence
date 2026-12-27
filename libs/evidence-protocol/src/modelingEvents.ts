@@ -113,6 +113,23 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
             label: text,
             detail: text.optional(),
             category: activityCategory,
+            operator: z
+              .enum([
+                'create',
+                'link',
+                'represent',
+                'revoke_representation',
+                'declare_fields',
+                'rename',
+                'story',
+                'journey',
+                'rule',
+                'change_rule',
+                'assumption',
+                'dispute',
+                'remove',
+              ])
+              .optional(),
           }),
         )
         .max(1024)
@@ -205,6 +222,16 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
       saved: z.boolean(),
       verified: z.boolean(),
       answer: text.optional(),
+      // UTF-16 end offsets in the verified answer, never model-supplied markup.
+      citationMarks: z
+        .array(
+          z.strictObject({
+            end: z.int().nonnegative().max(65536),
+            sources: z.array(z.int().min(1).max(24)).min(1).max(2),
+          }),
+        )
+        .max(3200)
+        .optional(),
       cited: z
         .array(z.strictObject({ ref: ModelingRefSchema, field: text }))
         .max(24)

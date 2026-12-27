@@ -280,6 +280,16 @@ it('accepts versioned modeling events, not legacy streaming event types', () => 
       wire('modeling', { clientId, event: { ...message, version: 0 } }),
     ).success,
   ).toBe(false);
+  for (const sources of [[0], [25], [1, 2, 3], ['src_private']]) {
+    expect(
+      event.safeParse(
+        wire('modeling', {
+          clientId,
+          event: { ...message, citationMarks: [{ end: 1, sources }] },
+        }),
+      ).success,
+    ).toBe(false);
+  }
   for (const type of ['agentState', 'approval'])
     expect(event.safeParse(wire(type, {})).success).toBe(false);
 });
