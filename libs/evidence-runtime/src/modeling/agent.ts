@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type {
   PiModelingGenerationResult,
   PiModelingRunner,
@@ -5,6 +6,7 @@ import type {
 } from '@evidence/agent';
 import type { ModelingPort } from '@evidence/mcp/modeling';
 import {
+  MODELING_INSPECT_MAX_LIMIT,
   MODELING_PROTOCOL_VERSION,
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
@@ -58,6 +60,10 @@ export type {
 export type ModelingTaskPause =
   | ModelingBudgetPause
   | 'no_new_evidence'
+  | 'invalid_arguments'
+  | 'read_failed'
+  | 'read_denied'
+  | 'repair_stalled'
   | 'repair_budget'
   | 'needs_facts'
   | 'needs_approval'
@@ -141,7 +147,11 @@ const readOnlyTools: Partial<Record<string, true>> = {
   rehearse: true,
 };
 const maxRepairs = 2;
-const maxUnproductiveReads = 2;
+const maxRepeatedObstacles = 2;
+type ReadObstacle = Extract<
+  ModelingTaskPause,
+  'no_new_evidence' | 'invalid_arguments' | 'read_failed' | 'read_denied'
+>;
 
 /** Keep only task intent and verified refs across turns; Pi owns no durable history. */
 export function createModelingTask({
@@ -159,9 +169,13 @@ export function createModelingTask({
     | { operationId: string; status: 'needs_approval'; started: number }
     | undefined;
   let draft:
-    | { id: string; version: number; status: 'invalid' | 'needs_facts' }
+    | {
+        id: string;
+        version: number;
+        status: 'invalid' | 'needs_facts';
+        program?: string;
+      }
     | undefined;
-  let failures = new Map<string, Set<string>>();
   let active = false;
 
   async function run(input: ModelingTaskInput): Promise<ModelingTaskResult> {
@@ -230,7 +244,6 @@ export function createModelingTask({
       if (!port.listTools().some(({ name }) => name === 'get_state')) {
         record = undefined;
         draft = undefined;
-        failures.clear();
         return { status: 'failed', reason: 'permission' };
       }
       const state = await readState();
@@ -245,7 +258,6 @@ export function createModelingTask({
         record.mode !== state.data.mode
       ) {
         draft = undefined;
-        failures = new Map();
       }
       const preparation = prepareModelingTaskTurn(state, input, record);
       if (preparation.conflict)
@@ -333,10 +345,23 @@ export function createModelingTask({
       let pause: ModelingTaskPause | undefined;
       let denied = false;
       let lastBase = state.base;
-      let unproductiveReads = 0;
+      let obstacle: { reason: ReadObstacle; attempts: number } | undefined;
+      let rehearsed = false;
       const reads = new Set<string>();
-      const focus = input.focus;
-      let slice: unknown;
+      const focus = input.focus?.ref ?? activeRecord.target;
+      let slice: IssuedModelingSource[] | undefined;
+      let currentFocus: unknown;
+      let nextSlice: object | undefined;
+      const noteObstacle = (reason: ReadObstacle) => {
+        const attempts =
+          obstacle?.reason === reason ? obstacle.attempts + 1 : 1;
+        obstacle = { reason, attempts };
+        if (attempts >= maxRepeatedObstacles) pause = reason;
+      };
+      const madeProgress = () => {
+        obstacle = undefined;
+        notifyProgress();
+      };
       const carriedSources: IssuedModelingSource[] = [];
       for (const citation of preparation.previousCitations) {
         if (
@@ -348,23 +373,29 @@ export function createModelingTask({
         const { base, ...source } = citation;
         carriedSources.push(...citations.collect(base, [source]));
       }
-      if (focus?.fields?.length) {
+      const fields = input.focus?.fields?.length
+        ? input.focus.fields.slice(0, MODELING_INSPECT_MAX_LIMIT)
+        : focus?.kind === 'context'
+          ? ['label', 'kind']
+          : undefined;
+      if (focus && (focus.kind === 'step' || fields)) {
+        const query = {
+          view: 'sources',
+          ref: focus,
+          fields,
+          depth: 0,
+          limit: fields?.length ?? 12,
+        };
         const response = ModelingInspectResponseSchema.parse(
-          await port.call(
-            'inspect',
-            {
-              view: 'sources',
-              ref: focus.ref,
-              fields: focus.fields,
-              limit: focus.fields.length,
-            },
-            signal,
-          ),
+          await port.call('inspect', query, signal),
         );
         if (response.status === 'ok' && response.data.view === 'sources') {
           if (!sameModelingBase(response.base, state.base))
             return { status: 'paused', reason: 'stale' };
           slice = citations.collect(response.base, response.data.items);
+          currentFocus = response.data.focus;
+          if (response.data.nextCursor)
+            nextSlice = { ...query, cursor: response.data.nextCursor };
         } else if (response.status === 'stale')
           return { status: 'paused', reason: 'stale' };
       }
@@ -394,8 +425,11 @@ export function createModelingTask({
           decisions: record.decisions,
           materials: input.materials,
           currentSlice: slice,
+          currentFocus,
+          nextSlice,
           ...(carriedSources.length > 0 && { carriedSources }),
-          draft: mode !== 'R' ? draft : undefined,
+          operationId: offered.has('execute') ? randomUUID() : undefined,
+          draft: offered.has('execute') ? draft : undefined,
           ...(mode !== 'R' && progress.length > 0 && { recovered: progress }),
         },
         tools,
@@ -458,22 +492,44 @@ export function createModelingTask({
           }
           const parsed = protocol.parseRequest(mode, name, args);
           if (!parsed.ok) {
-            if (++unproductiveReads >= maxUnproductiveReads)
-              pause = 'no_new_evidence';
+            if ('denied' in parsed) {
+              denied = true;
+              toolEvent(name, callId, started, 'denied', false);
+              return parsed.denied;
+            }
+            noteObstacle('invalid_arguments');
             toolEvent(name, callId, started, 'invalid_arguments', false);
-            return { status: 'invalid_arguments' };
+            return {
+              status: 'invalid_arguments',
+              issues: parsed.error.issues?.slice(0, 8),
+              next: '按工具参数定义和 issues 的路径纠正；复制本轮基线与 ref，不要原样重试。',
+            };
           }
           const { request } = parsed;
           const write =
             request.name === 'execute' ? request.arguments : undefined;
           if (write) {
+            if (pending) {
+              toolEvent(
+                name,
+                callId,
+                started,
+                'write_in_progress',
+                false,
+                write.operationId,
+              );
+              return {
+                status: 'write_in_progress',
+                next: '等待之前的写入回执，不要并行提交。',
+              };
+            }
             if (
               draft &&
               (!('edits' in write) ||
                 draft.id !== write.editId ||
                 draft.version !== write.editVersion)
             ) {
-              pause = 'no_new_evidence';
+              noteObstacle('invalid_arguments');
               toolEvent(
                 name,
                 callId,
@@ -482,7 +538,12 @@ export function createModelingTask({
                 false,
                 write.operationId,
               );
-              return { status: 'draft_required' };
+              return {
+                status: 'draft_required',
+                editId: draft.id,
+                editVersion: draft.version,
+                next: '用 editId、editVersion 和 edits:[{find,replace}] 修补原稿，不要另送 program。',
+              };
             }
             if ('edits' in write) {
               if (
@@ -518,56 +579,50 @@ export function createModelingTask({
               ? ModelingExecuteResponseSchema.parse(response)
               : undefined;
             if (operation) {
-              if (operation.status !== 'unknown') pending = undefined;
+              if (write?.intent === 'apply' && operation.status !== 'unknown')
+                pending = undefined;
               progress.push(operation);
+              madeProgress();
               if (operation.status === 'committed') {
                 firstCommitMs ??= performance.now() - start;
-                notifyProgress();
                 draft = undefined;
-                failures.clear();
+                rehearsed = false;
                 lastBase = operation.base;
+                reads.clear();
               } else if (
                 operation.status === 'invalid' ||
                 operation.status === 'needs_facts'
               ) {
+                let program = draft?.program;
+                if (write && 'program' in write) {
+                  program = write.program;
+                } else if (
+                  write &&
+                  program !== undefined &&
+                  operation.editVersion === write.editVersion + 1
+                ) {
+                  if (
+                    operation.status === 'invalid' &&
+                    operation.diagnostics.some(
+                      ({ code }) => code === 'patch.version',
+                    )
+                  ) {
+                    program = undefined;
+                  } else {
+                    for (const { find, replace } of write.edits)
+                      program = program.replace(find, () => replace);
+                  }
+                }
                 draft = {
                   id: operation.editId,
                   version: operation.editVersion,
                   status: operation.status,
+                  program,
                 };
-                const signature =
-                  operation.status === 'invalid'
-                    ? digestCanonicalJson(
-                        [
-                          ...new Set(
-                            operation.diagnostics.map(({ code }) => code),
-                          ),
-                        ].sort(),
-                      )
-                    : 'needs_facts';
-                // Cursor changes, positions, variable spelling and free-text messages aren't new evidence.
-                const evidence = [
-                  ...citations.evidence(),
-                  ...activeRecord.decisions
-                    .filter((item) => item.status === 'confirmed')
-                    .map((item) => digestCanonicalJson(item)),
-                ];
-                const seen = failures.get(signature);
-                if (seen && evidence.every((key) => seen.has(key)))
-                  pause = 'no_new_evidence';
-                else {
-                  const oldest = failures.keys().next();
-                  if (failures.size >= 32 && !oldest.done)
-                    failures.delete(oldest.value);
-                  failures.set(
-                    signature,
-                    new Set([...(seen ?? []), ...evidence]),
-                  );
-                  if (operation.status === 'needs_facts') {
-                    activeRecord.unresolved = operation.questions.slice(0, 10);
-                    pause = 'needs_facts';
-                  }
-                }
+                if (operation.status === 'needs_facts') {
+                  activeRecord.unresolved = operation.questions.slice(0, 10);
+                  pause = 'needs_facts';
+                } else if (operation.repairBlocked) pause = 'repair_stalled';
               } else if (operation.status === 'needs_approval') {
                 pending = {
                   operationId: operation.operationId,
@@ -592,51 +647,70 @@ export function createModelingTask({
                     totalCount: response.totalCount,
                   }
                 : undefined;
-            toolEvent(
-              name,
-              callId,
-              started,
-              response.status,
-              true,
-              write?.operationId,
-              counts,
-            );
-            if (response.status === 'ok' && 'data' in response) {
-              if (!sameModelingBase(response.base, lastBase)) {
-                pause = 'stale';
-                return { status: 'stale', reason: 'baseline.changed' };
-              }
-              const data = response.data;
-              if ('view' in data && data.view === 'sources') {
-                const items = citations.collect(response.base, data.items);
-                if (!items.length) unproductiveReads++;
-                else {
-                  unproductiveReads = 0;
-                  notifyProgress();
-                }
-                if (unproductiveReads >= maxUnproductiveReads)
-                  pause = 'no_new_evidence';
-                return { ...response, data: { ...data, items } };
-              }
+            const report = (status: string) =>
+              toolEvent(
+                name,
+                callId,
+                started,
+                status,
+                true,
+                write?.operationId,
+                counts,
+              );
+            if (operation) {
+              report(operation.status);
+              return operation;
             }
-            if (!operation) {
-              const data = response.status === 'ok' ? response.data : undefined;
-              const fingerprint = digestCanonicalJson([
-                request.name,
-                data && 'nextCursor' in data
-                  ? { ...data, nextCursor: undefined }
-                  : (data ?? response.status),
-              ]);
-              const hasItems =
-                !!data && (!('items' in data) || data.items.length > 0);
-              if (reads.has(fingerprint) || !hasItems) unproductiveReads++;
-              else {
-                unproductiveReads = 0;
-                notifyProgress();
-              }
-              reads.add(fingerprint);
-              if (unproductiveReads >= maxUnproductiveReads)
-                pause = 'no_new_evidence';
+            if (response.status === 'denied') {
+              noteObstacle('read_denied');
+              report(response.status);
+              return {
+                ...response,
+                next: '无需重试；改用已授权的对象或视图，不要猜测证据。',
+              };
+            }
+            if (
+              'base' in response &&
+              !sameModelingBase(response.base, lastBase)
+            ) {
+              pause = 'stale';
+              report('stale');
+              return { status: 'stale', reason: 'baseline.changed' };
+            }
+            if (response.status === 'stale') {
+              noteObstacle('invalid_arguments');
+              report(response.status);
+              return {
+                ...response,
+                next: '引用或游标无效；用现有真实 ref 定向检索，或保持原参数从第一页重查。',
+              };
+            }
+            if (response.status !== 'ok') {
+              report(response.status);
+              return response;
+            }
+            const data = response.data;
+            const empty = 'items' in data && data.items.length === 0;
+            const fingerprint = digestCanonicalJson([
+              request.name,
+              empty ? request.arguments : undefined,
+              'nextCursor' in data ? { ...data, nextCursor: undefined } : data,
+            ]);
+            if (reads.has(fingerprint)) {
+              noteObstacle('no_new_evidence');
+              report('duplicate_read');
+              return {
+                status: 'duplicate_read',
+                next: '已有相同结果；用已有引用回答、提交已明确的修改，或换一个能取得目标证据的查询。',
+              };
+            }
+            reads.add(fingerprint);
+            madeProgress();
+            report(empty ? 'empty' : response.status);
+            if ('mode' in response) rehearsed = true;
+            if ('view' in data && data.view === 'sources') {
+              const items = citations.collect(response.base, data.items);
+              return { ...response, data: { ...data, items } };
             }
             return response;
           } catch {
@@ -644,19 +718,22 @@ export function createModelingTask({
               name,
               callId,
               started,
-              pending ? 'unknown' : 'failed',
+              write?.intent === 'apply' ? 'unknown' : 'failed',
               true,
               write?.operationId,
             );
-            if (pending) {
+            if (write?.intent === 'apply') {
+              pending = { operationId: write.operationId, status: 'unknown' };
               pause = 'write_unknown';
-              const receipt = unknown(pending.operationId);
+              const receipt = unknown(write.operationId);
               progress.push(receipt);
               return receipt;
             }
-            if (++unproductiveReads >= maxUnproductiveReads)
-              pause = 'no_new_evidence';
-            return { status: 'failed' };
+            noteObstacle('read_failed');
+            return {
+              status: 'failed',
+              next: '工具未能返回有效结果；核对可用选区或换一条查询路径，不把失败当作事实缺失。',
+            };
           }
         },
       });
@@ -673,18 +750,31 @@ export function createModelingTask({
             reason: 'provider_error',
             message: result.message,
           };
+        if (result.stopReason === 'max_tokens')
+          return { status: 'paused', reason: 'generation_budget' };
         if (result.stopReason !== 'end_turn')
           return { status: 'paused', reason: 'incomplete' };
+        if (progress.at(-1)?.status === 'invalid')
+          return { status: 'paused', reason: 'repair_stalled' };
         const answer = parseModelingAnswer(result.text);
         if (!answer) return { status: 'invalid_answer', reason: 'shape' };
-        if (
-          !answer.citations.length &&
-          !answer.unresolved.length &&
-          (mode === 'R' || !progress.length)
-        )
-          return { status: 'invalid_answer', reason: 'unsupported' };
+        const supported =
+          rehearsed ||
+          progress.some(
+            ({ status }) =>
+              status === 'committed' ||
+              status === 'previewed' ||
+              status === 'unchanged',
+          );
+        if (!answer.citations.length && !supported) {
+          if (obstacle) return { status: 'paused', reason: obstacle.reason };
+          if (!answer.unresolved.length)
+            return { status: 'invalid_answer', reason: 'unsupported' };
+        }
+        notifyValidation('sources');
         const resolved = await citations.verify(answer.citations, port, signal);
         if (!resolved) return { status: 'invalid_answer', reason: 'citation' };
+        notifyValidation('revision');
         const final = await readState();
         if (final.status !== 'ok' || final.data.mode !== boundMode) {
           record = undefined;
@@ -699,21 +789,50 @@ export function createModelingTask({
           )
         )
           return { status: 'paused', reason: 'stale' };
-        const rendered = renderModelingAnswer(answer.answer, resolved.cited);
+        const rendered = renderModelingAnswer(
+          answer.answer,
+          resolved.cited,
+          answer.calculations,
+        );
         if (!rendered) return { status: 'invalid_answer', reason: 'citation' };
+        // Publication rotates handles. Never persist the old trusted selection as a new ref.
+        const next = prepareModelingTaskTurn(
+          final,
+          sameModelingBase(boundBase, final.base)
+            ? input
+            : { ...input, focus: undefined },
+          record,
+        ).record;
+        const source = resolved.citations[0]?.ref;
         record = {
-          ...prepareModelingTaskTurn(final, input, record).record,
+          ...next,
+          goal: activeRecord.goal,
+          target:
+            next.target ??
+            (source &&
+            resolved.citations.every(({ ref }) => sameModelingRef(ref, source))
+              ? source
+              : null),
           unresolved: answer.unresolved,
           citations: resolved.citations,
         };
         return {
           status: 'completed',
           answer: {
-            ...answer,
             answer: rendered,
             citations: resolved.citations,
+            unresolved: answer.unresolved,
           },
         };
+      }
+
+      function notifyValidation(phase: 'sources' | 'revision') {
+        try {
+          input.onValidation?.(phase);
+        } catch {
+          /* presentation is not execution */
+        }
+        signal.throwIfAborted();
       }
     }
 

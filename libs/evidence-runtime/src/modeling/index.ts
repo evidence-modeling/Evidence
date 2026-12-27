@@ -332,8 +332,17 @@ export async function openModelingWorkspace(
       };
     }
     if (compiled.status === 'invalid') {
-      drafts.failure(draft, compiled.diagnostics, compiled.status);
-      return { ...edit, status: 'invalid', diagnostics: compiled.diagnostics };
+      const repeated = drafts.failure(
+        draft,
+        compiled.diagnostics,
+        compiled.status,
+      );
+      return {
+        ...edit,
+        status: 'invalid',
+        diagnostics: compiled.diagnostics,
+        ...(repeated && { repairBlocked: true as const }),
+      };
     }
     const { plan } = compiled;
     const preflight = measureStage(
@@ -374,8 +383,17 @@ export async function openModelingWorkspace(
     );
     const { prepared, delta } = preflight;
     if (prepared.status === 'invalid') {
-      drafts.failure(draft, prepared.diagnostics, prepared.status);
-      return { ...edit, status: 'invalid', diagnostics: prepared.diagnostics };
+      const repeated = drafts.failure(
+        draft,
+        prepared.diagnostics,
+        prepared.status,
+      );
+      return {
+        ...edit,
+        status: 'invalid',
+        diagnostics: prepared.diagnostics,
+        ...(repeated && { repairBlocked: true as const }),
+      };
     }
     if (prepared.status === 'stale' || !delta) return stale(operationId, base);
     if (preflight.status === 'denied') {

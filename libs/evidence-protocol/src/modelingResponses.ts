@@ -142,6 +142,7 @@ const invalid = z.strictObject({
   ...draft,
   status: z.literal('invalid'),
   diagnostics: z.array(ModelingDiagnosticSchema).min(1),
+  repairBlocked: z.literal(true).optional(),
 });
 const needsFacts = z.strictObject({
   ...notCommitted,
@@ -256,6 +257,23 @@ const field = z.strictObject({
   value: z.json().optional(),
   sourceRefs: z.array(ModelingRefSchema).optional(),
 });
+const sourceStep = z.strictObject({
+  ref: ModelingRefSchema,
+  evidence: modelingText,
+  activity: modelingText,
+});
+const sourceFocus = sourceStep.extend({
+  flow: ModelingRefSchema,
+  flowTitle: modelingText,
+  story: ModelingRefSchema,
+  storyTitle: modelingText,
+  stepId: modelingText,
+  actor: modelingText.optional(),
+  target: modelingText.optional(),
+  instancePath: z.array(modelingText),
+  previous: z.array(sourceStep).max(4),
+  next: z.array(sourceStep).max(4),
+});
 function page<View extends string, Item extends z.ZodType>(
   view: View,
   item: Item,
@@ -271,7 +289,9 @@ export const ModelingInspectResponseSchema = readResponse(
     page('outline', outlineItem),
     page('search', outlineItem),
     page('detail', field),
-    page('sources', source.extend({ origin: sourceOrigin.optional() })),
+    page('sources', source.extend({ origin: sourceOrigin.optional() })).extend({
+      focus: sourceFocus.optional(),
+    }),
     page(
       'bindings',
       z.strictObject({

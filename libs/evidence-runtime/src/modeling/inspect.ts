@@ -31,6 +31,7 @@ import {
   findOccurrence,
   inspectFlowImpact,
   inspectRuleScope,
+  inspectSourceFocus,
   inspectSources,
   occurrenceKey,
 } from './inspectEvidence.js';
@@ -355,16 +356,20 @@ export async function inspect(
           'NEEDS_REBIND')
     )
       return stale;
-    return page(
+    const result = page(
       inspectSources(
         graph,
         flow,
         occurrence?.fact,
-        focus.kind !== 'source',
+        focus.kind !== 'source' && args.depth !== 0,
         refs,
         include,
       ),
     );
+    if (!result.data || focus.kind !== 'step' || !occurrence || args.cursor)
+      return result;
+    const step = inspectSourceFocus(graph, occurrence, refs);
+    return step ? { ...result, data: { ...result.data, focus: step } } : result;
   }
   if (args.view === 'detail' || args.view === 'sources') {
     const data = fields(focus.value).filter(

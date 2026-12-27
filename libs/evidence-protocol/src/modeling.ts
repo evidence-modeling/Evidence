@@ -87,7 +87,7 @@ const tools = [
   ),
   tool(
     'read_guide',
-    'Read versioned built-in modeling guidance by topic.',
+    'Read one versioned topic only when blocked on EML syntax. Use language, roles, fulfillment, money, time, journey, breach, review or repair.',
     allModes,
     ModelingReadGuideRequestSchema,
     ModelingReadGuideResponseSchema,
@@ -95,7 +95,7 @@ const tools = [
   ),
   tool(
     'inspect',
-    'Query a bounded model view, visible sources, or an original operation receipt.',
+    'Use {view:"sources",ref,fields?,depth:0,limit?} for one known step (omit depth for upstream proof); sources.focus gives neighboring step refs. Use {view:"search",query,ref?,limit?} to find a named object, or {view:"outline",ref,limit?} for a flow. Copy live {kind,id} refs and pagination cursor exactly.',
     allModes,
     ModelingInspectRequestSchema,
     ModelingInspectResponseSchema,
@@ -103,7 +103,7 @@ const tools = [
   ),
   tool(
     'execute',
-    'Preview or apply an EML program or an exact-text repair of a working draft.',
+    'Submit one local EML edit: {operationId,base,description,intent:"apply"|"preview",program}. Apply includes preflight and any host approval. For a failed draft send {operationId,base,description,intent,editId,editVersion,edits:[{find,replace}]} instead. Never resend a write with unknown status.',
     writeModes,
     ModelingExecuteRequestSchema,
     ModelingExecuteResponseSchema,
@@ -111,7 +111,7 @@ const tools = [
   ),
   tool(
     'rehearse',
-    'Replay a model example or simulate an isolated change without writing.',
+    'Official replay: {mode:"replay",base,ref} with a current story, journey, or step ref (step replays through that step). What-if: mode:"what_if" plus changes; it cannot save. After saving, use the receipt base and a fresh flow ref, not the previous snapshot handles.',
     allModes,
     ModelingRehearseRequestSchema,
     ModelingRehearseResponseSchema,

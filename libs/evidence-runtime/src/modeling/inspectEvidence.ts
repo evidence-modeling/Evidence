@@ -58,6 +58,45 @@ const dependencies = (fact: Fact) =>
 const fieldsOf = (fact: Fact) =>
   'stepId' in fact ? fact.receiptFields : undefined;
 
+type SourceFocus = Extract<Page, { view: 'sources' }>['focus'];
+export function inspectSourceFocus(
+  graph: DomainGraph,
+  { flow, fact }: Occurrence,
+  refs: References,
+): SourceFocus {
+  if (!('stepId' in fact)) return;
+  const story = graph.document.stories.find(({ id }) => id === fact.storyId);
+  if (!story) return;
+  const describe = (step: FlowStepTrace) => ({
+    ref: refs.issue('step', occurrenceKey(flow, step.ref)),
+    evidence: step.entityLabel,
+    activity: step.activity,
+  });
+  const related = (select: (step: FlowStepTrace) => boolean) => {
+    const steps = [];
+    for (const step of flow.steps) {
+      if (select(step)) steps.push(describe(step));
+      if (steps.length === 4) break;
+    }
+    return steps;
+  };
+  return {
+    ...describe(fact),
+    flow: refs.issue(flow.journey ? 'journey' : 'story', flow.flowId),
+    flowTitle: flow.flowTitle,
+    story: refs.issue('story', story.id),
+    storyTitle: story.title,
+    stepId: fact.stepId,
+    actor: graph.getEntity(fact.actorRef)?.label,
+    target: fact.targetActorRef
+      ? graph.getEntity(fact.targetActorRef)?.label
+      : undefined,
+    instancePath: fact.ref.slice(0, fact.ref.indexOf('#')).split('/'),
+    previous: related((step) => fact.basedOn.includes(step.ref)),
+    next: related((step) => step.basedOn.includes(fact.ref)),
+  };
+}
+
 export function inspectSources(
   graph: DomainGraph,
   flow: FlowScenarioTrace,
@@ -66,12 +105,13 @@ export function inspectSources(
   refs: References,
   include: (field: string) => boolean,
 ): Items<'sources'> {
-  const facts = [...flow.fixtures, ...flow.steps];
-  const byRef = new Map(facts.map((f) => [f.ref, f]));
+  const facts =
+    focus && !upstream ? [focus] : [...flow.fixtures, ...flow.steps];
   const source = (ref: string) =>
     refs.issue('source', occurrenceKey(flow, ref));
-  const selected = focus ? new Set([focus.ref]) : undefined;
-  if (selected && upstream)
+  const selected = focus && upstream ? new Set([focus.ref]) : undefined;
+  if (selected) {
+    const byRef = new Map(facts.map((f) => [f.ref, f]));
     for (const ref of selected) {
       const fact = byRef.get(ref);
       if (!fact) continue;
@@ -81,6 +121,7 @@ export function inspectSources(
         else for (const operand of field.operands) selected.add(operand.ref);
       }
     }
+  }
   const stories = new Map(
     graph.document.stories.map((story) => [story.id, story]),
   );

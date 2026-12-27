@@ -142,13 +142,30 @@ export const ModelingOperationIdSchema = z.uuid();
 export const ModelingEditIdSchema = modelingHandle;
 export const ModelingEditVersionSchema = z.int().positive();
 const executeCommon = {
-  operationId: ModelingOperationIdSchema,
-  base: ModelingBaseSchema,
-  description: modelingText,
-  intent: z.enum(['preview', 'apply']),
+  operationId: ModelingOperationIdSchema.describe(
+    'Fresh UUID for this operation; use the host-issued initial ID if provided. Never reuse it for a different request.',
+  ),
+  base: ModelingBaseSchema.describe(
+    'Copy the current {revision,digest} exactly.',
+  ),
+  description: modelingText.describe(
+    'Brief business description of the requested change.',
+  ),
+  intent: z
+    .enum(['preview', 'apply'])
+    .describe(
+      'apply requests safe preflight and saving; preview does not save.',
+    ),
 };
 export const ModelingExecuteRequestSchema = z.union([
-  z.strictObject({ ...executeCommon, program: z.string() }),
+  z.strictObject({
+    ...executeCommon,
+    program: z
+      .string()
+      .describe(
+        'Local EML, not JavaScript, JSON or Markdown. Omit for draft repair.',
+      ),
+  }),
   z.strictObject({
     ...executeCommon,
     editId: ModelingEditIdSchema,

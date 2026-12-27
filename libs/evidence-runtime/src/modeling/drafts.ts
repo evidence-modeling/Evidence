@@ -340,17 +340,17 @@ export class Drafts {
     draft: Draft,
     diagnostics: ModelingDiagnostic[],
     kind: Failure['kind'],
-  ): void {
+  ): boolean {
     const now = this.now();
     const active = this.#at(now);
-    if (active?.draft !== draft) return;
+    if (active?.draft !== draft) return false;
     const evidenceVersion = active.evidenceVersion;
     const previous = this.#failure;
     if (
       previous?.draftId === draft.editId &&
       previous.editVersion === draft.editVersion
     )
-      return;
+      return previous.repeated;
 
     const signatures = fingerprints(
       draft.program,
@@ -373,6 +373,7 @@ export class Drafts {
       repeated,
     };
     active.expiresAt = now + IDLE_TTL_MS;
+    return repeated;
   }
 
   current(draft: Draft): boolean {

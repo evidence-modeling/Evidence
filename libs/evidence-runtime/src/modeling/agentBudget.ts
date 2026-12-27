@@ -42,7 +42,8 @@ const emptyCounter = (): Counter => ({
 export type ModelingBudgetPause =
   | 'turn_budget'
   | 'task_budget'
-  | 'context_budget';
+  | 'context_budget'
+  | 'generation_budget';
 export type ModelingBudgetOverride =
   | 'extended_model_scope'
   | 'larger_evidence_slice';
@@ -99,17 +100,17 @@ export class ModelingBudget {
           turnOutput <= 0
         )
           return { output: 0, pause: 'turn_budget' };
+        const room = request.contextWindow - input;
+        if (room <= 0 || (!override && input > contextTarget))
+          return { output: 0, pause: 'context_budget' };
         const output = Math.min(
           outputReserve,
           request.maxOutput,
           turnOutput,
           taskOutput,
+          room,
         );
-        if (
-          input > (override ? request.contextWindow : contextTarget) ||
-          input + output > request.contextWindow
-        )
-          return { output: 0, pause: 'context_budget' };
+        if (output <= 0) return { output: 0, pause: 'generation_budget' };
         used.generations++;
         this.task.generations++;
         active = { input, output, raw, model };
@@ -126,9 +127,7 @@ export class ModelingBudget {
           );
         const input = hasUsage && reported ? reported : active.input;
         const output =
-          hasUsage && reported
-            ? (usage?.output ?? active.output)
-            : active.output;
+          hasUsage && (reported || usage.output) ? usage.output : active.output;
         used.inputTokens += input;
         used.outputTokens += output;
         this.task.inputTokens += input;

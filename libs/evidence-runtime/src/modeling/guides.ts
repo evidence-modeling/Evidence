@@ -55,8 +55,11 @@ export const modelingGuides: Record<
     functions:
       'Context(label, {kind})；Party(label, {domain})；FindContext(label)；FindParty(label)；Ref(本版本的可见实体或故事、旅程句柄)；Change(target, {label}) 改显示名；Remove(target) 只移除明确对象、不级联；FindLink(kind, source, target) 和 FindRule(context, label) 查已存关联与规则。',
     eml: [
-      { program: `${domain}\nParty("平台", {domain: d})` },
+      { program: `${domain}\nParty("平台", {domain: FindContext("课程")})` },
       { program: 'Shell("修改文件")', rejection: 'builtin.unknown' },
+    ],
+    actions: [
+      '仅新增主体时，查重后在已核对的现有 domain 中用 Party；不附带角色、合同、故事或额外属性。',
     ],
     counterexample:
       '不执行 JavaScript、Shell、文件读写或项目里的指令；句柄不是持久化对象 ID。',
@@ -139,8 +142,12 @@ Require("期限内付款", {kind:"precondition", event:"before_emit", subject:pa
     title: '故事实例与组合旅程',
     use: '从已有故事或旅程查业务链时；区分同一模板的两个实例，沿实例路径找原单和角色绑定。',
     functions:
-      'Story(title, {context})；Perform(story, evidence, {id, actor, activity, asOf?, values?, basedOn?, target?})；Step(story, stableId)；Journey(title, rootStory)；Use(story, provider, {as?, through?})。读取用 inspect.sources 和 rehearse。',
+      'Story(title, {context})；FindStory(title)；Perform(story, evidence, {id, actor, activity, asOf?, values?, basedOn?, target?})；Step(story, stableId)；ChangeStep(step, {values:{字段名:新值}, asOf?, remove?}) 只替换指定的已存样本字段；Journey(title, rootStory)；Use(story, provider, {as?, through?})。',
     eml: [
+      {
+        program: `${signed}
+ChangeStep(Step(FindStory("购课"), "signed"), {asOf: "2026-08-10T10:00:00+08:00"})`,
+      },
       {
         program: `${signed}
 const fulfillment = Story("登记账单", {context: c})
@@ -150,7 +157,7 @@ Journey("验证购课", fulfillment)`,
       },
     ],
     actions: [
-      '先取得旅程引用，再对其查 outline；按步骤句柄按需读 sources。要核实全部步骤是否通过，用当前 base 发起 replay。',
+      '有当前步骤时先用 sources.focus 中的 storyTitle、stepId 和相邻步骤定位，不全表扫描。如果要求只改一个旅程实例，不要用 ChangeStep 改共享模板。保存后用新版本的流程 ref 和 base 发起 replay。',
     ],
     counterexample:
       '标题和显示序号不是实例标识；两个实例引用到同一原单时不能算两笔交易。',

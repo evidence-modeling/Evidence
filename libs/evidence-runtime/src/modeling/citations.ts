@@ -18,7 +18,10 @@ type SourcePage = Extract<
 >;
 type Source = SourcePage['items'][number];
 export type ModelingCitation = Source & { base: ModelingBase };
-export type IssuedModelingSource = Source & { citation: string };
+export type IssuedModelingSource = Omit<Source, 'origin'> & {
+  citation: string;
+  origin?: Pick<NonNullable<Source['origin']>, 'instancePath' | 'valueSource'>;
+};
 export type ModelingCitationResolution =
   | { status: 'ok'; citation: ModelingCitation }
   | { status: 'stale' };
@@ -28,10 +31,17 @@ export interface ModelingTaskAnswer {
   unresolved: string[];
 }
 
+const citationKey = z.string().regex(/^[\w-]{1,64}$/);
+const calculation = z.strictObject({
+  id: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/),
+  op: z.literal('multiply'),
+  operands: z.tuple([citationKey, citationKey]),
+});
 const finalAnswer = z.strictObject({
   answer: z.string().regex(/\S/).max(16000),
-  citations: z.array(z.uuid()).max(24),
+  citations: z.array(citationKey).max(24),
   unresolved: z.array(z.string().regex(/\S/).max(1000)).max(10),
+  calculations: z.array(calculation).max(4).optional(),
 });
 
 export function parseModelingAnswer(text: string) {
@@ -54,20 +64,28 @@ export function sameModelingRef(
 export class CitationLedger {
   private readonly issued = new Map<string, ModelingCitation>();
   private readonly keys = new Set<string>();
+  private readonly prefix = `src_${randomUUID().slice(0, 8)}_`;
 
   collect(base: ModelingBase, sources: Source[]): IssuedModelingSource[] {
     return sources.flatMap((source) => {
       const key = digestCanonicalJson([base, source]);
       if (this.keys.has(key)) return [];
       this.keys.add(key);
-      const citation = randomUUID();
+      // A turn-local key is easier to copy than any of the opaque model handles.
+      const citation = this.prefix + this.issued.size;
       this.issued.set(citation, { ...source, base });
-      return [{ ...source, citation }];
+      const { origin } = source;
+      return [
+        {
+          ...source,
+          citation,
+          origin: origin && {
+            instancePath: origin.instancePath,
+            valueSource: origin.valueSource,
+          },
+        },
+      ];
     });
-  }
-
-  evidence() {
-    return [...this.keys];
   }
 
   async verify(ids: string[], port: ModelingPort, signal?: AbortSignal) {
@@ -140,32 +158,115 @@ const yuan = new Intl.NumberFormat('zh-CN', {
   currency: 'CNY',
 });
 
+function formatMinorUnits(units: bigint) {
+  const decimals = String(units < 0n ? -units % 100n : units % 100n).padStart(
+    2,
+    '0',
+  );
+  // Format the integer part without introducing a floating-point cent error.
+  return yuan
+    .formatToParts(units < 0n && units > -100n ? -0 : units / 100n)
+    .map(({ type, value }) => (type === 'fraction' ? decimals : value))
+    .join('');
+}
+
+// Multiply the stored decimal representations, not binary float approximations.
+function numericSource(value: ModelingCitation['value']) {
+  if (
+    isRecord(value) &&
+    value.currency === 'CNY' &&
+    typeof value.minorUnits === 'number' &&
+    Number.isSafeInteger(value.minorUnits)
+  )
+    return { units: BigInt(value.minorUnits), scale: 0, money: true };
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    (Number.isInteger(value) && !Number.isSafeInteger(value))
+  )
+    return;
+  const [coefficient, exponent = '0'] = String(value).split('e');
+  const scale = (coefficient.split('.')[1]?.length ?? 0) - Number(exponent);
+  return { units: BigInt(coefficient.replace('.', '')), scale, money: false };
+}
+
+function multiplySources(a: ModelingCitation, b: ModelingCitation) {
+  if (
+    !a.origin ||
+    !b.origin ||
+    !sameModelingRef(a.ref, b.ref) ||
+    !sameModelingBase(a.base, b.base) ||
+    a.field === b.field
+  )
+    return;
+  const left = numericSource(a.value);
+  const right = numericSource(b.value);
+  if (!left || !right || (left.money && right.money)) return;
+  let units = left.units * right.units;
+  let scale = left.scale + right.scale;
+  if (scale < 0) {
+    units *= 10n ** BigInt(-scale);
+    scale = 0;
+  }
+  while (scale > 0 && units % 10n === 0n) {
+    units /= 10n;
+    scale--;
+  }
+  if (left.money || right.money) {
+    const minorUnits = Number(units);
+    // No implicit rounding or currency inference.
+    if (scale !== 0 || !Number.isSafeInteger(minorUnits)) return;
+    return formatMinorUnits(units);
+  }
+  if (scale === 0) return String(units);
+  const digits = String(units < 0n ? -units : units).padStart(scale + 1, '0');
+  return `${units < 0n ? '-' : ''}${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+}
+
 /** Substitution only uses values re-read at the current base, not figures in prose. */
 export function renderModelingAnswer(
   answer: string,
   cited: ReadonlyMap<string, ModelingCitation>,
+  calculations?: z.infer<typeof finalAnswer>['calculations'],
 ) {
+  let computed: Map<string, string> | undefined;
+  for (const {
+    id,
+    operands: [left, right],
+  } of calculations ?? []) {
+    computed ??= new Map();
+    if (computed.has(id)) return;
+    const a = cited.get(left);
+    const b = cited.get(right);
+    const value = a && b && multiplySources(a, b);
+    if (value === undefined) return;
+    computed.set(id, value);
+  }
   let invalid = false;
   const text = answer.replace(/\{\{([^{}]*)\}\}/g, (_match, id: string) => {
+    if (id.startsWith('calc:')) {
+      const value = computed?.get(id.slice(5));
+      if (value !== undefined) return value;
+    }
     const citation = cited.get(id);
     if (!citation) {
       invalid = true;
       return '';
     }
-    const { value } = citation;
+    const { value: sourceValue } = citation;
     if (
-      isRecord(value) &&
-      value.currency === 'CNY' &&
-      typeof value.minorUnits === 'number' &&
-      Number.isSafeInteger(value.minorUnits)
+      isRecord(sourceValue) &&
+      sourceValue.currency === 'CNY' &&
+      typeof sourceValue.minorUnits === 'number' &&
+      Number.isSafeInteger(sourceValue.minorUnits)
     )
-      return yuan.format(value.minorUnits / 100);
-    if (typeof value === 'string') return value;
-    if (typeof value === 'number') return String(value);
+      return formatMinorUnits(BigInt(sourceValue.minorUnits));
+    if (typeof sourceValue === 'string') return sourceValue;
+    if (typeof sourceValue === 'number') return String(sourceValue);
     invalid = true;
     return '';
   });
-  if (invalid || /\{\{|\}\}/.test(text)) return;
+  if (invalid || /\{\{|\}\}|src_[a-f0-9]{8}_\d+/i.test(text)) return;
   return text;
 }
 

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import {
   createHarnessTelemetry,
@@ -16,7 +16,11 @@ import {
   ModelingInspectResponseSchema,
   type ModelingBase,
 } from '@evidence/protocol/modeling';
-import { createEmptyDomainModel, equalJsonData } from '@evidence/schema';
+import {
+  createEmptyDomainModel,
+  equalJsonData,
+  type DomainModelDocument,
+} from '@evidence/schema';
 import { workspacePaths } from '@evidence/model-io';
 import { afterEach, expect, it } from 'vitest';
 import {
@@ -116,13 +120,18 @@ afterEach(async () => {
 async function setup(
   mode: ModelingGrant['mode'] = 'R',
   budget?: ModelingGrant['budget'],
-  initial = seed,
+  initial: string | DomainModelDocument = seed,
 ) {
   const dir = await mkdtemp(join(tmpdir(), 'evidence-m4-'));
   const root = join(dir, 'workspace');
   cleanup.add(() => rm(dir, { recursive: true, force: true }));
   await mkdir(root);
-  await createWorkspace(root, createEmptyDomainModel({ name: '专栏' }));
+  await createWorkspace(
+    root,
+    typeof initial === 'string'
+      ? createEmptyDomainModel({ name: '专栏' })
+      : initial,
+  );
   const grant: ModelingGrant = {
     subject: 'editor',
     client: 'fixture',
@@ -162,7 +171,7 @@ async function setup(
     if (applied.status !== 'committed') throw Error(JSON.stringify(applied));
     return applied;
   }
-  if (initial) await commit(initial);
+  if (typeof initial === 'string' && initial) await commit(initial);
   grant.mode = mode;
   grant.budget = budget;
   const requests: ModelRequest[] = [];
@@ -1068,10 +1077,16 @@ Represent(person, FindParty("溪桥课堂"), FindRole(FindContext("课程创作"
 
 it('stops a provider loop on repeated read results even when query arguments vary', async () => {
   const { requests, responses, run } = await setup();
-  for (const query of ['溪桥', '溪桥课', '溪桥课堂'])
-    responses.push(() => [
-      { name: 'inspect', args: { view: 'search', query } },
-    ]);
+  for (const [index, query] of ['溪桥', '溪桥课', '溪桥课堂'].entries()) {
+    responses.push((request) => {
+      if (index === 2)
+        expect(lastTool(request)).toMatchObject({
+          status: 'duplicate_read',
+          next: expect.any(String),
+        });
+      return [{ name: 'inspect', args: { view: 'search', query } }];
+    });
+  }
   expect(await run('定位平台')).toMatchObject({
     status: 'paused',
     reason: 'no_new_evidence',
@@ -1146,8 +1161,11 @@ it('stops an equivalent compile failure despite renaming a variable in a version
   );
   expect(await run('登记这个角色')).toMatchObject({
     status: 'paused',
-    reason: 'no_new_evidence',
-    progress: [{ status: 'invalid' }, { status: 'invalid' }],
+    reason: 'repair_stalled',
+    progress: [
+      { status: 'invalid' },
+      { status: 'invalid', repairBlocked: true },
+    ],
   });
   expect(requests).toHaveLength(2);
   expect(observations).toContainEqual(
@@ -1159,4 +1177,304 @@ it('stops an equivalent compile failure despite renaming a variable in a version
     }),
   );
   expect(await workspaceFingerprint(root)).toEqual(before);
+});
+
+it('traces a selected procurement step, applies a one-field sample change through approval, and verifies a follow-up against the new version', async () => {
+  const { document } = await readWorkspaceSnapshot(
+    resolve(
+      import.meta.dirname,
+      '../../../evidence-model-core/tests/fixtures/acceptance/procurement',
+    ),
+  );
+  const { host, responses, root, task } = await setup('W', undefined, document);
+  const focusOn = async (stepRef: string) => {
+    const focus = await host.focus({ flowId: 'payment', stepRef });
+    if (!focus) throw Error(`Missing fixture: ${stepRef}`);
+    return focus;
+  };
+  const signed = await focusOn('payment#signed');
+  responses.push(
+    (request) => {
+      const { currentFocus } = taskInput(request);
+      expect(currentFocus).toMatchObject({
+        stepId: 'signed',
+        next: [{ evidence: '货款支付申请' }],
+      });
+      return [
+        {
+          name: 'inspect',
+          args: {
+            view: 'sources',
+            ref: currentFocus.next[0].ref,
+            depth: 0,
+            fields: ['values.quantity', 'values.unit_price'],
+          },
+        },
+      ];
+    },
+    (request) => {
+      const { items } = lastTool(request).data;
+      expect(items.map(({ value }: { value: unknown }) => value)).toEqual([
+        10, 50,
+      ]);
+      return finish(
+        `申请数量 {{${items[0].citation}}}，单价 {{${items[1].citation}}}。`,
+        items.map(({ citation }: { citation: string }) => citation),
+      );
+    },
+  );
+  expect(
+    await task.run({
+      turnId: 'trace',
+      text: '追溯这张协议之后的付款申请',
+      focus: signed,
+    }),
+  ).toMatchObject({
+    status: 'completed',
+    answer: { answer: '申请数量 10，单价 50。' },
+  });
+  const requested = await focusOn('payment#requested');
+  const originalBase = requested.base;
+  responses.push((request) => {
+    const { state, currentSlice, currentFocus, operationId } =
+      taskInput(request);
+    expect(state.base).toEqual(originalBase);
+    expect(currentSlice).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ field: 'values.quantity', value: 10 }),
+        expect.objectContaining({ field: 'values.unit_price', value: 50 }),
+      ]),
+    );
+    expect(currentFocus.previous).toMatchObject([{ activity: '签署' }]);
+    return [
+      {
+        name: 'execute',
+        args: {
+          operationId,
+          base: state.base,
+          intent: 'apply',
+          description: '仅改申请数量',
+          program: `ChangeStep(Step(FindStory(${JSON.stringify(currentFocus.storyTitle)}), ${JSON.stringify(currentFocus.stepId)}), {values:{quantity:12}})`,
+        },
+      },
+    ];
+  });
+  const before = await workspaceFingerprint(root);
+  expect(
+    await task.run({
+      turnId: 'edit',
+      text: '仅把该步骤示例数量改成12，保存后回放',
+      focus: requested,
+    }),
+  ).toMatchObject({
+    status: 'paused',
+    reason: 'needs_approval',
+    progress: [{ status: 'needs_approval' }],
+  });
+  expect(await workspaceFingerprint(root)).toEqual(before);
+  const proposal = host.proposal();
+  if (!proposal) throw Error('Expected trusted approval');
+  const committed = await host.decide({
+    ...proposal,
+    approver: 'editor',
+    approved: true,
+  });
+  if (committed.status !== 'committed') throw Error(JSON.stringify(committed));
+  const after = await readWorkspaceSnapshot(root);
+  const story = after.document.stories.find(({ id }) => id === 'payment')!;
+  const old = document.stories.find(({ id }) => id === 'payment')!;
+  expect(story.steps).toEqual(
+    old.steps.map((step) =>
+      step.id === 'requested'
+        ? { ...step, values: { ...step.values, quantity: 12 } }
+        : step,
+    ),
+  );
+  const refreshed = await focusOn('payment#requested');
+  expect(refreshed.ref).not.toEqual(requested.ref);
+  responses.push(
+    (request) => {
+      const { state, currentFocus, recovered } = taskInput(request);
+      expect(state.base).not.toEqual(originalBase);
+      expect(recovered).toMatchObject([
+        { status: 'committed', base: committed.base },
+      ]);
+      return [
+        {
+          name: 'rehearse',
+          args: { mode: 'replay', base: state.base, ref: currentFocus.flow },
+        },
+      ];
+    },
+    (request) => {
+      expect(lastTool(request)).toMatchObject({
+        status: 'ok',
+        mode: 'replay',
+        passed: true,
+        compiledCount: 3,
+        totalCount: 3,
+      });
+      const { currentSlice } = taskInput(request);
+      const qty = currentSlice.find(
+        ({ field }: { field: string }) => field === 'values.quantity',
+      );
+      const price = currentSlice.find(
+        ({ field }: { field: string }) => field === 'values.unit_price',
+      );
+      return finish(
+        `正式回放通过，申请数量 {{${qty.citation}}}，单价 {{${price.citation}}}。`,
+        [qty.citation, price.citation],
+      );
+    },
+    (request) => {
+      const { carriedSources } = taskInput(request);
+      const operands = carriedSources.map(
+        ({ citation }: { citation: string }) => citation,
+      );
+      expect(
+        carriedSources.map(({ value }: { value: unknown }) => value),
+      ).toEqual([12, 50]);
+      return JSON.stringify({
+        answer: '按这张申请的示例数量和单价计算为 {{calc:total}}。',
+        citations: operands,
+        unresolved: [],
+        calculations: [{ id: 'total', op: 'multiply', operands }],
+      });
+    },
+    (request) => {
+      const [only] = taskInput(request).carriedSources;
+      return JSON.stringify({
+        answer: '金额为 {{calc:total}}。',
+        citations: [only.citation],
+        unresolved: [],
+        calculations: [
+          {
+            id: 'total',
+            op: 'multiply',
+            operands: [only.citation, only.citation],
+          },
+        ],
+      });
+    },
+  );
+  expect(
+    await task.run({
+      turnId: 'replay',
+      text: '批准后回放整个故事',
+      focus: refreshed,
+    }),
+  ).toMatchObject({
+    status: 'completed',
+    answer: { answer: '正式回放通过，申请数量 12，单价 50。' },
+  });
+  const phases: string[] = [];
+  expect(
+    await task.run({
+      turnId: 'amount',
+      text: '那总共多少？',
+      followPrevious: true,
+      onValidation(phase) {
+        phases.push(phase);
+        if (phase === 'sources') throw Error('presentation error');
+      },
+    }),
+  ).toMatchObject({
+    status: 'completed',
+    answer: { answer: '按这张申请的示例数量和单价计算为 600。' },
+  });
+  expect(phases).toEqual(['sources', 'revision']);
+  expect(
+    await task.run({
+      turnId: 'bad-math',
+      text: '再计算一次',
+      followPrevious: true,
+    }),
+  ).toMatchObject({
+    status: 'invalid_answer',
+    reason: 'citation',
+  });
+});
+
+it('corrects a bad tool parameter, accepts distinct empty searches, and registers only the requested business subject', async () => {
+  const { host, root, state } = await setup('W');
+  const { base } = await state();
+  const task = createModelingTask({
+    taskId: 'register-subject',
+    port: host.port,
+    pi: {
+      async run(turn) {
+        const inspect = (args: object) =>
+          turn.call('inspect', args, randomUUID(), turn.signal);
+        expect(
+          await inspect({ view: 'search', query: '青禾物流', limit: 0 }),
+        ).toMatchObject({
+          status: 'invalid_arguments',
+          issues: [{ path: ['limit'] }],
+          next: expect.any(String),
+        });
+        for (const query of ['青禾物流', '青禾']) {
+          expect(await inspect({ view: 'search', query })).toMatchObject({
+            status: 'ok',
+            data: { items: [] },
+          });
+        }
+        const result = ModelingInspectResponseSchema.parse(
+          await inspect({ view: 'search', query: '课程业务' }),
+        );
+        if (result.status !== 'ok' || result.data.view !== 'search')
+          throw Error('Missing authorized domain');
+        const receipt = await turn.call(
+          'execute',
+          {
+            operationId: turn.input.operationId,
+            base,
+            intent: 'apply',
+            description: '只登记独立业务主体',
+            program: `Party("青禾物流", {domain: Ref("${result.data.items[0]!.ref.id}")})`,
+          },
+          randomUUID(),
+          turn.signal,
+        );
+        expect(receipt).toMatchObject({ status: 'needs_approval' });
+        return { stopReason: 'blocked' };
+      },
+      dispose: async () => undefined,
+    },
+  });
+  const before = await readWorkspaceSnapshot(root);
+  expect(
+    await task.run({
+      turnId: 'register',
+      text: '在课程业务领域只登记独立主体青禾物流',
+    }),
+  ).toMatchObject({
+    status: 'paused',
+    reason: 'needs_approval',
+    progress: [{ status: 'needs_approval' }],
+  });
+  expect((await readWorkspaceSnapshot(root)).document).toEqual(before.document);
+  const proposal = host.proposal();
+  if (!proposal) throw Error('Expected approval for domain membership change');
+  expect(
+    await host.decide({ ...proposal, approved: true, approver: 'editor' }),
+  ).toMatchObject({ status: 'committed' });
+  const { document: after } = await readWorkspaceSnapshot(root);
+  const subject = after.entities.find(({ label }) => label === '青禾物流');
+  if (subject?.category !== 'participant')
+    throw Error('Expected a new participant');
+  expect(subject).toMatchObject({
+    kind: 'party',
+    contextRef: before.document.entities.find(
+      ({ label }) => label === '课程业务',
+    )?.id,
+  });
+  expect(after.entities.filter((entity) => entity !== subject)).toEqual(
+    before.document.entities.map((entity) =>
+      entity.category === 'context' && entity.id === subject.contextRef
+        ? { ...entity, rootRefs: [...(entity.rootRefs ?? []), subject.id] }
+        : entity,
+    ),
+  );
+  expect(after.relationships).toEqual(before.document.relationships);
+  expect(after.stories).toEqual(before.document.stories);
 });
