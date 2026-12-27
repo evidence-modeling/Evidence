@@ -1,8 +1,14 @@
 import { current, produce } from 'immer';
 import { ZodError } from 'zod';
 import {
+  AssumptionSchema,
+  AttributeASTSchema,
+  DisputePlaybackSchema,
+  DomainJourneyASTSchema,
   EntityCreationSchema,
+  type DomainJourneyAST,
   type DomainModelDocument,
+  type DomainStoryAST,
   type EntityAST,
   type RuleAST,
 } from '@evidence/schema';
@@ -24,6 +30,7 @@ import {
   allocateEntityIdentities,
   createContractMutator,
   createEntityMutator,
+  deleteEntitiesMutator,
   renameEntityMutator,
   replaceContextRootsMutator,
 } from '../mutations/entityMutations.js';
@@ -33,11 +40,28 @@ import {
   requireContext,
   requireEntity,
 } from '../mutations/guards.js';
-import { createTypedRelationshipMutator } from '../mutations/relationshipMutations.js';
-import { createRuleMutator } from '../mutations/ruleMutations.js';
+import {
+  createTypedRelationshipMutator,
+  deleteRelationshipMutator,
+} from '../mutations/relationshipMutations.js';
+import {
+  stageStoryChanges,
+  UpsertStoriesInputSchema,
+} from '../mutations/batchStories.js';
+import {
+  createRuleMutator,
+  deleteRuleMutator,
+  updateRuleMutator,
+} from '../mutations/ruleMutations.js';
+import { requireStory } from '../mutations/storyMutations.js';
+import { addAttributeMutator } from '../mutations/attributeMutations.js';
 import { uniqueId } from '../mutations/uniqueId.js';
 import { ModelMutationError } from '../mutations/errors.js';
-import { reopenChangedEvidence } from '../mutations/storyReviewMutations.js';
+import {
+  recordAssumptions,
+  reopenChangedEvidence,
+  upsertDisputePlaybacks,
+} from '../mutations/storyReviewMutations.js';
 import type { MaintainReads } from '../operators/execute.js';
 
 export type PlanResult =
@@ -58,6 +82,7 @@ export function executeChangePlan(
     return { status: 'stale', base };
   if (!plan.commands.length) return { status: 'unchanged', document: before };
   const positions = new Map<string, SourcePosition>();
+  const stepPositions = new Map<string, (SourcePosition | undefined)[]>();
   let at: SourcePosition = { line: 1, column: 1 };
   const invalid = (code: string, message: string, pos = at): PlanResult => ({
     status: 'invalid',
@@ -89,7 +114,28 @@ export function executeChangePlan(
         return e;
       };
       const id = (ref: string) => resolve(ref).id;
+      const resolveBindings = (bindings: RuleAST['bindings']) =>
+        Object.fromEntries(
+          Object.entries(bindings).map(([alias, binding]) => [
+            alias,
+            'ref' in binding ? { ...binding, ref: id(binding.ref) } : binding,
+          ]),
+        );
       const newRoots = new Map<string, string[]>();
+      const stories: { kind: 'fulfillment'; story: DomainStoryAST }[] = [];
+      const journeys: DomainJourneyAST[] = [];
+      const reviews: {
+        at: SourcePosition;
+        command: Extract<
+          ChangePlan['commands'][number],
+          { op: 'assumption' | 'dispute' }
+        >;
+      }[] = [];
+      const removals: {
+        at: SourcePosition;
+        kind: 'story' | 'journey';
+        ref: string;
+      }[] = [];
       const identity = (e: EntityAST): ConfirmedIdentity => {
         if (!newIds.has(e.id) || e.category === 'context') return e.id;
         const owner = resolve(e.contextRef);
@@ -161,6 +207,7 @@ export function executeChangePlan(
             const edge = draft.relationships.find(
               (e) =>
                 e.kind === 'plays_role' &&
+                (e.flowKind ?? 'primary') === 'primary' &&
                 e.sourceRef === principal.id &&
                 e.targetRef === role.id,
             );
@@ -169,14 +216,30 @@ export function executeChangePlan(
             positions.set(edge.id, at);
             break;
           }
+          case 'revoke_representation': {
+            const principal = id(cmd.principalRef);
+            const role = id(cmd.roleRef);
+            const representative = id(cmd.representativeRef);
+            const edge = draft.relationships.find(
+              (e) =>
+                e.kind === 'plays_role' &&
+                (e.flowKind ?? 'primary') === 'primary' &&
+                e.sourceRef === principal &&
+                e.targetRef === role,
+            );
+            if (!edge?.representativeRefs?.includes(representative))
+              fail('relationship.notFound', '找不到这份经办授权。');
+            const remaining = edge.representativeRefs.filter(
+              (ref) => ref !== representative,
+            );
+            if (remaining.length) edge.representativeRefs = remaining;
+            else delete edge.representativeRefs;
+            positions.set(edge.id, at);
+            break;
+          }
           case 'rule': {
             const rule = cmd.rule;
-            const bindings = Object.fromEntries(
-              Object.entries(rule.bindings).map(([alias, b]) => [
-                alias,
-                'ref' in b ? { ...b, ref: id(b.ref) } : b,
-              ]),
-            );
+            const bindings = resolveBindings(rule.bindings);
             const owner = resolve(
               rule.kind === 'derivation'
                 ? rule.target.entityRef
@@ -202,10 +265,97 @@ export function executeChangePlan(
                 : {
                     ...rule,
                     ...common,
-                    trigger: { ...rule.trigger, subjectRef: owner.id },
+                    trigger: {
+                      ...rule.trigger,
+                      subjectRef: owner.id,
+                      ...(rule.trigger.requestRef && {
+                        requestRef: id(rule.trigger.requestRef),
+                      }),
+                    },
                   };
             createRuleMutator(draft, bound);
             positions.set(ruleId, at);
+            break;
+          }
+          case 'change_rule': {
+            const found = draft.rules.find(({ id }) => id === cmd.ref);
+            if (!found) fail('rule.notFound', '找不到此规则。');
+            resolve(found.contextRef);
+            resolve(
+              found.kind === 'derivation'
+                ? found.target.entityRef
+                : found.trigger.subjectRef,
+            );
+            updateRuleMutator(draft, found.id, {
+              expression: cmd.expression,
+              bindings: resolveBindings(cmd.bindings),
+            });
+            positions.set(found.id, at);
+            break;
+          }
+          case 'remove':
+            if (allowed)
+              fail(
+                'transaction.invalidSource',
+                '未授权移除可能影响其他上下文的对象。',
+              );
+            positions.set(cmd.ref, at);
+            switch (cmd.kind) {
+              case 'entity':
+                deleteEntitiesMutator(draft, [id(cmd.ref)]);
+                break;
+              case 'relationship':
+                deleteRelationshipMutator(draft, cmd.ref);
+                break;
+              case 'rule':
+                deleteRuleMutator(draft, cmd.ref);
+                break;
+              case 'story':
+              case 'journey':
+                removals.push({ at, kind: cmd.kind, ref: cmd.ref });
+                break;
+            }
+            break;
+          case 'assumption':
+          case 'dispute':
+            if (allowed)
+              fail(
+                'transaction.invalidSource',
+                '未授权修改跨上下文的审阅事项。',
+              );
+            reviews.push({ at, command: cmd });
+            break;
+          case 'story': {
+            if (allowed)
+              fail('transaction.invalidSource', '未授权修改跨上下文的故事。');
+            const { story } = cmd;
+            positions.set(story.id, at);
+            stepPositions.set(
+              story.id,
+              story.steps.map((step) => cmd.positions[step.id]),
+            );
+            stories.push({ kind: 'fulfillment', story });
+            break;
+          }
+          case 'journey': {
+            if (allowed)
+              fail('transaction.invalidSource', '未授权修改跨上下文的旅程。');
+            const journey = DomainJourneyASTSchema.parse(cmd.journey);
+            positions.set(journey.id, at);
+            journeys.push(journey);
+            break;
+          }
+          case 'declare_fields': {
+            const evidence = resolve(cmd.ref);
+            if (evidence.category !== 'evidence')
+              fail('entity.shape', '只能补充凭证定义的字段。');
+            for (const field of cmd.fields)
+              addAttributeMutator(
+                draft,
+                evidence.id,
+                AttributeASTSchema.parse(field),
+              );
+            positions.set(evidence.id, at);
             break;
           }
           case 'rename': {
@@ -224,6 +374,52 @@ export function executeChangePlan(
           ...added,
         ]);
       }
+      if (stories.length || journeys.length)
+        stageStoryChanges(
+          draft,
+          UpsertStoriesInputSchema.parse({ stories, journeys }),
+        );
+      for (const removal of removals) {
+        at = removal.at;
+        const { kind, ref } = removal;
+        if (kind === 'story') {
+          requireStory(draft, ref);
+          draft.stories = draft.stories.filter(({ id }) => id !== ref);
+        } else {
+          if (!draft.journeys.some(({ id }) => id === ref))
+            fail('journey.notFound', '找不到此旅程。');
+          draft.journeys = draft.journeys.filter(({ id }) => id !== ref);
+        }
+      }
+      for (const review of reviews) {
+        at = review.at;
+        const cmd = review.command;
+        if (cmd.op === 'assumption') {
+          const id = uniqueId(
+            'assumption',
+            cmd.assumption.summary,
+            modelIds(draft),
+          );
+          recordAssumptions(draft, [
+            AssumptionSchema.parse({
+              ...cmd.assumption,
+              id,
+              status: 'ai_assumed',
+            }),
+          ]);
+          positions.set(id, at);
+        } else {
+          const id = uniqueId('dispute', cmd.dispute.title, modelIds(draft));
+          upsertDisputePlaybacks(draft, [
+            DisputePlaybackSchema.parse({
+              ...cmd.dispute,
+              id,
+              status: 'pending_review',
+            }),
+          ]);
+          positions.set(id, at);
+        }
+      }
       if (maintainReads) {
         const after = current(draft);
         const reads = maintainReads(before, after);
@@ -237,11 +433,20 @@ export function executeChangePlan(
     if (error instanceof DomainModelValidationError)
       return {
         status: 'invalid',
-        diagnostics: error.issues.map(({ code, message, objectId }) => ({
-          ...((objectId && positions.get(objectId)) || at),
-          code,
-          message,
-        })),
+        diagnostics: error.issues.map(({ code, message, objectId, path }) => {
+          const step = /\.steps(?:\.|\[)(\d+)/u.exec(path)?.[1];
+          const authored =
+            objectId && step !== undefined
+              ? stepPositions.get(objectId)?.[Number(step)]
+              : undefined;
+          return {
+            ...(authored ??
+              (objectId ? positions.get(objectId) : undefined) ??
+              at),
+            code,
+            message,
+          };
+        }),
       };
     if (error instanceof ModelMutationError)
       return invalid(error.code, error.message);

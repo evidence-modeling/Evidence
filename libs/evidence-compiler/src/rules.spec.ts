@@ -1,0 +1,136 @@
+import { expect, it } from 'vitest';
+import { createEmptyDomainModel, digestCanonicalJson } from '@evidence/schema';
+import { compileSource } from './index.js';
+
+const model = createEmptyDomainModel();
+const base = { revision: 0, digest: digestCanonicalJson(model) };
+const scope = { contexts: 'all', createContexts: true } as const;
+const declarations = `const domain = Context("课程", {kind:"domain"})
+const sales = Context("稿酬", {kind:"contract"})
+const seller = Role(sales, "平台", {kind:"party"})
+const buyer = Role(sales, "购买方", {kind:"party"})
+const course = Product("系统设计", {domain:domain})
+const agreement = Contract(sales,"许可", {buyer:buyer, seller:seller, subject:course})
+const claim = Request(agreement,"账单", {issuer:seller, debtor:buyer, course:Text(), basisPoints:Integer(), remaining:MoneyType("CNY")})
+const receipt = Confirmation(claim,"实收", {issuer:buyer, transaction:Text(), course:Text(), receivedAmount:MoneyType("CNY")})
+const settlement = Request(agreement,"结算", {issuer:seller, debtor:buyer, payable:MoneyType("CNY")})
+const receipts = Collection(receipt)`;
+const run = (source: string) =>
+  compileSource(`${declarations}\n${source}`, { model, base, scope });
+
+it('lowers money and guards to rules bound to actual definition IDs and storage fields', () => {
+  const result =
+    run(`Require("同一课程", {kind:"precondition", event:"before_emit", subject:settlement}, SameCourse(receipts, claim.course))
+Require("唯一交易", {kind:"precondition", event:"before_emit", subject:settlement}, Unique(receipts, "transaction"))
+Require("实收确认", {kind:"precondition", event:"before_emit", subject:settlement}, AllConfirmed(receipts))
+const earned = Percentage(Sum(receipts, "receivedAmount"), claim.basisPoints)
+const offset = Min(earned, claim.remaining)
+Derive(settlement.payable, earned - offset)`);
+  expect(result).toMatchObject({ status: 'ready' });
+  if (result.status !== 'ready') return;
+  const rules = result.plan.commands.flatMap((cmd) =>
+    cmd.op === 'rule' ? [cmd.rule] : [],
+  );
+  const derive = rules.find(
+    (rule) => rule.kind === 'derivation' && rule.target.attribute === 'payable',
+  );
+  expect(derive).toMatchObject({
+    resultType: 'money',
+    bindings: {
+      source0: { cardinality: 'many' },
+      source1: { ref: expect.any(String) },
+    },
+    expression: expect.stringContaining('item.received_amount'),
+  });
+  expect(derive?.expression).toContain('.basis_points');
+  expect(
+    rules.filter(({ label }) =>
+      ['同一课程', '唯一交易', '实收确认'].includes(label),
+    ),
+  ).toMatchObject(
+    Array.from({ length: 3 }, () => ({
+      kind: 'precondition',
+      resultType: 'bool',
+      trigger: { event: 'before_emit', subjectRef: derive?.target?.entityRef },
+      bindings: {
+        source0: {
+          ref:
+            derive?.bindings['source0'] && 'ref' in derive.bindings['source0']
+              ? derive.bindings['source0'].ref
+              : undefined,
+          cardinality: 'many',
+        },
+      },
+    })),
+  );
+});
+
+it('offers the stored transaction and amount selectors instead of guessing aliases', () => {
+  expect(
+    run(
+      'Require("唯一", {kind:"precondition", event:"before_emit", subject:settlement}, Unique(receipts,"payment_transaction"))',
+    ),
+  ).toMatchObject({
+    status: 'invalid',
+    diagnostics: [
+      {
+        code: 'rule.field',
+        candidates: expect.arrayContaining(['transaction']),
+      },
+    ],
+  });
+  expect(
+    run('Derive(settlement.payable, Sum(receipts,"received_amount"))'),
+  ).toMatchObject({ status: 'ready' });
+});
+
+it.each([
+  ['Derive(settlement.payable, CNY(840))', 'rule.constant'],
+  ['Derive(settlement.payable, settlement.payable)', 'rule.cycle'],
+  ['Derive(settlement.payable, Clock())', 'rule.type'],
+  ['Equal(Clock(), claim.basisPoints)', 'rule.type'],
+  ['GreaterThan(claim.remaining, CNY(0))', 'rule.type'],
+  ['LessThan(Clock(), "2026-01-02T00:00:00Z")', 'rule.type'],
+  ['And(HasAny(receipts), MinorUnits(claim.remaining))', 'rule.type'],
+  ['AnyEqual(receipts, "receivedAmount", claim.course)', 'rule.type'],
+  ['AnyEqual(receipts, "missing", claim.course)', 'rule.field'],
+  ['HasAny(receipt)', 'rule.collection'],
+  [
+    'Require("规则", {kind:"precondition", event:"before_emit", subject:settlement}, CEL("true"))',
+    'builtin.unknown',
+  ],
+  [
+    'Channel(sales, "不是签约后渠道", {kind:"rfp", issuer:buyer})',
+    'type.entity',
+  ],
+  [
+    'Derive(settlement.payable, Sum([receipt], "receivedAmount"))',
+    'rule.collection',
+  ],
+  [
+    'Derive(settlement.payable, Sum(receipts, "received_amount_missing"))',
+    'rule.field',
+  ],
+  ['Derive(settlement.payable, claim.basisPoints)', 'rule.type'],
+  [
+    'Derive(settlement.payable, Percentage(claim.remaining, claim.course))',
+    'rule.type',
+  ],
+  [
+    'Derive(settlement.payable, Percentage(claim.remaining, 10001))',
+    'rule.percentage',
+  ],
+  [
+    'Require("已确认", {kind:"precondition", event:"before_emit", subject:settlement}, AllConfirmed(Collection(claim)))',
+    'rule.confirmation',
+  ],
+  [
+    'Require("唯一", {kind:"precondition", event:"on_emit", subject:settlement}, Unique(receipts,"transaction"))',
+    'rule.invalid',
+  ],
+])('rejects invalid rule: %s', (source, code) => {
+  expect(run(source)).toMatchObject({
+    status: 'invalid',
+    diagnostics: [{ code, line: 11 }],
+  });
+});

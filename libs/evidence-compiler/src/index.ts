@@ -6,6 +6,7 @@ import {
 } from '@evidence/language';
 import {
   ContextKindSchema,
+  RelationshipKindSchema,
   RoleKindSchema,
   digestCanonicalJson,
   type DomainModelDocument,
@@ -15,10 +16,10 @@ import type {
   ChangePlan,
   ModelVersion,
   PlanScope,
+  RepresentationGrant,
 } from '@evidence/model-core/change-plan';
 import { CompileError, PlanBuilder, reject } from './plan.js';
 import {
-  arithmetic,
   entityAt,
   fieldName,
   measure,
@@ -27,14 +28,34 @@ import {
   type Call,
   type Value,
 } from './values.js';
-import { contract, deadline, fulfillment, product } from './fulfillment.js';
+import {
+  channel,
+  contract,
+  deadline,
+  declareFields,
+  fulfillment,
+  product,
+  supportingEvidence,
+} from './fulfillment.js';
+import { Composition, compositionArity } from './composition.js';
+import { ruleArities, ruleArithmetic, ruleBuiltin } from './rules.js';
+
+export interface CompileHandle {
+  kind: 'entity' | 'story' | 'journey';
+  key: string;
+  base: ModelVersion;
+  modelId: string;
+  subject: string;
+}
 
 export interface CompileScope extends PlanScope {
+  /** A trusted workbench may stage missing grants for separate human review. */
+  requestRepresentation?: (
+    grant: RepresentationGrant,
+    question: string,
+  ) => void;
   /** Host-owned inspection results, never a UUID supplied by the program. */
-  handles?: ReadonlyMap<
-    string,
-    { base: ModelVersion; modelId: string; subject: string; entityId: string }
-  >;
+  handles?: ReadonlyMap<string, CompileHandle>;
   subject?: string;
 }
 export interface CompileRequest {
@@ -51,13 +72,21 @@ export type CompileResult =
 const arities = new Map<string, number>([
   ['Text', 0],
   ['Timestamp', 0],
+  ['Integer', 0],
+  ['Bool', 0],
+  ['Id', 0],
+  ['Key', 1],
   ['MoneyType', 1],
   ['CNY', 1],
   ['Hours', 1],
   ['Minutes', 1],
   ['FindParty', 1],
+  ['FindProduct', 1],
   ['FindContext', 1],
   ['FindRole', 2],
+  ['FindEvidence', 2],
+  ['FindLink', 3],
+  ['FindRule', 2],
   ['Ref', 1],
   ['Party', 2],
   ['Person', 2],
@@ -67,20 +96,20 @@ const arities = new Map<string, number>([
   ['Change', 2],
   ['Assign', 2],
   ['Represent', 3],
+  ['RevokeRepresentation', 3],
+  ['Remove', 1],
   ['Reference', 2],
   ['Sign', 2],
   ['Contract', 3],
+  ['Channel', 3],
+  ['DeclareFields', 2],
+  ['SupportingEvidence', 3],
   ['Request', 3],
   ['Confirmation', 3],
   ['Deadline', 2],
 ]);
 
-function builtin(
-  plan: PlanBuilder,
-  scope: CompileScope,
-  call: Call,
-  args: Value[],
-): Value {
+function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
   const [a, b, c] = args;
   const ref = (entity: EntityAST): Value => ({ tag: 'entity', entity });
   const effect: Value = { tag: 'effect' };
@@ -93,6 +122,14 @@ function builtin(
       return { tag: 'type', type: 'string' };
     case 'Timestamp':
       return { tag: 'type', type: 'timestamp' };
+    case 'Integer':
+      return { tag: 'type', type: 'int' };
+    case 'Bool':
+      return { tag: 'type', type: 'bool' };
+    case 'Id':
+      return { tag: 'type', type: 'id' };
+    case 'Key':
+      return entityAt(call, a).key;
     case 'MoneyType':
       if (a !== 'CNY') reject(call, 'money.currency', '仅支持 CNY。');
       return { tag: 'type', type: 'money' };
@@ -108,27 +145,59 @@ function builtin(
           'party',
         ),
       );
+    case 'FindProduct':
+      return ref(
+        plan.find(
+          call.args[0],
+          'participant',
+          text(call, a),
+          undefined,
+          'thing',
+        ),
+      );
     case 'FindRole':
+    case 'FindEvidence':
       return ref(
         plan.find(
           call.args[1],
-          'role',
+          call.name === 'FindRole' ? 'role' : 'evidence',
           text(call, b),
           entityAt(call.args[0], a, 'context').id,
         ),
       );
-    case 'Ref': {
-      const handle = scope.handles?.get(text(call, a));
+    case 'FindLink': {
+      const kind = RelationshipKindSchema.safeParse(a);
+      if (!kind.success)
+        reject(call.args[0], 'relationship.kind', '需要有效的关系类型。');
+      return {
+        tag: 'relationship',
+        id: plan.findLink(
+          call,
+          kind.data,
+          entityAt(call.args[1], b),
+          entityAt(call.args[2], c),
+        ).id,
+      };
+    }
+    case 'FindRule':
+      return {
+        tag: 'rule',
+        id: plan.findRule(
+          call,
+          entityAt(call.args[0], a, 'context').id,
+          text(call.args[1], b),
+        ).id,
+      };
+    case 'Remove': {
       if (
-        !handle ||
-        !scope.subject ||
-        handle.subject !== scope.subject ||
-        handle.modelId !== plan.model.manifest.id ||
-        handle.base.digest !== plan.base.digest ||
-        handle.base.revision !== plan.base.revision
-      )
-        reject(call, 'reference.invalid', '引用无效、过期或不属于本次授权。');
-      return ref(plan.resolve(call, handle.entityId));
+        typeof a === 'object' &&
+        (a.tag === 'relationship' || a.tag === 'rule')
+      ) {
+        plan.remove(call, a.tag, a.id);
+        return effect;
+      }
+      plan.remove(call, 'entity', entityAt(call.args[0], a).id);
+      return effect;
     }
     case 'Context': {
       const kind = ContextKindSchema.safeParse(
@@ -216,13 +285,44 @@ function builtin(
       return effect;
     }
     case 'Represent':
-      plan.represent(
-        call,
-        entityAt(call.args[0], a, 'participant', 'party'),
-        entityAt(call.args[1], b, 'participant', 'party'),
-        entityAt(call.args[2], c, 'role', 'party'),
-      );
+    case 'RevokeRepresentation': {
+      const representative = entityAt(call.args[0], a, 'participant', 'party');
+      const principal = entityAt(call.args[1], b, 'participant', 'party');
+      const role = entityAt(call.args[2], c, 'role', 'party');
+      if (call.name === 'Represent')
+        plan.represent(call, representative, principal, role);
+      else plan.revokeRepresentation(call, representative, principal, role);
       return effect;
+    }
+    case 'SupportingEvidence':
+      return ref(
+        supportingEvidence(
+          plan,
+          call,
+          entityAt(call.args[0], a, 'evidence'),
+          text(call.args[1], b),
+          record(call.args[2], c),
+        ),
+      );
+    case 'DeclareFields':
+      return ref(
+        declareFields(
+          plan,
+          call,
+          entityAt(call.args[0], a, 'evidence'),
+          record(call.args[1], b),
+        ),
+      );
+    case 'Channel':
+      return ref(
+        channel(
+          plan,
+          call,
+          text(call.args[1], b),
+          entityAt(call.args[0], a, 'context', 'pre_contract'),
+          record(call.args[2], c),
+        ),
+      );
     case 'Contract':
       return ref(
         contract(
@@ -266,6 +366,9 @@ export function compile({
 }: CompileRequest): CompileResult {
   const locals = new Map<string, Value>();
   const plan = new PlanBuilder(model, base, scope);
+  let composition: Composition | undefined;
+  const arityOf = (name: string) =>
+    arities.get(name) ?? compositionArity(name) ?? ruleArities.get(name);
   function evaluate(expr: Expression): Value {
     switch (expr.kind) {
       case 'literal':
@@ -287,7 +390,12 @@ export function compile({
               reject(expr, 'field.unknown', `不存在字段 ${segment}。`);
             value = field;
           } else {
-            const owner = entityAt(expr, value);
+            const composed = composition?.field(expr, value, segment);
+            if (composed !== undefined) {
+              value = composed;
+              continue;
+            }
+            const owner = plan.resolve(expr, entityAt(expr, value).id);
             const name = fieldName(expr, segment);
             const attribute = owner.attributes?.find((a) => a.name === name);
             if (!attribute)
@@ -309,20 +417,51 @@ export function compile({
           tag: 'record',
           fields: new Map(expr.fields.map((f) => [f.name, evaluate(f.value)])),
         };
-      case 'binary':
-        return arithmetic(
-          expr,
-          expr.op,
-          evaluate(expr.left),
-          evaluate(expr.right),
-        );
+      case 'binary': {
+        const left = evaluate(expr.left);
+        const right = evaluate(expr.right);
+        return ruleArithmetic(expr, expr.op, left, right);
+      }
       case 'call': {
-        const arity = arities.get(expr.name);
+        const arity = arityOf(expr.name);
         if (arity === undefined)
           reject(expr, 'builtin.unknown', `未知内置操作 ${expr.name}。`);
         if (expr.args.length !== arity)
           reject(expr, 'builtin.arity', `${expr.name} 需要 ${arity} 个参数。`);
-        return builtin(plan, scope, expr, expr.args.map(evaluate));
+        const args = expr.args.map(evaluate);
+        if (expr.name === 'Ref') {
+          const handle = scope.handles?.get(text(expr, args[0]));
+          if (
+            !handle ||
+            !scope.subject ||
+            handle.subject !== scope.subject ||
+            handle.modelId !== model.manifest.id ||
+            handle.base.digest !== base.digest ||
+            handle.base.revision !== base.revision
+          )
+            reject(
+              expr,
+              'reference.invalid',
+              '引用无效、过期或不属于本次授权。',
+            );
+          if (handle.kind === 'entity')
+            return { tag: 'entity', entity: plan.resolve(expr, handle.key) };
+          return (composition ??= new Composition(plan)).resolve(
+            expr,
+            handle.kind,
+            handle.key,
+          );
+        }
+        if (
+          (expr.name === 'Remove' || expr.name === 'Change') &&
+          typeof args[0] === 'object' &&
+          (args[0].tag === 'story' || args[0].tag === 'journey')
+        )
+          return (composition ??= new Composition(plan)).call(expr, args);
+        if (arities.has(expr.name)) return builtin(plan, expr, args);
+        if (compositionArity(expr.name) !== undefined)
+          return (composition ??= new Composition(plan)).call(expr, args);
+        return ruleBuiltin(plan, expr, args);
       }
     }
   }
@@ -330,7 +469,7 @@ export function compile({
     if (base.digest !== digestCanonicalJson(model))
       reject({ line: 1, column: 1 }, 'base.stale', '模型已改变，请重新读取。');
     for (const statement of program.statements) {
-      if (statement.name && arities.has(statement.name))
+      if (statement.name && arityOf(statement.name) !== undefined)
         reject(statement, 'name.reserved', '局部变量不能遮蔽内置操作。');
       const value = evaluate(statement.expression);
       if (statement.name) {
@@ -339,6 +478,7 @@ export function compile({
         locals.set(statement.name, value);
       }
     }
+    composition?.finish();
     return { status: 'ready', plan: plan.finish() };
   } catch (error) {
     if (!(error instanceof CompileError)) throw error;

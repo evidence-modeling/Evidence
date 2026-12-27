@@ -12,17 +12,18 @@ import {
   type ChangePlan,
   type ConfirmedIdentity,
   type ModelVersion,
-  type PlanScope,
   type RepresentationGrant,
 } from '@evidence/model-core/change-plan';
 import {
   slugifyIdentifier,
+  type AttributeAST,
   type DomainModelDocument,
   type EntityAST,
   type EntityCreation,
   type RelationshipAST,
 } from '@evidence/schema';
 import type { Diagnostic, Position } from '@evidence/language';
+import type { CompileScope } from './index.js';
 
 export class CompileError extends Error {
   constructor(
@@ -65,6 +66,7 @@ const triple = (source: string, kind: string, target: string) =>
 export class PlanBuilder {
   private readonly entities = new Map<string, EntityAST>();
   private readonly created = new Set<string>();
+  private readonly removed = new Set<string>();
   private readonly keys = new Set<string>();
   private readonly links = new Set<string>();
   private readonly grants = new Set<string>();
@@ -79,7 +81,7 @@ export class PlanBuilder {
   constructor(
     readonly model: DomainModelDocument,
     readonly base: ModelVersion,
-    readonly scope: PlanScope,
+    readonly scope: CompileScope,
   ) {
     this.contexts =
       scope.contexts === 'all' ? undefined : new Set(scope.contexts);
@@ -101,10 +103,31 @@ export class PlanBuilder {
 
   private affectedFlows() {
     if (!this.writes.size) return [];
-    const { stories, domainStories, journeys } = this.model;
+    const { domainStories } = this.model;
+    let storyChanges:
+      | Map<string, DomainModelDocument['stories'][number]>
+      | undefined;
+    let journeyChanges:
+      | Map<string, DomainModelDocument['journeys'][number]>
+      | undefined;
+    for (const command of this.commands) {
+      if (command.op === 'story') {
+        storyChanges ??= new Map(
+          this.model.stories.map((story) => [story.id, story]),
+        );
+        storyChanges.set(command.story.id, command.story);
+      }
+      if (command.op === 'journey') {
+        journeyChanges ??= new Map(
+          this.model.journeys.map((journey) => [journey.id, journey]),
+        );
+        journeyChanges.set(command.journey.id, command.journey);
+      }
+    }
     const affected = new Set<string>();
-    for (const story of stories) {
+    for (const story of storyChanges?.values() ?? this.model.stories) {
       if (
+        this.writes.has(story.id) ||
         this.affected.has(story.primaryContextRef) ||
         story.steps.some(
           (step) =>
@@ -116,7 +139,9 @@ export class PlanBuilder {
         affected.add(story.id);
     }
     if (affected.size) {
-      const dependencies = buildStoryDependencyGraph(stories);
+      const dependencies = buildStoryDependencyGraph(
+        storyChanges?.values() ?? this.model.stories,
+      );
       for (const id of affected)
         dependencies.forEachOutNeighbor(id, (child) => {
           affected.add(child);
@@ -134,8 +159,9 @@ export class PlanBuilder {
         affected.add(read.id);
     for (const story of domainStories ?? [])
       if (this.affected.has(story.contextRef)) affected.add(story.id);
-    for (const j of journeys)
+    for (const j of journeyChanges?.values() ?? this.model.journeys)
       if (
+        this.writes.has(j.id) ||
         affected.has(j.rootStoryId) ||
         j.prerequisites?.some((id) => affected.has(id)) ||
         j.prerequisiteBindings.some(
@@ -167,6 +193,9 @@ export class PlanBuilder {
       const e = this.entities.get(id);
       if (e) this.affected.add(e.category === 'context' ? e.id : e.contextRef);
     }
+  }
+  read(id: string) {
+    this.reads.add(id);
   }
   resolve(pos: Position, id: string) {
     const entity = this.entities.get(id);
@@ -282,6 +311,142 @@ export class PlanBuilder {
     }
     return this.resolve(pos, entity.id);
   }
+  findLink(
+    pos: Position,
+    kind: RelationshipAST['kind'],
+    source: EntityAST,
+    target: EntityAST,
+  ) {
+    let edge: RelationshipAST | undefined;
+    for (const candidate of this.model.relationships) {
+      if (
+        candidate.kind !== kind ||
+        candidate.sourceRef !== source.id ||
+        candidate.targetRef !== target.id ||
+        (candidate.flowKind ?? 'primary') !== 'primary' ||
+        this.removed.has(candidate.id)
+      )
+        continue;
+      if (edge)
+        reject(
+          pos,
+          'identity.ambiguous',
+          '存在多条同类型的主关系，请先核对要修改的关系。',
+          undefined,
+          true,
+        );
+      edge = candidate;
+    }
+    if (!edge)
+      reject(
+        pos,
+        'relationship.notFound',
+        '找不到这两个业务对象之间的指定主关系。',
+      );
+    this.read(edge.id);
+    return edge;
+  }
+  requireRule(pos: Position, ref: string) {
+    const rule = this.model.rules.find(
+      ({ id }) => id === ref && !this.removed.has(id),
+    );
+    if (!rule) reject(pos, 'rule.notFound', '找不到此规则。');
+    this.resolve(pos, rule.contextRef);
+    this.read(rule.id);
+    return rule;
+  }
+  findRule(pos: Position, context: string, label: string) {
+    const matches = this.model.rules.filter(
+      (rule) =>
+        rule.contextRef === context &&
+        rule.label === label &&
+        !this.removed.has(rule.id),
+    );
+    if (matches.length !== 1)
+      reject(
+        pos,
+        matches.length ? 'identity.ambiguous' : 'rule.notFound',
+        `无法唯一定位规则「${label}」。`,
+        undefined,
+        matches.length > 1,
+      );
+    return this.requireRule(pos, matches[0].id);
+  }
+  remove(
+    pos: Position,
+    kind: Extract<ChangeCommand, { op: 'remove' }>['kind'],
+    ref: string,
+  ) {
+    if (this.scope.contexts !== 'all')
+      reject(pos, 'scope.denied', '移除可能影响其他上下文，需要完整模型范围。');
+    if (this.created.has(ref) || this.removed.has(ref) || this.writes.has(ref))
+      reject(pos, 'change.conflict', '不能移除当前稿中新增或已变更的对象。');
+    let impacted: string[] = [];
+    if (kind === 'entity') {
+      const entity = this.resolve(pos, ref);
+      if (entity.category !== 'context') impacted = [entity.contextRef];
+      this.entities.delete(ref);
+    } else if (kind === 'rule') {
+      const rule = this.requireRule(pos, ref);
+      impacted = [
+        rule.target?.entityRef ?? rule.trigger?.subjectRef ?? rule.contextRef,
+      ];
+    } else if (kind === 'relationship') {
+      const edge = this.model.relationships.find(({ id }) => id === ref);
+      if (!edge) reject(pos, 'relationship.notFound', '找不到此关系。');
+      this.links.delete(triple(edge.sourceRef, edge.kind, edge.targetRef));
+      impacted = [edge.sourceRef, edge.targetRef];
+    }
+    this.removed.add(ref);
+    this.emit(pos, { op: 'remove', kind, ref }, ref, ...impacted);
+  }
+  revokeRepresentation(
+    pos: Position,
+    editor: EntityAST,
+    principal: EntityAST,
+    role: EntityAST,
+  ) {
+    const edge = this.findLink(pos, 'plays_role', principal, role);
+    const key = triple(principal.id, editor.id, role.id);
+    if (
+      !edge.representativeRefs?.includes(editor.id) ||
+      !this.grants.delete(key)
+    )
+      reject(
+        pos,
+        'representation.notFound',
+        '该参与方在此角色中没有这份经办授权。',
+      );
+    this.emit(
+      pos,
+      {
+        op: 'revoke_representation',
+        representativeRef: editor.id,
+        principalRef: principal.id,
+        roleRef: role.id,
+      },
+      principal.id,
+      editor.id,
+      role.id,
+      edge.id,
+    );
+  }
+  declareFields(pos: Position, entity: EntityAST, fields: AttributeAST[]) {
+    const current = this.resolve(pos, entity.id);
+    if (current.category !== 'evidence')
+      reject(pos, 'type.entity', '只能补充现有凭证定义的字段。');
+    this.emit(
+      pos,
+      { op: 'declare_fields', ref: current.id, fields },
+      current.id,
+    );
+    const updated = {
+      ...current,
+      attributes: [...(current.attributes ?? []), ...fields],
+    };
+    this.entities.set(current.id, updated);
+    return updated;
+  }
   linked(source: string, kind: RelationshipAST['kind'], target: string) {
     return this.links.has(triple(source, kind, target));
   }
@@ -336,14 +501,16 @@ export class PlanBuilder {
       representative: identity(editor),
       role: identity(role),
     };
-    if (!hasGrant(this.scope, grant))
-      reject(
-        pos,
-        'representation.unconfirmed',
-        `请确认「${editor.label}」可代表「${principal.label}」经办「${role.label}」。`,
-        undefined,
-        true,
-      );
+    if (!hasGrant(this.scope, grant)) {
+      const describe = (e: EntityAST) =>
+        e.category === 'context'
+          ? e.label
+          : `${this.resolve(pos, e.contextRef).label} / ${e.label}`;
+      const question = `请确认「${describe(editor)}」可代表「${describe(principal)}」经办「${describe(role)}」。`;
+      if (!this.scope.requestRepresentation)
+        reject(pos, 'representation.unconfirmed', question, undefined, true);
+      this.scope.requestRepresentation(grant, question);
+    }
     this.requiredDecisions.push(grant);
     this.grants.add(key);
     this.emit(

@@ -316,7 +316,7 @@ function stageById<T extends { id: string }>(
   createdIds.push(next.id);
 }
 
-export function upsertStories(
+export function stageStoryChanges(
   draft: DomainModelDocument,
   input: z.output<typeof UpsertStoriesInputSchema>,
 ) {
@@ -450,8 +450,16 @@ export function upsertStories(
     createdIds.push(
       ...upsertDisputePlaybacks(draft, input.disputePlaybacks).createdIds,
     );
-  assertValidDomainModel(draft);
   return { createdIds };
+}
+
+export function upsertStories(
+  draft: DomainModelDocument,
+  input: z.output<typeof UpsertStoriesInputSchema>,
+) {
+  const result = stageStoryChanges(draft, input);
+  assertValidDomainModel(draft);
+  return result;
 }
 
 export function deleteStories(

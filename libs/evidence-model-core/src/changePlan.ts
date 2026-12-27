@@ -1,5 +1,10 @@
 import {
   equalJsonData,
+  type Assumption,
+  type AttributeAST,
+  type DisputePlayback,
+  type DomainJourneyAST,
+  type DomainStoryAST,
   type EntityCreation,
   type RelationshipAST,
   type RuleAST,
@@ -55,7 +60,33 @@ export type ChangeCommand =
       roleRef: string;
     }
   | { op: 'rule'; rule: WithoutId<RuleAST> }
-  | { op: 'rename'; ref: string; label: string };
+  | {
+      op: 'change_rule';
+      ref: string;
+      expression: string;
+      bindings: RuleAST['bindings'];
+    }
+  | {
+      op: 'revoke_representation';
+      representativeRef: string;
+      principalRef: string;
+      roleRef: string;
+    }
+  | {
+      op: 'remove';
+      kind: 'entity' | 'relationship' | 'rule' | 'story' | 'journey';
+      ref: string;
+    }
+  | { op: 'assumption'; assumption: Omit<Assumption, 'id' | 'status'> }
+  | { op: 'dispute'; dispute: Omit<DisputePlayback, 'id' | 'status'> }
+  | { op: 'rename'; ref: string; label: string }
+  | { op: 'declare_fields'; ref: string; fields: AttributeAST[] }
+  | {
+      op: 'story';
+      story: DomainStoryAST;
+      positions: Record<string, SourcePosition>;
+    }
+  | { op: 'journey'; journey: DomainJourneyAST };
 
 export interface ChangePlan {
   base: ModelVersion;

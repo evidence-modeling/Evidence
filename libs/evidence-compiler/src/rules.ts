@@ -1,0 +1,581 @@
+import type { Expression, Position } from '@evidence/language';
+import type { ChangeCommand } from '@evidence/model-core/change-plan';
+import {
+  isFulfillmentConfirmation,
+  isFulfillmentRequest,
+  isRuleKind,
+  ownerContextOf,
+  RuleASTSchema,
+  RuleTriggerSchema,
+  type AttributeAST,
+  type EntityAST,
+  type RuleBinding,
+  type ValueType,
+} from '@evidence/schema';
+import { reject, type PlanBuilder } from './plan.js';
+import {
+  arithmetic,
+  entityAt,
+  fieldName,
+  record,
+  text,
+  type Call,
+  type Value,
+} from './values.js';
+
+type DefinitionField = { owner: EntityAST; attribute: AttributeAST };
+type RuleExpression =
+  | { kind: 'field'; field: DefinitionField }
+  | { kind: 'int' | 'money'; amount: number }
+  | { kind: 'literal'; value: string | boolean }
+  | { kind: 'clock' }
+  | { kind: 'exact' | 'not' | 'minorUnits'; value: RuleExpression }
+  | {
+      kind: 'predicate';
+      op: '==' | '<' | '<=' | '>' | '>=' | '&&' | '||';
+      left: RuleExpression;
+      right: RuleExpression;
+    }
+  | { kind: 'anyEqual'; field: DefinitionField; value: RuleExpression }
+  | { kind: 'hasAny'; owner: EntityAST }
+  | {
+      kind: 'math';
+      op: 'cnyPercentage' | 'cnyMin' | 'cnyAdd' | 'cnySubtract';
+      left: RuleExpression;
+      right: RuleExpression;
+    }
+  | { kind: 'sum' | 'unique' | 'confirmed'; field: DefinitionField }
+  | { kind: 'sameCourse'; field: DefinitionField; expected: DefinitionField };
+
+export type RuleValue =
+  | { tag: 'collection'; definition: EntityAST }
+  | { tag: 'rule-expression'; type: ValueType; expression: RuleExpression };
+
+type TypedExpression = Extract<RuleValue, { tag: 'rule-expression' }>;
+
+export const ruleArities: ReadonlyMap<string, number> = new Map([
+  ['Collection', 1],
+  ['Clock', 0],
+  ['Equal', 2],
+  ['LessThan', 2],
+  ['LessOrEqual', 2],
+  ['GreaterThan', 2],
+  ['GreaterOrEqual', 2],
+  ['And', 2],
+  ['Or', 2],
+  ['Not', 1],
+  ['MinorUnits', 1],
+  ['AnyEqual', 3],
+  ['HasAny', 1],
+  ['Sum', 2],
+  ['Percentage', 2],
+  ['Min', 2],
+  ['Unique', 2],
+  ['SameCourse', 2],
+  ['AllConfirmed', 1],
+  ['Require', 3],
+  ['ChangeRule', 2],
+  ['Derive', 2],
+]);
+
+const typed = (
+  type: ValueType,
+  expression: RuleExpression,
+): TypedExpression => ({ tag: 'rule-expression', type, expression });
+
+function fieldAt(pos: Position, value: Value | undefined): DefinitionField {
+  if (typeof value !== 'object' || value.tag !== 'field')
+    reject(pos, 'rule.field', '需要凭证定义的字段引用。');
+  return value;
+}
+
+function selectField(
+  pos: Position,
+  owner: EntityAST,
+  name: string,
+  types: readonly ValueType[],
+): DefinitionField {
+  const storage = fieldName(pos, name);
+  const matches = (owner.attributes ?? []).filter(
+    (attribute) => attribute.name === storage || attribute.label === name,
+  );
+  const [attribute, ambiguous] = matches;
+  if (
+    !attribute ||
+    ambiguous ||
+    !types.some((type) => type === attribute.valueType)
+  )
+    reject(
+      pos,
+      'rule.field',
+      `${owner.label} 的 ${name} 必须唯一对应 ${types.join(' 或 ')} 字段。`,
+      (owner.attributes ?? [])
+        .filter(({ valueType }) => types.some((type) => type === valueType))
+        .map(({ name }) => name),
+    );
+  return { owner, attribute };
+}
+
+function collectionAt(pos: Position, value: Value | undefined) {
+  if (typeof value !== 'object' || value.tag !== 'collection')
+    reject(
+      pos,
+      'rule.collection',
+      '需要 Collection(凭证定义) 声明明确的运行集合。',
+    );
+  return value.definition;
+}
+
+function expressionAt(
+  pos: Position,
+  value: Value | undefined,
+  expected?: ValueType,
+): TypedExpression {
+  let result: TypedExpression;
+  if (typeof value === 'number')
+    result = typed('int', { kind: 'int', amount: value });
+  else if (typeof value === 'string' || typeof value === 'boolean')
+    result = typed(typeof value === 'string' ? 'string' : 'bool', {
+      kind: 'literal',
+      value,
+    });
+  else if (typeof value === 'object' && value.tag === 'field')
+    result = typed(value.attribute.valueType ?? 'dynamic', {
+      kind: 'field',
+      field: value,
+    });
+  else if (typeof value === 'object' && value.tag === 'money')
+    result = typed('money', { kind: 'money', amount: value.amount });
+  else if (typeof value === 'object' && value.tag === 'rule-expression')
+    result = value;
+  else return reject(pos, 'rule.expression', '需要有类型的字段或规则表达式。');
+  if (expected !== undefined && result.type !== expected)
+    reject(pos, 'rule.type', `需要 ${expected} 表达式，收到 ${result.type}。`);
+  return result;
+}
+
+function math(
+  pos: Position,
+  op: Extract<RuleExpression, { kind: 'math' }>['op'],
+  left: Value | undefined,
+  right: Value | undefined,
+): TypedExpression {
+  const l = expressionAt(pos, left, 'money');
+  const r = expressionAt(pos, right, op === 'cnyPercentage' ? 'int' : 'money');
+  if (
+    op === 'cnyPercentage' &&
+    r.expression.kind === 'int' &&
+    (r.expression.amount < 0 || r.expression.amount > 10_000)
+  )
+    reject(pos, 'rule.percentage', '分成比例须为 0 至 10000 的整数基点。');
+  return typed('money', {
+    kind: 'math',
+    op,
+    left: l.expression,
+    right: r.expression,
+  });
+}
+
+const isRuleOperand = (value: Value) =>
+  typeof value === 'object' &&
+  (value.tag === 'field' ||
+    value.tag === 'rule-expression' ||
+    value.tag === 'collection');
+
+export function ruleArithmetic(
+  at: Expression,
+  op: '+' | '-',
+  left: Value,
+  right: Value,
+): Value {
+  if (!isRuleOperand(left) && !isRuleOperand(right))
+    return arithmetic(at, op, left, right);
+  return math(at, op === '+' ? 'cnyAdd' : 'cnySubtract', left, right);
+}
+
+const orderedTypes = ['int', 'timestamp', 'duration'] as const;
+const equalityTypes = [
+  'string',
+  'id',
+  'bool',
+  'money',
+  ...orderedTypes,
+] as const;
+const comparisonOperators = {
+  Equal: '==',
+  LessThan: '<',
+  LessOrEqual: '<=',
+  GreaterThan: '>',
+  GreaterOrEqual: '>=',
+  And: '&&',
+  Or: '||',
+} as const;
+
+/** Render only compiler-selected CEL operators, stored attribute names and literals. */
+function lower(
+  plan: PlanBuilder,
+  pos: Position,
+  expression: RuleExpression,
+  target?: DefinitionField,
+) {
+  const aliases = new Map<string, string>();
+  const bindings: Record<string, RuleBinding> = {};
+  const alias = (owner: EntityAST, many: boolean) => {
+    const key = `${owner.id}:${many}`;
+    const existing = aliases.get(key);
+    if (existing !== undefined) return existing;
+    plan.resolve(pos, owner.id);
+    const next = `source${aliases.size}`;
+    aliases.set(key, next);
+    bindings[next] = { ref: owner.id, ...(many && { cardinality: 'many' }) };
+    return next;
+  };
+  const fieldAlias = ({ owner, attribute }: DefinitionField, many = false) => {
+    if (
+      target?.owner.id === owner.id &&
+      target.attribute.name === attribute.name
+    )
+      reject(pos, 'rule.cycle', '派生目标不能读取自身。');
+    return alias(owner, many);
+  };
+  let remaining = 512;
+  const render = (node: RuleExpression): string => {
+    if (--remaining < 0)
+      reject(
+        pos,
+        'limit.rule',
+        '展开后的规则表达式超过 512 个节点，请拆分规则。',
+      );
+    switch (node.kind) {
+      case 'int':
+        return String(node.amount);
+      case 'money':
+        return `{"currency": dyn("CNY"), "minorUnits": dyn(${node.amount})}`;
+      case 'field':
+        return `${fieldAlias(node.field)}.${node.field.attribute.name}`;
+      case 'literal':
+        return JSON.stringify(node.value);
+      case 'clock':
+        bindings.now = { type: 'timestamp' };
+        return 'now';
+      case 'predicate':
+        return `(${render(node.left)} ${node.op} ${render(node.right)})`;
+      case 'not':
+        return `!(${render(node.value)})`;
+      case 'minorUnits':
+        return `int(cnyExact(${render(node.value)}).minorUnits)`;
+      case 'hasAny':
+        return `size(${alias(node.owner, true)}) > 0`;
+      case 'anyEqual':
+        return `${fieldAlias(node.field, true)}.exists(item, item.${node.field.attribute.name} == ${render(node.value)})`;
+      case 'exact':
+        return `cnyExact(${render(node.value)})`;
+      case 'math':
+        return `${node.op}(${render(node.left)}, ${render(node.right)})`;
+      case 'sum':
+        return `cnySum(${fieldAlias(node.field, true)}.map(item, item.${node.field.attribute.name}))`;
+      case 'unique':
+        return `uniqueKeys(${fieldAlias(node.field, true)}.map(item, item.${node.field.attribute.name}))`;
+      case 'sameCourse':
+        return `sameKeys(${fieldAlias(node.field, true)}.map(item, item.${node.field.attribute.name}), ${render({ kind: 'field', field: node.expected })})`;
+      case 'confirmed': {
+        const source = fieldAlias(node.field, true);
+        return `size(${source}) > 0 && ${source}.all(item, has(item.${node.field.attribute.name}))`;
+      }
+    }
+  };
+  const cel = render(expression);
+  if (Object.keys(bindings).length === 0)
+    reject(
+      pos,
+      'rule.constant',
+      '规则必须读取已声明的业务字段，不能持久化固定结果。',
+    );
+  return { expression: cel, bindings };
+}
+
+function emitRule(
+  plan: PlanBuilder,
+  pos: Position,
+  rule: Extract<ChangeCommand, { op: 'rule' }>['rule'],
+  owner: EntityAST,
+): Value {
+  // The host allocates entity UUIDs when applying the plan. Validate the rule's
+  // non-reference fields now without replacing the real plan-local references.
+  const entityRef = '00000000-0000-4000-8000-000000000000';
+  const checked = RuleASTSchema.safeParse({
+    ...rule,
+    id: 'rule',
+    contextRef: entityRef,
+    bindings: {},
+    ...(rule.kind === 'derivation'
+      ? { target: { ...rule.target, entityRef } }
+      : {
+          trigger: {
+            ...rule.trigger,
+            subjectRef: entityRef,
+            ...(rule.trigger.requestRef !== undefined && {
+              requestRef: entityRef,
+            }),
+          },
+        }),
+  });
+  if (!checked.success)
+    reject(
+      pos,
+      'rule.invalid',
+      checked.error.issues.map(({ message }) => message).join(' '),
+    );
+  plan.emit(pos, { op: 'rule', rule }, owner.id);
+  return { tag: 'effect' };
+}
+
+function contextAt(pos: Position, owner: EntityAST) {
+  return (
+    ownerContextOf(owner) ??
+    reject(pos, 'rule.context', '规则主体必须有所属上下文。')
+  );
+}
+
+function derive(plan: PlanBuilder, call: Call, args: Value[]) {
+  const [targetAt = call, valueAt = call] = call.args;
+  const target = fieldAt(targetAt, args[0]);
+  const type = target.attribute.valueType ?? 'dynamic';
+  const result = expressionAt(valueAt, args[1], type);
+  const label = `${target.owner.label}·${target.attribute.label}`;
+  const lowered = lower(
+    plan,
+    valueAt,
+    type === 'money' && result.expression.kind === 'field'
+      ? { kind: 'exact', value: result.expression }
+      : result.expression,
+    target,
+  );
+  return emitRule(
+    plan,
+    call,
+    {
+      type: 'rule',
+      kind: 'derivation',
+      label,
+      description: label,
+      contextRef: contextAt(call, target.owner),
+      resultType: type,
+      target: { entityRef: target.owner.id, attribute: target.attribute.name },
+      ...lowered,
+    },
+    target.owner,
+  );
+}
+
+function requireRule(plan: PlanBuilder, call: Call, args: Value[]) {
+  const [labelAt = call, optionsAt = call, predicateAt = call] = call.args;
+  const label = text(labelAt, args[0]);
+  const options = record(optionsAt, args[1], [
+    'kind',
+    'event',
+    'subject',
+    'request',
+  ]);
+  const kind = options.get('kind');
+  if (!isRuleKind(kind) || kind === 'derivation')
+    reject(optionsAt, 'rule.kind', 'Require 需要明确的判定规则种类。');
+  const subject = entityAt(optionsAt, options.get('subject'), 'evidence');
+  const request = options.get('request');
+  const event = RuleTriggerSchema.shape.event.safeParse(options.get('event'));
+  if (!event.success)
+    reject(optionsAt, 'rule.trigger', 'Require 需要明确的有效触发事件。');
+  if (event.data === 'before_write' || event.data === 'on_write')
+    reject(
+      optionsAt,
+      'rule.trigger',
+      '凭证规则必须使用凭证触发事件，而非领域写入事件。',
+    );
+  if (
+    (event.data === 'on_deadline' && !isFulfillmentRequest(subject)) ||
+    (request !== undefined && !isFulfillmentConfirmation(subject))
+  )
+    reject(optionsAt, 'rule.trigger', '触发主体的凭证种类与事件不符。');
+  const requestRef =
+    request === undefined
+      ? undefined
+      : entityAt(optionsAt, request, 'evidence', 'fulfillment_request').id;
+  const predicate = expressionAt(predicateAt, args[2], 'bool');
+  const decision = {
+    type: 'rule',
+    label,
+    description: label,
+    contextRef: contextAt(call, subject),
+    trigger: {
+      event: event.data,
+      subjectRef: subject.id,
+      ...(requestRef !== undefined && { requestRef }),
+    },
+    resultType: 'bool',
+    ...lower(plan, predicateAt, predicate.expression),
+  } as const;
+  return emitRule(plan, call, { ...decision, kind }, subject);
+}
+
+export function ruleBuiltin(
+  plan: PlanBuilder,
+  call: Call,
+  args: Value[],
+): Value {
+  const [first, second, third] = args;
+  const [firstAt = call, secondAt = call, thirdAt = call] = call.args;
+  switch (call.name) {
+    case 'Clock':
+      return typed('timestamp', { kind: 'clock' });
+    case 'Equal':
+    case 'LessThan':
+    case 'LessOrEqual':
+    case 'GreaterThan':
+    case 'GreaterOrEqual':
+    case 'And':
+    case 'Or': {
+      const types: readonly ValueType[] =
+        call.name === 'And' || call.name === 'Or'
+          ? ['bool']
+          : call.name === 'Equal'
+            ? equalityTypes
+            : orderedTypes;
+      const l = expressionAt(firstAt, first);
+      if (!types.includes(l.type))
+        reject(
+          firstAt,
+          'rule.type',
+          `${call.name} 需要 ${types.join(' 或 ')} 表达式。`,
+        );
+      const r = expressionAt(secondAt, second, l.type);
+      return typed('bool', {
+        kind: 'predicate',
+        op: comparisonOperators[call.name],
+        left: l.expression,
+        right: r.expression,
+      });
+    }
+    case 'Not':
+      return typed('bool', {
+        kind: 'not',
+        value: expressionAt(firstAt, first, 'bool').expression,
+      });
+    case 'MinorUnits':
+      return typed('int', {
+        kind: 'minorUnits',
+        value: expressionAt(firstAt, first, 'money').expression,
+      });
+    case 'HasAny':
+      return typed('bool', {
+        kind: 'hasAny',
+        owner: collectionAt(firstAt, first),
+      });
+    case 'AnyEqual': {
+      const owner = collectionAt(firstAt, first);
+      const field = selectField(
+        secondAt,
+        owner,
+        text(secondAt, second),
+        equalityTypes,
+      );
+      const expected = expressionAt(thirdAt, third, field.attribute.valueType);
+      return typed('bool', {
+        kind: 'anyEqual',
+        field,
+        value: expected.expression,
+      });
+    }
+    case 'Collection':
+      return {
+        tag: 'collection',
+        definition: entityAt(firstAt, first, 'evidence'),
+      };
+    case 'Percentage':
+      return math(call, 'cnyPercentage', first, second);
+    case 'Min':
+      return math(call, 'cnyMin', first, second);
+    case 'ChangeRule': {
+      if (typeof first !== 'object' || first.tag !== 'rule')
+        reject(firstAt, 'type.rule', '需要 FindRule 定位的已有规则。');
+      const rule = plan.requireRule(firstAt, first.id);
+      const target = rule.kind === 'derivation' ? rule.target : undefined;
+      const owner = plan.resolve(
+        firstAt,
+        rule.kind === 'derivation'
+          ? rule.target.entityRef
+          : rule.trigger.subjectRef,
+      );
+      const targetField =
+        target &&
+        selectField(firstAt, owner, target.attribute, [rule.resultType]);
+      const result = expressionAt(secondAt, second, rule.resultType);
+      const lowered = lower(
+        plan,
+        secondAt,
+        result.type === 'money' && result.expression.kind === 'field'
+          ? { kind: 'exact', value: result.expression }
+          : result.expression,
+        targetField,
+      );
+      plan.emit(
+        call,
+        { op: 'change_rule', ref: rule.id, ...lowered },
+        rule.id,
+        owner.id,
+      );
+      return { tag: 'effect' };
+    }
+    case 'Derive':
+      return derive(plan, call, args);
+    case 'Require':
+      return requireRule(plan, call, args);
+    case 'Sum':
+    case 'Unique': {
+      const owner = collectionAt(firstAt, first);
+      const sum = call.name === 'Sum';
+      const field = selectField(
+        secondAt,
+        owner,
+        text(secondAt, second),
+        sum ? ['money'] : ['string', 'id'],
+      );
+      return sum
+        ? typed('money', { kind: 'sum', field })
+        : typed('bool', { kind: 'unique', field });
+    }
+    case 'SameCourse': {
+      const owner = collectionAt(firstAt, first);
+      const types = ['string', 'id'] as const;
+      const expected =
+        typeof second === 'object' && second.tag === 'entity'
+          ? selectField(
+              secondAt,
+              entityAt(secondAt, second, 'evidence'),
+              'course',
+              types,
+            )
+          : fieldAt(secondAt, second);
+      if (!types.some((type) => type === expected.attribute.valueType))
+        reject(
+          secondAt,
+          'rule.course',
+          '课程身份须由 ID 或稳定文本字段给出，不使用课程显示名称。',
+        );
+      const field = selectField(firstAt, owner, expected.attribute.name, types);
+      return typed('bool', { kind: 'sameCourse', field, expected });
+    }
+    case 'AllConfirmed': {
+      const owner = collectionAt(firstAt, first);
+      if (!isFulfillmentConfirmation(owner))
+        reject(
+          firstAt,
+          'rule.confirmation',
+          '只能检查履约确认集合，申请不能证明已确认。',
+        );
+      const field = selectField(firstAt, owner, 'confirmed_at', ['timestamp']);
+      return typed('bool', { kind: 'confirmed', field });
+    }
+    default:
+      return reject(call, 'builtin.unknown', `未知规则操作 ${call.name}。`);
+  }
+}

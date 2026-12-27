@@ -3,8 +3,11 @@ import {
   isAttributeName,
   type AttributeAST,
   type EntityAST,
+  type ValueType,
 } from '@evidence/schema';
 import { reject } from './plan.js';
+import type { CompositionValue } from './composition.js';
+import type { RuleValue } from './rules.js';
 
 export type Call = Extract<Expression, { kind: 'call' }>;
 export type Options = Map<string, Value>;
@@ -16,9 +19,12 @@ export type Value =
   | { tag: 'record'; fields: Options }
   | { tag: 'list'; items: Value[] }
   | { tag: 'money' | 'duration'; amount: number }
-  | { tag: 'type'; type: 'string' | 'timestamp' | 'money' }
+  | { tag: 'type'; type: ValueType }
   | { tag: 'field'; owner: EntityAST; attribute: AttributeAST }
-  | { tag: 'effect' };
+  | { tag: 'rule' | 'relationship'; id: string }
+  | { tag: 'effect' }
+  | CompositionValue
+  | RuleValue;
 
 export function text(pos: Position, value: Value | undefined) {
   if (typeof value !== 'string' || !value.trim())

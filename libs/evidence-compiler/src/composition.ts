@@ -1,0 +1,1029 @@
+import type { Position } from '@evidence/language';
+import {
+  AssumptionSchema,
+  DisputePlaybackSchema,
+  StoryInstanceOverridesSchema,
+  StoryKindSchema,
+  StoryStepIdSchema,
+  canonicalStepRef,
+  equalJsonData,
+  isStoryValueOfType,
+  isTimestampText,
+  slugifyIdentifier,
+  type DomainJourneyAST,
+  type DomainStoryAST,
+  type EntityAST,
+  type StoryStepAST,
+} from '@evidence/schema';
+import { PlanBuilder, reject } from './plan.js';
+import {
+  entityAt,
+  fieldName,
+  record,
+  text,
+  type Call,
+  type Value,
+} from './values.js';
+
+type Story = { tag: 'story'; id: string };
+type Journey = { tag: 'journey'; id: string };
+type Instance = {
+  tag: 'story-instance';
+  provider: string;
+  owner: string;
+  prefix: string;
+  through?: string;
+};
+type Step = {
+  tag: 'step';
+  story: string;
+  id: string;
+  instance?: Instance;
+  input?: true;
+};
+export type CompositionValue = Story | Journey | Instance | Step;
+type JsonObject = StoryStepAST['values'];
+type JsonValue = JsonObject[string];
+
+const arities = {
+  Story: 2,
+  FindStory: 1,
+  Journey: 2,
+  FindJourney: 1,
+  Perform: 3,
+  Expose: 2,
+  Use: 3,
+  Step: 2,
+  Input: 3,
+  ChangeStep: 2,
+  RemoveStep: 1,
+  Reorder: 2,
+  Assume: 2,
+  Dispute: 2,
+} as const;
+export const compositionArity = (name: string): number | undefined =>
+  Object.hasOwn(arities, name)
+    ? arities[name as keyof typeof arities]
+    : undefined;
+
+function list(at: Position, value: Value | undefined): Value[] {
+  if (typeof value !== 'object' || value.tag !== 'list')
+    reject(at, 'type.list', '需要显式的业务对象集合。');
+  return value.items;
+}
+function tagged<T extends CompositionValue['tag']>(
+  at: Position,
+  value: Value | undefined,
+  tag: T,
+) {
+  if (typeof value !== 'object' || value.tag !== tag)
+    reject(at, `type.${tag}`, `需要 ${tag} 引用。`);
+  return value as Extract<CompositionValue, { tag: T }>;
+}
+function factId(at: Position, value: Value | undefined) {
+  const id = text(at, value);
+  if (!StoryStepIdSchema.safeParse(id).success)
+    reject(
+      at,
+      'story.stepId',
+      '步骤或实例名称须为小写字母、数字、点、横线或下划线。',
+    );
+  return id;
+}
+function clock(at: Position, value: Value | undefined) {
+  if (value === undefined) return;
+  if (
+    typeof value !== 'string' ||
+    !isTimestampText(value) ||
+    !/(?:Z|[+-]\d\d:\d\d)$/u.test(value)
+  )
+    reject(at, 'story.clock', '请使用明确包含时区偏移的 ISO 8601 时刻。');
+  return value;
+}
+function json(at: Position, value: Value): JsonValue {
+  if (typeof value !== 'object') return value;
+  switch (value.tag) {
+    case 'money':
+      return { currency: 'CNY', minorUnits: value.amount };
+    case 'list':
+      return value.items.map((item) => json(at, item));
+    case 'record':
+      return Object.fromEntries(
+        [...value.fields].map(([key, item]) => [key, json(at, item)]),
+      );
+    default:
+      return reject(
+        at,
+        'type.fact',
+        '实例字段只接受已知事实值，不接受定义或待计算的规则。',
+      );
+  }
+}
+function values(
+  at: Position,
+  value: Value | undefined,
+  evidence: EntityAST,
+): JsonObject {
+  if (value === undefined) return {};
+  const result = new Map<string, JsonValue>();
+  for (const [selector, sample] of record(at, value)) {
+    const name = fieldName(at, selector);
+    const attr = evidence.attributes?.find(
+      (candidate) => candidate.name === name,
+    );
+    if (!attr)
+      reject(
+        at,
+        'field.unknown',
+        `「${evidence.label}」没有字段 ${selector}。`,
+        evidence.attributes?.map(({ name }) => name),
+      );
+    if (result.has(name)) reject(at, 'field.duplicate', `字段 ${name} 重复。`);
+    const raw = json(at, sample);
+    if (!isStoryValueOfType(raw, attr.valueType))
+      reject(
+        at,
+        'story.value',
+        `「${evidence.label}」的 ${name} 需要 ${attr.valueType} 类型的事实。`,
+      );
+    result.set(name, raw);
+  }
+  return Object.fromEntries(result);
+}
+
+/** Drafts use the authoritative story/journey shape; object refs are resolved by the model session. */
+export class Composition {
+  private readonly stories: Map<string, DomainStoryAST>;
+  private readonly journeys: Map<string, DomainJourneyAST>;
+  private readonly writes = new Map<string, Position>();
+  private readonly positions = new Map<string, Map<string, Position>>();
+  constructor(private readonly plan: PlanBuilder) {
+    this.stories = new Map(
+      plan.model.stories.map((story) => [story.id, story]),
+    );
+    this.journeys = new Map(
+      plan.model.journeys.map((journey) => [journey.id, journey]),
+    );
+  }
+  private authorized(at: Position) {
+    if (this.plan.scope.contexts !== 'all')
+      reject(
+        at,
+        'scope.denied',
+        '故事与旅程可引用多个上下文，需要完整模型范围。',
+      );
+  }
+  resolve(
+    at: Position,
+    kind: 'story' | 'journey',
+    id: string,
+  ): Story | Journey {
+    this.authorized(at);
+    const items = kind === 'story' ? this.stories : this.journeys;
+    if (!items.has(id))
+      reject(at, 'reference.invalid', '找不到此模型中的故事或旅程引用。');
+    this.plan.read(id);
+    return { tag: kind, id };
+  }
+  private find<T extends DomainStoryAST | DomainJourneyAST>(
+    at: Position,
+    entries: Iterable<T>,
+    title: string,
+  ) {
+    const matches = [...entries].filter((entry) => entry.title === title);
+    if (matches.length !== 1)
+      reject(
+        at,
+        matches.length ? 'identity.ambiguous' : 'flow.notFound',
+        `无法唯一定位「${title}」。`,
+        matches.map(({ id }) => id),
+        matches.length > 1,
+      );
+    this.plan.read(matches[0].id);
+    return matches[0];
+  }
+  private id(at: Position, kind: 'story' | 'journey', title: string) {
+    const entries = kind === 'story' ? this.stories : this.journeys;
+    if ([...entries.values()].some((flow) => flow.title === title))
+      reject(
+        at,
+        'identity.ambiguous',
+        `「${title}」已存在，请引用已有对象或区分名称。`,
+        undefined,
+        true,
+      );
+    const prefix = `${kind}.${slugifyIdentifier(title).slice(0, 40).replace(/-$/u, '') || 'n'}`;
+    let id = prefix;
+    const persisted =
+      kind === 'story' ? this.plan.model.stories : this.plan.model.journeys;
+    for (
+      let suffix = 2;
+      entries.has(id) || persisted.some((flow) => flow.id === id);
+      suffix++
+    )
+      id = `${prefix}-${suffix}`;
+    return id;
+  }
+  private update(at: Position, story: DomainStoryAST, step?: string) {
+    this.stories.set(story.id, story);
+    this.writes.set(story.id, at);
+    if (step) {
+      let positions = this.positions.get(story.id);
+      if (!positions) this.positions.set(story.id, (positions = new Map()));
+      positions.set(step, { line: at.line, column: at.column });
+    }
+  }
+  private story(at: Position, value: Value | undefined) {
+    const ref = tagged(at, value, 'story');
+    return (
+      this.stories.get(ref.id) ?? reject(at, 'flow.notFound', '找不到此故事。')
+    );
+  }
+  private authored(at: Position, ref: Step) {
+    const model = this.story(at, { tag: 'story', id: ref.story });
+    const step = model.steps.find(({ id }) => id === ref.id);
+    if (!step)
+      reject(
+        at,
+        'story.stepNotFound',
+        `「${model.title}」找不到原步骤 ${ref.id}。`,
+        model.steps.map(({ id }) => id),
+      );
+    return step;
+  }
+  private select(at: Position, ref: Story | Instance, id: string): Step {
+    const story = ref.tag === 'story' ? ref.id : ref.provider;
+    const step: Step = {
+      tag: 'step',
+      story,
+      id,
+      ...(ref.tag === 'story-instance' && { instance: ref }),
+    };
+    const source = this.authored(at, step);
+    if (
+      ref.tag === 'story-instance' &&
+      ref.through &&
+      source.sequence > this.authored(at, { ...step, id: ref.through }).sequence
+    )
+      reject(at, 'story.prefix', `步骤 ${id} 不在所选前置实例的范围内。`);
+    return step;
+  }
+  private reference(at: Position, story: DomainStoryAST, value: Value): string {
+    const ref = tagged(at, value, 'step');
+    if (!ref.input) this.authored(at, ref);
+    if (
+      ref.instance?.owner === story.id &&
+      story.prerequisites?.some(
+        (edge) => (edge.alias ?? edge.storyId) === ref.instance!.prefix,
+      )
+    )
+      return canonicalStepRef(ref.instance.prefix, ref.id);
+    if (!ref.instance && ref.story === story.id) return ref.id;
+    if (
+      !ref.instance &&
+      story.forkedFrom?.storyId === ref.story &&
+      !ref.input &&
+      this.authored(at, ref).sequence <=
+        this.authored(at, { ...ref, id: story.forkedFrom.stepId }).sequence
+    )
+      return canonicalStepRef(ref.story, ref.id);
+    reject(
+      at,
+      'story.dependency',
+      `请先将 ${ref.story} 声明为「${story.title}」的前置实例，再引用该实例输出。`,
+    );
+  }
+  private flow(at: Position, value: Value | undefined) {
+    if (
+      typeof value !== 'object' ||
+      (value.tag !== 'story' && value.tag !== 'journey')
+    )
+      reject(at, 'type.flow', '需要故事或旅程引用。');
+    const entry = (value.tag === 'story' ? this.stories : this.journeys).get(
+      value.id,
+    );
+    if (!entry) reject(at, 'flow.notFound', '找不到此故事或旅程。');
+    return { ref: value, entry };
+  }
+  private reviewTarget(at: Position, value: Value | undefined) {
+    if (typeof value === 'object' && value.tag === 'story')
+      return { storyId: this.story(at, value).id };
+    const step = tagged(at, value, 'step');
+    this.anchor(at, step, step.story);
+    return { storyId: step.story, stepId: step.id };
+  }
+  field(at: Position, value: Value, name: string): Value | undefined {
+    if (typeof value !== 'object') return;
+    if (value.tag === 'story' || value.tag === 'story-instance')
+      return this.select(at, value, fieldName(at, name));
+    if (value.tag === 'step') {
+      const step = this.authored(at, value);
+      const owner = this.plan.resolve(at, step.workObjectRef);
+      const normalized = fieldName(at, name);
+      const attribute = owner.attributes?.find(
+        (attr) => attr.name === normalized,
+      );
+      if (!attribute)
+        reject(
+          at,
+          'field.unknown',
+          `「${owner.label}」没有字段 ${name}。`,
+          owner.attributes?.map((attr) => attr.name),
+        );
+      return { tag: 'field', owner, attribute };
+    }
+    return undefined;
+  }
+  call(at: Call, args: Value[]): Value {
+    this.authorized(at);
+    const [a, b, c] = args;
+    switch (at.name) {
+      case 'Remove': {
+        const { ref: flow } = this.flow(at, a);
+        if (this.writes.has(flow.id))
+          reject(
+            at,
+            'change.conflict',
+            '不能移除当前稿中新增或已变更的故事或旅程。',
+          );
+        this.plan.remove(at, flow.tag, flow.id);
+        (flow.tag === 'story' ? this.stories : this.journeys).delete(flow.id);
+        return { tag: 'effect' };
+      }
+      case 'Change': {
+        const { ref: flow, entry } = this.flow(at, a);
+        const title = text(at, record(at, b, ['label']).get('label'));
+        const entries = flow.tag === 'story' ? this.stories : this.journeys;
+        for (const other of entries.values()) {
+          if (other.id !== flow.id && other.title === title)
+            reject(
+              at,
+              'identity.ambiguous',
+              `「${title}」已存在。`,
+              undefined,
+              true,
+            );
+        }
+        if (entry.title !== title) {
+          if ('steps' in entry) this.update(at, { ...entry, title });
+          else {
+            this.journeys.set(flow.id, { ...entry, title });
+            this.writes.set(flow.id, at);
+          }
+        }
+        return flow;
+      }
+      case 'Assume': {
+        const options = record(at, b, [
+          'impact',
+          'category',
+          'summary',
+          'rationale',
+          'currentChoice',
+          'alternatives',
+        ]);
+        const targets =
+          typeof a === 'object' && a.tag === 'list' ? a.items : [a];
+        const checked = AssumptionSchema.safeParse({
+          ...Object.fromEntries(
+            [...options].map(([key, value]) => [key, json(at, value)]),
+          ),
+          type: 'assumption',
+          id: 'pending',
+          status: 'ai_assumed',
+          targetRefs: targets.map((target) => this.reviewTarget(at, target)),
+        });
+        if (!checked.success)
+          reject(
+            at,
+            'assumption.invalid',
+            checked.error.issues.map(({ message }) => message).join(' '),
+          );
+        const {
+          type,
+          category,
+          impact,
+          summary,
+          rationale,
+          currentChoice,
+          alternatives,
+          targetRefs,
+        } = checked.data;
+        this.plan.emit(at, {
+          op: 'assumption',
+          assumption: {
+            type,
+            category,
+            impact,
+            summary,
+            rationale,
+            currentChoice,
+            alternatives,
+            targetRefs,
+          },
+        });
+        return { tag: 'effect' };
+      }
+      case 'Dispute': {
+        const step = tagged(at, a, 'step');
+        const targetStepRef = this.reviewTarget(at, step);
+        const options = record(at, b, [
+          'title',
+          'challengerRole',
+          'claim',
+          'field',
+          'evidence',
+          'verdict',
+          'suggestedGapFix',
+        ]);
+        const proofField = (ref: Step, value: Value | undefined) => {
+          const name = text(at, value);
+          if (name === 'asOf') return name;
+          const field = fieldName(at, name);
+          const owner = this.plan.resolve(
+            at,
+            this.authored(at, ref).workObjectRef,
+          );
+          if (!owner.attributes?.some(({ name }) => name === field))
+            reject(
+              at,
+              'field.unknown',
+              `「${owner.label}」没有字段 ${name}。`,
+              owner.attributes?.map(({ name }) => name),
+            );
+          return field;
+        };
+        const evidenceChain = list(at, options.get('evidence')).map((item) => {
+          const evidence = record(at, item, [
+            'step',
+            'evidenceLabel',
+            'field',
+            'explanation',
+          ]);
+          const proof = tagged(at, evidence.get('step'), 'step');
+          return {
+            stepRef: this.reviewTarget(at, proof),
+            evidenceLabel: text(at, evidence.get('evidenceLabel')),
+            proofField: proofField(proof, evidence.get('field')),
+            explanation: text(at, evidence.get('explanation')),
+          };
+        });
+        const checked = DisputePlaybackSchema.safeParse({
+          type: 'dispute_playback',
+          id: 'pending',
+          status: 'pending_review',
+          title: options.get('title'),
+          challengerRole: options.get('challengerRole'),
+          claim: options.get('claim'),
+          verdict: options.get('verdict'),
+          suggestedGapFix: options.get('suggestedGapFix'),
+          evidenceChain,
+          fieldTarget: {
+            targetStepRef,
+            fieldName: proofField(step, options.get('field')),
+          },
+        });
+        if (!checked.success)
+          reject(
+            at,
+            'dispute.invalid',
+            checked.error.issues.map(({ message }) => message).join(' '),
+          );
+        const {
+          type,
+          title,
+          challengerRole,
+          claim,
+          fieldTarget,
+          evidenceChain: chain,
+          verdict,
+          suggestedGapFix,
+        } = checked.data;
+        this.plan.emit(at, {
+          op: 'dispute',
+          dispute: {
+            type,
+            title,
+            challengerRole,
+            claim,
+            fieldTarget,
+            evidenceChain: chain,
+            verdict,
+            suggestedGapFix,
+          },
+        });
+        return { tag: 'effect' };
+      }
+      case 'FindStory':
+        return {
+          tag: 'story',
+          id: this.find(at, this.stories.values(), text(at, a)).id,
+        };
+      case 'FindJourney':
+        return {
+          tag: 'journey',
+          id: this.find(at, this.journeys.values(), text(at, a)).id,
+        };
+      case 'Story': {
+        const title = text(at, a);
+        const id = this.id(at, 'story', title);
+        const options = record(at, b, ['context', 'kind', 'fork', 'asOf']);
+        const primaryContextRef = entityAt(
+          at,
+          options.get('context'),
+          'context',
+        ).id;
+        const rawFork = options.get('fork');
+        const kind = StoryKindSchema.safeParse(
+          options.get('kind') ??
+            (rawFork === undefined ? 'primary' : 'breach_branch'),
+        );
+        if (
+          !kind.success ||
+          (kind.data === 'breach_branch') !== (rawFork !== undefined)
+        )
+          reject(
+            at,
+            'story.kind',
+            '仅违约分支需要明确的分叉原步骤。',
+            StoryKindSchema.options,
+          );
+        const asOf = clock(at, options.get('asOf'));
+        if (asOf && rawFork === undefined)
+          reject(at, 'story.fork', '分叉时点需要明确的原步骤。');
+        const source =
+          rawFork === undefined ? undefined : tagged(at, rawFork, 'step');
+        if (source) this.anchor(at, source, source.story);
+        this.update(at, {
+          type: 'story',
+          id,
+          title,
+          kind: kind.data,
+          primaryContextRef,
+          steps: [],
+          ...(source && {
+            forkedFrom: { storyId: source.story, stepId: source.id, asOf },
+          }),
+        });
+        return { tag: 'story', id };
+      }
+      case 'Journey': {
+        const title = text(at, a);
+        const root = this.story(at, b);
+        const id = this.id(at, 'journey', title);
+        this.journeys.set(id, {
+          type: 'journey',
+          id,
+          title,
+          rootStoryId: root.id,
+          prerequisiteBindings: [],
+          roleBindings: [],
+        });
+        this.writes.set(id, at);
+        return { tag: 'journey', id };
+      }
+      case 'Step': {
+        const ref =
+          typeof a === 'object' && a.tag === 'story-instance'
+            ? a
+            : tagged(at, a, 'story');
+        return this.select(at, ref, factId(at, b));
+      }
+      case 'Input': {
+        const story = this.story(at, a);
+        const id = factId(at, b);
+        this.freshFact(at, story, id);
+        const entityRef = entityAt(at, c).id;
+        this.update(
+          at,
+          { ...story, inputs: [...(story.inputs ?? []), { id, entityRef }] },
+          id,
+        );
+        return { tag: 'step', story: story.id, id, input: true };
+      }
+      case 'Perform': {
+        const story = this.story(at, a);
+        const evidence = entityAt(at, b);
+        if (
+          evidence.category !== 'evidence' &&
+          !(evidence.category === 'role' && evidence.kind === 'evidence')
+        )
+          reject(at, 'story.workObject', '步骤需要凭证定义或凭证角色槽。');
+        const options = record(at, c, [
+          'id',
+          'actor',
+          'activity',
+          'target',
+          'asOf',
+          'basedOn',
+          'values',
+        ]);
+        const id = factId(at, options.get('id'));
+        this.freshFact(at, story, id);
+        const basedOn = options.has('basedOn')
+          ? list(at, options.get('basedOn')).map((ref) =>
+              this.reference(at, story, ref),
+            )
+          : [];
+        if (new Set(basedOn).size !== basedOn.length)
+          reject(at, 'story.dependency', '不能重复绑定同一个步骤来源。');
+        const step: StoryStepAST = {
+          id,
+          sequence:
+            story.steps.reduce(
+              (last, item) => Math.max(last, item.sequence),
+              0,
+            ) + 1,
+          actorRef: entityAt(at, options.get('actor'), 'role').id,
+          activity: text(at, options.get('activity')),
+          workObjectRef: evidence.id,
+          basedOn,
+          values: values(at, options.get('values'), evidence),
+          ...(options.has('asOf') && { asOf: clock(at, options.get('asOf')) }),
+          ...(options.has('target') && {
+            targetActorRef: entityAt(at, options.get('target'), 'role').id,
+          }),
+        };
+        this.update(at, { ...story, steps: [...story.steps, step] }, id);
+        return { tag: 'step', story: story.id, id };
+      }
+      case 'Expose': {
+        const story = this.story(at, a);
+        const fields = record(at, b);
+        if (!fields.size)
+          reject(at, 'story.expose', '需要至少一个已知的步骤输出。');
+        for (const [name, value] of fields) {
+          const ref = tagged(at, value, 'step');
+          if (this.anchor(at, ref, story.id) !== fieldName(at, name))
+            reject(
+              at,
+              'story.expose',
+              '公开结果名必须指向一个同名稳定步骤，重开后才能解析。',
+              [ref.id],
+            );
+        }
+        return { tag: 'record', fields };
+      }
+      case 'Use':
+        return this.use(at, a, this.story(at, b), record(at, c));
+      case 'ChangeStep':
+      case 'RemoveStep': {
+        const ref = tagged(at, a, 'step');
+        const id = this.anchor(at, ref, ref.story);
+        const story = this.stories.get(ref.story)!;
+        const old = this.authored(at, ref);
+        if (at.name === 'RemoveStep')
+          this.update(
+            at,
+            { ...story, steps: story.steps.filter((step) => step !== old) },
+            id,
+          );
+        else {
+          const options = record(at, b, ['asOf', 'values', 'remove']);
+          const next = {
+            ...old,
+            values: {
+              ...old.values,
+              ...values(
+                at,
+                options.get('values'),
+                this.plan.resolve(at, old.workObjectRef),
+              ),
+            },
+          };
+          if (options.has('asOf')) next.asOf = clock(at, options.get('asOf'));
+          if (options.has('remove'))
+            for (const key of list(at, options.get('remove'))) {
+              const name = fieldName(at, text(at, key));
+              if (!Object.hasOwn(next.values, name))
+                reject(
+                  at,
+                  'field.unknown',
+                  `原步骤没有样本 ${name}。`,
+                  Object.keys(next.values),
+                );
+              delete next.values[name];
+            }
+          if (!equalJsonData(old, next))
+            this.update(
+              at,
+              {
+                ...story,
+                steps: story.steps.map((step) => (step === old ? next : step)),
+              },
+              id,
+            );
+        }
+        return { tag: 'effect' };
+      }
+      case 'Reorder': {
+        const story = this.story(at, a);
+        const ids = list(at, b).map((value) =>
+          this.anchor(at, tagged(at, value, 'step'), story.id),
+        );
+        if (
+          ids.length !== story.steps.length ||
+          new Set(ids).size !== ids.length
+        )
+          reject(at, 'story.order', '顺序必须恰好包含故事的每个原步骤一次。');
+        const steps = ids.map((id, index) => ({
+          ...this.authored(at, { tag: 'step', story: story.id, id }),
+          sequence: index + 1,
+        }));
+        if (!equalJsonData(story.steps, steps))
+          this.update(at, { ...story, steps });
+        return { tag: 'effect' };
+      }
+      default:
+        return reject(at, 'builtin.unknown', `未知组合操作 ${at.name}。`);
+    }
+  }
+  private freshFact(at: Position, story: DomainStoryAST, id: string) {
+    if (
+      [story.steps, story.inputs, story.fixtures].some((facts) =>
+        facts?.some((fact) => fact.id === id),
+      )
+    )
+      reject(at, 'story.duplicate', `「${story.title}」已使用 ${id}。`);
+  }
+  private anchor(at: Position, ref: Step, story: string) {
+    if (ref.instance || ref.input || ref.story !== story)
+      reject(
+        at,
+        'story.anchor',
+        '锚点必须是所选故事的原步骤，不是委托调用或输入槽。',
+      );
+    return this.authored(at, ref).id;
+  }
+  private use(
+    at: Position,
+    consumer: Value,
+    provider: DomainStoryAST,
+    options: Map<string, Value>,
+  ): Value {
+    const throughValue = options.get('through');
+    const through =
+      throughValue === undefined
+        ? undefined
+        : this.anchor(at, tagged(at, throughValue, 'step'), provider.id);
+    const check = (allowed: readonly string[]) => {
+      for (const key of options.keys())
+        if (!allowed.includes(key))
+          reject(at, 'field.unknown', `不支持绑定参数 ${key}。`, [...allowed]);
+    };
+    if (typeof consumer === 'object' && consumer.tag === 'story') {
+      check(['as', 'through']);
+      const story = this.story(at, consumer);
+      const alias = options.has('as')
+        ? factId(at, options.get('as'))
+        : undefined;
+      const prefix = alias ?? provider.id;
+      if (prefix === story.id || prefix === story.forkedFrom?.storyId)
+        reject(at, 'story.binding', `保留的前置实例名 ${prefix}。`);
+      const current = story.prerequisites?.find(
+        (edge) => (edge.alias ?? edge.storyId) === prefix,
+      );
+      const instance: Instance = {
+        tag: 'story-instance',
+        provider: provider.id,
+        owner: story.id,
+        prefix,
+        through,
+      };
+      if (current) {
+        if (current.storyId !== provider.id || current.stepId !== through)
+          reject(at, 'story.binding', `前置实例 ${prefix} 已绑定其他原件。`);
+        return instance;
+      }
+      const seen = new Set([provider.id]);
+      for (const id of seen) {
+        if (id === story.id)
+          reject(at, 'story.cycle', '故事前置依赖不能引用自己或形成环。');
+        const node = this.stories.get(id);
+        for (const edge of node?.prerequisites ?? []) seen.add(edge.storyId);
+        if (node?.forkedFrom) seen.add(node.forkedFrom.storyId);
+      }
+      const edge = {
+        storyId: provider.id,
+        ...(alias && { alias }),
+        ...(through && { stepId: through }),
+      };
+      this.update(at, {
+        ...story,
+        prerequisites: [...(story.prerequisites ?? []), edge],
+      });
+      return instance;
+    }
+    const journey = this.journeys.get(tagged(at, consumer, 'journey').id)!;
+    const root = this.stories.get(journey.rootStoryId)!;
+    if (options.has('slot')) {
+      check(['slot', 'through', 'as', 'inputs']);
+      const slot = tagged(at, options.get('slot'), 'step');
+      const target = this.authored(at, slot);
+      const role = this.plan.resolve(at, target.workObjectRef);
+      if (role.category !== 'role' || role.kind !== 'evidence')
+        reject(at, 'story.slot', `「${role.label}」不是凭证角色槽。`);
+      const candidates = provider.steps.filter((step) =>
+        this.plan.linked(step.workObjectRef, 'plays_role', role.id),
+      );
+      if (!through || !candidates.some(({ id }) => id === through))
+        reject(
+          at,
+          'story.return',
+          `「${provider.title}」必须返回实际承担「${role.label}」的凭证。`,
+          candidates.map(({ id }) => id),
+          candidates.length > 1,
+        );
+      const slotStepRef = canonicalStepRef(
+        slot.story,
+        this.anchor(at, slot, slot.story),
+      );
+      if (
+        journey.roleBindings.some(
+          (entry) =>
+            canonicalStepRef(root.id, entry.slotStepRef) === slotStepRef,
+        )
+      )
+        reject(at, 'story.binding', `凭证槽 ${slotStepRef} 已有绑定。`);
+      const inputBindings = Object.fromEntries(
+        [
+          ...(options.has('inputs') ? record(at, options.get('inputs')) : []),
+        ].map(([name, value]) => {
+          const input = provider.inputs?.find(({ id }) => id === name);
+          if (!input)
+            reject(
+              at,
+              'story.slotInput',
+              `提供方没有输入槽 ${name}。`,
+              provider.inputs?.map(({ id }) => id),
+            );
+          const source = tagged(at, value, 'step');
+          const sourceRef = source.input
+            ? this.stories
+                .get(source.story)
+                ?.inputs?.find(({ id }) => id === source.id)?.entityRef
+            : this.authored(at, source).workObjectRef;
+          if (sourceRef !== input.entityRef)
+            reject(
+              at,
+              'story.slotInput',
+              `「${name}」需要「${this.plan.resolve(at, input.entityRef).label}」原件。`,
+            );
+          return [
+            name,
+            this.reference(at, this.stories.get(slot.story)!, source),
+          ];
+        }),
+      );
+      const absent = provider.inputs?.filter(
+        ({ id }) => !Object.hasOwn(inputBindings, id),
+      );
+      if (absent?.length)
+        reject(
+          at,
+          'story.slotInput',
+          '还缺少提供方的输入原件。',
+          absent.map(
+            ({ id, entityRef }) =>
+              `${id}: ${this.plan.resolve(at, entityRef).label}`,
+          ),
+        );
+      const alias = options.has('as')
+        ? factId(at, options.get('as'))
+        : undefined;
+      this.journeys.set(journey.id, {
+        ...journey,
+        roleBindings: [
+          ...journey.roleBindings,
+          {
+            slotStepRef,
+            providerStoryId: provider.id,
+            returnStepId: through,
+            inputBindings,
+            alias,
+          },
+        ],
+      });
+    } else {
+      check(['at', 'through', 'overrides']);
+      const targetRef = factId(at, options.get('at'));
+      const edge = root.prerequisites?.find(
+        (item) => (item.alias ?? item.storyId) === targetRef,
+      );
+      if (!edge)
+        reject(
+          at,
+          'story.prerequisite',
+          `「${root.title}」没有前置槽 ${targetRef}。`,
+          root.prerequisites?.map((item) => item.alias ?? item.storyId),
+        );
+      if (
+        journey.prerequisiteBindings.some(
+          (item) =>
+            canonicalStepRef(root.id, item.targetRef) ===
+            canonicalStepRef(root.id, targetRef),
+        )
+      )
+        reject(at, 'story.binding', `前置槽 ${targetRef} 已有绑定。`);
+      const expected =
+        edge.stepId === undefined
+          ? undefined
+          : this.stories
+              .get(edge.storyId)!
+              .steps.find((step) => step.id === edge.stepId);
+      const actual = provider.steps.find(
+        ({ id }) => id === (through ?? expected?.id),
+      );
+      if (expected && actual?.workObjectRef !== expected.workObjectRef)
+        reject(
+          at,
+          'story.prerequisite',
+          `此槽需要「${this.plan.resolve(at, expected.workObjectRef).label}」的真实步骤。`,
+          provider.steps
+            .filter((step) => step.workObjectRef === expected.workObjectRef)
+            .map(({ id }) => id),
+        );
+      const raw = options.get('overrides');
+      let instanceOverrides;
+      if (raw !== undefined) {
+        const fields = record(at, raw, ['timeShift', 'label', 'steps']);
+        const steps = fields.get('steps');
+        const parsed = StoryInstanceOverridesSchema.safeParse({
+          ...(fields.has('timeShift') && {
+            timeShift: text(at, fields.get('timeShift')),
+          }),
+          ...(fields.has('label') && { label: text(at, fields.get('label')) }),
+          ...(steps !== undefined && {
+            steps: Object.fromEntries(
+              [...record(at, steps)].map(([selector, patch]) => {
+                const id = fieldName(at, selector);
+                const step = this.authored(at, {
+                  tag: 'step',
+                  story: provider.id,
+                  id,
+                });
+                const fields = record(at, patch, ['asOf', 'values']);
+                return [
+                  id,
+                  {
+                    ...(fields.has('asOf') && {
+                      asOf: clock(at, fields.get('asOf')),
+                    }),
+                    ...(fields.has('values') && {
+                      values: values(
+                        at,
+                        fields.get('values'),
+                        this.plan.resolve(at, step.workObjectRef),
+                      ),
+                    }),
+                  },
+                ];
+              }),
+            ),
+          }),
+        });
+        if (!parsed.success)
+          reject(at, 'story.overrides', parsed.error.issues[0].message);
+        instanceOverrides = parsed.data;
+      }
+      this.journeys.set(journey.id, {
+        ...journey,
+        prerequisiteBindings: [
+          ...journey.prerequisiteBindings,
+          {
+            targetRef,
+            providerStoryId: provider.id,
+            stepId: through,
+            instanceOverrides,
+          },
+        ],
+      });
+    }
+    this.writes.set(journey.id, at);
+    return { tag: 'effect' };
+  }
+  finish() {
+    for (const [id, at] of this.writes) {
+      const story = this.stories.get(id);
+      if (story) {
+        if (!story.steps.length)
+          reject(at, 'story.empty', '故事需要至少一个业务步骤。');
+        this.plan.emit(
+          at,
+          {
+            op: 'story',
+            story,
+            positions: Object.fromEntries(this.positions.get(id) ?? []),
+          },
+          id,
+        );
+      } else {
+        this.plan.emit(
+          at,
+          { op: 'journey', journey: this.journeys.get(id)! },
+          id,
+        );
+      }
+    }
+  }
+}

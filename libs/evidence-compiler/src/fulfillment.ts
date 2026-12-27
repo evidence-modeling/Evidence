@@ -28,7 +28,9 @@ function field(
     valueType,
     required: true,
     keyData: true,
-    source: { kind: 'fact' },
+    ...(name === 'id' && valueType === 'id'
+      ? {}
+      : { source: { kind: 'fact' } }),
     ...(timeRole && { timeRole }),
   };
 }
@@ -118,7 +120,7 @@ export function contract(
   ctx: EntityAST,
   options: Value,
 ) {
-  const fields = record(pos, options, ['buyer', 'seller', 'subject']);
+  const fields = record(pos, options);
   const buyer = partyRole(pos, fields.get('buyer'), ctx.id);
   const seller = partyRole(pos, fields.get('seller'), ctx.id);
   if (buyer === seller)
@@ -129,26 +131,110 @@ export function contract(
     kind: 'contract',
     contextRef: ctx.id,
     roleRefs: [buyer, seller],
-    attributes: times('contract'),
+    attributes: extendFields(pos, times('contract'), fields, [
+      'buyer',
+      'seller',
+      'subject',
+    ]),
   });
   plan.link(pos, 'references', sale, subject);
+  currencies(plan, pos, sale, sale.attributes ?? []);
   return sale;
 }
 
-function evidenceFields(pos: Position, options: Options, request: boolean) {
-  const attributes = times(
-    request ? 'fulfillment_request' : 'fulfillment_confirmation',
-  );
-  const names = new Set(attributes.map((a) => a.name));
+export function channel(
+  plan: PlanBuilder,
+  pos: Position,
+  label: string,
+  context: EntityAST,
+  options: Options,
+) {
+  const kind = options.get('kind');
+  if (kind !== 'rfp' && kind !== 'proposal')
+    reject(
+      pos,
+      'channel.kind',
+      '渠道凭证种类须为 rfp（征稿/询价）或 proposal（方案/评议）。',
+    );
+  const subjectMatter = options.get('subjectMatter');
+  if (subjectMatter !== undefined && subjectMatter !== 'service')
+    reject(pos, 'channel.subject', '渠道标的仅可显式声明为 service。');
+  const attributes = extendFields(pos, times(kind), options, [
+    'kind',
+    'issuer',
+    'subjectMatter',
+  ]);
+  const e = plan.create(pos, label, {
+    category: 'evidence',
+    kind,
+    contextRef: context.id,
+    responsibleRoleRef: partyRole(pos, options.get('issuer'), context.id),
+    ...(subjectMatter && { subjectMatter }),
+    attributes,
+  });
+  currencies(plan, pos, e, attributes);
+  return e;
+}
+
+export function supportingEvidence(
+  plan: PlanBuilder,
+  pos: Position,
+  anchor: EntityAST,
+  label: string,
+  options: Options,
+) {
+  if (anchor.category !== 'evidence')
+    reject(pos, 'type.entity', '支撑凭证需要一个已解析的业务凭证作为锚点。');
+  const issuer = options.get('issuer');
+  const responsibleRoleRef =
+    issuer === undefined
+      ? anchor.responsibleRoleRef
+      : partyRole(pos, issuer, anchor.contextRef);
+  if (!responsibleRoleRef)
+    reject(pos, 'evidence.issuer', '请明确留存原件的本地当事方角色。');
+  const attributes = extendFields(pos, times('other_evidence'), options, [
+    'issuer',
+  ]);
+  const original = plan.create(pos, label, {
+    category: 'evidence',
+    kind: 'other_evidence',
+    contextRef: anchor.contextRef,
+    responsibleRoleRef,
+    attributes,
+  });
+  plan.link(pos, 'references', anchor, original);
+  currencies(plan, pos, original, attributes);
+  return original;
+}
+
+export function declareFields(
+  plan: PlanBuilder,
+  pos: Position,
+  entity: EntityAST,
+  options: Options,
+) {
+  if (!options.size) reject(pos, 'field.empty', '需要至少一个有类型的新字段。');
+  const fields = extendFields(pos, [], options, [], entity.attributes);
+  const updated = plan.declareFields(pos, entity, fields);
+  currencies(plan, pos, updated, fields);
+  return updated;
+}
+
+function extendFields(
+  pos: Position,
+  attributes: AttributeAST[],
+  options: Options,
+  reserved: readonly string[],
+  existing: readonly AttributeAST[] = attributes,
+) {
+  const names = new Set(existing.map((a) => a.name));
   for (const [key, value] of options) {
-    if (
-      key === 'issuer' ||
-      (request && (key === 'debtor' || key === 'basedOn'))
-    )
-      continue;
+    if (reserved.includes(key)) continue;
     if (typeof value !== 'object' || value.tag !== 'type')
       reject(pos, 'type.field', `请为 ${key} 指定字段类型。`);
     const name = fieldName(pos, key);
+    if (name === 'id' && value.type !== 'id')
+      reject(pos, 'field.identity', '凭证的 id 属性必须使用 Id()。');
     if (names.has(name))
       reject(pos, 'field.duplicate', `属性 ${name} 重复或覆盖标准时标。`);
     names.add(name);
@@ -208,7 +294,12 @@ export function fulfillment(
     );
   const contextRef = parent.contextRef;
   const issuer = partyRole(pos, options.get('issuer'), contextRef);
-  const attributes = evidenceFields(pos, options, request);
+  const attributes = extendFields(
+    pos,
+    times(request ? 'fulfillment_request' : 'fulfillment_confirmation'),
+    options,
+    request ? ['issuer', 'debtor', 'basedOn'] : ['issuer'],
+  );
   let basis: EntityAST | undefined;
   if (request) {
     const debtor = partyRole(pos, options.get('debtor'), contextRef);
