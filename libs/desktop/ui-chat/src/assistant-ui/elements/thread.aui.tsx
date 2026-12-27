@@ -344,16 +344,17 @@ const ThreadHistorySkeleton: FC = () => (
   </div>
 );
 
-export const Thread: FC<{ components?: ThreadComponents }> = ({
-  components = EMPTY_COMPONENTS,
-}) => {
+export const Thread: FC<{
+  components?: ThreadComponents;
+  scrollToBottomOnRunStart?: boolean;
+}> = ({ components = EMPTY_COMPONENTS, scrollToBottomOnRunStart = false }) => {
   const { Welcome = ThreadWelcome, renderThreadFooter } = components;
   return (
     <ThreadComponentsContext.Provider value={components}>
       <ThreadPrimitive.Root className="aui-root aui-thread-root @container flex min-h-0 flex-1 flex-col bg-surface [--composer-radius:1rem]">
         <ThreadPrimitive.Viewport
           turnAnchor="bottom"
-          scrollToBottomOnRunStart={false}
+          scrollToBottomOnRunStart={scrollToBottomOnRunStart}
           data-slot="aui_thread-viewport"
           className="relative flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain"
         >

@@ -5,10 +5,13 @@ import type {
 } from '@evidence/protocol/modeling';
 import { expect, it, vi } from 'vitest';
 import { Changes, ModelingEvidence } from './ModelingEvidence';
-import type { ModelingConversationState } from './useModelingConversation';
+import { modelingReceipts } from './modelingReceipts';
+import type {
+  ModelingConversationState,
+  ModelingTurn as Turn,
+} from './useModelingConversation';
 
 type Chat = ModelingConversationState;
-type Turn = NonNullable<Chat['active']>;
 const taskId = 'test-task';
 const flowId = 'subscription';
 const payment: ModelingRef = { kind: 'step', id: 'payment' };
@@ -101,13 +104,14 @@ function setup(overrides: Partial<Turn>, currentTask = taskId) {
   const locate = vi.fn<Chat['locate']>();
   const begin = vi.fn<Chat['begin']>();
   const onSourceFilter = vi.fn<Chat['scope']['onSourceFilter']>();
+  const sourceAttribute = vi.fn<Chat['scope']['sourceAttribute']>();
   const chat = {
     scope: {
       revision: 11,
       connected: true,
       selection: { flowId },
       storyFiltered: false,
-      sourceAttribute: vi.fn(),
+      sourceAttribute,
       stepAttribute: vi.fn(),
       onSourceFilter,
       steps: [
@@ -132,13 +136,29 @@ function setup(overrides: Partial<Turn>, currentTask = taskId) {
     sameSelection: true,
     unavailable: false,
   };
-  render(<ModelingEvidence chat={chat} turn={turn} latest />);
-  return { locate, begin, onSourceFilter };
+  render(
+    <>
+      {modelingReceipts(turn).map((receipt) => (
+        <ModelingEvidence
+          key={receipt.sequence}
+          chat={chat}
+          turn={turn}
+          latest
+          receipt={receipt}
+        />
+      ))}
+    </>,
+  );
+  return { locate, begin, onSourceFilter, sourceAttribute };
 }
 
 it('keeps each publication’s own diff and replay, with only the live checkpoint undoable', () => {
   const first = commit(2, 10, 'payment-one');
   const current = commit(5, 11, 'payment-two');
+  current.changes.push(
+    { kind: 'story', id: 'story-handle' },
+    { kind: 'relationship', id: 'relation-handle' },
+  );
   const failure: Turn['rehearsals'][number] = {
     ...envelope(6, 11),
     kind: 'rehearsal.finished',
@@ -184,10 +204,17 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
         gaps: [],
       },
       failure,
+      {
+        ...failure,
+        ...envelope(9, 11, 'b'.repeat(64)),
+        gaps: [
+          { code: 'rehearsal.missing', message: '另一基线缺少签收记录。' },
+        ],
+      },
     ],
     sources: [{ event: sourceEvent, source }],
     finished: {
-      ...envelope(9, 11),
+      ...envelope(10, 11),
       kind: 'task.finished',
       status: 'failed',
       saved: true,
@@ -200,6 +227,10 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
   expect(older.getByText('模型有新版本，待重新核算。')).toBeVisible();
   expect(latest.getByText('正式回放未通过 · 3/4 步')).toBeVisible();
   expect(latest.getByText('开通阅读时还没有到账凭证。')).toBeVisible();
+  expect(latest.getByText('3 个模型对象变更')).toBeVisible();
+  expect(latest.getByText('1 个步骤、1 个业务故事、1 条关系')).toBeVisible();
+  expect(latest.queryByText('另一基线缺少签收记录。')).not.toBeInTheDocument();
+  expect(screen.getByText('另一基线缺少签收记录。')).toBeVisible();
   fireEvent.click(older.getByText('查看差异', { exact: true }));
   fireEvent.click(latest.getByText('查看差异', { exact: true }));
   expect(older.getByText('银行转账', { exact: true })).toBeVisible();
@@ -211,9 +242,6 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
     screen.queryByText(/actor-internal-id|story-handle/),
   ).not.toBeInTheDocument();
   expect(screen.getByText('预检差异 · 未保存')).toBeVisible();
-  expect(
-    screen.getByText('变更已保存，但回答中断，未能给出最终结论。'),
-  ).toBeVisible();
   expect(
     older.queryByRole('button', { name: '撤销本次修改' }),
   ).not.toBeInTheDocument();
@@ -296,7 +324,7 @@ it('shows archived source evidence read-only even at the current revision', () =
     kind: 'source.resolved' as const,
     sources: [source],
   };
-  const { locate, onSourceFilter } = setup(
+  const { locate, onSourceFilter, sourceAttribute } = setup(
     { commits: [commit(1, 11, 'old-task')], sources: [{ event, source }] },
     'different-task',
   );
@@ -316,4 +344,142 @@ it('shows archived source evidence read-only even at the current revision', () =
   ).not.toBeInTheDocument();
   expect(locate).not.toHaveBeenCalled();
   expect(onSourceFilter).not.toHaveBeenCalled();
+  expect(sourceAttribute).not.toHaveBeenCalled();
+});
+
+it.each(['approval', 'denied', 'cancelled'] as const)(
+  'hides only the precheck owned by the %s decision',
+  (reason) => {
+    const operationId = 'needs-review';
+    const decision: Partial<Turn> =
+      reason === 'cancelled'
+        ? {
+            activities: [
+              {
+                ...envelope(3, 11),
+                kind: 'task.activity',
+                activityId: 'review',
+                phase: 'tool',
+                status: 'completed',
+                label: '提交修改',
+                operationId,
+                outcome: 'cancelled',
+              },
+            ],
+            finished: {
+              ...envelope(4, 11),
+              kind: 'task.finished',
+              status: 'cancelled',
+              saved: false,
+              verified: false,
+            },
+          }
+        : {
+            blocked: {
+              ...envelope(3, 11),
+              kind: 'task.blocked',
+              operationId,
+              reason,
+            },
+          };
+    setup({
+      ...decision,
+      previews: [
+        preview(1, 11, operationId, '签字'),
+        preview(2, 11, 'review-only', '盖章'),
+      ],
+    });
+    fireEvent.click(screen.getByText('预检差异 · 未保存'));
+    expect(screen.getByText('盖章', { exact: true })).toBeVisible();
+    expect(screen.queryByText('签字', { exact: true })).not.toBeInTheDocument();
+  },
+);
+
+it.each([true, false])(
+  'keeps an unknown operation’s precheck only when there is a difference to inspect (%s)',
+  (hasDiff) => {
+    const unknown = preview(1, 11, 'awaiting-verification', '纸质');
+    setup({
+      previews: [
+        { ...unknown, diff: hasDiff ? unknown.diff : [] },
+        preview(2, 11, 'review-only', '电子'),
+      ],
+      blocked: {
+        ...envelope(3, 11),
+        kind: 'task.blocked',
+        operationId: unknown.operationId,
+        reason: 'unknown',
+        operationRef: { kind: 'operation', id: unknown.operationId },
+      },
+    });
+    if (hasDiff) {
+      fireEvent.click(screen.getByText('查看待查证变更'));
+      expect(screen.getByText('纸质', { exact: true })).toBeVisible();
+    } else {
+      expect(screen.queryByText('查看待查证变更')).not.toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByText('预检差异 · 未保存'));
+    expect(screen.getByText('电子', { exact: true })).toBeVisible();
+  },
+);
+
+it('retains official citation order and numbers when expanding and filtering sources', () => {
+  const row = (
+    sequence: number,
+    revision: number,
+    field: string,
+    fieldLabel: string,
+    citation?: number,
+    jump = true,
+  ): Turn['sources'][number] => {
+    const source = {
+      ref: payment,
+      field,
+      fieldLabel,
+      title: '凭证',
+      value: fieldLabel,
+      jump,
+      location: jump ? paymentLocation : undefined,
+    };
+    return {
+      event: {
+        ...envelope(sequence, revision),
+        kind: 'source.resolved',
+        sources: [source],
+      },
+      source,
+      citation,
+    };
+  };
+  const cited = row(2, 11, 'amount', '金额', 2);
+  const { locate } = setup({
+    sources: [
+      row(1, 11, 'method', '方式'),
+      cited,
+      row(3, 11, 'date', '日期', 1, false),
+      row(4, 11, 'amount', '金额'),
+      row(5, 10, 'amount', '旧金额'),
+    ],
+  });
+  const sources = within(screen.getByRole('region', { name: '来源' }));
+  expect(
+    sources.getAllByText(/^\[[12]\]/u).map((item) => item.textContent),
+  ).toEqual(['[1] 凭证 · 日期', '[2] 凭证 · 金额']);
+  expect(
+    sources.queryByRole('button', { name: /方式/u }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(sources.getByRole('button', { name: '全部来源（4）' }));
+  expect(sources.getByRole('button', { name: '凭证 · 方式' })).toBeVisible();
+  expect(sources.getByRole('button', { name: '凭证 · 旧金额' })).toBeDisabled();
+  expect(sources.getByText('旧金额 · 来源已过期')).toBeVisible();
+  fireEvent.click(
+    sources.getByRole('checkbox', { name: '只看可定位原件（2/4 项）' }),
+  );
+  expect(sources.queryByText('[1] 凭证 · 日期')).not.toBeInTheDocument();
+  fireEvent.click(sources.getByRole('button', { name: '[2] 凭证 · 金额' }));
+  expect(locate).toHaveBeenCalledExactlyOnceWith(
+    cited.event,
+    payment,
+    'amount',
+  );
 });

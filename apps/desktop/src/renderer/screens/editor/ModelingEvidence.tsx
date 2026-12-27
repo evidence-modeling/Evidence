@@ -5,7 +5,6 @@ import { formatBusinessQuantity } from '@evidence/model-core';
 import type {
   ModelingRef,
   ModelingSourceLocation,
-  ModelingWorkbenchEvent,
 } from '@evidence/protocol/modeling';
 import {
   equalJsonData,
@@ -13,7 +12,11 @@ import {
   JSON_VALUE_SCHEMAS,
   type AttributeAST,
 } from '@evidence/schema';
-import type { ModelingConversationState } from './useModelingConversation';
+import type { ModelingReceipt } from './modelingReceipts';
+import type {
+  ModelingConversationState,
+  ModelingTurn,
+} from './useModelingConversation';
 
 type Chat = Pick<
   ModelingConversationState,
@@ -31,13 +34,17 @@ type Chat = Pick<
     | 'steps'
   >;
 };
-type Turn = NonNullable<ModelingConversationState['active']>;
-type SourceRow = Turn['sources'][number];
-type Preview = Extract<ModelingWorkbenchEvent, { kind: 'draft.checked' }>;
-type Commit = Extract<ModelingWorkbenchEvent, { kind: 'model.committed' }>;
-type Replay = Extract<ModelingWorkbenchEvent, { kind: 'rehearsal.finished' }>;
+type SourceRow = ModelingTurn['sources'][number];
+type Preview = ModelingTurn['previews'][number];
+type Commit = ModelingTurn['commits'][number];
+type Replay = ModelingTurn['rehearsals'][number];
 type Change = Preview['diff'][number];
-type EvidenceProps = { chat: Chat; turn: Turn; latest: boolean };
+type EvidenceProps = {
+  chat: Chat;
+  turn: ModelingTurn;
+  latest: boolean;
+  receipt: ModelingReceipt;
+};
 type StepAttribute = Chat['scope']['stepAttribute'];
 
 const fieldText: Record<string, string> = {
@@ -77,6 +84,19 @@ const refText: Partial<Record<ModelingRef['kind'], string>> = {
   example: '案例',
   assumption: '假设',
   dispute: '待讨论事项',
+};
+const changeCategory: Partial<Record<ModelingRef['kind'], string>> = {
+  context: '个业务范围',
+  entity: '个实体',
+  relationship: '条关系',
+  role: '个角色',
+  rule: '条规则',
+  story: '个业务故事',
+  journey: '个业务旅程',
+  step: '个步骤',
+  example: '个案例',
+  assumption: '条假设',
+  dispute: '项待讨论事项',
 };
 const checkText: Record<string, string> = {
   'persistence.reread': '保存后回读',
@@ -350,17 +370,23 @@ function Sources({
   const [expanded, setExpanded] = useState(false);
   const [sourcesOnly, setSourcesOnly] = useState(false);
   const sourcesId = useId();
-  const linked = rows.filter(
-    ({ event, source }) =>
-      source.jump &&
-      event.taskId === chat.task?.id &&
-      event.base.revision === scope.revision,
-  );
-  const shown = expanded
-    ? sourcesOnly
-      ? linked
-      : rows
-    : rows.filter(({ source }) => source.jump).slice(0, 2);
+  const linked = expanded
+    ? rows.filter(
+        ({ event, source }) =>
+          source.jump &&
+          event.taskId === chat.task?.id &&
+          event.base.revision === scope.revision,
+      )
+    : [];
+  let shown = sourcesOnly ? linked : rows;
+  if (!expanded) {
+    shown = [];
+    for (const row of rows) {
+      if (row.citation === undefined && !row.source.jump) continue;
+      shown.push(row);
+      if (shown.length === 2) break;
+    }
+  }
   const relatedSteps = new Set<string>();
   if (latest && expanded) {
     for (const {
@@ -376,6 +402,7 @@ function Sources({
   }
   const canFilter =
     latest &&
+    expanded &&
     (relatedSteps.size > 0 ||
       (scope.storyFiltered &&
         rows.some(
@@ -386,16 +413,19 @@ function Sources({
   return (
     <section className="flex min-w-0 flex-col gap-2 text-xs" aria-label="来源">
       <div className="flex flex-wrap items-center gap-1">
-        {shown.map(({ event, source }) => {
+        {shown.map(({ event, source, citation }) => {
           const stale = event.base.revision !== scope.revision;
+          const current = !stale && event.taskId === chat.task?.id;
           const attribute =
-            source.location && !stale
+            source.location && current
               ? scope.sourceAttribute(source.location, source.field)
               : undefined;
           const name =
             source.fieldLabel ?? attribute?.label ?? fieldLabel(source.field);
-          const label =
+          const title =
             source.title === name ? name : `${source.title} · ${name}`;
+          const label =
+            citation === undefined ? title : `[${citation}] ${title}`;
           return (
             <div
               key={`${event.sequence}:${source.ref.kind}:${source.ref.id}:${source.field}`}
@@ -406,9 +436,7 @@ function Sources({
                   size="xs"
                   variant="outline"
                   className="h-auto max-w-full min-w-0 justify-start py-1 text-left whitespace-normal"
-                  disabled={
-                    !scope.connected || stale || event.taskId !== chat.task?.id
-                  }
+                  disabled={!scope.connected || !current}
                   onClick={() => void locate(event, source.ref, source.field)}
                 >
                   <FileText aria-hidden data-icon="inline-start" />
@@ -430,7 +458,7 @@ function Sources({
           size="xs"
           variant="ghost"
           aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
+          onClick={() => setExpanded((open) => !open)}
         >
           {expanded ? '收起来源' : `全部来源（${rows.length}）`}
         </Button>
@@ -545,9 +573,7 @@ function Precheck({
 }) {
   return (
     <div className="rounded-lg border border-border px-3 py-2">
-      <Disclosure
-        label={unknown ? '预检差异 · 保存待核实' : '预检差异 · 未保存'}
-      >
+      <Disclosure label={unknown ? '查看待查证变更' : '预检差异 · 未保存'}>
         <p className="text-muted-foreground">
           依据版本 v{preview.base.revision} · {preview.diff.length} 项差异
         </p>
@@ -686,13 +712,6 @@ function Rehearsal({
   );
 }
 
-type SavedReceipt = {
-  commit: Commit;
-  preview?: Preview;
-  replays: Replay[];
-  sources: SourceRow[];
-};
-
 function Saved({
   chat,
   receipt,
@@ -701,7 +720,7 @@ function Saved({
   latest,
 }: {
   chat: Chat;
-  receipt: SavedReceipt;
+  receipt: Extract<ModelingReceipt, { kind: 'save' }>;
   canUndo: boolean;
   newestReplay: Replay | undefined;
   latest: boolean;
@@ -723,8 +742,21 @@ function Saved({
   const firstTitle =
     primaryLocation?.location.title ?? preview?.impact[0]?.summary;
   const undoable = canUndo && !stale && checkpoint.kind === 'checkpoint';
-  const failedCheck = commit.checks.find(({ passed }) => !passed);
+  const failedCheck = commit.checks.some(({ passed }) => !passed);
   const stepAttribute = stale ? undefined : scope.stepAttribute;
+  const categories = new Map<string, number>();
+  let categorized = 0;
+  for (const { kind } of commit.changes) {
+    const category = changeCategory[kind];
+    if (category) {
+      categories.set(category, (categories.get(category) ?? 0) + 1);
+      categorized++;
+    }
+  }
+  const summary = Array.from(
+    categories,
+    ([category, count]) => `${count} ${category}`,
+  ).join('、');
   return (
     <section
       aria-label={`已保存版本 ${base.revision}`}
@@ -737,9 +769,15 @@ function Saved({
         </span>
         {firstTitle && <span>{firstTitle}</span>}
         <span className="text-muted-foreground">
-          {commit.changes.length} 项变更{stale && ' · 历史版本'}
+          {commit.changes.length} 个模型对象变更{stale && ' · 历史版本'}
         </span>
       </p>
+      {summary && (
+        <p className="text-xs text-muted-foreground">
+          {categorized < commit.changes.length && '其中：'}
+          {summary}
+        </p>
+      )}
       {(primaryLocation || undoable) && (
         <div className="flex flex-wrap items-center gap-2">
           {primaryLocation && (
@@ -836,126 +874,51 @@ function Saved({
   );
 }
 
-export function ModelingEvidence({ chat, turn, latest }: EvidenceProps) {
-  const { commits, previews, rehearsals, sources, finished, blocked } = turn;
-  if (!commits.length && !previews.length && !rehearsals.length) {
-    return sources.length ? (
-      <Sources chat={chat} rows={sources} latest={latest} />
-    ) : null;
-  }
-
-  const rows: Array<Preview | Commit | Replay | SourceRow> = [
-    ...previews,
-    ...commits,
-    ...rehearsals,
-    ...sources,
-  ];
-  rows.sort(
-    (left, right) =>
-      ('event' in left ? left.event : left).sequence -
-      ('event' in right ? right.event : right).sequence,
-  );
-  const latestPreview = new Map<string, Preview>();
-  const saved = new Map<number, SavedReceipt>();
-  const savedByBase = new Map<string, SavedReceipt>();
-  const paired = new Set<number>();
-  const standalone: SourceRow[] = [];
-  for (const row of rows) {
-    const event = 'event' in row ? row.event : row;
-    const baseKey = `${event.taskId}:${event.base.revision}:${event.base.digest}`;
-    if ('event' in row) {
-      (savedByBase.get(baseKey)?.sources ?? standalone).push(row);
-    } else if (row.kind === 'draft.checked') {
-      latestPreview.set(row.operationId, row);
-    } else if (row.kind === 'model.committed') {
-      const preview = latestPreview.get(row.operationId);
-      if (preview) {
-        paired.add(preview.sequence);
-        latestPreview.delete(row.operationId);
-      }
-      const receipt: SavedReceipt = {
-        commit: row,
-        preview,
-        replays: [],
-        sources: [],
-      };
-      saved.set(row.sequence, receipt);
-      savedByBase.set(baseKey, receipt);
-    } else {
-      const receipt = savedByBase.get(baseKey);
-      if (receipt) {
-        receipt.replays.push(row);
-        paired.add(row.sequence);
-      }
-    }
-  }
-  const latestCommit = commits.at(-1);
-  const newestReplay = rehearsals.at(-1);
-  const activeProposal = latest ? blocked?.proposal : undefined;
-  const proposalPreview =
-    activeProposal && latestPreview.get(activeProposal.operationId);
+export function ModelingEvidence({
+  chat,
+  turn,
+  latest,
+  receipt,
+}: EvidenceProps) {
   const { task } = chat;
-  return (
-    <div className="flex min-w-0 flex-col gap-2 [overflow-wrap:anywhere]">
-      {rows.map((event) => {
-        if ('event' in event) return null;
-        switch (event.kind) {
-          case 'draft.checked':
-            if (paired.has(event.sequence) || event === proposalPreview)
-              return null;
-            return (
-              <Precheck
-                key={event.sequence}
-                preview={event}
-                scope={chat.scope}
-                unknown={
-                  blocked?.reason === 'unknown' &&
-                  (blocked.operationId === event.operationId ||
-                    (!blocked.operationId && event === previews.at(-1)))
-                }
-              />
-            );
-          case 'model.committed':
-            return (
-              <Saved
-                key={event.sequence}
-                chat={chat}
-                receipt={saved.get(event.sequence)!}
-                canUndo={
-                  latest &&
-                  event === latestCommit &&
-                  !!task &&
-                  event.taskId === task.id &&
-                  chat.sameSelection &&
-                  chat.mode === task.mode
-                }
-                newestReplay={newestReplay}
-                latest={latest}
-              />
-            );
-          case 'rehearsal.finished':
-            return paired.has(event.sequence) ? null : (
-              <div
-                key={event.sequence}
-                className="rounded-lg border border-border px-3 py-2"
-              >
-                <Rehearsal
-                  chat={chat}
-                  rehearsal={event}
-                  canExit={latest && event === newestReplay}
-                />
-              </div>
-            );
-        }
-      })}
-      {!!standalone.length && (
-        <Sources chat={chat} rows={standalone} latest={latest} />
-      )}
-      {!!commits.length && finished?.status === 'failed' && !turn.answer && (
-        <p className="text-xs text-warning">
-          变更已保存，但回答中断，未能给出最终结论。
-        </p>
-      )}
-    </div>
-  );
+  const newestReplay = turn.rehearsals.at(-1);
+  switch (receipt.kind) {
+    case 'precheck':
+      return (
+        <Precheck
+          preview={receipt.preview}
+          scope={chat.scope}
+          unknown={receipt.unknown}
+        />
+      );
+    case 'save':
+      return (
+        <Saved
+          chat={chat}
+          receipt={receipt}
+          canUndo={
+            latest &&
+            receipt.commit === turn.commits.at(-1) &&
+            !!task &&
+            receipt.commit.taskId === task.id &&
+            chat.sameSelection &&
+            chat.mode === task.mode
+          }
+          newestReplay={newestReplay}
+          latest={latest}
+        />
+      );
+    case 'replay':
+      return (
+        <div className="rounded-lg border border-border px-3 py-2">
+          <Rehearsal
+            chat={chat}
+            rehearsal={receipt.rehearsal}
+            canExit={latest && receipt.rehearsal === newestReplay}
+          />
+        </div>
+      );
+    case 'sources':
+      return <Sources chat={chat} rows={receipt.sources} latest={latest} />;
+  }
 }

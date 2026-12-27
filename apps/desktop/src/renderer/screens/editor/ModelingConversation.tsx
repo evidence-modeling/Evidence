@@ -1,12 +1,8 @@
 import { useId, useState } from 'react';
 import { CircleDot, ShieldCheck } from 'lucide-react';
-import {
-  ToolCardShell,
-  ToolGroupRoot,
-  ToolGroupTrigger,
-  ToolGroupContent,
-  type ToolCardStatus,
-} from '@evidence/desktop-ui-chat';
+import type { ThreadComponents } from '@evidence/desktop-ui-chat';
+import { ModelingTimeline, ModelingActivity } from './ModelingTimeline';
+import { annotatedAnswer } from './modelingParts';
 import { Button, cn } from '@evidence/desktop-ui-kit';
 import type { ModelingWorkbenchEvent } from '@evidence/protocol/modeling';
 import { ModelingEvidence, Changes } from './ModelingEvidence';
@@ -14,7 +10,6 @@ import type { ModelingConversationState } from './useModelingConversation';
 
 type Blocked = Extract<ModelingWorkbenchEvent, { kind: 'task.blocked' }>;
 type Turn = NonNullable<ModelingConversationState['active']>;
-type Activity = Turn['activities'][number];
 
 type Recovery = 'current' | 'read';
 type Notice = { text: string; recovery?: Recovery };
@@ -107,242 +102,6 @@ const recoveryByReason: Record<Blocked['reason'], Notice> = {
     text: '本次操作中断。请先查看已有来源和变更记录，再决定如何继续。',
   },
 };
-
-const activityOutcomes: Record<
-  string,
-  [label: string, tone: 'success' | 'warning' | 'error' | 'neutral']
-> = {
-  ok: ['已核对', 'success'],
-  answered: ['已核验', 'success'],
-  passed: ['检查通过', 'success'],
-  previewed: ['预检通过，未保存', 'success'],
-  committed: ['已保存', 'success'],
-  unchanged: ['没有需要保存的变更', 'neutral'],
-  needs_facts: ['缺少业务事实', 'warning'],
-  needs_approval: ['等待批准', 'warning'],
-  gaps: ['存在缺口', 'warning'],
-  invalid: ['未通过检查', 'error'],
-  invalid_arguments: ['调用参数不符合要求', 'error'],
-  duplicate_read: ['没有新增依据', 'neutral'],
-  denied: ['未获授权', 'warning'],
-  stale: ['版本已变化', 'warning'],
-  unknown: ['写入结果待查证', 'warning'],
-  failed: ['执行未成功', 'error'],
-  stopped: ['未执行', 'neutral'],
-  cancelled: ['已停止', 'neutral'],
-};
-
-function toolStatus(activity: Activity, running: boolean): ToolCardStatus {
-  if (activity.status === 'started') return running ? 'running' : 'cancelled';
-  if (activity.outcome === 'cancelled' || activity.outcome === 'stopped')
-    return 'cancelled';
-  const tone =
-    activity.outcome && Object.hasOwn(activityOutcomes, activity.outcome)
-      ? activityOutcomes[activity.outcome]?.[1]
-      : undefined;
-  if (tone === 'warning') return 'warn';
-  return activity.status === 'failed' || tone === 'error' ? 'error' : 'ok';
-}
-function activityTitle(a: Activity, running: boolean) {
-  if (a.status === 'started')
-    return running ? `正在${a.label}…` : `${a.label} · 未返回结果`;
-  const detail =
-    a.detail ??
-    (a.outcome && Object.hasOwn(activityOutcomes, a.outcome)
-      ? activityOutcomes[a.outcome]?.[0]
-      : undefined) ??
-    (a.status === 'failed' ? '执行未成功' : '已完成');
-  return `${a.label} · ${detail}`;
-}
-function groupTitle(rows: Activity[], running: boolean, attention: number) {
-  const current = running && rows.findLast((row) => row.status === 'started');
-  if (current) return activityTitle(current, true);
-  const [only] = rows;
-  if (
-    only &&
-    rows.length === 1 &&
-    !only.items?.some((item) => item.category === 'write')
-  )
-    return activityTitle(only, running);
-  const counts = { read: 0, write: 0, check: 0, delivery: 0 };
-  for (const row of rows) {
-    if (row.toolName === 'execute') {
-      const reads = row.items?.filter((i) => i.category === 'read').length ?? 0;
-      counts.read += reads;
-      if (row.outcome === 'committed')
-        counts.write += (row.items?.length ?? 0) - reads || 1;
-      else if (row.outcome === 'previewed') counts.check++;
-    } else if (toolStatus(row, running) === 'ok' || row.outcome === 'gaps')
-      counts[row.category ?? 'read']++;
-  }
-  const summary = [
-    counts.write && `完成 ${counts.write} 项建模调整`,
-    counts.read && `查阅 ${counts.read} 项上下文`,
-    counts.check &&
-      (counts.check === 1 ? '完成业务检查' : `完成 ${counts.check} 项业务检查`),
-    counts.delivery &&
-      (counts.delivery === 1
-        ? '完成交付核验'
-        : `完成 ${counts.delivery} 项交付核验`),
-  ]
-    .filter(Boolean)
-    .join('，');
-  return (
-    [summary, attention ? `${attention} 项需关注` : '']
-      .filter(Boolean)
-      .join(' · ') || '核对过程'
-  );
-}
-function ActivityGroup({
-  rows,
-  running,
-  engineering,
-  cancelled,
-}: {
-  rows: Activity[];
-  running: boolean;
-  engineering: boolean;
-  cancelled: boolean;
-}) {
-  const attention = rows.filter((row) =>
-    ['warn', 'error'].includes(toolStatus(row, running)),
-  ).length;
-  const current = running
-    ? rows.findLast((a) => a.status === 'started')
-    : undefined;
-  const active = !!current;
-  // A live expansion is transient. Keep explicit choices, but reveal new issues.
-  const [choice, choose] = useState<{ open: boolean; attention: number }>();
-  const open =
-    choice && choice.attention >= attention
-      ? choice.open
-      : active || attention > 0;
-  return (
-    <ToolGroupRoot
-      variant="ghost"
-      open={open}
-      onOpenChange={(open) => choose({ open, attention })}
-    >
-      <ToolGroupTrigger
-        className="max-w-full"
-        label={
-          cancelled ? '建模过程 · 已停止' : groupTitle(rows, running, attention)
-        }
-        active={active}
-      />
-      <ToolGroupContent unmount>
-        {rows.map((a) => {
-          if (a === current) return null;
-          const status = toolStatus(a, running);
-          const details = engineering ? (
-            <p className="font-mono tabular-nums">
-              {[
-                a.toolName,
-                a.view,
-                a.outcome,
-                a.durationMs === undefined ? undefined : `${a.durationMs} ms`,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-          ) : null;
-          const commands = a.toolName === 'execute' && a.items?.length;
-          const location = a.view === 'sources' && a.items?.[0]?.label;
-          const shared =
-            location &&
-            a.items?.every((item) => item.label === location && item.detail);
-          return (
-            <div key={a.activityId} className="min-w-0 space-y-1">
-              <ToolCardShell title={activityTitle(a, running)} status={status}>
-                {!commands && a.items?.length ? (
-                  <>
-                    {shared && <p className="font-medium">{location}</p>}
-                    <ul className="space-y-1">
-                      {a.items.map((item, i) => (
-                        <li key={i}>
-                          {shared
-                            ? item.detail
-                            : [item.label, item.detail]
-                                .filter(Boolean)
-                                .join(' · ')}
-                        </li>
-                      ))}
-                    </ul>
-                    {details}
-                  </>
-                ) : (
-                  details
-                )}
-              </ToolCardShell>
-              {commands ? (
-                <div className="ml-3 space-y-1 border-l border-border pl-2">
-                  {a.items?.map((item, i) => (
-                    <ToolCardShell
-                      key={i}
-                      title={`${item.category === 'write' && a.outcome !== 'committed' ? '拟' : ''}${item.label}${item.detail ? ` · ${item.detail}` : ''}`}
-                      status={item.category === 'read' ? 'ok' : status}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-      </ToolGroupContent>
-    </ToolGroupRoot>
-  );
-}
-
-export function ModelingProgress({
-  chat,
-  id,
-  engineering,
-}: {
-  chat: ModelingConversationState;
-  id: string;
-  engineering: boolean;
-}) {
-  const turn = chat.turns.get(id);
-  if (!turn) return null;
-  const running = id === chat.latest && chat.busy;
-  const current =
-    running &&
-    !turn.activities.some((a) => a.phase === 'tool' && a.status === 'started')
-      ? chat.activity
-      : undefined;
-  const draft = running ? chat.draft : undefined;
-  const history = turn.activities.filter(
-    (a) => a.phase === 'tool' || a.status === 'failed',
-  );
-  if (!history.length && !current && !draft) return null;
-  return (
-    <div className="mb-2 min-w-0 space-y-2 [overflow-wrap:anywhere]">
-      {history.length > 0 && (
-        <ActivityGroup
-          rows={history}
-          running={running}
-          engineering={engineering}
-          cancelled={turn.finished?.status === 'cancelled'}
-        />
-      )}
-      {current && (
-        <p className="flex items-start gap-2 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-sm font-medium text-primary">
-          <CircleDot aria-hidden className="mt-0.5 size-4 shrink-0" />
-          <span>{current.startsWith('正在') ? current : `正在${current}`}</span>
-        </p>
-      )}
-      {draft && (
-        <div className="rounded-md border border-warning-border bg-warning-subtle px-3 py-2">
-          <p className="mb-1 flex flex-wrap items-center gap-1 text-xs">
-            <strong>回答草稿</strong>
-            <span className="text-warning"> · 尚未核验</span>
-          </p>
-          <p className="text-sm whitespace-pre-wrap">{draft}</p>
-        </div>
-      )}
-    </div>
-  );
-}
 
 function uniqueLines(lines: readonly string[], seen = new Set<string>()) {
   return lines.flatMap((line) => {
@@ -659,71 +418,150 @@ function BlockedNotice({
   );
 }
 
-export function ModelingConversation({
-  chat,
-  id,
-  engineering,
-  onEditDraft,
-}: {
-  chat: ModelingConversationState;
-  engineering: boolean;
-  id: string;
-  onEditDraft?: () => void;
-}) {
-  const turn = chat.turns.get(id);
-  if (!turn) return null;
-  const latest = id === chat.latest;
-  const { blocked, finished, commits, previews } = turn;
-  const saved = commits.length > 0 || finished?.saved;
-  return (
-    <div className="min-w-0 space-y-2 text-sm [overflow-wrap:anywhere]">
-      {blocked && (
-        <BlockedNotice
+export function modelingRenderers(
+  chat: ModelingConversationState,
+  engineering: boolean,
+  onEditDraft?: () => void,
+): ThreadComponents {
+  return {
+    preprocessAnswer: (id, text) => annotatedAnswer(chat.turns.get(id), text),
+    renderActivityGroup(id, children) {
+      const turn = chat.turns.get(id);
+      return turn ? (
+        <ModelingTimeline
+          rows={turn.history}
+          running={turn.running}
+          cancelled={turn.finished?.status === 'cancelled'}
+        >
+          {children}
+        </ModelingTimeline>
+      ) : null;
+    },
+    renderToolPart(id, part) {
+      const turn = chat.turns.get(id);
+      const activity = turn?.calls.get(part.toolCallId);
+      return turn && activity ? (
+        <ModelingActivity
+          activity={activity}
+          running={turn.running}
           engineering={engineering}
-          chat={chat}
-          turn={turn}
-          blocked={blocked}
-          latest={latest}
         />
-      )}
-      {!blocked &&
-        finished?.status === 'completed' &&
-        !!finished.unresolved?.length && (
-          <div className="space-y-2 text-muted-foreground">
-            <FactQuestions
-              chat={chat}
-              turn={turn}
-              latest={latest}
-              blocked={finished}
+      ) : null;
+    },
+    renderDataPart(id, name, index) {
+      const turn = chat.turns.get(id);
+      if (!turn || typeof index !== 'number') return null;
+      const latest = id === chat.latest;
+      const { current, blocked, finished, saved } = turn;
+      switch (name) {
+        case 'activity': {
+          const activity = turn.history[index];
+          return activity ? (
+            <ModelingActivity
+              key={activity.activityId}
+              activity={activity}
+              running={turn.running}
+              engineering={engineering}
             />
-          </div>
-        )}
-      <ModelingEvidence chat={chat} turn={turn} latest={latest} />
-      {finished?.status === 'cancelled' && (
-        <p className="text-muted-foreground">
-          {saved
-            ? '操作已停止，已保存的变更会保留。'
-            : '操作已停止，没有新的保存。'}
-        </p>
-      )}
-      {!blocked && !saved && finished?.status === 'failed' && (
-        <p className="text-muted-foreground">{recoveryByReason.failed.text}</p>
-      )}
-      {latest &&
-        chat.action === 'eml' &&
-        onEditDraft &&
-        !saved &&
-        !blocked?.proposal &&
-        (previews.length > 0 || blocked) && (
-          <Button
-            variant="outline"
-            size="xs"
-            disabled={chat.unavailable}
-            onClick={onEditDraft}
-          >
-            继续编辑工作稿
-          </Button>
-        )}
-    </div>
-  );
+          ) : null;
+        }
+        case 'progress':
+          return current ? (
+            <p className="my-1 flex items-start gap-2 text-sm text-primary">
+              <CircleDot aria-hidden className="mt-0.5 size-4 shrink-0" />
+              {current.label.startsWith('正在')
+                ? current.label
+                : `正在${current.label}`}
+            </p>
+          ) : null;
+        case 'draft':
+          return latest && chat.draft ? (
+            <div className="my-2 border-l-2 border-warning-border pl-3 text-sm text-muted-foreground">
+              <p className="mb-1 text-xs">
+                <strong>回答草稿</strong>
+                <span className="text-warning"> · 尚未核验</span>
+              </p>
+              <p className="whitespace-pre-wrap">{chat.draft}</p>
+            </div>
+          ) : null;
+        case 'save':
+        case 'precheck':
+        case 'replay':
+        case 'sources': {
+          const receipt = turn.receipts[index];
+          return receipt?.kind === name ? (
+            <div
+              key={receipt.sequence}
+              className="mt-2 min-w-0 text-sm [overflow-wrap:anywhere]"
+            >
+              <ModelingEvidence
+                chat={chat}
+                turn={turn}
+                latest={latest}
+                receipt={receipt}
+              />
+            </div>
+          ) : null;
+        }
+        case 'approval':
+        case 'questions':
+        case 'recovery':
+          return (
+            <div className="mt-2 min-w-0 text-sm [overflow-wrap:anywhere]">
+              {blocked ? (
+                <BlockedNotice
+                  engineering={engineering}
+                  chat={chat}
+                  turn={turn}
+                  blocked={blocked}
+                  latest={latest}
+                />
+              ) : (
+                finished && (
+                  <FactQuestions
+                    chat={chat}
+                    turn={turn}
+                    latest={latest}
+                    blocked={finished}
+                  />
+                )
+              )}
+            </div>
+          );
+        case 'outcome':
+          return (
+            <p
+              className={cn(
+                'mt-2 text-sm',
+                finished?.status === 'failed'
+                  ? 'text-warning'
+                  : 'text-muted-foreground',
+              )}
+            >
+              {finished?.status === 'cancelled'
+                ? saved
+                  ? '操作已停止，已保存的变更会保留。'
+                  : '操作已停止，没有新的保存。'
+                : saved
+                  ? '变更已保存，但回答中断，未能给出最终结论。'
+                  : recoveryByReason.failed.text}
+            </p>
+          );
+        case 'edit-draft':
+          return onEditDraft ? (
+            <Button
+              className="mt-2"
+              variant="outline"
+              size="xs"
+              disabled={chat.unavailable}
+              onClick={onEditDraft}
+            >
+              继续编辑工作稿
+            </Button>
+          ) : null;
+        default:
+          return null;
+      }
+    },
+  };
 }

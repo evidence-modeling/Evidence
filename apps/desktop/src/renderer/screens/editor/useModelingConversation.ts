@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ThreadMessageLike } from '@evidence/desktop-ui-chat';
 import type { AttributeAST } from '@evidence/schema';
+import { projectModelingTurn } from './modelingParts';
 import {
   MODELING_WORKBENCH_VERSION,
   ModelingSourceLocationSchema,
@@ -84,7 +85,11 @@ function summarize(current: ModelingWorkbenchEvent[]) {
       (finished.status === 'completed' || finished.status === 'cancelled')) ||
     (lastBlock &&
       current.some(
-        (e) => e.kind === 'model.committed' && e.sequence > lastBlock.sequence,
+        (e) =>
+          e.kind === 'model.committed' &&
+          e.sequence > lastBlock.sequence &&
+          e.operationId ===
+            (lastBlock.operationId ?? lastBlock.proposal?.operationId),
       ))
       ? undefined
       : lastBlock;
@@ -136,23 +141,34 @@ function summarize(current: ModelingWorkbenchEvent[]) {
   });
   const citations =
     response?.kind === 'task.finished' ? response.cited : undefined;
-  const sources = current.flatMap((event) =>
-    event.kind === 'source.resolved'
-      ? event.sources.map((source) => ({ event, source }))
-      : [],
-  );
-  if (citations?.length) {
-    const rank = ({ source, event }: (typeof sources)[number]) =>
-      event.base.digest === response?.base.digest &&
-      citations.some(
-        (c) =>
-          c.ref.id === source.ref.id &&
-          c.ref.kind === source.ref.kind &&
-          c.field === source.field,
-      )
-        ? 0
-        : 1;
-    sources.sort((a, b) => rank(a) - rank(b));
+  const sources: {
+    event: Extract<ModelingWorkbenchEvent, { kind: 'source.resolved' }>;
+    source: Extract<
+      ModelingWorkbenchEvent,
+      { kind: 'source.resolved' }
+    >['sources'][number];
+    citation?: number;
+  }[] = [];
+  for (const event of current) {
+    if (event.kind !== 'source.resolved') continue;
+    for (const source of event.sources) {
+      const index =
+        citations &&
+        event.base.digest === response?.base.digest &&
+        event.base.revision === response.base.revision
+          ? citations.findIndex(
+              (c) =>
+                c.ref.id === source.ref.id &&
+                c.ref.kind === source.ref.kind &&
+                c.field === source.field,
+            )
+          : -1;
+      sources.push({
+        event,
+        source,
+        ...(index >= 0 && { citation: index + 1 }),
+      });
+    }
   }
 
   return {
@@ -170,7 +186,14 @@ function summarize(current: ModelingWorkbenchEvent[]) {
   };
 }
 
-function transcript(events: ModelingWorkbenchEvent[], requests: Request[]) {
+export type ModelingTurn = ReturnType<typeof summarize>;
+
+function transcript(
+  events: ModelingWorkbenchEvent[],
+  requests: Request[],
+  busy: boolean,
+  hasDraft: boolean,
+) {
   const groups = new Map<string, ModelingWorkbenchEvent[]>();
   for (const event of events) {
     const group = groups.get(event.turnId);
@@ -181,20 +204,28 @@ function transcript(events: ModelingWorkbenchEvent[], requests: Request[]) {
   if (last && !groups.has(last.id)) groups.set(last.id, []);
   const byId = new Map(requests.map((r) => [r.id, r]));
   const messages: ThreadMessageLike[] = [];
-  const turns = new Map<string, ReturnType<typeof summarize>>();
+  const turns = new Map<string, ReturnType<typeof projectModelingTurn>>();
+  const latest = last?.id ?? events.at(-1)?.turnId;
   for (const [id, group] of groups) {
     const request = byId.get(id);
-    const turn = summarize(group);
+    const turn = projectModelingTurn(
+      summarize(group),
+      group,
+      busy && id === latest,
+      hasDraft && id === latest,
+      request?.kind === 'eml' && id === latest,
+    );
     turns.set(id, turn);
     if (request)
       messages.push({ id: `user:${id}`, role: 'user', content: request.label });
     messages.push({
       id,
       role: 'assistant',
-      content: turn.answer ?? [],
+      content: turn.content,
+      ...(turn.running && { status: { type: 'running' as const } }),
     });
   }
-  return { messages, turns, latest: last?.id ?? events.at(-1)?.turnId };
+  return { messages, turns, latest };
 }
 
 export function useModelingConversation(
@@ -378,13 +409,16 @@ export function useModelingConversation(
     };
   }, [connected, handle, projects, storage]);
 
+  const hasDraft = !!stream.draft;
   const { messages, turns, latest } = useMemo(
     () =>
       transcript(
         archive.length ? [...archive, ...stream.events] : stream.events,
         requests,
+        busy,
+        hasDraft,
       ),
-    [archive, stream.events, requests],
+    [archive, stream.events, requests, busy, hasDraft],
   );
   const active = latest ? turns.get(latest) : undefined;
   const proposal = active?.blocked?.proposal;
@@ -608,10 +642,7 @@ export function useModelingConversation(
     latest,
     active,
     draft,
-    activity: busy
-      ? active?.activities.findLast((event) => event.status === 'started')
-          ?.label
-      : undefined,
+    activity: active?.current?.label,
     supplement,
     supplementDraft: validSupplement ? supplementDraft : undefined,
     sameSelection,

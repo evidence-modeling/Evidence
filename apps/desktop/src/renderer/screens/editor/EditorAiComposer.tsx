@@ -43,7 +43,8 @@ import {
   useModelingConversation,
   type ConversationScope,
 } from './useModelingConversation';
-import { ModelingConversation, ModelingProgress } from './ModelingConversation';
+import { modelingRenderers } from './ModelingConversation';
+import { modelingDataNames } from './modelingParts';
 import { ModelingTools, ToolEditor, type Tool } from './ModelingTools';
 
 type Mode = 'R' | 'W';
@@ -244,7 +245,7 @@ export const EditorAiComposer = ({
     () => ({
       messages,
       convertMessage: (message) => message,
-      isRunning: false,
+      isRunning: chat.busy && !historyVisible,
       isDisabled: blocked,
       isSendDisabled: sendDisabled,
       onNew: async (message) => {
@@ -268,7 +269,7 @@ export const EditorAiComposer = ({
         current.current.modeling.completeComposerDraft();
       },
     }),
-    [aiConfigured, blocked, messages, sendDisabled],
+    [aiConfigured, blocked, messages, sendDisabled, chat.busy, historyVisible],
   );
 
   const historyTruncated = history.sessions.some(
@@ -297,7 +298,10 @@ export const EditorAiComposer = ({
   })();
 
   return (
-    <ExternalThreadProvider adapter={adapter}>
+    <ExternalThreadProvider
+      adapter={adapter}
+      dataPartNames={historyVisible ? undefined : modelingDataNames}
+    >
       <InitialPromptSync
         prompt={initialPrompt}
         autoStart={startAiDraft}
@@ -346,6 +350,7 @@ export const EditorAiComposer = ({
                   />
                 ) : (
                   <Thread
+                    scrollToBottomOnRunStart
                     components={{
                       canReloadMessage: () => false,
                       canShowAssistantActions: (id) =>
@@ -354,31 +359,14 @@ export const EditorAiComposer = ({
                       Welcome: blankModel
                         ? BlankModelWelcome
                         : ConversationWelcome,
-                      renderUserMessageHeader: (id) =>
-                        !historyVisible && id === `user:${chat.latest}` ? (
-                          <TurnStart key={id} />
-                        ) : null,
-                      renderAssistantMessageHeader: (id) =>
-                        historyVisible ? null : (
-                          <ModelingProgress
-                            chat={chat}
-                            id={id}
-                            engineering={surfaces.canvasLens === 'engineering'}
-                          />
-                        ),
-                      renderAssistantMessageFooter: (id) =>
-                        historyVisible ? null : (
-                          <ModelingConversation
-                            engineering={surfaces.canvasLens === 'engineering'}
-                            chat={chat}
-                            id={id}
-                            onEditDraft={
-                              program && chat.mode === 'W' && chat.sameSelection
-                                ? () => openTool('eml')
-                                : undefined
-                            }
-                          />
-                        ),
+                      ...(!historyVisible &&
+                        modelingRenderers(
+                          chat,
+                          surfaces.canvasLens === 'engineering',
+                          program && chat.mode === 'W' && chat.sameSelection
+                            ? () => openTool('eml')
+                            : undefined,
+                        )),
                       renderThreadFooter: () => (
                         <>
                           {historyVisible && history.loading && (
@@ -478,7 +466,7 @@ export const EditorAiComposer = ({
               focusLabel={focusLabel}
               whatIf={chat.active?.rehearsals.at(-1)?.mode === 'what_if'}
               busy={chat.busy}
-              activity={chat.activity ?? '正在准备核对…'}
+              activity={chat.activity ? '执行中' : '正在准备核对…'}
               focused={focused}
               onToggleFocus={() => setFocused(!focused)}
             />
@@ -602,23 +590,6 @@ export const EditorAiComposer = ({
     </ExternalThreadProvider>
   );
 };
-
-// Reveal a newly submitted question without moving the surrounding canvas.
-// The thread viewport handles subsequent content growth and manual scrolling.
-function TurnStart() {
-  const anchor = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const element = anchor.current;
-    const viewport = element?.closest<HTMLElement>(
-      '[data-slot="aui_thread-viewport"]',
-    );
-    if (!element || !viewport) return;
-    // A new submission resumes following the latest turn, even if a previous
-    // disclosure scrolled the reader away from the bottom.
-    viewport.scrollTop = viewport.scrollHeight;
-  }, []);
-  return <span aria-hidden ref={anchor} className="block h-0" />;
-}
 
 function BlankModelWelcome() {
   return (
