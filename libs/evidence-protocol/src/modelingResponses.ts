@@ -273,6 +273,17 @@ const sourceFocus = sourceStep.extend({
   instancePath: z.array(modelingText),
   previous: z.array(sourceStep).max(4),
   next: z.array(sourceStep).max(4),
+  derived: z
+    .array(
+      z.strictObject({
+        ref: ModelingRefSchema,
+        evidence: modelingText,
+        field: modelingText,
+        inputs: z.array(modelingText).max(12),
+      }),
+    )
+    .max(4)
+    .optional(),
 });
 function page<View extends string, Item extends z.ZodType>(
   view: View,
@@ -289,7 +300,13 @@ export const ModelingInspectResponseSchema = readResponse(
     page('outline', outlineItem),
     page('search', outlineItem),
     page('detail', field),
-    page('sources', source.extend({ origin: sourceOrigin.optional() })).extend({
+    page(
+      'sources',
+      source.extend({
+        origin: sourceOrigin.optional(),
+        fieldLabel: modelingText.optional(),
+      }),
+    ).extend({
       focus: sourceFocus.optional(),
     }),
     page(

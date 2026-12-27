@@ -4,7 +4,7 @@ const currencies = new Set(Intl.supportedValuesOf('currency'));
 
 /** Format a modeled quantity without guessing a currency or losing a subunit. */
 export function formatBusinessQuantity(
-  field: AttributeAST,
+  field: AttributeAST | { valueType: 'money' },
   value: unknown,
   currencyDisplay: 'name' | 'symbol' = 'name',
 ): string | undefined {

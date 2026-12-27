@@ -1,12 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelingPort } from '@evidence/mcp/modeling';
+import { formatBusinessQuantity } from '@evidence/model-core';
 import {
   ModelingInspectResponseSchema,
   sameModelingBase,
   type ModelingBase,
   type ModelingRef,
 } from '@evidence/protocol/modeling';
-import { digestCanonicalJson, equalJsonData, isRecord } from '@evidence/schema';
+import {
+  digestCanonicalJson,
+  equalJsonData,
+  isRecord,
+  JSON_VALUE_SCHEMAS,
+} from '@evidence/schema';
 import { z } from 'zod';
 
 type SourcePage = Extract<
@@ -20,7 +26,10 @@ type Source = SourcePage['items'][number];
 export type ModelingCitation = Source & { base: ModelingBase };
 export type IssuedModelingSource = Omit<Source, 'origin'> & {
   citation: string;
-  origin?: Pick<NonNullable<Source['origin']>, 'instancePath' | 'valueSource'>;
+  origin?: Pick<
+    NonNullable<Source['origin']>,
+    'instancePath' | 'valueSource' | 'step'
+  >;
 };
 export type ModelingCitationResolution =
   | { status: 'ok'; citation: ModelingCitation }
@@ -29,6 +38,7 @@ export interface ModelingTaskAnswer {
   answer: string;
   citations: ModelingCitation[];
   unresolved: string[];
+  candidates?: string[];
 }
 
 const citationKey = z.string().regex(/^[\w-]{1,64}$/);
@@ -41,6 +51,7 @@ const finalAnswer = z.strictObject({
   answer: z.string().regex(/\S/).max(16000),
   citations: z.array(citationKey).max(24),
   unresolved: z.array(z.string().regex(/\S/).max(1000)).max(10),
+  candidates: z.array(z.string().trim().min(1).max(160)).max(5).optional(),
   calculations: z.array(calculation).max(4).optional(),
 });
 
@@ -63,17 +74,24 @@ export function sameModelingRef(
 /** The model only sees per-turn keys; it cannot supply a locator or a claimed value. */
 export class CitationLedger {
   private readonly issued = new Map<string, ModelingCitation>();
-  private readonly keys = new Set<string>();
+  private readonly keys = new Map<string, string>();
   private readonly prefix = `src_${randomUUID().slice(0, 8)}_`;
 
-  collect(base: ModelingBase, sources: Source[]): IssuedModelingSource[] {
+  collect(
+    base: ModelingBase,
+    sources: Source[],
+    includeKnown = false,
+  ): IssuedModelingSource[] {
     return sources.flatMap((source) => {
       const key = digestCanonicalJson([base, source]);
-      if (this.keys.has(key)) return [];
-      this.keys.add(key);
-      // A turn-local key is easier to copy than any of the opaque model handles.
-      const citation = this.prefix + this.issued.size;
-      this.issued.set(citation, { ...source, base });
+      let citation = this.keys.get(key);
+      if (citation && !includeKnown) return [];
+      if (!citation) {
+        // Repeated inspections return the original key, not an empty page or a second claim.
+        citation = this.prefix + this.issued.size;
+        this.keys.set(key, citation);
+        this.issued.set(citation, { ...source, base });
+      }
       const { origin } = source;
       return [
         {
@@ -81,6 +99,7 @@ export class CitationLedger {
           citation,
           origin: origin && {
             instancePath: origin.instancePath,
+            step: origin.step,
             valueSource: origin.valueSource,
           },
         },
@@ -153,32 +172,17 @@ async function resolve(
   );
 }
 
-const yuan = new Intl.NumberFormat('zh-CN', {
-  style: 'currency',
-  currency: 'CNY',
-});
-
-function formatMinorUnits(units: bigint) {
-  const decimals = String(units < 0n ? -units % 100n : units % 100n).padStart(
-    2,
-    '0',
-  );
-  // Format the integer part without introducing a floating-point cent error.
-  return yuan
-    .formatToParts(units < 0n && units > -100n ? -0 : units / 100n)
-    .map(({ type, value }) => (type === 'fraction' ? decimals : value))
-    .join('');
-}
-
 // Multiply the stored decimal representations, not binary float approximations.
 function numericSource(value: ModelingCitation['value']) {
-  if (
-    isRecord(value) &&
-    value.currency === 'CNY' &&
-    typeof value.minorUnits === 'number' &&
-    Number.isSafeInteger(value.minorUnits)
-  )
-    return { units: BigInt(value.minorUnits), scale: 0, money: true };
+  if (isRecord(value)) {
+    const money = JSON_VALUE_SCHEMAS.money.safeParse(value);
+    if (!money.success) return;
+    return {
+      units: BigInt(money.data.minorUnits),
+      scale: 0,
+      currency: money.data.currency,
+    };
+  }
   if (
     typeof value !== 'number' ||
     !Number.isFinite(value) ||
@@ -187,7 +191,7 @@ function numericSource(value: ModelingCitation['value']) {
     return;
   const [coefficient, exponent = '0'] = String(value).split('e');
   const scale = (coefficient.split('.')[1]?.length ?? 0) - Number(exponent);
-  return { units: BigInt(coefficient.replace('.', '')), scale, money: false };
+  return { units: BigInt(coefficient.replace('.', '')), scale };
 }
 
 function multiplySources(a: ModelingCitation, b: ModelingCitation) {
@@ -201,7 +205,7 @@ function multiplySources(a: ModelingCitation, b: ModelingCitation) {
     return;
   const left = numericSource(a.value);
   const right = numericSource(b.value);
-  if (!left || !right || (left.money && right.money)) return;
+  if (!left || !right || (left.currency && right.currency)) return;
   let units = left.units * right.units;
   let scale = left.scale + right.scale;
   if (scale < 0) {
@@ -212,11 +216,16 @@ function multiplySources(a: ModelingCitation, b: ModelingCitation) {
     units /= 10n;
     scale--;
   }
-  if (left.money || right.money) {
+  const currency = left.currency ?? right.currency;
+  if (currency) {
     const minorUnits = Number(units);
     // No implicit rounding or currency inference.
     if (scale !== 0 || !Number.isSafeInteger(minorUnits)) return;
-    return formatMinorUnits(units);
+    return formatBusinessQuantity(
+      { valueType: 'money' },
+      { currency, minorUnits },
+      'symbol',
+    );
   }
   if (scale === 0) return String(units);
   const digits = String(units < 0n ? -units : units).padStart(scale + 1, '0');
@@ -256,11 +265,15 @@ export function renderModelingAnswer(
     const { value: sourceValue } = citation;
     if (
       isRecord(sourceValue) &&
-      sourceValue.currency === 'CNY' &&
-      typeof sourceValue.minorUnits === 'number' &&
-      Number.isSafeInteger(sourceValue.minorUnits)
-    )
-      return formatMinorUnits(BigInt(sourceValue.minorUnits));
+      JSON_VALUE_SCHEMAS.money.safeParse(sourceValue).success
+    ) {
+      const amount = formatBusinessQuantity(
+        { valueType: 'money' },
+        sourceValue,
+        'symbol',
+      );
+      if (amount !== undefined) return amount;
+    }
     if (typeof sourceValue === 'string') return sourceValue;
     if (typeof sourceValue === 'number') return String(sourceValue);
     invalid = true;

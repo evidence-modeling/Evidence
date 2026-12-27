@@ -80,8 +80,30 @@ export function inspectSourceFocus(
     }
     return steps;
   };
+  // An output may depend on this occurrence without being its immediate successor.
+  const derived: NonNullable<NonNullable<SourceFocus>['derived']> = [];
+  outputs: for (const step of flow.steps) {
+    for (const [name, trace] of Object.entries(step.receiptFields ?? {})) {
+      if (trace.kind !== 'derivation') continue;
+      const inputs = new Set<string>();
+      for (const input of trace.operands) {
+        if (input.ref === fact.ref && input.included !== false)
+          inputs.add(`values.${input.attribute}`);
+        if (inputs.size === 12) break;
+      }
+      if (!inputs.size) continue;
+      derived.push({
+        ref: refs.issue('step', occurrenceKey(flow, step.ref)),
+        evidence: step.entityLabel,
+        field: `values.${name}`,
+        inputs: [...inputs],
+      });
+      if (derived.length === 4) break outputs;
+    }
+  }
   return {
     ...describe(fact),
+    ...(derived.length && { derived }),
     flow: refs.issue(flow.journey ? 'journey' : 'story', flow.flowId),
     flowTitle: flow.flowTitle,
     story: refs.issue('story', story.id),
@@ -211,6 +233,7 @@ export function inspectSources(
       items.push({
         ref: source(fact.ref),
         field,
+        ...(attribute?.label && { fieldLabel: attribute.label }),
         value: value as Items<'sources'>[number]['value'],
         origin: { ...origin, valueSource },
       });

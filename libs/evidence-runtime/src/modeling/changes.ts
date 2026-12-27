@@ -4,6 +4,7 @@ import type {
   ModelingRef,
 } from '@evidence/protocol/modeling';
 import {
+  entityKindLabel,
   equalJsonData,
   type DomainModelDocument as Document,
 } from '@evidence/schema';
@@ -30,6 +31,7 @@ export function differences(
     title: string,
     previous: object | undefined,
     value: object | undefined,
+    kindLabel?: string,
   ) {
     const ref = refs.issue(kind, key);
     changes.push({ kind, key });
@@ -79,6 +81,7 @@ export function differences(
           ].includes(name),
         ),
       );
+      if (kindLabel) summary.kindLabel = kindLabel;
       if (previous)
         diff.push({ kind: 'removed', ref, field: kind, before: summary });
       else diff.push({ kind: 'added', ref, field: kind, after: summary });
@@ -104,7 +107,14 @@ export function differences(
   }
   for (const e of [...model.contexts, ...model.entities])
     if (e.changeType !== 'unchanged')
-      add(entityKind(e.category), e.id, e.label, e.base, e.target);
+      add(
+        entityKind(e.category),
+        e.id,
+        e.label,
+        e.base,
+        e.target,
+        entityKindLabel((e.target ?? e.base)!),
+      );
   for (const r of model.relationships)
     if (r.changeType !== 'unchanged')
       add('relationship', r.id, r.label, r.base, r.target);

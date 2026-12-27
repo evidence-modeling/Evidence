@@ -351,6 +351,7 @@ export function createModelingTask({
       const focus = input.focus?.ref ?? activeRecord.target;
       let slice: IssuedModelingSource[] | undefined;
       let currentFocus: unknown;
+      const relatedResults: object[] = [];
       let nextSlice: object | undefined;
       const noteObstacle = (reason: ReadObstacle) => {
         const attempts =
@@ -394,6 +395,52 @@ export function createModelingTask({
             return { status: 'paused', reason: 'stale' };
           slice = citations.collect(response.base, response.data.items);
           currentFocus = response.data.focus;
+          if (carriedSources.length && !fields) {
+            // Follow only recorded operands of the reverified occurrence, never a guessed field name.
+            const carried = new Set(
+              carriedSources
+                .filter(
+                  (s) =>
+                    response.data.view === 'sources' &&
+                    response.data.items.some((item) =>
+                      sameModelingRef(item.ref, s.ref),
+                    ),
+                )
+                .map((s) => s.field),
+            );
+            for (const derived of response.data.focus?.derived ?? []) {
+              if (!derived.inputs.some((field) => carried.has(field))) continue;
+              const output = ModelingInspectResponseSchema.parse(
+                await port.call(
+                  'inspect',
+                  {
+                    view: 'sources',
+                    ref: derived.ref,
+                    fields: [derived.field],
+                    depth: 0,
+                    limit: 1,
+                  },
+                  signal,
+                ),
+              );
+              if (output.status === 'stale')
+                return { status: 'paused', reason: 'stale' };
+              if (output.status !== 'ok' || output.data.view !== 'sources')
+                continue;
+              if (!sameModelingBase(output.base, state.base))
+                return { status: 'paused', reason: 'stale' };
+              const [item] = output.data.items;
+              if (
+                !item ||
+                item.field !== derived.field ||
+                item.origin?.valueSource.kind !== 'derivation'
+              )
+                continue;
+              const [source] = citations.collect(output.base, [item]);
+              if (source)
+                relatedResults.push({ evidence: derived.evidence, ...source });
+            }
+          }
           if (response.data.nextCursor)
             nextSlice = { ...query, cursor: response.data.nextCursor };
         } else if (response.status === 'stale')
@@ -428,6 +475,7 @@ export function createModelingTask({
           currentFocus,
           nextSlice,
           ...(carriedSources.length > 0 && { carriedSources }),
+          ...(relatedResults.length > 0 && { relatedResults }),
           operationId: offered.has('execute') ? randomUUID() : undefined,
           draft: offered.has('execute') ? draft : undefined,
           ...(mode !== 'R' && progress.length > 0 && { recovered: progress }),
@@ -709,7 +757,7 @@ export function createModelingTask({
             report(empty ? 'empty' : response.status);
             if ('mode' in response) rehearsed = true;
             if ('view' in data && data.view === 'sources') {
-              const items = citations.collect(response.base, data.items);
+              const items = citations.collect(response.base, data.items, true);
               return { ...response, data: { ...data, items } };
             }
             return response;
@@ -822,6 +870,9 @@ export function createModelingTask({
             answer: rendered,
             citations: resolved.citations,
             unresolved: answer.unresolved,
+            ...(answer.unresolved.length && answer.candidates?.length
+              ? { candidates: answer.candidates }
+              : {}),
           },
         };
       }

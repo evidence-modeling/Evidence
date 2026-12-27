@@ -39,6 +39,27 @@ import {
   type ModelingTaskObservation,
 } from './index.js';
 
+import { renderModelingAnswer } from './citations.js';
+
+it('keeps the recorded currency and its minor unit scale for verified values', () => {
+  const original = {
+    base: { revision: 1, digest: 'a'.repeat(64) },
+    ref: { kind: 'source' as const, id: 'receipt' },
+    field: 'values.cost',
+  };
+  const render = (currency: string) =>
+    renderModelingAnswer(
+      '{{price}}',
+      new Map([
+        ['price', { ...original, value: { currency, minorUnits: 1250 } }],
+      ]),
+    );
+  expect(render('JPY')).toMatch(/1,250$/);
+  expect(render('KWD')).toMatch(/1\.250$/);
+  expect(render('XYZ')).toBe('1250 XYZ（最小货币单位）');
+  expect(render('wrong')).toBeUndefined();
+});
+
 interface ModelRequest {
   tools?: { function: { name: string } }[];
   messages: {
@@ -1327,7 +1348,14 @@ it('traces a selected procurement step, applies a one-field sample change throug
       );
     },
     (request) => {
-      const { carriedSources } = taskInput(request);
+      const { carriedSources, relatedResults } = taskInput(request);
+      expect(relatedResults).toContainEqual(
+        expect.objectContaining({
+          field: 'values.total_amount',
+          value: 600,
+          citation: expect.any(String),
+        }),
+      );
       const operands = carriedSources.map(
         ({ citation }: { citation: string }) => citation,
       );

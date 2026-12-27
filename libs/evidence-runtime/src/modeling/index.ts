@@ -14,7 +14,6 @@ import type {
   PlanScope,
   RepresentationGrant,
 } from '@evidence/model-core/change-plan';
-import { createStoryIndex } from '@evidence/model-core';
 import { ModelTransactionUnknownError } from '@evidence/model-io';
 import { digestCanonicalJson as digest } from '@evidence/schema';
 import {
@@ -1034,9 +1033,11 @@ export async function openModelingWorkspace(
       if (!g || g.contexts !== 'all') return;
       return workspace.run(async (current) => {
         update(current, g);
-        const flow = createStoryIndex(current.snapshot.document).flows.find(
-          (f) => f.flowId === selection.flowId && f.source === 'authored',
-        );
+        const flow = refs
+          .storyIndex(current.snapshot.document, current.base)
+          .flows.find(
+            (f) => f.flowId === selection.flowId && f.source === 'authored',
+          );
         if (!flow) return;
         const step =
           selection.stepRef &&
