@@ -1,0 +1,582 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterEach, expect, it, vi } from 'vitest';
+import { startModelingHttp } from '@evidence/mcp/modeling';
+import * as io from '@evidence/model-io';
+import { createEmptyDomainModel } from '@evidence/schema';
+import {
+  ModelingExecuteResponseSchema,
+  ModelingGetStateResponseSchema,
+  ModelingInspectResponseSchema,
+  type ModelingBase,
+} from '@evidence/protocol/modeling';
+import {
+  createWorkspace,
+  readWorkspaceSnapshot,
+  workspaceFingerprint,
+  saveWorkspace,
+} from '../workspaces.js';
+import { openModelingWorkspace, type ModelingGrant } from './index.js';
+
+const roots: string[] = [];
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
+});
+const seed = `const domain = Context("课程业务", {kind:"domain"})
+Party("溪桥课堂", {domain:domain})
+Product("系统设计入门", {domain:domain})`;
+const assignments = `const domain = FindContext("课程业务")
+const author = Person("陈老师", {domain:domain})
+const writing = Context("课程创作", {kind:"pre_contract"})
+const first = Role(writing, "约稿方", {kind:"party"})
+Role(writing, "试写作者", {kind:"party"})
+Assign(FindParty("溪桥课堂"), first)
+Assign(author, FindRole(writing,"试写作者"))`;
+const rename = 'Change(FindParty("溪桥课堂"),{label:"溪桥学院"})';
+type Host = Awaited<ReturnType<typeof openModelingWorkspace>>;
+const request = (base: ModelingBase, program: string, intent = 'apply') => ({
+  base,
+  program,
+  intent,
+  description: '不可信描述',
+  operationId: randomUUID(),
+});
+async function execute(host: Host, args: unknown, signal?: AbortSignal) {
+  return ModelingExecuteResponseSchema.parse(
+    await host.port.call('execute', args, signal),
+  );
+}
+async function state(host: Host) {
+  const result = ModelingGetStateResponseSchema.parse(
+    await host.port.call('get_state', {}),
+  );
+  if (result.status !== 'ok') throw Error(result.status);
+  return result;
+}
+async function inspect(host: Host, query: unknown) {
+  const result = ModelingInspectResponseSchema.parse(
+    await host.port.call('inspect', query),
+  );
+  if (result.status !== 'ok') throw Error(result.status);
+  return result.data;
+}
+const lookup = (host: Host, id: string) =>
+  inspect(host, { view: 'operation', ref: { kind: 'operation', id } });
+function approve(host: Host) {
+  return { ...host.proposal()!, approver: 'user', approved: true };
+}
+async function setup(fixture = false) {
+  const root = await mkdtemp(join(tmpdir(), 'eml-m2-'));
+  roots.push(root);
+  const document = fixture
+    ? (
+        await readWorkspaceSnapshot(
+          resolve(
+            import.meta.dirname,
+            '../../../evidence-model-core/tests/fixtures/acceptance/procurement',
+          ),
+        )
+      ).document
+    : createEmptyDomainModel({ name: '专栏' });
+  await createWorkspace(root, document);
+  let time = Date.now();
+  const grant: ModelingGrant = {
+    subject: 'editor',
+    task: 'task',
+    client: 'first',
+    approver: 'user',
+    mode: 'W',
+    contexts: 'all',
+    createContexts: true,
+    expires: time + 48 * 60 * 60_000,
+  };
+  const open = (access = grant) =>
+    openModelingWorkspace(
+      root,
+      2,
+      () => access,
+      () => time,
+    );
+  const host = await open();
+  return {
+    root,
+    host,
+    open,
+    grant,
+    advance: (ms: number) => {
+      time += ms;
+    },
+    base: (await state(host)).base,
+  };
+}
+async function seeded() {
+  const setupResult = await setup();
+  const result = await execute(
+    setupResult.host,
+    request(setupResult.base, seed),
+  );
+  if (result.status === 'needs_approval') {
+    const committed = await setupResult.host.decide(approve(setupResult.host));
+    if (committed.status !== 'committed')
+      throw Error(JSON.stringify(committed));
+  } else if (result.status !== 'committed') throw Error(JSON.stringify(result));
+  const host = await setupResult.open();
+  return { ...setupResult, host, base: (await state(host)).base };
+}
+
+it('repairs a missing role atomically, deduplicates one operation and undoes both assignments in one checkpoint', async () => {
+  const { root, host, base, grant, open } = await seeded();
+  const before = await workspaceFingerprint(root);
+  const invalid = await execute(
+    host,
+    request(
+      base,
+      assignments.replace('writing,"试写作者"', 'writing,"失踪作者"'),
+    ),
+  );
+  if (invalid.status !== 'invalid') throw Error(JSON.stringify(invalid));
+  expect(invalid.diagnostics[0]).toMatchObject({
+    code: 'role.notFound',
+    line: 7,
+  });
+  const patch = {
+    base,
+    editId: invalid.editId,
+    editVersion: invalid.editVersion,
+    description: '修补作者角色',
+    intent: 'apply',
+    edits: [{ find: '失踪作者', replace: '试写作者' }],
+    operationId: randomUUID(),
+  };
+  expect(
+    await execute(host, {
+      ...patch,
+      operationId: randomUUID(),
+      edits: [...patch.edits, { find: '试写作者', replace: '作者' }],
+    }),
+  ).toMatchObject({
+    status: 'invalid',
+    editVersion: 1,
+    diagnostics: [{ matches: 2 }],
+  });
+  expect(await workspaceFingerprint(root)).toBe(before);
+  expect((await state(host)).base).toEqual(base);
+  const [a, b] = await Promise.all([
+    execute(host, patch),
+    execute(host, patch),
+  ]);
+  expect(b).toEqual(a);
+  const applied =
+    a.status === 'needs_approval' ? await host.decide(approve(host)) : a;
+  if (applied.status !== 'committed') throw Error(JSON.stringify(applied));
+  expect(applied.base.revision).toBe(base.revision + 1);
+  expect(
+    (await readWorkspaceSnapshot(root)).document.relationships.filter(
+      (r) => r.kind === 'plays_role',
+    ),
+  ).toHaveLength(2);
+  expect(await execute(host, patch)).toEqual(applied);
+  expect(
+    await execute(host, { ...patch, description: '换内容' }),
+  ).toMatchObject({ status: 'denied' });
+  const reopened = await open();
+  expect(await execute(reopened, patch)).toEqual(applied);
+  expect(await lookup(reopened, patch.operationId)).toEqual({
+    view: 'operation',
+    receipt: applied,
+  });
+  const other = await open({ ...grant, subject: 'other' });
+  expect(await execute(other, patch)).toMatchObject({ status: 'denied' });
+  expect(await lookup(other, patch.operationId)).toMatchObject({
+    receipt: { status: 'denied' },
+  });
+  const read = await open({ ...grant, mode: 'R' });
+  expect(await execute(read, patch)).toMatchObject({
+    status: 'denied',
+    committed: false,
+  });
+  const undo = await host.undo(applied.checkpoint, applied.base);
+  expect(undo).toMatchObject({
+    status: 'committed',
+    base: { revision: base.revision + 2, digest: base.digest },
+  });
+  expect(await workspaceFingerprint(root)).toBe(before);
+  expect((await readWorkspaceSnapshot(root)).document.relationships).toEqual(
+    [],
+  );
+  expect(await host.undo(applied.checkpoint, applied.base)).toMatchObject({
+    status: 'stale',
+  });
+  expect(await execute(host, patch)).toEqual(applied);
+  expect(
+    await host.port.call('inspect', {
+      view: 'detail',
+      ref: applied.changes[0],
+    }),
+  ).toMatchObject({ status: 'stale' });
+  expect(await workspaceFingerprint(root)).toBe(before);
+  const evidence = await readFile(
+    join(io.workspacePaths(root).cache, 'modeling-operations.json'),
+    'utf8',
+  );
+  for (const secret of [
+    '失踪作者',
+    '修补作者角色',
+    '溪桥课堂',
+    patch.editId,
+    'FindRole',
+    'editor',
+  ])
+    expect(evidence).not.toContain(secret);
+});
+
+it('does not publish a failed third command, preview, business question or no-op', async () => {
+  const { root, host, base } = await seeded();
+  const before = await workspaceFingerprint(root);
+  const source =
+    'const c = FindContext("课程业务")\nParty("A",{domain:c})\nParty("B",{domain:c})\nContext("未完成",{kind:"contract"})';
+  expect(await execute(host, request(base, source))).toMatchObject({
+    status: 'invalid',
+    diagnostics: [{ line: 4 }],
+  });
+  expect(await execute(host, request(base, rename, 'preview'))).toMatchObject({
+    status: 'previewed',
+    requiredApprovals: [expect.anything()],
+    diff: [
+      expect.objectContaining({
+        field: 'label',
+        before: '溪桥课堂',
+        after: '溪桥学院',
+      }),
+    ],
+  });
+  expect(host.proposal()).toBeUndefined();
+  expect(
+    await execute(host, request(base, 'FindParty("溪桥课堂")')),
+  ).toMatchObject({ status: 'unchanged', base });
+  const clarify = `${assignments}\nRepresent(author,FindParty("溪桥课堂"),first)`;
+  const facts = await execute(host, request(base, clarify));
+  expect(facts).toMatchObject({ status: 'needs_facts' });
+  expect(await execute(host, request(base, clarify))).toMatchObject({
+    status: 'needs_facts',
+  });
+  expect((await state(host)).base).toEqual(base);
+  expect(await workspaceFingerprint(root)).toBe(before);
+});
+
+it('serializes racing approvals and refuses altered, expired, rejected and revoked grants', async () => {
+  const { host, open, base, root, grant, advance } = await seeded();
+  const other = await open({ ...grant, client: 'other' });
+  const args = request(base, rename);
+  expect(await execute(host, args)).toMatchObject({ status: 'needs_approval' });
+  const first = approve(host);
+  expect(
+    await host.decide({ ...first, digest: 'something else' }),
+  ).toMatchObject({ status: 'denied' });
+  expect(
+    await host.decide({ ...first, approver: 'somebody else' }),
+  ).toMatchObject({ status: 'denied' });
+  await execute(host, request(base, rename.replace('学院', '大学')));
+  await expect(host.decide(first)).rejects.toThrow('proposal.unavailable');
+  expect(
+    await host.decide({ ...approve(host), approved: false }),
+  ).toMatchObject({ status: 'denied' });
+  await execute(host, request(base, rename));
+  const expired = approve(host);
+  advance(30 * 60_000);
+  expect(await host.decide(expired)).toMatchObject({ status: 'denied' });
+  await execute(host, request(base, rename));
+  const revoked = approve(host);
+  grant.mode = 'R';
+  expect(await host.decide(revoked)).toMatchObject({ status: 'denied' });
+  grant.mode = 'W';
+  await execute(host, request(base, rename));
+  await execute(other, request(base, rename.replace('学院', '大学')));
+  const a = approve(host),
+    b = approve(other);
+  const [saved, again, stale] = await Promise.all([
+    host.decide(a),
+    host.decide(a),
+    other.decide(b),
+  ]);
+  expect(saved).toMatchObject({ status: 'committed' });
+  expect(again).toEqual(saved);
+  expect(await host.decide(a)).toEqual(saved);
+  expect(stale).toMatchObject({ status: 'stale' });
+  expect(
+    (await readWorkspaceSnapshot(root)).document.entities.map((e) => e.label),
+  ).toContain('溪桥学院');
+});
+
+it('binds references and cursors to the authorized version, and restricts A by actual changed fields', async () => {
+  const { root, host, open, base, grant } = await seeded();
+  await expect(openModelingWorkspace(root, 1, () => grant)).rejects.toThrow(
+    'unsupported_version',
+  );
+  await expect(host.port.call('upsert_entities', {})).rejects.toThrow();
+  await expect(
+    host.port.call('execute', { ...request(base, seed), approved: true }),
+  ).rejects.toThrow();
+  const page = await inspect(host, { view: 'outline', depth: 2, limit: 1 });
+  if (page.view !== 'outline') throw Error(page.view);
+  expect(page.nextCursor).toBeTruthy();
+  expect(
+    await host.port.call('inspect', {
+      view: 'outline',
+      limit: 2,
+      cursor: page.nextCursor,
+    }),
+  ).toMatchObject({ status: 'stale' });
+  const results = await inspect(host, { view: 'search', query: '溪桥' });
+  if (results.view !== 'search') throw Error(results.view);
+  const ref = results.items[0].ref;
+  expect(
+    await inspect(host, { view: 'sources', ref, fields: ['label'] }),
+  ).toMatchObject({ items: [{ field: 'label', value: '溪桥课堂' }] });
+  const r = await open({ ...grant, client: 'r', mode: 'R', contexts: [] });
+  expect(r.port.listTools().map((t) => t.name)).toEqual([
+    'get_state',
+    'inspect',
+    'rehearse',
+  ]);
+  expect(await inspect(r, { view: 'search', query: '溪桥' })).toMatchObject({
+    items: [],
+  });
+  expect(await r.port.call('inspect', { view: 'detail', ref })).toMatchObject({
+    status: 'stale',
+  });
+  expect(await execute(host, request(base, `Ref("${ref.id}")`))).toMatchObject({
+    status: 'unchanged',
+  });
+  const id = (await readWorkspaceSnapshot(root)).document.entities.find(
+    (e) => e.label === '溪桥课堂',
+  )!.id;
+  grant.mode = 'A';
+  grant.targets = [{ id, fields: ['notes'] }];
+  expect(await execute(host, request(base, rename))).toMatchObject({
+    status: 'denied',
+  });
+  grant.targets = [{ id, fields: ['label'] }];
+  expect(await execute(host, request(base, rename))).toMatchObject({
+    status: 'needs_approval',
+  });
+  expect(await host.decide(approve(host))).toMatchObject({
+    status: 'committed',
+  });
+  expect(
+    await host.port.call('inspect', {
+      view: 'outline',
+      depth: 2,
+      limit: 1,
+      cursor: page.nextCursor,
+    }),
+  ).toMatchObject({ status: 'stale' });
+});
+
+it('gives priority to a manual edit while the proposal holds no writer lease', async () => {
+  const { root, host, base } = await seeded();
+  await execute(host, request(base, rename));
+  const decision = approve(host);
+  const { document, sourceDigest } = await readWorkspaceSnapshot(root);
+  document.manifest.name = '人工改名';
+  await saveWorkspace(root, document, sourceDigest);
+  expect(await host.decide(decision)).toMatchObject({ status: 'stale' });
+  expect((await readWorkspaceSnapshot(root)).document.manifest.name).toBe(
+    '人工改名',
+  );
+});
+
+it('cancels before replacement but preserves a commit if cancellation crosses the marker', async () => {
+  const { root, host, base } = await setup();
+  const before = await workspaceFingerprint(root);
+  const commit = io.commitModelDirectory;
+  const abort = new AbortController();
+  const spy = vi
+    .spyOn(io, 'commitModelDirectory')
+    .mockImplementationOnce((root, doc, options) =>
+      commit(root, doc, {
+        ...options,
+        transaction: {
+          ...options!.transaction!,
+          beforePublish: () => {
+            abort.abort();
+            return options!.transaction!.beforePublish();
+          },
+        },
+      }),
+    );
+  expect(await execute(host, request(base, seed), abort.signal)).toMatchObject({
+    status: 'denied',
+    committed: false,
+  });
+  expect((await state(host)).base).toEqual(base);
+  expect(await workspaceFingerprint(root)).toBe(before);
+  const late = new AbortController();
+  spy.mockImplementationOnce(async (...args) => {
+    const saved = await commit(...args);
+    late.abort();
+    return saved;
+  });
+  const saved = await execute(host, request(base, seed), late.signal);
+  expect(saved).toMatchObject({ status: 'committed', committed: true });
+  expect(await lookup(host, saved.operationId)).toMatchObject({
+    receipt: saved,
+  });
+});
+
+it('blocks reads and returns unknown rather than retrying while a damaged journal needs intervention', async () => {
+  const { root, open, base } = await setup();
+  const journal = join(
+    io.workspacePaths(root).model,
+    '.model.stage-transaction',
+  );
+  await mkdir(journal, { mode: 0o700 });
+  await writeFile(join(journal, 'state'), `active:${randomUUID()}\n`);
+  const host = await open();
+  const op = request(base, seed);
+  expect(await host.port.call('get_state', {})).toEqual({
+    status: 'denied',
+    reason: 'workspace.unknown',
+  });
+  const result = await execute(host, op);
+  expect(result).toMatchObject({
+    status: 'unknown',
+    operationId: op.operationId,
+  });
+  expect(result).not.toHaveProperty('committed');
+  expect(await execute(host, op)).toEqual(result);
+  expect(await readFile(join(journal, 'state'), 'utf8')).toMatch(/^active:/);
+});
+
+it('reconciles a lost acknowledgement from the expected source digest without executing twice', async () => {
+  const { host, base, open, advance } = await setup();
+  const args = request(base, seed);
+  const commit = io.commitModelDirectory;
+  const spy = vi
+    .spyOn(io, 'commitModelDirectory')
+    .mockImplementationOnce(async (...args) => {
+      await commit(...args);
+      throw new io.ModelTransactionUnknownError();
+    });
+  const uncertain = await execute(host, args);
+  expect(uncertain.status).toBe('unknown');
+  expect(uncertain).not.toHaveProperty('committed');
+  const next = await open();
+  expect(await lookup(next, args.operationId)).toMatchObject({
+    receipt: {
+      status: 'committed',
+      checks: [{ code: 'persistence.recovered', passed: true }],
+    },
+  });
+  expect(await execute(next, args)).toMatchObject({ status: 'committed' });
+  advance(24 * 60 * 60_000);
+  expect(await lookup(next, args.operationId)).toMatchObject({
+    receipt: { status: 'unknown' },
+  });
+  expect(await execute(next, args)).toMatchObject({ status: 'unknown' });
+  expect(spy).toHaveBeenCalledOnce();
+});
+
+it('keeps the approved change when an affected saved story fails its own assertion', async () => {
+  const { root, host } = await setup(true);
+  const { document, sourceDigest } = await readWorkspaceSnapshot(root);
+  document.stories[0].steps[0].expect = { '$.id': 'other-agreement' };
+  await saveWorkspace(root, document, sourceDigest);
+  const { base } = await state(host);
+  const args = request(
+    base,
+    'Change(FindRole(FindContext("采购"),"买方"),{label:"采购方"})',
+  );
+  expect(await execute(host, args)).toMatchObject({ status: 'needs_approval' });
+  const result = await host.decide(approve(host));
+  expect(result).toMatchObject({
+    status: 'committed',
+    checks: expect.arrayContaining([
+      expect.objectContaining({ code: 'rehearsal.replay', passed: false }),
+    ]),
+  });
+  expect(
+    (await readWorkspaceSnapshot(root)).document.entities.map((e) => e.label),
+  ).toContain('采购方');
+  expect(await lookup(host, args.operationId)).toMatchObject({
+    receipt: result,
+  });
+});
+
+it('runs the persisted procurement story, inspects a step and simulates missing evidence without saving', async () => {
+  const { host, base, root } = await setup(true);
+  const before = await workspaceFingerprint(root);
+  const result = await inspect(host, { view: 'search', query: 'payment' });
+  if (result.view !== 'search') throw Error(result.view);
+  const ref = result.items.find((r) => r.ref.kind === 'story')!.ref;
+  const steps = await inspect(host, { view: 'outline', ref });
+  if (steps.view !== 'outline') throw Error(steps.view);
+  const step = steps.items[0].ref;
+  expect(
+    await inspect(host, {
+      view: 'implementation',
+      ref: step,
+      fields: ['status'],
+    }),
+  ).toMatchObject({ items: [{ value: 'available' }] });
+  expect(
+    await host.port.call('rehearse', { base, mode: 'replay', ref }),
+  ).toMatchObject({
+    status: 'ok',
+    passed: true,
+    data: {
+      steps: expect.arrayContaining([{ ref: expect.anything(), passed: true }]),
+    },
+  });
+  expect(
+    await host.port.call('rehearse', {
+      base,
+      mode: 'what_if',
+      ref,
+      changes: [{ kind: 'missing_evidence', ref: step }],
+    }),
+  ).toMatchObject({ status: 'ok', passed: false });
+  expect(await workspaceFingerprint(root)).toBe(before);
+});
+
+it('uses v2 validation and real transactions over authenticated MCP HTTP', async () => {
+  const { host, base } = await setup();
+  const server = await startModelingHttp(host.port);
+  try {
+    const call = async (method: string, params: unknown) => {
+      const response = await fetch(server.endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${server.token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      });
+      const body = await response.text();
+      return JSON.parse(body.startsWith('{') ? body : body.split('data: ')[1]);
+    };
+    const listed = await call('tools/list', {});
+    expect(listed.result.tools.map((t: { name: string }) => t.name)).toEqual([
+      'get_state',
+      'inspect',
+      'execute',
+      'rehearse',
+    ]);
+    const result = await call('tools/call', {
+      name: 'execute',
+      arguments: request(base, seed),
+    });
+    expect(result.result.structuredContent).toMatchObject({
+      status: 'committed',
+      base: { revision: 1 },
+    });
+  } finally {
+    await server.close();
+  }
+});

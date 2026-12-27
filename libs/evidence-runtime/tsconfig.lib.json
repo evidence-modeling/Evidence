@@ -24,6 +24,9 @@
       "path": "../evidence-mcp/tsconfig.lib.json"
     },
     {
+      "path": "../evidence-language/tsconfig.lib.json"
+    },
+    {
       "path": "../evidence-fulfillment/tsconfig.lib.json"
     },
     {
@@ -31,6 +34,9 @@
     },
     {
       "path": "../evidence-delivery-contracts/tsconfig.lib.json"
+    },
+    {
+      "path": "../evidence-compiler/tsconfig.lib.json"
     },
     {
       "path": "../evidence-api/tsconfig.lib.json"
@@ -43,9 +49,6 @@
     },
     {
       "path": "../evidence-acceptance/tsconfig.lib.json"
-    },
-    {
-      "path": "../evidence-compiler/tsconfig.lib.json"
     },
     {
       "path": "../evidence-cel/tsconfig.lib.json"

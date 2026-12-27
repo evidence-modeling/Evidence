@@ -14,6 +14,12 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./modeling": {
+      "@evidence/source": "./src/modeling/index.ts",
+      "types": "./dist/modeling/index.d.ts",
+      "import": "./dist/modeling/index.js",
+      "default": "./dist/modeling/index.js"
+    },
     "./native": {
       "@evidence/source": "./src/native.ts",
       "types": "./dist/native.d.ts",
@@ -68,9 +74,11 @@
     "@evidence/acceptance-compiler": "workspace:*",
     "@evidence/agent": "workspace:*",
     "@evidence/api": "workspace:*",
+    "@evidence/compiler": "workspace:*",
     "@evidence/delivery-contracts": "workspace:*",
     "@evidence/delivery-pipeline": "workspace:*",
     "@evidence/fulfillment": "workspace:*",
+    "@evidence/language": "workspace:*",
     "@evidence/mcp": "workspace:*",
     "@evidence/model-core": "workspace:*",
     "@evidence/model-io": "workspace:*",
@@ -86,7 +94,6 @@
   },
   "devDependencies": {
     "@evidence/cel": "workspace:*",
-    "@evidence/compiler": "workspace:*",
     "yaml": "2.9.1"
   }
 }
