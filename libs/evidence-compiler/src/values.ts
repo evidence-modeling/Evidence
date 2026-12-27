@@ -1,0 +1,101 @@
+import type { Expression, Position } from '@evidence/language';
+import {
+  isAttributeName,
+  type AttributeAST,
+  type EntityAST,
+} from '@evidence/schema';
+import { reject } from './plan.js';
+
+export type Call = Extract<Expression, { kind: 'call' }>;
+export type Options = Map<string, Value>;
+export type Value =
+  | string
+  | number
+  | boolean
+  | { tag: 'entity'; entity: EntityAST }
+  | { tag: 'record'; fields: Options }
+  | { tag: 'list'; items: Value[] }
+  | { tag: 'money' | 'duration'; amount: number }
+  | { tag: 'type'; type: 'string' | 'timestamp' | 'money' }
+  | { tag: 'field'; owner: EntityAST; attribute: AttributeAST }
+  | { tag: 'effect' };
+
+export function text(pos: Position, value: Value | undefined) {
+  if (typeof value !== 'string' || !value.trim())
+    reject(pos, 'type.text', '需要非空文本。');
+  return value.trim();
+}
+export function entityAt(
+  pos: Position,
+  value: Value | undefined,
+  category?: EntityAST['category'],
+  kind?: EntityAST['kind'],
+) {
+  if (
+    typeof value !== 'object' ||
+    value.tag !== 'entity' ||
+    (category && value.entity.category !== category) ||
+    (kind && value.entity.kind !== kind)
+  )
+    reject(
+      pos,
+      'type.entity',
+      `需要${category ?? '业务对象'}${kind ? '.' + kind : ''}引用。`,
+    );
+  return value.entity;
+}
+export function record(
+  pos: Position,
+  value: Value | undefined,
+  allowed?: readonly string[],
+) {
+  if (typeof value !== 'object' || value.tag !== 'record')
+    reject(pos, 'type.record', '需要参数记录。');
+  if (allowed)
+    for (const key of value.fields.keys())
+      if (!allowed.includes(key))
+        reject(pos, 'field.unknown', `不支持参数 ${key}。`, [...allowed]);
+  return value.fields;
+}
+export function fieldName(pos: Position, name: string) {
+  const field = name.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
+  if (!isAttributeName(field) || ['constructor', 'prototype'].includes(field))
+    reject(pos, 'field.invalid', '字段名必须能转换成合法的业务属性。');
+  return field;
+}
+export function arithmetic(
+  pos: Position,
+  op: '+' | '-',
+  left: Value,
+  right: Value,
+): Value {
+  const compute = (x: number, y: number) => {
+    const n = op === '+' ? x + y : x - y;
+    if (!Number.isSafeInteger(n))
+      reject(pos, 'number.overflow', '结果超过安全整数范围。');
+    return n;
+  };
+  if (typeof left === 'number' && typeof right === 'number')
+    return compute(left, right);
+  if (
+    typeof left === 'object' &&
+    typeof right === 'object' &&
+    (left.tag === 'money' || left.tag === 'duration') &&
+    right.tag === left.tag
+  )
+    return { tag: left.tag, amount: compute(left.amount, right.amount) };
+  return reject(
+    pos,
+    'type.arithmetic',
+    '仅支持同类型的整数、人民币金额或时长相加减。',
+  );
+}
+export function measure(pos: Call, n: Value): Value {
+  if (typeof n !== 'number' || n < 0)
+    reject(pos, 'type.integer', '需要非负整数。');
+  if (pos.name === 'CNY') return { tag: 'money', amount: n };
+  const amount = n * (pos.name === 'Hours' ? 60 : 1);
+  if (!Number.isSafeInteger(amount) || amount > 5259600000)
+    reject(pos, 'duration.overflow', '时长超过 CEL 可表示范围。');
+  return { tag: 'duration', amount };
+}

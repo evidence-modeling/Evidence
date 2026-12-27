@@ -1212,6 +1212,21 @@ importers:
         specifier: ^2.3.0
         version: 2.9.1
 
+  libs/evidence-compiler:
+    dependencies:
+      '@evidence/language':
+        specifier: workspace:*
+        version: link:../evidence-language
+      '@evidence/model-core':
+        specifier: workspace:*
+        version: link:../evidence-model-core
+      '@evidence/schema':
+        specifier: workspace:*
+        version: link:../evidence-schema
+      tslib:
+        specifier: ^2.3.0
+        version: 2.9.1
+
   libs/evidence-delivery-contracts:
     dependencies:
       '@evidence/schema':
@@ -1361,6 +1376,12 @@ importers:
       '@evidence/schema':
         specifier: workspace:*
         version: link:../evidence-schema
+      tslib:
+        specifier: ^2.3.0
+        version: 2.9.1
+
+  libs/evidence-language:
+    dependencies:
       tslib:
         specifier: ^2.3.0
         version: 2.9.1

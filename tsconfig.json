@@ -95,6 +95,12 @@
     },
     {
       "path": "./libs/evidence-delivery-contracts"
+    },
+    {
+      "path": "./libs/evidence-language"
+    },
+    {
+      "path": "./libs/evidence-compiler"
     }
   ]
 }
