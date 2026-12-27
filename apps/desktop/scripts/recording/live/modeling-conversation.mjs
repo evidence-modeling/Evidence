@@ -1,0 +1,1519 @@
+import { createHash } from 'node:crypto';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual as same, parseArgs } from 'node:util';
+import { capture } from '../runtime/capture.mjs';
+import { openEditor, withDesktop } from '../runtime/desktop.mjs';
+import { checkEncoder, encode } from '../runtime/media.mjs';
+import { copyFixture, withRecordingTemp } from '../runtime/workspace.mjs';
+import { normalizedFacts } from './boundary.mjs';
+import { button, configure, endpoint, model } from './settings.mjs';
+
+const flow = 'payment';
+const requested = `${flow}#requested`;
+const confirmed = `${flow}#confirmed`;
+const storyFile = 'stories/story--payment.json';
+const orgFile = 'entities/context-domain--organization.json';
+const partyLabel = '青禾物流';
+const domainLabel = '样本检测';
+const labLabel = '山岚检测中心';
+const scenarios = {
+  blank:
+    '从仅有 model.json 的空白工程建立观测设备租赁模型，重新打开并回放签约故事',
+  'new-domain': '新增独立领域和主体，核对保存回执和磁盘原件',
+  choices: '核对业务选项只填入输入框，编辑后不自动发送',
+  renovation: '在装修工程中核对当前原件的施工范围以及模型自定义字段名',
+  default: '从采购协议（第 1 步）查货款支付申请的数量、单价和来源',
+  payment: '选择货款支付申请（第 2 步）再查数量和单价',
+  'same-selection-total': '在第 2 步查数量、单价，再原选区追问总价',
+  'quantity-proposal': '核对仅改数量的预检、审批边界和未写入状态',
+  'party-proposal': '核对新增独立主体的预检、审批边界和未写入状态',
+  'edit-replay': '只将第 2 步数量从 10 改成 12；验证保存及正式全流程回放',
+  'updated-total': '独立完成改量、保存和回放，再追问当前总额',
+  'add-party': '新增独立业务主体青禾物流；验证现有故事及其他模型对象不变',
+  clarify: '给出缺少字段和值的修改指令；必须追问，不得保存',
+};
+const prompts = {
+  lease:
+    '从零建立观测设备租赁模型并一次保存。新建“天文观测”领域，登记两个独立业务主体“星野社”和“远山器材”，标的是“天文望远镜”。在“设备租赁”合同上下文中，星野社担任承租方（买方），远山器材担任出租方（卖方），双方订立“望远镜租赁协议”。建立“社团租用望远镜”故事，只记录一步：2026年12月1日北京时间上午9点，承租方向出租方签署该协议。不要添加租金、支付、交付或归还。',
+  domain: `请在同一次修改中新增一个独立领域“${domainLabel}”，并在这个新领域里登记一个业务主体“${labLabel}”。直接保存，不创建合同、角色或故事，不改变任何原有对象。`,
+  choices:
+    '我想让青禾物流负责配送，但还没决定是买方还是卖方委托。请先问我由哪方委托，把这两个选择列成可点选的业务选项，暂不修改模型。',
+  renovation:
+    '当前这一步的原件里，约定施工范围是什么？请引用这个字段的原文，不修改模型。',
+  default: '请核对货款支付申请原件，告诉我这笔采购的数量和单价，附上字段来源。',
+  payment:
+    '只看当前这一步，货款支付申请上的数量和单价分别是多少？用原件字段回答即可。',
+  total: '那么这笔采购的总价是多少？请核对现有原件或正式计算来源，不修改模型。',
+  edit: '把这一步货款支付申请的示例数量从 10 改为 12，单价不变。请只改这一项，保存后正式回放这条故事。',
+  updated:
+    '现在这笔采购的总额是多少？请按已保存的最新示例和正式计算来源核对，不要再改模型。',
+  party:
+    '在“业务主体”领域新增一个独立的业务主体“青禾物流”，请实际建模并保存。不要改动现有合同、角色和故事。',
+  clarify: '把这一步货款支付申请里的数字改一下，保存后告诉我。',
+};
+const usage = `用法：node apps/desktop/scripts/recording/live/modeling-conversation.mjs \\
+  --scenario <场景> --output <新的输出目录> --i-approve-live-model \\
+  [--approve-fixture-changes] [--timeout-ms 90000]
+
+${Object.entries(scenarios)
+  .map(([name, label]) => `  ${name.padEnd(22)} ${label}`)
+  .join('\n')}
+
+需本地有人值守、ffmpeg（libx264）、ffprobe、已打包的 Electron check build，
+以及可用的本地 Magpie：${model} (${endpoint})。禁止在 CI 运行。
+用 EVIDENCE_DEMO_CHECK_BUILD 可指定现有 check build；脚本不会构建应用。
+每次只运行一个场景，使用空白工程或隔离夹具，不能指定真实工作区或外部端点。blank 另保留生成的模型原件。
+--approve-fixture-changes 仅允许脚本为核对过的夹具提案打开原生确认框；
+需本人在框中点击“批准并保存”。未提供此项、有授权事实待确认或差异不符时，保留阻塞现场。
+--timeout-ms 为每次等待运行时终态或人工确认的上限（1000–180000）。
+输出仅供本地：run.json 不含原始回复、工具参数或来源值；截图与视频是原样界面。`;
+
+class RunFailure extends Error {}
+function requireResult(condition, message) {
+  if (!condition) throw new RunFailure(message);
+}
+
+function options(argv, env = process.env) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      help: { type: 'boolean', short: 'h' },
+      scenario: { type: 'string' },
+      output: { type: 'string' },
+      'i-approve-live-model': { type: 'boolean' },
+      'approve-fixture-changes': { type: 'boolean' },
+      'timeout-ms': { type: 'string', default: '90000' },
+    },
+  });
+  if (values.help) return;
+  requireResult(
+    !env.CI && !env.GITHUB_ACTIONS && values['i-approve-live-model'],
+    '真实 Electron + Magpie 只允许在本地有人值守并明确传入 --i-approve-live-model 时运行。',
+  );
+  requireResult(
+    Object.hasOwn(scenarios, values.scenario),
+    '指定一个有效的 --scenario。',
+  );
+  requireResult(
+    values.output?.trim(),
+    '必须用 --output 指定一个尚不存在的输出目录。',
+  );
+  const timeout = Number(values['timeout-ms']);
+  requireResult(
+    Number.isInteger(timeout) && timeout >= 1000 && timeout <= 180000,
+    '--timeout-ms 必须为 1000–180000 的整数。',
+  );
+  return {
+    scenario: values.scenario,
+    output: path.resolve(values.output),
+    approve: values['approve-fixture-changes'],
+    timeout,
+  };
+}
+
+const known = (value, allowed) => (allowed.includes(value) ? value : undefined);
+const tools = [
+  'get_state',
+  'inspect',
+  'read_guide',
+  'execute',
+  'review',
+  'rehearse',
+];
+const views = [
+  'outline',
+  'search',
+  'detail',
+  'sources',
+  'bindings',
+  'rule_scope',
+  'impact',
+  'relationships',
+  'topology',
+  'report',
+  'openapi',
+  'implementation',
+  'next_hops',
+  'operation',
+  'pending',
+  'decision',
+  'replay',
+  'what_if',
+  'preview',
+  'apply',
+  'repair',
+];
+const outcomes = [
+  'ok',
+  'gaps',
+  'previewed',
+  'committed',
+  'unchanged',
+  'needs_facts',
+  'needs_approval',
+  'invalid',
+  'denied',
+  'stale',
+  'unknown',
+  'invalid_arguments',
+  'duplicate_read',
+  'draft_required',
+  'repair_budget',
+  'stopped',
+  'cancelled',
+  'failed',
+];
+const reasons = [
+  'facts',
+  'invalid',
+  'approval',
+  'stale',
+  'unknown',
+  'denied',
+  'budget',
+  'failed',
+];
+const codes = new Set(
+  `
+AI_NOT_CONFIGURED SOURCE_CHANGED baseline.changed cursor.expired grant.revoked operation.invalid
+proposal.expired proposal.rejected proposal.unavailable publication.failed publication.revoked
+publication.rolled_back reference.expired reference.invalid review.unavailable scope.denied selection.stale
+source.changed view.unavailable workspace.unknown persistence.recovered persistence.reread model.strict
+rehearsal.replay rehearsal.failed rehearsal.blocked rehearsal.unavailable verification.unavailable
+context_budget generation_budget host_error incomplete invalid_answer invalid_arguments invalid_response needs_approval needs_facts
+no_new_evidence permission provider_error read_denied read_failed repair_budget repair_stalled
+selection_conflict task_budget turn_budget unknown_tool write_unknown shape citation unsupported
+answer.shape answer.citation answer.unsupported entity.contextRoots.required entity.referenced
+field.duplicate field.unknown identity.ambiguous limit.source missing_as_of missing_evidence
+participant.notFound patch.count patch.find patch.matches patch.version repair.notUnique role.notFound
+story.return unbound_story syntax.statement syntax.character syntax.string name.forward name.duplicate name.unbound
+`
+    .trim()
+    .split(/\s+/),
+);
+const safeCode = (value) =>
+  value === undefined ? undefined : codes.has(value) ? value : 'unlisted';
+const count = (value) => (Array.isArray(value) ? value.length : 0);
+const numericFields = ['quantity', 'unit_price', 'total_amount'];
+const fieldName = (field) =>
+  typeof field === 'string'
+    ? known(field.replace(/^values\./, ''), numericFields)
+    : undefined;
+const selectionOf = (selection) =>
+  selection?.flowId === flow
+    ? {
+        flow,
+        step:
+          known(selection.stepRef, [`${flow}#signed`, requested, confirmed]) ??
+          (selection.stepRef ? 'other' : 'none'),
+      }
+    : undefined;
+const changeFields = [
+  'steps',
+  'entity',
+  'rootRefs',
+  'quantity',
+  'values.quantity',
+];
+const safeDiff = (diff) =>
+  (diff ?? []).map(({ kind, field, ref }) => ({
+    kind: known(kind, ['added', 'updated', 'removed']),
+    field: known(field, changeFields) ?? 'other',
+    target: known(ref?.kind, ['story', 'step', 'entity', 'context']) ?? 'other',
+  }));
+
+// Do not serialize the envelope, free text, ref IDs, tool args/results, or model values.
+export function projectEvent(event) {
+  switch (event.kind) {
+    case 'task.started':
+      return {
+        mode: known(event.mode, ['R', 'W']),
+        selection: selectionOf(event.selection),
+      };
+    case 'task.activity':
+      return {
+        phase: known(event.phase, ['tool', 'validation', 'answer']),
+        status: known(event.status, ['started', 'completed', 'failed']),
+        tool: event.toolName && (known(event.toolName, tools) ?? 'unlisted'),
+        view: event.view && (known(event.view, views) ?? 'unlisted'),
+        outcome:
+          event.outcome && (known(event.outcome, outcomes) ?? 'unlisted'),
+        durationMs: event.durationMs,
+      };
+    case 'source.resolved':
+      return {
+        sources: event.sources.map(({ field, location, jump }) => ({
+          field: fieldName(field) ?? 'other',
+          location: known(location?.kind, [
+            'step',
+            'flow',
+            'entity',
+            'rule',
+            'fixture',
+          ]),
+          selection: selectionOf(location),
+          jump: jump === true,
+        })),
+      };
+    case 'draft.checked':
+      return {
+        changes: safeDiff(event.diff),
+        gaps: event.gaps.map(({ code }) => safeCode(code)),
+        approvals: count(event.requiredApprovals),
+      };
+    case 'task.blocked':
+      return {
+        reason: known(event.reason, reasons) ?? 'unlisted',
+        code: safeCode(event.code),
+        diagnostics: event.diagnostics?.map(({ code, line, column }) => ({
+          code: safeCode(code),
+          line,
+          column,
+        })),
+        questions: count(event.questions),
+        candidates: count(event.candidates),
+        proposal: event.proposal && {
+          facts: count(event.proposal.facts),
+          changes: safeDiff(event.proposal.diff),
+        },
+        canVerify: !!event.operationRef,
+      };
+    case 'model.committed':
+      return {
+        changes: count(event.changes),
+        checks: event.checks.map(({ code, passed }) => ({
+          code: safeCode(code),
+          passed,
+        })),
+      };
+    case 'rehearsal.finished':
+      return {
+        mode: known(event.mode, ['replay', 'what_if']),
+        passed: event.passed,
+        compiledCount: event.compiledCount,
+        totalCount: event.totalCount,
+        gaps: event.gaps.map(({ code }) => safeCode(code)),
+      };
+    case 'task.finished':
+      return {
+        status: known(event.status, [
+          'completed',
+          'blocked',
+          'cancelled',
+          'failed',
+        ]),
+        saved: event.saved,
+        verified: event.verified,
+        hasAnswer: !!event.answer,
+        unresolved: count(event.unresolved),
+      };
+    default:
+      return undefined;
+  }
+}
+
+async function watch(page, report) {
+  const records = [];
+  const tasks = new Map();
+  const turns = new Map();
+  const activities = new Map();
+  let wake;
+  const alias = (ids, id) => {
+    if (!ids.has(id)) ids.set(id, ids.size + 1);
+    return ids.get(id);
+  };
+  const start = performance.now();
+  await page.exposeBinding('__evidenceRecordingEvent', ({ frame }, raw) => {
+    if (frame !== page.mainFrame()) return;
+    const event = raw.type === 'modeling' ? raw.data?.event : undefined;
+    const meta = event && projectEvent(event);
+    if (meta) {
+      report.events.push({
+        seconds: +((performance.now() - start) / 1000).toFixed(3),
+        kind: event.kind,
+        sequence: event.sequence,
+        task: alias(tasks, event.taskId),
+        turn: alias(turns, event.turnId),
+        revision: event.base?.revision,
+        activity: event.activityId && alias(activities, event.activityId),
+        ...meta,
+      });
+      records.push(event);
+    } else if (raw.type === 'disconnected' || raw.type === 'failed') {
+      const kind = `runtime.${raw.type}`;
+      report.events.push({ kind });
+      records.push({ kind, taskId: raw.taskId });
+    } else return;
+    wake?.();
+  });
+  const subscribe = () =>
+    page.evaluate(() => {
+      window.__evidenceRecordingUnsubscribe =
+        window.evidenceAPI.projects.onRuntimeEvent((raw) => {
+          // Streaming drafts aren't terminal evidence. Never send their text over CDP.
+          const kind = raw.type === 'modeling' && raw.data?.event?.kind;
+          if (kind === 'assistant.draft') return;
+          if (kind || raw.type === 'disconnected' || raw.type === 'failed')
+            void window.__evidenceRecordingEvent(raw).catch(() => undefined);
+        });
+    });
+  await subscribe();
+  function wait(index, predicate, timeout, signal, label, taskId) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => fail(`等待 ${label} 超时；没有重发操作。`),
+        timeout,
+      );
+      const closed = () => fail('Electron 编辑器已关闭。');
+      const aborted = () => fail('录制已中止；没有重发操作。');
+      const cleanup = () => {
+        clearTimeout(timer);
+        page.off('close', closed);
+        signal.removeEventListener('abort', aborted);
+        wake = undefined;
+      };
+      const fail = (message) => {
+        cleanup();
+        reject(new RunFailure(message));
+      };
+      wake = () => {
+        while (index < records.length) {
+          const event = records[index++];
+          if (
+            event.kind === 'runtime.disconnected' ||
+            (event.kind === 'runtime.failed' &&
+              taskId &&
+              event.taskId === taskId)
+          ) {
+            fail('运行时断开或拒绝了任务；没有重发操作。');
+            return;
+          }
+          if (predicate(event)) {
+            cleanup();
+            resolve(event);
+            return;
+          }
+        }
+      };
+      page.once('close', closed);
+      signal.addEventListener('abort', aborted, { once: true });
+      if (page.isClosed()) closed();
+      else if (signal.aborted) aborted();
+      else wake();
+    });
+  }
+  return {
+    records,
+    wait,
+    subscribe,
+    turn: (event) => alias(turns, event.turnId),
+    async stop() {
+      if (!page.isClosed())
+        await page.evaluate(() => window.__evidenceRecordingUnsubscribe());
+    },
+  };
+}
+
+async function snapshot(workspace, signal) {
+  const root = path.join(workspace, '.evidence/model');
+  const entries = await readdir(root, { recursive: true, withFileTypes: true });
+  const files = new Map();
+  for (const entry of entries) {
+    if (entry.isDirectory() || entry.name === '.DS_Store') continue;
+    signal?.throwIfAborted();
+    requireResult(entry.isFile(), '磁盘模型有非普通文件。');
+    const file = path.join(entry.parentPath, entry.name);
+    const bytes = await readFile(file, { signal });
+    const name = path.relative(root, file).split(path.sep).join('/');
+    if (name === '.model.stage-transaction/state') {
+      requireResult(
+        /^idle:[a-f0-9-]{36}\n$/u.test(bytes.toString('utf8')),
+        '模型事务尚未结束。',
+      );
+      continue;
+    }
+    files.set(name, {
+      digest: createHash('sha256').update(bytes).digest('hex'),
+      value: file.endsWith('.json')
+        ? JSON.parse(bytes.toString('utf8'))
+        : undefined,
+    });
+  }
+  const digest = createHash('sha256');
+  for (const name of [...files.keys()].sort())
+    digest.update(JSON.stringify([name, files.get(name).digest]));
+  return { files, digest: digest.digest('hex') };
+}
+
+function withUpdatedQuantity(steps) {
+  const index = steps?.findIndex(({ id }) => id === 'requested');
+  const step = steps?.[index];
+  if (
+    step?.sequence !== 2 ||
+    step.values?.quantity !== 10 ||
+    step.values.unit_price !== 50
+  )
+    return;
+  return steps.with(index, {
+    ...step,
+    values: { ...step.values, quantity: 12 },
+  });
+}
+
+export function isQuantityProposal(proposal, story) {
+  const steps = withUpdatedQuantity(story?.steps);
+  const [change] = proposal.diff;
+  return (
+    !!steps &&
+    !proposal.facts?.length &&
+    proposal.diff.length === 1 &&
+    change.kind === 'updated' &&
+    change.ref.kind === 'story' &&
+    change.field === 'steps' &&
+    same(change.before, story.steps) &&
+    same(change.after, steps)
+  );
+}
+
+export function isPartyProposal(proposal, before) {
+  if (proposal.facts?.length || proposal.diff.length !== 2) return false;
+  const party = proposal.diff.find(
+    (change) =>
+      change.kind === 'added' &&
+      change.ref.kind === 'entity' &&
+      change.field === 'entity',
+  );
+  const roots = proposal.diff.find(
+    (change) =>
+      change.kind === 'updated' &&
+      change.ref.kind === 'context' &&
+      change.field === 'rootRefs',
+  );
+  const org = before.files.get(orgFile)?.value;
+  return (
+    party?.after?.label === partyLabel &&
+    party.after.category === 'participant' &&
+    party.after.kind === 'party' &&
+    same(roots?.before, org.rootRefs) &&
+    Array.isArray(roots?.after) &&
+    roots.after.length === org.rootRefs.length + 1 &&
+    same(roots.after.slice(0, -1), org.rootRefs) &&
+    /^[0-9a-f-]{36}$/i.test(roots.after.at(-1)) &&
+    ![...before.files.values()].some(
+      ({ value }) => value?.id === roots.after.at(-1),
+    )
+  );
+}
+
+const unchangedExcept = (before, after, except) =>
+  [...before.files].every(([file, saved]) => {
+    const current = after.files.get(file);
+    if (except.includes(file) || current?.digest === saved.digest) return true;
+    if (!saved.value || !current?.value) return false;
+    const normalized = normalizedFacts({
+      before: saved.value,
+      after: current.value,
+    });
+    return same(normalized.before, normalized.after);
+  });
+const amount = (disk) =>
+  disk.files.get(storyFile)?.value?.steps.find(({ id }) => id === 'requested')
+    ?.values;
+
+function quantityOnly(before, after) {
+  const story = before.files.get(storyFile)?.value;
+  const steps = withUpdatedQuantity(story?.steps);
+  return (
+    !!steps &&
+    before.files.size === after.files.size &&
+    unchangedExcept(before, after, [storyFile]) &&
+    same(after.files.get(storyFile)?.value, { ...story, steps })
+  );
+}
+
+function partyOnly(before, after) {
+  if (
+    after.files.size !== before.files.size + 1 ||
+    !unchangedExcept(before, after, [orgFile])
+  )
+    return false;
+  const [[file, added]] = [...after.files].filter(
+    ([file]) => !before.files.has(file),
+  );
+  const party = added.value;
+  const org = before.files.get(orgFile).value;
+  return (
+    file.startsWith('entities/') &&
+    party?.type === 'entity' &&
+    party.category === 'participant' &&
+    party.kind === 'party' &&
+    party.label === partyLabel &&
+    party.contextRef === org.id &&
+    typeof party.id === 'string' &&
+    ![...before.files.values()].some(({ value }) => value?.id === party.id) &&
+    same(after.files.get(orgFile)?.value, {
+      ...org,
+      rootRefs: [...org.rootRefs, party.id],
+    })
+  );
+}
+
+function newDomainOnly(before, after) {
+  if (
+    after.files.size !== before.files.size + 2 ||
+    !unchangedExcept(before, after, [])
+  )
+    return false;
+  const added = [...after.files]
+    .filter(([file]) => !before.files.has(file))
+    .map(([, entry]) => entry.value);
+  const domain = added.find(
+    (item) => item?.category === 'context' && item.kind === 'domain',
+  );
+  const lab = added.find(
+    (item) => item?.category === 'participant' && item.kind === 'party',
+  );
+  return (
+    domain?.label === domainLabel &&
+    lab?.label === labLabel &&
+    !!domain.id &&
+    !!lab.id &&
+    lab.contextRef === domain.id &&
+    same(domain.rootRefs, [lab.id])
+  );
+}
+
+function verifyLease(disk) {
+  const facts = [...disk.files.values()].map((entry) => entry.value);
+  const entities = facts.filter((f) => f?.type === 'entity');
+  const edges = facts.filter((f) => f?.type === 'relationship');
+  const stories = facts.filter((f) => f?.type === 'story');
+  const find = (category, label) =>
+    entities.find((e) => e.category === category && e.label === label);
+  const domain = find('context', '天文观测'),
+    context = find('context', '设备租赁');
+  const buyer = find('role', '承租方'),
+    seller = find('role', '出租方');
+  const club = find('participant', '星野社'),
+    shop = find('participant', '远山器材'),
+    scope = find('participant', '天文望远镜');
+  const agreement = find('evidence', '望远镜租赁协议');
+  const edge = (kind, a, b) =>
+    edges.some(
+      (e) => e.kind === kind && e.sourceRef === a.id && e.targetRef === b.id,
+    );
+  const [story] = stories;
+  const step = story?.steps?.[0];
+  return (
+    entities.length === 8 &&
+    edges.length === 3 &&
+    domain?.kind === 'domain' &&
+    context?.kind === 'contract' &&
+    agreement?.kind === 'contract' &&
+    club?.kind === 'party' &&
+    shop?.kind === 'party' &&
+    scope?.kind === 'thing' &&
+    [club, shop, scope].every((e) => e.contextRef === domain.id) &&
+    [buyer, seller, agreement].every((e) => e?.contextRef === context.id) &&
+    same(agreement.roleRefs, [buyer.id, seller.id]) &&
+    edge('plays_role', club, buyer) &&
+    edge('plays_role', shop, seller) &&
+    edge('references', agreement, scope) &&
+    stories.length === 1 &&
+    story.title === '社团租用望远镜' &&
+    story.steps.length === 1 &&
+    step.actorRef === buyer.id &&
+    step.targetActorRef === seller.id &&
+    step.workObjectRef === agreement.id &&
+    step.activity.includes('签') &&
+    Date.parse(step.asOf) === Date.parse('2026-12-01T09:00:00+08:00')
+  );
+}
+
+const fieldSteps = {
+  quantity: requested,
+  unit_price: requested,
+  total_amount: confirmed,
+};
+function verifyAnswer(messages, finished, expected) {
+  const text = (finished.answer ?? '')
+    .normalize('NFKC')
+    .replace(/(?<=\d),(?=\d{3}\b)/g, '');
+  const numbers = new Set((text.match(/\d+(?:\.\d+)?/g) ?? []).map(Number));
+  const sources = messages.flatMap((event) =>
+    event.kind === 'source.resolved' &&
+    event.base.revision === finished.base.revision
+      ? event.sources
+      : [],
+  );
+  const evidence = (field, value) =>
+    sources.find(
+      (source) =>
+        source.jump &&
+        source.location?.flowId === flow &&
+        source.location.stepRef === fieldSteps[field] &&
+        fieldName(source.field) === field &&
+        (source.value === value || source.value === String(value)) &&
+        finished.cited?.some(
+          (c) => c.ref.id === source.ref.id && c.field === source.field,
+        ),
+    );
+  return Object.entries(expected).every(([field, value]) => {
+    if (!numbers.has(value)) return false;
+    if (evidence(field, value)) return true;
+    if (field !== 'total_amount') return false;
+    const quantity = evidence('quantity', value / 50),
+      price = evidence('unit_price', 50);
+    return !!quantity && !!price && quantity.ref.id === price.ref.id;
+  });
+}
+
+const fullReplay = (event) =>
+  event.kind === 'rehearsal.finished' &&
+  event.mode === 'replay' &&
+  event.passed &&
+  event.compiledCount === 3 &&
+  event.totalCount === 3;
+
+async function waitForLease(page) {
+  const story = page.getByRole('region', { name: '业务故事', exact: true });
+  for (const label of ['社团租用望远镜', '望远镜租赁协议'])
+    await story
+      .getByText(label, { exact: true })
+      .first()
+      .waitFor({ timeout: 15000 });
+}
+
+async function coldOpenLease(output, report, signal) {
+  await withRecordingTemp(async (temp) => {
+    const workspace = path.join(temp, 'observatory');
+    await cp(
+      path.join(output, 'observatory/.evidence/model'),
+      path.join(workspace, '.evidence/model'),
+      { recursive: true },
+    );
+    await withDesktop(
+      signal,
+      async ({ dashboard, appDigest }) => {
+        requireResult(appDigest === report.appDigest, '重开时应用构建已变化。');
+        const page = await openEditor(dashboard, workspace);
+        await waitForLease(page);
+        await page.screenshot({ path: path.join(output, 'cold-reopened.png') });
+        report.screenshots.push('cold-reopened.png');
+      },
+      undefined,
+      temp,
+    );
+    const reopened = await snapshot(workspace, signal);
+    report.coldReopened =
+      verifyLease(reopened) && reopened.digest === report.finalDigest;
+    requireResult(report.coldReopened, '冷启动后模型与保存的原件不一致。');
+  });
+}
+
+async function perform({ page, workspace, report, config, signal, journal }) {
+  const region = page.getByRole('region', { name: 'AI 指令', exact: true });
+  const thread = region.getByRole('region', {
+    name: '画布 AI 对话',
+    exact: true,
+  });
+  const screenshot = async (name) => {
+    await page.screenshot({
+      path: path.join(config.output, `${name}.png`),
+      timeout: 4000,
+    });
+    report.screenshots.push(`${name}.png`);
+  };
+  const inspectDisk = () => snapshot(workspace, signal);
+  const initial = await inspectDisk();
+  report.initialDigest = initial.digest;
+  const renovation = config.scenario === 'renovation';
+  const blank = config.scenario === 'blank';
+  if (blank) {
+    report.startedEmpty =
+      initial.files.size === 1 && initial.files.has('model.json');
+    requireResult(report.startedEmpty, '空白工程应只有 model.json。');
+  } else if (!renovation)
+    requireResult(
+      amount(initial)?.quantity === 10 && amount(initial)?.unit_price === 50,
+      '隔离夹具的数量或单价与场景不符。',
+    );
+  let disk = initial;
+  const defaultSelection = [
+    'blank',
+    'new-domain',
+    'choices',
+    'default',
+    'add-party',
+    'party-proposal',
+    'renovation',
+  ].includes(config.scenario);
+  const proposalOnly = config.scenario.endsWith('-proposal');
+  report.stage = 'select';
+  if (!defaultSelection) {
+    const step = page
+      .getByRole('region', { name: '当前流程步骤', exact: true })
+      .getByRole('button', { name: /^货款支付申请/ });
+    if ((await step.count()) === 1 && (await step.isVisible()))
+      await step.click();
+    else await page.mouse.click(125, 505); // Known rail coordinate at the check build's 1440×900 viewport.
+  }
+  const expand = button(region, '展开对话');
+  if (await expand.isVisible()) await expand.click();
+  await thread.waitFor();
+  const focus = blank
+    ? thread
+    : thread
+        .getByText(
+          renovation
+            ? /装修服务合同 · 第 1 步/
+            : defaultSelection
+              ? /采购协议 · 第 1 步/
+              : /货款支付申请 · 第 2 步/,
+        )
+        .first();
+  await focus.waitFor();
+  await screenshot('selection');
+
+  async function turn(
+    name,
+    { mode = 'R', expected, write, action, clarify = false, previous } = {},
+  ) {
+    report.stage = name;
+    const receipt = { name, mode };
+    report.turns.push(receipt);
+    const before = disk;
+    const first = journal.records.length;
+    const wait = (index, fn, label, task) =>
+      journal.wait(index, fn, config.timeout, signal, label, task);
+    const marker = () => journal.records.length;
+    let started, finished;
+    try {
+      await focus.waitFor();
+      const radio = region.getByRole('radio', {
+        name: mode === 'R' ? '仅讨论' : '编辑模型',
+        exact: true,
+      });
+      if ((await radio.getAttribute('aria-checked')) !== 'true')
+        await radio.click();
+      if (action) await action();
+      else {
+        await region
+          .getByRole('textbox', { name: '业务场景', exact: true })
+          .fill(prompts[name]);
+        await delay(1100);
+        signal.throwIfAborted();
+        await button(region, '发送').click();
+        report.submittedPrompts++;
+      }
+      started = await journal.wait(
+        first,
+        (e) => e.kind === 'task.started',
+        Math.min(config.timeout, 10000),
+        signal,
+        `${name} task.started`,
+      );
+      receipt.turn = journal.turn(started);
+      const matches = (e) =>
+        e.kind === 'task.finished' &&
+        e.taskId === started.taskId &&
+        e.turnId === started.turnId;
+      const terminal = async (index) => {
+        const result = await wait(
+          index,
+          matches,
+          `${name} task.finished`,
+          started.taskId,
+        );
+        ({
+          status: receipt.status,
+          saved: receipt.saved,
+          verified: receipt.verified,
+        } = projectEvent(result));
+        return result;
+      };
+      finished = await terminal(first);
+      await button(thread, '停止任务').waitFor({ state: 'hidden' });
+      const messages = () =>
+        journal.records
+          .slice(first)
+          .filter(
+            (e) => e.taskId === started.taskId && e.turnId === started.turnId,
+          );
+      const block = messages().findLast((e) => e.kind === 'task.blocked');
+      receipt.selectionMatches = blank
+        ? started.mode === mode && !started.selection
+        : renovation
+          ? started.mode === mode && !!started.selection?.stepRef
+          : started.mode === mode &&
+            started.selection?.flowId === flow &&
+            (defaultSelection
+              ? started.selection.stepRef === `${flow}#signed`
+              : started.selection.stepRef === requested);
+      requireResult(
+        receipt.selectionMatches,
+        '运行时收到的选区或权限与界面场景不一致。',
+      );
+      if (previous) {
+        receipt.sameTask =
+          started.taskId === previous.taskId &&
+          started.turnId !== previous.turnId;
+        requireResult(receipt.sameTask, '同一选区的追问没有沿用原任务。');
+      }
+      if (write && finished.status === 'blocked' && block?.proposal) {
+        requireResult(
+          write !== 'domain' && write !== 'lease',
+          '新增操作意外要求审批；不自动授权。',
+        );
+        await button(region, '批准本次修改').waitFor({ timeout: 5000 });
+        await delay(1100);
+        await screenshot(`${name}-proposal`);
+        const proposedDisk = await inspectDisk();
+        receipt.diskUnchangedBeforeApproval =
+          proposedDisk.digest === before.digest;
+        requireResult(
+          receipt.diskUnchangedBeforeApproval,
+          '批准前磁盘已变化。',
+        );
+        requireResult(
+          !block.proposal.facts?.length,
+          '需要人工核对经办授权事实；脚本未确认。',
+        );
+        requireResult(
+          write === 'quantity'
+            ? isQuantityProposal(
+                block.proposal,
+                before.files.get(storyFile)?.value,
+              )
+            : isPartyProposal(block.proposal, before),
+          '提案差异未证明只包含本场景允许的夹具变更；未打开批准框。',
+        );
+        receipt.proposalMatches = true;
+        if (proposalOnly) {
+          requireResult(
+            !finished.saved &&
+              !messages().some((e) => e.kind === 'model.committed'),
+            '未批准的修改不应产生正式回执。',
+          );
+          return { started, replay: false };
+        }
+        requireResult(
+          config.approve,
+          '提案等待人工批准；未提供 --approve-fixture-changes。',
+        );
+        const next = marker();
+        receipt.nativeApprovalRequested = true;
+        console.error(
+          `${name}：请核对原生确认框，并亲自点击“批准并保存”；脚本不会确认原生对话框。`,
+        );
+        await button(region, '批准本次修改').click();
+        finished = await terminal(next);
+      }
+      requireResult(!proposalOnly, '未取得指定修改的待批准提案。');
+      if (write && finished.status === 'blocked') {
+        const unresolved = messages().findLast(
+          (e) => e.kind === 'task.blocked',
+        );
+        if (unresolved?.reason === 'unknown' && unresolved.operationRef) {
+          await screenshot(`${name}-unknown`);
+          const next = marker();
+          receipt.checkedOriginalOperation = true;
+          await button(region, '查证原操作').click();
+          finished = await terminal(next);
+        }
+      }
+      const events = messages();
+      const commits = events.filter(
+        (event) => event.kind === 'model.committed',
+      );
+      if (write) {
+        receipt.singleVerifiedCommit =
+          finished.saved &&
+          commits.length === 1 &&
+          commits[0].base.revision > started.base.revision &&
+          ['persistence.reread', 'model.strict'].every((code) =>
+            commits[0].checks.some((check) => check.code === code),
+          ) &&
+          commits[0].checks.every((check) => check.passed);
+      } else {
+        receipt.noWrite =
+          !finished.saved &&
+          commits.length === 0 &&
+          (clarify ||
+            !events.some(
+              (event) =>
+                event.kind === 'task.activity' && event.toolName === 'execute',
+            ));
+      }
+      if (expected)
+        receipt.answeredFromCurrentSources =
+          finished.status === 'completed' &&
+          verifyAnswer(events, finished, expected);
+      if (clarify) {
+        receipt.askedForFacts =
+          (finished.status === 'blocked' &&
+            events.some(
+              (e) =>
+                e.kind === 'task.blocked' &&
+                e.reason === 'facts' &&
+                count(e.questions) > 0,
+            )) ||
+          (['completed', 'blocked'].includes(finished.status) &&
+            count(finished.unresolved) > 0 &&
+            !events.some(
+              (e) => e.kind === 'task.blocked' && e.reason !== 'facts',
+            ));
+      }
+      if (finished.answer) {
+        const answer = thread
+          .locator('[data-role="assistant"]')
+          .last()
+          .locator('[data-slot="answer-text"]')
+          .last();
+        await answer.waitFor({ timeout: 5000 });
+        const visibleText = (text) =>
+          text.normalize('NFKC').replace(/[\s`*_#>~-]+/gu, '');
+        receipt.answerVisible =
+          visibleText(await answer.innerText()) ===
+          visibleText(finished.answer);
+        requireResult(
+          receipt.answerVisible,
+          '界面中的正式正文与已核验的回答不一致。',
+        );
+      }
+      if (renovation) {
+        const originals = events.flatMap((e) =>
+          e.kind === 'source.resolved' && e.base.digest === finished.base.digest
+            ? e.sources
+            : [],
+        );
+        const source = originals.find(
+          (s) =>
+            s.location?.stepRef === started.selection.stepRef &&
+            s.field === 'values.work_scope' &&
+            s.jump &&
+            finished.cited?.some(
+              (c) => c.ref.id === s.ref.id && c.field === s.field,
+            ),
+        );
+        const facts = [...initial.files.values()].map((f) => f.value);
+        const step = facts
+          .find((f) => f?.type === 'story' && f.id === started.selection.flowId)
+          ?.steps.find(
+            (s) =>
+              `${started.selection.flowId}#${s.id}` ===
+                started.selection.stepRef &&
+              s.values?.work_scope === source?.value,
+          );
+        const entity = facts.find(
+          (f) => f?.type === 'entity' && f.id === step?.workObjectRef,
+        );
+        const label = entity?.attributes?.find(
+          (a) => a.name === 'work_scope',
+        )?.label;
+        receipt.answeredFromCurrentSources =
+          !!label &&
+          source?.fieldLabel === label &&
+          finished.status === 'completed' &&
+          finished.answer?.includes(source.value);
+        requireResult(
+          receipt.answeredFromCurrentSources,
+          '施工范围与实际原件或字段名不一致。',
+        );
+        await button(thread, `${source.title} · ${label}`).waitFor({
+          timeout: 5000,
+        });
+        receipt.modelLabelVisible = true;
+      }
+      const candidates = block?.candidates ?? finished.candidates;
+      if (name === 'choices')
+        requireResult(candidates?.length >= 2, '未提供可选业务事实。');
+      if (clarify && candidates?.length) {
+        report.stage = 'edit-candidate';
+        const input = region.getByRole('textbox', {
+          name: '业务场景',
+          exact: true,
+        });
+        const [candidate] = candidates;
+        await button(region, candidate).click();
+        await input.filter({ visible: true }).waitFor();
+        await page.waitForFunction(
+          (text) =>
+            document
+              .querySelector('textarea[aria-label="业务场景"]')
+              ?.value.includes(text),
+          candidate,
+          { timeout: 3000 },
+        );
+        const edited = `${await input.inputValue()}，仍需核实`;
+        await input.fill(edited);
+        await delay(500);
+        requireResult(
+          (await input.inputValue()) === edited &&
+            journal.records
+              .slice(first)
+              .filter((e) => e.kind === 'task.started').length === 1,
+          '候选项没有仅填入当前输入框。',
+        );
+        receipt.editableCandidate = true;
+      }
+      if (write && receipt.singleVerifiedCommit) {
+        const card = thread.getByRole('region', {
+          name: `已保存版本 ${commits[0].base.revision}`,
+          exact: true,
+        });
+        await card.waitFor({ timeout: 5000 });
+        await card.scrollIntoViewIfNeeded();
+        receipt.savedCardVisible = true;
+        await delay(1200);
+      }
+      if (name === 'payment' || name === 'default') {
+        const summary = thread
+          .locator('summary')
+          .filter({ hasText: /核对过程/ })
+          .last();
+        if (await summary.isVisible()) {
+          const disclosure = summary.locator('..');
+          if ((await disclosure.getAttribute('open')) === null)
+            await summary.click();
+          await disclosure.locator('ol').waitFor({ timeout: 3000 });
+          await delay(1500);
+          await screenshot(`${name}-activity`);
+          if ((await disclosure.getAttribute('open')) !== null)
+            await summary.click();
+        }
+      }
+      await delay(1200);
+      const replay = events.findLast((event) =>
+        blank
+          ? event.kind === 'rehearsal.finished' &&
+            event.mode === 'replay' &&
+            event.passed &&
+            event.compiledCount === 1 &&
+            event.totalCount === 1
+          : fullReplay(event),
+      );
+      receipt.formalReplay =
+        !!replay &&
+        replay.base.revision === finished.base.revision &&
+        finished.verified;
+    } finally {
+      disk = await inspectDisk();
+      receipt.disk = {
+        before: before.digest,
+        after: disk.digest,
+        matches: proposalOnly
+          ? before.digest === disk.digest
+          : write === 'quantity'
+            ? quantityOnly(before, disk)
+            : write === 'party'
+              ? partyOnly(before, disk)
+              : write === 'domain'
+                ? newDomainOnly(before, disk)
+                : write === 'lease'
+                  ? verifyLease(disk)
+                  : before.digest === disk.digest,
+      };
+      if (!page.isClosed())
+        await screenshot(name).catch(() => {
+          receipt.screenshotUnavailable = true;
+        });
+      if (proposalOnly)
+        requireResult(receipt.disk.matches, '待批准期间不应改动模型。');
+    }
+    requireResult(
+      receipt.disk.matches,
+      write
+        ? '磁盘差异不是预期的唯一保存结果。'
+        : '只读、回放或歧义场景改动了磁盘模型。',
+    );
+    requireResult(
+      write ? receipt.singleVerifiedCommit : receipt.noWrite,
+      write ? '未取得单次正式保存及其检查。' : '不应写入的回合尝试或报告写入。',
+    );
+    if (write && !blank)
+      requireResult(
+        finished.status === 'completed',
+        '写入已核对，但对话未正常结束。',
+      );
+    if (expected)
+      requireResult(
+        receipt.answeredFromCurrentSources,
+        '未从对应步骤的当前原件得到正确答案。',
+      );
+    if (clarify) requireResult(receipt.askedForFacts, '未追问缺失业务事实。');
+    if (action)
+      requireResult(
+        finished.status === 'completed' && receipt.formalReplay,
+        '正式全流程回放未通过。',
+      );
+    return { started, replay: receipt.formalReplay };
+  }
+
+  switch (config.scenario) {
+    case 'blank': {
+      await turn('lease', { mode: 'W', write: 'lease' });
+      report.stage = 'reopen';
+      await journal.stop();
+      await page.reload();
+      await waitForLease(page);
+      const reopened = await inspectDisk();
+      report.reopened =
+        verifyLease(reopened) && reopened.digest === disk.digest;
+      requireResult(report.reopened, '重新打开后模型或签约事实发生了变化。');
+      await screenshot('reopened');
+      report.stage = 'replay';
+      await journal.subscribe();
+      const first = journal.records.length;
+      if (await expand.isVisible()) await expand.click();
+      await button(region, '工具').click();
+      await page
+        .getByRole('menuitem', { name: '回放全流程', exact: true })
+        .click();
+      const end = await journal.wait(
+        first,
+        (e) => e.kind === 'task.finished',
+        config.timeout,
+        signal,
+        'blank replay',
+      );
+      const replay = journal.records.find(
+        (e) => e.kind === 'rehearsal.finished' && e.turnId === end.turnId,
+      );
+      report.reopenedReplay =
+        end.status === 'completed' &&
+        end.verified &&
+        !end.saved &&
+        replay?.mode === 'replay' &&
+        replay.passed &&
+        replay.totalCount === 1 &&
+        replay.compiledCount === 1;
+      requireResult(
+        report.reopenedReplay,
+        '重新打开后签约故事正式回放未通过。',
+      );
+      await thread
+        .getByText(/正式回放.*通过/)
+        .first()
+        .waitFor();
+      await screenshot('replayed');
+      requireResult(
+        report.turns[0].status === 'completed' && report.turns[0].answerVisible,
+        '签约模型已保存并回放，但建模回答未正常完成。',
+      );
+      break;
+    }
+    case 'new-domain':
+      await turn('domain', { mode: 'W', write: 'domain' });
+      break;
+    case 'choices':
+      await turn('choices', { mode: 'W', clarify: true });
+      break;
+    case 'renovation':
+      await turn('renovation');
+      break;
+    case 'default':
+      await turn('default', { expected: { quantity: 10, unit_price: 50 } });
+      break;
+    case 'payment':
+      await turn('payment', { expected: { quantity: 10, unit_price: 50 } });
+      break;
+    case 'same-selection-total': {
+      const { started } = await turn('payment', {
+        expected: { quantity: 10, unit_price: 50 },
+      });
+      await turn('total', {
+        expected: { total_amount: 500 },
+        previous: started,
+      });
+      await turn('replay', {
+        previous: started,
+        action: async () => {
+          await button(region, '工具').click();
+          await page
+            .getByRole('menuitem', { name: '回放全流程', exact: true })
+            .click();
+        },
+      });
+      break;
+    }
+    case 'quantity-proposal':
+      await turn('edit', { mode: 'W', write: 'quantity' });
+      break;
+    case 'edit-replay':
+    case 'updated-total': {
+      const { started, replay } = await turn('edit', {
+        mode: 'W',
+        write: 'quantity',
+      });
+      if (!replay)
+        await turn('replay', {
+          mode: 'W',
+          action: async () => {
+            await button(region, '工具').click();
+            await page
+              .getByRole('menuitem', { name: '回放全流程', exact: true })
+              .click();
+          },
+        });
+      if (config.scenario === 'updated-total')
+        await turn('updated', {
+          mode: 'W',
+          expected: { total_amount: 600 },
+          previous: started,
+        });
+      break;
+    }
+    case 'party-proposal':
+    case 'add-party':
+      await turn('party', { mode: 'W', write: 'party' });
+      break;
+    case 'clarify':
+      await turn('clarify', { mode: 'W', clarify: true });
+      break;
+  }
+}
+
+async function main(argv) {
+  const config = options(argv);
+  if (!config) {
+    console.log(usage);
+    return;
+  }
+  const { output, scenario } = config;
+  const fixture =
+    scenario === 'blank'
+      ? 'blank'
+      : scenario === 'renovation'
+        ? 'home-renovation'
+        : 'procurement';
+  await mkdir(output, { mode: 0o700 });
+  const frames = path.join(output, 'frames');
+  const report = {
+    scenario,
+    fixture,
+    model,
+    endpoint,
+    startedAt: new Date().toISOString(),
+    stage: 'encoder',
+    status: 'failed',
+    submittedPrompts: 0,
+    events: [],
+    turns: [],
+    screenshots: [],
+  };
+  const abort = new AbortController();
+  const interrupt = () => abort.abort();
+  process.once('SIGINT', interrupt);
+  const signal = AbortSignal.any([
+    abort.signal,
+    AbortSignal.timeout(config.timeout * 4 + 120000),
+  ]);
+  const fail = (error, stage = report.stage) => ({
+    stage,
+    message:
+      error instanceof RunFailure
+        ? error.message
+        : [
+              'Frame queue overflow',
+              'Screencast produced no frames',
+              'Empty capture',
+              'Invalid end mark',
+              'Missing timestamp',
+              'Frame timestamp moved backwards',
+            ].includes(error.message)
+          ? error.message
+          : '操作失败；请核对该阶段与已保存的证据。',
+    cause: known(error.cause?.code, ['ENOSPC', 'EACCES', 'EIO']),
+    code: known(error.code, [
+      'ENOENT',
+      'EEXIST',
+      'EACCES',
+      'ENOSPC',
+      'ETIMEDOUT',
+    ]),
+    type: known(error.name, [
+      'TimeoutError',
+      'AbortError',
+      'MediaError',
+      'SyntaxError',
+      'TargetClosedError',
+    ]),
+  });
+  try {
+    report.encoders = await checkEncoder(signal);
+    const recording = await withRecordingTemp(async (temp) => {
+      report.stage = 'copy-fixture';
+      const workspace =
+        fixture === 'blank'
+          ? path.join(temp, 'observatory')
+          : await copyFixture(temp, fixture);
+      if (fixture === 'blank') await mkdir(workspace);
+      report.stage = 'launch';
+      try {
+        return await withDesktop(
+          signal,
+          async ({ dashboard, appDigest, appVersion }) => {
+            Object.assign(report, { appDigest, appVersion });
+            report.stage = 'configure';
+            await configure(dashboard);
+            if (fixture === 'blank') {
+              report.stage = 'create-blank';
+              const empty = await dashboard.evaluate(async (targetPath) => {
+                const result = await window.evidenceAPI.projects.create({
+                  targetPath,
+                  name: '观测设备租赁',
+                  templateId: 'blank',
+                });
+                return (
+                  result.success &&
+                  result.document.entities.length === 0 &&
+                  result.document.relationships.length === 0 &&
+                  result.document.stories.length === 0
+                );
+              }, workspace);
+              requireResult(
+                empty,
+                '未能创建零对象、零关系和零故事的空白工程。',
+              );
+            }
+            report.stage = 'open-editor';
+            const page = await openEditor(dashboard, workspace);
+            report.stage = 'subscribe';
+            const journal = await watch(page, report);
+            try {
+              report.stage = 'capture';
+              return await capture(
+                page,
+                frames,
+                async () => {
+                  try {
+                    await perform({
+                      page,
+                      workspace,
+                      report,
+                      config,
+                      signal,
+                      journal,
+                    });
+                  } catch (error) {
+                    report.failure = fail(error);
+                    if (!page.isClosed()) {
+                      await page
+                        .screenshot({
+                          path: path.join(output, 'failure.png'),
+                          timeout: 3500,
+                        })
+                        .then(
+                          () => report.screenshots.push('failure.png'),
+                          () => undefined,
+                        );
+                    }
+                  }
+                  report.stage = 'finish-capture';
+                  // Retain the visible result or failure at the tail of the video.
+                  await delay(1800);
+                },
+                signal,
+              );
+            } finally {
+              await journal.stop().catch(() => undefined);
+            }
+          },
+          undefined,
+          temp,
+        );
+      } finally {
+        // Read after Electron has exited, so a late publication cannot slip
+        // past the last check or disappear with the temporary workspace.
+        try {
+          const final = await snapshot(workspace);
+          report.finalDigest = final.digest;
+          if (fixture === 'blank' && verifyLease(final)) {
+            await cp(
+              path.join(workspace, '.evidence/model'),
+              path.join(output, 'observatory/.evidence/model'),
+              {
+                recursive: true,
+                filter: (file) =>
+                  path.basename(file) !== '.model.stage-transaction',
+              },
+            );
+            report.publishedCopyVerified =
+              (await snapshot(path.join(output, 'observatory'))).digest ===
+              final.digest;
+            requireResult(
+              report.publishedCopyVerified,
+              '保存的验收副本不一致。',
+            );
+          }
+          const observed =
+            report.turns.at(-1)?.disk?.after ?? report.initialDigest;
+          if (observed !== undefined)
+            requireResult(
+              observed === final.digest,
+              '关闭 Electron 后磁盘仍发生了变化；未重发操作。',
+            );
+        } catch (error) {
+          report.diskFailure = fail(error, 'final-disk');
+        }
+      }
+    });
+    report.capture = { frames: recording.frames, seconds: recording.duration };
+    report.stage = 'encode';
+    // Encoding is independent from the live turn deadline, also on scenario failure.
+    report.video = await encode(
+      frames,
+      path.join(output, 'conversation.mp4'),
+      recording.duration,
+    );
+    if (report.publishedCopyVerified && !report.diskFailure) {
+      report.stage = 'cold-reopen';
+      await coldOpenLease(output, report, signal);
+    }
+    if (!report.failure && !report.diskFailure) {
+      await rm(frames, { recursive: true });
+      report.status = 'passed';
+    }
+  } catch (error) {
+    const failure = fail(error);
+    if (report.failure) report.artifactFailure = failure;
+    else report.failure = failure;
+  } finally {
+    process.removeListener('SIGINT', interrupt);
+    report.finishedAt = new Date().toISOString();
+    await writeFile(
+      path.join(output, 'run.json'),
+      `${JSON.stringify(report, null, 2)}\n`,
+      { mode: 0o600 },
+    );
+  }
+  console.log(`${scenario}: ${report.status} — ${output}`);
+  if (report.status !== 'passed') {
+    const failure = report.failure ?? report.diskFailure;
+    console.error(`${failure.stage}: ${failure.message}`);
+    process.exitCode = 1;
+  }
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+) {
+  try {
+    await main(process.argv.slice(2));
+  } catch (error) {
+    console.error(
+      error instanceof RunFailure || error.code?.startsWith('ERR_PARSE_ARGS')
+        ? error.message
+        : error.code === 'EEXIST'
+          ? '输出目录已存在；请选择新目录。'
+          : '无法创建输出或写入录制日志。',
+    );
+    console.error('使用 --help 查看用法。');
+    process.exitCode = 1;
+  }
+}

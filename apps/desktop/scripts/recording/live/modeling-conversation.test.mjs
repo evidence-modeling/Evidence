@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  isPartyProposal,
+  isQuantityProposal,
+  projectEvent,
+} from './modeling-conversation.mjs';
+
+test('quantity approval fails closed for a second changed field, wrong step, or claimed authorization', () => {
+  const story = {
+    steps: [
+      { id: 'signed', sequence: 1, values: { id: 'agreement' } },
+      {
+        id: 'requested',
+        sequence: 2,
+        values: { quantity: 10, unit_price: 50 },
+      },
+    ],
+  };
+  const steps = structuredClone(story.steps);
+  steps[1].values.quantity = 12;
+  const proposal = {
+    diff: [
+      {
+        kind: 'updated',
+        field: 'steps',
+        ref: { kind: 'story' },
+        before: story.steps,
+        after: steps,
+      },
+    ],
+  };
+  assert.equal(isQuantityProposal(proposal, story), true);
+  for (const alter of [
+    (p) => (p.diff[0].after[1].values.unit_price = 60),
+    (p) => (p.diff[0].after[0].values.id = 'another-agreement'),
+    (p) => (p.diff[0].before[1].id = 'other-step'),
+    (p) => p.diff.push({ kind: 'removed', field: 'relationship' }),
+    (p) => (p.facts = ['Confirm a business authorization']),
+  ]) {
+    const candidate = structuredClone(proposal);
+    alter(candidate);
+    assert.equal(isQuantityProposal(candidate, story), false);
+  }
+});
+
+test('a party proposal cannot replace existing roots or substitute a second relationship', () => {
+  const buyer = '49eed369-c00a-5d32-a50b-e138642ff58b';
+  const newParty = 'aff208af-3f58-5cc1-8fa6-56c6ab47c338';
+  const fixture = {
+    files: new Map([
+      [
+        'entities/context-domain--organization.json',
+        { value: { rootRefs: [buyer] } },
+      ],
+      ['entities/participant-party--buyer.json', { value: { id: buyer } }],
+    ]),
+  };
+  const proposal = {
+    diff: [
+      {
+        kind: 'added',
+        field: 'entity',
+        ref: { kind: 'entity' },
+        after: { label: '青禾物流', category: 'participant', kind: 'party' },
+      },
+      {
+        kind: 'updated',
+        field: 'rootRefs',
+        ref: { kind: 'context' },
+        before: [buyer],
+        after: [buyer, newParty],
+      },
+    ],
+  };
+  assert.equal(isPartyProposal(proposal, fixture), true);
+  for (const alter of [
+    (p) => (p.diff[1].after = [newParty]),
+    (p) => (p.diff[1].after = [buyer, buyer]),
+    (p) => p.diff.push({ kind: 'added', field: 'relationship' }),
+  ]) {
+    const candidate = structuredClone(proposal);
+    alter(candidate);
+    assert.equal(isPartyProposal(candidate, fixture), false);
+  }
+});
+
+test('the event receipt preserves the failure stage but never serializes raw evidence or answer text', () => {
+  const value = 'do-not-persist-this-value';
+  const reason = projectEvent({
+    kind: 'task.blocked',
+    reason: 'failed',
+    code: 'read_failed',
+    diagnostics: [{ code: value, line: 3, column: 4, message: value }],
+    questions: [value],
+    candidates: [value],
+    operationRef: { id: value },
+  });
+  const activity = projectEvent({
+    kind: 'task.activity',
+    phase: 'tool',
+    status: 'failed',
+    toolName: 'inspect',
+    view: 'sources',
+    outcome: 'denied',
+    detail: value,
+  });
+  const records = [
+    reason,
+    activity,
+    projectEvent({
+      kind: 'source.resolved',
+      sources: [
+        {
+          field: 'values.quantity',
+          value,
+          title: value,
+          ref: { id: value },
+          jump: true,
+        },
+      ],
+    }),
+    projectEvent({
+      kind: 'task.finished',
+      status: 'completed',
+      saved: false,
+      verified: false,
+      answer: value,
+      unresolved: [value],
+    }),
+    projectEvent({ kind: 'assistant.draft', text: value }),
+  ];
+  assert.equal(reason.code, 'read_failed');
+  assert.equal(reason.canVerify, true);
+  assert.equal(activity.tool, 'inspect');
+  assert.equal(activity.view, 'sources');
+  assert.equal(activity.outcome, 'denied');
+  assert.ok(!JSON.stringify(records).includes(value));
+});
