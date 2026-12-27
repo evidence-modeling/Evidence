@@ -1,106 +1,82 @@
-import { ReadingStepNeighbors } from './ReadingStepNeighbors';
-import {
-  buildReadingStepLayout,
-  fitReadingStepOverview,
-} from './state/readingStepLayout';
-import { storyStepScope } from './state/storyStepScope';
 // The engine ships its structural styles beside its JavaScript; the layer must
 // travel with the component, not with the app that happens to host it.
 import '@xyflow/react/dist/style.css';
 
-import { Button, TooltipProvider, cn } from '@evidence/desktop-ui-kit';
-
+import { useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
-
-import {
-  Background,
-  BackgroundVariant,
-  MiniMap,
   ReactFlow,
   ReactFlowProvider,
   ViewportPortal,
-  getViewportForBounds,
   useReactFlow,
-  useStore,
   type EdgeTypes,
   type Viewport,
 } from '@xyflow/react';
-
-import {
-  boundsOfRects,
-  computeCameraFollow,
-  computeHighlight,
-  computeReadingViewport,
-  emptyHighlight,
-  MIN_READING_ZOOM,
-  type CanvasContext,
-  type FlowHighlightResult,
-  type CanvasViewMode,
-  type CollapsedContextProjection,
-  type ContextScope,
-  type DomainGraphLayout,
-  type HighlightResult,
-  type Point,
-  type Rect,
+import { TooltipProvider, cn } from '@evidence/desktop-ui-kit';
+import type {
+  CanvasContext,
+  CanvasViewMode,
+  CollapsedContextProjection,
+  ContextScope,
+  DomainGraphLayout,
+  FlowHighlightResult,
 } from '@evidence/canvas-interaction';
 import {
   primaryNodeIdOf,
-  selectedNodeIdsOf,
   type ModelSelection,
 } from '@evidence/model-session/view';
 import type {
-  DomainGraph,
   DiagnosticIndex,
+  DomainGraph,
   SensorIssue,
 } from '@evidence/model-core';
-import { ownerContextOf, type DomainModelDocument } from '@evidence/schema';
+import type { DomainModelDocument } from '@evidence/schema';
 import type { InquiryFocus } from '@evidence/desktop-contracts/agentIpc';
-import type { CanvasAiIntent } from '@evidence/desktop-contracts/canvas';
+import type {
+  CanvasAiIntent,
+  ModelOverlay,
+} from '@evidence/desktop-contracts/canvas';
 
 import {
   CanvasInteractionProvider,
   type CanvasInteraction,
 } from './CanvasInteractionContext';
-import { CanvasScopeLegendPill } from './CanvasScopeLegendPill';
 import {
   CanvasChainPresentationProvider,
-  useCanvasChainPresentation,
   type CanvasChainPresentation,
 } from './CanvasChainPresentation';
-import { longestSegmentMidpoint } from './edgeLabels';
-import { getNodeStrategy, NODE_TYPES } from './nodes';
-import { NodeXRayPopover } from './nodes/shared/NodeXRayPopover';
-import { FulfillmentEdge } from './FulfillmentEdge';
+import { CanvasViewportAnnotations } from './CanvasViewportAnnotations';
+import {
+  CanvasViewportHud,
+  CanvasViewportOverview,
+  CanvasViewportPaper,
+  CanvasViewportRadar,
+  CanvasViewportReadingToggle,
+  useCanvasViewportControls,
+  type CanvasOverviewActions,
+} from './CanvasViewportControls';
+import { summarizeCards } from './cardSummary';
+import { MAX_ZOOM, MIN_ZOOM } from './canvasViewportGeometry';
 import {
   FlowActiveBanner,
   type FlowPlaybackControls,
 } from './FlowActiveBanner';
-import { summarizeCards } from './cardSummary';
-import { ChangeRing, EdgeChangeHalo, edgeGuideBetween } from './canvasOverlay';
-import { DiagnosticMarkers } from './DiagnosticMarkers';
+import { FulfillmentEdge } from './FulfillmentEdge';
+import { NODE_TYPES } from './nodes';
+import { NodeXRayPopover } from './nodes/shared/NodeXRayPopover';
+import { ReadingStepNeighbors } from './ReadingStepNeighbors';
+import { useCanvasViewportCamera } from './useCanvasViewportCamera';
+import { useCanvasViewportFold } from './useCanvasViewportFold';
+import type { CanvasFrameRequest } from './useCanvasViewportRequests';
+import { useCanvasViewportInspection } from './useCanvasViewportInspection';
+import { useCanvasViewportInteraction } from './useCanvasViewportInteraction';
+import { useCanvasViewportReading } from './useCanvasViewportReading';
+import { useCanvasViewportScene } from './useCanvasViewportScene';
 import type {
-  ModelOverlay,
-  OverlayChange,
-} from '@evidence/desktop-contracts/canvas';
-import {
-  boundsOf,
-  convertLayoutToReactFlow,
-  projectLiveChainEdges,
-  type CanvasFlowEdge,
-  type CanvasFlowNode,
-  type ConvertLayoutInput,
+  CanvasFlowEdge,
+  CanvasFlowNode,
+  ConvertLayoutInput,
 } from './useReactFlowAdapter';
+
 export interface CanvasViewportMemory {
   current: {
     nodeId: string;
@@ -125,12 +101,7 @@ interface CanvasViewportProps {
   onViewConcept?: CanvasInteraction['onViewConcept'];
   onFoldContext?: (id: string, collapsed: boolean) => void;
   onRevealCollapsedNode?: CanvasInteraction['onRevealCollapsedNode'];
-  overviewActions?: {
-    collapseAll?: () => void;
-    expandAll?: () => void;
-    focusContract?: (viewport: CanvasViewTransform) => void;
-    returnToOverview?: () => void;
-  };
+  overviewActions?: CanvasOverviewActions;
   layout: DomainGraphLayout;
   document: DomainModelDocument;
   viewMode: CanvasViewMode;
@@ -178,12 +149,7 @@ interface CanvasViewportProps {
   readingRouteLabel?: string;
   onDispatchIntent?: (intent: CanvasAiIntent) => Promise<boolean>;
   /** One camera target per completed agent turn, independent of selection. */
-  frameRequest?: {
-    turnId: string;
-    nodeIds: readonly string[];
-    initial: boolean;
-    skip?: boolean;
-  };
+  frameRequest?: CanvasFrameRequest;
   onScopeChange?: (contextId: string | null) => void;
   onSelectNode: CanvasInteraction['onSelectNode'];
   onSelectEdge: CanvasInteraction['onSelectEdge'];
@@ -229,34 +195,11 @@ export interface CanvasHudControls {
 
 // Right-button panning must be listed explicitly; `true` does not enable it.
 const PAN_MOUSE_BUTTONS = [0, 1, 2];
-const MIN_ZOOM = 0.1;
-const MAX_ZOOM = 2;
-const FIT_PADDING = 0.08;
 const noop = () => undefined;
 
 const EDGE_TYPES = {
   fulfillmentEdge: FulfillmentEdge,
 } satisfies EdgeTypes;
-
-const nearestNodeId = (layout: DomainGraphLayout, x: number, y: number) => {
-  let nearest: string | undefined;
-  let distance = Infinity;
-  for (const node of layout.nodes) {
-    const next = Math.hypot(
-      node.worldBox.x + node.worldBox.width / 2 - x,
-      node.worldBox.y + node.worldBox.height / 2 - y,
-    );
-    if (next < distance) {
-      nearest = node.nodeId;
-      distance = next;
-    }
-  }
-  return nearest;
-};
-
-const reducedMotion = (): boolean =>
-  globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)')
-    .matches === true;
 
 /**
  * The canvas, delegated.
@@ -271,40 +214,6 @@ const reducedMotion = (): boolean =>
  * delegation cheap: a node's position is the box the layout placed, and an edge
  * is the polyline the router returned.
  */
-/** The box a "zoom to selection" request should frame. */
-const nodeBox = (layout: DomainGraphLayout, id: string) =>
-  layout.nodeById.get(id)?.worldBox ??
-  layout.contextGroupById.get(id)?.worldBox;
-const centerOf = (box: Rect) => ({
-  x: box.x + box.width / 2,
-  y: box.y + box.height / 2,
-});
-
-const selectedBox = (layout: DomainGraphLayout, selection: ModelSelection) => {
-  const points =
-    selection.kind === 'relationship'
-      ? layout.edges.find((edge) => edge.relationshipId === selection.edgeId)
-          ?.points
-      : selectedNodeIdsOf(selection).flatMap((id) => {
-          const box = nodeBox(layout, id);
-          return box
-            ? [
-                { x: box.x, y: box.y },
-                { x: box.x + box.width, y: box.y + box.height },
-              ]
-            : [];
-        });
-  if (!points?.length) return null;
-  const x = Math.min(...points.map((p) => p.x)),
-    y = Math.min(...points.map((p) => p.y));
-  return {
-    x,
-    y,
-    width: Math.max(1, ...points.map((p) => p.x - x)),
-    height: Math.max(1, ...points.map((p) => p.y - y)),
-  };
-};
-
 export const CanvasViewport = (props: CanvasViewportProps) => (
   <ReactFlowProvider>
     <TooltipProvider>
@@ -367,1106 +276,132 @@ const CanvasSurface = ({
   onSelectEdge,
   onClearSelection,
 }: CanvasViewportProps) => {
-  const activeStoryPath = useMemo(
-    () =>
-      companionFlowControls || storyRange === 'step'
-        ? storyStepScope(modelLayout, flowHighlight, activeFlowStep)
-        : null,
-    [
-      companionFlowControls,
-      storyRange,
-      modelLayout,
-      flowHighlight,
-      activeFlowStep,
-    ],
-  );
-  const stepScope = storyRange === 'step' ? activeStoryPath : null;
-  const focusedReceiptPath =
-    companionFlowControls && flowHighlight && storyRange === 'story'
-      ? receiptEvidencePath
-      : null;
-  const sourceHop =
-    traceHop && focusedReceiptPath?.nodeIds.has(traceHop.entityId)
-      ? traceHop
-      : undefined;
-  const [detailFlowId, setDetailFlowId] = useState<string>();
-  const readingStep = useMemo(
-    () =>
-      companionFlowControls &&
-      flowHighlight &&
-      flowHighlight.source !== 'structural' &&
-      stepScope &&
-      activeFlowStep !== null
-        ? buildReadingStepLayout(
-            graph,
-            modelLayout,
-            flowHighlight,
-            activeFlowStep,
-            stepScope,
-          )
-        : null,
-    [
-      companionFlowControls,
-      graph,
-      modelLayout,
-      flowHighlight,
-      activeFlowStep,
-      stepScope,
-    ],
-  );
-  const reading =
-    detailFlowId && detailFlowId === flowHighlight?.storyId
-      ? null
-      : readingStep;
-  const layout = reading?.layout ?? modelLayout;
-  const scope = reading ? null : (stepScope ?? contextScope);
-  const cameraMode = playback?.cameraMode ?? 'auto';
-  const hasCompanionStep =
-    companionFlowControls && flowHighlight !== null && activeFlowStep !== null;
-  const followCompanionStep = hasCompanionStep && cameraMode === 'auto';
-  const companionFrameRequest = followCompanionStep ? frameRequest : undefined;
-  const canvasVisible = visible && !domainFocus;
-  const previousCameraMode = useRef(cameraMode);
-  const takeOverCamera = useCallback(() => {
-    // Direct zoom commands and gestures already replace the current transition.
-    if (companionFlowControls) {
-      previousCameraMode.current = 'manual';
-      playback?.onCameraModeChange('manual');
-    }
-  }, [companionFlowControls, playback?.onCameraModeChange]);
-  const { overlay: chainOverlay } = useCanvasChainPresentation();
   const {
-    fitBounds,
-    setCenter,
-    zoomIn,
-    zoomOut,
-    zoomTo,
-    getZoom,
-    getViewport,
-    setViewport,
-    viewportInitialized,
-  } = useReactFlow<CanvasFlowNode, CanvasFlowEdge>();
-  const zoom = useStore((state) => state.transform[2]);
-  const paperId = useId();
-  const stepZoom = useCallback(
-    (direction: 'in' | 'out', duration: number) =>
-      direction === 'in' ? zoomIn({ duration }) : zoomOut({ duration }),
-    [zoomIn, zoomOut],
-  );
-  const viewportSized = useStore(
-    (state) => state.width > 0 && state.height > 0,
-  );
-  const viewportWidth = useStore((state) => state.width);
-  const viewportHeight = useStore((state) => state.height);
-  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
-  const [grid, setGrid] = useState<CanvasGridStyle>('dots');
-  // The radar is collapsed until asked for: a minimap over a 40-node board is
-  // furniture, and furniture should not take the corner by default.
-  const [minimapOpen, setMinimapOpen] = useState(false);
-
-  const visibleGraph = projection?.graph ?? graph;
+    activeStoryPath,
+    stepScope,
+    focusedReceiptPath,
+    sourceHop,
+    reading,
+    layout,
+    scope,
+    showReadingToggle,
+    toggleReading,
+  } = useCanvasViewportReading({
+    modelLayout,
+    graph,
+    contextScope,
+    flowHighlight,
+    activeFlowStep,
+    companionFlowControls,
+    storyRange,
+    receiptEvidencePath,
+    traceHop,
+  });
+  const canvasVisible = visible && !domainFocus;
+  const cameraMode = playback?.cameraMode ?? 'auto';
+  const viewport = useReactFlow<CanvasFlowNode, CanvasFlowEdge>();
   const canvasRef = useRef<HTMLDivElement>(null);
-  const getVisibleHeight = useCallback(() => {
-    const canvas = canvasRef.current;
-    const dock = canvas?.querySelector<HTMLElement>(
-      '[data-canvas-ai="dock"]:not([hidden], [inert], [hidden] *, [inert] *)',
-    );
-    if (!canvas || !dock) return viewportHeight;
-    const dockTop =
-      dock.getBoundingClientRect().top - canvas.getBoundingClientRect().top;
-    return dockTop > 0 ? Math.min(dockTop, viewportHeight) : viewportHeight;
-  }, [viewportHeight]);
-  const foldTrigger = useRef<{ id: string; anchor?: DOMRect } | null>(null);
   const overviewToolbarRef = useRef<HTMLDivElement>(null);
-  const collapsedContexts = useMemo(
-    () =>
-      JSON.stringify(
-        [
-          ...new Set(
-            Array.from(projection?.placeholders.values() ?? []).flatMap(
-              (items) => items.map((item) => item.contextId),
-            ),
-          ),
-        ].sort(),
-      ),
-    [projection],
-  );
-  const foldAtButton = useCallback(
-    (id: string, collapsed: boolean) => {
-      const anchor = companionFlowControls
-        ? canvasRef.current
-            ?.querySelector<HTMLElement>(
-              `button[data-context-toggle="${CSS.escape(id)}"]`,
-            )
-            ?.getBoundingClientRect()
-        : undefined;
-      foldTrigger.current = { id, anchor };
-      onFoldContext?.(id, collapsed);
-    },
-    [companionFlowControls, onFoldContext],
-  );
-  useEffect(() => {
-    const trigger = foldTrigger.current;
-    if (!trigger) return;
-    const frame = requestAnimationFrame(() => {
-      const replacement = canvasRef.current?.querySelector<HTMLElement>(
-        `button[data-context-toggle="${CSS.escape(trigger.id)}"]`,
-      );
-      if (replacement && trigger.anchor?.width) {
-        const before = trigger.anchor;
-        const after = replacement.getBoundingClientRect();
-        const viewport = getViewport();
-        void setViewport({
-          ...viewport,
-          x: viewport.x + before.left - after.left,
-          y: viewport.y + before.top - after.top,
-        });
-      }
-      replacement?.focus({ preventScroll: true });
-      foldTrigger.current = null;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [collapsedContexts, getViewport, setViewport]);
+  const controls = useCanvasViewportControls();
 
-  const hiddenLabels = useMemo(
-    () =>
-      new Map(
-        Array.from(projection?.edgeOrigins ?? [], ([id, origins]) => [
-          id,
-          origins.hiddenEntityRefs.map(
-            (ref) => graph.getEntity(ref)?.label ?? ref,
-          ),
-        ]),
-      ),
-    [projection, graph],
-  );
-
+  // Register fold focus restoration and inspection cleanup before camera effects.
+  const { collapsedContexts, onFoldAtButton } = useCanvasViewportFold({
+    canvasRef,
+    viewport,
+    projection,
+    keepAnchor: companionFlowControls,
+    onFoldContext,
+  });
   const summaries = useMemo(
     () => summarizeCards(document, graph),
     [document, graph],
   );
-
   const primaryId = primaryNodeIdOf(selection);
-  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
-  const hoverTimer = useRef<number | undefined>(undefined);
-  const previewNode = (id: string | null) => {
-    window.clearTimeout(hoverTimer.current);
-    setHoveredNodeId(null);
-    if (id !== null) {
-      hoverTimer.current = window.setTimeout(() => setHoveredNodeId(id), 160);
-    }
-  };
-  const xrayEnabled = viewMode === 'standard' && !flowHighlight;
-  useEffect(() => () => window.clearTimeout(hoverTimer.current), [xrayEnabled]);
-  const xrayTarget = (id: string | null) => {
-    if (!xrayEnabled || id === null) return null;
-    if (scope && !scope.nodeIds.has(id) && !scope.contextIds.has(id))
-      return null;
-    const placed = layout.nodeById.get(id) ?? layout.contextGroupById.get(id);
-    const summary = summaries.get(id);
-    // Folded representatives do not have an authored schema.
-    return placed && summary
-      ? {
-          entity: placed.entity,
-          box: placed.worldBox,
-          summary,
-          selected: id === primaryId,
-        }
-      : null;
-  };
-  const xray = xrayTarget(hoveredNodeId) ?? xrayTarget(primaryId);
-  const focusNodeId = flowHighlight ? null : primaryId;
-  const displayedStep = activeFlowStep ?? previewFlowStep;
-  const highlight = useMemo<HighlightResult>(
-    () =>
-      flowHighlight
-        ? emptyHighlight()
-        : computeHighlight({
-            graph: visibleGraph,
-            layout,
-            activeNodeId: focusNodeId,
-          }),
-    [flowHighlight, visibleGraph, layout, focusNodeId],
-  );
-
-  const { nodes, edges } = useMemo(
-    () =>
-      convertLayoutToReactFlow({
-        layout,
-        graph,
-        hiddenLabels,
-        selection,
-        flowHighlight,
-        activeFlowStep: displayedStep,
-        activeStoryPath:
-          companionFlowControls && !reading
-            ? (focusedReceiptPath ?? activeStoryPath)
-            : null,
-        storySummaries,
-        storyScenes,
-        traceHop: sourceHop,
-        focusNodeId,
-        highlightedNodeIds: highlight.nodeIds,
-        highlightedEdgeIds: highlight.edgeIds,
-        highlightedContextIds: highlight.contextIds,
-        dimmed: highlight.dimmed,
-        scope,
-        overlay,
-        edgeOrigins: projection?.edgeOrigins,
-        summaries,
-        hoveredEdgeId,
-        ...(diagnostics === undefined ? {} : { diagnostics }),
-      }),
-    [
-      layout,
-      graph,
-      hiddenLabels,
-      selection,
-      flowHighlight,
-      displayedStep,
-      companionFlowControls,
-      reading,
-      activeStoryPath,
-      focusedReceiptPath,
-      storySummaries,
-      storyScenes,
-      sourceHop,
-      focusNodeId,
-      highlight,
-      scope,
-      overlay,
-      projection?.edgeOrigins,
-      summaries,
-      hoveredEdgeId,
-      diagnostics,
-    ],
-  );
-  const canvasEdges = useMemo(() => {
-    return chainOverlay
-      ? [...edges, ...projectLiveChainEdges(layout, chainOverlay, scope)]
-      : edges;
-  }, [edges, chainOverlay, layout, scope]);
-
-  const patchEdgeGuides = useMemo(() => {
-    const guides = new Map<
-      string,
-      ReturnType<typeof edgeGuideBetween> & { change: OverlayChange }
-    >();
-    if (!overlay?.edgeMarks.size) return guides;
-    const drawn = new Set(
-      layout.edges.flatMap(({ relationshipId }) => [
-        relationshipId,
-        ...(projection?.edgeOrigins.get(relationshipId)?.relationshipIds ?? []),
-      ]),
-    );
-    const removed = new Map(
-      overlay.removedEdges.map((edge) => [edge.id, edge]),
-    );
-    const box = (id: string) =>
-      layout.nodeById.get(id)?.worldBox ??
-      layout.contextGroupById.get(id)?.worldBox;
-    for (const [id, change] of overlay.edgeMarks) {
-      if (drawn.has(id)) continue;
-      const edge = removed.get(id) ?? graph.getRelationship(id);
-      if (!edge) continue;
-      const source = box(edge.sourceRef);
-      const target = box(edge.targetRef);
-      if (source && target)
-        guides.set(id, { ...edgeGuideBetween(source, target), change });
-    }
-    return guides;
-  }, [graph, layout, overlay, projection?.edgeOrigins]);
-
-  const fitArea = useMemo(
-    () =>
-      reading?.layout.bounds ??
-      stepScope?.bounds ??
-      contextScope?.bounds ??
-      flowHighlight?.bounds ??
-      boundsOf(layout, null),
-    [reading, stepScope, contextScope, flowHighlight, layout],
-  );
-  const readingFit = useMemo(
-    () =>
-      reading
-        ? fitReadingStepOverview(
-            reading,
-            viewportWidth,
-            viewportHeight,
-            MIN_ZOOM,
-          )
-        : null,
-    [reading, viewportWidth, viewportHeight],
-  );
-  const fitContentBounds = useCallback(
-    (duration: number) => {
-      if (!canvasVisible || !viewportSized) return;
-      if (readingFit) {
-        void setViewport(readingFit, { duration });
-        return;
-      }
-      void fitBounds(fitArea, {
-        padding: FIT_PADDING,
-        duration,
-      });
-    },
-    [fitBounds, fitArea, canvasVisible, viewportSized, readingFit, setViewport],
-  );
-  const fitToContent = useCallback(
-    () => fitContentBounds(reducedMotion() ? 0 : 180),
-    [fitContentBounds],
-  );
-
-  // Refitting the view can move the inspected edge away from the pointer.
-  const previousFit = useRef<{
-    key: string;
-    flowId: string | null;
-    bounds: typeof fitArea;
-    step: number | null;
-    collapsedContexts: string;
-    layout: DomainGraphLayout;
-    width: number;
-    height: number;
-    board: string;
-  } | null>(null);
-  const board = reading ? 'reading' : stepScope ? 'detail' : 'model';
-  const boardViews = useRef(new Map<string, Viewport>());
-  const framedTurn = useRef<string | undefined>(undefined);
-  useLayoutEffect(() => {
-    // A toolbar pause has no pointer gesture to interrupt React Flow's transition.
-    if (
-      previousCameraMode.current === 'auto' &&
-      cameraMode === 'manual' &&
-      viewportInitialized
-    )
-      void setViewport(getViewport());
-    previousCameraMode.current = cameraMode;
-  }, [cameraMode, getViewport, setViewport, viewportInitialized]);
-  useLayoutEffect(() => {
-    if (
-      !canvasVisible ||
-      !viewportInitialized ||
-      !viewportSized ||
-      layout.bounds.width === 0
-    )
-      return;
-    const scopeId = contextScope?.contextId ?? null;
-    const flowId = flowHighlight?.storyId ?? null;
-    const key = JSON.stringify([scopeId, flowId]);
-    const previous = previousFit.current;
-    previousFit.current = {
-      key,
-      flowId,
-      bounds: fitArea,
-      step: activeFlowStep,
-      layout,
-      collapsedContexts,
-      width: viewportWidth,
-      height: viewportHeight,
-      board,
-    };
-    if (companionFlowControls) {
-      if (previous) {
-        if (previous.key !== key) {
-          boardViews.current.delete('reading');
-          boardViews.current.delete('detail');
-        }
-        if (previous.board !== board) {
-          if (previous.key === key || previous.board === 'model')
-            boardViews.current.set(previous.board, getViewport());
-          if (followCompanionStep) return;
-          const saved = boardViews.current.get(board);
-          if (saved && (cameraMode === 'manual' || board === 'model')) {
-            void setViewport(saved);
-            return;
-          }
-          fitContentBounds(0);
-          return;
-        }
-        if (cameraMode === 'manual' || followCompanionStep) return;
-        if (
-          (activeFlowStep === null &&
-            (previous.key !== key || previous.step !== null)) ||
-          (previous.layout.nodes.length === 0 && layout.nodes.length > 0)
-        ) {
-          fitContentBounds(0);
-          return;
-        }
-        if (board !== 'model' || previous.key !== key) return;
-      }
-      if (followCompanionStep) return;
-      // The mounted companion keeps its transform across collapse and lens changes.
-    }
-    if (
-      !companionFlowControls &&
-      ((previous?.flowId ?? null) !== flowId ||
-        (flowId && activeFlowStep === null && previous?.step != null) ||
-        (previous && previous.collapsedContexts !== collapsedContexts))
-    ) {
-      setHoveredEdgeId(null);
-      if (activeFlowStep !== null) return;
-      if (previous) fitToContent();
-      else fitContentBounds(0);
-      return;
-    }
-    if (previous?.key === key) {
-      // Resizable editor panes can report a narrow first measurement. Keep a
-      // fitted board centered as the pane settles, preserving an intentional pan or zoom.
-      if (
-        previous.width !== viewportWidth ||
-        previous.height !== viewportHeight
-      ) {
-        const fitted = getViewportForBounds(
-          previous.bounds,
-          previous.width,
-          previous.height,
-          MIN_ZOOM,
-          MAX_ZOOM,
-          FIT_PADDING,
-        );
-        const camera = getViewport();
-        if (
-          camera.x === fitted.x &&
-          camera.y === fitted.y &&
-          camera.zoom === fitted.zoom
-        ) {
-          fitContentBounds(0);
-          return;
-        }
-      }
-      if (previous.layout === layout) return;
-      if (previous.layout.nodes.length === 0 && layout.nodes.length > 0) {
-        fitToContent();
-        return;
-      }
-      return;
-    }
-    if (
-      !previous &&
-      viewportMemory?.current?.scopeId === scopeId &&
-      (viewportMemory.current.collapsedContexts ?? '[]') === collapsedContexts
-    ) {
-      const memory = viewportMemory.current;
-      const nodeId = primaryId ?? memory.nodeId;
-      const remembered = nodeBox(layout, nodeId);
-      if (remembered) {
-        const offset = nodeId === memory.nodeId ? memory.offset : undefined;
-        void setCenter(
-          remembered.x + remembered.width / 2 + (offset?.x ?? 0),
-          remembered.y + remembered.height / 2 + (offset?.y ?? 0),
-          { zoom: memory.zoom, duration: 0 },
-        );
-        return;
-      }
-    }
-    // On startup, frame the model immediately instead of animating from 100%.
-    if (previous === null) fitContentBounds(0);
-    else fitToContent();
-    setHoveredEdgeId(null);
-  }, [
-    fitContentBounds,
-    activeFlowStep,
-    flowHighlight,
-    fitArea,
-    collapsedContexts,
-    fitToContent,
+  const inspection = useCanvasViewportInspection({
+    canvasRef,
     layout,
-    contextScope,
-    board,
-    followCompanionStep,
-    setViewport,
-    canvasVisible,
-    companionFlowControls,
-    cameraMode,
-    viewportInitialized,
-    viewportSized,
-    getViewport,
-    setCenter,
+    scope,
+    summaries,
     primaryId,
-    viewportWidth,
-    viewportHeight,
-    viewportMemory,
-  ]);
-
-  const stepTarget =
-    sourceHop?.entityId ??
-    (activeFlowStep !== null &&
-      flowHighlight?.orderedSteps.find(
-        ({ sequence }) => sequence === activeFlowStep,
-      )?.nodeId);
-  const stepBox = stepTarget
-    ? layout.nodeById.get(stepTarget)?.worldBox
-    : undefined;
-  const flowId = flowHighlight?.storyId;
-  // A visibility change alone isn't a camera command. Coalesce hidden changes
-  // and use the latest geometry, not React Flow's pre-resize measurement.
-  const pendingFollow = useRef(false);
-  const lastFollowTarget = useRef<{
-    key: string;
-    layout: DomainGraphLayout;
-    placed: boolean;
-    width: number;
-    height: number;
-    collapsedContexts: string;
-  }>(null);
-  const followTarget = JSON.stringify([
-    flowId,
-    activeFlowStep,
-    sourceHop?.entityId,
-    cameraMode,
-    board,
-  ]);
-  const followStep = useEffectEvent(() => {
-    if (!canvasVisible || !viewportInitialized || !viewportSized) return;
-    const canvas = canvasRef.current;
-    if (
-      canvas &&
-      (canvas.offsetWidth !== viewportWidth ||
-        canvas.offsetHeight !== viewportHeight)
-    )
-      return;
-    pendingFollow.current = false;
-    if (!stepBox || cameraMode === 'manual') return;
-    const camera = getViewport();
-    if (readingFit && readingFit.zoom >= MIN_READING_ZOOM) {
-      if (
-        Math.abs(camera.zoom - readingFit.zoom) > 0.001 ||
-        Math.abs(camera.x - readingFit.x) > 0.5 ||
-        Math.abs(camera.y - readingFit.y) > 0.5
-      )
-        fitContentBounds(0);
-      return;
-    }
-    if (stepScope && !reading) {
-      const { x, y, width, height } = stepScope.bounds;
-      const margin = 32;
-      const fits =
-        x * camera.zoom + camera.x >= margin &&
-        y * camera.zoom + camera.y >= margin &&
-        (x + width) * camera.zoom + camera.x <= viewportWidth - margin &&
-        (y + height) * camera.zoom + camera.y <= viewportHeight - margin;
-      if (!companionFlowControls) {
-        if (!fits) fitToContent();
-        return;
-      }
-      if (fits && camera.zoom >= MIN_READING_ZOOM) return;
-      const target = getViewportForBounds(
-        stepScope.bounds,
-        viewportWidth,
-        viewportHeight,
-        MIN_ZOOM,
-        MAX_ZOOM,
-        FIT_PADDING,
-      );
-      if (target.zoom >= MIN_READING_ZOOM) {
-        fitToContent();
-        return;
-      }
-    }
-    if (followCompanionStep) {
-      const relatedBoxes = [];
-      for (const id of (focusedReceiptPath ?? activeStoryPath)?.nodeIds ?? []) {
-        const box = layout.nodeById.get(id)?.worldBox;
-        if (box && box !== stepBox) relatedBoxes.push(box);
-      }
-      const target = computeReadingViewport(
-        { ...camera, width: viewportWidth, height: getVisibleHeight() },
-        stepBox,
-        relatedBoxes,
-      );
-      if (
-        target.x !== camera.x ||
-        target.y !== camera.y ||
-        target.zoom !== camera.zoom
-      )
-        void setViewport(target, { duration: reducedMotion() ? 0 : 360 });
-      return;
-    }
-    const actor =
-      activeFlowStep !== null &&
-      flowHighlight?.stepParticipants.get(activeFlowStep)?.actorNodeId;
-    const decision = computeCameraFollow({
-      mode: cameraMode,
-      workObjectBox: stepBox,
-      actorBox: actor ? (layout.nodeById.get(actor)?.worldBox ?? null) : null,
-      viewport: {
-        ...camera,
-        width: viewportWidth,
-        height: viewportHeight,
-      },
-      speed: 1,
-      isPlaybackStart: false,
-      reducedMotion: reducedMotion(),
-    });
-    if (decision.center && decision.zoom) {
-      // The safe area begins at 140px and ends 72px above the bottom.
-      // setCenter targets the whole pane, so offset by half that difference.
-      void setCenter(
-        decision.center.x,
-        decision.center.y - 34 / decision.zoom,
-        { zoom: decision.zoom, duration: decision.duration },
-      );
-    }
+    xrayEnabled: viewMode === 'standard' && !flowHighlight,
+    onClearSelection,
   });
-  useEffect(() => {
-    const previous = lastFollowTarget.current;
-    const frameStep =
-      companionFrameRequest &&
-      !companionFrameRequest.skip &&
-      framedTurn.current !== companionFrameRequest.turnId;
-    if (
-      !companionFlowControls ||
-      frameStep ||
-      previous?.key !== followTarget ||
-      (previous.layout !== layout &&
-        previous.collapsedContexts === collapsedContexts &&
-        (followCompanionStep || board !== 'model')) ||
-      (followCompanionStep &&
-        (previous.width !== viewportWidth ||
-          previous.height !== viewportHeight)) ||
-      (!previous.placed &&
-        stepBox &&
-        previous.collapsedContexts === collapsedContexts)
-    )
-      pendingFollow.current = true;
-    lastFollowTarget.current = {
-      key: followTarget,
-      layout,
-      placed: !!stepBox,
-      collapsedContexts,
-      width: viewportWidth,
-      height: viewportHeight,
-    };
-    if (pendingFollow.current) followStep();
-  }, [
-    companionFlowControls,
-    followCompanionStep,
-    companionFrameRequest,
-    followTarget,
-    board,
+  const { hoveredEdgeId, setHoveredEdgeId, xray } = inspection;
+  const storyPath = focusedReceiptPath ?? activeStoryPath;
+  const { nodes, edges, liveChain } = useCanvasViewportScene({
     layout,
-    collapsedContexts,
-    stepBox,
-    viewportInitialized,
-    viewportSized,
-    viewportWidth,
-    viewportHeight,
-  ]);
-
-  useEffect(() => {
-    if (canvasVisible && pendingFollow.current) followStep();
-  }, [canvasVisible]);
-
-  const resettingZoom = useRef(false);
-  const rememberViewport = useEffectEvent(() => {
-    if (!viewportMemory || !viewportInitialized || !viewportSized) return;
-    const viewport = getViewport();
-    const x = (viewportWidth / 2 - viewport.x) / viewport.zoom;
-    const y = (viewportHeight / 2 - viewport.y) / viewport.zoom;
-    const nodeId = primaryId ?? nearestNodeId(layout, x, y);
-    if (!nodeId) return;
-    const box = nodeBox(layout, nodeId);
-    viewportMemory.current = {
-      nodeId,
-      zoom: resettingZoom.current ? 1 : viewport.zoom,
-      scopeId: scope?.contextId ?? null,
-      collapsedContexts,
-      offset: box
-        ? { x: x - (box.x + box.width / 2), y: y - (box.y + box.height / 2) }
-        : undefined,
-    };
-  });
-  // A surface can unmount before React Flow's debounced move-end notification.
-  useLayoutEffect(() => () => rememberViewport(), []);
-  const resetZoom = useCallback(
-    (duration: number) => {
-      resettingZoom.current = true;
-      void zoomTo(1, { duration }).finally(() => {
-        resettingZoom.current = false;
-      });
-    },
-    [zoomTo],
-  );
-
-  const lastZoomToken = useRef<number | null>(null);
-  useEffect(() => {
-    if (
-      !canvasVisible ||
-      !viewportSized ||
-      zoomCommand === null ||
-      lastZoomToken.current === zoomCommand.token
-    ) {
-      return;
-    }
-    lastZoomToken.current = zoomCommand.token;
-    const duration = reducedMotion() ? 0 : 140;
-
-    takeOverCamera();
-    if (zoomCommand.direction === 'fit') {
-      fitToContent();
-      return;
-    }
-
-    if (zoomCommand.direction === 'reset') {
-      resetZoom(duration);
-      return;
-    }
-
-    if (zoomCommand.direction === 'selection') {
-      const box = selectedBox(layout, selection);
-      if (box === null) return;
-      void fitBounds(box, {
-        padding: 0.9,
-        duration: reducedMotion() ? 0 : 250,
-      });
-      return;
-    }
-
-    void stepZoom(zoomCommand.direction, duration);
-  }, [
-    zoomCommand,
-    canvasVisible,
-    viewportSized,
-    takeOverCamera,
-    fitToContent,
-    fitBounds,
-    layout,
-    selection,
-    stepZoom,
-    resetZoom,
-  ]);
-
-  const referenceBox = useCallback(
-    (id: string) => {
-      const box = nodeBox(layout, id);
-      if (box) return box;
-      const owner = ownerContextOf(graph.getEntity(id));
-      // The business projection can represent an internal object only by its context.
-      return owner ? nodeBox(layout, owner) : undefined;
-    },
-    [graph, layout],
-  );
-  const lastFocusToken = useRef<number | null>(null);
-  useEffect(() => {
-    if (
-      !canvasVisible ||
-      !viewportInitialized ||
-      !viewportSized ||
-      focusRequest === null ||
-      lastFocusToken.current === focusRequest.token
-    ) {
-      return;
-    }
-
-    if ('viewport' in focusRequest || 'fit' in focusRequest) {
-      lastFocusToken.current = focusRequest.token;
-      if ('viewport' in focusRequest) {
-        void setViewport(focusRequest.viewport, { duration: 0 });
-      } else {
-        const bounds = boundsOf(
-          layout,
-          focusRequest.fit === 'scope' ? contextScope : null,
-        );
-        void fitBounds(bounds, { padding: FIT_PADDING, duration: 0 });
-      }
-      const toolbar = overviewToolbarRef.current;
-      if (toolbar) {
-        const { activeElement, body } = toolbar.ownerDocument;
-        if (
-          activeElement === body ||
-          (toolbar.contains(activeElement) &&
-            activeElement?.matches(':disabled'))
-        ) {
-          toolbar
-            .querySelector<HTMLElement>('button:not(:disabled)')
-            ?.focus({ preventScroll: true });
-        }
-      }
-      onConsumeFocusRequest?.(focusRequest.token);
-      return;
-    }
-
-    const visibleHeight = focusRequest.aboveAiDock
-      ? getVisibleHeight()
-      : viewportHeight;
-    const duration = reducedMotion() ? 0 : 250;
-
-    if ('nodeIds' in focusRequest) {
-      const boxes = focusRequest.nodeIds.map(referenceBox);
-      if (!boxes.every((box) => box !== undefined)) return;
-      const bounds = boundsOfRects(boxes);
-      if (bounds === null) return;
-      lastFocusToken.current = focusRequest.token;
-      void setViewport(
-        getViewportForBounds(
-          bounds,
-          viewportWidth,
-          visibleHeight,
-          MIN_ZOOM,
-          MAX_ZOOM,
-          0.5,
-        ),
-        { duration },
-      );
-      onConsumeFocusRequest?.(focusRequest.token);
-      return;
-    }
-
-    let point: Point | undefined;
-    if ('edgeId' in focusRequest) {
-      const { edgeId } = focusRequest;
-      const route = layout.edgeById.get(edgeId);
-      if (route) {
-        point = longestSegmentMidpoint(route.points);
-        setHoveredEdgeId(edgeId);
-      } else {
-        const edge = graph.getRelationship(edgeId);
-        if (edge) {
-          const source = referenceBox(edge.sourceRef);
-          const target = referenceBox(edge.targetRef);
-          const endpoint = source ?? target;
-          if (source && target) point = edgeGuideBetween(source, target).point;
-          else if (endpoint) point = centerOf(endpoint);
-        }
-      }
-    } else {
-      const box = referenceBox(focusRequest.nodeId);
-      if (box) point = centerOf(box);
-    }
-    if (point === undefined) return;
-
-    lastFocusToken.current = focusRequest.token;
-    if (focusRequest.focusElement && 'nodeId' in focusRequest) {
-      const id = CSS.escape(focusRequest.nodeId);
-      canvasRef.current
-        ?.querySelector<HTMLElement>(
-          `[data-node-id="${id}"], button[data-context-toggle="${id}"]`,
-        )
-        ?.focus({ preventScroll: true });
-    }
-    const currentZoom = getZoom();
-    void setCenter(
-      point.x,
-      point.y + (viewportHeight - visibleHeight) / (2 * currentZoom),
-      {
-        zoom: currentZoom,
-        duration,
-      },
-    );
-    onConsumeFocusRequest?.(focusRequest.token);
-  }, [
-    focusRequest,
-    onConsumeFocusRequest,
-    canvasVisible,
-    contextScope,
     graph,
-    layout,
-    referenceBox,
-    setCenter,
-    setViewport,
-    fitBounds,
-    getZoom,
-    getVisibleHeight,
-    viewportHeight,
-    viewportWidth,
-    viewportInitialized,
-    viewportSized,
-  ]);
-
-  useEffect(() => {
-    if (!frameRequest || framedTurn.current === frameRequest.turnId) return;
-    // A committed companion step follows its receipt as the updated layout lands.
-    if (
-      frameRequest.skip ||
-      cameraMode === 'manual' ||
-      hasCompanionStep ||
-      storyRange === 'step' ||
-      contextScope ||
-      domainFocus
-    ) {
-      framedTurn.current = frameRequest.turnId;
-      return;
-    }
-    if (!canvasVisible || !viewportInitialized || !viewportSized) return;
-    const boxes = frameRequest.nodeIds.map((id) => nodeBox(layout, id));
-    if (!boxes.every((box) => box !== undefined)) return;
-    const bounds = boundsOfRects(boxes);
-    if (!bounds) return;
-    framedTurn.current = frameRequest.turnId;
-    const camera = getViewport();
-    const height = getVisibleHeight();
-    const margin = 32;
-    if (
-      !frameRequest.initial &&
-      bounds.x * camera.zoom + camera.x >= margin &&
-      bounds.y * camera.zoom + camera.y >= 64 &&
-      (bounds.x + bounds.width) * camera.zoom + camera.x <=
-        viewportWidth - margin &&
-      (bounds.y + bounds.height) * camera.zoom + camera.y <= height - 80
-    )
-      return;
-    const target = getViewportForBounds(
-      bounds,
-      viewportWidth,
-      Math.max(1, height - 144),
-      MIN_ZOOM,
-      frameRequest.initial ? 1 : camera.zoom,
-      0.22,
-    );
-    void setViewport(
-      { ...target, y: target.y + 64 },
-      { duration: reducedMotion() ? 0 : 280 },
-    );
-  }, [
-    frameRequest,
-    cameraMode,
-    hasCompanionStep,
-    storyRange,
-    contextScope,
-    domainFocus,
-    canvasVisible,
-    getVisibleHeight,
-    getViewport,
-    layout,
-    setViewport,
-    viewportInitialized,
-    viewportSized,
-    viewportWidth,
-  ]);
-
-  const interaction = useMemo<CanvasInteraction>(
-    () => ({
-      viewMode,
-      routeLabels,
-      flowActive: !!flowHighlight,
-      reading: reading
-        ? {
-            receiptId: reading.receiptId,
-            routeLabel: readingRouteLabel,
-          }
-        : undefined,
-      explicitStoryNavigation: companionFlowControls,
-      selectStoryOnActivate,
-      onSelectFork: playback?.onSelectFork,
-      activeFlowId: flowHighlight?.storyId,
-      entityToStories: playback?.entityToStories,
-      providersBySlot: playback?.providersBySlot,
-      onNavigateStory: playback?.onNavigateStory,
-      activeFlowStep,
-      onSelectFlowStep,
-      onPreviewFlowStep,
-      onHoverEdge: setHoveredEdgeId,
-      graph,
-      placeholders: projection?.placeholders,
-      edgeOrigins: projection?.edgeOrigins,
-      onOpenDomain,
-      onViewConcept,
-      onFoldContext: onFoldContext && foldAtButton,
-      onRevealCollapsedNode,
-      onQuickMutate,
-      onDispatchIntent,
-      onSelectNode,
-      onSelectEdge,
-    }),
-    [
+    projection,
+    selection,
+    flowHighlight,
+    activeFlowStep: activeFlowStep ?? previewFlowStep,
+    activeStoryPath: companionFlowControls && !reading ? storyPath : null,
+    storySummaries,
+    storyScenes,
+    traceHop: sourceHop,
+    scope,
+    overlay,
+    summaries,
+    hoveredEdgeId,
+    diagnostics,
+    primaryId,
+  });
+  const { zoom, viewportWidth, onMoveStart, runHudCommand } =
+    useCanvasViewportCamera({
+      viewport,
+      canvasRef,
+      overviewToolbarRef,
+      layout,
       graph,
       reading,
-      readingRouteLabel,
-      companionFlowControls,
-      selectStoryOnActivate,
-      playback?.onSelectFork,
-      flowHighlight?.storyId,
-      playback?.entityToStories,
-      playback?.providersBySlot,
-      playback?.onNavigateStory,
-      onSelectNode,
-      onSelectEdge,
+      stepScope,
+      contextScope,
+      scope,
+      storyPath,
+      sourceHopId: sourceHop?.entityId,
       flowHighlight,
       activeFlowStep,
-      onSelectFlowStep,
-      onPreviewFlowStep,
-      viewMode,
-      routeLabels,
-      projection,
-      onOpenDomain,
-      onViewConcept,
-      onFoldContext,
-      foldAtButton,
-      onRevealCollapsedNode,
-      onQuickMutate,
-      onDispatchIntent,
-    ],
-  );
-
-  const changeRings = useMemo(
-    () =>
-      overlay === null
-        ? []
-        : [...overlay.marks.entries()].flatMap(([nodeId, change]) => {
-            const item =
-              layout.nodeById.get(nodeId) ??
-              layout.contextGroupById.get(nodeId);
-            return item === undefined ? [] : [{ nodeId, change, item }];
-          }),
-    [layout.nodeById, layout.contextGroupById, overlay],
-  );
-
-  const inquiryMarks = useMemo(() => {
-    if (!canvasVisible || !inquiryPreview) return null;
-    let refs: readonly string[];
-    if (inquiryPreview.kind === 'relationship') {
-      const edge = graph.getRelationship(inquiryPreview.edgeId);
-      if (!edge) return null;
-      const origins = projection?.edgeOrigins;
-      const route =
-        layout.edgeById.get(edge.id) ??
-        (origins?.size
-          ? layout.edges.find(({ relationshipId }) =>
-              origins.get(relationshipId)?.relationshipIds.includes(edge.id),
-            )
-          : undefined);
-      if (route)
-        return (
-          <polyline
-            data-inquiry-edge-id={edge.id}
-            points={route.points.map(({ x, y }) => `${x},${y}`).join(' ')}
-            strokeWidth={4}
-            vectorEffect="non-scaling-stroke"
-          />
-        );
-      refs = [edge.sourceRef, edge.targetRef];
-    } else refs = inquiryPreview.nodeIds;
-
-    const boxes = new Map<string, Rect>();
-    const foldedOwners = new Set<string>();
-    for (const id of refs) {
-      if (!graph.getEntity(id)) continue;
-      const box = nodeBox(layout, id);
-      if (box) boxes.set(id, box);
-      else foldedOwners.add(projection?.hiddenOwners.get(id) ?? id);
-    }
-    if (foldedOwners.size && projection)
-      for (const [id, summaries] of projection.placeholders) {
-        if (!summaries.some(({ contextId }) => foldedOwners.has(contextId)))
-          continue;
-        const box = nodeBox(layout, id);
-        if (box) boxes.set(id, box);
-      }
-    if (!boxes.size) return null;
-    return [...boxes].map(([id, { x, y, width, height }]) => (
-      <rect
-        key={id}
-        data-inquiry-node-id={id}
-        x={x - 8}
-        y={y - 8}
-        width={width + 16}
-        height={height + 16}
-        rx={8}
-        strokeWidth={2}
-        vectorEffect="non-scaling-stroke"
-      />
-    ));
-  }, [canvasVisible, graph, inquiryPreview, layout, projection]);
+      storyRange,
+      companionFlowControls,
+      cameraMode,
+      onCameraModeChange: playback?.onCameraModeChange,
+      frameRequest,
+      focusRequest,
+      onConsumeFocusRequest,
+      zoomCommand,
+      viewportMemory,
+      selection,
+      primaryId,
+      setHoveredEdgeId,
+      collapsedContexts,
+      canvasVisible,
+      domainFocused: !!domainFocus,
+    });
+  const interaction = useCanvasViewportInteraction({
+    graph,
+    viewMode,
+    routeLabels,
+    flowActive: !!flowHighlight,
+    activeFlowId: flowHighlight?.storyId,
+    reading,
+    readingRouteLabel,
+    companionFlowControls,
+    selectStoryOnActivate,
+    playback,
+    activeFlowStep,
+    onSelectFlowStep,
+    onPreviewFlowStep,
+    onHoverEdge: setHoveredEdgeId,
+    projection,
+    onOpenDomain,
+    onViewConcept,
+    onFoldContext: onFoldAtButton,
+    onRevealCollapsedNode,
+    onQuickMutate,
+    onDispatchIntent,
+    onSelectNode,
+    onSelectEdge,
+  });
 
   return (
     <div
@@ -1477,7 +412,7 @@ const CanvasSurface = ({
       )}
       data-region="canvas-viewport"
       data-canvas-mode={viewMode}
-      data-live-chain={!!chainOverlay}
+      data-live-chain={liveChain}
       data-flow-id={flowHighlight?.storyId}
       data-story-range={
         companionFlowControls ? (stepScope ? 'step' : 'story') : undefined
@@ -1485,22 +420,7 @@ const CanvasSurface = ({
       data-reading-step={reading ? (activeFlowStep ?? undefined) : undefined}
       data-receipt-evidence={!!focusedReceiptPath || undefined}
       data-camera-mode={companionFlowControls ? cameraMode : undefined}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented || !xray) return;
-        if (!(event.target instanceof HTMLElement)) return;
-        const fromPreview = !!event.target.closest('[data-node-xray]');
-        if (!fromPreview && !event.target.closest('[data-node-id]')) return;
-        event.stopPropagation();
-        previewNode(null);
-        if (fromPreview && primaryId) {
-          canvasRef.current
-            ?.querySelector<HTMLElement>(
-              `[data-node-id="${CSS.escape(primaryId)}"]`,
-            )
-            ?.focus({ preventScroll: true });
-        }
-        if (xray.selected) onClearSelection();
-      }}
+      onKeyDown={inspection.onKeyDown}
       style={
         flowHighlight
           ? ({ '--flow-inverse-zoom': 1 / zoom } as CSSProperties)
@@ -1522,7 +442,7 @@ const CanvasSurface = ({
         <CanvasInteractionProvider value={interaction}>
           <ReactFlow<CanvasFlowNode, CanvasFlowEdge>
             nodes={nodes}
-            edges={canvasEdges}
+            edges={edges}
             nodeTypes={NODE_TYPES}
             edgeTypes={EDGE_TYPES}
             minZoom={MIN_ZOOM}
@@ -1541,50 +461,18 @@ const CanvasSurface = ({
             zoomOnPinch
             zoomOnDoubleClick={false}
             preventScrolling
-            onMoveStart={(event) => {
-              if (event === null) return;
-              if (companionFlowControls) takeOverCamera();
-              else if (activeFlowStep !== null)
-                playback?.onCameraModeChange('manual');
-            }}
+            onMoveStart={onMoveStart}
             onPaneClick={onClearSelection}
-            onNodeMouseEnter={(_, node) =>
-              previewNode(xrayEnabled ? node.id : null)
-            }
-            onNodeMouseLeave={() => previewNode(null)}
-            onNodeClick={(_, node) => {
-              // Clicking empty context paper clears selection just like the pane.
-              if (getNodeStrategy(node.type)?.capabilities.isContainer)
-                onClearSelection();
-            }}
+            onNodeMouseEnter={inspection.onNodeMouseEnter}
+            onNodeMouseLeave={inspection.onNodeMouseLeave}
+            onNodeClick={inspection.onNodeClick}
             aria-label="履约模型画布"
           >
-            {grid === 'none' ? null : (
-              <Background
-                id={`${paperId}-paper`}
-                variant={
-                  grid === 'lines'
-                    ? BackgroundVariant.Lines
-                    : BackgroundVariant.Dots
-                }
-                gap={grid === 'lines' ? 96 : companionFlowControls ? 16 : 18}
-                size={companionFlowControls ? 1.5 : 1}
-                color={
-                  viewMode === 'standard'
-                    ? 'var(--color-canvas-dev-grid)'
-                    : 'color-mix(in srgb, var(--color-border-strong) 75%, transparent)'
-                }
-              />
-            )}
-            {viewMode === 'standard' && grid === 'lines' && (
-              <Background
-                id={`${paperId}-blueprint`}
-                variant={BackgroundVariant.Dots}
-                gap={18}
-                size={1}
-                color="color-mix(in srgb, var(--color-canvas-dev-grid) 55%, transparent)"
-              />
-            )}
+            <CanvasViewportPaper
+              viewMode={viewMode}
+              grid={controls.grid}
+              companionFlowControls={companionFlowControls}
+            />
 
             <ViewportPortal>
               <div
@@ -1608,83 +496,19 @@ const CanvasSurface = ({
               </ViewportPortal>
             )}
             {xray && <NodeXRayPopover key={xray.entity.id} {...xray} />}
-
-            {/* Review guides and diagnostics share the canvas coordinate system. */}
-            <ViewportPortal>
-              <div
-                className="absolute"
-                style={{ zIndex: 6, left: 0, top: 0, pointerEvents: 'none' }}
-              >
-                {diagnostics !== undefined && onOpenIssues !== undefined ? (
-                  <DiagnosticMarkers
-                    index={diagnostics}
-                    layout={layout}
-                    scope={scope}
-                    readingReceiptId={reading?.receiptId}
-                    onOpen={onOpenIssues}
-                  />
-                ) : null}
-                {patchEdgeGuides.size > 0 && (
-                  <svg
-                    aria-hidden="true"
-                    className="absolute left-0 top-0 size-px overflow-visible"
-                  >
-                    {[...patchEdgeGuides].map(([id, { change, path }]) => (
-                      <EdgeChangeHalo
-                        key={id}
-                        id={id}
-                        change={change}
-                        path={path}
-                        guide
-                      />
-                    ))}
-                  </svg>
-                )}
-                {changeRings.map(({ nodeId, change, item }) => (
-                  <ChangeRing
-                    key={`mark-${nodeId}`}
-                    id={nodeId}
-                    label={item.entity.label}
-                    box={item.worldBox}
-                    change={change}
-                  />
-                ))}
-                {inquiryMarks && (
-                  <svg
-                    aria-hidden="true"
-                    className="absolute left-0 top-0 size-px overflow-visible"
-                    fill="none"
-                    stroke="var(--color-info)"
-                    strokeDasharray="5 4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    {inquiryMarks}
-                  </svg>
-                )}
-              </div>
-            </ViewportPortal>
-
-            {/*
-            The radar: a reader who has zoomed into one Context still needs to
-            know where that Context sits in the model. Colours match the cards,
-            so the thumbnail is readable without a second legend.
-          */}
-            {minimapOpen ? (
-              <MiniMap
-                pannable
-                zoomable
-                position="top-right"
-                ariaLabel="画布缩略图"
-                style={{ width: 176, height: 120, marginTop: 48 }}
-                nodeColor={(node) =>
-                  getNodeStrategy(node.type)?.presentation.minimapColor(node) ??
-                  'var(--color-border-strong)'
-                }
-                nodeStrokeWidth={2}
-                maskColor="color-mix(in srgb, var(--color-background) 72%, transparent)"
-              />
-            ) : null}
+            <CanvasViewportAnnotations
+              graph={graph}
+              layout={layout}
+              projection={projection}
+              scope={scope}
+              readingReceiptId={reading?.receiptId}
+              canvasVisible={canvasVisible}
+              inquiryPreview={inquiryPreview}
+              overlay={overlay}
+              diagnostics={diagnostics}
+              onOpenIssues={onOpenIssues}
+            />
+            {controls.minimapOpen && <CanvasViewportRadar />}
           </ReactFlow>
         </CanvasInteractionProvider>
       </div>
@@ -1706,106 +530,30 @@ const CanvasSurface = ({
       )}
 
       {!domainFocus && !reading && (
-        <div className="pointer-events-none absolute inset-x-4 top-4 z-30 flex flex-wrap items-start justify-between gap-2">
-          <CanvasScopeLegendPill
-            compact={viewportWidth < 680}
-            contextGroups={scopeGroups}
-            selectedScope={scope?.contextId ?? selectedScope}
-            onScopeChange={onScopeChange}
-            viewMode={viewMode}
-          />
-          {overviewActions && storyRange === 'story' && (
-            <div
-              ref={overviewToolbarRef}
-              role="group"
-              aria-label="全局四色图"
-              data-canvas-control=""
-              className="pointer-events-auto flex max-w-full flex-wrap gap-0.5 rounded-xl border border-border bg-surface/95 p-0.5 shadow-sm"
-            >
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                disabled={!overviewActions.collapseAll}
-                onClick={overviewActions.collapseAll}
-              >
-                全部收起
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                disabled={!overviewActions.expandAll}
-                onClick={overviewActions.expandAll}
-              >
-                全部展开
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                disabled={!overviewActions.focusContract}
-                onClick={() => overviewActions.focusContract?.(getViewport())}
-              >
-                聚焦当前合同
-              </Button>
-              {overviewActions.returnToOverview && (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  onClick={overviewActions.returnToOverview}
-                >
-                  返回
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
+        <CanvasViewportOverview
+          compact={viewportWidth < 680}
+          scopeGroups={scopeGroups}
+          selectedScope={scope?.contextId ?? selectedScope}
+          onScopeChange={onScopeChange}
+          viewMode={viewMode}
+          overviewActions={storyRange === 'story' ? overviewActions : undefined}
+          overviewToolbarRef={overviewToolbarRef}
+          getViewport={viewport.getViewport}
+        />
       )}
-      {!domainFocus && readingStep && (!reading || readingStep.hasDetails) && (
-        <Button
-          size="xs"
-          variant="ghost"
-          data-canvas-control=""
-          className="absolute bottom-5 left-2 z-40 bg-background text-muted-foreground"
-          onClick={() =>
-            setDetailFlowId(reading ? flowHighlight?.storyId : undefined)
-          }
-        >
-          {reading ? '关联对象' : '返回简图'}
-        </Button>
+      {!domainFocus && showReadingToggle && (
+        <CanvasViewportReadingToggle
+          reading={!!reading}
+          onToggle={toggleReading}
+        />
       )}
       {!domainFocus && hud && (
-        <div
-          data-canvas-control=""
-          data-evidence-capture-hide=""
-          className="pointer-events-none absolute inset-x-2 bottom-[18px] z-40 flex justify-center"
-        >
-          {hud({
-            zoom,
-            zoomIn: () => {
-              takeOverCamera();
-              void stepZoom('in', reducedMotion() ? 0 : 120);
-            },
-            zoomOut: () => {
-              takeOverCamera();
-              void stepZoom('out', reducedMotion() ? 0 : 120);
-            },
-            resetZoom: () => {
-              takeOverCamera();
-              resetZoom(reducedMotion() ? 0 : 120);
-            },
-            fitToContent: () => {
-              takeOverCamera();
-              fitToContent();
-            },
-            grid,
-            onGridChange: setGrid,
-            minimapOpen,
-            onToggleMinimap: () => setMinimapOpen((current) => !current),
-          })}
-        </div>
+        <CanvasViewportHud
+          {...controls}
+          hud={hud}
+          zoom={zoom}
+          runHudCommand={runHudCommand}
+        />
       )}
     </div>
   );
