@@ -19,6 +19,12 @@
       "types": "./dist/agent.d.ts",
       "import": "./dist/agent.js",
       "default": "./dist/agent.js"
+    },
+    "./modeling": {
+      "@evidence/source": "./src/modeling.ts",
+      "types": "./dist/modeling.d.ts",
+      "import": "./dist/modeling.js",
+      "default": "./dist/modeling.js"
     }
   },
   "nx": {

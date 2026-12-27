@@ -1,0 +1,331 @@
+import { z } from 'zod';
+import {
+  MODELING_INSPECT_MAX_LIMIT,
+  ModelingBaseSchema,
+  ModelingCheckpointRefSchema,
+  ModelingEditIdSchema,
+  ModelingEditVersionSchema,
+  ModelingGuideTopicSchema,
+  ModelingModeSchema,
+  ModelingOperationIdSchema,
+  ModelingOperationRefSchema,
+  ModelingProposalRefSchema,
+  ModelingRefSchema,
+  modelingHandle,
+  modelingText,
+} from './modelingRequests.js';
+
+const count = z.int().nonnegative();
+const path = z.array(z.union([z.string(), count]));
+export const ModelingDiagnosticSchema = z
+  .strictObject({
+    code: modelingText,
+    message: modelingText.optional(),
+    line: z.int().positive(),
+    column: z.int().positive(),
+    endLine: z.int().positive().optional(),
+    endColumn: z.int().positive().optional(),
+    candidates: z.array(modelingText).optional(),
+    path: path.optional(),
+    matches: count.optional(),
+  })
+  .superRefine(({ line, column, endLine, endColumn }, ctx) => {
+    if (endLine === undefined || endColumn === undefined) {
+      if (endLine !== undefined || endColumn !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [endLine === undefined ? 'endLine' : 'endColumn'],
+          message: 'Both end coordinates are required',
+        });
+      }
+    } else if (endLine < line || (endLine === line && endColumn < column)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['endLine'],
+        message: 'Diagnostic range ends before it starts',
+      });
+    }
+  });
+export type ModelingDiagnostic = z.infer<typeof ModelingDiagnosticSchema>;
+
+const source = z.strictObject({
+  ref: ModelingRefSchema,
+  field: modelingText,
+  value: z.json(),
+});
+const impact = z.strictObject({
+  ref: ModelingRefSchema,
+  summary: modelingText,
+});
+const gap = z.strictObject({
+  code: modelingText,
+  message: modelingText,
+  ref: ModelingRefSchema.optional(),
+});
+const change = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('added'),
+    ref: ModelingRefSchema,
+    field: modelingText,
+    after: z.json(),
+  }),
+  z.strictObject({
+    kind: z.literal('updated'),
+    ref: ModelingRefSchema,
+    field: modelingText,
+    before: z.json(),
+    after: z.json(),
+  }),
+  z.strictObject({
+    kind: z.literal('removed'),
+    ref: ModelingRefSchema,
+    field: modelingText,
+    before: z.json(),
+  }),
+]);
+const stale = z.strictObject({
+  status: z.literal('stale'),
+  base: ModelingBaseSchema,
+  reason: modelingText,
+});
+const denied = z.strictObject({
+  status: z.literal('denied'),
+  reason: modelingText,
+});
+const notCommitted = {
+  operationId: ModelingOperationIdSchema,
+  committed: z.literal(false),
+};
+const draft = {
+  editId: ModelingEditIdSchema,
+  editVersion: ModelingEditVersionSchema,
+};
+const previewed = z.strictObject({
+  ...notCommitted,
+  status: z.literal('previewed'),
+  diff: z.array(change),
+  impact: z.array(impact),
+  gaps: z.array(gap),
+  requiredApprovals: z.array(impact),
+});
+const invalid = z.strictObject({
+  ...notCommitted,
+  ...draft,
+  status: z.literal('invalid'),
+  diagnostics: z.array(ModelingDiagnosticSchema).min(1),
+});
+const needsFacts = z.strictObject({
+  ...notCommitted,
+  ...draft,
+  status: z.literal('needs_facts'),
+  questions: z.array(modelingText).min(1),
+  sources: z.array(source),
+  candidates: z.array(modelingText).optional(),
+});
+const needsApproval = z.strictObject({
+  ...notCommitted,
+  status: z.literal('needs_approval'),
+  proposalRef: ModelingProposalRefSchema,
+  summary: modelingText,
+  impact: z.array(impact),
+});
+const committed = z.strictObject({
+  status: z.literal('committed'),
+  operationId: ModelingOperationIdSchema,
+  committed: z.literal(true),
+  base: ModelingBaseSchema,
+  changes: z.array(ModelingRefSchema).min(1),
+  checkpoint: ModelingCheckpointRefSchema,
+  checks: z.array(
+    z.strictObject({
+      code: modelingText,
+      passed: z.boolean(),
+      message: modelingText.optional(),
+    }),
+  ),
+});
+const unchanged = z.strictObject({
+  ...notCommitted,
+  status: z.literal('unchanged'),
+  base: ModelingBaseSchema,
+  refs: z.array(ModelingRefSchema),
+});
+const unknown = z.strictObject({
+  status: z.literal('unknown'),
+  operationId: ModelingOperationIdSchema,
+  operationRef: ModelingOperationRefSchema,
+  verification: z.strictObject({
+    tool: z.literal('inspect'),
+    view: z.literal('operation'),
+  }),
+});
+export const ModelingExecuteResponseSchema = z.discriminatedUnion('status', [
+  previewed,
+  invalid,
+  needsFacts,
+  needsApproval,
+  committed,
+  unchanged,
+  stale.extend(notCommitted),
+  denied.extend(notCommitted),
+  unknown,
+]);
+export type ModelingExecuteResponse = z.infer<
+  typeof ModelingExecuteResponseSchema
+>;
+
+const ok = { status: z.literal('ok'), base: ModelingBaseSchema };
+function readResponse<Data extends z.ZodType>(data: Data) {
+  return z.discriminatedUnion('status', [
+    z.strictObject({ ...ok, data }),
+    stale,
+    denied,
+  ]);
+}
+const outlineItem = z.strictObject({
+  ref: ModelingRefSchema,
+  title: modelingText,
+  summary: modelingText.optional(),
+  parentRef: ModelingRefSchema.optional(),
+  hasChildren: z.boolean().optional(),
+});
+export const ModelingGetStateResponseSchema = readResponse(
+  z.strictObject({
+    model: ModelingRefSchema.extend({ kind: z.literal('model') }),
+    mode: ModelingModeSchema,
+    selection: ModelingRefSchema.nullable(),
+    target: ModelingRefSchema.nullable(),
+    goal: modelingText.nullable(),
+    pending: z.array(outlineItem),
+    guideVersion: modelingText,
+    budget: z.strictObject({
+      inputTokens: count,
+      outputTokens: count,
+      generations: count,
+      automaticRepairs: count,
+    }),
+  }),
+);
+export const ModelingReadGuideResponseSchema = readResponse(
+  z.strictObject({
+    version: modelingText,
+    sections: z.array(
+      z.strictObject({
+        topic: ModelingGuideTopicSchema,
+        title: modelingText,
+        text: modelingText,
+        examples: z.array(modelingText),
+      }),
+    ),
+    nextCursor: modelingHandle.optional(),
+  }),
+);
+
+const field = z.strictObject({
+  name: modelingText,
+  type: modelingText,
+  value: z.json().optional(),
+  sourceRefs: z.array(ModelingRefSchema).optional(),
+});
+function page<View extends string, Item extends z.ZodType>(
+  view: View,
+  item: Item,
+) {
+  return z.strictObject({
+    view: z.literal(view),
+    items: z.array(item).max(MODELING_INSPECT_MAX_LIMIT),
+    nextCursor: modelingHandle.optional(),
+  });
+}
+export const ModelingInspectResponseSchema = readResponse(
+  z.discriminatedUnion('view', [
+    page('outline', outlineItem),
+    page('search', outlineItem),
+    page('detail', field),
+    page('sources', source),
+    page(
+      'bindings',
+      z.strictObject({
+        name: modelingText,
+        target: ModelingRefSchema,
+        sourceRefs: z.array(ModelingRefSchema),
+      }),
+    ),
+    page('rule_scope', field),
+    page('impact', impact),
+    page('report', field),
+    page('openapi', field),
+    page('implementation', field),
+    z.strictObject({
+      view: z.literal('operation'),
+      receipt: ModelingExecuteResponseSchema,
+    }),
+  ]),
+);
+
+const rehearsal = {
+  ...ok,
+  passed: z.boolean(),
+  compiledCount: count,
+  totalCount: count,
+  gaps: z.array(gap),
+  sources: z.array(source),
+};
+const rehearsalData = {
+  steps: z.array(
+    z.strictObject({ ref: ModelingRefSchema, passed: z.boolean() }),
+  ),
+  blockingRef: ModelingRefSchema.optional(),
+};
+export const ModelingRehearseResponseSchema = z.union([
+  stale,
+  denied,
+  z
+    .discriminatedUnion('mode', [
+      z.strictObject({
+        ...rehearsal,
+        mode: z.literal('replay'),
+        data: z.strictObject(rehearsalData),
+      }),
+      z.strictObject({
+        ...rehearsal,
+        mode: z.literal('what_if'),
+        data: z.strictObject({ ...rehearsalData, diff: z.array(change) }),
+      }),
+    ])
+    .superRefine(({ compiledCount, totalCount, passed, data }, ctx) => {
+      if (
+        compiledCount > totalCount ||
+        (passed && compiledCount !== totalCount)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['compiledCount'],
+          message: 'Inconsistent rehearsal counts',
+        });
+      }
+      if (
+        passed &&
+        (data.blockingRef || data.steps.some((step) => !step.passed))
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['data'],
+          message:
+            'A passing rehearsal cannot contain a blocked or failing step',
+        });
+      }
+    }),
+]);
+export const ModelingReviewResponseSchema = readResponse(
+  z.discriminatedUnion('view', [
+    z.strictObject({ view: z.literal('pending'), items: z.array(outlineItem) }),
+    z.strictObject({ view: z.literal('impact'), items: z.array(impact) }),
+    z.strictObject({
+      view: z.literal('decision'),
+      ref: ModelingRefSchema,
+      decision: z.enum(['approved', 'rejected']),
+      reason: modelingText.optional(),
+    }),
+  ]),
+);
