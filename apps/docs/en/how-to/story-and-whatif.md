@@ -58,7 +58,7 @@ Expand **What if this step breaches the agreement or times out?** at the bottom 
 
 1. **Spot Frozen Downstream Steps**: Selecting **Late Confirmation** highlights which downstream steps lose their causal basis and freeze.
 2. **View modeled remedies**: Click **View Branch** on a recorded remedy to jump straight into `late-settlement` — comparing 8 hours early (`85,000` invoice, `0` penalty) against 26 hours late (`5,000` deducted across two 24-hour intervals, `80,000` invoice).
-3. **Record an agreed remedy separately**: Open **建模任务** (Modeling Tasks) for the corresponding request and start an editing task. Specify who takes over, which receipt confirms the new obligation and which downstream steps stop. Check the actual draft and any high-impact proposal. After a confirmed save, replay the new branch; the hypothesis itself is still read-only.
+3. **Record an agreed remedy separately**: Select the relevant request and switch to **编辑模型** (Edit Model) in the bottom **AI 指令** (AI Instructions). Specify who takes over, which receipt confirms the new obligation and which downstream steps stop. Check the actual draft and any high-impact proposal in the conversation. After a confirmed save, replay the new branch; the hypothesis itself is still read-only.
 4. **Return to Normal Flow**: Click the active hypothesis again or click **Resume Normal Flow**.
 
 ### Three Guardrails for What-If Breach Discovery
@@ -75,7 +75,7 @@ Choose a read story and a GET to review its readers. Removing a reader adds a 40
 
 ## Compare late payments and late deliveries
 
-The earlier footage shows the evidence and business rules. For current task controls see [Modeling Tasks](./ingestion-and-progressive-modeling).
+The earlier footage shows the evidence and business rules. For current task controls, see the [Canvas AI Conversation](./ingestion-and-progressive-modeling).
 
 <DemoFilm scene="story-whatif" title="What if payment confirmation arrives late?">
   The third-party payment window closes 24 hours after billing. A late confirmation interrupts steps 3, 8, 9 and 10, including the request for access. Restore the normal flow to check the original receipt. This offline replay leaves the prepaid plan’s HTTP 409 case untested.

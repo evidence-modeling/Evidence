@@ -55,7 +55,7 @@ Manual diagramming breaks down as soon as a model grows or an AI assistant adds 
 
 ## Selection and explicit permission
 
-- **Anchor a task to a record.** Choose a story or receipt in **建模任务** (Modeling Tasks) before asking. Follow verified citations; a missing source remains an open question.
+- **Anchor a task to a record.** Choose a story or receipt before asking in **AI 指令** (AI Instructions) at the bottom of the editor. Follow verified sources in the conversation; a missing source remains an open question.
 - **Separate discussion from editing.** In read-only mode the write tool is absent. In edit mode Pi sends a bounded EML program, not raw JSON file edits. The runtime validates permissions and the model revision before it commits.
 - **Approve the specific change.** A high-impact proposal pauses for the trusted host to record a decision. A chat message does not approve it. Inspect the saved receipt or undo the eligible checkpoint; keep replay and delivery results separate. See [Agent Harness](../architecture/agent-harness).
 

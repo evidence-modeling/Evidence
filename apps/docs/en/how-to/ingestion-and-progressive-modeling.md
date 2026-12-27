@@ -1,13 +1,14 @@
 ---
 title: Draft stories and journeys from business material
-description: Trace evidence, preview EML, decide on changes and rehearse stories in the desktop modeling workbench.
+description: Trace evidence, preview EML, decide on changes and rehearse stories in the desktop canvas AI conversation.
 docType: how-to
 nxProjects:
   - evidence-agent
   - evidence-runtime
   - desktop
 covers:
-  - apps/desktop/src/renderer/screens/editor/ModelingWorkbenchPanel.tsx
+  - apps/desktop/src/renderer/screens/editor/EditorAiComposer.tsx
+  - apps/desktop/src/renderer/screens/editor/ModelingConversation.tsx
   - libs/evidence-runtime/src/modeling/workbench.ts
 ---
 
@@ -17,24 +18,24 @@ Create a blank project, use a business template, or open an existing `.evidence/
 
 ## Choose a task and its permissions
 
-1. Open **建模任务** (Modeling Tasks) in the editor header or its overflow menu. Choose a story or composed journey, then choose a particular step if you want to focus on one record.
-2. **任务权限** (Task Permissions) defaults to **仅讨论 / 只读** (Discussion Only / Read-only). Choose **业务问题** (Business Question), enter a question or supply facts, and select **提交问题** (Submit Question). For example, from a course-access confirmation, ask “Which receipt proves the platform received payment? How long after that was access granted?” Follow sources back to the story. Verify the amount, time and original record without assuming a missing field means zero or no activity.
-3. Follow-up questions can reuse still-valid references in the same task. Changing the visible story or step does not retarget the task; choose **新建任务** (New Task) to use the current selection. You can read, move the selection, or select **取消任务** (Cancel Task) during execution. Cancellation does not automatically undo a change already saved.
+1. Select a story, composed journey or specific step in the editor. At the bottom, focus **业务场景** (Business Scenario) or select **展开对话** (Expand Conversation) in **AI 指令** (AI Instructions) to open **画布 AI 对话** (Canvas AI Conversation). Existing projects default to **仅讨论** (Discussion Only), which does not modify the model.
+2. Enter a question or supply facts in **业务场景**, then select **发送** (Send). For example, from a course-access confirmation, ask “Which receipt proves the platform received payment? How long after that was access granted?” The conversation shows the first two sources you can jump to. Select **全部来源** (All Sources) for the full list. Follow a source to verify the amount, time and original record, then select **返回原选区** (Return to Original Selection). Do not assume a missing field means zero or no activity.
+3. Messages, sources, pending items and rehearsal results appear in the conversation; scroll back to read earlier turns. Follow-up questions can reuse still-valid references when the selection and permission are unchanged. Sending after changing the story, step or permission starts a new task without carrying over prior approvals. Select **新对话** (New Conversation) in the conversation header to clear the current conversation and EML draft without changing permission. Legacy sessions are read-only. While a task runs you can keep reading, change the selection, or select **取消任务** (Cancel Task). Cancellation does not undo a saved change.
 
 ## Move from discussion to editing
 
-1. Select **新建任务**, then set **编辑模型** (Edit Model). Request a bounded change, such as recording an access request, completion receipt and 30-minute deadline from an agreed contract. If the material does not show who signed, whether payment arrived or when the clock starts, verify the missing fact first. Simulated examples are not payment receipts.
-2. To write EML directly, select **EML 工作稿** (EML Draft). Choose **预检（未保存）** (Preview, Not Saved), review the diff, impact and gaps, then choose **申请提交** (Request Commit). If a diagnostic points to a location, use **局部修正原工作稿** (Repair Original Draft) to make an exact replacement. Preview, diagnostics and pending approval do not mean the model was saved.
+1. Switch to **编辑模型** (Edit Model) in **AI 指令** before sending. Request a bounded change, such as recording an access request, completion receipt and 30-minute deadline from an agreed contract. If the material does not show who signed, whether payment arrived or when the clock starts, verify the missing fact first. Simulated examples are not payment receipts.
+2. To write EML directly, switch to **编辑模型**, then pick **EML 工作稿** (EML Draft) from the bottom **工具** (Tools) menu. Enter your draft in the conversation. Choose **预检（未保存）** (Preview, Not Saved), review the diff, impact and gaps, then choose **申请提交** (Request Commit). This collapses the draft tool. Switching tools or collapsing the conversation keeps the draft for the same selection. If a diagnostic points to a location, use **局部修正原工作稿** (Repair Original Draft) to make an exact replacement. Preview, diagnostics and pending approval do not mean the model was saved.
 
    If a draft uses `Represent` without evidence of the authority to act, requesting a commit first shows the three parties and the applicable context. Choose **确认经办授权事实** (Confirm Authority to Act) only if the source supports it. Otherwise choose **否认授权并放弃修改** (Deny Authority and Discard Change). Confirming the fact does not save anything; separately approve the change. A new submission after rejection needs a fresh confirmation.
 
-3. A high-impact change such as replacing an original payment receipt or changing a royalty percentage pauses execution. Check the old and new values, impacted objects and what needs rechecking, then select **批准本次修改** (Approve This Change) or **拒绝本次修改** (Reject This Change). Confirming a fact in chat does not approve a write. If the revision has changed, reread instead of accepting the stale proposal. The story's assumptions and disputes inbox still reviews business terms; approving a particular write is separate.
+3. A high-impact change such as replacing an original payment receipt or changing a royalty percentage pauses execution and shows the proposal in the conversation. Check the old and new values, impacted objects and what needs rechecking, then select **批准本次修改** (Approve This Change) or **拒绝本次修改** (Reject This Change). Confirming a fact in chat does not approve a write. If the revision has changed, reread instead of accepting the stale proposal. Use the assumptions and disputes inbox to review business terms; approving a particular write is separate.
 4. Read the result: **已保存** (Saved) means there is a durable receipt, and **正式回放通过** (Formal Replay Passed) means an actual replay passed in this turn. When the committed revision is still current and its checkpoint is available, use **撤销本次修改** (Undo This Change). On a disconnect or unknown result, use **查证原操作** (Verify Original Operation); do not resend a possibly saved write.
 
 ## Check replay, hypotheses and delivery separately
 
-- Choose a story or journey with a saved example, then use **回放当前选区** (Replay Selection). With a step selected, **回放全流程** (Replay Whole Flow) is also available. Check the actual step count and first gap. An automatically inferred flow without a saved example is not a successful replay.
-- Under **假设推演：移除本次输入凭证** (What-If: Omit Input Evidence), select the steps to exclude temporarily. For example, keep only one platform receipt and compare the settlement. This does not change the original records, settlement or story. Rerun when the model revision changes.
+- Choose a story or journey with a saved example, then select **回放当前选区** (Replay Selection) from **工具**. With a step selected, **回放全流程** (Replay Whole Flow) is also available. Check the actual step count and first gap in the conversation. An automatically inferred flow without a saved example is not a successful replay.
+- Choose **假设推演** (What-If) from **工具**, select the steps to exclude temporarily in the conversation, and run the simulation. For example, keep only one platform receipt and compare the settlement. This does not change the original records, settlement or story. Rerun when the model revision changes.
 - Use `Shift+D` to inspect rules, field sources and negative cases for the selected step. Use `Cmd/Ctrl+E` to open the Delivery Center. A save or a passed formal replay does not substitute for [HTTP acceptance against your service](./ci-gates).
 
 Bring one brief at a time from the [ingestion playground](https://github.com/evidence-modeling/example-ingestion-playground). Older examples can show different menus and commands; use the modeling task workflow on this page instead of copying their tool calls. For the terminal equivalent, see [Modeling Workbench](../reference/cli#modeling-workbench).

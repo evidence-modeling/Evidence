@@ -27,8 +27,8 @@ features:
   - title: 聚焦核心约定，对齐跨角色共识
     details: 告别看板、表单与建表各说各话：从「约定 → 凭证 → 引用与核算」出发，用领域故事与履约建模法沉淀无歧义的数据与引用模型，不代写业务代码。
     link: /concepts/domain-storytelling-and-fm
-  - title: 建模任务与画布
-    details: 用只读短任务追溯原件，或预检有明确范围的修改并审批具体高影响提案。保存和回放分别核对。
+  - title: 画布 AI 对话
+    details: 从底部「AI 指令」只读追溯原件，或预检有明确范围的修改并审批具体高影响提案。保存和回放分别核对。
     link: /how-to/ingestion-and-progressive-modeling
   - title: CEL 派生与能力契约隔离
     details: 金额、期限与跨期引用核算由服务端 CEL 规则或领域/第三方能力输出求值；导出 OpenAPI 时自动剥离入参并用 HTTP 422 负向用例验证。
@@ -51,7 +51,7 @@ import DemoFilm from './.vitepress/theme/DemoFilm.vue'
 
 <span id="桌面工作台与终端闭环一览"></span>
 
-以下旧录屏用于说明业务原件；当前工作台用法见[建模任务](/how-to/ingestion-and-progressive-modeling)。
+以下旧录屏用于说明业务原件；当前工作台用法见[画布 AI 对话](/how-to/ingestion-and-progressive-modeling)。
 
 <DemoFilm scene="overview" title="读者已扣款 39 元，为什么还不能阅读？">
   内容平台先出账。读者委托支付机构划款，订阅方凭本笔账单的实付凭证登记到账。平台核对金额与 24 小时期限后，才能按开通申请发放阅读权限。

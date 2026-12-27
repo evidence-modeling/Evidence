@@ -37,13 +37,13 @@ the local installer, version preview and GitHub release commands.
 - **Shift+D** switches between **业务视角** and **工程视角** in the same step, keeping the selected field, scroll position and camera. **Cmd/Ctrl+B** toggles the navigator and **Cmd/Ctrl+I** toggles the companion graph. The graph opens as an overlay below 1180 px and the navigator below 920 px. Opening chain debugging below 1360 px closes the navigator until you reopen it.
 - Select a story step to open its receipt. **查看核算依据** explains a calculated result with the values used in the rehearsal. **依据凭证** leads back to earlier steps. The companion graph starts with **整个故事** and highlights the selected evidence. Click a receipt or numbered path to return to the step. Manual pan and zoom keep the camera in place.
 - In **双例对照**, choose **只看差异** to compare roles, receipts and field values. Follow a source and return to resume at the same position.
-- Open **建模任务** in the header or overflow menu. Choose **仅讨论 / 只读** to inspect the selected story and its sources without changing it. Choose **新建任务** before switching to **编辑模型** or a different selection.
+- In the bottom **AI 指令**, focus **业务场景** or select **展开对话** to open **画布 AI 对话**. Existing projects default to **仅讨论**; select **编辑模型** to request changes. Sending after switching the story, step or permission starts a new task without carrying over prior approvals. **新对话** clears the current conversation and EML draft without changing permission. Legacy sessions are read-only.
 - **变更与回归** compares the current model with the opening version or a turn checkpoint. A published OpenAPI baseline is available for contract comparison. In **如果违约或超时**, choose **保存业务反例** and specify an expected outcome. Run one or all saved cases against the current version in **业务回归集**.
 - Step diagnostics show missing examples and rule errors where they occur, with repair or retry actions. In **工程视角**, **工程契约 X 光** also shows the route, exposure, roles, field sources and CEL rules. Delivery distinguishes static coverage, rehearsal, stub responses and backend HTTP receipts. Returning from debugging restores the selected acceptance case.
 - **概念词典** in the graph toolbar or **Cmd/Ctrl+1** opens the Business Glossary. Search by name or key and press Enter to read the first result. Follow links between objects, fields and rules. **辨析概念** compares two objects. **列表** filters objects by business boundary and route binding. **导出 CSV** includes every matching object, including rows outside the viewport. Direct canvas edits offer **撤回** for four seconds.
 - **交付** or **Cmd/Ctrl+E** opens the delivery center. Its preflight lists blockers and links to their story steps or graph objects. **Cmd/Ctrl+Shift+R** reruns checks. The three tabs are **OpenAPI 3.1 契约** with context filtering and read-only JSON preview, **会话变更 (Diff)**, and **Bruno 黑盒验收**.
 - **Cmd/Ctrl+K** searches commands and business objects. Open **支撑域** to follow a service credential to the story. Choose a candidate field when the model links only the credential. Drag during playback to take over the camera, then choose **重新跟随** to resume tracking.
-- Follow verified sources in **建模任务** to a receipt or field. If the revision changed, reread the source. **取消任务** stops pending work; it does not undo a change already saved. On disconnect, check the original operation and persisted model instead of resending.
+- The conversation keeps earlier turns available by scrolling and shows sources, pending items and rehearsal results. Follow a verified source to its receipt or field. The first two sources you can jump to are shown by default; select **全部来源** for the full list. Use **返回原选区** after checking a source. If the revision changed, reread the source. **取消任务** stops pending work; it does not undo a change already saved. On disconnect, check the original operation and persisted model instead of resending.
 - At a fulfillment request, **如果违约或超时** offers the exceptions
   the model can establish locally. These include overdue non-delivery (**到期未交**),
   late confirmation (**超时确认**), a quantity or payment shortfall (**量额不足**),
@@ -297,7 +297,9 @@ The dashboard closes when the workbench opens by default. Reopen it from
 **文件 → 打开首页** (**Cmd/Ctrl+Shift+H**). The **工作台与通用** settings include
 the default project directory and whether to reopen the last project on launch.
 
-Select a story or step and open **建模任务**. To preview EML, start an edit task, choose **EML 工作稿**, then select **预检（未保存）**. **申请提交** requests a write. Review the exact changes before approving or rejecting a high-impact proposal. Check the receipt for the saved version and use **撤销本次修改** when its checkpoint is still current.
+Use the bottom **工具** menu to choose **回放当前选区**, **回放全流程** (when a step is selected), or **假设推演**. These tools and manual EML do not need an AI model service.
+
+To work with EML, select **编辑模型**, then **工具 → EML 工作稿**. Enter the draft in the conversation and choose **预检（未保存）**. **申请提交** requests a write and collapses the tool; switching tools or collapsing the conversation keeps the draft for the same selection. Review the exact changes in the conversation before approving or rejecting a high-impact proposal. Check the receipt for the saved version and use **撤销本次修改** when its checkpoint is still current.
 
 ## Agent and checks
 

@@ -33,7 +33,7 @@ covers:
      - **模型 ID**：本机已拉取的实际模型名
    - 本地端点允许将 API Key 留空。
 4. 点击 **「测试连接」**：工作台会用当前草稿执行一次真实的流式工具调用。测试通过后选中默认模型并点击「保存并应用」。
-5. 从编辑器顶栏打开「建模任务」，选择故事或步骤提问或起草。
+5. 选中故事或步骤，在编辑器底部「AI 指令」的「业务场景」输入框提问；要起草修改时切到「编辑模型」再发送。
 
 ::: info 凭据与配置存储位置
 Pi 的配置保存在应用数据目录下的 `pi-agent/`。桌面端使用 Electron `safeStorage` 加密保存 API Key 和订阅凭据；若系统密钥环不可用，凭据只保留在内存中，退出应用后需重新配置。
@@ -46,7 +46,7 @@ Pi 的配置保存在应用数据目录下的 `pi-agent/`。桌面端使用 Elec
    - Claude Desktop（macOS）：`~/Library/Application Support/Claude/claude_desktop_config.json`
    - Claude Desktop（Windows）：`%APPDATA%\Claude\claude_desktop_config.json`
 2. 使用生成的连接配置，不必在客户端自行设置实验能力。Cursor 的 Streamable HTTP 注册为本机 `/modeling` 端点提供 `Evidence-Modeling-Version: 2` 和 `Authorization: Bearer …`。Claude Desktop 的注册启动随包 `mcp --stdio --bridge`，由桥接补齐缺少的 v2 信息并跟踪 HTTP 会话；显式声明不兼容版本仍会失败。自定义 stdio 客户端用桥接时，从本次注册设置 `EVIDENCE_MCP_HTTP_URL` 和 `EVIDENCE_MCP_BEARER_TOKEN`，不传 `--workspace`、`--flow` 或 `--edit`。不要公开凭据、配置或私有备份。桌面重启后重新注册以更新地址与凭据。
-3. 聚焦目标编辑器再连接。重载后查看 `tools/list`，用 `{}` 调用 `get_state` 核对模型、模式和选区。桌面连接只读，绑定连接时选中的编辑器；关闭窗口会撤销权限，会话也会过期。换项目或会话过期时从目标编辑器重连，不沿用旧引用。没有选区就用 `inspect` 查目标故事或凭证。要编辑或批准提案，请用[建模任务](./ingestion-and-progressive-modeling)。
+3. 聚焦目标编辑器再连接。重载后查看 `tools/list`，用 `{}` 调用 `get_state` 核对模型、模式和选区。桌面连接只读，绑定连接时选中的编辑器；关闭窗口会撤销权限，会话也会过期。换项目或会话过期时从目标编辑器重连，不沿用旧引用。没有选区就用 `inspect` 查目标故事或凭证。要编辑或批准提案，请用[画布 AI 对话](./ingestion-and-progressive-modeling)。
 
 独立客户端可在工作区根运行 `evidence mcp --stdio --workspace .`，默认只读，不继承桌面选区或批准。直连 stdio 的客户端必须在初始化时声明 [`evidence/modeling` v2 能力](../reference/mcp-tools)，可用 `--flow <id>` 选定保存的故事或旅程。仅对可信写客户端，在关闭此项目的其他写入进程后显式添加 `--edit`。该写连接没有审批入口；遇到需要批准的变更，请在可信桌面或交互终端里核对并提交，别在 MCP 上重发。
 

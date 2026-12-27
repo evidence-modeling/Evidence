@@ -68,7 +68,7 @@ Open **Delivery Center** (`Cmd/Ctrl+E`) to review blockers. In the **Business Gl
 
 ### 7. A modeling task is paused or the write result is unknown
 
-Use the **建模任务** panel to find the reason. Supply missing facts, repair the draft or decide on the exact proposal as shown. A revision change invalidates prior approval. After a disconnect, verify the original operation and inspect the saved model before doing anything else; do not resend a possibly committed edit.
+From the bottom **AI 指令** (AI Instructions), expand **画布 AI 对话** (Canvas AI Conversation) to review pending items. Supply missing facts, repair the draft or decide on the exact proposal as shown. A revision change invalidates prior approval. After a disconnect, verify the original operation and inspect the saved model before doing anything else; do not resend a possibly committed edit.
 
 ### 8. Local Ollama model replies with text instead of calling modeling tools
 

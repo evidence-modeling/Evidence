@@ -36,14 +36,14 @@ Double-click a domain title to inspect the aggregate and its lifecycle. Press `E
 
 | Shortcut                                | Action                          | Notes                                                                              |
 | --------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------- |
-| `Cmd/Ctrl+L` / `/` / `Cmd/Ctrl+Shift+K` | Focus the floating AI input     | Open the conversation and type in the context of the current selection or story.   |
+| `Cmd/Ctrl+L` / `/` / `Cmd/Ctrl+Shift+K` | Focus the bottom AI input       | Open the conversation and type in the context of the current selection or story.   |
 | `Esc`                                   | Return to the current workspace | Close an active conversation or dialog, or clear the current canvas selection.     |
 | `Cmd/Ctrl+S`                            | Flush edits and sync drafts     | Immediately drain pending disk writes and refresh delivery drafts.                 |
 | `Cmd/Ctrl+Shift+R`                      | Rerun model checks              | Rerun model checks and refresh delivery readiness, just like the preflight action. |
 | `Cmd/Ctrl+Z`                            | Undo saved edit                 | Undo the last saved AI change or manual model edit.                                |
 | `Cmd/Ctrl+Shift+Z` / `Cmd/Ctrl+Y`       | Redo edit                       | Reapply the last undone AI turn or manual model edit.                              |
 
-In the composer, press `Enter` to send or `Shift+Enter` for a new line. In **最近对话** or **选择讨论对象**, press `Esc` to return to the menu button. Press it again to collapse the conversation. Switching subjects keeps the draft unsent.
+At the bottom of the editor, focus **业务场景** (Business Scenario) or select **展开对话** (Expand Conversation) in **AI 指令** (AI Instructions). Press `Enter` to send or `Shift+Enter` for a new line. Use **收起对话** (Collapse Conversation) in the header to return to the story.
 
 ## Canvas Navigation & Direct Manipulation
 
@@ -56,4 +56,4 @@ In the composer, press `Enter` to send or `Shift+Enter` for a new line. In **最
 | Click a cardinality label                | Cycle relationship cardinality under Engineering Lens.                                   |
 | `Delete` / `Backspace`                   | Delete a selected relationship when references allow it.                                 |
 
-Use **建模任务** in the header to choose read-only or edit mode, check proposals and follow sources. See [Modeling tasks](../how-to/ingestion-and-progressive-modeling).
+Choose **仅讨论** (Discussion Only) or **编辑模型** (Edit Model) in **AI 指令**, then review proposals and follow sources in the conversation. Use the bottom **工具** (Tools) menu for deterministic rehearsal and manual EML. See [Model in the canvas AI conversation](../how-to/ingestion-and-progressive-modeling).

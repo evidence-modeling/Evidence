@@ -27,8 +27,8 @@ features:
   - title: Align Roles Around Agreements & Evidence
     details: Stop talking past dashboards, forms, and DB tables. Start with "Agreement → Evidence → Reference & Calculation" using Domain Storytelling and FM—without generating app code.
     link: /en/concepts/domain-storytelling-and-fm
-  - title: Modeling Tasks & Canvas
-    details: Follow verified sources in a short read-only task, or preview a bounded edit and approve the specific high-impact proposal. Inspect the saved result and replay separately.
+  - title: Canvas AI Conversation
+    details: Use the bottom AI input to follow verified sources in read-only mode, or preview a bounded edit and approve the specific high-impact proposal. Inspect the saved result and replay separately.
     link: /en/how-to/ingestion-and-progressive-modeling
   - title: CEL Derivation & Capability Contracts
     details: Evaluate totals, deadlines, and cross-period references via CEL rules or capability outputs; strip derived fields from request inputs and verify HTTP 422 rejections.
@@ -51,7 +51,7 @@ import DemoFilm from '../.vitepress/theme/DemoFilm.vue'
 
 <span id="desktop-workbench-cli-preview"></span>
 
-This earlier recording shows the business evidence. Use [Modeling Tasks](/en/how-to/ingestion-and-progressive-modeling) for the current task controls.
+This earlier recording shows the business evidence. See the [Canvas AI Conversation](/en/how-to/ingestion-and-progressive-modeling) for the current task controls.
 
 <DemoFilm scene="overview" title="Why is the column still locked after a ¥39 charge?">
   The publisher issues a bill. The subscriber records payment against that bill using the transfer receipt. The publisher checks the amount and the 24-hour deadline before granting the requested access.
