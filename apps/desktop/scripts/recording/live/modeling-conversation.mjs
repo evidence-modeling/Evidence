@@ -673,6 +673,41 @@ function verifyAnswer(messages, finished, expected) {
   });
 }
 
+export function matchesVisibleAnswer(rendered, { answer, citationMarks }) {
+  let offset = 0;
+  let cited = '';
+  for (const { end, sources } of citationMarks ?? []) {
+    // Event offsets are UTF-16 positions in the already substituted answer.
+    cited += answer.slice(offset, end);
+    for (const source of sources) cited += `[${source}]`;
+    offset = end;
+  }
+  const visibleText = (text) =>
+    text.normalize('NFKC').replace(/[\s`*_#>~-]+/gu, '');
+  return visibleText(rendered) === visibleText(cited + answer.slice(offset));
+}
+
+export function matchesVisibleCommands(rendered, items) {
+  if (rendered.length !== items.length) return false;
+  const expected = new Map();
+  for (const { label, detail } of items) {
+    const title = detail ? `${label} · ${detail}` : label;
+    expected.set(title, (expected.get(title) ?? 0) + 1);
+  }
+  for (const title of rendered) {
+    const remaining = expected.get(title);
+    if (!remaining) return false;
+    expected.set(title, remaining - 1);
+  }
+  return true;
+}
+
+function activityRow(page, title, status) {
+  return page
+    .locator(`[data-slot="modeling-activity"][data-status="${status}"]`)
+    .filter({ has: page.getByText(title, { exact: true }) });
+}
+
 const fullReplay = (event) =>
   event.kind === 'rehearsal.finished' &&
   event.mode === 'replay' &&
@@ -722,6 +757,8 @@ async function perform({ page, workspace, report, config, signal, journal }) {
     name: '画布 AI 对话',
     exact: true,
   });
+  const assistant = thread.locator('[data-role="assistant"]').last();
+  const timelines = assistant.locator('[data-modeling-timeline]');
   const screenshot = async (name) => {
     await page.screenshot({
       path: path.join(config.output, `${name}.png`),
@@ -898,15 +935,20 @@ async function perform({ page, workspace, report, config, signal, journal }) {
           const pending = messages().find(
             (e) => e.kind === 'task.activity' && e.outcome === 'needs_approval',
           );
-          const group = thread.locator('[data-slot="tool-group-root"]').last();
-          await group
-            .getByText(/等待批准/)
-            .first()
-            .waitFor({ timeout: 3000 });
           requireResult(
-            pending?.items?.some((item) => item.category === 'write') &&
-              !/完成 \d+ 项建模调整/.test(await group.innerText()),
-            '待审批计划未展示，或被计为已保存。',
+            pending?.items?.some((item) => item.category === 'write'),
+            '未收到包含待写入命令的审批计划。',
+          );
+          const row = activityRow(
+            page,
+            `${pending.label} · ${pending.detail ?? '等待批准'}`,
+            'warn',
+          );
+          const group = timelines.filter({ has: row }).last();
+          await group.locator(row).first().waitFor({ timeout: 3000 });
+          requireResult(
+            !/完成 \d+ 项建模调整/.test(await group.innerText()),
+            '待审批计划被计为已保存。',
           );
           await group
             .locator('[data-slot="tool-group-trigger"]')
@@ -993,17 +1035,12 @@ async function perform({ page, workspace, report, config, signal, journal }) {
             ));
       }
       if (finished.answer) {
-        const answer = thread
-          .locator('[data-role="assistant"]')
-          .last()
-          .locator('[data-slot="answer-text"]')
-          .last();
+        const answer = assistant.locator('[data-slot="answer-text"]').last();
         await answer.waitFor({ timeout: 5000 });
-        const visibleText = (text) =>
-          text.normalize('NFKC').replace(/[\s`*_#>~-]+/gu, '');
-        receipt.answerVisible =
-          visibleText(await answer.innerText()) ===
-          visibleText(finished.answer);
+        receipt.answerVisible = matchesVisibleAnswer(
+          await answer.innerText(),
+          finished,
+        );
         requireResult(
           receipt.answerVisible,
           '界面中的正式正文与已核验的回答不一致。',
@@ -1048,9 +1085,22 @@ async function perform({ page, workspace, report, config, signal, journal }) {
           receipt.answeredFromCurrentSources,
           '施工范围与实际原件或字段名不一致。',
         );
-        await button(thread, `${source.title} · ${label}`).waitFor({
-          timeout: 5000,
-        });
+        const sourceLabel =
+          source.title === label ? label : `${source.title} · ${label}`;
+        const number =
+          1 +
+          finished.cited.findIndex(
+            (citation) =>
+              citation.ref.id === source.ref.id &&
+              citation.field === source.field,
+          );
+        const escaped = sourceLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        await assistant
+          .getByRole('region', { name: '来源', exact: true })
+          .getByRole('button', {
+            name: new RegExp(`^(?:\\[${number}\\]\\s*)?${escaped}$`, 'u'),
+          })
+          .waitFor({ timeout: 5000 });
         receipt.modelLabelVisible = true;
       }
       const candidates = block?.candidates ?? finished.candidates;
@@ -1106,75 +1156,64 @@ async function perform({ page, workspace, report, config, signal, journal }) {
           'party',
         ].includes(name)
       ) {
-        const group = thread.locator('[data-slot="tool-group-root"]').last();
+        const verifyPlan = name === 'lease' || name === 'domain';
+        const inspectPlan = verifyPlan || name === 'party';
+        const activity = events.find(
+          ({ kind, toolName, view, outcome, status, items }) => {
+            if (kind !== 'task.activity' || !items?.length) return false;
+            return inspectPlan
+              ? toolName === 'execute' && outcome === 'committed'
+              : view === 'sources' &&
+                  status === 'completed' &&
+                  (name !== 'total' ||
+                    items.some((i) => i.detail?.includes('计算')));
+          },
+        );
+        requireResult(
+          activity,
+          inspectPlan
+            ? '未展示已提交的建模调整。'
+            : '未展示实际读取的业务凭证和字段。',
+        );
+        const title = `${activity.label} · ${activity.detail ?? (inspectPlan ? '已保存' : '已核对')}`;
+        const row = activityRow(page, title, 'ok');
+        const group = timelines.filter({ has: row }).last();
+        const body = group.locator(row).first();
         const summary = group.locator('[data-slot="tool-group-trigger"]');
         await summary.waitFor({ timeout: 5000 });
         if ((await summary.getAttribute('aria-expanded')) !== 'true')
           await summary.click();
-        const source = events.find(
-          (e) =>
-            e.kind === 'task.activity' &&
-            e.view === 'sources' &&
-            e.status === 'completed' &&
-            e.items?.length &&
-            (name !== 'total' ||
-              e.items.some((i) => i.detail?.includes('计算'))),
-        );
-        const plan = events.find(
-          (e) =>
-            e.kind === 'task.activity' &&
-            e.toolName === 'execute' &&
-            e.outcome === 'committed' &&
-            e.items?.length,
-        );
-        if (name === 'lease' || name === 'domain') {
+        const commands = body.locator('[data-slot="modeling-command"]');
+        if (verifyPlan) {
+          const writes = activity.items.filter((i) => i.category === 'write');
+          requireResult(writes.length >= 2, '未展开已提交的多项建模调整。');
+          await commands.first().waitFor({ timeout: 3000 });
           requireResult(
-            plan?.outcome === 'committed' &&
-              plan.items.filter((i) => i.category === 'write').length >= 2,
-            '未展开已提交的多项建模调整。',
+            matchesVisibleCommands(
+              await commands.allInnerTexts(),
+              activity.items,
+            ),
+            '实际调整与保存的每个命令不一致。',
           );
-          for (const item of plan.items)
-            await group
-              .getByText(`${item.label} · ${item.detail}`, { exact: true })
-              .first()
-              .waitFor({ timeout: 3000 });
-          receipt.operatorCount = plan.items.filter(
-            (item) => item.category === 'write',
-          ).length;
+          receipt.operatorCount = writes.length;
           requireResult(
             (await summary.innerText()).includes(
               `完成 ${receipt.operatorCount} 项建模调整`,
             ),
             '完成的建模调整数与提交不一致。',
           );
-        } else if (name !== 'party') {
-          requireResult(source, '未展示实际读取的业务凭证和字段。');
-          const card = group
-            .getByRole('button', {
-              name: `${source.label} · ${source.detail}`,
-              exact: true,
-            })
-            .first();
+        } else if (!inspectPlan) {
+          const card = body.getByRole('button', { name: title, exact: true });
           if ((await card.getAttribute('aria-expanded')) !== 'true')
             await card.click();
-          const body = group
-            .locator('[data-status]')
-            .filter({
-              has: page.getByRole('button', {
-                name: `${source.label} · ${source.detail}`,
-                exact: true,
-                expanded: true,
-              }),
-            })
-            .first();
           await body.getByRole('list').waitFor({ timeout: 3000 });
           const contents = await body.innerText();
-          for (const item of source.items)
+          for (const item of activity.items)
             requireResult(
               contents.includes(item.label) && contents.includes(item.detail),
-              '读取卡片缺少原件位置或字段结果。',
+              '读取记录缺少原件位置或字段结果。',
             );
-          receipt.readFieldsVisible = source.items.length;
+          receipt.readFieldsVisible = activity.items.length;
         }
         requireResult(
           !/\b(?:inspect|read_guide|execute|get_state|src_\w+)\b/u.test(
@@ -1189,18 +1228,18 @@ async function perform({ page, workspace, report, config, signal, journal }) {
         await delay(1200);
         await screenshot(`${name}-activity`);
         if (name === 'lease') {
-          await group.locator('[data-status]').last().scrollIntoViewIfNeeded();
+          await commands.last().scrollIntoViewIfNeeded();
           await delay(800);
           await screenshot(`${name}-relationships`);
         }
         if (name === 'renovation') {
           await page.getByRole('radio', { name: '工程视角' }).click();
-          await group
+          await body
             .getByText(/inspect · sources · ok · \d+ ms/)
-            .first()
             .waitFor({ timeout: 3000 });
           await screenshot(`${name}-engineering`);
           await page.getByRole('radio', { name: '业务视角' }).click();
+          await body.getByRole('list').waitFor({ timeout: 3000 });
           requireResult(
             !/inspect · sources/.test(await group.innerText()),
             '切回业务视角后仍显示工具名。',

@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   isPartyProposal,
   isQuantityProposal,
+  matchesVisibleAnswer,
+  matchesVisibleCommands,
   projectEvent,
 } from './modeling-conversation.mjs';
 
@@ -128,6 +130,7 @@ test('the event receipt preserves the failure stage but never serializes raw evi
       saved: false,
       verified: false,
       answer: value,
+      citationMarks: [{ end: value.length, sources: [1] }],
       unresolved: [value],
     }),
     projectEvent({ kind: 'assistant.draft', text: value }),
@@ -139,5 +142,51 @@ test('the event receipt preserves the failure stage but never serializes raw evi
   assert.equal(activity.outcome, 'denied');
   assert.equal(activity.itemCount, 1);
   assert.equal(activity.category, 'read');
-  assert.ok(!JSON.stringify(records).includes(value));
+  const report = JSON.stringify(records);
+  assert.ok(!report.includes(value));
+  assert.ok(!report.includes('citationMarks'));
+});
+
+test('the recorded answer requires exact citation numbers at verified UTF-16 positions', () => {
+  const finished = {
+    answer: '🧾确认金额 500 元，单价 50 元，见单号 [7]。',
+    citationMarks: [
+      { end: '🧾确认金额 500 元'.length, sources: [2, 1] },
+      { end: '🧾确认金额 500 元，单价 50 元'.length, sources: [1] },
+    ],
+  };
+  const rendered = '🧾确认金额 500 元[2][1]，单价 50 元[1]，见单号 [7]。';
+  assert.equal(matchesVisibleAnswer(rendered, finished), true);
+  for (const incorrect of [
+    finished.answer,
+    rendered.replace('[2][1]', '[1][2]'),
+    rendered.replace('500 元[2][1]', '500[2][1] 元'),
+    rendered.replace('[7]', '[8]'),
+  ]) {
+    assert.equal(matchesVisibleAnswer(incorrect, finished), false);
+  }
+});
+
+test('the recorded plan requires every individual command across grouped categories', () => {
+  const items = [
+    { label: '查阅依据' },
+    { label: '登记授权', detail: '甲方' },
+    { label: '新增业务对象', detail: '合同' },
+    { label: '登记授权', detail: '甲方' },
+  ];
+  const rendered = [
+    '新增业务对象 · 合同',
+    '查阅依据',
+    '登记授权 · 甲方',
+    '登记授权 · 甲方',
+  ];
+  assert.equal(matchesVisibleCommands(rendered, items), true);
+  assert.equal(matchesVisibleCommands(rendered.slice(0, -1), items), false);
+  assert.equal(
+    matchesVisibleCommands(
+      [...rendered.slice(0, -1), '登记授权 · 乙方'],
+      items,
+    ),
+    false,
+  );
 });
