@@ -564,7 +564,9 @@ describe('EditorScreen', () => {
     expect(
       screen.getByRole('radio', { name: '业务视角', checked: true }),
     ).toBeVisible();
-    expect(screen.getByRole('heading', { name: '建模任务' })).toBeVisible();
+    expect(
+      await screen.findByRole('region', { name: '画布 AI 对话' }),
+    ).toBeVisible();
     await waitFor(() => expect(modeling.starts).toHaveLength(1));
     expect(modeling.starts[0]).toMatchObject({
       mode: 'W',

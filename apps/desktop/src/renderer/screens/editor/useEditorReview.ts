@@ -123,7 +123,7 @@ export function useEditorReview(
           prompt: '请核对这条争议的缺失凭证，有可靠依据时补齐并更新举证链。',
         });
         if (!sent) throw Error('当前无法发起补证任务。');
-        report('已提交补证任务，请在建模任务中核对实际结果。');
+        report('已提交补证请求，请在 AI 对话中核对结果。');
       } else {
         await session.requestEdit(
           {

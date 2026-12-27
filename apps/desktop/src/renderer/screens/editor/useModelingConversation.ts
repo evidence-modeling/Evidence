@@ -1,0 +1,459 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ThreadMessageLike } from '@evidence/desktop-ui-chat';
+import type { AttributeAST } from '@evidence/schema';
+import {
+  MODELING_WORKBENCH_VERSION,
+  ModelingSourceLocationSchema,
+  ModelingWorkbenchEventSchema,
+  ModelingWorkbenchSnapshotSchema,
+  type ModelingSourceLocation,
+  type ModelingWorkbenchAction,
+  type ModelingWorkbenchEvent,
+  type ModelingWorkbenchSelection,
+} from '@evidence/protocol/modeling';
+import type { EvidenceDesktopApi } from '@evidence/desktop-contracts/ipc';
+import {
+  receiveModelingEvent,
+  restoreModelingEvents,
+  type ModelingEventStream,
+} from './modelingEventStream';
+
+export type ConversationScope = {
+  handle: string;
+  connected: boolean;
+  revision: number;
+  selection?: ModelingWorkbenchSelection;
+  steps: readonly {
+    ref: string;
+    sequence: number;
+    label: string;
+    canOmit: boolean;
+  }[];
+  sourceAttribute(
+    location: ModelingSourceLocation,
+    field: string,
+  ): AttributeAST | undefined;
+  storyFiltered: boolean;
+  onSourceFilter(refs?: ReadonlySet<string>): void;
+  projects: Pick<
+    EvidenceDesktopApi['projects'],
+    'request' | 'onRuntimeEvent' | 'decideModeling'
+  >;
+  onLocate(location: ModelingSourceLocation, field: string): void;
+  onReturn?: () => void;
+};
+type Task = {
+  id: string;
+  mode: 'R' | 'W';
+  selection?: ModelingWorkbenchSelection;
+};
+
+type Action = ModelingWorkbenchAction;
+type Request = { id: string; kind: Action['kind']; label: string };
+function describe(action: Action, steps: ConversationScope['steps']) {
+  switch (action.kind) {
+    case 'prompt':
+      return action.text;
+    case 'eml':
+      return action.intent === 'preview'
+        ? '预检 EML 工作稿'
+        : '申请提交 EML 工作稿';
+    case 'repair':
+      return '局部修正工作稿';
+    case 'undo':
+      return '撤销本次修改';
+    case 'replay':
+      return action.wholeFlow ? '回放全流程' : '回放当前选区';
+    case 'what_if':
+      return `假设推演 · 移除${steps
+        .filter((s) => action.omit.includes(s.ref))
+        .map((s) => `第 ${s.sequence} 步 ${s.label}`)
+        .join('、')}`;
+  }
+}
+
+function summarize(current: ModelingWorkbenchEvent[]) {
+  const finished = current.findLast((event) => event.kind === 'task.finished');
+  const lastBlock = current.findLast((event) => event.kind === 'task.blocked');
+  const blocked =
+    (finished &&
+      lastBlock &&
+      finished.sequence > lastBlock.sequence &&
+      (finished.status === 'completed' || finished.status === 'cancelled')) ||
+    (lastBlock &&
+      current.some(
+        (e) => e.kind === 'model.committed' && e.sequence > lastBlock.sequence,
+      ))
+      ? undefined
+      : lastBlock;
+  const response = current.findLast(
+    (event) => event.kind === 'task.finished' && !!event.answer,
+  );
+  const preview = current.findLast((event) => event.kind === 'draft.checked');
+  const commit = current.findLast((event) => event.kind === 'model.committed');
+  const rehearsal = current.findLast(
+    (event) => event.kind === 'rehearsal.finished',
+  );
+
+  return {
+    finished,
+    answer: response?.kind === 'task.finished' ? response.answer : undefined,
+    blocked,
+    preview,
+    commit,
+    rehearsal,
+    sources: current.flatMap((event) =>
+      event.kind === 'source.resolved'
+        ? event.sources.map((source) => ({ event, source }))
+        : [],
+    ),
+  };
+}
+
+function transcript(events: ModelingWorkbenchEvent[], requests: Request[]) {
+  const groups = new Map<string, ModelingWorkbenchEvent[]>();
+  for (const event of events) {
+    const group = groups.get(event.turnId);
+    if (group) group.push(event);
+    else groups.set(event.turnId, [event]);
+  }
+  const last = requests.at(-1);
+  if (last && !groups.has(last.id)) groups.set(last.id, []);
+  const byId = new Map(requests.map((r) => [r.id, r]));
+  const messages: ThreadMessageLike[] = [];
+  const turns = new Map<string, ReturnType<typeof summarize>>();
+  for (const [id, group] of groups) {
+    const request = byId.get(id);
+    const turn = summarize(group);
+    turns.set(id, turn);
+    if (request)
+      messages.push({ id: `user:${id}`, role: 'user', content: request.label });
+    messages.push({
+      id,
+      role: 'assistant',
+      content: turn.answer ?? [],
+    });
+  }
+  return { messages, turns, latest: last?.id ?? events.at(-1)?.turnId };
+}
+
+export function useModelingConversation(
+  scope: ConversationScope,
+  initialMode: Task['mode'],
+  open: () => void,
+) {
+  const {
+    handle,
+    connected,
+    revision,
+    selection,
+    projects,
+    onLocate,
+    storyFiltered,
+    onSourceFilter,
+    steps,
+  } = scope;
+
+  const [requests, setRequests] = useState<Request[]>([]);
+  const [error, setError] = useState('');
+  const [deciding, setDeciding] = useState(false);
+  const storage = `modeling-task:${handle}`;
+  const [task, setTask] = useState<Task | undefined>(() => {
+    try {
+      const saved = sessionStorage.getItem(storage);
+      return saved ? (JSON.parse(saved) as Task) : undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const taskRef = useRef(task);
+
+  const [mode, setMode] = useState(initialMode);
+  const restoring = useRef(task);
+  const [busy, setBusy] = useState(!!task);
+  const starting = useRef(false);
+  const streamRef = useRef<ModelingEventStream>({
+    taskId: task?.id ?? '',
+    sequence: 0,
+    events: [],
+  });
+  const [events, setEvents] = useState<ModelingWorkbenchEvent[]>([]);
+  const live = useRef({ handle, connected, revision, selection, onLocate });
+  useEffect(() => {
+    live.current = { handle, connected, revision, selection, onLocate };
+  }, [handle, connected, revision, selection, onLocate]);
+  useEffect(() => {
+    let mounted = true;
+    let refreshing = false;
+    const pending = new Map<number, ModelingWorkbenchEvent>();
+    const refresh = async (id: string) => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const result = (await projects.request(handle, 'modeling.snapshot', {
+          taskId: id,
+        })) as { sessionId: string; data: unknown };
+        if (
+          !mounted ||
+          result.sessionId !== handle ||
+          taskRef.current?.id !== id
+        )
+          return;
+        const snapshot = ModelingWorkbenchSnapshotSchema.parse(result.data);
+        if (restoring.current?.id === id) {
+          setMode(restoring.current.mode);
+          restoring.current = undefined;
+        }
+        streamRef.current = restoreModelingEvents(streamRef.current, snapshot);
+        for (const [sequence, event] of pending) {
+          if (event.taskId !== id || sequence <= streamRef.current.sequence)
+            pending.delete(sequence);
+        }
+        while (pending.has(streamRef.current.sequence + 1)) {
+          const event = pending.get(streamRef.current.sequence + 1)!;
+          pending.delete(event.sequence);
+          streamRef.current = receiveModelingEvent(
+            streamRef.current,
+            event,
+          ).state;
+        }
+        setEvents(streamRef.current.events);
+        const last = streamRef.current.events.at(-1);
+        starting.current = false;
+        setBusy(
+          last
+            ? last.kind !== 'task.finished' && snapshot.active
+            : snapshot.active,
+        );
+      } catch {
+        if (mounted && taskRef.current?.id === id) {
+          starting.current = false;
+          setBusy(false);
+          if (restoring.current?.id === id && !streamRef.current.sequence) {
+            restoring.current = undefined;
+            taskRef.current = undefined;
+            setTask(undefined);
+            sessionStorage.removeItem(storage);
+          }
+          setError('无法恢复任务状态；没有重发原操作。');
+        }
+      } finally {
+        refreshing = false;
+      }
+    };
+    const remove = projects.onRuntimeEvent((raw) => {
+      const envelope = raw as {
+        sessionId?: string;
+        type?: string;
+        taskId?: string;
+        data?: { event?: unknown };
+      };
+      if (envelope.sessionId !== handle || !taskRef.current) return;
+      if (envelope.type === 'disconnected') {
+        starting.current = false;
+        setBusy(false);
+        setDeciding(false);
+        return;
+      }
+      if (
+        envelope.type === 'failed' &&
+        envelope.taskId === taskRef.current.id
+      ) {
+        starting.current = false;
+        setBusy(false);
+        setError('运行时未接受本次任务。请核对选区与版本。');
+        return;
+      }
+      if (envelope.type !== 'modeling') return;
+      const parsed = ModelingWorkbenchEventSchema.safeParse(
+        envelope.data?.event,
+      );
+      if (!parsed.success) return;
+      const event = parsed.data;
+      const next = receiveModelingEvent(streamRef.current, event);
+      if (next.gap) {
+        if (pending.size >= 96) pending.delete(pending.keys().next().value!);
+        pending.set(event.sequence, event);
+        void refresh(event.taskId);
+        return;
+      }
+      if (next.state !== streamRef.current) {
+        streamRef.current = next.state;
+        setEvents(next.state.events);
+        if (event.kind === 'task.started') setBusy(true);
+        if (event.kind === 'task.finished') {
+          starting.current = false;
+          setBusy(false);
+        }
+      }
+    });
+    if (connected && taskRef.current) void refresh(taskRef.current.id);
+    return () => {
+      mounted = false;
+      remove();
+    };
+  }, [connected, handle, projects, storage]);
+
+  const { messages, turns, latest } = useMemo(
+    () => transcript(events, requests),
+    [events, requests],
+  );
+  const active = latest ? turns.get(latest) : undefined;
+  const proposal = active?.blocked?.proposal;
+  const unavailable = !connected || busy || deciding || !!proposal;
+  const sameSelection =
+    task?.selection?.flowId === selection?.flowId &&
+    task?.selection?.stepRef === selection?.stepRef;
+  function begin(action: Action, requestedMode = mode) {
+    if (unavailable || starting.current) return false;
+    const nextTask =
+      task && sameSelection && task.mode === requestedMode
+        ? task
+        : { id: crypto.randomUUID(), mode: requestedMode, selection };
+    starting.current = true;
+    const turnId = crypto.randomUUID();
+    const request = {
+      id: turnId,
+      kind: action.kind,
+      label: describe(action, steps),
+    };
+    setRequests((previous) =>
+      nextTask === task ? [...previous.slice(-95), request] : [request],
+    );
+    if (nextTask !== task) {
+      taskRef.current = nextTask;
+      setTask(nextTask);
+      streamRef.current = { taskId: nextTask.id, sequence: 0, events: [] };
+      setEvents([]);
+      try {
+        sessionStorage.setItem(storage, JSON.stringify(nextTask));
+      } catch {
+        /* Keep prompts in memory only. */
+      }
+    }
+    setMode(requestedMode);
+    setError('');
+    onSourceFilter();
+    setBusy(true);
+    open();
+    void projects
+      .request(handle, 'modeling.start', {
+        version: MODELING_WORKBENCH_VERSION,
+        taskId: nextTask.id,
+        turnId,
+        mode: nextTask.mode,
+        selection: nextTask.selection,
+        action,
+      })
+      .catch(() => {
+        if (taskRef.current?.id === nextTask.id) {
+          starting.current = false;
+          setBusy(false);
+          setError('无法确认运行时已接收任务；不要重发可能已保存的修改。');
+        }
+      });
+    return true;
+  }
+  function reset() {
+    if (unavailable) return;
+    taskRef.current = undefined;
+    setTask(undefined);
+    streamRef.current = { taskId: '', sequence: 0, events: [] };
+    setEvents([]);
+    setRequests([]);
+    setError('');
+    onSourceFilter();
+    sessionStorage.removeItem(storage);
+  }
+  function cancel() {
+    if (task)
+      void projects
+        .request(handle, 'modeling.cancel', { taskId: task.id })
+        .catch(() => setError('无法确认取消；正在保存的操作需要查证。'));
+  }
+  function verify() {
+    const ref = active?.blocked?.operationRef;
+    if (task && ref)
+      void projects
+        .request(handle, 'modeling.verify', { taskId: task.id, ref })
+        .catch(() => setError('暂时无法查证原操作。没有重试写入。'));
+  }
+  async function decide(approved: boolean) {
+    if (!proposal || !task || deciding) return;
+    setDeciding(true);
+    try {
+      await projects.decideModeling(handle, task.id, {
+        proposalRef: proposal.proposalRef,
+        digest: proposal.digest,
+        approved,
+      });
+    } catch {
+      setError('批准已失效或无法查证，请重新核对模型。');
+    } finally {
+      setDeciding(false);
+    }
+  }
+  async function locate(
+    event: ModelingWorkbenchEvent,
+    ref: unknown,
+    field: string,
+  ) {
+    if (!task || !connected || event.base.revision !== revision) return;
+    if (storyFiltered) onSourceFilter();
+    const before = live.current;
+    try {
+      const result = (await projects.request(handle, 'modeling.locate', {
+        taskId: task.id,
+        base: event.base,
+        ref,
+        field,
+      })) as { sessionId: string; data: { location: unknown } };
+      const parsed = ModelingSourceLocationSchema.safeParse(
+        result.data.location,
+      );
+      if (
+        taskRef.current?.id !== task.id ||
+        live.current.handle !== before.handle ||
+        live.current.revision !== before.revision ||
+        live.current.selection?.flowId !== before.selection?.flowId ||
+        live.current.selection?.stepRef !== before.selection?.stepRef ||
+        !live.current.connected
+      )
+        return;
+      if (!parsed.success || result.sessionId !== handle) {
+        setError('来源已不可用，请核对最新模型。');
+        return;
+      }
+      live.current.onLocate(parsed.data, field);
+    } catch {
+      setError('来源已不可用，请核对最新模型。');
+    }
+  }
+
+  return {
+    scope,
+    mode,
+    setMode,
+    task,
+    busy,
+    deciding,
+    unavailable,
+    error,
+    proposal,
+    begin,
+    cancel,
+    reset,
+    verify,
+    decide,
+    locate,
+    messages,
+    turns,
+    latest,
+    active,
+    sameSelection,
+    action: requests.at(-1)?.kind,
+  };
+}
+export type ModelingConversationState = ReturnType<
+  typeof useModelingConversation
+>;

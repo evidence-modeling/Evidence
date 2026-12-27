@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import {
   installDesktopApi,
@@ -44,7 +44,8 @@ async function openEditor(history?: Parameters<typeof spyModelingRequests>[1]) {
   return { api, modeling, modelDocument: document };
 }
 
-describe('M6 modeling workbench cutover', () => {
+describe('modeling conversation', () => {
+  afterEach(() => sessionStorage.removeItem('modeling-task:editor'));
   it('keeps the literal composer tokens and sends the current story selection through modeling.start', async () => {
     const { modeling, modelDocument } = await openEditor();
     const story = modelDocument.stories[0]!;
@@ -68,11 +69,22 @@ describe('M6 modeling workbench cutover', () => {
     });
     expect(modeling.starts[0]?.taskId).toBeTruthy();
     expect(modeling.starts[0]?.turnId).toBeTruthy();
-    expect(screen.getByRole('heading', { name: '建模任务' })).toBeVisible();
+    const thread = within(region.getByRole('region', { name: '画布 AI 对话' }));
+    expect(await thread.findByText('核对采购订单的交付边界')).toBeVisible();
+    expect(region.getAllByRole('textbox')).toHaveLength(1);
+    expect(region.getByRole('button', { name: '发送' })).toBeDisabled();
+    fireEvent.click(thread.getByRole('button', { name: '收起对话' }));
+    fireEvent.click(region.getByRole('button', { name: '展开对话' }));
+    expect(await region.findByText('核对采购订单的交付边界')).toBeVisible();
     expect(modeling.starts).toHaveLength(1);
   });
 
   it('shows old session history read-only and never sends it as model context', async () => {
+    const expired = crypto.randomUUID();
+    sessionStorage.setItem(
+      'modeling-task:editor',
+      JSON.stringify({ id: expired, mode: 'W' }),
+    );
     const { modeling } = await openEditor({
       history: [
         {
@@ -101,6 +113,8 @@ describe('M6 modeling workbench cutover', () => {
       kind: 'prompt',
       text: '只发送新的业务问题',
     });
+    expect(modeling.starts[0]?.mode).toBe('R');
+    expect(modeling.starts[0]?.taskId).not.toBe(expired);
     expect(JSON.stringify(modeling.starts[0])).not.toContain('旧会话');
   });
 
@@ -115,6 +129,7 @@ describe('M6 modeling workbench cutover', () => {
     render(<EditorScreen rootPath="/models/procurement" />);
     await readyCanvas();
     const region = composer();
+    fireEvent.click(region.getByRole('radio', { name: '编辑模型' }));
     fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
       target: { value: '请调整模型' },
     });
@@ -154,6 +169,9 @@ describe('M6 modeling workbench cutover', () => {
     const approve = await screen.findByRole('button', {
       name: '确认经办授权事实',
     });
+    expect(region.getByRole('button', { name: '新对话' })).toBeDisabled();
+    expect(region.getByRole('button', { name: '工具' })).toBeDisabled();
+    expect(region.getByRole('button', { name: '发送' })).toBeDisabled();
     fireEvent.click(approve);
     await waitFor(() =>
       expect(decide).toHaveBeenCalledWith(live.editorId, start.taskId, {

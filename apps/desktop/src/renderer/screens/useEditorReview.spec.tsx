@@ -86,6 +86,6 @@ describe('manual review state', () => {
     });
     expect(
       hook.result.current.disputeFeedback.get('dispute-1')?.text,
-    ).toContain('补证任务');
+    ).toContain('AI 对话');
   });
 });
