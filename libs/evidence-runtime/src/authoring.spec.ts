@@ -8,6 +8,7 @@ import {
 import {
   createModelSession,
   createReadStorySynthesizer,
+  operatorDiagnosticOf,
 } from '@evidence/model-session';
 import type { DomainModelDocument } from '@evidence/schema';
 import { expect, it } from 'vitest';
@@ -40,6 +41,109 @@ function editPayment(
   expect(result).toMatchObject({ status: 'applied' });
   return session.getDocument().readStories;
 }
+
+it('rolls back a description whose target is regrouped under a different provider', () => {
+  const document = createRehearsablePaymentModel();
+  document.readStories = synthesizeReadStories(document);
+  const read = document.readStories.find(
+    (item) => item.prerequisites?.[0]?.storyId === 'payment',
+  )!;
+  const session = createModelSession({
+    document,
+    maintainReads: createReadStorySynthesizer(synthesizeReadStories),
+  });
+  const base = session.version();
+  const story = {
+    ...document.stories[0]!,
+    id: 'archived-payment',
+    title: '旧版付款',
+  };
+  try {
+    session.dispatch({
+      operator: 'upsert_stories',
+      input: {
+        stories: [{ kind: 'fulfillment', story }],
+        descriptions: [
+          { type: 'read_story', id: read.id, description: '核对原始付款' },
+        ],
+      },
+    });
+    throw Error('Expected an obsolete read target');
+  } catch (error) {
+    expect(operatorDiagnosticOf(error)).toMatchObject({
+      code: 'flow.notFound',
+      objectRef: read.id,
+      inputPath: ['descriptions', 0, 'description'],
+    });
+  }
+  expect(session.getDocument()).toBe(document);
+  expect(session.version()).toEqual(base);
+  expect(session.canUndo()).toBe(false);
+});
+
+it.each([false, true])(
+  'preserves other read descriptions when editing a companion (source changed: %s)',
+  (changed) => {
+    const document = createRehearsablePaymentModel();
+    const payment = document.stories[0]!;
+    document.stories.push({
+      ...payment,
+      id: 'open',
+      title: '待付款',
+      steps: payment.steps.slice(0, 2),
+    });
+    document.readStories = synthesizeReadStories(document);
+    const [a, b] = document.readStories;
+    const session = createModelSession({
+      document,
+      maintainReads: createReadStorySynthesizer(synthesizeReadStories),
+    });
+    session.dispatch({
+      operator: 'upsert_stories',
+      input: {
+        descriptions: [
+          { type: 'read_story', id: a!.id, description: '保留的说明' },
+        ],
+      },
+    });
+    const before = session.getDocument();
+    const { document: saved } = session.dispatch({
+      operator: 'upsert_stories',
+      input: {
+        stories: [
+          {
+            kind: 'fulfillment',
+            story: changed ? { ...payment, title: '修订付款' } : payment,
+          },
+        ],
+        descriptions: [
+          { type: 'read_story', id: b!.id, description: '新增的说明' },
+        ],
+      },
+    });
+    expect(saved.readStories).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: a!.id, description: '保留的说明' }),
+        expect.objectContaining({ id: b!.id, description: '新增的说明' }),
+      ]),
+    );
+    expect(session.undo()).toBe(true);
+    expect(session.getDocument()).toBe(before);
+    const cleared = editPayment(
+      before,
+      { op: 'story', story: { ...payment, title: '付款归档' } },
+      {
+        op: 'describe_flow',
+        type: 'read_story',
+        id: a!.id,
+        description: null,
+      },
+    );
+    expect(cleared.find(({ id }) => id === a!.id)).not.toHaveProperty(
+      'description',
+    );
+  },
+);
 
 it('refreshes companion source references while applying a description', () => {
   const model = createRehearsablePaymentModel();

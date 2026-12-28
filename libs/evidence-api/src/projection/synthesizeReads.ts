@@ -33,7 +33,13 @@ export function synthesizeReadStories(
       (a, b) =>
         a.steps.length - b.steps.length || a.storyId.localeCompare(b.storyId),
     );
-  const authored = model.readStories.filter((s) => s.origin === 'authored');
+  const authored: ReadStoryAST[] = [];
+  let descriptions: Map<string, string> | undefined;
+  for (const read of model.readStories) {
+    if (read.origin === 'authored') authored.push(read);
+    else if (read.description !== undefined)
+      (descriptions ??= new Map()).set(read.id, read.description);
+  }
   const covered = new Set(
     [
       ...bindReadStories(
@@ -128,6 +134,7 @@ export function synthesizeReadStories(
       id,
       title: `查阅${flow?.title ?? domain?.title ?? label} · ${context.label}`,
       origin: 'ai_derived',
+      ...(descriptions?.has(id) && { description: descriptions.get(id) }),
       primaryContextRef: route.contextRef,
       ...(owner && { prerequisites: [{ storyId: owner }] }),
       steps: [],

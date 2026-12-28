@@ -1,6 +1,7 @@
 import { current, produceWithPatches, type Draft } from 'immer';
 import { assertValidDomainModel } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
+import { fail } from '../mutations/guards.js';
 import { reopenChangedEvidence } from '../mutations/storyReviewMutations.js';
 import {
   documentChanges,
@@ -29,6 +30,16 @@ interface DraftExecution {
   onError?(error: unknown, draft: Draft<DomainModelDocument>): void;
 }
 
+type ReadStory = DomainModelDocument['readStories'][number];
+
+function withDescription(read: ReadStory, description: string | undefined) {
+  if (read.description === description) return read;
+  const updated = { ...read };
+  if (description === undefined) delete updated.description;
+  else updated.description = description;
+  return updated;
+}
+
 /** Restore stripped reads in baseline order. A deleted authored read reserves
  * its routes and ID during synthesis only, so surviving companions keep theirs. */
 function projectionSource(
@@ -41,7 +52,12 @@ function projectionSource(
   for (const read of before.readStories) {
     const current = staged.get(read.id);
     if (current) {
-      readStories.push(current);
+      // A description is an annotation on the result, not a projection input.
+      readStories.push(
+        edits?.get(read.id) === 'description'
+          ? withDescription(current, read.description)
+          : current,
+      );
       staged.delete(read.id);
     } else if (
       read.origin === 'authored' ? edits?.has(read.id) : !edits?.has(read.id)
@@ -70,19 +86,26 @@ function reconcileReadEdits(
     }
     const replacement = edited.get(read.id);
     if (!replacement) continue;
-    if (
-      operation === 'description' &&
-      replacement.description !== read.description
-    ) {
-      const updated = { ...read };
-      if (replacement.description === undefined) delete updated.description;
-      else updated.description = replacement.description;
-      next.push(updated);
-    } else next.push(operation === 'replace' ? replacement : read);
+    next.push(
+      operation === 'replace'
+        ? replacement
+        : withDescription(read, replacement.description),
+    );
     edited.delete(read.id);
   }
-  for (const read of edited.values())
-    if (edits.get(read.id) === 'replace') next.push(read);
+  for (const read of edited.values()) {
+    if (edits.get(read.id) === 'description')
+      fail(
+        'flow.notFound',
+        `查阅故事「${read.id}」在重新生成后已不存在，请重新选择说明目标。`,
+        [],
+        {
+          objectRef: read.id,
+          field: ['description'],
+        },
+      );
+    next.push(read);
+  }
   return next;
 }
 
