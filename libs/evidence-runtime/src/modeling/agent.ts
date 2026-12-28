@@ -604,7 +604,9 @@ export function createModelingTask({
                 next: '用 editId、editVersion 和 edits:[{find,replace}] 修补原稿，不要另送 program。',
               };
             }
-            if ('edits' in write) {
+            // The workspace checks for new trusted facts. A fact answer is not
+            // an automatic repair, even if it reveals another diagnostic.
+            if ('edits' in write && draft?.status !== 'needs_facts') {
               if (
                 repairs >=
                 Math.min(maxRepairs, state.data.budget.automaticRepairs)

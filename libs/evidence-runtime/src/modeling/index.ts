@@ -684,9 +684,7 @@ export async function openModelingWorkspace(
                       guideVersion: MODELING_GUIDE_VERSION,
                       budget: {
                         ...(g.budget ?? DEFAULT_MODELING_TURN_LIMITS),
-                        automaticRepairs: drafts.remaining(
-                          draftEvidenceVersion(g),
-                        ),
+                        automaticRepairs: drafts.remaining(),
                       },
                     },
                   };

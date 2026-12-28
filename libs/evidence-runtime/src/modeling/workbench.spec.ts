@@ -598,11 +598,12 @@ it('exports one metadata-only trace per turn with discrete compile, preflight, a
 });
 
 it.each([
-  { trusted: false, exhausted: false },
-  { trusted: true, exhausted: true },
+  { trusted: false, used: 0 },
+  { trusted: true, used: 1 },
+  { trusted: true, used: 2 },
 ])(
-  'resumes an agent draft only on a trusted follow-up (trusted: $trusted)',
-  async ({ trusted, exhausted }) => {
+  'resumes an agent draft only on a trusted follow-up (trusted: $trusted, repairs used: $used)',
+  async ({ trusted, used }) => {
     const { root } = await workspace();
     const person = 'Person("小林", {domain:domain})';
     const ambiguity = `${person}\n${person}`;
@@ -613,12 +614,11 @@ it.each([
         replace: `${person}\nPerson("小李", {domain:domain})`,
       },
     ];
-    const invalidLines = exhausted
-      ? [
-          'Assign(FindParty("溪桥课堂"))\n',
-          'Role(domain,"外部机构",{kind:"third_party"})\n',
-        ]
-      : [];
+    const invalidRole = 'Role(domain,"外部机构",{kind:"third_party"})\n';
+    const invalidLines = ['Assign(FindParty("溪桥课堂"))\n', invalidRole].slice(
+      0,
+      used,
+    );
     let autoRetry: object | undefined;
     const runtime = createRuntimeHost(vi.fn(), {
       modelingApprovals: trusted,
@@ -647,11 +647,24 @@ it.each([
               };
               if (input.question === supplement) {
                 const draft = input.draft as { id: string; version: number };
-                await execute({
+                const answer = (await execute({
                   editId: draft.id,
                   editVersion: draft.version,
-                  edits,
-                });
+                  edits:
+                    used === 1
+                      ? [
+                          ...edits,
+                          { find: rename, replace: invalidRole + rename },
+                        ]
+                      : edits,
+                })) as ModelingExecuteResponse;
+                if (used === 1 && answer.status === 'invalid') {
+                  await execute({
+                    editId: answer.editId,
+                    editVersion: answer.editVersion,
+                    edits: [{ find: invalidRole, replace: '' }],
+                  });
+                }
               } else {
                 let result = (await execute({
                   program: `const domain = FindContext("课程业务")\n${invalidLines.join('')}${ambiguity}\n${rename}`,
