@@ -66,16 +66,53 @@ export async function withReviewWorkspace<T>(
             workbench,
             events,
             run: (action) => workbench.run(randomUUID(), action),
-            review: (
+            async review(
               text,
               target,
               revision = editor.state().persistedRevision,
-            ) =>
-              workbench.run(
-                randomUUID(),
+            ) {
+              const turnId = randomUUID();
+              await workbench.run(
+                turnId,
                 { kind: 'prompt', text, review: { revision, target } },
                 { trustedUserInput: true },
-              ),
+              );
+              // Only the SE01 host grants the new receipt relationship. The
+              // model cannot authorize its own proposal or confirm facts.
+              if (
+                target.kind !== 'variation' ||
+                target.variationKind !== 'roleify_and_invert_dependency' ||
+                approveEach
+              )
+                return;
+              const pending = events.findLast(
+                (e) => e.turnId === turnId && e.kind === 'task.blocked',
+              );
+              if (
+                pending?.kind !== 'task.blocked' ||
+                pending.reason !== 'approval'
+              )
+                return;
+              const proposal = pending.proposal;
+              if (!proposal || proposal.facts) return;
+              const checked = events.findLast(
+                (e) =>
+                  e.turnId === turnId &&
+                  e.kind === 'draft.checked' &&
+                  e.operationId === proposal.operationId,
+              );
+              if (
+                checked?.kind !== 'draft.checked' ||
+                checked.requiredApprovals.length !== 1 ||
+                checked.requiredApprovals[0]?.ref.kind !== 'relationship'
+              )
+                return;
+              await workbench.decide({
+                proposalRef: proposal.proposalRef,
+                digest: proposal.digest,
+                approved: true,
+              });
+            },
           };
         },
       });
