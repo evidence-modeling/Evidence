@@ -10,7 +10,10 @@ import {
   type PlanExecutionScope,
 } from '@evidence/model-core/change-plan';
 import { ModelMutationError } from '../mutations/errors.js';
-import { executeCommands } from '../execution/executeCommands.js';
+import {
+  executeCommands,
+  type CommandObserver,
+} from '../execution/executeCommands.js';
 import type {
   MaintainReads,
   PreparedChange,
@@ -23,17 +26,17 @@ export type PlanResult =
   | { status: 'stale'; base: ModelVersion }
   | { status: 'invalid'; diagnostics: PlanDiagnostic[] };
 
-/** Execute one internal plan. Neither version comparison nor approval relies on
- * caller-supplied write sets. Only the final draft may enter session history. */
+/** The session binds the baseline. Synchronous operator planners and portable
+ * plans share the same envelope checks and isolated candidate execution. */
 export function executeChangePlan(
   before: DomainModelDocument,
-  base: ModelVersion,
-  plan: ChangePlan,
+  plan: Pick<ChangePlan, 'commands'>,
   scope: PlanExecutionScope,
   maintainReads?: MaintainReads,
-): PlanResult {
-  if (plan.base.revision !== base.revision || plan.base.digest !== base.digest)
-    return { status: 'stale', base };
+  observer?: CommandObserver,
+):
+  | Exclude<PlanResult, { status: 'applied' | 'stale' }>
+  | ({ status: 'applied' } & PreparedChange) {
   if (!plan.commands.length) return { status: 'unchanged', document: before };
   if (plan.commands.length > MAX_PLAN_OPERATIONS)
     return {
@@ -75,11 +78,14 @@ export function executeChangePlan(
       scope,
       locations,
       maintainReads,
+      observer,
     );
     return change.document === before
       ? { status: 'unchanged', document: before }
-      : { status: 'applied', base, ...change };
+      : { status: 'applied', ...change };
   } catch (error) {
+    // Local operators retain typed exceptions and the diagnostic captured on the draft.
+    if (observer) throw error;
     if (error instanceof DomainModelValidationError)
       return {
         status: 'invalid',

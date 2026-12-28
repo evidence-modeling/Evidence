@@ -65,6 +65,25 @@ it('keeps a prepared plan invisible until publication and never reapplies it aft
 });
 
 describe('operator dispatch', () => {
+  it('rejects a candidate superseded during preflight without losing the intervening edit', () => {
+    const subject = session();
+    const before = subject.getDocument();
+    const id = before.entities[0].id;
+    expect(() =>
+      subject.dispatch(
+        {
+          operator: 'upsert_entities',
+          input: { entities: [{ ref: id, label: '过期修改' }] },
+        },
+        { beforeCommit: () => rename(subject, '已提交修改', id) },
+      ),
+    ).toThrow('模型基线已变化');
+    expect(subject.getDocument().entities[0].label).toBe('已提交修改');
+    expect(subject.undo()).toBe(true);
+    expect(subject.getDocument()).toBe(before);
+    expect(subject.canUndo()).toBe(false);
+  });
+
   it('updates immutably and emits semantic metadata for commit, undo and redo', () => {
     const subject = session();
     const before = subject.getDocument();

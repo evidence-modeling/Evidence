@@ -1,8 +1,8 @@
 import { OperatorPlan } from './plan.js';
 import type { JsonPatchOperation } from '../session/jsonPatchSchema.js';
 import type { MaintainReads } from '../execution/executeDraft.js';
-import { executeCommands } from '../execution/executeCommands.js';
-import { CommandLocations } from '../execution/locations.js';
+import { executeChangePlan } from '../session/changePlan.js';
+import { documentChanges } from '../session/documentChanges.js';
 import { ZodError } from 'zod';
 import { DomainModelValidationError } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
@@ -34,16 +34,10 @@ export interface OperatorExecutionResult<
   readonly createdEntities: readonly EntityIdentity[];
 }
 
-export function executeOperator<TName extends ModelOperatorName>(
+export function planOperator<TName extends ModelOperatorName>(
   document: DomainModelDocument,
   command: OperatorCommand<TName>,
-  maintainReads?: MaintainReads,
-): OperatorExecutionResult<OperatorResultFor<TName>, TName>;
-export function executeOperator(
-  document: DomainModelDocument,
-  command: OperatorCommand,
-  maintainReads?: MaintainReads,
-): OperatorExecutionResult {
+) {
   const { operator } = command;
   if (!Object.hasOwn(MODEL_OPERATORS, operator))
     throw new ModelMutationError(
@@ -83,28 +77,58 @@ export function executeOperator(
   }
   const createdIds: string[] = [];
   let result: OperatorResult = { createdIds };
-  const change = executeCommands(
-    document,
-    plan.commands,
-    { contexts: 'all', createContexts: true, allowHostCommands: true },
-    new CommandLocations(plan.commands[0].origin),
-    maintainReads,
-    {
+  return {
+    plan,
+    observer: {
       onError,
-      onResult(value) {
+      onResult(value: OperatorResult) {
         if (plan.commands.length === 1) result = snapshotRecipeResult(value);
         else createdIds.push(...value.createdIds);
       },
     },
+    receipt() {
+      return {
+        operator,
+        rationale: def.summarize?.(input) ?? def.label,
+        result: (def.receipt?.(input, result.createdIds) ??
+          result) as OperatorResultFor<TName>,
+      };
+    },
+  };
+}
+
+/** Only the trusted operator adapter may opt in to host commands. */
+export const operatorScope = {
+  contexts: 'all',
+  createContexts: true,
+  allowHostCommands: true,
+} as const;
+
+export function executeOperator<TName extends ModelOperatorName>(
+  document: DomainModelDocument,
+  command: OperatorCommand<TName>,
+  maintainReads?: MaintainReads,
+): OperatorExecutionResult<OperatorResultFor<TName>, TName> {
+  const { plan, observer, receipt } = planOperator<TName>(document, command);
+  const change = executeChangePlan(
+    document,
+    plan,
+    operatorScope,
+    maintainReads,
+    observer,
   );
-  if (def.receipt) result = def.receipt(input, result.createdIds);
+  if (change.status === 'invalid')
+    throw new ModelMutationError(
+      'operator.rejected',
+      change.diagnostics[0].message,
+    );
   return {
-    operator,
-    rationale: def.summarize?.(input) ?? def.label,
-    result,
+    ...receipt(),
     document: change.document,
-    patches: change.patches,
-    inversePatches: change.inversePatches,
-    ...change.changes,
+    patches: change.status === 'applied' ? change.patches : [],
+    inversePatches: change.status === 'applied' ? change.inversePatches : [],
+    ...(change.status === 'applied'
+      ? change.changes
+      : documentChanges(document, document)),
   };
 }

@@ -37,7 +37,7 @@ import {
 } from './executeDraft.js';
 import type { OperatorResult } from '../mutations/operators.js';
 
-interface CommandObserver {
+export interface CommandObserver {
   onResult(result: OperatorResult): void;
   onError(error: unknown, draft: DomainModelDocument): void;
 }

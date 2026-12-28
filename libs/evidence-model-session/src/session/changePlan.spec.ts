@@ -60,7 +60,7 @@ it('replays a contract plan by business key only under host authority and rolls 
     }),
     before,
   );
-  const request = plan(s, ...fragment.commands);
+  const request = fragment.build(s.version());
   expect(isJsonValue(request)).toBe(true);
   const replay: ChangePlan = JSON.parse(JSON.stringify(request));
   expect(s.preparePlan(replay, scope)).toMatchObject({

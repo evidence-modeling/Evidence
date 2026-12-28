@@ -18,7 +18,8 @@ import {
   type DomainGraph,
 } from '@evidence/model-core';
 import { ModelMutationError } from '../mutations/errors.js';
-import { executeOperator } from '../operators/execute.js';
+import { operatorScope, planOperator } from '../operators/execute.js';
+import type { CommandObserver } from '../execution/executeCommands.js';
 import type {
   ModelOperatorName,
   OperatorCommand,
@@ -268,6 +269,51 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
       });
     } else commit({ before: document, after: next, transactions: edits });
   };
+  function preparePlan(
+    plan: ChangePlan,
+    scope: PlanExecutionScope,
+    observer?: CommandObserver,
+  ) {
+    const base = version();
+    if (
+      plan.base.revision !== base.revision ||
+      plan.base.digest !== base.digest
+    )
+      return { status: 'stale' as const, base };
+    const preparedAt = revision;
+    const change = executeChangePlan(
+      document,
+      plan,
+      scope,
+      maintainReads,
+      observer,
+    );
+    if (change.status !== 'applied') return change;
+    return {
+      status: 'prepared' as const,
+      base,
+      change,
+      publish(
+        transactions: readonly ModelTransaction[],
+        checkpoint?: { turnId: string; summary: string },
+      ) {
+        assertWritable();
+        if (revision !== preparedAt)
+          throw new ModelMutationError('transaction.stale', '模型基线已变化。');
+        if (checkpoint)
+          writeCheckpoint(
+            change.document,
+            transactions,
+            checkpoint,
+            checkpoint.summary,
+            {
+              changes: change.changes,
+            },
+          );
+        else commit({ before: document, after: change.document, transactions });
+      },
+    };
+  }
   const dispatch = <TName extends ModelOperatorName>(
     command: OperatorCommand<TName>,
     options?: {
@@ -276,18 +322,26 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
     },
   ): OperatorDispatchResult<TName> => {
     assertWritable();
+    const base = version();
+    const { plan, observer, receipt } = planOperator<TName>(document, command);
+    const candidate = preparePlan(plan.build(base), operatorScope, observer);
+    if (candidate.status === 'stale')
+      throw new ModelMutationError('transaction.stale', '模型基线已变化。');
+    if (candidate.status === 'invalid')
+      throw new ModelMutationError(
+        'operator.rejected',
+        candidate.diagnostics[0].message,
+      );
+    const { operator, rationale, result } = receipt();
+    if (candidate.status === 'unchanged' || !candidate.change.patches.length)
+      return { result, document, transaction: null };
     const {
-      operator,
-      rationale,
-      result,
       document: next,
       patches,
       inversePatches,
-      affectedIds,
-      createdIds,
-      createdEntities,
-    } = executeOperator<TName>(document, command, maintainReads);
-    if (!patches.length) return { result, document, transaction: null };
+      changes,
+    } = candidate.change;
+    const { affectedIds, createdIds, createdEntities } = changes;
     options?.beforeCommit?.(next);
     const transaction: ModelTransaction<'ui'> = {
       operator,
@@ -299,23 +353,16 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
       createdIds,
       createdEntities,
     };
-    if (
+    const review =
       operator === 'resolve_assumptions' ||
       operator === 'review_dispute' ||
-      operator === 'rename_ubiquitous_term'
-    )
-      writeCheckpoint(
-        next,
-        [freeze(transaction, true)],
-        { turnId: `review:${++localReviewCount}` },
-        rationale,
-      );
-    else
-      commit({
-        before: document,
-        after: next,
-        transactions: [freeze(transaction, true)],
-      });
+      operator === 'rename_ubiquitous_term';
+    candidate.publish(
+      [freeze(transaction, true)],
+      review
+        ? { turnId: `review:${++localReviewCount}`, summary: rationale }
+        : undefined,
+    );
     return { result, document: next, transaction };
   };
   const travel = (undo: boolean): boolean => {
@@ -347,41 +394,21 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
     version,
     applyPlan(plan, scope) {
       assertWritable();
-      const result = executeChangePlan(
-        document,
-        version(),
-        plan,
-        scope,
-        maintainReads,
-      );
-      if (result.status === 'applied')
-        commit({ before: document, after: result.document, transactions: [] });
-      return result;
+      const candidate = preparePlan(plan, scope);
+      if (candidate.status !== 'prepared') return candidate;
+      candidate.publish([]);
+      return { ...candidate.change, base: candidate.base };
     },
     preparePlan(plan, scope) {
-      const result = executeChangePlan(
-        document,
-        version(),
-        plan,
-        scope,
-        maintainReads,
-      );
-      if (result.status !== 'applied') return result;
-      const preparedAt = revision;
-      const changes = freeze(result.changes, true);
+      const candidate = preparePlan(plan, scope);
+      if (candidate.status !== 'prepared') return candidate;
+      freeze(candidate.change.changes, true);
       return {
-        ...result,
+        ...candidate.change,
+        base: candidate.base,
         status: 'prepared',
         publish(turnId, summary) {
-          assertWritable();
-          if (revision !== preparedAt)
-            throw new ModelMutationError(
-              'transaction.stale',
-              '模型基线已变化。',
-            );
-          writeCheckpoint(result.document, [], { turnId }, summary, {
-            changes,
-          });
+          candidate.publish([], { turnId, summary });
         },
       };
     },

@@ -3,6 +3,8 @@ import type { operatorContracts } from '../contracts.js';
 import {
   MAX_PLAN_OPERATIONS,
   type ChangeCommand,
+  type ChangePlan,
+  type ModelVersion,
   type PlannedCommand,
 } from '@evidence/model-core/change-plan';
 import type { z } from 'zod';
@@ -43,6 +45,19 @@ function omitAbsent(value: unknown): unknown {
 export class OperatorPlan {
   readonly commands: PlannedCommand[] = [];
   constructor(private readonly name: string) {}
+
+  /** Host plans do not request grants or declare impact. The session derives
+   * the actual affected objects and flows from the completed draft. */
+  build(base: ModelVersion): ChangePlan {
+    return {
+      base,
+      commands: this.commands,
+      reads: [],
+      writes: [],
+      requiredDecisions: [],
+      affectedFlows: [],
+    };
+  }
 
   add(command: ChangeCommand, inputPath?: string) {
     if (this.commands.length >= MAX_PLAN_OPERATIONS)
