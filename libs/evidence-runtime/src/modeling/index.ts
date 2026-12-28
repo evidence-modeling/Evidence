@@ -549,18 +549,24 @@ export async function openModelingWorkspace(
       else supplement = review.plan;
     }
     const authored = disputeChallenge ?? compiled.plan;
-    const requiredReplays = evolution && new Set([evolution.baseFlowId]);
+    const requiredReplays = evolution && {
+      flowIds: new Set([evolution.baseFlowId]),
+      ...(evolution.variationKind === 'roleify_and_invert_dependency' && {
+        inversionBaselineId: evolution.baseFlowId,
+      }),
+    };
     if (requiredReplays && evolution) {
       if (evolution.comparisonFlowId)
-        requiredReplays.add(evolution.comparisonFlowId);
+        requiredReplays.flowIds.add(evolution.comparisonFlowId);
       if (variation?.op === 'spawn_variation') {
-        requiredReplays.add(variation.storyId);
-        if (variation.journeyId) requiredReplays.add(variation.journeyId);
+        requiredReplays.flowIds.add(variation.storyId);
+        if (variation.journeyId)
+          requiredReplays.flowIds.add(variation.journeyId);
       }
     }
     const reviewFlows = assumption
       ? assumption.targetRefs.map(({ storyId }) => storyId)
-      : requiredReplays && [...requiredReplays];
+      : requiredReplays && [...requiredReplays.flowIds];
     const plan = reviewFlows?.some((id) => !authored.affectedFlows.includes(id))
       ? {
           ...authored,
@@ -790,6 +796,14 @@ export async function openModelingWorkspace(
       .join('；');
     const next = new References();
     const expires = now() + 30 * 60_000;
+    const coverage = candidate?.verifiedCoverage;
+    let replayFlows: string[] | undefined;
+    if (coverage) {
+      const targets = new Set(plan.affectedFlows);
+      for (const id of coverage.storyIds) targets.delete(id);
+      for (const id of coverage.journeyIds) targets.add(id);
+      replayFlows = [...targets];
+    }
     const planDigest = () =>
       digest([
         base,
@@ -799,6 +813,7 @@ export async function openModelingWorkspace(
         prepared.document,
         delta,
         authority,
+        replayFlows ?? null,
       ]);
     const reviewed = planDigest();
     const op: Publication = {
@@ -808,6 +823,7 @@ export async function openModelingWorkspace(
       document: prepared.document,
       changes: delta.changes.map((c) => next.issue(c.kind, c.key)),
       affected: plan.affectedFlows,
+      ...(replayFlows && { replayFlows }),
       verify: () =>
         authorized(authority, signal) &&
         now() < expires &&

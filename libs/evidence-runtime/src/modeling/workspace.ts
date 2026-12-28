@@ -9,7 +9,6 @@ import {
   workspacePaths,
 } from '@evidence/model-io';
 import type { ModelSession } from '@evidence/model-session';
-import { strictValidateDomainModel } from '@evidence/model-core';
 import {
   digestCanonicalJson as digest,
   type DomainModelDocument,
@@ -31,8 +30,7 @@ import {
   type Entry,
   type Receipts,
 } from './receipts.js';
-import { References } from './inspect.js';
-import { rehearse } from './rehearse.js';
+import { createSnapshotReplay } from './rehearse.js';
 import {
   measureStage,
   stageEnd,
@@ -76,6 +74,8 @@ export interface Publication {
   verify: () => boolean;
   adopt: (checkpointId: string) => void;
   affected: string[];
+  /** Persisted verification can use witnessed journeys instead of a fragment. */
+  replayFlows?: string[];
 }
 export class Workspace {
   private readonly identity: string;
@@ -250,7 +250,7 @@ export class Workspace {
       result.checks = checks(
         actual.document,
         predicted,
-        op.affected,
+        op.replayFlows ?? op.affected,
         observe,
         operationId,
       );
@@ -311,7 +311,7 @@ export class Workspace {
 function checks(
   document: DomainModelDocument,
   base: ModelingBase,
-  affected: string[],
+  replayFlows: string[],
   observe?: ObserveModelingStage,
   operationId?: string,
 ) {
@@ -319,29 +319,32 @@ function checks(
     { code: 'persistence.reread', passed: true },
   ];
   try {
-    results.push({
-      code: 'model.strict',
-      passed: strictValidateDomainModel(document).valid,
-    });
-    const refs = new References();
-    for (const id of affected) {
+    const snapshot = createSnapshotReplay(document, base);
+    results.push({ code: 'model.strict', passed: snapshot.valid });
+    for (const id of replayFlows) {
       const kind = document.journeys.some((j) => j.id === id)
         ? 'journey'
         : document.stories.some((s) => s.id === id)
           ? 'story'
           : undefined;
       if (!kind) continue;
-      const ref = { kind, id: refs.issue(kind, id).id } as const;
-      const replay = measureStage(observe, 'rehearse', operationId, () =>
-        rehearse(document, { mode: 'replay', base, ref }, refs),
+      const replay = measureStage(
+        observe,
+        'rehearse',
+        operationId,
+        () =>
+          snapshot.replay(kind, id) ?? {
+            status: 'unavailable' as const,
+            passed: false,
+          },
       );
-      const passed = 'passed' in replay && replay.passed;
+      const { passed } = replay;
       results.push({
         code: 'rehearsal.replay',
         passed,
         ...(!passed && {
           message:
-            'gaps' in replay
+            replay.status === 'ok'
               ? (replay.gaps[0]?.code ?? 'rehearsal.blocked')
               : 'rehearsal.unavailable',
         }),

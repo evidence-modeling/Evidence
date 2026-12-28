@@ -47,11 +47,13 @@ type Replay = Extract<ModelingResponse, { mode: 'replay' }>;
 type RehearsalGap = Replay['gaps'][number] & {
   ruleRef?: string;
   dispatchKey?: string;
+  dispatchRejection?: true;
 };
 export type SnapshotReplayResult = Omit<Replay, 'gaps'> & {
   gaps: RehearsalGap[];
 };
 export interface SnapshotReplay {
+  valid: boolean;
   index: StoryIndex | undefined;
   replay(
     kind: 'story' | 'journey',
@@ -237,21 +239,25 @@ export function createSnapshotReplay(
   doc: DomainModelDocument,
   base: ModelingBase,
 ): SnapshotReplay {
-  const index = strictValidateDomainModel(doc).valid
-    ? createStoryIndex(doc)
-    : undefined;
+  const { valid } = strictValidateDomainModel(doc);
+  let index: StoryIndex | undefined;
+  const getIndex = () =>
+    valid ? (index ??= createStoryIndex(doc)) : undefined;
   const refs: RehearsalRefs = {
     issue: (kind, id) => ({ kind, id }),
     resolve: ({ id }) => id,
   };
   return {
-    index,
+    valid,
+    get index() {
+      return getIndex();
+    },
     replay(kind: 'story' | 'journey', id: string) {
       const result = runRehearsal(
         doc,
         { mode: 'replay', base, ref: { kind, id } },
         refs,
-        () => index,
+        getIndex,
         'snapshot',
       );
       if (!('mode' in result) || result.mode !== 'replay') return;
@@ -588,7 +594,10 @@ function runRehearsal(
     const addGap = (
       code: string,
       message: string,
-      details?: Pick<RehearsalGap, 'ruleRef' | 'dispatchKey' | 'ref'>,
+      details?: Pick<
+        RehearsalGap,
+        'ruleRef' | 'dispatchKey' | 'dispatchRejection' | 'ref'
+      >,
     ) =>
       gaps.push({
         code,
@@ -640,6 +649,11 @@ function runRehearsal(
                   : message;
             addGap('execution_failed', message, {
               ruleRef: detail.failedRuleRef,
+              ...((detail.code === 'role.forbidden' ||
+                detail.code === 'guard.rejected' ||
+                detail.code === 'invariant.violated') && {
+                dispatchRejection: true,
+              }),
               dispatchKey: JSON.stringify([
                 detail.code,
                 actual.status,

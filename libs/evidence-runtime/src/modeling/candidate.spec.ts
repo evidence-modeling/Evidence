@@ -168,6 +168,22 @@ it.each(['root', 'nested'])(
       diagnostics: [],
       questions: [],
     });
+
+    if (position === 'nested')
+      expect(
+        rehearseCandidate(
+          model,
+          model,
+          planFor(stories, journey),
+          base,
+          'preview',
+          undefined,
+          { flowIds: new Set([caller.id]), inversionBaselineId: caller.id },
+        ).verifiedCoverage,
+      ).toEqual({
+        storyIds: stories.map(({ id }) => id),
+        journeyIds: new Set([journey.id]),
+      });
   },
 );
 
@@ -336,7 +352,7 @@ it('requires success for designated replay IDs without blocking on other pre-exi
   const after = { ...before, stories: [...before.stories, variant] };
   const plan = planFor([variant]);
   plan.affectedFlows.push(basis!.id, draft.id);
-  const required = new Set([basis!.id, variant.id]);
+  const required = { flowIds: new Set([basis!.id, variant.id]) };
   const replay = rehearseCandidate(
     before,
     after,
@@ -356,11 +372,124 @@ it('requires success for designated replay IDs without blocking on other pre-exi
     questions: [],
     requiredReplaysPassed: true,
   });
-  required.add(draft.id);
+  required.flowIds.add(draft.id);
   expect(
     rehearseCandidate(before, after, plan, base, 'preview', undefined, required)
       .requiredReplaysPassed,
   ).toBe(false);
+});
+
+it.each([
+  'covered inversion',
+  'ordinary variation',
+  'replacement journey only',
+  'original replay failed before',
+  'original replay regressed',
+  'new example failed',
+  'new journey failed',
+] as const)('checks a selected fragment baseline for %s', (scenario) => {
+  const { model, caller, journey } = accountingFixture();
+  const before = structuredClone(model);
+  const payment = (doc: DomainModelDocument) =>
+    doc.stories.find(({ id }) => id === 'payment')!;
+  const variant = {
+    ...structuredClone(payment(model)),
+    id: 'alternative',
+    title: '备选付款',
+  };
+  const newJourney = {
+    ...journey,
+    id: 'alternative-journey',
+    title: '备选核算',
+  };
+  const rejectPayment = (doc: DomainModelDocument) => {
+    const { steps } = payment(doc);
+    steps[2]!.actorRef = steps[1]!.actorRef;
+  };
+  if (scenario === 'original replay failed before') rejectPayment(before);
+  if (scenario === 'original replay regressed') rejectPayment(model);
+  if (scenario === 'replacement journey only') model.journeys = [];
+  if (scenario === 'new example failed')
+    variant.steps[2]!.actorRef = variant.steps[1]!.actorRef;
+  if (scenario === 'new journey failed') newJourney.status = 'NEEDS_REBIND';
+  model.stories.push(variant);
+  model.journeys.push(newJourney);
+
+  const result = rehearseCandidate(
+    before,
+    model,
+    planFor([caller, variant], newJourney),
+    base,
+    'preview',
+    undefined,
+    {
+      flowIds: new Set([caller.id, variant.id, newJourney.id]),
+      ...(scenario !== 'ordinary variation' && {
+        inversionBaselineId: caller.id,
+      }),
+    },
+  );
+  expect(result.requiredReplaysPassed).toBe(scenario === 'covered inversion');
+  if (scenario === 'covered inversion')
+    expect(result.verifiedCoverage).toEqual({
+      storyIds: [caller.id],
+      journeyIds: new Set([journey.id]),
+    });
+  if (scenario === 'original replay failed before')
+    expect(result.verifiedCoverage).toBeUndefined();
+  if (
+    scenario === 'covered inversion' ||
+    scenario === 'original replay failed before'
+  )
+    expect(result.rehearsals).toMatchObject([
+      { kind: 'story', title: variant.title, passed: true },
+      { kind: 'journey', title: journey.title, passed: true },
+      { kind: 'journey', title: newJourney.title, passed: true },
+    ]);
+  if (scenario === 'original replay regressed')
+    expect(result.rehearsals).toContainEqual(
+      expect.objectContaining({
+        kind: 'journey',
+        title: journey.title,
+        passed: false,
+        gaps: expect.arrayContaining([
+          expect.objectContaining({
+            code: 'execution_failed',
+            introduced: true,
+          }),
+        ]),
+      }),
+    );
+});
+
+it('does not silently remove an existing authored rejection during inversion', () => {
+  const after = createRehearsablePaymentModel();
+  const [basis] = after.stories;
+  const additional = { ...structuredClone(basis!), id: 'alternate-payment' };
+  after.stories.push(additional);
+  const before = structuredClone(after);
+  const rejected = before.stories[1]!;
+  rejected.steps[2]!.actorRef = rejected.steps[1]!.actorRef;
+  const plan = planFor([basis!, additional]);
+  const required = { flowIds: new Set([basis!.id]) };
+
+  const inversion = rehearseCandidate(
+    before,
+    after,
+    plan,
+    base,
+    'preview',
+    undefined,
+    { ...required, inversionBaselineId: basis!.id },
+  );
+  expect(inversion.requiredReplaysPassed).toBe(true);
+  expect(inversion.diagnostics).toMatchObject([
+    { code: 'rehearsal.rejection_changed' },
+  ]);
+  expect(
+    rehearseCandidate(before, after, plan, base, 'preview', undefined, required)
+      .diagnostics,
+  ).toEqual([]);
 });
 
 it('allows approval of an evidence rename while displaying the same actor rejection', async () => {
