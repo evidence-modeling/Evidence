@@ -20,6 +20,12 @@
       "import": "./dist/changePlan.js",
       "default": "./dist/changePlan.js"
     },
+    "./planning": {
+      "@evidence/source": "./src/planning/index.ts",
+      "types": "./dist/planning/index.d.ts",
+      "import": "./dist/planning/index.js",
+      "default": "./dist/planning/index.js"
+    },
     "./testing": {
       "@evidence/source": "./src/testing/modelFixture.ts",
       "types": "./dist/testing/modelFixture.d.ts",
