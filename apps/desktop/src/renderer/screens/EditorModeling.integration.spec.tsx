@@ -8,6 +8,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import { createEmptyDomainModel } from '@evidence/schema';
 import {
   installDesktopApi,
   projectSummary,
@@ -377,6 +378,65 @@ describe('modeling conversation', () => {
       });
       if (saved) expect(receipt).toBeVisible();
       else expect(receipt).toBeNull();
+    },
+  );
+
+  it.each(['blank draft', 'selected flow'] as const)(
+    'explains the AI processing limit for a %s without asking for evidence or a retry',
+    async (scope) => {
+      const editing = scope === 'blank draft';
+      const api = readyProject(
+        editing ? createEmptyDomainModel() : createDesktopStoryFixture(),
+      );
+      const emit = captureRuntimeEvents(api);
+      const modeling = spyModelingRequests(api);
+      render(<EditorScreen rootPath="/models/procurement" />);
+      await readyCanvas();
+      if (!editing) await selectCanvasFlow();
+      const region = composer();
+      fireEvent.click(
+        region.getByRole('radio', { name: editing ? '编辑模型' : '仅讨论' }),
+      );
+      fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
+        target: { value: '付款后开通专栏阅读权限。' },
+      });
+      fireEvent.click(region.getByRole('button', { name: '发送' }));
+      await waitFor(() => expect(modeling.starts).toHaveLength(1));
+      const { taskId, turnId, mode } = modeling.starts[0]!;
+      const live = api.agentMock.liveModel()!;
+      const common = {
+        version: 1 as const,
+        taskId,
+        turnId,
+        base: { revision: live.revision, digest: 'a'.repeat(64) },
+      };
+      const events: ModelingWorkbenchEvent[] = [
+        { ...common, sequence: 1, kind: 'task.started', mode },
+        {
+          ...common,
+          sequence: 2,
+          kind: 'task.blocked',
+          reason: 'budget',
+          code: 'context_budget',
+        },
+        {
+          ...common,
+          sequence: 3,
+          kind: 'task.finished',
+          status: 'blocked',
+          saved: false,
+          verified: false,
+        },
+      ];
+      act(() => {
+        for (const event of events)
+          emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
+      });
+      const notice = await region.findByRole('region', { name: '待处理' });
+      expect(notice).toHaveTextContent(
+        '本轮达到 AI 的信息处理上限，暂时无法继续。',
+      );
+      expect(within(notice).queryByRole('button')).toBeNull();
     },
   );
 

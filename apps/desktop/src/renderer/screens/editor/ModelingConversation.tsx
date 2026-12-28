@@ -45,7 +45,7 @@ const recoveryByCode: Record<string, Notice> = {
   generation_budget: { text: '回答太长，没能写完。请分开问。' },
   turn_budget: { text: '这轮已到处理上限。接着问还没弄清的部分就行。' },
   task_budget: { text: '这段对话已到上限，请新建对话。' },
-  context_budget: { text: '材料太多了，请先选一份凭证。' },
+  context_budget: { text: '本轮达到 AI 的信息处理上限，暂时无法继续。' },
 };
 const recoveryByReason: Record<Blocked['reason'], Notice> = {
   facts: { text: '还缺信息，暂时办不了。' },
