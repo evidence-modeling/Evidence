@@ -28,6 +28,7 @@ import {
 } from './agentBudget.js';
 import {
   MODELING_FIRST_DRAFT_INSTRUCTIONS,
+  MODELING_REVIEW_INSTRUCTIONS,
   MODELING_TASK_INSTRUCTIONS,
   prepareModelingTaskTurn,
   type ModelingTaskInput,
@@ -76,13 +77,18 @@ export type ModelingTaskPause =
   | 'repair_budget'
   | 'needs_facts'
   | 'needs_approval'
+  | 'review_edit_required'
   | 'write_unknown'
   | 'stale'
   | 'selection_conflict'
   | 'incomplete';
 type Result =
   | { status: 'completed'; answer: ModelingTaskAnswer }
-  | { status: 'paused'; reason: ModelingTaskPause }
+  | {
+      status: 'paused';
+      reason: ModelingTaskPause;
+      answer?: ModelingTaskAnswer;
+    }
   | { status: 'invalid_answer'; reason: 'shape' | 'citation' | 'unsupported' }
   | {
       status: 'failed';
@@ -301,6 +307,8 @@ export function createModelingTask({
         record = undefined;
         return { status: 'failed', reason: 'permission' };
       }
+      if (input.review && !sameModelingBase(input.review.base, state.base))
+        return { status: 'paused', reason: 'stale' };
       if (
         !record ||
         !sameModelingBase(record.base, state.base) ||
@@ -392,7 +400,10 @@ export function createModelingTask({
       }
       const { mode: boundMode, model: boundModel } = state.data;
       const boundBase = state.base;
-      const mode = input.discussionOnly ? 'R' : boundMode;
+      const mode =
+        input.discussionOnly || input.review?.context.intent === 'discussion'
+          ? 'R'
+          : boundMode;
       const names = new Set<string>(
         protocol.listTools(mode).map((tool) => tool.name),
       );
@@ -417,6 +428,8 @@ export function createModelingTask({
       const reads = new Set<string>();
       const focus = input.focus?.ref ?? activeRecord.target;
       let slice: IssuedModelingSource[] | undefined;
+      let focusedSources: readonly Pick<ModelingCitation, 'ref' | 'field'>[] =
+        [];
       let currentFocus: unknown;
       const relatedResults: object[] = [];
       let nextSlice: object | undefined;
@@ -446,6 +459,11 @@ export function createModelingTask({
         : focus?.kind === 'context'
           ? ['label', 'kind']
           : undefined;
+      const focusedField =
+        !!input.review &&
+        mode === 'R' &&
+        input.focus?.ref.kind === 'step' &&
+        fields?.length === 1;
       if (focus && (focus.kind === 'step' || fields)) {
         const query = {
           view: 'sources',
@@ -460,6 +478,8 @@ export function createModelingTask({
         if (response.status === 'ok' && response.data.view === 'sources') {
           if (!sameModelingBase(response.base, state.base))
             return { status: 'paused', reason: 'stale' };
+          // The ledger may omit already carried citations from the prompt slice.
+          if (focusedField) focusedSources = response.data.items;
           slice = citations.collect(response.base, response.data.items);
           currentFocus = response.data.focus;
           if (carriedSources.length && !fields) {
@@ -534,7 +554,7 @@ export function createModelingTask({
         canWrite && draft?.program !== undefined ? draft : undefined;
       const userSupplement = target?.userSupplement;
       const brief =
-        canWrite && !draft && !recovered
+        canWrite && !input.review && !draft && !recovered
           ? firstDraftBrief(
               text,
               input.materials,
@@ -553,13 +573,16 @@ export function createModelingTask({
       if (reuse?.status === 'denied')
         return { status: 'failed', reason: 'permission' };
       let outcome: Result | undefined;
+      let explainingApproval = false;
       const transport = await pi.run({
         taskId,
         turnId,
         signal,
-        instructions: brief
-          ? `${MODELING_TASK_INSTRUCTIONS}\n${MODELING_FIRST_DRAFT_INSTRUCTIONS}`
-          : MODELING_TASK_INSTRUCTIONS,
+        instructions: input.review
+          ? `${MODELING_TASK_INSTRUCTIONS}\n${MODELING_REVIEW_INSTRUCTIONS}`
+          : brief
+            ? `${MODELING_TASK_INSTRUCTIONS}\n${MODELING_FIRST_DRAFT_INSTRUCTIONS}`
+            : MODELING_TASK_INSTRUCTIONS,
         onTraceSpan: input.onTraceSpan,
         traceSpan: input.traceSpan,
         onStream:
@@ -574,9 +597,14 @@ export function createModelingTask({
         input: {
           question: text,
           ...preparation.context,
-          state: { ...preparation.context.state, mode },
+          state: {
+            ...preparation.context.state,
+            mode,
+            ...(input.review && { pending: [] }),
+          },
           decisions: record.decisions,
           materials: input.materials,
+          ...(input.review && { reviewContext: input.review.context }),
           ...(brief && {
             draftingContext: {
               patternHints: draftPatternHints(brief),
@@ -596,17 +624,24 @@ export function createModelingTask({
           ...(!readableDraft &&
             userSupplement &&
             userSupplement !== text && { userSupplement }),
-          ...(mode !== 'R' && progress.length > 0 && { recovered: progress }),
+          ...(mode !== 'R' &&
+            !input.review &&
+            progress.length > 0 && {
+              recovered: progress,
+            }),
         },
         tools,
         beforeGeneration(request) {
-          if (pause || denied || signal.aborted) return 0;
+          if (denied || signal.aborted) return 0;
+          const approval = input.review && pause === 'needs_approval';
+          if (pause && (!approval || explainingApproval)) return 0;
           if (request.tools.some((name) => !offered.has(name))) {
             denied = true;
             return 0;
           }
           const next = turnAccounting.before(request);
-          pause = next.pause;
+          if (approval) explainingApproval = true;
+          else pause = next.pause;
           return next.output;
         },
         generationFinished(generation) {
@@ -965,6 +1000,12 @@ export function createModelingTask({
                   next: '未保存。对照业务目标查看 diff 和临时演练 rehearsals，区分新增缺口（introduced:true）与原有缺口；没有演练摘要不等于回放通过。若结果符合目标且用户要求保存，用同一 program 和新 UUID 提交 apply，不用预览回执当作工作稿。',
                 };
               }
+              if (operation.status === 'needs_approval' && input.review) {
+                return {
+                  ...operation,
+                  next: '候选涉及受保护修改，尚未批准或保存。不要再用工具。说明哪项保护需要保留，并给贴合当前流程的一个假设业务场景，在同一组条件下比较变更前后的结果；不要把假设情形说成实际发生。',
+                };
+              }
               if (operation.status === 'invalid' && !operation.repairBlocked) {
                 return {
                   ...operation,
@@ -1072,8 +1113,30 @@ export function createModelingTask({
         if (signal.aborted || result.stopReason === 'cancelled')
           return { status: 'cancelled' };
         if (writeCollision) return { status: 'paused', reason: 'incomplete' };
+        const approval = input.review && pause === 'needs_approval';
+        if (approval) {
+          const explanation = denied ? undefined : await completeAnswer(result);
+          if (
+            explanation?.status === 'paused' &&
+            explanation.reason === 'stale'
+          )
+            return explanation;
+          return {
+            status: 'paused',
+            reason: 'needs_approval',
+            ...(explanation?.status === 'completed' && {
+              answer: explanation.answer,
+            }),
+          };
+        }
         if (denied) return { status: 'failed', reason: 'permission' };
         if (pause) return { status: 'paused', reason: pause };
+        return completeAnswer(result);
+      }
+
+      async function completeAnswer(
+        result: PiModelingTurnResult,
+      ): Promise<Result> {
         if (result.stopReason === 'provider_error')
           return {
             status: 'failed',
@@ -1089,6 +1152,8 @@ export function createModelingTask({
         const answer = parseModelingAnswer(result.text);
         if (!answer) return { status: 'invalid_answer', reason: 'shape' };
         const supported =
+          input.review?.context.review.kind === 'assumption' ||
+          (input.review && pause === 'needs_approval') ||
           rehearsed ||
           progress.some(
             ({ status }) =>
@@ -1104,6 +1169,18 @@ export function createModelingTask({
         notifyValidation('sources');
         const resolved = await citations.verify(answer.citations, port, signal);
         if (!resolved) return { status: 'invalid_answer', reason: 'citation' };
+        if (
+          focusedField &&
+          !answer.unresolved.length &&
+          !resolved.citations.some((citation) =>
+            focusedSources.some(
+              (source) =>
+                citation.field === source.field &&
+                sameModelingRef(citation.ref, source.ref),
+            ),
+          )
+        )
+          return { status: 'invalid_answer', reason: 'unsupported' };
         notifyValidation('revision');
         const final = await readState();
         if (final.status !== 'ok' || final.data.mode !== boundMode) {
@@ -1123,7 +1200,8 @@ export function createModelingTask({
           answer.answer,
           resolved.cited,
           answer.calculations,
-          rehearsedSimulation,
+          rehearsedSimulation ||
+            input.review?.context.selectedStep?.provenance === 'simulation',
         );
         if (!rendered) return { status: 'invalid_answer', reason: 'citation' };
         // Publication rotates handles. Never persist the old trusted selection as a new ref.
@@ -1222,7 +1300,15 @@ export function createModelingTask({
           } else if (receipt.status === 'stale') {
             result = { status: 'paused', reason: 'stale' };
           } else if (receipt.status === 'denied') {
-            result = { status: 'failed', reason: 'permission' };
+            result =
+              receipt.reason === 'review.edit_required' &&
+              result.status === 'completed'
+                ? {
+                    status: 'paused',
+                    reason: 'review_edit_required',
+                    answer: result.answer,
+                  }
+                : { status: 'failed', reason: 'permission' };
           }
           if (receipt.status === 'committed' && deferredReplay) {
             const started = performance.now();

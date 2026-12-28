@@ -16,6 +16,10 @@ import {
   type DomainModelDocument as Document,
 } from '@evidence/schema';
 import { entityKind, type References } from './inspect.js';
+import {
+  matchesAssumptionCorrection,
+  type AssumptionCorrection,
+} from './assumptionCorrection.js';
 
 type Preview = Extract<ModelingExecuteResponse, { status: 'previewed' }>;
 export type Targets = readonly { id: string; fields: readonly string[] }[];
@@ -115,6 +119,7 @@ export function differences(
   affected: string[],
   refs: References,
   targets?: Targets,
+  review?: AssumptionCorrection,
 ) {
   const model = diffDomainModels(before, after);
   const impact: Preview['impact'] = [],
@@ -127,6 +132,7 @@ export function differences(
   const materialRows = new Map<string, Impact>();
   let allowed = true;
   let reviewDecision = false;
+  let reviewApplied = false;
   function add(
     kind: ModelingRef['kind'],
     key: string,
@@ -134,6 +140,7 @@ export function differences(
     previous: object | undefined,
     value: object | undefined,
     kindLabel?: string,
+    derivedRead = false,
   ) {
     const ref = refs.issue(kind, key);
     changes.push({ kind, key });
@@ -144,14 +151,25 @@ export function differences(
     impact.push(item);
     changedRows.set(key, item);
     if (
-      !value ||
+      (!value && !derivedRead) ||
       (kind === 'relationship' &&
+        value &&
         !equalJsonData(
           (previous && Reflect.get(previous, 'representativeRefs')) ?? [],
           Reflect.get(value, 'representativeRefs') ?? [],
         ))
     )
       approvals.add(item);
+    const authorizedOverride =
+      review &&
+      kind === 'assumption' &&
+      key === review.assumption.id &&
+      previous &&
+      value &&
+      Reflect.get(previous, 'status') === 'ai_assumed' &&
+      Reflect.get(value, 'status') === 'user_overridden' &&
+      Reflect.get(value, 'currentChoice') === review.choice;
+    if (authorizedOverride) reviewApplied = true;
     if (kind === 'assumption' || kind === 'dispute') {
       const draftStatus =
         kind === 'assumption' ? 'ai_assumed' : 'pending_review';
@@ -166,7 +184,9 @@ export function differences(
       if (
         !value ||
         (nextStatus !== priorStatus &&
-          !(previous ? reopensDispute : nextStatus === draftStatus))
+          !(previous
+            ? authorizedOverride || reopensDispute
+            : nextStatus === draftStatus))
       )
         reviewDecision = true;
       if (previous && priorStatus !== draftStatus) approvals.add(item);
@@ -231,7 +251,7 @@ export function differences(
           const next = steps.get(prior.id);
           if (!next) {
             overwrite = true;
-            approvals.add(item);
+            if (!derivedRead) approvals.add(item);
             continue;
           }
           if (next.index < offset) overwrite = true;
@@ -246,7 +266,7 @@ export function differences(
             replacedSteps++;
           }
         }
-        if (replacedSteps > 1) approvals.add(item);
+        if (replacedSteps > 1 && !derivedRead) approvals.add(item);
       } else if (field === 'attributes' && Array.isArray(b)) {
         const attributes = new Map(
           b.map((attribute) => [attribute.name, attribute]),
@@ -281,7 +301,7 @@ export function differences(
         diff.push({ kind: 'removed', ref, field, before: a });
       else diff.push({ kind: 'updated', ref, field, before: a, after: b });
     }
-    if (overwrite) {
+    if (overwrite && !authorizedOverride && !derivedRead) {
       materialRows.set(key, item);
       overwrites.push(item);
     }
@@ -299,20 +319,40 @@ export function differences(
   for (const r of model.relationships)
     if (r.changeType !== 'unchanged')
       add('relationship', r.id, r.label, r.base, r.target);
-  for (const r of model.rules)
-    if (r.changeType !== 'unchanged')
-      add('rule', r.id, r.label, r.base, r.target);
-  for (const s of model.stories)
-    if (s.changeType !== 'unchanged')
-      add(
-        [s.target, s.base].some((flow) => flow && 'rootStoryId' in flow)
-          ? 'journey'
-          : 'story',
-        s.id,
-        s.title,
-        s.base,
-        s.target,
+  for (const r of model.rules) {
+    if (r.changeType === 'unchanged') continue;
+    add('rule', r.id, r.label, r.base, r.target);
+    if (
+      review &&
+      r.base?.counterexamples?.some(
+        ({ id }) =>
+          !r.target?.counterexamples?.some((example) => example.id === id),
+      )
+    )
+      approvals.add(changedRows.get(r.id)!);
+  }
+  for (const s of model.stories) {
+    if (s.changeType === 'unchanged') continue;
+    // A refreshed projection can replace previously generated steps without
+    // deleting authored work or waiving protection for any confirmed decision.
+    const derivedRead =
+      !!review &&
+      [s.base, s.target].every(
+        (flow) =>
+          !flow || (flow.type === 'read_story' && flow.origin === 'ai_derived'),
       );
+    add(
+      [s.target, s.base].some((flow) => flow && 'rootStoryId' in flow)
+        ? 'journey'
+        : 'story',
+      s.id,
+      s.title,
+      s.base,
+      s.target,
+      undefined,
+      derivedRead,
+    );
+  }
   if (!equalJsonData(before.assumptions, after.assumptions)) {
     const previous = new Map(
       before.assumptions?.map((item) => [item.id, item]),
@@ -444,6 +484,20 @@ export function differences(
       approvals.add(item);
     }
   }
+  if (protectedEntities.size && changedRuleTerms.size)
+    for (const rule of model.rules) {
+      const item = changedRuleTerms.get(rule.id);
+      if (!item) continue;
+      for (const term of [rule.base, rule.target]) {
+        const trigger = term?.trigger;
+        if (
+          trigger &&
+          (protectedEntities.has(trigger.subjectRef) ||
+            (trigger.requestRef && protectedEntities.has(trigger.requestRef)))
+        )
+          approvals.add(item);
+      }
+    }
   for (const id of protectedEntities) {
     const item = materialRows.get(id);
     if (item) approvals.add(item);
@@ -458,6 +512,10 @@ export function differences(
       }
     }
   }
+  const reviewMatches =
+    !!review &&
+    reviewApplied &&
+    matchesAssumptionCorrection(before, after, model, review);
   if (overwrites.length > 1) for (const item of overwrites) approvals.add(item);
   for (const item of impact)
     if (approvals.has(item)) requiredApprovals.push(item);
@@ -475,5 +533,13 @@ export function differences(
     };
     impact.push(item);
   }
-  return { diff, impact, requiredApprovals, changes, allowed, reviewDecision };
+  return {
+    diff,
+    impact,
+    requiredApprovals,
+    changes,
+    allowed,
+    reviewDecision,
+    reviewMatches,
+  };
 }

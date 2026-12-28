@@ -8,6 +8,7 @@ import {
   type TurnTrace,
 } from '@evidence/agent';
 import type { ModelingPort } from '@evidence/mcp/modeling';
+import { createStoryIndex, type StoryIndex } from '@evidence/model-core';
 import {
   MODELING_PROTOCOL_VERSION,
   MODELING_WORKBENCH_VERSION,
@@ -48,6 +49,7 @@ import {
   type ActivitySink,
 } from './workbenchActivity.js';
 import { describeRead, describePlan } from './businessActivity.js';
+import { resolveReviewContext, reviewTargetKey } from './reviewContext.js';
 
 type StoredEvent = ModelingWorkbenchSnapshot['events'][number];
 type EventBody<E = StoredEvent> = E extends StoredEvent
@@ -95,6 +97,7 @@ export type WorkbenchPromptFactory = (input: {
 const pauseKind: Record<ModelingTaskPause, Blocked> = {
   needs_facts: 'facts',
   needs_approval: 'approval',
+  review_edit_required: 'denied',
   write_unknown: 'unknown',
   stale: 'stale',
   selection_conflict: 'stale',
@@ -158,10 +161,14 @@ export function createWorkbenchPromptFactory(
               status: 'blocked',
               blocked: pauseKind[result.reason],
               code: result.reason,
+              answer: result.answer?.answer,
+              sources: result.answer?.citations,
+              citationMarks: result.answer?.citationMarks,
+              candidates: result.answer?.candidates,
               unresolved:
                 result.reason === 'needs_facts'
                   ? result.record?.unresolved
-                  : undefined,
+                  : result.answer?.unresolved,
             };
           case 'cancelled':
             return { status: 'cancelled' };
@@ -242,7 +249,7 @@ export async function openModelingWorkbench(
   }
   let turnId: string | undefined;
   const starting = editor.snapshot();
-  let beforeStories = starting.document.stories;
+  let beforeDocument = starting.document;
   let base: ModelingBase = {
     revision: starting.revision,
     digest: digestCanonicalJson(starting.document),
@@ -258,6 +265,10 @@ export async function openModelingWorkbench(
   let promptTrace: TurnTrace | undefined;
   let sequence = 0;
   const turns = new Set<string>();
+  // Selection is fixed when the workbench opens. Revision and newly submitted
+  // choice are per-turn, never inherited by the task.
+  let reviewScope: string | null | undefined;
+  let previousChoice = false;
   const events: StoredEvent[] = [];
   let liveDraft: ModelingWorkbenchDraft | undefined;
   const shownSources = new Set<string>();
@@ -398,17 +409,44 @@ export async function openModelingWorkbench(
     at: ModelingBase,
   ) {
     const current = editor.snapshot();
-    const previous = beforeStories;
-    beforeStories = current.document.stories;
+    const previous = beforeDocument;
+    beforeDocument = current.document;
     const steps: { ref: ModelingRef; location: ModelingSourceLocation }[] = [];
+    let storyIndex: StoryIndex | undefined;
     if (current.revision !== at.revision) return steps;
     for (const location of Object.values(locations)) {
       if (location.kind !== 'flow') continue;
       const { flowId } = location;
-      const story = beforeStories.find((item) => item.id === flowId);
-      if (!story) continue;
+      const story = current.document.stories.find((item) => item.id === flowId);
+      if (!story) {
+        if (
+          !current.document.journeys.some(({ id }) => id === flowId) ||
+          previous.journeys.some(({ id }) => id === flowId)
+        )
+          continue;
+        storyIndex ??= createStoryIndex(current.document);
+        const step = storyIndex.flows.find(
+          (flow) =>
+            flow.flowId === flowId &&
+            flow.source === 'authored' &&
+            flow.journey,
+        )?.steps[0];
+        if (!step) continue;
+        const focus = await host.focus({ flowId, stepRef: step.ref });
+        if (focus && sameModelingBase(at, focus.base))
+          steps.push({
+            ref: focus.ref,
+            location: {
+              kind: 'step',
+              flowId,
+              stepRef: step.ref,
+              title: step.entityLabel,
+            },
+          });
+        continue;
+      }
       const old = new Map(
-        previous
+        previous.stories
           .find((item) => item.id === flowId)
           ?.steps.map((step) => [step.id, step]),
       );
@@ -665,12 +703,19 @@ export async function openModelingWorkbench(
     }
     const code = error instanceof Error ? error.message : '';
     const reason =
-      code === 'SOURCE_CHANGED' || code === 'selection.stale'
+      code === 'SOURCE_CHANGED' ||
+      code === 'selection.stale' ||
+      code === 'proposal.unavailable' ||
+      code === 'review.revision_stale' ||
+      code === 'review.target_stale' ||
+      code === 'review.scope_changed' ||
+      code === 'review.choice_unavailable'
         ? 'stale'
-        : code === 'proposal.unavailable'
-          ? 'stale'
+        : code === 'review.choice_not_authorized' ||
+            code === 'review.scope_denied'
+          ? 'denied'
           : 'failed';
-    status = reason === 'stale' ? 'blocked' : 'failed';
+    status = reason === 'failed' ? 'failed' : 'blocked';
     emit({
       kind: 'task.blocked',
       reason,
@@ -714,13 +759,15 @@ export async function openModelingWorkbench(
               : undefined;
           const current = await currentBase();
           const wholeFlow = action.kind === 'replay' && action.wholeFlow;
-          const focus = selection
-            ? await host.focus(
-                wholeFlow ? { flowId: selection.flowId } : selection,
-              )
-            : undefined;
+          const focus =
+            selection && action.kind !== 'undo'
+              ? await host.focus(
+                  wholeFlow ? { flowId: selection.flowId } : selection,
+                )
+              : undefined;
           const at = focus?.base ?? current;
-          beforeStories = editor.snapshot().document.stories;
+          const snapshot = editor.snapshot();
+          beforeDocument = snapshot.document;
           base = at;
           emit({
             kind: 'task.started',
@@ -729,13 +776,59 @@ export async function openModelingWorkbench(
             title: focus?.title,
           });
           started = true;
-          if (selection && !focus) throw Error('selection.stale');
+          if (selection && !focus && action.kind !== 'undo')
+            throw Error('selection.stale');
           const { signal } = next;
           signal.throwIfAborted();
           switch (action.kind) {
             case 'prompt': {
+              const review = action.review;
+              const scope = review ? reviewTargetKey(review.target) : null;
+              if (reviewScope !== undefined && reviewScope !== scope)
+                throw Error('review.scope_changed');
+              if (review) {
+                if (authorizeTask()?.contexts !== 'all')
+                  throw Error('review.scope_denied');
+                if (
+                  review.revision !== at.revision ||
+                  snapshot.revision !== at.revision ||
+                  snapshot.persistedRevision !== at.revision ||
+                  !sameModelingBase(current, at)
+                )
+                  throw Error('review.revision_stale');
+              }
+              const resolved =
+                review &&
+                resolveReviewContext(
+                  editor.root,
+                  snapshot.document,
+                  review,
+                  selection,
+                  mode,
+                  trustedUserInput,
+                );
+              const inferredStep = resolved?.context.selectedStep?.ref;
+              const promptFocus =
+                selection && !selection.stepRef && inferredStep
+                  ? await host.focus({
+                      flowId: selection.flowId,
+                      stepRef: inferredStep,
+                    })
+                  : focus;
+              if (
+                inferredStep &&
+                (!promptFocus || !sameModelingBase(promptFocus.base, at))
+              )
+                throw Error('review.revision_stale');
+              reviewScope = scope;
               if (!runner) throw Error('AI_NOT_CONFIGURED');
-              if (trustedUserInput)
+              const discussionOnly =
+                mode === 'R' || resolved?.context.intent === 'discussion';
+              // Never carry a submitted choice forward as the previous task goal.
+              const followPrevious =
+                turns.size > 1 && !previousChoice && !resolved?.choice;
+              previousChoice = !!resolved?.choice;
+              if (trustedUserInput && !discussionOnly && !resolved?.choice)
                 host.supplementDraft(at, nextTurnId, action.text);
               const projection = createAnswerDraft();
               let update = 0;
@@ -791,7 +884,14 @@ export async function openModelingWorkbench(
                 emit({ kind: 'task.activity', ...stage, status: 'started' });
               };
               let result: WorkbenchPromptResult | undefined;
-              const writeTurn = host.port.beginTurn();
+              const writeTurn = host.port.beginTurn(
+                resolved && {
+                  review: resolved.choice,
+                  reviewReadOnly: discussionOnly,
+                  reviewRevision: at.revision,
+                  reviewOccurrences: resolved.occurrences,
+                },
+              );
               let settled = false;
               promptWriteTurn = {
                 replayTargets: writeTurn.replayTargets,
@@ -809,10 +909,19 @@ export async function openModelingWorkbench(
                   turnId: nextTurnId,
                   text: action.text,
                   signal,
-                  readDraftTarget: host.repairTarget,
-                  focus: focus && { ref: focus.ref },
-                  followPrevious: turns.size > 1,
-                  discussionOnly: mode === 'R',
+                  readDraftTarget: (at) =>
+                    resolved?.choice ? undefined : host.repairTarget(at),
+                  focus: promptFocus && {
+                    ref: promptFocus.ref,
+                    ...(resolved?.focusField && {
+                      fields: [resolved.focusField],
+                    }),
+                  },
+                  followPrevious,
+                  discussionOnly,
+                  ...(resolved && {
+                    review: { base: at, context: resolved.context },
+                  }),
                   traceSpan: trace?.span,
                   onStream(event) {
                     if (ended || signal.aborted) return;
@@ -868,12 +977,28 @@ export async function openModelingWorkbench(
                   promptWriteTurn = undefined;
                 }
               }
-              answer =
-                result.status === 'completed' ? result.answer : undefined;
+              if (
+                result.status === 'completed' ||
+                (resolved && result.status === 'blocked')
+              )
+                answer = result.answer;
               unresolved = result.unresolved;
               candidates = result.candidates;
               // A verified publication stays visible even if the answer is interrupted.
               if (result.status !== 'completed') status = result.status;
+              const instanceBlocked =
+                resolved?.occurrences &&
+                events.some(
+                  (event) =>
+                    event.turnId === nextTurnId &&
+                    event.kind === 'task.blocked' &&
+                    event.code === 'review.instance_shared',
+                );
+              if (instanceBlocked) {
+                status = 'blocked';
+                answer =
+                  '这项修改会影响共享故事的其他实例，没有保存。若要一起修改，请在原故事中发起；若只改本实例，需要能单独保存的实例设置。';
+              }
               if (
                 result.blocked &&
                 !events.some(
@@ -888,7 +1013,7 @@ export async function openModelingWorkbench(
                   reason: result.blocked,
                   code: result.code,
                 });
-              if (answer && result.sources?.length) {
+              if (answer && !instanceBlocked && result.sources?.length) {
                 const current = result.sources.filter((source) =>
                   sameModelingBase(source.base, base),
                 );
@@ -901,6 +1026,8 @@ export async function openModelingWorkbench(
             }
             case 'eml':
             case 'repair': {
+              if (reviewScope) throw Error('review.scope_changed');
+              reviewScope = null;
               const common = {
                 base: at,
                 operationId: randomUUID(),
@@ -985,9 +1112,12 @@ export async function openModelingWorkbench(
             status,
             saved,
             verified,
-            answer: status === 'completed' ? answer : undefined,
-            ...(status === 'completed' && cited && { cited }),
-            ...(status === 'completed' && citationMarks && { citationMarks }),
+            ...(answer &&
+              (status === 'completed' || status === 'blocked') && {
+                answer,
+                cited,
+                citationMarks,
+              }),
             unresolved: status === 'cancelled' ? undefined : unresolved,
             ...(status === 'completed' && candidates && { candidates }),
           });

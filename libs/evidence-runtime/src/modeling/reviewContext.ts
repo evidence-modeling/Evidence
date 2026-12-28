@@ -1,0 +1,504 @@
+import {
+  analyzeStoryFlows,
+  createDomainGraph,
+  createStoryIndex,
+  indexStoryReview,
+  inspectModelHealth,
+  variationExamples,
+  type FlowScenarioTrace,
+  type FlowStepTrace,
+} from '@evidence/model-core';
+import {
+  readWorkspaceConfig,
+  resolveWorkspaceConfig,
+} from '@evidence/model-io';
+import type {
+  ModelingMode,
+  ModelingWorkbenchReview,
+  ModelingWorkbenchSelection,
+} from '@evidence/protocol/modeling';
+import {
+  digestCanonicalJson,
+  type DomainModelDocument,
+  type RuleAST,
+} from '@evidence/schema';
+import { projectDraftStoryInputs } from '../preview.js';
+import type { ReviewOccurrenceScope } from './reviewOccurrences.js';
+
+type Target = ModelingWorkbenchReview['target'];
+type Choice = { revision: number; assumptionId: string; choice: string };
+
+type ReviewFlow = {
+  id: string;
+  title?: string;
+  journey: boolean;
+  contextId?: string;
+  contextTitle?: string;
+};
+type ReviewStep = {
+  ref: string;
+  storyId: string;
+  storyTitle?: string;
+  stepId: string;
+  instance?: string;
+  entityId: string;
+  title?: string;
+  activity?: string;
+  narration?: string;
+  contextId?: string;
+  contextTitle?: string;
+  provenance?: FlowStepTrace['provenance'];
+};
+export interface ReviewPromptContext {
+  revision: number;
+  intent: 'discussion' | 'draft' | 'simulation' | 'adopt_choice';
+  flow?: ReviewFlow;
+  selectedStep?: ReviewStep;
+  review: { kind: Target['kind'] } & Record<string, unknown>;
+}
+
+export function reviewTargetKey(target: Target) {
+  switch (target.kind) {
+    case 'assumption':
+      return digestCanonicalJson([target.kind, target.id]);
+    case 'comments':
+      return digestCanonicalJson([
+        target.kind,
+        target.comments
+          .map(({ storyId, stepId, fieldName, stepRef }) =>
+            JSON.stringify([storyId, stepId, fieldName, stepRef]),
+          )
+          .sort(),
+      ]);
+    case 'gap':
+      return digestCanonicalJson([
+        target.kind,
+        target.id,
+        [...target.entityIds].sort(),
+      ]);
+    default:
+      return digestCanonicalJson(target);
+  }
+}
+
+const short = (value: string | undefined) => value?.slice(0, 480);
+const briefRule = (rule: RuleAST, contextTitle: string | undefined) => ({
+  id: rule.id,
+  label: short(rule.label),
+  kind: rule.kind,
+  contextId: rule.contextRef,
+  contextTitle: short(contextTitle),
+  subjectId: rule.trigger?.subjectRef,
+  target: rule.target,
+  expression: short(rule.expression),
+  counterexamples: rule.counterexamples?.slice(0, 5).map((example) => ({
+    id: example.id,
+    title: short(example.title),
+    storyId: example.storyId,
+    stepId: example.atStepId,
+  })),
+});
+function unavailable(): never {
+  throw Error('review.target_stale');
+}
+
+/** Resolve against the same immutable persisted snapshot used to start the prompt. */
+export function resolveReviewContext(
+  root: string,
+  document: DomainModelDocument,
+  { revision, target }: ModelingWorkbenchReview,
+  selection: ModelingWorkbenchSelection | undefined,
+  mode: ModelingMode,
+  trustedUserInput: boolean | undefined,
+): {
+  choice?: Choice;
+  occurrences?: ReviewOccurrenceScope;
+  focusField?: string;
+  context: ReviewPromptContext;
+} {
+  const index = selection && createStoryIndex(document);
+  const graph = index ? index.graph : createDomainGraph(document);
+  const flow =
+    index &&
+    index.flows.find(
+      (item) => item.flowId === selection?.flowId && item.source === 'authored',
+    );
+  if (selection && !flow) unavailable();
+  const selected = selection?.stepRef
+    ? flow?.steps.find(({ ref }) => ref === selection.stepRef)
+    : undefined;
+  if (selection?.stepRef && !selected) unavailable();
+
+  const entity = (id: string) => {
+    const item = graph.getEntity(id) ?? unavailable();
+    return { id: item.id, label: short(item.label), kind: item.category };
+  };
+  const ruleLabels = (ids: Iterable<string>) => {
+    const rules = [];
+    for (const id of new Set(ids)) {
+      const rule = graph.getRule(id);
+      if (rule)
+        rules.push(briefRule(rule, graph.getEntity(rule.contextRef)?.label));
+      if (rules.length >= 8) break;
+    }
+    return rules;
+  };
+  const story = (id: string) => document.stories.find((item) => item.id === id);
+  const briefFlow = (item: FlowScenarioTrace) => ({
+    id: item.flowId,
+    title: short(item.flowTitle),
+    journey: !!item.journey,
+    contextId: item.primaryContextRef,
+    contextTitle: item.primaryContextRef
+      ? short(graph.getEntity(item.primaryContextRef)?.label)
+      : undefined,
+  });
+  const briefStep = (step: FlowStepTrace) => ({
+    ref: step.ref,
+    storyId: step.storyId,
+    storyTitle: short(story(step.storyId)?.title),
+    stepId: step.stepId,
+    instance: short(step.instanceLabel),
+    entityId: step.entityId,
+    title: short(step.entityLabel),
+    activity: short(step.activity),
+    narration: short(step.narration),
+    contextId: step.contextRef,
+    contextTitle: step.contextRef
+      ? short(graph.getEntity(step.contextRef)?.label)
+      : undefined,
+    provenance: step.provenance,
+  });
+  const field = (
+    entityId: string,
+    name: string,
+    occurrence?: FlowStepTrace,
+  ) => {
+    const attribute = graph.attribute(entityId, name);
+    if (!attribute && !(name === 'asOf' && occurrence)) unavailable();
+    const value = name === 'asOf' ? occurrence?.asOf : occurrence?.values[name];
+    return {
+      name,
+      label: short(attribute?.label ?? '业务时点'),
+      valueType: attribute?.valueType,
+      ...(value !== undefined &&
+        JSON.stringify(value).length <= 480 && { value }),
+    };
+  };
+  const uniqueOccurrence = (storyId: string, stepId: string, ref?: string) => {
+    let step: FlowStepTrace | undefined;
+    for (const occurrence of selected ? [selected] : (flow?.steps ?? [])) {
+      if (
+        (ref && occurrence.ref !== ref) ||
+        occurrence.storyId !== storyId ||
+        occurrence.stepId !== stepId
+      )
+        continue;
+      if (step) unavailable();
+      step = occurrence;
+    }
+    return step ?? unavailable();
+  };
+  const instanceRefs = mode === 'W' && flow ? new Set<string>() : undefined;
+  const bindOccurrence = (step: FlowStepTrace | undefined) => {
+    if (
+      instanceRefs &&
+      flow &&
+      step &&
+      (flow.journey || step.origin !== 'local' || step.storyId !== flow.flowId)
+    )
+      instanceRefs.add(step.ref);
+  };
+  let reviewStep = selected;
+  let focusField: string | undefined;
+
+  let choice: Choice | undefined;
+  let intent: ReviewPromptContext['intent'] =
+    mode === 'W' ? 'draft' : 'discussion';
+  let detail: ReviewPromptContext['review'];
+  switch (target.kind) {
+    case 'assumption': {
+      const item =
+        document.assumptions?.find(({ id }) => id === target.id) ??
+        unavailable();
+      if (!flow) unavailable();
+      const review = indexStoryReview(document, graph);
+      const matching = (step: FlowStepTrace) =>
+        review.ownAssumptions(step.storyId, step.stepId).includes(item);
+      if (!(selected ? matching(selected) : flow.steps.some(matching)))
+        unavailable();
+      intent = 'discussion';
+      if (target.choice !== undefined) {
+        if (mode !== 'W' || !trustedUserInput)
+          throw Error('review.choice_not_authorized');
+        if (
+          item.status !== 'ai_assumed' ||
+          !target.choice.trim() ||
+          target.choice !== target.choice.trim() ||
+          item.currentChoice === target.choice
+        )
+          throw Error('review.choice_unavailable');
+        choice = { revision, assumptionId: item.id, choice: target.choice };
+        intent = 'adopt_choice';
+      }
+      const objects = new Set<string>();
+      const rules = new Set<string>();
+      for (const link of item.targetRefs) {
+        for (const id of link.entityIds ?? []) objects.add(id);
+        for (const id of link.ruleIds ?? []) rules.add(id);
+        const linked = story(link.storyId)?.steps;
+        if (link.stepId) {
+          const step = linked?.find(({ id }) => id === link.stepId);
+          if (step) objects.add(step.workObjectRef);
+        } else if (!link.entityIds?.length && !link.ruleIds?.length) {
+          for (const step of linked ?? []) objects.add(step.workObjectRef);
+        }
+      }
+      if (selected) objects.add(selected.entityId);
+      for (const id of objects)
+        for (const rule of graph.rulesAffecting(id)) rules.add(rule.id);
+      detail = {
+        kind: target.kind,
+        id: item.id,
+        summary: short(item.summary),
+        rationale: short(item.rationale),
+        impact: item.impact,
+        status: item.status,
+        currentChoice: short(item.currentChoice),
+        alternatives: item.alternatives.map(({ label, businessEffect }) => ({
+          label: short(label),
+          businessEffect: short(businessEffect),
+        })),
+        ...(choice && { requestedChoice: choice.choice }),
+        targets: item.targetRefs.slice(0, 8).map(({ storyId, stepId }) => ({
+          storyId,
+          stepId,
+          title: short(story(storyId)?.title),
+        })),
+        objects: [...objects].slice(0, 8).map(entity),
+        rules: ruleLabels(rules),
+      };
+      break;
+    }
+    case 'dispute': {
+      const item =
+        document.disputes?.find(({ id }) => id === target.id) ?? unavailable();
+      const anchor = item.fieldTarget?.targetStepRef;
+      const disputeStep =
+        anchor && uniqueOccurrence(anchor.storyId, anchor.stepId);
+      if (disputeStep) {
+        reviewStep = disputeStep;
+        focusField = item.fieldTarget?.fieldName;
+        bindOccurrence(disputeStep);
+      } else if (
+        !(selected ? [selected] : flow?.steps)?.some((step) =>
+          item.evidenceChain.some(
+            ({ stepRef }) =>
+              step.storyId === stepRef.storyId &&
+              step.stepId === stepRef.stepId,
+          ),
+        )
+      )
+        unavailable();
+      detail = {
+        kind: target.kind,
+        id: item.id,
+        title: short(item.title),
+        status: item.status,
+        challenger: short(item.challengerRole),
+        claim: short(item.claim),
+        verdict: short(item.verdict),
+        suggestedGapFix: short(item.suggestedGapFix),
+        field:
+          item.fieldTarget &&
+          disputeStep &&
+          field(disputeStep.entityId, item.fieldTarget.fieldName, disputeStep),
+        evidence: item.evidenceChain
+          .slice(0, 8)
+          .map(({ stepRef, proofField, evidenceLabel, explanation }) => ({
+            ...stepRef,
+            field: proofField,
+            label: short(evidenceLabel),
+            explanation: short(explanation),
+          })),
+      };
+      break;
+    }
+    case 'field': {
+      if (flow && selected?.entityId !== target.entityId) unavailable();
+      focusField = target.fieldName;
+      bindOccurrence(selected);
+      const rules = graph.rulesAffecting(target.entityId).map(({ id }) => id);
+      const derivation = graph.derivationRule(
+        target.entityId,
+        target.fieldName,
+      );
+      if (derivation) rules.unshift(derivation.id);
+      detail = {
+        kind: target.kind,
+        object: entity(target.entityId),
+        field: field(target.entityId, target.fieldName, selected),
+        rules: ruleLabels(rules),
+      };
+      break;
+    }
+    case 'entity':
+      if (selected && selected.entityId !== target.id) unavailable();
+      if (
+        !selected &&
+        flow &&
+        !flow.steps.some(({ entityId }) => entityId === target.id)
+      )
+        unavailable();
+      detail = {
+        kind: target.kind,
+        object: entity(target.id),
+        rules: ruleLabels(graph.rulesAffecting(target.id).map(({ id }) => id)),
+      };
+      break;
+    case 'relationship': {
+      const edge = graph.getRelationship(target.id) ?? unavailable();
+      const touches = ({ entityId }: FlowStepTrace) =>
+        entityId === edge.sourceRef || entityId === edge.targetRef;
+      if (flow && !(selected ? touches(selected) : flow.steps.some(touches)))
+        unavailable();
+      detail = {
+        kind: target.kind,
+        id: edge.id,
+        label: short(edge.label),
+        relation: edge.kind,
+        source: entity(edge.sourceRef),
+        target: entity(edge.targetRef),
+        rules: ruleLabels(edge.breachRuleRef ? [edge.breachRuleRef] : []),
+      };
+      break;
+    }
+    case 'comments':
+      if (!flow) unavailable();
+      detail = {
+        kind: target.kind,
+        comments: target.comments.map((comment) => {
+          const step = uniqueOccurrence(
+            comment.storyId,
+            comment.stepId,
+            comment.stepRef,
+          );
+          bindOccurrence(step);
+          return {
+            comment: comment.comment,
+            step: briefStep(step),
+            ...(comment.fieldName && {
+              field: field(step.entityId, comment.fieldName, step),
+            }),
+          };
+        }),
+      };
+      break;
+    case 'comparison': {
+      if (
+        !flow ||
+        !index ||
+        !variationExamples(document, index.flows, flow.flowId).some(
+          ({ id }) => id === target.comparisonFlowId,
+        )
+      )
+        unavailable();
+      const comparison = index.flows.find(
+        ({ flowId }) => flowId === target.comparisonFlowId,
+      )!;
+      detail = {
+        kind: target.kind,
+        comparison: briefFlow(comparison),
+        baselineSteps: flow.steps.slice(0, 8).map(briefStep),
+        comparisonSteps: comparison.steps.slice(0, 8).map(briefStep),
+      };
+      break;
+    }
+    case 'gap': {
+      const objects = target.entityIds.map(entity);
+      const onlyObject = (id: string) =>
+        objects.length === 1 && objects[0]?.id === id;
+      const health = inspectModelHealth(graph).issues.find(
+        ({ id, targetNodeId }) => id === target.id && onlyObject(targetNodeId),
+      );
+      if (health) {
+        if (selected && selected.entityId !== health.targetNodeId)
+          unavailable();
+        if (
+          !selected &&
+          flow &&
+          !flow.steps.some(({ entityId }) => entityId === health.targetNodeId)
+        )
+          unavailable();
+        detail = {
+          kind: target.kind,
+          id: health.id,
+          title: short(health.title),
+          question: short(health.question),
+          objects,
+        };
+        break;
+      }
+      if (!flow || !index || !selected || !onlyObject(selected.entityId))
+        unavailable();
+      const { compiled } = projectDraftStoryInputs(
+        document,
+        resolveWorkspaceConfig(readWorkspaceConfig(root)),
+      );
+      const [flowAnalysis] = analyzeStoryFlows(
+        document,
+        compiled.storyReadiness,
+        {
+          ...index,
+          flows: [flow],
+        },
+      );
+      const slot = flowAnalysis?.gapSlots.find(
+        ({ slotId, entityId, stepSequence }) =>
+          slotId === target.id &&
+          entityId === selected.entityId &&
+          stepSequence === selected.sequence,
+      );
+      const finding = slot
+        ? undefined
+        : compiled.storyReadiness
+            .find(({ storyId }) => storyId === flow.flowId)
+            ?.steps.find(({ stepKey }) => stepKey === selected.ref)
+            ?.ownGaps.find(
+              (gap) =>
+                gap.entityId === selected.entityId &&
+                `${flow.flowId}-${gap.stepSequence}-${gap.kind}-${gap.fieldName ?? ''}` ===
+                  target.id,
+            );
+      if (!slot && !finding) unavailable();
+      bindOccurrence(selected);
+      if (mode === 'W' && (slot?.category ?? finding?.category) === 'example')
+        intent = 'simulation';
+      else if (slot?.category === 'modeling') intent = 'discussion';
+      detail = {
+        kind: target.kind,
+        id: target.id,
+        gapKind: slot?.kind ?? finding?.kind,
+        title: short(slot?.label),
+        problem: short(finding?.message),
+        objects,
+      };
+      break;
+    }
+  }
+  return {
+    choice,
+    occurrences:
+      instanceRefs?.size && flow
+        ? { flowId: flow.flowId, stepRefs: [...instanceRefs] }
+        : undefined,
+    focusField,
+    context: {
+      revision,
+      intent,
+      flow: flow && briefFlow(flow),
+      selectedStep: reviewStep && briefStep(reviewStep),
+      review: detail,
+    },
+  };
+}

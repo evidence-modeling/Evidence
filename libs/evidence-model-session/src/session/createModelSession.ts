@@ -19,7 +19,10 @@ import {
 } from '@evidence/model-core';
 import { ModelMutationError } from '../mutations/errors.js';
 import { planOperator } from '../operators/planOperator.js';
-import type { CommandObserver } from '../execution/executeCommands.js';
+import type {
+  CommandObserver,
+  PendingAssumptionChoice,
+} from '../execution/executeCommands.js';
 import type {
   ModelOperatorName,
   OperatorCommand,
@@ -91,7 +94,11 @@ export interface ModelSession {
   getDocument(): DomainModelDocument;
   version(): ModelVersion;
   applyPlan(plan: ChangePlan, scope: PlanExecutionScope): PlanResult;
-  preparePlan(plan: ChangePlan, scope: PlanExecutionScope): PreparedPlan;
+  preparePlan(
+    plan: ChangePlan,
+    scope: PlanExecutionScope,
+    pendingAssumptionChoice?: PendingAssumptionChoice,
+  ): PreparedPlan;
   getGraph(): DomainGraph;
   getSelection(): ModelSelection;
   validate(): ValidationResult;
@@ -280,6 +287,7 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
     plan: ChangePlan,
     scope: PlanExecutionScope,
     observer?: CommandObserver,
+    pendingAssumptionChoice?: PendingAssumptionChoice,
   ) {
     if (!plan?.base || !Array.isArray(plan.commands))
       return {
@@ -301,6 +309,7 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
       scope,
       maintainReads,
       observer,
+      pendingAssumptionChoice,
     );
     if (change.status !== 'applied') return change;
     return {
@@ -413,8 +422,13 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
       candidate.publish([]);
       return { ...candidate.change, base: candidate.base };
     },
-    preparePlan(plan, scope) {
-      const candidate = preparePlan(plan, scope);
+    preparePlan(plan, scope, pendingAssumptionChoice) {
+      const candidate = preparePlan(
+        plan,
+        scope,
+        undefined,
+        pendingAssumptionChoice,
+      );
       if (candidate.status !== 'prepared') return candidate;
       freeze(candidate.change.changes, true);
       return {

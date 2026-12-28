@@ -18,6 +18,7 @@ import { ModelMutationError } from '../mutations/errors.js';
 import {
   executeCommands,
   type CommandObserver,
+  type PendingAssumptionChoice,
 } from '../execution/executeCommands.js';
 import type {
   MaintainReads,
@@ -85,6 +86,7 @@ export function executeChangePlan(
   scope: PlanExecutionScope,
   maintainReads?: MaintainReads,
   observer?: CommandObserver,
+  pendingAssumptionChoice?: PendingAssumptionChoice,
 ):
   | Exclude<PlanResult, { status: 'applied' | 'stale' }>
   | ({ status: 'applied' } & PreparedChange) {
@@ -141,6 +143,7 @@ export function executeChangePlan(
       locations,
       maintainReads,
       observer,
+      pendingAssumptionChoice,
     );
     // Replacing an object with equivalent data can still emit an Immer patch.
     // An empty ID diff alone does not exclude manifest edits or reordering.

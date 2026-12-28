@@ -1492,6 +1492,9 @@ importers:
       '@evidence/api':
         specifier: workspace:*
         version: link:../evidence-api
+      '@evidence/cel':
+        specifier: workspace:*
+        version: link:../evidence-cel
       '@evidence/compiler':
         specifier: workspace:*
         version: link:../evidence-compiler
@@ -1541,9 +1544,6 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@evidence/cel':
-        specifier: workspace:*
-        version: link:../evidence-cel
       yaml:
         specifier: 2.9.1
         version: 2.9.1

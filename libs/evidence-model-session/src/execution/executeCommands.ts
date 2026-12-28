@@ -92,6 +92,12 @@ function explicitReadEdits(
   return edits;
 }
 
+/** Trusted transaction input, not a plan command or authoring permission. */
+export interface PendingAssumptionChoice {
+  id: string;
+  choice: string;
+}
+
 /** The host has checked the base and envelope. Authority is still checked at
  * every command, independently of the origin and declared read/write sets. */
 export function executeCommands(
@@ -101,6 +107,7 @@ export function executeCommands(
   locations: CommandLocations,
   maintainReads?: MaintainReads,
   observer?: CommandObserver,
+  pendingAssumptionChoice?: PendingAssumptionChoice,
 ) {
   const host = (
     draft: DomainModelDocument,
@@ -312,6 +319,25 @@ export function executeCommands(
         locations.at = decision.at;
         host(draft, decision.command);
       }
+      if (!pendingAssumptionChoice) return;
+      locations.at = { kind: 'operator', name: 'resolve_assumptions' };
+      const { id, choice } = pendingAssumptionChoice;
+      const item = draft.assumptions?.find((item) => item.id === id);
+      if (
+        !item ||
+        item.status !== 'ai_assumed' ||
+        item.currentChoice === choice
+      )
+        fail('operator.rejected', '该假设已不适用此次业务更正。');
+      const option = item.alternatives.find(({ label }) => label === choice);
+      host(draft, {
+        op: 'resolve_assumptions',
+        resolutions: [
+          option
+            ? { id, action: 'select_alternative', alternativeId: option.id }
+            : { id, action: 'override', choice },
+        ],
+      });
     },
   });
 }

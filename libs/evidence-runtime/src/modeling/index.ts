@@ -48,6 +48,10 @@ import {
 } from './candidate.js';
 import { denied, unknown, lifetime } from './receipts.js';
 import {
+  preservesOtherReviewOccurrences,
+  type ReviewOccurrenceScope,
+} from './reviewOccurrences.js';
+import {
   Workspace,
   type ActiveModelingEditor,
   type OpenState,
@@ -70,6 +74,14 @@ export type {
   ModelingTaskRecord,
   ModelingTaskResult,
 } from './agent.js';
+
+/** Only the owning workbench can start a prompt turn with these capabilities. */
+export interface ModelingPromptOptions {
+  review?: { revision: number; assumptionId: string; choice: string };
+  reviewReadOnly?: boolean;
+  reviewRevision?: number;
+  reviewOccurrences?: ReviewOccurrenceScope;
+}
 
 export interface ModelingGrant extends PlanScope {
   subject: string;
@@ -105,7 +117,9 @@ type PendingPublication = Pick<
   'draft' | 'operation' | 'session' | 'next' | 'source'
 >;
 type WriteTurn = {
+  options: ModelingPromptOptions;
   attempted?: boolean;
+  reviewDraft?: string;
   candidate?: PendingPublication;
   proposal?: Proposal;
   conflict?: Result;
@@ -318,7 +332,8 @@ export async function openModelingWorkspace(
   ): Promise<Result> {
     const { base, session, snapshot } = current;
     const { operationId } = args;
-    if (!authorized(authority, signal))
+    const decision = turn?.options.review;
+    if (!authorized(authority, signal) || (turn && writeTurn !== turn))
       return denied(operationId, 'grant.revoked');
     if (turn && (turn.candidate || turn.proposal || turn.conflict)) {
       const result = denied(operationId, 'turn.single_candidate');
@@ -332,6 +347,8 @@ export async function openModelingWorkspace(
         : denied(operationId, 'workspace.uncertain');
     if (proposal && args.intent === 'preview')
       return denied(operationId, 'proposal.pending');
+    if (decision && 'editId' in args && turn?.reviewDraft !== args.editId)
+      return denied(operationId, 'review.edit_required');
     const start = drafts.begin(args, g.evidenceVersion ?? 'initial');
     if (!start.ok) return start.response;
     if (proposal) {
@@ -341,6 +358,7 @@ export async function openModelingWorkspace(
       proposal = undefined;
     }
     const { draft } = start;
+    if (turn && decision) turn.reviewDraft = draft.editId;
     const common = { operationId, committed: false as const };
     const edit = {
       ...common,
@@ -349,7 +367,7 @@ export async function openModelingWorkspace(
     };
     const guarded =
       args.intent === 'apply' &&
-      (host?.requireRehearsal || args.requireRehearsal);
+      (!!decision || host?.requireRehearsal || args.requireRehearsal);
     function invalid(diagnostics: ModelingDiagnostic[]): Result {
       const repeated = drafts.failure(draft, diagnostics, 'invalid');
       return {
@@ -372,6 +390,22 @@ export async function openModelingWorkspace(
       };
     }
     const doc = session.getDocument();
+    const assumption =
+      decision &&
+      doc.assumptions?.find(({ id }) => id === decision.assumptionId);
+    if (
+      decision &&
+      (g.mode !== 'W' ||
+        g.contexts !== 'all' ||
+        !assumption ||
+        assumption.status !== 'ai_assumed' ||
+        !decision.choice.trim() ||
+        decision.choice !== decision.choice.trim() ||
+        assumption.currentChoice === decision.choice)
+    ) {
+      drafts.discard(draft.editId);
+      return denied(operationId, 'review.choice_unavailable');
+    }
     const local = session.version();
     const requested: RepresentationGrant[] = [];
     const facts: string[] = [];
@@ -404,7 +438,17 @@ export async function openModelingWorkspace(
     if (compiled.status === 'needs_facts')
       return askForFacts(compiled.questions);
     if (compiled.status === 'invalid') return invalid(compiled.diagnostics);
-    const { plan } = compiled;
+    const plan = assumption
+      ? {
+          ...compiled.plan,
+          affectedFlows: [
+            ...new Set([
+              ...compiled.plan.affectedFlows,
+              ...assumption.targetRefs.map(({ storyId }) => storyId),
+            ]),
+          ],
+        }
+      : compiled.plan;
     const preflight = measureStage(
       host?.observe,
       'preflight',
@@ -417,6 +461,7 @@ export async function openModelingWorkspace(
           requested.length
             ? { ...scope, grants: [...(g.grants ?? []), ...requested] }
             : scope,
+          decision && { id: decision.assumptionId, choice: decision.choice },
         );
         if (prepared.status === 'invalid' || prepared.status === 'stale')
           return { status: prepared.status, prepared, delta: undefined };
@@ -426,6 +471,7 @@ export async function openModelingWorkspace(
           plan.affectedFlows,
           refs,
           g.mode === 'A' ? (g.targets ?? []) : undefined,
+          assumption && decision && { assumption, choice: decision.choice },
         );
         const forbidden =
           !delta.allowed ||
@@ -464,6 +510,14 @@ export async function openModelingWorkspace(
     );
     const { prepared, delta } = preflight;
     if (prepared.status === 'invalid') {
+      if (
+        decision &&
+        prepared.diagnostics.some(({ origin }) => origin?.kind !== 'eml')
+      ) {
+        // The trusted decision tail has no EML line of its own.
+        drafts.discard(draft.editId);
+        return denied(operationId, 'review.correction_mismatch');
+      }
       const diagnostics = prepared.diagnostics.map(({ origin, ...issue }) => {
         if (origin?.kind !== 'eml') throw new Error('EML 计划缺少源码位置。');
         return { ...issue, line: origin.line, column: origin.column };
@@ -486,9 +540,29 @@ export async function openModelingWorkspace(
       drafts.discard(draft.editId);
       return denied(operationId, 'scope.denied');
     }
-    if (delta.reviewDecision) {
+    if (delta.reviewDecision || (decision && !delta.reviewMatches)) {
       drafts.discard(draft.editId);
-      return denied(operationId, 'review.host_only');
+      return denied(
+        operationId,
+        delta.reviewDecision
+          ? 'review.host_only'
+          : 'review.correction_mismatch',
+      );
+    }
+    const occurrences = turn?.options.reviewOccurrences;
+    if (
+      occurrences &&
+      delta.changes.length &&
+      !preservesOtherReviewOccurrences(
+        refs.storyIndex(doc, base),
+        prepared.document,
+        occurrences,
+      )
+    ) {
+      drafts.discard(draft.editId);
+      const result = denied(operationId, 'review.instance_shared');
+      if (args.intent === 'apply') turn!.conflict = result;
+      return result;
     }
     const { diff, impact, requiredApprovals } = delta;
     const approvals = g.approveEach ? impact : requiredApprovals;
@@ -647,8 +721,15 @@ export async function openModelingWorkspace(
   ): Promise<Result> {
     const id = args.operationId;
     const turn = writeTurn;
-    const fingerprint = digest(args),
-      authority = digest(g);
+    const options = turn?.options;
+    if (options?.reviewReadOnly)
+      return Promise.resolve(denied(id, 'review.discussion_only'));
+    const fingerprint = digest(
+      options?.review || options?.reviewOccurrences
+        ? [args, options.review ?? null, options.reviewOccurrences ?? null]
+        : args,
+    );
+    const authority = digest(g);
     const running = inflight.get(id);
     if (running) {
       if (
@@ -665,6 +746,12 @@ export async function openModelingWorkspace(
       .run(async (current) => {
         if (!authorized(authority, signal)) return denied(id, 'grant.revoked');
         update(current, g);
+        if (
+          (options?.reviewRevision !== undefined &&
+            options.reviewRevision !== current.base.revision) ||
+          (options?.review && options.review.revision !== current.base.revision)
+        )
+          return stale(id, current.base);
         const prior = previous(current, id, authority, fingerprint);
         if (prior) {
           if (
@@ -695,9 +782,9 @@ export async function openModelingWorkspace(
     inflight.set(id, { fingerprint, authority, result });
     return result;
   }
-  function beginTurn(): ModelingWriteTurn {
+  function beginTurn(options: ModelingPromptOptions = {}): ModelingWriteTurn {
     if (writeTurn) throw Error('modeling.turn_active');
-    const turn: WriteTurn = {};
+    const turn: WriteTurn = { options: structuredClone(options) };
     writeTurn = turn;
     // Kept off the tool list: a provider cannot publish or approve its draft.
     return {
@@ -740,7 +827,11 @@ export async function openModelingWorkspace(
       async finish(outcome, signal) {
         if (writeTurn !== turn) throw Error('modeling.turn_inactive');
         try {
-          if (!turn.attempted) return;
+          const incomplete =
+            turn.options.review && outcome === 'completed' && !signal.aborted
+              ? denied(randomUUID(), 'review.edit_required')
+              : undefined;
+          if (!turn.attempted) return incomplete;
           return await workspace.run(async (current) => {
             const abandoned = turn.conflict || signal.aborted;
             const proposed = turn.proposal;
@@ -754,7 +845,7 @@ export async function openModelingWorkspace(
               retire(proposed.operation, 'proposal.abandoned');
             }
             const staged = turn.candidate;
-            if (!staged) return turn.conflict;
+            if (!staged) return turn.conflict ?? incomplete;
             const { operation: op, draft, source, session, next } = staged;
             if (abandoned || outcome !== 'completed') {
               retire(op, 'candidate.abandoned');
@@ -793,6 +884,8 @@ export async function openModelingWorkspace(
             )
               memory.delete(operation.operationId);
           }
+          if (turn.reviewDraft && proposal?.draft.editId !== turn.reviewDraft)
+            drafts.clear();
           writeTurn = undefined;
         }
       },

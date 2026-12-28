@@ -74,6 +74,7 @@
     "@evidence/acceptance-compiler": "workspace:*",
     "@evidence/agent": "workspace:*",
     "@evidence/api": "workspace:*",
+    "@evidence/cel": "workspace:*",
     "@evidence/compiler": "workspace:*",
     "@evidence/delivery-contracts": "workspace:*",
     "@evidence/delivery-pipeline": "workspace:*",
@@ -92,7 +93,6 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@evidence/cel": "workspace:*",
     "yaml": "2.9.1"
   }
 }
