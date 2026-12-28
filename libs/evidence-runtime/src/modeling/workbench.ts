@@ -304,14 +304,32 @@ export async function openModelingWorkbench(
             ...describePlan(plan, editor.snapshot().document, document),
             operationId: checked.operationId,
           }));
-        const { operationId, diff, impact, gaps, requiredApprovals } = checked;
+        const {
+          operationId,
+          diff,
+          impact,
+          gaps,
+          requiredApprovals,
+          rehearsals,
+        } = checked;
         emit(
           {
             kind: 'draft.checked',
             operationId,
             diff,
             impact,
-            gaps,
+            ...(rehearsals && { rehearsals }),
+            gaps: rehearsals
+              ? [
+                  ...gaps,
+                  ...rehearsals.flatMap(({ title, gaps }) =>
+                    gaps.map(({ code, message, stepId, introduced }) => ({
+                      code: `rehearsal.${code}`,
+                      message: `候选演练${introduced ? '新增' : '已有'} · ${title}${stepId ? ` · ${stepId}` : ''}：${message}`,
+                    })),
+                  ),
+                ]
+              : gaps,
             requiredApprovals,
           },
           at,

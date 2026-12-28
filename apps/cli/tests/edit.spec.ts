@@ -240,6 +240,32 @@ Party("Shop", {domain:catalog})`,
   }
 }, 30000);
 
+it('previews a candidate story without claiming a verified saved replay', () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'cli-preview-'));
+  try {
+    cpSync(
+      resolve(
+        import.meta.dirname,
+        '../../../libs/evidence-model-core/tests/fixtures/acceptance/procurement/.evidence/model',
+      ),
+      resolve(root, '.evidence/model'),
+      { recursive: true },
+    );
+    const program = resolve(root, 'rename.eml');
+    writeFileSync(
+      program,
+      'Change(FindRole(FindContext("采购"),"买方"),{label:"采购方"})',
+    );
+    const before = savedFiles(root);
+    const output = call(root, ['workbench', 'preview', '--input', program]);
+    expect(output).toContain('候选演练 · ');
+    expect(output).toContain('无新保存 · 未通过正式回放验证');
+    expect(savedFiles(root)).toEqual(before);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it('lists and evaluates triggers from a journey without persisting a speculative branch', () => {
   const root = mkdtempSync(resolve(tmpdir(), 'cli-simulate-'));
   try {

@@ -75,6 +75,10 @@ function describe(event: ModelingWorkbenchEvent): string[] {
             `${item.field}: ${'before' in item ? JSON.stringify(item.before) : '（新增）'} → ${'after' in item ? JSON.stringify(item.after) : '（移除）'}`,
         ),
         ...event.impact.map(({ summary }) => `影响：${summary}`),
+        ...(event.rehearsals ?? []).map(
+          ({ title, compiledCount, totalCount, passed }) =>
+            `候选演练 · ${title} · ${compiledCount}/${totalCount} · ${passed ? '通过' : '存在缺口'}`,
+        ),
         ...event.gaps.map(({ message }) => `缺口：${message}`),
       ];
     case 'task.blocked':

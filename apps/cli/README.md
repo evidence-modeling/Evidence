@@ -163,8 +163,10 @@ charges can apply. `workbench ask` takes the same arguments; add `--edit` only
 if you intend to change the model. `evidence agent` accepts terminal input but
 never resumes the previous full Pi inference history.
 
-Use `workbench preview --input change.eml` to check EML without saving and
-`workbench apply --input change.eml` to request a commit. Review high-impact
+Use `workbench preview --input change.eml` to check EML without saving. It
+replays affected stories and journeys on the candidate model and distinguishes
+new gaps from existing ones. These results are not a replay of saved evidence.
+Use `workbench apply --input change.eml` to request a commit. Review high-impact
 proposals in a real interactive terminal. For a `Represent` draft with missing
 evidence of the authority to act, confirm that fact only if the source supports
 it, then separately approve the edit. `workbench replay --flow <id>` runs a
