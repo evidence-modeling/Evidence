@@ -6,6 +6,8 @@
 
 > Phase 3：手工算子和变更计划共用[候选模型执行内核](../../../libs/evidence-model-session/src/execution/executeDraft.ts)。`preparePlan` 成功时可读取基线、正反补丁及实际影响；预检不修改历史，发布后仍按整份计划撤销。假设登记与裁决、争议登记与审阅这四个算子已使用[计划指令执行器](../../../libs/evidence-model-session/src/execution/executeCommands.ts)。手工登记保留指定 ID，EML 登记分配新 ID；审批权、检查点与保存时序仍由各入口控制。
 
+> Phase 4：所有[注册算子](../../../libs/evidence-model-session/src/operators/registry.ts)都只规划变更，不再接收可写草稿。`dispatch` 在当前快照上同步生成带来源的指令，与 EML 计划共用 `executeCommands`。一次合同生长即使包含多份合同、参与者和角色，也只提交一次；后续指令失败会丢弃整个候选变更。`fulfillmentRefs` 仍按输入合同分组，返回业务键。宿主专用指令不向 EML 开放。见[计划跨入口回放与权限测试](../../../libs/evidence-model-session/src/session/changePlan.spec.ts)。
+
 以下为 Phase 0 的生产行为对照。当时同一份 `DomainModelDocument` 有两条编辑路径：手工算子用 `dispatch`，EML 用 `preparePlan`。两者复用部分 mutation、模型校验和会话历史，**不共享指令集、提交粒度或保存时序**。
 
 能力矩阵按两种查找方向组织：[EML 内置调用 → ChangeCommand → 执行点](eml-commands.md)；[注册算子 → mutation、直接写入及计划覆盖](operator-mutations.md)。查到同名业务动作后，还要核对下列宿主行为；不能按函数名机械替换。

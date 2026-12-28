@@ -9,6 +9,9 @@ import {
   createCatalogModel,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
+import { createEmptyDomainModel, isJsonValue } from '@evidence/schema';
+import { MODEL_OPERATORS } from '../operators/registry.js';
+import { OperatorPlan } from '../operators/plan.js';
 import { createModelSession, type ModelSession } from './createModelSession.js';
 import { applyModelPatches } from './jsonPatches.js';
 
@@ -33,6 +36,64 @@ function plan(s: ModelSession, ...commands: PlannedCommand[]): ChangePlan {
     affectedFlows: [],
   };
 }
+
+it('replays a contract plan by business key only under host authority and rolls back a late conflict', () => {
+  const before = createEmptyDomainModel();
+  const s = createModelSession({ document: before });
+  const grow = MODEL_OPERATORS.grow_contract;
+  const fragment = new OperatorPlan(grow.name);
+  grow.plan(
+    fragment,
+    grow.inputSchema.parse({
+      contracts: [
+        {
+          key: 'sale',
+          label: '销售合同',
+          roles: [
+            { key: 'buyer', label: '买方' },
+            { key: 'seller', label: '卖方' },
+          ],
+          contractEvidence: { key: 'agreement', label: '合同凭证' },
+        },
+      ],
+      manifest: { entryContextRefs: ['sale'] },
+    }),
+    before,
+  );
+  const request = plan(s, ...fragment.commands);
+  expect(isJsonValue(request)).toBe(true);
+  const replay: ChangePlan = JSON.parse(JSON.stringify(request));
+  expect(s.preparePlan(replay, scope)).toMatchObject({
+    status: 'invalid',
+    diagnostics: [{ code: 'transaction.invalidSource' }],
+  });
+  const conflict = plan(s, ...replay.commands, {
+    origin: cli,
+    command: {
+      op: 'update_model_manifest',
+      entryContextRefs: ['sale', 'sale'],
+    },
+  });
+  expect(s.preparePlan(conflict, host)).toMatchObject({
+    status: 'invalid',
+    diagnostics: [{ origin: cli, code: 'manifest.entryContextRefs.duplicate' }],
+  });
+  expect(s.getDocument()).toBe(before);
+  expect(s.canUndo()).toBe(false);
+  const candidate = s.preparePlan(replay, host);
+  if (candidate.status !== 'prepared') throw Error(JSON.stringify(candidate));
+  const { entities, manifest } = candidate.document;
+  const id = (key: string) => entities.find((entity) => entity.key === key)?.id;
+  expect(manifest.entryContextRefs).toEqual([id('sale')]);
+  expect(entities.find((entity) => entity.key === 'agreement')).toMatchObject({
+    contextRef: id('sale'),
+    roleRefs: [id('buyer'), id('seller')],
+  });
+  candidate.publish('contract', '销售合同');
+  expect(s.preparePlan(replay, host).status).toBe('stale');
+  expect(s.undo()).toBe(true);
+  expect(s.getDocument()).toBe(before);
+});
 
 it('round-trips a mixed-origin plan and commits the candidate as one undoable edit', () => {
   const s = session();
