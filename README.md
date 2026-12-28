@@ -79,7 +79,7 @@ flowchart LR
 
 ## 核心能力
 
-- **假设驱动的故事审阅**。从口述、合同或蓝图起草主线，标明实质假设、现实备选和争议凭证。拍板后后台验证已解锁的契约前缀。[建模指南](https://evidence-modeling.github.io/Evidence/how-to/ingestion-and-progressive-modeling)
+- **在故事里审阅和修订**。从口述、合同或蓝图起草主线，按步骤批量提交原话批注，追查字段与争议凭证。逐项处理待确认口径和业务问题，再用双例同屏对照判断哪些履约步骤值得复用。[建模指南](https://evidence-modeling.github.io/Evidence/how-to/ingestion-and-progressive-modeling)
 - **AI 原生工作台与受控算子**：内置 Pi 支持云端模型，以及 Ollama 等不需要 API Key 的本地 OpenAI 兼容端点。Cursor、Claude Desktop 等外部工具可通过桌面 MCP 桥接访问当前选区。所有写入均为原子补丁，支持逐轮审阅与撤销。[配置 AI 与 MCP](https://evidence-modeling.github.io/Evidence/how-to/ai-and-mcp)
 - **故事回放与 What-If 异常推演**：离线重放带业务时钟和旁白（`narration`）的领域故事；在任意履约请求处推演 5 类本地异常假设（到期未交 / 超时确认 / 量额不足 / 结果不达标 / 缺少佐证），直观查看被冻结的下游步骤并与 AI 续写补救分支。[故事与异常推演](https://evidence-modeling.github.io/Evidence/how-to/story-and-whatif)
 - **CEL 派生与能力输出纪律**：用 `fact` 记录凭证自身形成的事实，用 `reference` 追溯上游字段。通过 Google CEL 或边界角色 `capability-output` 声明金额、期限、数量和状态规则。模型投影自动将派生与能力输出字段移出接口入参，自动派生 HTTP 422 / 409 与能力错误负向校验，并支持在规则上声明 `counterexamples` 反例。[锁定派生与能力输出](https://evidence-modeling.github.io/Evidence/how-to/cel-derivation)

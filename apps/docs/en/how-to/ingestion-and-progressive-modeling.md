@@ -22,6 +22,21 @@ Follow an item in **待确认收件箱** (Review Inbox) to the relevant step. Se
 
 Check the affected steps, rules and decision after the save. If the revision fails, the assumption stays pending. If you switch targets or the model changes, locate the item again. To revisit a decision, locate it in the review history and select **重新审阅**.
 
+### Comment on individual steps, then revise together
+
+Select **添加修改意见** (Add Comment) on the relevant story step. Describe the correction and select **保存修改意见** (Save Comment). Review the batch in **故事工具 → 修改意见** (Story Tools → Comments), then select **生成 AI 修订草稿** (Prepare AI Revision Draft) and **发送** (Send) in the conversation. The batch uses the model revision, exact story and step, and original wording captured when you prepared it. Editing the message does not edit the original comments.
+
+If the story, model revision or included comments change, generate a fresh draft from **修改意见**; the old one cannot be sent. A failed revision leaves the comments in the list. Only a confirmed save removes the submitted originals. If disconnected or unsure of the outcome, use **查证原操作** (Verify Original Operation) before resending.
+
+### Question a field or supplement dispute evidence
+
+- In **字段审阅** (Field Review), select a field. **询问此字段** (Ask About This Field) uses **仅发送问题** (Send Question Only) to check a source or calculation without changing the model. **发起争议质询** (Challenge This Field) opens the existing dispute on that field and story step, or starts an AI review immediately. The assistant can record a pending dispute using verifiable existing evidence, but does not change the field or decide the dispute.
+- Review the proof chain on the dispute card. When evidence is missing, select **报告缺口** (Report Gap), then **补充凭证** (Supplement Evidence). You can add a lead in **事实或凭证来源（选填）** (Fact or Evidence Source, Optional), then select **授权 AI 补证** (Authorize AI to Supplement). Verifiable new evidence updates that dispute and returns it to pending review, without rewriting the source records or confirming the dispute. If no new proof is available, the gap remains. Check the chain again. Select **确认举证** (Confirm Evidence) when complete, or **重新审阅** (Reopen Review) to revisit an already confirmed dispute.
+
+### Handle open business questions
+
+Choose a question under **待讨论** (Business Questions) in the navigator. Select **回答** (Answer), enter the business answer and select **记录回答** (Record Answer). Use **查看回答** (View Answer) to read it again. If you aren't ready, use **稍后讨论** (Defer) and return with **继续回答** (Resume). **向 AI 核对** (Check with AI) is read-only and stays on the same gap or object. Answers and deferrals are local to the workspace and apply only while the gap is unchanged. They don't change the model or evidence, approve a proposal or clear a model-check blocker.
+
 ## Choose a task and its permissions
 
 1. Select a story, composed journey or specific step in the editor. At the bottom, focus **业务场景** (Business Scenario) or select **展开对话** (Expand Conversation) in **AI 指令** (AI Instructions) to open **画布 AI 对话** (Canvas AI Conversation). Existing projects default to **仅讨论** (Discussion Only), which does not modify the model.
@@ -40,10 +55,22 @@ Check the affected steps, rules and decision after the save. If the revision fai
 3. A deletion, a bulk overwrite or a change to confirmed terms or their supporting evidence pauses the task and shows a proposal. Check the old and new values, impacted objects and what needs rechecking, then select **批准本次修改** (Approve This Change) or **拒绝本次修改** (Reject This Change). Confirming a fact in chat does not approve a write. If the revision has changed, reread instead of accepting the stale proposal. The assistant can record pending assumptions and disputes, but only a person can decide them in the review inbox.
 4. Read the result: **已保存** (Saved) means there is a durable receipt, and **正式回放通过** (Formal Replay Passed) means an actual replay passed in this turn. When the committed revision is still current and its checkpoint is available, use **撤销本次修改** (Undo This Change). On a disconnect or unknown result, use **查证原操作** (Verify Original Operation); do not resend a possibly saved write.
 
+## Compare a second example before abstracting
+
+In **故事工具 → 双例同屏对照** (Story Tools → Side-by-Side Comparison), choose a comparison story. Use **只看差异** (Show Differences Only) to compare roles, receipts and field values, and follow their sources. Use **选定变化点** (Select Change Point) to focus on a specific difference. **讨论变化与复用** (Discuss Changes and Reuse) is read-only. If there is no suitable example, select **补写第二例** (Draft a Second Example), say what should vary and send the draft. Changing a quantity or billing period, or testing an existing branch, does not require a new contract.
+
+The second example is a new story that can run on its own. It preserves the original without using it as a prerequisite or fork. In EML, author the new `Story` first, then register the comparison with `Variation(FindStory("Original story title"), secondStory, {})`. For hypothetical inputs, mark the story or step with `provenance: "simulation"`; rehearsal results are not evidence of actual events.
+
+- If only the sample, condition or sequence differs, keep both examples and select **暂不抽象** (Keep Without Abstracting).
+- If the negotiation channel changes but signing and fulfillment stay the same, consider **抽离签约前渠道** (Separate the Pre-Contract Channel). If another provider can supply the same fulfillment evidence, consider **复用履约** (Reuse Fulfillment). First check the actual receipt, receiving role and dependency direction in the journey. In EML, the channel uses a `pre_contract` `Variation`. For fulfillment reuse, `InvertDependency` specifies the evidence and role, with a binding to the actual receiving step in a new journey.
+- If a third party has a separate agreement with its own obligations and evidence, model it independently and compose the real handoff into the journey. Don't split a contract just to create a comparison.
+
+The editing actions prepare a task; send it to execute the change. Check the save receipt for ordinary changes. Changes to confirmed decisions or other protected content still require the approval described above. Reopen the comparison and replay both stories after saving.
+
 ## Check replay, hypotheses and delivery separately
 
 - Choose a story or journey with a saved example, then select **回放当前选区** (Replay Selection) from **工具**. With a step selected, **回放全流程** (Replay Whole Flow) is also available. Check the actual step count and first gap in the conversation. An automatically inferred flow without a saved example is not a successful replay.
 - Choose **假设推演** (What-If) from **工具**, select the steps to exclude temporarily in the conversation, and run the simulation. For example, keep only one platform receipt and compare the settlement. This does not change the original records, settlement or story. Rerun when the model revision changes.
-- Use `Shift+D` to inspect rules, field sources and negative cases for the selected step. Use `Cmd/Ctrl+E` to open the Delivery Center. A save or a passed formal replay does not substitute for [HTTP acceptance against your service](./ci-gates).
+- Use `Shift+D` to inspect rules, field sources and negative cases for the selected step. Use `Cmd/Ctrl+E` to open the Delivery Center. Static checks, formal story replay and HTTP acceptance are [three independent gates](../concepts/three-gates). A save receipt confirms only that the model was written; strict contract verification still checks pending assumptions. A replay pass confirms only that the example ran on the model. Verify your deployed service with [HTTP acceptance against that target](./ci-gates), not with a built-in stub or simulation result.
 
 Bring one brief at a time from the [ingestion playground](https://github.com/evidence-modeling/example-ingestion-playground). Older examples can show different menus and commands; use the modeling task workflow on this page instead of copying their tool calls. For the terminal equivalent, see [Modeling Workbench](../reference/cli#modeling-workbench).
