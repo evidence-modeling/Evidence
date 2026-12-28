@@ -6,6 +6,9 @@ import { expect, it } from 'vitest';
 import { compileSource, type CompileScope } from '@evidence/compiler';
 import { evaluateRuleOnExample } from '@evidence/cel';
 import {
+  analyzeTraceability,
+  buildFmCheckReport,
+  buildKeyDataLedger,
   checkRepresentation,
   strictValidateDomainModel,
 } from '@evidence/model-core';
@@ -181,11 +184,15 @@ it('M1-01–05,12,13: persists only the confirmed delegation and reuses an exist
   ).toMatchObject({ status: 'needs_facts' });
 });
 
-it('M1-08–10,12: reopens and evaluates the actual price, currency, 24-hour payment and 30-minute receipt rules in CEL', async () => {
+it('M1-08–10,12: reopens and checks the fixed price, currency, 24-hour payment and 30-minute receipt rules', async () => {
   const s = session();
   apply(s, pitch, authorized);
   const reopened = await reopen(apply(s, purchase));
   const doc = reopened.getDocument();
+  expect(buildFmCheckReport({ model: doc }).report).toMatchObject({
+    valid: true,
+    errors: [],
+  });
   const id = (label: string) => byLabel(doc, label).id;
   expect(byLabel(doc, '课程购买')).toMatchObject({
     kind: 'contract',
@@ -279,6 +286,64 @@ it('M1-08–10,12: reopens and evaluates the actual price, currency, 24-hour pay
       received_at: inputs.sales.B.paidAt,
     }),
   ).toBe(Date.parse('2026-08-12T09:32:00+08:00'));
+});
+
+it('traces a fixed product price changed to a calculation without reclassifying a custom price', async () => {
+  const initial = apply(
+    session(),
+    `const d = Context("图书销售", {kind:"domain"})
+Product("目录原价", {domain:d, price:CNY(3900)})
+Product("目录折扣价", {domain:d, price:CNY(3500)})
+Product("自定义参考价", {domain:d, price:CNY(3000)})`,
+  );
+  const custom = byLabel(initial, '自定义参考价');
+  const oldDocument = structuredClone(initial);
+  // A user-owned, non-key price can look identical except for its provenance.
+  const customRule = oldDocument.rules.find(
+    (r) => r.kind === 'derivation' && r.target.entityRef === custom.id,
+  );
+  if (customRule?.kind !== 'derivation') throw Error('Missing custom rule');
+  delete customRule.declaredValue;
+  const reopened = await reopen(oldDocument);
+  const original = byLabel(oldDocument, '目录原价');
+  const discounted = byLabel(oldDocument, '目录折扣价');
+  const changed = apply(
+    reopened,
+    `const source = FindProduct("目录原价")
+const d = FindContext("图书销售")
+ChangeRule(FindRule(d, "目录折扣价·price"), Percentage(source.price, 8000))
+ChangeRule(FindRule(d, "自定义参考价·price"), Percentage(source.price, 8000))`,
+  );
+  expect(
+    buildKeyDataLedger(changed).entries.map(({ entityRef, attribute }) => [
+      entityRef,
+      attribute,
+    ]),
+  ).toEqual([[discounted.id, 'price']]);
+  const { errors, document: lineage } = analyzeTraceability(changed);
+  expect(errors).toEqual([]);
+  expect(lineage.edges).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        source: `${original.id}#price`,
+        target: `${discounted.id}#price`,
+      }),
+    ]),
+  );
+  const rule = changed.rules.find(
+    (r) => r.kind === 'derivation' && r.target.entityRef === discounted.id,
+  );
+  if (!rule) throw Error('Missing updated price');
+  const [binding] = Object.keys(rule.bindings);
+  expect(rule).not.toHaveProperty('declaredValue');
+  expect(
+    evaluateRuleOnExample(changed, rule, {
+      asOf: '2026-08-10T00:00:00Z',
+      bindings: {
+        [binding!]: { price: { minorUnits: 3900, currency: 'CNY' } },
+      },
+    }),
+  ).toEqual({ minorUnits: 3120, currency: 'CNY' });
 });
 
 it('M1-06,11: neither compiler errors nor final graph errors publish a valid prefix; success is one undo step', () => {

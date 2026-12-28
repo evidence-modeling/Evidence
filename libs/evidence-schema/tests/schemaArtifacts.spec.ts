@@ -6,6 +6,7 @@ import {
   DomainStoryASTSchema,
   EntityASTSchema,
   RelationshipASTSchema,
+  RuleASTSchema,
 } from '../src/index.js';
 import { generateSchemaArtifacts } from '../src/schemaArtifacts.js';
 import { loadFixtureModel } from './support/fixtures.js';
@@ -91,6 +92,33 @@ describe('published FM JSON Schemas', () => {
     expect(RelationshipASTSchema.parse(assignment)).not.toHaveProperty(
       'representativeRefs',
     );
+  });
+
+  it('accepts old derivations unchanged and limits declared values to rules without inputs', () => {
+    const validate = validatorFor('rule');
+    const old = {
+      type: 'rule',
+      id: 'rule.fixed-price',
+      kind: 'derivation',
+      label: '售价',
+      description: '固定售价',
+      contextRef: entity.id,
+      bindings: {},
+      expression: '{"currency":dyn("CNY"), "minorUnits":dyn(3900)}',
+      resultType: 'money',
+      target: { entityRef: entity.id, attribute: 'price' },
+    };
+    const declared = { ...old, declaredValue: true };
+    for (const rule of [old, declared]) {
+      expect(validate(rule)).toBe(true);
+      expect(RuleASTSchema.parse(rule)).toEqual(rule);
+    }
+    const withInputs = {
+      ...declared,
+      bindings: { source: { ref: entity.id } },
+    };
+    expect(validate(withInputs)).toBe(false);
+    expect(RuleASTSchema.safeParse(withInputs).success).toBe(false);
   });
 
   it('validates a compiled snapshot using the released component schema IDs', () => {
