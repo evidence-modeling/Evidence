@@ -7,7 +7,7 @@ import {
   type DomainModelDocument,
 } from '@evidence/schema';
 import { renameEntityMutator } from '../mutations/entityMutations.js';
-import { requireEntity } from '../mutations/guards.js';
+import { fail, requireEntity } from '../mutations/guards.js';
 import { nonEmptyText } from './inputSchemas.js';
 
 export const RenameUbiquitousTermInputSchema = z.strictObject({
@@ -35,7 +35,7 @@ export function renameUbiquitousTerm(
   if (target.kind === 'entity') {
     const entity = requireEntity(draft, target.entityId);
     if (entity.label !== previousLabel)
-      throw new Error('术语已被修改，请重新打开后再试。');
+      fail('operator.rejected', '术语已被修改，请重新打开后再试。');
     if (entity.label === label) return;
     unambiguous = !draft.entities.some(
       (item) => item.id !== entity.id && item.label === previousLabel,
@@ -46,7 +46,7 @@ export function renameUbiquitousTerm(
       .find(({ id }) => id === target.storyId)
       ?.steps.find(({ id }) => id === target.stepId);
     if (step?.activity !== previousLabel)
-      throw new Error('故事动作已被修改，请重新打开后再试。');
+      fail('operator.rejected', '故事动作已被修改，请重新打开后再试。');
     if (step.activity === label) return;
   }
   const escaped = previousLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

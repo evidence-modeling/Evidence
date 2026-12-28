@@ -310,7 +310,8 @@ export function deleteStoryWithCascadeMutator(
     impact.validationError ||
     (impact.hardBlockers.length && !options.cascade)
   )
-    throw new Error(
+    fail(
+      'operator.rejected',
       `无法删除故事 ${id}，请核对依赖 ${impact.hardBlockers.join('、')}`,
     );
   for (const key of Object.keys(draft) as (keyof DomainModelDocument)[])

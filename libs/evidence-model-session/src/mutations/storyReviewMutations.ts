@@ -12,6 +12,7 @@ import {
   type DisputePlayback,
   type DomainModelDocument,
 } from '@evidence/schema';
+import { fail } from './guards.js';
 
 export function recordAssumptions(
   draft: DomainModelDocument,
@@ -24,7 +25,7 @@ export function recordAssumptions(
   for (const item of assumptions) {
     const previous = current.get(item.id);
     if (previous && previous.status !== 'ai_assumed')
-      throw new Error('已拍板的假设须经业务方重新选择。');
+      fail('operator.rejected', '已拍板的假设须经业务方重新选择。');
     if (!previous) createdIds.push(item.id);
     current.set(item.id, { ...item, status: 'ai_assumed' });
   }
@@ -41,7 +42,7 @@ export function resolveAssumptions(
   );
   for (const resolution of resolutions) {
     const item = current.get(resolution.id);
-    if (!item) throw new Error(`假设「${resolution.id}」已不存在。`);
+    if (!item) fail('operator.rejected', `假设「${resolution.id}」已不存在。`);
     switch (resolution.action) {
       case 'confirm':
         item.status = 'user_confirmed';
@@ -69,7 +70,7 @@ export function resolveAssumptions(
         const alternative = item.alternatives.find(
           ({ id }) => id === resolution.alternativeId,
         );
-        if (!alternative) throw new Error('所选备选口径已变化。');
+        if (!alternative) fail('operator.rejected', '所选备选口径已变化。');
         const previous = item.currentChoice;
         item.currentChoice = alternative.label;
         item.status = 'user_overridden';
@@ -128,14 +129,14 @@ export function reviewDispute(
   status: DisputePlayback['status'],
 ) {
   const dispute = draft.disputes?.find((item) => item.id === id);
-  if (!dispute) throw new Error('该争议已不存在。');
+  if (!dispute) fail('operator.rejected', '该争议已不存在。');
   if (
     status === 'accepted' &&
     projectDisputeEvidenceChain(indexStoryReview(current(draft)), dispute).some(
       (item) => item.status !== 'supported',
     )
   )
-    throw new Error('请先补齐或核对有缺口的凭证。');
+    fail('operator.rejected', '请先补齐或核对有缺口的凭证。');
   dispute.status = status;
   return { createdIds: [] };
 }

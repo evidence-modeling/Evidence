@@ -25,6 +25,7 @@ import {
 } from '@evidence/schema';
 import { assertValidDomainModel } from '@evidence/model-core';
 import { EntityRefSchema, entityIdOf } from './resolveRef.js';
+import { fail } from './guards.js';
 import { deleteStory, deleteJourney, requireStory } from './storyMutations.js';
 import { deleteDomainStory } from './domainStoryMutations.js';
 import {
@@ -234,7 +235,7 @@ function mergeNarrativeItems<T>(
   const merged = new Map(old?.map((item) => [key(item), item]));
   for (const item of incoming) {
     const id = key(item);
-    if (seen.has(id)) throw new Error(`重复的故事活动或注释 '${id}'`);
+    if (seen.has(id)) fail('operator.rejected', `重复的故事活动或注释 '${id}'`);
     seen.add(id);
     merged.set(id, item);
   }
@@ -278,14 +279,17 @@ function editSteps(
     const values = replaceValues ?? { ...existing?.values, ...patch.values };
     for (const key of removeValues ?? []) {
       if (!Object.hasOwn(values, key))
-        throw new Error(`找不到演练字段 ${story.id}#${patch.id}.${key}。`);
+        fail(
+          'operator.rejected',
+          `找不到演练字段 ${story.id}#${patch.id}.${key}。`,
+        );
       delete values[key];
     }
     const next = StepDraftSchema.parse({ ...existing, ...patch, values });
     steps.set(patch.id, resolveStep(draft, next));
   }
   for (const id of edits.remove ?? []) {
-    if (!steps.delete(id)) throw new Error(`Unknown step '${id}'`);
+    if (!steps.delete(id)) fail('operator.rejected', `Unknown step '${id}'`);
   }
   const order = edits.order;
   if (
@@ -294,7 +298,10 @@ function editSteps(
       new Set(order).size !== steps.size ||
       order.some((key) => !steps.has(key)))
   )
-    throw new Error('Step order must include each local step exactly once');
+    fail(
+      'operator.rejected',
+      'Step order must include each local step exactly once',
+    );
   return order
     ? order.map((key, index) => ({ ...steps.get(key)!, sequence: index + 1 }))
     : [...steps.values()].sort((a, b) => a.sequence - b.sequence);
@@ -440,7 +447,7 @@ export function stageStoryChanges(
     }[type];
     const current = items?.find((item) => item.id === id);
     if (!current)
-      throw new Error(`找不到 ${type} ${id}，请核对目标类型和 ID。`);
+      fail('operator.rejected', `找不到 ${type} ${id}，请核对目标类型和 ID。`);
     if (description === null) delete current.description;
     else current.description = description;
   }

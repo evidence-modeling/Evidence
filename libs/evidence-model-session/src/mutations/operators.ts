@@ -17,6 +17,7 @@ import {
   assertEntityPlacement,
   assertId,
   assertUniqueId,
+  fail,
   modelIds,
   requireContractContext,
   requireEntity,
@@ -200,13 +201,13 @@ export const roleifyConfirmationMutator = (
     !isFulfillmentConfirmation(target) ||
     !isFulfillmentConfirmation(provider)
   )
-    throw new Error('能力角色需要两张真实的履约确认。');
+    fail('operator.rejected', '能力角色需要两张真实的履约确认。');
   if (
     target.contextRef === undefined ||
     provider.contextRef === undefined ||
     target.contextRef === provider.contextRef
   )
-    throw new Error('核心确认和提供方确认必须属于不同的合同上下文。');
+    fail('operator.rejected', '核心确认和提供方确认必须属于不同的合同上下文。');
   requireContractContext(document, target.contextRef);
   requireContractContext(document, provider.contextRef);
 
@@ -260,7 +261,7 @@ export const roleifyConfirmationMutator = (
       role.kind !== 'evidence' ||
       role.contextRef !== target.contextRef
     )
-      throw new Error('只能复用核心合同内的凭证角色。');
+      fail('operator.rejected', '只能复用核心合同内的凭证角色。');
   }
 
   const ensureLink = (
