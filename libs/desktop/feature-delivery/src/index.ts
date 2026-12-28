@@ -13,6 +13,10 @@ export { resolveDeliveryStepDebug } from './model/acceptanceCases';
 export { useDeliveryChain } from './chain/state/useDeliveryChain';
 export { useDeliveryFindings } from './state/useDeliveryFindings';
 export {
+  deriveWorkbenchBusinessQuestions,
+  type WorkbenchBusinessQuestion,
+} from './model/workbenchBusinessQuestions';
+export {
   acceptanceReceipts,
   type AcceptanceReceipts,
 } from './model/acceptanceReceipts';

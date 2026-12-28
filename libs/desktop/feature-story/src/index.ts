@@ -30,10 +30,7 @@ export {
   searchStories,
   type StorySearchResult,
 } from './model/storySearch';
-export {
-  StoryReviewList,
-  type LocalReviewQuestion,
-} from './components/story/StoryReviewList';
+export { StoryReviewList } from './components/story/StoryReviewList';
 export {
   useStoryReviewComments,
   type QueuedComment,

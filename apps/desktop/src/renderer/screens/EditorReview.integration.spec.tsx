@@ -2,6 +2,7 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -9,6 +10,7 @@ import {
 import { afterEach, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import type { ModelingWorkbenchEvent } from '@evidence/protocol/modeling';
+import { previewDelivery as livePreviewOf } from '@evidence/runtime';
 import { canonicalStepRef } from '@evidence/schema';
 import {
   captureRuntimeEvents,
@@ -22,6 +24,8 @@ import {
   selectStoryTool,
 } from '../../../tests/editorScreenFixture';
 import { EditorScreen } from './EditorScreen';
+import { useModelingConversation } from './editor/useModelingConversation';
+import type { ReviewPromptScope } from './editor/reviewRouting';
 
 const firstId = 'review-choice-deadline';
 const secondId = 'review-choice-quantity';
@@ -222,46 +226,277 @@ it('defers an item without removing its release block or making a model edit', a
   expect(requests.starts).toHaveLength(0);
 });
 
-it('binds a field question to the current rendered receipt rather than the composer’s previous mode', async () => {
-  const model = createReadyChainStoryFixture();
+it.each(['询问此字段', '发起争议质询'])(
+  'binds %s to the exact receipt and permission',
+  async (command) => {
+    const model = createReadyChainStoryFixture();
+    const story = model.stories[0]!;
+    const step = story.steps[0]!;
+    const api = readyProject(model);
+    const requests = spyModelingRequests(api);
+    render(<EditorScreen rootPath="/models/procurement" />);
+    await readyCanvas();
+    const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+    fireEvent.click(composer.getByRole('radio', { name: '编辑模型' }));
+    await selectStoryTool('字段审阅');
+    const fields = within(
+      await screen.findByRole('dialog', { name: '字段审阅' }),
+    );
+    const field = fields
+      .getAllByRole('button', { name: /^审阅字段 / })
+      .find((button) => button.dataset.fieldReviewName)!;
+    const fieldName = field.dataset.fieldReviewName!;
+    fireEvent.keyDown(field, { key: 'Enter' });
+    const challenge = command === '发起争议质询';
+    fireEvent.click(await screen.findByRole('menuitem', { name: command }));
+    if (!challenge) {
+      const send = await composer.findByRole('button', { name: '仅发送问题' });
+      fireEvent.change(composer.getByRole('textbox', { name: '业务场景' }), {
+        target: { value: '这个字段来自哪张凭证？' },
+      });
+      fireEvent.click(send);
+    }
+    await waitFor(() => expect(requests.starts).toHaveLength(1));
+    expect(requests.starts[0]).toMatchObject({
+      mode: challenge ? 'W' : 'R',
+      selection: {
+        flowId: story.id,
+        stepRef: canonicalStepRef(story.id, step.id),
+      },
+      action: {
+        kind: 'prompt',
+        review: {
+          revision: api.agentMock.liveModel()!.revision,
+          target: {
+            kind: 'field',
+            entityId: step.workObjectRef,
+            fieldName,
+            ...(challenge && { challenge: true }),
+          },
+        },
+      },
+    });
+  },
+);
+
+it.each(['W', 'R'] as const)(
+  'dispatches engineering field action in %s with only the requested authority',
+  async (mode) => {
+    const model = createReadyChainStoryFixture();
+    const story = model.stories[0]!;
+    const request = story.steps[1]!;
+    const entity = model.entities.find(
+      ({ id }) => id === request.workObjectRef,
+    )!;
+    entity.attributes = [
+      ...(entity.attributes ?? []),
+      {
+        name: 'quantity',
+        label: '交付数量',
+        meaning: '要求交付的数量',
+        valueType: 'int',
+        required: true,
+        keyData: true,
+      },
+    ];
+    request.values.quantity = 3;
+    const api = readyProject(model);
+    vi.spyOn(api.projects, 'deliveryLivePreview').mockImplementation(
+      async (input) => ({
+        success: true,
+        analysis: await livePreviewOf({
+          ...api.agentMock.liveModel()!,
+          ...input,
+        }),
+      }),
+    );
+    const requests = spyModelingRequests(api);
+    render(<EditorScreen rootPath="/models/procurement" />);
+    await readyCanvas();
+    fireEvent.click(screen.getByRole('radio', { name: '工程视角' }));
+    const reading = within(screen.getByRole('region', { name: '业务故事' }));
+    fireEvent.click(await reading.findByRole('button', { name: '下一步' }));
+    fireEvent.mouseDown(await reading.findByRole('tab', { name: '字段来源' }), {
+      button: 0,
+    });
+    const fields = within(
+      await reading.findByRole('region', { name: '字段契约与来源锁' }),
+    );
+    fireEvent.click(await fields.findByRole('button', { name: '交付数量' }));
+    const derive = await fields.findByRole('button', { name: 'AI 设为派生' });
+    await waitFor(() => expect(derive).toBeEnabled());
+    fireEvent.click(derive);
+    const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+    if (mode === 'R')
+      fireEvent.click(composer.getByRole('radio', { name: '仅讨论' }));
+    fireEvent.click(composer.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(requests.starts).toHaveLength(1));
+    expect(requests.starts[0]).toMatchObject({
+      mode,
+      selection: {
+        flowId: story.id,
+        stepRef: canonicalStepRef(story.id, request.id),
+      },
+      action: {
+        kind: 'prompt',
+        review: {
+          revision: api.agentMock.liveModel()!.revision,
+        },
+      },
+    });
+    const action = requests.starts[0]!.action;
+    expect(action.kind === 'prompt' && action.review?.target).toEqual({
+      kind: 'field',
+      entityId: entity.id,
+      fieldName: 'quantity',
+      ...(mode === 'W' && { engineering: 'set_derived' }),
+    });
+  },
+);
+
+it('does not reuse a writable field task for a read-only challenge continuation', () => {
+  const model = createDesktopStoryFixture();
+  const api = readyProject(model);
+  const emit = captureRuntimeEvents(api);
+  const requests = spyModelingRequests(api);
   const story = model.stories[0]!;
   const step = story.steps[0]!;
-  const api = readyProject(model);
-  const requests = spyModelingRequests(api);
-  render(<EditorScreen rootPath="/models/procurement" />);
-  await readyCanvas();
-  const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
-  fireEvent.click(composer.getByRole('radio', { name: '编辑模型' }));
-  await selectStoryTool('字段审阅');
-  const fields = within(
-    await screen.findByRole('dialog', { name: '字段审阅' }),
+  const selection = {
+    flowId: story.id,
+    stepRef: canonicalStepRef(story.id, step.id),
+  };
+  const scope = {
+    handle: 'challenge-permission',
+    connected: true,
+    revision: 3,
+    selection,
+    steps: [],
+    stepAttribute: () => undefined,
+    sourceAttribute: () => undefined,
+    storyFiltered: false,
+    onSourceFilter: vi.fn(),
+    onLocate: vi.fn(),
+    projects: api.projects,
+  };
+  const { result } = renderHook(() =>
+    useModelingConversation(scope, 'W', vi.fn()),
   );
-  const field = fields
-    .getAllByRole('button', { name: /^审阅字段 / })
-    .find((button) => button.dataset.fieldReviewName)!;
-  const fieldName = field.dataset.fieldReviewName!;
-  fireEvent.keyDown(field, { key: 'Enter' });
-  fireEvent.click(await screen.findByRole('menuitem', { name: '询问此字段' }));
-  const send = await composer.findByRole('button', { name: '仅发送问题' });
-  fireEvent.change(composer.getByRole('textbox', { name: '业务场景' }), {
-    target: { value: '这个字段来自哪张凭证？' },
+  const field = {
+    kind: 'field',
+    entityId: step.workObjectRef,
+    fieldName: 'asOf',
+  } as const;
+  const open = (target: typeof field & { challenge?: true }) => {
+    const review = { revision: scope.revision, target };
+    const context: ReviewPromptScope = { label: '签署时点', review, selection };
+    act(() =>
+      expect(
+        result.current.begin(
+          { kind: 'prompt', text: '核对签署时点', review },
+          'W',
+          context,
+        ),
+      ).toBe(true),
+    );
+  };
+  const finish = (turn: number) =>
+    publishEvents(emit, requests.starts[turn]!, scope.revision, [
+      { kind: 'task.started', mode: 'W' },
+      {
+        kind: 'task.finished',
+        status: 'failed',
+        saved: false,
+        verified: false,
+      },
+    ]);
+  open(field);
+  finish(0);
+  open({ ...field, challenge: true });
+  finish(1);
+  expect(requests.starts[1]!.taskId).not.toBe(requests.starts[0]!.taskId);
+  expect(result.current.continuation?.readOnly).toBe(true);
+  expect(result.current.continuation?.review?.target).toEqual(field);
+});
+
+it('supplements only the selected gap and keeps the supplied facts on failure', async () => {
+  const model = createDesktopStoryFixture();
+  const story = model.stories[0]!;
+  const stepRef = { storyId: story.id, stepId: story.steps[0]!.id };
+  model.disputes = ['交付记录', '付款确认'].map((title, index) => ({
+    type: 'dispute_playback',
+    id: `dispute.${index}`,
+    title,
+    challengerRole: '财务',
+    claim: '请核实实际发生时间。',
+    evidenceChain: [
+      {
+        stepRef,
+        evidenceLabel: '归档凭证',
+        proofField: 'asOf',
+        proofValue: '2025-05-30T17:00:00.000Z',
+        explanation: '主张中的时间与现有凭证不符。',
+      },
+    ],
+    verdict: '以原始记录为准。',
+    status: 'gap_reported',
+  }));
+  const { card, requests, revision, selection, finish, composer, input } =
+    await setup(model);
+  const dispute = await card('付款确认');
+  fireEvent.click(dispute.getByText('补充凭证'));
+  const facts = '签收人王女士，核验归档回单 874。';
+  const source = dispute.getByRole('textbox', {
+    name: '事实或凭证来源（选填）',
   });
-  fireEvent.click(send);
+  fireEvent.change(source, { target: { value: facts } });
+  expect(requests.starts).toHaveLength(0);
+  fireEvent.click(dispute.getByRole('button', { name: '授权 AI 补证' }));
   await waitFor(() => expect(requests.starts).toHaveLength(1));
   expect(requests.starts[0]).toMatchObject({
-    mode: 'R',
-    selection: {
-      flowId: story.id,
-      stepRef: canonicalStepRef(story.id, step.id),
-    },
+    mode: 'W',
+    selection,
     action: {
       kind: 'prompt',
+      text: expect.stringContaining(facts),
       review: {
-        revision: api.agentMock.liveModel()!.revision,
-        target: { kind: 'field', entityId: step.workObjectRef, fieldName },
+        revision,
+        target: { kind: 'dispute', id: 'dispute.1', supplement: true },
       },
     },
   });
+  const toggle = within(
+    source.closest<HTMLElement>('[data-story-step]')!,
+  ).getByRole('button', { expanded: true });
+  fireEvent.click(toggle);
+  await waitFor(() =>
+    expect(screen.queryByRole('article', { name: '付款确认' })).toBeNull(),
+  );
+  expect(source.isConnected).toBe(false);
+  finish(0, 'failed');
+  fireEvent.click(toggle);
+  const reopened = await card('付款确认');
+  fireEvent.click(reopened.getByText('补充凭证'));
+  await reopened.findByText(/本轮未能确认保存/);
+  expect(
+    reopened.getByRole('textbox', { name: '事实或凭证来源（选填）' }),
+  ).toHaveValue(facts);
+  expect((await card('交付记录')).queryByText(/本轮未能确认保存/)).toBeNull();
+
+  fireEvent.change(input, { target: { value: '目前仍缺什么证据？' } });
+  fireEvent.click(composer.getByRole('button', { name: '仅发送问题' }));
+  await waitFor(() => expect(requests.starts).toHaveLength(2));
+  expect(requests.starts[1]).toMatchObject({
+    mode: 'R',
+    selection,
+    action: {
+      kind: 'prompt',
+      review: { revision, target: { kind: 'dispute', id: 'dispute.1' } },
+    },
+  });
+  const action = requests.starts[1]?.action;
+  expect(action?.kind === 'prompt' && action.review?.target).not.toHaveProperty(
+    'supplement',
+  );
 });
 
 it.each([false, true])(
@@ -368,6 +603,61 @@ it.each([false, true])(
     expect(api.calls.persistence).toHaveLength(0);
   },
 );
+
+it('keeps submitted opinions without a commit receipt, then removes only the committed batch', async () => {
+  const { requests, composer, publish } = await setup(
+    createReadyChainStoryFixture(),
+  );
+  const reading = within(
+    await screen.findByRole('region', { name: '业务故事' }),
+  );
+  const opinion = '交付日期按签字后的第二个工作日计算。';
+  fireEvent.click(await reading.findByRole('button', { name: '添加修改意见' }));
+  fireEvent.change(reading.getByRole('textbox'), {
+    target: { value: opinion },
+  });
+  fireEvent.click(reading.getByRole('button', { name: '保存修改意见' }));
+  const openComments = async () => {
+    await selectStoryTool('修改意见');
+    return within(await screen.findByRole('dialog', { name: '修改意见' }));
+  };
+  let queue = await openComments();
+  fireEvent.click(queue.getByRole('button', { name: '生成 AI 修订草稿' }));
+  fireEvent.click(composer.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(requests.starts).toHaveLength(1));
+  publish(0, [
+    { kind: 'task.started', mode: 'W' },
+    {
+      kind: 'task.finished',
+      status: 'completed',
+      saved: true,
+      verified: false,
+    },
+  ]);
+  queue = await openComments();
+  expect(await queue.findByText(opinion)).toBeVisible();
+  fireEvent.click(queue.getByRole('button', { name: '生成 AI 修订草稿' }));
+  fireEvent.click(composer.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(requests.starts).toHaveLength(2));
+  publish(1, [
+    { kind: 'task.started', mode: 'W' },
+    {
+      kind: 'model.committed',
+      operationId: crypto.randomUUID(),
+      checkpoint: { kind: 'checkpoint', id: 'committed-opinions' },
+      changes: [{ kind: 'story', id: 'revised-story' }],
+      checks: [],
+    },
+    {
+      kind: 'task.finished',
+      status: 'completed',
+      saved: true,
+      verified: false,
+    },
+  ]);
+  queue = await openComments();
+  expect(queue.queryByText(opinion)).toBeNull();
+});
 
 it('retries a failed review question under its original read-only target', async () => {
   const { requests, card, composer, input, publish } = await setup();

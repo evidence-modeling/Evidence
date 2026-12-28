@@ -9,6 +9,7 @@ import {
 import { afterAll, assert, beforeAll, describe, expect, it, vi } from 'vitest';
 import { previewDelivery as livePreviewOf } from '@evidence/runtime';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import { chooseOption } from '@evidence/desktop-testing/select';
 import { EditorScreen } from './EditorScreen';
 import { loadStoryLensScenario } from '../../../tests/fixtures/storyLensCutover';
 import { repeatedStoryDelivery } from '../../../tests/fixtures/repeatedStoryDelivery';
@@ -323,6 +324,7 @@ describe('EditorScreen stage navigation', () => {
   it('T3 prepares an unsent second example when no comparison exists', async () => {
     const model = createDesktopStoryFixture();
     const api = readyProject(model);
+    const modeling = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
     await selectStoryTool('双例同屏对照');
     const comparison = within(
@@ -331,11 +333,29 @@ describe('EditorScreen stage navigation', () => {
     expect(comparison.getByText('暂无可对照的第二例')).toBeVisible();
     fireEvent.click(comparison.getByRole('button', { name: '补写第二例' }));
     expect(screen.queryByRole('region', { name: '双例同屏对照' })).toBeNull();
-    expect(
-      (screen.getByRole('textbox', { name: '业务场景' }) as HTMLTextAreaElement)
-        .value,
-    ).toContain(model.stories[0]!.title);
+    const input = screen.getByRole('textbox', { name: '业务场景' });
+    expect((input as HTMLTextAreaElement).value).toContain(
+      model.stories[0]!.title,
+    );
+    expect(modeling.starts).toHaveLength(0);
     expect(api.calls.persistence).toHaveLength(0);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(modeling.starts).toHaveLength(1));
+    expect(modeling.starts[0]).toMatchObject({
+      mode: 'W',
+      selection: { flowId: model.stories[0]!.id },
+      action: {
+        kind: 'prompt',
+        review: {
+          revision: api.agentMock.liveModel()!.revision,
+          target: { kind: 'variation' },
+        },
+      },
+    });
+    const action = modeling.starts[0]?.action;
+    expect(
+      action?.kind === 'prompt' && action.review?.target,
+    ).not.toHaveProperty('variationKind');
   });
 
   it('T3 compares the real direct order and quote-based order quantities and unit prices', async () => {
@@ -401,6 +421,10 @@ describe('EditorScreen stage navigation', () => {
       'aria-pressed',
       'true',
     );
+    chooseOption(
+      returned.getByRole('combobox', { name: '选定变化点' }),
+      /主例第 2 步 · 货款支付申请/,
+    );
     fireEvent.click(returned.getByRole('button', { name: '复用履约' }));
     const input = screen.getByRole('textbox', { name: '业务场景' });
     expect((input as HTMLTextAreaElement).value).toContain(
@@ -414,6 +438,7 @@ describe('EditorScreen stage navigation', () => {
       mode: 'W',
       selection: {
         flowId: document.stories.find(({ title }) => title === '直接签约')!.id,
+        stepRef: 'direct-order#bill',
       },
       action: {
         kind: 'prompt',
@@ -422,6 +447,8 @@ describe('EditorScreen stage navigation', () => {
           revision: api.agentMock.liveModel()!.revision,
           target: {
             kind: 'comparison',
+            variationKind: 'roleify_and_invert_dependency',
+            comparisonStepRef: 'order-from-quotation#bill',
             comparisonFlowId: document.stories.find(
               ({ title }) => title === '经询价报价签约',
             )!.id,

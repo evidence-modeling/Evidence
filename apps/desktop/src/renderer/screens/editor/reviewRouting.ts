@@ -17,6 +17,7 @@ export type ReviewPromptScope = {
   selection?: ModelingWorkbenchSelection;
   label: string;
   batchId?: string;
+  readOnly?: true;
 };
 export type ReviewPromptRequest = ReviewPromptScope & {
   onResult?: (committed: boolean) => void;
@@ -39,6 +40,7 @@ export function reviewScopeKey(
     selection?.flowId,
     selection?.stepRef,
     identity,
+    context.readOnly ?? false,
   ]);
 }
 

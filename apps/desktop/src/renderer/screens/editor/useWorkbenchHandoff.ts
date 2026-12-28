@@ -1,51 +1,43 @@
 import type { ToolSource } from './useToolReturn';
 import { useState } from 'react';
-import type { BusinessQuestion } from '@evidence/model-core';
 import { canonicalStepRef } from '@evidence/schema';
 import type { GlossaryOccurrence } from '@evidence/desktop-feature-ledger';
 import { useGlossaryNavigation } from './useGlossaryNavigation';
 import { useGlossaryQuestion } from './useGlossaryQuestion';
 import type { StoryVariationComparison } from '@evidence/desktop-feature-story';
-import { toast } from '@evidence/desktop-ui-kit';
 import type { ChainStepOpenIntent } from '@evidence/desktop-contracts/chainDebug';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorModeling } from './useEditorModeling';
-import type { EditorReview } from './useEditorReview';
 import type { WorkbenchDelivery } from './useWorkbenchDelivery';
 import type { WorkbenchSearch } from './useWorkbenchSearch';
 import type { EditorPlayback } from './useEditorPlayback';
 import type { WorkbenchCanvas } from './useWorkbenchCanvas';
 import type { WorkbenchChecks } from './useWorkbenchChecks';
 import type { WorkbenchStage } from './useWorkbenchStage';
-import type { WorkbenchDiscussions } from './useWorkbenchDiscussions';
 import type { WorkbenchChain } from './useWorkbenchChain';
 
 export function useWorkbenchHandoff({
   surfaces,
   state,
   modeling,
-  review,
   hub,
   search,
   playback,
   canvas,
   checks,
   stage,
-  inquiries,
   debug,
 }: {
   surfaces: EditorSurfaces;
   state: EditorSessionState;
   modeling: EditorModeling;
-  review: EditorReview;
   hub: WorkbenchDelivery;
   search: WorkbenchSearch;
   playback: EditorPlayback;
   canvas: WorkbenchCanvas;
   checks: WorkbenchChecks;
   stage: WorkbenchStage;
-  inquiries: WorkbenchDiscussions;
   debug: WorkbenchChain;
 }) {
   const { tool } = surfaces;
@@ -56,7 +48,6 @@ export function useWorkbenchHandoff({
   const { locateGraphStory } = canvas;
   const { deliveryDebugAnalysis, latestDeliveryDebugAnalysis } = checks;
   const { setAnnouncement } = stage;
-  const { discussions, discussionBlocked, locateBusinessQuestion } = inquiries;
   const { resolveStepDebug, openStepDebug } = debug;
   const [comparisonState, setComparisonState] =
     useState<
@@ -81,23 +72,6 @@ export function useWorkbenchHandoff({
       modeling.stageComposerDraft({ focus, prompt }).accepted,
     openTerm: glossary.openCitation,
   });
-  const startBusinessDiscussion = (
-    item: BusinessQuestion,
-    answerId?: string,
-  ) => {
-    if (discussionBlocked || state.session.isDocumentLocked()) return;
-    if (
-      state.session.revision() !== state.persistenceRevision ||
-      !discussions.start(item, answerId) ||
-      !locateBusinessQuestion(item, false)
-    ) {
-      toast.info('业务问题已变化，请从待讨论重新选择。');
-      return;
-    }
-    review.exit();
-    glossaryQuestion.dismiss();
-    modeling.focusComposer();
-  };
 
   const handoffTool = (
     source: ToolSource,
@@ -248,7 +222,6 @@ export function useWorkbenchHandoff({
     setComparisonState,
     glossary,
     glossaryQuestion,
-    startBusinessDiscussion,
     glossaryRoute,
     openGlossaryContract,
     debugGlossaryStep,

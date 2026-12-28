@@ -1,5 +1,5 @@
 import { useState, type ComponentProps } from 'react';
-import type { StoryScene } from '@evidence/model-core';
+import { storyProjectionStepKey, type StoryScene } from '@evidence/model-core';
 import type { StoryPlaybackController } from '../../state/useStoryPlayback';
 import { disputeStepIn } from '../../state/disputeStepIn';
 import {
@@ -28,13 +28,14 @@ type DisputeOptions = {
     item: { id: string; title: string },
     scene: StoryScene,
   ) => void;
-  onSupplementDispute?: (id: string, scene: StoryScene) => void;
+  onSupplementDispute?: (id: string, scene: StoryScene, facts: string) => void;
   onDisputeSource?: (
     id: string,
     scene: StoryScene,
     source: { storyId: string; stepId: string; fieldName: string },
   ) => void;
   disputeFeedback?: ComponentProps<typeof DisputePlaybackPane>['feedback'];
+  disputeDrafts?: ComponentProps<typeof DisputePlaybackPane>['drafts'];
   onOpenPrerequisite?: (storyId: string, stepId: string) => void;
   jumpToScene: (sequence: number) => void;
   onInteraction: () => void;
@@ -52,13 +53,14 @@ export function useStoryDrawerDisputes({
   onSupplementDispute,
   onDisputeSource,
   disputeFeedback,
+  disputeDrafts,
   onOpenPrerequisite,
   jumpToScene,
   onInteraction,
 }: DisputeOptions) {
   const [challenge, setChallenge] = useState<{
     flowId: string;
-    stepIndex: number;
+    stepRef: string;
     fieldName: string;
     failed: boolean;
   }>();
@@ -75,17 +77,14 @@ export function useStoryDrawerDisputes({
       ? async (scene: StoryScene, fieldName: string) => {
           const request = {
             flowId,
-            stepIndex: scene.stepIndex,
+            stepRef: storyProjectionStepKey(scene),
             fieldName,
             failed: false,
           };
-          const fail = () =>
-            setChallenge((current) =>
-              current === request ? { ...request, failed: true } : current,
-            );
           setChallenge(request);
+          let result: boolean | void;
           try {
-            const result = await onReviewRequest(
+            result = await onReviewRequest(
               {
                 kind: 'dispute',
                 targetStepRef: { storyId: scene.storyId, stepId: scene.stepId },
@@ -93,9 +92,17 @@ export function useStoryDrawerDisputes({
               },
               scene,
             );
-            if (result === false) fail();
           } catch {
-            fail();
+            result = false;
+          }
+          if (result !== undefined) {
+            setChallenge((current) =>
+              current === request
+                ? result
+                  ? undefined
+                  : { ...request, failed: true }
+                : current,
+            );
           }
         }
       : undefined;
@@ -103,7 +110,7 @@ export function useStoryDrawerDisputes({
     const records = disputesByStep.get(item.stepIndex) ?? [];
     const pending =
       challenge?.flowId === flowId &&
-      challenge?.stepIndex === item.stepIndex &&
+      challenge?.stepRef === storyProjectionStepKey(item) &&
       !records.some(
         ({ fieldTarget }) => fieldTarget?.fieldName === challenge.fieldName,
       )
@@ -140,9 +147,11 @@ export function useStoryDrawerDisputes({
               })
             }
             onSupplement={
-              onSupplementDispute && ((id) => onSupplementDispute(id, item))
+              onSupplementDispute &&
+              ((id, facts) => onSupplementDispute(id, item, facts))
             }
             feedback={disputeFeedback}
+            drafts={disputeDrafts}
             onJump={(id, source) => {
               if (onDisputeSource) {
                 onDisputeSource(id, item, source);

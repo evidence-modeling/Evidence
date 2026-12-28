@@ -14,9 +14,9 @@ function setup(status: DisputePlayback['status'] = 'pending_review') {
     status,
   } as DisputePlayback;
   const session = {
-    revision: () => 3,
+    revision: vi.fn(() => 3),
     getDocument: () => ({ disputes: [dispute] }),
-    requestEdit: vi.fn(async () => undefined),
+    requestEdit: vi.fn(async () => true),
   };
   const state = {
     session,
@@ -83,20 +83,93 @@ describe('manual review state', () => {
       flowId: 'procurement',
       stepRef: canonicalStepRef('story', 'step'),
     };
-    await act(async () =>
-      hook.result.current.actOnDispute('dispute-1', 'supplement', selection),
-    );
+    const facts = '客户签字见交付记录第三页。';
+    await act(async () => {
+      expect(
+        await hook.result.current.actOnDispute(
+          'dispute-1',
+          'supplement',
+          selection,
+          facts,
+        ),
+      ).toBe(false);
+    });
     expect(session.requestEdit).not.toHaveBeenCalled();
     expect(runReviewPrompt).toHaveBeenCalledWith(
-      expect.any(String),
+      expect.stringContaining(facts),
       'W',
       expect.objectContaining({
         selection,
-        review: { revision: 3, target: { kind: 'dispute', id: 'dispute-1' } },
+        review: {
+          revision: 3,
+          target: { kind: 'dispute', id: 'dispute-1', supplement: true },
+        },
       }),
     );
     expect(
       hook.result.current.disputeFeedback.get('dispute-1')?.text,
     ).toContain('AI 对话');
+  });
+
+  it('clears only the facts submitted for a committed dispute supplement', async () => {
+    const { hook, runReviewPrompt } = setup('gap_reported');
+    const selection = {
+      flowId: 'procurement',
+      stepRef: canonicalStepRef('story', 'step'),
+    };
+    act(() => {
+      hook.result.current.disputeDrafts.onChange(
+        'dispute-1',
+        '原始回单编号 18',
+      );
+      hook.result.current.disputeDrafts.onChange(
+        'dispute-2',
+        '第二项证据未提交',
+      );
+    });
+    runReviewPrompt.mockResolvedValueOnce(true);
+    await act(async () => {
+      expect(
+        await hook.result.current.actOnDispute(
+          'dispute-1',
+          'supplement',
+          selection,
+          '原始回单编号 18',
+        ),
+      ).toBe(true);
+    });
+    expect(hook.result.current.disputeDrafts.values.has('dispute-1')).toBe(
+      false,
+    );
+    expect(hook.result.current.disputeDrafts.values.get('dispute-2')).toBe(
+      '第二项证据未提交',
+    );
+  });
+
+  it('reopens only the targeted accepted dispute, rejecting later stale actions', async () => {
+    const { hook, session, runReviewPrompt } = setup('accepted');
+    await act(async () => {
+      expect(
+        await hook.result.current.actOnDispute('dispute-1', 'pending_review'),
+      ).toBe(true);
+    });
+    expect(session.requestEdit).toHaveBeenCalledExactlyOnceWith(
+      {
+        operator: 'review_dispute',
+        input: { id: 'dispute-1', status: 'pending_review' },
+      },
+      { expectedRevision: 3 },
+    );
+    session.revision.mockReturnValue(4);
+    await act(async () => {
+      expect(
+        await hook.result.current.actOnDispute('dispute-1', 'pending_review'),
+      ).toBe(false);
+    });
+    expect(session.requestEdit).toHaveBeenCalledOnce();
+    expect(runReviewPrompt).not.toHaveBeenCalled();
+    expect(hook.result.current.disputeFeedback.get('dispute-1')).toMatchObject({
+      error: true,
+    });
   });
 });

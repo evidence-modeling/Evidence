@@ -232,7 +232,7 @@ describe('live delivery subscription', () => {
     expect(hook.result.current.loading).toBe(false);
     expect(hook.result.current.stale).toBe(false);
     expect(api.calls.persistence).toEqual([]);
-    expect(api.calls.prompt).toEqual([]);
+    expect(api.calls.modeling).toEqual([]);
     expect(api.calls.triggerSensors).toEqual([]);
   });
 

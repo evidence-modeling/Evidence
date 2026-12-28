@@ -71,6 +71,7 @@ export const StoryReviewStage = ({
   onSupplementDispute,
   onDisputeSource,
   disputeFeedback,
+  disputeDrafts,
   onLocateDispute,
   disputeAiAvailable,
   allowModelAction,
@@ -105,6 +106,7 @@ export const StoryReviewStage = ({
   triageCount,
   onSelectTriageItem,
   reviewedCount,
+  questionCount = 0,
   otherTriageCount,
   onOpenReviewList,
   analysis,
@@ -174,6 +176,7 @@ export const StoryReviewStage = ({
     typeof StoryDrawer
   >['onSupplementDispute'];
   disputeFeedback?: React.ComponentProps<typeof StoryDrawer>['disputeFeedback'];
+  disputeDrafts?: React.ComponentProps<typeof StoryDrawer>['disputeDrafts'];
   onLocateDispute: (disputeId: string, scene: StoryScene) => void;
   disputeAiAvailable: boolean;
   allowModelAction: () => boolean;
@@ -209,6 +212,7 @@ export const StoryReviewStage = ({
   triageCount: number;
   onSelectTriageItem: (item: TriageItem) => void;
   reviewedCount: number;
+  questionCount?: number;
   otherTriageCount: number;
   onOpenReviewList: () => void;
   analysis: LiveDeliveryPreview | null;
@@ -290,6 +294,8 @@ export const StoryReviewStage = ({
   const onReviewRequest: NonNullable<
     React.ComponentProps<typeof StoryDrawer>['onReviewRequest']
   > = async (reviewRequest, scene) => {
+    if (story.loading || story.stale || edits.revision() !== revision)
+      return false;
     const { targetStepRef, fieldName } = reviewRequest;
     const findDispute = () =>
       edits
@@ -307,7 +313,7 @@ export const StoryReviewStage = ({
     }
     if (!disputeAiAvailable || modelActionsBlocked || !allowModelAction())
       return false;
-    return (await onDisputeRequest(scene, fieldName)) && !!findDispute();
+    return onDisputeRequest(scene, fieldName);
   };
   const resolveLocally = async (
     resolutions: { id: string; action: 'confirm' | 'reopen' }[],
@@ -628,24 +634,34 @@ export const StoryReviewStage = ({
       assumptions={assumptions}
       reviewStrip={
         <div className="flex flex-wrap items-center gap-1">
-          {triageCount + reviewedCount > 0 && (
+          {triageCount + reviewedCount + questionCount > 0 && (
             <Button
               size="xs"
               variant="ghost"
               className="tabular-nums"
               onClick={onOpenReviewList}
             >
-              <span
-                aria-hidden="true"
-                className="grid size-4 place-items-center rounded-full"
-                style={{
-                  background: `conic-gradient(var(--color-primary) ${(reviewedCount / (triageCount + reviewedCount)) * 100}%, var(--color-border) 0)`,
-                }}
-              >
-                <span className="size-3 rounded-full bg-surface" />
-              </span>
-              已审阅 {reviewedCount}/{triageCount + reviewedCount} ·
-              本故事待确认 {triageCount} 项
+              {triageCount + reviewedCount > 0 && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="grid size-4 place-items-center rounded-full"
+                    style={{
+                      background: `conic-gradient(var(--color-primary) ${(reviewedCount / (triageCount + reviewedCount)) * 100}%, var(--color-border) 0)`,
+                    }}
+                  >
+                    <span className="size-3 rounded-full bg-surface" />
+                  </span>
+                  已审阅 {reviewedCount}/{triageCount + reviewedCount} ·
+                  本故事待确认 {triageCount} 项
+                </>
+              )}
+              {questionCount > 0 && (
+                <span>
+                  {triageCount + reviewedCount > 0 && ' · '}业务问题{' '}
+                  {questionCount} 项
+                </span>
+              )}
             </Button>
           )}
           {nextTriage && (
@@ -693,6 +709,7 @@ export const StoryReviewStage = ({
         story.loading || story.stale ? undefined : onSupplementDispute
       }
       disputeFeedback={disputeFeedback}
+      disputeDrafts={disputeDrafts}
       reviewComments={reviewComments}
       commentFlowLabels={commentFlowLabels}
       onStageComments={

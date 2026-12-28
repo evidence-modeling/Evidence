@@ -1,15 +1,10 @@
-import type { LocalReviewQuestion } from '@evidence/desktop-feature-story';
 import type { ReviewDiscussion } from '@evidence/desktop-contracts/agentIpc';
 import {
   equalJsonData,
   type Assumption,
   type DisputePlayback,
 } from '@evidence/schema';
-import {
-  flowSelection,
-  type ReviewPromptScope,
-  type ReviewTarget,
-} from './reviewRouting';
+import type { ReviewPromptScope, ReviewTarget } from './reviewRouting';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorModeling } from './useEditorModeling';
@@ -35,14 +30,16 @@ export function useEditorReview(
   }>();
   const subject =
     opened?.revision === persistenceRevision ? opened.value : undefined;
-  const [questions, setQuestions] = useState<LocalReviewQuestion[]>([]);
+  const [disputeFacts, setDisputeFacts] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
   const [disputeFeedback, setDisputeFeedback] = useState<
     ReadonlyMap<string, { busy: boolean; text: string; error?: boolean }>
   >(() => new Map());
   const [applyingAssumption, setApplyingAssumption] = useState<string>();
   const pendingAssumption = useRef<string | undefined>(undefined);
   const origin = useRef<HTMLElement | null>(null);
-  const disputeAction = useRef<object>(null);
+  const disputeAction = useRef<string>(undefined);
   const aiAvailable = modeling.ai?.aiConfigured !== false;
   const { selectedFlowId, activeFlowStep, stepFocusVersion } = surfaces;
 
@@ -144,17 +141,25 @@ export function useEditorReview(
     id: string,
     action: DisputePlayback['status'] | 'supplement',
     source?: ReviewPromptScope['selection'],
-  ) => {
-    const operation = {};
-    if (disputeAction.current || !allowed()) return;
-    const revision = session.revision();
-    const dispute = session
-      .getDocument()
-      .disputes?.find((item) => item.id === id);
+    facts?: string,
+  ): Promise<boolean> => {
     const report = (text: string, busy = false, error = false) =>
       setDisputeFeedback((previous) =>
         new Map(previous).set(id, { text, busy, error }),
       );
+    if (disputeAction.current) {
+      if (disputeAction.current !== id)
+        report('另一项争议正在处理，请稍后重试。', false, true);
+      return false;
+    }
+    if (!allowed()) {
+      report('当前不能处理争议，请核对模型状态后重试。', false, true);
+      return false;
+    }
+    const revision = session.revision();
+    const dispute = session
+      .getDocument()
+      .disputes?.find((item) => item.id === id);
     const expectedStatus =
       action === 'pending_review'
         ? 'accepted'
@@ -166,28 +171,43 @@ export function useEditorReview(
       persistenceRevision !== revision ||
       (expectedStatus && dispute.status !== expectedStatus) ||
       (action === 'accepted' && dispute.status === 'accepted') ||
-      (action === 'supplement' && dispute.status !== 'gap_reported')
+      (action === 'supplement' &&
+        (dispute.status !== 'gap_reported' || !source?.stepRef || !aiAvailable))
     ) {
-      report('争议状态已变化，请重新核对。', false, true);
-      return;
+      report('争议或来源已变化，请重新核对。', false, true);
+      return false;
     }
-    disputeAction.current = operation;
+    disputeAction.current = id;
     report(action === 'supplement' ? '正在提交补证任务…' : '正在保存…', true);
     try {
       if (action === 'supplement') {
+        const text = facts?.trim();
         const saved = await modeling.runReviewPrompt(
-          '请核对这条争议的缺失凭证，有可靠依据时补齐并更新举证链。',
+          [
+            '请补充指定争议的举证链。只用可追溯的现有凭证或用户明确提供的事实；不能把模拟样例当作真实证明。仍缺失的凭证请明确指出，不要代我确认。',
+            text && `用户补充的事实或凭证来源：\n${text}`,
+          ]
+            .filter(Boolean)
+            .join('\n\n'),
           'W',
           {
-            label: `补齐争议凭证 · ${id}`,
-            selection:
-              source ??
-              flowSelection(state.flows, selectedFlowId, activeFlowStep),
-            review: { revision, target: { kind: 'dispute', id } },
+            label: `补充凭证 · ${dispute.title}`,
+            selection: source,
+            review: {
+              revision,
+              target: { kind: 'dispute', id, supplement: true },
+            },
           },
         );
-        if (!saved) throw Error('本轮未能确认保存，请在 AI 对话中核对结果。');
-        report('已保存补证修改，请核对最新模型。');
+        if (!saved)
+          throw Error('本轮未能确认保存，已保留补充内容。请查看 AI 对话。');
+        setDisputeFacts((previous) => {
+          if (!previous.has(id) || previous.get(id) !== facts) return previous;
+          const next = new Map(previous);
+          next.delete(id);
+          return next;
+        });
+        report('已保存补证修改，请重新审阅举证链。');
       } else {
         const saved = await session.requestEdit(
           {
@@ -205,20 +225,21 @@ export function useEditorReview(
               : '已重新进入待审。',
         );
       }
+      return true;
     } catch (error) {
       report(
         error instanceof Error ? error.message : '争议核对未完成。',
         false,
         true,
       );
+      return false;
     } finally {
-      if (disputeAction.current === operation) disputeAction.current = null;
+      disputeAction.current = undefined;
     }
   };
 
   return {
     subject,
-    questions,
     aiAvailable,
     prompt: subject && promptScope(subject),
     selectedAssumption,
@@ -228,13 +249,12 @@ export function useEditorReview(
     applyingAssumption,
     blockedAssumptions: new Set(applyingAssumption ? [applyingAssumption] : []),
     disputeFeedback,
+    disputeDrafts: {
+      values: disputeFacts,
+      onChange: (id: string, value: string) =>
+        setDisputeFacts((previous) => new Map(previous).set(id, value)),
+    },
     actOnDispute,
-    verifyQuestion: (id: number) =>
-      setQuestions((previous) =>
-        previous.map((item) =>
-          item.id === id ? { ...item, verified: true } : item,
-        ),
-      ),
   };
 }
 

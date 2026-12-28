@@ -267,16 +267,18 @@ export function TriageInboxSection({
   );
 }
 
+type Question = Omit<BusinessQuestion, 'code'>;
+
 export function BusinessAnswerChoices({
   item,
   questionId,
   blocked,
   onChoose,
 }: {
-  item: BusinessQuestion;
+  item: Question;
   questionId: string;
   blocked?: boolean;
-  onChoose: (item: BusinessQuestion, answerId: string) => void;
+  onChoose: (item: Question, answerId: string) => void;
 }) {
   return (
     <div
@@ -305,6 +307,7 @@ export function BusinessAnswerChoices({
 export function DiscussionInboxSection({
   pending,
   later,
+  answered,
   activeId,
   recommendedId,
   collapseCount,
@@ -313,20 +316,21 @@ export function DiscussionInboxSection({
   onLocate,
   blocked,
 }: {
-  pending: readonly BusinessQuestion[];
-  later: readonly BusinessQuestion[];
+  pending: readonly Question[];
+  later: readonly Question[];
+  answered: readonly Question[];
   activeId?: string;
   recommendedId?: string;
   collapseCount: number;
-  onDiscuss: (item: BusinessQuestion, answerId?: string) => void;
-  onLater: (item: BusinessQuestion) => void;
-  onLocate: (item: BusinessQuestion) => void;
+  onDiscuss: (item: Question, answerId?: string) => void;
+  onLater: (item: Question) => void;
+  onLocate: (item: Question) => void;
   blocked?: boolean;
 }) {
   const contentId = useId();
   const moreId = useId();
   const pendingButton = useRef<HTMLButtonElement>(null);
-  const [tab, setTab] = useState<'pending' | 'later'>('pending');
+  const [tab, setTab] = useState<'pending' | 'later' | 'answered'>('pending');
   const [disclosure, setDisclosure] = useState({
     collapseCount,
     open: false,
@@ -334,9 +338,20 @@ export function DiscussionInboxSection({
   });
   const open = disclosure.collapseCount === collapseCount && disclosure.open;
   const more = disclosure.collapseCount === collapseCount && disclosure.more;
-  const rows = tab === 'pending' ? pending : later;
+  const recommendedIndex =
+    tab === 'pending' && recommendedId
+      ? pending.findIndex(({ id }) => id === recommendedId)
+      : -1;
+  const rows =
+    recommendedIndex > 0
+      ? [
+          pending[recommendedIndex]!,
+          ...pending.slice(0, recommendedIndex),
+          ...pending.slice(recommendedIndex + 1),
+        ]
+      : { pending, later, answered }[tab];
   const remaining = Math.max(0, rows.length - 4);
-  const renderRow = (item: BusinessQuestion) => {
+  const renderRow = (item: Question) => {
     const step = item.steps[0];
     const location = [
       item.contextLabel,
@@ -345,9 +360,12 @@ export function DiscussionInboxSection({
     ]
       .filter(Boolean)
       .join(' · ');
-    const discuss = tab === 'pending' ? '讨论' : '继续讨论';
-    const showAnswers = tab === 'pending' && item.id === recommendedId;
-    const questionId = `${contentId}-${item.id}`;
+    const action = { pending: '回答', later: '继续回答', answered: '查看回答' }[
+      tab
+    ];
+    const showAnswers =
+      tab === 'pending' && item.id === recommendedId && item.answers.length > 0;
+    const questionId = `${contentId}-${encodeURIComponent(item.id)}`;
     return (
       <li
         key={item.id}
@@ -380,11 +398,11 @@ export function DiscussionInboxSection({
             size="xs"
             variant="outline"
             className="touch-target"
-            aria-label={`${showAnswers ? '自己回答' : discuss} ${item.title} · ${item.entityLabel}`}
+            aria-label={`${action} ${item.title} · ${item.entityLabel}`}
             disabled={blocked}
             onClick={() => onDiscuss(item)}
           >
-            {showAnswers ? '自己回答' : discuss}
+            {action}
           </Button>
           {tab === 'pending' && (
             <Button
@@ -392,6 +410,7 @@ export function DiscussionInboxSection({
               variant="ghost"
               className="touch-target"
               aria-label={`稍后讨论 ${item.title} · ${item.entityLabel}`}
+              disabled={blocked}
               onClick={() => {
                 pendingButton.current?.focus();
                 onLater(item);
@@ -405,6 +424,7 @@ export function DiscussionInboxSection({
             variant="ghost"
             className="touch-target"
             aria-label={`定位 ${item.title} · ${item.entityLabel}`}
+            disabled={blocked}
             onClick={() => onLocate(item)}
           >
             <ArrowUpRight aria-hidden="true" data-icon="inline-start" />
@@ -424,6 +444,7 @@ export function DiscussionInboxSection({
           type="button"
           aria-expanded={open}
           aria-controls={contentId}
+          data-business-questions-trigger=""
           onClick={() => setDisclosure({ collapseCount, open: !open, more })}
           className="touch-target flex min-h-6 w-full items-center gap-2 rounded text-start text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-primary"
         >
@@ -444,7 +465,12 @@ export function DiscussionInboxSection({
           value={tab}
           className="my-1 flex flex-wrap justify-start *:touch-target"
           onValueChange={(value) => {
-            if (value !== 'pending' && value !== 'later') return;
+            if (
+              value !== 'pending' &&
+              value !== 'later' &&
+              value !== 'answered'
+            )
+              return;
             setTab(value);
             setDisclosure({ collapseCount, open: true, more: false });
           }}
@@ -455,6 +481,9 @@ export function DiscussionInboxSection({
           <ToggleGroupItem value="later">
             稍后讨论 {later.length}
           </ToggleGroupItem>
+          <ToggleGroupItem value="answered">
+            已回答 {answered.length}
+          </ToggleGroupItem>
         </ToggleGroup>
         {rows.length ? (
           <ul role="list" className="space-y-1 py-1">
@@ -462,7 +491,13 @@ export function DiscussionInboxSection({
           </ul>
         ) : (
           <p role="status" className="px-1 py-2 text-xs text-muted-foreground">
-            {tab === 'pending' ? '暂无待讨论问题' : '暂无暂存的问题'}
+            {
+              {
+                pending: '暂无待讨论问题',
+                later: '暂无暂存的问题',
+                answered: '暂无已回答问题',
+              }[tab]
+            }
           </p>
         )}
         {remaining > 0 && (

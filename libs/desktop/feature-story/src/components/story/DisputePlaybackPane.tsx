@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Badge, Button } from '@evidence/desktop-ui-kit';
+import { Badge, Button, Textarea } from '@evidence/desktop-ui-kit';
 import type { BusinessStoryProjection } from '@evidence/model-core';
 
 export type ProjectedDispute = NonNullable<
@@ -12,13 +12,18 @@ export function DisputePlaybackPane({
   onDiscuss,
   onSupplement,
   feedback,
+  drafts,
   onJump,
   disabled,
 }: {
   disputes: readonly ProjectedDispute[];
   onDiscuss?: (dispute: ProjectedDispute) => void;
   onReview?: (id: string, status: ProjectedDispute['status']) => void;
-  onSupplement?: (id: string) => void;
+  onSupplement?: (id: string, facts: string) => void;
+  drafts?: {
+    values: ReadonlyMap<string, string>;
+    onChange: (id: string, value: string) => void;
+  };
   feedback?: ReadonlyMap<
     string,
     { busy: boolean; text: string; error?: boolean }
@@ -37,6 +42,7 @@ export function DisputePlaybackPane({
           ({ status }) => status !== 'supported',
         );
         const result = feedback?.get(dispute.id);
+        const facts = drafts?.values.get(dispute.id) ?? '';
         const headingId = `${id}-${dispute.id}`;
         return (
           <article
@@ -152,15 +158,7 @@ export function DisputePlaybackPane({
                   重新审阅
                 </Button>
               ) : hasGap ? (
-                dispute.status === 'gap_reported' ? (
-                  <Button
-                    size="xs"
-                    disabled={disabled || result?.busy || !onSupplement}
-                    onClick={() => onSupplement?.(dispute.id)}
-                  >
-                    授权 AI 补证
-                  </Button>
-                ) : (
+                dispute.status !== 'gap_reported' && (
                   <Button
                     size="xs"
                     disabled={disabled || result?.busy || !onReview}
@@ -179,9 +177,50 @@ export function DisputePlaybackPane({
                 </Button>
               )}
             </div>
-            {result && (
-              <p role={result.error ? 'alert' : 'status'}>{result.text}</p>
+            {hasGap && dispute.status === 'gap_reported' && (
+              <details className="rounded-md border border-border px-2 py-1">
+                <summary className="cursor-pointer py-1 font-medium">
+                  补充凭证
+                </summary>
+                <form
+                  className="space-y-2 py-1"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (disabled || result?.busy || !onSupplement) return;
+                    onSupplement(dispute.id, facts);
+                  }}
+                >
+                  <label htmlFor={`${headingId}-facts`} className="block">
+                    事实或凭证来源（选填）
+                  </label>
+                  <p id={`${headingId}-hint`} className="text-muted-foreground">
+                    写下实际发生的情况或原始凭证的位置。AI
+                    不会把模拟样例当作真实凭证。
+                  </p>
+                  <Textarea
+                    id={`${headingId}-facts`}
+                    name="facts"
+                    aria-describedby={`${headingId}-hint`}
+                    rows={2}
+                    maxLength={4000}
+                    value={facts}
+                    onChange={(event) =>
+                      drafts?.onChange(dispute.id, event.currentTarget.value)
+                    }
+                    readOnly={!drafts || result?.busy}
+                  />
+                  <Button
+                    size="xs"
+                    type="submit"
+                    disabled={disabled || result?.busy || !onSupplement}
+                  >
+                    授权 AI 补证
+                  </Button>
+                </form>
+              </details>
             )}
+            <p role="status">{!result?.error && result?.text}</p>
+            <p role="alert">{result?.error && result.text}</p>
           </article>
         );
       })}

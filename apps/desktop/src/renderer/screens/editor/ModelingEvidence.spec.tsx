@@ -5,6 +5,7 @@ import type {
 } from '@evidence/protocol/modeling';
 import { expect, it, vi } from 'vitest';
 import { Changes, ModelingEvidence } from './ModelingEvidence';
+import { ModelingActivity } from './ModelingTimeline';
 import { modelingReceipts } from './modelingReceipts';
 import type {
   ModelingConversationState,
@@ -349,6 +350,50 @@ it('shows archived source evidence read-only even at the current revision', () =
   expect(locate).not.toHaveBeenCalled();
   expect(onSourceFilter).not.toHaveBeenCalled();
   expect(sourceAttribute).not.toHaveBeenCalled();
+});
+
+it('groups evolution activity under business relationships and stories', () => {
+  render(
+    <ol>
+      <ModelingActivity
+        running={false}
+        engineering={false}
+        activity={{
+          ...envelope(3, 11),
+          kind: 'task.activity',
+          activityId: 'review',
+          phase: 'tool',
+          status: 'completed',
+          label: '核对 2 项建模调整',
+          toolName: 'execute',
+          outcome: 'committed',
+          items: [
+            {
+              category: 'write',
+              operator: 'invert_dependency',
+              label: '通过凭证角色接收确认',
+              detail: '《验收确认》接收《复测回执》',
+            },
+            {
+              category: 'write',
+              operator: 'spawn_variation',
+              label: '登记第二例子',
+              detail: '《验收》与《复测》',
+            },
+          ],
+        }}
+      />
+    </ol>,
+  );
+  expect(screen.getByText('业务关系与授权').parentElement).toHaveTextContent(
+    '《验收确认》接收《复测回执》',
+  );
+  expect(screen.getByText('故事与旅程').parentElement).toHaveTextContent(
+    '《验收》与《复测》',
+  );
+  expect(
+    screen.queryByText('建模调整', { exact: true }),
+  ).not.toBeInTheDocument();
 });
 
 it.each(['approval', 'denied', 'cancelled'] as const)(

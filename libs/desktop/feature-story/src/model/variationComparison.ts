@@ -49,6 +49,7 @@ export interface VariationComparisonRestoreState {
   readonly engineering: boolean;
   readonly expandedRowKeys: readonly string[];
   readonly expandedSystemRowKeys: readonly string[];
+  readonly changePointKey?: string;
   readonly selected: VariationComparisonSelection;
   readonly scroll: {
     readonly rowKey: string;

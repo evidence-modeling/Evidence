@@ -73,6 +73,7 @@ export function EditorReadingStage({
   returnPath,
   repairs,
   sourceStepRefs,
+  storyQuestionCount,
 }: {
   projection: ReturnType<typeof remoteProjection>;
   ai: ReturnType<typeof useAiConfiguration>;
@@ -103,6 +104,7 @@ export function EditorReadingStage({
   returnPath: WorkbenchReturn;
   repairs: WorkbenchRepairs;
   sourceStepRefs?: ReadonlySet<string>;
+  storyQuestionCount: number;
 }) {
   const {
     glossaryOpen,
@@ -135,6 +137,7 @@ export function EditorReadingStage({
   const fieldScope = (
     scene: StoryScene,
     fieldName: string,
+    challenge?: true,
   ): ReviewPromptScope | undefined => {
     const selection = sceneSelection(scene);
     if (!selection || !stepInfo.liveStoryProjection) return;
@@ -146,7 +149,7 @@ export function EditorReadingStage({
         ?.label ??
       (fieldName === 'asOf' ? '发生时间' : fieldName);
     return {
-      label: `核对字段 · ${label}`,
+      label: `${challenge ? '质询字段' : '核对字段'} · ${label}`,
       selection,
       review: {
         revision: state.persistenceRevision,
@@ -154,6 +157,7 @@ export function EditorReadingStage({
           kind: 'field',
           entityId: scene.activity.workObject.entityId,
           fieldName,
+          ...(challenge && { challenge }),
         },
       },
     };
@@ -275,10 +279,10 @@ export function EditorReadingStage({
           modeling.focusComposer();
         }}
         onDisputeRequest={(scene, fieldName) => {
-          const scope = fieldScope(scene, fieldName);
+          const scope = fieldScope(scene, fieldName, true);
           return scope
             ? modeling.runReviewPrompt(
-                '请从对方立场质询所选字段，引用原始样本或明确指出缺证。',
+                '请从对方当事人立场质询所选字段。沿现有凭证举证；明确区分原始凭证、模拟样例与尚缺的证据。不要编造凭证。',
                 'W',
                 scope,
               )
@@ -336,15 +340,19 @@ export function EditorReadingStage({
         onReviewDispute={review.actOnDispute}
         onSupplementDispute={
           review.aiAvailable
-            ? (id, scene) => {
-                const selection = sceneSelection(scene);
-                if (!selection) return;
+            ? (id, scene, facts) => {
                 review.exit(false);
-                void review.actOnDispute(id, 'supplement', selection);
+                void review.actOnDispute(
+                  id,
+                  'supplement',
+                  sceneSelection(scene),
+                  facts,
+                );
               }
             : undefined
         }
         disputeFeedback={review.disputeFeedback}
+        disputeDrafts={review.disputeDrafts}
         disputeAiAvailable={review.aiAvailable}
         onLocateDispute={(id, scene) => {
           if (!selectedFlowId) return;
@@ -682,6 +690,7 @@ export function EditorReadingStage({
         onOpenReviewList={() =>
           triage.setReviewList({ flowId: stage.activeStory?.flowId })
         }
+        questionCount={storyQuestionCount}
         otherTriageCount={triage.otherInStory}
         commentListOpen={annotations.commentListOpen}
         onCommentListClose={() => annotations.setCommentListOpen(false)}

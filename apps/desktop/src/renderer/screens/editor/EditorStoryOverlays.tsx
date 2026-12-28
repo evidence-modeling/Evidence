@@ -3,7 +3,12 @@ import {
   DomainBoundaryZoomView,
   StoryVariationComparison,
 } from '@evidence/desktop-feature-story';
-import { Dialog, DialogContent, DialogTitle } from '@evidence/desktop-ui-kit';
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  toast,
+} from '@evidence/desktop-ui-kit';
 import { domainStorySources } from './domainStorySources';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
@@ -207,41 +212,46 @@ export function EditorStoryOverlays({
                 }
                 return located;
               }}
-              onDraft={(intent) => {
+              onDraft={(intent, { revision, stepRef, ...target }) => {
                 const base = playback.localFlows.find(
                   ({ flowId, source }) =>
                     flowId === comparison.baseStoryId && source === 'authored',
                 );
-                if (!base) return;
-                const request =
-                  intent.focus.kind === 'canvas'
-                    ? intent.focus.reviewRequest
-                    : undefined;
-                const comparisonFlowId =
-                  request?.kind === 'variation'
-                    ? request.comparisonFlowId
-                    : undefined;
+                if (
+                  !base ||
+                  (stepRef && !base.steps.some(({ ref }) => ref === stepRef))
+                ) {
+                  toast.error('主例或变化步骤已变化，请重新选择。');
+                  return;
+                }
+                if (
+                  target.comparisonStepRef &&
+                  !playback.localFlows.some(
+                    ({ flowId, steps }) =>
+                      flowId === target.comparisonFlowId &&
+                      steps.some(({ ref }) => ref === target.comparisonStepRef),
+                  )
+                ) {
+                  toast.error('对照例变化步骤已变化，请重新选择。');
+                  return;
+                }
                 const origin = comparisonNav.comparisonOrigin.current?.location;
-                const sourceRef = origin?.stepKey;
-                const stepRef = base.steps.some(({ ref }) => ref === sourceRef)
-                  ? sourceRef
-                  : undefined;
-                comparisonNav.closeComparison(false);
-                review.exit(false);
-                modeling.stageComposerDraft(
+                const result = modeling.stageComposerDraft(
                   intent,
                   {
                     label: '双例同屏对照',
                     selection: { flowId: base.flowId, stepRef },
-                    review: comparisonFlowId
-                      ? {
-                          revision: state.persistenceRevision,
-                          target: { kind: 'comparison', comparisonFlowId },
-                        }
-                      : undefined,
+                    review: { revision, target },
+                    ...(intent.readOnly && { readOnly: true as const }),
                   },
                   origin && { flowId: origin.flowId, stepRef: origin.stepKey },
                 );
+                if (!result.accepted) {
+                  toast.error(result.reason);
+                  return;
+                }
+                comparisonNav.closeComparison(false);
+                review.exit(false);
               }}
             />
           </DialogContent>

@@ -241,16 +241,6 @@ const EditorWorkspace = ({
     locate: playback.locate,
   });
   const stage = useWorkbenchStage({ surfaces, state, storyHandle, playback });
-  const inquiries = useWorkbenchDiscussions({
-    surfaces,
-    state,
-    modeling,
-    annotations,
-    playback,
-    canvas,
-    checks,
-    stage,
-  });
   const debug = useWorkbenchChain({
     surfaces,
     state,
@@ -269,6 +259,17 @@ const EditorWorkspace = ({
     playback,
     checks,
   });
+  const inquiries = useWorkbenchDiscussions({
+    surfaces,
+    state,
+    modeling,
+    annotations,
+    playback,
+    canvas,
+    checks,
+    stage,
+    health,
+  });
   const search = useWorkbenchSearch({
     surfaces,
     state,
@@ -286,14 +287,12 @@ const EditorWorkspace = ({
     surfaces,
     state,
     modeling,
-    review,
     hub,
     search,
     playback,
     canvas,
     checks,
     stage,
-    inquiries,
     debug,
   });
   const comparisonNav = useWorkbenchComparison({
@@ -543,7 +542,6 @@ const EditorWorkspace = ({
           inquiries={inquiries}
           debug={debug}
           overlay={overlay}
-          glossaryNav={glossaryNav}
           storyActions={storyActions}
         />
         {layout.sidebarDocked && !layout.focusedReading && (
@@ -681,6 +679,7 @@ const EditorWorkspace = ({
             comparisonNav={comparisonNav}
           />
           <EditorReadingStage
+            storyQuestionCount={inquiries.storyQuestionCount}
             projection={projection}
             ai={ai}
             surfaces={surfaces}
@@ -823,6 +822,7 @@ const EditorWorkspace = ({
       </span>
       <Toaster />
       <EditorReviewDialogs
+        inquiries={inquiries}
         surfaces={surfaces}
         state={state}
         modeling={modeling}

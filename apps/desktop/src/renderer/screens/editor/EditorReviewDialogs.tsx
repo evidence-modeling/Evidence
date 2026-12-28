@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   ReadStoryPermissionsView,
   SupportingSourceDialog,
@@ -15,6 +16,8 @@ import type { WorkbenchSearch } from './useWorkbenchSearch';
 import type { EditorPlayback } from './useEditorPlayback';
 import type { ReviewNavigation } from './useReviewNavigation';
 import type { WorkbenchReturn } from './useWorkbenchReturn';
+import type { WorkbenchDiscussions } from './useWorkbenchDiscussions';
+import { BusinessQuestionDialog } from './BusinessQuestionDialog';
 
 export function EditorReviewDialogs({
   surfaces,
@@ -28,6 +31,7 @@ export function EditorReviewDialogs({
   playback,
   reviews,
   returnPath,
+  inquiries,
 }: {
   surfaces: EditorSurfaces;
   state: EditorSessionState;
@@ -40,11 +44,17 @@ export function EditorReviewDialogs({
   playback: EditorPlayback;
   reviews: ReviewNavigation;
   returnPath: WorkbenchReturn;
+  inquiries: WorkbenchDiscussions;
 }) {
   const { selectedFlowId, tool, showDeliveryWorkspace } = surfaces;
   const { modelActionsBlocked } = modeling;
   const { supportService, supportCredential } = search;
-  const { reviewList } = triage;
+  const { reviewList, questionReturn } = triage;
+  const { discussions } = inquiries;
+  const question = discussions.active;
+  useEffect(() => {
+    if (!question) questionReturn.current = undefined;
+  }, [question, questionReturn]);
   return (
     <>
       {supportService && supportCredential && (
@@ -122,49 +132,13 @@ export function EditorReviewDialogs({
           }
           assumptions={state.document.assumptions ?? []}
           blockedIds={review.blockedAssumptions}
-          questions={
-            reviewList.flowId
-              ? review.questions.filter(
-                  ({ flowId }) => flowId === reviewList.flowId,
-                )
-              : review.questions
-          }
-          onVerifyQuestion={review.verifyQuestion}
-          onLocateQuestion={(item, anchor) => {
-            const flow = state.flows.find(
-              ({ flowId }) => flowId === item.flowId,
-            );
-            const step = flow?.steps.find(
-              ({ storyId, stepId, sequence }) =>
-                storyId === item.storyId &&
-                stepId === item.stepId &&
-                sequence === item.sequence,
-            );
-            if (
-              !flow ||
-              !step ||
-              !playback.locate({
-                flowId: flow.flowId,
-                stepKey: step.ref,
-                fieldName: item.fieldName,
-                source: 'receipt',
-              })
-            )
-              return false;
-            triage.reviewAnchor.current = {
+          questions={triage.questionsForList(discussions)}
+          onOpenQuestion={(item, anchor) => {
+            if (!inquiries.openBusinessQuestion(item)) return false;
+            questionReturn.current = {
               flowId: reviewList.flowId,
               restore: anchor,
             };
-            if (reviewList.flowId)
-              tool.open({
-                source: 'review',
-                target: {
-                  kind: 'story',
-                  flowId: flow.flowId,
-                  stepRef: step.ref,
-                  fieldName: item.fieldName,
-                },
-              });
             triage.setReviewList(undefined);
             return true;
           }}
@@ -193,6 +167,30 @@ export function EditorReviewDialogs({
               ? reviews.confirmBatch
               : undefined
           }
+        />
+      )}
+      {question && (
+        <BusinessQuestionDialog
+          key={JSON.stringify([question.id, question.fingerprint])}
+          item={question}
+          decision={discussions.activeDecision}
+          initialAnswer={discussions.answerDraft}
+          blocked={inquiries.discussionBlocked || discussions.activeConflict}
+          conflict={discussions.activeConflict}
+          followUpUnavailable={inquiries.followUpUnavailable}
+          onRecord={(text) => inquiries.recordBusinessAnswer(question, text)}
+          onDefer={() => inquiries.deferBusinessQuestion(question)}
+          onLocate={() => inquiries.locateBusinessQuestion(question)}
+          onFollowUp={(text) =>
+            inquiries.followUpBusinessQuestion(question, text)
+          }
+          onExitToConversation={modeling.focusComposer}
+          onClose={(restore = true) => {
+            discussions.dismiss();
+            const previous = questionReturn.current;
+            questionReturn.current = undefined;
+            if (restore && previous) triage.setReviewList(previous);
+          }}
         />
       )}
     </>

@@ -127,10 +127,11 @@ interface StoryDrawerProps {
     scene: StoryScene,
     source: { storyId: string; stepId: string; fieldName: string },
   ) => void;
-  onSupplementDispute?: (id: string, scene: StoryScene) => void;
+  onSupplementDispute?: (id: string, scene: StoryScene, facts: string) => void;
   disputeFeedback?: React.ComponentProps<
     typeof DisputePlaybackPane
   >['feedback'];
+  disputeDrafts?: React.ComponentProps<typeof DisputePlaybackPane>['drafts'];
   onQuestion?: (scene: StoryScene, fieldName: string) => void;
   onReviewRequest?: (
     request: {
@@ -228,6 +229,7 @@ export const StoryDrawer = ({
   onSupplementDispute,
   onDisputeSource,
   disputeFeedback,
+  disputeDrafts,
   onReviewRequest,
   onQuestion,
   onRename,
@@ -386,6 +388,7 @@ export const StoryDrawer = ({
       onSupplementDispute,
       onDisputeSource,
       disputeFeedback,
+      disputeDrafts,
       onOpenPrerequisite,
       jumpToScene,
       onInteraction: transport.stop,

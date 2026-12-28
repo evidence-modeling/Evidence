@@ -1,7 +1,6 @@
 import type { SensorReport } from '@evidence/model-core';
 
 import type { StoryReviewFocus } from '@evidence/model-session';
-import type { StoryReviewRequest } from '@evidence/model-session/story-review';
 
 export interface RehearsalScope {
   flowId: string;
@@ -57,11 +56,6 @@ export type AgentTurnFocus =
       kind: 'canvas';
       readOnly?: true;
       storyReviewFocus?: StoryReviewFocus;
-      reviewRequest?: StoryReviewRequest;
-      reviewExecution?:
-        | { kind: 'assumption'; revision: number; previewId: string }
-        | { kind: 'dispute'; revision: number };
-      reviewDiscussion?: ReviewDiscussion;
       rehearsal?: RehearsalScope;
     };
 

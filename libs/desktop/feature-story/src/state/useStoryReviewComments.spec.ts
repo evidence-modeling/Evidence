@@ -87,6 +87,34 @@ it('M04 revalidates all targets at send and keeps valid and invalid opinions whe
   ).toEqual(['first-step', 'second-step']);
 });
 
+it('retains original opinions on stale or failed submissions and clears them only after a commit', async () => {
+  const { result } = renderHook(() =>
+    useStoryReviewComments('first-workspace'),
+  );
+  act(() =>
+    result.current.add('first-story', target, 'first-story#first-step'),
+  );
+  const stale = stage(result.current);
+  const send = vi
+    .fn<() => Promise<boolean>>()
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true);
+  await act(async () => {
+    expect(await result.current.submit(stale.id, 1, send)).toBe('stale');
+  });
+  expect(send).not.toHaveBeenCalled();
+  expect(result.current.queue[0]?.comment).toEqual(target);
+  const batch = stage(result.current);
+  await act(async () => {
+    expect(await result.current.submit(batch.id, 0, send)).toBe('failed');
+  });
+  expect(result.current.queue[0]?.comment).toEqual(target);
+  await act(async () => {
+    expect(await result.current.submit(batch.id, 0, send)).toBe('committed');
+  });
+  expect(result.current.queue).toEqual([]);
+});
+
 it('M05 sends once and settles only the original versions', async () => {
   const { result } = renderHook(() =>
     useStoryReviewComments('first-workspace'),

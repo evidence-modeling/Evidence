@@ -194,6 +194,7 @@ export const useEditorModeling = (
               kind: 'field',
               entityId: target.entityRef,
               fieldName: target.fieldName,
+              engineering: intent.operation,
             },
           },
         };

@@ -1,19 +1,16 @@
-import {
-  deriveBusinessQuestions,
-  type BusinessQuestion,
-  type DomainGraph,
-} from '@evidence/model-core';
+import type { WorkbenchBusinessQuestion } from '@evidence/desktop-feature-delivery';
 import { toast } from '@evidence/desktop-ui-kit';
 import { useEffect, useMemo, useState } from 'react';
 
 type Decision = 'later' | 'answered';
-type QuestionIdentity = Pick<BusinessQuestion, 'id' | 'fingerprint'>;
-type StoredDecision = QuestionIdentity & { decision: Decision };
+type QuestionIdentity = Pick<WorkbenchBusinessQuestion, 'id' | 'fingerprint'>;
+type StoredDecision = QuestionIdentity & { decision: Decision; text?: string };
 
 type SelectedDiscussion = {
   key: string;
   item: QuestionIdentity;
-  answerDraft?: { text: string };
+  baseline?: StoredDecision;
+  answerDraft?: string;
 };
 
 const storageKey = (rootPath: string, modelId: string) =>
@@ -28,7 +25,8 @@ function readDecisions(key: string): StoredDecision[] {
           entry &&
           typeof entry.id === 'string' &&
           typeof entry.fingerprint === 'string' &&
-          (entry.decision === 'later' || entry.decision === 'answered'),
+          (entry.decision === 'later' || entry.decision === 'answered') &&
+          (entry.text === undefined || typeof entry.text === 'string'),
       );
     }
   } catch {
@@ -41,35 +39,64 @@ function matches(a: QuestionIdentity, b: QuestionIdentity) {
   return a.id === b.id && a.fingerprint === b.fingerprint;
 }
 
+function sameDecision(a?: StoredDecision, b?: StoredDecision) {
+  return a?.decision === b?.decision && a?.text === b?.text;
+}
+
+export function isQuestionInFlow(
+  item: WorkbenchBusinessQuestion,
+  flowId: string,
+  stepRefs?: ReadonlySet<string>,
+) {
+  return item.gap
+    ? item.gap.flowId === flowId
+    : !!stepRefs && item.steps.some(({ stepRef }) => stepRefs.has(stepRef));
+}
+
 export function recommendBusinessQuestion(
-  pending: readonly BusinessQuestion[],
+  pending: readonly WorkbenchBusinessQuestion[],
   focus: {
     contextRef?: string;
     entityId?: string;
     stepRef?: string;
+    flowId?: string;
+    occurrence?: string;
     storySteps?: ReadonlySet<string>;
   },
 ) {
-  const { contextRef, entityId, stepRef, storySteps } = focus;
+  const { contextRef, entityId, stepRef, flowId, occurrence, storySteps } =
+    focus;
   if (!contextRef && !entityId && !stepRef && !storySteps) return pending[0];
-  let result: BusinessQuestion | undefined;
+  let result: WorkbenchBusinessQuestion | undefined;
   let best = 0;
   for (const item of pending) {
     const matchingStep =
-      stepRef && item.steps.find((step) => step.stepRef === stepRef);
-    const rank = matchingStep
-      ? matchingStep.entityId === item.entityId
-        ? 5
-        : 4
-      : entityId &&
-          (item.entityId === entityId ||
-            item.relatedEntityIds.includes(entityId))
-        ? 3
-        : storySteps && item.steps.some((step) => storySteps.has(step.stepRef))
-          ? 2
-          : contextRef && item.contextRef === contextRef
-            ? 1
-            : 0;
+      !item.gap &&
+      stepRef &&
+      item.steps.find((step) => step.stepRef === stepRef);
+    const rank =
+      item.gap?.flowId === flowId &&
+      item.gap?.stepRef === occurrence &&
+      item.gap
+        ? 6
+        : matchingStep
+          ? matchingStep.entityId === item.entityId
+            ? 5
+            : 4
+          : entityId &&
+              (item.entityId === entityId ||
+                item.relatedEntityIds.includes(entityId))
+            ? 3
+            : (
+                  item.gap
+                    ? item.gap.flowId === flowId
+                    : storySteps &&
+                      item.steps.some((step) => storySteps.has(step.stepRef))
+                )
+              ? 2
+              : contextRef && item.contextRef === contextRef
+                ? 1
+                : 0;
     if (rank > best) {
       result = item;
       best = rank;
@@ -78,8 +105,12 @@ export function recommendBusinessQuestion(
   return result;
 }
 
-export function useBusinessDiscussions(graph: DomainGraph, rootPath: string) {
-  const key = storageKey(rootPath, graph.document.manifest.id);
+export function useBusinessDiscussions(
+  questions: readonly WorkbenchBusinessQuestion[],
+  rootPath: string,
+  modelId: string,
+) {
+  const key = storageKey(rootPath, modelId);
   const [stored, setStored] = useState(() => ({
     key,
     decisions: readDecisions(key),
@@ -94,39 +125,53 @@ export function useBusinessDiscussions(graph: DomainGraph, rootPath: string) {
     window.addEventListener('storage', receive);
     return () => window.removeEventListener('storage', receive);
   }, [key]);
-  const questions = useMemo(() => deriveBusinessQuestions(graph), [graph]);
-  const { pending, later } = useMemo(() => {
+  const { pending, later, answered, decisions } = useMemo(() => {
     const decisions = new Map(stored.decisions.map((item) => [item.id, item]));
-    const pending: BusinessQuestion[] = [];
-    const later: BusinessQuestion[] = [];
+    const pending: WorkbenchBusinessQuestion[] = [];
+    const later: WorkbenchBusinessQuestion[] = [];
+    const answered: WorkbenchBusinessQuestion[] = [];
     for (const question of questions) {
       const entry = decisions.get(question.id);
-      const decision =
+      const status =
         entry && matches(entry, question) ? entry.decision : undefined;
-      if (decision === 'later') later.push(question);
-      else if (decision !== 'answered') pending.push(question);
+      (status === 'later'
+        ? later
+        : status === 'answered'
+          ? answered
+          : pending
+      ).push(question);
     }
-    return { pending, later };
+    return { pending, later, answered, decisions };
   }, [questions, stored.decisions]);
-  const active =
-    selected?.key === key
-      ? pending.find((item) => matches(selected.item, item))
-      : undefined;
+  const findCurrent = (item: QuestionIdentity) =>
+    questions.find((candidate) => matches(candidate, item));
+  const active = selected?.key === key ? findCurrent(selected.item) : undefined;
   if (selected && !active) setSelected(undefined);
+  const displayedDecision = (item: QuestionIdentity) => {
+    const entry = decisions.get(item.id);
+    return entry && matches(entry, item) ? entry : undefined;
+  };
 
-  const answerDraft = active ? selected?.answerDraft : undefined;
-  const currentDecision = (item: QuestionIdentity) =>
-    readDecisions(key).find((entry) => matches(entry, item))?.decision;
-  const isReplyCurrent = (item: QuestionIdentity) =>
-    !!active && matches(active, item) && currentDecision(item) === undefined;
-
-  const save = (item: BusinessQuestion, decision?: Decision) => {
-    const current = readDecisions(key).filter((entry) => entry.id !== item.id);
-    if (decision)
-      current.push({ id: item.id, fingerprint: item.fingerprint, decision });
+  const save = (item: QuestionIdentity, decision: Decision, text?: string) => {
+    if (!findCurrent(item)) return false;
+    const entries = readDecisions(key);
+    const latest = entries.find((entry) => matches(entry, item));
+    const opened = selected?.key === key && matches(selected.item, item);
+    const baseline = opened ? selected.baseline : displayedDecision(item);
+    if (!sameDecision(latest, baseline)) {
+      setStored({ key, decisions: entries });
+      if (!opened) toast.info('讨论状态已变化，请重新核对。');
+      return false;
+    }
+    const current = entries.filter((entry) => entry.id !== item.id);
+    current.push({
+      id: item.id,
+      fingerprint: item.fingerprint,
+      decision,
+      text,
+    });
     try {
-      if (current.length) localStorage.setItem(key, JSON.stringify(current));
-      else localStorage.removeItem(key);
+      localStorage.setItem(key, JSON.stringify(current));
     } catch {
       toast.error('无法保存讨论状态，请检查工作台存储后重试。');
       return false;
@@ -137,40 +182,35 @@ export function useBusinessDiscussions(graph: DomainGraph, rootPath: string) {
   return {
     pending,
     later,
+    answered,
     active,
-    answerDraft,
-    isReplyCurrent,
-    start: (item: BusinessQuestion, answerId?: string) => {
-      const current = questions.find((candidate) => matches(candidate, item));
+    activeConflict:
+      !!active && !sameDecision(selected?.baseline, displayedDecision(active)),
+    activeDecision: active && selected?.baseline?.decision,
+    answerDraft: active && selected?.answerDraft,
+    findCurrent,
+    start: (item: QuestionIdentity, answerId?: string) => {
+      const current = findCurrent(item);
       if (!current) return false;
       const answer = answerId
         ? current.answers.find(({ id }) => id === answerId)
         : undefined;
       if (answerId && !answer) return false;
-      const decision = currentDecision(current);
-      if (decision === 'answered' || (decision === 'later' && !save(current)))
-        return false;
       const { id, fingerprint } = current;
+      const baseline = displayedDecision(current);
       setSelected({
         key,
         item: { id, fingerprint },
-        answerDraft: answer && { text: answer.label },
+        baseline,
+        answerDraft: answer?.label ?? baseline?.text,
       });
       return true;
     },
-    postpone: (item: BusinessQuestion) => {
-      if (
-        pending.some((candidate) => matches(candidate, item)) &&
-        currentDecision(item) === undefined &&
-        save(item, 'later') &&
-        active &&
-        matches(active, item)
-      )
-        setSelected(undefined);
-    },
-    answer: (item: BusinessQuestion) => {
-      if (isReplyCurrent(item) && save(item, 'answered'))
-        setSelected(undefined);
+    postpone: (item: QuestionIdentity) =>
+      displayedDecision(item) === undefined && save(item, 'later'),
+    answer: (item: QuestionIdentity, text: string) => {
+      const answer = text.trim();
+      return !!answer && save(item, 'answered', answer);
     },
     dismiss: () => setSelected(undefined),
   };

@@ -264,7 +264,7 @@ export function ModelingTimeline({
   );
 }
 
-const operatorGroups: Record<string, string> = {
+const operatorGroups: Record<NonNullable<Item['operator']>, string> = {
   create: '新增业务对象',
   link: '业务关系与授权',
   represent: '业务关系与授权',
@@ -273,6 +273,8 @@ const operatorGroups: Record<string, string> = {
   rename: '业务字段与名称',
   story: '故事与旅程',
   journey: '故事与旅程',
+  spawn_variation: '故事与旅程',
+  invert_dependency: '业务关系与授权',
   rule: '业务规则',
   change_rule: '业务规则',
   assumption: '假设与争议',

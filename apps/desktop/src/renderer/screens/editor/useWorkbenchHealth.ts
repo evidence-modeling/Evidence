@@ -1,4 +1,8 @@
-import { useDeliveryFindings } from '@evidence/desktop-feature-delivery';
+import {
+  deriveWorkbenchBusinessQuestions,
+  useDeliveryFindings,
+} from '@evidence/desktop-feature-delivery';
+import { useMemo } from 'react';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorModeling } from './useEditorModeling';
@@ -31,6 +35,21 @@ export function useWorkbenchHealth({
     externalConflict,
   } = checks;
   const deliverySync = currentAnalysis?.savedDelivery ?? syncStatus;
+  // A checks refresh may be in flight without invalidating the same saved step.
+  const readiness =
+    !externalConflict &&
+    delivery.analysis?.revision === state.persistenceRevision
+      ? delivery.analysis.storyReadiness
+      : undefined;
+  const businessQuestions = useMemo(
+    () =>
+      deriveWorkbenchBusinessQuestions(
+        state.graph,
+        playback.localFlows,
+        readiness,
+      ),
+    [state.graph, playback.localFlows, readiness],
+  );
   const generateScenario = (storyId: string | null) => {
     const story = state.document.stories.find(({ id }) => id === storyId);
     const prompt = story
@@ -91,6 +110,7 @@ export function useWorkbenchHealth({
 
   return {
     deliverySync,
+    businessQuestions,
     generateScenario,
     findings,
     findingsByStep,

@@ -6,6 +6,7 @@ import {
 } from 'react';
 import { assertEvent, assign, createActor, setup } from 'xstate';
 import { storyProjectionStepKey, type StoryScene } from '@evidence/model-core';
+import { equalJsonData } from '@evidence/schema';
 import type {
   StoryReviewComment,
   StoryReviewFocus,
@@ -483,19 +484,19 @@ export function useStoryReviewComments(workspace: string): StoryReviewComments {
         if (!snapshot.matches('prepared') || draft?.batch.id !== batchId)
           return 'failed';
         const { batch } = draft;
+        if (draft.revision !== revision) {
+          actor.send({ type: 'dismiss', batchId });
+          return 'stale';
+        }
         const versions = new Map(queue.map(({ id, version }) => [id, version]));
-        const { focus, invalid } = batch.validate(batch.focus, batch.items);
         if (
-          draft.revision !== revision ||
-          batch.items.some(({ id, version }) => versions.get(id) !== version) ||
-          invalid.length ||
-          focus?.flowId !== batch.focus.flowId ||
-          focus.comments.length !== batch.items.length ||
-          focus.comments.some(
-            ({ stepSequence }, index) =>
-              stepSequence !== batch.focus.comments[index]?.stepSequence,
-          )
+          batch.items.some(({ id, version }) => versions.get(id) !== version)
         ) {
+          actor.send({ type: 'dismiss', batchId });
+          return 'stale';
+        }
+        const { focus, invalid } = batch.validate(batch.focus, batch.items);
+        if (invalid.length || !equalJsonData(focus, batch.focus)) {
           actor.send({ type: 'dismiss', batchId });
           return 'stale';
         }

@@ -558,17 +558,28 @@ it('disables candidate drafts during loading and failure, retries, and preserves
   fireEvent.click(draft);
   expect(props.onDraft).toHaveBeenCalledWith(
     expect.objectContaining({
-      focus: {
-        kind: 'canvas',
-        reviewRequest: {
-          kind: 'variation',
-          storyId: props.baseStoryId,
-          variationKind: 'roleify_and_invert_dependency',
-          comparisonFlowId: 'variant',
-        },
-      },
+      focus: { kind: 'canvas' },
       prompt: expect.stringContaining(props.originStepRef),
     }),
+    {
+      kind: 'comparison',
+      revision: 1,
+      stepRef: props.originStepRef,
+      comparisonFlowId: 'variant',
+      variationKind: 'roleify_and_invert_dependency',
+      comparisonStepRef: props.flows[1]!.steps[0]!.ref,
+    },
+  );
+  fireEvent.click(region().getByRole('button', { name: '讨论变化与复用' }));
+  expect(props.onDraft).toHaveBeenLastCalledWith(
+    expect.objectContaining({ readOnly: true }),
+    {
+      kind: 'comparison',
+      revision: 1,
+      stepRef: props.originStepRef,
+      comparisonFlowId: 'variant',
+      comparisonStepRef: props.flows[1]!.steps[0]!.ref,
+    },
   );
   fireEvent.click(region().getByRole('button', { name: '暂不抽象' }));
   expect(props.onBack).toHaveBeenCalledTimes(1);
@@ -587,5 +598,82 @@ it('disables candidate drafts during loading and failure, retries, and preserves
   fireEvent.click(region().getByRole('button', { name: '补写第二例' }));
   expect(props.onDraft).toHaveBeenLastCalledWith(
     expect.objectContaining({ focus: { kind: 'canvas' } }),
+    { kind: 'variation', revision: 2, stepRef: props.originStepRef },
   );
+});
+
+it('passes a variant-only change step to comparison and independent example drafts', async () => {
+  const { props, compare } = documentWithCandidates();
+  const variant = props.flows[1]!;
+  const added = variant.steps[1]!;
+  const { rootPath, revision } = props.source;
+  const pair = await compare({
+    rootPath,
+    revision,
+    flowId: props.baseStoryId,
+    variantId: variant.flowId,
+  });
+  const extra = storySnapshot([variant]).projection.scenes[1]!;
+  compare.mockResolvedValue({
+    ...pair,
+    after: { ...pair.after!, scenes: [...pair.after!.scenes, extra] },
+  });
+  render(<StoryVariationComparison {...props} />, {
+    wrapper: storyQueryTestProvider(),
+  });
+  chooseOption(
+    await region().findByRole('combobox', { name: '选定变化点' }),
+    /对照例第 2 步/,
+  );
+  for (const [name, kind] of [
+    ['讨论变化与复用', 'comparison'],
+    ['补写第二例', 'variation'],
+  ]) {
+    fireEvent.click(region().getByRole('button', { name }));
+    expect(props.onDraft).toHaveBeenLastCalledWith(expect.any(Object), {
+      kind,
+      revision: 1,
+      stepRef: undefined,
+      comparisonFlowId: variant.flowId,
+      comparisonStepRef: added.ref,
+    });
+  }
+});
+
+it('keeps comparison navigation available but disables modeling from a breach branch', async () => {
+  const { document, props } = documentWithCandidates();
+  const base = document.stories[0]!;
+  const branch = { ...base, kind: 'breach_branch' as const };
+  render(
+    <StoryVariationComparison
+      {...props}
+      source={{
+        ...props.source,
+        document: {
+          ...document,
+          stories: [branch, ...document.stories.slice(1)],
+        },
+      }}
+      flows={[
+        { ...props.flows[0]!, kind: 'breach_branch' },
+        ...props.flows.slice(1),
+      ]}
+    />,
+    { wrapper: storyQueryTestProvider() },
+  );
+  await region().findByRole('combobox', { name: '选定变化点' });
+  expect(region().getByText(/请从原履约故事发起/)).toBeVisible();
+  for (const name of [
+    '补写第二例',
+    '讨论变化与复用',
+    '复用履约',
+    '抽离签约前渠道',
+  ]) {
+    const button = region().getByRole('button', { name });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+  }
+  expect(props.onDraft).not.toHaveBeenCalled();
+  fireEvent.click(region().getByRole('button', { name: '返回全景履约故事' }));
+  expect(props.onBack).toHaveBeenCalledOnce();
 });

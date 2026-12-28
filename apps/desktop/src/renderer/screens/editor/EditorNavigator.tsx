@@ -15,7 +15,6 @@ import type { WorkbenchStage } from './useWorkbenchStage';
 import type { WorkbenchDiscussions } from './useWorkbenchDiscussions';
 import type { WorkbenchChain } from './useWorkbenchChain';
 import type { WorkbenchOverlay } from './useWorkbenchOverlay';
-import type { WorkbenchHandoff } from './useWorkbenchHandoff';
 import type { WorkbenchStoryActions } from './useWorkbenchStoryActions';
 
 export function EditorNavigator({
@@ -31,7 +30,6 @@ export function EditorNavigator({
   inquiries,
   debug,
   overlay,
-  glossaryNav,
   storyActions,
 }: {
   surfaces: EditorSurfaces;
@@ -46,7 +44,6 @@ export function EditorNavigator({
   inquiries: WorkbenchDiscussions;
   debug: WorkbenchChain;
   overlay: WorkbenchOverlay;
-  glossaryNav: WorkbenchHandoff;
   storyActions: WorkbenchStoryActions;
 }) {
   const { selectedFlowId, layout, storyLocation } = surfaces;
@@ -129,11 +126,12 @@ export function EditorNavigator({
           discussions={{
             pending: inquiries.discussions.pending,
             later: inquiries.discussions.later,
+            answered: inquiries.discussions.answered,
             activeId: inquiries.discussions.active?.id,
             recommendedId: inquiries.recommendedDiscussion?.id,
             blocked: inquiries.discussionBlocked,
-            onDiscuss: glossaryNav.startBusinessDiscussion,
-            onLater: inquiries.discussions.postpone,
+            onDiscuss: inquiries.openBusinessQuestion,
+            onLater: inquiries.deferBusinessQuestion,
             onLocate: inquiries.locateBusinessQuestion,
           }}
           activeTriageItem={triage.reviewItem}

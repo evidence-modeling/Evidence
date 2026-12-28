@@ -15,7 +15,10 @@ import {
   useStoryComparisonState,
   type StoryComparisonSource,
 } from '../../state/useStoryComparison';
-import { VariationComparisonView } from './VariationComparisonView';
+import {
+  VariationComparisonView,
+  type ComparisonAction,
+} from './VariationComparisonView';
 
 export type { VariationComparisonRestoreState, VariationComparisonVisitTarget };
 
@@ -53,7 +56,20 @@ export function StoryVariationComparison({
   onViewConcept?: React.ComponentProps<
     typeof VariationComparisonView
   >['onViewConcept'];
-  onDraft: (intent: CanvasAiIntent) => void;
+  onDraft: (
+    intent: CanvasAiIntent,
+    selection: { revision: number; stepRef?: string } & (
+      | {
+          kind: 'variation';
+          comparisonFlowId?: string;
+          comparisonStepRef?: string;
+        }
+      | (Extract<ComparisonAction, { kind: 'comparison' }> & {
+          comparisonFlowId: string;
+          comparisonStepRef?: string;
+        })
+    ),
+  ) => void;
 }) {
   const examples = useMemo(
     () => variationExamples(source.document, flows, baseStoryId),
@@ -111,6 +127,12 @@ export function StoryVariationComparison({
   }, [base, variant, baseFlow, variantFlow, source.document, currentAnalysis]);
   const baseTitle = base?.storyTitle ?? baseFlow?.flowTitle ?? baseStoryId;
   const variantTitle = variant?.storyTitle ?? selectedExample?.title;
+  const baseRootId =
+    source.document.journeys.find(({ id }) => id === baseStoryId)
+      ?.rootStoryId ?? baseStoryId;
+  const evolutionUnavailable =
+    source.document.stories.find(({ id }) => id === baseRootId)?.kind ===
+    'breach_branch';
   const error =
     comparison.error ??
     (comparison.data && (!base || !variant)
@@ -132,6 +154,7 @@ export function StoryVariationComparison({
       error={error}
       onRetry={source.handle === undefined ? undefined : comparison.retry}
       busy={busy}
+      evolutionUnavailable={evolutionUnavailable}
       engineering={engineering}
       restoreState={
         restored?.variantStoryId === selectedId ? restored : undefined
@@ -141,41 +164,61 @@ export function StoryVariationComparison({
       onSelect={(id) => onSelect(baseStoryId, id)}
       onVisit={onVisit}
       onViewConcept={onViewConcept}
-      onDraft={(task, variationKind) => {
+      onDraft={(task, action, changePoint) => {
+        if (busy || evolutionUnavailable || baseFlow?.source !== 'authored')
+          return;
         if (
-          busy ||
-          (variationKind &&
-            (!variantId || !base || !variant || comparison.loading || error))
+          action.kind === 'comparison' &&
+          (!variantId || !base || !variant || comparison.loading || error)
         )
           return;
-        const storyId =
-          source.document.journeys.find(({ id }) => id === baseStoryId)
-            ?.rootStoryId ?? baseStoryId;
-        onDraft({
-          focus: {
-            kind: 'canvas',
-            ...(variationKind &&
-              variantId && {
-                reviewRequest: {
-                  kind: 'variation',
-                  storyId,
-                  variationKind,
-                  comparisonFlowId: variantId,
-                },
-              }),
+        const stepRef = changePoint
+          ? changePoint.base?.target?.stepRef
+          : action.kind === 'variation'
+            ? originStepRef
+            : undefined;
+        const readOnly = action.kind === 'comparison' && !action.variationKind;
+        const variantStep = changePoint?.variant;
+        const comparisonStepRef = variantStep?.target?.stepRef;
+        onDraft(
+          {
+            focus: { kind: 'canvas' },
+            ...(readOnly && { readOnly: true }),
+            prompt: [
+              task,
+              `主例：${baseTitle}（${baseStoryId}）。`,
+              stepRef && `主例步骤：${stepRef}。`,
+              (action.kind === 'comparison' ||
+                (!stepRef && comparisonStepRef)) &&
+                `对照例：${variantTitle}（${variantId}）。`,
+              variantStep &&
+                `选定变化点的对照例步骤：${variantStep.scene.documentCard.title}（${variantStep.stepRef}）。`,
+              '请先核对实际输入、变化点和共享履约，保留两例各自的履约事实。',
+            ]
+              .filter(Boolean)
+              .join('\n'),
+            sketch: false,
           },
-          prompt: [
-            task,
-            `主例：${baseTitle}（${baseStoryId}）${originStepRef ? ` · 来源步骤 ${originStepRef}` : ''}。`,
-            variationKind &&
-              variantId &&
-              `对照例：${variantTitle}（${variantId}）。`,
-            '请先核对实际输入、变化点和共享履约，保留两例各自的履约事实。',
-          ]
-            .filter(Boolean)
-            .join('\n'),
-          sketch: false,
-        });
+          {
+            revision: source.revision,
+            stepRef,
+            ...(action.kind === 'comparison'
+              ? {
+                  ...action,
+                  comparisonFlowId: variantId!,
+                  ...(comparisonStepRef && { comparisonStepRef }),
+                }
+              : {
+                  ...action,
+                  ...(!stepRef &&
+                    variantId &&
+                    comparisonStepRef && {
+                      comparisonFlowId: variantId,
+                      comparisonStepRef,
+                    }),
+                }),
+          },
+        );
       }}
     />
   );

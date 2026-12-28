@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Button, Checkbox, WorkbenchDialog } from '@evidence/desktop-ui-kit';
+import type { BusinessQuestion } from '@evidence/model-core';
 import {
   equalJsonData,
   type Assumption,
@@ -7,26 +8,18 @@ import {
 } from '@evidence/schema';
 import type { TriageItem } from '../../model/triageItems';
 
-export interface LocalReviewQuestion {
-  id: number;
-  flowId?: string;
-  storyId: string;
-  stepId: string;
-  sequence?: number;
-  fieldName?: string;
-  text: string;
-  verified: boolean;
-}
+type ReviewQuestion = {
+  item: Pick<
+    BusinessQuestion,
+    'id' | 'fingerprint' | 'question' | 'title' | 'entityLabel'
+  >;
+  status: 'pending' | 'later' | 'answered';
+};
 
 type ReviewGroup = 'pending' | 'processed' | 'questions';
 type ReviewRow =
   | Pick<TriageItem, 'kind' | 'id' | 'flowId' | 'stepKey'>
-  | (Pick<
-      LocalReviewQuestion,
-      'id' | 'flowId' | 'storyId' | 'stepId' | 'fieldName'
-    > & {
-      kind: 'question';
-    });
+  | { kind: 'question'; id: string; fingerprint: string; flowId?: string };
 
 export interface StoryReviewListAnchor {
   group: ReviewGroup;
@@ -38,7 +31,7 @@ export interface StoryReviewListAnchor {
 const groupLabels = {
   pending: '待确认',
   processed: '审阅记录',
-  questions: '待核实问题 · 本地会话',
+  questions: '业务问题 · 本地记录',
 } as const;
 
 const assumptionDecisions = {
@@ -53,24 +46,16 @@ const itemRow = ({ kind, id, flowId, stepKey }: TriageItem): ReviewRow => ({
   flowId,
   stepKey,
 });
-const questionRow = ({
-  id,
-  flowId,
-  storyId,
-  stepId,
-  fieldName,
-}: LocalReviewQuestion): ReviewRow => ({
+const questionRow = ({ item }: ReviewQuestion, flowId?: string): ReviewRow => ({
   kind: 'question',
-  id,
+  id: item.id,
+  fingerprint: item.fingerprint,
   flowId,
-  storyId,
-  stepId,
-  fieldName,
 });
 const rowKey = (row: ReviewRow) =>
   JSON.stringify(
     row.kind === 'question'
-      ? [row.kind, row.id, row.flowId, row.storyId, row.stepId, row.fieldName]
+      ? [row.kind, row.id, row.flowId, row.fingerprint]
       : [row.kind, row.id, row.flowId, row.stepKey],
   );
 
@@ -87,8 +72,7 @@ export function StoryReviewList({
   onLocate,
   onConfirm,
   questions,
-  onVerifyQuestion,
-  onLocateQuestion,
+  onOpenQuestion,
 }: {
   title: string;
   flowId?: string;
@@ -100,10 +84,9 @@ export function StoryReviewList({
   busy: boolean;
   onClose: () => void;
   onLocate: (item: TriageItem, anchor: StoryReviewListAnchor) => boolean;
-  questions: readonly LocalReviewQuestion[];
-  onVerifyQuestion: (id: number) => void;
-  onLocateQuestion: (
-    item: LocalReviewQuestion,
+  questions: readonly ReviewQuestion[];
+  onOpenQuestion: (
+    item: ReviewQuestion['item'],
     anchor: StoryReviewListAnchor,
   ) => boolean;
   onConfirm?: (selected: readonly Assumption[]) => Promise<void>;
@@ -118,10 +101,6 @@ export function StoryReviewList({
   const scroller = useRef<HTMLDivElement>(null);
   const storyItems =
     flowId === undefined ? items : items.filter((row) => row.flowId === flowId);
-  const storyQuestions =
-    flowId === undefined
-      ? questions
-      : questions.filter((row) => row.flowId === flowId);
   const anchor =
     failedLocation ??
     (flowId === undefined || restore?.row.flowId === flowId
@@ -131,7 +110,7 @@ export function StoryReviewList({
   const restoredRow =
     anchorKey !== undefined &&
     (anchor?.row.kind === 'question'
-      ? storyQuestions.some((row) => rowKey(questionRow(row)) === anchorKey)
+      ? questions.some((row) => rowKey(questionRow(row, flowId)) === anchorKey)
       : storyItems.some((row) => rowKey(itemRow(row)) === anchorKey));
   useLayoutEffect(() => {
     finishLocation.current = () => {
@@ -140,25 +119,29 @@ export function StoryReviewList({
       const key = rowKey(location.row);
       const question =
         location.row.kind === 'question'
-          ? storyQuestions.find((row) => rowKey(questionRow(row)) === key)
+          ? questions.find((row) => rowKey(questionRow(row, flowId)) === key)
           : undefined;
       const item =
         location.row.kind !== 'question'
           ? storyItems.find((row) => rowKey(itemRow(row)) === key)
           : undefined;
       const located =
-        (question && onLocateQuestion(question, location)) ||
+        (question && onOpenQuestion(question.item, location)) ||
         (item && onLocate(item, location));
       if (!located) {
         setLocation(undefined);
         setFailedLocation(location);
-        setError('关联的步骤已变化，请重新核对。');
+        setError(
+          location.row.kind === 'question'
+            ? '业务问题已变化，请重新核对。'
+            : '关联的步骤已变化，请重新核对。',
+        );
       }
     };
     return () => {
       finishLocation.current = undefined;
     };
-  }, [location, onLocate, onLocateQuestion, storyItems, storyQuestions]);
+  }, [flowId, location, onLocate, onOpenQuestion, questions, storyItems]);
   useLayoutEffect(() => {
     setSelection(new Map());
     setFailedLocation(undefined);
@@ -265,7 +248,7 @@ export function StoryReviewList({
         ref={attachScroller}
         className="min-h-0 space-y-3 overflow-y-auto text-xs"
       >
-        {storyItems.length === 0 && storyQuestions.length === 0 && (
+        {storyItems.length === 0 && questions.length === 0 && (
           <p className="text-muted-foreground">暂无待确认项或审阅记录</p>
         )}
         {([false, true] as const).map((processed) => {
@@ -379,7 +362,7 @@ export function StoryReviewList({
             </section>
           );
         })}
-        {(storyQuestions.length > 0 ||
+        {(questions.length > 0 ||
           (anchor?.group === 'questions' && !restoredRow)) && (
           <section aria-label={groupLabels.questions} className="space-y-2">
             <h3
@@ -390,46 +373,49 @@ export function StoryReviewList({
               {groupLabels.questions}
             </h3>
             <ul className="space-y-2">
-              {storyQuestions.map((item) => (
-                <li
-                  key={rowKey(questionRow(item))}
-                  data-review-row={rowKey(questionRow(item))}
-                  className="space-y-1 rounded-md border border-border p-2"
-                >
-                  <p className="whitespace-pre-wrap break-words">{item.text}</p>
-                  <p className="text-muted-foreground tabular-nums">
-                    {item.flowId} · 第 {item.sequence} 步
-                    {item.fieldName && ` · ${item.fieldName}`} ·{' '}
-                    {item.verified ? '已核实' : '待核实'}
-                  </p>
-                  <div className="flex gap-1">
+              {questions.map((question) => {
+                const { item, status } = question;
+                const row = questionRow(question, flowId);
+                const key = rowKey(row);
+                const action = {
+                  pending: '回答',
+                  later: '继续回答',
+                  answered: '查看回答',
+                }[status];
+                return (
+                  <li
+                    key={key}
+                    data-review-row={key}
+                    className="flex items-start gap-2 rounded-md border border-border p-2"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
+                      <p>{item.question}</p>
+                      <p className="text-muted-foreground">
+                        {item.entityLabel} ·{' '}
+                        {
+                          {
+                            pending: '待讨论',
+                            later: '稍后讨论',
+                            answered: '已回答',
+                          }[status]
+                        }
+                      </p>
+                    </div>
                     <Button
                       size="xs"
-                      variant="ghost"
-                      disabled={submitting}
+                      variant="outline"
+                      aria-label={`${action} ${item.title} · ${item.entityLabel}`}
+                      disabled={busy || submitting}
                       data-review-locate=""
                       onClick={(event) =>
-                        locate(
-                          event.currentTarget,
-                          'questions',
-                          questionRow(item),
-                        )
+                        locate(event.currentTarget, 'questions', row)
                       }
                     >
-                      定位问题
+                      {action}
                     </Button>
-                    {!item.verified && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() => onVerifyQuestion(item.id)}
-                      >
-                        标为已核实
-                      </Button>
-                    )}
-                  </div>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           </section>
         )}

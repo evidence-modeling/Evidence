@@ -57,8 +57,7 @@ function list(
       onClose={vi.fn()}
       onLocate={vi.fn(() => true)}
       questions={[]}
-      onVerifyQuestion={vi.fn()}
-      onLocateQuestion={vi.fn(() => true)}
+      onOpenQuestion={vi.fn(() => true)}
       {...overrides}
     />
   );

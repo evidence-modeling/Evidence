@@ -131,11 +131,14 @@ function DraftSync({
   const applied = useRef<typeof draft>(undefined);
   const activeSupplement = useRef<string | undefined>(undefined);
   const previousScope = useRef(scopeKey);
+  const previousBatch = useRef(draft?.context?.batchId);
   useLayoutEffect(() => {
     const composer = aui.composer();
     const lostScope =
       previousScope.current !== undefined && previousScope.current !== scopeKey;
     previousScope.current = scopeKey;
+    const lostBatch = lostScope && !!previousBatch.current;
+    previousBatch.current = draft?.context?.batchId;
     if (draft && applied.current !== draft) {
       applied.current = draft;
       if (composer.getState().text !== draft.text) composer.setText(draft.text);
@@ -145,7 +148,12 @@ function DraftSync({
       composer.getState().text
     ) {
       composer.setText('');
-      if (lostScope) toast.info('审阅对象或版本已变化，未发送的草稿已清除。');
+      if (lostScope)
+        toast.info(
+          lostBatch
+            ? '审阅对象或版本已变化。修改意见仍在列表中，请重新核对后生成草稿。'
+            : '审阅对象或版本已变化，未发送的草稿已清除。',
+        );
     }
     if (supplement && activeSupplement.current !== supplement.id) {
       if (supplement.text) composer.setText(supplement.text);
@@ -235,7 +243,9 @@ export const EditorAiComposer = ({
   const continuation = chat.continuation;
   const context = explicitContext ?? continuation ?? graphContext;
   const discussion =
-    !draft && (!!review.subject || (!!continuation && chat.task?.mode === 'R'));
+    !!context?.readOnly ||
+    (!draft &&
+      (!!review.subject || (!!continuation && chat.task?.mode === 'R')));
   const assumption = discussion ? review.selectedAssumption : undefined;
   const composerScope =
     (context || draft) &&
@@ -265,6 +275,21 @@ export const EditorAiComposer = ({
     context,
   ) => {
     const prompt = text.trim();
+    if (
+      permission === 'R' &&
+      context?.review?.target.kind === 'field' &&
+      context.review.target.engineering
+    ) {
+      const { entityId, fieldName } = context.review.target;
+      context = {
+        ...context,
+        readOnly: true,
+        review: {
+          ...context.review,
+          target: { kind: 'field', entityId, fieldName },
+        },
+      };
+    }
     const envelope = context?.review;
     if (
       sendDisabled ||
@@ -292,7 +317,7 @@ export const EditorAiComposer = ({
     context,
     discussion,
     requestModelingPrompt,
-    revision: scope.revision,
+    session: state.session,
   };
   const current = useRef(adapterState);
   current.current = adapterState;
@@ -351,7 +376,7 @@ export const EditorAiComposer = ({
           let started = false;
           const result = send.modeling.submitStoryComments(
             context.batchId,
-            send.revision,
+            send.session.revision(),
             () => {
               const receipt = Promise.withResolvers<boolean>();
               started = send.requestModelingPrompt(text, 'W', {

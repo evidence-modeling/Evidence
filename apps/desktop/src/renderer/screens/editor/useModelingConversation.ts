@@ -77,17 +77,28 @@ function continuationScope(
 ): ReviewPromptScope | undefined {
   if (!context) return;
   const { label, review, selection, batchId } = context;
+  let readOnly = context.readOnly;
+  let target = review?.target;
+  // A button authorizes one turn, not future edits typed into the conversation.
+  if (target?.kind === 'assumption') {
+    target = { kind: 'assumption', id: target.id };
+  } else if (target?.kind === 'dispute' && target.supplement) {
+    readOnly = true;
+    target = { kind: 'dispute', id: target.id };
+  } else if (target?.kind === 'field' && target.challenge) {
+    readOnly = true;
+    target = {
+      kind: 'field',
+      entityId: target.entityId,
+      fieldName: target.fieldName,
+    };
+  }
   return {
     label,
     selection,
     batchId,
-    review:
-      review?.target.kind === 'assumption'
-        ? {
-            revision: review.revision,
-            target: { kind: 'assumption', id: review.target.id },
-          }
-        : review,
+    readOnly,
+    review: review && target && { revision: review.revision, target },
   };
 }
 
