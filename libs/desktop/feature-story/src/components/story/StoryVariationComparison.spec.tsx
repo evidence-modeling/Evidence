@@ -1,7 +1,17 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { assert, expect, it, vi } from 'vitest';
-import type { EvidenceStoryApi } from '@evidence/desktop-contracts/story';
+import type {
+  Comparison,
+  EvidenceStoryApi,
+} from '@evidence/desktop-contracts/story';
 import {
   parseModelSourceFiles,
   projectModelStories,
@@ -152,9 +162,13 @@ it('aligns real signing roles, shows only differences, and restores the exact so
   await region().findByRole('radio', { name: '全部 7', checked: true });
   expect(region().getAllByRole('article')).toHaveLength(7);
   expect(region().queryByRole('button', { name: /单侧步骤/ })).toBeNull();
-  const onlyDifferences = region().getByRole('button', { name: /只看差异/ });
+  const focus = region().getByRole('combobox', { name: '聚焦步骤' });
+  expect(focus).toHaveTextContent('货款支付回执');
+  chooseOption(focus, '全部差异');
+  expect(region().getByText('7 个步骤均有差异。')).toBeVisible();
+  const onlyDifferences = region().getByRole('checkbox', { name: /只看差异/ });
   fireEvent.click(onlyDifferences);
-  expect(onlyDifferences).toHaveAttribute('aria-pressed', 'true');
+  expect(onlyDifferences).toBeChecked();
   const signingRow = region()
     .getByRole('button', { name: /商品订单合同.*角色变化/ })
     .closest('article');
@@ -215,12 +229,12 @@ it('aligns real signing roles, shows only differences, and restores the exact so
     <StoryVariationComparison {...input} restoreState={visit.restoreState} />,
     { wrapper },
   );
-  await region().findByRole('button', { name: /只看差异/, pressed: true });
+  await region().findByRole('checkbox', { name: /只看差异/, checked: true });
   const restoredAmount = region().getByRole('group', { name: '已付货款' });
   expect(
     within(restoredAmount).getByRole('button', { name: sourceName }),
   ).toHaveFocus();
-  fireEvent.click(region().getByRole('button', { name: /只看差异/ }));
+  fireEvent.click(region().getByRole('checkbox', { name: /只看差异/ }));
   expect(
     region().getByRole('radio', { name: '全部 7', checked: true }),
   ).toBeVisible();
@@ -244,7 +258,7 @@ it('keeps identical business steps available as context when there are no known 
   render(<StoryVariationComparison {...props} />, {
     wrapper: storyQueryTestProvider(),
   });
-  const filter = await region().findByRole('button', { name: '只看差异 0' });
+  const filter = await region().findByRole('checkbox', { name: '只看差异 0' });
   expect(region().getByRole('article')).toBeVisible();
   fireEvent.click(filter);
   expect(region().queryByRole('article')).toBeNull();
@@ -252,7 +266,7 @@ it('keeps identical business steps available as context when there are no known 
   expect(region().getByText(/已收起 1 步共同上下文/)).toBeVisible();
   fireEvent.click(region().getByRole('button', { name: '查看全部' }));
   expect(region().getByRole('article')).toBeVisible();
-  expect(filter).toHaveAttribute('aria-pressed', 'false');
+  expect(filter).not.toBeChecked();
 });
 
 it('opens the right-side field with its own occurrence and restores the same glossary button', async () => {
@@ -522,7 +536,12 @@ it.each([undefined, 'variant'])(
     await act(async () => gate.resolve());
     expect(region().getByText(/所选第二例已不可用/)).toBeVisible();
     expect(region().queryByRole('article')).toBeNull();
-    expect(region().getByRole('button', { name: '复用履约' })).toBeDisabled();
+    const draft = region().getByRole('button', { name: '起草方案' });
+    expect(draft).toBeDisabled();
+    expect(region().getByRole('button', { name: '讨论差异' })).toBeDisabled();
+    draft.focus();
+    expect(draft).not.toHaveFocus();
+    expect(screen.queryByRole('menu')).toBeNull();
     expect(compare).toHaveBeenCalledTimes(1);
     chooseOption(
       region().getByRole('combobox', { name: '选择对照故事' }),
@@ -533,45 +552,36 @@ it.each([undefined, 'variant'])(
   },
 );
 
-it('disables candidate drafts during loading and failure, retries, and preserves unsent draft intent', async () => {
+it('disables comparison actions during loading and failure, then retries without staging a draft', async () => {
   const { document, props, compare } = documentWithCandidates();
-  let reject!: (error: Error) => void;
-  compare.mockImplementationOnce(
-    () =>
-      new Promise((_, fail) => {
-        reject = fail;
-      }),
-  );
+  const pending = deferredStoryRead<Comparison>();
+  compare.mockImplementationOnce(() => pending.promise);
   const view = render(<StoryVariationComparison {...props} />, {
     wrapper: storyQueryTestProvider(),
   });
-  expect(
-    region().getByRole('button', { name: '抽离签约前渠道' }),
-  ).toBeDisabled();
+  const expectComparisonDisabled = () => {
+    const draft = region().getByRole('button', { name: '起草方案' });
+    const discuss = region().getByRole('button', { name: '讨论差异' });
+    expect(draft).toBeDisabled();
+    expect(discuss).toBeDisabled();
+    draft.focus();
+    expect(draft).not.toHaveFocus();
+    fireEvent.click(discuss);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(props.onDraft).not.toHaveBeenCalled();
+  };
+  expectComparisonDisabled();
   await act(async () => undefined);
-  await act(async () => reject(new Error('暂不可用')));
+  await act(async () => pending.reject(new Error('暂不可用')));
   expect(region().getByRole('alert')).toHaveTextContent('暂不可用');
-  expect(region().getByRole('button', { name: '复用履约' })).toBeDisabled();
+  expectComparisonDisabled();
   fireEvent.click(region().getByRole('button', { name: '重试' }));
-  const draft = await region().findByRole('button', { name: '复用履约' });
-  expect(draft).toBeEnabled();
-  fireEvent.click(draft);
-  expect(props.onDraft).toHaveBeenCalledWith(
-    expect.objectContaining({
-      focus: { kind: 'canvas' },
-      prompt: expect.stringContaining(props.originStepRef),
-    }),
-    {
-      kind: 'comparison',
-      revision: 1,
-      stepRef: props.originStepRef,
-      comparisonFlowId: 'variant',
-      variationKind: 'roleify_and_invert_dependency',
-      comparisonStepRef: props.flows[1]!.steps[0]!.ref,
-    },
-  );
-  fireEvent.click(region().getByRole('button', { name: '讨论变化与复用' }));
-  expect(props.onDraft).toHaveBeenLastCalledWith(
+  const discuss = await region().findByRole('button', { name: '讨论这一步' });
+  expect(discuss).toBeEnabled();
+  expect(region().getByRole('button', { name: '起草方案' })).toBeEnabled();
+  expect(props.onDraft).not.toHaveBeenCalled();
+  fireEvent.click(discuss);
+  expect(props.onDraft).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ readOnly: true }),
     {
       kind: 'comparison',
@@ -581,7 +591,7 @@ it('disables candidate drafts during loading and failure, retries, and preserves
       comparisonStepRef: props.flows[1]!.steps[0]!.ref,
     },
   );
-  fireEvent.click(region().getByRole('button', { name: '暂不抽象' }));
+  fireEvent.click(region().getByRole('button', { name: '返回全景履约故事' }));
   expect(props.onBack).toHaveBeenCalledTimes(1);
 
   view.rerender(
@@ -602,7 +612,243 @@ it('disables candidate drafts during loading and failure, retries, and preserves
   );
 });
 
-it('passes a variant-only change step to comparison and independent example drafts', async () => {
+it('keeps the original step for a second-example draft until the user chooses all differences', async () => {
+  const { props, compare } = documentWithCandidates();
+  const pending = deferredStoryRead<Comparison>();
+  compare.mockImplementationOnce(() => pending.promise);
+  render(<StoryVariationComparison {...props} variantStoryId="variant" />, {
+    wrapper: storyQueryTestProvider(),
+  });
+
+  const draftSecondExample = () => {
+    const button = region().getByRole('button', { name: '补写第二例' });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+  };
+  const originIntent = expect.objectContaining({
+    prompt: expect.stringContaining('procurement#step-1'),
+  });
+  const originSelection = {
+    kind: 'variation',
+    revision: 1,
+    stepRef: 'procurement#step-1',
+  };
+  await act(async () => undefined);
+  expect(compare).toHaveBeenCalledOnce();
+  draftSecondExample();
+  expect(props.onDraft).toHaveBeenNthCalledWith(
+    1,
+    originIntent,
+    originSelection,
+  );
+
+  await act(async () => pending.reject(new Error('暂不可用')));
+  expect(region().getByRole('alert')).toHaveTextContent('暂不可用');
+  draftSecondExample();
+  expect(props.onDraft).toHaveBeenNthCalledWith(
+    2,
+    originIntent,
+    originSelection,
+  );
+
+  fireEvent.click(region().getByRole('button', { name: '重试' }));
+  const focus = await region().findByRole('combobox', { name: '聚焦步骤' });
+  expect(focus).toHaveTextContent('采购协议');
+  chooseOption(focus, '全部差异');
+  expect(focus).toHaveTextContent('全部差异');
+  draftSecondExample();
+  expect(props.onDraft).toHaveBeenNthCalledWith(
+    3,
+    expect.objectContaining({
+      prompt: expect.not.stringContaining('procurement#step-1'),
+    }),
+    { kind: 'variation', revision: 1, stepRef: undefined },
+  );
+  expect(props.onDraft).toHaveBeenCalledTimes(3);
+});
+
+it.each([
+  {
+    scope: 'implicit origin',
+    clearFocus: false,
+    stepRef: 'procurement#step-1',
+  },
+  { scope: 'explicit all differences', clearFocus: true, stepRef: undefined },
+])(
+  'restores $scope for a second-example draft after visiting a field',
+  async ({ clearFocus, stepRef }) => {
+    const { props, compare } = documentWithCandidates();
+    const original = compare.getMockImplementation()!;
+    const extra = storySnapshot([props.flows[1]!]).projection.scenes[1]!;
+    compare.mockImplementation(async (request) => {
+      const pair = await original(request);
+      const before = pair.before!;
+      const after = pair.after!;
+      return {
+        before,
+        after: {
+          ...after,
+          scenes: [
+            {
+              ...after.scenes[0]!,
+              documentCard: before.scenes[0]!.documentCard,
+            },
+            extra,
+          ],
+        },
+      };
+    });
+    const wrapper = storyQueryTestProvider();
+    const view = render(<StoryVariationComparison {...props} />, { wrapper });
+    await region().findByRole('checkbox', { name: '只看差异 1' });
+    if (clearFocus) {
+      const focus = region().getByRole('combobox', { name: '聚焦步骤' });
+      chooseOption(focus, /对照例第 2 步 · 交付请求/);
+      chooseOption(focus, '全部差异');
+    }
+    fireEvent.click(region().getByRole('button', { name: /系统字段/ }));
+    const field = '采购履约流 · 实付金额 · 查看字段';
+    fireEvent.click(region().getByRole('button', { name: field }));
+    const [visit] = props.onVisit.mock.lastCall as [
+      Parameters<ComponentProps<typeof StoryVariationComparison>['onVisit']>[0],
+    ];
+    expect(visit).toMatchObject({
+      stepRef: 'procurement#step-1',
+      fieldName: 'amount',
+    });
+    view.unmount();
+    render(
+      <StoryVariationComparison {...props} restoreState={visit.restoreState} />,
+      { wrapper },
+    );
+    expect(await region().findByRole('button', { name: field })).toHaveFocus();
+    fireEvent.click(region().getByRole('button', { name: '补写第二例' }));
+    expect(props.onDraft).toHaveBeenCalledExactlyOnceWith(expect.any(Object), {
+      kind: 'variation',
+      revision: 1,
+      stepRef,
+    });
+  },
+);
+
+it('uses a keyboard menu to prepare either proposal for the exact focused pair', async () => {
+  const { props } = documentWithCandidates();
+  render(<StoryVariationComparison {...props} />, {
+    wrapper: storyQueryTestProvider(),
+  });
+  await region().findByRole('button', { name: '讨论这一步' });
+  const trigger = region().getByRole('button', { name: '起草方案' });
+  const split = '拆分签约前的步骤';
+  const reuse = '共用履约凭证';
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(screen.queryByRole('button', { name: split })).toBeNull();
+  expect(screen.queryByRole('button', { name: reuse })).toBeNull();
+
+  trigger.focus();
+  const openMenu = async () => {
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    const menu = within(await screen.findByRole('menu'));
+    const first = menu.getByRole('menuitem', { name: split });
+    await waitFor(() => expect(first).toHaveFocus());
+    return first;
+  };
+  fireEvent.keyDown(await openMenu(), { key: 'Escape' });
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(props.onDraft).not.toHaveBeenCalled();
+
+  const pair = {
+    kind: 'comparison',
+    revision: 1,
+    stepRef: 'procurement#step-1',
+    comparisonFlowId: 'variant',
+    comparisonStepRef: 'variant#step-1',
+  };
+  const first = await openMenu();
+  expect(first).toHaveAccessibleDescription(
+    '单独描述询价、报价等签约前的步骤。',
+  );
+  fireEvent.keyDown(first, { key: 'Enter' });
+  expect(props.onDraft).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      focus: { kind: 'canvas' },
+      prompt: expect.stringContaining('procurement#step-1'),
+    }),
+    { ...pair, variationKind: 'pre_contract' },
+  );
+
+  fireEvent.keyDown(await openMenu(), { key: 'ArrowDown' });
+  const second = screen.getByRole('menuitem', { name: reuse });
+  await waitFor(() => expect(second).toHaveFocus());
+  expect(second).toHaveAccessibleDescription(
+    '核对不同凭证能否证明同一项履约。',
+  );
+  fireEvent.keyDown(second, { key: 'Enter' });
+  expect(props.onDraft).toHaveBeenCalledTimes(2);
+  expect(props.onDraft).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      focus: { kind: 'canvas' },
+      prompt: expect.stringContaining('variant#step-1'),
+    }),
+    { ...pair, variationKind: 'roleify_and_invert_dependency' },
+  );
+});
+
+it('requires reopening a proposal after the focused difference disappears in a new revision', async () => {
+  const { props, compare } = documentWithCandidates();
+  const view = render(<StoryVariationComparison {...props} />, {
+    wrapper: storyQueryTestProvider(),
+  });
+  await region().findByRole('button', { name: '讨论这一步' });
+  const openMenu = () =>
+    fireEvent.keyDown(region().getByRole('button', { name: '起草方案' }), {
+      key: 'ArrowDown',
+    });
+  const proposal = '共用履约凭证';
+  openMenu();
+  expect(await screen.findByRole('menuitem', { name: proposal })).toBeVisible();
+
+  const refreshed = deferredStoryRead<void>();
+  const original = compare.getMockImplementation()!;
+  compare.mockImplementationOnce(async (request) => {
+    await refreshed.promise;
+    const pair = await original(request);
+    const before = pair.before!;
+    const after = pair.after!;
+    return {
+      before,
+      after: {
+        ...after,
+        scenes: [
+          { ...after.scenes[0]!, documentCard: before.scenes[0]!.documentCard },
+        ],
+      },
+    };
+  });
+  view.rerender(
+    <StoryVariationComparison
+      {...props}
+      source={{ ...props.source, revision: 2 }}
+    />,
+  );
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(region().getByRole('button', { name: '起草方案' })).toBeDisabled();
+
+  await act(async () => refreshed.resolve());
+  await region().findByRole('checkbox', { name: '只看差异 0' });
+  expect(screen.queryByRole('menuitem', { name: proposal })).toBeNull();
+  expect(props.onDraft).not.toHaveBeenCalled();
+  openMenu();
+  fireEvent.click(await screen.findByRole('menuitem', { name: proposal }));
+  expect(props.onDraft).toHaveBeenCalledExactlyOnceWith(expect.any(Object), {
+    kind: 'comparison',
+    revision: 2,
+    comparisonFlowId: 'variant',
+    variationKind: 'roleify_and_invert_dependency',
+  });
+});
+
+it('keeps selected one-sided scope, then clears it when a filter hides the step', async () => {
   const { props, compare } = documentWithCandidates();
   const variant = props.flows[1]!;
   const added = variant.steps[1]!;
@@ -614,30 +860,84 @@ it('passes a variant-only change step to comparison and independent example draf
     variantId: variant.flowId,
   });
   const extra = storySnapshot([variant]).projection.scenes[1]!;
+  const after = pair.after!;
+  const first = after.scenes[0]!;
   compare.mockResolvedValue({
     ...pair,
-    after: { ...pair.after!, scenes: [...pair.after!.scenes, extra] },
+    after: {
+      ...after,
+      scenes: [
+        {
+          ...first,
+          engineeringXRay: { ...first.engineeringXRay!, derived: [] },
+        },
+        extra,
+      ],
+    },
   });
   render(<StoryVariationComparison {...props} />, {
     wrapper: storyQueryTestProvider(),
   });
-  chooseOption(
-    await region().findByRole('combobox', { name: '选定变化点' }),
-    /对照例第 2 步/,
+  const focus = await region().findByRole('combobox', { name: '聚焦步骤' });
+  const extraOption = /对照例第 2 步 · 交付请求/;
+  chooseOption(focus, extraOption);
+  expect(focus).toHaveTextContent('交付请求');
+  expect(region().getByText('交付请求：对照例这一步尚未配对。')).toBeVisible();
+  expect(
+    region().getByRole('checkbox', { name: /只看差异/ }),
+  ).not.toBeChecked();
+  expect(
+    region().getByRole('radio', { name: '全部 2', checked: true }),
+  ).toBeVisible();
+
+  const selected = {
+    revision: 1,
+    stepRef: undefined,
+    comparisonFlowId: variant.flowId,
+    comparisonStepRef: added.ref,
+  };
+  fireEvent.click(region().getByRole('button', { name: '讨论这一步' }));
+  expect(props.onDraft).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      readOnly: true,
+      prompt: expect.stringContaining(added.ref),
+    }),
+    { kind: 'comparison', ...selected },
   );
-  for (const [name, kind] of [
-    ['讨论变化与复用', 'comparison'],
-    ['补写第二例', 'variation'],
-  ]) {
-    fireEvent.click(region().getByRole('button', { name }));
-    expect(props.onDraft).toHaveBeenLastCalledWith(expect.any(Object), {
-      kind,
-      revision: 1,
-      stepRef: undefined,
-      comparisonFlowId: variant.flowId,
-      comparisonStepRef: added.ref,
-    });
-  }
+  fireEvent.click(region().getByRole('button', { name: '补写第二例' }));
+  expect(props.onDraft).toHaveBeenLastCalledWith(expect.any(Object), {
+    kind: 'variation',
+    ...selected,
+  });
+
+  fireEvent.click(region().getByRole('radio', { name: '变化点 1' }));
+  expect(focus).toHaveTextContent('全部差异');
+  expect(region().getAllByRole('article')).toHaveLength(1);
+  expect(region().queryByRole('button', { name: '讨论这一步' })).toBeNull();
+  const all = { kind: 'comparison', revision: 1, comparisonFlowId: 'variant' };
+  fireEvent.click(region().getByRole('button', { name: '讨论差异' }));
+  expect(props.onDraft).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      readOnly: true,
+      prompt: expect.not.stringContaining(added.ref),
+    }),
+    all,
+  );
+  fireEvent.keyDown(region().getByRole('button', { name: '起草方案' }), {
+    key: 'ArrowDown',
+  });
+  fireEvent.click(
+    await screen.findByRole('menuitem', { name: '拆分签约前的步骤' }),
+  );
+  expect(props.onDraft).toHaveBeenLastCalledWith(expect.any(Object), {
+    ...all,
+    variationKind: 'pre_contract',
+  });
+
+  chooseOption(focus, extraOption);
+  expect(region().getByRole('checkbox', { name: /只看差异/ })).toBeChecked();
+  expect(region().getAllByRole('article')).toHaveLength(2);
+  expect(region().getByRole('button', { name: '讨论这一步' })).toBeEnabled();
 });
 
 it('keeps comparison navigation available but disables modeling from a breach branch', async () => {
@@ -661,14 +961,9 @@ it('keeps comparison navigation available but disables modeling from a breach br
     />,
     { wrapper: storyQueryTestProvider() },
   );
-  await region().findByRole('combobox', { name: '选定变化点' });
+  await region().findByRole('combobox', { name: '聚焦步骤' });
   expect(region().getByText(/请从原履约故事发起/)).toBeVisible();
-  for (const name of [
-    '补写第二例',
-    '讨论变化与复用',
-    '复用履约',
-    '抽离签约前渠道',
-  ]) {
+  for (const name of ['补写第二例', '讨论这一步', '起草方案']) {
     const button = region().getByRole('button', { name });
     expect(button).toBeDisabled();
     fireEvent.click(button);

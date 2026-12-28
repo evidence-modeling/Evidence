@@ -142,6 +142,7 @@ export function StoryVariationComparison({
   return (
     <VariationComparisonView
       key={viewKey}
+      revision={source.revision}
       baseStoryId={baseStoryId}
       baseTitle={baseTitle}
       variantTitle={variantTitle}
@@ -164,7 +165,7 @@ export function StoryVariationComparison({
       onSelect={(id) => onSelect(baseStoryId, id)}
       onVisit={onVisit}
       onViewConcept={onViewConcept}
-      onDraft={(task, action, changePoint) => {
+      onDraft={(task, action, scope) => {
         if (busy || evolutionUnavailable || baseFlow?.source !== 'authored')
           return;
         if (
@@ -172,14 +173,18 @@ export function StoryVariationComparison({
           (!variantId || !base || !variant || comparison.loading || error)
         )
           return;
-        const stepRef = changePoint
-          ? changePoint.base?.target?.stepRef
-          : action.kind === 'variation'
-            ? originStepRef
-            : undefined;
-        const readOnly = action.kind === 'comparison' && !action.variationKind;
+        const changePoint = typeof scope === 'string' ? undefined : scope;
+        const baseStep = changePoint?.base;
         const variantStep = changePoint?.variant;
+        const stepRef =
+          typeof scope === 'string' ? scope : baseStep?.target?.stepRef;
         const comparisonStepRef = variantStep?.target?.stepRef;
+        const baseStepLabel =
+          stepRef &&
+          (baseStep
+            ? `${baseStep.scene.documentCard.title}（${stepRef}）`
+            : stepRef);
+        const readOnly = action.kind === 'comparison' && !action.variationKind;
         onDraft(
           {
             focus: { kind: 'canvas' },
@@ -187,13 +192,15 @@ export function StoryVariationComparison({
             prompt: [
               task,
               `主例：${baseTitle}（${baseStoryId}）。`,
-              stepRef && `主例步骤：${stepRef}。`,
-              (action.kind === 'comparison' ||
-                (!stepRef && comparisonStepRef)) &&
+              baseStepLabel && `主例步骤：${baseStepLabel}。`,
+              (action.kind === 'comparison' || comparisonStepRef) &&
                 `对照例：${variantTitle}（${variantId}）。`,
               variantStep &&
-                `选定变化点的对照例步骤：${variantStep.scene.documentCard.title}（${variantStep.stepRef}）。`,
-              '请先核对实际输入、变化点和共享履约，保留两例各自的履约事实。',
+                comparisonStepRef &&
+                `对照例步骤：${variantStep.scene.documentCard.title}（${comparisonStepRef}）。`,
+              action.kind === 'comparison'
+                ? '请以两例实际记录的业务输入、履约步骤和凭证为依据。'
+                : '请区分已有的履约事实和需要补写的示例数据。',
             ]
               .filter(Boolean)
               .join('\n'),

@@ -1,6 +1,12 @@
 import type { StoryReviewRequest } from '@evidence/model-session/story-review';
 import {
   Button,
+  Checkbox,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Empty,
   EmptyTitle,
   Select,
@@ -12,16 +18,17 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from '@evidence/desktop-ui-kit';
-import { Code, ListFilter, X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type {
-  BusinessComparisonRow as Row,
-  ComparisonSource,
-  VariationComparisonFilter,
-  VariationComparisonRestoreState,
-  VariationComparisonSelection,
-  VariationComparisonSide,
-  VariationComparisonVisitTarget,
+import {
+  comparisonSummary,
+  type BusinessComparisonRow as Row,
+  type ComparisonSource,
+  type VariationComparisonFilter,
+  type VariationComparisonRestoreState,
+  type VariationComparisonSelection,
+  type VariationComparisonSide,
+  type VariationComparisonVisitTarget,
 } from '../../model/variationComparison';
 import {
   classificationLabels,
@@ -38,6 +45,32 @@ type VariationKind = Extract<
 export type ComparisonAction =
   | { kind: 'variation' }
   | { kind: 'comparison'; variationKind?: VariationKind };
+
+const draftPlans = [
+  {
+    label: '拆分签约前的步骤',
+    description: '单独描述询价、报价等签约前的步骤。',
+    variationKind: 'pre_contract',
+    task: '请起草一份方案，说明如何单独描述询价、报价等签约前的步骤，并核对哪些签约与履约步骤可共用。只写方案，不修改模型。',
+  },
+  {
+    label: '共用履约凭证',
+    description: '核对不同凭证能否证明同一项履约。',
+    variationKind: 'roleify_and_invert_dependency',
+    task: '请起草一份方案，核对不同凭证能否证明同一项履约，并说明由谁提供凭证、由谁确认、各自依据哪些前序步骤。只写方案，不修改模型。',
+  },
+] as const satisfies readonly {
+  label: string;
+  description: string;
+  variationKind: VariationKind;
+  task: string;
+}[];
+
+const matchesFilter = (row: Row, filter: VariationComparisonFilter) =>
+  filter === 'all' ||
+  (filter === 'differences'
+    ? row.hasDifferences
+    : row.classification === filter);
 const rowElements = (viewport: HTMLElement) =>
   Array.from(viewport.querySelectorAll<HTMLElement>('[data-variation-row]'));
 const toggleKey = (keys: readonly string[], key: string, add: boolean) =>
@@ -71,6 +104,7 @@ function comparisonSections(rows: readonly Row[]) {
 }
 
 export function VariationComparisonView({
+  revision,
   baseStoryId,
   baseTitle,
   variantTitle,
@@ -93,6 +127,7 @@ export function VariationComparisonView({
   onViewConcept,
   onDraft,
 }: {
+  revision: number;
   baseStoryId: string;
   baseTitle: string;
   variantTitle?: string;
@@ -118,15 +153,23 @@ export function VariationComparisonView({
     location: { flowId: string; stepKey: string },
     restoreState: VariationComparisonRestoreState,
   ) => void;
-  onDraft: (task: string, action: ComparisonAction, changePoint?: Row) => void;
+  onDraft: (
+    task: string,
+    action: ComparisonAction,
+    scope?: Row | string,
+  ) => void;
 }) {
   const back = useRef<HTMLButtonElement>(null);
   const select = useRef<HTMLButtonElement>(null);
   const retry = useRef<HTMLButtonElement>(null);
   const differenceToggle = useRef<HTMLButtonElement>(null);
   const viewport = useRef<HTMLElement>(null);
+  const header = useRef<HTMLElement>(null);
+  const footer = useRef<HTMLElement>(null);
   const pendingRestore = useRef(restoreState);
-  const changePointLabel = useId();
+  const differencesId = useId();
+  const focusId = useId();
+  const planDescriptionId = useId();
   const scrollToChangePoint = useRef<string>(undefined);
   const [changePointKey, setChangePointKey] = useState(
     restoreState?.changePointKey,
@@ -144,45 +187,55 @@ export function VariationComparisonView({
   });
   const [visitError, setVisitError] = useState<VariationComparisonSelection>();
   const [restoreMessage, setRestoreMessage] = useState<string>();
+  const [openProposalScope, setOpenProposalScope] = useState<string>();
   if (expanded.variantId !== variantId) {
     setExpanded({ variantId, rows: undefined, system: [] });
     setVisitError(undefined);
     setRestoreMessage(undefined);
-    setChangePointKey(undefined);
+    if (changePointKey !== undefined && changePointKey !== allChangePoints)
+      setChangePointKey(allChangePoints);
   }
 
-  const sourceKey =
-    originStepRef &&
-    rows.find(({ base }) => base?.stepRef === originStepRef)?.key;
+  const sourceRow = originStepRef
+    ? rows.find(({ base }) => base?.stepRef === originStepRef)
+    : undefined;
+  const sourceKey = sourceRow?.key;
   const firstKey = sourceKey ?? rows[0]?.key;
   const differenceOnly = filter === 'differences';
   const allSections = useMemo(() => comparisonSections(rows), [rows]);
-  const differences = useMemo(
-    () => rows.filter(({ hasDifferences }) => hasDifferences),
-    [rows],
-  );
-  const differingRowKeys = useMemo(
-    () => differences.map(({ key }) => key),
-    [differences],
-  );
-  const changePoints = useMemo(
-    () =>
-      differences.filter(
-        ({ base, variant }) => base?.target || variant?.target,
-      ),
-    [differences],
-  );
-  const changePoint = changePoints.find(
-    ({ key }) => key === (changePointKey ?? sourceKey),
-  );
-  const sections = allSections.filter((section) => {
-    if (filter === 'all') return true;
-    if (differenceOnly)
-      return !('row' in section) || section.row.hasDifferences;
-    return (
-      ('row' in section ? section.row.classification : 'single') === filter
-    );
-  });
+  const { counts, differingRowKeys, changePoints } = useMemo(() => {
+    const counts = { changed: 0, shared: 0, single: 0, unverified: 0 };
+    const differingRowKeys: string[] = [];
+    const changePoints: Row[] = [];
+    for (const row of rows) {
+      counts[row.classification]++;
+      if (row.hasDifferences) {
+        differingRowKeys.push(row.key);
+        if (row.base?.target || row.variant?.target) changePoints.push(row);
+      }
+    }
+    return { counts, differingRowKeys, changePoints };
+  }, [rows]);
+  const ready = !!variantId && resultAvailable && !loading && !error;
+  const wantedKey =
+    changePointKey ?? (sourceRow?.hasDifferences ? sourceKey : undefined);
+  const changePoint = ready
+    ? changePoints.find(({ key }) => key === wantedKey)
+    : undefined;
+  const focus =
+    changePoint && matchesFilter(changePoint, filter) ? changePoint : undefined;
+  if (ready && wantedKey && wantedKey !== allChangePoints && !focus)
+    setChangePointKey(allChangePoints);
+
+  const sections =
+    filter === 'all'
+      ? allSections
+      : allSections.filter((section) =>
+          matchesFilter(
+            'row' in section ? section.row : section.base[0]!,
+            filter,
+          ),
+        );
   const initial = allSections.find((section) =>
     'row' in section
       ? section.row.key === firstKey
@@ -201,10 +254,34 @@ export function VariationComparisonView({
         : firstKey
           ? [firstKey]
           : []);
-  const ready = !!variantId && resultAvailable && !loading && !error;
-  const unverifiedCount = rows.filter(
-    ({ classification }) => classification === 'unverified',
-  ).length;
+  const variationFocus =
+    focus ??
+    (ready &&
+    sourceRow &&
+    changePointKey === undefined &&
+    matchesFilter(sourceRow, filter)
+      ? sourceRow
+      : undefined);
+  const variationScope =
+    variationFocus ??
+    (!ready && changePointKey === undefined ? originStepRef : undefined);
+  const focusedTitle = (focus?.base ?? focus?.variant)?.scene.documentCard
+    .title;
+  const cannotDraft = busy || evolutionUnavailable;
+  const cannotDraftComparison = cannotDraft || !ready;
+  const proposalScope = cannotDraftComparison
+    ? undefined
+    : JSON.stringify([
+        revision,
+        variantId,
+        focus?.key,
+        focus?.base?.target?.stepRef,
+        focus?.variant?.target?.stepRef,
+      ]);
+  const proposalMenuOpen =
+    proposalScope !== undefined && openProposalScope === proposalScope;
+  if (openProposalScope !== undefined && !proposalMenuOpen)
+    setOpenProposalScope(undefined);
   const titles =
     baseTitle === variantTitle
       ? { base: `${baseTitle}（主例）`, variant: `${variantTitle}（对照例）` }
@@ -213,6 +290,35 @@ export function VariationComparisonView({
   useLayoutEffect(() => {
     if (!viewport.current?.contains(document.activeElement))
       back.current?.focus({ preventScroll: true });
+  }, []);
+
+  useLayoutEffect(() => {
+    const container = viewport.current;
+    const top = header.current;
+    const bottom = footer.current;
+    if (!container || !top || !bottom) return;
+    const measure = () => {
+      // Only rows need clearance. Padding the whole viewport can make focus on
+      // the sticky footer scroll to its normal-flow position at the very end.
+      container.style.setProperty(
+        '--comparison-header-height',
+        getComputedStyle(top).position === 'sticky'
+          ? `${top.offsetHeight}px`
+          : '0px',
+      );
+      container.style.setProperty(
+        '--comparison-footer-height',
+        getComputedStyle(bottom).position === 'sticky'
+          ? `${bottom.offsetHeight}px`
+          : '0px',
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    observer.observe(top);
+    observer.observe(bottom);
+    return () => observer.disconnect();
   }, []);
 
   useLayoutEffect(() => {
@@ -283,18 +389,56 @@ export function VariationComparisonView({
 
   useLayoutEffect(() => {
     const key = scrollToChangePoint.current;
-    const container = viewport.current;
-    if (!key || !container) return;
     scrollToChangePoint.current = undefined;
-    const row = rowElements(container).find(
-      (item) => item.dataset.variationRow === key,
+    const container = viewport.current;
+    if (!container || !focus) return;
+    const revealForMenu =
+      proposalMenuOpen &&
+      footer.current &&
+      getComputedStyle(footer.current).position === 'sticky';
+    if (!revealForMenu && key !== focus.key) return;
+    const rowHeader = rowElements(container)
+      .find((item) => item.dataset.variationRow === focus.key)
+      ?.querySelector('[data-variation-row-toggle]');
+    if (!rowHeader) return;
+    const bounds = container.getBoundingClientRect();
+    const visibleTop = Math.max(
+      header.current?.getBoundingClientRect().bottom ?? bounds.top,
+      bounds.top,
     );
-    if (row)
-      container.scrollTop +=
-        row.getBoundingClientRect().top -
-        (container.querySelector('header')?.getBoundingClientRect().bottom ??
-          container.getBoundingClientRect().top);
-  }, [changePointKey, filter]);
+    const visibleBottom = Math.min(
+      footer.current?.getBoundingClientRect().top ?? bounds.bottom,
+      bounds.bottom,
+    );
+    const row = rowHeader.getBoundingClientRect();
+    if (row.top < visibleTop || row.bottom > visibleBottom)
+      container.scrollTop = Math.max(
+        0,
+        container.scrollTop + row.top - visibleTop,
+      );
+  }, [focus, filter, proposalMenuOpen]);
+
+  const selectFilter = (next: VariationComparisonFilter) => {
+    if (variationFocus && !matchesFilter(variationFocus, next))
+      setChangePointKey(allChangePoints);
+    if (differenceOnly !== (next === 'differences'))
+      setExpanded((state) => ({ ...state, rows: undefined }));
+    setFilter(next);
+  };
+
+  const selectFocus = (key: string) => {
+    if (key === allChangePoints) {
+      setChangePointKey(key);
+      return;
+    }
+    const point = changePoints.find((row) => row.key === key);
+    if (!point) return;
+    setChangePointKey(key);
+    scrollToChangePoint.current = key;
+    if (!matchesFilter(point, filter)) setFilter('differences');
+    if (!openRows.includes(key))
+      setExpanded((state) => ({ ...state, rows: [...openRows, key] }));
+  };
 
   const visit = (
     row: Row,
@@ -309,9 +453,13 @@ export function VariationComparisonView({
     if (!target || !variantId || !container) return;
     const elements = rowElements(container);
     const viewportTop = container.getBoundingClientRect().top;
+    const contentTop = Math.max(
+      viewportTop,
+      header.current?.getBoundingClientRect().bottom ?? viewportTop,
+    );
     const anchor =
       elements.find(
-        (item) => item.getBoundingClientRect().bottom > viewportTop,
+        (item) => item.getBoundingClientRect().bottom > contentTop,
       ) ?? elements.find((item) => item.dataset['variationRow'] === row.key);
     const selected = {
       rowKey: row.key,
@@ -368,6 +516,7 @@ export function VariationComparisonView({
       independent={independent}
       titles={titles}
       source={row.key === sourceKey}
+      focused={row.key === focus?.key}
       engineering={localEngineering}
       differenceOnly={differenceOnly}
       expanded={openRows.includes(row.key)}
@@ -402,7 +551,10 @@ export function VariationComparisonView({
       aria-label="双例同屏对照"
       className="@container flex h-full min-h-0 flex-col overflow-auto bg-surface text-sm"
     >
-      <header className="sticky top-0 z-10 shrink-0 bg-surface">
+      <header
+        ref={header}
+        className="top-0 z-10 shrink-0 bg-surface [@media(min-height:36rem)]:sticky"
+      >
         <div className="flex min-h-12 items-center justify-between gap-3 border-b border-border px-3 @min-[480px]:min-h-[52px] @min-[480px]:px-5">
           <h1 className="text-base font-semibold">双例同屏对照</h1>
           <Button
@@ -416,8 +568,8 @@ export function VariationComparisonView({
             <X aria-hidden="true" />
           </Button>
         </div>
-        <div className="space-y-2 px-3 py-2 @min-[480px]:px-5 @min-[480px]:py-3">
-          <div className="grid grid-cols-2 items-center gap-x-2">
+        <div className="flex flex-col gap-2 px-3 py-2 @min-[480px]:px-5 @min-[480px]:py-3">
+          <div className="grid items-center gap-2 @min-[640px]:grid-cols-2">
             <div className="flex min-w-0 items-baseline gap-2">
               <span className="shrink-0 text-xs text-muted-foreground">
                 主例
@@ -426,141 +578,149 @@ export function VariationComparisonView({
                 {baseTitle}
               </strong>
             </div>
-            {examples.length > 0 && (
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  对照例
-                </span>
-                <Select
-                  value={variantId ?? ''}
-                  onValueChange={(id) => {
-                    pendingRestore.current = undefined;
-                    onSelect(id);
-                  }}
-                >
-                  <SelectTrigger
-                    ref={select}
-                    aria-label="选择对照故事"
-                    className="min-w-0"
-                  >
-                    <SelectValue placeholder="请选择第二例" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {examples.map(({ id, title }) => (
-                        <SelectItem key={id} value={id}>
-                          {title}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-          </div>
-          {variantId && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {ready && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    ref={differenceToggle}
-                    type="button"
-                    size="sm"
-                    variant={differenceOnly ? 'default' : 'outline'}
-                    aria-pressed={differenceOnly}
-                    onClick={() => {
-                      setFilter(differenceOnly ? 'all' : 'differences');
-                      setExpanded((state) => ({ ...state, rows: undefined }));
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              {examples.length > 0 && (
+                <div className="flex min-w-0 max-w-full items-center gap-2">
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    对照例
+                  </span>
+                  <Select
+                    value={variantId ?? ''}
+                    onValueChange={(id) => {
+                      pendingRestore.current = undefined;
+                      scrollToChangePoint.current = undefined;
+                      onSelect(id);
                     }}
                   >
-                    <ListFilter aria-hidden="true" data-icon="inline-start" />
-                    只看差异 {differingRowKeys.length}
-                  </Button>
-                  <ToggleGroup
-                    type="single"
-                    aria-label="对照范围"
-                    value={differenceOnly ? '' : filter}
-                    className="max-w-full flex-wrap bg-transparent p-0"
-                    onValueChange={(value) => {
-                      if (!value) return;
-                      setFilter(value as (typeof filters)[number]);
-                      if (differenceOnly)
-                        setExpanded((state) => ({ ...state, rows: undefined }));
-                    }}
-                  >
-                    {filters.map((id) => (
-                      <ToggleGroupItem
-                        key={id}
-                        value={id}
-                        className="h-control border border-transparent data-[state=on]:border-border data-[state=on]:shadow-none"
-                      >
-                        {id === 'all' ? '全部' : classificationLabels[id]}{' '}
-                        {id === 'all'
-                          ? rows.length
-                          : rows.filter(
-                              ({ classification }) => classification === id,
-                            ).length}
-                      </ToggleGroupItem>
-                    ))}
-                  </ToggleGroup>
+                    <SelectTrigger
+                      ref={select}
+                      aria-label="选择对照故事"
+                      className="w-41 max-w-full"
+                    >
+                      <SelectValue placeholder="请选择第二例" />
+                    </SelectTrigger>
+                    <SelectContent className="max-w-[calc(100vw-1rem)]">
+                      <SelectGroup>
+                        {examples.map(({ id, title }) => (
+                          <SelectItem
+                            key={id}
+                            value={id}
+                            className="wrap-anywhere"
+                          >
+                            {title}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
                 </div>
               )}
-              <Button
-                size="sm"
-                variant="outline"
-                aria-pressed={localEngineering}
-                className="ml-auto"
-                onClick={() => {
-                  pendingRestore.current = undefined;
-                  setLocalEngineering(!localEngineering);
-                }}
-              >
-                <Code aria-hidden="true" data-icon="inline-start" />
-                工程详情
-              </Button>
+              {ready && (
+                <label
+                  htmlFor={differencesId}
+                  className="flex min-h-control cursor-pointer items-center gap-2 text-xs"
+                >
+                  <Checkbox
+                    ref={differenceToggle}
+                    id={differencesId}
+                    className="size-3"
+                    checked={differenceOnly}
+                    onCheckedChange={(checked) =>
+                      selectFilter(checked === true ? 'differences' : 'all')
+                    }
+                  />
+                  只看差异 {differingRowKeys.length}
+                </label>
+              )}
+            </div>
+          </div>
+          {variantId && (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              {ready && (
+                <ToggleGroup
+                  type="single"
+                  role="radiogroup"
+                  aria-label="对照范围"
+                  value={differenceOnly ? '' : filter}
+                  className="max-w-full flex-wrap bg-transparent p-0"
+                  onValueChange={(value) => {
+                    if (value) selectFilter(value as (typeof filters)[number]);
+                  }}
+                >
+                  {filters.map((id) => (
+                    <ToggleGroupItem
+                      key={id}
+                      value={id}
+                      className="h-control border border-transparent data-[state=on]:border-border data-[state=on]:shadow-none"
+                    >
+                      {id === 'all' ? '全部' : classificationLabels[id]}{' '}
+                      {id === 'all' ? rows.length : counts[id]}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              )}
+              <div className="ml-auto flex max-w-full items-center justify-end gap-2">
+                {ready && (
+                  <>
+                    <label
+                      htmlFor={focusId}
+                      className="shrink-0 text-xs text-muted-foreground"
+                    >
+                      聚焦步骤
+                    </label>
+                    <Select
+                      value={focus?.key ?? allChangePoints}
+                      disabled={changePoints.length === 0}
+                      onValueChange={selectFocus}
+                    >
+                      <SelectTrigger id={focusId} className="w-40">
+                        <SelectValue>{focusedTitle ?? '全部差异'}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent className="max-w-[calc(100vw-1rem)]">
+                        <SelectGroup>
+                          <SelectItem value={allChangePoints}>
+                            全部差异
+                          </SelectItem>
+                          {changePoints.map(({ key, base, variant }) => {
+                            const step = (base?.target ? base : variant!).scene;
+                            return (
+                              <SelectItem
+                                key={key}
+                                value={key}
+                                className="wrap-anywhere"
+                              >
+                                {base?.target ? '主例' : '对照例'}第{' '}
+                                {step.stepIndex} 步 · {step.documentCard.title}
+                              </SelectItem>
+                            );
+                          })}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-pressed={localEngineering}
+                  className="shrink-0"
+                  onClick={() => {
+                    pendingRestore.current = undefined;
+                    setLocalEngineering(!localEngineering);
+                  }}
+                >
+                  工程详情
+                </Button>
+              </div>
             </div>
           )}
-          {ready && changePoints.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <label
-                htmlFor={changePointLabel}
-                className="text-xs text-muted-foreground"
-              >
-                选定变化点
-              </label>
-              <Select
-                value={changePoint?.key ?? allChangePoints}
-                onValueChange={(key) => {
-                  setChangePointKey(key);
-                  if (key === allChangePoints) return;
-                  scrollToChangePoint.current = key;
-                  setFilter('differences');
-                  setExpanded((state) => ({
-                    ...state,
-                    rows: openRows.includes(key)
-                      ? openRows
-                      : [...openRows, key],
-                  }));
-                }}
-              >
-                <SelectTrigger
-                  id={changePointLabel}
-                  className="min-w-0 max-w-full"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={allChangePoints}>全部变化点</SelectItem>
-                  {changePoints.map(({ key, base, variant }) => (
-                    <SelectItem key={key} value={key}>
-                      {base
-                        ? `主例第 ${base.scene.stepIndex} 步 · ${base.scene.documentCard.title}`
-                        : `对照例第 ${variant!.scene.stepIndex} 步 · ${variant!.scene.documentCard.title}`}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          {ready && (
+            <p
+              role="status"
+              className="text-xs text-muted-foreground wrap-anywhere"
+            >
+              {comparisonSummary(rows, differingRowKeys.length, focus)}
+            </p>
           )}
           {invalidCandidate && (
             <p role="status" className="text-xs text-warning">
@@ -596,9 +756,9 @@ export function VariationComparisonView({
               步共同上下文，查看全部可展开。
             </p>
           )}
-          {ready && unverifiedCount > 0 && !differenceOnly && (
+          {ready && counts.unverified > 0 && !differenceOnly && (
             <p className="text-xs text-muted-foreground">
-              有 {unverifiedCount} 步待核对，在「全部」中查看。
+              有 {counts.unverified} 步待核对，在「全部」中查看。
             </p>
           )}
           {restoreMessage && (
@@ -608,27 +768,31 @@ export function VariationComparisonView({
           )}
         </div>
       </header>
-      <div className="flex w-full flex-1 flex-col gap-2 px-3 pb-2 @min-[480px]:px-5">
+      <div className="flex w-full flex-1 flex-col gap-2 px-3 pb-2 @min-[480px]:px-5 [&_button]:scroll-mt-(--comparison-header-height) [&_button]:scroll-mb-(--comparison-footer-height)">
         {examples.length === 0 && (
           <Empty>
             <EmptyTitle>暂无可对照的第二例</EmptyTitle>
           </Empty>
         )}
-        {sections.map((section) => {
-          if ('row' in section) return renderRow(section.row);
-          return (
-            <div
-              key={section.key}
-              className="grid grid-cols-1 gap-2 @min-[640px]:grid-cols-2"
-            >
-              {[section.base, section.variant].map((column) => (
-                <div key={column[0].key} className="min-w-0 space-y-2">
-                  {column.map((row) => renderRow(row, true))}
-                </div>
-              ))}
-            </div>
-          );
-        })}
+        {ready &&
+          sections.map((section) => {
+            if ('row' in section) return renderRow(section.row);
+            return (
+              <div
+                key={section.key}
+                className="grid grid-cols-1 gap-2 @min-[640px]:grid-cols-2"
+              >
+                {[section.base, section.variant].map((column) => (
+                  <div
+                    key={column[0].key}
+                    className="flex min-w-0 flex-col gap-2"
+                  >
+                    {column.map((row) => renderRow(row, true))}
+                  </div>
+                ))}
+              </div>
+            );
+          })}
         {ready && sections.length === 0 && (
           <Empty>
             <EmptyTitle>
@@ -638,11 +802,7 @@ export function VariationComparisonView({
               <Button
                 size="xs"
                 variant="outline"
-                onClick={() => {
-                  setFilter('all');
-                  if (differenceOnly)
-                    setExpanded((state) => ({ ...state, rows: undefined }));
-                }}
+                onClick={() => selectFilter('all')}
               >
                 查看全部
               </Button>
@@ -650,79 +810,115 @@ export function VariationComparisonView({
           </Empty>
         )}
       </div>
-      <footer className="sticky bottom-0 z-10 flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-3 py-2 @min-[480px]:min-h-14 @min-[480px]:px-5">
+      <footer
+        ref={footer}
+        className="bottom-0 z-10 flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-3 py-2 @min-[480px]:min-h-14 @min-[480px]:px-5 [@media(min-height:36rem)]:sticky"
+      >
         {evolutionUnavailable && (
           <p className="w-full text-xs text-muted-foreground">
             违约分支不能作为新例或抽象的主例，请从原履约故事发起。
           </p>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy || evolutionUnavailable}
-            onClick={() =>
-              onDraft(
-                '请起草可对照的第二例，明确改变的输入及其与主例共用的履约事实。',
-                { kind: 'variation' },
-                changePoint,
-              )
-            }
-          >
-            补写第二例
-          </Button>
-          {(variantId || invalidCandidate) && (
-            <Button size="sm" variant="outline" onClick={onBack}>
-              暂不抽象
-            </Button>
-          )}
-        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={cannotDraft}
+          onClick={() =>
+            onDraft(
+              '请起草可对照的第二例，说明哪些业务输入会变、哪些履约事实与主例相同。',
+              { kind: 'variation' },
+              variationScope,
+            )
+          }
+        >
+          补写第二例
+        </Button>
         {(variantId || invalidCandidate) && (
-          <div className="ml-auto flex flex-wrap justify-end gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || !ready || evolutionUnavailable}
-              onClick={() =>
-                onDraft(
-                  '请只讨论两例在业务输入、履约责任、凭证和完成依据上的差异，说明哪些应复用、分支或抽象，以及还缺哪些事实。不要修改模型。',
-                  { kind: 'comparison' },
-                  changePoint,
-                )
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <span className="text-xs text-muted-foreground">
+              仅讨论，不修改模型
+            </span>
+            <DropdownMenu
+              open={proposalMenuOpen}
+              onOpenChange={(open) =>
+                setOpenProposalScope(open ? proposalScope : undefined)
               }
             >
-              讨论变化与复用
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || !ready || evolutionUnavailable}
-              onClick={() =>
-                onDraft(
-                  '请起草抽离签约前渠道的方案，说明共用签约和履约步骤。',
-                  { kind: 'comparison', variationKind: 'pre_contract' },
-                  changePoint,
-                )
-              }
-            >
-              抽离签约前渠道
-            </Button>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={cannotDraftComparison}
+                  className="data-[state=open]:bg-accent"
+                >
+                  起草方案
+                  <ChevronDown aria-hidden="true" data-icon="inline-end" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                side="top"
+                align="end"
+                sideOffset={6}
+                collisionPadding={8}
+                className="w-72 max-w-[calc(100vw-1rem)]"
+                onCloseAutoFocus={(event) => {
+                  if (!cannotDraftComparison) return;
+                  const fallback = select.current ?? back.current;
+                  if (!fallback) return;
+                  event.preventDefault();
+                  fallback.focus({ preventScroll: true });
+                }}
+              >
+                <DropdownMenuGroup>
+                  {draftPlans.map(
+                    ({ label, description, variationKind, task }) => {
+                      const descriptionId = `${planDescriptionId}-${variationKind}`;
+                      return (
+                        <DropdownMenuItem
+                          key={variationKind}
+                          aria-label={label}
+                          aria-describedby={descriptionId}
+                          textValue={label}
+                          disabled={cannotDraftComparison}
+                          className="flex-col items-start gap-1 px-2.5 py-2 whitespace-normal"
+                          onSelect={() =>
+                            onDraft(
+                              task,
+                              { kind: 'comparison', variationKind },
+                              focus,
+                            )
+                          }
+                        >
+                          <span className="font-semibold">{label}</span>
+                          <span
+                            id={descriptionId}
+                            className="text-muted-foreground"
+                          >
+                            {description}
+                          </span>
+                        </DropdownMenuItem>
+                      );
+                    },
+                  )}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               size="sm"
               variant="default"
-              disabled={busy || !ready || evolutionUnavailable}
+              disabled={cannotDraftComparison}
+              className="min-w-[5.5rem]"
               onClick={() =>
                 onDraft(
-                  '请起草复用履约的方案，核对可复用步骤、确认凭据、角色和依赖方向。',
-                  {
-                    kind: 'comparison',
-                    variationKind: 'roleify_and_invert_dependency',
-                  },
-                  changePoint,
+                  focus
+                    ? '请只讨论聚焦步骤在两例中有何差异，说明哪些差异影响实际履约、还有哪些事实需要核对。不要修改模型。'
+                    : '请只讨论两例在业务输入、履约责任、凭证和完成依据上的差异，说明哪些可以共用、哪些需要分开，以及还缺哪些事实。不要修改模型。',
+                  { kind: 'comparison' },
+                  focus,
                 )
               }
             >
-              复用履约
+              {focus ? '讨论这一步' : '讨论差异'}
             </Button>
           </div>
         )}

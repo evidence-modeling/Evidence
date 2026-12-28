@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterAll, assert, beforeAll, describe, expect, it, vi } from 'vitest';
 import { previewDelivery as livePreviewOf } from '@evidence/runtime';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
@@ -369,7 +370,7 @@ describe('EditorScreen stage navigation', () => {
       await screen.findByRole('region', { name: '双例同屏对照' }),
     );
     fireEvent.click(
-      await comparison.findByRole('button', { name: /只看差异/ }),
+      await comparison.findByRole('checkbox', { name: /只看差异/ }),
     );
     const signing = comparison.getByRole('button', {
       name: /商品订单合同.*角色变化/,
@@ -417,15 +418,22 @@ describe('EditorScreen stage navigation', () => {
         name: '经询价报价签约 · 每件单价 · 查看字段',
       }),
     ).toHaveFocus();
-    expect(returned.getByRole('button', { name: /只看差异/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
+    expect(returned.getByRole('checkbox', { name: /只看差异/ })).toBeChecked();
+    const focus = returned.getByRole('combobox', { name: '聚焦步骤' });
+    chooseOption(focus, /主例第 1 步 · 商品订单合同/);
+    expect(
+      returned.getByText('商品订单合同：订购数量、每件单价等 4 个字段不同。'),
+    ).toBeVisible();
+    chooseOption(focus, /主例第 2 步 · 货款支付申请/);
+    await waitFor(() => expect(focus).toHaveFocus());
+    const user = userEvent.setup();
+    returned.getByRole('button', { name: '讨论这一步' }).focus();
+    await user.tab({ shift: true });
+    expect(returned.getByRole('button', { name: '起草方案' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: '共用履约凭证' }),
     );
-    chooseOption(
-      returned.getByRole('combobox', { name: '选定变化点' }),
-      /主例第 2 步 · 货款支付申请/,
-    );
-    fireEvent.click(returned.getByRole('button', { name: '复用履约' }));
     const input = screen.getByRole('textbox', { name: '业务场景' });
     expect((input as HTMLTextAreaElement).value).toContain(
       '对照例：经询价报价签约',
@@ -457,6 +465,64 @@ describe('EditorScreen stage navigation', () => {
       },
     });
   });
+
+  it.each([
+    { option: '全部差异', button: '讨论差异' },
+    {
+      option: '主例第 2 步 · 货款支付申请',
+      button: '讨论这一步',
+      stepRef: 'direct-order#bill',
+      comparisonStepRef: 'order-from-quotation#bill',
+    },
+  ])(
+    'T3 opens unsent, read-only discussion for $option',
+    async ({ option, button, stepRef, comparisonStepRef }) => {
+      const { document } = await loadStoryLensScenario('normal');
+      const api = readyProject(document);
+      const modeling = spyModelingRequests(api);
+      render(<EditorScreen rootPath="/models/procurement" />);
+      await screen.findByRole('heading', { name: '直接签约' });
+      await selectStoryTool('双例同屏对照');
+      const comparison = within(
+        await screen.findByRole('region', { name: '双例同屏对照' }),
+      );
+      chooseOption(
+        await comparison.findByRole('combobox', { name: '聚焦步骤' }),
+        option,
+      );
+      expect(comparison.getByText('仅讨论，不修改模型')).toBeVisible();
+      fireEvent.click(comparison.getByRole('button', { name: button }));
+      const input = screen.getByRole<HTMLTextAreaElement>('textbox', {
+        name: '业务场景',
+      });
+      expect(input.value).toContain('不要修改模型');
+      if (stepRef) {
+        expect(input.value).toContain(stepRef);
+        expect(input.value).toContain(comparisonStepRef);
+      } else {
+        expect(input.value).not.toContain('主例步骤：');
+      }
+      expect(modeling.starts).toHaveLength(0);
+      expect(api.calls.persistence).toHaveLength(0);
+
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await waitFor(() => expect(modeling.starts).toHaveLength(1));
+      const request = modeling.starts[0]!;
+      expect(request.mode).toBe('R');
+      expect(request.selection).toEqual({ flowId: 'direct-order', stepRef });
+      const action = request.action;
+      assert(action.kind === 'prompt');
+      expect(action.review).toEqual({
+        revision: api.agentMock.liveModel()!.revision,
+        target: {
+          kind: 'comparison',
+          comparisonFlowId: 'order-from-quotation',
+          ...(comparisonStepRef && { comparisonStepRef }),
+        },
+      });
+      expect(api.calls.persistence).toHaveLength(0);
+    },
+  );
 
   it('restores the right comparison field and shows unavailable if the runtime disconnects', async () => {
     const { document } = await loadStoryLensScenario('normal');
@@ -509,8 +575,12 @@ describe('EditorScreen stage navigation', () => {
     expect(unavailable.queryByRole('article')).toBeNull();
     expect(unavailable.queryByRole('button', { name: '重试' })).toBeNull();
     expect(
-      unavailable.getByRole('button', { name: '复用履约' }),
+      unavailable.getByRole('button', { name: '起草方案' }),
     ).toBeDisabled();
+    expect(
+      unavailable.getByRole('button', { name: '讨论差异' }),
+    ).toBeDisabled();
+    expect(screen.queryByRole('menu')).toBeNull();
     expect(compare).toHaveBeenCalledOnce();
     expect(startSession).not.toHaveBeenCalled();
     expect(invoke).not.toHaveBeenCalled();

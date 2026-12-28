@@ -105,6 +105,112 @@ export type BusinessComparisonRow = Omit<
   readonly resultChanged: boolean;
 };
 
+export function isBusinessComparisonField({
+  base,
+  variant,
+  group,
+}: BusinessComparisonField): boolean {
+  const left = base?.field;
+  const right = variant?.field;
+  return (
+    !left?.internalIdentifier &&
+    !right?.internalIdentifier &&
+    (group === 'submitted' ||
+      !!left?.isMoney ||
+      !!right?.isMoney ||
+      left?.emphasis === 'highlight' ||
+      right?.emphasis === 'highlight')
+  );
+}
+
+function displayFieldLabel(field: DocumentCardField | undefined) {
+  const label = field?.label.trim();
+  return label && label !== field?.name ? label : undefined;
+}
+
+const fieldHasKnownDifference = ({ differences }: BusinessComparisonField) =>
+  differences.some((difference) => difference !== 'example');
+
+const stepHasKnownDifference = (row: BusinessComparisonRow) =>
+  row.roleChanged ||
+  row.credentialChanged ||
+  row.sourceChanged ||
+  row.resultChanged ||
+  row.reasons.length > 0 ||
+  row.fields.some(fieldHasKnownDifference);
+
+export function comparisonSummary(
+  rows: readonly BusinessComparisonRow[],
+  differenceCount: number,
+  focus: BusinessComparisonRow | undefined,
+): string {
+  if (!focus) {
+    if (rows.length === 0) return '暂无可对照的步骤。';
+    let unmatched = 0;
+    let sampleGaps = 0;
+    for (const row of rows) {
+      if (!row.hasDifferences) continue;
+      if (!row.base || !row.variant) unmatched++;
+      else if (!stepHasKnownDifference(row)) sampleGaps++;
+    }
+    const known = differenceCount - unmatched - sampleGaps;
+    if (known === rows.length) return `${rows.length} 个步骤均有差异。`;
+    if (unmatched === rows.length) return `${unmatched} 个步骤尚未配对。`;
+    if (sampleGaps === rows.length) return `${sampleGaps} 个步骤的示例待核对。`;
+
+    const parts: string[] = [];
+    if (known > 0) parts.push(`${known} 步有差异`);
+    if (unmatched > 0) parts.push(`${unmatched} 步尚未配对`);
+    if (sampleGaps > 0) parts.push(`${sampleGaps} 步的示例待核对`);
+    if (parts.length) return `${rows.length} 个步骤中，${parts.join('，')}。`;
+    return rows.some(({ incomplete }) => incomplete)
+      ? '暂无已知差异，部分步骤待核对。'
+      : '暂无已知差异。';
+  }
+
+  const { base, variant } = focus;
+  const title = (base ?? variant)?.scene.documentCard.title || '该步骤';
+  if (!base || !variant)
+    return `${title}：${base ? '主例' : '对照例'}这一步尚未配对。`;
+  if (!focus.hasDifferences)
+    return `${title}：暂无已知差异${focus.incomplete ? '，部分履约依据待核对' : ''}。`;
+
+  let count = 0;
+  let hasSampleGap = false;
+  const labels: string[] = [];
+  for (const field of focus.fields) {
+    if (!isBusinessComparisonField(field)) continue;
+    if (field.differences.includes('example')) hasSampleGap = true;
+    if (!fieldHasKnownDifference(field)) continue;
+    count++;
+    if (labels.length === 2) continue;
+    const label =
+      displayFieldLabel(field.base?.field) ??
+      displayFieldLabel(field.variant?.field);
+    if (label && !labels.includes(label)) labels.push(label);
+  }
+  const suffix = hasSampleGap ? '；有字段的示例待核对。' : '。';
+  if (count > 0) {
+    if (labels.length === 0) return `${title}：${count} 个字段不同${suffix}`;
+    const names = labels.join('、');
+    return count > labels.length
+      ? `${title}：${names}等 ${count} 个字段不同${suffix}`
+      : `${title}：${names}${count === 2 ? '均' : ''}不同${suffix}`;
+  }
+  if (!stepHasKnownDifference(focus)) return `${title}：示例未给出，尚待核对。`;
+
+  const changes: string[] = [];
+  if (focus.roleChanged || focus.reasons.includes('responsibility'))
+    changes.push('角色');
+  if (focus.credentialChanged) changes.push('凭证');
+  if (focus.sourceChanged) changes.push('来源');
+  if (focus.resultChanged) changes.push('结果');
+  if (focus.reasons.includes('agreement')) changes.push('履约约定');
+  if (focus.reasons.includes('rules')) changes.push('规则');
+  if (focus.reasons.includes('operation')) changes.push('操作绑定');
+  return `${title}：${changes.length ? `${changes.join('、')}不同` : '有差异，请展开步骤核对'}${suffix}`;
+}
+
 function alignBusinessSteps(
   base: BusinessStoryProjection,
   variant: BusinessStoryProjection,
@@ -241,17 +347,12 @@ function sourceKeys(sources: readonly ComparisonSource[]) {
     .sort();
 }
 
-const resultIdentity = ({ scene, calculation, result }: ComparedStep) => {
+const resultIdentity = ({ scene }: ComparedStep) => {
   const card = scene.documentCard;
   return [
     card.statusLabel,
     card.isBreach,
-    calculation,
     scene.acceptanceStatus,
-    result && [
-      result.name,
-      result.rawValue === undefined ? result.value : result.rawValue,
-    ],
     card.businessChanges?.map(({ entityRef, field, before, after }) => [
       entityRef,
       field,
@@ -260,6 +361,22 @@ const resultIdentity = ({ scene, calculation, result }: ComparedStep) => {
     ]),
   ];
 };
+
+function comparedResultsDiffer(left: ComparedStep, right: ComparedStep) {
+  if (!equalJsonData(resultIdentity(left), resultIdentity(right))) return true;
+  if (
+    left.calculation &&
+    right.calculation &&
+    left.calculation !== right.calculation
+  )
+    return true;
+  const a = left.result;
+  const b = right.result;
+  if (!a || !b || a.name !== b.name) return false;
+  if (a.rawValue !== undefined && b.rawValue !== undefined)
+    return !equalJsonData(a.rawValue, b.rawValue);
+  return !!a.value && !!b.value && a.value !== b.value;
+}
 
 export function projectBusinessVariationComparison({
   base,
@@ -456,11 +573,7 @@ export function projectBusinessVariationComparison({
       b &&
       !equalJsonData(sourceKeys(a.side.sources), sourceKeys(b.side.sources))
     );
-    const resultChanged = !!(
-      a &&
-      b &&
-      !equalJsonData(resultIdentity(a.side), resultIdentity(b.side))
-    );
+    const resultChanged = !!(a && b && comparedResultsDiffer(a.side, b.side));
     return {
       ...row,
       base: a?.side,

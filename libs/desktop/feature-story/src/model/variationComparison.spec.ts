@@ -12,7 +12,10 @@ import {
   type StoryScene,
   projectVariationComparison,
 } from '@evidence/model-core';
-import { projectBusinessVariationComparison } from './variationComparison';
+import {
+  comparisonSummary,
+  projectBusinessVariationComparison,
+} from './variationComparison';
 
 const document = createDesktopStoryFixture();
 const baseFlow = storyFlow('base');
@@ -271,6 +274,122 @@ it('allows step navigation but never picks among duplicate or outdated field val
   ]);
 });
 
+const compareScenes = (
+  left: readonly StoryScene[],
+  right: readonly StoryScene[],
+) => {
+  const projection = storySnapshot().projection;
+  return projectBusinessVariationComparison({
+    base: { ...projection, scenes: left },
+    variant: { ...projection, scenes: right },
+    baseFlow,
+    variantFlow,
+    document,
+    bindings: [],
+  });
+};
+
+it('counts visible field differences without naming hidden fields or falling back to a technical name', () => {
+  const withFields = (scene: StoryScene, value: number): StoryScene => ({
+    ...scene,
+    documentCard: {
+      ...scene.documentCard,
+      title: '采购协议',
+      submittedFields: [
+        field('quantity', String(value), value, { label: '订购数量' }),
+        field('unlabeled_attribute', String(value), value),
+        field('private_ref', String(value), value, {
+          label: '内部编号',
+          internalIdentifier: true,
+        }),
+      ],
+      systemFields: [
+        field('total_minor', String(value), value, {
+          label: '订单总价',
+          origin: 'derived',
+          isMoney: true,
+        }),
+        field('trace_note', String(value), value, {
+          label: '追踪信息',
+          origin: 'referenced',
+        }),
+      ],
+    },
+  });
+  const rows = compareScenes([withFields(base, 3)], [withFields(variant, 12)]);
+  expect(comparisonSummary(rows, 1, rows[0])).toBe(
+    '采购协议：订购数量、订单总价等 3 个字段不同。',
+  );
+});
+
+it('does not count a missing example as a difference even for the highlighted result', () => {
+  const withSample = (
+    scene: StoryScene,
+    price: number,
+    quantity?: number,
+  ): StoryScene => ({
+    ...scene,
+    documentCard: {
+      ...scene.documentCard,
+      submittedFields: [
+        field('quantity', quantity?.toString() ?? '', quantity, {
+          label: '订购数量',
+          emphasis: 'highlight',
+        }),
+        field('price', String(price), price, { label: '每件单价' }),
+      ],
+    },
+  });
+  const sampledBase = withSample(base, 10, 3);
+  const rows = compareScenes([sampledBase], [withSample(variant, 10)]);
+  expect(comparisonSummary(rows, 1, rows[0])).toBe(
+    '采购协议：示例未给出，尚待核对。',
+  );
+  expect(comparisonSummary(rows, 1, undefined)).toBe('1 个步骤的示例待核对。');
+  const mixed = compareScenes([sampledBase], [withSample(variant, 20)]);
+  expect(comparisonSummary(mixed, 1, mixed[0])).toBe(
+    '采购协议：每件单价不同；有字段的示例待核对。',
+  );
+});
+
+it('reports ambiguous repeated steps as unmatched without implying absence', () => {
+  const repeated = ['sign-first', 'sign-second'].map((stepId) => ({
+    ...base,
+    stepId,
+    stepRef: `${baseFlow.flowId}#${stepId}`,
+  }));
+  const rows = compareScenes(repeated, [variant]);
+  expect(rows.map((row) => comparisonSummary(rows, rows.length, row))).toEqual([
+    '采购协议：主例这一步尚未配对。',
+    '采购协议：主例这一步尚未配对。',
+    '采购协议：对照例这一步尚未配对。',
+  ]);
+  expect(comparisonSummary(rows, rows.length, undefined)).toBe(
+    '3 个步骤尚未配对。',
+  );
+});
+
+it('distinguishes structural changes from an unverified match', () => {
+  const roleOnly: StoryScene = {
+    ...variant,
+    activity: {
+      ...variant.activity,
+      actor: { ...variant.activity.actor, roleId: 'another-role' },
+    },
+  };
+  const structural = compareScenes([base], [roleOnly]);
+  expect(comparisonSummary(structural, 1, structural[0])).toBe(
+    '采购协议：角色不同。',
+  );
+  const unverified = compareScenes([base], [variant]);
+  expect(comparisonSummary(unverified, 0, unverified[0])).toBe(
+    '采购协议：暂无已知差异，部分履约依据待核对。',
+  );
+  expect(comparisonSummary(unverified, 0, undefined)).toBe(
+    '暂无已知差异，部分步骤待核对。',
+  );
+});
+
 it('preserves the real procurement examples and the source of every amount', () => {
   const source = import.meta.glob<string>(
     '../../../../evidence-model-core/tests/fixtures/regression/commodity-rfp/.evidence/model/**/*.json',
@@ -302,6 +421,11 @@ it('preserves the real procurement examples and the source of every amount', () 
   const signing = rows.find(
     ({ base }) => base?.target?.stepRef === 'direct-order#sign',
   )!;
+  const count = rows.filter(({ hasDifferences }) => hasDifferences).length;
+  expect(comparisonSummary(rows, count, undefined)).toBe('7 个步骤均有差异。');
+  expect(comparisonSummary(rows, count, signing)).toBe(
+    '商品订单合同：订购数量、每件单价等 4 个字段不同。',
+  );
   expect(signing).toMatchObject({
     hasDifferences: true,
     roleChanged: true,
