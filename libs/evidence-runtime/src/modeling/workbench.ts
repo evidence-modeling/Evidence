@@ -195,7 +195,11 @@ export interface ModelingWorkbenchOptions {
 }
 export interface ModelingWorkbench {
   readonly port: ModelingPort;
-  run(turnId: string, action: ModelingWorkbenchAction): Promise<void>;
+  run(
+    turnId: string,
+    action: ModelingWorkbenchAction,
+    options?: { trustedUserInput?: boolean },
+  ): Promise<void>;
   decide(decision: ModelingWorkbenchDecision): Promise<void>;
   cancel(): void;
   close(): Promise<void>;
@@ -249,8 +253,14 @@ export async function openModelingWorkbench(
   let telemetry: HarnessTelemetry | undefined = options.telemetry;
   let trace: Awaited<ReturnType<typeof beginWorkbenchTrace>>;
   let promptTrace: TurnTrace | undefined;
+  let draftEvidenceVersion: string | undefined;
   let draft:
-    | { editId: string; editVersion: number; base: ModelingBase }
+    | {
+        editId: string;
+        editVersion: number;
+        base: ModelingBase;
+        needsFacts: boolean;
+      }
     | undefined;
   let sequence = 0;
   const turns = new Set<string>();
@@ -290,6 +300,7 @@ export async function openModelingWorkbench(
     now,
     {
       editor: editor.modeling,
+      draftEvidenceVersion: () => draftEvidenceVersion,
       observe(stage) {
         trace?.observe(stage);
       },
@@ -492,6 +503,7 @@ export async function openModelingWorkbench(
             editId: result.editId,
             editVersion: result.editVersion,
             base: attemptBase,
+            needsFacts: result.status === 'needs_facts',
           };
         emit(
           result.status === 'needs_facts'
@@ -653,7 +665,7 @@ export async function openModelingWorkbench(
   }
   return {
     port,
-    run(nextTurnId, action) {
+    run(nextTurnId, action, { trustedUserInput } = {}) {
       if (turns.has(nextTurnId) || turns.size >= 128)
         throw Error('TURN_ID_REUSED');
       if (host.proposal()) throw Error('PROPOSAL_PENDING');
@@ -709,6 +721,16 @@ export async function openModelingWorkbench(
           switch (action.kind) {
             case 'prompt': {
               if (!runner) throw Error('AI_NOT_CONFIGURED');
+              if (
+                trustedUserInput &&
+                draft?.needsFacts &&
+                sameModelingBase(at, draft.base) &&
+                action.text.trim()
+              ) {
+                // A human follow-up can reopen the draft, not approve its contents.
+                draftEvidenceVersion = nextTurnId;
+                draft.needsFacts = false;
+              }
               const projection = createAnswerDraft();
               let update = 0;
               let timer: ReturnType<typeof setTimeout> | undefined;

@@ -301,7 +301,7 @@ Use the bottom **工具** menu to choose **回放当前选区**, **回放全流�
 
 To work with EML, select **编辑模型**, then **工具 → EML 工作稿**. Enter the draft in the conversation and choose **预检（未保存）**. **申请提交** requests a write and collapses the tool; switching tools or collapsing the conversation keeps the draft for the same selection. Review the exact changes in the conversation before approving or rejecting a high-impact proposal. Check the receipt for the saved version and use **撤销本次修改** when its checkpoint is still current.
 
-Preview replays affected stories and journeys on the unsaved candidate. New gaps are distinguished from existing ones. The built-in assistant pauses for missing facts or repairs new replay errors before requesting approval. A candidate replay is not a formal replay of the saved model.
+Preview replays affected stories and journeys on the unsaved candidate. New gaps are distinguished from existing ones. If the assistant asks for a missing fact, such as the time a contract was signed, answer in the same conversation without changing the selection or edit mode. The assistant can then revise the draft and rehearse it again before requesting approval. A candidate replay is not a formal replay of the saved model.
 
 ## Agent and checks
 

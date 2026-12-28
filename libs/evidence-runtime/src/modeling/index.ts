@@ -115,6 +115,8 @@ export async function openModelingWorkspace(
   host?: {
     editor?: ActiveModelingEditor;
     requireRehearsal?: boolean;
+    /** Host-only draft retry context, separate from publication authority. */
+    draftEvidenceVersion?: () => string | undefined;
     checked?: (
       base: ModelingBase,
       result: Extract<Result, { status: 'previewed' }>,
@@ -249,6 +251,9 @@ export async function openModelingWorkspace(
       return denied(id, 'operation.reused');
     return item.result;
   }
+  function draftEvidenceVersion(g: ModelingGrant) {
+    return host?.draftEvidenceVersion?.() ?? g.evidenceVersion ?? 'initial';
+  }
   function authorized(authority: string, signal?: AbortSignal) {
     const current = grant();
     return (
@@ -297,7 +302,7 @@ export async function openModelingWorkspace(
         : denied(operationId, 'workspace.uncertain');
     if (proposal && args.intent === 'preview')
       return denied(operationId, 'proposal.pending');
-    const start = drafts.begin(args, g.evidenceVersion ?? 'initial');
+    const start = drafts.begin(args, draftEvidenceVersion(g));
     if (!start.ok) return start.response;
     if (proposal) {
       const old = proposal.operation.operationId;
@@ -679,7 +684,9 @@ export async function openModelingWorkspace(
                       guideVersion: MODELING_GUIDE_VERSION,
                       budget: {
                         ...(g.budget ?? DEFAULT_MODELING_TURN_LIMITS),
-                        automaticRepairs: drafts.remaining(),
+                        automaticRepairs: drafts.remaining(
+                          draftEvidenceVersion(g),
+                        ),
                       },
                     },
                   };

@@ -401,8 +401,16 @@ export class Drafts {
     this.#usedRepairs = 0;
   }
 
-  remaining(): number {
-    this.#at(this.now());
-    return MAX_REPAIRS - this.#usedRepairs;
+  remaining(evidenceVersion?: string): number {
+    const active = this.#at(this.now());
+    const remaining = MAX_REPAIRS - this.#usedRepairs;
+    // The first edit with new facts does not consume the automatic repair budget.
+    return !remaining &&
+      active &&
+      this.#failure?.kind === 'needs_facts' &&
+      evidenceVersion !== undefined &&
+      evidenceVersion !== this.#failure.evidenceVersion
+      ? 1
+      : remaining;
   }
 }

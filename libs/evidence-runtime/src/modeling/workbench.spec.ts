@@ -6,7 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { createStoryIndex } from '@evidence/model-core';
 import { createHarnessTelemetry } from '@evidence/agent';
 import { createEmptyDomainModel } from '@evidence/schema';
@@ -15,6 +15,9 @@ import {
   MODELING_WORKBENCH_VERSION,
   ModelingGetStateResponseSchema,
   ModelingWorkbenchSnapshotSchema,
+  type ModelingBase,
+  type ModelingExecuteResponse,
+  type ModelingWorkbenchAction,
   type ModelingWorkbenchEvent,
 } from '@evidence/protocol/modeling';
 import { openEditor } from '../editor.js';
@@ -24,6 +27,7 @@ import {
   readWorkspaceSnapshot,
   workspaceFingerprint,
 } from '../workspaces.js';
+import { createModelingTask } from './agent.js';
 import { openModelingWorkbench, type ModelingWorkbench } from './workbench.js';
 import { recordActivity, withToolActivity } from './workbenchActivity.js';
 
@@ -592,6 +596,205 @@ it('exports one metadata-only trace per turn with discrete compile, preflight, a
     /溪桥课堂|溪桥学院|课程业务|workbench-/,
   );
 });
+
+it.each([
+  { trusted: false, exhausted: false },
+  { trusted: true, exhausted: true },
+])(
+  'resumes an agent draft only on a trusted follow-up (trusted: $trusted)',
+  async ({ trusted, exhausted }) => {
+    const { root } = await workspace();
+    const person = 'Person("小林", {domain:domain})';
+    const ambiguity = `${person}\n${person}`;
+    const supplement = '第二位叫小李。';
+    const edits = [
+      {
+        find: ambiguity,
+        replace: `${person}\nPerson("小李", {domain:domain})`,
+      },
+    ];
+    const invalidLines = exhausted
+      ? [
+          'Assign(FindParty("溪桥课堂"))\n',
+          'Role(domain,"外部机构",{kind:"third_party"})\n',
+        ]
+      : [];
+    let autoRetry: object | undefined;
+    const runtime = createRuntimeHost(vi.fn(), {
+      modelingApprovals: trusted,
+      modelingPrompt({ port, taskId }) {
+        const task = createModelingTask({
+          port,
+          taskId,
+          pi: {
+            async run({ input, call, signal, toolAttempt }) {
+              const { base } = input.state as { base: ModelingBase };
+              const execute = (change: object) => {
+                const operationId = randomUUID();
+                toolAttempt('execute', operationId);
+                return call(
+                  'execute',
+                  {
+                    base,
+                    operationId,
+                    intent: 'apply',
+                    description: '登记经办人并修改平台名称',
+                    ...change,
+                  },
+                  operationId,
+                  signal,
+                );
+              };
+              if (input.question === supplement) {
+                const draft = input.draft as { id: string; version: number };
+                await execute({
+                  editId: draft.id,
+                  editVersion: draft.version,
+                  edits,
+                });
+              } else {
+                let result = (await execute({
+                  program: `const domain = FindContext("课程业务")\n${invalidLines.join('')}${ambiguity}\n${rename}`,
+                })) as ModelingExecuteResponse;
+                for (const find of invalidLines) {
+                  if (result.status !== 'invalid') throw Error(result.status);
+                  result = (await execute({
+                    editId: result.editId,
+                    editVersion: result.editVersion,
+                    edits: [{ find, replace: '' }],
+                  })) as ModelingExecuteResponse;
+                }
+                if (result.status !== 'needs_facts') throw Error(result.status);
+                autoRetry = await execute({
+                  editId: result.editId,
+                  editVersion: result.editVersion,
+                  edits,
+                });
+              }
+              return { stopReason: 'blocked' };
+            },
+            dispose: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+          },
+        });
+        return {
+          async run(input) {
+            const result = await task.run(input);
+            return {
+              status: result.status === 'paused' ? 'blocked' : 'failed',
+            };
+          },
+        };
+      },
+    });
+    cleanups.push(() => runtime.shutdown(true));
+    const request = async (method: Method, params: Record<string, unknown>) => {
+      const parsed = parseRequest(method, params);
+      return parseResult(await runtime.handle(parsed), parsed);
+    };
+    const { sessionId } = await request('workspace.open', { root });
+    const scope = { sessionId, clientId: randomUUID(), taskId: randomUUID() };
+    const snapshot = async () =>
+      ModelingWorkbenchSnapshotSchema.parse(
+        (await request('modeling.snapshot', scope)).data,
+      );
+    async function start(action: ModelingWorkbenchAction) {
+      const turnId = randomUUID();
+      await request('modeling.start', {
+        ...scope,
+        version: MODELING_WORKBENCH_VERSION,
+        mode: 'W',
+        turnId,
+        action,
+      });
+      return vi.waitFor(async () => {
+        const current = await snapshot();
+        const events = current.events.filter(
+          (event) => event.turnId === turnId,
+        );
+        expect(current.active).toBe(false);
+        expect(events.at(-1)?.kind).toBe('task.finished');
+        return events;
+      });
+    }
+    const saved = (events: readonly ModelingWorkbenchEvent[]) => {
+      const commit = events.findLast(
+        (event) => event.kind === 'model.committed',
+      );
+      if (!commit) throw Error('Missing saved workbench checkpoint');
+      return commit;
+    };
+    const seeded = saved(
+      await start({ kind: 'eml', program: seed, intent: 'apply' }),
+    );
+    const before = await workspaceFingerprint(root);
+    const initial = await start({
+      kind: 'prompt',
+      text: '登记两位经办人并更新平台名称。',
+    });
+    expect(
+      initial.findLast((event) => event.kind === 'task.blocked'),
+    ).toMatchObject({
+      reason: 'facts',
+      questions: [expect.stringContaining('小林')],
+    });
+    expect(autoRetry).toEqual({ status: 'stopped' });
+    if (trusted) await start({ kind: 'prompt', text: ' ' });
+    const retry = await start({ kind: 'repair', edits });
+    expect(
+      retry.findLast((event) => event.kind === 'task.blocked'),
+    ).toMatchObject({
+      reason: 'facts',
+    });
+    const resumed = await start({ kind: 'prompt', text: supplement });
+    const blocked = resumed.findLast((event) => event.kind === 'task.blocked');
+    expect(await workspaceFingerprint(root)).toBe(before);
+    if (!trusted) {
+      expect(blocked).toMatchObject({ reason: 'facts' });
+      return;
+    }
+
+    expect(blocked).toMatchObject({
+      reason: 'approval',
+      proposal: {
+        diff: expect.arrayContaining([
+          expect.objectContaining({ before: '溪桥课堂', after: '溪桥学院' }),
+        ]),
+      },
+    });
+    const proposal = blocked?.proposal;
+    if (!proposal) throw Error('Missing approval after the supplement');
+    await request('modeling.decide', {
+      ...scope,
+      proposalRef: proposal.proposalRef,
+      digest: proposal.digest,
+      approved: true,
+    });
+    const committed = saved((await snapshot()).events);
+    expect(committed.operationId).toBe(proposal.operationId);
+    expect(
+      (await readWorkspaceSnapshot(root)).document.entities.map(
+        ({ label }) => label,
+      ),
+    ).toEqual(expect.arrayContaining(['小林', '小李', '溪桥学院']));
+
+    const undone = saved(
+      await start({
+        kind: 'undo',
+        checkpoint: { kind: 'checkpoint', id: committed.checkpoint.id },
+        base: committed.base,
+      }),
+    );
+    // The supplement must not invalidate the checkpoint granted before it.
+    saved(
+      await start({
+        kind: 'undo',
+        checkpoint: { kind: 'checkpoint', id: seeded.checkpoint.id },
+        base: undone.base,
+      }),
+    );
+    expect((await readWorkspaceSnapshot(root)).document.entities).toEqual([]);
+  },
+);
 
 it('isolates host tasks by owner, replays a real story and rejects expired source navigation', async () => {
   const { root, document } = await workspace(true);

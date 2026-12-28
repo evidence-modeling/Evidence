@@ -91,7 +91,9 @@ export function createModelingHandlers(
     if (client.cancelled && !task.snapshot().sequence)
       throw Error('MODELING_TASK_CANCELLED');
     client.cancelled = false;
-    const work = task.run(turnId, action);
+    const work = task.run(turnId, action, {
+      trustedUserInput: trustedDecisions,
+    });
     // Runtime sends structural progress and a terminal event; this RPC only accepts the action.
     void work.catch((error: unknown) => {
       session.emit(
