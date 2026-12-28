@@ -1,5 +1,6 @@
 export type StoryLocationSource =
   | 'initial'
+  | 'draft_landing'
   | 'tree'
   | 'act'
   | 'favorite'

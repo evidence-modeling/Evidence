@@ -20,6 +20,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
   cn,
+  toast,
 } from '@evidence/desktop-ui-kit';
 import { CanvasConversationDock } from '@evidence/desktop-feature-canvas';
 import {
@@ -37,7 +38,12 @@ import { useModelingHistory } from '../../state/useModelingHistory';
 import type { ModelingHistorySession } from '../../state/modelingHistoryTypes';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorSurfaces } from './useEditorSurfaces';
-import type { EditorModeling } from './useEditorModeling';
+import type {
+  EditorModeling,
+  RequestModelingPrompt,
+} from './useEditorModeling';
+import type { EditorReview } from './useEditorReview';
+import { reviewScopeKey, type ReviewPromptScope } from './reviewRouting';
 
 import {
   useModelingConversation,
@@ -112,29 +118,34 @@ function DraftSync({
   supplement,
   root,
   onMode,
+  scopeKey,
 }: {
   modeling: EditorModeling;
   supplement?: { id: string; text: string };
   root: EditorSurfaces['commandBarRef'];
   onMode: (mode: Mode) => void;
+  scopeKey?: string;
 }) {
   const aui = useAui();
   const draft = modeling.composerDraft;
   const applied = useRef<typeof draft>(undefined);
   const activeSupplement = useRef<string | undefined>(undefined);
+  const previousScope = useRef(scopeKey);
   useLayoutEffect(() => {
     const composer = aui.composer();
+    const lostScope =
+      previousScope.current !== undefined && previousScope.current !== scopeKey;
+    previousScope.current = scopeKey;
     if (draft && applied.current !== draft) {
       applied.current = draft;
       if (composer.getState().text !== draft.text) composer.setText(draft.text);
-      if (draft.mode) onMode(draft.mode);
+      onMode(draft.mode);
     } else if (
-      !supplement &&
-      activeSupplement.current &&
+      (lostScope || (!supplement && activeSupplement.current)) &&
       composer.getState().text
     ) {
-      // An edited supplement is still bound to the original question.
       composer.setText('');
+      if (lostScope) toast.info('审阅对象或版本已变化，未发送的草稿已清除。');
     }
     if (supplement && activeSupplement.current !== supplement.id) {
       if (supplement.text) composer.setText(supplement.text);
@@ -143,7 +154,7 @@ function DraftSync({
         ?.focus({ preventScroll: true });
     }
     activeSupplement.current = supplement?.id;
-  }, [aui, draft, onMode, root, supplement]);
+  }, [aui, draft, onMode, root, scopeKey, supplement]);
   return null;
 }
 
@@ -153,6 +164,7 @@ export const EditorAiComposer = ({
   state,
   surfaces,
   modeling,
+  review,
   sendRef,
   scope,
   initialPrompt,
@@ -164,7 +176,8 @@ export const EditorAiComposer = ({
   state: EditorSessionState;
   surfaces: EditorSurfaces;
   modeling: EditorModeling;
-  sendRef: RefObject<((text: string, mode: Mode) => boolean) | null>;
+  review: EditorReview;
+  sendRef: RefObject<RequestModelingPrompt | null>;
   scope: ConversationScope;
   initialPrompt?: string;
   startAiDraft?: boolean;
@@ -180,9 +193,26 @@ export const EditorAiComposer = ({
   );
   const [tool, setTool] = useState<Tool>();
   const [program, setProgram] = useState('');
+  const draft = modeling.composerDraft;
+  const explicitContext = draft ? draft.context : review.prompt;
+  const explicitKey = reviewScopeKey(explicitContext);
+  const target = modeling.graphReview;
+  const graphContext: ReviewPromptScope | undefined = target && {
+    selection: scope.selection,
+    review: { revision: scope.revision, target },
+    label:
+      (target.kind === 'entity'
+        ? state.graph.getEntity(target.id)
+        : state.graph.getRelationship(target.id)
+      )?.label ?? target.id,
+  };
   const selectionKey = JSON.stringify([
     scope.selection?.flowId,
     scope.selection?.stepRef,
+    explicitContext?.selection?.flowId,
+    explicitContext?.selection?.stepRef,
+    explicitKey,
+    target?.id,
   ]);
   const [draftScope, setDraftScope] = useState(selectionKey);
   if (selectionKey !== draftScope) {
@@ -191,12 +221,31 @@ export const EditorAiComposer = ({
     setProgram('');
   }
   const [showHistory, setShowHistory] = useState(false);
-  const chat = useModelingConversation(scope, initialMode, () => {
-    closeTool();
-    setShowHistory(false);
-    modeling.openCanvasAi();
-  });
+  const graphKey = target && `${target.kind}:${target.id}`;
+  const chat = useModelingConversation(
+    { ...scope, graphKey, reviewKey: explicitKey },
+    initialMode,
+    () => {
+      closeTool();
+      setShowHistory(false);
+      modeling.openCanvasAi();
+    },
+  );
   const { mode, setMode } = chat;
+  const continuation = chat.continuation;
+  const context = explicitContext ?? continuation ?? graphContext;
+  const discussion =
+    !draft && (!!review.subject || (!!continuation && chat.task?.mode === 'R'));
+  const assumption = discussion ? review.selectedAssumption : undefined;
+  const composerScope =
+    (context || draft) &&
+    JSON.stringify([
+      scope.revision,
+      selectionKey,
+      context?.selection?.flowId,
+      context?.selection?.stepRef,
+      reviewScopeKey(context),
+    ]);
   const blankModel =
     state.document.entities.length === 0 && state.document.stories.length === 0;
   const historyVisible =
@@ -210,18 +259,43 @@ export const EditorAiComposer = ({
   const online = scope.connected;
   const blocked = modeling.modelActionsBlocked || !online;
   const sendDisabled = blocked || !aiConfigured || chat.unavailable;
-  const requestModelingPrompt = (text: string, permission: Mode) => {
+  const requestModelingPrompt: RequestModelingPrompt = (
+    text,
+    permission,
+    context,
+  ) => {
     const prompt = text.trim();
-    return (
-      !sendDisabled &&
-      !!prompt &&
-      prompt.length <= 65536 &&
-      chat.begin({ kind: 'prompt', text: prompt }, permission)
-    );
+    const envelope = context?.review;
+    if (
+      sendDisabled ||
+      !prompt ||
+      prompt.length > 65536 ||
+      (envelope && envelope.revision !== state.session.revision()) ||
+      !chat.begin(
+        { kind: 'prompt', text: prompt, ...(envelope && { review: envelope }) },
+        permission,
+        context,
+      )
+    )
+      return false;
+    if (
+      review.subject &&
+      reviewScopeKey(review.prompt) !== reviewScopeKey(context)
+    )
+      review.exit();
+    return true;
   };
   useImperativeHandle(sendRef, () => requestModelingPrompt);
-  const current = useRef({ mode, modeling, requestModelingPrompt });
-  current.current = { mode, modeling, requestModelingPrompt };
+  const adapterState = {
+    mode,
+    modeling,
+    context,
+    discussion,
+    requestModelingPrompt,
+    revision: scope.revision,
+  };
+  const current = useRef(adapterState);
+  current.current = adapterState;
   function openTool(next: Tool) {
     modeling.openCanvasAi();
     setShowHistory(false);
@@ -235,10 +309,16 @@ export const EditorAiComposer = ({
     closeTool();
     setShowHistory(false);
   }
+  function clearReview(restoreFocus = false) {
+    review.exit(restoreFocus);
+    modeling.discardComposerDraft();
+    chat.dismissReview();
+  }
   function reset() {
     closeTool();
     setShowHistory(false);
     setProgram('');
+    clearReview();
     chat.reset();
   }
   const adapter = useMemo<ExternalThreadAdapter>(
@@ -264,9 +344,45 @@ export const EditorAiComposer = ({
         if (!text) throw new MessageNotSentError();
         if (!aiConfigured)
           throw new MessageNotSentError('请先配置 AI 模型服务。');
-        if (!current.current.requestModelingPrompt(text, current.current.mode))
+        const send = current.current;
+        const draft = send.modeling.composerDraft;
+        const { context } = send;
+        if (context?.batchId) {
+          let started = false;
+          const result = send.modeling.submitStoryComments(
+            context.batchId,
+            send.revision,
+            () => {
+              const receipt = Promise.withResolvers<boolean>();
+              started = send.requestModelingPrompt(text, 'W', {
+                ...context,
+                onResult: receipt.resolve,
+              });
+              return started ? receipt.promise : Promise.resolve(false);
+            },
+          );
+          void result.then((status) => {
+            if (status === 'stale') {
+              if (draft) send.modeling.completeComposerDraft(draft);
+              toast.error('修改意见或故事已变化，请从意见列表重新生成草稿。');
+            } else if (status === 'failed' && started) {
+              toast.error('本轮未能确认保存，修改意见已保留。');
+            }
+          });
+          if (!started)
+            throw new MessageNotSentError('当前无法发送这些修改意见。');
+        } else if (
+          !send.requestModelingPrompt(
+            text,
+            send.discussion ||
+              send.context?.review?.target.kind === 'assumption'
+              ? 'R'
+              : send.mode,
+            send.context,
+          )
+        )
           throw new MessageNotSentError('当前无法发送建模任务。');
-        current.current.modeling.completeComposerDraft();
+        if (draft) send.modeling.completeComposerDraft(draft);
       },
     }),
     [aiConfigured, blocked, messages, sendDisabled, chat.busy, historyVisible],
@@ -276,6 +392,7 @@ export const EditorAiComposer = ({
     (session) => session.truncated,
   );
   const focusLabel = (() => {
+    if (context?.label) return context.label;
     const step =
       scope.selection?.stepRef &&
       scope.steps.find((item) => item.ref === scope.selection?.stepRef);
@@ -315,6 +432,7 @@ export const EditorAiComposer = ({
         supplement={chat.supplementDraft}
         root={surfaces.commandBarRef}
         onMode={setMode}
+        scopeKey={composerScope}
       />
       <div
         role="region"
@@ -501,16 +619,18 @@ export const EditorAiComposer = ({
               expanded={threadOpen}
               formLabel="AI 指令"
               aria-label="业务场景"
-              sendLabel="发送"
+              sendLabel={discussion ? '仅发送问题' : '发送'}
               characterLimit={65536}
               sendDisabled={sendDisabled || !!tool}
               data-canvas-composer=""
               placeholder={
-                blankModel
-                  ? '谁和谁做了什么？'
-                  : chat.mode === 'R'
-                    ? '想问点什么？'
-                    : '想加什么，或改哪里？'
+                assumption
+                  ? '提问，或写下确定的新口径后选择「按此修订」'
+                  : blankModel
+                    ? '谁和谁做了什么？'
+                    : discussion || chat.mode === 'R'
+                      ? '想问点什么？'
+                      : '想加什么，或改哪里？'
               }
               disabled={blocked}
               onFocus={() => {
@@ -536,39 +656,81 @@ export const EditorAiComposer = ({
             />
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-2 pb-1.5">
-            <ModelingTools chat={chat} openTool={openTool} />
+            {!explicitContext && !continuation && (
+              <ModelingTools chat={chat} openTool={openTool} />
+            )}
             {focusLabel && (
-              <span className="max-w-40 truncate @max-md/composer:sr-only rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-primary">
+              <span
+                className="max-w-full rounded-full bg-accent px-2 py-0.5 text-xs font-medium break-words text-primary"
+                role={context ? 'status' : undefined}
+              >
                 {focusLabel}
               </span>
             )}
-            <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-              <ToggleGroup
-                className="shrink-0"
-                aria-label="对话模式"
-                role="radiogroup"
-                type="single"
+            {(discussion || draft || continuation === context) && context && (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
                 disabled={chat.busy || chat.deciding || !!chat.proposal}
-                value={mode}
-                onValueChange={(value) => {
-                  if (value === 'R' || value === 'W') changeMode(value);
-                }}
+                onClick={() => clearReview(true)}
               >
-                <ToggleGroupItem
-                  type="button"
-                  value="R"
-                  title="仅讨论，不修改模型"
+                退出审阅
+              </Button>
+            )}
+            <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+              {assumption && review.subject && (
+                <ApplyAssumptionCorrection
+                  key={composerScope}
+                  currentChoice={assumption.currentChoice}
+                  disabled={sendDisabled}
+                  apply={(choice) =>
+                    review.subject
+                      ? review.applyAssumption(
+                          review.subject,
+                          assumption,
+                          choice,
+                        )
+                      : Promise.resolve(false)
+                  }
+                />
+              )}
+              {discussion || context?.review?.target.kind === 'assumption' ? (
+                <span className="text-xs text-muted-foreground">
+                  仅讨论，不修改模型
+                </span>
+              ) : context?.batchId ? (
+                <span className="text-xs text-muted-foreground">
+                  发送后按原始意见修订
+                </span>
+              ) : (
+                <ToggleGroup
+                  className="shrink-0"
+                  aria-label="对话模式"
+                  role="radiogroup"
+                  type="single"
+                  disabled={chat.busy || chat.deciding || !!chat.proposal}
+                  value={mode}
+                  onValueChange={(value) => {
+                    if (value === 'R' || value === 'W') changeMode(value);
+                  }}
                 >
-                  仅讨论
-                </ToggleGroupItem>
-                <ToggleGroupItem
-                  type="button"
-                  value="W"
-                  title="允许提出模型修改"
-                >
-                  编辑模型
-                </ToggleGroupItem>
-              </ToggleGroup>
+                  <ToggleGroupItem
+                    type="button"
+                    value="R"
+                    title="仅讨论，不修改模型"
+                  >
+                    仅讨论
+                  </ToggleGroupItem>
+                  <ToggleGroupItem
+                    type="button"
+                    value="W"
+                    title="允许提出模型修改"
+                  >
+                    编辑模型
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              )}
               {ai && <AiModelStatusPill size="xs" />}
             </div>
           </div>
@@ -590,6 +752,64 @@ export const EditorAiComposer = ({
     </ExternalThreadProvider>
   );
 };
+
+function ApplyAssumptionCorrection({
+  currentChoice,
+  disabled,
+  apply,
+}: {
+  currentChoice: string;
+  disabled: boolean;
+  apply: (choice: string) => Promise<boolean>;
+}) {
+  const aui = useAui();
+  const [feedback, setFeedback] = useState<'pending' | 'missing' | 'failed'>();
+  const pending = useRef(false);
+  const submit = async () => {
+    if (disabled || pending.current) return;
+    const composer = aui.composer();
+    const choice = composer.getState().text.trim();
+    if (!choice || choice === currentChoice || choice.length > 65000) {
+      setFeedback('missing');
+      return;
+    }
+    pending.current = true;
+    setFeedback('pending');
+    composer.setText('');
+    try {
+      setFeedback((await apply(choice)) ? undefined : 'failed');
+    } catch {
+      setFeedback('failed');
+    } finally {
+      pending.current = false;
+    }
+  };
+  return (
+    <>
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        disabled={disabled || feedback === 'pending'}
+        onClick={() => void submit()}
+      >
+        按此修订
+      </Button>
+      {feedback === 'pending' && (
+        <span role="status" className="text-xs text-muted-foreground">
+          正在修订，保存后才会更新口径。
+        </span>
+      )}
+      {(feedback === 'missing' || feedback === 'failed') && (
+        <span role="alert" className="text-xs text-destructive">
+          {feedback === 'missing'
+            ? '请先写下确定的新业务口径。'
+            : '未能确认保存，请核对模型与对话。'}
+        </span>
+      )}
+    </>
+  );
+}
 
 function BlankModelWelcome() {
   return (

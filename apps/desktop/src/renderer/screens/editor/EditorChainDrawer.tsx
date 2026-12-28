@@ -1,4 +1,5 @@
 import { rehearsalPrompt } from './rehearsalPrompt';
+import { rehearsalReviewScope } from './reviewRouting';
 import {
   ChainDebugDrawer,
   ChainStepDrawer,
@@ -164,16 +165,26 @@ export function EditorChainDrawer({
           modelActionsBlocked || story.stale || story.analysis.kind !== 'ready'
             ? undefined
             : (scope: RehearsalScope) => {
-                void modeling.dispatchIntent({
-                  focus: { kind: 'canvas' },
-                  prompt: rehearsalPrompt(
+                void modeling.dispatchIntent(
+                  {
+                    focus: { kind: 'canvas' },
+                    prompt: rehearsalPrompt(
+                      scope.flowId,
+                      scope.fromStep,
+                      scope.toStep,
+                    ),
+                    rehearsal: scope,
+                    sketch: false,
+                  },
+                  '',
+                  rehearsalReviewScope(
+                    playback.localFlows,
+                    state.persistenceRevision,
+                    story.projection,
                     scope.flowId,
-                    scope.fromStep,
                     scope.toStep,
                   ),
-                  rehearsal: scope,
-                  sketch: false,
-                });
+                );
               }
         }
         deliveryError={

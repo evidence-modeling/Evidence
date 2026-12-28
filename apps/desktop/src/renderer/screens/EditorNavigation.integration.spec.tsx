@@ -411,9 +411,22 @@ describe('EditorScreen stage navigation', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect(modeling.starts).toHaveLength(1));
     expect(modeling.starts[0]).toMatchObject({
+      mode: 'W',
+      selection: {
+        flowId: document.stories.find(({ title }) => title === '直接签约')!.id,
+      },
       action: {
         kind: 'prompt',
         text: expect.stringContaining('对照例：经询价报价签约'),
+        review: {
+          revision: api.agentMock.liveModel()!.revision,
+          target: {
+            kind: 'comparison',
+            comparisonFlowId: document.stories.find(
+              ({ title }) => title === '经询价报价签约',
+            )!.id,
+          },
+        },
       },
     });
   });

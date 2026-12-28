@@ -1,5 +1,8 @@
 import { useLayoutEffect, useState } from 'react';
-import { resolveStoryTraces } from '@evidence/model-core';
+import {
+  resolveStoryTraces,
+  storyProjectionStepKey,
+} from '@evidence/model-core';
 import { equalJsonData, type Assumption } from '@evidence/schema';
 import {
   buildTriage,
@@ -75,8 +78,18 @@ export function useReviewNavigation({
       item: { kind, id },
       source: 'review',
     });
-    if (located) showLocatedStory();
+    if (located) {
+      review.exit();
+      showLocatedStory();
+    }
     return located;
+  };
+  const deferAssumption = ({ id }: Assumption) => {
+    review.exit();
+    const next = filteredInbox.find(
+      (item) => item.kind !== 'assumption' || item.id !== id,
+    );
+    if (!next || !openTriageItem(next)) triage.openTriageInbox();
   };
   const openStepDiscussion = () => {
     const scene = story.scene;
@@ -89,8 +102,7 @@ export function useReviewNavigation({
       label: '核对本步',
       target: { kind: 'step', ...step },
       flowId: selectedFlowId,
-      step,
-      sequence: scene.stepIndex,
+      stepRef: storyProjectionStepKey(scene),
     });
     modeling.focusComposer();
   };
@@ -119,15 +131,22 @@ export function useReviewNavigation({
     const step = state.flows
       .find(({ flowId }) => flowId === item.flowId)
       ?.steps.find(({ ref }) => ref === item.stepKey);
-    if (!step) return;
+    if (!review.aiAvailable) return;
     review.open({
       label: item.title,
       target: { kind: item.kind, id: item.id },
       flowId: item.flowId,
-      step: { storyId: step.storyId, stepId: step.stepId },
-      sequence: item.sequence,
+      stepRef: step?.ref,
     });
-  }, [discussionJump, locatedReviewNonce, storyLocation, state.flows, review]);
+    modeling.focusComposer();
+  }, [
+    discussionJump,
+    locatedReviewNonce,
+    storyLocation,
+    state.flows,
+    review,
+    modeling.focusComposer,
+  ]);
   const confirmBatch = async (selected: readonly Assumption[]) => {
     if (modelActionsBlocked || !surfaces.allowModelAction())
       throw Error('当前无法确认审阅。');
@@ -153,7 +172,7 @@ export function useReviewNavigation({
       throw Error(
         `请重新核对 · ${invalid.map(({ summary }) => summary).join('、')}`,
       );
-    await state.session.requestEdit(
+    const saved = await state.session.requestEdit(
       {
         operator: 'resolve_assumptions',
         input: {
@@ -162,6 +181,7 @@ export function useReviewNavigation({
       },
       { expectedRevision: revision },
     );
+    if (!saved) throw Error('未能保存口径确认，请重新核对。');
   };
   const locateReviewSource = (
     source: Pick<ReviewSource, 'storyId' | 'stepId' | 'fieldName'>,
@@ -191,7 +211,7 @@ export function useReviewNavigation({
       returnTarget &&
       state.flows
         .find(({ flowId }) => flowId === review.subject?.flowId)
-        ?.steps.find(({ sequence }) => sequence === review.subject?.sequence);
+        ?.steps.find(({ ref }) => ref === review.subject?.stepRef);
     const previous =
       returnTo ??
       (returnStep && review.subject?.flowId
@@ -228,6 +248,7 @@ export function useReviewNavigation({
     setLocatedReviewNonce,
     openStep,
     openTriageItem,
+    deferAssumption,
     openStepDiscussion,
     discussTriage,
     confirmBatch,

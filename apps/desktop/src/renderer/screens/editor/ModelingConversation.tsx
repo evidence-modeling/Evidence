@@ -109,7 +109,7 @@ function FactQuestions({
     currentScope &&
     !!turn.finished &&
     !chat.unavailable &&
-    chat.mode === chat.task?.mode;
+    chat.canContinue;
   return (
     <>
       {questions.length === 0 ? (
@@ -247,7 +247,7 @@ function BlockedNotice({
   const canRetryRead =
     latest &&
     notice.recovery === 'read' &&
-    chat.sameSelection &&
+    chat.canContinue &&
     blocked.base.revision === chat.scope.revision &&
     chat.task?.mode === 'R' &&
     chat.action === 'prompt';
@@ -256,13 +256,7 @@ function BlockedNotice({
     : undefined;
   const canRecheckSelection =
     latest && notice.recovery === 'current' && !!chat.scope.selection;
-  const canApprove =
-    latest &&
-    chat.scope.connected &&
-    chat.sameSelection &&
-    !chat.busy &&
-    !chat.deciding &&
-    proposal?.base.revision === chat.scope.revision;
+  const canApprove = latest && chat.approvalCurrent;
 
   return (
     <section
@@ -302,8 +296,8 @@ function BlockedNotice({
             <>
               {proposal.base.revision !== chat.scope.revision ? (
                 <p>版本变了，这份修改不能再保存。</p>
-              ) : !chat.sameSelection ? (
-                <p>请回到原来的位置审阅，或拒绝这项修改。</p>
+              ) : !chat.canContinue ? (
+                <p>请回到原来的审阅范围，或拒绝这项修改。</p>
               ) : null}
               <div className="flex flex-wrap justify-end gap-2">
                 <Button
@@ -360,7 +354,7 @@ function BlockedNotice({
           size="sm"
           variant="outline"
           disabled={chat.unavailable}
-          onClick={() => chat.begin({ kind: 'prompt', text: readPrompt }, 'R')}
+          onClick={() => chat.retryQuestion(readPrompt)}
         >
           重新核对
         </Button>

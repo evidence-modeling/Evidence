@@ -29,7 +29,7 @@ import {
   type Correction,
   type RetellingReview,
 } from './StoryRetelling';
-import { AssumptionCard } from './AssumptionCard';
+import { AssumptionCard, type LocalAssumptionAction } from './AssumptionCard';
 import type { ObserveStoryTraceHop } from './StoryAmountTrace';
 import { StoryScriptSceneCard } from './StoryScriptSceneCard';
 import { useStoryScriptFieldTracing } from './useStoryScriptFieldTracing';
@@ -76,6 +76,10 @@ export function StoryScriptView({
   assumptionStepKeys,
   onResolveAssumption,
   onDiscussReview,
+  onAdoptAssumption,
+  onDeferAssumption,
+  applyingAssumption,
+  reviewRevision,
   busy,
   engineering,
   renderEngineering,
@@ -124,9 +128,17 @@ export function StoryScriptView({
   assumptionStepKeys?: ReadonlyMap<string, string>;
   onResolveAssumption?: (resolution: {
     id: string;
-    action: 'confirm' | 'reopen';
-  }) => void;
+    action: LocalAssumptionAction;
+  }) => Promise<boolean> | void;
   onDiscussReview?: (item: Assumption, scene?: StoryScene) => void;
+  onAdoptAssumption?: (
+    item: Assumption,
+    choice: string,
+    scene?: StoryScene,
+  ) => Promise<boolean>;
+  onDeferAssumption?: (item: Assumption) => void;
+  applyingAssumption?: string;
+  reviewRevision?: number;
   busy?: boolean;
   engineering?: boolean;
   onRename?: RenameSemanticTerm;
@@ -335,13 +347,33 @@ export function StoryScriptView({
   const cards = (target?: StoryScene) =>
     assumptionsByScene.get(target)?.map((item) => (
       <AssumptionCard
-        key={item.id}
+        key={JSON.stringify([
+          item.id,
+          projection.flowId,
+          target && storyProjectionStepKey(target),
+          reviewRevision,
+        ])}
         assumption={item}
         disabled={busy}
+        applying={applyingAssumption === item.id}
         changed={diff?.changedAssumptionIds.includes(item.id)}
         onResolve={
           onResolveAssumption &&
           ((action) => onResolveAssumption({ id: item.id, action }))
+        }
+        onAdopt={
+          onAdoptAssumption &&
+          ((choice) => {
+            onInteraction?.();
+            return onAdoptAssumption(item, choice, target);
+          })
+        }
+        onDefer={
+          onDeferAssumption &&
+          (() => {
+            onInteraction?.();
+            onDeferAssumption(item);
+          })
         }
         onDiscuss={
           onDiscussReview &&

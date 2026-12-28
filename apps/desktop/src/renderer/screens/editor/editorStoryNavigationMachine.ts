@@ -26,6 +26,7 @@ const requestScope = Symbol('story navigation scope');
 
 const sourceLabels: Record<StoryLocation['source'], string> = {
   initial: '首次加载',
+  draft_landing: '首稿已保存',
   tree: '流程树',
   act: '旅程分幕',
   favorite: '收藏',
@@ -133,6 +134,7 @@ type NavigationContext = {
   model?: NavigationModel;
   cursor?: Cursor;
   canReuse: boolean;
+  userNavigated: boolean;
   past: readonly NavigationEntry[];
   future: readonly NavigationEntry[];
   remembered: ReadonlyMap<string, string>;
@@ -140,6 +142,7 @@ type NavigationContext = {
 };
 
 const emptyHistory = {
+  userNavigated: false,
   past: [],
   future: [],
   remembered: new Map<string, string>(),
@@ -155,7 +158,11 @@ function withCursor(context: NavigationContext, cursor: Cursor) {
 
 const opensReview = ({ item, engineering, source }: StoryLocation) =>
   Boolean(
-    item || engineering || source === 'diagnostic' || source === 'receipt',
+    item ||
+      engineering ||
+      source === 'diagnostic' ||
+      source === 'receipt' ||
+      source === 'draft_landing',
   );
 
 function defaultStep(model: NavigationModel, flow: FlowScenarioTrace) {
@@ -373,8 +380,9 @@ export const editorStoryNavigationMachine = setup({
       actions: enqueueActions(({ context, event, enqueue }) => {
         const { model, location, explicitNull, accepted, apply } = event;
         if (
-          requestScope in location &&
-          location[requestScope] !== model.workspace
+          (location.source === 'draft_landing' && context.userNavigated) ||
+          (requestScope in location &&
+            location[requestScope] !== model.workspace)
         )
           return;
         const flow = flowOf(model, location.flowId);
@@ -398,6 +406,11 @@ export const editorStoryNavigationMachine = setup({
           reviewLens !== undefined ||
           location.fieldName !== undefined;
         enqueue(accepted);
+        if (
+          location.source !== 'initial' &&
+          location.source !== 'draft_landing'
+        )
+          enqueue.assign({ userNavigated: true });
         if (
           current &&
           context.canReuse &&
@@ -443,6 +456,8 @@ export const editorStoryNavigationMachine = setup({
         const step = exactStoryStep(model, flow, stepRef ?? undefined);
         if (stepRef !== null && !step) return;
         if (accepted) enqueue(() => accepted());
+        if (changesFlow || current.entry.stepKey !== step?.ref || event.focus)
+          enqueue.assign({ userNavigated: true });
         if (changesFlow) {
           const { next, change } = visit(
             context,
@@ -503,6 +518,7 @@ export const editorStoryNavigationMachine = setup({
         const other = direction === 'past' ? 'future' : 'past';
         enqueue.assign({
           ...next,
+          userNavigated: true,
           [direction]: from.slice(0, index),
           [other]: [
             ...context[other],

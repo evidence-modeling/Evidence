@@ -12,8 +12,20 @@ import type {
   StoryReviewComments,
 } from '@evidence/desktop-feature-story';
 import type { AgentTurnFocus } from '@evidence/desktop-contracts/agentIpc';
-import type { CanvasAiIntent } from '@evidence/desktop-contracts/canvas';
+import type {
+  CanvasAiIntent,
+  FieldRevisionDraftIntent,
+} from '@evidence/desktop-contracts/canvas';
 import { matchesCanvasFocus } from '@evidence/model-session/view';
+import {
+  commentReviewScope,
+  flowSelection,
+  graphReviewTarget,
+  sameReviewSelection,
+  type GraphReviewTarget,
+  type ReviewPromptRequest,
+  type ReviewPromptScope,
+} from './reviewRouting';
 import { useAiConfiguration } from '../../state/AiConfiguration';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorSurfaces } from './useEditorSurfaces';
@@ -22,18 +34,24 @@ export interface ComposerDraft {
   workspace: string;
   text: string;
   focus?: AgentTurnFocus;
-  scope?: string;
-  revision?: number;
-  mode?: ModelingTaskMode;
+  context?: ReviewPromptScope;
+  selection?: ReviewPromptScope['selection'];
+  revision: number;
+  mode: ModelingTaskMode;
 }
 
 export type ModelingTaskMode = 'R' | 'W';
+export type RequestModelingPrompt = (
+  text: string,
+  mode: ModelingTaskMode,
+  context?: ReviewPromptRequest,
+) => boolean;
 
 export const useEditorModeling = (
   state: EditorSessionState,
   surfaces: EditorSurfaces,
   reviewComments: StoryReviewComments,
-  requestModelingPrompt: (text: string, mode: ModelingTaskMode) => boolean,
+  requestModelingPrompt: RequestModelingPrompt,
 ) => {
   const { session, persistenceId, persistence } = state;
   const {
@@ -115,12 +133,108 @@ export const useEditorModeling = (
   }, [commandBarRef, composerFocusToken]);
 
   const [stagedDraft, setComposerDraft] = useState<ComposerDraft>();
-  const { dismiss: dismissStoryComments } = reviewComments;
+  const [graphFocus, setGraphFocus] = useState<GraphReviewTarget>();
+  const liveGraphFocus = graphReviewTarget(state.selection);
+  const graphReview =
+    graphFocus?.kind === liveGraphFocus?.kind &&
+    graphFocus?.id === liveGraphFocus?.id
+      ? graphFocus
+      : undefined;
+  const { dismiss: dismissStoryComments, stage: prepareStoryComments } =
+    reviewComments;
+  const { selectedFlowId, activeFlowStep } = surfaces;
+  const selection = flowSelection(state.flows, selectedFlowId, activeFlowStep);
   const composerDraft =
-    stagedDraft?.workspace === persistenceId ? stagedDraft : undefined;
+    stagedDraft?.workspace === persistenceId &&
+    stagedDraft.revision === state.persistenceRevision &&
+    sameReviewSelection(stagedDraft.selection, selection) &&
+    (!stagedDraft.focus ||
+      !graphReviewTarget(stagedDraft.focus) ||
+      matchesCanvasFocus(stagedDraft.focus, state.selection))
+      ? stagedDraft
+      : undefined;
+  useLayoutEffect(() => {
+    if (stagedDraft && !composerDraft) {
+      setComposerDraft(undefined);
+      if (stagedDraft.context?.batchId)
+        dismissStoryComments(stagedDraft.context.batchId);
+    }
+  }, [composerDraft, dismissStoryComments, stagedDraft]);
+
+  const scopeForIntent = useCallback(
+    (
+      intent: CanvasAiIntent | FieldRevisionDraftIntent,
+    ): ReviewPromptScope | undefined => {
+      const revision = state.persistenceRevision;
+      const target = graphReviewTarget(intent.focus);
+      const current = flowSelection(
+        state.flows,
+        selectedFlowId,
+        activeFlowStep,
+      );
+      if ('target' in intent) {
+        const { target } = intent;
+        if (
+          !current ||
+          (target.revision !== undefined && target.revision !== revision) ||
+          !state.flows
+            .find(({ flowId }) => flowId === current.flowId)
+            ?.steps.some(
+              ({ ref, entityId }) =>
+                ref === target.stepRef && entityId === target.entityRef,
+            )
+        )
+          return;
+        return {
+          label: `修订字段 · ${target.fieldName}`,
+          selection: { flowId: current.flowId, stepRef: target.stepRef },
+          review: {
+            revision,
+            target: {
+              kind: 'field',
+              entityId: target.entityRef,
+              fieldName: target.fieldName,
+            },
+          },
+        };
+      }
+      if (intent.focus.kind === 'canvas' && intent.focus.storyReviewFocus)
+        return commentReviewScope(
+          state.flows,
+          revision,
+          intent.focus.storyReviewFocus,
+        );
+      if (!target) return;
+      const graph = session.getGraph();
+      const label =
+        target.kind === 'entity'
+          ? graph.getEntity(target.id)?.label
+          : graph.getRelationship(target.id)?.label;
+      return {
+        label: label ?? target.id,
+        selection: current,
+        review: { revision, target },
+      };
+    },
+    [
+      activeFlowStep,
+      selectedFlowId,
+      session,
+      state.flows,
+      state.persistenceRevision,
+    ],
+  );
 
   const stageComposerDraft = useCallback(
-    (intent: CanvasAiIntent, bindRevision = false): StoryCommentStageResult => {
+    (
+      intent: CanvasAiIntent | FieldRevisionDraftIntent,
+      context = scopeForIntent(intent),
+      viewSelection = flowSelection(
+        state.flows,
+        selectedFlowId,
+        activeFlowStep,
+      ),
+    ): StoryCommentStageResult => {
       const text = intent.prompt?.trim();
       if (!text) return { accepted: false, reason: '草稿内容为空。' };
       if (modelActionsBlocked || !allowModelAction())
@@ -128,6 +242,11 @@ export const useEditorModeling = (
           accepted: false,
           reason: '当前模型正在更新，请等待本轮结束。',
         };
+      if (
+        ('target' in intent && !context) ||
+        (context?.review && context.review.revision !== session.revision())
+      )
+        return { accepted: false, reason: '草稿目标已变化，请重新选择。' };
       const graph = session.getGraph();
       if (intent.focus.kind === 'entities') {
         if (
@@ -151,10 +270,12 @@ export const useEditorModeling = (
         focus: intent.focus,
         mode:
           intent.readOnly ||
-          (intent.focus.kind === 'entities' && intent.focus.readOnly)
+          ('readOnly' in intent.focus && intent.focus.readOnly)
             ? 'R'
             : 'W',
-        ...(bindRevision && { revision: session.revision() }),
+        context,
+        selection: viewSelection,
+        revision: session.revision(),
       });
       focusComposer();
       return { accepted: true };
@@ -165,6 +286,10 @@ export const useEditorModeling = (
       focusComposer,
       modelActionsBlocked,
       persistenceId,
+      scopeForIntent,
+      selectedFlowId,
+      activeFlowStep,
+      state.flows,
       session,
     ],
   );
@@ -177,22 +302,44 @@ export const useEditorModeling = (
           reason: '当前模型正在更新，请等待本轮结束。',
         };
       const { focus } = batch;
-      const prompt = [
-        '请按以下原话修订当前故事的修改意见。',
-        ...focus.comments.map(
-          ({ stepSequence, fieldName, comment }) =>
-            `第 ${stepSequence} 步${fieldName ? ` · ${fieldName}` : ''}：\n${comment}`,
-        ),
-      ].join('\n\n');
-      const result = stageComposerDraft({
-        focus: { kind: 'canvas', storyReviewFocus: focus },
-        prompt,
-        sketch: false,
+      const prompt = `请按审阅范围中保留的 ${focus.comments.length} 条原始意见修订所选故事。`;
+      const revision = state.persistenceRevision;
+      const context = commentReviewScope(
+        state.flows,
+        revision,
+        focus,
+        batch.items,
+      );
+      if (
+        !context ||
+        session.revision() !== revision ||
+        focus.flowId !== selectedFlowId
+      )
+        return { accepted: false, reason: '意见目标已变化，请重新核对。' };
+      if (!prepareStoryComments(batch, revision, prompt))
+        return { accepted: false, reason: '当前无法整理意见，请重试。' };
+      setComposerDraft({
+        workspace: persistenceId,
+        revision,
+        context: { ...context, batchId: batch.id },
+        selection: flowSelection(state.flows, selectedFlowId, activeFlowStep),
+        text: prompt,
+        mode: 'W',
       });
-      if (!result.accepted) return result;
       return { accepted: true, onListExited: focusComposer };
     },
-    [allowModelAction, focusComposer, modelActionsBlocked, stageComposerDraft],
+    [
+      activeFlowStep,
+      allowModelAction,
+      focusComposer,
+      modelActionsBlocked,
+      persistenceId,
+      prepareStoryComments,
+      selectedFlowId,
+      session,
+      state.flows,
+      state.persistenceRevision,
+    ],
   );
 
   const completeComposerDraft = useCallback((expected?: ComposerDraft) => {
@@ -201,9 +348,42 @@ export const useEditorModeling = (
     );
   }, []);
 
+  const discardComposerDraft = () => {
+    if (stagedDraft?.context?.batchId)
+      dismissStoryComments(stagedDraft.context.batchId);
+    completeComposerDraft(stagedDraft);
+  };
+
+  const runReviewPrompt = useCallback(
+    (text: string, mode: ModelingTaskMode, context: ReviewPromptScope) => {
+      if (
+        modelActionsBlocked ||
+        !allowModelAction() ||
+        (context.review && context.review.revision !== session.revision())
+      )
+        return Promise.resolve(false);
+      const { promise, resolve } = Promise.withResolvers<boolean>();
+      if (!requestModelingPrompt(text, mode, { ...context, onResult: resolve }))
+        resolve(false);
+      return promise;
+    },
+    [allowModelAction, modelActionsBlocked, requestModelingPrompt, session],
+  );
+
   const dispatchIntent = useCallback(
-    async (intent: CanvasAiIntent, promptPrefix = ''): Promise<boolean> => {
-      if (modelActionsBlocked || !allowModelAction()) return false;
+    async (
+      intent: CanvasAiIntent,
+      promptPrefix = '',
+      context = scopeForIntent(intent),
+    ): Promise<boolean> => {
+      if (
+        modelActionsBlocked ||
+        !allowModelAction() ||
+        (intent.focus.kind === 'canvas' &&
+          intent.focus.storyReviewFocus &&
+          !context)
+      )
+        return false;
       const graph = session.getGraph();
       if (intent.focus.kind === 'entities') {
         if (
@@ -228,15 +408,16 @@ export const useEditorModeling = (
         return true;
       }
       const mode: ModelingTaskMode =
-        intent.readOnly ||
-        (intent.focus.kind === 'canvas' && intent.focus.readOnly)
+        intent.readOnly || ('readOnly' in intent.focus && intent.focus.readOnly)
           ? 'R'
           : 'W';
-      if (requestModelingPrompt(text, mode)) {
-        completeComposerDraft();
-        return true;
-      }
-      return stageComposerDraft(intent).accepted;
+      if (context?.review && context.review.revision !== session.revision())
+        return false;
+      if (context?.review?.target.kind === 'comments')
+        return runReviewPrompt(text, mode, context);
+      if (!requestModelingPrompt(text, mode, context)) return false;
+      completeComposerDraft();
+      return true;
     },
     [
       allowModelAction,
@@ -244,8 +425,9 @@ export const useEditorModeling = (
       modelActionsBlocked,
       openCanvasAi,
       requestModelingPrompt,
+      runReviewPrompt,
+      scopeForIntent,
       session,
-      stageComposerDraft,
     ],
   );
 
@@ -260,7 +442,15 @@ export const useEditorModeling = (
     composerDraft,
     stageComposerDraft,
     stageStoryComments,
+    runReviewPrompt,
+    submitStoryComments: reviewComments.submit,
     completeComposerDraft,
+    discardComposerDraft,
+    graphReview,
+    markGraphReview: (focus?: GraphReviewTarget) => {
+      discardComposerDraft();
+      setGraphFocus(focus);
+    },
     openCanvasAi,
     expandConversation,
     closeCanvasAi,

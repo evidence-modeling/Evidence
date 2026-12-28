@@ -28,7 +28,7 @@ type DisputeOptions = {
     item: { id: string; title: string },
     scene: StoryScene,
   ) => void;
-  onSupplementDispute?: (id: string) => void;
+  onSupplementDispute?: (id: string, scene: StoryScene) => void;
   onDisputeSource?: (
     id: string,
     scene: StoryScene,
@@ -139,7 +139,9 @@ export function useStoryDrawerDisputes({
                 onDiscussDispute(dispute, item);
               })
             }
-            onSupplement={onSupplementDispute}
+            onSupplement={
+              onSupplementDispute && ((id) => onSupplementDispute(id, item))
+            }
             feedback={disputeFeedback}
             onJump={(id, source) => {
               if (onDisputeSource) {

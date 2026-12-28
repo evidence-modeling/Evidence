@@ -1,6 +1,15 @@
 import type { LocalReviewQuestion } from '@evidence/desktop-feature-story';
 import type { ReviewDiscussion } from '@evidence/desktop-contracts/agentIpc';
-import type { DisputePlayback } from '@evidence/schema';
+import {
+  equalJsonData,
+  type Assumption,
+  type DisputePlayback,
+} from '@evidence/schema';
+import {
+  flowSelection,
+  type ReviewPromptScope,
+  type ReviewTarget,
+} from './reviewRouting';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorModeling } from './useEditorModeling';
@@ -10,17 +19,9 @@ export type ReviewSubject = {
   label: string;
   target: ReviewDiscussion['target'];
   flowId?: string;
-  step?: { storyId: string; stepId: string };
-  sequence?: number;
+  stepRef?: string;
+  reviewTarget?: ReviewTarget;
 };
-
-export const reviewScopeOf = ({
-  target,
-  flowId,
-  step,
-  sequence,
-}: Omit<ReviewSubject, 'label'>) =>
-  JSON.stringify([target, flowId, step?.storyId, step?.stepId, sequence]);
 
 export function useEditorReview(
   state: EditorSessionState,
@@ -28,36 +29,32 @@ export function useEditorReview(
   modeling: EditorModeling,
 ) {
   const { session, persistenceRevision } = state;
-  const [subject, setSubject] = useState<ReviewSubject>();
+  const [opened, setSubject] = useState<{
+    value: ReviewSubject;
+    revision: number;
+  }>();
+  const subject =
+    opened?.revision === persistenceRevision ? opened.value : undefined;
   const [questions, setQuestions] = useState<LocalReviewQuestion[]>([]);
   const [disputeFeedback, setDisputeFeedback] = useState<
     ReadonlyMap<string, { busy: boolean; text: string; error?: boolean }>
   >(() => new Map());
-  const afterNavigation = useRef<ReviewSubject | undefined>(undefined);
+  const [applyingAssumption, setApplyingAssumption] = useState<string>();
+  const pendingAssumption = useRef<string | undefined>(undefined);
   const origin = useRef<HTMLElement | null>(null);
   const disputeAction = useRef<object>(null);
   const aiAvailable = modeling.ai?.aiConfigured !== false;
   const { selectedFlowId, activeFlowStep, stepFocusVersion } = surfaces;
 
   useLayoutEffect(() => {
-    const next = afterNavigation.current;
-    afterNavigation.current = undefined;
-    if (!next) {
-      setSubject(undefined);
-      return;
-    }
-    if (next.flowId === selectedFlowId && next.sequence === activeFlowStep) {
-      setSubject(next);
-      origin.current =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
-    }
+    setSubject(undefined);
   }, [
     activeFlowStep,
     selectedFlowId,
     stepFocusVersion,
     surfaces.stageView.kind,
+    modeling.graphReview?.kind,
+    modeling.graphReview?.id,
   ]);
 
   const allowed = () =>
@@ -67,26 +64,86 @@ export function useEditorReview(
     surfaces.allowModelAction();
 
   const open = (next: ReviewSubject) => {
-    setSubject(next);
+    modeling.discardComposerDraft();
+    setSubject({ value: next, revision: persistenceRevision });
     origin.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
   };
   const exit = (restoreFocus = false) => {
-    afterNavigation.current = undefined;
     setSubject(undefined);
     if (restoreFocus && origin.current?.isConnected)
       origin.current.focus({ preventScroll: true });
   };
-  const openAfterNavigation = (next: ReviewSubject) => {
-    exit();
-    afterNavigation.current = next;
+  const promptScope = (value: ReviewSubject): ReviewPromptScope => {
+    const target =
+      value.reviewTarget ??
+      (value.target.kind !== 'step'
+        ? { kind: value.target.kind, id: value.target.id }
+        : undefined);
+    return {
+      label: value.label,
+      selection: value.flowId
+        ? { flowId: value.flowId, stepRef: value.stepRef }
+        : undefined,
+      review: target ? { revision: persistenceRevision, target } : undefined,
+    };
   };
-
+  const applyAssumption = (
+    value: ReviewSubject,
+    rendered: Assumption,
+    choice: string,
+  ) => {
+    choice = choice.trim();
+    if (
+      !allowed() ||
+      !aiAvailable ||
+      pendingAssumption.current ||
+      value.target.kind !== 'assumption' ||
+      value.target.id !== rendered.id ||
+      rendered.status !== 'ai_assumed' ||
+      !choice ||
+      choice === rendered.currentChoice ||
+      persistenceRevision !== session.revision() ||
+      !equalJsonData(
+        rendered,
+        session.getDocument().assumptions?.find(({ id }) => id === rendered.id),
+      )
+    )
+      return Promise.resolve(false);
+    const scope = promptScope(value);
+    pendingAssumption.current = rendered.id;
+    setApplyingAssumption(rendered.id);
+    return modeling
+      .runReviewPrompt(
+        `请按我明确选定的新业务口径修订这项假设对应的模型：\n${choice}`,
+        'W',
+        {
+          ...scope,
+          review: {
+            revision: persistenceRevision,
+            target: { kind: 'assumption', id: rendered.id, choice },
+          },
+        },
+      )
+      .finally(() => {
+        pendingAssumption.current = undefined;
+        setApplyingAssumption(undefined);
+      });
+  };
+  const currentTarget = subject?.target;
+  const selectedAssumption =
+    currentTarget?.kind === 'assumption'
+      ? state.document.assumptions?.find(
+          ({ id, status }) =>
+            id === currentTarget.id && status === 'ai_assumed',
+        )
+      : undefined;
   const actOnDispute = async (
     id: string,
     action: DisputePlayback['status'] | 'supplement',
+    source?: ReviewPromptScope['selection'],
   ) => {
     const operation = {};
     if (disputeAction.current || !allowed()) return;
@@ -118,20 +175,28 @@ export function useEditorReview(
     report(action === 'supplement' ? '正在提交补证任务…' : '正在保存…', true);
     try {
       if (action === 'supplement') {
-        const sent = await modeling.dispatchIntent({
-          focus: { kind: 'canvas' },
-          prompt: '请核对这条争议的缺失凭证，有可靠依据时补齐并更新举证链。',
-        });
-        if (!sent) throw Error('当前无法发起补证任务。');
-        report('已提交补证请求，请在 AI 对话中核对结果。');
+        const saved = await modeling.runReviewPrompt(
+          '请核对这条争议的缺失凭证，有可靠依据时补齐并更新举证链。',
+          'W',
+          {
+            label: `补齐争议凭证 · ${id}`,
+            selection:
+              source ??
+              flowSelection(state.flows, selectedFlowId, activeFlowStep),
+            review: { revision, target: { kind: 'dispute', id } },
+          },
+        );
+        if (!saved) throw Error('本轮未能确认保存，请在 AI 对话中核对结果。');
+        report('已保存补证修改，请核对最新模型。');
       } else {
-        await session.requestEdit(
+        const saved = await session.requestEdit(
           {
             operator: 'review_dispute',
             input: { id, status: action },
           },
           { expectedRevision: revision },
         );
+        if (!saved) throw Error('未能保存争议状态，请重新核对。');
         report(
           action === 'gap_reported'
             ? '缺口已报告，可单独授权 AI 补证。'
@@ -155,11 +220,13 @@ export function useEditorReview(
     subject,
     questions,
     aiAvailable,
-    scope: subject && reviewScopeOf(subject),
+    prompt: subject && promptScope(subject),
+    selectedAssumption,
+    applyAssumption,
     open,
-    openAfterNavigation,
     exit,
-    blockedAssumptions: new Set<string>(),
+    applyingAssumption,
+    blockedAssumptions: new Set(applyingAssumption ? [applyingAssumption] : []),
     disputeFeedback,
     actOnDispute,
     verifyQuestion: (id: number) =>

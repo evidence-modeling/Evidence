@@ -34,7 +34,6 @@ import type {
 import { ArrowDown } from 'lucide-react';
 import { Button, toast } from '@evidence/desktop-ui-kit';
 import type { TriageItem } from '../../model/triageItems';
-import type { Assumption } from '@evidence/schema';
 import type { RehearsalScope } from '@evidence/desktop-contracts/agentIpc';
 import {
   computeStoryProjectionDiff,
@@ -50,6 +49,12 @@ export const StoryReviewStage = ({
   edits,
   revision,
   onDiscussReview,
+  onAdoptAssumption,
+  onDeferAssumption,
+  applyingAssumption,
+  onDisputeRequest,
+  onGapReview,
+  onRehearsalPrefix,
   onQuestion,
   reviewComments,
   commentFlowLabels,
@@ -148,7 +153,17 @@ export const StoryReviewStage = ({
   onViewConcept?: React.ComponentProps<typeof StoryDrawer>['onViewConcept'];
   glossaryOpen?: boolean;
   onQuestion: React.ComponentProps<typeof StoryDrawer>['onQuestion'];
-  onDiscussReview?: (item: Assumption, scene?: StoryScene) => void;
+  onDiscussReview?: React.ComponentProps<typeof StoryDrawer>['onDiscussReview'];
+  onAdoptAssumption?: React.ComponentProps<
+    typeof StoryDrawer
+  >['onAdoptAssumption'];
+  onDeferAssumption?: React.ComponentProps<
+    typeof StoryDrawer
+  >['onDeferAssumption'];
+  applyingAssumption?: string;
+  onDisputeRequest: (scene: StoryScene, fieldName: string) => Promise<boolean>;
+  onGapReview: (slot: FlowGapSlot, intent: CanvasAiIntent) => void;
+  onRehearsalPrefix: (scope: RehearsalScope) => void;
   onDiscussDispute?: (
     item: { id: string; title: string },
     scene: StoryScene,
@@ -272,20 +287,6 @@ export const StoryReviewStage = ({
   );
   const readinessActionsAvailable =
     !modelActionsBlocked && !story.stale && story.analysis.kind === 'ready';
-  const onRehearsalPrefix = readinessActionsAvailable
-    ? (scope: RehearsalScope) => {
-        void dispatchIntent({
-          focus: { kind: 'canvas' },
-          prompt: rehearsalPrefixPrompt(
-            scope.flowId,
-            scope.fromStep,
-            scope.toStep,
-          ),
-          rehearsal: scope,
-          sketch: false,
-        });
-      }
-    : undefined;
   const onReviewRequest: NonNullable<
     React.ComponentProps<typeof StoryDrawer>['onReviewRequest']
   > = async (reviewRequest, scene) => {
@@ -306,21 +307,12 @@ export const StoryReviewStage = ({
     }
     if (!disputeAiAvailable || modelActionsBlocked || !allowModelAction())
       return false;
-    const submitted = await dispatchIntent({
-      focus: {
-        kind: 'canvas',
-        reviewRequest,
-        reviewExecution: { kind: 'dispute', revision: edits.revision() },
-      },
-      prompt: '请从对方立场质询所选字段，引用原始样本或明确指出缺证。',
-      sketch: false,
-    });
-    return submitted && !!findDispute();
+    return (await onDisputeRequest(scene, fieldName)) && !!findDispute();
   };
   const resolveLocally = async (
     resolutions: { id: string; action: 'confirm' | 'reopen' }[],
   ) => {
-    if (modelActionsBlocked || !allowModelAction()) return;
+    if (modelActionsBlocked || story.stale || !allowModelAction()) return false;
     try {
       const live = edits.getDocument();
       if (
@@ -338,20 +330,23 @@ export const StoryReviewStage = ({
         })
       )
         throw Error('业务口径已变化，请重新核对。');
-      await edits.requestEdit(
+      const saved = await edits.requestEdit(
         { operator: 'resolve_assumptions', input: { resolutions } },
         { expectedRevision: revision },
       );
+      if (!saved) throw Error('未能保存业务拍板。');
       if (resolutions.every(({ action }) => action === 'confirm'))
         toast.success(
           resolutions.length > 1
             ? `已确认 ${resolutions.length} 项当前口径，发版卡口已更新`
             : '已确认当前口径，发版卡口已更新',
         );
+      return true;
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : '未能保存业务拍板。',
       );
+      return false;
     }
   };
   const rename: RenameSemanticTerm = async (target, previousLabel, label) => {
@@ -671,9 +666,23 @@ export const StoryReviewStage = ({
         </div>
       }
       onQuestion={onQuestion}
-      onDiscussReview={onDiscussReview}
-      onDiscussDispute={onDiscussDispute}
-      onResolveAssumption={(resolution) => void resolveLocally([resolution])}
+      reviewRevision={revision}
+      onDiscussReview={
+        story.stale || story.loading ? undefined : onDiscussReview
+      }
+      onAdoptAssumption={
+        story.stale || story.loading ? undefined : onAdoptAssumption
+      }
+      onDeferAssumption={onDeferAssumption}
+      applyingAssumption={applyingAssumption}
+      onDiscussDispute={
+        story.stale || story.loading ? undefined : onDiscussDispute
+      }
+      onResolveAssumption={
+        story.stale || story.loading
+          ? undefined
+          : (resolution) => resolveLocally([resolution])
+      }
       onReviewRequest={onReviewRequest}
       disputes={disputes}
       onDisputeSource={onDisputeSource}
@@ -749,7 +758,7 @@ export const StoryReviewStage = ({
                   slot.stepSequence > range.toStep)
               )
                 return;
-              void dispatchIntent({
+              onGapReview(slot, {
                 focus: { kind: 'entities', nodeIds: [slot.entityId] },
                 prompt:
                   isExample && range && range.fromStep < slot.stepSequence
@@ -772,7 +781,9 @@ export const StoryReviewStage = ({
               });
             }
       }
-      onRehearsalPrefix={onRehearsalPrefix}
+      onRehearsalPrefix={
+        readinessActionsAvailable ? onRehearsalPrefix : undefined
+      }
       onDiscussWhatIf={modelActionsBlocked ? undefined : onDiscussWhatIf}
       playback={story}
     />

@@ -104,11 +104,18 @@ interface StoryDrawerProps {
   onReviewStep?: (flowId: string, stepRef: string) => boolean;
   diff?: StoryProjectionDiff;
   assumptions?: readonly Assumption[];
-  onResolveAssumption?: (resolution: {
-    id: string;
-    action: 'confirm' | 'reopen';
-  }) => void;
-  onDiscussReview?: (item: Assumption, scene?: StoryScene) => void;
+  onResolveAssumption?: ComponentProps<
+    typeof StoryScriptView
+  >['onResolveAssumption'];
+  onDiscussReview?: ComponentProps<typeof StoryScriptView>['onDiscussReview'];
+  onAdoptAssumption?: ComponentProps<
+    typeof StoryScriptView
+  >['onAdoptAssumption'];
+  onDeferAssumption?: ComponentProps<
+    typeof StoryScriptView
+  >['onDeferAssumption'];
+  applyingAssumption?: string;
+  reviewRevision?: number;
   onDiscussDispute?: (
     item: { id: string; title: string },
     scene: StoryScene,
@@ -120,7 +127,7 @@ interface StoryDrawerProps {
     scene: StoryScene,
     source: { storyId: string; stepId: string; fieldName: string },
   ) => void;
-  onSupplementDispute?: (id: string) => void;
+  onSupplementDispute?: (id: string, scene: StoryScene) => void;
   disputeFeedback?: React.ComponentProps<
     typeof DisputePlaybackPane
   >['feedback'];
@@ -211,6 +218,10 @@ export const StoryDrawer = ({
   assumptions,
   onResolveAssumption,
   onDiscussReview,
+  onAdoptAssumption,
+  onDeferAssumption,
+  applyingAssumption,
+  reviewRevision,
   onDiscussDispute,
   disputes = playback.projection?.disputes,
   onReviewDispute,
@@ -713,6 +724,10 @@ export const StoryDrawer = ({
               assumptionStepKeys={assumptionStepKeys}
               onResolveAssumption={onResolveAssumption}
               onDiscussReview={onDiscussReview}
+              onAdoptAssumption={onAdoptAssumption}
+              onDeferAssumption={onDeferAssumption}
+              applyingAssumption={applyingAssumption}
+              reviewRevision={reviewRevision}
               busy={busy}
               engineering={engineering}
               renderEngineering={renderEngineering}

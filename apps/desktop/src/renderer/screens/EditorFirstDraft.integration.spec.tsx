@@ -1,0 +1,582 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { EditorSnapshot } from '@evidence/model-session/view';
+import { resolveStoryTraces } from '@evidence/model-core';
+import type {
+  ModelingWorkbenchEvent,
+  ModelingWorkbenchStart,
+} from '@evidence/protocol/modeling';
+import {
+  installDesktopApi,
+  projectSummary,
+} from '@evidence/desktop-testing/desktopApi';
+import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import type { DomainModelDocument, DomainStoryAST } from '@evidence/schema';
+import { EditorScreen } from './EditorScreen';
+import { commandPatch, readyCanvas } from '../../../tests/editorScreenFixture';
+import {
+  captureRuntimeEvents,
+  spyModelingRequests,
+} from '../../../tests/modelingFixture';
+
+type Commit = Extract<ModelingWorkbenchEvent, { kind: 'model.committed' }>;
+type TestStart = ModelingWorkbenchStart & { handle: string };
+
+const draftPath = '/drafts/first-story';
+
+function fixture() {
+  const document = createDesktopStoryFixture();
+  const main = document.stories[0]!;
+  document.stories = [];
+  const root: DomainStoryAST = {
+    ...main,
+    id: 'settlement',
+    title: '结算主线',
+    prerequisites: [
+      { storyId: main.id, alias: 'prior' },
+      { storyId: main.id, alias: 'again' },
+    ],
+    steps: [main.steps[0]!],
+  };
+  const journey: DomainModelDocument['journeys'][number] = {
+    type: 'journey',
+    id: 'checkout',
+    title: '采购结算旅程',
+    rootStoryId: root.id,
+    prerequisiteBindings: [],
+    roleBindings: [],
+  };
+  return { document, main, root, journey };
+}
+
+async function openDraft(
+  draft = true,
+  setup?: (document: DomainModelDocument) => void,
+) {
+  const { document, main, root, journey } = fixture();
+  setup?.(document);
+  const api = installDesktopApi({
+    openResult: {
+      success: true,
+      project: projectSummary({
+        rootPath: draftPath,
+        ...(draft && { draft: true }),
+      }),
+      document,
+      issues: [],
+    },
+  });
+  const emit = captureRuntimeEvents(api);
+  const modeling = spyModelingRequests(api);
+  const step = vi.spyOn(api.story, 'step');
+  const view = render(<EditorScreen rootPath={draftPath} />);
+  await readyCanvas();
+  const send = async (text: string) => {
+    const expected = modeling.starts.length + 1;
+    const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+    fireEvent.click(composer.getByRole('radio', { name: '编辑模型' }));
+    fireEvent.change(composer.getByRole('textbox', { name: '业务场景' }), {
+      target: { value: text },
+    });
+    fireEvent.click(composer.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(modeling.starts).toHaveLength(expected));
+    return modeling.starts[expected - 1]!;
+  };
+  const record = (start: TestStart, ...events: ModelingWorkbenchEvent[]) => {
+    act(() => {
+      for (const event of events)
+        emit({ type: 'modeling', sessionId: start.handle, data: { event } });
+    });
+  };
+  const save = (
+    checkpointId: string,
+    stories: readonly DomainStoryAST[],
+    journeys: DomainModelDocument['journeys'] = [],
+  ) => {
+    const { document } = api.agentMock.liveModel()!;
+    act(() => {
+      api.agentMock.commitPatch(
+        commandPatch(document, {
+          operator: 'upsert_stories',
+          input: {
+            stories: stories.map((story) => ({ kind: 'fulfillment', story })),
+            journeys,
+          },
+        }),
+        undefined,
+        checkpointId,
+      );
+    });
+  };
+  return { api, main, root, journey, step, view, send, record, save };
+}
+
+function receipt(
+  start: TestStart,
+  target: DomainStoryAST | DomainModelDocument['journeys'][number],
+  stepRef: string,
+  revision = 1,
+) {
+  const envelope = {
+    version: 1 as const,
+    taskId: start.taskId,
+    turnId: start.turnId,
+    base: { revision, digest: 'a'.repeat(64) },
+  };
+  const commit: Commit = {
+    ...envelope,
+    kind: 'model.committed',
+    sequence: 2,
+    operationId: crypto.randomUUID(),
+    checkpoint: { kind: 'checkpoint', id: crypto.randomUUID() },
+    changes: [{ kind: target.type, id: 'opaque-flow' }],
+    locations: {
+      'opaque-flow': { kind: 'flow', flowId: target.id, title: target.title },
+    },
+    steps: [
+      {
+        ref: { kind: 'step', id: 'opaque-step' },
+        location: {
+          kind: 'step',
+          flowId: target.id,
+          stepRef,
+          title: target.title,
+        },
+      },
+    ],
+    checks: [],
+  };
+  const started: ModelingWorkbenchEvent = {
+    ...envelope,
+    kind: 'task.started',
+    sequence: 1,
+    base: { ...envelope.base, revision: revision - 1 },
+    mode: 'W',
+  };
+  const finished: ModelingWorkbenchEvent = {
+    ...envelope,
+    kind: 'task.finished',
+    sequence: 3,
+    status: 'completed',
+    saved: true,
+    verified: false,
+    answer: '首稿已保存。',
+  };
+  return { started, commit, finished };
+}
+
+async function openFlowTree() {
+  if (!screen.queryByRole('complementary', { name: '业务流' }))
+    fireEvent.click(screen.getByRole('button', { name: '展开流程导航' }));
+  return within(await screen.findByRole('complementary', { name: '业务流' }));
+}
+
+describe('first saved draft story', () => {
+  afterEach(() => sessionStorage.removeItem('modeling-task:editor'));
+
+  it('waits for the saved checkpoint and selects the receipt story rather than the first story in the model', async () => {
+    const { api, main, root, save, step, send, record } = await openDraft();
+    const start = await send('按采购结算场景创建首稿');
+    const stepRef = `${main.id}#${main.steps[1]!.id}`;
+    const { started, commit, finished } = receipt(start, main, stepRef);
+    record(start, started, commit, finished);
+    expect(step).not.toHaveBeenCalledWith(
+      expect.objectContaining({ flowId: main.id }),
+    );
+    const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+    const input = composer.getByRole('textbox', { name: '业务场景' });
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: '接下来核对付款' } });
+
+    const unrelated = { ...root, prerequisites: [] };
+    save(commit.checkpoint.id, [unrelated, main]);
+    await waitFor(() =>
+      expect(step).toHaveBeenCalledWith(
+        expect.objectContaining({ flowId: main.id, stepRef }),
+      ),
+    );
+    const tree = await openFlowTree();
+    expect(
+      await tree.findByRole('treeitem', { name: /采购履约流/ }),
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('按采购结算场景创建首稿')).toBeVisible();
+    expect(screen.getByText('首稿已保存。')).toBeVisible();
+    expect(input).toHaveValue('接下来核对付款');
+    expect(input).toHaveFocus();
+    const snapshot = (await api.projects.request(
+      start.handle,
+      'workspace.snapshot',
+    )) as { data: EditorSnapshot };
+    expect(snapshot.data.checkpoints.map(({ turnId }) => turnId)).toEqual([
+      commit.checkpoint.id,
+    ]);
+  });
+
+  it('opens a composed journey at the exact committed occurrence when the document arrives first', async () => {
+    const { api, main, root, journey, save, step, send, record } =
+      await openDraft();
+    const start = await send('组合采购和结算旅程');
+    const checkpointId = crypto.randomUUID();
+    save(checkpointId, [main, root], [journey]);
+    await waitFor(() =>
+      expect(step).toHaveBeenCalledWith(
+        expect.objectContaining({ flowId: main.id }),
+      ),
+    );
+    const document = api.agentMock.liveModel()!.document;
+    const composed = resolveStoryTraces(document).find(
+      ({ flowId }) => flowId === journey.id,
+    )!;
+    const matches = composed.steps.filter(
+      ({ storyId, stepId }) =>
+        storyId === main.id && stepId === main.steps[0]!.id,
+    );
+    expect(matches).toHaveLength(2);
+    const stepRef = matches[1]!.ref;
+    const { started, commit, finished } = receipt(start, journey, stepRef);
+    commit.checkpoint.id = checkpointId;
+    commit.changes.unshift({ kind: 'story', id: 'also-created-story' });
+    commit.locations!['also-created-story'] = {
+      kind: 'flow',
+      flowId: main.id,
+      title: main.title,
+    };
+    record(start, started, commit, finished);
+
+    await waitFor(() =>
+      expect(step).toHaveBeenCalledWith(
+        expect.objectContaining({ flowId: journey.id, stepRef }),
+      ),
+    );
+    const tree = await openFlowTree();
+    expect(await tree.findByTitle(journey.title)).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    const manual = await tree.findByRole('treeitem', { name: /采购履约流/ });
+    fireEvent.click(manual);
+    record(start, commit, finished);
+    expect(manual).toHaveAttribute('aria-selected', 'true');
+    const next = await send('更新结算旅程名称');
+    expect(next.selection?.flowId).toBe(main.id);
+    expect(screen.getByText('组合采购和结算旅程')).toBeVisible();
+    const renamed = { ...journey, title: '更新后的采购结算旅程' };
+    const edit = receipt(next, renamed, stepRef, 2);
+    save(edit.commit.checkpoint.id, [], [renamed]);
+    record(next, edit.started, edit.commit, edit.finished);
+    expect(await tree.findByTitle(renamed.title)).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(manual).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('keeps a manually selected step when the first receipt arrives after the document', async () => {
+    const { main, save, send, record } = await openDraft();
+    const start = await send('按业务场景创建首稿');
+    const stepRef = `${main.id}#${main.steps[0]!.id}`;
+    const { started, commit, finished } = receipt(start, main, stepRef);
+    save(commit.checkpoint.id, [main]);
+    const stage = await screen.findByRole('region', { name: '业务故事' });
+    const next = await within(stage).findByRole('button', { name: '下一步' });
+    await waitFor(() => expect(next).toBeEnabled());
+    fireEvent.click(next);
+    await waitFor(() =>
+      expect(stage.querySelector('[data-story-step="2"]')).toHaveAttribute(
+        'aria-current',
+        'step',
+      ),
+    );
+    record(start, started, commit, finished);
+    expect(stage.querySelector('[data-story-step="2"]')).toHaveAttribute(
+      'aria-current',
+      'step',
+    );
+  });
+
+  it('recovers the current commit from a sequence gap without needing a duplicate receipt', async () => {
+    const { api, main, save, step, send, record } = await openDraft();
+    const start = await send('构建采购业务故事');
+    const stepRef = `${main.id}#${main.steps[1]!.id}`;
+    const { started, commit, finished } = receipt(start, main, stepRef);
+    const original = api.projects.request.bind(api.projects);
+    api.projects.request = async (handle, method, params) => {
+      if (method === 'modeling.snapshot') {
+        return {
+          sessionId: handle,
+          revision: 1,
+          data: {
+            taskId: start.taskId,
+            sequence: 3,
+            revision: 1,
+            active: false,
+            events: [started, commit, finished],
+          },
+        } as never;
+      }
+      return original(handle, method, params);
+    };
+    record(start, started, finished);
+    save(commit.checkpoint.id, [main]);
+    await waitFor(() =>
+      expect(step).toHaveBeenCalledWith(
+        expect.objectContaining({ flowId: main.id, stepRef }),
+      ),
+    );
+  });
+
+  it('prefers the fulfillment main story over an earlier pre-contract change', async () => {
+    const contextRef = '3267f59a-addf-5fef-a647-8083660159dc';
+    const workObjectRef = '6633057a-c0ed-59d5-ada0-bcabd2e9e8da';
+    const { main, save, step, send, record } = await openDraft(
+      true,
+      (document) => {
+        document.entities.push(
+          {
+            type: 'entity',
+            category: 'context',
+            kind: 'pre_contract',
+            id: contextRef,
+            key: 'context.enquiry',
+            name: 'Enquiry',
+            label: '询价',
+          },
+          {
+            type: 'entity',
+            category: 'role',
+            kind: 'evidence',
+            id: workObjectRef,
+            key: 'role.quotation',
+            name: 'Quotation',
+            label: '报价凭证插槽',
+            contextRef,
+          },
+        );
+      },
+    );
+    const preContract: DomainStoryAST = {
+      ...main,
+      id: 'a-quotation',
+      title: '签约前询价',
+      primaryContextRef: contextRef,
+      steps: [{ ...main.steps[0]!, workObjectRef, activity: '报价' }],
+    };
+    const start = await send('编排询价和履约故事');
+    const stepRef = `${main.id}#${main.steps[1]!.id}`;
+    const { started, commit, finished } = receipt(start, main, stepRef);
+    commit.changes.unshift({ kind: 'story', id: 'a-quotation' });
+    commit.locations!['a-quotation'] = {
+      kind: 'flow',
+      flowId: preContract.id,
+      title: preContract.title,
+    };
+    record(start, started, commit, finished);
+    save(commit.checkpoint.id, [preContract, main]);
+    await waitFor(() =>
+      expect(step).toHaveBeenCalledWith(
+        expect.objectContaining({ flowId: main.id, stepRef }),
+      ),
+    );
+  });
+
+  it('lands after an earlier entity-only save in the draft', async () => {
+    const { api, main, root, journey, save, send, record } = await openDraft();
+    const start = await send('保存库存并组合采购与结算旅程');
+    const earlier = receipt(start, main, 'unused');
+    const { document } = api.agentMock.liveModel()!;
+    act(() => {
+      api.agentMock.commitPatch(
+        commandPatch(document, {
+          operator: 'upsert_entities',
+          input: { entities: [{ ref: 'thing.inventory', label: '采购库存' }] },
+        }),
+        undefined,
+        earlier.commit.checkpoint.id,
+      );
+    });
+    record(start, earlier.started, {
+      ...earlier.commit,
+      changes: [{ kind: 'entity', id: 'inventory' }],
+      locations: undefined,
+      steps: undefined,
+    });
+
+    const firstStory = receipt(start, journey, 'unresolved', 2);
+    record(
+      start,
+      { ...firstStory.commit, sequence: 3 },
+      { ...firstStory.finished, sequence: 4 },
+    );
+    save(firstStory.commit.checkpoint.id, [main, root], [journey]);
+    const tree = await openFlowTree();
+    expect(await tree.findByTitle(journey.title)).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('uses the uniquely added journey from the checkpoint if its flow location is unavailable', async () => {
+    const { main, root, journey, save, send, record } = await openDraft();
+    const start = await send('新建完整旅程');
+    const { started, commit, finished } = receipt(start, journey, 'unresolved');
+    delete commit.locations;
+    delete commit.steps;
+    record(start, started, commit, finished);
+    save(commit.checkpoint.id, [main, root], [journey]);
+
+    const tree = await openFlowTree();
+    expect(await tree.findByTitle(journey.title)).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('keeps the first-save handoff available after a failed modeling turn', async () => {
+    const { api, main, save, step, send, record } = await openDraft();
+    const attempt = await send('尝试建立业务故事');
+    const stepRef = `${main.id}#${main.steps[1]!.id}`;
+    const failed = receipt(attempt, main, stepRef);
+    record(attempt, failed.started, {
+      ...failed.finished,
+      sequence: 2,
+      status: 'failed',
+      saved: false,
+      answer: '无法保存。',
+    });
+    expect(api.calls.persistence).toHaveLength(0);
+    expect(step).not.toHaveBeenCalledWith(
+      expect.objectContaining({ flowId: main.id }),
+    );
+
+    const retry = await send('补充背景后再建立业务故事');
+    const { started, commit, finished } = receipt(retry, main, stepRef);
+    const offset = retry.taskId === attempt.taskId ? 2 : 0;
+    record(
+      retry,
+      { ...started, sequence: started.sequence + offset },
+      { ...commit, sequence: commit.sequence + offset },
+      { ...finished, sequence: finished.sequence + offset },
+    );
+    save(commit.checkpoint.id, [main]);
+    await waitFor(() =>
+      expect(step).toHaveBeenCalledWith(
+        expect.objectContaining({ flowId: main.id, stepRef }),
+      ),
+    );
+  });
+
+  it('does not use a receipt from a different checkpoint at the same revision', async () => {
+    const { main, save, step, send, record } = await openDraft();
+    const start = await send('撰写采购故事');
+    const stepRef = `${main.id}#${main.steps[1]!.id}`;
+    const { started, commit, finished } = receipt(start, main, stepRef);
+    record(start, started, commit, finished);
+    save(crypto.randomUUID(), [main]);
+    await waitFor(() =>
+      expect(step).toHaveBeenCalledWith(
+        expect.objectContaining({
+          flowId: main.id,
+          stepRef: `${main.id}#${main.steps[0]!.id}`,
+        }),
+      ),
+    );
+    expect(step).not.toHaveBeenCalledWith(
+      expect.objectContaining({ flowId: main.id, stepRef }),
+    );
+  });
+
+  it('does not navigate to an earlier commit delivered after undo and redo', async () => {
+    const { api, main, save, step, send, record } = await openDraft();
+    const start = await send('创建可撤销首稿');
+    const stepRef = `${main.id}#${main.steps[1]!.id}`;
+    const { started, commit, finished } = receipt(start, main, stepRef);
+    save(commit.checkpoint.id, [main]);
+    await act(async () => {
+      await api.projects.request(start.handle, 'model.undo', {
+        operationId: crypto.randomUUID(),
+        expectedRevision: 1,
+      });
+      await api.projects.request(start.handle, 'model.redo', {
+        operationId: crypto.randomUUID(),
+        expectedRevision: 2,
+      });
+    });
+    record(start, started, commit, finished);
+    await waitFor(() =>
+      expect(step).toHaveBeenCalledWith(
+        expect.objectContaining({
+          flowId: main.id,
+          stepRef: `${main.id}#${main.steps[0]!.id}`,
+        }),
+      ),
+    );
+    expect(step).not.toHaveBeenCalledWith(
+      expect.objectContaining({ flowId: main.id, stepRef }),
+    );
+  });
+
+  it('does not follow a saved ordinary edit in a non-draft workspace', async () => {
+    const { api, main, save, step, send, record } = await openDraft(false);
+    const start = await send('增加一个业务故事');
+    const stepRef = `${main.id}#${main.steps[1]!.id}`;
+    const { started, commit, finished } = receipt(start, main, stepRef);
+    record(start, started, commit, finished);
+    save(commit.checkpoint.id, [main]);
+    await waitFor(() =>
+      expect(step).toHaveBeenCalledWith(
+        expect.objectContaining({
+          flowId: main.id,
+          stepRef: `${main.id}#${main.steps[0]!.id}`,
+        }),
+      ),
+    );
+    expect(api.calls.persistence).toHaveLength(1);
+    expect(step).not.toHaveBeenCalledWith(
+      expect.objectContaining({ flowId: main.id, stepRef }),
+    );
+  });
+
+  it('drops a receipt awaiting its document when the user changes projects', async () => {
+    const { main, save, view, send, record } = await openDraft();
+    const start = await send('创建原稿业务故事');
+    const stepRef = `${main.id}#${main.steps[1]!.id}`;
+    const { started, commit, finished } = receipt(start, main, stepRef);
+    record(start, started, commit, finished);
+
+    const rootPath = '/models/another';
+    const next = installDesktopApi({
+      openResult: {
+        success: true,
+        persistenceId: 'another-editor',
+        project: projectSummary({ rootPath }),
+        document: createDesktopStoryFixture(),
+        issues: [],
+      },
+    });
+    const readStep = vi.spyOn(next.story, 'step');
+    view.rerender(<EditorScreen rootPath={rootPath} />);
+    await readyCanvas();
+    save(commit.checkpoint.id, [main]);
+    record(start, commit, finished);
+    await waitFor(() =>
+      expect(readStep).toHaveBeenCalledWith(
+        expect.objectContaining({
+          flowId: main.id,
+          stepRef: `${main.id}#${main.steps[0]!.id}`,
+        }),
+      ),
+    );
+    expect(readStep).not.toHaveBeenCalledWith(
+      expect.objectContaining({ flowId: main.id, stepRef }),
+    );
+    expect(screen.queryByText('创建原稿业务故事')).not.toBeInTheDocument();
+  });
+});

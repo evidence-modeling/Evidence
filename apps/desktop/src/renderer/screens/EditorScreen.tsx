@@ -21,8 +21,12 @@ import { useEditorReview } from './editor/useEditorReview';
 import { WorkbenchSplitter } from './editor/WorkbenchSplitters';
 import { ProjectLoader } from './editor/ProjectLoader';
 import { useEditorSurfaces } from './editor/useEditorSurfaces';
-import { useEditorModeling } from './editor/useEditorModeling';
+import {
+  useEditorModeling,
+  type RequestModelingPrompt,
+} from './editor/useEditorModeling';
 import { useEditorPlayback } from './editor/useEditorPlayback';
+import { useFirstDraftStory } from './editor/useFirstDraftStory';
 import { useWorkspaceCommands } from './editor/useWorkspaceCommands';
 import { WorkbenchShortcutHelp } from './editor/WorkbenchShortcutHelp';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -128,11 +132,9 @@ const EditorWorkspace = ({
       : undefined;
   useStoryQueryScope(storyHandle, project.rootPath, state.persistenceRevision);
   const reviewComments = useStoryReviewComments(state.persistenceId);
-  const sendRef = useRef<((text: string, mode: 'R' | 'W') => boolean) | null>(
-    null,
-  );
-  const requestModelingPrompt = useCallback(
-    (text: string, mode: 'R' | 'W') => sendRef.current?.(text, mode) ?? false,
+  const sendRef = useRef<RequestModelingPrompt | null>(null);
+  const requestModelingPrompt = useCallback<RequestModelingPrompt>(
+    (text, mode, context) => sendRef.current?.(text, mode, context) ?? false,
     [],
   );
   const modeling = useEditorModeling(
@@ -217,6 +219,26 @@ const EditorWorkspace = ({
     modeling,
     hub,
     canvas,
+  });
+  const modelingConnected =
+    state.runtimeConnected && !checks.externalConflict && !state.reloadError;
+  const onModelCommitted = useFirstDraftStory({
+    enabled:
+      project.draft === true &&
+      snapshot.document.stories.length === 0 &&
+      snapshot.document.journeys.length === 0,
+    initialRevision: snapshot.revision,
+    initialHandle: persistenceId,
+    handle: state.persistenceId,
+    connected: modelingConnected,
+    canOpenStory:
+      surfaces.stageView.kind === 'story' &&
+      !surfaces.glossaryOpen &&
+      !surfaces.deliveryOpen,
+    snapshot: projection.state(),
+    flows: playback.localFlows,
+    contextKinds: triage.contextKinds,
+    locate: playback.locate,
   });
   const stage = useWorkbenchStage({ surfaces, state, storyHandle, playback });
   const inquiries = useWorkbenchDiscussions({
@@ -544,14 +566,13 @@ const EditorWorkspace = ({
               state={state}
               surfaces={surfaces}
               modeling={modeling}
+              review={review}
               scope={{
                 handle: state.persistenceId,
                 revision: state.persistenceRevision,
-                connected:
-                  state.runtimeConnected &&
-                  !checks.externalConflict &&
-                  !state.reloadError,
+                connected: modelingConnected,
                 selection: workbenchSelection,
+                onModelCommitted,
                 stepNumber:
                   playback.story.step?.ref === target
                     ? playback.story.stepNumber

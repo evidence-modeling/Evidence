@@ -906,8 +906,7 @@ export function ModelingEvidence({
             receipt.commit === turn.commits.at(-1) &&
             !!task &&
             receipt.commit.taskId === task.id &&
-            chat.sameSelection &&
-            chat.mode === task.mode
+            task.mode === 'W'
           }
           newestReplay={newestReplay}
           latest={latest}

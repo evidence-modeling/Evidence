@@ -5,6 +5,10 @@ import {
   gapSlotPrompt,
 } from '@evidence/desktop-feature-canvas';
 import { BookOpen } from 'lucide-react';
+import { storyProjectionStepKey, type StoryScene } from '@evidence/model-core';
+import type { Assumption } from '@evidence/schema';
+import { rehearsalReviewScope, type ReviewPromptScope } from './reviewRouting';
+import { rehearsalPrompt } from './rehearsalPrompt';
 import {
   BusinessRegressionSet,
   StoryToolsMenu,
@@ -113,6 +117,47 @@ export function EditorReadingStage({
   const { story } = playback;
   const { paletteOpen, shortcutsOpen } = commandsUI;
   const { reviewReturn } = reviews;
+  const liveFlow = playback.localFlows.find(
+    ({ flowId, source }) => flowId === selectedFlowId && source === 'authored',
+  );
+  const sceneSelection = (scene: StoryScene) => {
+    const ref = storyProjectionStepKey(scene);
+    return liveFlow?.steps.some(({ ref: current }) => current === ref)
+      ? { flowId: liveFlow.flowId, stepRef: ref }
+      : undefined;
+  };
+  const assumptionSubject = (assumption: Assumption, scene?: StoryScene) => ({
+    label: `待确认 · ${assumption.summary}`,
+    target: { kind: 'assumption' as const, id: assumption.id },
+    flowId: liveFlow?.flowId,
+    stepRef: scene && sceneSelection(scene)?.stepRef,
+  });
+  const fieldScope = (
+    scene: StoryScene,
+    fieldName: string,
+  ): ReviewPromptScope | undefined => {
+    const selection = sceneSelection(scene);
+    if (!selection || !stepInfo.liveStoryProjection) return;
+    const label =
+      scene.documentCard.submittedFields.find(
+        (field) => field.name === fieldName,
+      )?.label ??
+      scene.documentCard.systemFields.find((field) => field.name === fieldName)
+        ?.label ??
+      (fieldName === 'asOf' ? '发生时间' : fieldName);
+    return {
+      label: `核对字段 · ${label}`,
+      selection,
+      review: {
+        revision: state.persistenceRevision,
+        target: {
+          kind: 'field',
+          entityId: scene.activity.workObject.entityId,
+          fieldName,
+        },
+      },
+    };
+  };
   return (
     <div
       data-workbench-story-reading=""
@@ -218,42 +263,63 @@ export function EditorReadingStage({
           return located;
         }}
         onQuestion={(scene, fieldName) => {
-          if (!selectedFlowId) return;
+          const scope = fieldScope(scene, fieldName);
+          if (!scope?.review) return;
           const step = { storyId: scene.storyId, stepId: scene.stepId };
           review.open({
-            label: `核对字段 · ${scene.documentCard.submittedFields.find((field) => field.name === fieldName)?.label ?? scene.documentCard.systemFields.find((field) => field.name === fieldName)?.label ?? (fieldName === 'asOf' ? '发生时间' : fieldName)}`,
+            label: scope.label,
             target: { kind: 'step', ...step, fieldName },
-            flowId: selectedFlowId,
-            step,
-            sequence: scene.stepIndex,
+            ...scope.selection,
+            reviewTarget: scope.review.target,
           });
           modeling.focusComposer();
         }}
-        onDiscussReview={(assumption, scene) => {
-          review.open({
-            label: `待确认 · ${assumption.summary}`,
-            target: { kind: 'assumption', id: assumption.id },
-            ...(scene &&
-              selectedFlowId && {
-                flowId: selectedFlowId,
-                step: { storyId: scene.storyId, stepId: scene.stepId },
-                sequence: scene.stepIndex,
-              }),
-          });
-          modeling.focusComposer();
+        onDisputeRequest={(scene, fieldName) => {
+          const scope = fieldScope(scene, fieldName);
+          return scope
+            ? modeling.runReviewPrompt(
+                '请从对方立场质询所选字段，引用原始样本或明确指出缺证。',
+                'W',
+                scope,
+              )
+            : Promise.resolve(false);
         }}
-        onDiscussDispute={(dispute, scene) => {
-          review.open({
-            label: `核对举证 · ${dispute.title}`,
-            target: { kind: 'dispute', id: dispute.id },
-            ...(selectedFlowId && {
-              flowId: selectedFlowId,
-              step: { storyId: scene.storyId, stepId: scene.stepId },
-              sequence: scene.stepIndex,
-            }),
-          });
-          modeling.focusComposer();
-        }}
+        onDiscussReview={
+          review.aiAvailable
+            ? (assumption, scene) => {
+                if (!liveFlow || (scene && !sceneSelection(scene))) return;
+                review.open(assumptionSubject(assumption, scene));
+                modeling.focusComposer();
+              }
+            : undefined
+        }
+        onAdoptAssumption={
+          review.aiAvailable
+            ? (assumption, choice, scene) => {
+                if (!liveFlow || (scene && !sceneSelection(scene)))
+                  return Promise.resolve(false);
+                const subject = assumptionSubject(assumption, scene);
+                review.open(subject);
+                return review.applyAssumption(subject, assumption, choice);
+              }
+            : undefined
+        }
+        onDeferAssumption={reviews.deferAssumption}
+        applyingAssumption={review.applyingAssumption}
+        onDiscussDispute={
+          review.aiAvailable
+            ? (dispute, scene) => {
+                const selection = sceneSelection(scene);
+                if (!selection) return;
+                review.open({
+                  label: `核对举证 · ${dispute.title}`,
+                  target: { kind: 'dispute', id: dispute.id },
+                  ...selection,
+                });
+                modeling.focusComposer();
+              }
+            : undefined
+        }
         onDisputeSource={(id, scene, source) => {
           if (!selectedFlowId) return;
           const stepKey = state.flows
@@ -270,7 +336,12 @@ export function EditorReadingStage({
         onReviewDispute={review.actOnDispute}
         onSupplementDispute={
           review.aiAvailable
-            ? (id) => void review.actOnDispute(id, 'supplement')
+            ? (id, scene) => {
+                const selection = sceneSelection(scene);
+                if (!selection) return;
+                review.exit(false);
+                void review.actOnDispute(id, 'supplement', selection);
+              }
             : undefined
         }
         disputeFeedback={review.disputeFeedback}
@@ -405,6 +476,50 @@ export function EditorReadingStage({
         modelActionsBlocked={modelActionsBlocked || checks.externalConflict}
         dispatchIntent={modeling.dispatchIntent}
         gapSlotPrompt={gapSlotPrompt}
+        onRehearsalPrefix={(scope) => {
+          review.exit(false);
+          void modeling.dispatchIntent(
+            {
+              focus: { kind: 'canvas' },
+              prompt: rehearsalPrompt(
+                scope.flowId,
+                scope.fromStep,
+                scope.toStep,
+              ),
+              rehearsal: scope,
+              sketch: false,
+            },
+            '',
+            rehearsalReviewScope(
+              playback.localFlows,
+              state.persistenceRevision,
+              story.projection,
+              scope.flowId,
+              scope.toStep,
+            ),
+          );
+        }}
+        onGapReview={(slot, intent) => {
+          const step = liveFlow?.steps.find(
+            ({ sequence, entityId }) =>
+              sequence === slot.stepSequence && entityId === slot.entityId,
+          );
+          if (liveFlow && !step) return;
+          review.exit(false);
+          void modeling.dispatchIntent(intent, '', {
+            label: slot.label,
+            selection:
+              liveFlow && step
+                ? { flowId: liveFlow.flowId, stepRef: step.ref }
+                : undefined,
+            review: {
+              revision: state.persistenceRevision,
+              target: step
+                ? { kind: 'gap', id: slot.slotId, entityIds: [slot.entityId] }
+                : { kind: 'entity', id: slot.entityId },
+            },
+          });
+        }}
         story={story}
         analysis={hub.currentAnalysis}
         quickMutate={canvas.quickMutate}

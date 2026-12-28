@@ -21,6 +21,7 @@ import type { WorkbenchHandoff } from './useWorkbenchHandoff';
 import type { WorkbenchChain } from './useWorkbenchChain';
 import type { WorkbenchHealth } from './useWorkbenchHealth';
 import type { WorkbenchStep } from './useWorkbenchStep';
+import type { ReviewPromptScope } from './reviewRouting';
 
 export function createWorkbenchRepairs({
   surfaces,
@@ -100,6 +101,39 @@ export function createWorkbenchRepairs({
             toStep: target.sequence,
           }
         : undefined;
+    const route =
+      target &&
+      playback.localFlows.find(
+        ({ flowId, source }) =>
+          flowId === target.flowId && source === 'authored',
+      );
+    const step =
+      route &&
+      target &&
+      route.steps.find(({ ref, sequence, stepId, storyId }) =>
+        target.stepRef
+          ? ref === target.stepRef
+          : sequence === target.sequence &&
+            stepId === target.stepId &&
+            (!target.ownerId || storyId === target.ownerId),
+      );
+    const entityId = first?.entityId;
+    const context: ReviewPromptScope | undefined =
+      !bulk &&
+      entityId &&
+      ((first.gapKind && route && step) || first.repair === 'inquiry')
+        ? {
+            label: first.label,
+            selection:
+              route && step
+                ? { flowId: route.flowId, stepRef: step.ref }
+                : undefined,
+            review: {
+              revision: state.persistenceRevision,
+              target: { kind: 'gap', id: first.id, entityIds: [entityId] },
+            },
+          }
+        : undefined;
     modeling.stageComposerDraft(
       {
         ...intent,
@@ -109,7 +143,7 @@ export function createWorkbenchRepairs({
 ${intent.prompt}`,
         }),
       },
-      true,
+      context,
     );
   };
   const focusEngineeringEntity = (entityId: string, stepOnly = false) => {
@@ -234,16 +268,13 @@ ${intent.prompt}`,
       )
         return;
       closeDeliveryForAction();
-      modeling.stageComposerDraft(
-        {
-          focus: item.entityId
-            ? { kind: 'entities', nodeIds: [item.entityId] }
-            : { kind: 'canvas' },
-          prompt: `请复核裁剪断链的交付路由 ${item.routeIds.join('、')}，提出恢复必要路由及前置依赖的修订草稿，供我确认。`,
-          sketch: false,
-        },
-        true,
-      );
+      modeling.stageComposerDraft({
+        focus: item.entityId
+          ? { kind: 'entities', nodeIds: [item.entityId] }
+          : { kind: 'canvas' },
+        prompt: `请复核裁剪断链的交付路由 ${item.routeIds.join('、')}，提出恢复必要路由及前置依赖的修订草稿，供我确认。`,
+        sketch: false,
+      });
     } else if (action === 'locate') {
       const assumption =
         item.assumptionId &&

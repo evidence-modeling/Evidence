@@ -318,9 +318,21 @@ export const EditorCanvasStage = ({
           onSelectNode={(id, additive) => {
             if (additive) state.session.toggleSelectNode(id);
             else state.session.select(id);
+            const selection = state.session.getSelection();
+            modeling.markGraphReview(
+              selection.kind === 'entities' && selection.nodeIds.length === 1
+                ? { kind: 'entity', id: selection.nodeIds[0]! }
+                : undefined,
+            );
           }}
-          onSelectEdge={state.session.selectEdge}
-          onClearSelection={() => state.session.clearSelection()}
+          onSelectEdge={(id) => {
+            state.session.selectEdge(id);
+            modeling.markGraphReview({ kind: 'relationship', id });
+          }}
+          onClearSelection={() => {
+            state.session.clearSelection();
+            modeling.markGraphReview();
+          }}
         />
       </div>
     </div>

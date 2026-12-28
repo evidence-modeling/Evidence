@@ -18,6 +18,12 @@ import {
   restoreModelingEvents,
   type ModelingEventStream,
 } from './modelingEventStream';
+import {
+  reviewScopeKey,
+  sameReviewSelection,
+  type ReviewPromptRequest,
+  type ReviewPromptScope,
+} from './reviewRouting';
 
 export type ConversationScope = {
   handle: string;
@@ -44,12 +50,46 @@ export type ConversationScope = {
   >;
   onLocate(location: ModelingSourceLocation, field: string): void;
   onReturn?: () => void;
+  reviewKey?: string;
+  graphKey?: string;
+  onModelCommitted?(
+    event: Extract<ModelingWorkbenchEvent, { kind: 'model.committed' }>,
+  ): void;
 };
 type Task = {
   id: string;
   mode: 'R' | 'W';
   selection?: ModelingWorkbenchSelection;
+  viewSelection?: ModelingWorkbenchSelection;
+  graphKey?: string;
+  context?: ReviewPromptScope;
+  reviewKey?: string;
 };
+type LocalTurn = {
+  id: string;
+  mode: Task['mode'];
+  onResult?: ReviewPromptRequest['onResult'];
+  committed?: boolean;
+};
+
+function continuationScope(
+  context?: ReviewPromptRequest,
+): ReviewPromptScope | undefined {
+  if (!context) return;
+  const { label, review, selection, batchId } = context;
+  return {
+    label,
+    selection,
+    batchId,
+    review:
+      review?.target.kind === 'assumption'
+        ? {
+            revision: review.revision,
+            target: { kind: 'assumption', id: review.target.id },
+          }
+        : review,
+  };
+}
 
 type Action = ModelingWorkbenchAction;
 type Request = { id: string; kind: Action['kind']; label: string };
@@ -242,6 +282,9 @@ export function useModelingConversation(
     onLocate,
     storyFiltered,
     onSourceFilter,
+    onModelCommitted,
+    reviewKey: viewedReview,
+    graphKey,
     steps,
   } = scope;
 
@@ -263,6 +306,8 @@ export function useModelingConversation(
   const restoring = useRef(task);
   const [busy, setBusy] = useState(!!task);
   const starting = useRef(false);
+  const [discardedReview, setDiscardedReview] = useState<string>();
+  const localTurn = useRef<LocalTurn | undefined>(undefined);
   const streamRef = useRef<ModelingEventStream>({
     taskId: task?.id ?? '',
     sequence: 0,
@@ -284,15 +329,66 @@ export function useModelingConversation(
       setStream(streamRef.current);
     }
   }
-  const live = useRef({ handle, connected, revision, selection, onLocate });
+  const live = useRef({
+    handle,
+    connected,
+    revision,
+    selection,
+    onLocate,
+    onModelCommitted,
+  });
   useEffect(() => {
-    live.current = { handle, connected, revision, selection, onLocate };
-  }, [handle, connected, revision, selection, onLocate]);
+    live.current = {
+      handle,
+      connected,
+      revision,
+      selection,
+      onLocate,
+      onModelCommitted,
+    };
+  }, [handle, connected, revision, selection, onLocate, onModelCommitted]);
+  function settleLocalTurn() {
+    const turn = localTurn.current;
+    if (!turn) return;
+    localTurn.current = undefined;
+    turn.onResult?.(!!turn.committed);
+  }
+  function settleFinishedTurn() {
+    const turn = localTurn.current;
+    if (!turn) return;
+    const events = streamRef.current.events;
+    const finished = events.findLast(
+      (event) => event.turnId === turn.id && event.kind === 'task.finished',
+    );
+    if (finished?.kind !== 'task.finished') return;
+    const blocked = events.findLast(
+      (event) => event.turnId === turn.id && event.kind === 'task.blocked',
+    );
+    if (
+      !turn.committed &&
+      finished.status !== 'cancelled' &&
+      blocked?.kind === 'task.blocked' &&
+      (blocked.proposal || blocked.operationRef)
+    )
+      return;
+    settleLocalTurn();
+  }
   useEffect(() => {
     let mounted = true;
     let refreshing = false;
     const pending = new Map<number, ModelingEventStream['events'][number]>();
     let disconnected = !connected;
+    const noteCommit = (event: ModelingWorkbenchEvent) => {
+      const turn = localTurn.current;
+      if (
+        event.kind !== 'model.committed' ||
+        turn?.id !== event.turnId ||
+        turn.mode !== 'W'
+      )
+        return;
+      turn.committed = true;
+      live.current.onModelCommitted?.(event);
+    };
     const refresh = async (id: string) => {
       if (refreshing) return;
       refreshing = true;
@@ -312,7 +408,12 @@ export function useModelingConversation(
           setMode(restoring.current.mode);
           restoring.current = undefined;
         }
+        const receivedThrough = streamRef.current.sequence;
         streamRef.current = restoreModelingEvents(streamRef.current, snapshot);
+        // Only newly recovered events from a locally started turn can land.
+        for (const event of streamRef.current.events) {
+          if (event.sequence > receivedThrough) noteCommit(event);
+        }
         for (const [sequence, event] of pending) {
           if (event.taskId !== id || sequence <= streamRef.current.sequence)
             pending.delete(sequence);
@@ -324,9 +425,11 @@ export function useModelingConversation(
             streamRef.current,
             event,
           ).state;
+          noteCommit(event);
         }
         setStream(streamRef.current);
         const last = streamRef.current.events.at(-1);
+        settleFinishedTurn();
         starting.current = false;
         setBusy(
           last
@@ -344,6 +447,7 @@ export function useModelingConversation(
             sessionStorage.removeItem(storage);
           }
           clearDraft();
+          settleLocalTurn();
           setError('无法恢复任务状态；没有重发原操作。');
         }
       } finally {
@@ -360,6 +464,7 @@ export function useModelingConversation(
       if (envelope.sessionId !== handle || !taskRef.current) return;
       if (envelope.type === 'disconnected') {
         disconnected = true;
+        settleLocalTurn();
         clearDraft();
         setSupplement(undefined);
         starting.current = false;
@@ -374,6 +479,7 @@ export function useModelingConversation(
         starting.current = false;
         setBusy(false);
         clearDraft();
+        settleLocalTurn();
         setError('运行时未接受本次任务。请核对选区与版本。');
         return;
       }
@@ -395,11 +501,18 @@ export function useModelingConversation(
       if (next.state !== streamRef.current) {
         streamRef.current = next.state;
         setStream(next.state);
+        noteCommit(event);
         if (event.kind === 'task.started') setBusy(true);
         if (event.kind === 'task.finished') {
           starting.current = false;
           setBusy(false);
         }
+        if (
+          event.kind === 'task.finished' ||
+          event.kind === 'task.blocked' ||
+          event.kind === 'model.committed'
+        )
+          settleFinishedTurn();
       }
     });
     if (connected && taskRef.current) void refresh(taskRef.current.id);
@@ -428,12 +541,36 @@ export function useModelingConversation(
     deciding ||
     !!proposal ||
     !!active?.blocked?.operationRef;
-  const sameSelection =
-    task?.selection?.flowId === selection?.flowId &&
-    task?.selection?.stepRef === selection?.stepRef;
-  const bound = connected && sameSelection && task?.mode === mode;
-  const validSupplement =
+  const sameSelection = sameReviewSelection(
+    task?.context ? task.viewSelection : task?.selection,
+    selection,
+  );
+  const continuation =
+    sameSelection &&
+    task?.context?.review?.revision === revision &&
+    task.graphKey === graphKey &&
+    discardedReview !== task.id &&
+    (!viewedReview || viewedReview === task.reviewKey)
+      ? task.context
+      : undefined;
+  const bound =
+    connected &&
+    sameSelection &&
+    !!task &&
+    task.mode === mode &&
+    (!task.context?.review || !!continuation) &&
+    (!viewedReview || viewedReview === task.reviewKey);
+  const canContinue = bound;
+  const approvalCurrent =
+    !!proposal &&
+    !!task &&
     bound &&
+    !busy &&
+    !deciding &&
+    proposal.base.revision === revision &&
+    proposal.expires > Date.now();
+  const validSupplement =
+    canContinue &&
     supplementDraft?.revision === revision &&
     supplementDraft.turnId === latest &&
     supplementDraft.mode === mode;
@@ -466,20 +603,63 @@ export function useModelingConversation(
       mode,
     });
   }
-  function begin(action: Action, requestedMode = mode) {
+  function begin(
+    action: Action,
+    requestedMode = mode,
+    context?: ReviewPromptRequest,
+  ) {
+    const checkpoint = active?.commit;
+    const undoOwner = action.kind === 'undo' ? task : undefined;
+    if (
+      action.kind === 'undo' &&
+      (!undoOwner ||
+        undoOwner.mode !== 'W' ||
+        checkpoint?.taskId !== undoOwner.id ||
+        checkpoint.base.revision !== revision ||
+        checkpoint.base.revision !== action.base.revision ||
+        checkpoint.base.digest !== action.base.digest ||
+        checkpoint.checkpoint.id !== action.checkpoint.id)
+    )
+      return false;
     if (
       unavailable ||
       starting.current ||
-      (supplementDraft && !validSupplement)
+      (supplementDraft && !validSupplement) ||
+      (action.kind === 'prompt' &&
+        action.review &&
+        (action.review.revision !== revision ||
+          action.review !== context?.review))
     )
       return false;
     setSupplement(undefined);
+    const requestedSelection = context ? context.selection : selection;
+    const nextContext = continuationScope(context);
+    const reviewKey = reviewScopeKey(nextContext);
     const nextTask =
-      task && sameSelection && task.mode === requestedMode
+      undoOwner ??
+      (task &&
+      sameSelection &&
+      task.mode === requestedMode &&
+      task.reviewKey === reviewKey &&
+      sameReviewSelection(task.selection, requestedSelection) &&
+      discardedReview !== task.id
         ? task
-        : { id: crypto.randomUUID(), mode: requestedMode, selection };
+        : {
+            id: crypto.randomUUID(),
+            mode: requestedMode,
+            selection: requestedSelection,
+            viewSelection: selection,
+            graphKey,
+            context: nextContext,
+            reviewKey,
+          });
     starting.current = true;
     const turnId = crypto.randomUUID();
+    localTurn.current = {
+      id: turnId,
+      mode: nextTask.mode,
+      onResult: context?.onResult,
+    };
     const request = {
       id: turnId,
       kind: action.kind,
@@ -496,12 +676,13 @@ export function useModelingConversation(
       streamRef.current = { taskId: nextTask.id, sequence: 0, events: [] };
       setStream(streamRef.current);
       try {
-        sessionStorage.setItem(storage, JSON.stringify(nextTask));
+        if (nextTask.context?.review) sessionStorage.removeItem(storage);
+        else sessionStorage.setItem(storage, JSON.stringify(nextTask));
       } catch {
         /* Keep prompts in memory only. */
       }
     }
-    setMode(requestedMode);
+    setMode(nextTask.mode);
     setError('');
     onSourceFilter();
     setBusy(true);
@@ -516,13 +697,30 @@ export function useModelingConversation(
         action,
       })
       .catch(() => {
-        if (taskRef.current?.id === nextTask.id) {
+        if (
+          taskRef.current?.id === nextTask.id &&
+          localTurn.current?.id === turnId
+        ) {
           starting.current = false;
           setBusy(false);
+          settleLocalTurn();
           setError('无法确认运行时已接收任务；不要重发可能已保存的修改。');
         }
       });
     return true;
+  }
+  function retryQuestion(text: string) {
+    if (!canContinue || task?.mode !== 'R') return false;
+    const context = continuation ?? task.context;
+    return begin(
+      {
+        kind: 'prompt',
+        text,
+        ...(context?.review && { review: context.review }),
+      },
+      'R',
+      context,
+    );
   }
   function reset() {
     if (unavailable) return;
@@ -558,12 +756,14 @@ export function useModelingConversation(
       !task ||
       deciding ||
       !connected ||
-      (approved &&
-        (!bound ||
-          proposal.base.revision !== revision ||
-          proposal.expires <= Date.now()))
+      busy ||
+      (approved && !approvalCurrent)
     )
       return;
+    if (approved && proposal.expires <= Date.now()) {
+      setError('批准请求已过期，请重新核对模型。');
+      return;
+    }
     setDeciding(true);
     try {
       await projects.decideModeling(handle, task.id, {
@@ -630,7 +830,10 @@ export function useModelingConversation(
     unavailable,
     error,
     proposal,
+    approvalCurrent,
+    canContinue,
     begin,
+    retryQuestion,
     cancel,
     reset,
     verify,
@@ -645,6 +848,8 @@ export function useModelingConversation(
     supplement,
     supplementDraft: validSupplement ? supplementDraft : undefined,
     sameSelection,
+    continuation,
+    dismissReview: () => setDiscardedReview(task?.id),
     action: requests.at(-1)?.kind,
   };
 }
