@@ -273,7 +273,7 @@ it('does not publish a failed third command, preview, business question or no-op
 });
 
 it.each(['preview', 'expired'] as const)(
-  'retires the repair target after a %s candidate without restoring the spent quota',
+  'retires the repair target after a %s candidate without saving',
   async (ending) => {
     const { host, base, root, grant, advance } = await seeded();
     grant.approveEach = true;
@@ -305,7 +305,6 @@ it.each(['preview', 'expired'] as const)(
     } else {
       expect(candidate).toMatchObject({ status: 'previewed' });
     }
-    expect((await state(host)).data.budget.automaticRepairs).toBe(0);
     expect(await repair(first, '乙', '溪桥课堂')).toMatchObject({
       status: 'stale',
     });
@@ -883,8 +882,12 @@ it('exposes relationship endpoints only if both are in scope, never a partial de
   await host.close();
 });
 
-it('uses v2 validation and real transactions over authenticated MCP HTTP', async () => {
-  const { host, base } = await setup();
+it('uses v2 validation and real transactions over authenticated MCP HTTP without exposing generation limits', async () => {
+  const { host, base, grant } = await setup();
+  expect(host.port.readGenerationLimits()).toBeUndefined();
+  const budget = { inputTokens: 10_000, outputTokens: 1_000, generations: 3 };
+  grant.budget = budget;
+  expect(host.port.readGenerationLimits()).toEqual(budget);
   const server = await startModelingHttp(host.port);
   let session: string | undefined;
   try {
@@ -925,6 +928,19 @@ it('uses v2 validation and real transactions over authenticated MCP HTTP', async
       'rehearse',
       'review',
     ]);
+    const stateTool = listed.result.tools.find(
+      (tool: { name: string }) => tool.name === 'get_state',
+    );
+    expect(JSON.stringify(stateTool)).not.toMatch(/budget|generation limits/i);
+    const state = await call('tools/call', {
+      name: 'get_state',
+      arguments: {},
+    });
+    expect(state.result.structuredContent).toMatchObject({
+      status: 'ok',
+      base,
+    });
+    expect(state.result.structuredContent.data).not.toHaveProperty('budget');
     const result = await call('tools/call', {
       name: 'execute',
       arguments: request(base, seed),
@@ -933,6 +949,8 @@ it('uses v2 validation and real transactions over authenticated MCP HTTP', async
       status: 'committed',
       base: { revision: 1 },
     });
+    grant.client = 'new client';
+    expect(host.port.readGenerationLimits()).toBeNull();
   } finally {
     await server.close();
   }

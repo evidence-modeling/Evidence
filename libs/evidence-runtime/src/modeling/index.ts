@@ -32,7 +32,7 @@ import {
   type ModelingSourceLocation,
 } from '@evidence/protocol/modeling';
 import { newReadRoleConflict } from '../authoring.js';
-import { DEFAULT_MODELING_TURN_LIMITS } from './agentBudget.js';
+import type { ModelingGenerationLimits } from './agentBudget.js';
 import {
   collectDraftReuse,
   type DraftContextReader,
@@ -74,11 +74,10 @@ import {
 } from './workspace.js';
 
 export { createModelingTask } from './agent.js';
+export type { ModelingGenerationLimits } from './agentBudget.js';
 export type {
-  ModelingBudgetOverride,
   ModelingCitation,
   ModelingCitationResolution,
-  ModelingGenerationLimits,
   ModelingTask,
   ModelingTaskAnswer,
   ModelingTaskDecision,
@@ -116,7 +115,7 @@ export interface ModelingGrant extends PlanScope {
   goal?: string;
   selection?: string;
   target?: string;
-  budget?: { inputTokens: number; outputTokens: number; generations: number };
+  budget?: ModelingGenerationLimits;
 }
 type Execute = Extract<ModelingRequest, { name: 'execute' }>['arguments'];
 type Approval = Extract<Result, { status: 'needs_approval' }>;
@@ -1085,6 +1084,10 @@ export async function openModelingWorkspace(
     // Additional host capabilities, not part of the serialized MCP contract.
     beginTurn,
     readDraftContext,
+    readGenerationLimits(): ModelingGenerationLimits | null | undefined {
+      const g = grant();
+      return g ? g.budget : null;
+    },
     listTools() {
       const g = grant();
       return g ? protocol.listTools(g.mode) : [];
@@ -1145,10 +1148,6 @@ export async function openModelingWorkspace(
                       goal: g.goal ?? null,
                       pending: pending(doc, refs, g),
                       guideVersion: MODELING_GUIDE_VERSION,
-                      budget: {
-                        ...(g.budget ?? DEFAULT_MODELING_TURN_LIMITS),
-                        automaticRepairs: drafts.remaining(),
-                      },
                     },
                   };
                 }
@@ -1335,6 +1334,7 @@ export async function openModelingWorkspace(
   } satisfies ModelingPort & {
     beginTurn: typeof beginTurn;
     readDraftContext: typeof readDraftContext;
+    readGenerationLimits(): ModelingGenerationLimits | null | undefined;
   };
   async function decide(
     decision: Decision,

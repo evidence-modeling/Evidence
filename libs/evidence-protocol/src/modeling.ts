@@ -79,7 +79,7 @@ const writeModes = ['W', 'A'] as const;
 const tools = [
   tool(
     'get_state',
-    'Read the bound model, selection, target, pending items and task budget.',
+    'Read the bound model, selection, target and pending items.',
     allModes,
     ModelingGetStateRequestSchema,
     ModelingGetStateResponseSchema,

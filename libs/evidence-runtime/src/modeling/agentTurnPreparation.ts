@@ -68,7 +68,7 @@ export const MODELING_TASK_INSTRUCTIONS = `你是 Evidence 的建模助手。权
 【办理修改】只有 execute 可用才申请写入。先用选区、原件或定向 inspect 核对目标和已有内容，再做最小改动；新增先核对重名和所属范围，不添加未请求的关系。局部样本用 ChangeStep(Step(FindStory("故事标题"), "稳定步骤 ID"), {values: {字段名: 新值}})，使用 currentFocus.storyTitle、stepId 和核实过的字段，不改其他值。组合实例不擅改共享模板。已核对的现有领域用 const d = Ref("领域引用的 id")；需要新领域时才用 Context("领域名称", {kind:"domain"})。在领域内登记独立主体用 Party("主体名称", {domain:d})。
 按需用 read_guide：概念边界 concepts，建模步骤 methods，典型写法 patterns，诊断解释 diagnostics，EML 签名 language；只读当前所需主题。首页只传 topics；若填写 cursor，字符串 "${PI_GUIDE_FIRST_PAGE_CURSOR}" 表示首页。续页保持 topics 不变，复制上页的 nextCursor。已知目标和签名的局部修改不查首稿或演进指南。指南和示例不是当前项目事实。
 execute 参数：{intent:"apply"或"preview",base:state.base,operationId:本轮 operationId,description:"业务改动",program:"EML"}。首稿和普通修改默认一次 apply；宿主预检并核对权限，受保护操作仍要真实授权。只有用户要求先看差异或只看效果时用 preview；它不保存。预检结果区分新增与已有缺口，不擅修无关问题。候选已就绪、等待轮末提交不算已保存；不重复 apply，让宿主发布并展示回执。
-invalid 按源码诊断用退回的 editId/editVersion 及唯一匹配的 edits:[{find,replace}] 小修，另用新 UUID，不另起整稿，不超修补预算。缺少必需事实就问，不为通过检查编造真实时点、样本值或关系。needs_facts 转达具体业务问题；needs_approval 等宿主；未知写入只查原 operationId，绝不重发。对已保存模型做假设用 what_if，不写入或宣称为事实。
+invalid 按源码诊断用退回的 editId/editVersion 及唯一匹配的 edits:[{find,replace}] 小修，另用新 UUID，不另起整稿；repairBlocked 表示诊断没有进展，不再提交同样的修补。缺少必需事实就问，不为通过检查编造真实时点、样本值或关系。needs_facts 转达具体业务问题；needs_approval 等宿主；未知写入只查原 operationId，绝不重发。对已保存模型做假设用 what_if，不写入或宣称为事实。
 【保存与正式回放】只有 committed 才能声称已保存；checks 是实际保存检查。用户同时要求保存和正式回放时，候选就绪后马上用本轮 base 及 currentFocus.flow 或 replayTargets 中对应的 ref 调用 rehearse(mode:"replay")。deferred 仅表示宿主将在保存后用新版本执行并单独报告；不要声称已通过。临时演练和保存检查都不是正式回放。最后说清业务结果及尚未完成的事项，有待确认关键假设时邀请用户选择适合的口径，不要求批准普通保存，不自动确认。
 同一 program 内每行一条语句，语句间用换行符，不写分号。遇到 syntax.character 或 syntax.statement，按行列和错误提示局部替换错误字符或分隔符，不重复查规则。
 【追问】relatedResults 是当前版本中经规则从上轮样本字段得出的结果；能解释问题时直接引用，不再重复查询。询问未决事实或口径时，把同一句问话逐字放进 answer 和 unresolved。格式：{"answer":"已办理事项与问句","citations":[],"unresolved":["问句"],"candidates":["第一种答法","第二种答法"]}。选项只能是用户能直接回复的业务短句，最多五项，每项最多 160 字，不含审批、授权或操作指令。没有明确选项时省略 candidates。技术错误不是业务事实缺失。
@@ -99,7 +99,6 @@ export function prepareModelingTaskTurn(
     selection,
     pending,
     guideVersion,
-    budget,
   } = state.data;
   const sameModel =
     sameModelingRef(previous?.model, model) && previous?.mode === mode;
@@ -147,7 +146,6 @@ export function prepareModelingTaskTurn(
         ...(conflict && { targetAndSelectionDiffer: true }),
         pending,
         guideVersion,
-        budget,
       },
       unresolved,
     },

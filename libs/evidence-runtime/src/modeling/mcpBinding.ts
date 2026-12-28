@@ -5,10 +5,12 @@ import { openModelingWorkspace, type ModelingGrant } from './index.js';
 import type { ActiveModelingEditor } from './workspace.js';
 
 type BindingOptions = { clientId: string } & (
-  | ({ kind: 'standalone'; mode?: 'R' | 'W'; now?: () => number } & Pick<
-      ModelingGrant,
-      'selection' | 'budget'
-    >)
+  | {
+      kind: 'standalone';
+      mode?: 'R' | 'W';
+      selection?: string;
+      now?: () => number;
+    }
   | {
       kind: 'external';
       version: unknown;
@@ -35,8 +37,6 @@ export async function bindWorkspaceMcp(
     expires: standalone ? Number.MAX_SAFE_INTEGER : options.expires,
     ...(standalone &&
       options.selection !== undefined && { selection: options.selection }),
-    ...(standalone &&
-      options.budget !== undefined && { budget: options.budget }),
   };
   const { port, close } = await openModelingWorkspace(
     root,
@@ -45,7 +45,8 @@ export async function bindWorkspaceMcp(
     standalone ? options.now : undefined,
     { editor, requireRehearsal: true },
   );
-  if (!standalone) return { port, close };
+  if (!standalone)
+    return { port: { listTools: port.listTools, call: port.call }, close };
 
   let closed = false;
   return {

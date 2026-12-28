@@ -8,6 +8,7 @@ import { buffer } from 'node:stream/consumers';
 import {
   createHarnessTelemetry,
   createPiModelingRunner,
+  type PiModelingGeneration,
   type PiModelingStreamEvent,
 } from '@evidence/agent';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
@@ -40,6 +41,7 @@ import {
   type ModelingTaskObservation,
 } from './index.js';
 
+import { ModelingBudget } from './agentBudget.js';
 import { renderModelingAnswer } from './citations.js';
 
 it('keeps the recorded currency and its minor unit scale for verified values', () => {
@@ -102,13 +104,19 @@ interface ModelRequest {
     tool_calls?: unknown[];
   }[];
   max_tokens?: number;
+  max_completion_tokens?: number;
 }
 type Output =
   | { name: string; args: object }[]
   | string
   | { disconnectAfter: Promise<void> };
+type Usage = [input: number, output: number, cached: number];
 
-function send(res: ServerResponse, output: Output) {
+function send(
+  res: ServerResponse,
+  output: Output,
+  [input, generated, cached]: Usage = [80, 15, 20],
+) {
   res.writeHead(200, { 'content-type': 'text/event-stream' });
   const event = (delta: object, finish_reason: string | null) =>
     `data: ${JSON.stringify({ id: 'm4-loopback', model: 'local', choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason }] })}\n\n`;
@@ -134,7 +142,7 @@ function send(res: ServerResponse, output: Output) {
   } else res.write(event({ content: output }, null));
   res.write(event({}, Array.isArray(output) ? 'tool_calls' : 'stop'));
   res.write(
-    `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 80, completion_tokens: 15, total_tokens: 95, prompt_tokens_details: { cached_tokens: 20 } } })}\n\n`,
+    `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: input, completion_tokens: generated, total_tokens: input + generated, prompt_tokens_details: { cached_tokens: cached } } })}\n\n`,
   );
   res.end('data: [DONE]\n\n');
 }
@@ -251,6 +259,7 @@ async function setup(
   mode: ModelingGrant['mode'] = 'R',
   budget?: ModelingGrant['budget'],
   initial: string | DomainModelDocument = seed,
+  usage?: (generation: number) => Usage,
 ) {
   const dir = await mkdtemp(join(tmpdir(), 'evidence-m4-'));
   const root = join(dir, 'workspace');
@@ -313,7 +322,7 @@ async function setup(
       requests.push(request);
       const response = responses.shift();
       if (!response) throw Error('Unexpected Pi generation');
-      send(res, await response(request));
+      send(res, await response(request), usage?.(requests.length - 1));
     } catch (error) {
       providerErrors.push(error);
       res.writeHead(500).end(String(error));
@@ -330,7 +339,7 @@ async function setup(
         fixture: {
           api: 'openai-completions',
           baseUrl: `http://127.0.0.1:${port}/v1`,
-          models: [{ id: 'local' }],
+          models: [{ id: 'local', contextWindow: 128_000, maxTokens: 16_384 }],
         },
       },
     }),
@@ -868,6 +877,41 @@ it('starts a Pi guide read at cursor zero and preserves opaque pagination', asyn
   expect(await workspaceFingerprint(root)).toBe(before);
 });
 
+it('recovers from one Pi schema rejection but stops two consecutive rejections', async () => {
+  const { requests, responses, observations, run } = await setup();
+  const badCall = () => [{ name: 'read_guide', args: { topic: 'language' } }];
+  responses.push(
+    () => [...badCall(), ...badCall()],
+    () => [{ name: 'read_guide', args: { topics: ['language'] } }],
+    (request) => {
+      expect(lastTool(request)).toMatchObject({ status: 'ok' });
+      const question = '要核对哪个签名？';
+      return finish(question, [], [question]);
+    },
+  );
+  await expect(run('查阅语言指南')).resolves.toMatchObject({
+    status: 'completed',
+  });
+  responses.push(badCall, badCall);
+  await expect(run('再查语言指南')).resolves.toMatchObject({
+    status: 'paused',
+    reason: 'invalid_arguments',
+  });
+  expect(requests).toHaveLength(5);
+  expect(
+    observations.filter(
+      (event) =>
+        event.kind === 'tool' &&
+        event.name === 'read_guide' &&
+        event.status === 'invalid_arguments',
+    ),
+  ).toEqual(
+    Array.from({ length: 4 }, () =>
+      expect.objectContaining({ executed: false }),
+    ),
+  );
+});
+
 it.each(['get_domain_model', 'update_model_manifest'])(
   'rejects deliberately emitted old Pi tool %s before any write',
   async (name) => {
@@ -1271,15 +1315,327 @@ it('stops a provider loop on repeated read results even when query arguments var
   expect(requests).toHaveLength(3);
 });
 
-it('stops before the model when only a new turn or a larger verified context could fit', async () => {
+it('follows guide pages and saves a first draft after more than eight productive generations', async () => {
+  // Match the observed scale of full prompt usage, including cached prefixes.
+  const usage: Usage[] = [
+    [9_473, 72, 0],
+    [12_026, 30, 9_470],
+    [13_413, 53, 12_023],
+    [14_550, 1_068, 13_410],
+    [17_000, 180, 14_500],
+    [18_000, 140, 16_000],
+    [19_000, 180, 17_000],
+    [20_000, 140, 18_000],
+    [21_000, 140, 19_000],
+  ];
+  const { root, state, responses, run, observations } = await setup(
+    'W',
+    undefined,
+    '',
+    (generation) => usage[generation]!,
+  );
+  const { base } = await state();
+  const topics = ['fulfillment', 'money', 'journey'];
+  const missingDomains = ['不存在的维修域', '不存在的检测域', '不存在的交接域'];
+  const execute = (args: object) => ({
+    name: 'execute',
+    args: {
+      base,
+      operationId: randomUUID(),
+      description: '建立维修服务',
+      intent: 'apply',
+      ...args,
+    },
+  });
+  responses.push(
+    () => [{ name: 'read_guide', args: { topics: ['patterns', 'language'] } }],
+    (request) => {
+      expect(lastTool(request)).toMatchObject({
+        status: 'ok',
+        data: { sections: [{ topic: 'patterns' }, { topic: 'language' }] },
+      });
+      return [{ name: 'read_guide', args: { topics } }];
+    },
+    (request) => {
+      const page = lastTool(request);
+      expect(page).toMatchObject({
+        status: 'ok',
+        data: { nextCursor: expect.any(String) },
+      });
+      return [
+        { name: 'read_guide', args: { topics, cursor: page.data.nextCursor } },
+      ];
+    },
+    (request) => {
+      expect(lastTool(request)).toMatchObject({
+        status: 'ok',
+        data: { sections: [{ topic: 'journey' }] },
+      });
+      return [{ name: 'read_guide', args: { topics: ['roles'] } }];
+    },
+    (request) => {
+      expect(
+        request.max_tokens ?? request.max_completion_tokens,
+      ).toBeGreaterThan(2_000);
+      expect(taskInput(request).state).not.toHaveProperty('budget');
+      return [
+        execute({
+          program: [
+            'const domain = Context("设备维修", {kind:"domain"})',
+            ...missingDomains.map(
+              (name, index) =>
+                `Product("检测服务${index + 1}", {domain:FindContext("${name}")})`,
+            ),
+          ].join('\n'),
+        }),
+      ];
+    },
+    ...missingDomains.map((name) => (request: ModelRequest) => {
+      const receipt = lastTool(request);
+      expect(receipt).toMatchObject({ status: 'invalid' });
+      return [
+        execute({
+          editId: receipt.editId,
+          editVersion: receipt.editVersion,
+          edits: [{ find: `FindContext("${name}")`, replace: 'domain' }],
+        }),
+      ];
+    }),
+    async (request) => {
+      expect(lastTool(request)).toMatchObject({
+        status: 'previewed',
+        committed: false,
+      });
+      expect((await state()).base).toEqual(base);
+      return finish('已建好设备维修领域和检测服务。');
+    },
+  );
+  await expect(
+    run('我们准备提供设备维修业务，先建一个设备维修领域和检测服务。'),
+  ).resolves.toMatchObject({
+    status: 'completed',
+    progress: [
+      { status: 'invalid' },
+      { status: 'invalid' },
+      { status: 'invalid' },
+      { status: 'previewed' },
+      { status: 'committed' },
+    ],
+  });
+  const { document } = await readWorkspaceSnapshot(root);
+  expect(document.entities.map(({ label }) => label)).toEqual(
+    expect.arrayContaining(['检测服务1', '检测服务2', '检测服务3']),
+  );
+  expect(observations).toContainEqual(
+    expect.objectContaining({
+      kind: 'turn',
+      repairs: 3,
+      usage: { generations: 9, inputTokens: 144_462, outputTokens: 2_003 },
+    }),
+  );
+});
+
+it('admits large evidence by default but respects the provider context window', () => {
+  const budget = new ModelingBudget();
+  const generation: PiModelingGeneration = {
+    attempt: 2,
+    provider: 'fixture',
+    modelId: 'local',
+    tools: ['read_guide', 'inspect'],
+    contextWindow: 16_000,
+    maxOutput: 4_000,
+    input: {
+      instructions: 3_500,
+      tools: 3_500,
+      state: 500,
+      user: 300,
+      generation: 1_500,
+      guide: 6_400,
+      model: 100,
+    },
+  };
+  const largeSlice = { ...generation.input, model: 22_000 };
+  expect(
+    budget.turn().before({
+      ...generation,
+      input: largeSlice,
+      contextWindow: 128_000,
+    }),
+  ).toEqual({ output: generation.maxOutput });
+  expect(budget.turn().before({ ...generation, input: largeSlice })).toEqual({
+    output: 0,
+    pause: 'context_budget',
+  });
+  expect(budget.turn().before(generation)).toEqual({ output: 200 });
+  expect(
+    budget
+      .turn({ inputTokens: 32_000, outputTokens: 15, generations: 2 })
+      .before({
+        ...generation,
+        minOutput: 16,
+      }),
+  ).toEqual({ output: 0, pause: 'turn_budget' });
+});
+
+it('enforces explicit accounting after missing usage without reporting estimated costs as actual', () => {
+  const budget = new ModelingBudget();
+  const turn = budget.turn({
+    inputTokens: 16_000,
+    outputTokens: 100,
+    generations: 4,
+  });
+  const request: PiModelingGeneration = {
+    attempt: 1,
+    provider: 'fixture',
+    modelId: 'local',
+    tools: [],
+    contextWindow: 16_000,
+    maxOutput: 4_000,
+    input: {
+      instructions: 500,
+      tools: 100,
+      user: 100,
+      state: 0,
+      model: 0,
+      generation: 0,
+      guide: 0,
+    },
+  };
+  expect(turn.before(request)).toEqual({ output: 100 });
+  turn.finish({ ...request, durationMs: 1, outputLimit: 100, status: 'error' });
+  expect(turn.usage()).toEqual({ generations: 1 });
+  expect(turn.before({ ...request, attempt: 2 })).toEqual({
+    output: 0,
+    pause: 'turn_budget',
+  });
+});
+
+it('does not start Pi if the grant expires after state was read', async () => {
+  const { host, grant, pi } = await setup();
+  let started = false;
+  const task = createModelingTask({
+    taskId: 'revoked-before-pi',
+    port: {
+      ...host.port,
+      async call(name, args, signal) {
+        const result = await host.port.call(name, args, signal);
+        if (name === 'get_state') grant.expires = 0;
+        return result;
+      },
+    },
+    pi: {
+      async run() {
+        started = true;
+        return { stopReason: 'end_turn', text: finish('不可达') };
+      },
+      dispose: pi.dispose,
+    },
+  });
+  await expect(
+    task.run({ turnId: 'revoked', text: '查平台' }),
+  ).resolves.toEqual({
+    status: 'failed',
+    reason: 'permission',
+    progress: [],
+  });
+  expect(started).toBe(false);
+});
+
+it('does not send another provider request after the grant expires during Pi execution', async () => {
+  const { grant, host, pi, responses, requests } = await setup();
+  responses.push(() => [
+    { name: 'read_guide', args: { topics: ['language'] } },
+  ]);
+  const task = createModelingTask({
+    taskId: 'revoked-in-pi',
+    port: host.port,
+    pi: {
+      ...pi,
+      run: (turn) =>
+        pi.run({
+          ...turn,
+          async call(...args) {
+            const result = await turn.call(...args);
+            grant.expires = 0;
+            return result;
+          },
+        }),
+    },
+  });
+  await expect(
+    task.run({ turnId: 'revoked', text: '查指南' }),
+  ).resolves.toMatchObject({
+    status: 'failed',
+    reason: 'permission',
+  });
+  expect(requests).toHaveLength(1);
+});
+
+it('returns permission rather than requesting approval after revocation during review', async () => {
+  const { grant, host, pi, root, state, responses, requests } =
+    await setup('W');
+  grant.approveEach = true;
+  const { base } = await state();
+  const unchanged = await workspaceFingerprint(root);
+  responses.push((request) => [
+    {
+      name: 'execute',
+      args: {
+        operationId: taskInput(request).operationId,
+        base,
+        intent: 'apply',
+        description: '登记维修站',
+        program: 'Party("维修站", {domain:FindContext("课程业务")})',
+      },
+    },
+  ]);
+  const task = createModelingTask({
+    taskId: 'revoked-approval',
+    port: host.port,
+    pi: {
+      ...pi,
+      run: (turn) =>
+        pi.run({
+          ...turn,
+          async call(...args) {
+            const receipt = await turn.call(...args);
+            expect(receipt).toMatchObject({ status: 'needs_approval' });
+            grant.expires = 0;
+            return receipt;
+          },
+        }),
+    },
+  });
+  await expect(
+    task.run({
+      turnId: 'revoked-approval',
+      text: '登记维修站',
+      review: {
+        base,
+        context: {
+          revision: base.revision,
+          intent: 'draft',
+          review: { kind: 'assumption' },
+        },
+      },
+    }),
+  ).resolves.toMatchObject({ status: 'failed', reason: 'permission' });
+  expect(requests).toHaveLength(1);
+  expect(host.proposal()).toBeUndefined();
+  expect(await workspaceFingerprint(root)).toBe(unchanged);
+});
+
+it('stops before the provider when explicit host or task limits are reached', async () => {
   const { run, responses, requests, pi, host } = await setup('R', {
     inputTokens: 64_000,
     outputTokens: 50,
     generations: 1,
   });
-  responses.push(() => [
-    { name: 'inspect', args: { view: 'search', query: '溪桥' } },
-  ]);
+  responses.push((request) => {
+    expect(request.max_tokens ?? request.max_completion_tokens).toBe(50);
+    expect(taskInput(request).state).not.toHaveProperty('budget');
+    return [{ name: 'inspect', args: { view: 'search', query: '溪桥' } }];
+  });
   expect(await run('查平台')).toMatchObject({
     status: 'paused',
     reason: 'turn_budget',
@@ -1299,11 +1655,137 @@ it('stops before the model when only a new turn or a larger verified context cou
     status: 'paused',
     reason: 'task_budget',
   });
-  expect(await run('关键限制不截断：' + '额外条件'.repeat(6000))).toMatchObject(
-    { status: 'paused', reason: 'context_budget' },
-  );
   expect(requests).toHaveLength(2);
 });
+
+it('stops alternating preview and schema failures after two unproductive batches', async () => {
+  const { state, responses, requests, run } = await setup('W');
+  const preview = {
+    name: 'execute',
+    args: {
+      base: (await state()).base,
+      intent: 'preview',
+      operationId: randomUUID(),
+      program: 'Party("维修站", {domain:FindContext("课程业务")})',
+      description: '预览维修站',
+    },
+  };
+  responses.push(
+    () => [preview],
+    () => [preview],
+    (request) => {
+      expect(lastTool(request)).toMatchObject({ status: 'duplicate_write' });
+      return [{ name: 'read_guide', args: { topic: 'language' } }];
+    },
+  );
+  await expect(run('只看维修站会怎么登记')).resolves.toMatchObject({
+    status: 'paused',
+    reason: 'invalid_arguments',
+  });
+  expect(requests).toHaveLength(3);
+});
+
+it('stops a preview loop through both a cached receipt and a fresh operation ID', async () => {
+  const { root, state, responses, run } = await setup('W');
+  const { base } = await state();
+  const args = {
+    base,
+    intent: 'preview',
+    operationId: randomUUID(),
+    program: 'Party("维修站", {domain:FindContext("课程业务")})',
+    description: '预览维修站',
+  };
+  responses.push(
+    () => [{ name: 'execute', args }],
+    (request) => {
+      expect(lastTool(request)).toMatchObject({ status: 'previewed' });
+      return [{ name: 'execute', args }];
+    },
+    (request) => {
+      expect(lastTool(request)).toMatchObject({ status: 'duplicate_write' });
+      return [
+        {
+          name: 'execute',
+          args: { ...args, operationId: randomUUID(), description: '再看一次' },
+        },
+      ];
+    },
+  );
+  await expect(run('只看维修站会怎么登记')).resolves.toMatchObject({
+    status: 'paused',
+    reason: 'no_new_evidence',
+    progress: [{ status: 'previewed' }],
+  });
+  expect(
+    (await readWorkspaceSnapshot(root)).document.entities.map(
+      ({ label }) => label,
+    ),
+  ).not.toContain('维修站');
+});
+
+it.each(['preview', 'apply'] as const)(
+  'applies a previewed candidate despite replaying its cached %s receipt',
+  async (replayed) => {
+    const { root, state, responses, run } = await setup('W');
+    const { base } = await state();
+    const args = {
+      base,
+      operationId: randomUUID(),
+      program: 'Party("维修站", {domain:FindContext("课程业务")})',
+      description: '登记维修站',
+    };
+    const preview = { ...args, intent: 'preview' };
+    const apply = { ...args, intent: 'apply', operationId: randomUUID() };
+    responses.push(
+      () => [{ name: 'execute', args: preview }],
+      (request) => {
+        expect(lastTool(request)).toMatchObject({
+          status: 'previewed',
+          committed: false,
+        });
+        return [{ name: 'execute', args: preview }];
+      },
+      (request) => {
+        expect(lastTool(request)).toMatchObject({
+          status: 'duplicate_write',
+          next: expect.stringContaining('如果用户要求保存，提交 apply'),
+        });
+        return [{ name: 'execute', args: apply }];
+      },
+      (request) => {
+        expect(lastTool(request)).toMatchObject({
+          status: 'previewed',
+          committed: false,
+        });
+        return [
+          { name: 'execute', args: replayed === 'preview' ? preview : apply },
+        ];
+      },
+      (request) => {
+        const duplicate = lastTool(request);
+        expect(duplicate).toMatchObject({
+          status: 'duplicate_write',
+          next: expect.stringContaining('不要再次提交 apply'),
+        });
+        expect(duplicate.next).not.toContain('如果用户要求保存，提交 apply');
+        return finish('维修站已进入保存检查。');
+      },
+    );
+    await expect(run('核对后保存维修站')).resolves.toMatchObject({
+      status: 'completed',
+      progress: [
+        { status: 'previewed' },
+        { status: 'previewed' },
+        { status: 'committed' },
+      ],
+    });
+    expect(
+      (await readWorkspaceSnapshot(root)).document.entities.map(
+        ({ label }) => label,
+      ),
+    ).toContain('维修站');
+  },
+);
 
 it('stops an equivalent compile failure despite renaming a variable in a versioned repair', async () => {
   const { root, responses, requests, observations, run } = await setup('W');
@@ -1356,8 +1838,8 @@ it('stops an equivalent compile failure despite renaming a variable in a version
   expect(await workspaceFingerprint(root)).toEqual(before);
 });
 
-it('stops repeated rejected patches without spending either automatic repair', async () => {
-  const { state, responses, requests, task } = await setup('W');
+it('stops repeated rejected patches without counting them as repairs', async () => {
+  const { responses, requests, task, observations } = await setup('W');
   const write = (base: ModelingBase, edit: object) => ({
     name: 'execute',
     args: {
@@ -1400,7 +1882,9 @@ it('stops repeated rejected patches without spending either automatic repair', a
     progress: [{ status: 'invalid', editVersion: 1 }, rejected, rejected],
   });
   expect(requests).toHaveLength(3);
-  expect((await state()).data.budget.automaticRepairs).toBe(2);
+  expect(observations).toContainEqual(
+    expect.objectContaining({ kind: 'turn', repairs: 0 }),
+  );
 });
 
 it('previews a replay regression but blocks both agent apply and its equivalent repair before approval', async () => {

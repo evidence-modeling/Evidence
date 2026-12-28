@@ -253,12 +253,6 @@ export const ModelingGetStateResponseSchema = readResponse(
     goal: modelingText.nullable(),
     pending: z.array(outlineItem),
     guideVersion: modelingText,
-    budget: z.strictObject({
-      inputTokens: count,
-      outputTokens: count,
-      generations: count,
-      automaticRepairs: count,
-    }),
   }),
 );
 export const ModelingReadGuideResponseSchema = readResponse(
