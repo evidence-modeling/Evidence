@@ -275,6 +275,20 @@ const partial = Perform(branch, receipt, {id:"partial", actor:payer, activity:"�
 const remainder = Perform(branch, receipt, {id:"remainder", actor:payer, activity:"确认", asOf:${JSON.stringify(remainder.asOf)}, basedOn:[payment.request,partial], values:{id:"receipt-remainder",paidMinorUnits:160}})
 Perform(branch, handoff, {id:"handoff", actor:receiver, activity:"交接", asOf:${JSON.stringify(handoff.asOf)}, basedOn:[remainder], values:{expiredAt:${JSON.stringify(handoff.values.expired_at)}}})
 Journey("同一原单补足", branch)`;
+  const withoutClock = source.replace(
+    `fork:payment.request, asOf:${JSON.stringify(partial.asOf)}`,
+    'fork:payment.request',
+  );
+  const preview = session.preparePlan(planFor(session, withoutClock), scope);
+  if (preview.status !== 'prepared') throw Error(JSON.stringify(preview));
+  expect(preview.document.stories[1].forkedFrom).toStrictEqual({
+    storyId: payment.id,
+    stepId: request.id,
+  });
+  preview.publish('branch', '分叉不指定时点');
+  expect(session.getDocument().stories[1].kind).toBe('breach_branch');
+  expect(session.undo()).toBe(true);
+  expect(session.getDocument()).toBe(model);
   const saved = (await reopen(apply(session, source))).getDocument();
   const replay = evaluateScenario(saved, saved.journeys[0].id);
   expect(replay.flatMap(({ gaps }) => gaps)).toEqual([]);

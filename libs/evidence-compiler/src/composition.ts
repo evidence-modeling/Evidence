@@ -469,7 +469,11 @@ export class Composition {
           primaryContextRef,
           steps: [],
           ...(source && {
-            forkedFrom: { storyId: source.story, stepId: source.id, asOf },
+            forkedFrom: {
+              storyId: source.story,
+              stepId: source.id,
+              ...(asOf !== undefined && { asOf }),
+            },
           }),
         });
         return { tag: 'story', id };
