@@ -134,3 +134,29 @@ it.each([
     diagnostics: [{ code, line: 11 }],
   });
 });
+
+it.each([
+  [
+    'Counterexample(confirmation,{id:"late",title:"Late",inputs:{transaction:1}})',
+    'story.value',
+  ],
+  [
+    'Require("wrong subject",{kind:"precondition",event:"before_emit",subject:claim,counterexamples:[sample]},Equal(claim.course,"Design"))',
+    'rule.counterexample.subject',
+  ],
+  [
+    'Require("not a guard",{kind:"completion",event:"on_emit",subject:receipt,request:claim,counterexamples:[sample]},Equal(receipt.course,claim.course))',
+    'rule.counterexamples.kind',
+  ],
+  [
+    'Require("duplicate ID",{kind:"precondition",event:"before_emit",subject:receipt,counterexamples:[sample,sample]},Equal(receipt.course,claim.course))',
+    'rule.counterexample.duplicate',
+  ],
+])('rejects invalid refusal examples: %s', (source, code) => {
+  expect(
+    run(`const flow = Story("Delivery",{context:sales})
+const confirmation = Perform(flow,receipt,{id:"received",actor:buyer,target:seller,activity:"Confirm"})
+const sample = Counterexample(confirmation,{id:"late",title:"Late",inputs:{transaction:"other"}})
+${source}`),
+  ).toMatchObject({ status: 'invalid', diagnostics: [{ code }] });
+});

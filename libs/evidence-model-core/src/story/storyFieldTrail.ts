@@ -23,6 +23,7 @@ type FactPresentation = Pick<
   StoryFieldHop,
   | 'title'
   | 'entityId'
+  | 'provenance'
   | 'stepIndex'
   | 'date'
   | 'referenceCode'
@@ -87,7 +88,11 @@ function businessFieldValue(
 }
 
 function factPresentation(graph: DomainGraph, fact: Fact): FactPresentation {
-  const base = { title: fact.entityLabel, entityId: fact.entityId };
+  const base = {
+    title: fact.entityLabel,
+    entityId: fact.entityId,
+    ...(fact.provenance && { provenance: fact.provenance }),
+  };
   if ('sequence' in fact) {
     const { date, referenceCode, instanceLabel } = storyReceiptSourceOf(fact);
     return {

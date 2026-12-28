@@ -68,6 +68,7 @@ export function computeStoryProjectionDiff(
     if (
       Object.keys(fieldDiffs).length ||
       narrationChanged ||
+      original.provenance !== scene.provenance ||
       original.stepIndex !== scene.stepIndex ||
       original.stepHash !== scene.stepHash ||
       !equalJsonData(original.timing, scene.timing) ||

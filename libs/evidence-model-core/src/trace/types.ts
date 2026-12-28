@@ -3,6 +3,7 @@ import type {
   StoryForkAnchor,
   StoryPrerequisite,
   StoryKind,
+  StoryProvenance,
 } from '@evidence/schema';
 import type {
   StoryFactOrigin,
@@ -74,6 +75,7 @@ export interface FlowStepTrace extends StepFingerprintInput {
   readonly stepId: string;
   readonly ref: string;
   readonly origin: StoryFactOrigin;
+  readonly provenance?: StoryProvenance;
   readonly prerequisiteAlias?: string;
   readonly instanceLabel?: string;
   readonly actorInstanceName?: string;
@@ -96,6 +98,7 @@ export interface FlowFixtureTrace {
   readonly fixtureId: string;
   readonly ref: string;
   readonly origin: StoryFactOrigin;
+  readonly provenance?: StoryProvenance;
   readonly prerequisiteAlias?: string;
   readonly entityId: string;
   readonly entityLabel: string;
@@ -117,6 +120,8 @@ export interface FlowScenarioTrace {
   readonly flowTitle: string;
   readonly kind: StoryKind;
   readonly source?: 'structural' | 'authored';
+  /** At least one occurrence in this flow is a simulation. */
+  readonly provenance?: StoryProvenance;
   readonly journey?: true;
   /** An explicit journey includes a breach branch anywhere in its expansion. */
   readonly exception?: true;

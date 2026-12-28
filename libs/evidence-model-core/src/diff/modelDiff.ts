@@ -205,6 +205,7 @@ const ATTRIBUTE_FIELDS = Object.keys({
 const STORY_FIELDS = Object.keys({
   title: true,
   kind: true,
+  provenance: true,
   description: true,
   tags: true,
   notes: true,

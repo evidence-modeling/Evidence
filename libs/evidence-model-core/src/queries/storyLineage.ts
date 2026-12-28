@@ -7,6 +7,7 @@ import {
   type StoryFixtureAST,
   type StoryInstanceOverrides,
   type StoryPrerequisite,
+  type StoryProvenance,
   type StoryStepAST,
   equalJsonData,
   isTimestampText,
@@ -53,6 +54,7 @@ interface StoryFactOwner {
   storyId: string;
   ref: string;
   origin: StoryFactOrigin;
+  provenance?: StoryProvenance;
   prerequisiteAlias?: string;
   callStack?: readonly StoryCallFrame[];
   resolveRef: (ref: string) => string;
@@ -655,7 +657,13 @@ export function storyLineage(
       const prefix = canonical.slice(0, canonical.indexOf('#'));
       return `${prefix === story.id ? id : `${scope}${prefix}`}${canonical.slice(prefix.length)}`;
     };
-    const owner = { storyId: story.id, origin, prerequisiteAlias, resolveRef };
+    const owner = {
+      storyId: story.id,
+      origin,
+      ...(story.provenance && { provenance: story.provenance }),
+      prerequisiteAlias,
+      resolveRef,
+    };
     const ordered = [...story.steps].sort((a, b) => a.sequence - b.sequence);
     const timeShiftMs = overrides?.timeShift
       ? timeShiftMilliseconds(overrides.timeShift)

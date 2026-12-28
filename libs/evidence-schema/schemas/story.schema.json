@@ -22,6 +22,10 @@
         "breach_branch"
       ]
     },
+    "provenance": {
+      "type": "string",
+      "const": "simulation"
+    },
     "primaryContextRef": {
       "type": "string",
       "minLength": 36,
@@ -245,6 +249,10 @@
             "minLength": 36,
             "maxLength": 36,
             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "provenance": {
+            "type": "string",
+            "const": "simulation"
           },
           "asOf": {
             "type": "string",

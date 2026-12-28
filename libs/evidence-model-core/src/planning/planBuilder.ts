@@ -14,6 +14,7 @@ import {
   type ConfirmedIdentity,
   type ModelVersion,
   type RepresentationGrant,
+  type RuleAuthoringChange,
   type PlanScope,
   type CommandOrigin,
 } from '../changePlan.js';
@@ -21,6 +22,7 @@ import {
   digestCanonicalJson,
   slugifyIdentifier,
   RuleASTSchema,
+  type RuleAST,
   type AttributeAST,
   type DomainModelDocument,
   type EntityAST,
@@ -682,14 +684,12 @@ export class PlanBuilder {
     );
   }
 
-  private checkBindings(
-    pos: CommandOrigin,
-    bindings: Payload<'change_rule'>['bindings'],
-  ) {
+  private checkBindings(pos: CommandOrigin, bindings: RuleAST['bindings']) {
     for (const binding of Object.values(bindings))
       if ('ref' in binding) this.resolve(pos, binding.ref);
   }
   createRule(pos: CommandOrigin, rule: Payload<'rule'>['rule']) {
+    if (rule.counterexamples !== undefined) this.requireFlowScope(pos);
     const owner =
       rule.kind === 'derivation'
         ? rule.target.entityRef
@@ -726,25 +726,16 @@ export class PlanBuilder {
 
     this.emit(pos, { op: 'rule', rule }, owner);
   }
-  changeRule(
-    pos: CommandOrigin,
-    ref: string,
-    change: Pick<Payload<'change_rule'>, 'expression' | 'bindings'>,
-  ) {
+  changeRule(pos: CommandOrigin, ref: string, change: RuleAuthoringChange) {
     const rule = this.requireRule(pos, ref);
     const owner =
       rule.kind === 'derivation'
         ? rule.target.entityRef
         : rule.trigger.subjectRef;
     this.resolve(pos, owner);
-    this.checkBindings(pos, change.bindings);
-    const { expression, bindings } = change;
-    this.emit(
-      pos,
-      { op: 'change_rule', ref, expression, bindings },
-      ref,
-      owner,
-    );
+    if (change.counterexamples !== undefined) this.requireFlowScope(pos);
+    if (change.bindings) this.checkBindings(pos, change.bindings);
+    this.emit(pos, { ...change, op: 'change_rule', ref }, ref, owner);
   }
   private requireFlowScope(pos: CommandOrigin) {
     if (this.scope.contexts !== 'all')

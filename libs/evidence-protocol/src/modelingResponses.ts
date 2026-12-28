@@ -52,6 +52,7 @@ const source = z.strictObject({
   ref: ModelingRefSchema,
   field: modelingText,
   value: z.json(),
+  provenance: z.literal('simulation').optional(),
 });
 const sourceOrigin = z.strictObject({
   flow: ModelingRefSchema,
@@ -238,6 +239,7 @@ function readResponse<Data extends z.ZodType>(data: Data) {
 const outlineItem = z.strictObject({
   ref: ModelingRefSchema,
   title: modelingText,
+  provenance: z.literal('simulation').optional(),
   summary: modelingText.optional(),
   parentRef: ModelingRefSchema.optional(),
   hasChildren: z.boolean().optional(),
@@ -284,6 +286,7 @@ const sourceStep = z.strictObject({
   ref: ModelingRefSchema,
   evidence: modelingText,
   activity: modelingText,
+  provenance: z.literal('simulation').optional(),
 });
 const sourceFocus = sourceStep.extend({
   flow: ModelingRefSchema,
@@ -302,6 +305,7 @@ const sourceFocus = sourceStep.extend({
         ref: ModelingRefSchema,
         evidence: modelingText,
         field: modelingText,
+        provenance: z.literal('simulation').optional(),
         inputs: z.array(modelingText).max(12),
       }),
     )
@@ -369,6 +373,7 @@ export const ModelingInspectResponseSchema = readResponse(
 
 const rehearsal = {
   ...ok,
+  provenance: z.literal('simulation').optional(),
   passed: z.boolean(),
   compiledCount: count,
   totalCount: count,

@@ -3,7 +3,11 @@ import {
   prepareRuleExample,
   type ExampleRuleInputs,
 } from '@evidence/cel';
-import { isRuleClockBinding, type RuleAST } from '@evidence/schema';
+import {
+  isRuleClockBinding,
+  type RuleAST,
+  type StoryProvenance,
+} from '@evidence/schema';
 import { extractRuleAttributeAccesses } from '../validation/traceability.js';
 import type { DomainGraph } from '../model/graph.js';
 
@@ -48,6 +52,7 @@ export interface RuleEvaluationContext {
 export interface RuleExecutionOutcome {
   ruleRef: string;
   label: string;
+  provenance?: StoryProvenance;
   value?: unknown;
   error?: string;
   bindingError?: Pick<
@@ -81,6 +86,7 @@ export function resolveRuleBindings(
   facts: readonly RuleFact[],
   asOf: string,
   absentEvidenceRefs?: ReadonlySet<string>,
+  onBoundFacts?: (facts: readonly RuleFact[]) => void,
 ): ExampleRuleInputs;
 export function resolveRuleBindings(
   graph: DomainGraph,
@@ -88,6 +94,7 @@ export function resolveRuleBindings(
   facts: readonly RuleFact[],
   asOf: string,
   mode: ReadonlySet<string> | 'preview' = new Set(),
+  onBoundFacts?: (facts: readonly RuleFact[]) => void,
 ): ExampleRuleInputs | undefined {
   const bindings: Record<string, unknown> = {};
   for (const [alias, binding] of Object.entries(rule.bindings)) {
@@ -125,6 +132,7 @@ export function resolveRuleBindings(
     else if (mode === 'preview') return;
     else if (!sources.length && mode.has(binding.ref)) bindings[alias] = null;
     else throw new RuleBindingError(rule.id, alias, binding.ref, sources);
+    onBoundFacts?.(sources);
   }
   return mode === 'preview'
     ? { bindings, asOf }

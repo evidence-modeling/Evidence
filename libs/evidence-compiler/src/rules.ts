@@ -5,9 +5,12 @@ import {
   isFulfillmentRequest,
   isRuleKind,
   ownerContextOf,
+  ruleRejectionContract,
   RuleTriggerSchema,
   type AttributeAST,
   type EntityAST,
+  type GuardRuleKind,
+  type RuleAST,
   type RuleBinding,
   type ValueType,
 } from '@evidence/schema';
@@ -26,7 +29,13 @@ import {
 type DefinitionField = { owner: EntityAST; attribute: AttributeAST };
 type RuleExpression =
   | { kind: 'field'; field: DefinitionField }
-  | { kind: 'int' | 'money'; amount: number }
+  | { kind: 'int' | 'money' | 'duration'; amount: number }
+  | {
+      kind: 'time';
+      op: '+' | '-';
+      time: RuleExpression;
+      duration: RuleExpression;
+    }
   | { kind: 'literal'; value: string | boolean }
   | { kind: 'clock' }
   | { kind: 'exact' | 'not' | 'minorUnits'; value: RuleExpression }
@@ -144,8 +153,11 @@ function expressionAt(
       kind: 'field',
       field: value,
     });
-  else if (typeof value === 'object' && value.tag === 'money')
-    result = typed('money', { kind: 'money', amount: value.amount });
+  else if (
+    typeof value === 'object' &&
+    (value.tag === 'money' || value.tag === 'duration')
+  )
+    result = typed(value.tag, { kind: value.tag, amount: value.amount });
   else if (typeof value === 'object' && value.tag === 'rule-expression')
     result = value;
   else return reject(pos, 'rule.expression', '需要有类型的字段或规则表达式。');
@@ -190,7 +202,15 @@ export function ruleArithmetic(
 ): Value {
   if (!isRuleOperand(left) && !isRuleOperand(right))
     return arithmetic(at, op, left, right);
-  return math(at, op === '+' ? 'cnyAdd' : 'cnySubtract', left, right);
+  const l = expressionAt(at, left);
+  if (l.type === 'timestamp')
+    return typed('timestamp', {
+      kind: 'time',
+      op,
+      time: l.expression,
+      duration: expressionAt(at, right, 'duration').expression,
+    });
+  return math(at, op === '+' ? 'cnyAdd' : 'cnySubtract', l, right);
 }
 
 const orderedTypes = ['int', 'timestamp', 'duration'] as const;
@@ -251,6 +271,10 @@ function lower(
         return String(node.amount);
       case 'money':
         return `{"currency": dyn("CNY"), "minorUnits": dyn(${node.amount})}`;
+      case 'duration':
+        return `duration("${node.amount}m")`;
+      case 'time':
+        return `(${render(node.time)} ${node.op} ${render(node.duration)})`;
       case 'field':
         return `${fieldAlias(node.field)}.${node.field.attribute.name}`;
       case 'literal':
@@ -328,6 +352,42 @@ function derive(plan: PlanBuilder, call: Call, args: Value[]) {
   return { tag: 'effect' } as const;
 }
 
+function isRejectionGuard(kind: RuleAST['kind']): kind is GuardRuleKind {
+  return ruleRejectionContract(kind) !== undefined;
+}
+
+function counterexamplesAt(
+  pos: Position,
+  value: Value | undefined,
+  kind: RuleAST['kind'],
+  subjectRef: string,
+) {
+  if (value === undefined) return;
+  if (!isRejectionGuard(kind))
+    reject(pos, 'rule.counterexamples.kind', '只有拒收守卫可以登记反例。');
+  if (typeof value !== 'object' || value.tag !== 'list')
+    reject(pos, 'rule.counterexamples', '请提供 Counterexample 引用列表。');
+  const ids = new Set<string>();
+  return value.items.map((item) => {
+    if (typeof item !== 'object' || item.tag !== 'counterexample')
+      reject(pos, 'rule.counterexamples', '请提供 Counterexample 引用。');
+    if (item.subjectRef !== subjectRef)
+      reject(
+        pos,
+        'rule.counterexample.subject',
+        '反例步骤必须写入守卫的触发凭证。',
+      );
+    if (ids.has(item.example.id))
+      reject(
+        pos,
+        'rule.counterexample.duplicate',
+        `反例 ID ${item.example.id} 重复。`,
+      );
+    ids.add(item.example.id);
+    return item.example;
+  });
+}
+
 function requireRule(plan: PlanBuilder, call: Call, args: Value[]) {
   const [labelAt = call, optionsAt = call, predicateAt = call] = call.args;
   const label = text(labelAt, args[0]);
@@ -336,6 +396,7 @@ function requireRule(plan: PlanBuilder, call: Call, args: Value[]) {
     'event',
     'subject',
     'request',
+    'counterexamples',
   ]);
   const kind = options.get('kind');
   if (!isRuleKind(kind) || kind === 'derivation')
@@ -374,7 +435,18 @@ function requireRule(plan: PlanBuilder, call: Call, args: Value[]) {
     resultType: 'bool',
     ...lower(plan, predicateAt, predicate.expression),
   } as const;
-  plan.createRule(origin(call), { ...decision, kind });
+  const examples = counterexamplesAt(
+    optionsAt,
+    options.get('counterexamples'),
+    kind,
+    subject.id,
+  );
+  plan.createRule(
+    origin(call),
+    examples !== undefined && isRejectionGuard(kind)
+      ? { ...decision, kind, counterexamples: examples }
+      : { ...decision, kind },
+  );
   return { tag: 'effect' } as const;
 }
 
@@ -469,16 +541,40 @@ export function ruleBuiltin(
       const targetField =
         target &&
         selectField(firstAt, owner, target.attribute, [rule.resultType]);
-      const result = expressionAt(secondAt, second, rule.resultType);
-      const lowered = lower(
-        plan,
+      const options =
+        typeof second === 'object' && second.tag === 'record'
+          ? record(secondAt, second, ['predicate', 'counterexamples'])
+          : undefined;
+      const predicate = options ? options.get('predicate') : second;
+      const examples = counterexamplesAt(
         secondAt,
-        result.type === 'money' && result.expression.kind === 'field'
-          ? { kind: 'exact', value: result.expression }
-          : result.expression,
-        targetField,
+        options?.get('counterexamples'),
+        rule.kind,
+        owner.id,
       );
-      plan.changeRule(origin(call), rule.id, lowered);
+      if (predicate === undefined) {
+        if (examples === undefined)
+          reject(
+            secondAt,
+            'rule.change.empty',
+            '请指定新判定表达式或拒收反例。',
+          );
+        plan.changeRule(origin(call), rule.id, { counterexamples: examples });
+      } else {
+        const result = expressionAt(secondAt, predicate, rule.resultType);
+        const lowered = lower(
+          plan,
+          secondAt,
+          result.type === 'money' && result.expression.kind === 'field'
+            ? { kind: 'exact', value: result.expression }
+            : result.expression,
+          targetField,
+        );
+        plan.changeRule(origin(call), rule.id, {
+          ...lowered,
+          ...(examples !== undefined && { counterexamples: examples }),
+        });
+      }
       return { tag: 'effect' };
     }
     case 'Derive':

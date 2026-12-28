@@ -24,6 +24,7 @@ export type {
   StepAcceptanceStatus,
 } from './storyReadiness.js';
 export { projectCompiledExample } from './compiledExamples.js';
+export { AcceptanceCompileError } from './storyCompilationDiagnostics.js';
 export { AcceptancePlanError } from './acceptancePlanError.js';
 export {
   acceptanceObligationId,

@@ -8,6 +8,7 @@ import {
   type EntityCreation,
   type RelationshipAST,
   type RuleAST,
+  type RuleCounterexample,
 } from '@evidence/schema';
 import { z } from 'zod';
 import type { AdministrativeCommand } from './administrativeCommands.js';
@@ -76,6 +77,18 @@ export type ChangeCommand = AuthoringCommand | HostCommand;
 
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never;
 
+export type RuleAuthoringChange =
+  | {
+      expression: string;
+      bindings: RuleAST['bindings'];
+      counterexamples?: RuleCounterexample[];
+    }
+  | {
+      expression?: never;
+      bindings?: never;
+      counterexamples: RuleCounterexample[];
+    };
+
 /** A reference is an existing UUID or an earlier creation's business key.
  * Only a model session can bind the latter to a permanent UUID. */
 export type AuthoringCommand =
@@ -93,12 +106,7 @@ export type AuthoringCommand =
       roleRef: string;
     }
   | { op: 'rule'; rule: WithoutId<RuleAST> }
-  | {
-      op: 'change_rule';
-      ref: string;
-      expression: string;
-      bindings: RuleAST['bindings'];
-    }
+  | ({ op: 'change_rule'; ref: string } & RuleAuthoringChange)
   | {
       op: 'revoke_representation';
       representativeRef: string;

@@ -260,7 +260,7 @@ it('projects role names from each story and each journey alias', () => {
   ]);
 });
 
-it('diffs receipt values, narration and step membership by trace identity', () => {
+it('diffs receipt values, narration, provenance and step membership by trace identity', () => {
   const model = createProcurementModel();
   model.stories = [createPaymentStory()];
   const before = projectModelStories(model).selected!.projection;
@@ -277,7 +277,7 @@ it('diffs receipt values, narration and step membership by trace identity', () =
   const after = {
     ...before,
     scenes: [
-      first,
+      { ...first, provenance: 'simulation' as const },
       updated,
       { ...second, stepId: 'new', stepRef: 'payment#new' },
     ],
@@ -285,7 +285,7 @@ it('diffs receipt values, narration and step membership by trace identity', () =
   const diff = computeStoryProjectionDiff(before, after);
   expect(diff.addedStepIds).toEqual(['new']);
   expect(diff.removedStepIds).toEqual([second.stepId]);
-  expect(diff.modifiedStepIds).toEqual([third.stepId]);
+  expect(diff.modifiedStepIds).toEqual([first.stepId, third.stepId]);
   expect(diff.modifiedSteps.get(storyProjectionStepKey(third))).toMatchObject({
     narrationChanged: true,
     fieldDiffs: { [field.name]: { before: field.value, after: '14000' } },

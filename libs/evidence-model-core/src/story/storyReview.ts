@@ -4,10 +4,11 @@ import {
   type Assumption,
   type DisputePlayback,
   type DomainModelDocument,
+  type StoryProvenance,
 } from '@evidence/schema';
 import { createDomainGraph } from '../model/graph.js';
 import { projectRehearsalFacts } from '../trace/rehearsalFacts.js';
-import { resolveStory } from '../trace/storyResolver.js';
+import { resolveStory, simulationRefs } from '../trace/storyResolver.js';
 
 export function pendingAssumptionsOf(model: DomainModelDocument) {
   return (model.assumptions ?? [])
@@ -40,6 +41,10 @@ export interface StoryReviewIndex {
   >;
   ownAssumptions(storyId: string, stepId: string): readonly Assumption[];
   sampleValue(storyId: string, stepId: string, field: string): unknown;
+  sampleProvenance(
+    storyId: string,
+    stepId: string,
+  ): StoryProvenance | undefined;
 }
 
 /** Indexes the review records against authored facts, before journey expansion. */
@@ -100,6 +105,42 @@ export function indexStoryReview(
     string,
     ReturnType<typeof projectRehearsalFacts> | null
   >();
+  const hasSimulations = model.stories.some(
+    (story) =>
+      story.provenance || story.steps.some(({ provenance }) => provenance),
+  );
+  const lineages = new Map<string, ReturnType<typeof resolveStory> | null>();
+  const lineageOf = (storyId: string) => {
+    if (!lineages.has(storyId)) {
+      try {
+        lineages.set(storyId, resolveStory(model, storyId));
+      } catch {
+        // A draft with unbound prerequisites may still have authored samples.
+        lineages.set(storyId, null);
+      }
+    }
+    return lineages.get(storyId);
+  };
+  const simulatedByStory = new Map<string, Set<string> | undefined>();
+  const sampleProvenance: StoryReviewIndex['sampleProvenance'] = (
+    storyId,
+    stepId,
+  ) => {
+    if (!hasSimulations) return;
+    const ref = canonicalStepRef(storyId, stepId);
+    const fact = steps.get(ref);
+    if (!fact) return;
+    if (fact.story.provenance || fact.step.provenance)
+      return 'simulation' as const;
+    if (!simulatedByStory.has(storyId)) {
+      const lineage = lineageOf(storyId);
+      simulatedByStory.set(
+        storyId,
+        lineage ? simulationRefs(lineage) : undefined,
+      );
+    }
+    return simulatedByStory.get(storyId)?.has(ref) ? 'simulation' : undefined;
+  };
   const sampleValue = (storyId: string, stepId: string, field: string) => {
     const ref = canonicalStepRef(storyId, stepId);
     const fact = steps.get(ref);
@@ -108,9 +149,10 @@ export function indexStoryReview(
     if (Object.hasOwn(fact.step.values, field)) return fact.step.values[field];
     if (!rehearsals.has(storyId)) {
       try {
+        const lineage = lineageOf(storyId);
         rehearsals.set(
           storyId,
-          projectRehearsalFacts(graph, resolveStory(model, storyId)),
+          lineage ? projectRehearsalFacts(graph, lineage) : null,
         );
       } catch {
         // An unresolved draft cannot supply proof for a computed field.
@@ -119,7 +161,7 @@ export function indexStoryReview(
     }
     return rehearsals.get(storyId)?.get(ref)?.values[field];
   };
-  return { steps, ownAssumptions, sampleValue };
+  return { steps, ownAssumptions, sampleValue, sampleProvenance };
 }
 
 /** Read the proof value from the actual rehearsal receipt. */
@@ -128,14 +170,13 @@ export function projectDisputeEvidenceChain(
   dispute: DisputePlayback,
 ) {
   return dispute.evidenceChain.map((item) => {
-    const value = index.sampleValue(
-      item.stepRef.storyId,
-      item.stepRef.stepId,
-      item.proofField,
-    );
+    const { storyId, stepId } = item.stepRef;
+    const provenance = index.sampleProvenance(storyId, stepId);
+    const value = index.sampleValue(storyId, stepId, item.proofField);
     return {
       ...item,
       value,
+      ...(provenance && { provenance }),
       status:
         value === undefined
           ? ('missing' as const)

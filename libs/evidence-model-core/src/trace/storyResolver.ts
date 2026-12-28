@@ -3,6 +3,7 @@ import {
   equalJsonData,
   type DomainModelDocument,
   type StoryFixtureAST,
+  type StoryProvenance,
   type StoryStepAST,
   type EntityAST,
   type RuleAST,
@@ -71,6 +72,7 @@ export interface ResolvedStoryFixture extends StoryFixtureAST {
   storyId: string;
   ref: string;
   origin: StoryFactOrigin;
+  provenance?: StoryProvenance;
   prerequisiteAlias?: string;
   dependsOn: string[];
 }
@@ -134,16 +136,18 @@ function replaceReplayIds(
   return value;
 }
 
+interface ResolvedStoryLineage {
+  steps: ResolvedStoryStep[];
+  fixtures: ResolvedStoryFixture[];
+  exception?: true;
+}
+
 function expand(
   lineage: ReturnType<typeof storyLineage> & { exception?: true },
   entities: ReadonlyMap<string, EntityAST>,
   rules: readonly RuleAST[],
   fixturesOnly = false,
-): {
-  steps: ResolvedStoryStep[];
-  fixtures: ResolvedStoryFixture[];
-  exception?: true;
-} {
+): ResolvedStoryLineage {
   const sharedSeeds = new Map<string, ResolvedStoryFixture>();
   const redirects = new Map<string, string>();
   const replayIdByRef = new Map<
@@ -176,6 +180,8 @@ function expand(
       equalJsonData(seed.dependsOn, previous.dependsOn) &&
       equalJsonData(seed.pathParameters, previous.pathParameters)
     ) {
+      // Sharing a replay fixture must not erase either author's simulation mark.
+      if (seed.provenance) previous.provenance = seed.provenance;
       redirects.set(seed.ref, previous.ref);
       continue;
     }
@@ -350,6 +356,36 @@ export function indexAuthoredTraceGaps(
   };
 }
 
+export function simulationRefs({ fixtures, steps }: ResolvedStoryLineage) {
+  const groups = [fixtures, steps];
+  let simulated: Set<string> | undefined;
+  for (const facts of groups)
+    for (const fact of facts)
+      if (fact.provenance === 'simulation')
+        (simulated ??= new Set()).add(fact.ref);
+  if (!simulated) return;
+
+  // Values carried forward or calculated from simulated ancestors remain simulated.
+  // Rehearsal evaluates receipts against these same causal and path-parameter inputs.
+  const dependents = new Map<string, string[]>();
+  const link = (parent: string, child: string) => {
+    const children = dependents.get(parent);
+    if (children) children.push(child);
+    else dependents.set(parent, [child]);
+  };
+  for (const facts of groups) {
+    for (const fact of facts) {
+      for (const parent of 'sequence' in fact ? fact.basedOn : fact.dependsOn)
+        link(parent, fact.ref);
+      for (const { stepRef } of Object.values(fact.pathParameters ?? {}))
+        link(stepRef, fact.ref);
+    }
+  }
+  for (const ref of simulated)
+    for (const child of dependents.get(ref) ?? []) simulated.add(child);
+  return simulated;
+}
+
 export function resolveStoryTraces(
   model: DomainModelDocument,
   report?: Pick<FmCheckReport, 'gaps'>,
@@ -393,6 +429,8 @@ export function resolveStoryTraces(
     }
   }
   return entries.map(({ story, flowId, title, journey, resolved }) => {
+    const simulation = story.provenance === 'simulation';
+    const simulated = simulation ? undefined : simulationRefs(resolved);
     const rehearsal = projectRehearsalFacts(domainGraph, resolved, true);
     const fixtures = resolved.fixtures.map((fixture): FlowFixtureTrace => {
       const entity = entities.get(fixture.workObjectRef);
@@ -401,6 +439,9 @@ export function resolveStoryTraces(
           `Unknown fixture work object '${fixture.workObjectRef}' at '${fixture.ref}'`,
         );
       const trace: FlowFixtureTrace = {
+        ...((simulation || simulated?.has(fixture.ref)) && {
+          provenance: 'simulation',
+        }),
         storyId: fixture.storyId,
         fixtureId: fixture.id,
         ref: fixture.ref,
@@ -447,6 +488,9 @@ export function resolveStoryTraces(
       const { actorInstanceName, recipientInstanceName } = step;
       const trace: FlowStepTrace = {
         ...input,
+        ...((simulation || simulated?.has(step.ref)) && {
+          provenance: 'simulation',
+        }),
         values,
         ...(receiptFields && { receiptFields }),
         sequence: step.sequence,
@@ -476,6 +520,9 @@ export function resolveStoryTraces(
       source: 'authored',
       flowId,
       flowTitle: title,
+      ...((simulation || simulated?.size) && {
+        provenance: 'simulation' as const,
+      }),
       ...(journey && { journey: true }),
       ...(journey && resolved.exception && { exception: true }),
       ...(!journey &&
@@ -499,6 +546,8 @@ export function resolveStoryTraces(
       fixtures,
       steps,
       traceDigest: digestOf({
+        ...(simulation && { provenance: 'simulation' }),
+        ...(simulated && { simulated: [...simulated].sort() }),
         fixtures: fixtures.map(
           ({ storyId, fixtureId, entityId, dependsOn, values }) => [
             storyId,

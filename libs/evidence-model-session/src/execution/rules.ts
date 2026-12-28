@@ -16,6 +16,10 @@ export function applyRule(
     id,
     locations: { positions, at },
   } = ctx;
+  const requireExampleScope = (examples: RuleAST['counterexamples']) => {
+    if (examples !== undefined && ctx.allowed)
+      fail('transaction.invalidSource', '未授权修改可能跨上下文的规则反例。');
+  };
   const resolveBindings = (bindings: RuleAST['bindings']) =>
     Object.fromEntries(
       Object.entries(bindings).map(([alias, binding]) => [
@@ -27,6 +31,7 @@ export function applyRule(
   switch (cmd.op) {
     case 'rule': {
       const rule = cmd.rule;
+      requireExampleScope(rule.counterexamples);
       const bindings = resolveBindings(rule.bindings);
       const owner = ctx.resolve(
         rule.kind === 'derivation'
@@ -66,6 +71,7 @@ export function applyRule(
       break;
     }
     case 'change_rule': {
+      requireExampleScope(cmd.counterexamples);
       const found = draft.rules.find(({ id }) => id === cmd.ref);
       if (!found) fail('rule.notFound', '找不到此规则。');
       ctx.resolve(found.contextRef);
@@ -75,8 +81,13 @@ export function applyRule(
           : found.trigger.subjectRef,
       );
       updateRuleMutator(draft, found.id, {
-        expression: cmd.expression,
-        bindings: resolveBindings(cmd.bindings),
+        ...(cmd.expression !== undefined && {
+          expression: cmd.expression,
+          bindings: resolveBindings(cmd.bindings),
+        }),
+        ...(cmd.counterexamples !== undefined && {
+          counterexamples: cmd.counterexamples,
+        }),
       });
       positions.set(found.id, at);
       break;

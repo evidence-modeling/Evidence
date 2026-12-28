@@ -151,6 +151,10 @@ export type StoryInstanceOverrides = z.infer<
   typeof StoryInstanceOverridesSchema
 >;
 
+/** Unmarked story material is not an assertion of historical authenticity. */
+export const StoryProvenanceSchema = z.literal('simulation');
+export type StoryProvenance = z.infer<typeof StoryProvenanceSchema>;
+
 export const StoryPrerequisiteSchema = z.strictObject({
   storyId: DomainIdSchema,
   stepId: StoryStepIdSchema.optional(),
@@ -169,6 +173,7 @@ export const StoryStepASTSchema = z.strictObject(
     ),
     workObjectRef: EntityIdSchema,
     targetActorRef: EntityIdSchema.optional(),
+    provenance: StoryProvenanceSchema.optional(),
     asOf: TimestampSchema.optional(),
     basedOn: storyDependencies.default([]),
     values: JsonObjectSchema.default({}),
@@ -230,6 +235,7 @@ export const DomainStoryASTSyntaxSchema = z
     id: DomainIdSchema,
     title: nonEmptyText,
     kind: StoryKindSchema,
+    provenance: StoryProvenanceSchema.optional(),
     primaryContextRef: EntityIdSchema,
     prerequisites: z.array(StoryPrerequisiteSchema).optional(),
     inputs: z.array(StoryInputSlotSchema).optional(),

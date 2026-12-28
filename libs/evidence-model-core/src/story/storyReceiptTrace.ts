@@ -43,6 +43,7 @@ function receipt(node: TraceNode) {
       referenceCode: card.businessReferenceCode,
       date: scene.timing.rawIso ? scene.timing.displayDate : undefined,
       instanceLabel: scene.instanceLabel,
+      ...(scene.provenance && { provenance: scene.provenance }),
       ...(primary && {
         highlight: { label: primary.label, value: primary.value },
       }),

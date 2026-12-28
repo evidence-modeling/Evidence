@@ -65,9 +65,9 @@ function readablePayload(cmd: ChangeCommand): boolean {
         return false;
       return readableBindings(cmd.rule.bindings);
     case 'change_rule':
-      return (
-        typeof cmd.expression === 'string' && readableBindings(cmd.bindings)
-      );
+      return cmd.expression === undefined
+        ? cmd.bindings === undefined && Array.isArray(cmd.counterexamples)
+        : typeof cmd.expression === 'string' && readableBindings(cmd.bindings);
     default:
       return true;
   }

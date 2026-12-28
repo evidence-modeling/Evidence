@@ -5,6 +5,7 @@ import type {
   StoryForkAnchor,
   Storytelling,
   StoryKind,
+  StoryProvenance,
 } from '@evidence/schema';
 import type { StoryFactOrigin } from '../queries/storyLineage.js';
 import type { StoryWorkObjectKind } from '../queries/storyWorkObject.js';
@@ -20,6 +21,7 @@ export type DocumentCardFieldEmphasis = 'normal' | 'number' | 'highlight';
 
 export interface StoryReceiptSource {
   readonly title: string;
+  readonly provenance?: StoryProvenance;
   readonly receiptRef?: string;
   readonly date?: string;
   readonly instanceLabel?: string;
@@ -53,6 +55,7 @@ export interface StoryFieldHop {
   readonly title: string;
   readonly fieldLabel: string;
   readonly value: string;
+  readonly provenance?: StoryProvenance;
   readonly date?: string;
   readonly referenceCode?: string;
   readonly instanceLabel?: string;
@@ -220,6 +223,7 @@ export interface StoryScene {
   /** Qualified trace reference, including the instance path in a Journey. */
   readonly stepRef?: string;
   readonly origin: StoryFactOrigin;
+  readonly provenance?: StoryProvenance;
   readonly prerequisiteAlias?: string;
   readonly instanceLabel?: string;
   readonly contextLabel?: string;
@@ -276,6 +280,7 @@ export interface StoryActSummary {
 type StoryDisputeProof = DisputePlayback['evidenceChain'][number] & {
   readonly value: unknown;
   readonly status: 'missing' | 'supported' | 'different';
+  readonly provenance?: StoryProvenance;
   readonly displayValue?: string;
   readonly displayClaim?: string;
 };
@@ -290,6 +295,8 @@ export interface BusinessStoryProjection {
   readonly journey?: true;
   readonly acts?: readonly StoryActSummary[];
   readonly source: 'structural' | 'authored';
+  /** At least one occurrence shown in this story is a simulation. */
+  readonly provenance?: StoryProvenance;
   /** Absent while the story's readiness has not been analyzed. */
   readonly prefixProgress?: FlowPrefixProgress;
   readonly gapSlots: readonly FlowGapSlot[];

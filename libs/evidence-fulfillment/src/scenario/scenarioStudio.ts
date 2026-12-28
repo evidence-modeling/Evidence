@@ -55,7 +55,10 @@ export interface ScenarioEvaluation {
 export function evaluateScenario(
   model: DomainModelDocument,
   flowId: string,
-  options?: { includeGapDetails?: boolean },
+  options?: {
+    includeGapDetails?: boolean;
+    simulatedRefs?: ReadonlySet<string>;
+  },
 ): readonly ScenarioEvaluation[] {
   const journey = model.journeys.some(({ id }) => id === flowId);
   if (!journey && !model.stories.some((s) => s.id === flowId)) return [];
@@ -67,7 +70,13 @@ export function evaluateScenario(
   if (!steps.length) return [];
   const graph = createDomainGraph(model),
     entities = new Map(model.entities.map((e) => [e.id, e]));
-  const replay = createStoryReplay(graph, steps[0]!.asOf!);
+  const simulatedRefs = options?.simulatedRefs;
+  const simulated = simulatedRefs?.size ? new Set<string>() : undefined;
+  const replay = createStoryReplay(
+    graph,
+    steps[0]!.asOf!,
+    simulated && ((id) => simulated.has(id)),
+  );
   const bindings = indexStoryBindings(graph, {
     flowId,
     ...(journey && { journey: true }),
@@ -81,6 +90,8 @@ export function evaluateScenario(
       throw new Error(`Unknown fixture work object at '${fixture.ref}'`);
     try {
       replay.seedFixture(fixture);
+      if (simulatedRefs?.has(fixture.ref))
+        simulated?.add(replay.instances.get(fixture.ref)!);
     } catch (error) {
       if (options?.includeGapDetails)
         (fixtureGapDetails ??= {})[fixtureGaps.length] = {
@@ -103,6 +114,8 @@ export function evaluateScenario(
       issues,
       diagnosticRoute,
     } = replay.dispatchStep(step);
+    if (res.ok && simulatedRefs?.has(step.ref))
+      simulated?.add(res.instance.instanceId);
     const location = storyEvidenceLocation(step);
     const gaps = index === 0 ? fixtureGaps : [];
     let gapDetails = index === 0 ? fixtureGapDetails : undefined;

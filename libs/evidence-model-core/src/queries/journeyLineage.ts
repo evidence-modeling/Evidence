@@ -204,6 +204,7 @@ export function expandJourney(
     timeShiftMs = 0,
     instanceLabel?: string,
     replayInputsChanged = false,
+    simulatedCall = false,
   ) {
     if (active.has(storyId))
       throw new JourneyLineageError(
@@ -235,6 +236,7 @@ export function expandJourney(
     const owner = <T extends OwnedStoryStep | OwnedStoryFixture>(fact: T) => ({
       ...fact,
       ref: qualify(fact.ref),
+      ...(simulatedCall && { provenance: 'simulation' as const }),
       ...(stack.length && {
         origin: 'delegated' as const,
         callStack: stack,
@@ -380,6 +382,9 @@ export function expandJourney(
         fact.rehearsal?.timeShiftMs,
         fact.instanceLabel,
         fact.rehearsal !== undefined,
+        owned.provenance === 'simulation' ||
+          fact.step.provenance === 'simulation' ||
+          provider.provenance === 'simulation',
       );
       if (fact.storyId !== storyId) active.delete(fact.storyId);
       const returned = seen.get(

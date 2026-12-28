@@ -40,6 +40,8 @@ export interface RuntimePorts {
   clock(): string;
   idGenerator(entityKey: string, sequence: number): string;
   readonly capabilities?: CapabilityProvider | CapabilityRegistry;
+  /** Scenario-only provenance for committed facts in this runtime. */
+  readonly isSimulatedFact?: (instanceId: string) => boolean;
 }
 export type RequestLifecycleState = 'open' | 'completed' | 'breached';
 export interface DomainFactSeed {
@@ -88,6 +90,7 @@ export interface RequestTransition {
   requestInstanceId: string;
   previousState: RequestLifecycleState;
   nextState: RequestLifecycleState;
+  provenance?: 'simulation';
   /** Set only when one rule of the winning decision kind matched. */
   ruleRef?: string;
   matchedRuleRefs: readonly string[];

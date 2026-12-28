@@ -49,6 +49,21 @@ describe('published FM JSON Schemas', () => {
     },
   );
 
+  it('retains explicit simulation labels without allowing a historical verification claim', () => {
+    const validate = validatorFor('story');
+    const markedStep = { ...step, basedOn: [], provenance: 'simulation' };
+    const marked = { ...story, provenance: 'simulation', steps: [markedStep] };
+    expect(validate(marked)).toBe(true);
+    expect(DomainStoryASTSchema.parse(marked)).toEqual(marked);
+    for (const candidate of [
+      { ...marked, provenance: 'verified' },
+      { ...marked, steps: [{ ...markedStep, provenance: 'verified' }] },
+    ]) {
+      expect(validate(candidate)).toBe(false);
+      expect(DomainStoryASTSchema.safeParse(candidate).success).toBe(false);
+    }
+  });
+
   it('preserves and constrains representative references in both schema formats', () => {
     const validate = validatorFor('relationship');
     const assignment = {

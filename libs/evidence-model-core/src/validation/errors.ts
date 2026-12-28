@@ -98,6 +98,7 @@ export type ValidationCode =
   | 'story.observation.required'
   | 'story.reviewReference'
   | 'rule.counterexample.unresolved'
+  | 'rule.counterexample.forbiddenInput'
   | 'rule.shape'
   | 'rule.contextRef.unresolved'
   | 'rule.resultType'

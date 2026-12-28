@@ -58,9 +58,10 @@ export function storyReceiptSourceOf({
   entityLabel: title,
   asOf,
   instanceLabel,
+  provenance,
 }: Pick<
   FlowStepTrace,
-  'ref' | 'values' | 'entityLabel' | 'asOf' | 'instanceLabel'
+  'ref' | 'values' | 'entityLabel' | 'asOf' | 'instanceLabel' | 'provenance'
 >): StoryReceiptSource & { readonly receiptRef: string } {
   const ref = values.ref;
   return {
@@ -68,6 +69,7 @@ export function storyReceiptSourceOf({
     receiptRef,
     date: businessDate(asOf),
     instanceLabel,
+    ...(provenance && { provenance }),
     ...(typeof ref === 'string' &&
       ref.trim() &&
       !internalIdentifierText(ref) && { referenceCode: ref }),

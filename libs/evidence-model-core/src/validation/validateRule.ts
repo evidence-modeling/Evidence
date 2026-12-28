@@ -8,6 +8,7 @@ import {
   type RuleAST,
 } from '@evidence/schema';
 import { isTerminalHandoff } from '../queries/storyWorkObject.js';
+import { deriveStoryStepInputs } from '../queries/storyLineage.js';
 import {
   addIssue,
   entityOf,
@@ -128,6 +129,7 @@ export const validateRules = (
         rule.id,
       );
     }
+    let callerInputs: Set<string> | undefined;
     for (const [index, example] of (rule.counterexamples ?? []).entries()) {
       const story = stories.get(example.storyId);
       // Journey targets are checked alongside their expansion.
@@ -142,6 +144,25 @@ export const validateRules = (
           `unknown counterexample target '${example.storyId}#${example.atStepId}'`,
           rule.id,
         );
+      const { inputs } = example;
+      if (!inputs || !rule.trigger) continue;
+      const subject = resolve(rule.trigger.subjectRef);
+      if (subject?.category !== 'evidence') continue;
+      callerInputs ??= new Set(
+        deriveStoryStepInputs(subject, document.rules, outgoing(subject.id), {
+          get: resolve,
+        }).map(({ name }) => name),
+      );
+      for (const name of Object.keys(inputs)) {
+        if (callerInputs.has(name)) continue;
+        addIssue(
+          ctx,
+          'rule.counterexample.forbiddenInput',
+          [...path, 'counterexamples', index, 'inputs', name],
+          `Counterexample cannot override '${name}'; use a caller input of the guard's evidence.`,
+          rule.id,
+        );
+      }
     }
     if (rule.kind !== 'derivation' || rule.target === undefined) continue;
     const entity = entityOf(index, rule.target.entityRef);

@@ -5,6 +5,7 @@ import {
   DisputePlaybackSchema,
   StoryInstanceOverridesSchema,
   StoryKindSchema,
+  StoryProvenanceSchema,
   StoryStepIdSchema,
   canonicalStepRef,
   equalJsonData,
@@ -12,6 +13,7 @@ import {
   isTimestampText,
   type DomainStoryAST,
   type EntityAST,
+  type RuleCounterexample,
   type StoryStepAST,
 } from '@evidence/schema';
 import type { PlanBuilder } from '@evidence/model-core/planning';
@@ -41,7 +43,12 @@ type Step = {
   instance?: Instance;
   input?: true;
 };
-export type CompositionValue = Story | Journey | Instance | Step;
+export type CompositionValue =
+  | Story
+  | Journey
+  | Instance
+  | Step
+  | { tag: 'counterexample'; example: RuleCounterexample; subjectRef: string };
 type JsonObject = StoryStepAST['values'];
 type JsonValue = JsonObject[string];
 
@@ -59,6 +66,7 @@ const arities = {
   RemoveStep: 1,
   Reorder: 2,
   Assume: 2,
+  Counterexample: 2,
   Dispute: 2,
 } as const;
 export const compositionArity = (name: string): number | undefined =>
@@ -90,6 +98,14 @@ function factId(at: Position, value: Value | undefined) {
     );
   return id;
 }
+function provenance(at: Position, value: Value | undefined) {
+  if (value === undefined) return;
+  const result = StoryProvenanceSchema.safeParse(value);
+  if (!result.success)
+    reject(at, 'story.provenance', '模拟样例请标注 provenance: "simulation"。');
+  return result.data;
+}
+
 function clock(at: Position, value: Value | undefined) {
   if (value === undefined) return;
   if (
@@ -334,6 +350,41 @@ export class Composition {
         });
         return { tag: 'effect' };
       }
+      case 'Counterexample': {
+        const [stepAt = at, optionsAt = at] = at.args;
+        const ref = tagged(stepAt, a, 'step');
+        if (ref.instance || ref.input)
+          reject(stepAt, 'rule.counterexample.step', '需要原故事的业务步骤。');
+        const step = this.authored(stepAt, ref);
+        const story = this.requireStory(stepAt, ref.story);
+        const evidence = this.plan.resolve(origin(stepAt), step.workObjectRef);
+        const options = record(optionsAt, b, [
+          'id',
+          'title',
+          'inputs',
+          'basedOn',
+        ]);
+        const inputs = options.get('inputs');
+        const basedOn = options.get('basedOn');
+        return {
+          tag: 'counterexample',
+          subjectRef: evidence.id,
+          example: {
+            id: factId(optionsAt, options.get('id')),
+            title: text(optionsAt, options.get('title')),
+            storyId: story.id,
+            atStepId: step.id,
+            ...(inputs !== undefined && {
+              inputs: values(optionsAt, inputs, evidence),
+            }),
+            ...(basedOn !== undefined && {
+              basedOn: list(optionsAt, basedOn).map((item) =>
+                this.reference(optionsAt, story, item),
+              ),
+            }),
+          },
+        };
+      }
       case 'Dispute': {
         const step = tagged(at, a, 'step');
         const targetStepRef = this.reviewTarget(at, step);
@@ -434,7 +485,14 @@ export class Composition {
       case 'Story': {
         const title = text(at, a);
         const id = this.flows.newId(origin(at), 'story', title);
-        const options = record(at, b, ['context', 'kind', 'fork', 'asOf']);
+        const options = record(at, b, [
+          'context',
+          'kind',
+          'fork',
+          'asOf',
+          'provenance',
+        ]);
+        const sampleProvenance = provenance(at, options.get('provenance'));
         const primaryContextRef = entityAt(
           at,
           options.get('context'),
@@ -466,6 +524,7 @@ export class Composition {
           id,
           title,
           kind: kind.data,
+          ...(sampleProvenance && { provenance: sampleProvenance }),
           primaryContextRef,
           steps: [],
           ...(source && {
@@ -524,11 +583,14 @@ export class Composition {
           'id',
           'actor',
           'activity',
+          'narration',
           'target',
           'asOf',
           'basedOn',
           'values',
+          'provenance',
         ]);
+        const sampleProvenance = provenance(at, options.get('provenance'));
         const id = factId(at, options.get('id'));
         this.freshFact(at, story, id);
         const basedOn = options.has('basedOn')
@@ -547,9 +609,13 @@ export class Composition {
             ) + 1,
           actorRef: entityAt(at, options.get('actor'), 'role').id,
           activity: text(at, options.get('activity')),
+          ...(options.has('narration') && {
+            narration: text(at, options.get('narration')),
+          }),
           workObjectRef: evidence.id,
           basedOn,
           values: values(at, options.get('values'), evidence),
+          ...(sampleProvenance && { provenance: sampleProvenance }),
           ...(options.has('asOf') && { asOf: clock(at, options.get('asOf')) }),
           ...(options.has('target') && {
             targetActorRef: entityAt(at, options.get('target'), 'role').id,

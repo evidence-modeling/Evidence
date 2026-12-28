@@ -22,7 +22,11 @@ import {
   selectStepRoute,
 } from '../delivery/storyRouteSelection.js';
 import { prepareFulfillmentRuntime } from '../runtime/fulfillmentRuntime.js';
-import type { DispatchResult, FulfillmentRuntime } from '../runtime/types.js';
+import type {
+  DispatchResult,
+  FulfillmentRuntime,
+  RuntimePorts,
+} from '../runtime/types.js';
 import { exampleCapabilityResults } from './capabilityExamples.js';
 import { readResponsePath } from './responsePath.js';
 
@@ -31,6 +35,7 @@ export const createInteractiveScenarioSession = (
   initialClock: string,
   graph = createDomainGraph(model),
   addresses?: readonly RouteAddress[],
+  isSimulatedFact?: RuntimePorts['isSimulatedFact'],
 ) =>
   prepareFulfillmentRuntime(
     model,
@@ -39,6 +44,7 @@ export const createInteractiveScenarioSession = (
   )({
     clock: () => initialClock,
     idGenerator: (key, n) => `${key}-${n}`,
+    isSimulatedFact,
   });
 
 export function exampleInputs(
@@ -90,6 +96,7 @@ interface StoryReplay {
 export function createStoryReplay(
   graph: DomainGraph,
   initialClock: string,
+  isSimulatedFact?: RuntimePorts['isSimulatedFact'],
 ): StoryReplay {
   const model = graph.document;
   const addresses = buildRouteAddresses(model, graph);
@@ -249,6 +256,12 @@ export function createStoryReplay(
     };
   }
   return session(
-    createInteractiveScenarioSession(model, initialClock, graph, addresses),
+    createInteractiveScenarioSession(
+      model,
+      initialClock,
+      graph,
+      addresses,
+      isSimulatedFact,
+    ),
   );
 }

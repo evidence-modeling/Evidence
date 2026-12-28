@@ -651,6 +651,7 @@ function projectStoryFactsWithGraph(
       values: fixture.values,
       entityLabel: fixture.entityLabel,
       instanceLabel: fixture.prerequisiteAlias,
+      provenance: fixture.provenance,
     }),
     dependsOn: fixture.dependsOn,
   }));
@@ -789,6 +790,7 @@ function projectStoryFactsWithGraph(
         stepId: step.stepId,
         stepRef: step.ref,
         origin: step.origin,
+        ...(step.provenance && { provenance: step.provenance }),
         ...(step.prerequisiteAlias && {
           prerequisiteAlias: step.prerequisiteAlias,
         }),
@@ -891,6 +893,7 @@ function projectStoryFactsWithGraph(
         )?.storytelling,
       }),
     source,
+    ...(trace.provenance && { provenance: trace.provenance }),
     ...(prefixProgress && { prefixProgress }),
     gapSlots,
     flowId: trace.flowId,

@@ -4,6 +4,7 @@ import {
   ruleReadsClock,
   type DomainGraph,
   type RuleExecutionOutcome,
+  type RuleFact,
 } from '@evidence/model-core';
 import {
   isTimestampText,
@@ -68,7 +69,7 @@ export function createFulfillmentRequestTransitions(
     | 'closeRequest'
     | 'openRequestIds'
   >,
-  ports: Pick<RuntimePorts, 'idGenerator'>,
+  ports: Pick<RuntimePorts, 'idGenerator' | 'isSimulatedFact'>,
   observed: Map<string, RuleExecutionOutcome>,
 ) {
   function expiryMatches(
@@ -110,6 +111,7 @@ export function createFulfillmentRequestTransitions(
     rule: RuleAST,
     clock: string,
     candidate?: EvidenceFactInstance,
+    onBoundFacts?: (facts: readonly RuleFact[]) => void,
   ) {
     const family = new Map(
       facts
@@ -138,6 +140,7 @@ export function createFulfillmentRequestTransitions(
       eligibleFacts,
       clock,
       absentEvidenceFor(graph, request.entityRef),
+      onBoundFacts,
     );
   }
   function decisions(
@@ -148,10 +151,27 @@ export function createFulfillmentRequestTransitions(
     candidate?: EvidenceFactInstance,
   ): RequestTransition[] {
     if (!request.requestState) return [];
+    const isSimulated = ports.isSimulatedFact;
+    let simulated = isSimulated?.(request.instanceId) ?? false;
     const hits = rules.filter((rule) => {
+      let simulatedInput = false;
       const outcome = executeRule(graph, rule, () =>
-        requestInputs(request, rule, asOf, candidate),
+        requestInputs(
+          request,
+          rule,
+          asOf,
+          candidate,
+          isSimulated &&
+            ((bound) => {
+              simulatedInput ||= bound.some(
+                ({ instanceId }) =>
+                  instanceId !== undefined && isSimulated(instanceId),
+              );
+            }),
+        ),
       );
+      if (simulatedInput) outcome.provenance = 'simulation';
+      simulated ||= simulatedInput;
       if (outcomes) {
         outcomes.push(outcome);
         observed.set(decisionKey(request.instanceId, rule.id), outcome);
@@ -166,6 +186,7 @@ export function createFulfillmentRequestTransitions(
             requestInstanceId: request.instanceId,
             previousState: request.requestState,
             nextState: breach.length ? 'breached' : 'completed',
+            ...(simulated && { provenance: 'simulation' as const }),
             ...(deciding.length === 1 && { ruleRef: deciding[0].id }),
             matchedRuleRefs: hits.map(({ id }) => id).sort(),
           },
@@ -198,6 +219,9 @@ export function createFulfillmentRequestTransitions(
           requestInstanceId: request.instanceId,
           previousState: 'open',
           nextState: 'breached',
+          ...(ports.isSimulatedFact?.(request.instanceId) && {
+            provenance: 'simulation' as const,
+          }),
           matchedRuleRefs: [],
         },
       ] satisfies RequestTransition[];

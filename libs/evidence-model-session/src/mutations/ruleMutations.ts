@@ -79,19 +79,7 @@ const assertRuleWritable = (
     }
   }
 
-  for (const example of rule.counterexamples ?? []) {
-    // Journey step uniqueness is checked when the document expands its bindings.
-    if (document.journeys.some(({ id }) => id === example.storyId)) continue;
-    const story =
-      document.stories.find(({ id }) => id === example.storyId) ??
-      document.domainStories?.find(({ id }) => id === example.storyId);
-    if (!story?.steps.some(({ id }) => id === example.atStepId))
-      fail(
-        'rule.context',
-        `Unknown counterexample target '${example.storyId}#${example.atStepId}'.`,
-      );
-  }
-
+  // Counterexample targets are checked after the batch stages its stories.
   for (const [alias, binding] of Object.entries(rule.bindings)) {
     if (
       'ref' in binding &&
