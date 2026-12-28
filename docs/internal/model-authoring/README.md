@@ -1,63 +1,80 @@
-# 建模引擎统一前的写入基线（Phase 0）
+# 建模架构与验收
 
-> 下表和两份矩阵保留 Phase 0 的行为对照。Phase 1 的[计划协议](../../../libs/evidence-model-core/src/changePlan.ts)将每条指令与来源放在一起；步骤按 ID 关联来源。EML、画布动作、算子输入和 CLI 命令都可用于定位错误，来源本身不授予权限。图编辑、流程维护、审阅裁决与清单等宿主指令要求完整模型范围及宿主显式授权，未加入 EML。手工算子仍走 `dispatch`，保存与审批时序不变。
+EML、直接建模和注册算子是不同的**规划入口**，共用模型会话的候选执行内核。统一的是变更指令、草稿执行和可撤销的提交；各入口能表达的领域操作、授权、回执和落盘时机仍不同。
 
-> Phase 2：EML 与直接建模共用 [`@evidence/model-core/planning`](../../../libs/evidence-model-core/src/planning/index.ts)。`createPlanBuilder({ model, base, scope })` 基于同一快照解析引用，操作携带各自的来源，`build()` 返回 `AuthoringPlan`。计划不授予权限，也不提交模型；会话仍须用宿主授权预检。见[直接建模与 EML 的对照用例](../../../libs/evidence-runtime/src/modelingPlanning.spec.ts)。
+- 查 EML 能表达什么：[builtin → AuthoringCommand → 草稿执行](eml-commands.md)。
+- 查手工入口的领域行为：[注册算子 → 计划指令 → EML 能力差异](operator-mutations.md)。
+- 查包与宿主的职责：[Workspace layout](../../workspace-layout.md#modeling-entry-points)。
 
-> Phase 3：手工算子和变更计划共用[候选模型执行内核](../../../libs/evidence-model-session/src/execution/executeDraft.ts)。`preparePlan` 成功时可读取基线、正反补丁及实际影响；预检不修改历史，发布后仍按整份计划撤销。假设登记与裁决、争议登记与审阅这四个算子已使用[计划指令执行器](../../../libs/evidence-model-session/src/execution/executeCommands.ts)。手工登记保留指定 ID，EML 登记分配新 ID；审批权、检查点与保存时序仍由各入口控制。
+## 从输入到候选模型
 
-> Phase 4：所有[注册算子](../../../libs/evidence-model-session/src/operators/registry.ts)都只规划变更，不再接收可写草稿。`dispatch` 在当前快照上同步生成带来源的指令，与 EML 计划共用 `executeCommands`。一次合同生长即使包含多份合同、参与者和角色，也只提交一次；后续指令失败会丢弃整个候选变更。`fulfillmentRefs` 仍按输入合同分组，返回业务键。宿主专用指令不向 EML 开放。见[计划跨入口回放与权限测试](../../../libs/evidence-model-session/src/session/changePlan.spec.ts)。
+```mermaid
+flowchart TD
+  EML["EML 解析与编译"] --> Plan["带基线和来源的变更计划"]
+  Direct["类型化建模规划"] --> Plan
+  Operator["注册算子输入校验与规划"] --> Plan
+  Plan --> Session["模型会话核对基线"]
+  Session --> Commands["executeChangePlan → executeCommands"]
+  Commands --> Draft["executeDraft：隔离执行、校验、生成正逆补丁"]
+  Draft --> Manual["手工编辑：提交会话后排队保存"]
+  Draft --> Workbench["工作台：预检与决策，确认落盘后采纳"]
+```
 
-> Phase 5：桌面端和 CLI 的手工操作、工作台 EML 与 MCP 现在共用[会话预检和发布](../../../libs/evidence-model-session/src/session/createModelSession.ts)。手工操作仍逐步返回回执并异步保存；工作台仍先核实落盘，再采纳候选。两者都会拒绝新引入的查阅角色冲突。切换讨论和编辑权限时须新建工作台任务，旧任务不能继承写权限。[外部 MCP](../../../libs/evidence-runtime/src/modeling/mcpBinding.ts) 不提供审批或撤销能力；桌面桥接始终只读，独立模式须显式 `--edit` 才能请求写入。见 [CLI 跨入口对照](../../../apps/cli/tests/edit.spec.ts)和 [MCP 权限用例](../../../libs/evidence-runtime/src/workspaceMcp.spec.ts)。
+两种宿主从同一个候选执行内核取得结果，不共用落盘时序。
 
-以下为 Phase 0 的生产行为对照。当时同一份 `DomainModelDocument` 有两条编辑路径：手工算子用 `dispatch`，EML 用 `preparePlan`。两者复用部分 mutation、模型校验和会话历史，**不共享指令集、提交粒度或保存时序**。
+1. **规划。** [编译器](../../../libs/evidence-compiler/src/index.ts)解释 EML、校验证据引用并返回 `AuthoringPlan`、`needs_facts` 或 `invalid`。类型化调用者可用同一 [PlanBuilder](../../../libs/evidence-model-core/src/planning/index.ts)从模型快照规划，不必生成 EML。[注册表](../../../libs/evidence-model-session/src/operators/registry.ts)为每个算子选输入 Schema、规划函数和摘要，不接触可写草稿。`session.dispatch` 按当前基线规划并预检，`session.preparePlan` 接收已规划的变更。
+2. **协议和权限。** [ChangePlan](../../../libs/evidence-model-core/src/changePlan.ts)携带 `base`（会话 revision 和模型摘要）、有序 `commands`、读写集、需要的决策及受影响流程。每条命令自带来源，故事步骤按稳定步骤 ID 关联来源，不按排序编号定位。EML 行列、画布动作、算子名和输入路径、CLI 命令都是诊断数据，不授予权限。`AuthoringPlan` 只含公开建模指令；`ChangePlan` 还可含图编辑、流程维护、审阅裁决和生长等宿主专用指令。后者要求 `contexts: 'all'` **且**执行宿主显式传 `allowHostCommands: true`；建上下文和追加经办授权还各有独立条件。
+3. **预检和执行。** [会话](../../../libs/evidence-model-session/src/session/createModelSession.ts)核对基线，再由 [executeChangePlan](../../../libs/evidence-model-session/src/session/changePlan.ts)校验计划来源和 512 条指令上限，并调用 [executeCommands](../../../libs/evidence-model-session/src/execution/executeCommands.ts)。执行器在草稿中解析引用并复查权限，不靠计划声明的读写集放行。已有实体用 UUID 定位；计划内创建可按先前声明的业务键引用并绑定 UUID。宿主批量编辑也支持按业务键解析已有对象，并可在同批预留实体身份。
+4. **候选和校验。** [executeDraft](../../../libs/evidence-model-session/src/execution/executeDraft.ts)隔离草稿，按指令维护派生查阅故事，比较已接受争议的证据是否改变，处理显式审阅裁决，再进行整模校验。失败丢弃整份候选，不保留有效前缀；预检成功返回文档、正逆补丁和实际影响，不改历史、不写磁盘。可携带来源的计划诊断与手工入口的类型化异常各自保留；真正发布还要核对会话版本。`applyPlan` 是内存提交接口，不是工作台持久化入口。
 
-能力矩阵按两种查找方向组织：[EML 内置调用 → ChangeCommand → 执行点](eml-commands.md)；[注册算子 → mutation、直接写入及计划覆盖](operator-mutations.md)。查到同名业务动作后，还要核对下列宿主行为；不能按函数名机械替换。
+### 派生、审阅和删除的差异
 
-## 哪个入口能写什么
+- **查阅故事。** 有查阅投影维护器时，履约故事、领域故事或旅程的内容编辑先从草稿移走旧派生项，由投影器在重算时尽量保留身份；人工查阅故事保留。普通图或规则编辑刷新投影；只含显式 `rename_flow`、`delete_flows` 或 `describe_flow` 的计划按这些指令的结果保留查阅故事，不额外重算。EML 的整对象标题修改、显式 `Remove` 与同名手工操作不必采用相同策略。
+- **审阅。** EML 只登记待决的假设和待审的争议，由执行器分配 ID；可信手工入口可指定登记 ID 并显式裁决。已接受争议只有在举证时刻、来源或实际证明变化时才自动重开；改标题不改变证据。预览通过的 `rename_flow` 单独执行并迁移结构化证据引用，不把 ID 迁移当作新建或重开。显式裁决针对本批执行后的最终证据。
+- **删除。** EML `Remove` 只删指定对象，不级联；如果因此留下不合法引用，候选不会发布。手工 `delete_stories` 可以分析或处理相关流程、孤立凭证及失去目标的审阅项；批量实体级联也由宿主专用指令处理，并保护不能随删的引用。不能只凭算子名或同名 builtin 判断效果相同。
 
-| 入口                   | 实际调用及权限边界                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 桌面手工编辑           | [remoteProjection](../../../apps/desktop/src/renderer/state/remoteProjection.ts) 的 `requestEdit` 经 `model.apply` 发送命令、操作号和预期版本；[工作区 RPC](../../../libs/evidence-runtime/src/rpc/handlers/workspace.ts) 调 `editor.edit`。渲染端使用模型投影，不持有正式可写会话。`assumption.resolve` 也走 `dispatch`，固定调用 `resolve_assumptions`。                                                                                        |
-| CLI 手工编辑           | [model apply / assumption resolve](../../../apps/cli/src/commands/edit.ts) 直接开编辑器，分别解析和执行每一步，最后 `flush`。JSON 数组（1–1000 步）是多个操作和回执，**不是**一份原子计划；可以在步骤之间撤销、重做、创建或恢复命名检查点。                                                                                                                                                                                                       |
-| 桌面手工 EML / 内置 Pi | [会话界面](../../../apps/desktop/src/renderer/screens/editor/useModelingConversation.ts) 提交 `modeling.start`；[任务 RPC](../../../libs/evidence-runtime/src/rpc/handlers/modeling.ts) 用活动编辑器打开 [workbench](../../../libs/evidence-runtime/src/modeling/workbench.ts)。手工稿走 `eml`，提示走 `createModelingTask`，共用授权端口 `execute`；Pi 不需要外部 MCP 传输。只读编辑器不能启用 W。批准走受信宿主 `modeling.decide`，不交给工具。 |
-| CLI 手工 EML / Agent   | [workbench](../../../apps/cli/src/commands/workbench.ts) 的 `preview`、`apply` 用 W；`ask`（含 [agent exec](../../../apps/cli/src/commands/agent.ts)）默认 R，显式 `--edit` 才用 W。只有交互式、非 JSON 的可写终端绑定审批人。`preview` 不提交该稿。                                                                                                                                                                                              |
-| 独立 MCP               | [mcp --stdio](../../../apps/cli/src/commands/agent.ts) 通过 [openStandaloneMcp](../../../libs/evidence-runtime/src/workspaceMcp.ts) 占用工作区租约。默认 R；`--edit` 为 W，可提交无需审批的操作。返回的端口没有批准或撤销权。                                                                                                                                                                                                                     |
-| 桌面外部 MCP           | `--bridge` 转发到[桌面宿主](../../../apps/desktop/src/main/workspaceWindows.ts)，[modeling.external](../../../libs/evidence-runtime/src/rpc/handlers/externalModeling.ts) 为每个客户端绑定 **R**，不允许创建上下文；不能把独立模式的 `--edit` 带进桥接。                                                                                                                                                                                          |
+## 入口与提交边界
 
-## 两条执行路径的差异
+| 入口               | 路径及权限                                                                                                                                                                                                                                                                                          | 事务与持久化                                                                                                             |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 桌面手工编辑       | [Renderer 投影](../../../apps/desktop/src/renderer/state/remoteProjection.ts)经 `model.apply` 发操作号、命令和预期版本；[工作区 RPC](../../../libs/evidence-runtime/src/rpc/handlers/workspace.ts)调用 `editor.edit`。`assumption.resolve` 固定为 `resolve_assumptions`。渲染端不持有工作区写权限。 | 一次有改动的算子对应一条 UI 事务；先更新内存和历史，再排队保存。                                                         |
+| CLI 手工编辑       | [CLI `model apply` / `assumption resolve`](../../../apps/cli/src/commands/edit.ts)打开可写编辑器，逐步调用 `editor.edit`。                                                                                                                                                                          | JSON 数组是 1–1000 个**独立操作**，不是一份原子计划；可夹入撤销、重做、命名检查点及恢复。成功时 `flush` 后输出各步回执。 |
+| 桌面工作台         | [会话界面](../../../apps/desktop/src/renderer/screens/editor/useModelingConversation.ts)经 [RPC `modeling.start`](../../../libs/evidence-runtime/src/rpc/handlers/modeling.ts)在活动编辑器上打开工作台。手工 EML 和内置 Pi 使用同一建模端口；只读编辑器不能启用 W。                                 | W 可申请写入；需审阅时只能由受信宿主 `modeling.decide` 决定。整份获准计划核实落盘后成为一次检查点，可整体撤销。          |
+| 终端工作台 / Agent | [CLI `workbench`](../../../apps/cli/src/commands/workbench.ts)的 `preview`、`apply` 使用 W；`ask` 和 [`agent exec`](../../../apps/cli/src/commands/agent.ts)默认 R，显式 `--edit` 才用 W。                                                                                                          | `preview` 只预检；`apply` 请求发布。只有交互式、非 JSON 的可写终端绑定审批人。                                           |
+| 独立 MCP           | [`mcp --stdio --workspace`](../../../libs/evidence-runtime/src/workspaceMcp.ts)在启动时绑定工作区，默认 R；显式 `--edit` 获取 W 和写租约。                                                                                                                                                          | W 可提交无需审批的计划；没有批准或撤销能力。                                                                             |
+| 桌面外部 MCP       | [`--bridge`](../../../apps/desktop/src/main/workspaceWindows.ts)连接桌面宿主；[`modeling.external`](../../../libs/evidence-runtime/src/rpc/handlers/externalModeling.ts)绑定每个外部客户端的 R 权限。                                                                                               | 不可写、批准或撤销，不能继承桌面窗口自身的写权限。                                                                       |
 
-对照 [executeOperator](../../../libs/evidence-model-session/src/operators/execute.ts)、[executeChangePlan](../../../libs/evidence-model-session/src/session/changePlan.ts) 和 [createModelSession](../../../libs/evidence-model-session/src/session/createModelSession.ts)。
+[手工编辑器](../../../libs/evidence-runtime/src/editor.ts)在提交前检查写权限、并发版本和磁盘冲突。一旦候选引入同一角色同时允许和拒绝的查阅冲突（`API_READ_ROLE_CONFLICT`），不会进入历史或保存队列；[工作台预检](../../../libs/evidence-runtime/src/modeling/index.ts)也拦截这类新增冲突。算子业务回执不等于文档差异：例如 `grow_contract` 回执按输入合同分组给业务键，编辑器返回的 `createdIds` 来自实际差异。人工裁决和术语改名可同时留下随事务撤销的检查点。
 
-| 变更环节   | 注册算子                                                                                                                                                                                                                    | EML 计划                                                                                                                                                                                                                                                                                  |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 接受输入   | 注册表选择输入 Schema、`apply` 和摘要；算子可返回专用结果，例如合同的 `fulfillmentRefs`。                                                                                                                                   | [编译器](../../../libs/evidence-compiler/src/index.ts) 以当前模型、会话版本、授权和引用句柄编译。`invalid` 与 `needs_facts` 不能发布。执行前核对 revision 和 digest，检查操作上限、指令与源码位置一一对应。                                                                               |
-| 身份和顺序 | 按具体算子的引用规则执行，批量实体创建可在同批解析业务键。审阅项由调用者提供 ID。                                                                                                                                           | 会话预分配创建对象的身份，按顺序绑定业务键，再补上下文根；统一暂存故事和旅程，再处理流程移除、审阅项。审阅 ID 在执行时分配；同一内容用新操作再次登记，不是按摘要覆盖。                                                                                                                    |
-| 读故事维护 | 有 `maintainReads` 时，跳过 `delete_stories`、`rename_flow`、只改描述的 `upsert_stories`。改写履约故事或旅程时先保留手写读故事，再将未替换的旧派生项带入重算。                                                              | 非空计划执行末尾调用可选的 `maintainReads`，无这些按算子名的例外。[共享合成器](../../../libs/evidence-model-session/src/operators/readStorySynthesizer.ts) 在输入未变时不重算。                                                                                                           |
-| 审阅和校验 | `rename_flow` 搬迁证据指针，不重开已接受争议；其他算子执行 `reopenChangedEvidence`。`DomainModelDocumentSchema.parse` 抛出错误，记录算子诊断。                                                                              | 执行 `reopenChangedEvidence`，再 `assertValidDomainModel`；将错误映射到对象或步骤的源码位置。两边共用[模型约束](../../../libs/evidence-model-core/src/validation/strictValidate.ts)，报错形式不同。                                                                                       |
-| 额外拦截   | [editor.edit](../../../libs/evidence-runtime/src/editor.ts) 的 `beforeCommit` 只对改变 `readStories` 的 `upsert_stories` 比较新旧冲突目标，拒绝新增 `API_READ_ROLE_CONFLICT`。直接调 `dispatch` 并不自动带上这项检查。      | [工作台宿主](../../../libs/evidence-runtime/src/modeling/index.ts) 按[实际差异](../../../libs/evidence-runtime/src/modeling/changes.ts)复查授权和影响，不信任调用方声明的写集；修改或删除既有项、新增规则、争议、高影响假设、带经办人的关系等进入审批。确认经办事实与批准变更是两次决策。 |
-| 历史和回执 | 一次有补丁的 `dispatch` 产生一条 UI 事务，含正逆补丁、影响和创建 ID。`resolve_assumptions`、`review_dispute`、`rename_ubiquitous_term` 另建随本次历史项保存的检查点。编辑器回执只转出 `createdIds` 等，不是完整算子返回值。 | `preparePlan` 只给候选文档；`publish` 再查会话版本，一份计划只写一个检查点，事务数组为空。`applyPlan` 是内存直接应用，不是工作台正式写入口。计划成功不代表实际落盘。                                                                                                                      |
+工作台按[候选差异和受影响流程](../../../libs/evidence-runtime/src/modeling/changes.ts)复查授权范围并确定审批，不能由调用方的写集绕过。修改或删除既有对象、新规则、争议、高影响假设、带经办人的关系和需重新验证的既有流程都可能要求批准。确认经办授权事实与批准具体变更是两次决策。切换讨论／编辑权限要创建新任务；旧任务不能继承新的写权限。
 
-### 版本和落盘不能按同一种时序处理
+### 区分版本、回执和落盘
 
-- **手工编辑先改内存。** [Editor](../../../libs/evidence-runtime/src/editor.ts) 核对会话、写权限和发布锁，同号同内容可取回原回执，同号异内容拒绝。新操作要满足预期版本且无磁盘冲突。文档改变后递增 `revision`，交给[保存队列](../../../libs/evidence-runtime/src/livePersistence.ts)；`persistedRevision` 才是已落盘版本。保存失败不等于撤销内存修改。
-- **工作台先核实持久化，再采纳。** 活动编辑器提供已保存的基线。预览、拒绝和无变化不发布候选。[Workspace.publish](../../../libs/evidence-runtime/src/modeling/workspace.ts) 按源摘要调用 `commitModelDirectory`，在写入前重验授权与提案，写后重读并核对实际源摘要和模型摘要，成功后才 `adopt`。发生结果不明时查原操作，不能重发为新操作。已保存模型的后续演练失败不回滚提交。
-- **不要互换三个版本。** Session 的 revision/digest 绑定内存计划，工作区的 revision/模型摘要绑定建模请求，`sourceDigest` 保护磁盘源文件。审批期间可发生人工编辑；旧候选不能覆盖新版本。同一操作重试与新操作再次提交相同 EML 是不同场景。
+- **手工编辑先改内存。** 同一操作号、同一请求返回原回执，同号异请求拒绝。`revision` 是编辑器当前版本，`persistedRevision` 才是已保存的版本。保存失败不等于撤销内存修改。
+- **工作台先核实保存，再采纳候选。** 预览、拒绝和无变化不发布。[发布服务](../../../libs/evidence-runtime/src/modeling/workspace.ts)以 `sourceDigest` 防止覆盖磁盘源文件，写前重验授权与提案，写后读取磁盘并核对源摘要、模型摘要，才在会话采纳。结果不明时用 `inspect` 的 `operation` 视图或 `workbench verify --operation <uuid>` 查原操作，不要重发为新操作。
+- **三种校验对象不可互换。** 会话 revision/digest 绑定内存计划，工作区 revision/模型摘要绑定工作台请求，`sourceDigest` 保护磁盘源文件。审批期间可发生人工编辑，旧候选不能覆盖新基线。提交回执、对新保存模型的履约回放和目标系统 HTTP 验收是不同结果，后两者失败不回滚已核实的保存。
 
-## 不是新建模指令的写入
+### 不从新指令规划的操作
 
-- `story.syncReads` 由编辑器投影、校验后交 `session.syncReads`，变化时单独入历史。`model.undo` / `model.redo` 切换快照；`checkpoint.create` 只捕获，`checkpoint.restore` 是可撤销的恢复。工作台宿主 `undo` 还要求当前版本、检查点和授权匹配，按正式发布流程写回。
-- [prepareCommittedTransaction](../../../libs/evidence-model-session/src/session/transactions.ts) 校验基线后仍走算子执行；`applyCommittedTransaction` / `applyCommittedTurn` 只回放已提交的外部事务补丁，`reloadDocument` 采纳快照并清空历史。它们不是当前 Pi / MCP 提交 EML 的路径。
-- [工作区创建、草稿另存和副本](../../../libs/evidence-runtime/src/workspaces.ts) 初始化独立目录；[CLI init](../../../apps/cli/src/commands/init.ts) 也走创建路径。`saveWorkspace` 是租约内的整份文档保存函数，不是编辑器命令。模型目录写入与恢复由 [model-io](../../../libs/evidence-model-io/src/adapters/diskAdapter.ts) 管理。履约演练里的 `dispatch` 不属于模型编辑。
+- `story.syncReads` 采纳宿主投影校验后的查阅故事；仅实际变化入历史。`model.undo` / `model.redo` 切换会话快照；`checkpoint.create` 只捕获快照，`checkpoint.restore` 是可撤销的恢复。工作台宿主恢复还须核对授权、当前版本和检查点，走正式发布。
+- [`prepareCommittedTransaction`](../../../libs/evidence-model-session/src/session/transactions.ts)核对调用方基线，通过 `session.dispatch` 生成已校验的事务，不接受调用方提供的裸补丁。`applyCommittedTransaction` / `applyCommittedTurn` 只回放已提交的外部事务补丁；`reloadDocument` 采纳外部快照并清空旧历史。这些不是 Pi 或 MCP 提交 EML 的入口。
+- [工作区创建、草稿另存或复制](../../../libs/evidence-runtime/src/workspaces.ts)初始化独立目录；模型文件落盘和恢复由 [model-io](../../../libs/evidence-model-io/src/adapters/diskAdapter.ts)管理。履约回放、What-If 和 HTTP 验收消费模型，不发作者编辑指令。
 
-## 回归证据
+## 验收入口
 
-| 场景                               | 可运行的用例                                                                                                                                                                                                                                                                        | 必须观察的结果                                                                                                                                                                                                       |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 两条路径建立分工、计划内新对象引用 | [modelingPhaseOne](../../../libs/evidence-runtime/src/modelingPhaseOne.spec.ts)                                                                                                                                                                                                     | 端点与重开后的模型一致；拒绝越权句柄；错误前缀不入历史。                                                                                                                                                             |
-| 假设与争议、改名、删除             | [modelingAuthoring](../../../libs/evidence-runtime/src/modelingAuthoring.spec.ts)                                                                                                                                                                                                   | 相同业务引用与待审状态，不混淆 ID 分配或撤销粒度。人工确认不能被旧稿覆盖。改标题保留已接受状态，改举证时刻则重开争议；迁移 ID 不新增记录。删除留有审阅引用的故事时，EML 拒绝悬空引用，人工删除回收失去目标的审阅项。 |
-| 人工保存与并发                     | [editor](../../../libs/evidence-runtime/src/editor.spec.ts)、[flowRename](../../../libs/evidence-runtime/src/flowRename.spec.ts)                                                                                                                                                    | 新读角色冲突不进入历史或队列；拒绝后可更正。改名引用、源路径、修订号、磁盘冲突和撤销可复验。                                                                                                                         |
-| 派生读故事、补丁和身份             | [storyHistory](../../../libs/evidence-model-session/src/session/storyHistory.spec.ts)、[createModelSession](../../../libs/evidence-model-session/src/session/createModelSession.spec.ts)、[entityIdentity](../../../libs/evidence-model-session/src/session/entityIdentity.spec.ts) | 只改描述、重命名、删除与普通修改的派生策略不同；检查级联删除、外部事务回放、撤销重做和 UUID 稳定性。                                                                                                                 |
-| EML 宿主和外部端口                 | [workbench](../../../libs/evidence-runtime/src/modeling/workbench.spec.ts)、[工作区](../../../libs/evidence-runtime/src/modeling/index.spec.ts)、[独立 MCP](../../../libs/evidence-runtime/src/workspaceMcp.spec.ts)                                                                | 预检、审批、授权失效、并发编辑、回执去重与写入中断；独立 W 不等于有批准权。                                                                                                                                          |
+| 验收范围             | 回归用例                                                                                                                                                                                                                                                                              | 核对结果                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 统一执行与授权       | [changePlan](../../../libs/evidence-model-session/src/session/changePlan.spec.ts)、[graphCommands](../../../libs/evidence-model-session/src/session/graphCommands.spec.ts)、[administrativeCommands](../../../libs/evidence-model-session/src/session/administrativeCommands.spec.ts) | 同一计划能处理不同来源并撤销一次；越权、过期、超限或后半段失败不留前缀；直接宿主指令也执行领域约束。              |
+| 跨入口的领域事实     | [modelingPlanning](../../../libs/evidence-runtime/src/modelingPlanning.spec.ts)、[modelingAuthoring](../../../libs/evidence-runtime/src/modelingAuthoring.spec.ts)、[modelingComposition](../../../libs/evidence-runtime/src/modelingComposition.spec.ts)                             | 比对合同、货币、截止时间及审阅状态；保留 ID、删除、批准与撤销粒度的差异；校验原步骤定位、前置实例与凭证角色绑定。 |
+| 派生维护、补丁和身份 | [storyHistory](../../../libs/evidence-model-session/src/session/storyHistory.spec.ts)、[entityIdentity](../../../libs/evidence-model-session/src/session/entityIdentity.spec.ts)、[flowRename](../../../libs/evidence-runtime/src/flowRename.spec.ts)                                 | 只改描述、改名、删除与普通改动各有派生策略；预览过期拒绝，身份迁移、补丁回放及撤销后引用正确。                    |
+| 并发、发布与外部权限 | [editor](../../../libs/evidence-runtime/src/editor.spec.ts)、[workbench](../../../libs/evidence-runtime/src/modeling/workbench.spec.ts)、[workspaceMcp](../../../libs/evidence-runtime/src/workspaceMcp.spec.ts)、[CLI edit](../../../apps/cli/tests/edit.spec.ts)                    | 拒绝新增查阅冲突；预览不落盘；批准、回执去重、授权撤销和保存中断按各宿主处理，外部 W 不等于审批。                 |
 
-这些是行为对照，不要求所有入口拥有相同权限，也不证明所有算子都能由 EML 表达。迁移时先比较同一基线的领域事实、引用与可撤销结果，再分别核对各入口承诺的诊断、回执、权限和持久化时机。
+在仓库根目录可按改动范围运行，例如：
+
+```bash
+pnpm exec vitest run --config libs/evidence-model-session/vitest.config.mts src/session/changePlan.spec.ts
+pnpm exec vitest run --config libs/evidence-runtime/vitest.config.mts src/modelingPlanning.spec.ts src/modelingAuthoring.spec.ts
+pnpm exec vitest run --config apps/cli/vitest.config.mts tests/edit.spec.ts -t 'persists equivalent manual and offline EML edits'
+```
+
+跨端口验收见 [Workbench 评估工作流](../../../.github/workflows/agent-evals.yml)及其入口 `pnpm evals:workbench --local`。离线验收不需要模型网关，不等同于网关评估、发布批准或对目标 HTTP 服务的验收。

@@ -64,7 +64,7 @@ import { withBase } from 'vitepress'
 </div>
 
 1. **直读材料与人工确认**
-   - 建模 Agent 直接阅读协议或蓝图，在对话中起草领域故事。只有用户确认的业务事实才通过受控算子进入模型内核。
+   - 建模 Agent 根据协议或蓝图起草领域故事。缺失的事实须向用户核实；待确认的假设与已确认的事实分开记录。建模指南提供方法，不授予写入或审批权限。
 2. **只读图谱与受控变更**
    - 内核的 `createDomainGraph` 构建实体索引、履约对（`FulfillmentPair`）与关系拓扑；`evidence-model-session` 的私有变更函数在 Immer 草稿上执行原地变更并校验业务守卫（例如禁止自引用关系、禁止删除仍被派生规则引用的目标属性、`plays_role` 方向检验）。
 3. **统一算子契约与 `ModelSession`（`evidence-model-session`）**
@@ -75,7 +75,9 @@ import { withBase } from 'vitepress'
 
 EML（Evidence Modeling Language）表达一次编辑，不是第二份模型源文件。`@evidence/language` 只做解析，返回带源码范围的 AST 或诊断，不依赖领域模型。`@evidence/compiler` 结合只读快照解析引用，复用 `@evidence/model-core` 和 `@evidence/schema` 产出有序变更计划；编译失败只返回诊断，不改模型。两库都标记为 `type:lib`、`layer:domain`、`platform:universal`、`scope:model`。
 
-计划类型由 `@evidence/model-core/change-plan` 定义。`evidence-model-session` 在隔离草稿中执行计划，不反向依赖编译器。`@evidence/runtime/modeling` 使用解析器识别重复诊断，调用编译器准备变更，在写租约内校验并保存，重读成功后才发布历史。Pi 直接调用运行时端口，`@evidence/mcp/modeling` 对外提供同一契约。桌面手工操作与人用 CLI 仍由工作区宿主执行类型化操作。
+`@evidence/model-core/change-plan` 定义变更计划。手工算子由 `dispatch` 规划，EML 和直接建模可通过 `@evidence/model-core/planning` 生成计划。`ModelSession` 核对基线和权限，在隔离草稿中执行整份计划，维护派生故事和审阅状态，再校验最终模型。任一步失败都不会提交部分结果。会话不依赖编译器。
+
+桌面编辑器可先采纳手工变更，再由队列异步保存。工作台预览不写盘，提交时由宿主核对实际影响和审批，在写租约内保存并核实结果后才采纳候选模型。Pi 直接调用运行时端口，`@evidence/mcp/modeling` 对外提供同一契约。外部工具不能自行授予权限或批准提案。
 
 ---
 

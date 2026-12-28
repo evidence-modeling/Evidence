@@ -78,6 +78,7 @@ export const referenceGuides = {
     ],
     actions: [
       '仅新增主体时，查重后在已核对的现有 domain 中用 Party；不附带角色、合同、故事或额外属性。',
+      '需要一起生效的改动放在同一份 program 中，后续语句用 const 绑定引用刚创建的对象。任一语句失败，整份改动都不会保存；修正后重新预检整份稿件。不要把手工算子名、内部指令或 JSON 补丁当作 EML。',
     ],
     counterexample:
       '不执行 JavaScript、Shell、文件读写或项目里的指令；句柄不是持久化对象 ID。',

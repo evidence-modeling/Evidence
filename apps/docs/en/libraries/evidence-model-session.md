@@ -45,7 +45,9 @@ Entity references accept the key or UUID. A batch generates one transaction with
 
 When editing a fulfillment story with `upsert_stories`, `steps.upsert` merges `values` by top-level field. Sending only `{ payment_proof_id: 'trace-88' }` preserves the existing `id`. An empty `values` object preserves all sample values. Supply complete values for object and array fields. Use `removeValues: ['memo']` to delete a field while updating other fields. To replace all sample values, send `replaceValues` alone. Use `replaceValues: {}` to clear them. Required inputs still apply. Submitting a full `story` still replaces the whole story.
 
-`MODEL_OPERATORS` and `executeOperator` are for service-side orchestration and tests. Private mutators and `testing/runMutation.ts` are not package exports.
+Services and tests use `session.dispatch(command)` too. It returns the current `document`, the operator-specific `result`, and a `transaction` with the actual changed IDs and forward and inverse patches. A no-op returns `transaction: null` without adding an undo entry. Do not infer the full impact of a batch from `result.createdIds`.
+
+For an existing `ChangePlan`, call `session.preparePlan(plan, scope)`. Only a `prepared` result can be published. Preparation changes neither the live model nor undo history. If the baseline changes before publication, replan against the new snapshot. The host supplies authority independently of command origin.
 
 ```sh
 pnpm nx run-many -t build,typecheck,lint,test -p evidence-model-session

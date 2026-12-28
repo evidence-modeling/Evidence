@@ -45,7 +45,9 @@ session.undo();
 
 用 `upsert_stories` 的 `steps.upsert` 修改履约故事时，`values` 按顶层字段合并。只传 `{ payment_proof_id: 'trace-88' }` 会保留原有 `id`，传 `{}` 会保留全部样本值。对象和数组字段整体更新。用 `removeValues: ['memo']` 显式删除字段，可同时修改其他字段。需要整体替换时单独传 `replaceValues`，传 `replaceValues: {}` 可清空样本。删除和替换仍须满足模型的必填约束。提交完整 `story` 仍会整体替换该故事。
 
-`MODEL_OPERATORS` 和 `executeOperator` 用于服务侧编排与测试。私有变更函数和 `testing/runMutation.ts` 不对外导出。
+服务和测试也使用 `session.dispatch(command)`。返回值中，`document` 是当前快照，`result` 是算子的业务回执，`transaction` 保存实际变更的对象 ID 和正反补丁。没有变更时 `transaction` 为 `null`，不会新增撤销记录。不要用 `result.createdIds` 推断整批变更的影响范围。
+
+已有 `ChangePlan` 时，用 `session.preparePlan(plan, scope)` 预检。只有 `prepared` 结果可发布。预检不会改变当前模型或撤销历史；发布前若基线已变化，须基于新快照重新规划。授权由宿主提供，与指令来源无关。
 
 ```sh
 pnpm nx run-many -t build,typecheck,lint,test -p evidence-model-session

@@ -64,7 +64,7 @@ The three engines below share `layer:domain` and `platform:universal`. Dependenc
 </div>
 
 1. **Source material and confirmation**
-   - The modeling agent reads contracts or blueprints directly and drafts a domain story in conversation. Only confirmed facts reach the core, through guarded operators.
+   - The modeling agent drafts a domain story from contracts or blueprints. It asks the user for missing facts and records pending assumptions separately from confirmed facts. Guides convey methods, not write or approval authority.
 2. **Read-only graph and guarded mutators**
    - Core's `createDomainGraph` indexes entities, `FulfillmentPair`s, and relationships; private mutators in `evidence-model-session` run against Immer drafts with business guards (rejecting self-references, dangling derivation target removals, or invalid `plays_role` directions).
 3. **Unified Operators & `ModelSession` (`evidence-model-session`)**
@@ -75,7 +75,9 @@ The three engines below share `layer:domain` and `platform:universal`. Dependenc
 
 Evidence Modeling Language (EML) describes one edit, not a second model source file. `@evidence/language` parses text into an AST with source ranges or returns diagnostics. It does not depend on the domain model. `@evidence/compiler` resolves references against a read-only snapshot and uses `@evidence/model-core` and `@evidence/schema` to produce an ordered change plan. Compilation errors return diagnostics without editing the model. Both libraries carry `type:lib`, `layer:domain`, `platform:universal`, and `scope:model`.
 
-`@evidence/model-core/change-plan` defines the plan types. `evidence-model-session` executes plans on an isolated draft without depending on the compiler. `@evidence/runtime/modeling` uses the parser to identify repeated diagnostics and the compiler to prepare changes. It validates and saves under the writer lease, then rereads the saved model before publishing history. Pi calls the runtime modeling port directly and `@evidence/mcp/modeling` exposes the same contracts externally. Manual editor and human CLI commands still use typed operations in the owning workspace.
+`@evidence/model-core/change-plan` defines the plan types. `dispatch` plans manual commands. EML and direct callers can build plans through `@evidence/model-core/planning`. `ModelSession` checks the baseline and permissions, executes the whole plan on an isolated draft, maintains derived stories and review state, then validates the final model. A failed step never commits a partial change. The session does not depend on the compiler.
+
+The desktop editor can adopt manual changes before its queue saves them asynchronously. Workbench previews never write to disk. On submission the host checks actual impact and approvals, saves under the writer lease and verifies the outcome before adopting the candidate. Pi calls the runtime port directly, and `@evidence/mcp/modeling` exposes the same contract externally. External tools cannot grant themselves permissions or approve proposals.
 
 ---
 
