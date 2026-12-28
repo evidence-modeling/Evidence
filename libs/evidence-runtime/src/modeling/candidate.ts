@@ -66,11 +66,16 @@ export function rehearseCandidate(
   const snapshot = createSnapshotReplay(candidate, base);
   const traces = snapshot.index?.flows ?? [];
   // A fragment has no standalone inputs. Its bound journey is the executable example.
-  const roots = new Map(candidate.journeys.map((j) => [j.id, j.rootStoryId]));
+  const roots = new Map(
+    candidate.journeys
+      .filter((j) => affected.has(j.id) && j.status !== 'NEEDS_REBIND')
+      .map((j) => [j.id, j.rootStoryId]),
+  );
   const bound = new Set<string>();
   for (const { flowId, journey, steps } of traces) {
-    if (!journey || !affected.has(flowId)) continue;
-    bound.add(roots.get(flowId)!);
+    const root = journey && roots.get(flowId);
+    if (!root || !steps.length) continue;
+    bound.add(root);
     for (const { storyId, callStack } of steps) {
       bound.add(storyId);
       // Slot replacement can remove every step authored by the caller.

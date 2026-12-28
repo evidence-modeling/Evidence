@@ -115,6 +115,37 @@ it.each(['root', 'nested'])(
   },
 );
 
+it('does not count an unavailable journey as coverage for a new slot caller', () => {
+  const { model, caller, journey } = accountingFixture();
+  journey.status = 'NEEDS_REBIND';
+  const before = structuredClone(model);
+  const newCaller = { ...caller, id: 'replacement', title: '新委托' };
+  model.stories.push(newCaller);
+  journey.rootStoryId = newCaller.id;
+  for (const binding of journey.roleBindings)
+    binding.slotStepRef = binding.slotStepRef.replace(
+      `${caller.id}#`,
+      `${newCaller.id}#`,
+    );
+  const result = rehearseCandidate(
+    before,
+    model,
+    planFor([newCaller], journey),
+    base,
+    'preview',
+  );
+  expect(result.rehearsals).toMatchObject([
+    { kind: 'story', gaps: [{ code: 'unbound_story', introduced: true }] },
+    {
+      kind: 'journey',
+      gaps: [{ code: 'unavailable_journey', introduced: false }],
+    },
+  ]);
+  expect(result.diagnostics).toMatchObject([
+    { code: 'rehearsal.unbound_story' },
+  ]);
+});
+
 it('still reports an all-slot story without a bound journey', () => {
   const { before, model, caller } = accountingFixture();
   model.journeys = [];
