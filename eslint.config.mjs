@@ -252,20 +252,11 @@ export default defineConfig(
   nx.configs['flat/base'],
   nx.configs['flat/typescript'],
   nx.configs['flat/javascript'],
-  {
-    files: ['libs/evidence-protocol/src/**/*.ts'],
-    ignores: tests,
-    rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            'Literal[value=/^(node:|fs$|child_process$|os$|path$|stream$)/]',
-          message: 'CLI protocol is platform independent.',
-        },
-      ],
-    },
-  },
+  internalBoundary(
+    ['libs/evidence-protocol/src/**/*.ts'],
+    '^(node:|fs$|child_process$|os$|path$|stream$)',
+    'CLI protocol is platform independent.',
+  ),
   {
     files: ['**/*.{ts,tsx,cts,mts,js,jsx,cjs,mjs}'],
     rules: {
