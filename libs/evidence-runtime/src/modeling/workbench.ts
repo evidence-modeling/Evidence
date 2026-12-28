@@ -36,7 +36,9 @@ import { openModelingWorkspace, type ModelingGrant } from './index.js';
 import {
   createModelingTask,
   type ModelingTask,
+  type ModelingTaskOptions,
   type ModelingTaskPause,
+  type ModelingWriteTurn,
 } from './agent.js';
 import { beginWorkbenchTrace } from './workbenchTrace.js';
 import { createAnswerDraft } from './answerDraft.js';
@@ -53,7 +55,7 @@ type EventBody<E = StoredEvent> = E extends StoredEvent
   : never;
 type Citation = Pick<
   ModelingWorkbenchSource,
-  'ref' | 'field' | 'fieldLabel' | 'value'
+  'ref' | 'field' | 'fieldLabel' | 'value' | 'provenance'
 >;
 type Finished = Extract<
   ModelingWorkbenchEvent,
@@ -84,7 +86,7 @@ export interface WorkbenchPromptRunner {
 }
 export type WorkbenchPromptFactory = (input: {
   onActivity: ActivitySink;
-  port: ModelingPort;
+  port: ModelingTaskOptions['port'];
   root: string;
   taskId: string;
   mode: ModelingGrant['mode'];
@@ -371,22 +373,24 @@ export async function openModelingWorkbench(
     )
       return;
     const items: ModelingWorkbenchSource[] = [];
-    citations.forEach(({ ref, field, fieldLabel, value }, index) => {
-      const key = sourceKey(at, ref, field);
-      if (shownSources.has(key)) return;
-      shownSources.add(key);
-      const location = locations[index];
-      const source = {
-        ref,
-        field,
-        fieldLabel,
-        value,
-        title: location?.title ?? fieldLabel ?? field,
-        jump: !!location,
-        location,
-      };
-      items.push(source);
-    });
+    citations.forEach(
+      ({ ref, field, fieldLabel, value, provenance }, index) => {
+        const key = sourceKey(at, ref, field);
+        if (shownSources.has(key)) return;
+        shownSources.add(key);
+        const location = locations[index];
+        items.push({
+          ref,
+          field,
+          fieldLabel,
+          value,
+          ...(provenance && { provenance }),
+          title: location?.title ?? fieldLabel ?? field,
+          jump: !!location,
+          location,
+        });
+      },
+    );
     if (items.length) emit({ kind: 'source.resolved', sources: items }, at);
   }
   async function changedSteps(
@@ -590,6 +594,7 @@ export async function openModelingWorkbench(
           {
             kind: 'rehearsal.finished',
             mode: result.mode,
+            ...(result.provenance && { provenance: result.provenance }),
             passed: result.passed,
             compiledCount: result.compiledCount,
             totalCount: result.totalCount,
@@ -606,9 +611,37 @@ export async function openModelingWorkbench(
       return result;
     },
   } satisfies ModelingPort;
+  let promptWriteTurn: ModelingWriteTurn | undefined;
   const runner = options.prompt?.({
     onActivity: emit,
-    port,
+    port: {
+      ...port,
+      readDraftContext: host.port.readDraftContext,
+      async call(name, args, signal) {
+        if (!promptWriteTurn) throw Error('modeling.turn_inactive');
+        if (name !== 'rehearse' || !saved) return port.call(name, args, signal);
+        const result = await port.call(name, args, signal).catch(() => ({
+          status: 'denied' as const,
+          reason: signal?.aborted ? 'replay.cancelled' : 'replay.failed',
+        }));
+        if (result.status === 'denied' || result.status === 'stale') {
+          verified = false;
+          emit({
+            kind: 'rehearsal.finished',
+            mode: 'replay',
+            passed: false,
+            compiledCount: 0,
+            totalCount: 0,
+            gaps: [{ code: `replay.${result.status}`, message: result.reason }],
+          });
+        }
+        return result;
+      },
+      beginTurn() {
+        if (!promptWriteTurn) throw Error('modeling.turn_inactive');
+        return promptWriteTurn;
+      },
+    },
     root: editor.root,
     taskId,
     mode,
@@ -758,6 +791,19 @@ export async function openModelingWorkbench(
                 emit({ kind: 'task.activity', ...stage, status: 'started' });
               };
               let result: WorkbenchPromptResult | undefined;
+              const writeTurn = host.port.beginTurn();
+              let settled = false;
+              promptWriteTurn = {
+                replayTargets: writeTurn.replayTargets,
+                deferReplay: writeTurn.deferReplay,
+                async finish(outcome, signal) {
+                  if (settled) return;
+                  settled = true;
+                  const receipt = await writeTurn.finish(outcome, signal);
+                  if (receipt) await accept(receipt);
+                  return receipt;
+                },
+              };
               try {
                 result = await runner.run({
                   turnId: nextTurnId,
@@ -802,6 +848,25 @@ export async function openModelingWorkbench(
                 clearTimeout(timer);
                 liveDraft = undefined;
                 endStage(result?.status === 'completed' && !signal.aborted);
+                const keepProposal =
+                  host.proposal() &&
+                  (result?.status === 'completed' ||
+                    (result?.status === 'blocked' &&
+                      result.blocked === 'approval'));
+                try {
+                  await promptWriteTurn.finish(
+                    signal.aborted
+                      ? 'discard'
+                      : keepProposal
+                        ? 'needs_approval'
+                        : result?.status === 'completed'
+                          ? 'completed'
+                          : 'discard',
+                    signal,
+                  );
+                } finally {
+                  promptWriteTurn = undefined;
+                }
               }
               answer =
                 result.status === 'completed' ? result.answer : undefined;

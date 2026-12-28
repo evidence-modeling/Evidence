@@ -71,6 +71,7 @@ export function inspectSourceFocus(
     ref: refs.issue('step', occurrenceKey(flow, step.ref)),
     evidence: step.entityLabel,
     activity: step.activity,
+    ...(step.provenance && { provenance: step.provenance }),
   });
   const related = (select: (step: FlowStepTrace) => boolean) => {
     const steps = [];
@@ -96,6 +97,7 @@ export function inspectSourceFocus(
         ref: refs.issue('step', occurrenceKey(flow, step.ref)),
         evidence: step.entityLabel,
         field: `values.${name}`,
+        ...(step.provenance && { provenance: step.provenance }),
         inputs: [...inputs],
       });
       if (derived.length === 4) break outputs;
@@ -159,6 +161,7 @@ export function inspectSources(
       ? story?.steps.find((s) => s.id === id)
       : story?.fixtures?.find((f) => f.id === id);
     const resolved = step ? storyReplaySource(fact) : storyReplaySource(fact);
+    const provenance = fact.provenance && { provenance: fact.provenance };
     const entity = graph.getEntity(fact.entityId);
     if (!entity) continue;
     const origin = {
@@ -176,6 +179,7 @@ export function inspectSources(
         ref: source(fact.ref),
         field: 'asOf',
         value: fact.asOf,
+        ...provenance,
         origin: {
           ...origin,
           valueSource: {
@@ -190,21 +194,21 @@ export function inspectSources(
       const field = `values.${name}`;
       if ((!include(field) && !include(name)) || !isJsonValue(value)) continue;
       const attribute = graph.attribute(fact.entityId, name);
-      const provenance = fieldsOf(fact)?.[name];
+      const fieldTrace = fieldsOf(fact)?.[name];
       let valueSource: NonNullable<
         Items<'sources'>[number]['origin']
       >['valueSource'];
-      if (provenance?.kind === 'reference')
+      if (fieldTrace?.kind === 'reference')
         valueSource = {
           kind: 'reference',
-          ref: source(provenance.source.ref),
-          field: `values.${provenance.source.attribute}`,
+          ref: source(fieldTrace.source.ref),
+          field: `values.${fieldTrace.source.attribute}`,
         };
-      else if (provenance?.kind === 'derivation')
+      else if (fieldTrace?.kind === 'derivation')
         valueSource = {
           kind: 'derivation',
-          rule: refs.issue('rule', provenance.ruleRef),
-          inputs: provenance.operands.map(
+          rule: refs.issue('rule', fieldTrace.ruleRef),
+          inputs: fieldTrace.operands.map(
             ({ ref, attribute, binding, included }) => ({
               ref: source(ref),
               field: `values.${attribute}`,
@@ -235,6 +239,7 @@ export function inspectSources(
         field,
         ...(attribute?.label && { fieldLabel: attribute.label }),
         value: value as Items<'sources'>[number]['value'],
+        ...provenance,
         origin: { ...origin, valueSource },
       });
     }

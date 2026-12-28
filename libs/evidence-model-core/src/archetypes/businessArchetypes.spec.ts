@@ -260,6 +260,22 @@ it('excludes only spines requiring a denied step', () => {
   expect(result.patterns).toEqual([]);
 });
 
+it('recognizes negated document actions without denying mentions in other clauses', () => {
+  const { patterns, matches } = matchBusinessPatterns(
+    '采购不用提交报价，零售不另行收取押金；实验室委托检测，结果回调。',
+  );
+  expect(patterns.map(({ patternId }) => patternId)).toEqual([
+    'async-fulfillment',
+  ]);
+  expect(matches.map(({ archetypeId }) => archetypeId)).toEqual([
+    'laboratory-service',
+    'retail-order',
+  ]);
+  expect(
+    matchBusinessPatterns('设备照常报价，不用另外提交费用表。').patterns,
+  ).toMatchObject([{ patternId: 'request-quote', evidence: ['报价'] }]);
+});
+
 it('asks about conflicting deposit terms without suggesting a refund', () => {
   const result = matchBusinessPatterns('普通客户交押金，会员免押金');
   expect(result.questions).toEqual(['是否需要收取押金，分别适用于哪些情形？']);

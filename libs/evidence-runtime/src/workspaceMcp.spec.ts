@@ -164,7 +164,8 @@ it('lets an explicit trusted command mode commit low-impact changes but leaves a
     const call = (name: string, args: unknown) => mcp.port.call(name, args);
     const initial = await state(call);
     expect(initial.data.mode).toBe('W');
-    expect(await execute(call, initial.base, seed)).toMatchObject({
+    const withUnused = `${seed}\nContext("闲置目录",{kind:"pre_contract"})`;
+    expect(await execute(call, initial.base, withUnused)).toMatchObject({
       status: 'committed',
       committed: true,
       base: { revision: 1 },
@@ -174,16 +175,24 @@ it('lets an explicit trusted command mode commit low-impact changes but leaves a
       '溪桥课堂',
     );
     const next = await state(call);
-    expect(await execute(call, next.base, rename)).toMatchObject({
+    const renamed = await execute(call, next.base, rename);
+    expect(renamed).toMatchObject({ status: 'committed', committed: true });
+    const latest = await state(call);
+    const renamedSource = (await readWorkspaceSnapshot(root)).sourceDigest;
+    expect(
+      await execute(call, latest.base, 'Remove(FindContext("闲置目录"))'),
+    ).toMatchObject({
       status: 'needs_approval',
       committed: false,
-      impact: [expect.objectContaining({ summary: '修改 · 溪桥学院' })],
+      impact: expect.arrayContaining([
+        expect.objectContaining({ summary: '移除 · 闲置目录' }),
+      ]),
     });
     await expect(call('undo', {})).rejects.toThrow('Unknown modeling tool');
     expect((await readWorkspaceSnapshot(root)).sourceDigest).toBe(
-      saved.sourceDigest,
+      renamedSource,
     );
-    expect((await state(call)).base).toEqual(next.base);
+    expect((await state(call)).base).toEqual(latest.base);
   } finally {
     await mcp.close();
   }

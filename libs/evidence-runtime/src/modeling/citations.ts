@@ -167,6 +167,7 @@ async function resolve(
         (item) =>
           sameModelingRef(item.ref, entry.ref) &&
           item.field === entry.field &&
+          item.provenance === entry.provenance &&
           equalJsonData(item.value, entry.value) &&
           equalJsonData(item.origin ?? null, entry.origin ?? null),
       ),
@@ -238,12 +239,20 @@ export function renderModelingAnswer(
   answer: string,
   cited: ReadonlyMap<string, ModelingCitation>,
   calculations?: z.infer<typeof finalAnswer>['calculations'],
+  rehearsedSimulation = false,
 ) {
-  const positions = new Map(
-    Array.from(cited.keys(), (key, index) => [key, index + 1]),
-  );
+  const positions = new Map<string, number>();
+  let hasSimulations = rehearsedSimulation;
+  for (const [key, citation] of cited) {
+    positions.set(key, positions.size + 1);
+    hasSimulations ||= citation.provenance === 'simulation';
+  }
   const marks: NonNullable<ModelingTaskAnswer['citationMarks']> = [];
   let computed: Map<string, { value: string; sources: number[] }> | undefined;
+  const simulationLabel = '（模拟样例）';
+  const caveat = hasSimulations
+    ? '本回答使用了模拟样例，不能据此确认实际业务记录。\n\n'
+    : '';
   for (const {
     id,
     operands: [left, right],
@@ -255,12 +264,15 @@ export function renderModelingAnswer(
     const value = a && b && multiplySources(a, b);
     if (value === undefined) return;
     computed.set(id, {
-      value,
+      value:
+        a?.provenance === 'simulation' || b?.provenance === 'simulation'
+          ? value + simulationLabel
+          : value,
       sources: [positions.get(left)!, positions.get(right)!],
     });
   }
   let invalid = false;
-  let shift = 0;
+  let shift = caveat.length;
   const text = answer.replace(
     /\{\{([^{}]*)\}\}/g,
     (match, id: string, offset: number) => {
@@ -279,7 +291,8 @@ export function renderModelingAnswer(
         invalid = true;
         return '';
       }
-      const { value: sourceValue } = citation;
+      const { value: sourceValue, provenance } = citation;
+      const label = provenance === 'simulation' ? simulationLabel : '';
       if (
         isRecord(sourceValue) &&
         JSON_VALUE_SCHEMAS.money.safeParse(sourceValue).success
@@ -290,17 +303,20 @@ export function renderModelingAnswer(
           'symbol',
         );
         if (amount !== undefined)
-          return substitute(amount, [positions.get(id)!]);
+          return substitute(amount + label, [positions.get(id)!]);
       }
       if (typeof sourceValue === 'string' || typeof sourceValue === 'number')
-        return substitute(String(sourceValue), [positions.get(id)!]);
+        return substitute(String(sourceValue) + label, [positions.get(id)!]);
       invalid = true;
       return '';
     },
   );
   if (invalid || /\{\{|\}\}|src_[a-f0-9]{8}_\d+/i.test(text)) return;
   if (!text) return;
-  return { answer: text, ...(marks.length && { citationMarks: marks }) };
+  return {
+    answer: caveat + text,
+    ...(marks.length && { citationMarks: marks }),
+  };
 }
 
 /** Recheck scope, snapshot and field on every click; never silently rebind a stale jump. */

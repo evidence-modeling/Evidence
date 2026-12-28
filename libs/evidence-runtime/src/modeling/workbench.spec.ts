@@ -17,6 +17,7 @@ import {
   ModelingWorkbenchSnapshotSchema,
   type ModelingBase,
   type ModelingExecuteResponse,
+  type ModelingRef,
   type ModelingWorkbenchAction,
   type ModelingWorkbenchEvent,
 } from '@evidence/protocol/modeling';
@@ -27,7 +28,7 @@ import {
   readWorkspaceSnapshot,
   workspaceFingerprint,
 } from '../workspaces.js';
-import { createModelingTask } from './agent.js';
+import { createModelingTask, type ModelingTaskResult } from './agent.js';
 import { openModelingWorkbench, type ModelingWorkbench } from './workbench.js';
 import { recordActivity, withToolActivity } from './workbenchActivity.js';
 
@@ -66,6 +67,298 @@ Role(writing, "试写作者", {kind:"party"})
 Assign(FindParty("溪桥课堂"), first)
 Assign(author, FindRole(writing,"试写作者"))`;
 const rename = 'Change(FindParty("溪桥课堂"),{label:"溪桥学院"})';
+
+const firstDraft = `${seed}
+const sales = Context("购课", {kind:"contract"})
+const buyer = Role(sales,"买方",{kind:"party"})
+const seller = Role(sales,"卖方",{kind:"party"})
+Assign(FindParty("溪桥课堂"),seller)
+Assign(Person("小林",{domain:domain}),buyer)
+const agreement = Contract(sales,"购课协议",{buyer:buyer,seller:seller,subject:Product("教材",{domain:domain}),amount:Integer()})
+Require("金额为正", {kind:"precondition",event:"before_emit",subject:agreement}, GreaterThan(agreement.amount, 0))
+const flow = Story("签约",{context:sales,provenance:"simulation"})
+const signed = Perform(flow,agreement,{id:"signed",actor:buyer,target:seller,activity:"签约",asOf:"2026-08-10T09:00:00+08:00",values:{amount:50}})
+Assume(signed,{impact:"high",category:"pricing_and_derivation",summary:"暂按场次计费",rationale:"以单次签约为示例",currentChoice:"场次计费",alternatives:[{id:"membership",label:"会员制",businessEffect:"改为周期结算"}]})
+Dispute(signed,{title:"购课费用争议",challengerRole:"买方",claim:"核对应付费用",field:"amount",evidence:[{step:signed,evidenceLabel:"购课协议",field:"amount",explanation:"核对协议金额"}],verdict:"待核对"})`;
+
+it.each([
+  'save',
+  'save-replay-denied',
+  'second-write',
+  'parallel-write',
+  'parallel-id-reuse',
+  'invalid-answer',
+  'cancel',
+  'stale',
+] as const)(
+  'publishes a complete first draft at turn end only: %s',
+  async (scenario) => {
+    const { root, document } = await workspace();
+    const editor = await openEditor(root);
+    cleanups.push(() => editor.close(true));
+    const before = await workspaceFingerprint(root);
+    const taskId = randomUUID();
+    const operationId = randomUUID();
+    const cancel = new AbortController();
+    const events: ModelingWorkbenchEvent[] = [];
+    const outcomes: unknown[] = [];
+    let savedReplay: ModelingTaskResult['replay'];
+    let allowReplay = true;
+    const workbench = await openModelingWorkbench(editor, {
+      taskId,
+      authorize: () => ({
+        task: taskId,
+        client: 'desktop',
+        subject: 'owner',
+        mode: 'W',
+        contexts: allowReplay ? 'all' : [],
+        createContexts: true,
+        approver: 'owner',
+        expires: Number.MAX_SAFE_INTEGER,
+      }),
+      notify(event) {
+        events.push(event);
+        if (
+          scenario === 'save-replay-denied' &&
+          event.kind === 'model.committed'
+        )
+          allowReplay = false;
+      },
+      prompt({ port }) {
+        const agent = createModelingTask({
+          port,
+          taskId,
+          pi: {
+            async run(turn) {
+              const { base } = turn.input.state as { base: ModelingBase };
+              const execute = (id: string, program: string) =>
+                turn.call(
+                  'execute',
+                  {
+                    operationId: id,
+                    program,
+                    base,
+                    description: '起草购课故事',
+                    intent: 'apply',
+                  },
+                  id,
+                  turn.signal,
+                );
+              const first = execute(operationId, firstDraft);
+              const second = (id = randomUUID()) =>
+                execute(id, 'Context("不得单独发布",{kind:"domain"})');
+              const parallel =
+                scenario === 'parallel-write'
+                  ? second()
+                  : scenario === 'parallel-id-reuse'
+                    ? second(operationId)
+                    : undefined;
+              const staged = await first;
+              outcomes.push(staged);
+              outcomes.push(
+                await workspaceFingerprint(root),
+                editor.snapshot().checkpoints,
+              );
+              if (scenario === 'second-write') outcomes.push(await second());
+              if (parallel) outcomes.push(await parallel);
+              if (
+                scenario.startsWith('save') ||
+                scenario === 'invalid-answer'
+              ) {
+                const { replayTargets } = staged as {
+                  replayTargets: { ref: ModelingRef }[];
+                };
+                outcomes.push(
+                  await turn.call(
+                    'rehearse',
+                    {
+                      mode: 'replay',
+                      base,
+                      ref: replayTargets[0]!.ref,
+                    },
+                    randomUUID(),
+                    turn.signal,
+                  ),
+                );
+              }
+              if (scenario === 'cancel') cancel.abort();
+              if (scenario === 'stale') {
+                editor.edit({
+                  method: 'model.apply',
+                  params: {
+                    sessionId: editor.state().sessionId,
+                    expectedRevision: 0,
+                    operationId: randomUUID(),
+                    operator: 'update_model_manifest',
+                    input: { name: '人工更新名称' },
+                  },
+                });
+                await editor.flush();
+              }
+              return {
+                stopReason: 'end_turn',
+                text:
+                  scenario === 'invalid-answer'
+                    ? '{'
+                    : JSON.stringify({
+                        answer:
+                          '购课协议示例包含金额规则，计费口径与争议仍待确认。',
+                        citations: [],
+                        unresolved: [],
+                      }),
+              };
+            },
+            dispose: async () => undefined,
+          },
+        });
+        return {
+          async run(input) {
+            const result = await agent.run({
+              ...input,
+              signal: AbortSignal.any([input.signal, cancel.signal]),
+            });
+            savedReplay = result.replay;
+            if (result.status === 'completed')
+              return { status: 'completed', answer: result.answer.answer };
+            if (result.status === 'paused' && result.reason === 'stale')
+              return { status: 'blocked', blocked: 'stale' };
+            return {
+              status: result.status === 'cancelled' ? 'cancelled' : 'failed',
+            };
+          },
+        };
+      },
+    });
+    cleanups.push(() => workbench.close());
+    await workbench.run(randomUUID(), {
+      kind: 'prompt',
+      text: scenario.startsWith('save')
+        ? '起草购课业务并保存后正式回放'
+        : '起草购课业务',
+    });
+    const commits = events.filter((event) => event.kind === 'model.committed');
+    expect(outcomes.slice(0, 3)).toMatchObject([
+      { status: 'previewed', committed: false },
+      before,
+      [],
+    ]);
+    if (scenario === 'second-write')
+      expect(outcomes[3]).toMatchObject({
+        status: 'denied',
+        reason: 'turn.single_candidate',
+      });
+    if (scenario === 'parallel-write' || scenario === 'parallel-id-reuse')
+      expect(outcomes[3]).toMatchObject({ status: 'write_in_progress' });
+    if (scenario === 'stale') {
+      expect(commits).toEqual([]);
+      expect(
+        events.findLast((event) => event.kind === 'task.blocked'),
+      ).toMatchObject({ reason: 'stale' });
+      expect((await readWorkspaceSnapshot(root)).document).toEqual({
+        ...document,
+        manifest: { ...document.manifest, name: '人工更新名称' },
+      });
+      return;
+    }
+    if (!scenario.startsWith('save')) {
+      expect(commits).toEqual([]);
+      if (scenario === 'invalid-answer') {
+        expect(outcomes[3]).toMatchObject({ status: 'deferred' });
+        expect(
+          events.some((event) => event.kind === 'rehearsal.finished'),
+        ).toBe(false);
+      }
+      expect(await workspaceFingerprint(root)).toBe(before);
+      expect(editor.snapshot().checkpoints).toEqual([]);
+      return;
+    }
+    expect(commits).toMatchObject([{ operationId, base: { revision: 1 } }]);
+    expect(events.at(-1)).toMatchObject({
+      kind: 'task.finished',
+      status: 'completed',
+      saved: true,
+    });
+    expect(events.filter((event) => event.kind === 'task.blocked')).toEqual([]);
+    expect(editor.snapshot().checkpoints).toHaveLength(1);
+    const commit = commits[0]!;
+    expect(outcomes[3]).toMatchObject({ status: 'deferred' });
+    const replay = events.findIndex(
+      (event) => event.kind === 'rehearsal.finished',
+    );
+    if (scenario === 'save-replay-denied') {
+      expect(savedReplay).toMatchObject({
+        status: 'denied',
+        reason: 'scope.denied',
+      });
+      expect(replay).toBeGreaterThan(events.indexOf(commit));
+      expect(events[replay]).toMatchObject({ mode: 'replay', passed: false });
+      expect(events.at(-1)).toMatchObject({
+        kind: 'task.finished',
+        saved: true,
+        verified: false,
+      });
+      expect(
+        (await readWorkspaceSnapshot(root)).document.stories,
+      ).toMatchObject([{ title: '签约' }]);
+      return;
+    }
+    expect(savedReplay).toMatchObject({
+      status: 'ok',
+      mode: 'replay',
+      base: commit.base,
+      provenance: 'simulation',
+    });
+    expect(replay).toBeGreaterThan(events.indexOf(commit));
+    expect(events[replay]).toMatchObject({
+      mode: 'replay',
+      base: commit.base,
+      passed: true,
+      compiledCount: 1,
+      totalCount: 1,
+    });
+    expect(events.at(-1)).toMatchObject({
+      kind: 'task.finished',
+      saved: true,
+      verified: true,
+    });
+    const savedDraft = (await readWorkspaceSnapshot(root)).document;
+    expect(savedDraft).toMatchObject({
+      stories: [{ title: '签约', provenance: 'simulation' }],
+      rules: [{ label: '金额为正' }],
+      assumptions: [{ status: 'ai_assumed', impact: 'high' }],
+      disputes: [{ status: 'pending_review' }],
+    });
+    await workbench.run(randomUUID(), {
+      kind: 'undo',
+      checkpoint: { kind: 'checkpoint', id: commit.checkpoint.id },
+      base: commit.base,
+    });
+    expect(events.at(-1)).toMatchObject({
+      kind: 'task.finished',
+      status: 'completed',
+      saved: true,
+    });
+    const reopened = await openEditor(root, { readOnly: true });
+    cleanups.push(() => reopened.close());
+    expect(reopened.snapshot().document).toEqual(document);
+    expect(reopened.snapshot()).toMatchObject({
+      revision: 2,
+      persistedRevision: 2,
+    });
+    editor.edit({
+      method: 'checkpoint.restore',
+      params: {
+        checkpointId: commit.checkpoint.id,
+        position: 'after',
+        expectedRevision: 2,
+        sessionId: editor.state().sessionId,
+        operationId: randomUUID(),
+      },
+    });
+    await editor.flush();
+    expect((await readWorkspaceSnapshot(root)).document).toEqual(savedDraft);
+  },
+);
 
 it('requires a separate decision to save a confirmed representation and never reuses it on a later edit', async () => {
   const { root } = await workspace();
@@ -398,8 +691,9 @@ it('keeps proposals read-only to tools and revokes an old version after concurre
   cleanups.push(() => task.close());
   const apply = (program: string) =>
     task.run(randomUUID(), { kind: 'eml', program, intent: 'apply' });
-  await apply(seed);
-  await apply(rename);
+  await apply(`${seed}\nContext("闲置目录",{kind:"pre_contract"})`);
+  const removal = 'Remove(FindContext("闲置目录"))';
+  await apply(removal);
   function card() {
     const event = events.findLast(
       (item) => item.kind === 'task.blocked' && item.reason === 'approval',
@@ -409,7 +703,12 @@ it('keeps proposals read-only to tools and revokes an old version after concurre
     return event.proposal;
   }
   const first = card();
-  expect(first.diff).toMatchObject([{ before: '溪桥课堂', after: '溪桥学院' }]);
+  expect(first.diff).toContainEqual(
+    expect.objectContaining({
+      kind: 'removed',
+      before: expect.objectContaining({ label: '闲置目录' }),
+    }),
+  );
   expect(await task.port.call('review', { view: 'pending' })).toMatchObject({
     data: { items: [{ ref: first.proposalRef }] },
   });
@@ -430,7 +729,7 @@ it('keeps proposals read-only to tools and revokes an old version after concurre
       ref: first.proposalRef,
     }),
   ).toMatchObject({ data: { decision: 'rejected' } });
-  await apply(rename);
+  await apply(removal);
   const stale = card();
   editor.edit({
     method: 'model.apply',
@@ -448,10 +747,10 @@ it('keeps proposals read-only to tools and revokes an old version after concurre
   ).toMatchObject({ reason: 'stale' });
   expect(
     (await readWorkspaceSnapshot(root)).document.entities.some(
-      ({ label }) => label === '溪桥学院',
+      ({ label }) => label === '闲置目录',
     ),
-  ).toBe(false);
-  await apply(rename);
+  ).toBe(true);
+  await apply(removal);
   const approved = card();
   await task.decide({ ...approved, approved: true });
   expect(
@@ -513,6 +812,7 @@ it('exports one metadata-only trace per turn with discrete compile, preflight, a
     ModelingWorkbenchEvent,
     { kind: 'task.blocked' }
   >['proposal'];
+  let approveEach = false;
   const task = await openModelingWorkbench(editor, {
     telemetry,
     taskId,
@@ -524,6 +824,7 @@ it('exports one metadata-only trace per turn with discrete compile, preflight, a
       contexts: 'all',
       approver: taskId,
       createContexts: true,
+      approveEach,
       expires: Number.MAX_SAFE_INTEGER,
     }),
     notify(event) {
@@ -538,6 +839,7 @@ it('exports one metadata-only trace per turn with discrete compile, preflight, a
       program: seed,
       intent: 'apply',
     });
+    approveEach = true;
     await task.run(turnId, { kind: 'eml', program: rename, intent: 'apply' });
     if (!proposal) throw Error('missing proposal');
     await task.decide({ ...proposal, approved: true });
@@ -650,8 +952,15 @@ it.each(['invalid', 'facts'] as const)(
                   operationId,
                   signal,
                 ),
-              ).toMatchObject({ status: 'needs_approval' });
-              return { stopReason: 'blocked' };
+              ).toMatchObject({ status: 'previewed' });
+              return {
+                stopReason: 'end_turn',
+                text: JSON.stringify({
+                  answer: '拟更新平台名称。',
+                  citations: [],
+                  unresolved: [],
+                }),
+              };
             },
             dispose: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
           },
@@ -660,7 +969,12 @@ it.each(['invalid', 'facts'] as const)(
           async run(input) {
             const result = await agent.run(input);
             return {
-              status: result.status === 'paused' ? 'blocked' : 'failed',
+              status:
+                result.status === 'completed'
+                  ? 'completed'
+                  : result.status === 'paused'
+                    ? 'blocked'
+                    : 'failed',
             };
           },
         };
@@ -706,18 +1020,18 @@ it.each(['invalid', 'facts'] as const)(
       kind: 'prompt',
       text: '把溪桥课堂改名为溪桥学院并保存。',
     });
-    const approval = events.findLast(
-      (event) => event.turnId === promptTurn && event.kind === 'task.blocked',
-    );
-    expect(approval).toMatchObject({ reason: 'approval' });
-    if (approval?.kind !== 'task.blocked' || !approval.proposal)
-      throw Error('Missing approval for fresh program');
-    expect(await workspaceFingerprint(root)).toBe(before);
+    expect(
+      events.findLast(({ turnId }) => turnId === promptTurn),
+    ).toMatchObject({
+      kind: 'task.finished',
+      status: 'completed',
+      saved: true,
+    });
+    expect(await workspaceFingerprint(root)).not.toBe(before);
     expect(await task.port.call('get_state', {})).toMatchObject({
       status: 'ok',
       data: { budget: { automaticRepairs: needsFacts ? 2 : 1 } },
     });
-    await task.decide({ ...approval.proposal, approved: true });
     const saved = (await readWorkspaceSnapshot(root)).document.entities;
     expect(saved).toContainEqual(
       expect.objectContaining({ label: '溪桥学院' }),
@@ -744,6 +1058,7 @@ it.each([
     const ambiguity = `${person}\n${person}`;
     const supplement = '第二位叫小李。';
     const continueText = '按刚才补充的信息继续。';
+    const replacePlatform = `${rename}\nRemove(FindContext("闲置目录"))`;
     const retryText = '拒绝了上一版，按已确认的信息重新提交。';
     const edits = [
       {
@@ -869,12 +1184,12 @@ it.each([
                 });
                 expect(
                   await execute({
-                    program: `const domain = FindContext("课程业务")\n${edits[0]!.replace}\n${rename}`,
+                    program: `const domain = FindContext("课程业务")\n${edits[0]!.replace}\n${replacePlatform}`,
                   }),
                 ).toMatchObject({ status: 'needs_approval' });
               } else {
                 let result = (await execute({
-                  program: `const domain = FindContext("课程业务")\n${invalidLines.join('')}${ambiguity}\n${rename}`,
+                  program: `const domain = FindContext("课程业务")\n${invalidLines.join('')}${ambiguity}\n${replacePlatform}`,
                 })) as ModelingExecuteResponse;
                 for (const find of invalidLines) {
                   if (result.status !== 'invalid') throw Error(result.status);
@@ -944,7 +1259,11 @@ it.each([
       return commit;
     };
     const seeded = saved(
-      await start({ kind: 'eml', program: seed, intent: 'apply' }),
+      await start({
+        kind: 'eml',
+        program: `${seed}\nContext("闲置目录", {kind:"pre_contract"})`,
+        intent: 'apply',
+      }),
     );
     const before = await workspaceFingerprint(root);
     const initial = await start({

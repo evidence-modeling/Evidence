@@ -1,3 +1,7 @@
+import {
+  AcceptanceCompileError,
+  projectAcceptanceTests,
+} from '@evidence/acceptance-compiler';
 import type { StoryIndex } from '@evidence/model-core';
 import type { AuthoringPlan } from '@evidence/model-core/change-plan';
 import type {
@@ -5,7 +9,7 @@ import type {
   ModelingDiagnostic,
   ModelingExecuteResponse,
 } from '@evidence/protocol/modeling';
-import type { DomainModelDocument } from '@evidence/schema';
+import type { DomainModelDocument, RuleCounterexample } from '@evidence/schema';
 import { findOccurrence } from './inspectEvidence.js';
 import {
   createSnapshotReplay,
@@ -78,6 +82,90 @@ function fragmentCoverage(index: StoryIndex | undefined) {
     }
   }
   return examples;
+}
+
+/** Reuse acceptance's dispatch and exact rule matching to check affected cases. */
+export function validateCandidateCounterexamples(
+  before: DomainModelDocument,
+  candidate: DomainModelDocument,
+  plan: AuthoringPlan,
+): ModelingDiagnostic[] {
+  if (!candidate.rules.some((rule) => rule.counterexamples?.length)) return [];
+  const affected = new Set(plan.affectedFlows);
+  const prior = new Map(before.rules.map((rule) => [rule.id, rule]));
+  const casesByFlow = new Map<
+    string,
+    { ruleRef: string; example: RuleCounterexample }[]
+  >();
+  for (const rule of candidate.rules) {
+    for (const example of rule.counterexamples ?? []) {
+      if (prior.get(rule.id) === rule && !affected.has(example.storyId))
+        continue;
+      const entries = casesByFlow.get(example.storyId);
+      const entry = { ruleRef: rule.id, example };
+      if (entries) entries.push(entry);
+      else casesByFlow.set(example.storyId, [entry]);
+    }
+  }
+  const failures: ModelingDiagnostic[] = [];
+  for (const [storyId, cases] of casesByFlow) {
+    const fail = (
+      ruleRef: string,
+      example: RuleCounterexample,
+      reason: string,
+    ) => {
+      const origin = (
+        plan.commands.find(
+          ({ command }) =>
+            (command.op === 'change_rule' && command.ref === ruleRef) ||
+            (command.op === 'rule' &&
+              command.rule.counterexamples?.some(
+                ({ storyId, id }) =>
+                  storyId === example.storyId && id === example.id,
+              )) ||
+            (command.op === 'story' && command.story.id === example.storyId),
+        ) ?? plan.commands[0]
+      ).origin;
+      if (origin.kind !== 'eml') throw Error('EML 计划缺少源码位置。');
+      failures.push({
+        code: 'rehearsal.rule_counterexample',
+        message: `拒收反例「${example.title}」：${reason}`,
+        line: origin.line,
+        column: origin.column,
+      });
+    };
+    try {
+      const projection = projectAcceptanceTests(candidate, undefined, storyId);
+      const replayed = new Set(
+        projection.flows.flatMap(({ counterexample }) =>
+          counterexample
+            ? [`${counterexample.ruleRef}/${counterexample.counterexampleId}`]
+            : [],
+        ),
+      );
+      const template = projection.storyReadiness.some(
+        (flow) => flow.storyId === storyId && flow.template,
+      );
+      for (const { ruleRef, example } of cases) {
+        if (replayed.has(`${ruleRef}/${example.id}`)) continue;
+        fail(
+          ruleRef,
+          example,
+          template
+            ? '此故事模板需要绑定输入或返回凭证，不能单独执行。请引用可独立演练的故事步骤。'
+            : '未能重放拒收。请先让该故事步骤通过正常演练，再指定应触发拒收的输入。',
+        );
+      }
+    } catch (error) {
+      if (!(error instanceof AcceptanceCompileError)) throw error;
+      const { ruleRef, example } =
+        cases.find(
+          ({ ruleRef, example }) => error.ref === `${ruleRef}/${example.id}`,
+        ) ?? cases[0];
+      fail(ruleRef, example, error.reason);
+    }
+  }
+  return failures;
 }
 
 /** Compare failures by occurrence and cause, not display order or text alone. */

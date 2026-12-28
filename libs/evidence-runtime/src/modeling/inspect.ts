@@ -26,6 +26,7 @@ import type {
 import {
   digestCanonicalJson,
   type DomainModelDocument as Document,
+  type StoryProvenance,
 } from '@evidence/schema';
 import {
   findOccurrence,
@@ -46,6 +47,7 @@ type Item = {
   title: string;
   value: object;
   parent?: string;
+  provenance?: StoryProvenance;
 };
 export class References {
   private keys = new Map<string, Ref>();
@@ -157,7 +159,13 @@ function catalog(doc: Document, scope: PlanScope) {
         parent: r.contextRef,
       });
     for (const s of doc.stories)
-      add({ key: s.id, kind: 'story', title: s.title, value: s });
+      add({
+        key: s.id,
+        kind: 'story',
+        title: s.title,
+        value: s,
+        provenance: s.provenance,
+      });
     for (const j of doc.journeys)
       add({ key: j.id, kind: 'journey', title: j.title, value: j });
     for (const a of doc.assumptions ?? [])
@@ -198,6 +206,7 @@ export async function inspect(
       title: occurrence.fact.ref,
       value: occurrence.fact,
       parent: occurrence.flow.flowId,
+      provenance: occurrence.fact.provenance,
     });
   const focus = rows.get(key);
   if (!focus || (args.ref && args.ref.kind !== focus.kind)) return stale;
@@ -302,6 +311,7 @@ export async function inspect(
             title: step.ref,
             parent: key,
             value: step,
+            provenance: step.provenance,
           });
         }
     }
@@ -326,6 +336,7 @@ export async function inspect(
       items.push({
         ref: ref(row),
         title: row.title,
+        ...(row.provenance && { provenance: row.provenance }),
         hasChildren:
           children.has(row.key) || ['journey', 'story'].includes(row.kind),
         ...(parent && { parentRef: ref(parent) }),

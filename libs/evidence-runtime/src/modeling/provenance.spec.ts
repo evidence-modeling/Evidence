@@ -1,0 +1,238 @@
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
+import {
+  MODELING_PROTOCOL_VERSION,
+  ModelingGetStateResponseSchema,
+  ModelingInspectResponseSchema,
+  type ModelingRef,
+} from '@evidence/protocol/modeling';
+import { expect, it } from 'vitest';
+import { StoryReader } from '../storyService.js';
+import { createWorkspace, readWorkspaceSnapshot } from '../workspaces.js';
+import {
+  CitationLedger,
+  renderModelingAnswer,
+  resolveModelingCitation,
+} from './citations.js';
+import { openModelingWorkspace, type ModelingGrant } from './index.js';
+
+it('preserves simulated samples on disk and through source references, rule outputs and grounded answers', async () => {
+  const document = createRehearsablePaymentModel();
+  const [payment] = document.stories;
+  const [sign, request] = payment.steps;
+  document.entities
+    .find(({ id }) => id === request.workObjectRef)!
+    .attributes!.push({
+      name: 'copied_quantity',
+      label: '合同采购数量',
+      meaning: '付款请求所引用的采购合同约定数量',
+      required: false,
+      valueType: 'int',
+      source: {
+        kind: 'reference',
+        entityRef: sign.workObjectRef,
+        attribute: 'quantity',
+      },
+    });
+  const root = await mkdtemp(join(tmpdir(), 'evidence-simulation-provenance-'));
+  const grant: ModelingGrant = {
+    subject: 'editor',
+    task: 'test',
+    client: 'test',
+    mode: 'W',
+    contexts: 'all',
+    createContexts: false,
+    expires: Date.now() + 60_000,
+  };
+  let host: Awaited<ReturnType<typeof openModelingWorkspace>> | undefined;
+  try {
+    await createWorkspace(root, document);
+    host = await openModelingWorkspace(
+      root,
+      MODELING_PROTOCOL_VERSION,
+      () => grant,
+    );
+    const state = ModelingGetStateResponseSchema.parse(
+      await host.port.call('get_state', {}),
+    );
+    if (state.status !== 'ok') throw Error(state.status);
+    const program = `const c = FindContext("采购合同上下文")
+const buyer = FindRole(c, "买方")
+const seller = FindRole(c, "卖方")
+const contract = FindEvidence(c, "采购合同")
+const s = Story("模拟采购", {context:c, provenance:"simulation"})
+Perform(s, contract, {id:"sign", actor:buyer, target:seller, activity:"签署", narration:"买卖双方签署了一份示例采购合同。", asOf:"2026-01-01T00:00:00Z", values:{id:"example-order", quantity:3}})
+const follow = Story("采购回放", {context:c})
+const instance = Use(follow, s, {as:"sample", through:s.sign})
+Perform(follow, FindEvidence(c,"付款请求"), {id:"request", actor:seller, target:buyer, activity:"发起", asOf:"2026-01-01T00:15:00Z", basedOn:[instance.sign], values:{id:"example-request", expiredAt:"2026-01-01T01:00:00Z", requestedMinorUnits:300}})
+Perform(follow, contract, {id:"other", actor:buyer, target:seller, activity:"签署", provenance:"simulation", asOf:"2026-01-01T01:00:00Z", values:{id:"other-order", quantity:7}})`;
+    const applied = await host.port.call('execute', {
+      base: state.base,
+      intent: 'apply',
+      description: '记录模拟采购',
+      operationId: randomUUID(),
+      program,
+    });
+    expect(applied).toMatchObject({ status: 'committed' });
+    await host.close();
+    host = undefined;
+
+    const { document: persisted } = await readWorkspaceSnapshot(root);
+    const original = persisted.stories.find(
+      ({ title }) => title === '模拟采购',
+    )!;
+    const following = persisted.stories.find(
+      ({ title }) => title === '采购回放',
+    )!;
+    expect(original).toMatchObject({
+      provenance: 'simulation',
+      steps: [{ id: 'sign', narration: '买卖双方签署了一份示例采购合同。' }],
+    });
+    expect(following.steps[1]).toMatchObject({
+      id: 'other',
+      provenance: 'simulation',
+    });
+    expect(following.steps[0]).not.toHaveProperty('provenance');
+    const reader = new StoryReader(persisted);
+    expect(
+      reader.read(original.id).projection.scenes[0]?.narrative,
+    ).toMatchObject({
+      status: 'recorded',
+      prose: '买卖双方签署了一份示例采购合同。',
+    });
+    expect(reader.read(following.id).projection).toMatchObject({
+      provenance: 'simulation',
+      scenes: [{ provenance: 'simulation' }, { provenance: 'simulation' }],
+      receiptTrace: { prerequisiteScenes: [{ provenance: 'simulation' }] },
+    });
+    expect(reader.read(payment.id).projection).not.toHaveProperty('provenance');
+
+    host = await openModelingWorkspace(root, MODELING_PROTOCOL_VERSION, () => ({
+      ...grant,
+      mode: 'R',
+    }));
+    const { port } = host;
+    const outline = ModelingInspectResponseSchema.parse(
+      await port.call('inspect', { view: 'outline', limit: 30 }),
+    );
+    if (outline.status !== 'ok' || outline.data.view !== 'outline')
+      throw Error('Missing outline');
+    const { items: outlineItems } = outline.data;
+    expect(
+      outlineItems.find(({ title }) => title === original.title),
+    ).toMatchObject({ provenance: 'simulation' });
+    const ref = (title: string) => {
+      const found = outlineItems.find(
+        (item) => item.title === title && item.ref.kind === 'story',
+      );
+      if (!found) throw Error(`Missing story '${title}' from outline`);
+      return { kind: 'story' as const, id: found.ref.id };
+    };
+    const inspectSources = async (target: ModelingRef, fields: string[]) => {
+      const response = ModelingInspectResponseSchema.parse(
+        await port.call('inspect', {
+          view: 'sources',
+          ref: target,
+          fields,
+          limit: 12,
+        }),
+      );
+      if (response.status !== 'ok' || response.data.view !== 'sources')
+        throw Error('Missing sources');
+      return { base: response.base, items: response.data.items };
+    };
+    const { items, base } = await inspectSources(ref(following.title), [
+      'asOf',
+      'values.quantity',
+      'values.total_minor_units',
+      'values.copied_quantity',
+    ]);
+    const source = items.find(
+      ({ field, value }) =>
+        field === 'values.total_minor_units' && value === 300,
+    )!;
+    const quantity = items.find(
+      ({ field, value }) => field === 'values.quantity' && value === 3,
+    )!;
+    const copied = items.find(
+      ({ field }) => field === 'values.copied_quantity',
+    )!;
+    expect(source).toMatchObject({
+      provenance: 'simulation',
+      origin: { valueSource: { kind: 'derivation' } },
+    });
+    expect(copied).toMatchObject({
+      value: 3,
+      provenance: 'simulation',
+      origin: { valueSource: { kind: 'reference', ref: quantity.ref } },
+    });
+    expect(items.filter(({ field }) => field === 'asOf')).toMatchObject([
+      { provenance: 'simulation' },
+      { provenance: 'simulation' },
+      { provenance: 'simulation' },
+    ]);
+    const observed = await inspectSources(ref(payment.title), [
+      'values.paid_minor_units',
+    ]);
+    expect(observed.items[0]?.value).toBe(200);
+    expect(observed.items[0]).not.toHaveProperty('provenance');
+    expect(
+      await port.call('rehearse', {
+        base,
+        mode: 'replay',
+        ref: ref(original.title),
+      }),
+    ).toMatchObject({
+      status: 'ok',
+      sources: expect.arrayContaining([
+        expect.objectContaining({ field: 'asOf', provenance: 'simulation' }),
+      ]),
+    });
+
+    const ledger = new CitationLedger();
+    const issued = ledger.collect(base, [source, quantity, copied]);
+    expect(issued.map(({ provenance }) => provenance)).toEqual([
+      'simulation',
+      'simulation',
+      'simulation',
+    ]);
+    const [totalKey, qtyKey, copiedKey] = issued.map(
+      ({ citation }) => citation,
+    );
+    const verified = await ledger.verify([totalKey, qtyKey, copiedKey], port);
+    if (!verified) throw Error('Missing verified citations');
+    const answer = renderModelingAnswer(
+      `引用数量 {{${copiedKey}}}，计算 {{calc:total}}。`,
+      verified.cited,
+      [{ id: 'total', op: 'multiply', operands: [totalKey, qtyKey] }],
+    );
+    if (!answer) throw Error('Missing grounded answer');
+    expect(answer.answer).toContain('不能据此确认实际业务记录。');
+    expect(answer.answer).toContain(
+      '引用数量 3（模拟样例），计算 900（模拟样例）。',
+    );
+    expect(
+      answer.citationMarks?.map(({ end, sources }) => [
+        answer.answer.slice(end - 6, end),
+        sources,
+      ]),
+    ).toEqual([
+      ['（模拟样例）', [3]],
+      ['（模拟样例）', [1, 2]],
+    ]);
+    const misrepresented = { ...verified.citations[0] };
+    delete misrepresented.provenance;
+    expect(await resolveModelingCitation(port, misrepresented)).toEqual({
+      status: 'stale',
+    });
+    expect(
+      await resolveModelingCitation(port, verified.citations[0]),
+    ).toMatchObject({ status: 'ok', citation: { provenance: 'simulation' } });
+  } finally {
+    await host?.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

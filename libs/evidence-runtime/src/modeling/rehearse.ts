@@ -129,12 +129,16 @@ function replayPrefix(
   graph: DomainGraph,
   steps: readonly ResolvedStoryStep[],
   omitted: ReadonlySet<string>,
-  detached: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
-  affected: ReadonlySet<string> = new Set(),
+  options?: {
+    detached?: ReadonlyMap<string, ReadonlySet<string>>;
+    affected?: ReadonlySet<string>;
+    simulatedRefs?: ReadonlySet<string>;
+  },
 ) {
   // Reify the expanded case, so an overlay affects the selected occurrence, not
   // the author or another call. Keep required dependency edges to missing facts.
   const runId = flow.flowId;
+  const { detached, affected, simulatedRefs } = options ?? {};
   const localIds = new Map<string, string>();
   const localId = (ref: string) => {
     let id = localIds.get(ref);
@@ -186,17 +190,22 @@ function replayPrefix(
             targetActorRef: step.targetActorRef,
             asOf: step.asOf,
             basedOn: step.basedOn
-              .filter((ref) => !detached.get(step.ref)?.has(ref))
+              .filter((ref) => !detached?.get(step.ref)?.has(ref))
               .map(localId),
             pathParameters: pathParameters(step.pathParameters),
             values: values(step),
-            expect: affected.has(step.ref) ? undefined : step.expect,
+            expect: affected?.has(step.ref) ? undefined : step.expect,
           },
         ],
   );
   const authoredRefs = new Map(
     [...localIds].map(([ref, id]) => [`${runId}#${id}`, ref]),
   );
+  let replaySimulatedRefs: Set<string> | undefined;
+  if (simulatedRefs)
+    for (const [ref, original] of authoredRefs)
+      if (simulatedRefs.has(original))
+        (replaySimulatedRefs ??= new Set()).add(ref);
   const results = evaluateScenario(
     {
       ...doc,
@@ -214,6 +223,7 @@ function replayPrefix(
       journeys: [],
     },
     runId,
+    replaySimulatedRefs && { simulatedRefs: replaySimulatedRefs },
   );
   return new Map(
     results.map((result) => [authoredRefs.get(result.ref)!, result]),
@@ -276,6 +286,7 @@ function runRehearsal(
   const collectSources = visibility === 'live';
   const key = refs.resolve(args.ref);
   if (!key) return denied('演练引用不可用。');
+  let includesSimulation = args.mode === 'what_if';
   const result = (
     summary: Pick<
       SnapshotReplayResult,
@@ -284,7 +295,12 @@ function runRehearsal(
     data: Replay['data'],
     diff: Diff = [],
   ): RehearsalResponse => {
-    const common = { status: 'ok', base: args.base, ...summary } as const;
+    const common = {
+      status: 'ok',
+      base: args.base,
+      ...(includesSimulation && { provenance: 'simulation' as const }),
+      ...summary,
+    } as const;
     return args.mode === 'replay'
       ? { ...common, mode: 'replay', data }
       : { ...common, mode: 'what_if', data: { ...data, diff } };
@@ -341,6 +357,9 @@ function runRehearsal(
     target && target.sequence < selected.steps.length
       ? selected.steps.slice(0, target.sequence)
       : selected.steps;
+  includesSimulation ||=
+    traces.some(({ provenance }) => provenance === 'simulation') ||
+    selected.fixtures.some(({ provenance }) => provenance === 'simulation');
   const stepRef = (ref: string) =>
     refs.issue('step', occurrenceKey(selected, ref));
   if (journey && journey.status === 'NEEDS_REBIND')
@@ -492,20 +511,34 @@ function runRehearsal(
     }
   }
 
+  let simulatedRefs: Set<string> | undefined;
+  if (collectSources) {
+    for (const { ref, provenance } of traces)
+      if (provenance) (simulatedRefs ??= new Set()).add(ref);
+    for (const { ref, provenance } of selected.fixtures)
+      if (provenance) (simulatedRefs ??= new Set()).add(ref);
+  }
   const baseline =
     traces === selected.steps
       ? new Map(
           evaluateScenario(doc, selected.flowId, {
             includeGapDetails: visibility === 'snapshot',
+            simulatedRefs,
           }).map((item) => [item.ref, item]),
         )
-      : replayPrefix(doc, selected, graph, original, new Set());
+      : replayPrefix(doc, selected, graph, original, new Set(), {
+          simulatedRefs,
+        });
   const steps = varied.size
     ? original.map((step) => varied.get(step.ref) ?? step)
     : original;
   const outcomes =
     varied.size || omitted.size
-      ? replayPrefix(doc, selected, graph, steps, omitted, detached, affected)
+      ? replayPrefix(doc, selected, graph, steps, omitted, {
+          detached,
+          affected,
+          simulatedRefs,
+        })
       : baseline;
   const diff: Diff = [];
   const gaps: RehearsalGap[] = [];
@@ -526,15 +559,26 @@ function runRehearsal(
     else if (next !== undefined)
       diff.push({ kind: 'added', ref, field, after: next });
   };
-  const addSource = (ref: ModelingRef, field: string, value: unknown) => {
+  const addSource = (
+    provenance: Source['provenance'],
+    ref: ModelingRef,
+    field: string,
+    value: unknown,
+  ) => {
     if (isJsonValue(value))
-      sources.push({ ref, field, value: value as JsonValue });
+      sources.push({
+        ref,
+        field,
+        value: value as JsonValue,
+        ...(provenance && { provenance }),
+      });
   };
   const earlier = new Map<string, ResolvedStoryStep>();
   const supplied = new Set<string>();
   let blockingRef: ModelingRef | undefined;
   let compiledCount = 0;
   const verdicts = steps.flatMap((step, i) => {
+    const { provenance } = traces[i]!;
     const ref = stepRef(step.ref);
     const actual = outcomes.get(step.ref);
     if (optionalOmissions.has(step.ref)) {
@@ -611,7 +655,7 @@ function runRehearsal(
         if (collectSources) {
           const binding = actual.bindingDiagnostic;
           if (binding) {
-            addSource(ref, 'bindingDiagnostic', {
+            addSource(provenance, ref, 'bindingDiagnostic', {
               issues: binding.issues,
               ...(binding.binding && { binding: binding.binding }),
               candidates: binding.candidates.map(
@@ -624,32 +668,45 @@ function runRehearsal(
             });
           }
           const transitions = actual.evidence?.requestTransitions;
+          const transitionProvenance = transitions?.some(
+            ({ provenance }) => provenance,
+          )
+            ? 'simulation'
+            : provenance;
           if (transitions?.length)
-            addSource(ref, 'requestTransitions', transitions);
+            addSource(
+              transitionProvenance,
+              ref,
+              'requestTransitions',
+              transitions,
+            );
           for (const rule of actual.rules) {
             if (isJsonValue(rule.value))
-              addSource(refs.issue('rule', rule.ruleRef), 'outcome', {
-                step: ref,
-                value: rule.value,
-              });
+              addSource(
+                provenance ?? rule.provenance,
+                refs.issue('rule', rule.ruleRef),
+                'outcome',
+                { step: ref, value: rule.value },
+              );
           }
-          addSource(ref, 'status', actual.status);
+          addSource(transitionProvenance, ref, 'status', actual.status);
           if (actual.rejectedByRuleRef)
             addSource(
+              provenance,
               ref,
               'rejectedBy',
               refs.issue('rule', actual.rejectedByRuleRef),
             );
           for (const [field, value] of Object.entries(actual.values))
-            addSource(ref, `values.${field}`, value);
+            addSource(provenance, ref, `values.${field}`, value);
           for (const parent of dependencies) supplied.add(parent);
         }
       } else if (!blockingRef)
         addGap('not_executed', '该步骤未在演练引擎中执行。');
       if (collectSources) {
-        addSource(ref, 'asOf', step.asOf);
+        addSource(provenance, ref, 'asOf', step.asOf);
         if (dependencies.length)
-          addSource(ref, 'basedOn', dependencies.map(sourceRef));
+          addSource(provenance, ref, 'basedOn', dependencies.map(sourceRef));
       }
     }
     earlier.set(step.ref, step);
@@ -709,7 +766,12 @@ function runRehearsal(
     if (omitted.has(fixture.ref)) {
       addDiff(sourceRef(fixture.ref), 'evidence', true, undefined);
     } else if (supplied.has(fixture.ref)) {
-      addSource(sourceRef(fixture.ref), 'values', fixture.values);
+      addSource(
+        fixture.provenance,
+        sourceRef(fixture.ref),
+        'values',
+        fixture.values,
+      );
       for (const parent of fixture.dependsOn) supplied.add(parent);
     }
   }

@@ -249,7 +249,7 @@ it('does not publish a failed third command, preview, business question or no-op
   });
   expect(await execute(host, request(base, rename, 'preview'))).toMatchObject({
     status: 'previewed',
-    requiredApprovals: [expect.anything()],
+    requiredApprovals: [],
     diff: [
       expect.objectContaining({
         field: 'label',
@@ -275,7 +275,8 @@ it('does not publish a failed third command, preview, business question or no-op
 it.each(['preview', 'expired'] as const)(
   'retires the repair target after a %s candidate without restoring the spent quota',
   async (ending) => {
-    const { host, base, root, advance } = await seeded();
+    const { host, base, root, grant, advance } = await seeded();
+    grant.approveEach = true;
     const before = await workspaceFingerprint(root);
     const original = await execute(
       host,
@@ -317,6 +318,7 @@ it.each(['preview', 'expired'] as const)(
 
 it('serializes racing approvals and refuses altered, expired, rejected and revoked grants', async () => {
   const { host, open, base, root, grant, advance } = await seeded();
+  grant.approveEach = true;
   const other = await open({ ...grant, client: 'other' });
   const args = request(base, rename);
   expect(await execute(host, args)).toMatchObject({ status: 'needs_approval' });
@@ -418,9 +420,6 @@ it('binds references and cursors to the authorized version, and restricts A by a
   });
   grant.targets = [{ id, fields: ['label'] }];
   expect(await execute(host, request(base, rename))).toMatchObject({
-    status: 'needs_approval',
-  });
-  expect(await host.decide(approve(host))).toMatchObject({
     status: 'committed',
   });
   expect(
@@ -434,7 +433,8 @@ it('binds references and cursors to the authorized version, and restricts A by a
 });
 
 it('gives priority to a manual edit while the proposal holds no writer lease', async () => {
-  const { root, host, base } = await seeded();
+  const { root, host, base, grant } = await seeded();
+  grant.approveEach = true;
   await execute(host, request(base, rename));
   const decision = approve(host);
   const { document, sourceDigest } = await readWorkspaceSnapshot(root);
@@ -605,7 +605,116 @@ Journey("购课旅程",flow)`;
   ).toBe('2026-08-10T09:00:00+08:00');
 });
 
-it('keeps the approved change when an affected saved story fails its own assertion', async () => {
+it('protects the reviewed field without locking an unrelated sample edit on the same step', async () => {
+  const { root, host } = await setup(true);
+  const original = await readWorkspaceSnapshot(root);
+  const story = original.document.stories.find(({ id }) => id === 'payment')!;
+  const step = { storyId: story.id, stepId: 'requested' };
+  original.document.disputes = [
+    {
+      type: 'dispute_playback',
+      id: 'payment-quantity-review',
+      title: '核对申请数量',
+      challengerRole: '买方',
+      claim: '申请数量要与审阅的凭证一致',
+      fieldTarget: { targetStepRef: step, fieldName: 'quantity' },
+      evidenceChain: [
+        {
+          stepRef: step,
+          proofField: 'quantity',
+          evidenceLabel: '付款申请',
+          explanation: '核对实际样本',
+        },
+      ],
+      verdict: '数量已核对',
+      status: 'accepted',
+    },
+  ];
+  await saveWorkspace(root, original.document, original.sourceDigest);
+  const program = (values: string) =>
+    `ChangeStep(Step(FindStory(${JSON.stringify(story.title)}), "requested"), {values:{${values}}})`;
+  const first = await execute(
+    host,
+    request((await state(host)).base, program('unitPrice:51')),
+  );
+  expect(first).toMatchObject({ status: 'committed' });
+  const saved = await readWorkspaceSnapshot(root);
+  expect(saved.document.disputes?.[0].status).toBe('accepted');
+  const proposed = await execute(
+    host,
+    request((await state(host)).base, program('quantity:12')),
+  );
+  expect(proposed).toMatchObject({
+    status: 'needs_approval',
+    committed: false,
+  });
+  expect(await workspaceFingerprint(root)).toBe(saved.sourceDigest);
+  expect(
+    await host.decide({ ...approve(host), approved: false }),
+  ).toMatchObject({ status: 'denied', reason: 'proposal.rejected' });
+  expect(await workspaceFingerprint(root)).toBe(saved.sourceDigest);
+});
+
+it.each([
+  [
+    'rule',
+    `const c = FindContext("采购")
+const order = FindEvidence(c,"货款支付申请")
+ChangeRule(FindRule(c,"Total amount"), order.unitPrice)`,
+  ],
+  [
+    'operand',
+    'ChangeStep(Step(FindStory("支付货款"), "requested"), {values:{unitPrice:51}})',
+  ],
+])(
+  'requires approval when a %s changes an already-reviewed derived target',
+  async (_, edit) => {
+    const { root, host } = await setup(true);
+    const { document, sourceDigest } = await readWorkspaceSnapshot(root);
+    document.disputes = [
+      {
+        type: 'dispute_playback',
+        id: 'derived-amount-review',
+        title: '核对计算金额',
+        challengerRole: '买方',
+        claim: '确认金额取自申请数量和单价',
+        fieldTarget: {
+          targetStepRef: { storyId: 'payment', stepId: 'confirmed' },
+          fieldName: 'total_amount',
+        },
+        evidenceChain: [
+          {
+            stepRef: { storyId: 'payment', stepId: 'requested' },
+            proofField: 'quantity',
+            evidenceLabel: '支付申请',
+            explanation: '已核对申请数量',
+            proofValue: 10,
+          },
+        ],
+        verdict: '确认按申请计费',
+        status: 'accepted',
+      },
+    ];
+    await saveWorkspace(root, document, sourceDigest);
+    const saved = await workspaceFingerprint(root);
+    const story = document.stories.find(({ id }) => id === 'payment')!;
+    const program = edit.replace('"支付货款"', JSON.stringify(story.title));
+    const proposed = await execute(
+      host,
+      request((await state(host)).base, program),
+    );
+    expect(proposed).toMatchObject({
+      status: 'needs_approval',
+      committed: false,
+    });
+    expect(await workspaceFingerprint(root)).toBe(saved);
+    expect(
+      (await readWorkspaceSnapshot(root)).document.disputes?.[0]?.status,
+    ).toBe('accepted');
+  },
+);
+
+it('keeps an ordinary saved change when an affected story already fails its own assertion', async () => {
   const { root, host } = await setup(true);
   const { document, sourceDigest } = await readWorkspaceSnapshot(root);
   document.stories[0].steps[0].expect = { '$.id': 'other-agreement' };
@@ -628,10 +737,7 @@ it('keeps the approved change when an affected saved story fails its own asserti
       }),
     ]),
   });
-  expect(
-    await execute(host, { ...args, requireRehearsal: true }),
-  ).toMatchObject({ status: 'needs_approval' });
-  const result = await host.decide(approve(host));
+  const result = await execute(host, { ...args, requireRehearsal: true });
   expect(result).toMatchObject({
     status: 'committed',
     checks: expect.arrayContaining([

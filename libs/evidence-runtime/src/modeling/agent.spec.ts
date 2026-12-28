@@ -138,6 +138,81 @@ function send(res: ServerResponse, output: Output) {
   );
   res.end('data: [DONE]\n\n');
 }
+it('recovers a cancelled approval and accepts a new modeling request', async () => {
+  const { host, state, root } = await setup(
+    'W',
+    undefined,
+    `${seed}\nContext("闲置目录",{kind:"pre_contract"})`,
+  );
+  const before = await workspaceFingerprint(root);
+  const cancellation = new AbortController();
+  let first = true;
+  let retired: string | undefined;
+  const task = createModelingTask({
+    port: host.port,
+    taskId: 'cancel-approval',
+    pi: {
+      async run(turn) {
+        const operationId = String(turn.input.operationId);
+        const { base } = await state();
+        const receipt = await turn.call(
+          'execute',
+          {
+            operationId,
+            base,
+            intent: 'apply',
+            description: first ? '移除目录' : '登记独立主体',
+            program: first
+              ? 'Remove(FindContext("闲置目录"))'
+              : 'Party("青禾物流",{domain:FindContext("课程业务")})',
+          },
+          randomUUID(),
+          turn.signal,
+        );
+        if (first) {
+          expect(receipt).toMatchObject({ status: 'needs_approval' });
+          retired = operationId;
+          cancellation.abort();
+          first = false;
+          return { stopReason: 'cancelled' };
+        }
+        expect(receipt).toMatchObject({
+          status: 'previewed',
+          committed: false,
+        });
+        return { stopReason: 'end_turn', text: finish('登记青禾物流。') };
+      },
+      dispose: async () => undefined,
+    },
+  });
+  expect(
+    await task.run({
+      turnId: 'remove',
+      text: '删去闲置目录',
+      signal: cancellation.signal,
+    }),
+  ).toMatchObject({ status: 'cancelled' });
+  expect(host.proposal()).toBeUndefined();
+  expect(await workspaceFingerprint(root)).toBe(before);
+  expect(
+    await host.port.call('inspect', {
+      view: 'operation',
+      ref: { kind: 'operation', id: retired },
+    }),
+  ).toMatchObject({
+    status: 'ok',
+    data: { receipt: { status: 'denied', reason: 'proposal.abandoned' } },
+  });
+  expect(
+    await task.run({ turnId: 'register', text: '登记青禾物流' }),
+  ).toMatchObject({ status: 'completed' });
+  expect(
+    (await readWorkspaceSnapshot(root)).document.entities.map(
+      ({ label }) => label,
+    ),
+  ).toContain('青禾物流');
+});
+
 const finish = (
   answer: string,
   citations: string[] = [],
@@ -589,13 +664,6 @@ it('C08 answers the three recorded questions from saved originals through fresh 
       base: editorState.base,
       program: `ChangeStep(Step(FindStory(${JSON.stringify(column.purchaseStory)}), "opened"), {asOf:${JSON.stringify(revised)}})`,
     }),
-  ).toMatchObject({ status: 'needs_approval' });
-  expect(
-    await editor.decide({
-      ...editor.proposal()!,
-      approver: 'editor',
-      approved: true,
-    }),
   ).toMatchObject({ status: 'committed' });
   editor.close();
   if (!firstOpening) throw Error('No cited opening receipt.');
@@ -952,7 +1020,8 @@ it('revalidates carried sources, never changes a follow-up target silently, and 
 });
 
 it('checks an ambiguous transport failure by original operation ID instead of resending a committed write', async () => {
-  const { host, state, pi, responses } = await setup('W');
+  const { host, state, pi, responses, grant } = await setup('W');
+  grant.approveEach = true;
   const operationId = randomUUID();
   const writes: unknown[] = [];
   const inspections: unknown[] = [];
@@ -1360,7 +1429,47 @@ ChangeStep(sample, {values:{quantity:3}})`;
   expect(await workspaceFingerprint(root)).toEqual(before);
 });
 
-it('traces a selected procurement step, applies a one-field sample change through approval, and verifies a follow-up against the new version', async () => {
+it('warns on a simulated replay even when the answer has no citations', async () => {
+  const model = createRehearsablePaymentModel();
+  model.stories[0]!.steps.at(-1)!.provenance = 'simulation';
+  const { host, responses, task } = await setup('R', undefined, model);
+  const focus = await host.focus({
+    flowId: 'payment',
+    stepRef: 'payment#confirm',
+  });
+  if (!focus) throw Error('Missing payment focus');
+  responses.push(
+    (request) => {
+      const { state, currentFocus } = taskInput(request);
+      return [
+        {
+          name: 'rehearse',
+          args: { mode: 'replay', base: state.base, ref: currentFocus.flow },
+        },
+      ];
+    },
+    (request) => {
+      expect(lastTool(request)).toMatchObject({
+        status: 'ok',
+        mode: 'replay',
+        passed: true,
+        provenance: 'simulation',
+      });
+      return finish('付款完成。');
+    },
+  );
+  expect(
+    await task.run({ turnId: 'simulate', text: '回放付款故事。', focus }),
+  ).toMatchObject({
+    status: 'completed',
+    answer: {
+      answer: '本回答使用了模拟样例，不能据此确认实际业务记录。\n\n付款完成。',
+      citations: [],
+    },
+  });
+});
+
+it('traces a selected procurement step, saves a one-field sample edit, and replays the new version explicitly', async () => {
   const { document } = await readWorkspaceSnapshot(
     resolve(
       import.meta.dirname,
@@ -1441,26 +1550,50 @@ it('traces a selected procurement step, applies a one-field sample change throug
     ];
   });
   const before = await workspaceFingerprint(root);
-  expect(
-    await task.run({
-      turnId: 'edit',
-      text: '仅把该步骤示例数量改成12，保存后回放',
-      focus: requested,
-    }),
-  ).toMatchObject({
-    status: 'paused',
-    reason: 'needs_approval',
-    progress: [{ status: 'needs_approval' }],
+  responses.push(
+    async (request) => {
+      expect(lastTool(request)).toMatchObject({
+        status: 'previewed',
+        committed: false,
+      });
+      expect(await workspaceFingerprint(root)).toBe(before);
+      const { state, currentFocus } = taskInput(request);
+      return [
+        {
+          name: 'rehearse',
+          args: { mode: 'replay', base: state.base, ref: currentFocus.flow },
+        },
+      ];
+    },
+    async (request) => {
+      expect(lastTool(request)).toMatchObject({ status: 'deferred' });
+      expect(await workspaceFingerprint(root)).toBe(before);
+      return finish('拟将申请数量改为 12；保存后执行正式回放。');
+    },
+  );
+  const edited = await task.run({
+    turnId: 'edit',
+    text: '仅把该步骤示例数量改成12，保存后正式回放',
+    focus: requested,
   });
-  expect(await workspaceFingerprint(root)).toEqual(before);
-  const proposal = host.proposal();
-  if (!proposal) throw Error('Expected trusted approval');
-  const committed = await host.decide({
-    ...proposal,
-    approver: 'editor',
-    approved: true,
+  expect(edited).toMatchObject({ status: 'completed' });
+  expect(edited.progress.map(({ status }) => status)).toEqual([
+    'previewed',
+    'committed',
+  ]);
+  const committed = edited.progress.at(-1);
+  if (committed?.status !== 'committed') throw Error(JSON.stringify(edited));
+  expect(edited.replay).toMatchObject({
+    status: 'ok',
+    mode: 'replay',
+    base: committed.base,
+    passed: true,
+    compiledCount: 3,
+    totalCount: 3,
+    sources: expect.arrayContaining([
+      expect.objectContaining({ field: 'values.total_amount', value: 600 }),
+    ]),
   });
-  if (committed.status !== 'committed') throw Error(JSON.stringify(committed));
   const after = await readWorkspaceSnapshot(root);
   const story = after.document.stories.find(({ id }) => id === 'payment')!;
   const old = document.stories.find(({ id }) => id === 'payment')!;
@@ -1475,11 +1608,8 @@ it('traces a selected procurement step, applies a one-field sample change throug
   expect(refreshed.ref).not.toEqual(requested.ref);
   responses.push(
     (request) => {
-      const { state, currentFocus, recovered } = taskInput(request);
-      expect(state.base).not.toEqual(originalBase);
-      expect(recovered).toMatchObject([
-        { status: 'committed', base: committed.base },
-      ]);
+      const { state, currentFocus } = taskInput(request);
+      expect(state.base).toEqual(committed.base);
       return [
         {
           name: 'rehearse',
@@ -1548,7 +1678,7 @@ it('traces a selected procurement step, applies a one-field sample change throug
   expect(
     await task.run({
       turnId: 'replay',
-      text: '批准后回放整个故事',
+      text: '回放已保存的整个故事',
       focus: refreshed,
     }),
   ).toMatchObject({
@@ -1653,8 +1783,11 @@ it('corrects a bad tool parameter, accepts distinct empty searches, and register
           randomUUID(),
           turn.signal,
         );
-        expect(receipt).toMatchObject({ status: 'needs_approval' });
-        return { stopReason: 'blocked' };
+        expect(receipt).toMatchObject({
+          status: 'previewed',
+          committed: false,
+        });
+        return { stopReason: 'end_turn', text: finish('青禾物流待本轮保存。') };
       },
       dispose: async () => undefined,
     },
@@ -1666,16 +1799,9 @@ it('corrects a bad tool parameter, accepts distinct empty searches, and register
       text: '在课程业务领域只登记独立主体青禾物流',
     }),
   ).toMatchObject({
-    status: 'paused',
-    reason: 'needs_approval',
-    progress: [{ status: 'needs_approval' }],
+    status: 'completed',
+    progress: [{ status: 'previewed' }, { status: 'committed' }],
   });
-  expect((await readWorkspaceSnapshot(root)).document).toEqual(before.document);
-  const proposal = host.proposal();
-  if (!proposal) throw Error('Expected approval for domain membership change');
-  expect(
-    await host.decide({ ...proposal, approved: true, approver: 'editor' }),
-  ).toMatchObject({ status: 'committed' });
   const { document: after } = await readWorkspaceSnapshot(root);
   const subject = after.entities.find(({ label }) => label === '青禾物流');
   if (subject?.category !== 'participant')

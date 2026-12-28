@@ -11,10 +11,12 @@ import {
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
+  ModelingRehearseResponseSchema,
   negotiateModelingProtocol,
   sameModelingBase,
   type ModelingBase,
   type ModelingExecuteResponse,
+  type ModelingRequest,
 } from '@evidence/protocol/modeling';
 import { digestBytes, digestCanonicalJson } from '@evidence/schema';
 import {
@@ -25,12 +27,17 @@ import {
   type ModelingTurnBudget,
 } from './agentBudget.js';
 import {
-  MODELING_CREATION_SYNTAX,
+  MODELING_FIRST_DRAFT_INSTRUCTIONS,
   MODELING_TASK_INSTRUCTIONS,
   prepareModelingTaskTurn,
   type ModelingTaskInput,
   type ModelingTaskRecord,
 } from './agentTurnPreparation.js';
+import {
+  draftPatternHints,
+  firstDraftBrief,
+  type DraftContextReader,
+} from './draftingContext.js';
 import {
   CitationLedger,
   parseModelingAnswer,
@@ -86,6 +93,7 @@ type Result =
 
 export type ModelingTaskResult = Result & {
   progress: ModelingExecuteResponse[];
+  replay?: ReturnType<typeof ModelingRehearseResponseSchema.parse>;
   record?: ModelingTaskRecord;
 };
 
@@ -142,8 +150,28 @@ export interface ModelingTask {
   ): Promise<ModelingCitationResolution>;
 }
 
+type ReplayRequest = Extract<
+  Extract<ModelingRequest, { name: 'rehearse' }>['arguments'],
+  { mode: 'replay' }
+>;
+
+/** Local publication capability. It never appears on the provider or MCP tool list. */
+export interface ModelingWriteTurn {
+  replayTargets(): { ref: ReplayRequest['ref']; title: string }[];
+  deferReplay(
+    request: ReplayRequest,
+  ): ((base: ModelingBase) => ReplayRequest) | undefined;
+  finish(
+    outcome: 'completed' | 'needs_approval' | 'discard',
+    signal: AbortSignal,
+  ): Promise<ModelingExecuteResponse | undefined>;
+}
+
 export interface ModelingTaskOptions {
-  port: ModelingPort;
+  port: ModelingPort & {
+    readDraftContext?: DraftContextReader;
+    beginTurn?(): ModelingWriteTurn;
+  };
   pi: PiModelingRunner;
   taskId: string;
   taskBudget?: ModelingGenerationLimits;
@@ -198,6 +226,14 @@ export function createModelingTask({
     active = true;
     const { turnId, text } = input;
     const signal = input.signal ?? new AbortController().signal;
+    let writeCollision = false;
+    let toolWindowOpen = true;
+    let inflightFingerprint: string | undefined;
+    let stagedInTurn = false;
+    let turn: ModelingWriteTurn | undefined;
+    let deferredReplay: ReturnType<ModelingWriteTurn['deferReplay']>;
+    let replay: ModelingTaskResult['replay'];
+    let committedInTurn = false;
     const start = performance.now();
     let lastProgress = start;
     let maxProgressGapMs = 0;
@@ -377,6 +413,7 @@ export function createModelingTask({
       let lastBase = state.base;
       let obstacle: { reason: ReadObstacle; attempts: number } | undefined;
       let rehearsed = false;
+      let rehearsedSimulation = false;
       const reads = new Set<string>();
       const focus = input.focus?.ref ?? activeRecord.target;
       let slice: IssuedModelingSource[] | undefined;
@@ -496,15 +533,33 @@ export function createModelingTask({
       const readableDraft =
         canWrite && draft?.program !== undefined ? draft : undefined;
       const userSupplement = target?.userSupplement;
+      const brief =
+        canWrite && !draft && !recovered
+          ? firstDraftBrief(
+              text,
+              input.materials,
+              !!focus,
+              input.followPrevious,
+            )
+          : undefined;
+      const reuse = brief
+        ? await port.readDraftContext?.(
+            { base: boundBase, model: boundModel, brief },
+            signal,
+          )
+        : undefined;
+      if (reuse?.status === 'stale')
+        return { status: 'paused', reason: 'stale' };
+      if (reuse?.status === 'denied')
+        return { status: 'failed', reason: 'permission' };
       let outcome: Result | undefined;
       const transport = await pi.run({
         taskId,
         turnId,
         signal,
-        instructions:
-          !focus && offered.has('execute')
-            ? `${MODELING_TASK_INSTRUCTIONS}\n${MODELING_CREATION_SYNTAX}`
-            : MODELING_TASK_INSTRUCTIONS,
+        instructions: brief
+          ? `${MODELING_TASK_INSTRUCTIONS}\n${MODELING_FIRST_DRAFT_INSTRUCTIONS}`
+          : MODELING_TASK_INSTRUCTIONS,
         onTraceSpan: input.onTraceSpan,
         traceSpan: input.traceSpan,
         onStream:
@@ -522,6 +577,12 @@ export function createModelingTask({
           state: { ...preparation.context.state, mode },
           decisions: record.decisions,
           materials: input.materials,
+          ...(brief && {
+            draftingContext: {
+              patternHints: draftPatternHints(brief),
+              ...(reuse?.status === 'ok' && { existing: reuse.reuse }),
+            },
+          }),
           currentSlice: slice,
           currentFocus,
           nextSlice,
@@ -579,6 +640,7 @@ export function createModelingTask({
           }
         },
         async call(name, args, callId, toolSignal) {
+          if (!toolWindowOpen) return { status: 'stopped' };
           const started = performance.now();
           if (
             !offered.has(name) ||
@@ -597,6 +659,15 @@ export function createModelingTask({
           }
           const parsed = protocol.parseRequest(mode, name, args);
           if (!parsed.ok) {
+            if (
+              name === 'execute' &&
+              (stagedInTurn || pending?.status === 'unknown') &&
+              (!args ||
+                typeof args !== 'object' ||
+                !('intent' in args) ||
+                args.intent !== 'preview')
+            )
+              writeCollision = true;
             if ('denied' in parsed) {
               denied = true;
               toolEvent(name, callId, started, 'denied', false);
@@ -621,8 +692,52 @@ export function createModelingTask({
           const write =
             request.name === 'execute' ? request.arguments : undefined;
           const automaticRepair = draft?.status !== 'needs_facts';
+          if (stagedInTurn && request.name === 'rehearse') {
+            const resolveReplay =
+              request.arguments.mode === 'replay' &&
+              !deferredReplay &&
+              turn?.deferReplay(request.arguments);
+            if (resolveReplay) {
+              deferredReplay = resolveReplay;
+              toolEvent(name, callId, started, 'deferred', false);
+              return {
+                status: 'deferred',
+                next: '宿主将在成功保存后回放这个流程并单独报告结果。现在尚未执行，不要声称已通过。',
+              };
+            }
+            toolEvent(name, callId, started, 'not_executed', false);
+            return {
+              status: 'not_executed',
+              next: '候选演练见 rehearsals；请使用当前基线内有效的流程引用，每轮只安排一次保存后回放。',
+            };
+          }
           if (write) {
+            const fingerprint =
+              write.intent === 'apply'
+                ? digestCanonicalJson({ ...write, requireRehearsal: true })
+                : undefined;
+            if (committedInTurn && write.intent === 'apply') {
+              toolEvent(
+                name,
+                callId,
+                started,
+                'turn.single_candidate',
+                false,
+                write.operationId,
+              );
+              writeCollision = true;
+              return {
+                status: 'not_executed',
+                next: '本轮已经保存，不能再写入。说明尚未完成的改动；可在新一轮继续。',
+              };
+            }
             if (pending) {
+              if (
+                write.intent === 'apply' &&
+                (pending.operationId !== write.operationId ||
+                  inflightFingerprint !== fingerprint)
+              )
+                writeCollision = true;
               toolEvent(
                 name,
                 callId,
@@ -680,6 +795,7 @@ export function createModelingTask({
             if (write.intent === 'apply') {
               // Enforce candidate rehearsal for agent writes, including repairs.
               write.requireRehearsal = true;
+              inflightFingerprint = fingerprint;
               pending = { operationId: write.operationId, status: 'unknown' };
             } else {
               delete write.requireRehearsal;
@@ -691,7 +807,23 @@ export function createModelingTask({
               request.arguments,
               toolSignal,
             );
-            const validated = protocol.serializeResponse(request, raw);
+            const checkedRequest =
+              port.beginTurn &&
+              request.name === 'execute' &&
+              request.arguments.intent === 'apply' &&
+              raw &&
+              typeof raw === 'object' &&
+              'status' in raw &&
+              raw.status === 'previewed'
+                ? {
+                    ...request,
+                    arguments: {
+                      ...request.arguments,
+                      intent: 'preview' as const,
+                    },
+                  }
+                : request;
+            const validated = protocol.serializeResponse(checkedRequest, raw);
             if (!validated.ok) throw Error('modeling.response_invalid');
             const response = validated.result;
             const operation = write
@@ -725,6 +857,7 @@ export function createModelingTask({
               )
                 repairs++;
               if (operation.status === 'committed') {
+                committedInTurn = true;
                 firstCommitMs ??= performance.now() - start;
                 draft = undefined;
                 rehearsed = false;
@@ -805,10 +938,28 @@ export function createModelingTask({
               if (operation.status === 'committed') {
                 return {
                   ...operation,
-                  next: '已保存。只说明完成的改动和未通过的保存检查；用户若要求正式回放，再用新版本的引用调用 rehearse。',
+                  next: brief
+                    ? '已保存。用业务语言概括主线动作、结果和需要业务方拍板的关键口径（暂用选项与替代方案的后果）。演练值不证明实际发生。有未通过的保存检查时如实说明；只有用户要求正式回放才用新版本引用调用 rehearse。'
+                    : '已保存。只说明完成的改动和未通过的保存检查；用户若要求正式回放，再用新版本的引用调用 rehearse。',
                 };
               }
               if (operation.status === 'previewed') {
+                if (write?.intent === 'apply') {
+                  stagedInTurn = true;
+                  return {
+                    status: operation.status,
+                    operationId: operation.operationId,
+                    committed: false,
+                    replayTargets: turn?.replayTargets(),
+                    rehearsals: operation.rehearsals
+                      ?.slice(0, 3)
+                      .map((report) => ({
+                        ...report,
+                        gaps: report.gaps.slice(0, 3),
+                      })),
+                    next: '候选已就绪，尚未保存。不要再次执行 apply；本轮有效回答结束后宿主会核对版本并统一保存。用业务语言说明拟建模的动作、结果和演练缺口；模拟样本不是历史凭证，关键待确认口径应说明备选和业务影响。不要声称已保存或已通过正式回放。',
+                  };
+                }
                 return {
                   ...operation,
                   next: '未保存。对照业务目标查看 diff 和临时演练 rehearsals，区分新增缺口（introduced:true）与原有缺口；没有演练摘要不等于回放通过。若结果符合目标且用户要求保存，用同一 program 和新 UUID 提交 apply，不用预览回执当作工作稿。',
@@ -881,7 +1032,10 @@ export function createModelingTask({
             reads.add(fingerprint);
             madeProgress();
             report(empty ? 'empty' : response.status);
-            if ('mode' in response) rehearsed = true;
+            if ('mode' in response) {
+              rehearsed = true;
+              rehearsedSimulation ||= response.provenance === 'simulation';
+            }
             if ('view' in data && data.view === 'sources') {
               const items = citations.collect(response.base, data.items, true);
               return { ...response, data: { ...data, items } };
@@ -911,11 +1065,13 @@ export function createModelingTask({
           }
         },
       });
+      toolWindowOpen = false;
       return outcome ?? complete(transport);
 
       async function complete(result: PiModelingTurnResult): Promise<Result> {
         if (signal.aborted || result.stopReason === 'cancelled')
           return { status: 'cancelled' };
+        if (writeCollision) return { status: 'paused', reason: 'incomplete' };
         if (denied) return { status: 'failed', reason: 'permission' };
         if (pause) return { status: 'paused', reason: pause };
         if (result.stopReason === 'provider_error')
@@ -967,6 +1123,7 @@ export function createModelingTask({
           answer.answer,
           resolved.cited,
           answer.calculations,
+          rehearsedSimulation,
         );
         if (!rendered) return { status: 'invalid_answer', reason: 'citation' };
         // Publication rotates handles. Never persist the old trusted selection as a new ref.
@@ -1015,7 +1172,81 @@ export function createModelingTask({
 
     let result: Result;
     try {
-      result = await executeTurn();
+      turn = port.beginTurn?.();
+      try {
+        result = await executeTurn();
+      } catch {
+        result = signal.aborted
+          ? { status: 'cancelled' }
+          : { status: 'failed', reason: 'host_error' };
+      } finally {
+        toolWindowOpen = false;
+      }
+      if (turn) {
+        const receipt = await turn.finish(
+          result.status === 'completed'
+            ? 'completed'
+            : result.status === 'paused' && result.reason === 'needs_approval'
+              ? 'needs_approval'
+              : 'discard',
+          signal,
+        );
+        if (receipt) {
+          progress.push(receipt);
+          if (receipt.status === 'committed') {
+            firstCommitMs ??= performance.now() - start;
+            notifyProgress();
+            if (record) {
+              // The write is durable. Carry textual follow-up only if the
+              // committed revision is still current; old handles have expired.
+              const current = await readState().catch(() => undefined);
+              record =
+                current?.status === 'ok' &&
+                sameModelingBase(current.base, receipt.base) &&
+                current.data.mode === record.mode
+                  ? {
+                      ...record,
+                      model: current.data.model,
+                      base: current.base,
+                      target: current.data.target ?? current.data.selection,
+                      citations: [],
+                      decisions: record.decisions.filter(
+                        ({ source }) => !source,
+                      ),
+                    }
+                  : undefined;
+            }
+          } else if (receipt.status === 'unknown') {
+            pending = { operationId: receipt.operationId, status: 'unknown' };
+            result = { status: 'paused', reason: 'write_unknown' };
+          } else if (receipt.status === 'stale') {
+            result = { status: 'paused', reason: 'stale' };
+          } else if (receipt.status === 'denied') {
+            result = { status: 'failed', reason: 'permission' };
+          }
+          if (receipt.status === 'committed' && deferredReplay) {
+            const started = performance.now();
+            const request = deferredReplay(receipt.base);
+            try {
+              replay = ModelingRehearseResponseSchema.parse(
+                await port.call('rehearse', request, signal),
+              );
+            } catch {
+              replay = {
+                status: 'denied',
+                reason: signal.aborted ? 'replay.cancelled' : 'replay.failed',
+              };
+            }
+            toolEvent(
+              'rehearse',
+              `${turnId}:saved-replay`,
+              started,
+              replay.status,
+              true,
+            );
+          }
+        }
+      }
     } catch {
       result = signal.aborted
         ? { status: 'cancelled' }
@@ -1038,7 +1269,12 @@ export function createModelingTask({
       approvalWaitMs,
       budgetOverride,
     });
-    return { ...result, progress, record: record && structuredClone(record) };
+    return {
+      ...result,
+      progress,
+      ...(replay && { replay }),
+      record: record && structuredClone(record),
+    };
   }
 
   return {

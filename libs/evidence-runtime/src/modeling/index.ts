@@ -30,14 +30,22 @@ import {
   type ModelingSourceLocation,
 } from '@evidence/protocol/modeling';
 import { newReadRoleConflict } from '../authoring.js';
-import { Drafts, type Draft } from './drafts.js';
 import { DEFAULT_MODELING_TURN_LIMITS } from './agentBudget.js';
+import {
+  collectDraftReuse,
+  type DraftContextReader,
+} from './draftingContext.js';
+import { Drafts, type Draft } from './drafts.js';
+import type { ModelingWriteTurn } from './agent.js';
 import { GuidePages, MODELING_GUIDE_VERSION } from './guides.js';
 import { inspect, entityKind, pending, References } from './inspect.js';
 import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
 import { differences, type Targets } from './changes.js';
 import { rehearse } from './rehearse.js';
-import { rehearseCandidate } from './candidate.js';
+import {
+  rehearseCandidate,
+  validateCandidateCounterexamples,
+} from './candidate.js';
 import { denied, unknown, lifetime } from './receipts.js';
 import {
   Workspace,
@@ -91,6 +99,16 @@ type Proposal = {
   session: OpenState['session'];
   next: References;
   facts?: string[];
+};
+type PendingPublication = Pick<
+  Proposal,
+  'draft' | 'operation' | 'session' | 'next' | 'source'
+>;
+type WriteTurn = {
+  attempted?: boolean;
+  candidate?: PendingPublication;
+  proposal?: Proposal;
+  conflict?: Result;
 };
 type Decision = {
   proposalRef: Approval['proposalRef'];
@@ -149,6 +167,7 @@ export async function openModelingWorkspace(
   const guides = new GuidePages();
   let closed = false;
   let proposal: Proposal | undefined;
+  let writeTurn: WriteTurn | undefined;
   let lastDecision:
     | { key: string; receipt: Result; authority: string }
     | undefined;
@@ -231,6 +250,16 @@ export async function openModelingWorkspace(
     }
     return result;
   }
+  function retire(
+    op: Publication,
+    reason: 'proposal.abandoned' | 'candidate.abandoned',
+  ) {
+    const cached = memory.get(op.operationId);
+    if (cached) {
+      cached.result = denied(op.operationId, reason);
+      cached.expires = now() + lifetime;
+    }
+  }
   function previous(
     current: OpenState,
     id: string,
@@ -285,11 +314,17 @@ export async function openModelingWorkspace(
     authority: string,
     fingerprint: string,
     signal?: AbortSignal,
+    turn?: WriteTurn,
   ): Promise<Result> {
     const { base, session, snapshot } = current;
     const { operationId } = args;
     if (!authorized(authority, signal))
       return denied(operationId, 'grant.revoked');
+    if (turn && (turn.candidate || turn.proposal || turn.conflict)) {
+      const result = denied(operationId, 'turn.single_candidate');
+      if (args.intent === 'apply') turn.conflict ??= result;
+      return result;
+    }
     if (!sameModelingBase(base, args.base)) return stale(operationId, base);
     if (current.book.uncertain)
       return args.intent === 'apply'
@@ -451,6 +486,10 @@ export async function openModelingWorkspace(
       drafts.discard(draft.editId);
       return denied(operationId, 'scope.denied');
     }
+    if (delta.reviewDecision) {
+      drafts.discard(draft.editId);
+      return denied(operationId, 'review.host_only');
+    }
     const { diff, impact, requiredApprovals } = delta;
     const approvals = g.approveEach ? impact : requiredApprovals;
     const candidate =
@@ -471,20 +510,31 @@ export async function openModelingWorkspace(
       if (questions.length) return askForFacts(questions);
       if (diagnostics.length) return invalid(diagnostics);
     }
-    if (host?.checked || args.intent === 'preview') {
-      const checked = {
-        ...common,
-        status: 'previewed' as const,
-        ...(candidate && { rehearsals: candidate.rehearsals }),
-        diff,
-        impact,
-        requiredApprovals: approvals,
-        gaps: pending(prepared.document, refs, g).map((p) => ({
-          code: 'assumption.pending',
-          ref: p.ref,
-          message: p.title,
-        })),
-      };
+    if (delta.changes.length) {
+      const diagnostics = validateCandidateCounterexamples(
+        doc,
+        prepared.document,
+        plan,
+      );
+      if (diagnostics.length) return invalid(diagnostics);
+    }
+    const checked =
+      host?.checked || args.intent === 'preview' || turn
+        ? {
+            ...common,
+            status: 'previewed' as const,
+            ...(candidate && { rehearsals: candidate.rehearsals }),
+            diff,
+            impact,
+            requiredApprovals: approvals,
+            gaps: pending(prepared.document, refs, g).map((p) => ({
+              code: 'assumption.pending',
+              ref: p.ref,
+              message: p.title,
+            })),
+          }
+        : undefined;
+    if (checked) {
       host?.checked?.(
         base,
         checked,
@@ -571,7 +621,18 @@ export async function openModelingWorkspace(
         changes: delta,
         source: snapshot.sourceDigest,
       };
+      if (turn) turn.proposal = proposal;
       return response;
+    }
+    if (turn) {
+      turn.candidate = {
+        draft,
+        operation: op,
+        session,
+        next,
+        source: snapshot.sourceDigest,
+      };
+      return checked!;
     }
     try {
       return await publish(current, op, next);
@@ -585,25 +646,40 @@ export async function openModelingWorkspace(
     signal?: AbortSignal,
   ): Promise<Result> {
     const id = args.operationId;
+    const turn = writeTurn;
     const fingerprint = digest(args),
       authority = digest(g);
     const running = inflight.get(id);
-    if (running)
-      return running.fingerprint === fingerprint &&
+    if (running) {
+      if (
+        running.fingerprint === fingerprint &&
         authority === running.authority
-        ? running.result
-        : Promise.resolve(denied(id, 'operation.reused'));
+      )
+        return running.result;
+      const conflict = denied(id, 'operation.reused');
+      if (turn && args.intent === 'apply') turn.conflict ??= conflict;
+      return Promise.resolve(conflict);
+    }
+    if (turn) turn.attempted = true;
     const result = workspace
       .run(async (current) => {
         if (!authorized(authority, signal)) return denied(id, 'grant.revoked');
         update(current, g);
         const prior = previous(current, id, authority, fingerprint);
-        if (prior)
+        if (prior) {
+          if (
+            turn &&
+            args.intent === 'apply' &&
+            prior.status === 'denied' &&
+            prior.reason === 'operation.reused'
+          )
+            turn.conflict ??= prior;
           return args.intent === 'preview' && prior.status === 'unknown'
             ? denied(id, 'operation.expired')
             : prior;
+        }
         return remember(
-          await execute(current, args, g, authority, fingerprint, signal),
+          await execute(current, args, g, authority, fingerprint, signal, turn),
           fingerprint,
           authority,
         );
@@ -619,7 +695,146 @@ export async function openModelingWorkspace(
     inflight.set(id, { fingerprint, authority, result });
     return result;
   }
+  function beginTurn(): ModelingWriteTurn {
+    if (writeTurn) throw Error('modeling.turn_active');
+    const turn: WriteTurn = {};
+    writeTurn = turn;
+    // Kept off the tool list: a provider cannot publish or approve its draft.
+    return {
+      replayTargets() {
+        const candidate = turn.candidate;
+        if (writeTurn !== turn || !candidate || grant()?.contexts !== 'all')
+          return [];
+        const { document, affected } = candidate.operation;
+        const flows = [];
+        for (const id of affected) {
+          const story = document.stories.find((story) => story.id === id);
+          const journey =
+            !story && document.journeys.find((journey) => journey.id === id);
+          const flow = story || journey;
+          if (!flow) continue;
+          const kind = story ? ('story' as const) : ('journey' as const);
+          flows.push({
+            ref: { ...refs.issue(kind, id), kind },
+            title: flow.title,
+          });
+          if (flows.length === 4) break;
+        }
+        return flows;
+      },
+      deferReplay(request) {
+        const candidate = turn.candidate;
+        if (
+          writeTurn !== turn ||
+          !candidate ||
+          grant()?.contexts !== 'all' ||
+          !sameModelingBase(request.base, candidate.draft.base)
+        )
+          return;
+        const key = refs.resolve(request.ref);
+        if (!key) return;
+        const { kind } = request.ref;
+        const ref = candidate.next.issue(kind, key);
+        return (base) => ({ mode: 'replay', base, ref: { ...ref, kind } });
+      },
+      async finish(outcome, signal) {
+        if (writeTurn !== turn) throw Error('modeling.turn_inactive');
+        try {
+          if (!turn.attempted) return;
+          return await workspace.run(async (current) => {
+            const abandoned = turn.conflict || signal.aborted;
+            const proposed = turn.proposal;
+            if (
+              proposed &&
+              proposal === proposed &&
+              (abandoned || outcome !== 'needs_approval')
+            ) {
+              proposal = undefined;
+              drafts.discard(proposed.draft.editId);
+              retire(proposed.operation, 'proposal.abandoned');
+            }
+            const staged = turn.candidate;
+            if (!staged) return turn.conflict;
+            const { operation: op, draft, source, session, next } = staged;
+            if (abandoned || outcome !== 'completed') {
+              retire(op, 'candidate.abandoned');
+              return turn.conflict;
+            }
+            const result =
+              !sameModelingBase(draft.base, current.base) ||
+              source !== current.snapshot.sourceDigest ||
+              session !== current.session
+                ? stale(op.operationId, current.base)
+                : await publish(
+                    current,
+                    {
+                      ...op,
+                      verify: () => !signal.aborted && op.verify(),
+                    },
+                    next,
+                  );
+            const g = grant();
+            if (g) remember(result, op.fingerprint, digest(g));
+            return result;
+          });
+        } catch (error) {
+          if (!(error instanceof ModelTransactionUnknownError)) throw error;
+          const candidate = turn.candidate;
+          if (candidate && outcome === 'completed')
+            return unknown(candidate.operation.operationId);
+          return turn.conflict;
+        } finally {
+          if (turn.candidate) {
+            const { draft, operation } = turn.candidate;
+            drafts.discard(draft.editId);
+            // Only a committed or terminal outcome may outlive a staged preview.
+            if (
+              memory.get(operation.operationId)?.result.status === 'previewed'
+            )
+              memory.delete(operation.operationId);
+          }
+          writeTurn = undefined;
+        }
+      },
+    };
+  }
+  const readDraftContext: DraftContextReader = async (request, signal) => {
+    signal?.throwIfAborted();
+    const g = grant();
+    if (!g || g.mode === 'R') return { status: 'denied' };
+    const authority = digest(g);
+    const result = await workspace
+      .run(async (current) => {
+        signal?.throwIfAborted();
+        if (!authorized(authority, signal))
+          return { status: 'denied' } as const;
+        update(current, g);
+        const {
+          base,
+          snapshot: { document },
+        } = current;
+        if (
+          !sameModelingBase(base, request.base) ||
+          request.model.kind !== 'model' ||
+          refs.resolve(request.model) !== document.manifest.id
+        )
+          return { status: 'stale' } as const;
+        return {
+          status: 'ok',
+          reuse: collectDraftReuse(document, g.contexts, refs, request.brief),
+        } as const;
+      })
+      .catch((error) => {
+        if (!(error instanceof ModelTransactionUnknownError)) throw error;
+        return { status: 'denied' } as const;
+      });
+    signal?.throwIfAborted();
+    return authorized(authority, signal) ? result : { status: 'denied' };
+  };
   const port = {
+    // Additional host capabilities, not part of the serialized MCP contract.
+    beginTurn,
+    readDraftContext,
     listTools() {
       const g = grant();
       return g ? protocol.listTools(g.mode) : [];
@@ -843,6 +1058,23 @@ export async function openModelingWorkspace(
         if (!live || digest(live) !== authority)
           return { status: 'denied', reason: 'grant.revoked' };
       }
+      // A local prompt may stage an apply; this is not a V2 MCP apply receipt.
+      if (
+        writeTurn &&
+        request.name === 'execute' &&
+        request.arguments.intent === 'apply' &&
+        result.status === 'previewed'
+      ) {
+        const validated = protocol.serializeResponse(
+          {
+            ...request,
+            arguments: { ...request.arguments, intent: 'preview' },
+          },
+          result,
+        );
+        if (!validated.ok) throw Error(validated.error.code);
+        return validated.result;
+      }
       const wire = protocol.serializeResponse(request, result);
       if (!wire.ok)
         throw Error(wire.error.code + ': ' + JSON.stringify(wire.error.issues));
@@ -850,11 +1082,15 @@ export async function openModelingWorkspace(
         host?.read?.(request, wire.result, reading.document, reading.refs);
       return wire.result;
     },
-  } satisfies ModelingPort;
+  } satisfies ModelingPort & {
+    beginTurn: typeof beginTurn;
+    readDraftContext: typeof readDraftContext;
+  };
   async function decide(
     decision: Decision,
     signal?: AbortSignal,
   ): Promise<Result> {
+    if (writeTurn) throw Error('modeling.turn_active');
     const key = digest([
       decision.proposalRef,
       decision.digest,

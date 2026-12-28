@@ -49,12 +49,12 @@ flowchart TD
 
 [手工编辑器](../../../libs/evidence-runtime/src/editor.ts)在提交前检查写权限、并发版本和磁盘冲突。一旦候选引入同一角色同时允许和拒绝的查阅冲突（`API_READ_ROLE_CONFLICT`），不会进入历史或保存队列；[工作台预检](../../../libs/evidence-runtime/src/modeling/index.ts)也拦截这类新增冲突。算子业务回执不等于文档差异：例如 `grow_contract` 回执按输入合同分组给业务键，编辑器返回的 `createdIds` 来自实际差异。人工裁决和术语改名可同时留下随事务撤销的检查点。
 
-工作台按[候选差异和受影响流程](../../../libs/evidence-runtime/src/modeling/changes.ts)复查授权范围并确定审批，不能由调用方的写集绕过。修改或删除既有对象、新规则、争议、高影响假设、带经办人的关系和需重新验证的既有流程都可能要求批准。确认经办授权事实与批准具体变更是两次决策。切换讨论／编辑权限要创建新任务；旧任务不能继承新的写权限。
+工作台按[候选差异和受影响流程](../../../libs/evidence-runtime/src/modeling/changes.ts)复查授权范围，不能由调用方的写集绕过。普通写入直接保存；删除、批量覆盖、修改已确认口径及其依据、变更经办授权，或明确开启逐笔审批时，仍由可信宿主批准。待确认假设（包括高影响假设）和待审争议可以直接登记，不能由 EML 裁决。确认经办授权事实与批准具体变更是两次决策。切换讨论／编辑权限要创建新任务；旧任务不能继承新的写权限。
 
 ### 区分版本、回执和落盘
 
 - **手工编辑先改内存。** 同一操作号、同一请求返回原回执，同号异请求拒绝。`revision` 是编辑器当前版本，`persistedRevision` 才是已保存的版本。保存失败不等于撤销内存修改。
-- **工作台先核实保存，再采纳候选。** 预览、拒绝和无变化不发布。[发布服务](../../../libs/evidence-runtime/src/modeling/workspace.ts)以 `sourceDigest` 防止覆盖磁盘源文件，写前重验授权与提案，写后读取磁盘并核对源摘要、模型摘要，才在会话采纳。结果不明时用 `inspect` 的 `operation` 视图或 `workbench verify --operation <uuid>` 查原操作，不要重发为新操作。
+- **一轮普通建模只产生一次保存。** 把关联修改提交为一个候选；在写入回执出现前，预检结果不代表已经落盘。[发布服务](../../../libs/evidence-runtime/src/modeling/workspace.ts)以 `sourceDigest` 防止覆盖磁盘源文件，写前复查授权与版本，写后重新读取模型，才在会话采纳并留下可撤回的 Checkpoint。显式预览、拒绝和无变化不发布。结果不明时用 `inspect` 的 `operation` 视图或 `workbench verify --operation <uuid>` 查原操作，不要重发为新操作。
 - **三种校验对象不可互换。** 会话 revision/digest 绑定内存计划，工作区 revision/模型摘要绑定工作台请求，`sourceDigest` 保护磁盘源文件。审批期间可发生人工编辑，旧候选不能覆盖新基线。提交回执、对新保存模型的履约回放和目标系统 HTTP 验收是不同结果，后两者失败不回滚已核实的保存。
 
 ### 不从新指令规划的操作

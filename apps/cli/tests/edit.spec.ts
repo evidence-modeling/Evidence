@@ -224,6 +224,18 @@ Party("Shop", {domain:catalog})`,
     expect(entityFacts(emlModel.document)).toEqual(facts);
 
     writeFileSync(program, 'Change(FindParty("Shop"), {label:"New Shop"})');
+    expect(
+      workbenchEvents(
+        call(eml, ['workbench', 'apply', '--input', program, '--json']),
+      ).at(-1),
+    ).toMatchObject({
+      kind: 'task.finished',
+      status: 'completed',
+      saved: true,
+    });
+    writeFileSync(program, 'Context("Unused catalog",{kind:"pre_contract"})');
+    call(eml, ['workbench', 'apply', '--input', program]);
+    writeFileSync(program, 'Remove(FindContext("Unused catalog"))');
     const saved = savedFiles(eml);
     // Even an affirmative response on piped stdin is not approval authority.
     const blocked = call(

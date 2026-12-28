@@ -28,6 +28,7 @@ import {
 import {
   createWorkspace,
   readWorkspaceSnapshot,
+  saveWorkspace,
   workspaceFingerprint,
 } from '../workspaces.js';
 import { openModelingWorkspace, type ModelingGrant } from './index.js';
@@ -427,7 +428,7 @@ const contract = FindEvidence(c,"采购协议")
 const story = Story("签署采购协议",{context:c})
 Perform(story,contract,{id:"signed",actor:FindRole(c,"采购方"),target:FindRole(c,"供应方"),activity:"签署",asOf:"2026-03-31T10:00:00Z",values:{quantity:1,total_minor_units:100}})`;
 
-it('records a high-impact assumption through trusted approval but keeps the assumption pending, including after reopen', async () => {
+it('saves a high-impact assumption directly and keeps it pending, including after reopen', async () => {
   const purchase = await workspace();
   const host = await purchase.open();
   await apply(host, signingFixture, 'procurement definition');
@@ -435,9 +436,6 @@ it('records a high-impact assumption through trusted approval but keeps the assu
     'DeclareFields(FindEvidence(FindContext("采购合同"),"采购协议"),{quantity:Integer(),totalMinorUnits:Integer()})';
   const probe = await purchase.open({ task: 'duplicate-field-probe' });
   expect(await execute(host, await request(host, newFields))).toMatchObject({
-    status: 'needs_approval',
-  });
-  expect(await host.decide(approval(host))).toMatchObject({
     status: 'committed',
   });
   expect(await execute(probe, await request(probe, newFields))).toMatchObject({
@@ -505,15 +503,7 @@ SupportingEvidence(contract,"采购询价原件",{issuer:FindRole(c,"采购方")
     diagnostics: [{ code: 'field.unknown' }],
   });
   const applyArgs = await request(host, program);
-  const proposed = await execute(host, applyArgs);
-  expect(proposed).toMatchObject({
-    status: 'needs_approval',
-    impact: [{ ref: { kind: 'assumption' }, summary: '新增 · 现付不计折扣' }],
-  });
-  expect((await readWorkspaceSnapshot(purchase.root)).sourceDigest).toBe(
-    before.sourceDigest,
-  );
-  const granted = await host.decide(approval(host));
+  const granted = await execute(host, applyArgs);
   if (granted.status !== 'committed') throw new Error(JSON.stringify(granted));
   const saved = await readWorkspaceSnapshot(purchase.root);
   expect(saved.document.assumptions).toMatchObject([
@@ -591,7 +581,7 @@ Dispute(step,{title:"采购账款争议",challengerRole:"采购方",claim:"应�
   host.close();
 });
 
-it('requires approval to replace rule semantics and refuses deletion of a referenced definition', async () => {
+it('requires approval to change a rule used by a confirmed decision and refuses deletion of its referenced definition', async () => {
   const purchase = await workspace();
   const host = await purchase.open();
   await apply(host, p.identityProgram, 'purchase identities');
@@ -601,8 +591,40 @@ it('requires approval to replace rule semantics and refuses deletion of a refere
   await apply(host, p.mobileOpeningProgram, 'purchase opening');
   const valid = await rehearsal(host, await refOf(host, 'mobile_purchase'));
   complete(valid, 6, 'before rule change');
-  const before = await readWorkspaceSnapshot(purchase.root);
   const opened = `const c = FindContext(${JSON.stringify(p.sales)})\nconst opened = FindEvidence(c,${JSON.stringify(p.saleDefs.openedDef)})`;
+  const original = await readWorkspaceSnapshot(purchase.root);
+  const rule = requireValue(
+    original.document.rules.find(({ label }) => label === '开通期限和账号匹配'),
+    'opening guard',
+  );
+  const story = requireValue(
+    original.document.stories.find(({ steps }) =>
+      steps.some(({ id }) => id === 'opened'),
+    ),
+    'opening story',
+  );
+  original.document.assumptions = [
+    {
+      type: 'assumption',
+      id: 'opening-deadline',
+      impact: 'high',
+      category: 'deadline_and_breach',
+      status: 'user_confirmed',
+      summary: '开通期限和账号匹配',
+      rationale: '业务方已核对开通期限。',
+      currentChoice: '沿用原单时限',
+      alternatives: [
+        {
+          id: 'extension',
+          label: '延长时限',
+          businessEffect: '延后开通截止。',
+        },
+      ],
+      targetRefs: [{ storyId: story.id, stepId: 'opened', ruleIds: [rule.id] }],
+    },
+  ];
+  await saveWorkspace(purchase.root, original.document, original.sourceDigest);
+  const before = await readWorkspaceSnapshot(purchase.root);
   expect(
     await execute(host, await request(host, `${opened}\nRemove(opened)`)),
   ).toMatchObject({
@@ -1391,7 +1413,7 @@ it('C08 opens each actual original after a cache-free read-only reopen', async (
 
 it('C09 refuses partial changes, stale approval and cross-subject replays; duplicate approval creates one checkpoint', async () => {
   const { root, open, advanceClock } = await workspace();
-  const h = await open();
+  const h = await open({ approveEach: true });
   await apply(h, p.identityProgram, 'transaction baseline');
   const original = await workspaceFingerprint(root);
   const base = (await state(h)).base;
@@ -1435,7 +1457,7 @@ it('C09 refuses partial changes, stale approval and cross-subject replays; dupli
   expect(cancelled).toMatchObject({ committed: false });
   expect(await workspaceFingerprint(root)).toBe(original);
   const first = await request(h, rename);
-  const secondHost = await open();
+  const secondHost = await open({ approveEach: true });
   const second = await request(
     secondHost,
     rename.replace('新平台', '另一窗口'),

@@ -1,9 +1,16 @@
-import { diffDomainModels } from '@evidence/model-core';
+import {
+  createDomainGraph,
+  diffDomainModels,
+  projectRehearsalFacts,
+  resolveStory,
+  type DomainGraph,
+} from '@evidence/model-core';
 import type {
   ModelingExecuteResponse,
   ModelingRef,
 } from '@evidence/protocol/modeling';
 import {
+  canonicalStepRef,
   entityKindLabel,
   equalJsonData,
   type DomainModelDocument as Document,
@@ -12,6 +19,96 @@ import { entityKind, type References } from './inspect.js';
 
 type Preview = Extract<ModelingExecuteResponse, { status: 'previewed' }>;
 export type Targets = readonly { id: string; fields: readonly string[] }[];
+
+type Change = { kind: ModelingRef['kind']; key: string };
+type Impact = Preview['impact'][number];
+type ReviewTarget = { storyId: string; stepId?: string };
+
+const presentation = {
+  label: true,
+  title: true,
+  summary: true,
+  description: true,
+  storytelling: true,
+  cast: true,
+  testCases: true,
+  activity: true,
+  narration: true,
+  tags: true,
+  notes: true,
+};
+const nonStructuralStepFields = {
+  values: true,
+  asOf: true,
+  activity: true,
+  narration: true,
+  sequence: true,
+};
+
+function storyOf(doc: Document, id: string) {
+  return (
+    doc.stories.find((story) => story.id === id) ??
+    doc.readStories.find((story) => story.id === id) ??
+    doc.domainStories?.find((story) => story.id === id)
+  );
+}
+
+function stepOf(doc: Document, { storyId, stepId }: ReviewTarget) {
+  return storyOf(doc, storyId)?.steps.find(({ id }) => id === stepId);
+}
+
+function reviewedFieldProjection(doc: Document, readGraph: () => DomainGraph) {
+  const facts = new Map<
+    string,
+    ReturnType<typeof projectRehearsalFacts> | undefined
+  >();
+  return (target: { storyId: string; stepId: string }, field: string) => {
+    const step = stepOf(doc, target);
+    if (!step || !('workObjectRef' in step)) return;
+    if (field === 'asOf') return { value: step.asOf };
+    if (Object.hasOwn(step.values, field)) return { value: step.values[field] };
+    if (!facts.has(target.storyId)) {
+      let resolved: ReturnType<typeof resolveStory> | undefined;
+      try {
+        resolved = resolveStory(doc, target.storyId);
+      } catch {
+        // Draft prerequisites may not yet be resolved.
+      }
+      facts.set(
+        target.storyId,
+        resolved && projectRehearsalFacts(readGraph(), resolved, true),
+      );
+    }
+    const story = facts.get(target.storyId);
+    const ref = canonicalStepRef(target.storyId, target.stepId);
+    const visited = new Map<string, Set<string>>();
+    const dependencies: unknown[] = [];
+    const visit = (ref: string, field: string) => {
+      const fields = visited.get(ref) ?? new Set<string>();
+      if (fields.has(field)) return;
+      visited.set(ref, fields);
+      fields.add(field);
+      const fact = story?.get(ref);
+      const trace = fact?.receiptFields?.[field];
+      if (!trace) return;
+      dependencies.push({ ref, field, trace });
+      if (trace.kind === 'reference')
+        visit(trace.source.ref, trace.source.attribute);
+      else
+        for (const source of trace.operands)
+          visit(source.ref, source.attribute);
+    };
+    visit(ref, field);
+    return { value: story?.get(ref)?.values[field], dependencies };
+  };
+}
+
+function materialFields(object: object, ignored: object) {
+  return Object.fromEntries(
+    Object.entries(object).filter(([field]) => !Object.hasOwn(ignored, field)),
+  );
+}
+
 export function differences(
   before: Document,
   after: Document,
@@ -23,8 +120,13 @@ export function differences(
   const impact: Preview['impact'] = [],
     diff: Preview['diff'] = [],
     requiredApprovals: Preview['impact'] = [];
-  const changes: { kind: ModelingRef['kind']; key: string }[] = [];
+  const changes: Change[] = [];
+  const overwrites: Impact[] = [];
+  const approvals = new Set<Impact>();
+  const changedRows = new Map<string, Impact>();
+  const materialRows = new Map<string, Impact>();
   let allowed = true;
+  let reviewDecision = false;
   function add(
     kind: ModelingRef['kind'],
     key: string,
@@ -40,17 +142,35 @@ export function differences(
       summary: `${!previous ? '新增' : !value ? '移除' : '修改'} · ${title}`,
     };
     impact.push(item);
+    changedRows.set(key, item);
     if (
-      previous ||
-      kind === 'rule' ||
-      kind === 'dispute' ||
-      (kind === 'assumption' &&
-        value &&
-        'impact' in value &&
-        value.impact === 'high') ||
-      (kind === 'relationship' && value && 'representativeRefs' in value)
+      !value ||
+      (kind === 'relationship' &&
+        !equalJsonData(
+          (previous && Reflect.get(previous, 'representativeRefs')) ?? [],
+          Reflect.get(value, 'representativeRefs') ?? [],
+        ))
     )
-      requiredApprovals.push(item);
+      approvals.add(item);
+    if (kind === 'assumption' || kind === 'dispute') {
+      const draftStatus =
+        kind === 'assumption' ? 'ai_assumed' : 'pending_review';
+      const priorStatus = previous && Reflect.get(previous, 'status');
+      const nextStatus = value && Reflect.get(value, 'status');
+      // Opening a review does not decide it. A previously accepted dispute may
+      // reopen when its proof changes, but the evidence edit still needs approval.
+      const reopensDispute =
+        kind === 'dispute' &&
+        priorStatus === 'accepted' &&
+        nextStatus === 'pending_review';
+      if (
+        !value ||
+        (nextStatus !== priorStatus &&
+          !(previous ? reopensDispute : nextStatus === draftStatus))
+      )
+        reviewDecision = true;
+      if (previous && priorStatus !== draftStatus) approvals.add(item);
+    }
     if (!previous || !value) {
       if (targets) allowed = false;
       const object = previous ?? value!;
@@ -65,6 +185,7 @@ export function differences(
             'representativeRefs',
             'expression',
             'title',
+            'provenance',
             'summary',
             'impact',
             'status',
@@ -87,6 +208,7 @@ export function differences(
       else diff.push({ kind: 'added', ref, field: kind, after: summary });
       return;
     }
+    let overwrite = false;
     for (const field of new Set([
       ...Object.keys(previous),
       ...Object.keys(value),
@@ -94,6 +216,61 @@ export function differences(
       const a = Reflect.get(previous, field),
         b = Reflect.get(value, field);
       if (equalJsonData(a, b)) continue;
+      if (
+        kind === 'story' &&
+        field === 'steps' &&
+        Array.isArray(a) &&
+        Array.isArray(b)
+      ) {
+        const steps = new Map(
+          b.map((step, index) => [step.id, { step, index }]),
+        );
+        let replacedSteps = 0;
+        let offset = -1;
+        for (const prior of a) {
+          const next = steps.get(prior.id);
+          if (!next) {
+            overwrite = true;
+            approvals.add(item);
+            continue;
+          }
+          if (next.index < offset) overwrite = true;
+          offset = next.index;
+          if (
+            !equalJsonData(
+              materialFields(prior, nonStructuralStepFields),
+              materialFields(next.step, nonStructuralStepFields),
+            )
+          ) {
+            overwrite = true;
+            replacedSteps++;
+          }
+        }
+        if (replacedSteps > 1) approvals.add(item);
+      } else if (field === 'attributes' && Array.isArray(b)) {
+        const attributes = new Map(
+          b.map((attribute) => [attribute.name, attribute]),
+        );
+        if (Array.isArray(a)) {
+          for (const attribute of a) {
+            const next = attributes.get(attribute.name);
+            if (!next) approvals.add(item);
+            if (!equalJsonData(attribute, next)) overwrite = true;
+          }
+        }
+      } else if (
+        !Object.hasOwn(presentation, field) &&
+        field !== 'fixtures' &&
+        // Registering new domain actors appends roots without overwriting any.
+        !(
+          kind === 'context' &&
+          field === 'rootRefs' &&
+          Array.isArray(b) &&
+          (a === undefined ||
+            (Array.isArray(a) && a.every((id) => b.includes(id))))
+        )
+      )
+        overwrite = true;
       if (
         targets &&
         !targets.some((t) => t.id === key && t.fields.includes(field))
@@ -103,6 +280,10 @@ export function differences(
       else if (b === undefined)
         diff.push({ kind: 'removed', ref, field, before: a });
       else diff.push({ kind: 'updated', ref, field, before: a, after: b });
+    }
+    if (overwrite) {
+      materialRows.set(key, item);
+      overwrites.push(item);
     }
   }
   for (const e of [...model.contexts, ...model.entities])
@@ -162,6 +343,124 @@ export function differences(
     for (const dispute of previous.values())
       add('dispute', dispute.id, dispute.title, dispute, undefined);
   }
+  const changedRuleTerms = new Map<string, Impact>();
+  for (const rule of model.rules) {
+    const item =
+      rule.changeType === 'added'
+        ? changedRows.get(rule.id)
+        : materialRows.get(rule.id);
+    if (item) changedRuleTerms.set(rule.id, item);
+  }
+  let originalGraph: DomainGraph | undefined;
+  let candidateGraph: DomainGraph | undefined;
+  const protectedEntities = new Set<string>();
+  for (const assumption of before.assumptions ?? []) {
+    if (
+      assumption.status !== 'user_confirmed' &&
+      assumption.status !== 'user_overridden'
+    )
+      continue;
+    for (const target of assumption.targetRefs) {
+      const prior = target.stepId
+        ? stepOf(before, target)
+        : storyOf(before, target.storyId);
+      const next = target.stepId
+        ? stepOf(after, target)
+        : storyOf(after, target.storyId);
+      for (const id of target.ruleIds ?? []) {
+        const item = changedRuleTerms.get(id);
+        if (item) approvals.add(item);
+      }
+      for (const id of target.entityIds ?? []) protectedEntities.add(id);
+      if (prior) {
+        const steps = 'steps' in prior ? prior.steps : [prior];
+        for (const step of steps) {
+          if ('workObjectRef' in step)
+            protectedEntities.add(step.workObjectRef);
+          if ('actorRef' in step) protectedEntities.add(step.actorRef);
+          if ('targetActorRef' in step && step.targetActorRef)
+            protectedEntities.add(step.targetActorRef);
+        }
+      }
+      const storyChange = changedRows.get(target.storyId);
+      if (
+        storyChange &&
+        (!prior ||
+          !next ||
+          !equalJsonData(
+            materialFields(prior, presentation),
+            materialFields(next, presentation),
+          ))
+      )
+        approvals.add(storyChange);
+    }
+  }
+  const previousField = reviewedFieldProjection(
+    before,
+    () => (originalGraph ??= createDomainGraph(before)),
+  );
+  const nextField = reviewedFieldProjection(
+    after,
+    () => (candidateGraph ??= createDomainGraph(after)),
+  );
+  for (const dispute of before.disputes ?? []) {
+    if (dispute.status !== 'accepted') continue;
+    const target = dispute.fieldTarget;
+    if (!target) continue;
+    const { targetStepRef: step, fieldName } = target;
+    const prior = stepOf(before, step);
+    const next = stepOf(after, step);
+    if (!prior || !next) continue;
+    const workObject = (fact: typeof prior) =>
+      'workObjectRef' in fact ? fact.workObjectRef : undefined;
+    const beforeObject = workObject(prior);
+    const afterObject = workObject(next);
+    const beforeRule =
+      beforeObject && changedRuleTerms.size
+        ? (originalGraph ??= createDomainGraph(before)).derivationRule(
+            beforeObject,
+            fieldName,
+          )
+        : undefined;
+    const afterRule =
+      afterObject && changedRuleTerms.size
+        ? (candidateGraph ??= createDomainGraph(after)).derivationRule(
+            afterObject,
+            fieldName,
+          )
+        : undefined;
+    if (
+      beforeObject !== afterObject ||
+      (beforeRule && changedRuleTerms.has(beforeRule.id)) ||
+      (afterRule && changedRuleTerms.has(afterRule.id)) ||
+      !equalJsonData(previousField(step, fieldName), nextField(step, fieldName))
+    ) {
+      // A protected target can change without a diff on the story itself.
+      const item = changedRows.get(dispute.id) ?? {
+        ref: refs.issue('dispute', dispute.id),
+        summary: `已审争议 · ${dispute.title}`,
+      };
+      if (!changedRows.has(dispute.id)) impact.push(item);
+      approvals.add(item);
+    }
+  }
+  for (const id of protectedEntities) {
+    const item = materialRows.get(id);
+    if (item) approvals.add(item);
+    if (changedRuleTerms.size) {
+      originalGraph ??= createDomainGraph(before);
+      candidateGraph ??= createDomainGraph(after);
+      for (const graph of [originalGraph, candidateGraph]) {
+        for (const rule of graph.rulesAffecting(id)) {
+          const impact = changedRuleTerms.get(rule.id);
+          if (impact) approvals.add(impact);
+        }
+      }
+    }
+  }
+  if (overwrites.length > 1) for (const item of overwrites) approvals.add(item);
+  for (const item of impact)
+    if (approvals.has(item)) requiredApprovals.push(item);
   for (const id of affected) {
     const journey = before.journeys.find((j) => j.id === id);
     const flow =
@@ -175,7 +474,6 @@ export function differences(
       summary: `需重新验证 · ${flow.title}`,
     };
     impact.push(item);
-    requiredApprovals.push(item);
   }
-  return { diff, impact, requiredApprovals, changes, allowed };
+  return { diff, impact, requiredApprovals, changes, allowed, reviewDecision };
 }

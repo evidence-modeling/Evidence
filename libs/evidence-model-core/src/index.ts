@@ -289,6 +289,7 @@ export * from './story/storyReview.js';
 
 export { businessCatalog } from './archetypes/catalog.js';
 export { businessPresets } from './archetypes/presets.js';
+export { isDeniedBusinessMention } from './archetypes/signals.js';
 export {
   matchBusinessArchetype,
   matchBusinessPatterns,
