@@ -597,101 +597,137 @@ it('exports one metadata-only trace per turn with discrete compile, preflight, a
   );
 });
 
-it('lets Agent submit a fresh edit after an unrelated failed manual preview', async () => {
-  const { root } = await workspace();
-  const editor = await openEditor(root);
-  cleanups.push(() => editor.close(true));
-  const taskId = randomUUID();
-  const events: ModelingWorkbenchEvent[] = [];
-  const task = await openModelingWorkbench(editor, {
-    taskId,
-    authorize: () => ({
-      task: taskId,
-      client: 'desktop',
-      subject: 'owner',
-      mode: 'W',
-      contexts: 'all',
-      createContexts: true,
-      approver: 'owner',
-      expires: Number.MAX_SAFE_INTEGER,
-    }),
-    notify: (event) => events.push(event),
-    prompt({ port }) {
-      const agent = createModelingTask({
-        port,
-        taskId,
-        pi: {
-          async run({ input, call, toolAttempt, signal }) {
-            expect(input.draft).toBeUndefined();
-            expect(JSON.stringify(input)).not.toContain('缺失主体');
-            const { base } = input.state as { base: ModelingBase };
-            const operationId = randomUUID();
-            toolAttempt('execute', operationId);
-            expect(
-              await call(
-                'execute',
-                {
-                  base,
+it.each(['invalid', 'facts'] as const)(
+  'lets Agent submit a fresh edit after a manual preview blocked on %s',
+  async (reason) => {
+    const needsFacts = reason === 'facts';
+    const answer = '第二位叫小李。';
+    const first = `const domain = FindContext("课程业务")\nPerson("小林", {domain:domain})`;
+    const { root } = await workspace();
+    const editor = await openEditor(root);
+    cleanups.push(() => editor.close(true));
+    const taskId = randomUUID();
+    const events: ModelingWorkbenchEvent[] = [];
+    const task = await openModelingWorkbench(editor, {
+      taskId,
+      authorize: () => ({
+        task: taskId,
+        client: 'desktop',
+        subject: 'owner',
+        mode: 'W',
+        contexts: 'all',
+        createContexts: true,
+        approver: 'owner',
+        expires: Number.MAX_SAFE_INTEGER,
+      }),
+      notify: (event) => events.push(event),
+      prompt({ port }) {
+        const agent = createModelingTask({
+          port,
+          taskId,
+          pi: {
+            async run({ input, call, toolAttempt, signal }) {
+              expect(input.draft).toBeUndefined();
+              expect(JSON.stringify(input)).not.toContain('缺失主体');
+              if (needsFacts && input.question === answer)
+                return { stopReason: 'blocked' };
+              if (needsFacts) expect(input.userSupplement).toBe(answer);
+              const { base } = input.state as { base: ModelingBase };
+              const operationId = randomUUID();
+              toolAttempt('execute', operationId);
+              expect(
+                await call(
+                  'execute',
+                  {
+                    base,
+                    operationId,
+                    intent: 'apply',
+                    description: '更新平台名称',
+                    program: needsFacts
+                      ? `${first}\nPerson("小李", {domain:domain})\n${rename}`
+                      : rename,
+                  },
                   operationId,
-                  intent: 'apply',
-                  description: '更新平台名称',
-                  program: rename,
-                },
-                operationId,
-                signal,
-              ),
-            ).toMatchObject({ status: 'needs_approval' });
-            return { stopReason: 'blocked' };
+                  signal,
+                ),
+              ).toMatchObject({ status: 'needs_approval' });
+              return { stopReason: 'blocked' };
+            },
+            dispose: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
           },
-          dispose: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
-        },
-      });
-      return {
-        async run(input) {
-          const result = await agent.run(input);
-          return { status: result.status === 'paused' ? 'blocked' : 'failed' };
-        },
-      };
-    },
-  });
-  cleanups.push(() => task.close());
-  await task.run(randomUUID(), { kind: 'eml', program: seed, intent: 'apply' });
-  const before = await workspaceFingerprint(root);
-  const manualTurn = randomUUID();
-  await task.run(manualTurn, {
-    kind: 'eml',
-    program: 'FindParty("缺失主体")',
-    intent: 'preview',
-  });
-  expect(events).toContainEqual(
-    expect.objectContaining({
-      turnId: manualTurn,
-      kind: 'task.blocked',
-      reason: 'invalid',
-      diagnostics: [expect.objectContaining({ code: 'participant.notFound' })],
-    }),
-  );
-  const promptTurn = randomUUID();
-  await task.run(promptTurn, {
-    kind: 'prompt',
-    text: '把溪桥课堂改名为溪桥学院并保存。',
-  });
-  const approval = events.findLast(
-    (event) => event.turnId === promptTurn && event.kind === 'task.blocked',
-  );
-  expect(approval).toMatchObject({ reason: 'approval' });
-  if (approval?.kind !== 'task.blocked' || !approval.proposal)
-    throw Error('Missing approval for fresh program');
-  expect(await workspaceFingerprint(root)).toBe(before);
-  expect(await task.port.call('get_state', {})).toMatchObject({
-    status: 'ok',
-    data: { budget: { automaticRepairs: 1 } },
-  });
-  await task.decide({ ...approval.proposal, approved: true });
-  expect((await readWorkspaceSnapshot(root)).document.entities).toContainEqual(
-    expect.objectContaining({ label: '溪桥学院' }),
-  );
-});
+        });
+        return {
+          async run(input) {
+            const result = await agent.run(input);
+            return {
+              status: result.status === 'paused' ? 'blocked' : 'failed',
+            };
+          },
+        };
+      },
+    });
+    cleanups.push(() => task.close());
+    await task.run(randomUUID(), {
+      kind: 'eml',
+      program: seed,
+      intent: 'apply',
+    });
+    const before = await workspaceFingerprint(root);
+    const manualTurn = randomUUID();
+    await task.run(manualTurn, {
+      kind: 'eml',
+      program: needsFacts
+        ? `${first}\nPerson("小林", {domain:domain})`
+        : 'FindParty("缺失主体")',
+      intent: 'preview',
+    });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        turnId: manualTurn,
+        kind: 'task.blocked',
+        reason,
+        ...(needsFacts
+          ? { questions: [expect.stringContaining('小林')] }
+          : {
+              diagnostics: [
+                expect.objectContaining({ code: 'participant.notFound' }),
+              ],
+            }),
+      }),
+    );
+    if (needsFacts)
+      await task.run(
+        randomUUID(),
+        { kind: 'prompt', text: answer },
+        { trustedUserInput: true },
+      );
+    const promptTurn = randomUUID();
+    await task.run(promptTurn, {
+      kind: 'prompt',
+      text: '把溪桥课堂改名为溪桥学院并保存。',
+    });
+    const approval = events.findLast(
+      (event) => event.turnId === promptTurn && event.kind === 'task.blocked',
+    );
+    expect(approval).toMatchObject({ reason: 'approval' });
+    if (approval?.kind !== 'task.blocked' || !approval.proposal)
+      throw Error('Missing approval for fresh program');
+    expect(await workspaceFingerprint(root)).toBe(before);
+    expect(await task.port.call('get_state', {})).toMatchObject({
+      status: 'ok',
+      data: { budget: { automaticRepairs: needsFacts ? 2 : 1 } },
+    });
+    await task.decide({ ...approval.proposal, approved: true });
+    const saved = (await readWorkspaceSnapshot(root)).document.entities;
+    expect(saved).toContainEqual(
+      expect.objectContaining({ label: '溪桥学院' }),
+    );
+    if (needsFacts)
+      expect(saved.map(({ label }) => label)).toEqual(
+        expect.arrayContaining(['小林', '小李']),
+      );
+  },
+);
 
 it.each([
   { trusted: false, used: 0, manual: false, resume: false },

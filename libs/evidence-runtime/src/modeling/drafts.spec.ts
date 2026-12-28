@@ -304,6 +304,35 @@ it('keeps facts blocked even for full-text rewrites until trusted evidence chang
   expect(drafts.remaining()).toBe(2);
 });
 
+it('only consumes a manual supplement on an accepted replacement at the same baseline', () => {
+  const drafts = new Drafts(() => 0);
+  const draft = begin(drafts, { ...common, program: example });
+  drafts.failure(draft, [invalid], 'needs_facts');
+  drafts.supplement(base, 'facts-1', 'answer', '讲师');
+  expect(
+    reject(drafts, {
+      ...common,
+      base: { ...base, revision: 2 },
+      program: example,
+    }).status,
+  ).toBe('denied');
+  expect(reject(drafts, { ...common, program: 'x'.repeat(65537) }).status).toBe(
+    'denied',
+  );
+  expect(drafts.repairTarget(base)?.userSupplement).toBe('讲师');
+  const replacement = begin(drafts, {
+    ...common,
+    program: example.replace('作者', '讲师'),
+  });
+  expect(replacement.editId).not.toBe(draft.editId);
+  expect(drafts.remaining()).toBe(2);
+  drafts.failure(replacement, [invalid], 'needs_facts');
+  expect(drafts.repairTarget(base)?.userSupplement).toBeUndefined();
+  expect(reject(drafts, { ...common, program: example }).status).toBe(
+    'needs_facts',
+  );
+});
+
 it('does not let a late result for a replaced version poison the current draft', () => {
   const drafts = new Drafts(() => 0);
   const draft = begin(drafts, { ...common, program: example });

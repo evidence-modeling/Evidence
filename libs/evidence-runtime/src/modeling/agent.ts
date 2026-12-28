@@ -532,6 +532,9 @@ export function createModelingTask({
             readableDraft && userSupplement && userSupplement !== text
               ? { ...readableDraft, userSupplement }
               : readableDraft,
+          ...(!readableDraft &&
+            userSupplement &&
+            userSupplement !== text && { userSupplement }),
           ...(mode !== 'R' && progress.length > 0 && { recovered: progress }),
         },
         tools,

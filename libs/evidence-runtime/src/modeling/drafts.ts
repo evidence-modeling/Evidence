@@ -298,7 +298,12 @@ export class Drafts {
       prior = active;
     }
 
-    const supplement = prior?.supplement;
+    // A fresh program can answer a manual draft's question without patching
+    // unseen source. It gets a new identity, but shares the same evidence gate.
+    const supplement =
+      active?.supplement && sameModelingBase(active.draft.base, args.base)
+        ? active.supplement
+        : undefined;
     const evidenceVersion = this.#evidenceVersion(
       grantVersion,
       supplement?.turnId,
@@ -344,7 +349,7 @@ export class Drafts {
     });
     if (repair) this.#usedRepairs++;
     if (!sameFailureContext) this.#failure = undefined;
-    // Only an accepted patch consumes the supplement. Keep its evidence epoch,
+    // Only an accepted submission consumes the supplement. Keep its evidence epoch,
     // not the user's text, for retry accounting on the resulting draft.
     if (supplement) this.#evidenceTurn = supplement.turnId;
     this.#active = { draft, evidenceVersion, expiresAt: now + IDLE_TTL_MS };
