@@ -35,6 +35,25 @@ pnpm exec promptfoo eval -c libs/evidence-evals/promptfoo/first-draft-quality.ya
 
 Omit `--filter-pattern` to include FD01–FD03. Select the modeling provider and model with `EVIDENCE_EVAL_PROVIDER` and `EVIDENCE_EVAL_MODEL`; configure credentials in `EVIDENCE_PI_AGENT_DIR` or use `EVIDENCE_EVAL_API_KEY` for the selected provider. Configure the independent reply judge via `EVIDENCE_EVAL_GRADER` and its provider credentials. Reports contain model data and live evaluation is not release approval.
 
+## Review and evolution regression
+
+```sh
+pnpm exec vitest run --config libs/evidence-evals/vitest.config.mts src/localRegression/reviewCases.spec.ts
+```
+
+A18–A23 use isolated persisted workspaces and the shipped workbench, compiler, and source verifier. They cover batch comments and undo, stale selection and approval, simulation versus actual receipt, named dispute supplementation, independent variants, and a cross-contract journey. They exercise the workbench protocol, not Desktop selection or authorization controls. A19 is local only: it needs a host edit between proposing and approving, not a model pretending that a revision changed.
+
+The live suite runs the other cases through the shipped Pi workbench and scores persisted behavior separately from the reply. It restores the archived DP01 payment dispute as a revision-bound field challenge and SE01 as an independent provider reusing an existing proof role. A22 covers the original V01 second-example workflow with an independent, explicitly simulated example. A23 tests cross-contract composition without relying on the old mutation-tool sequence. The frozen configurations and their grades remain historical evidence.
+
+```sh
+pnpm nx build evidence-evals
+pnpm exec promptfoo validate config -c libs/evidence-evals/promptfoo/review-workbench.yaml
+pnpm exec promptfoo eval -c libs/evidence-evals/promptfoo/review-workbench.yaml \
+  --filter-pattern '^(A(18|20|21|22|23)|DP01|SE01) ' --no-cache --no-share -o "$OUTPUT_JSON"
+```
+
+Run live evaluation only with an approved provider, model, judge, and budget. Set `EVIDENCE_EVAL_PROVIDER` and `EVIDENCE_EVAL_MODEL`, with credentials in the isolated `EVIDENCE_PI_AGENT_DIR` or `EVIDENCE_EVAL_API_KEY`. Set `EVIDENCE_EVAL_GRADER` and its provider credentials (the default judge uses OpenAI and requires `OPENAI_API_KEY`). Use a private `OUTPUT_JSON`; the report contains persisted model documents, replies, and evidence. Sharing and Evidence/Pi tracing are disabled for this suite. No live result is inferred from the deterministic tests.
+
 ## Frozen P5 archive
 
 The old live regression, capability, prompt-section ablation, model matrix, and approval stages used the pre-v2 tool registry and are retired. They are not fallbacks for the current Agent. Their original Promptfoo configurations and case criteria still interpret archived trials; the live first-draft suite above does not change those trials. The old gate command accepts historical replay only.

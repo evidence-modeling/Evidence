@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+tags: { suite: &suite review-workbench }
+description: Evidence review scopes, grounded answers, and independent collaboration
+prompts: [file://request.txt]
+providers:
+  - id: file://../dist/promptfoo/modelingProvider.js
+    config: { suite: *suite, captureTrace: false }
+sharing: false
+evaluateOptions:
+  maxConcurrency: 1
+defaultTest:
+  options:
+    disableVarExpansion: true
+    provider:
+      id: "{{ env.EVIDENCE_EVAL_GRADER | default('openai:chat:gpt-4.1-mini-2025-04-14') }}"
+      config: { temperature: 0, store: false, maxRetries: 0 }
+  assert:
+    - type: javascript
+      value: file://../dist/promptfoo/reviewAssert.js
+      metric: Persisted review behavior
+    - type: javascript
+      value: file://../dist/promptfoo/judgeAssert.js
+      metric: Business response
+tests:
+  - file://cases/review-workbench.yaml

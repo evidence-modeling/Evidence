@@ -17,6 +17,9 @@ import {
   runEvalSensors,
 } from '../harness/evalFixtures.js';
 import type { FixtureOptions } from '../harness/inMemoryMcpClient.js';
+import { commentProgram, directOrder } from '../localRegression/reviewCases.js';
+import type { ReviewEvidence } from '../graders/reviewAssertions.js';
+import reviewAssert from './reviewAssert.js';
 import { gradeSensors, type CaseChecks } from '../graders/sensorAssertions.js';
 import RetiredSuiteProvider, {
   EvidenceProvider,
@@ -71,7 +74,10 @@ function taskInput(request: ModelRequest) {
   return JSON.parse(contentText(message?.content));
 }
 
-async function startModelServer(responses: ReplyFactory[]) {
+async function startModelServer(
+  responses: ReplyFactory[],
+  unexpectedStatus = 500,
+) {
   const requests: ModelRequest[] = [];
   const spans: Span[] = [];
   let sequence = 0;
@@ -103,7 +109,7 @@ async function startModelServer(responses: ReplyFactory[]) {
     requests.push(request);
     const next = responses.shift();
     if (!next) {
-      res.writeHead(500).end('Unexpected model request');
+      res.writeHead(unexpectedStatus).end('Unexpected model request');
       return;
     }
     const reply = next(request);
@@ -168,6 +174,109 @@ async function writeModelConfig(directory: string, baseUrl: string) {
     }),
   );
 }
+
+it('grades a saved review through the active provider and rejects an out-of-scope persisted change', async () => {
+  const request = '请逐条使用勾选的两条旁白批注并保存。';
+  const vars = { request, reviewCase: 'A18' };
+  const server = await startModelServer([
+    (message) => {
+      const turn = taskInput(message);
+      return {
+        toolCalls: [
+          {
+            name: 'execute',
+            args: {
+              intent: 'apply',
+              base: turn.state.base,
+              operationId: turn.operationId,
+              description: '修改两条旁白',
+              program: commentProgram,
+            },
+          },
+        ],
+      };
+    },
+    () => ({
+      content: JSON.stringify({
+        answer: '已更新支付申请和交付申请的旁白。',
+        citations: [],
+        unresolved: [],
+      }),
+    }),
+  ]);
+  const dir = await mkdtemp(path.join(tmpdir(), 'evidence-review-provider-'));
+  try {
+    await writeModelConfig(dir, `http://127.0.0.1:${server.port}/v1`);
+    vi.stubEnv('EVIDENCE_PI_AGENT_DIR', dir);
+    vi.stubEnv(
+      'EVIDENCE_OTEL_ENDPOINT',
+      `http://127.0.0.1:${server.port}/api/public/otel/v1/traces`,
+    );
+    vi.stubEnv('LANGFUSE_PUBLIC_KEY', 'test-public');
+    vi.stubEnv('LANGFUSE_SECRET_KEY', 'test-secret');
+    vi.stubEnv('LANGFUSE_BASE_URL', `http://127.0.0.1:${server.port}`);
+    const result = await new ModelingProvider({
+      config: {
+        suite: 'review-workbench',
+        providerId: 'fixture',
+        modelId: 'fixture',
+        captureTrace: false,
+      },
+    }).callApi(request, { prompt: { raw: request, label: 'A18' }, vars });
+    const score = () =>
+      reviewAssert(result.output, { vars, providerResponse: result });
+    const good = score();
+    expect(good.pass, good.reason).toBe(true);
+    expect(server.spans).toEqual([]);
+    const evidence = result.metadata!.review as ReviewEvidence;
+    const originalPayment = evidence.after.document.stories
+      .find(({ id }) => id === directOrder)!
+      .steps.find(({ id }) => id === 'pay')!;
+    originalPayment.narration = '错误改动了没有被批注的付款回执。';
+    expect(score()).toMatchObject({
+      pass: false,
+      reason: expect.stringContaining('Only the two selected narrations'),
+    });
+  } finally {
+    vi.unstubAllEnvs();
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 15_000);
+
+it('separates modeling-provider failures from review behavior and retains workspace evidence', async () => {
+  const request = '请核对货款支付回执。';
+  const server = await startModelServer([], 401);
+  const dir = await mkdtemp(path.join(tmpdir(), 'evidence-review-provider-'));
+  try {
+    await writeModelConfig(dir, `http://127.0.0.1:${server.port}/v1`);
+    vi.stubEnv('EVIDENCE_PI_AGENT_DIR', dir);
+    const result = await new ModelingProvider({
+      config: {
+        suite: 'review-workbench',
+        providerId: 'fixture',
+        modelId: 'fixture',
+        captureTrace: false,
+      },
+    }).callApi(request, {
+      prompt: { raw: request, label: 'A20' },
+      vars: { request, reviewCase: 'A20' },
+    });
+    expect(server.requests).toHaveLength(1);
+    expect(result.error).toBe(
+      'The modeling provider could not complete the review turn.',
+    );
+    const evidence = result.metadata!.review as ReviewEvidence;
+    expect(evidence.events).toContainEqual(
+      expect.objectContaining({ kind: 'task.blocked', code: 'provider_error' }),
+    );
+    expect(evidence.after).toEqual(evidence.before);
+  } finally {
+    vi.unstubAllEnvs();
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 15_000);
 
 it.each(restoredDraftCases())(
   'grades a real workspace commit for $description',

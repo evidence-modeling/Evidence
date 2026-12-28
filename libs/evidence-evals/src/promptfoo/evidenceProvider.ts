@@ -32,6 +32,7 @@ import type {
   ProviderResponse,
 } from 'promptfoo';
 import { caseChecks } from '../graders/caseChecks.js';
+import { runReviewEvaluation } from './reviewEvaluation.js';
 import {
   createInMemoryMcpClient,
   type EvalModelingHost,
@@ -143,15 +144,25 @@ export class EvidenceProvider implements ApiProvider {
     return `evidence-v2:${this.provider}:${this.modelId}:${this.thinkingLevel ?? 'default'}`;
   }
 
-  private async modelOptions(directory: string) {
-    const agentDir = process.env[PI_AGENT_DIR_ENV] ?? directory;
-    const key =
+  private launchConfig(directory: string) {
+    const apiKey =
       this.provider === (process.env.EVIDENCE_EVAL_PROVIDER ?? 'openai')
         ? process.env.EVIDENCE_EVAL_API_KEY
         : undefined;
+    return {
+      agentDir: process.env[PI_AGENT_DIR_ENV] ?? directory,
+      providerId: this.provider,
+      modelId: this.modelId,
+      ...(this.thinkingLevel && { thinkingLevel: this.thinkingLevel }),
+      ...(apiKey && { apiKey }),
+    };
+  }
+
+  private async modelOptions(directory: string) {
+    const config = this.launchConfig(directory);
     const modelRuntime = await createIsolatedPiModelRuntime(
-      agentDir,
-      key ? { [this.provider]: key } : {},
+      config.agentDir,
+      config.apiKey ? { [this.provider]: config.apiKey } : {},
     );
     const model = modelRuntime
       .getAvailableSnapshot()
@@ -165,15 +176,7 @@ export class EvidenceProvider implements ApiProvider {
       !getSupportedThinkingLevels(model).includes(this.thinkingLevel)
     )
       throw new Error(`Unsupported thinking level: ${this.id()}`);
-    return {
-      modelRuntime,
-      config: {
-        agentDir,
-        providerId: this.provider,
-        modelId: this.modelId,
-        ...(this.thinkingLevel && { thinkingLevel: this.thinkingLevel }),
-      },
-    };
+    return { modelRuntime, config };
   }
 
   async callApi(
@@ -231,6 +234,13 @@ export class EvidenceProvider implements ApiProvider {
     const vars = context?.vars ?? {};
     if (Object.hasOwn(vars, 'example'))
       throw new Error('Select an internal model using vars.fixture');
+    if (vars.reviewCase !== undefined)
+      return runReviewEvaluation(
+        vars.reviewCase,
+        prompt,
+        (root) => this.launchConfig(root),
+        options?.abortSignal,
+      );
     const checks =
       this.suite || vars.checks !== undefined
         ? caseChecks.parse(vars.checks)
