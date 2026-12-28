@@ -28,6 +28,7 @@ import {
   type ModelingRef,
   type ModelingSourceLocation,
 } from '@evidence/protocol/modeling';
+import { newReadRoleConflict } from '../authoring.js';
 import { Drafts, type Draft } from './drafts.js';
 import { DEFAULT_MODELING_TURN_LIMITS } from './agentBudget.js';
 import { GuidePages, MODELING_GUIDE_VERSION } from './guides.js';
@@ -312,8 +313,16 @@ export async function openModelingWorkspace(
     const local = session.version();
     const requested: RepresentationGrant[] = [];
     const facts: string[] = [];
-    const scope = {
-      ...g,
+    // Only domain permissions enter the engine. Tool metadata, approval rights
+    // and the manual editor's host-command authority do not cross this boundary.
+    const scope: PlanScope = {
+      contexts: g.contexts,
+      createContexts: g.createContexts,
+      grants: g.grants,
+    };
+    const compileScope = {
+      ...scope,
+      subject: g.subject,
       handles: refs.handles(local, doc.manifest.id, g.subject),
       requestRepresentation:
         host?.editor && g.approver && g.mode === 'W' && args.intent === 'apply'
@@ -327,7 +336,7 @@ export async function openModelingWorkspace(
       compileSource(draft.program, {
         model: doc,
         base: local,
-        scope,
+        scope: compileScope,
       }),
     );
     if (compiled.status === 'needs_facts') {
@@ -383,6 +392,27 @@ export async function openModelingWorkspace(
               delta.changes.some((change) =>
                 ['story', 'journey', 'dispute'].includes(change.kind),
               )));
+        if (!forbidden && newReadRoleConflict(doc, prepared.document)) {
+          const origin =
+            plan.commands.find(
+              ({ command }) =>
+                command.op === 'story' || command.op === 'journey',
+            )?.origin ?? plan.commands[0].origin;
+          return {
+            status: 'invalid' as const,
+            prepared: {
+              status: 'invalid' as const,
+              diagnostics: [
+                {
+                  origin,
+                  code: 'API_READ_ROLE_CONFLICT',
+                  message: '查阅故事对同一角色同时允许和拒绝访问。',
+                },
+              ],
+            },
+            delta: undefined,
+          };
+        }
         return {
           status: forbidden ? 'denied' : prepared.status,
           prepared,

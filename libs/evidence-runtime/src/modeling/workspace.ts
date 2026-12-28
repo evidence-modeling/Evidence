@@ -1,19 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { createReadStoryProjection } from '@evidence/api/delivery';
+import { createAuthoringSession } from '../authoring.js';
 import {
   commitModelDirectory,
-  configForModelDirectory,
   ModelSourceChangedError,
   ModelTransactionUnknownError,
   recoverModelTransaction,
   resolveModelDirectorySnapshot,
   workspacePaths,
 } from '@evidence/model-io';
-import {
-  createModelSession,
-  createReadStorySynthesizer,
-  type ModelSession,
-} from '@evidence/model-session';
+import type { ModelSession } from '@evidence/model-session';
 import { strictValidateDomainModel } from '@evidence/model-core';
 import {
   digestCanonicalJson as digest,
@@ -155,14 +150,7 @@ export class Workspace {
               : this.revision,
           );
           this.source = sourceDigest;
-          this.session = createModelSession({
-            document,
-            maintainReads: createReadStorySynthesizer(
-              createReadStoryProjection(
-                () => configForModelDirectory(this.model).delivery,
-              ),
-            ),
-          });
+          this.session = createAuthoringSession(this.model, document);
           this.layouts.set(this.session.getDocument(), snapshot.sourcePaths);
         }
         const base = { revision: this.revision, digest: digest(document) };

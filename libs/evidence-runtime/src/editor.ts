@@ -1,24 +1,21 @@
 import {
-  resolveEffectiveRoutes,
-  buildDeliveryRoutes,
-  createReadStoryProjection,
-} from '@evidence/api/delivery';
+  createAuthoringSession,
+  newReadRoleConflict,
+  synchronizeReads,
+} from './authoring.js';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   commitModelDirectory,
-  configForModelDirectory,
   ModelSourceChangedError,
   ModelTransactionUnknownError,
   openWorkspace,
   recoverModelTransaction,
   resolveModelDirectorySnapshot,
 } from '@evidence/model-io';
-import {
-  createModelSession,
-  createReadStorySynthesizer,
-  type ModelSessionEvent,
-  type OperatorCommand,
-  type TurnCheckpoint,
+import type {
+  ModelSessionEvent,
+  OperatorCommand,
+  TurnCheckpoint,
 } from '@evidence/model-session';
 import type { EditorFeedback } from './modeling/feedback.js';
 import type { Request } from '@evidence/protocol';
@@ -28,7 +25,6 @@ import {
   unescapeJsonPointerSegment,
   type DomainModelDocument,
 } from '@evidence/schema';
-import { assertValidDomainModel } from '@evidence/model-core';
 import type { WorkspaceOwner } from './workspaceOwner.js';
 import { acquireWorkspaceLease, workspaceIdentities } from './lease.js';
 import {
@@ -144,13 +140,7 @@ export async function openEditor(
         options.expectedDigest !== initial.sourceDigest)
     )
       throw new EditorError('SOURCE_CHANGED', 0);
-    const projectReads = createReadStoryProjection(
-      () => configForModelDirectory(workspace.model).delivery,
-    );
-    const model = createModelSession({
-      document: initial.document,
-      maintainReads: createReadStorySynthesizer(projectReads),
-    });
+    const model = createAuthoringSession(workspace.model, initial.document);
     const sessionId = randomUUID();
     let savedSourcePaths = initial.sourcePaths;
     const layouts = new WeakMap<
@@ -418,7 +408,6 @@ export async function openEditor(
               request.method === 'model.apply'
                 ? request.params.operator
                 : 'resolve_assumptions';
-            // executeOperator performs the registry lookup and validates the operator-specific input.
             const { transaction } = model.dispatch(
               {
                 operator,
@@ -426,22 +415,7 @@ export async function openEditor(
               } as OperatorCommand,
               {
                 beforeCommit(next) {
-                  if (
-                    operator !== 'upsert_stories' ||
-                    next.readStories === before.readStories
-                  )
-                    return;
-                  const routes = buildDeliveryRoutes(next);
-                  const conflicts = (doc: DomainModelDocument) =>
-                    resolveEffectiveRoutes(doc, routes)
-                      .diagnostics.filter(
-                        (d) => d.code === 'API_READ_ROLE_CONFLICT',
-                      )
-                      .map((d) => d.targetRef);
-                  const after = conflicts(next);
-                  if (!after.length) return;
-                  const existing = new Set(conflicts(before));
-                  if (after.some((ref) => !existing.has(ref)))
+                  if (newReadRoleConflict(before, next))
                     fail('API_READ_ROLE_CONFLICT');
                 },
               },
@@ -451,9 +425,7 @@ export async function openEditor(
             break;
           }
           case 'story.syncReads': {
-            const readStories = projectReads(before);
-            assertValidDomainModel({ ...before, readStories });
-            model.syncReads(readStories);
+            model.syncReads(synchronizeReads(workspace.model, before));
             break;
           }
           case 'model.undo':

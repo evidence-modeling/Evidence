@@ -1,14 +1,10 @@
 import path from 'node:path';
 
 import {
-  assertValidDomainModel,
   serializeDomainModel,
   projectModelStories,
 } from '@evidence/model-core';
-import {
-  synthesizeReadStories,
-  readWorkspaceDeliverableInputs,
-} from '@evidence/delivery-pipeline';
+import { synchronizeReads } from './authoring.js';
 import {
   syncManagedDirectory,
   readModelDirectory,
@@ -31,15 +27,10 @@ export function syncReads(root: string) {
       workspace.model,
     );
     if (issues.length) throw new Error(issues.map((i) => i.message).join('\n'));
-    const { hypermedia } =
-      readWorkspaceDeliverableInputs(workspace).effectiveConfig.delivery;
-    document.readStories = synthesizeReadStories(document, {
-      exposeTopLevelCollections: hypermedia.exposeTopLevelCollections,
-    });
-    assertValidDomainModel(document);
-    const reads = serializeDomainModel(document).filter((f) =>
-      f.path.startsWith('read-stories/'),
-    );
+    const reads = serializeDomainModel({
+      ...document,
+      readStories: synchronizeReads(workspace.model, document),
+    }).filter((f) => f.path.startsWith('read-stories/'));
     const managed = (content: string) =>
       JSON.parse(content).origin === 'ai_derived';
     const previousFiles = new Map(files.map((f) => [f.path, f.content]));
