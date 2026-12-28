@@ -24,31 +24,46 @@ import {
 } from '../mutations/operators.js';
 import { entityIdOf } from '../mutations/resolveRef.js';
 import { createStory, upsertJourney } from '../mutations/storyMutations.js';
-import {
-  recordAssumptions,
-  resolveAssumptions,
-  reviewDispute,
-  upsertDisputePlaybacks,
-} from '../mutations/storyReviewMutations.js';
+import type { AdministrativeCommand } from '@evidence/model-core/change-plan';
 import { traceEvidence } from '../mutations/traceEvidence.js';
 import { renameUbiquitousTerm } from './renameUbiquitousTerm.js';
 import { renameFlow } from './renameFlow.js';
 import { operatorContracts } from '../contracts.js';
-export interface ModelOperatorDefinition<
+
+type ReviewCommand = Extract<
+  AdministrativeCommand,
+  {
+    op:
+      | 'record_assumptions'
+      | 'resolve_assumptions'
+      | 'upsert_dispute_playbacks'
+      | 'review_dispute';
+  }
+>;
+
+export type ModelOperatorDefinition<
   TName extends string = string,
   TSchema extends z.ZodType = z.ZodType,
   TResult extends OperatorResult = OperatorResult,
-> {
+> = {
   readonly name: TName;
   readonly label: string;
   readonly description: string;
   readonly inputSchema: TSchema;
-  readonly apply: (
-    draft: Draft<DomainModelDocument>,
-    input: z.output<TSchema>,
-  ) => TResult;
   readonly summarize?: (input: z.output<TSchema>, result: TResult) => string;
-}
+} & (
+  | {
+      readonly apply: (
+        draft: Draft<DomainModelDocument>,
+        input: z.output<TSchema>,
+      ) => TResult;
+    }
+  | {
+      readonly plan: (
+        input: z.output<TSchema>,
+      ) => Extract<ReviewCommand, { op: TName }>;
+    }
+);
 
 function defineModelOperator<
   TName extends string,
@@ -199,19 +214,19 @@ const definitions = [
 
   defineModelOperator({
     ...operatorContracts.record_assumptions,
-    apply: (draft, { assumptions }) => recordAssumptions(draft, assumptions),
+    plan: (input) => ({ op: 'record_assumptions' as const, ...input }),
   }),
   defineModelOperator({
     ...operatorContracts.resolve_assumptions,
-    apply: (draft, { resolutions }) => resolveAssumptions(draft, resolutions),
+    plan: (input) => ({ op: 'resolve_assumptions' as const, ...input }),
   }),
   defineModelOperator({
     ...operatorContracts.upsert_dispute_playbacks,
-    apply: (draft, { disputes }) => upsertDisputePlaybacks(draft, disputes),
+    plan: (input) => ({ op: 'upsert_dispute_playbacks' as const, ...input }),
   }),
   defineModelOperator({
     ...operatorContracts.review_dispute,
-    apply: (draft, { id, status }) => reviewDispute(draft, id, status),
+    plan: (input) => ({ op: 'review_dispute' as const, ...input }),
   }),
   defineModelOperator({
     ...operatorContracts.spawn_variation_story,
@@ -269,6 +284,11 @@ export type OperatorCommand<
   };
 }[TName];
 
-export type OperatorResultFor<TName extends ModelOperatorName> = ReturnType<
-  OperatorRegistry[TName]['apply']
->;
+export type OperatorResultFor<TName extends ModelOperatorName> =
+  OperatorRegistry[TName] extends ModelOperatorDefinition<
+    TName,
+    OperatorRegistry[TName]['inputSchema'],
+    infer Result
+  >
+    ? Result
+    : OperatorResult;

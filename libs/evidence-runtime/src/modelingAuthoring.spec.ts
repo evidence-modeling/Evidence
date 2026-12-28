@@ -1,7 +1,11 @@
 import { assert, expect, it } from 'vitest';
 import { compileSource } from '@evidence/compiler';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
-import { createModelSession, type ModelSession } from '@evidence/model-session';
+import {
+  applyModelPatches,
+  createModelSession,
+  type ModelSession,
+} from '@evidence/model-session';
 import { previewFlowRename } from '@evidence/model-session/contracts';
 import type { Assumption, DisputePlayback } from '@evidence/schema';
 
@@ -127,6 +131,84 @@ it('records the same pending reviews but undoes an EML publication as a unit and
   });
   expect(manual.undo()).toBe(true);
   expect(manual.getDocument()).toEqual(document);
+});
+
+it('keeps review receipts distinct from the final diff and rolls back a failed decision batch', () => {
+  const document = createRehearsablePaymentModel();
+  const session = createModelSession({ document });
+  const recorded = session.dispatch({
+    operator: 'record_assumptions',
+    input: { assumptions: [assumption] },
+  });
+  expect(recorded.result.createdIds).toEqual([assumption.id]);
+  const updated = session.dispatch({
+    operator: 'record_assumptions',
+    input: { assumptions: [{ ...assumption, currentChoice: '确认后一天' }] },
+  });
+  expect(updated.result.createdIds).toEqual([]);
+  expect(updated.transaction?.affectedIds).toEqual([assumption.id]);
+  const before = session.version();
+  const confirm = { id: assumption.id, action: 'confirm' } as const;
+  expect(() =>
+    session.dispatch({
+      operator: 'resolve_assumptions',
+      input: { resolutions: [confirm, { ...confirm, id: 'absent' }] },
+    }),
+  ).toThrow('已不存在');
+  expect(session.version()).toEqual(before);
+  expect(session.getDocument()).toBe(updated.document);
+  expect(session.getCheckpoints()).toEqual([]);
+  const resolved = session.dispatch({
+    operator: 'resolve_assumptions',
+    input: { resolutions: [confirm] },
+  });
+  assert.isNotNull(resolved.transaction);
+  expect(resolved.result.createdIds).toEqual([]);
+  expect(resolved.document.assumptions?.[0].status).toBe('user_confirmed');
+  expect(
+    applyModelPatches(resolved.document, resolved.transaction.inversePatches),
+  ).toEqual(updated.document);
+  expect(session.getCheckpoints()).toHaveLength(1);
+  expect(session.undo()).toBe(true);
+  expect(session.getDocument()).toBe(updated.document);
+  expect(session.redo()).toBe(true);
+  expect(session.getDocument()).toBe(resolved.document);
+});
+
+it('rejects a dispute decision against unsupported proof without publishing a checkpoint', () => {
+  const session = createModelSession({
+    document: createRehearsablePaymentModel(),
+  });
+  const recorded = session.dispatch({
+    operator: 'upsert_dispute_playbacks',
+    input: {
+      disputes: [
+        {
+          ...dispute,
+          evidenceChain: [
+            { ...dispute.evidenceChain[0], proofValue: '2026-01-01T00:45:00Z' },
+          ],
+        },
+      ],
+    },
+  });
+  expect(recorded.result.createdIds).toEqual([dispute.id]);
+  expect(() =>
+    session.dispatch({
+      operator: 'review_dispute',
+      input: { id: dispute.id, status: 'accepted' },
+    }),
+  ).toThrow('凭证');
+  expect(session.getDocument()).toBe(recorded.document);
+  expect(session.getCheckpoints()).toEqual([]);
+  const reviewed = session.dispatch({
+    operator: 'review_dispute',
+    input: { id: dispute.id, status: 'gap_reported' },
+  });
+  expect(reviewed.result.createdIds).toEqual([]);
+  expect(reviewed.document.disputes?.[0].status).toBe('gap_reported');
+  expect(session.undo()).toBe(true);
+  expect(session.getDocument()).toBe(recorded.document);
 });
 
 it('preserves a human decision on a repeated EML proposal and rejects a manual batch that overwrites it', () => {

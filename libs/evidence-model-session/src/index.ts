@@ -12,7 +12,12 @@ export {
   type ModelOperatorName,
   type OperatorCommand,
 } from './operators/registry.js';
-export { executeOperator, type MaintainReads } from './operators/execute.js';
+export { executeOperator } from './operators/execute.js';
+export type {
+  MaintainReads,
+  PreparedChange,
+} from './execution/executeDraft.js';
+export type { DocumentChanges } from './session/documentChanges.js';
 export { createReadStorySynthesizer } from './operators/readStorySynthesizer.js';
 export {
   operatorDiagnosticOf,

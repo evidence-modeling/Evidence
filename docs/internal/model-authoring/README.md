@@ -4,7 +4,9 @@
 
 > Phase 2：EML 与直接建模共用 [`@evidence/model-core/planning`](../../../libs/evidence-model-core/src/planning/index.ts)。`createPlanBuilder({ model, base, scope })` 基于同一快照解析引用，操作携带各自的来源，`build()` 返回 `AuthoringPlan`。计划不授予权限，也不提交模型；会话仍须用宿主授权预检。见[直接建模与 EML 的对照用例](../../../libs/evidence-runtime/src/modelingPlanning.spec.ts)。
 
-同一份 `DomainModelDocument` 有两条编辑路径。手工算子用 `dispatch`，EML 用 `preparePlan`。两者复用部分 mutation、模型校验和会话历史，**不共享指令集、提交粒度或保存时序**。下文描述 Phase 0 的生产行为，不是目标 API。工作台 M0–M6 的协议切换不等于编辑引擎已统一。
+> Phase 3：手工算子和变更计划共用[候选模型执行内核](../../../libs/evidence-model-session/src/execution/executeDraft.ts)。`preparePlan` 成功时可读取基线、正反补丁及实际影响；预检不修改历史，发布后仍按整份计划撤销。假设登记与裁决、争议登记与审阅这四个算子已使用[计划指令执行器](../../../libs/evidence-model-session/src/execution/executeCommands.ts)。手工登记保留指定 ID，EML 登记分配新 ID；审批权、检查点与保存时序仍由各入口控制。
+
+以下为 Phase 0 的生产行为对照。当时同一份 `DomainModelDocument` 有两条编辑路径：手工算子用 `dispatch`，EML 用 `preparePlan`。两者复用部分 mutation、模型校验和会话历史，**不共享指令集、提交粒度或保存时序**。
 
 能力矩阵按两种查找方向组织：[EML 内置调用 → ChangeCommand → 执行点](eml-commands.md)；[注册算子 → mutation、直接写入及计划覆盖](operator-mutations.md)。查到同名业务动作后，还要核对下列宿主行为；不能按函数名机械替换。
 

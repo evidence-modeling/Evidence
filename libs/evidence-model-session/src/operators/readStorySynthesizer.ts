@@ -3,7 +3,7 @@ import {
   type DomainModelDocument,
   type ReadStoryAST,
 } from '@evidence/schema';
-import type { MaintainReads } from './execute.js';
+import type { MaintainReads } from '../execution/executeDraft.js';
 
 /** Reconcile companion stories in the author's transaction, never on open, undo or projection. */
 export function createReadStorySynthesizer(
