@@ -11,7 +11,7 @@ const salesBill = `const d = Context("图书销售", {kind: "domain"})
 const c = Context("图书销售合同", {kind: "contract"})
 const buyer = Role(c, "购书人", {kind: "party"})
 const seller = Role(c, "书店", {kind: "party"})
-const book = Product("旅行指南", {domain: d})
+const book = Product("旅行指南", {domain: d, price: CNY(2900)})
 const agreement = Contract(c, "购书协议", {buyer: buyer, seller: seller, subject: book})
 const bill = Request(agreement, "应付账单", {issuer: seller, debtor: buyer, amount: MoneyType("CNY")})`;
 
@@ -46,7 +46,7 @@ export const patternGuide = {
       title: '首稿：器材送修与齐件返还',
       use: '示例约定只在原批次器材全部返还后结单，未约定是否另需送修方签收。用一份 EML 写主线、正向演练、齐件守卫和一件未返的拒收反例，另登记待决签收口径及可举证争议。名称、件数和时点均仅用于演练。',
       actions: [
-        '用 execute(intent: apply) 一次提交。普通保存不要求用户先预览，不将待决签收口径确认成事实。',
+        '交接单的 expiredAt 只用于这笔演练，不是约定的期限。用 execute(intent: apply) 一次提交；不要求用户先预览，不将待决签收口径确认成事实。',
       ],
       eml: [{ program: repairReturn }],
     },
@@ -72,7 +72,9 @@ SupportingEvidence(agreement, "询价纪要", {archiveNo: Text()})`,
     {
       title: '销售：应付、付款与实收',
       use: '应付账单、买方付款凭证与卖方实收分开，金额不是由前一步自动复制的事实。',
-      actions: ['先追到买方的付款记录，再登记卖方核对到的交易号和实收金额。'],
+      actions: [
+        '标价直接用 Product 的 price，不用常数 Derive；实收须以卖方核对到的付款记录和交易号为依据。',
+      ],
       eml: [
         {
           program: `${salesBill}

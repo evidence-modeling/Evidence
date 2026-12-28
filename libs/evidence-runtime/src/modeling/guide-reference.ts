@@ -16,7 +16,7 @@ const signed = `${payable}
 Assign(Person("小林", {domain: d}), b)
 Assign(Party("平台", {domain: d}), s)
 Deadline(bill, {after: bill.startedAt, within: Hours(24)})
-const flow = Story("购课", {context: c})
+const flow = Story("购课", {context: c, provenance: "simulation"})
 const signed = Perform(flow, contract, {id: "signed", actor: b, target: s, activity: "签购", asOf: "2026-08-10T09:00:00+08:00"})`;
 const settlement = `${payable}
 const receipt = Confirmation(payment, "平台实收", {issuer: s, amount: MoneyType("CNY"), transaction: Text()})
@@ -151,6 +151,7 @@ Reference(review, post)`,
     functions:
       'MoneyType("CNY")；CNY(整数分)；MinorUnits(金额)；Collection(凭证定义)；Sum(集合, 金额字段名)；Percentage(金额, 基点)；Min(金额, 金额)；Unique(集合, 字段)；SameCourse(集合, 课程字段)；AllConfirmed(确认集合)；HasAny(集合)；AnyEqual(集合, 字段, 同型值)；Equal(a, b)、And(a, b)、Or(a, b)、Not(a)；Require(label, {kind,event,subject,counterexamples?}, 布尔表达式)；Derive(target.field, expression)；ChangeRule(FindRule(context, label), 同型表达式或 {predicate?,counterexamples?})。',
     actions: [
+      '已知标价用 Product 的 price；只有需提交的金额输入才写入 Perform 的 values，已由 Derive 派生的金额不手填。Derive 必须读取业务字段，不用 Derive(target.field, CNY(固定金额)) 记录常量。',
       'Counterexample(正向步骤, {id,title,inputs:{实际请求字段:反例值}}) 锚定写入守卫所管凭证的正向演练。用 Require 或 ChangeRule 的 counterexamples 保存；修改时省略则保留，空列表清除。拒收原因由守卫判定，不手填状态码。完整范例见 patterns。',
     ],
     eml: [
@@ -165,7 +166,7 @@ Reference(review, post)`,
   },
   time: {
     title: '时点、期限与先后顺序',
-    use: '已有原凭证时用其字段推导截止；授权资料只有日期时不捏造时分。推演时钟必须显式指定。',
+    use: '有约定时按业务字段推导截止；原件只有日期时不捏造时分。推演时钟必须显式指定。',
     functions:
       'Timestamp()；Hours(整数)；Minutes(整数)；Deadline(target, {after: source.field, within: duration})；Clock() 取当前步骤或有明确时点的推演时钟，不读系统时间；LessThan(a, b)、LessOrEqual(a, b)、GreaterThan(a, b)、GreaterOrEqual(a, b) 比较同型时点、时长或整数。',
     eml: [
@@ -179,6 +180,9 @@ Require("期限内付款", {kind:"precondition", event:"before_emit", subject:pa
         program: `${bill}\nDeadline(bill, {after: bill.expiredAt, within: Hours(1)})`,
         rejection: { status: 'invalid', code: 'deadline.basis' },
       },
+    ],
+    actions: [
+      '演练 Request 时，未派生截止就在 Perform 提供带时区的 values.expiredAt；有 Deadline 等派生规则就省略该值。可选前后一致的示例时点，不将其当真实期限，也不为补样本新建 Deadline。',
     ],
     counterexample:
       '不能用截止字段循环推导截止，也不能把付出时点改成平台实收时点。',
@@ -195,14 +199,14 @@ ChangeStep(Step(FindStory("购课"), "signed"), {asOf: "2026-08-10T10:00:00+08:0
       },
       {
         program: `${signed}
-const fulfillment = Story("登记账单", {context: c})
+const fulfillment = Story("登记账单", {context: c, provenance: "simulation"})
 const order = Use(fulfillment, flow, {as: "ordering", through: Step(flow, "signed")})
 Perform(fulfillment, bill, {id: "bill", actor: s, activity: "开票", asOf: "2026-08-10T09:01:00+08:00", values: {amount: CNY(3900)}, basedOn: [Step(order, "signed")]})
 Journey("验证购课", fulfillment)`,
       },
     ],
     actions: [
-      '虚拟首稿在 Story 标注 provenance:"simulation"；在未标注故事中增加虚拟步骤则在 Perform 标注。每步只写真实业务动作，演练事实不证明历史。',
+      '虚拟首稿在 Story 标注 provenance:"simulation"；在未标注故事中增加虚拟步骤则在 Perform 标注。用前后一致的示例时点演练业务动作，不证明历史。上述账单由 Deadline 派生截止，所以不填 expiredAt；未派生的 Request 需要 values.expiredAt（见 time）。',
       '有当前步骤时用 sources.focus 中的 storyTitle、stepId 和相邻步骤定位，不全表扫描。如果要求只改一个旅程实例，不要用 ChangeStep 改共享模板。需要正式回放时，用提交后的流程 ref 和 base 发起 replay。',
     ],
     counterexample:
@@ -217,7 +221,7 @@ Journey("验证购课", fulfillment)`,
       {
         program: `${signed}
 const issued = Perform(flow, bill, {id: "bill", actor: s, activity: "开票", asOf: "2026-08-10T09:01:00+08:00", values: {amount: CNY(3900)}, basedOn: [signed]})
-const branch = Story("付款超期支线", {context: c, fork: issued, asOf: "2026-08-11T09:02:00+08:00"})
+const branch = Story("付款超期支线", {context: c, provenance: "simulation", fork: issued, asOf: "2026-08-11T09:02:00+08:00"})
 Perform(branch, payment, {id: "late", actor: b, activity: "逾期付款", asOf: "2026-08-11T09:03:00+08:00", basedOn: [issued]})`,
       },
     ],
