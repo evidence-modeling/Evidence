@@ -23,7 +23,7 @@ const recoveryByCode: Record<string, Notice> = {
     recovery: 'read',
   },
   invalid_arguments: {
-    text: '查询格式有误，没能查到结果。',
+    text: '系统请求格式不符，操作中断了。',
     recovery: 'read',
   },
   repair_stalled: { text: '自动修正没能解决问题，请手动修改草稿。' },
@@ -60,6 +60,34 @@ const recoveryByReason: Record<Blocked['reason'], Notice> = {
   budget: { text: '这次已到处理上限，请分开问。' },
   failed: { text: '操作中断了。' },
 };
+
+function noticeForBlock(blocked: Blocked, history: Turn['history']): Notice {
+  const { code, reason, sequence } = blocked;
+  if (reason === 'failed' && code === 'invalid_arguments') {
+    // Timeline rows are shown in start order, not result order.
+    let lastTool: Turn['history'][number] | undefined;
+    for (const activity of history) {
+      if (
+        activity.phase === 'tool' &&
+        activity.status !== 'started' &&
+        activity.outcome !== 'stopped' &&
+        activity.sequence < sequence &&
+        (!lastTool || activity.sequence > lastTool.sequence)
+      )
+        lastTool = activity;
+    }
+    if (lastTool?.outcome === 'guide_cursor_expired')
+      return {
+        text: '建模指南的翻页位置已失效，需要从头查阅。',
+        recovery: 'read',
+      };
+  }
+  return (
+    (reason !== 'unknown' && code && Object.hasOwn(recoveryByCode, code)
+      ? recoveryByCode[code]
+      : undefined) ?? recoveryByReason[reason]
+  );
+}
 
 function comparableLine(text: string) {
   return text
@@ -231,10 +259,7 @@ function BlockedNotice({
   latest: boolean;
 }) {
   const { proposal, code, diagnostics, reason } = blocked;
-  const notice =
-    (reason !== 'unknown' && code && Object.hasOwn(recoveryByCode, code)
-      ? recoveryByCode[code]
-      : undefined) ?? recoveryByReason[reason];
+  const notice = noticeForBlock(blocked, turn.history);
   const needsFacts = reason === 'facts' && (!code || code === 'needs_facts');
   const canRepair =
     latest &&

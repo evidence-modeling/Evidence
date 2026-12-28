@@ -1582,6 +1582,35 @@ it('retains only the checked operation identity when a write is cancelled', asyn
   expect(events.at(-1)).toMatchObject({ operationId, outcome: 'cancelled' });
   expect(JSON.stringify(events)).not.toContain('unpublished details');
 });
+
+it.each([
+  [
+    'read_guide',
+    'cursor.expired',
+    'guide_cursor_expired',
+    '建模指南的翻页位置已失效',
+  ],
+  ['read_guide', 'private rejection', 'invalid_arguments', '系统请求格式不符'],
+  ['inspect', 'cursor.expired', 'invalid_arguments', '系统请求格式不符'],
+])(
+  'projects %s rejection %s without exposing tool inputs',
+  async (tool, reason, outcome, detail) => {
+    const events: unknown[] = [];
+    await withToolActivity(
+      (event) => events.push(event),
+      tool,
+      { topics: ['language', 'private topic'], cursor: 'private cursor' },
+      'call',
+      undefined,
+      async () => ({ status: 'invalid_arguments', reason }),
+    );
+    expect(events.at(-1)).toMatchObject({ status: 'failed', outcome, detail });
+    expect(JSON.stringify(events)).not.toMatch(
+      /private|cursor\.expired|已保存|未保存/,
+    );
+  },
+);
+
 it('coalesces long answers without losing tool results, citations or contiguous recovery', async () => {
   const { root } = await workspace();
   const editor = await openEditor(root, { readOnly: true });

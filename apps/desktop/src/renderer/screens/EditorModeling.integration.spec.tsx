@@ -279,6 +279,107 @@ describe('modeling conversation', () => {
     expect(region.queryByText(/inspect|topology|execute/)).toBeNull();
   });
 
+  it.each([
+    ['guide_cursor_expired', '建模指南的翻页位置已失效', '需要从头查阅'],
+    ['invalid_arguments', '系统请求格式不符', '操作中断了'],
+  ])(
+    'explains a %s pause using the last tool result without changing save status',
+    async (outcome, detail, next) => {
+      const api = readyProject(createDesktopStoryFixture());
+      const emit = captureRuntimeEvents(api);
+      const modeling = spyModelingRequests(api);
+      render(<EditorScreen rootPath="/models/procurement" />);
+      await readyCanvas();
+      const region = composer();
+      fireEvent.click(region.getByRole('radio', { name: '编辑模型' }));
+      fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
+        target: { value: '请检查付款后如何开通权限' },
+      });
+      fireEvent.click(region.getByRole('button', { name: '发送' }));
+      await waitFor(() => expect(modeling.starts).toHaveLength(1));
+      const { taskId, turnId } = modeling.starts[0]!;
+      const live = api.agentMock.liveModel()!;
+      const base = { revision: live.revision, digest: 'a'.repeat(64) };
+      const common = { version: 1 as const, taskId, turnId, base };
+      const guide = {
+        ...common,
+        kind: 'task.activity' as const,
+        activityId: crypto.randomUUID(),
+        phase: 'tool' as const,
+        toolName: 'read_guide',
+        label: '查阅建模语法',
+      };
+      const laterResult = { ...guide, activityId: crypto.randomUUID() };
+      const saved = outcome === 'invalid_arguments';
+      let sequence = 1;
+      const events: ModelingWorkbenchEvent[] = [
+        { ...common, sequence: sequence++, kind: 'task.started', mode: 'W' },
+      ];
+      if (saved)
+        events.push({
+          ...common,
+          sequence: sequence++,
+          kind: 'model.committed',
+          operationId: crypto.randomUUID(),
+          checkpoint: { kind: 'checkpoint', id: 'checked-save' },
+          changes: [{ kind: 'entity', id: 'subject' }],
+          checks: [],
+        });
+      events.push(
+        { ...laterResult, sequence: sequence++, status: 'started' },
+        { ...guide, sequence: sequence++, status: 'started' },
+        {
+          ...guide,
+          sequence: sequence++,
+          status: 'failed',
+          outcome: 'guide_cursor_expired',
+          detail: '建模指南的翻页位置已失效',
+        },
+        {
+          ...laterResult,
+          sequence: sequence++,
+          status: 'failed',
+          outcome,
+          detail,
+        },
+        {
+          ...common,
+          sequence: sequence++,
+          kind: 'task.blocked',
+          reason: 'failed',
+          code: 'invalid_arguments',
+        },
+        {
+          ...common,
+          sequence,
+          kind: 'task.finished',
+          status: 'blocked',
+          saved,
+          verified: false,
+        },
+      );
+      act(() => {
+        for (const event of events)
+          emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
+      });
+      const notice = await region.findByRole('region', { name: '待处理' });
+      expect(notice).toHaveTextContent(`${detail}，${next}。`);
+      expect(
+        await region.findAllByText(`查阅建模语法 · ${detail}`),
+      ).toHaveLength(saved ? 1 : 2);
+      expect(
+        region.queryByText(
+          /查询格式有误|未保存|cursor\.expired|guide_cursor_expired/,
+        ),
+      ).toBeNull();
+      const receipt = region.queryByRole('region', {
+        name: `已保存版本 ${base.revision}`,
+      });
+      if (saved) expect(receipt).toBeVisible();
+      else expect(receipt).toBeNull();
+    },
+  );
+
   it.each(['denied', 'cancelled', 'saved'] as const)(
     'replaces one pending decision with its %s result in the same reply',
     async (outcome) => {
