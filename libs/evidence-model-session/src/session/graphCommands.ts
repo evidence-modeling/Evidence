@@ -124,6 +124,7 @@ export function applyGraphCommand(
   draft: DomainModelDocument,
   command: GraphCommand,
   createContexts: boolean,
+  record: (id: string) => void,
 ): OperatorResult | void {
   const id = (ref: string) => entityIdOf(draft, EntityRefSchema.parse(ref));
   const entityOf = (ref: string) =>
@@ -150,6 +151,7 @@ export function applyGraphCommand(
         UpsertRelationshipsInputSchema.parse({
           relationships: command.relationships,
         }),
+        record,
       );
     }
     case 'merge_rule': {
@@ -157,6 +159,7 @@ export function applyGraphCommand(
       const index = insertionIndex.parse(command.index);
       const createdIds: string[] = [];
       mergeRule(draft, rule, createdIds, index);
+      record(rule.id);
       return { createdIds };
     }
     case 'replace_context_roots':
@@ -264,6 +267,7 @@ export function applyGraphCommand(
       return result;
     }
     case 'update_relationship':
+      record(command.ref);
       updateRelationshipMutator(
         draft,
         requireRelationship(draft, DomainIdSchema.parse(command.ref)),
@@ -272,6 +276,7 @@ export function applyGraphCommand(
       break;
     case 'update_rule': {
       const input = RuleDraftSchema.parse(command.rule);
+      record(input.id);
       const existing = draft.rules.find(({ id }) => id === input.id);
       if (!existing) fail('rule.notFound', `unknown rule '${input.id}'.`);
       updateRuleDefinition(
@@ -283,6 +288,7 @@ export function applyGraphCommand(
       break;
     }
     case 'patch_rule': {
+      record(command.ref);
       const { bindings, trigger, notes, counterexamples, ...patch } =
         ruleEdit.parse(command.patch);
       updateRuleMutator(draft, DomainIdSchema.parse(command.ref), {

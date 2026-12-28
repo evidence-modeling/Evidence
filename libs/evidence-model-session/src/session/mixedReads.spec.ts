@@ -110,10 +110,39 @@ it('keeps explicitly edited and newly recorded reads when their source is refres
   );
   expect(result.status).toBe('applied');
   expect(session.getDocument().readStories).toEqual([
-    { ...existing, description },
+    { ...existing, description, title: `${document.manifest.name} · ${title}` },
     { ...remaining, title: `${document.manifest.name} · ${title}` },
     added,
   ]);
+});
+
+it('keeps baseline order and unrelated descriptions when mixed source edits cancel', () => {
+  const { document, story, session } = paymentWithReads();
+  const [first, second] = document.readStories;
+  const describe = (id: string, description: string | null) =>
+    ({
+      op: 'describe_flow',
+      type: 'read_story',
+      id,
+      description,
+    }) as const;
+  expect(apply(session, describe(first!.id, '核对签署记录')).status).toBe(
+    'applied',
+  );
+  const before = session.getDocument();
+  expect(
+    apply(session, { op: 'update_model_manifest', name: '临时名称' }).status,
+  ).toBe('applied');
+  expect(session.undo()).toBe(true);
+  const result = apply(
+    session,
+    { op: 'story', story: { ...story, title: '临时付款' } },
+    { op: 'story', story },
+    describe(second!.id, null),
+  );
+  expect(result.status).toBe('unchanged');
+  expect(session.getDocument()).toBe(before);
+  expect(session.canRedo()).toBe(true);
 });
 
 it.each(['journey', 'story'] as const)(

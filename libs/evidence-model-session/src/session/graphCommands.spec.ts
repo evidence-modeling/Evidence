@@ -121,6 +121,45 @@ describe('host graph plans', () => {
     expect(session.getDocument()).toBe(document);
   });
 
+  it('reports malformed serialized participant roles without applying earlier commands', () => {
+    const session = createModelSession({ document: createEmptyDomainModel() });
+    const before = session.getDocument();
+    const result = apply(
+      session,
+      {
+        op: 'merge_entities',
+        entities: [
+          {
+            key: 'context.warehouse',
+            category: 'context',
+            kind: 'domain',
+            label: '仓库',
+          },
+        ],
+      },
+      JSON.parse(
+        JSON.stringify({
+          op: 'create',
+          entity: {
+            type: 'entity',
+            category: 'participant',
+            kind: 'thing',
+            key: 'thing.shelf',
+            name: 'Shelf',
+            label: '货架',
+            contextRef: 'context.warehouse',
+            roleRefs: 'role.clerk',
+          },
+        }),
+      ),
+    );
+    expect(result).toMatchObject({
+      status: 'invalid',
+      diagnostics: [{ code: 'plan.shape', origin: { action: 'create' } }],
+    });
+    expect(session.getDocument()).toBe(before);
+  });
+
   it('executes a built participant creation with a plan-local write role', () => {
     const model = createEmptyDomainModel();
     const session = createModelSession({ document: model });

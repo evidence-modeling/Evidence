@@ -16,10 +16,12 @@ export type MaintainReads = (
 
 export type ReadPolicy = 'preserve' | 'refresh' | 'rewrite-sources';
 
+export type ReadEdits = Map<string, 'description' | 'replace'>;
+
 interface DraftExecution {
   maintainReads?: MaintainReads;
   reads: ReadPolicy;
-  explicitReadIds?: ReadonlySet<string>;
+  readEdits?: ReadEdits;
   renameFlow?: boolean;
   apply(draft: Draft<DomainModelDocument>): void;
   /** Explicit decisions concern the final proof, after automatic reopening. */
@@ -27,47 +29,60 @@ interface DraftExecution {
   onError?(error: unknown, draft: Draft<DomainModelDocument>): void;
 }
 
-/** Stale generated reads must not constrain edits to their source story. Keep
- * their identities available to the projector unless the edit replaced them. */
+/** Restore stripped reads in baseline order. A deleted authored read reserves
+ * its routes and ID during synthesis only, so surviving companions keep theirs. */
 function projectionSource(
   before: DomainModelDocument,
   after: DomainModelDocument,
-  explicitReadIds: ReadonlySet<string> | undefined,
+  edits: ReadEdits | undefined,
 ) {
-  const retained = new Set(after.readStories.map(({ id }) => id));
-  const generated = before.readStories.filter(
-    (story) =>
-      story.origin !== 'authored' &&
-      !retained.has(story.id) &&
-      !explicitReadIds?.has(story.id),
-  );
-  return generated.length
-    ? { ...after, readStories: [...after.readStories, ...generated] }
-    : after;
+  const staged = new Map(after.readStories.map((read) => [read.id, read]));
+  const readStories: DomainModelDocument['readStories'] = [];
+  for (const read of before.readStories) {
+    const current = staged.get(read.id);
+    if (current) {
+      readStories.push(current);
+      staged.delete(read.id);
+    } else if (
+      read.origin === 'authored' ? edits?.has(read.id) : !edits?.has(read.id)
+    ) {
+      readStories.push(read);
+    }
+  }
+  for (const read of staged.values()) readStories.push(read);
+  return { ...after, readStories };
 }
 
-/** Projection may refresh other reads, but explicit edits own their final values. */
 function reconcileReadEdits(
   staged: DomainModelDocument['readStories'],
   projected: DomainModelDocument['readStories'],
-  explicitReadIds: ReadonlySet<string> | undefined,
+  edits: ReadEdits | undefined,
 ) {
-  if (!explicitReadIds || projected === staged) return projected;
+  if (!edits || projected === staged) return projected;
   const edited = new Map<string, (typeof staged)[number]>();
-  for (const read of staged)
-    if (explicitReadIds.has(read.id)) edited.set(read.id, read);
+  for (const read of staged) if (edits.has(read.id)) edited.set(read.id, read);
   const next: typeof projected = [];
   for (const read of projected) {
-    if (!explicitReadIds.has(read.id)) next.push(read);
-    else {
-      const replacement = edited.get(read.id);
-      if (replacement) {
-        next.push(replacement);
-        edited.delete(read.id);
-      }
+    const operation = edits.get(read.id);
+    if (!operation) {
+      next.push(read);
+      continue;
     }
+    const replacement = edited.get(read.id);
+    if (!replacement) continue;
+    if (
+      operation === 'description' &&
+      replacement.description !== read.description
+    ) {
+      const updated = { ...read };
+      if (replacement.description === undefined) delete updated.description;
+      else updated.description = replacement.description;
+      next.push(updated);
+    } else next.push(operation === 'replace' ? replacement : read);
+    edited.delete(read.id);
   }
-  for (const read of edited.values()) next.push(read);
+  for (const read of edited.values())
+    if (edits.get(read.id) === 'replace') next.push(read);
   return next;
 }
 
@@ -77,7 +92,7 @@ export function executeDraft(
   before: DomainModelDocument,
   execution: DraftExecution,
 ): PreparedChange {
-  const { maintainReads, reads, renameFlow, explicitReadIds } = execution;
+  const { maintainReads, reads, renameFlow, readEdits } = execution;
   const [document, patches, inverse] = produceWithPatches(before, (draft) => {
     try {
       let retained: DomainModelDocument['readStories'] | undefined;
@@ -85,7 +100,7 @@ export function executeDraft(
         // Explicit read commands still need to see their existing targets.
         for (let i = 0; i < before.readStories.length; i++) {
           const read = before.readStories[i]!;
-          if (read.origin === 'authored' || explicitReadIds?.has(read.id)) {
+          if (read.origin === 'authored' || readEdits?.has(read.id)) {
             if (retained) retained.push(draft.readStories[i]!);
           } else {
             retained ??= draft.readStories.slice(0, i);
@@ -98,12 +113,14 @@ export function executeDraft(
         const after = current(draft);
         const projected = maintainReads(
           before,
-          retained ? projectionSource(before, after, explicitReadIds) : after,
+          retained || readEdits
+            ? projectionSource(before, after, readEdits)
+            : after,
         );
         const next = reconcileReadEdits(
           after.readStories,
           projected,
-          explicitReadIds,
+          readEdits,
         );
         if (next !== after.readStories) draft.readStories = next;
       }

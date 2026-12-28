@@ -331,6 +331,52 @@ it('locates a deferred breach rule error at the relationship edit', () => {
   });
 });
 
+it('attributes an endpoint-selected merge to the actual relationship it edited', () => {
+  const s = createModelSession({ document: createProcurementModel() });
+  const edge = s
+    .getDocument()
+    .relationships.find(({ id }) => id === 'relation.slip-references-request');
+  if (!edge) throw Error('Missing payment edge');
+  const { sourceRef, targetRef, kind } = edge;
+  const request = plan(
+    s,
+    {
+      origin: ui,
+      command: {
+        op: 'update_relationship',
+        ref: edge.id,
+        patch: { label: '变更' },
+      },
+    },
+    {
+      origin: operator,
+      command: {
+        op: 'merge_relationships',
+        relationships: [
+          {
+            sourceRef,
+            targetRef,
+            kind,
+            flowKind: 'escalation',
+            terminalRemedyKind: 'lawsuit',
+            breachRuleRef: 'rule.absent',
+          },
+        ],
+      },
+    },
+    { origin: cli, command: { op: 'update_model_manifest', name: '临时名称' } },
+  );
+  expect(s.preparePlan(request, host)).toMatchObject({
+    status: 'invalid',
+    diagnostics: expect.arrayContaining([
+      expect.objectContaining({
+        origin: operator,
+        code: 'relationship.breachRuleRef',
+      }),
+    ]),
+  });
+});
+
 it('applies a full batch atomically but never splits an oversized manual operation', () => {
   const s = session();
   const before = s.getDocument();

@@ -11,6 +11,7 @@ import type { UpsertRelationshipsInputSchema } from '@evidence/model-core/host-i
 export function upsertRelationships(
   draft: DomainModelDocument,
   { relationships }: z.output<typeof UpsertRelationshipsInputSchema>,
+  record?: (id: string) => void,
 ) {
   const createdIds: string[] = [];
   for (const [
@@ -60,20 +61,22 @@ export function upsertRelationships(
     if (!edge) {
       if (!source || !target || !kind)
         fail('relationship.shape', '新建关系须指定两端对象和关系类型。');
-      createdIds.push(
-        ...createTypedRelationshipMutator(draft, {
-          sourceRef: source,
-          targetRef: target,
-          kind,
-          label: label ?? (kind === 'signs' ? '签约创建' : '业务关联'),
-          ...(flowKind && { flowKind }),
-          ...(terminalRemedyKind && { terminalRemedyKind }),
-          ...(breachRuleRef && { breachRuleRef }),
-          ...(notes && { notes }),
-          ...(sourceCardinality && { sourceCardinality }),
-          ...(targetCardinality && { targetCardinality }),
-        }).createdIds,
-      );
+      const {
+        createdIds: [id],
+      } = createTypedRelationshipMutator(draft, {
+        sourceRef: source,
+        targetRef: target,
+        kind,
+        label: label ?? (kind === 'signs' ? '签约创建' : '业务关联'),
+        ...(flowKind && { flowKind }),
+        ...(terminalRemedyKind && { terminalRemedyKind }),
+        ...(breachRuleRef && { breachRuleRef }),
+        ...(notes && { notes }),
+        ...(sourceCardinality && { sourceCardinality }),
+        ...(targetCardinality && { targetCardinality }),
+      });
+      createdIds.push(id);
+      record?.(id);
       continue;
     }
     if (
@@ -87,6 +90,7 @@ export function upsertRelationships(
         [],
         { ...relationshipTarget, reference: edge.id },
       );
+    record?.(edge.id);
     updateRelationshipMutator(draft, edge, {
       label,
       flowKind,

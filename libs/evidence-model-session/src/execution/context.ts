@@ -93,9 +93,9 @@ export class ExecutionContext {
         contextRef: id(raw.contextRef),
       }),
       ...((raw.category === 'evidence' || raw.category === 'participant') &&
-        raw.roleRefs && { roleRefs: raw.roleRefs.map(id) }),
+        Array.isArray(raw.roleRefs) && { roleRefs: raw.roleRefs.map(id) }),
       ...(raw.category === 'evidence' &&
-        raw.callbackRoleRefs && {
+        Array.isArray(raw.callbackRoleRefs) && {
           callbackRoleRefs: raw.callbackRoleRefs.map(id),
         }),
       ...(raw.category === 'evidence' &&

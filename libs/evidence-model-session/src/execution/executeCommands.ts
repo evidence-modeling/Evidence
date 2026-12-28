@@ -34,6 +34,7 @@ import {
   executeDraft,
   type MaintainReads,
   type ReadPolicy,
+  type ReadEdits,
 } from './executeDraft.js';
 import type { OperatorResult } from '../mutations/operators.js';
 
@@ -66,26 +67,29 @@ function readPolicy(commands: readonly PlannedCommand[]): ReadPolicy {
 function explicitReadEdits(
   before: DomainModelDocument,
   commands: readonly PlannedCommand[],
-): ReadonlySet<string> | undefined {
-  let ids: Set<string> | undefined;
+): ReadEdits | undefined {
+  let edits: ReadEdits | undefined;
   let existing: Set<string> | undefined;
   for (const { command } of commands) {
     if (command.op === 'delete_flows' && Array.isArray(command.storyIds)) {
       if (!command.storyIds.length) continue;
       existing ??= new Set(before.readStories.map(({ id }) => id));
       for (const id of command.storyIds)
-        if (existing.has(id)) (ids ??= new Set()).add(id);
-    } else {
-      const id =
-        command.op === 'read_story'
-          ? command.story?.id
-          : command.op === 'describe_flow' && command.type === 'read_story'
-            ? command.id
-            : undefined;
-      if (typeof id === 'string') (ids ??= new Set()).add(id);
+        if (existing.has(id)) (edits ??= new Map()).set(id, 'replace');
+    } else if (
+      command.op === 'read_story' &&
+      typeof command.story?.id === 'string'
+    ) {
+      (edits ??= new Map()).set(command.story.id, 'replace');
+    } else if (
+      command.op === 'describe_flow' &&
+      command.type === 'read_story' &&
+      !edits?.has(command.id)
+    ) {
+      (edits ??= new Map()).set(command.id, 'description');
     }
   }
-  return ids;
+  return edits;
 }
 
 /** The host has checked the base and envelope. Authority is still checked at
@@ -109,6 +113,7 @@ export function executeCommands(
       command,
       scope.createContexts,
       before,
+      locations.record,
     );
     ctx?.trackHostCreations(entityCount);
     if (result) observer?.onResult(result);
@@ -130,7 +135,7 @@ export function executeCommands(
     onError: observer?.onError,
     maintainReads,
     reads,
-    explicitReadIds:
+    readEdits:
       maintainReads && reads !== 'preserve'
         ? explicitReadEdits(before, commands)
         : undefined,
@@ -252,7 +257,6 @@ export function executeCommands(
             ctx.flushRoots();
             locations.at = origin;
             host(draft, cmd, ctx);
-            locations.locateHost(cmd);
             if (cmd.op === 'domain_story' || cmd.op === 'read_story')
               locations.locateStory(cmd.story, locations.at, stepOrigins);
             if (cmd.op === 'edit_story')

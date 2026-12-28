@@ -18,6 +18,7 @@ export function applyHostCommand(
   command: HostCommand,
   createContexts: boolean,
   before: DomainModelDocument,
+  record: (id: string) => void,
 ): OperatorResult | void {
   switch (command.op) {
     case 'assign_fulfillment_context':
@@ -43,7 +44,7 @@ export function applyHostCommand(
     case 'update_rule':
     case 'patch_rule':
     case 'delete_rule':
-      return applyGraphCommand(draft, command, createContexts);
+      return applyGraphCommand(draft, command, createContexts, record);
     case 'update_model_manifest':
     case 'record_assumptions':
     case 'resolve_assumptions':
