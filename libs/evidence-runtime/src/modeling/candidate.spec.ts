@@ -115,6 +115,112 @@ it.each(['root', 'nested'])(
   },
 );
 
+it.each([
+  { prior: 'new', introduced: true },
+  { prior: 'bound', introduced: true },
+  { prior: 'unbound', introduced: false },
+])(
+  'does not cover a $prior slot caller with a journey through only its first slot',
+  ({ prior, introduced }) => {
+    const { before, model, caller, journey } = accountingFixture();
+    const baseline = prior === 'bound' ? structuredClone(model) : before;
+    const first = caller.steps[0]!;
+    const secondId = 'second-slot';
+    caller.steps.push({ ...first, id: secondId, sequence: 2 });
+    if (prior === 'unbound') baseline.stories.push(structuredClone(caller));
+
+    const payment = model.stories.find(({ id }) => id === 'payment')!;
+    const sign = payment.steps[0]!;
+    const wrapper: DomainStoryAST = {
+      ...payment,
+      id: 'review',
+      title: '复核委托',
+      prerequisites: [{ storyId: caller.id }],
+      steps: [
+        {
+          ...sign,
+          id: secondId,
+          asOf: first.asOf,
+          values: { ...sign.values, id: 'order-review' },
+        },
+      ],
+    };
+    model.stories.push(wrapper);
+    journey.rootStoryId = wrapper.id;
+    journey.prerequisiteBindings.push({
+      targetRef: caller.id,
+      stepId: first.id,
+    });
+    journey.roleBindings[0]!.slotStepRef = `${caller.id}#${first.id}`;
+
+    const result = rehearseCandidate(
+      baseline,
+      model,
+      planFor([caller, wrapper], journey),
+      base,
+      'preview',
+    );
+    expect(result.rehearsals).toMatchObject([
+      {
+        kind: 'story',
+        title: caller.title,
+        passed: false,
+        gaps: [{ code: 'unbound_story', introduced }],
+      },
+      { kind: 'journey', title: journey.title, passed: true, gaps: [] },
+    ]);
+    expect(result.diagnostics.map(({ code }) => code)).toEqual(
+      introduced ? ['rehearsal.unbound_story'] : [],
+    );
+    expect(result.questions).toEqual([]);
+  },
+);
+
+it.each([true, false])(
+  'reports loss of a fragment example only without an alternative (alternative: %s)',
+  (alternative) => {
+    const { model, caller, journey } = accountingFixture();
+    const remaining = alternative
+      ? [{ ...journey, id: 'other-accounting' }]
+      : [];
+    model.journeys.push(...remaining);
+    const result = rehearseCandidate(
+      model,
+      { ...model, journeys: remaining },
+      {
+        ...planFor([], journey),
+        commands: [
+          {
+            command: { op: 'remove', kind: 'journey', ref: journey.id },
+            origin,
+          },
+        ],
+      },
+      base,
+      'preview',
+    );
+    if (alternative) {
+      expect(result).toEqual({
+        rehearsals: [],
+        diagnostics: [],
+        questions: [],
+      });
+    } else {
+      expect(result.rehearsals).toMatchObject([
+        {
+          kind: 'story',
+          title: caller.title,
+          passed: false,
+          gaps: [{ code: 'unbound_story', introduced: true }],
+        },
+      ]);
+      expect(result.diagnostics.map(({ code }) => code)).toEqual([
+        'rehearsal.unbound_story',
+      ]);
+    }
+  },
+);
+
 it('does not count an unavailable journey as coverage for a new slot caller', () => {
   const { model, caller, journey } = accountingFixture();
   journey.status = 'NEEDS_REBIND';

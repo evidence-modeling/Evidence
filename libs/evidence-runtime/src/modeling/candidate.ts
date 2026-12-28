@@ -1,3 +1,4 @@
+import type { StoryIndex } from '@evidence/model-core';
 import type { AuthoringPlan } from '@evidence/model-core/change-plan';
 import type {
   ModelingBase,
@@ -41,6 +42,44 @@ function question(code: string) {
   );
 }
 
+/** A complete expanded journey can stand in for a fragment's standalone replay. */
+function fragmentCoverage(index: StoryIndex | undefined) {
+  const examples = new Map<string, string | undefined>();
+  if (!index) return examples;
+  for (const flow of index.flows)
+    if (flow.fragment) examples.set(flow.flowId, undefined);
+  if (!examples.size) return examples;
+
+  const { stories, journeys } = index.graph.document;
+  const authored = new Map(stories.map((story) => [story.id, story.steps]));
+  const available = new Set(
+    journeys.filter((j) => j.status !== 'NEEDS_REBIND').map((j) => j.id),
+  );
+  for (const { flowId, journey, steps } of index.flows) {
+    if (!journey || !available.has(flowId)) continue;
+    const reached = new Map<string, Set<string>>();
+    const record = (storyId: string, stepId: string) => {
+      if (!examples.has(storyId) || examples.get(storyId)) return;
+      let seen = reached.get(storyId);
+      if (!seen) reached.set(storyId, (seen = new Set()));
+      seen.add(stepId);
+    };
+    for (const { storyId, stepId, callStack } of steps) {
+      record(storyId, stepId);
+      // The returned evidence replaces the authored slot in the trace.
+      for (const { parentStoryId, slotStepId } of callStack ?? [])
+        record(parentStoryId, slotStepId);
+    }
+    for (const [storyId, seen] of reached) {
+      // The expanded trace already validates effective prerequisites, which
+      // can differ from the standalone lineage. Require every local step.
+      if (authored.get(storyId)!.every(({ id }) => seen.has(id)))
+        examples.set(storyId, flowId);
+    }
+  }
+  return examples;
+}
+
 /** Compare failures by occurrence and rejecting rule, not display order or text alone. */
 export function rehearseCandidate(
   before: DomainModelDocument,
@@ -54,6 +93,27 @@ export function rehearseCandidate(
   const diagnostics: ModelingDiagnostic[] = [];
   const questions: ModelingDiagnostic[] = [];
   const affected = new Set(plan.affectedFlows);
+  if (!affected.size) return { rehearsals, diagnostics, questions };
+  const snapshot = createSnapshotReplay(candidate, base);
+  const traces = snapshot.index?.flows ?? [];
+  const examples = fragmentCoverage(snapshot.index);
+  const lostExamples = new Map<string, string>();
+  let baseline: SnapshotReplay | undefined;
+  let priorExamples: ReadonlyMap<string, string | undefined> | undefined;
+  // A journey-only edit can leave an otherwise unchanged fragment uncovered.
+  if (before.journeys.some((j) => j.status !== 'NEEDS_REBIND')) {
+    for (const { id } of before.stories) {
+      if (!examples.has(id) || examples.get(id)) continue;
+      priorExamples ??= fragmentCoverage(
+        (baseline ??= createSnapshotReplay(before, base)).index,
+      );
+      const lost = priorExamples.get(id);
+      if (!lost) continue;
+      affected.add(id);
+      lostExamples.set(id, lost);
+    }
+  }
+
   const flows = [
     ...candidate.stories
       .filter((s) => affected.has(s.id))
@@ -62,35 +122,8 @@ export function rehearseCandidate(
       .filter((j) => affected.has(j.id))
       .map((j) => ({ kind: 'journey' as const, id: j.id, title: j.title })),
   ];
-  if (!flows.length) return { rehearsals, diagnostics, questions };
-  const snapshot = createSnapshotReplay(candidate, base);
-  const traces = snapshot.index?.flows ?? [];
-  // A fragment has no standalone inputs. Its bound journey is the executable example.
-  const roots = new Map(
-    candidate.journeys
-      .filter((j) => affected.has(j.id) && j.status !== 'NEEDS_REBIND')
-      .map((j) => [j.id, j.rootStoryId]),
-  );
-  const bound = new Set<string>();
-  for (const { flowId, journey, steps } of traces) {
-    const root = journey && roots.get(flowId);
-    if (!root || !steps.length) continue;
-    bound.add(root);
-    for (const { storyId, callStack } of steps) {
-      bound.add(storyId);
-      // Slot replacement can remove every step authored by the caller.
-      if (callStack)
-        for (const { parentStoryId } of callStack) bound.add(parentStoryId);
-    }
-  }
-  let baseline: SnapshotReplay | undefined;
   for (const { kind, id, title } of flows) {
-    if (
-      kind === 'story' &&
-      bound.has(id) &&
-      traces.some((f) => f.flowId === id && f.fragment)
-    )
-      continue;
+    if (kind === 'story' && examples.get(id)) continue;
     const result = measureStage(
       observe,
       'rehearse',
@@ -116,9 +149,13 @@ export function rehearseCandidate(
     const existed = (kind === 'story' ? before.stories : before.journeys).some(
       (flow) => flow.id === id,
     );
-    const prior = existed
-      ? gaps((baseline ??= createSnapshotReplay(before, base)).replay(kind, id))
-      : [];
+    const lostExample = kind === 'story' ? lostExamples.get(id) : undefined;
+    const prior =
+      existed && !lostExample
+        ? gaps(
+            (baseline ??= createSnapshotReplay(before, base)).replay(kind, id),
+          )
+        : [];
     for (const { code, message, ref, ruleRef } of gaps(replay)) {
       const fact =
         ref?.kind === 'step' ? findOccurrence(traces, ref.id)?.fact : undefined;
@@ -141,8 +178,13 @@ export function rehearseCandidate(
         ({ command }) =>
           command.op === 'story' && command.story.id === (step?.storyId ?? id),
       );
+      const journeyId = lostExample ?? id;
       const flow = plan.commands.find(
-        ({ command }) => command.op === 'journey' && command.journey.id === id,
+        ({ command }) =>
+          (command.op === 'journey' && command.journey.id === journeyId) ||
+          (command.op === 'remove' &&
+            command.kind === 'journey' &&
+            command.ref === journeyId),
       );
       const origin =
         (step && authored?.stepOrigins?.[step.stepId]) ??
