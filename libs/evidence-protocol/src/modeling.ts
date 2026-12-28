@@ -87,7 +87,7 @@ const tools = [
   ),
   tool(
     'read_guide',
-    'For missing EML syntax, start with {topics:["language"]}. Omit cursor on the first page; only use nextCursor returned for identical topics. Other topics: roles, fulfillment, money, time, journey, breach, review, repair.',
+    'Bundled modeling knowledge: concepts, methods, patterns (procurement, sales, services), diagnostics. For EML syntax start with {topics:["language"]}; also roles, fulfillment, money, time, journey, breach, review, repair. Omit cursor on the first page; only use nextCursor returned for identical topics.',
     allModes,
     ModelingReadGuideRequestSchema,
     ModelingReadGuideResponseSchema,

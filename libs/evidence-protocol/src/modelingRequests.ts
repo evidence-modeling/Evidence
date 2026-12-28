@@ -62,6 +62,10 @@ export const ModelingCheckpointRefSchema = ModelingRefSchema.extend({
   kind: z.literal('checkpoint'),
 });
 export const ModelingGuideTopicSchema = z.enum([
+  'concepts',
+  'methods',
+  'patterns',
+  'diagnostics',
   'language',
   'roles',
   'fulfillment',

@@ -1,4 +1,5 @@
 import { compileSource } from '@evidence/compiler';
+import { createModelSession } from '@evidence/model-session';
 import {
   ModelingGuideTopicSchema,
   ModelingReadGuideResponseSchema,
@@ -12,43 +13,49 @@ import {
 } from './guides.js';
 
 const model = createEmptyDomainModel();
-const base = { revision: 1, digest: digestCanonicalJson(model) };
-const compile = (program: string) =>
-  compileSource(program, {
-    model,
-    base,
-    scope: { contexts: 'all', createContexts: true },
-  });
+const base = { revision: 0, digest: digestCanonicalJson(model) };
+const scope = { contexts: 'all', createContexts: true } as const;
+const guidePrograms = new Map(
+  Object.entries(modelingGuides).map(([topic, guide]) => [
+    topic,
+    [
+      ...(guide.eml ?? []),
+      ...(guide.entries ?? []).flatMap(({ eml }) => eml ?? []),
+    ],
+  ]),
+);
 
 it.each(
-  Object.entries(modelingGuides).flatMap(
-    ([topic, guide]) =>
-      guide.eml?.map(({ program, rejection }, index) => ({
-        topic,
-        program,
-        rejection,
-        index: index + 1,
-      })) ?? [],
+  [...guidePrograms].flatMap(([topic, examples]) =>
+    examples.map((example, index) => ({
+      topic,
+      ...example,
+      index: index + 1,
+    })),
   ),
 )(
-  'compiles or rejects the shipped $topic example $index',
+  'prepares or rejects the shipped $topic example $index without extra authority',
   ({ program, rejection }) => {
-    const result = compile(program);
-    if (!rejection) {
-      expect(result).toMatchObject({ status: 'ready' });
+    const result = compileSource(program, { model, base, scope });
+    if (rejection) {
+      if (result.status === 'ready') throw Error('A counterexample compiled.');
+      expect(result.status).toBe(rejection.status);
+      const issues =
+        result.status === 'invalid' ? result.diagnostics : result.questions;
+      expect(issues).toContainEqual(
+        expect.objectContaining({ code: rejection.code }),
+      );
       return;
     }
-    if (result.status === 'ready') throw Error('A counterexample compiled.');
-    expect(
-      (result.status === 'invalid'
-        ? result.diagnostics
-        : result.questions
-      ).some(({ code }) => code === rejection),
-    ).toBe(true);
+    if (result.status !== 'ready') throw Error(JSON.stringify(result));
+    const session = createModelSession({ document: model });
+    const prepared = session.preparePlan(result.plan, scope);
+    if (prepared.status !== 'prepared') throw Error(JSON.stringify(prepared));
+    expect(session.getDocument()).toBe(model);
   },
 );
 
-it('pages the nine bundled guides, refuses topic and grant changes, and never needs a workspace path', () => {
+it('pages bundled guides in request order, serves runnable examples, and binds cursors to the read', () => {
   const guide = new GuidePages();
   const topics = [...ModelingGuideTopicSchema.options];
   const visited = [];
@@ -64,6 +71,10 @@ it('pages the nine bundled guides, refuses topic and grant changes, and never ne
       ...response.data.sections.map(({ topic, examples, text }) => {
         expect(examples.length).toBeGreaterThan(0);
         expect(text).toContain('反例：');
+        for (const { program, rejection } of guidePrograms.get(topic) ?? []) {
+          if (rejection) expect(examples).not.toContain(program);
+          else expect(examples).toContain(program);
+        }
         return topic;
       }),
     );

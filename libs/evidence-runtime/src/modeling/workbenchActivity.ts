@@ -59,6 +59,10 @@ const tools: Record<ModelingRequest['name'], string> = {
   rehearse: '回放业务流程',
 };
 const topics = {
+  concepts: '核心概念',
+  methods: '建模方法',
+  patterns: '业务案例',
+  diagnostics: '演练诊断',
   language: '建模语法',
   roles: '业务角色',
   fulfillment: '履约条件',
