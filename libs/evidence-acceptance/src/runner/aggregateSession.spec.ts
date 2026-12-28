@@ -98,6 +98,27 @@ it.each(['singleton', 'collection'])(
     if (shape === 'singleton')
       model.relationships[0]!.sourceCardinality = { min: 0, max: 1 };
     const story = model.domainStories![0]!;
+    const entity = model.entities.find(({ id }) => id === catalogIds.chapter)!;
+    entity.attributes!.push({
+      name: 'heading',
+      label: '章节标题',
+      meaning: '目录中的展示名称',
+      valueType: 'string',
+      required: true,
+      derivedByRuleRef: 'rule.heading',
+    });
+    model.rules.push({
+      type: 'rule',
+      id: 'rule.heading',
+      kind: 'derivation',
+      contextRef: catalogIds.context,
+      label: '章节标题',
+      description: '在章节名称前加上统一前缀。',
+      bindings: { chapter: { ref: entity.id } },
+      expression: '"Chapter: " + chapter.title',
+      target: { entityRef: entity.id, attribute: 'heading' },
+      resultType: 'string',
+    });
     const chapter = {
       entityRef: catalogIds.chapter,
       actingRoleRef: catalogIds.admin,
@@ -112,7 +133,13 @@ it.each(['singleton', 'collection'])(
         operation: 'replace',
         values: { title: 'Revised' },
       },
-      { ...chapter, id: 'read', operation: 'read', values: {} },
+      {
+        ...chapter,
+        id: 'read',
+        operation: 'read',
+        values: {},
+        expect: { '$.heading': 'Chapter: Revised' },
+      },
       { ...chapter, id: 'remove', operation: 'delete', values: {} },
       { ...story.steps[1]!, id: 'restore' },
     );

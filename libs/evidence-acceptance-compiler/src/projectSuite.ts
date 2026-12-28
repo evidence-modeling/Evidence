@@ -443,6 +443,7 @@ export function projectAcceptanceTests(
     const prerequisites = journeys.get(flow.id)?.prerequisites;
     if (prerequisites?.length)
       prependDomainStories(
+        model,
         flow,
         prerequisites.map((id) => domainById.get(id)!),
         examples,
