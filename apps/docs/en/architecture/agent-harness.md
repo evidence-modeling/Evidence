@@ -33,6 +33,8 @@ Pi is Evidence's built-in modeling assistant. It interprets business language, f
 
 Business facts live in `.evidence/model/`. A follow-up such as “What if only one payment arrived?” can reuse the task's goal and still-valid references, but not the previous turn's reasoning. Old sessions, tool histories, drafts and grants are not resumable execution state.
 
+By default the assistant keeps working while checks or revisions make progress. Reading several guide pages or making two repairs does not end the task. Missing facts, required approvals or repeated failures can pause it. The runtime tracks usage and respects the model's context window, output limit and any resource policy the host explicitly sets. The assistant does not need to query a remaining allowance to plan its next step.
+
 ## Write and verification boundaries
 
 - `execute` accepts bounded EML. The compiler resolves business references and creates a change plan for the captured model revision; it does not run arbitrary code, overwrite files directly or save a second model source. A preview or local draft repair does not commit the model.
