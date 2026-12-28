@@ -63,6 +63,31 @@ function readPolicy(commands: readonly PlannedCommand[]): ReadPolicy {
     : 'refresh';
 }
 
+function explicitReadEdits(
+  before: DomainModelDocument,
+  commands: readonly PlannedCommand[],
+): ReadonlySet<string> | undefined {
+  let ids: Set<string> | undefined;
+  let existing: Set<string> | undefined;
+  for (const { command } of commands) {
+    if (command.op === 'delete_flows' && Array.isArray(command.storyIds)) {
+      if (!command.storyIds.length) continue;
+      existing ??= new Set(before.readStories.map(({ id }) => id));
+      for (const id of command.storyIds)
+        if (existing.has(id)) (ids ??= new Set()).add(id);
+    } else {
+      const id =
+        command.op === 'read_story'
+          ? command.story?.id
+          : command.op === 'describe_flow' && command.type === 'read_story'
+            ? command.id
+            : undefined;
+      if (typeof id === 'string') (ids ??= new Set()).add(id);
+    }
+  }
+  return ids;
+}
+
 /** The host has checked the base and envelope. Authority is still checked at
  * every command, independently of the origin and declared read/write sets. */
 export function executeCommands(
@@ -73,13 +98,19 @@ export function executeCommands(
   maintainReads?: MaintainReads,
   observer?: CommandObserver,
 ) {
-  const host = (draft: DomainModelDocument, command: HostCommand) => {
+  const host = (
+    draft: DomainModelDocument,
+    command: HostCommand,
+    ctx?: ExecutionContext,
+  ) => {
+    const entityCount = draft.entities.length;
     const result = applyHostCommand(
       draft,
       command,
       scope.createContexts,
       before,
     );
+    ctx?.trackHostCreations(entityCount);
     if (result) observer?.onResult(result);
   };
   const decisions: {
@@ -93,16 +124,16 @@ export function executeCommands(
     at: CommandOrigin;
     command: Extract<ChangeCommand, { op: 'assumption' | 'dispute' }>;
   }[] = [];
-  const removals: {
-    at: CommandOrigin;
-    kind: 'story' | 'journey';
-    ref: string;
-  }[] = [];
 
+  const reads = readPolicy(commands);
   return executeDraft(before, {
     onError: observer?.onError,
     maintainReads,
-    reads: readPolicy(commands),
+    reads,
+    explicitReadIds:
+      maintainReads && reads !== 'preserve'
+        ? explicitReadEdits(before, commands)
+        : undefined,
     renameFlow: commands[0].command.op === 'rename_flow',
     apply(draft) {
       const ctx = new ExecutionContext(
@@ -148,12 +179,17 @@ export function executeCommands(
                 deleteRuleMutator(draft, cmd.ref);
                 break;
               case 'story':
+                requireStory(draft, cmd.ref);
+                draft.stories = draft.stories.filter(
+                  ({ id }) => id !== cmd.ref,
+                );
+                break;
               case 'journey':
-                removals.push({
-                  at: locations.at,
-                  kind: cmd.kind,
-                  ref: cmd.ref,
-                });
+                if (!draft.journeys.some(({ id }) => id === cmd.ref))
+                  fail('journey.notFound', '找不到此旅程。');
+                draft.journeys = draft.journeys.filter(
+                  ({ id }) => id !== cmd.ref,
+                );
                 break;
             }
             break;
@@ -215,7 +251,8 @@ export function executeCommands(
             // A host edit (e.g. replacing roots) must observe earlier creations.
             ctx.flushRoots();
             locations.at = origin;
-            host(draft, cmd);
+            host(draft, cmd, ctx);
+            locations.locateHost(cmd);
             if (cmd.op === 'domain_story' || cmd.op === 'read_story')
               locations.locateStory(cmd.story, locations.at, stepOrigins);
             if (cmd.op === 'edit_story')
@@ -230,18 +267,6 @@ export function executeCommands(
       }
 
       ctx.flushRoots();
-      for (const removal of removals) {
-        locations.at = removal.at;
-        const { kind, ref } = removal;
-        if (kind === 'story') {
-          requireStory(draft, ref);
-          draft.stories = draft.stories.filter(({ id }) => id !== ref);
-        } else {
-          if (!draft.journeys.some(({ id }) => id === ref))
-            fail('journey.notFound', '找不到此旅程。');
-          draft.journeys = draft.journeys.filter(({ id }) => id !== ref);
-        }
-      }
       for (const review of reviews) {
         locations.at = review.at;
         const cmd = review.command;

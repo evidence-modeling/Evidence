@@ -1,5 +1,9 @@
 import { ZodError } from 'zod';
-import { isRecord, type DomainModelDocument } from '@evidence/schema';
+import {
+  equalJsonData,
+  isRecord,
+  type DomainModelDocument,
+} from '@evidence/schema';
 import { DomainModelValidationError } from '@evidence/model-core';
 import {
   CommandOriginSchema,
@@ -80,7 +84,11 @@ export function executeChangePlan(
       maintainReads,
       observer,
     );
-    return change.document === before
+    // Replacing an object with equivalent data can still emit an Immer patch.
+    // An empty ID diff alone does not exclude manifest edits or reordering.
+    return !change.patches.length ||
+      (!change.changes.affectedIds.length &&
+        equalJsonData(change.document, before))
       ? { status: 'unchanged', document: before }
       : { status: 'applied', ...change };
   } catch (error) {

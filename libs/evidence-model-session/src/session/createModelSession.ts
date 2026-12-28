@@ -340,7 +340,7 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
         candidate.diagnostics[0].message,
       );
     const { operator, rationale, result } = receipt();
-    if (candidate.status === 'unchanged' || !candidate.change.patches.length)
+    if (candidate.status === 'unchanged')
       return { result, document, transaction: null };
     const {
       document: next,

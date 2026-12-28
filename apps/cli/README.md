@@ -179,6 +179,11 @@ is not HTTP acceptance.
 
 The JSON operators in `model apply` and manual `assumption resolve` remain human CLI
 commands. They are not MCP tools or Agent permissions.
+Each operator is atomic and can expand to at most 512 modeling instructions.
+For example, `delete_relationships` emits one instruction per distinct relationship
+ID, while `upsert_entities` handles its entities in one instruction. Split oversized
+independent edits into separate operators. The limit applies per operator, not to
+the entire input array.
 
 ## Local services
 

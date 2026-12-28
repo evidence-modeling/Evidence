@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyHostPlan as apply } from '../testing/applyHostPlan.js';
+import { createPlanBuilder } from '@evidence/model-core/planning';
+import { createEmptyDomainModel } from '@evidence/schema';
 import {
   createCapabilityModel,
   createPaymentStory,
@@ -11,6 +13,192 @@ const findEntity = (session: ModelSession, key: string) =>
   session.getDocument().entities.find((entity) => entity.key === key);
 
 describe('host graph plans', () => {
+  it('resolves host-created entities at their current keys in later authoring commands', () => {
+    const session = createModelSession({ document: createEmptyDomainModel() });
+    const contextRef = 'context.inventory';
+    const roleRef = 'role.stockkeeper';
+    const key = 'thing.shelf';
+    const result = apply(
+      session,
+      {
+        op: 'merge_entities',
+        entities: [
+          {
+            key: 'context.warehouse',
+            category: 'context',
+            kind: 'domain',
+            label: '仓库',
+          },
+          {
+            key: 'role.clerk',
+            category: 'role',
+            kind: 'party',
+            label: '值班员',
+            contextRef: 'context.warehouse',
+          },
+        ],
+      },
+      {
+        op: 'rename_entity_identity',
+        ref: 'context.warehouse',
+        key: contextRef,
+      },
+      { op: 'merge_entities', entities: [{ ref: 'role.clerk', key: roleRef }] },
+      {
+        op: 'create',
+        entity: {
+          type: 'entity',
+          category: 'participant',
+          kind: 'thing',
+          key,
+          name: 'Shelf',
+          label: '货架',
+          contextRef,
+          roleRefs: [roleRef],
+        },
+      },
+      { op: 'rename', ref: roleRef, label: '库管员' },
+    );
+    expect(result.status).toBe('applied');
+    const context = findEntity(session, contextRef);
+    const role = findEntity(session, roleRef);
+    const shelf = findEntity(session, key);
+    expect(role).toMatchObject({ label: '库管员', contextRef: context?.id });
+    expect(shelf).toMatchObject({
+      contextRef: context?.id,
+      roleRefs: [role?.id],
+    });
+    expect(context).toMatchObject({ rootRefs: [shelf?.id] });
+  });
+
+  it('does not resolve a vacated key from an earlier creation', () => {
+    const document = createEmptyDomainModel();
+    const session = createModelSession({ document });
+    const ref = 'context.warehouse';
+    expect(
+      apply(
+        session,
+        {
+          op: 'create',
+          entity: {
+            type: 'entity',
+            category: 'context',
+            kind: 'domain',
+            key: ref,
+            name: 'Warehouse',
+            label: '仓库',
+          },
+        },
+        { op: 'rename_entity_identity', ref, key: 'context.inventory' },
+        { op: 'rename', ref, label: '库存' },
+      ),
+    ).toMatchObject({
+      status: 'invalid',
+      diagnostics: [{ code: 'entity.notFound', origin: { action: 'rename' } }],
+    });
+    expect(session.getDocument()).toBe(document);
+  });
+
+  it('does not expose pre-existing entity keys to authoring, even after a host rename', () => {
+    const document = createProcurementModel();
+    const session = createModelSession({ document });
+    const ref = 'role.buyer';
+    const key = 'role.purchaser';
+    const invalid = {
+      status: 'invalid',
+      diagnostics: [{ code: 'entity.notFound', origin: { action: 'rename' } }],
+    };
+    expect(
+      apply(session, { op: 'rename', ref, label: '采购员' }),
+    ).toMatchObject(invalid);
+    expect(
+      apply(
+        session,
+        { op: 'merge_entities', entities: [{ ref, key }] },
+        { op: 'rename', ref: key, label: '采购员' },
+      ),
+    ).toMatchObject(invalid);
+    expect(session.getDocument()).toBe(document);
+  });
+
+  it('executes a built participant creation with a plan-local write role', () => {
+    const model = createEmptyDomainModel();
+    const session = createModelSession({ document: model });
+    const scope = { contexts: 'all', createContexts: true } as const;
+    const origin = { kind: 'ui', action: 'create participant' } as const;
+    const builder = createPlanBuilder({
+      model,
+      base: session.version(),
+      scope,
+    });
+    const domain = builder.createContext(origin, {
+      kind: 'domain',
+      label: '仓库',
+    });
+    const role = builder.createRole(origin, {
+      kind: 'party',
+      label: '库管员',
+      context: domain,
+    });
+    const participant = builder.create(origin, '货架', {
+      category: 'participant',
+      kind: 'thing',
+      contextRef: domain.id,
+      roleRefs: [role.id],
+    });
+
+    expect(session.applyPlan(builder.build(), scope).status).toBe('applied');
+    expect(findEntity(session, participant.key)).toMatchObject({
+      roleRefs: [findEntity(session, role.key)?.id],
+    });
+  });
+
+  it('rejects foreign and non-party participant write roles during planning', () => {
+    const model = createEmptyDomainModel();
+    const session = createModelSession({ document: model });
+    const scope = { contexts: 'all', createContexts: true } as const;
+    const origin = { kind: 'ui', action: 'create participant' } as const;
+    const builder = createPlanBuilder({
+      model,
+      base: session.version(),
+      scope,
+    });
+    const domain = builder.createContext(origin, {
+      kind: 'domain',
+      label: '仓库',
+    });
+    const other = builder.createContext(origin, {
+      kind: 'contract',
+      label: '运输',
+    });
+    const party = builder.createRole(origin, {
+      kind: 'party',
+      label: '承运方',
+      context: other,
+    });
+    const evidence = builder.createRole(origin, {
+      kind: 'evidence',
+      label: '验收',
+      context: other,
+    });
+    for (const [role, code] of [
+      [party, 'role.foreign'],
+      [evidence, 'type.entity'],
+    ] as const)
+      expect(() =>
+        builder.create(origin, '货架', {
+          category: 'participant',
+          kind: 'thing',
+          contextRef: domain.id,
+          roleRefs: [role.id],
+        }),
+      ).toThrowError(
+        expect.objectContaining({
+          diagnostic: { origin, code, message: expect.any(String) },
+        }),
+      );
+  });
+
   it('replaces roots explicitly after creating participants and deletes the whole owner group', () => {
     const session = createModelSession({ document: createProcurementModel() });
     const contextRef = 'context.warehouse';

@@ -18,7 +18,6 @@ export function deleteJourney(draft: DomainModelDocument, id: string): void {
       kind: 'journey',
       reference: id,
     });
-  assertValidDomainModel({ ...draft, journeys });
   draft.journeys = journeys;
 }
 

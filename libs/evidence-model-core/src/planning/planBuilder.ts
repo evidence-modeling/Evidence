@@ -368,12 +368,12 @@ export class PlanBuilder {
         reject(pos, 'type.entity', '需要context.domain引用。');
       if (fields.category === 'role' && !isAllowedRoleContext(fields, context))
         reject(pos, 'role.context', '该上下文不允许此种角色。');
-      if (fields.category === 'evidence') {
+      if (fields.category === 'evidence' || fields.category === 'participant') {
         for (const id of fields.roleRefs ?? [])
           this.partyRole(pos, id, context.id);
-        if (fields.responsibleRoleRef)
-          this.partyRole(pos, fields.responsibleRoleRef, context.id);
       }
+      if (fields.category === 'evidence' && fields.responsibleRoleRef)
+        this.partyRole(pos, fields.responsibleRoleRef, context.id);
     }
     label = label.trim();
     if (!label) reject(pos, 'type.text', '需要非空文本。');

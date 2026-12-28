@@ -7,6 +7,7 @@ import {
 } from '@evidence/model-core/change-plan';
 import {
   createCatalogModel,
+  createProcurementModel,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
 import { createEmptyDomainModel, isJsonValue } from '@evidence/schema';
@@ -147,6 +148,61 @@ it('round-trips a mixed-origin plan and commits the candidate as one undoable ed
   expect(s.canUndo()).toBe(false);
 });
 
+it('does not silently discard an edit targeting an earlier removal', () => {
+  const s = session();
+  const before = s.getDocument();
+  const storyId = before.stories[0].id;
+  const request = plan(
+    s,
+    { origin: cli, command: { op: 'remove', kind: 'story', ref: storyId } },
+    {
+      origin: ui,
+      command: {
+        op: 'edit_story',
+        storyId,
+        steps: {
+          upsert: [{ id: 'confirm', values: { paid_minor_units: 315 } }],
+        },
+      },
+    },
+  );
+  expect(s.applyPlan(request, host)).toMatchObject({
+    status: 'invalid',
+    diagnostics: [{ code: 'story.notFound', origin: ui }],
+  });
+  expect(s.getDocument()).toBe(before);
+  expect(s.canUndo()).toBe(false);
+});
+
+it('keeps the revision and redo stack when planned edits cancel out', () => {
+  const s = session();
+  const rename = (name: string): PlannedCommand => ({
+    origin: ui,
+    command: { op: 'update_model_manifest', name },
+  });
+  const before = s.getDocument();
+  expect(s.applyPlan(plan(s, rename('已撤销')), host).status).toBe('applied');
+  expect(s.undo()).toBe(true);
+  const request = plan(s, rename('临时名称'), rename(before.manifest.name));
+  expect(s.preparePlan(request, host).status).toBe('unchanged');
+  expect(s.applyPlan(request, host).status).toBe('unchanged');
+  const original = before.stories[0];
+  const restore = plan(
+    s,
+    {
+      origin: ui,
+      command: { op: 'story', story: { ...original, title: '临时标题' } },
+    },
+    { origin: cli, command: { op: 'story', story: original } },
+  );
+  expect(s.applyPlan(restore, host).status).toBe('unchanged');
+  expect(s.version()).toEqual(request.base);
+  expect(s.getDocument()).toBe(before);
+  expect(s.canUndo()).toBe(false);
+  expect(s.redo()).toBe(true);
+  expect(s.getDocument().manifest.name).toBe('已撤销');
+});
+
 it('does not grant host authority through provenance or an all-context grant', () => {
   const s = session();
   const before = s.getDocument();
@@ -243,6 +299,61 @@ it('rejects missing or malformed origins without inventing an EML position', () 
       diagnostics: [{ code: 'plan.invalid' }],
     });
   }
+  expect(s.getDocument()).toBe(before);
+});
+
+it('locates a deferred breach rule error at the relationship edit', () => {
+  const s = createModelSession({ document: createProcurementModel() });
+  const request = plan(
+    s,
+    {
+      origin: operator,
+      command: {
+        op: 'update_relationship',
+        ref: 'relation.slip-references-request',
+        patch: {
+          flowKind: 'escalation',
+          terminalRemedyKind: 'lawsuit',
+          breachRuleRef: 'rule.absent',
+        },
+      },
+    },
+    { origin: cli, command: { op: 'update_model_manifest', name: '临时名称' } },
+  );
+  expect(s.preparePlan(request, host)).toMatchObject({
+    status: 'invalid',
+    diagnostics: expect.arrayContaining([
+      expect.objectContaining({
+        origin: operator,
+        code: 'relationship.breachRuleRef',
+      }),
+    ]),
+  });
+});
+
+it('applies a full batch atomically but never splits an oversized manual operation', () => {
+  const s = session();
+  const before = s.getDocument();
+  const descriptions = Array.from(
+    { length: MAX_PLAN_OPERATIONS + 1 },
+    (_, i) => ({
+      type: 'story' as const,
+      id: before.stories[0].id,
+      description: `第 ${i + 1} 次修订`,
+    }),
+  );
+  const submit = () =>
+    s.dispatch({ operator: 'upsert_stories', input: { descriptions } });
+  expect(submit).toThrowError(
+    expect.objectContaining({ code: 'operator.rejected' }),
+  );
+  expect(s.getDocument()).toBe(before);
+  expect(s.canUndo()).toBe(false);
+  descriptions.pop();
+  expect(submit().document.stories[0].description).toBe(
+    descriptions.at(-1)!.description,
+  );
+  expect(s.undo()).toBe(true);
   expect(s.getDocument()).toBe(before);
 });
 

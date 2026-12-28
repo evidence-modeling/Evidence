@@ -1,4 +1,7 @@
-import type { CommandOrigin } from '@evidence/model-core/change-plan';
+import type {
+  CommandOrigin,
+  HostCommand,
+} from '@evidence/model-core/change-plan';
 
 /** Retain the origin of each final object and step, including delayed work. */
 export class CommandLocations {
@@ -22,6 +25,23 @@ export class CommandLocations {
           Object.hasOwn(steps, id) ? steps[id] : undefined,
         ),
       );
+  }
+
+  locateHost(command: HostCommand) {
+    switch (command.op) {
+      case 'update_relationship':
+      case 'patch_rule':
+        this.positions.set(command.ref, this.at);
+        break;
+      case 'merge_relationships':
+        for (const { relationshipId } of command.relationships)
+          if (relationshipId) this.positions.set(relationshipId, this.at);
+        break;
+      case 'update_rule':
+      case 'merge_rule':
+        this.positions.set(command.rule.id, this.at);
+        break;
+    }
   }
 
   origin(objectId: string | undefined, path: string) {

@@ -16,12 +16,11 @@ import {
   replaceContextRootsMutator,
   type EntityIdentity,
 } from '../mutations/entityMutations.js';
-import { fail, requireContext, requireEntity } from '../mutations/guards.js';
+import { fail, requireContext } from '../mutations/guards.js';
 import type { CommandLocations } from './locations.js';
 
 /** Only earlier creations are visible by key; allocation never grants visibility. */
 export class ExecutionContext {
-  private readonly symbols = new Map<string, string>();
   private readonly newIds = new Set<string>();
   private readonly newRoots = new Map<string, string[]>();
   private readonly identities: EntityIdentity[];
@@ -42,13 +41,28 @@ export class ExecutionContext {
     this.identities = keys.length ? allocateEntityIdentities(before, keys) : [];
   }
   resolve(ref: string) {
-    const { draft, symbols, allowed } = this;
-    const e = requireEntity(draft, symbols.get(ref) ?? ref);
+    const { draft, newIds, allowed } = this;
+    // Resolve against the live draft so renames never leave stale key aliases.
+    const e = draft.entities.find(
+      ({ id, key }) => id === ref || (key === ref && newIds.has(id)),
+    );
+    if (!e)
+      fail('entity.notFound', `unknown entity '${ref}'.`, [], {
+        kind: 'entity',
+        reference: ref,
+      });
     if (allowed && !allowed.has(e.category === 'context' ? e.id : e.contextRef))
       fail('transaction.invalidSource', '对象不在授权上下文内。');
     return e;
   }
   readonly id = (ref: string) => this.resolve(ref).id;
+
+  trackHostCreations(previousLength: number) {
+    // Entity-creating host commands append; edits and deletions do not add IDs.
+    const { entities } = this.draft;
+    for (let i = previousLength; i < entities.length; i++)
+      this.newIds.add(entities[i].id);
+  }
 
   identity(e: EntityAST): ConfirmedIdentity {
     const { newIds } = this;
@@ -66,7 +80,6 @@ export class ExecutionContext {
       id,
       identities,
       allowed,
-      symbols,
       newIds,
       newRoots,
       locations,
@@ -79,7 +92,7 @@ export class ExecutionContext {
       ...(raw.category !== 'context' && {
         contextRef: id(raw.contextRef),
       }),
-      ...(raw.category === 'evidence' &&
+      ...((raw.category === 'evidence' || raw.category === 'participant') &&
         raw.roleRefs && { roleRefs: raw.roleRefs.map(id) }),
       ...(raw.category === 'evidence' &&
         raw.callbackRoleRefs && {
@@ -101,7 +114,6 @@ export class ExecutionContext {
       roots.push(entity.id);
       newRoots.set(entity.contextRef, roots);
     }
-    symbols.set(entity.key, entity.id);
     newIds.add(entity.id);
   }
   flushRoots() {

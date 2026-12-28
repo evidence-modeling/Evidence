@@ -37,6 +37,7 @@ function simulate(
   input: DomainModelDocument,
   storyId: string,
   options: StoryDeleteOptions,
+  validateModel: boolean,
 ) {
   const draft = structuredClone(isDraft(input) ? current(input) : input);
   const stories = [
@@ -276,7 +277,7 @@ function simulate(
   let validationError: string | undefined;
   try {
     deleteEntitiesMutator(draft, [...entities], { cascade: true });
-    assertValidDomainModel(draft);
+    if (validateModel) assertValidDomainModel(draft);
   } catch (error) {
     validationError = error instanceof Error ? error.message : String(error);
     blockers.add(validationError);
@@ -299,13 +300,14 @@ export const analyzeStoryDeleteImpact = (
   model: DomainModelDocument,
   id: string,
   options: StoryDeleteOptions = {},
-) => simulate(model, id, options).impact;
+) => simulate(model, id, options, true).impact;
 export function deleteStoryWithCascadeMutator(
   model: DomainModelDocument,
   id: string,
   options: StoryDeleteOptions = {},
 ) {
-  const { draft, impact } = simulate(model, id, options);
+  // Whole-model validation belongs to the transaction, not an individual deletion.
+  const { draft, impact } = simulate(model, id, options, false);
   if (
     impact.validationError ||
     (impact.hardBlockers.length && !options.cascade)
