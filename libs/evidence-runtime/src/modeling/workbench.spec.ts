@@ -13,6 +13,7 @@ import { createEmptyDomainModel } from '@evidence/schema';
 import { parseRequest, parseResult, type Method } from '@evidence/protocol';
 import {
   MODELING_WORKBENCH_VERSION,
+  ModelingGetStateResponseSchema,
   ModelingWorkbenchSnapshotSchema,
   type ModelingWorkbenchEvent,
 } from '@evidence/protocol/modeling';
@@ -693,6 +694,47 @@ it('isolates host tasks by owner, replays a real story and rejects expired sourc
   expect(await request('modeling.locate', locator)).toMatchObject({
     data: { location: null },
   });
+});
+
+it('does not upgrade a discussion task when its writable editor switches to editing', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root);
+  cleanups.push(() => editor.close(true));
+  const taskId = randomUUID();
+  const grant = {
+    task: taskId,
+    client: editor.state().sessionId,
+    subject: 'desktop-modeler',
+    mode: 'R' as 'R' | 'W',
+    contexts: 'all' as const,
+    createContexts: false,
+    expires: Number.MAX_SAFE_INTEGER,
+  };
+  const task = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => grant,
+    notify: () => undefined,
+  });
+  cleanups.push(() => task.close());
+  const before = editor.snapshot();
+  const state = ModelingGetStateResponseSchema.parse(
+    await task.port.call('get_state', {}),
+  );
+  if (state.status !== 'ok') throw Error(state.status);
+  grant.mode = 'W';
+  grant.createContexts = true;
+  await expect(
+    task.port.call('execute', {
+      base: state.base,
+      operationId: randomUUID(),
+      description: '新建课程业务',
+      intent: 'apply',
+      program: seed,
+    }),
+  ).rejects.toThrow('grant.invalid');
+  expect(task.port.listTools()).toEqual([]);
+  expect(editor.snapshot()).toEqual(before);
+  expect(await workspaceFingerprint(root)).toBe(before.sourceDigest);
 });
 
 it('aborts an in-flight turn without turning cancellation into a failed operation', async () => {

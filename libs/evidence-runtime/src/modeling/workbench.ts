@@ -224,7 +224,15 @@ export async function openModelingWorkbench(
     (editor.state().readOnly && initial.mode !== 'R')
   )
     throw Error('grant.invalid');
+  const { mode } = initial;
   let closed = false;
+  // A mode switch starts a new task. A retained prompt runner must never gain
+  // write tools or reuse approvals when the host changes the current mode.
+  function authorizeTask() {
+    if (closed) return;
+    const grant = options.authorize();
+    return grant?.task === taskId && grant.mode === mode ? grant : undefined;
+  }
   let turnId: string | undefined;
   const starting = editor.snapshot();
   let beforeStories = starting.document.stories;
@@ -278,7 +286,7 @@ export async function openModelingWorkbench(
   const host = await openModelingWorkspace(
     editor.root,
     MODELING_PROTOCOL_VERSION,
-    () => (closed ? undefined : options.authorize()),
+    authorizeTask,
     now,
     {
       editor: editor.modeling,
@@ -311,8 +319,7 @@ export async function openModelingWorkbench(
       },
     },
   );
-  const g = options.authorize();
-  if (!g || g.mode !== initial.mode || g.task !== taskId) {
+  if (!authorizeTask()) {
     host.close();
     throw Error('grant.revoked');
   }
@@ -593,7 +600,7 @@ export async function openModelingWorkbench(
     port,
     root: editor.root,
     taskId,
-    mode: initial.mode,
+    mode,
     selection,
   });
   function track(work: () => Promise<void>) {
@@ -673,7 +680,7 @@ export async function openModelingWorkbench(
           base = at;
           emit({
             kind: 'task.started',
-            mode: initial.mode,
+            mode,
             selection,
             title: focus?.title,
           });
@@ -745,7 +752,7 @@ export async function openModelingWorkbench(
                   signal,
                   focus: focus && { ref: focus.ref },
                   followPrevious: turns.size > 1,
-                  discussionOnly: initial.mode === 'R',
+                  discussionOnly: mode === 'R',
                   traceSpan: trace?.span,
                   onStream(event) {
                     if (ended || signal.aborted) return;
@@ -891,8 +898,7 @@ export async function openModelingWorkbench(
             }
           }
         } catch (error) {
-          if (!started)
-            emit({ kind: 'task.started', mode: initial.mode, selection });
+          if (!started) emit({ kind: 'task.started', mode, selection });
           failed(error);
         } finally {
           if (controller?.signal.aborted) status = 'cancelled';
@@ -918,7 +924,7 @@ export async function openModelingWorkbench(
     },
     decide(decision) {
       return track(async () => {
-        const approver = options.authorize()?.approver;
+        const approver = authorizeTask()?.approver;
         if (!approver || !controller || controller.signal.aborted)
           throw Error('proposal.unavailable');
         status = 'completed';
