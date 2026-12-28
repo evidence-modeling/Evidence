@@ -118,6 +118,37 @@ it('owns the standalone workspace lease in read-only R mode and refuses writes',
   }
 });
 
+it('cannot opt out of candidate checks or publish a story without a clock through MCP', async () => {
+  const root = await workspace();
+  const mcp = await openStandaloneMcp(root, { mode: 'W' });
+  try {
+    const { base } = await state(mcp.port.call);
+    const program = `${seed}
+const sales = Context("购课", {kind:"contract"})
+const b = Role(sales,"买方",{kind:"party"})
+const s = Role(sales,"卖方",{kind:"party"})
+Assign(FindParty("溪桥课堂"),s)
+Assign(Person("小林",{domain:domain}),b)
+const agreement = Contract(sales,"购课协议",{buyer:b,seller:s,subject:Product("教材",{domain:domain})})
+const flow = Story("签约",{context:sales})
+Perform(flow,agreement,{id:"signed",actor:b,target:s,activity:"签约"})`;
+    expect(
+      await mcp.port.call('execute', {
+        ...executeArgs(base, program),
+        requireRehearsal: false,
+      }),
+    ).toMatchObject({
+      status: 'needs_facts',
+      committed: false,
+      questions: [expect.stringContaining('时点')],
+    });
+    expect((await state(mcp.port.call)).base).toEqual(base);
+    expect((await readWorkspaceSnapshot(root)).document.stories).toEqual([]);
+  } finally {
+    await mcp.close();
+  }
+});
+
 it('lets an explicit trusted command mode commit low-impact changes but leaves approval pending', async () => {
   const root = await workspace();
   const mcp = await openStandaloneMcp(root, { mode: 'W' });

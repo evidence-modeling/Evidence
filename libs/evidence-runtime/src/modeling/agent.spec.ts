@@ -10,6 +10,7 @@ import {
   createPiModelingRunner,
   type PiModelingStreamEvent,
 } from '@evidence/agent';
+import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import {
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
@@ -1230,6 +1231,85 @@ it('stops an equivalent compile failure despite renaming a variable in a version
       repairs: 1,
     }),
   );
+  expect(await workspaceFingerprint(root)).toEqual(before);
+});
+
+it('previews a replay regression but blocks both agent apply and its equivalent repair before approval', async () => {
+  const document = createRehearsablePaymentModel();
+  document.stories[0]!.steps[0]!.expect = { '$.total_minor_units': 200 };
+  const { root, host, responses, run } = await setup('W', undefined, document);
+  const before = await workspaceFingerprint(root);
+  const program = `const sample = Step(FindStory("正常付款"), "sign")
+ChangeStep(sample, {values:{quantity:3}})`;
+  const execute = (base: ModelingBase, args: object) => ({
+    name: 'execute',
+    args: {
+      base,
+      operationId: randomUUID(),
+      description: '调整签约样本数量',
+      ...args,
+    },
+  });
+  responses.push(
+    (request) => [
+      execute(taskInput(request).state.base, { intent: 'preview', program }),
+    ],
+    (request) => {
+      expect(lastTool(request)).toMatchObject({
+        status: 'previewed',
+        rehearsals: [
+          {
+            kind: 'story',
+            title: '正常付款',
+            passed: false,
+            compiledCount: 0,
+            totalCount: 3,
+            gaps: expect.arrayContaining([
+              expect.objectContaining({
+                code: 'execution_failed',
+                introduced: true,
+              }),
+            ]),
+          },
+        ],
+      });
+      return [
+        execute(taskInput(request).state.base, {
+          intent: 'apply',
+          program,
+          requireRehearsal: false,
+        }),
+      ];
+    },
+    (request) => {
+      const { status, editId, editVersion, diagnostics } = lastTool(request);
+      expect(status).toBe('invalid');
+      expect(diagnostics).toContainEqual(
+        expect.objectContaining({ code: 'rehearsal.execution_failed' }),
+      );
+      return [
+        execute(taskInput(request).state.base, {
+          intent: 'apply',
+          editId,
+          editVersion,
+          edits: [
+            { find: 'const sample =', replace: 'const renamed =' },
+            { find: 'ChangeStep(sample,', replace: 'ChangeStep(renamed,' },
+          ],
+        }),
+      ];
+    },
+  );
+  expect(await run('预演并保存签约样本数量改为 3')).toMatchObject({
+    status: 'paused',
+    reason: 'repair_stalled',
+    progress: [
+      { status: 'previewed' },
+      { status: 'invalid' },
+      { status: 'invalid', repairBlocked: true },
+    ],
+  });
+  expect(host.proposal()).toBeUndefined();
   expect(await workspaceFingerprint(root)).toEqual(before);
 });
 

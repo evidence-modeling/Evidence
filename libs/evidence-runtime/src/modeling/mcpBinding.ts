@@ -43,7 +43,7 @@ export async function bindWorkspaceMcp(
     standalone ? MODELING_PROTOCOL_VERSION : options.version,
     () => (standalone || options.isCurrent() ? grant : undefined),
     standalone ? options.now : undefined,
-    { editor },
+    { editor, requireRehearsal: true },
   );
   if (!standalone) return { port, close };
 

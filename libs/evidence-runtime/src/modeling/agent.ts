@@ -622,8 +622,13 @@ export function createModelingTask({
               }
               repairs++;
             }
-            if (write.intent === 'apply')
+            if (write.intent === 'apply') {
+              // Enforce candidate rehearsal for agent writes, including repairs.
+              write.requireRehearsal = true;
               pending = { operationId: write.operationId, status: 'unknown' };
+            } else {
+              delete write.requireRehearsal;
+            }
           }
           try {
             const raw = await port.call(
@@ -721,7 +726,19 @@ export function createModelingTask({
               if (operation.status === 'committed') {
                 return {
                   ...operation,
-                  next: '已提交。按 checks 报告保存检查结果。未要求其他操作时直接给出最终回答，不需要查重或再次读取。',
+                  next: '已保存。只说明完成的改动和未通过的保存检查；用户若要求正式回放，再用新版本的引用调用 rehearse。',
+                };
+              }
+              if (operation.status === 'previewed') {
+                return {
+                  ...operation,
+                  next: '未保存。对照业务目标查看 diff 和临时演练 rehearsals，区分新增缺口（introduced:true）与原有缺口；没有演练摘要不等于回放通过。若结果符合目标且用户要求保存，用同一 program 和新 UUID 提交 apply，不用预览回执当作工作稿。',
+                };
+              }
+              if (operation.status === 'invalid' && !operation.repairBlocked) {
+                return {
+                  ...operation,
+                  next: '未保存。按 diagnostics 的源码位置，用返回的 editId/editVersion 和新 UUID 局部修补；需要新业务事实则询问，不猜测，也不另起整稿。',
                 };
               }
               return operation;
