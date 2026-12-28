@@ -354,6 +354,11 @@ export function StoryScriptView({
     ));
   return (
     <div ref={timeline} className="grid gap-3" data-story-timeline="">
+      {projection.provenance === 'simulation' && (
+        <p className="text-sm text-muted-foreground">
+          本故事包含模拟样例，不代表实际业务记录。
+        </p>
+      )}
       {cards()}
       {scope && !sourceStepRefs && (
         <StoryRetelling

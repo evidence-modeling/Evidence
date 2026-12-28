@@ -31,6 +31,7 @@ export function ReceiptSourceLabel({
         source.referenceCode,
         source.fieldLabel,
         source.date,
+        source.provenance === 'simulation' && '模拟样例',
       ]
         .filter(Boolean)
         .join(' · ')}

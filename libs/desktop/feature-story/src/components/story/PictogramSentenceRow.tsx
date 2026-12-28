@@ -43,12 +43,15 @@ export function PictogramSentenceRow({
 }) {
   const { acceptanceStatus } = scene;
   const status = acceptanceStatus && ACCEPTANCE_STATUS_LABELS[acceptanceStatus];
+  const provenanceId =
+    scene.provenance === 'simulation' ? `${contentId}-provenance` : undefined;
   return (
     <div className="relative flex flex-wrap items-center min-h-[58px] gap-x-2 gap-y-1 rounded-[inherit] px-[17px] py-2 text-[13px] hover:bg-muted/50">
       <button
         ref={buttonRef}
         type="button"
         aria-label={storyStepHeading(scene, engineering)}
+        aria-describedby={provenanceId}
         data-story-step-toggle=""
         aria-expanded={open}
         aria-controls={contentId}
@@ -80,6 +83,11 @@ export function PictogramSentenceRow({
         </span>
       ) : (
         status && <Badge variant={status.variant}>{status.label}</Badge>
+      )}
+      {provenanceId && (
+        <Badge id={provenanceId} variant="outline">
+          模拟样例
+        </Badge>
       )}
       {changed && <Badge variant="outline">本轮变化</Badge>}
       <ChevronDown

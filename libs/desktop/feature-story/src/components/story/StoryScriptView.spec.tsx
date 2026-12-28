@@ -42,6 +42,31 @@ const view = (
   />
 );
 
+it('visibly identifies simulated story steps without labeling ordinary samples', () => {
+  const { rerender } = render(
+    view({
+      projection: {
+        ...projection,
+        provenance: 'simulation',
+        scenes: [{ ...scene, provenance: 'simulation' }],
+      },
+    }),
+  );
+  expect(
+    screen.getByText('本故事包含模拟样例，不代表实际业务记录。'),
+  ).toBeVisible();
+  const opening = screen.getByRole('button', {
+    name: scene.narrative.headline,
+  });
+  expect(opening).toHaveAccessibleDescription('模拟样例');
+  expect(screen.getByText('模拟样例')).toBeVisible();
+  rerender(view());
+  expect(
+    screen.getByRole('button', { name: scene.narrative.headline }),
+  ).not.toHaveAccessibleDescription('模拟样例');
+  expect(screen.queryByText('模拟样例')).not.toBeInTheDocument();
+});
+
 it('keeps the story order, edits a trial reading, and reveals the actual document from its group', async () => {
   const onCorrect = vi.fn(async () => true);
   const onActiveStep = vi.fn();

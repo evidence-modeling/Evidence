@@ -163,6 +163,7 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
     ...envelope(6, 11),
     kind: 'rehearsal.finished',
     mode: 'replay',
+    provenance: 'simulation',
     passed: false,
     compiledCount: 3,
     totalCount: 4,
@@ -226,6 +227,9 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
   expect(older.getByText('正式回放 · 通过 · 4/4 步')).toBeVisible();
   expect(older.getByText('模型有新版本，待重新核算。')).toBeVisible();
   expect(latest.getByText('正式回放未通过 · 3/4 步')).toBeVisible();
+  expect(
+    latest.getByText('回放包含模拟样例，不能据此确认实际业务记录。'),
+  ).toBeVisible();
   expect(latest.getByText('开通阅读时还没有到账凭证。')).toBeVisible();
   expect(latest.getByText('3 个模型对象变更')).toBeVisible();
   expect(latest.getByText('1 个步骤、1 个业务故事、1 条关系')).toBeVisible();
@@ -475,6 +479,7 @@ it('retains official citation order and numbers when expanding and filtering sou
       fieldLabel,
       title: '凭证',
       value: fieldLabel,
+      ...(citation === 2 && { provenance: 'simulation' as const }),
       jump,
       location: jump ? paymentLocation : undefined,
     };
@@ -501,7 +506,11 @@ it('retains official citation order and numbers when expanding and filtering sou
   const sources = within(screen.getByRole('region', { name: '来源' }));
   expect(
     sources.getAllByText(/^\[[12]\]/u).map((item) => item.textContent),
-  ).toEqual(['[1] 凭证 · 日期', '[2] 凭证 · 金额']);
+  ).toEqual(['[1] 凭证 · 日期', '[2] 凭证 · 金额 · 模拟样例']);
+  const simulated = sources.getByRole('button', {
+    name: '[2] 凭证 · 金额 · 模拟样例',
+  });
+  expect(simulated).toBeVisible();
   expect(
     sources.queryByRole('button', { name: /方式/u }),
   ).not.toBeInTheDocument();
@@ -510,10 +519,10 @@ it('retains official citation order and numbers when expanding and filtering sou
   expect(sources.getByRole('button', { name: '凭证 · 旧金额' })).toBeDisabled();
   expect(sources.getByText('旧金额 · 来源已过期')).toBeVisible();
   fireEvent.click(
-    sources.getByRole('checkbox', { name: '只看可定位原件（2/4 项）' }),
+    sources.getByRole('checkbox', { name: '只看可定位来源（2/4 项）' }),
   );
   expect(sources.queryByText('[1] 凭证 · 日期')).not.toBeInTheDocument();
-  fireEvent.click(sources.getByRole('button', { name: '[2] 凭证 · 金额' }));
+  fireEvent.click(simulated);
   expect(locate).toHaveBeenCalledExactlyOnceWith(
     cited.event,
     payment,

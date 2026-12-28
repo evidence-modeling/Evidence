@@ -109,6 +109,23 @@ it('renders a causal storyboard with real paragraphs and safely escaped model va
   expect(result).not.toMatch(/<script>|internal-hash|request\.payment|\| ---/u);
 });
 
+it('keeps explicit simulation labels on money and timing in story exports', () => {
+  const story = stories[0];
+  const marked: BusinessStoryProjection = {
+    ...story,
+    provenance: 'simulation',
+    scenes: [{ ...story.scenes[0], provenance: 'simulation' }],
+  };
+  for (const text of [
+    renderStoryMarkdown([marked], { compact: true }),
+    renderStoryText([marked], { compact: true, color: false }),
+  ]) {
+    expect(text.match(/.*含模拟样例/u)?.[0]).toContain('采购结算');
+    expect(text).toContain('买方（乙公司） · 模拟样例');
+    expect(text).toContain('¥500');
+  }
+});
+
 it('keeps the causal rails and commercial values in compact text, without adding color to plain output', () => {
   const plain = renderStoryText(stories, { compact: true, color: false });
   expect(plain).toContain('卖方（甲公司） → 买方（乙公司）');

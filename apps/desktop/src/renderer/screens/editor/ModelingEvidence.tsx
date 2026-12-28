@@ -427,8 +427,10 @@ function Sources({
             source.fieldLabel ?? attribute?.label ?? fieldLabel(source.field);
           const title =
             source.title === name ? name : `${source.title} · ${name}`;
-          const label =
-            citation === undefined ? title : `[${citation}] ${title}`;
+          const number = citation === undefined ? '' : `[${citation}] `;
+          const example =
+            source.provenance === 'simulation' ? ' · 模拟样例' : '';
+          const label = `${number}${title}${example}`;
           return (
             <div
               key={`${event.sequence}:${source.ref.kind}:${source.ref.id}:${source.field}`}
@@ -475,7 +477,7 @@ function Sources({
               checked={sourcesOnly}
               onChange={(e) => setSourcesOnly(e.target.checked)}
             />
-            只看可定位原件（{linked.length}/{rows.length} 项）
+            只看可定位来源（{linked.length}/{rows.length} 项）
           </label>
           {canFilter && (
             <Button
@@ -639,6 +641,11 @@ function Rehearsal({
         {' · '}
         {rehearsal.compiledCount}/{rehearsal.totalCount} 步
       </p>
+      {rehearsal.provenance === 'simulation' && !whatIf && (
+        <p className="text-muted-foreground">
+          回放包含模拟样例，不能据此确认实际业务记录。
+        </p>
+      )}
       {stale && <p className="text-warning">模型有新版本，待重新核算。</p>}
       {!rehearsal.passed && firstGap && <p>{firstGap.message}</p>}
       {failure && failureLocation && (

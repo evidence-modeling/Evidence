@@ -49,6 +49,8 @@ function TraceHop({
 }) {
   const ending =
     hasBranches && termination === 'missingLink' ? 'branchEnd' : termination;
+  const simulated = hop.provenance === 'simulation';
+  const sourceActionLabel = simulated ? '查看模拟单据' : '查看原单据';
   return (
     <li
       className={cn(
@@ -74,7 +76,11 @@ function TraceHop({
           {hopLabel[hop.kind]}
         </Badge>
         <span className="min-w-0 wrap-anywhere font-semibold">{hop.title}</span>
-        {hop.origin === 'fixture' && <Badge variant="outline">原始资料</Badge>}
+        {simulated ? (
+          <Badge variant="outline">模拟样例</Badge>
+        ) : hop.origin === 'fixture' ? (
+          <Badge variant="outline">原始资料</Badge>
+        ) : null}
         {hasBranches && (
           <span className="text-xs text-muted-foreground">
             上游第 {hop.depth} 层
@@ -127,7 +133,9 @@ function TraceHop({
                   : 'text-muted-foreground',
               )}
             >
-              {terminationLabel[ending]}
+              {simulated && (ending === 'fixture' || ending === 'submitted')
+                ? '已追至模拟样例填写。'
+                : terminationLabel[ending]}
             </p>
           )}
           {openSource && (
@@ -136,10 +144,10 @@ function TraceHop({
               size="xs"
               variant="ghost"
               className="ms-auto text-primary"
-              aria-label={`查看原单据 · ${hop.title}`}
+              aria-label={`${sourceActionLabel} · ${hop.title}`}
               onClick={openSource}
             >
-              查看原单据
+              {sourceActionLabel}
             </Button>
           )}
         </div>

@@ -374,9 +374,10 @@ describe('StoryDrawer', () => {
     expect(read).toHaveBeenCalledOnce();
   });
 
-  it('D4 discloses unresolved proof inline and keeps the accepted dispute readable', async () => {
+  it('D4 labels simulated proof inline and keeps the accepted dispute readable', async () => {
     const model = createDesktopStoryFixture();
     const story = model.stories[0]!;
+    story.steps[0]!.provenance = 'simulation';
     const step = story.steps[1]!;
     model.disputes = [
       {
@@ -410,13 +411,15 @@ describe('StoryDrawer', () => {
     expect(currentStep()).toHaveAttribute('data-story-step', '2');
     expect(
       within(currentStep() as HTMLElement).getByRole('button', {
-        name: '交付请求提交时点',
+        name: '交付请求提交时点 · 模拟样例',
       }),
     ).toBeVisible();
     const proof = screen
-      .getByRole('button', { name: '交付请求提交时点' })
+      .getByRole('button', { name: '交付请求提交时点 · 模拟样例' })
       .closest('li');
     expect(proof).toHaveTextContent(/年\d+月\d+日 .+ UTC/u);
+    expect(proof).toHaveTextContent('与模拟样例一致');
+    expect(proof).not.toHaveTextContent('已核实');
     fireEvent.click(screen.getByRole('button', { name: '确认举证' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(STORY_REFRESH_DELAY);

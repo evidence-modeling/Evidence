@@ -78,6 +78,7 @@ export function DisputePlaybackPane({
                     displayClaim,
                     proofField,
                     status,
+                    provenance,
                     explanation,
                   },
                   index,
@@ -95,6 +96,7 @@ export function DisputePlaybackPane({
                       }
                     >
                       {evidenceLabel}
+                      {provenance === 'simulation' && ' · 模拟样例'}
                     </button>
                     <strong className="ml-2 tabular-nums">
                       {value === undefined
@@ -115,7 +117,11 @@ export function DisputePlaybackPane({
                       </span>
                     )}
                     {status === 'supported' && (
-                      <span className="ml-2 text-muted-foreground">已核实</span>
+                      <span className="ml-2 text-muted-foreground">
+                        {provenance === 'simulation'
+                          ? '与模拟样例一致'
+                          : '已核实'}
+                      </span>
                     )}
                     <p className="text-muted-foreground">{explanation}</p>
                   </li>

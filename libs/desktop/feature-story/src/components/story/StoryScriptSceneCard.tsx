@@ -272,6 +272,7 @@ export function StoryScriptSceneCard({
               >
                 <p className="text-xs font-medium text-muted-foreground">
                   关联步骤 · {stepLabel(preview)}
+                  {preview.provenance === 'simulation' && ' · 模拟样例'}
                 </p>
                 <StorySceneSheet
                   scene={preview}

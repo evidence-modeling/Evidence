@@ -34,8 +34,9 @@ const markdown = (value: string): string =>
 const handoff = ({
   activity: { actor, recipient },
   timing,
+  provenance,
 }: StoryScene): string =>
-  `${timing.displayDate} · ${storyRoleLabel(actor)}${recipient ? ` → ${storyRoleLabel(recipient)}` : ''}`;
+  `${timing.displayDate} · ${storyRoleLabel(actor)}${recipient ? ` → ${storyRoleLabel(recipient)}` : ''}${provenance === 'simulation' ? ' · 模拟样例' : ''}`;
 const documentTitle = ({ documentCard, activity }: StoryScene) => {
   const roles = activity.workObject.playedRoles.map((role) => role.roleLabel);
   return roles.length
@@ -64,13 +65,14 @@ function renderForkList(
     })),
   );
   const render = (
-    { flowId, forkedFrom, storyTitle }: BusinessStoryProjection,
+    { flowId, forkedFrom, storyTitle, provenance }: BusinessStoryProjection,
     depth: number,
   ) => {
     const source = forkedFrom
       ? ` ← ${canonicalStepRef(forkedFrom.storyId, forkedFrom.stepId)}`
       : '';
-    return `${'  '.repeat(depth)}- ${format(`${storyTitle} (${flowId})${source}`)}`;
+    const example = provenance === 'simulation' ? ' · 含模拟样例' : '';
+    return `${'  '.repeat(depth)}- ${format(`${storyTitle} (${flowId})${source}${example}`)}`;
   };
   return groups.flatMap(({ root, descendants }) => [
     render(root.projection, 0),
