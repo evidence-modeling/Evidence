@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ModelingDiagnosticSchema,
   ModelingExecuteResponseSchema,
+  ModelingWorkbenchActionSchema,
   negotiateModelingProtocol,
   sameModelingBase,
   type ModelingMode,
@@ -40,6 +41,48 @@ function accepted(
   return parsed.request;
 }
 
+it('accepts review only on a prompt and requires the exact persisted revision shape', () => {
+  const target = { kind: 'assumption', id: 'price-policy', choice: '周期收费' };
+  const prompt = {
+    kind: 'prompt',
+    text: '应用这个口径',
+    review: { revision: 3, target },
+  };
+  expect(ModelingWorkbenchActionSchema.parse(prompt)).toEqual(prompt);
+  for (const action of [
+    { ...prompt, review: { target } },
+    { ...prompt, review: { ...prompt.review, revision: -1 } },
+    { ...prompt, review: { ...prompt.review, revision: '3' } },
+    {
+      ...prompt,
+      review: {
+        ...prompt.review,
+        target: {
+          kind: 'field',
+          entityId: 'id',
+          fieldName: 'fee',
+          choice: '周期收费',
+        },
+      },
+    },
+    { kind: 'eml', program: 'NoOp()', intent: 'apply', review: prompt.review },
+  ])
+    expect(ModelingWorkbenchActionSchema.safeParse(action).success).toBe(false);
+  expect(
+    ModelingWorkbenchActionSchema.parse({
+      kind: 'prompt',
+      text: '澄清缺口',
+      review: {
+        revision: 3,
+        target: {
+          kind: 'gap',
+          id: 'payment:2:missing_required_value:确认值。',
+          entityIds: ['object-id'],
+        },
+      },
+    }),
+  ).toMatchObject({ review: { target: { kind: 'gap' } } });
+});
 const fieldIssue = (path: (string | number)[]) => ({
   ok: false,
   error: {

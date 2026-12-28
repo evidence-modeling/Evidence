@@ -19,9 +19,10 @@ const text = z
   .string()
   .min(1)
   .max(64 * 1024);
+const stepRef = z.string().min(1).max(2048);
 export const ModelingWorkbenchSelectionSchema = z.strictObject({
   flowId: modelingHandle,
-  stepRef: z.string().min(1).max(2048).optional(),
+  stepRef: stepRef.optional(),
 });
 export const ModelingSourceLocationSchema = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -265,8 +266,58 @@ export type ModelingWorkbenchSource = z.infer<
   typeof ModelingWorkbenchSourceSchema
 >;
 
+export const ModelingWorkbenchReviewSchema = z.strictObject({
+  revision: ModelingBaseSchema.shape.revision,
+  target: z.discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.literal('assumption'),
+      id: modelingHandle,
+      choice: text.trim().min(1).optional(),
+    }),
+    z.strictObject({ kind: z.literal('dispute'), id: modelingHandle }),
+    z.strictObject({
+      kind: z.literal('field'),
+      entityId: modelingHandle,
+      fieldName: text,
+    }),
+    z.strictObject({ kind: z.literal('entity'), id: modelingHandle }),
+    z.strictObject({ kind: z.literal('relationship'), id: modelingHandle }),
+    z.strictObject({
+      kind: z.literal('comments'),
+      comments: z
+        .array(
+          z.strictObject({
+            storyId: modelingHandle,
+            stepId: modelingHandle,
+            fieldName: text.optional(),
+            comment: z.string().trim().min(1).max(4000),
+            stepRef: stepRef.optional(),
+          }),
+        )
+        .min(1)
+        .max(50),
+    }),
+    z.strictObject({
+      kind: z.literal('comparison'),
+      comparisonFlowId: modelingHandle,
+    }),
+    z.strictObject({
+      kind: z.literal('gap'),
+      id: z.string().min(1).max(2048),
+      entityIds: z.array(modelingHandle).min(1).max(32),
+    }),
+  ]),
+});
+export type ModelingWorkbenchReview = z.infer<
+  typeof ModelingWorkbenchReviewSchema
+>;
+
 export const ModelingWorkbenchActionSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('prompt'), text }),
+  z.strictObject({
+    kind: z.literal('prompt'),
+    text,
+    review: ModelingWorkbenchReviewSchema.optional(),
+  }),
   z.strictObject({
     kind: z.literal('eml'),
     program: text,
