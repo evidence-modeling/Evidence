@@ -148,13 +148,14 @@ it('rejects unauthorized and old-version clients before binding an editor', asyn
     publishStatus: vi.fn(),
   });
   try {
-    for (const headers of [
+    const headerCases: Record<string, string>[] = [
       {},
       {
         Authorization: `Bearer ${runtime.token}`,
         [MODELING_MCP_VERSION_HEADER]: '1',
       },
-    ]) {
+    ];
+    for (const headers of headerCases) {
       const client = new Client({ name: 'client', version: '1' });
       const transport = new StreamableHTTPClientTransport(
         new URL(runtime.endpoint),

@@ -332,7 +332,7 @@ describe('managed Evidence AI configuration', () => {
     const providerId = 'openai';
     vi.stubEnv('OPENAI_API_KEY', 'fixture-ambient-key');
     vi.stubEnv('ANTHROPIC_API_KEY', 'fixture-other-billed-key');
-    const { agentDir, service, reloadFromDisk } = await setup();
+    const { service, reloadFromDisk } = await setup();
     const model = await firstModel(service, providerId);
     await service.selectModel(model);
     mockLogin(async () => subscriptionGrant());
@@ -364,7 +364,7 @@ describe('managed Evidence AI configuration', () => {
   it('shares a rotating refresh across callers and expires the selection without billing fallback on failure', async () => {
     const providerId = 'openai';
     vi.stubEnv('OPENAI_API_KEY', 'fixture-ambient-key');
-    const { agentDir, service, reloadFromDisk } = await setup();
+    const { service, reloadFromDisk } = await setup();
     const current = subscriptionGrant({ expires: Date.now() + 60_000 });
     mockLogin(async () => current);
     await service.loginSubscription(providerId, interaction);
@@ -504,7 +504,7 @@ describe('managed Evidence AI configuration', () => {
   it('retains the subscription choice but not its secret after a memory-only restart', async () => {
     const providerId = 'openai';
     vi.stubEnv('OPENAI_API_KEY', 'fixture-ambient-key');
-    const { agentDir, service, reloadFromDisk, read } = await setup({
+    const { service, reloadFromDisk, read } = await setup({
       cipher: undefined,
     });
     mockLogin(async () => subscriptionGrant());
