@@ -23,17 +23,25 @@ import {
 export const MCP_HTTP_URL_ENV = 'EVIDENCE_MCP_HTTP_URL';
 export const MCP_BEARER_TOKEN_ENV = 'EVIDENCE_MCP_BEARER_TOKEN';
 
+const modelingVersion = 3;
 export const MODELING_MCP_VERSION_HEADER = 'Evidence-Modeling-Version';
+export const MODELING_MCP_VERSION_HEADER_VALUE = String(modelingVersion);
 export const MODELING_MCP_CAPABILITIES = {
-  experimental: { 'evidence/modeling': { version: 2 } },
+  experimental: { 'evidence/modeling': { version: modelingVersion } },
 };
-const serverInfo = { name: 'evidence-modeling', version: '2.0.0' };
+const serverInfo = {
+  name: 'evidence-modeling',
+  version: `${modelingVersion}.0.0`,
+};
 const capabilities = { ...MODELING_MCP_CAPABILITIES, tools: {} };
 const versionError = () =>
   new McpError(
     ErrorCode.InvalidParams,
-    'Evidence modeling protocol version 2 is required. Upgrade the client and reconnect.',
-    { code: 'unsupported_modeling_version', supportedVersions: [2] },
+    `Evidence modeling protocol version ${modelingVersion} is required. Upgrade the client and reconnect.`,
+    {
+      code: 'unsupported_modeling_version',
+      supportedVersions: [modelingVersion],
+    },
   );
 
 export interface ModelingToolDefinition {
@@ -46,6 +54,7 @@ export interface ModelingToolDefinition {
 
 /** The host binds this port to a grant and owns modeling validation and authorization. */
 export interface ModelingPort {
+  isAuthorized?(): boolean;
   listTools(): ModelingToolDefinition[];
   call(name: string, args: unknown, signal?: AbortSignal): Promise<unknown>;
 }
@@ -121,7 +130,7 @@ async function callHttpTool(
 function createServerForPort(
   openPort: () => ModelingPort,
   activeHttpCalls?: Map<RequestId, AbortController>,
-  versionHeader?: string,
+  versionHeader?: string | string[],
 ): Server {
   const mcp = new Server(serverInfo, { capabilities });
   let port: ModelingPort | undefined;
@@ -133,10 +142,11 @@ function createServerForPort(
       );
     const requested = params.capabilities.experimental?.['evidence/modeling'];
     if (
-      (versionHeader !== undefined && versionHeader !== '2') ||
+      (versionHeader !== undefined &&
+        versionHeader !== MODELING_MCP_VERSION_HEADER_VALUE) ||
       (requested === undefined
-        ? versionHeader !== '2'
-        : !('version' in requested) || requested.version !== 2)
+        ? versionHeader !== MODELING_MCP_VERSION_HEADER_VALUE
+        : !('version' in requested) || requested.version !== modelingVersion)
     )
       throw versionError();
     try {
@@ -290,7 +300,7 @@ export async function startModelingHttp(
             return lease ?? (source as ModelingPort);
           },
           active,
-          typeof rawVersion === 'string' ? rawVersion : undefined,
+          rawVersion,
         );
         const session: Session = {
           transport,

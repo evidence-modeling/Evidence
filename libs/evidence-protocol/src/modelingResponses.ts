@@ -5,12 +5,12 @@ import {
   ModelingCheckpointRefSchema,
   ModelingEditIdSchema,
   ModelingEditVersionSchema,
-  ModelingGuideTopicSchema,
   ModelingModeSchema,
   ModelingOperationIdSchema,
   ModelingOperationRefSchema,
   ModelingProposalRefSchema,
   ModelingRefSchema,
+  modelingGuidePath,
   modelingHandle,
   modelingText,
 } from './modelingRequests.js';
@@ -26,6 +26,7 @@ export const ModelingDiagnosticSchema = z
     endLine: z.int().positive().optional(),
     endColumn: z.int().positive().optional(),
     candidates: z.array(modelingText).optional(),
+    guide: modelingGuidePath.optional(),
     path: path.optional(),
     matches: count.optional(),
   })
@@ -253,28 +254,35 @@ export const ModelingGetStateResponseSchema = readResponse(
     goal: modelingText.nullable(),
     pending: z.array(outlineItem),
     guideVersion: modelingText,
-    budget: z.strictObject({
-      inputTokens: count,
-      outputTokens: count,
-      generations: count,
-      automaticRepairs: count,
+  }),
+);
+export const ModelingReadGuideResponseSchema = z.discriminatedUnion('status', [
+  z.strictObject({
+    ...ok,
+    data: z.strictObject({
+      version: modelingText,
+      path: modelingGuidePath,
+      title: modelingText,
+      kind: z.enum(['index', 'guide', 'example', 'diagnostic']),
+      text: modelingText,
+      examples: z.array(modelingText).optional(),
+      related: z.array(
+        z.strictObject({
+          path: modelingGuidePath,
+          title: modelingText,
+          when: modelingText,
+        }),
+      ),
     }),
   }),
-);
-export const ModelingReadGuideResponseSchema = readResponse(
+  stale,
+  denied,
   z.strictObject({
-    version: modelingText,
-    sections: z.array(
-      z.strictObject({
-        topic: ModelingGuideTopicSchema,
-        title: modelingText,
-        text: modelingText,
-        examples: z.array(modelingText),
-      }),
-    ),
-    nextCursor: modelingHandle.optional(),
+    status: z.literal('invalid_arguments'),
+    reason: z.literal('guide.not_found'),
+    next: z.strictObject({ path: modelingGuidePath }),
   }),
-);
+]);
 
 const field = z.strictObject({
   name: modelingText,

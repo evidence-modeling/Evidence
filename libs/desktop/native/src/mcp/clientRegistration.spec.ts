@@ -61,43 +61,49 @@ it('uses Streamable HTTP for Cursor and the stdio adapter for Claude Desktop', (
   });
 });
 
-it('upgrades a legacy /mcp registration template to the v2 modeling endpoint', async () => {
-  const configPath = path.join(root, 'legacy.json');
-  const token = 'L'.repeat(43);
-  await writeFile(
-    configPath,
-    JSON.stringify({
+it.each([{ path: '/mcp' }, { path: '/modeling', version: '2' }])(
+  'upgrades the legacy managed $path registration to modeling v3',
+  async ({ path: route, version }) => {
+    const configPath = path.join(root, 'legacy.json');
+    const token = 'L'.repeat(43);
+    await writeFile(
+      configPath,
+      JSON.stringify({
+        mcpServers: {
+          'evidence-desktop': {
+            url: new URL(route, endpoint).href,
+            headers: {
+              Authorization: `Bearer ${token}`,
+              ...(version ? { 'Evidence-Modeling-Version': version } : {}),
+            },
+          },
+        },
+      }),
+    );
+    const authorize = vi.fn(async () => true);
+    const result = await synchronizeEvidenceMcpRegistration({
+      ...options,
+      token: 'N'.repeat(43),
+      configs: [{ client: 'Cursor', configPath, transport: 'http' }],
+      authorize,
+    });
+    expect(result.updated).toEqual(['Cursor']);
+    expect(authorize).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'upgrade' }),
+    );
+    expect(JSON.parse(await readFile(configPath, 'utf8'))).toMatchObject({
       mcpServers: {
         'evidence-desktop': {
-          url: 'http://127.0.0.1:32123/mcp',
-          headers: { Authorization: `Bearer ${token}` },
+          url: 'http://127.0.0.1:32123/modeling',
+          headers: {
+            Authorization: `Bearer ${'N'.repeat(43)}`,
+            'Evidence-Modeling-Version': '3',
+          },
         },
       },
-    }),
-  );
-  const authorize = vi.fn(async () => true);
-  const result = await synchronizeEvidenceMcpRegistration({
-    ...options,
-    token: 'N'.repeat(43),
-    configs: [{ client: 'Cursor', configPath, transport: 'http' }],
-    authorize,
-  });
-  expect(result.updated).toEqual(['Cursor']);
-  expect(authorize).toHaveBeenCalledWith(
-    expect.objectContaining({ action: 'upgrade' }),
-  );
-  expect(JSON.parse(await readFile(configPath, 'utf8'))).toMatchObject({
-    mcpServers: {
-      'evidence-desktop': {
-        url: 'http://127.0.0.1:32123/modeling',
-        headers: {
-          Authorization: `Bearer ${'N'.repeat(43)}`,
-          'Evidence-Modeling-Version': '2',
-        },
-      },
-    },
-  });
-});
+    });
+  },
+);
 
 it('rotates credentials in a private config while preserving other servers and settings', async () => {
   const configPath = path.join(root, 'mcp.json');
@@ -124,7 +130,7 @@ it('rotates credentials in a private config while preserving other servers and s
         url: endpoint,
         headers: {
           Authorization: 'Bearer ' + 'new'.padEnd(43, 'x'),
-          'Evidence-Modeling-Version': '2',
+          'Evidence-Modeling-Version': '3',
         },
       },
     },

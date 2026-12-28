@@ -3,13 +3,14 @@ import {
   ModelingDiagnosticSchema,
   ModelingExecuteResponseSchema,
   ModelingWorkbenchActionSchema,
+  ModelingWorkbenchEventSchema,
   negotiateModelingProtocol,
   sameModelingBase,
   type ModelingMode,
   type ModelingToolName,
 } from './modeling.js';
 
-const negotiated = negotiateModelingProtocol(2);
+const negotiated = negotiateModelingProtocol(3);
 if (!negotiated.ok) throw new Error(negotiated.error.message);
 const protocol = negotiated.protocol;
 const operationId = '66c6b177-f817-4211-a8c2-116fa0cc5a91';
@@ -91,9 +92,9 @@ const fieldIssue = (path: (string | number)[]) => ({
   },
 });
 
-describe('modeling protocol v2', () => {
-  it('negotiates exactly version 2 before a client gets access to the registry', () => {
-    for (const version of [undefined, 1, 3, '2']) {
+describe('modeling protocol v3', () => {
+  it('negotiates exactly version 3 before a client gets access to the registry', () => {
+    for (const version of [undefined, 1, 2, 4, '3']) {
       expect(negotiateModelingProtocol(version)).toMatchObject({
         ok: false,
         error: { code: 'unsupported_version' },
@@ -299,17 +300,108 @@ describe('modeling protocol v2', () => {
     ).toEqual({ view: 'operation', ref: operation });
   });
 
-  it('keeps guide and review requests narrow', () => {
-    expect(
-      accepted(
-        'read_guide',
-        { topics: ['repair', 'roles'], cursor: 'guide-cursor' },
-        'R',
-      ).arguments,
-    ).toEqual({ topics: ['repair', 'roles'], cursor: 'guide-cursor' });
-    expect(
-      protocol.parseRequest('R', 'read_guide', { topics: ['operators'] }),
-    ).toMatchObject(fieldIssue(['topics', 0]));
+  it('accepts one bundled guide path and rejects non-identifiers and legacy arguments', () => {
+    expect(accepted('read_guide', {}, 'R').arguments).toEqual({});
+    const path = 'eml/new-guide';
+    expect(accepted('read_guide', { path }, 'R').arguments).toEqual({ path });
+    for (const path of [
+      '',
+      '/eml',
+      'eml/',
+      'eml//journey',
+      'eml/../journey',
+      'eml/./journey',
+      'eml/%2E%2E',
+      'eml\\journey',
+      'eml/journey\n',
+      'a'.repeat(257),
+      null,
+    ]) {
+      expect(protocol.parseRequest('R', 'read_guide', { path })).toMatchObject(
+        fieldIssue(['path']),
+      );
+    }
+    for (const [field, value] of [
+      ['topics', ['journey']],
+      ['cursor', 'old-guide-page'],
+    ] as const) {
+      expect(
+        protocol.parseRequest('R', 'read_guide', { [field]: value }),
+      ).toMatchObject(fieldIssue([field]));
+    }
+  });
+
+  it('serializes one requested guide or a recoverable unknown-guide result', () => {
+    const index = {
+      status: 'ok',
+      base,
+      data: {
+        version: 'guide-v1',
+        path: 'index',
+        kind: 'index',
+        title: 'Modeling guide',
+        text: 'Start here.',
+        related: [
+          { path: 'eml/journey', title: 'Journeys', when: 'Model a flow' },
+        ],
+      },
+    };
+    const indexRequest = accepted('read_guide', {}, 'R');
+    expect(protocol.serializeResponse(indexRequest, index)).toEqual({
+      ok: true,
+      result: index,
+    });
+    const leafRequest = accepted('read_guide', { path: 'eml/journey' }, 'R');
+    const leaf = {
+      ...index,
+      data: { ...index.data, path: 'eml/journey', kind: 'guide', related: [] },
+    };
+    expect(protocol.serializeResponse(leafRequest, leaf)).toEqual({
+      ok: true,
+      result: leaf,
+    });
+    expect(protocol.serializeResponse(leafRequest, index)).toMatchObject({
+      ok: false,
+      error: {
+        code: 'invalid_response',
+        issues: [expect.objectContaining({ path: ['data', 'path'] })],
+      },
+    });
+    const unknownRequest = accepted('read_guide', { path: 'eml/missing' }, 'R');
+    const missing = {
+      status: 'invalid_arguments',
+      reason: 'guide.not_found',
+      next: { path: 'index' },
+    };
+    expect(protocol.serializeResponse(unknownRequest, missing)).toEqual({
+      ok: true,
+      result: missing,
+    });
+    for (const [request, result] of [
+      [
+        indexRequest,
+        { ...index, data: { ...index.data, nextCursor: 'legacy' } },
+      ],
+      [
+        indexRequest,
+        {
+          ...index,
+          data: {
+            ...index.data,
+            related: [{ path: '../file', title: 'Wrong', when: 'Never' }],
+          },
+        },
+      ],
+      [unknownRequest, { ...missing, next: { path: '../file' } }],
+    ] as const) {
+      expect(protocol.serializeResponse(request, result)).toMatchObject({
+        ok: false,
+        error: { code: 'invalid_response' },
+      });
+    }
+  });
+
+  it('keeps review requests narrow', () => {
     expect(accepted('review', { view: 'pending' }, 'W').arguments).toEqual({
       view: 'pending',
     });
@@ -365,6 +457,7 @@ describe('modeling protocol v2', () => {
       line: 2,
       column: 39,
       candidates: ['约稿方'],
+      guide: 'eml/roles',
     };
     const invalid = {
       status: 'invalid',
@@ -380,6 +473,10 @@ describe('modeling protocol v2', () => {
     });
     expect(
       ModelingDiagnosticSchema.safeParse({ ...diagnostic, line: 0 }).success,
+    ).toBe(false);
+    expect(
+      ModelingDiagnosticSchema.safeParse({ ...diagnostic, guide: '../roles' })
+        .success,
     ).toBe(false);
     expect(
       ModelingDiagnosticSchema.safeParse({ ...diagnostic, endLine: 2 }).success,
@@ -603,7 +700,7 @@ describe('modeling protocol v2', () => {
     ).toEqual({ ok: true, result: receipt });
   });
 
-  it('requires an explicit null selection in state and disallows extra budget fields', () => {
+  it('requires an explicit null selection in state and rejects a legacy budget', () => {
     const request = accepted('get_state', {}, 'R');
     const data = {
       model: { kind: 'model', id: 'model-1' },
@@ -613,12 +710,6 @@ describe('modeling protocol v2', () => {
       goal: null,
       pending: [],
       guideVersion: 'guide-v1',
-      budget: {
-        inputTokens: 13_500,
-        outputTokens: 2_000,
-        generations: 8,
-        automaticRepairs: 2,
-      },
     };
     const result = { status: 'ok', base, data };
     expect(protocol.serializeResponse(request, result)).toEqual({
@@ -642,17 +733,37 @@ describe('modeling protocol v2', () => {
     expect(
       protocol.serializeResponse(request, {
         ...result,
-        data: { ...data, budget: { ...data.budget, credits: 42 } },
+        data: { ...data, budget: { outputTokens: 2_000 } },
       }),
     ).toMatchObject({
       ok: false,
       error: {
         code: 'invalid_response',
         issues: expect.arrayContaining([
-          expect.objectContaining({ path: ['data', 'budget', 'credits'] }),
+          expect.objectContaining({ path: ['data', 'budget'] }),
         ]),
       },
     });
+  });
+
+  it('uses failed workbench status codes for provider capacity, not a budget reason', () => {
+    const blocked = {
+      kind: 'task.blocked',
+      version: 1,
+      taskId: operationId,
+      turnId: operationId,
+      sequence: 1,
+      base,
+      reason: 'failed',
+    };
+    for (const code of ['context_overflow', 'output_truncated']) {
+      const event = { ...blocked, code };
+      expect(ModelingWorkbenchEventSchema.parse(event)).toEqual(event);
+    }
+    expect(
+      ModelingWorkbenchEventSchema.safeParse({ ...blocked, reason: 'budget' })
+        .success,
+    ).toBe(false);
   });
 
   it('distinguishes visible sources, an empty page, truncation and access denial', () => {

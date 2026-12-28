@@ -5,7 +5,7 @@ import type { McpStatus } from '@evidence/desktop-contracts/mcpIpc';
 export interface McpBridgeRuntimeOptions {
   /** The explicitly selected editor window; null when the choice is ambiguous. */
   selectSender: () => WebContents | null;
-  /** Bind a read-only v2 port to the selected sender's current model session. */
+  /** Bind a read-only modeling port to the selected sender's current model session. */
   bindModeling: (sender: WebContents) => ModelingPort & { close(): void };
   publishStatus: (status: McpStatus) => void;
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  MODELING_PROTOCOL_VERSION,
   ModelingBaseSchema,
   ModelingOperationRefSchema,
   ModelingRefSchema,
@@ -104,7 +105,11 @@ export const parameters = {
   'modeling.external': z.strictObject({
     ...workbenchClient,
     call: z
-      .strictObject({ version: z.literal(2), name: id, arguments: jsonObject })
+      .strictObject({
+        version: z.literal(MODELING_PROTOCOL_VERSION),
+        name: id,
+        arguments: jsonObject,
+      })
       .optional(),
   }),
   'workspace.open': z.strictObject({

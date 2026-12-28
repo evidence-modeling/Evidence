@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const MODELING_PROTOCOL_VERSION = 2;
+export const MODELING_PROTOCOL_VERSION = 3;
 export const ModelingModeSchema = z.enum(['R', 'W', 'A']);
 export type ModelingMode = z.infer<typeof ModelingModeSchema>;
 
@@ -61,29 +61,15 @@ export const ModelingProposalRefSchema = ModelingRefSchema.extend({
 export const ModelingCheckpointRefSchema = ModelingRefSchema.extend({
   kind: z.literal('checkpoint'),
 });
-export const ModelingGuideTopicSchema = z.enum([
-  'concepts',
-  'methods',
-  'patterns',
-  'diagnostics',
-  'language',
-  'roles',
-  'fulfillment',
-  'money',
-  'time',
-  'journey',
-  'breach',
-  'review',
-  'repair',
-]);
+// These are bundled guide identifiers, never filesystem paths.
+export const modelingGuidePath = z
+  .string()
+  .max(256)
+  .regex(/^[a-z0-9]+(?:[-_/][a-z0-9]+)*$/);
 
 export const ModelingGetStateRequestSchema = z.strictObject({});
 export const ModelingReadGuideRequestSchema = z.strictObject({
-  topics: z
-    .array(ModelingGuideTopicSchema)
-    .min(1)
-    .max(ModelingGuideTopicSchema.options.length),
-  cursor: modelingHandle.optional(),
+  path: modelingGuidePath.optional(),
 });
 
 export const MODELING_INSPECT_DEFAULT_LIMIT = 10;

@@ -44,9 +44,10 @@ it.each(
   ['in-memory', 'HTTP', 'stdio'].flatMap((kind) => [
     { kind, version: 1 },
     { kind, version: 2 },
+    { kind, version: 3 },
   ]),
 )(
-  'uses only modeling v2 over $kind (requested $version)',
+  'uses only modeling v3 over $kind (requested $version)',
   async ({ kind, version }) => {
     const client = new Client(
       { name: 'modeling-test', version: '1.0.0' },
@@ -55,13 +56,13 @@ it.each(
       },
     );
     const connect = async (transport: Parameters<Client['connect']>[0]) => {
-      if (version === 2) await client.connect(transport);
+      if (version === 3) await client.connect(transport);
       else
         await expect(client.connect(transport)).rejects.toMatchObject({
           code: ErrorCode.InvalidParams,
           data: {
             code: 'unsupported_modeling_version',
-            supportedVersions: [2],
+            supportedVersions: [3],
           },
         });
     };
@@ -109,7 +110,7 @@ it.each(
         );
       }
 
-      if (version !== 2) return;
+      if (version !== 3) return;
       expect(client.getServerCapabilities()).toMatchObject(
         MODELING_MCP_CAPABILITIES,
       );
@@ -143,6 +144,50 @@ it.each(
     } finally {
       await client.close();
       await closeHost?.();
+    }
+  },
+);
+
+it.each([
+  { header: undefined, capability: undefined },
+  { header: '2', capability: 3 },
+  { header: '3', capability: 2 },
+  { header: '3, 3', capability: 3 },
+])(
+  'rejects missing or inconsistent HTTP version declarations: $header / $capability',
+  async ({ header, capability }) => {
+    const listener = await startModelingHttp(port);
+    const client = new Client(
+      { name: 'modeling-http-test', version: '1.0.0' },
+      capability === undefined
+        ? {}
+        : {
+            capabilities: {
+              experimental: { 'evidence/modeling': { version: capability } },
+            },
+          },
+    );
+    try {
+      await expect(
+        client.connect(
+          new StreamableHTTPClientTransport(new URL(listener.endpoint), {
+            requestInit: {
+              headers: {
+                Authorization: `Bearer ${listener.token}`,
+                ...(header === undefined
+                  ? {}
+                  : { [MODELING_MCP_VERSION_HEADER]: header }),
+              },
+            },
+          }),
+        ),
+      ).rejects.toMatchObject({
+        code: ErrorCode.InvalidParams,
+        data: { code: 'unsupported_modeling_version', supportedVersions: [3] },
+      });
+    } finally {
+      await client.close();
+      await listener.close();
     }
   },
 );
@@ -197,8 +242,8 @@ it('rejects unauthenticated calls, foreign origins and mismatched hosts before d
   }
 });
 
-it.each([undefined, 1])(
-  'forwards a stdio bridge client without rewriting an explicit old version: %s',
+it.each([undefined, 2, 3])(
+  'forwards a stdio bridge client without rewriting an explicit version: %s',
   async (version) => {
     const listener = await startModelingHttp(port);
     const client = new Client(
@@ -229,9 +274,12 @@ it.each([undefined, 1])(
           stderr: 'pipe',
         }),
       );
-      if (version !== undefined) {
+      if (version === 2) {
         await expect(connecting).rejects.toMatchObject({
-          data: { code: 'unsupported_modeling_version' },
+          data: {
+            code: 'unsupported_modeling_version',
+            supportedVersions: [3],
+          },
         });
         return;
       }
@@ -281,7 +329,7 @@ it.each(['cancel', 'disconnect', 'shutdown'] as const)(
           requestInit: {
             headers: {
               Authorization: `Bearer ${listener.token}`,
-              [MODELING_MCP_VERSION_HEADER]: '2',
+              [MODELING_MCP_VERSION_HEADER]: '3',
             },
           },
         }),

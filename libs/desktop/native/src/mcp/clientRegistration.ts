@@ -8,6 +8,7 @@ import {
   MCP_HTTP_URL_ENV,
   MCP_BEARER_TOKEN_ENV,
   MODELING_MCP_VERSION_HEADER,
+  MODELING_MCP_VERSION_HEADER_VALUE,
 } from '@evidence/mcp/modeling';
 
 export interface McpClientConfig {
@@ -72,7 +73,7 @@ export const evidenceMcpServerEntry = ({
         url: endpoint,
         headers: {
           Authorization: `Bearer ${token}`,
-          [MODELING_MCP_VERSION_HEADER]: '2',
+          [MODELING_MCP_VERSION_HEADER]: MODELING_MCP_VERSION_HEADER_VALUE,
         },
       }
     : {
@@ -158,10 +159,17 @@ function identify(
       return endpoint.endsWith('/modeling') ? 'rotate' : 'upgrade';
     if (
       transport === 'http' &&
-      isDeepStrictEqual(entry, {
+      (isDeepStrictEqual(entry, {
         url: endpoint,
         headers: { Authorization: `Bearer ${token}` },
-      })
+      }) ||
+        isDeepStrictEqual(entry, {
+          url: endpoint,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            [MODELING_MCP_VERSION_HEADER]: '2',
+          },
+        }))
     )
       return 'upgrade';
     if (

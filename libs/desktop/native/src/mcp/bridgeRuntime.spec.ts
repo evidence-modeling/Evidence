@@ -45,7 +45,7 @@ const connect = async (endpoint: string, token: string) => {
     requestInit: {
       headers: {
         Authorization: `Bearer ${token}`,
-        [MODELING_MCP_VERSION_HEADER]: '2',
+        [MODELING_MCP_VERSION_HEADER]: '3',
       },
     },
   });
@@ -152,7 +152,7 @@ it('rejects unauthorized and old-version clients before binding an editor', asyn
       {},
       {
         Authorization: `Bearer ${runtime.token}`,
-        [MODELING_MCP_VERSION_HEADER]: '1',
+        [MODELING_MCP_VERSION_HEADER]: '2',
       },
     ];
     for (const headers of headerCases) {
@@ -164,7 +164,12 @@ it('rejects unauthorized and old-version clients before binding an editor', asyn
       try {
         await expect(client.connect(transport)).rejects.toMatchObject(
           headers.Authorization
-            ? { data: { code: 'unsupported_modeling_version' } }
+            ? {
+                data: {
+                  code: 'unsupported_modeling_version',
+                  supportedVersions: [3],
+                },
+              }
             : { code: 401 },
         );
       } finally {
