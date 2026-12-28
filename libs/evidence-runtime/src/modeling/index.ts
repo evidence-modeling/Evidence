@@ -115,8 +115,6 @@ export async function openModelingWorkspace(
   host?: {
     editor?: ActiveModelingEditor;
     requireRehearsal?: boolean;
-    /** Host-only draft retry context, separate from publication authority. */
-    draftEvidenceVersion?: () => string | undefined;
     checked?: (
       base: ModelingBase,
       result: Extract<Result, { status: 'previewed' }>,
@@ -251,9 +249,6 @@ export async function openModelingWorkspace(
       return denied(id, 'operation.reused');
     return item.result;
   }
-  function draftEvidenceVersion(g: ModelingGrant) {
-    return host?.draftEvidenceVersion?.() ?? g.evidenceVersion ?? 'initial';
-  }
   function authorized(authority: string, signal?: AbortSignal) {
     const current = grant();
     return (
@@ -302,7 +297,7 @@ export async function openModelingWorkspace(
         : denied(operationId, 'workspace.uncertain');
     if (proposal && args.intent === 'preview')
       return denied(operationId, 'proposal.pending');
-    const start = drafts.begin(args, draftEvidenceVersion(g));
+    const start = drafts.begin(args, g.evidenceVersion ?? 'initial');
     if (!start.ok) return start.response;
     if (proposal) {
       const old = proposal.operation.operationId;
@@ -1104,10 +1099,15 @@ export async function openModelingWorkspace(
     undo,
     close,
     proposal: proposalView,
-    repairTarget: (base: ModelingBase) => drafts.repairTarget(base),
-    needsDraftEvidence() {
+    repairTarget(base: ModelingBase) {
       const g = grant();
-      return !!g && drafts.needsEvidence(draftEvidenceVersion(g));
+      return g && g.mode !== 'R' ? drafts.repairTarget(base) : undefined;
+    },
+    /** Host-only user input; never modifies publication authority. */
+    supplementDraft(base: ModelingBase, turnId: string, text: string) {
+      const g = grant();
+      if (g && g.mode !== 'R')
+        drafts.supplement(base, g.evidenceVersion ?? 'initial', turnId, text);
     },
     async readProposal() {
       const g = grant();

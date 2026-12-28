@@ -124,9 +124,14 @@ export type ModelingTaskObservation = ScopedObservation & {
 
 type TaskRunInput = ModelingTaskInput & {
   /** The trusted host may also edit, preview, or retire a draft between turns. */
-  readDraftTarget?(
-    base: ModelingBase,
-  ): { editId: string; editVersion: number; needsFacts: boolean } | undefined;
+  readDraftTarget?(base: ModelingBase):
+    | {
+        editId: string;
+        editVersion: number;
+        needsFacts: boolean;
+        userSupplement?: string;
+      }
+    | undefined;
 };
 
 export interface ModelingTask {
@@ -349,18 +354,6 @@ export function createModelingTask({
         )
           return { status: 'paused', reason: 'stale' };
       }
-      if (input.readDraftTarget) {
-        const target = input.readDraftTarget(state.base);
-        draft = target && {
-          id: target.editId,
-          version: target.editVersion,
-          status: target.needsFacts ? 'needs_facts' : 'invalid',
-          program:
-            draft?.id === target.editId && draft.version === target.editVersion
-              ? draft.program
-              : undefined,
-        };
-      }
       const { mode: boundMode, model: boundModel } = state.data;
       const boundBase = state.base;
       const mode = input.discussionOnly ? 'R' : boundMode;
@@ -485,6 +478,24 @@ export function createModelingTask({
       }
       accounting = budget.turn(state.data.budget, budgetOverride);
       const turnAccounting = accounting;
+      const canWrite = offered.has('execute');
+      const target = canWrite ? input.readDraftTarget?.(boundBase) : undefined;
+      if (canWrite && input.readDraftTarget) {
+        draft = target && {
+          id: target.editId,
+          version: target.editVersion,
+          status: target.needsFacts ? 'needs_facts' : 'invalid',
+          program:
+            draft?.id === target.editId && draft.version === target.editVersion
+              ? draft.program
+              : undefined,
+        };
+      }
+      // A host or manual edit may have left a draft whose source Pi never saw.
+      // Do not ask it for exact replacements against that draft.
+      const readableDraft =
+        canWrite && draft?.program !== undefined ? draft : undefined;
+      const userSupplement = target?.userSupplement;
       let outcome: Result | undefined;
       const transport = await pi.run({
         taskId,
@@ -516,8 +527,11 @@ export function createModelingTask({
           nextSlice,
           ...(carriedSources.length > 0 && { carriedSources }),
           ...(relatedResults.length > 0 && { relatedResults }),
-          operationId: offered.has('execute') ? randomUUID() : undefined,
-          draft: offered.has('execute') ? draft : undefined,
+          operationId: canWrite ? randomUUID() : undefined,
+          draft:
+            readableDraft && userSupplement && userSupplement !== text
+              ? { ...readableDraft, userSupplement }
+              : readableDraft,
           ...(mode !== 'R' && progress.length > 0 && { recovered: progress }),
         },
         tools,
@@ -620,7 +634,7 @@ export function createModelingTask({
               };
             }
             if (
-              draft &&
+              draft?.program !== undefined &&
               (!('edits' in write) ||
                 draft.id !== write.editId ||
                 draft.version !== write.editVersion)
@@ -717,11 +731,12 @@ export function createModelingTask({
                 operation.status === 'invalid' ||
                 operation.status === 'needs_facts'
               ) {
-                let program = draft?.program;
+                const sameDraft = draft?.id === operation.editId;
+                let program = sameDraft ? draft?.program : undefined;
                 if (versionMismatch) {
                   program = undefined;
                 } else if ('program' in write) {
-                  program = write.program;
+                  if (!sameDraft) program = write.program;
                 } else if (
                   program !== undefined &&
                   operation.editVersion === write.editVersion + 1

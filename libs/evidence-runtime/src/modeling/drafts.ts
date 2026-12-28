@@ -28,6 +28,7 @@ type Entry = {
   draft: Draft;
   evidenceVersion: string;
   expiresAt: number;
+  supplement?: { turnId: string; text: string };
 };
 
 type Failure = {
@@ -254,6 +255,7 @@ export class Drafts {
   #active: Entry | undefined;
   #failure: Failure | undefined;
   #usedRepairs = 0;
+  #evidenceTurn: string | undefined;
 
   constructor(private readonly now: () => number) {}
 
@@ -263,9 +265,13 @@ export class Drafts {
     return this.#active;
   }
 
+  #evidenceVersion(grantVersion: string, turnId = this.#evidenceTurn): string {
+    return JSON.stringify([grantVersion, turnId]);
+  }
+
   begin(
     args: ExecuteArgs,
-    evidenceVersion: string,
+    grantVersion: string,
   ): { ok: true; draft: Draft } | Rejected {
     const now = this.now();
     const active = this.#at(now);
@@ -292,6 +298,11 @@ export class Drafts {
       prior = active;
     }
 
+    const supplement = prior?.supplement;
+    const evidenceVersion = this.#evidenceVersion(
+      grantVersion,
+      supplement?.turnId,
+    );
     const failure = this.#failure;
     const sameEvidence = failure?.evidenceVersion === evidenceVersion;
     const sameFailureContext =
@@ -333,6 +344,9 @@ export class Drafts {
     });
     if (repair) this.#usedRepairs++;
     if (!sameFailureContext) this.#failure = undefined;
+    // Only an accepted patch consumes the supplement. Keep its evidence epoch,
+    // not the user's text, for retry accounting on the resulting draft.
+    if (supplement) this.#evidenceTurn = supplement.turnId;
     this.#active = { draft, evidenceVersion, expiresAt: now + IDLE_TTL_MS };
     return { ok: true, draft };
   }
@@ -381,16 +395,29 @@ export class Drafts {
     return this.#at(this.now())?.draft === draft;
   }
 
-  needsEvidence(evidenceVersion: string): boolean {
+  supplement(
+    base: ModelingBase,
+    grantVersion: string,
+    turnId: string,
+    text: string,
+  ): void {
     const failure = this.#failure;
-    return (
-      failure?.kind === 'needs_facts' &&
-      failure.evidenceVersion === evidenceVersion
-    );
+    if (
+      !text.trim() ||
+      failure?.kind !== 'needs_facts' ||
+      failure.evidenceVersion !== this.#evidenceVersion(grantVersion)
+    )
+      return;
+    const active = this.#repairEntry(base);
+    if (active) active.supplement ??= { turnId, text };
+    // A new answer can resolve the task-level facts barrier even after the old
+    // draft expires. Without a matching draft, do not retain that answer's text.
+    else this.#evidenceTurn = turnId;
   }
 
-  repairTarget(base: ModelingBase) {
-    const draft = this.#at(this.now())?.draft;
+  #repairEntry(base: ModelingBase): Entry | undefined {
+    const active = this.#at(this.now());
+    const draft = active?.draft;
     const failure = this.#failure;
     if (
       !draft ||
@@ -400,10 +427,17 @@ export class Drafts {
       !sameModelingBase(draft.base, base)
     )
       return;
+    return active;
+  }
+
+  repairTarget(base: ModelingBase) {
+    const active = this.#repairEntry(base);
+    if (!active) return;
     return {
-      editId: draft.editId,
-      editVersion: draft.editVersion,
-      needsFacts: failure.kind === 'needs_facts',
+      editId: active.draft.editId,
+      editVersion: active.draft.editVersion,
+      needsFacts: this.#failure?.kind === 'needs_facts',
+      userSupplement: active.supplement?.text,
     };
   }
 
@@ -429,6 +463,7 @@ export class Drafts {
     this.#active = undefined;
     this.#failure = undefined;
     this.#usedRepairs = 0;
+    this.#evidenceTurn = undefined;
   }
 
   remaining(): number {

@@ -254,7 +254,6 @@ export async function openModelingWorkbench(
   let telemetry: HarnessTelemetry | undefined = options.telemetry;
   let trace: Awaited<ReturnType<typeof beginWorkbenchTrace>>;
   let promptTrace: TurnTrace | undefined;
-  let draftEvidenceVersion: string | undefined;
   let sequence = 0;
   const turns = new Set<string>();
   const events: StoredEvent[] = [];
@@ -293,7 +292,6 @@ export async function openModelingWorkbench(
     now,
     {
       editor: editor.modeling,
-      draftEvidenceVersion: () => draftEvidenceVersion,
       observe(stage) {
         trace?.observe(stage);
       },
@@ -704,14 +702,8 @@ export async function openModelingWorkbench(
           switch (action.kind) {
             case 'prompt': {
               if (!runner) throw Error('AI_NOT_CONFIGURED');
-              if (
-                trustedUserInput &&
-                action.text.trim() &&
-                host.needsDraftEvidence()
-              ) {
-                // A human follow-up can reopen the draft, not approve its contents.
-                draftEvidenceVersion = nextTurnId;
-              }
+              if (trustedUserInput)
+                host.supplementDraft(at, nextTurnId, action.text);
               const projection = createAnswerDraft();
               let update = 0;
               let timer: ReturnType<typeof setTimeout> | undefined;

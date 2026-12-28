@@ -597,19 +597,117 @@ it('exports one metadata-only trace per turn with discrete compile, preflight, a
   );
 });
 
+it('lets Agent submit a fresh edit after an unrelated failed manual preview', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root);
+  cleanups.push(() => editor.close(true));
+  const taskId = randomUUID();
+  const events: ModelingWorkbenchEvent[] = [];
+  const task = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: 'desktop',
+      subject: 'owner',
+      mode: 'W',
+      contexts: 'all',
+      createContexts: true,
+      approver: 'owner',
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify: (event) => events.push(event),
+    prompt({ port }) {
+      const agent = createModelingTask({
+        port,
+        taskId,
+        pi: {
+          async run({ input, call, toolAttempt, signal }) {
+            expect(input.draft).toBeUndefined();
+            expect(JSON.stringify(input)).not.toContain('缺失主体');
+            const { base } = input.state as { base: ModelingBase };
+            const operationId = randomUUID();
+            toolAttempt('execute', operationId);
+            expect(
+              await call(
+                'execute',
+                {
+                  base,
+                  operationId,
+                  intent: 'apply',
+                  description: '更新平台名称',
+                  program: rename,
+                },
+                operationId,
+                signal,
+              ),
+            ).toMatchObject({ status: 'needs_approval' });
+            return { stopReason: 'blocked' };
+          },
+          dispose: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+        },
+      });
+      return {
+        async run(input) {
+          const result = await agent.run(input);
+          return { status: result.status === 'paused' ? 'blocked' : 'failed' };
+        },
+      };
+    },
+  });
+  cleanups.push(() => task.close());
+  await task.run(randomUUID(), { kind: 'eml', program: seed, intent: 'apply' });
+  const before = await workspaceFingerprint(root);
+  const manualTurn = randomUUID();
+  await task.run(manualTurn, {
+    kind: 'eml',
+    program: 'FindParty("缺失主体")',
+    intent: 'preview',
+  });
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      turnId: manualTurn,
+      kind: 'task.blocked',
+      reason: 'invalid',
+      diagnostics: [expect.objectContaining({ code: 'participant.notFound' })],
+    }),
+  );
+  const promptTurn = randomUUID();
+  await task.run(promptTurn, {
+    kind: 'prompt',
+    text: '把溪桥课堂改名为溪桥学院并保存。',
+  });
+  const approval = events.findLast(
+    (event) => event.turnId === promptTurn && event.kind === 'task.blocked',
+  );
+  expect(approval).toMatchObject({ reason: 'approval' });
+  if (approval?.kind !== 'task.blocked' || !approval.proposal)
+    throw Error('Missing approval for fresh program');
+  expect(await workspaceFingerprint(root)).toBe(before);
+  expect(await task.port.call('get_state', {})).toMatchObject({
+    status: 'ok',
+    data: { budget: { automaticRepairs: 1 } },
+  });
+  await task.decide({ ...approval.proposal, approved: true });
+  expect((await readWorkspaceSnapshot(root)).document.entities).toContainEqual(
+    expect.objectContaining({ label: '溪桥学院' }),
+  );
+});
+
 it.each([
-  { trusted: false, used: 0, manual: false },
-  { trusted: true, used: 1, manual: false },
-  { trusted: true, used: 2, manual: false },
-  { trusted: true, used: 2, manual: true },
+  { trusted: false, used: 0, manual: false, resume: false },
+  { trusted: true, used: 1, manual: false, resume: false },
+  { trusted: true, used: 2, manual: false, resume: false },
+  { trusted: true, used: 2, manual: true, resume: false },
+  { trusted: true, used: 2, manual: false, resume: true },
 ])(
-  'resumes an agent draft only on a trusted follow-up (trusted: $trusted, repairs used: $used, manual: $manual)',
-  async ({ trusted, used, manual }) => {
+  'resumes an agent draft only on a trusted follow-up (trusted: $trusted, repairs used: $used, manual: $manual, rejected patches: $resume)',
+  async ({ trusted, used, manual, resume }) => {
     const { root } = await workspace();
     const person = 'Person("小林", {domain:domain})';
     const otherPerson = 'Person("小李", {domain:domain})';
     const ambiguity = `${person}\n${person}`;
     const supplement = '第二位叫小李。';
+    const continueText = '按刚才补充的信息继续。';
     const retryText = '拒绝了上一版，按已确认的信息重新提交。';
     const edits = [
       {
@@ -648,24 +746,34 @@ it.each([
                   signal,
                 );
               };
+              const draft = input.draft as
+                | {
+                    id: string;
+                    version: number;
+                    program: string;
+                    userSupplement?: string;
+                  }
+                | undefined;
               if (input.question === supplement) {
-                const draft = input.draft as { id: string; version: number };
+                if (!draft) throw Error('Missing draft in Pi input');
                 const target = { editId: draft.id, editVersion: draft.version };
                 if (used === 2) {
                   expect(input.state).toMatchObject({
                     budget: { automaticRepairs: 0 },
                   });
-                  expect(
-                    await execute({
+                  for (let attempt = 0; attempt < (resume ? 2 : 1); attempt++) {
+                    expect(
+                      await execute({
+                        ...target,
+                        edits: [{ find: person, replace: otherPerson }],
+                      }),
+                    ).toMatchObject({
+                      status: 'invalid',
                       ...target,
-                      edits: [{ find: person, replace: otherPerson }],
-                    }),
-                  ).toMatchObject({
-                    status: 'invalid',
-                    ...target,
-                    diagnostics: [{ code: 'patch.matches', matches: 2 }],
-                  });
-                  if (manual) return { stopReason: 'blocked' };
+                      diagnostics: [{ code: 'patch.matches', matches: 2 }],
+                    });
+                  }
+                  if (manual || resume) return { stopReason: 'blocked' };
                 }
                 const answer = (await execute({
                   ...target,
@@ -677,15 +785,49 @@ it.each([
                         ]
                       : edits,
                 })) as ModelingExecuteResponse;
-                if (used === 1 && answer.status === 'invalid') {
-                  await execute({
-                    editId: answer.editId,
-                    editVersion: answer.editVersion,
-                    edits: [{ find: invalidRole, replace: '' }],
+                if (used === 1)
+                  expect(answer).toMatchObject({
+                    status: 'invalid',
+                    editVersion: draft.version + 1,
                   });
+              } else if (input.question === continueText) {
+                if (!draft) throw Error('Missing draft in resumed Pi input');
+                const target = { editId: draft.id, editVersion: draft.version };
+                if (resume) {
+                  // Pi has a new session, and only the unchanged duplicate-person
+                  // source plus the carried user answer can identify the replacement.
+                  expect(draft.program).toContain(ambiguity);
+                  const name = /^第二位叫(.+)。$/.exec(
+                    draft.userSupplement ?? '',
+                  )?.[1];
+                  if (!name) throw Error('Missing user supplement in Pi input');
+                  expect(
+                    await execute({
+                      ...target,
+                      edits: [
+                        {
+                          find: ambiguity,
+                          replace: `${person}\nPerson(${JSON.stringify(name)}, {domain:domain})`,
+                        },
+                      ],
+                    }),
+                  ).toMatchObject({ status: 'needs_approval' });
+                } else {
+                  expect(JSON.stringify(input)).not.toContain(supplement);
+                  expect(draft.program).toContain(otherPerson);
+                  expect(input.state).toMatchObject({
+                    budget: { automaticRepairs: 1 },
+                  });
+                  expect(
+                    await execute({
+                      ...target,
+                      edits: [{ find: invalidRole, replace: '' }],
+                    }),
+                  ).toMatchObject({ status: 'needs_approval' });
                 }
               } else if (input.question === retryText) {
                 expect(input.draft).toBeUndefined();
+                expect(JSON.stringify(input)).not.toContain(supplement);
                 expect(input.state).toMatchObject({
                   budget: { automaticRepairs: 0 },
                 });
@@ -789,6 +931,16 @@ it.each([
     });
     let resumed = await start({ kind: 'prompt', text: supplement });
     if (manual) resumed = await start({ kind: 'repair', edits });
+    if (resume || used === 1) {
+      const failures = resumed.filter((event) => event.kind === 'task.blocked');
+      if (resume)
+        expect(failures.map((event) => event.diagnostics?.[0]?.code)).toEqual([
+          'patch.matches',
+          'patch.matches',
+        ]);
+      else expect(failures).toMatchObject([{ reason: 'invalid' }]);
+      resumed = await start({ kind: 'prompt', text: continueText });
+    }
     const blocked = resumed.findLast((event) => event.kind === 'task.blocked');
     expect(await workspaceFingerprint(root)).toBe(before);
     if (!trusted) {
