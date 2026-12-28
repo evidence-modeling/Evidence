@@ -22,6 +22,28 @@ function prepared(session: ModelSession, source: string) {
   return result;
 }
 
+it('points at the offending EML step, not the last edit of the same story', () => {
+  const session = createModelSession({
+    document: createRehearsablePaymentModel(),
+  });
+  const result = prepare(
+    session,
+    `const s = FindStory("正常付款")
+  ChangeStep(s.sign,{remove:["quantity"]})
+ChangeStep(s.confirm,{values:{paidMinorUnits:300}})`,
+  );
+  expect(result).toMatchObject({
+    status: 'invalid',
+    diagnostics: expect.arrayContaining([
+      expect.objectContaining({
+        code: 'story.input.required',
+        origin: { kind: 'eml', line: 2, column: 3 },
+      }),
+    ]),
+  });
+  expect(session.canUndo()).toBe(false);
+});
+
 const target = { storyId: 'payment', stepId: 'confirm' };
 const assumption: Assumption = {
   type: 'assumption',

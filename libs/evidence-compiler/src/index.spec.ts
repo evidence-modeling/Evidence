@@ -114,11 +114,11 @@ describe('M1 typed lowering', () => {
     const result = run(source);
     expect(result).toEqual(run(source));
     if (result.status !== 'ready') throw Error(JSON.stringify(result));
-    expect(result.plan.commands.at(-1)).toMatchObject({
+    expect(result.plan.commands.at(-1)?.command).toMatchObject({
       op: 'rule',
       rule: { expression: expect.stringContaining('3900') },
     });
-    for (const command of result.plan.commands)
+    for (const { command } of result.plan.commands)
       if (command.op === 'create')
         expect(command.entity).not.toHaveProperty('id');
     expect(model.entities).toEqual([]);

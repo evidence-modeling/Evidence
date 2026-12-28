@@ -28,7 +28,7 @@ const offset = Min(earned, claim.remaining)
 Derive(settlement.payable, earned - offset)`);
   expect(result).toMatchObject({ status: 'ready' });
   if (result.status !== 'ready') return;
-  const rules = result.plan.commands.flatMap((cmd) =>
+  const rules = result.plan.commands.flatMap(({ command: cmd }) =>
     cmd.op === 'rule' ? [cmd.rule] : [],
   );
   const derive = rules.find(

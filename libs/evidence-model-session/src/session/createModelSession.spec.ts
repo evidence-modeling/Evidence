@@ -38,8 +38,16 @@ it('keeps a prepared plan invisible until publication and never reapplies it aft
       writes: [],
       requiredDecisions: [],
       affectedFlows: [],
-      commands: [{ op: 'rename', ref: before.entities[0].id, label: '新名称' }],
-      sourceMap: [{ line: 1, column: 1 }],
+      commands: [
+        {
+          command: {
+            op: 'rename',
+            ref: before.entities[0].id,
+            label: '新名称',
+          },
+          origin: { kind: 'ui', action: '重命名' },
+        },
+      ],
     },
     { contexts: 'all', createContexts: false },
   );

@@ -105,7 +105,7 @@ it('M1-01–05,12,13: persists only the confirmed delegation and reuses an exist
   const plan = planFor(s, pitch, authorized);
   expect(s.applyPlan(plan, all)).toMatchObject({
     status: 'invalid',
-    diagnostics: [{ line: 9 }],
+    diagnostics: [{ origin: { kind: 'eml', line: 9, column: 1 } }],
   });
   expect(s.getDocument().entities).toEqual([]);
   expect(s.canUndo()).toBe(false);
@@ -302,7 +302,12 @@ it('M1-06,11: neither compiler errors nor final graph errors publish a valid pre
   );
   expect(s.applyPlan(broken, authorized)).toMatchObject({
     status: 'invalid',
-    diagnostics: [{ line: 11, code: 'entity.contextRoots.required' }],
+    diagnostics: [
+      {
+        origin: { kind: 'eml', line: 11, column: 1 },
+        code: 'entity.contextRoots.required',
+      },
+    ],
   });
   expect(s.getDocument()).toBe(baseline);
   expect(s.version()).toEqual(base);

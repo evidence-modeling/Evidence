@@ -1,6 +1,8 @@
 # 建模引擎统一前的写入基线（Phase 0）
 
-同一份 `DomainModelDocument` 有两条编辑路径。手工算子用 `dispatch`，EML 用 `preparePlan`。两者复用部分 mutation、模型校验和会话历史，**不共享指令集、提交粒度或保存时序**。下文描述当前生产行为，不是目标 API。工作台 M0–M6 的协议切换不等于编辑引擎已统一。
+> 下表和两份矩阵保留 Phase 0 的行为对照。Phase 1 的[计划协议](../../../libs/evidence-model-core/src/changePlan.ts)将每条指令与来源放在一起；步骤按 ID 关联来源。EML、画布动作、算子输入和 CLI 命令都可用于定位错误，来源本身不授予权限。图编辑、流程维护、审阅裁决与清单等宿主指令要求完整模型范围及宿主显式授权，未加入 EML。手工算子仍走 `dispatch`，保存与审批时序不变。
+
+同一份 `DomainModelDocument` 有两条编辑路径。手工算子用 `dispatch`，EML 用 `preparePlan`。两者复用部分 mutation、模型校验和会话历史，**不共享指令集、提交粒度或保存时序**。下文描述 Phase 0 的生产行为，不是目标 API。工作台 M0–M6 的协议切换不等于编辑引擎已统一。
 
 能力矩阵按两种查找方向组织：[EML 内置调用 → ChangeCommand → 执行点](eml-commands.md)；[注册算子 → mutation、直接写入及计划覆盖](operator-mutations.md)。查到同名业务动作后，还要核对下列宿主行为；不能按函数名机械替换。
 

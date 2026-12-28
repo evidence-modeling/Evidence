@@ -1,5 +1,5 @@
 import { formatBusinessQuantity } from '@evidence/model-core';
-import type { ChangePlan } from '@evidence/model-core/change-plan';
+import type { AuthoringPlan } from '@evidence/model-core/change-plan';
 import type {
   ModelingRef,
   ModelingRequest,
@@ -403,7 +403,7 @@ export function describeRead(
 
 /** A checked command list describes one candidate transaction, not N saves. */
 export function describePlan(
-  plan: ChangePlan,
+  plan: AuthoringPlan,
   before: Document,
   after: Document,
 ): BusinessActivity {
@@ -421,7 +421,7 @@ export function describePlan(
   const items = plan.reads
     .slice(0, 512)
     .map((key) => row('查阅建模依据', name(key)));
-  for (const c of plan.commands) {
+  for (const { command: c } of plan.commands) {
     const write = (label: string, detail: string): Item => ({
       ...row(label, detail, 'write'),
       operator: c.op,

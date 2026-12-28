@@ -13,7 +13,7 @@ import {
   type EntityAST,
 } from '@evidence/schema';
 import type {
-  ChangePlan,
+  AuthoringPlan,
   ModelVersion,
   PlanScope,
   RepresentationGrant,
@@ -65,7 +65,7 @@ export interface CompileRequest {
   scope: CompileScope;
 }
 export type CompileResult =
-  | { status: 'ready'; plan: ChangePlan }
+  | { status: 'ready'; plan: AuthoringPlan }
   | { status: 'invalid'; diagnostics: Diagnostic[] }
   | { status: 'needs_facts'; questions: Diagnostic[] };
 

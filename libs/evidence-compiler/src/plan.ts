@@ -8,8 +8,9 @@ import {
 import {
   hasGrant,
   MAX_PLAN_OPERATIONS,
-  type ChangeCommand,
-  type ChangePlan,
+  type AuthoringCommand,
+  type AuthoringPlan,
+  type PlannedCommand,
   type ConfirmedIdentity,
   type ModelVersion,
   type RepresentationGrant,
@@ -73,8 +74,7 @@ export class PlanBuilder {
   private readonly reads = new Set<string>();
   private readonly writes = new Set<string>();
   private readonly affected = new Set<string>();
-  private readonly commands: ChangeCommand[] = [];
-  private readonly sourceMap: Position[] = [];
+  private readonly commands: PlannedCommand<AuthoringCommand>[] = [];
   private readonly requiredDecisions: RepresentationGrant[] = [];
   private readonly contexts: Set<string> | undefined;
 
@@ -110,7 +110,7 @@ export class PlanBuilder {
     let journeyChanges:
       | Map<string, DomainModelDocument['journeys'][number]>
       | undefined;
-    for (const command of this.commands) {
+    for (const { command } of this.commands) {
       if (command.op === 'story') {
         storyChanges ??= new Map(
           this.model.stories.map((story) => [story.id, story]),
@@ -172,27 +172,30 @@ export class PlanBuilder {
         affected.add(j.id);
     return [...affected];
   }
-  finish(): ChangePlan {
+  finish(): AuthoringPlan {
     return {
       base: this.base,
       commands: this.commands,
-      sourceMap: this.sourceMap,
       reads: [...this.reads],
       writes: [...this.writes],
       requiredDecisions: this.requiredDecisions,
       affectedFlows: this.affectedFlows(),
     };
   }
-  emit(pos: Position, command: ChangeCommand, ...writes: string[]) {
+  emit(pos: Position, command: AuthoringCommand, ...writes: string[]) {
     if (this.commands.length >= MAX_PLAN_OPERATIONS)
       reject(pos, 'limit.operations', '展开超过 512 个操作，请分段建模。');
-    this.commands.push(command);
-    this.sourceMap.push({ line: pos.line, column: pos.column });
+    const planned: PlannedCommand<AuthoringCommand> = {
+      command,
+      origin: { kind: 'eml', line: pos.line, column: pos.column },
+    };
+    this.commands.push(planned);
     for (const id of writes) {
       this.writes.add(id);
       const e = this.entities.get(id);
       if (e) this.affected.add(e.category === 'context' ? e.id : e.contextRef);
     }
+    return planned;
   }
   read(id: string) {
     this.reads.add(id);
@@ -374,7 +377,7 @@ export class PlanBuilder {
   }
   remove(
     pos: Position,
-    kind: Extract<ChangeCommand, { op: 'remove' }>['kind'],
+    kind: Extract<AuthoringCommand, { op: 'remove' }>['kind'],
     ref: string,
   ) {
     if (this.scope.contexts !== 'all')

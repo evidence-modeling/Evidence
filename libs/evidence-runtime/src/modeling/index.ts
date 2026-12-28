@@ -11,7 +11,7 @@ import {
   type ModelingPort,
 } from '@evidence/mcp/modeling';
 import type {
-  ChangePlan,
+  AuthoringPlan,
   PlanScope,
   RepresentationGrant,
 } from '@evidence/model-core/change-plan';
@@ -114,7 +114,7 @@ export async function openModelingWorkspace(
     checked?: (
       base: ModelingBase,
       result: Extract<Result, { status: 'previewed' }>,
-      plan?: ChangePlan,
+      plan?: AuthoringPlan,
       document?: OpenState['snapshot']['document'],
     ) => void;
     read?: (
@@ -392,15 +392,15 @@ export async function openModelingWorkspace(
     );
     const { prepared, delta } = preflight;
     if (prepared.status === 'invalid') {
-      const repeated = drafts.failure(
-        draft,
-        prepared.diagnostics,
-        prepared.status,
-      );
+      const diagnostics = prepared.diagnostics.map(({ origin, ...issue }) => {
+        if (origin?.kind !== 'eml') throw new Error('EML 计划缺少源码位置。');
+        return { ...issue, line: origin.line, column: origin.column };
+      });
+      const repeated = drafts.failure(draft, diagnostics, prepared.status);
       return {
         ...edit,
         status: 'invalid',
-        diagnostics: prepared.diagnostics,
+        diagnostics,
         ...(repeated && { repairBlocked: true as const }),
       };
     }

@@ -8,7 +8,7 @@ import {
 import type {
   ChangePlan,
   ModelVersion,
-  PlanScope,
+  PlanExecutionScope,
 } from '@evidence/model-core/change-plan';
 import { executeChangePlan, type PlanResult } from './changePlan.js';
 import {
@@ -79,8 +79,8 @@ export type PreparedPlan =
 export interface ModelSession {
   getDocument(): DomainModelDocument;
   version(): ModelVersion;
-  applyPlan(plan: ChangePlan, scope: PlanScope): PlanResult;
-  preparePlan(plan: ChangePlan, scope: PlanScope): PreparedPlan;
+  applyPlan(plan: ChangePlan, scope: PlanExecutionScope): PlanResult;
+  preparePlan(plan: ChangePlan, scope: PlanExecutionScope): PreparedPlan;
   getGraph(): DomainGraph;
   getSelection(): ModelSelection;
   validate(): ValidationResult;

@@ -1,4 +1,5 @@
 import type { Position } from '@evidence/language';
+import type { CommandOrigin } from '@evidence/model-core/change-plan';
 import {
   AssumptionSchema,
   DisputePlaybackSchema,
@@ -156,7 +157,7 @@ export class Composition {
   private readonly stories: Map<string, DomainStoryAST>;
   private readonly journeys: Map<string, DomainJourneyAST>;
   private readonly writes = new Map<string, Position>();
-  private readonly positions = new Map<string, Map<string, Position>>();
+  private readonly positions = new Map<string, Map<string, CommandOrigin>>();
   constructor(private readonly plan: PlanBuilder) {
     this.stories = new Map(
       plan.model.stories.map((story) => [story.id, story]),
@@ -230,7 +231,7 @@ export class Composition {
     if (step) {
       let positions = this.positions.get(story.id);
       if (!positions) this.positions.set(story.id, (positions = new Map()));
-      positions.set(step, { line: at.line, column: at.column });
+      positions.set(step, { kind: 'eml', line: at.line, column: at.column });
     }
   }
   private story(at: Position, value: Value | undefined) {
@@ -1008,15 +1009,9 @@ export class Composition {
       if (story) {
         if (!story.steps.length)
           reject(at, 'story.empty', '故事需要至少一个业务步骤。');
-        this.plan.emit(
-          at,
-          {
-            op: 'story',
-            story,
-            positions: Object.fromEntries(this.positions.get(id) ?? []),
-          },
-          id,
-        );
+        const entry = this.plan.emit(at, { op: 'story', story }, id);
+        const steps = this.positions.get(id);
+        if (steps) entry.stepOrigins = Object.fromEntries(steps);
       } else {
         this.plan.emit(
           at,

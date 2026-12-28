@@ -9,18 +9,38 @@ import {
   type RelationshipAST,
   type RuleAST,
 } from '@evidence/schema';
+import { z } from 'zod';
+import type { AdministrativeCommand } from './administrativeCommands.js';
+import type { FlowCommand } from './flowCommands.js';
+import type { GraphCommand } from './graphCommands.js';
+
+export type { AdministrativeCommand, FlowCommand, GraphCommand };
 
 export interface ModelVersion {
   revision: number;
   digest: string;
 }
 
-export interface SourcePosition {
-  line: number;
-  column: number;
-}
+/** Diagnostic metadata only. Authority always comes from the executing host. */
+export const CommandOriginSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('eml'),
+    line: z.int().positive(),
+    column: z.int().positive(),
+  }),
+  z.strictObject({ kind: z.literal('ui'), action: z.string().min(1) }),
+  z.strictObject({
+    kind: z.literal('operator'),
+    name: z.string().min(1),
+    inputPath: z.string().optional(),
+  }),
+  z.strictObject({ kind: z.literal('cli'), command: z.string().min(1) }),
+]);
+export type CommandOrigin = z.infer<typeof CommandOriginSchema>;
 
-export interface PlanDiagnostic extends SourcePosition {
+export interface PlanDiagnostic {
+  /** Absent only when the plan envelope itself has no valid origin. */
+  origin?: CommandOrigin;
   code: string;
   message: string;
   candidates?: string[];
@@ -41,11 +61,19 @@ export interface PlanScope {
   grants?: readonly RepresentationGrant[];
 }
 
+/** Supplied by the session's caller, never serialized into a plan or inferred from origin. */
+export interface PlanExecutionScope extends PlanScope {
+  allowHostCommands?: boolean;
+}
+
+export type HostCommand = GraphCommand | FlowCommand | AdministrativeCommand;
+export type ChangeCommand = AuthoringCommand | HostCommand;
+
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never;
 
 /** A reference is an existing UUID or an earlier creation's business key.
  * Only a model session can bind the latter to a permanent UUID. */
-export type ChangeCommand =
+export type AuthoringCommand =
   | { op: 'create'; entity: EntityCreation }
   | {
       op: 'link';
@@ -81,22 +109,27 @@ export type ChangeCommand =
   | { op: 'dispute'; dispute: Omit<DisputePlayback, 'id' | 'status'> }
   | { op: 'rename'; ref: string; label: string }
   | { op: 'declare_fields'; ref: string; fields: AttributeAST[] }
-  | {
-      op: 'story';
-      story: DomainStoryAST;
-      positions: Record<string, SourcePosition>;
-    }
+  | { op: 'story'; story: DomainStoryAST }
   | { op: 'journey'; journey: DomainJourneyAST };
 
-export interface ChangePlan {
+export interface PlannedCommand<C extends ChangeCommand = ChangeCommand> {
+  command: C;
+  origin: CommandOrigin;
+  /** Keyed by stable local step ID, not the step's current sequence number. */
+  stepOrigins?: Record<string, CommandOrigin>;
+}
+
+export interface ChangePlan<C extends ChangeCommand = ChangeCommand> {
   base: ModelVersion;
   reads: string[];
   writes: string[];
-  commands: ChangeCommand[];
-  sourceMap: SourcePosition[];
+  commands: PlannedCommand<C>[];
   requiredDecisions: RepresentationGrant[];
   affectedFlows: string[];
 }
+
+/** Compiler output cannot contain host-only operations, even with a forged origin. */
+export type AuthoringPlan = ChangePlan<AuthoringCommand>;
 
 export const MAX_PLAN_OPERATIONS = 512;
 

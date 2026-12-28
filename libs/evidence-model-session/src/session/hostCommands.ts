@@ -1,0 +1,76 @@
+import type { HostCommand } from '@evidence/model-core/change-plan';
+import type { DomainModelDocument } from '@evidence/schema';
+import {
+  deleteStories,
+  DeleteStoriesInputSchema,
+  stageStoryChanges,
+  UpsertStoriesInputSchema,
+} from '../mutations/batchStories.js';
+import { fail } from '../mutations/guards.js';
+import { applyAdministrativeCommand } from './administrativeCommands.js';
+import { applyGraphCommand } from './graphCommands.js';
+
+/** Host-only commands run on the same isolated draft, never through dispatch. */
+export function applyHostCommand(
+  draft: DomainModelDocument,
+  command: HostCommand,
+): void {
+  switch (command.op) {
+    case 'replace_context_roots':
+    case 'update_entity':
+    case 'rename_entity_identity':
+    case 'delete_entities':
+    case 'add_attribute':
+    case 'update_attribute':
+    case 'delete_attribute':
+    case 'define_role_capability':
+    case 'delete_role_capability':
+    case 'bind_field_source':
+    case 'update_relationship':
+    case 'update_rule':
+    case 'patch_rule':
+    case 'delete_rule':
+      return applyGraphCommand(draft, command);
+    case 'update_model_manifest':
+    case 'record_assumptions':
+    case 'resolve_assumptions':
+    case 'upsert_dispute_playbacks':
+    case 'review_dispute':
+    case 'rename_flow':
+    case 'rename_ubiquitous_term':
+    case 'roleify_and_invert_dependency':
+      return applyAdministrativeCommand(draft, command);
+    case 'delete_flows':
+    case 'domain_story':
+    case 'read_story':
+    case 'edit_story':
+    case 'describe_flow': {
+      const { op, ...input } = command;
+      if (op === 'delete_flows') {
+        deleteStories(draft, DeleteStoriesInputSchema.parse(input));
+        return;
+      }
+      const batch =
+        op === 'describe_flow'
+          ? { descriptions: [input] }
+          : {
+              stories: [
+                {
+                  ...input,
+                  kind:
+                    op === 'edit_story'
+                      ? 'fulfillment'
+                      : op === 'domain_story'
+                        ? 'domain'
+                        : 'read',
+                },
+              ],
+            };
+      stageStoryChanges(draft, UpsertStoriesInputSchema.parse(batch));
+      return;
+    }
+    default:
+      command satisfies never;
+      fail('operator.unknown', '未知的建模指令。');
+  }
+}

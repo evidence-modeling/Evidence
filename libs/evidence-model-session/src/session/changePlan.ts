@@ -4,11 +4,10 @@ import {
   AssumptionSchema,
   AttributeASTSchema,
   DisputePlaybackSchema,
-  DomainJourneyASTSchema,
   EntityCreationSchema,
-  type DomainJourneyAST,
+  isJsonValue,
+  isRecord,
   type DomainModelDocument,
-  type DomainStoryAST,
   type EntityAST,
   type RuleAST,
 } from '@evidence/schema';
@@ -17,14 +16,16 @@ import {
   DomainModelValidationError,
 } from '@evidence/model-core';
 import {
+  CommandOriginSchema,
   hasGrant,
   MAX_PLAN_OPERATIONS,
   type ChangePlan,
   type ConfirmedIdentity,
   type ModelVersion,
   type PlanDiagnostic,
-  type PlanScope,
-  type SourcePosition,
+  type PlanExecutionScope,
+  type ChangeCommand,
+  type CommandOrigin,
 } from '@evidence/model-core/change-plan';
 import {
   allocateEntityIdentities,
@@ -63,6 +64,7 @@ import {
   upsertDisputePlaybacks,
 } from '../mutations/storyReviewMutations.js';
 import type { MaintainReads } from '../operators/execute.js';
+import { applyHostCommand } from './hostCommands.js';
 
 export type PlanResult =
   | { status: 'applied' | 'unchanged'; document: DomainModelDocument }
@@ -75,24 +77,65 @@ export function executeChangePlan(
   before: DomainModelDocument,
   base: ModelVersion,
   plan: ChangePlan,
-  scope: PlanScope,
+  scope: PlanExecutionScope,
   maintainReads?: MaintainReads,
 ): PlanResult {
   if (plan.base.revision !== base.revision || plan.base.digest !== base.digest)
     return { status: 'stale', base };
   if (!plan.commands.length) return { status: 'unchanged', document: before };
-  const positions = new Map<string, SourcePosition>();
-  const stepPositions = new Map<string, (SourcePosition | undefined)[]>();
-  let at: SourcePosition = { line: 1, column: 1 };
-  const invalid = (code: string, message: string, pos = at): PlanResult => ({
+  if (plan.commands.length > MAX_PLAN_OPERATIONS)
+    return {
+      status: 'invalid',
+      diagnostics: [
+        {
+          origin: CommandOriginSchema.safeParse(
+            plan.commands[MAX_PLAN_OPERATIONS]?.origin,
+          ).data,
+          code: 'plan.invalid',
+          message: '变更数量超限。',
+        },
+      ],
+    };
+  for (const entry of plan.commands) {
+    if (
+      !CommandOriginSchema.safeParse(entry?.origin).success ||
+      !isRecord(entry.command) ||
+      typeof entry.command.op !== 'string' ||
+      (entry.stepOrigins !== undefined &&
+        (!isRecord(entry.stepOrigins) ||
+          Object.values(entry.stepOrigins).some(
+            (origin) => !CommandOriginSchema.safeParse(origin).success,
+          )))
+    )
+      return {
+        status: 'invalid',
+        diagnostics: [
+          { code: 'plan.invalid', message: '建模指令或变更来源无效。' },
+        ],
+      };
+  }
+  const positions = new Map<string, CommandOrigin>();
+  const stepPositions = new Map<string, (CommandOrigin | undefined)[]>();
+  function locateStory(
+    story: { id: string; steps: { id: string }[] },
+    origin: CommandOrigin,
+    steps?: Record<string, CommandOrigin>,
+  ) {
+    positions.set(story.id, origin);
+    if (!steps) stepPositions.delete(story.id);
+    else
+      stepPositions.set(
+        story.id,
+        story.steps.map(({ id }) =>
+          Object.hasOwn(steps, id) ? steps[id] : undefined,
+        ),
+      );
+  }
+  let at = plan.commands[0].origin;
+  const invalid = (code: string, message: string, origin = at): PlanResult => ({
     status: 'invalid',
-    diagnostics: [{ ...pos, code, message }],
+    diagnostics: [{ origin, code, message }],
   });
-  if (
-    plan.commands.length > MAX_PLAN_OPERATIONS ||
-    plan.sourceMap.length !== plan.commands.length
-  )
-    return invalid('plan.invalid', '变更数量超限或缺少源码位置。');
   const allowed =
     scope.contexts === 'all' ? undefined : new Set(scope.contexts);
   const symbols = new Map<string, string>();
@@ -100,7 +143,9 @@ export function executeChangePlan(
   try {
     const identities = allocateEntityIdentities(
       before,
-      plan.commands.flatMap((c) => (c.op === 'create' ? [c.entity.key] : [])),
+      plan.commands.flatMap(({ command: c }) =>
+        c.op === 'create' ? [c.entity.key] : [],
+      ),
     );
     let nextIdentity = 0;
     const document = produce(before, (draft) => {
@@ -122,17 +167,19 @@ export function executeChangePlan(
           ]),
         );
       const newRoots = new Map<string, string[]>();
-      const stories: { kind: 'fulfillment'; story: DomainStoryAST }[] = [];
-      const journeys: DomainJourneyAST[] = [];
-      const reviews: {
-        at: SourcePosition;
+      const decisions: {
+        at: CommandOrigin;
         command: Extract<
-          ChangePlan['commands'][number],
-          { op: 'assumption' | 'dispute' }
+          ChangeCommand,
+          { op: 'resolve_assumptions' | 'review_dispute' }
         >;
       }[] = [];
+      const reviews: {
+        at: CommandOrigin;
+        command: Extract<ChangeCommand, { op: 'assumption' | 'dispute' }>;
+      }[] = [];
       const removals: {
-        at: SourcePosition;
+        at: CommandOrigin;
         kind: 'story' | 'journey';
         ref: string;
       }[] = [];
@@ -144,8 +191,20 @@ export function executeChangePlan(
           context: newIds.has(owner.id) ? owner.label : owner.id,
         };
       };
-      for (const [index, cmd] of plan.commands.entries()) {
-        at = plan.sourceMap[index];
+      const flushRoots = () => {
+        for (const [contextId, added] of newRoots) {
+          const context = requireContext(draft, contextId);
+          at = positions.get(added[0]) ?? at;
+          replaceContextRootsMutator(draft, contextId, [
+            ...(context.rootRefs ?? []),
+            ...added,
+          ]);
+        }
+        newRoots.clear();
+      };
+      const renamingFlow = plan.commands[0].command.op === 'rename_flow';
+      for (const { command: cmd, origin, stepOrigins } of plan.commands) {
+        at = origin;
         switch (cmd.op) {
           case 'create': {
             const raw = cmd.entity;
@@ -158,6 +217,10 @@ export function executeChangePlan(
               }),
               ...(raw.category === 'evidence' &&
                 raw.roleRefs && { roleRefs: raw.roleRefs.map(id) }),
+              ...(raw.category === 'evidence' &&
+                raw.callbackRoleRefs && {
+                  callbackRoleRefs: raw.callbackRoleRefs.map(id),
+                }),
               ...(raw.category === 'evidence' &&
                 raw.responsibleRoleRef && {
                   responsibleRoleRef: id(raw.responsibleRoleRef),
@@ -329,20 +392,23 @@ export function executeChangePlan(
             if (allowed)
               fail('transaction.invalidSource', '未授权修改跨上下文的故事。');
             const { story } = cmd;
-            positions.set(story.id, at);
-            stepPositions.set(
-              story.id,
-              story.steps.map((step) => cmd.positions[step.id]),
+            locateStory(story, at, stepOrigins);
+            stageStoryChanges(
+              draft,
+              UpsertStoriesInputSchema.parse({
+                stories: [{ kind: 'fulfillment', story }],
+              }),
             );
-            stories.push({ kind: 'fulfillment', story });
             break;
           }
           case 'journey': {
             if (allowed)
               fail('transaction.invalidSource', '未授权修改跨上下文的旅程。');
-            const journey = DomainJourneyASTSchema.parse(cmd.journey);
-            positions.set(journey.id, at);
-            journeys.push(journey);
+            positions.set(cmd.journey.id, at);
+            stageStoryChanges(
+              draft,
+              UpsertStoriesInputSchema.parse({ journeys: [cmd.journey] }),
+            );
             break;
           }
           case 'declare_fields': {
@@ -364,21 +430,39 @@ export function executeChangePlan(
             positions.set(entityId, at);
             break;
           }
+          default: {
+            if (allowed || scope.allowHostCommands !== true)
+              fail(
+                'transaction.invalidSource',
+                '该指令需要宿主授权和完整模型范围。',
+              );
+            if (!isJsonValue(cmd))
+              fail('input.required', '宿主指令必须是可序列化的数据。');
+            if (cmd.op === 'rename_flow' && plan.commands.length !== 1)
+              fail(
+                'flowRename.stalePreview',
+                '已预览的流程重命名必须单独提交。',
+              );
+            if (
+              cmd.op === 'resolve_assumptions' ||
+              cmd.op === 'review_dispute'
+            ) {
+              decisions.push({ at, command: cmd });
+              break;
+            }
+            // A host edit (e.g. replacing roots) must observe earlier creations.
+            flushRoots();
+            at = origin;
+            applyHostCommand(draft, cmd);
+            if (cmd.op === 'domain_story' || cmd.op === 'read_story')
+              locateStory(cmd.story, at, stepOrigins);
+            if (cmd.op === 'edit_story')
+              locateStory(requireStory(draft, cmd.storyId), at, stepOrigins);
+            break;
+          }
         }
       }
-      for (const [contextId, added] of newRoots) {
-        const context = requireContext(draft, contextId);
-        at = positions.get(added[0]) ?? at;
-        replaceContextRootsMutator(draft, contextId, [
-          ...(context.rootRefs ?? []),
-          ...added,
-        ]);
-      }
-      if (stories.length || journeys.length)
-        stageStoryChanges(
-          draft,
-          UpsertStoriesInputSchema.parse({ stories, journeys }),
-        );
+      flushRoots();
       for (const removal of removals) {
         at = removal.at;
         const { kind, ref } = removal;
@@ -420,12 +504,25 @@ export function executeChangePlan(
           positions.set(id, at);
         }
       }
-      if (maintainReads) {
+      if (
+        maintainReads &&
+        !plan.commands.every(
+          ({ command }) =>
+            command.op === 'rename_flow' ||
+            command.op === 'delete_flows' ||
+            command.op === 'describe_flow',
+        )
+      ) {
         const after = current(draft);
         const reads = maintainReads(before, after);
         if (reads !== after.readStories) draft.readStories = reads;
       }
-      reopenChangedEvidence(before, draft);
+      if (!renamingFlow) reopenChangedEvidence(before, draft);
+      // An explicit decision reviews the final evidence, never an intermediate chain.
+      for (const decision of decisions) {
+        at = decision.at;
+        applyHostCommand(draft, decision.command);
+      }
       assertValidDomainModel(draft);
     });
     return { status: document === before ? 'unchanged' : 'applied', document };
@@ -440,9 +537,10 @@ export function executeChangePlan(
               ? stepPositions.get(objectId)?.[Number(step)]
               : undefined;
           return {
-            ...(authored ??
+            origin:
+              authored ??
               (objectId ? positions.get(objectId) : undefined) ??
-              at),
+              at,
             code,
             message,
           };
