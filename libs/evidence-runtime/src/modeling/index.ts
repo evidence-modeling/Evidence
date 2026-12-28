@@ -44,6 +44,7 @@ import { inspect, entityKind, pending, References } from './inspect.js';
 import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
 import { differences, type Targets } from './changes.js';
 import { rehearse } from './rehearse.js';
+import { describeMissingStoryInput } from './storyInputs.js';
 import {
   rehearseCandidate,
   validateCandidateCounterexamples,
@@ -639,6 +640,18 @@ export async function openModelingWorkspace(
     const { prepared, delta } = preflight;
     if (prepared.status === 'invalid') {
       if (
+        g.contexts !== 'all' &&
+        prepared.diagnostics.some(
+          ({ code }) =>
+            code === 'story.input.required' ||
+            code === 'story.observation.required',
+        )
+      ) {
+        // Context-scoped access never includes stories, even when a visible
+        // entity change invalidates a story without changing any story data.
+        return scopedDenial('scope.denied');
+      }
+      if (
         decision &&
         prepared.diagnostics.some(({ origin }) => origin?.kind !== 'eml')
       ) {
@@ -646,18 +659,33 @@ export async function openModelingWorkspace(
         drafts.discard(draft.editId);
         return denied(operationId, 'review.correction_mismatch');
       }
-      const diagnostics = prepared.diagnostics.map(({ origin, ...issue }) => {
-        if (origin?.kind !== 'eml') throw new Error('EML 计划缺少源码位置。');
-        return { ...issue, line: origin.line, column: origin.column };
-      });
-      if (guarded) {
-        const missing = diagnostics.filter(
-          ({ code }) =>
-            code === 'story.input.required' ||
-            code === 'story.observation.required',
-        );
-        if (missing.length) return askForFacts(missing);
-      }
+      const missing: ModelingDiagnostic[] = [];
+      const diagnostics = prepared.diagnostics.map(
+        ({ origin, storyInput, ...issue }) => {
+          if (origin?.kind !== 'eml') throw new Error('EML 计划缺少源码位置。');
+          const diagnostic = {
+            ...issue,
+            line: origin.line,
+            column: origin.column,
+          };
+          if (
+            issue.code !== 'story.input.required' &&
+            issue.code !== 'story.observation.required'
+          )
+            return diagnostic;
+          const detail = describeMissingStoryInput(
+            doc,
+            issue.code === 'story.input.required' ? 'input' : 'observation',
+            storyInput,
+            storyInput?.field,
+          );
+          if (detail.sample) diagnostic.message = detail.message;
+          else if (guarded)
+            missing.push({ ...diagnostic, message: detail.message });
+          return diagnostic;
+        },
+      );
+      if (missing.length) return askForFacts(missing);
       return invalid(diagnostics);
     }
     if (prepared.status === 'stale' || !delta) {

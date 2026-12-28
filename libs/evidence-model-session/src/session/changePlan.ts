@@ -174,11 +174,15 @@ export function executeChangePlan(
     if (error instanceof DomainModelValidationError)
       return {
         status: 'invalid',
-        diagnostics: error.issues.map(({ code, message, objectId, path }) => ({
-          origin: locations.origin(objectId, path),
-          code,
-          message,
-        })),
+        diagnostics: error.issues.map(({ code, message, objectId, path }) => {
+          const storyInput = locations.storyInputs.get(path);
+          return {
+            origin: locations.origin(objectId, path),
+            code,
+            message,
+            ...(storyInput && { storyInput }),
+          };
+        }),
       };
     if (error instanceof ModelMutationError || error instanceof ZodError)
       return {

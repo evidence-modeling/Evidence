@@ -41,12 +41,24 @@ export const CommandOriginSchema = z.discriminatedUnion('kind', [
 ]);
 export type CommandOrigin = z.infer<typeof CommandOriginSchema>;
 
+export type StoryInputField = Pick<AttributeAST, 'name'> &
+  Partial<Pick<AttributeAST, 'label' | 'valueType' | 'timeRole'>>;
+
 export interface PlanDiagnostic {
   /** Absent only when the plan envelope itself has no valid origin. */
   origin?: CommandOrigin;
   code: string;
   message: string;
   candidates?: string[];
+  /** Private context for a required value on the rejected authored step. */
+  storyInput?: {
+    storyId: string;
+    stepId: string;
+    title: string;
+    activity: string;
+    simulation: boolean;
+    field: StoryInputField;
+  };
 }
 
 /** New objects are named in their enclosing business context. Existing ones

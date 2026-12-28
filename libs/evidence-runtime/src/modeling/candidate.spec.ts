@@ -89,6 +89,39 @@ function planFor(
   };
 }
 
+it('keeps a new simulated rehearsal clock repairable but asks about an existing step', () => {
+  const model = createRehearsablePaymentModel();
+  const existing = model.stories.find(({ id }) => id === 'payment');
+  const first = existing?.steps[0];
+  if (!existing || !first) throw Error('Missing payment story step');
+  const step = { ...first, provenance: 'simulation' as const, asOf: undefined };
+  const next = { ...existing, steps: [step] };
+  const edited = { ...model, stories: [next] };
+  const plan = planFor([next]);
+  plan.commands[0].stepOrigins = { [step.id]: { ...origin, line: 7 } };
+  const created = rehearseCandidate(
+    { ...model, stories: [] },
+    edited,
+    plan,
+    base,
+    'preview',
+  );
+  expect(created.questions).toEqual([]);
+  expect(created.diagnostics).toContainEqual({
+    code: 'rehearsal.missing_as_of',
+    line: 7,
+    column: 1,
+    message: expect.stringMatching(/asOf.*带时区.*仅用于模拟演练/),
+  });
+  const changed = rehearseCandidate(model, edited, plan, base, 'preview');
+  expect(changed.questions).toContainEqual({
+    code: 'rehearsal.missing_as_of',
+    line: 7,
+    column: 1,
+    message: `「${existing.title}」的「${first.activity}」步骤发生在什么时间？`,
+  });
+});
+
 function accountingFixture() {
   const { model, payment } = createFinanceReplayFixture('shared');
   const caller = model.stories.find(({ id }) => id === 'caller')!;
