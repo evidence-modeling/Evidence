@@ -1004,6 +1004,7 @@ it.each(['comparison', 'variation'] as const)(
       selectedStep: { ref: 'existing-example#request' },
       review: { comparisonStep: { ref: 'existing-example#request' } },
     });
+    expect(context).not.toHaveProperty('review.baselineStep');
     expect(focused).toMatchObject({
       status: 'ok',
       data: { focus: { flowTitle: '既有第二例', stepId: 'request' } },
@@ -1015,6 +1016,189 @@ it.each(['comparison', 'variation'] as const)(
     });
   },
 );
+
+it('grounds the selected payment comparison in both receipts, not unrelated sample changes', () => {
+  const { document, story } = reviewFixture();
+  document.stories.push({
+    ...story,
+    id: 'existing-example',
+    title: '既有第二例',
+    tags: ['variation:payment'],
+    steps: story.steps.map((step) =>
+      step.id === 'confirm'
+        ? {
+            ...step,
+            provenance: 'simulation',
+            values: { ...step.values, paid_minor_units: 100 },
+          }
+        : step.id === 'request'
+          ? { ...step, values: { ...step.values, id: 'another-request' } }
+          : step,
+    ),
+  });
+  const { context } = resolveReviewContext(
+    '.',
+    document,
+    {
+      revision: 1,
+      target: {
+        kind: 'comparison',
+        comparisonFlowId: 'existing-example',
+        comparisonStepRef: 'existing-example#confirm',
+      },
+    },
+    { flowId: 'payment', stepRef: 'payment#confirm' },
+    'W',
+    true,
+  );
+  const receipt = {
+    title: '付款确认',
+    actor: '买方',
+    recipient: '卖方',
+    responsibleRole: '买方',
+    completionCriteria: [
+      {
+        request: '付款请求',
+        confirmation: '付款确认',
+        description:
+          '同一付款请求存在有效期内的付款确认，且确认金额与请求金额一致时，付款履约完成。',
+      },
+    ],
+  };
+  expect(context).toMatchObject({
+    intent: 'discussion',
+    review: {
+      baselineStep: {
+        ...receipt,
+        ref: 'payment#confirm',
+        sampleFields: [{ label: '确认金额', value: 200 }],
+      },
+      comparisonStep: {
+        ...receipt,
+        ref: 'existing-example#confirm',
+        provenance: 'simulation',
+        sampleFields: [{ label: '确认金额', value: 100 }],
+      },
+      findings: [
+        {
+          basis: 'simulated',
+          baseline: {
+            stepRef: 'payment#confirm',
+            attribute: 'paid_minor_units',
+          },
+          comparison: {
+            stepRef: 'existing-example#confirm',
+            attribute: 'paid_minor_units',
+          },
+        },
+      ],
+    },
+  });
+});
+
+it('shows only the receipt connected to each selected request occurrence', () => {
+  const { document, story, request, sign } = reviewFixture();
+  const receipt = story.steps[2]!;
+  const receiptEntity = document.entities.find(
+    ({ id }) => id === receipt.workObjectRef,
+  )!;
+  const completion = document.rules.find(({ kind }) => kind === 'completion');
+  if (!completion?.trigger)
+    throw Error('Payment fixture has no completion trigger');
+  const association = document.relationships.find(
+    ({ id }) => id === 'relation.confirmation-references-request',
+  )!;
+  const alternateId = '73d0b59e-ff3c-4865-8932-60435837dd2a';
+  document.entities.push({
+    ...receiptEntity,
+    id: alternateId,
+    name: 'Transfer Confirmation',
+    key: 'confirmation.transfer',
+    label: '转账确认',
+  });
+  document.relationships.push({
+    ...association,
+    id: 'relation.transfer-references-request',
+    sourceRef: alternateId,
+  });
+  document.rules.push({
+    ...completion,
+    id: 'rule.transfer-completed',
+    label: '转账履约完成判断',
+    trigger: { ...completion.trigger, subjectRef: alternateId },
+    bindings: {
+      ...completion.bindings,
+      confirmations: { ref: alternateId, cardinality: 'many' },
+    },
+  });
+  document.stories.push({
+    ...story,
+    id: 'transfer-example',
+    title: '转账付款',
+    tags: ['variation:payment'],
+    steps: [
+      sign,
+      request,
+      {
+        ...request,
+        id: 'other-request',
+        sequence: 3,
+        values: { ...request.values, id: 'another-request' },
+      },
+      {
+        ...receipt,
+        id: 'transfer',
+        sequence: 4,
+        workObjectRef: alternateId,
+        provenance: 'simulation',
+      },
+    ],
+  });
+
+  const compareRequest = (comparisonStepRef: string) =>
+    resolveReviewContext(
+      '.',
+      document,
+      {
+        revision: 1,
+        target: {
+          kind: 'comparison',
+          comparisonFlowId: 'transfer-example',
+          comparisonStepRef,
+        },
+      },
+      { flowId: 'payment', stepRef: 'payment#request' },
+      'R',
+      true,
+    ).context.review;
+
+  expect(compareRequest('transfer-example#request')).toMatchObject({
+    baselineStep: {
+      completionCriteria: [
+        {
+          requestStepRef: 'payment#request',
+          confirmationStepRef: 'payment#confirm',
+          confirmation: '付款确认',
+          label: '付款履约完成判断',
+        },
+      ],
+    },
+    comparisonStep: {
+      completionCriteria: [
+        {
+          requestStepRef: 'transfer-example#request',
+          confirmationStepRef: 'transfer-example#transfer',
+          confirmation: '转账确认',
+          confirmationProvenance: 'simulation',
+          label: '转账履约完成判断',
+        },
+      ],
+    },
+  });
+  expect(compareRequest('transfer-example#other-request')).not.toHaveProperty(
+    'comparisonStep.completionCriteria',
+  );
+});
 
 it('keeps plain comparison questions read-only despite a write-capable grant', async () => {
   const { document, story } = reviewFixture();

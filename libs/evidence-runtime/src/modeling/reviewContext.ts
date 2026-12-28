@@ -527,6 +527,15 @@ export function resolveReviewContext(
         !!comparisonFlowId !== !!comparisonStepRef
       )
         unavailable();
+      const comparison =
+        comparisonFlowId &&
+        index.flows.find(({ flowId }) => flowId === comparisonFlowId);
+      const comparisonStep =
+        comparisonStepRef &&
+        ((comparison &&
+          comparison.steps.find(({ ref }) => ref === comparisonStepRef)) ||
+          unavailable());
+      const hasChangePoint = !!(selected || comparisonStep);
       const resolved = resolveEvolutionContext(
         document,
         flow.flowId,
@@ -538,19 +547,14 @@ export function resolveReviewContext(
             }
           : target,
         index,
+        hasChangePoint
+          ? { baselineStepRef: selected?.ref, comparisonStepRef }
+          : undefined,
       );
       if (canWrite && (target.kind === 'variation' || target.variationKind)) {
         intent = 'draft';
         evolution = resolved;
       }
-      const comparison =
-        comparisonFlowId &&
-        index.flows.find(({ flowId }) => flowId === comparisonFlowId);
-      const comparisonStep =
-        comparisonStepRef &&
-        ((comparison &&
-          comparison.steps.find(({ ref }) => ref === comparisonStepRef)) ||
-          unavailable());
       if (comparisonStep && comparison && !selected) {
         reviewStep = comparisonStep;
         focusSelection = {
@@ -558,15 +562,90 @@ export function resolveReviewContext(
           stepRef: comparisonStep.ref,
         };
       }
+      const label = (id: string | undefined) =>
+        id ? short(graph.getEntity(id)?.label) : undefined;
+      const changePointStep = (
+        step: FlowStepTrace,
+        example: FlowScenarioTrace,
+        side: 'baseline' | 'comparison',
+      ) => {
+        const names = new Set<string>();
+        const ruleIds = new Set<string>();
+        for (const finding of resolved.selectedFindings ?? []) {
+          const anchor = finding[side];
+          if (anchor?.stepRef !== step.ref) continue;
+          if (
+            anchor.attribute &&
+            (anchor.attribute === 'asOf' ||
+              graph.attribute(step.entityId, anchor.attribute))
+          )
+            names.add(anchor.attribute);
+          if (anchor.ruleId && !graph.hasDuplicateRule(anchor.ruleId))
+            ruleIds.add(anchor.ruleId);
+        }
+        const completionCriteria = resolved.selectedFulfillment?.[side]?.map(
+          ({ request, receipt, completionRuleId }) => {
+            const rule = completionRuleId && graph.getRule(completionRuleId);
+            const confirmation = example.steps.find(
+              ({ ref }) => ref === receipt.stepRef,
+            );
+            return {
+              request: label(request.entityId),
+              requestStepRef: request.stepRef,
+              confirmation: label(receipt.entityId),
+              confirmationStepRef: receipt.stepRef,
+              confirmationActor: label(confirmation?.actorRef),
+              confirmationProvenance: confirmation?.provenance,
+              ...(rule && {
+                label: short(rule.label),
+                description: short(rule.description),
+                expression: short(rule.expression),
+              }),
+            };
+          },
+        );
+        return {
+          ...briefStep(step),
+          actor: label(step.actorRef),
+          recipient: label(step.targetActorRef),
+          responsibleRole: label(step.responsibleRoleRef),
+          actorInExample: short(step.actorInstanceName),
+          recipientInExample: short(step.recipientInstanceName),
+          ...(names.size && {
+            sampleFields: [...names].map((name) =>
+              field(step.entityId, name, step),
+            ),
+          }),
+          ...(completionCriteria?.length && { completionCriteria }),
+          ...(ruleIds.size && { differingRules: ruleLabels(ruleIds) }),
+        };
+      };
       detail = {
         kind: target.kind,
-        ...resolved,
+        baseFlowId: resolved.baseFlowId,
+        baseStoryId: resolved.baseStoryId,
+        variationKind: resolved.variationKind,
+        dimensions: resolved.dimensions,
         baselineSteps: flow.steps.slice(0, 8).map(briefStep),
+        ...(selected && {
+          baselineStep: changePointStep(selected, flow, 'baseline'),
+        }),
         ...(comparison && {
+          comparisonFlowId: comparison.flowId,
           comparison: briefFlow(comparison),
           comparisonSteps: comparison.steps.slice(0, 8).map(briefStep),
+          findings: hasChangePoint
+            ? resolved.selectedFindings
+            : resolved.findings,
         }),
-        ...(comparisonStep && { comparisonStep: briefStep(comparisonStep) }),
+        ...(comparison &&
+          comparisonStep && {
+            comparisonStep: changePointStep(
+              comparisonStep,
+              comparison,
+              'comparison',
+            ),
+          }),
       };
       break;
     }

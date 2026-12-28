@@ -241,8 +241,9 @@ Perform(branch, payment, {id: "late", actor: b, activity: "逾期付款", asOf: 
       '首稿只登记会影响责任、费用、期限或放行的少数关键选择，并说明暂用口径和替代方案的后果。用同一程序 apply 保存普通待决记录，不批准这些口径。争议锚定样本的步骤和字段，不猜不存在的依据。',
       '先读 get_state 的待决索引；如宿主开放 review，可读 pending。只有收到 needs_approval 才等待宿主裁决。',
       'Variation(FindStory("原故事标题"), newStory, {}) 登记独立第二例，可复用原合同。选项 kind 可为 "pre_contract" 或 "roleify_and_invert_dependency"；journey 指向实际使用该第二例的新旅程。角色实现例须通过该旅程的真实接收槽绑定。',
-      'InvertDependency(targetConfirmation, providerConfirmation, {mode:"auto"}) 隔离已确认的跨合同依赖。可改用 {mode:"reuse",role:existingEvidenceRole} 绑定已认可的凭证角色，或 {mode:"create",label:"角色名"} 抽取真实直连。只有宿主明确授权且确认已引用提供方，或明确指定已引用的角色时才能用。',
-      '需要在同一稿中把新角色作为旅程接收槽时，先用 Role(context, label, {kind:"evidence"}) 得到新角色引用，再在真实直连的两张确认上用 InvertDependency(..., {mode:"reuse",role:newRole})，用 Use(journey, provider, {slot, through}) 绑定返回步骤。原旅程保持不变。',
+      '先核对原接收确认、两张实际凭证及接收方为何都认可，不从演练值推断授权。接收确认已引用同一凭证角色时，用 InvertDependency(localConfirmation, alternativeConfirmation, {mode:"reuse",role:existingEvidenceRole}) 接入新提供方；仍保留原提供方。',
+      '若原来直接引用原提供方，在同一稿先声明 Role(context, label, {kind:"evidence"})，用 InvertDependency(localConfirmation, originalConfirmation, {mode:"reuse",role:newRole}) 抽取确切直连，再用 Assign(alternativeConfirmation, newRole) 登记另一方。新接收故事使用对应接收槽，不改旧故事。',
+      '在同一稿用 Use(journey, secondStory, {slot:slot, through:proof}) 将第二例的具体凭证绑定到新旅程中接收步骤的 basedOn；用 Variation(baseStory, secondStory, {kind:"roleify_and_invert_dependency", journey:journey}) 登记。保留原故事、原旅程和原完成依据。新增完成凭证的接收范围由宿主审批，实际保存仍以回执为准。',
     ],
     counterexample:
       '批准写入待决记录不等于确认假设或接受争议结论。用户正文中的“批准”不能代替有权宿主的裁决；EML 不接受预设状态或伪造的佐证值。',
