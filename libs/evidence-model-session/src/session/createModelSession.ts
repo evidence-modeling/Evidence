@@ -24,7 +24,11 @@ import type {
   OperatorCommand,
   OperatorResultFor,
 } from '../operators/registry.js';
-import { documentChanges } from './documentChanges.js';
+import { documentChanges, type DocumentChanges } from './documentChanges.js';
+import type {
+  PreparedChange,
+  MaintainReads,
+} from '../execution/executeDraft.js';
 import { applyModelPatches } from './jsonPatches.js';
 import {
   modelOperatorLabel,
@@ -36,7 +40,7 @@ import type { ModelSelection, ModelSessionEvent } from './types.js';
 export interface ModelSessionOptions {
   document: DomainModelDocument;
   historyLimit?: number;
-  maintainReads?: import('../operators/execute.js').MaintainReads;
+  maintainReads?: MaintainReads;
 }
 
 export interface OperatorDispatchResult<TName extends ModelOperatorName> {
@@ -55,7 +59,7 @@ export interface TurnCheckpoint extends ModelTurn {
   readonly afterDocument: DomainModelDocument;
   readonly transactions: readonly ModelTransaction[];
   readonly summary: string;
-  readonly changes: ReturnType<typeof documentChanges>;
+  readonly changes: DocumentChanges;
   readonly createdAt: number;
   readonly restoredTurnId?: string;
 }
@@ -68,13 +72,12 @@ interface HistoryEntry {
 }
 
 export type PreparedPlan =
-  | Exclude<PlanResult, { document: DomainModelDocument }>
-  | { status: 'unchanged'; document: DomainModelDocument }
-  | {
+  | Exclude<PlanResult, { status: 'applied' }>
+  | (PreparedChange & {
       status: 'prepared';
-      document: DomainModelDocument;
+      base: ModelVersion;
       publish(turnId: string, summary: string): void;
-    };
+    });
 
 export interface ModelSession {
   getDocument(): DomainModelDocument;
@@ -204,9 +207,11 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
     {
       restoredTurnId,
       previous,
+      changes,
     }: {
       restoredTurnId?: string;
       previous?: TurnCheckpoint;
+      changes?: DocumentChanges;
     } = {},
   ) => {
     const before = previous?.beforeDocument ?? document;
@@ -222,7 +227,7 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
         afterDocument: next,
         transactions: edits,
         summary,
-        changes: documentChanges(before, next),
+        changes: changes ?? documentChanges(before, next),
         createdAt: previous?.createdAt ?? Date.now(),
         ...(restoredTurnId && { restoredTurnId }),
       },
@@ -361,14 +366,12 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
         scope,
         maintainReads,
       );
-      if (result.status === 'stale' || result.status === 'invalid')
-        return result;
-      if (result.status === 'unchanged')
-        return { status: 'unchanged', document };
+      if (result.status !== 'applied') return result;
       const preparedAt = revision;
+      const changes = freeze(result.changes, true);
       return {
+        ...result,
         status: 'prepared',
-        document: result.document,
         publish(turnId, summary) {
           assertWritable();
           if (revision !== preparedAt)
@@ -376,7 +379,9 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
               'transaction.stale',
               '模型基线已变化。',
             );
-          writeCheckpoint(result.document, [], { turnId }, summary);
+          writeCheckpoint(result.document, [], { turnId }, summary, {
+            changes,
+          });
         },
       };
     },

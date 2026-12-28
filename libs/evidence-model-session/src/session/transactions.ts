@@ -14,6 +14,7 @@ import {
 import type { EntityIdentity } from '../mutations/entityMutations.js';
 import type { OperatorResult } from '../mutations/operators.js';
 import { executeOperator } from '../operators/execute.js';
+import type { MaintainReads } from '../execution/executeDraft.js';
 import { ModelMutationError } from '../mutations/errors.js';
 import type { OperatorDiagnostic } from '../operators/operatorDiagnostics.js';
 
@@ -77,7 +78,7 @@ export function prepareCommittedTransaction(
   document: DomainModelDocument,
   request: ModelPatchRequest,
   source: ExternalOperatorSource,
-  maintainReads?: import('../operators/execute.js').MaintainReads,
+  maintainReads?: MaintainReads,
 ): {
   document: DomainModelDocument;
   transaction: CommittedOperatorTransaction | null;

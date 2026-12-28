@@ -10,6 +10,7 @@ import {
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
 import { createModelSession, type ModelSession } from './createModelSession.js';
+import { applyModelPatches } from './jsonPatches.js';
 
 const scope = { contexts: 'all', createContexts: true } as const;
 const host = { ...scope, allowHostCommands: true };
@@ -68,7 +69,15 @@ it('round-trips a mixed-origin plan and commits the candidate as one undoable ed
   const result = s.preparePlan(JSON.parse(JSON.stringify(request)), host);
   if (result.status !== 'prepared') throw Error(JSON.stringify(result));
   expect(s.getDocument()).toBe(before);
+  expect(result.base).toEqual(s.version());
+  expect(result.changes.modifiedStoryIds).toEqual(['payment']);
+  expect(applyModelPatches(before, result.patches)).toEqual(result.document);
+  expect(applyModelPatches(result.document, result.inversePatches)).toEqual(
+    before,
+  );
+  expect(s.canUndo()).toBe(false);
   result.publish('payment', '修改付款');
+  expect(s.getCheckpoints()[0].changes).toEqual(result.changes);
   const saved = s.getDocument().stories[0];
   expect(saved).toMatchObject({ title: '新付款', description: '复核实收' });
   expect(saved.steps[2].values).toEqual({ paid_minor_units: 315 });

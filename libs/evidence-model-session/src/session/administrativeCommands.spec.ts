@@ -212,13 +212,18 @@ it('rejects a stale rename preview on a fresh plan and migrates accepted evidenc
     diagnostics: [{ code: 'flowRename.stalePreview' }],
   });
   const renewed = previewFlowRename(session.getDocument(), rename);
-  expect(
-    apply(session, {
-      op: 'rename_flow',
-      rename,
-      previewRevision: renewed.previewRevision,
-    }).status,
-  ).toBe('applied');
+  const migrated = apply(session, {
+    op: 'rename_flow',
+    rename,
+    previewRevision: renewed.previewRevision,
+  });
+  expect(migrated).toMatchObject({
+    status: 'applied',
+    changes: {
+      createdIds: [],
+      affectedIds: expect.arrayContaining([story.id, rename.newId]),
+    },
+  });
   expect(session.getDocument().disputes).toMatchObject([
     {
       id: dispute.id,

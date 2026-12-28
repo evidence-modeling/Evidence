@@ -1,0 +1,265 @@
+import type {
+  ChangeCommand,
+  CommandOrigin,
+  HostCommand,
+  PlanExecutionScope,
+  PlannedCommand,
+} from '@evidence/model-core/change-plan';
+import {
+  AssumptionSchema,
+  DisputePlaybackSchema,
+  isJsonValue,
+  type DomainModelDocument,
+} from '@evidence/schema';
+import { deleteEntitiesMutator } from '../mutations/entityMutations.js';
+import { deleteRelationshipMutator } from '../mutations/relationshipMutations.js';
+import { deleteRuleMutator } from '../mutations/ruleMutations.js';
+import {
+  stageStoryChanges,
+  UpsertStoriesInputSchema,
+} from '../mutations/batchStories.js';
+import { fail, modelIds } from '../mutations/guards.js';
+import { requireStory } from '../mutations/storyMutations.js';
+import { uniqueId } from '../mutations/uniqueId.js';
+import {
+  recordAssumptions,
+  upsertDisputePlaybacks,
+} from '../mutations/storyReviewMutations.js';
+import { applyHostCommand } from '../session/hostCommands.js';
+import { ExecutionContext } from './context.js';
+import { applyGraphEdit } from './graph.js';
+import { applyRule } from './rules.js';
+import type { CommandLocations } from './locations.js';
+import {
+  executeDraft,
+  type MaintainReads,
+  type ReadPolicy,
+} from './executeDraft.js';
+import type { OperatorResult } from '../mutations/operators.js';
+
+interface CommandObserver {
+  onResult(result: OperatorResult): void;
+  onError(error: unknown, draft: DomainModelDocument): void;
+}
+
+function readPolicy(commands: readonly PlannedCommand[]): ReadPolicy {
+  return commands.every(
+    ({ command }) =>
+      command.op === 'rename_flow' ||
+      command.op === 'delete_flows' ||
+      command.op === 'describe_flow',
+  )
+    ? 'preserve'
+    : 'refresh';
+}
+
+/** The host has checked the base and envelope. Authority is still checked at
+ * every command, independently of the origin and declared read/write sets. */
+export function executeCommands(
+  before: DomainModelDocument,
+  commands: readonly PlannedCommand[],
+  scope: PlanExecutionScope,
+  locations: CommandLocations,
+  maintainReads?: MaintainReads,
+  observer?: CommandObserver,
+) {
+  const host = (draft: DomainModelDocument, command: HostCommand) => {
+    const result = applyHostCommand(draft, command);
+    if (result) observer?.onResult(result);
+  };
+  const decisions: {
+    at: CommandOrigin;
+    command: Extract<
+      ChangeCommand,
+      { op: 'resolve_assumptions' | 'review_dispute' }
+    >;
+  }[] = [];
+  const reviews: {
+    at: CommandOrigin;
+    command: Extract<ChangeCommand, { op: 'assumption' | 'dispute' }>;
+  }[] = [];
+  const removals: {
+    at: CommandOrigin;
+    kind: 'story' | 'journey';
+    ref: string;
+  }[] = [];
+
+  return executeDraft(before, {
+    onError: observer?.onError,
+    maintainReads,
+    reads: readPolicy(commands),
+    renameFlow: commands[0].command.op === 'rename_flow',
+    apply(draft) {
+      const ctx = new ExecutionContext(
+        draft,
+        scope,
+        locations,
+        before,
+        commands,
+      );
+      const { allowed, id } = ctx;
+      for (const { command: cmd, origin, stepOrigins } of commands) {
+        locations.at = origin;
+        switch (cmd.op) {
+          case 'create':
+            ctx.create(cmd.entity);
+            break;
+          case 'link':
+          case 'represent':
+          case 'revoke_representation':
+          case 'declare_fields':
+          case 'rename':
+            applyGraphEdit(ctx, cmd);
+            break;
+          case 'rule':
+          case 'change_rule':
+            applyRule(ctx, cmd);
+            break;
+          case 'remove':
+            if (allowed)
+              fail(
+                'transaction.invalidSource',
+                '未授权移除可能影响其他上下文的对象。',
+              );
+            locations.positions.set(cmd.ref, locations.at);
+            switch (cmd.kind) {
+              case 'entity':
+                deleteEntitiesMutator(draft, [id(cmd.ref)]);
+                break;
+              case 'relationship':
+                deleteRelationshipMutator(draft, cmd.ref);
+                break;
+              case 'rule':
+                deleteRuleMutator(draft, cmd.ref);
+                break;
+              case 'story':
+              case 'journey':
+                removals.push({
+                  at: locations.at,
+                  kind: cmd.kind,
+                  ref: cmd.ref,
+                });
+                break;
+            }
+            break;
+          case 'assumption':
+          case 'dispute':
+            if (allowed)
+              fail(
+                'transaction.invalidSource',
+                '未授权修改跨上下文的审阅事项。',
+              );
+            reviews.push({ at: locations.at, command: cmd });
+            break;
+          case 'story': {
+            if (allowed)
+              fail('transaction.invalidSource', '未授权修改跨上下文的故事。');
+            const { story } = cmd;
+            locations.locateStory(story, locations.at, stepOrigins);
+            stageStoryChanges(
+              draft,
+              UpsertStoriesInputSchema.parse({
+                stories: [{ kind: 'fulfillment', story }],
+              }),
+            );
+            break;
+          }
+          case 'journey': {
+            if (allowed)
+              fail('transaction.invalidSource', '未授权修改跨上下文的旅程。');
+            locations.positions.set(cmd.journey.id, locations.at);
+            stageStoryChanges(
+              draft,
+              UpsertStoriesInputSchema.parse({ journeys: [cmd.journey] }),
+            );
+            break;
+          }
+
+          default: {
+            if (allowed || scope.allowHostCommands !== true)
+              fail(
+                'transaction.invalidSource',
+                '该指令需要宿主授权和完整模型范围。',
+              );
+            if (!isJsonValue(cmd))
+              fail('input.required', '宿主指令必须是可序列化的数据。');
+            if (cmd.op === 'rename_flow' && commands.length !== 1)
+              fail(
+                'flowRename.stalePreview',
+                '已预览的流程重命名必须单独提交。',
+              );
+            if (
+              cmd.op === 'resolve_assumptions' ||
+              cmd.op === 'review_dispute'
+            ) {
+              decisions.push({ at: locations.at, command: cmd });
+              break;
+            }
+            // A host edit (e.g. replacing roots) must observe earlier creations.
+            ctx.flushRoots();
+            locations.at = origin;
+            host(draft, cmd);
+            if (cmd.op === 'domain_story' || cmd.op === 'read_story')
+              locations.locateStory(cmd.story, locations.at, stepOrigins);
+            if (cmd.op === 'edit_story')
+              locations.locateStory(
+                requireStory(draft, cmd.storyId),
+                locations.at,
+                stepOrigins,
+              );
+            break;
+          }
+        }
+      }
+
+      ctx.flushRoots();
+      for (const removal of removals) {
+        locations.at = removal.at;
+        const { kind, ref } = removal;
+        if (kind === 'story') {
+          requireStory(draft, ref);
+          draft.stories = draft.stories.filter(({ id }) => id !== ref);
+        } else {
+          if (!draft.journeys.some(({ id }) => id === ref))
+            fail('journey.notFound', '找不到此旅程。');
+          draft.journeys = draft.journeys.filter(({ id }) => id !== ref);
+        }
+      }
+      for (const review of reviews) {
+        locations.at = review.at;
+        const cmd = review.command;
+        if (cmd.op === 'assumption') {
+          const id = uniqueId(
+            'assumption',
+            cmd.assumption.summary,
+            modelIds(draft),
+          );
+          recordAssumptions(draft, [
+            AssumptionSchema.parse({
+              ...cmd.assumption,
+              id,
+              status: 'ai_assumed',
+            }),
+          ]);
+          locations.positions.set(id, locations.at);
+        } else {
+          const id = uniqueId('dispute', cmd.dispute.title, modelIds(draft));
+          upsertDisputePlaybacks(draft, [
+            DisputePlaybackSchema.parse({
+              ...cmd.dispute,
+              id,
+              status: 'pending_review',
+            }),
+          ]);
+          locations.positions.set(id, locations.at);
+        }
+      }
+    },
+    decide(draft) {
+      for (const decision of decisions) {
+        locations.at = decision.at;
+        host(draft, decision.command);
+      }
+    },
+  });
+}

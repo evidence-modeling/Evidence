@@ -8,7 +8,7 @@ import {
   setDeadline,
 } from '@evidence/model-core/planning';
 import type { AuthoringPlan } from '@evidence/model-core/change-plan';
-import { createModelSession } from '@evidence/model-session';
+import { applyModelPatches, createModelSession } from '@evidence/model-session';
 import { createEmptyDomainModel } from '@evidence/schema';
 
 const scope = { contexts: 'all', createContexts: true } as const;
@@ -102,6 +102,17 @@ Confirmation(bill,"付款",{issuer:buyer})`,
     return entity.id;
   };
   expect(id('账单')).not.toBe(bill.key);
+  expect(result.changes.createdEntities).toContainEqual({
+    id: id('账单'),
+    key: bill.key,
+  });
+  expect(result.changes.affectedIds).toContain(id('卖家'));
+  expect(applyModelPatches(request.model, result.patches)).toEqual(
+    result.document,
+  );
+  expect(applyModelPatches(result.document, result.inversePatches)).toEqual(
+    request.model,
+  );
   expect(result.document.rules).toContainEqual(
     expect.objectContaining({
       target: { entityRef: id('账单'), attribute: 'expired_at' },

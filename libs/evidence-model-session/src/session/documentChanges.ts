@@ -1,6 +1,26 @@
-import { equalJsonData, type DomainModelDocument } from '@evidence/schema';
+import {
+  equalJsonData,
+  type Assumption,
+  type DomainModelDocument,
+} from '@evidence/schema';
 
 import type { EntityIdentity } from '../mutations/entityMutations.js';
+
+export interface DocumentChanges {
+  assumptionDelta: {
+    id: string;
+    before: Assumption['status'] | undefined;
+    after: Assumption['status'];
+    choice: Assumption['currentChoice'];
+  }[];
+  affectedIds: string[];
+  createdIds: string[];
+  createdEntities: EntityIdentity[];
+  addedStoryIds: string[];
+  modifiedStoryIds: string[];
+  addedJourneyIds: string[];
+  modifiedJourneyIds: string[];
+}
 
 const objectsById = (document: DomainModelDocument) =>
   new Map(
@@ -21,7 +41,18 @@ const objectsById = (document: DomainModelDocument) =>
 export function documentChanges(
   before: DomainModelDocument,
   after: DomainModelDocument,
-) {
+): DocumentChanges {
+  if (before === after)
+    return {
+      assumptionDelta: [],
+      affectedIds: [],
+      createdIds: [],
+      createdEntities: [],
+      addedStoryIds: [],
+      modifiedStoryIds: [],
+      addedJourneyIds: [],
+      modifiedJourneyIds: [],
+    };
   const previous = objectsById(before);
   const next = objectsById(after);
   const affectedIds = new Set<string>();

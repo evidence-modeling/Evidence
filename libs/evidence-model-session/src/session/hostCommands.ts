@@ -7,6 +7,7 @@ import {
   UpsertStoriesInputSchema,
 } from '../mutations/batchStories.js';
 import { fail } from '../mutations/guards.js';
+import type { OperatorResult } from '../mutations/operators.js';
 import { applyAdministrativeCommand } from './administrativeCommands.js';
 import { applyGraphCommand } from './graphCommands.js';
 
@@ -14,7 +15,7 @@ import { applyGraphCommand } from './graphCommands.js';
 export function applyHostCommand(
   draft: DomainModelDocument,
   command: HostCommand,
-): void {
+): OperatorResult | void {
   switch (command.op) {
     case 'replace_context_roots':
     case 'update_entity':

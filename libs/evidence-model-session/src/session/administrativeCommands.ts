@@ -3,7 +3,10 @@ import type { AdministrativeCommand } from '@evidence/model-core/change-plan';
 import { AssumptionSchema, type DomainModelDocument } from '@evidence/schema';
 import { operatorContracts } from '../contracts.js';
 import { updateModelManifest } from '../mutations/manifest.js';
-import { roleifyConfirmationMutator } from '../mutations/operators.js';
+import {
+  roleifyConfirmationMutator,
+  type OperatorResult,
+} from '../mutations/operators.js';
 import { EntityRefSchema, entityIdOf } from '../mutations/resolveRef.js';
 import {
   recordAssumptions,
@@ -43,7 +46,7 @@ const RecordAssumptionsSchema =
 export function applyAdministrativeCommand(
   draft: DomainModelDocument,
   command: AdministrativeCommand,
-): void {
+): OperatorResult | void {
   const { op, ...input } = command;
   switch (op) {
     case 'update_model_manifest':
@@ -60,26 +63,22 @@ export function applyAdministrativeCommand(
             target.entityIds = target.entityIds.map((ref) =>
               entityIdOf(draft, ref),
             );
-      recordAssumptions(draft, assumptions);
-      return;
+      return recordAssumptions(draft, assumptions);
     }
     case 'resolve_assumptions': {
       const { resolutions } =
         operatorContracts.resolve_assumptions.inputSchema.parse(input);
-      resolveAssumptions(draft, resolutions);
-      return;
+      return resolveAssumptions(draft, resolutions);
     }
     case 'upsert_dispute_playbacks': {
       const { disputes } =
         operatorContracts.upsert_dispute_playbacks.inputSchema.parse(input);
-      upsertDisputePlaybacks(draft, disputes);
-      return;
+      return upsertDisputePlaybacks(draft, disputes);
     }
     case 'review_dispute': {
       const { id, status } =
         operatorContracts.review_dispute.inputSchema.parse(input);
-      reviewDispute(draft, id, status);
-      return;
+      return reviewDispute(draft, id, status);
     }
     case 'rename_flow':
       renameFlow(draft, operatorContracts.rename_flow.inputSchema.parse(input));
