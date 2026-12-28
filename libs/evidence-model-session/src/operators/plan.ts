@@ -92,14 +92,35 @@ export class OperatorPlan {
     removeIds,
     cascade,
   }: z.output<typeof MutateRulesInputSchema>) {
-    upsert?.forEach((item, i) =>
+    upsert?.forEach((item, i) => {
+      const path = `upsert.${i}`;
+      if (!('ruleId' in item)) {
+        this.add({ op: 'merge_rule', ...item }, path);
+        return;
+      }
+      const { patch } = item;
+      // Null is the JSON command's clear marker; an omitted field is unchanged.
+      const clearNotes =
+        Object.hasOwn(patch, 'notes') && patch.notes === undefined;
+      const clearCounterexamples =
+        Object.hasOwn(patch, 'counterexamples') &&
+        patch.counterexamples === undefined;
       this.add(
-        'ruleId' in item
-          ? { op: 'patch_rule', ref: item.ruleId, patch: item.patch }
-          : { op: 'merge_rule', ...item },
-        `upsert.${i}`,
-      ),
-    );
+        {
+          op: 'patch_rule',
+          ref: item.ruleId,
+          patch:
+            clearNotes || clearCounterexamples
+              ? {
+                  ...patch,
+                  ...(clearNotes && { notes: null }),
+                  ...(clearCounterexamples && { counterexamples: null }),
+                }
+              : patch,
+        },
+        path,
+      );
+    });
     removeIds?.forEach((ref, i) =>
       this.add({ op: 'delete_rule', ref, cascade }, `removeIds.${i}`),
     );

@@ -8,6 +8,7 @@ import {
 import { createModelSession } from '../session/createModelSession.js';
 import { resolveEntityInDraft } from './resolveRef.js';
 import {
+  FulfillmentChainSchema,
   GrowContractInputSchema,
   GrowDomainInputSchema,
   GrowFulfillmentInputSchema,
@@ -95,49 +96,81 @@ function expectServiceIds(document: DomainModelDocument, ...refs: string[]) {
 }
 
 describe('model growth', () => {
-  it('keeps principal open until actual settlement and freezes elapsed whole days without a rate', () => {
-    const grow = (settlementClock: string, complete = true) =>
-      createModelSession({ document: sign() }).dispatch({
-        operator: 'grow_fulfillment',
-        input: {
-          contractContextRef: contract.key,
+  it.each(['embedded', 'referenced'] as const)(
+    'applies the settlement clock separately from the chain (%s fulfillment pair)',
+    (kind) => {
+      const request = {
+        key: 'request.bill',
+        label: '核销申请',
+        deadlineMeaning: '到期时间',
+      };
+      const confirmation = {
+        key: 'receipt.credit',
+        label: '合并核销',
+        responsibleRoleRef: 'role.vendor',
+      };
+      const pair =
+        kind === 'embedded'
+          ? {
+              request,
+              result: { ...confirmation, kind: 'confirmation' as const },
+            }
+          : { requestRef: request.key, confirmationRef: confirmation.key };
+      const completionRule = {
+        id: 'rule.close',
+        label: '到账',
+        description: '收到结清凭据',
+        expression:
+          'confirmations.exists(c, c.confirmed_at >= request.started_at)',
+      };
+      const chain = {
+        contractContextRef: contract.key,
+        evidences: [],
+        fulfillmentPairs: [{ ...pair, completionRule }],
+        breachOutcomes: [],
+      };
+      expect(FulfillmentChainSchema.safeParse(chain).success).toBe(true);
+      expect(
+        FulfillmentChainSchema.safeParse({
+          ...chain,
           fulfillmentPairs: [
-            {
-              request: {
-                key: 'request.bill',
-                label: '核销申请',
-                deadlineMeaning: '到期时间',
-              },
-              result: {
-                kind: 'confirmation',
-                key: 'receipt.credit',
-                label: '合并核销',
-                responsibleRoleRef: 'role.vendor',
-              },
-              settlementClock,
-              ...(complete && {
-                completionRule: {
-                  id: 'rule.close',
-                  label: '到账',
-                  description: '收到结清凭据',
-                  expression:
-                    'confirmations.exists(c, c.confirmed_at >= request.started_at)',
-                },
-              }),
-            },
+            { ...pair, completionRule, settlementClock: 'confirmed_at' },
           ],
-        },
-      });
-    expect(() => grow('absent')).toThrow(/实收时间/);
-    expect(() => grow('confirmed_at', false)).toThrow(/核销完成规则/);
-    const { document } = grow('confirmed_at');
-    expect(document.rules.map((r) => r.kind)).toEqual([
-      'completion',
-      'precondition',
-      'derivation',
-    ]);
-    expect(document.rules.at(-1)?.target?.attribute).toBe('overdue_days');
-  });
+        }).success,
+      ).toBe(false);
+
+      const grow = (settlementClock: string, complete = true) =>
+        createModelSession({ document: sign() }).dispatch({
+          operator: 'grow_fulfillment',
+          input: {
+            contractContextRef: contract.key,
+            evidences:
+              kind === 'referenced'
+                ? [
+                    {
+                      ...request,
+                      kind: 'fulfillment_request',
+                      responsibleRoleRef: 'role.client',
+                    },
+                    { ...confirmation, kind: 'fulfillment_confirmation' },
+                  ]
+                : [],
+            fulfillmentPairs: [
+              { ...pair, settlementClock, ...(complete && { completionRule }) },
+            ],
+          },
+        });
+      expect(() => grow('absent')).toThrow(/实收时间/);
+      expect(() => grow('confirmed_at', false)).toThrow(/核销完成规则/);
+      const { document } = grow('confirmed_at');
+      expect(document.rules.map((r) => r.kind)).toEqual([
+        'completion',
+        'precondition',
+        'derivation',
+      ]);
+      expect(document.rules.at(-1)?.target?.attribute).toBe('overdue_days');
+    },
+  );
   it('does not accept counterexamples during domain or fulfillment growth', () => {
     const guard = {
       type: 'rule',

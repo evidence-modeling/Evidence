@@ -245,6 +245,12 @@ const ConfirmationPairDraftSchema = z.strictObject({
       '请求由主张方负责；缺省取根合同中确认签发方的对端角色。',
     ),
   }),
+  completionRule: CompletionDraftSchema.optional(),
+});
+const ReferencedPairDraftSchema = z.strictObject({
+  requestRef: EntityRefSchema,
+  confirmationRef: EntityRefSchema,
+  completionRule: CompletionDraftSchema.optional(),
 });
 const ProofRolePairDraftSchema = z.strictObject({
   result: z.strictObject({
@@ -257,16 +263,8 @@ const settlementClock = AttributeNameSchema.optional().describe(
   '到期仍须清偿、按日计逾期时，填确认上的实际结清时间字段（如 credited_at）。生成同截止日校验及 overdue_days 整日数，不设费率。显式提供按实收核销的 completionRule，勿用 on_deadline 关闭本金。',
 );
 export const FulfillmentPairDraftSchema = z.union([
-  z.strictObject({
-    requestRef: EntityRefSchema,
-    confirmationRef: EntityRefSchema,
-    settlementClock,
-    completionRule: CompletionDraftSchema.optional(),
-  }),
-  ConfirmationPairDraftSchema.extend({
-    settlementClock,
-    completionRule: CompletionDraftSchema.optional(),
-  }),
+  ReferencedPairDraftSchema.extend({ settlementClock }),
+  ConfirmationPairDraftSchema.extend({ settlementClock }),
   ProofRolePairDraftSchema,
 ]);
 const RemedyRequestDraftSchema = RequestDraftSchema.partial({
@@ -479,7 +477,15 @@ export const FulfillmentChainSchema = z.strictObject({
   evidences: z.array(
     z.strictObject({ key: EntityRefSchema, tracesTo, keyDataSources }),
   ),
-  fulfillmentPairs: GrowFulfillmentInputSchema.shape.fulfillmentPairs,
+  fulfillmentPairs: z
+    .array(
+      z.union([
+        ReferencedPairDraftSchema,
+        ConfirmationPairDraftSchema,
+        ProofRolePairDraftSchema,
+      ]),
+    )
+    .default([]),
   breachOutcomes: GrowFulfillmentInputSchema.shape.breachOutcomes,
 });
 

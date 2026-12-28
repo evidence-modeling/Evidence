@@ -332,7 +332,15 @@ export function planFulfillment(
       }),
     ),
   );
-  if (evidences.length || fulfillmentPairs.length || breachOutcomes.length)
+  if (evidences.length || fulfillmentPairs.length || breachOutcomes.length) {
+    let chainPairs = fulfillmentPairs;
+    for (const [i, pair] of fulfillmentPairs.entries()) {
+      if (!('settlementClock' in pair)) continue;
+      const { settlementClock: _settlementClock, ...chainPair } = pair;
+      if (chainPairs === fulfillmentPairs)
+        chainPairs = fulfillmentPairs.slice();
+      chainPairs[i] = chainPair;
+    }
     plan.add({
       op: 'fulfillment_chain',
       contractContextRef: contextRef,
@@ -341,9 +349,10 @@ export function planFulfillment(
         tracesTo,
         keyDataSources,
       })),
-      fulfillmentPairs,
+      fulfillmentPairs: chainPairs,
       breachOutcomes,
     });
+  }
   rules.forEach((rule, i) => {
     if (rule.contextRef && entityIdOf(model, rule.contextRef) !== contextRef)
       fail(

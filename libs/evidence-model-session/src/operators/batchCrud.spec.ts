@@ -1,16 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptyDomainModel, type Assumption } from '@evidence/schema';
+import {
+  createEmptyDomainModel,
+  isJsonValue,
+  type Assumption,
+} from '@evidence/schema';
+import type { ChangePlan } from '@evidence/model-core/change-plan';
 import {
   parseModelSourceFiles,
   serializeDomainModel,
 } from '@evidence/model-core';
 import {
+  createCatalogModel,
   createPaymentStory,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { createModelSession } from '../session/createModelSession.js';
 import { resolveEntityInDraft } from '../mutations/resolveRef.js';
 import { applyModelPatches } from '../session/jsonPatches.js';
+import { planOperator } from './planOperator.js';
 
 describe('batch model commands', () => {
   it('normalizes role keys and replaces only the cast in a cast-only upsert', () => {
@@ -243,6 +250,56 @@ describe('batch model commands', () => {
       ).toThrow(expect.objectContaining({ code: 'attribute.referenced' }));
     expect(document).toEqual(original);
   });
+
+  it.each(['notes', 'counterexamples'] as const)(
+    'clears explicit undefined %s without clearing the omitted field',
+    (field) => {
+      const session = createModelSession({ document: createCatalogModel() });
+      const ruleId = 'has-content';
+      const metadata = {
+        notes: '出版前复核章节。',
+        counterexamples: [
+          {
+            id: 'early',
+            title: '缺少章节',
+            storyId: 'publish',
+            atStepId: 'new',
+            inputs: { status: 'published' },
+          },
+        ],
+      };
+      const { document: before } = session.dispatch({
+        operator: 'mutate_rules',
+        input: { upsert: [{ ruleId, patch: metadata }] },
+      });
+      const patch =
+        field === 'notes'
+          ? { notes: undefined }
+          : { counterexamples: undefined };
+      const command = {
+        operator: 'mutate_rules' as const,
+        input: { upsert: [{ ruleId, patch }] },
+      };
+      const { plan } = planOperator(before, command);
+      const built = plan.build(session.version());
+      expect(isJsonValue(built)).toBe(true);
+      const replay: ChangePlan = JSON.parse(JSON.stringify(built));
+      const candidate = session.preparePlan(replay, {
+        contexts: 'all',
+        createContexts: true,
+        allowHostCommands: true,
+      });
+      if (candidate.status !== 'prepared')
+        throw new Error(JSON.stringify(candidate));
+      const { document: dispatched } = session.dispatch(command);
+      const kept = field === 'notes' ? 'counterexamples' : 'notes';
+      for (const document of [candidate.document, dispatched]) {
+        const rule = document.rules.find(({ id }) => id === ruleId);
+        expect(rule).not.toHaveProperty(field);
+        expect(rule).toHaveProperty(kept, metadata[kept]);
+      }
+    },
+  );
 
   it('resolves keys and UUIDs and rolls back a rejected batch', () => {
     const document = createProcurementModel();
