@@ -291,3 +291,34 @@ it('keeps explicit flow recycling distinct from EML removal and does not regener
   expect(s.undo()).toBe(true);
   expect(s.getDocument().stories[0].title).toBe('正常付款');
 });
+
+it('checks creation authority inside a host batch and discards the valid prefix', () => {
+  const s = session();
+  const before = s.getDocument();
+  const request = plan(
+    s,
+    { origin: ui, command: { op: 'update_model_manifest', name: '修改' } },
+    {
+      origin: operator,
+      command: {
+        op: 'merge_entities',
+        entities: [
+          {
+            category: 'context',
+            kind: 'domain',
+            key: 'ctx.new',
+            label: '新建',
+          },
+        ],
+      },
+    },
+  );
+  expect(
+    s.preparePlan(request, { ...host, createContexts: false }),
+  ).toMatchObject({
+    status: 'invalid',
+    diagnostics: [{ origin: operator, code: 'transaction.invalidSource' }],
+  });
+  expect(s.getDocument()).toBe(before);
+  expect(s.canUndo()).toBe(false);
+});

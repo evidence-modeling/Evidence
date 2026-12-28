@@ -3,14 +3,10 @@ import type { DomainModelDocument } from '@evidence/schema';
 import { entityIdOf } from './resolveRef.js';
 import {
   createTypedRelationshipMutator,
-  deleteRelationshipMutator,
   updateRelationshipMutator,
 } from './relationshipMutations.js';
 import { fail } from './guards.js';
-import type {
-  DeleteRelationshipsInputSchema,
-  UpsertRelationshipsInputSchema,
-} from '@evidence/model-core/host-inputs';
+import type { UpsertRelationshipsInputSchema } from '@evidence/model-core/host-inputs';
 
 export function upsertRelationships(
   draft: DomainModelDocument,
@@ -102,13 +98,4 @@ export function upsertRelationships(
     });
   }
   return { createdIds };
-}
-
-export function deleteRelationships(
-  draft: DomainModelDocument,
-  { relationshipIds }: z.output<typeof DeleteRelationshipsInputSchema>,
-) {
-  for (const id of new Set(relationshipIds))
-    deleteRelationshipMutator(draft, id);
-  return { createdIds: [] };
 }

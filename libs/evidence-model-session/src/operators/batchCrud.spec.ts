@@ -17,7 +17,7 @@ describe('batch model commands', () => {
     const document = createProcurementModel();
     const story = createPaymentStory();
     const roleRef = story.steps[0]!.actorRef;
-    const saved = executeOperator(document, {
+    const { document: saved, result } = executeOperator(document, {
       operator: 'upsert_stories',
       input: {
         stories: [
@@ -55,7 +55,8 @@ describe('batch model commands', () => {
           },
         ],
       },
-    }).document;
+    });
+    expect(result.createdIds).toEqual([story.id, 'consumer', 'replay']);
     const reloaded = parseModelSourceFiles(serializeDomainModel(saved), {
       validate: true,
     });

@@ -23,7 +23,6 @@ import {
   StoryStepIdSchema,
   type DomainModelDocument,
 } from '@evidence/schema';
-import { assertValidDomainModel } from '@evidence/model-core';
 import { entityIdOf } from './resolveRef.js';
 import { fail } from './guards.js';
 import { deleteStory, deleteJourney, requireStory } from './storyMutations.js';
@@ -459,15 +458,6 @@ export function stageStoryChanges(
       ...upsertDisputePlaybacks(draft, input.disputePlaybacks).createdIds,
     );
   return { createdIds };
-}
-
-export function upsertStories(
-  draft: DomainModelDocument,
-  input: z.output<typeof UpsertStoriesInputSchema>,
-) {
-  const result = stageStoryChanges(draft, input);
-  assertValidDomainModel(draft);
-  return result;
 }
 
 export function deleteStories(

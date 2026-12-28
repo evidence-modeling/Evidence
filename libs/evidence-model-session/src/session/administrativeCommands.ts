@@ -51,11 +51,10 @@ export function applyAdministrativeCommand(
   const { op, ...input } = command;
   switch (op) {
     case 'update_model_manifest':
-      updateModelManifest(
+      return updateModelManifest(
         draft,
         operatorContracts.update_model_manifest.inputSchema.parse(input),
       );
-      return;
     case 'record_assumptions': {
       const { assumptions } = RecordAssumptionsSchema.parse(input);
       for (const assumption of assumptions)
@@ -82,8 +81,10 @@ export function applyAdministrativeCommand(
       return reviewDispute(draft, id, status);
     }
     case 'rename_flow':
-      renameFlow(draft, operatorContracts.rename_flow.inputSchema.parse(input));
-      return;
+      return renameFlow(
+        draft,
+        operatorContracts.rename_flow.inputSchema.parse(input),
+      );
     case 'rename_ubiquitous_term': {
       const parsed = RenameTermPlanInputSchema.parse(input);
       if (parsed.target.kind === 'entity')
@@ -97,12 +98,11 @@ export function applyAdministrativeCommand(
           input,
         );
       if (socket.mode === 'reuse') socket.ref = entityIdOf(draft, socket.ref);
-      roleifyConfirmationMutator(draft, {
+      return roleifyConfirmationMutator(draft, {
         targetConfirmationRef: entityIdOf(draft, targetConfirmationRef),
         providerConfirmationRef: entityIdOf(draft, providerConfirmationRef),
         socket,
       });
-      return;
     }
   }
 }

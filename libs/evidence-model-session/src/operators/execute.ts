@@ -1,8 +1,8 @@
+import { OperatorPlan } from './plan.js';
 import type { JsonPatchOperation } from '../session/jsonPatchSchema.js';
 import {
   executeDraft,
   type MaintainReads,
-  type ReadPolicy,
   type PreparedChange,
 } from '../execution/executeDraft.js';
 import { executeCommands } from '../execution/executeCommands.js';
@@ -22,28 +22,6 @@ import {
   type OperatorResultFor,
 } from './registry.js';
 import { captureOperatorDiagnostic } from './operatorDiagnostics.js';
-
-function readPolicy(command: OperatorCommand): ReadPolicy {
-  if (
-    command.operator === 'delete_stories' ||
-    command.operator === 'rename_flow'
-  )
-    return 'preserve';
-  if (command.operator !== 'upsert_stories') return 'refresh';
-  const { stories, journeys, descriptions, assumptions, disputePlaybacks } =
-    command.input;
-  if (
-    descriptions?.length &&
-    !journeys?.length &&
-    !stories?.length &&
-    !assumptions?.length &&
-    !disputePlaybacks?.length
-  )
-    return 'preserve';
-  return journeys?.length || stories?.some(({ kind }) => kind !== 'read')
-    ? 'rewrite-sources'
-    : 'refresh';
-}
 
 export interface OperatorExecutionResult<
   TResult extends OperatorResult = OperatorResult,
@@ -104,25 +82,33 @@ export function executeOperator(
   if ('plan' in def) {
     // The registered host plans and executes synchronously on this snapshot.
     // No untrusted plan, synthetic revision or separate session is involved.
-    const origin = { kind: 'operator', name: operator } as const;
+    const plan = new OperatorPlan(operator);
+    try {
+      def.plan(plan, input, document);
+    } catch (error) {
+      onError(error, document);
+      throw error;
+    }
+    const createdIds: string[] = [];
+    result = { createdIds };
     change = executeCommands(
       document,
-      [{ origin, command: def.plan(input) }],
-      { contexts: 'all', createContexts: false, allowHostCommands: true },
-      new CommandLocations(origin),
+      plan.commands,
+      { contexts: 'all', createContexts: true, allowHostCommands: true },
+      new CommandLocations(plan.commands[0].origin),
       maintainReads,
       {
         onError,
         onResult(value) {
-          result = snapshotRecipeResult(value);
+          if (plan.commands.length === 1) result = snapshotRecipeResult(value);
+          else createdIds.push(...value.createdIds);
         },
       },
     );
   } else {
     change = executeDraft(document, {
       maintainReads,
-      reads: readPolicy(command),
-      renameFlow: operator === 'rename_flow',
+      reads: 'refresh',
       onError,
       apply(draft) {
         result = snapshotRecipeResult(def.apply(draft, input));

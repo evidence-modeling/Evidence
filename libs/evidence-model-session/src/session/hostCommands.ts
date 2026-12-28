@@ -15,8 +15,12 @@ import { applyGraphCommand } from './graphCommands.js';
 export function applyHostCommand(
   draft: DomainModelDocument,
   command: HostCommand,
+  createContexts: boolean,
 ): OperatorResult | void {
   switch (command.op) {
+    case 'merge_entities':
+    case 'merge_relationships':
+    case 'merge_rule':
     case 'replace_context_roots':
     case 'update_entity':
     case 'rename_entity_identity':
@@ -31,7 +35,7 @@ export function applyHostCommand(
     case 'update_rule':
     case 'patch_rule':
     case 'delete_rule':
-      return applyGraphCommand(draft, command);
+      return applyGraphCommand(draft, command, createContexts);
     case 'update_model_manifest':
     case 'record_assumptions':
     case 'resolve_assumptions':
@@ -48,8 +52,7 @@ export function applyHostCommand(
     case 'describe_flow': {
       const { op, ...input } = command;
       if (op === 'delete_flows') {
-        deleteStories(draft, DeleteStoriesInputSchema.parse(input));
-        return;
+        return deleteStories(draft, DeleteStoriesInputSchema.parse(input));
       }
       const batch =
         op === 'describe_flow'
@@ -67,7 +70,7 @@ export function applyHostCommand(
                 },
               ],
             };
-      stageStoryChanges(draft, UpsertStoriesInputSchema.parse(batch));
+      return stageStoryChanges(draft, UpsertStoriesInputSchema.parse(batch));
       return;
     }
     default:

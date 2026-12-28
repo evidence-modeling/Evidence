@@ -43,6 +43,16 @@ interface CommandObserver {
 }
 
 function readPolicy(commands: readonly PlannedCommand[]): ReadPolicy {
+  if (
+    commands.some(
+      ({ command }) =>
+        command.op === 'story' ||
+        command.op === 'edit_story' ||
+        command.op === 'domain_story' ||
+        command.op === 'journey',
+    )
+  )
+    return 'rewrite-sources';
   return commands.every(
     ({ command }) =>
       command.op === 'rename_flow' ||
@@ -64,7 +74,7 @@ export function executeCommands(
   observer?: CommandObserver,
 ) {
   const host = (draft: DomainModelDocument, command: HostCommand) => {
-    const result = applyHostCommand(draft, command);
+    const result = applyHostCommand(draft, command, scope.createContexts);
     if (result) observer?.onResult(result);
   };
   const decisions: {
@@ -156,22 +166,24 @@ export function executeCommands(
               fail('transaction.invalidSource', '未授权修改跨上下文的故事。');
             const { story } = cmd;
             locations.locateStory(story, locations.at, stepOrigins);
-            stageStoryChanges(
+            const result = stageStoryChanges(
               draft,
               UpsertStoriesInputSchema.parse({
                 stories: [{ kind: 'fulfillment', story }],
               }),
             );
+            observer?.onResult(result);
             break;
           }
           case 'journey': {
             if (allowed)
               fail('transaction.invalidSource', '未授权修改跨上下文的旅程。');
             locations.positions.set(cmd.journey.id, locations.at);
-            stageStoryChanges(
+            const result = stageStoryChanges(
               draft,
               UpsertStoriesInputSchema.parse({ journeys: [cmd.journey] }),
             );
+            observer?.onResult(result);
             break;
           }
 

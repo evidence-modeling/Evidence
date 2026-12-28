@@ -1,3 +1,8 @@
+import type { z } from 'zod';
+import type {
+  UpsertEntitiesInputSchema,
+  UpsertRelationshipsInputSchema,
+} from './hostInputs/graph.js';
 import type {
   AttributeAST,
   AttributeSource,
@@ -76,6 +81,12 @@ type FieldSourceDecision =
 
 /** Host-only graph edits. Entity references accept UUIDs or model-wide business keys. */
 export type GraphCommand =
+  // Upserts resolve references against the whole batch, not one item at a time.
+  | ({ op: 'merge_entities' } & z.output<typeof UpsertEntitiesInputSchema>)
+  | ({ op: 'merge_relationships' } & z.output<
+      typeof UpsertRelationshipsInputSchema
+    >)
+  | { op: 'merge_rule'; rule: RuleAST; index?: number }
   | { op: 'replace_context_roots'; contextRef: string; rootRefs: string[] }
   | { op: 'update_entity'; edits: { ref: string; patch: EntityPatch }[] }
   | {

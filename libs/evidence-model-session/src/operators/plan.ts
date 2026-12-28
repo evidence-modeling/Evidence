@@ -1,0 +1,147 @@
+import {
+  MAX_PLAN_OPERATIONS,
+  type ChangeCommand,
+  type PlannedCommand,
+} from '@evidence/model-core/change-plan';
+import type { z } from 'zod';
+import type {
+  MutateRulesInputSchema,
+  UpsertEntitiesInputSchema,
+  UpsertRelationshipsInputSchema,
+} from '@evidence/model-core/host-inputs';
+import { fail } from '../mutations/guards.js';
+import type { UpsertStoriesInputSchema } from '../mutations/batchStories.js';
+
+/** Synchronous fragments of a host plan, bound to the current session snapshot.
+ * Optional properties in typed UI input can be explicitly undefined. Omit them
+ * without changing the caller's input or copying already JSON-shaped branches. */
+function omitAbsent(value: unknown): unknown {
+  if (!value || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    let copy: unknown[] | undefined;
+    for (const [index, child] of value.entries()) {
+      const next = omitAbsent(child);
+      if (next !== child) (copy ??= value.slice())[index] = next;
+    }
+    return copy ?? value;
+  }
+  const source = value as Record<string, unknown>;
+  let copy: Record<string, unknown> | undefined;
+  for (const key of Object.keys(source)) {
+    const child = source[key];
+    if (child === undefined) delete (copy ??= { ...source })[key];
+    else {
+      const next = omitAbsent(child);
+      if (next !== child) (copy ??= { ...source })[key] = next;
+    }
+  }
+  return copy ?? source;
+}
+
+export class OperatorPlan {
+  readonly commands: PlannedCommand[] = [];
+  constructor(private readonly name: string) {}
+
+  add(command: ChangeCommand, inputPath?: string) {
+    if (this.commands.length >= MAX_PLAN_OPERATIONS)
+      fail(
+        'operator.rejected',
+        `变更数量超过 ${MAX_PLAN_OPERATIONS} 条，请分批提交。`,
+      );
+    this.commands.push({
+      command: omitAbsent(command) as ChangeCommand,
+      origin: {
+        kind: 'operator',
+        name: this.name,
+        ...(inputPath && { inputPath }),
+      },
+    });
+  }
+
+  entities(entities: z.output<typeof UpsertEntitiesInputSchema>['entities']) {
+    if (entities.length)
+      this.add({ op: 'merge_entities', entities }, 'entities');
+  }
+  relationships(
+    relationships: z.output<
+      typeof UpsertRelationshipsInputSchema
+    >['relationships'],
+  ) {
+    if (relationships.length)
+      this.add({ op: 'merge_relationships', relationships }, 'relationships');
+  }
+  rules({
+    upsert,
+    removeIds,
+    cascade,
+  }: z.output<typeof MutateRulesInputSchema>) {
+    upsert?.forEach((item, i) =>
+      this.add(
+        'ruleId' in item
+          ? { op: 'patch_rule', ref: item.ruleId, patch: item.patch }
+          : { op: 'merge_rule', ...item },
+        `upsert.${i}`,
+      ),
+    );
+    removeIds?.forEach((ref, i) =>
+      this.add({ op: 'delete_rule', ref, cascade }, `removeIds.${i}`),
+    );
+  }
+}
+
+export function planStories(
+  plan: OperatorPlan,
+  input: z.output<typeof UpsertStoriesInputSchema>,
+) {
+  input.stories?.forEach((item, index) => {
+    const path = `stories.${index}`;
+    if (item.kind === 'domain')
+      plan.add({ op: 'domain_story', story: item.story }, path);
+    else if (item.kind === 'read')
+      plan.add({ op: 'read_story', story: item.story }, path);
+    else if (item.story)
+      plan.add(
+        {
+          op: 'story',
+          story: item.forkFrom
+            ? {
+                ...item.story,
+                kind: 'breach_branch',
+                forkedFrom: item.forkFrom,
+              }
+            : item.story,
+        },
+        path,
+      );
+    else {
+      const { storyId, cast, storytelling, steps } = item;
+      // The schema enforces the full-story/edit and replace/merge exclusions.
+      plan.add(
+        {
+          op: 'edit_story',
+          storyId: storyId!,
+          cast,
+          storytelling,
+          steps,
+        } as Extract<ChangeCommand, { op: 'edit_story' }>,
+        path,
+      );
+    }
+  });
+  input.journeys?.forEach((journey, i) =>
+    plan.add({ op: 'journey', journey }, `journeys.${i}`),
+  );
+  input.descriptions?.forEach((item, i) =>
+    plan.add({ op: 'describe_flow', ...item }, `descriptions.${i}`),
+  );
+  if (input.assumptions?.length)
+    plan.add(
+      { op: 'record_assumptions', assumptions: input.assumptions },
+      'assumptions',
+    );
+  if (input.disputePlaybacks?.length)
+    plan.add(
+      { op: 'upsert_dispute_playbacks', disputes: input.disputePlaybacks },
+      'disputePlaybacks',
+    );
+}

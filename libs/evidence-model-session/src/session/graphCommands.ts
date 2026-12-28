@@ -1,3 +1,32 @@
+import {
+  UpsertEntitiesInputSchema,
+  UpsertRelationshipsInputSchema,
+  AttributeDraftSchema,
+  AttributePatchSchema,
+  EntityFieldsPatchSchema,
+  EntityRefSchema,
+  FieldSourceDecisionSchema,
+  RelationshipPatchSchema,
+  RuleDraftSchema,
+  RulePatchSchema,
+} from '@evidence/model-core/host-inputs';
+import {
+  upsertEntities,
+  applyEntityEditBatch,
+  bindFieldSource,
+  collectEntityEdit,
+  preserveReferenceSample,
+  resolveSource,
+} from '../mutations/batchEntities.js';
+import { upsertRelationships } from '../mutations/batchRelationships.js';
+import {
+  mutateRules,
+  resolveRuleBindings,
+  resolveRuleDefinition,
+  resolveRuleTrigger,
+  updateRuleDefinition,
+} from '../mutations/batchRules.js';
+import type { OperatorResult } from '../mutations/operators.js';
 import { z } from 'zod';
 import {
   AttributeNameSchema,
@@ -15,19 +44,6 @@ import {
   updateAttributeMutator,
 } from '../mutations/attributeMutations.js';
 import {
-  applyEntityEditBatch,
-  bindFieldSource,
-  collectEntityEdit,
-  preserveReferenceSample,
-  resolveSource,
-} from '../mutations/batchEntities.js';
-import {
-  resolveRuleBindings,
-  resolveRuleDefinition,
-  resolveRuleTrigger,
-  updateRuleDefinition,
-} from '../mutations/batchRules.js';
-import {
   defineRoleCapabilityMutator,
   removeRoleCapabilityMutator,
 } from '../mutations/capabilityMutations.js';
@@ -41,21 +57,15 @@ import {
   requireRelationship,
   updateRelationshipMutator,
 } from '../mutations/relationshipMutations.js';
-import { entityIdOf, resolveEntityInDraft } from '../mutations/resolveRef.js';
+import {
+  findEntityByRef,
+  entityIdOf,
+  resolveEntityInDraft,
+} from '../mutations/resolveRef.js';
 import {
   deleteRuleMutator,
   updateRuleMutator,
 } from '../mutations/ruleMutations.js';
-import {
-  AttributeDraftSchema,
-  AttributePatchSchema,
-  EntityFieldsPatchSchema,
-  EntityRefSchema,
-  FieldSourceDecisionSchema,
-  RelationshipPatchSchema,
-  RuleDraftSchema,
-  RulePatchSchema,
-} from '@evidence/model-core/host-inputs';
 
 const refs = z.array(EntityRefSchema);
 const deletionRefs = refs.min(1);
@@ -73,7 +83,7 @@ const entityEdits = z
 const attributeDefinition = AttributeDraftSchema.omit({
   derivedByRuleRef: true,
 });
-const attributeIndex = z.number().int().nonnegative().optional();
+const insertionIndex = z.number().int().nonnegative().optional();
 const attributeEdit = AttributePatchSchema.omit({
   derivedByRuleRef: true,
 }).extend({
@@ -113,11 +123,40 @@ function assertSource(
 export function applyGraphCommand(
   draft: DomainModelDocument,
   command: GraphCommand,
-): void {
+  createContexts: boolean,
+): OperatorResult | void {
   const id = (ref: string) => entityIdOf(draft, EntityRefSchema.parse(ref));
   const entityOf = (ref: string) =>
     resolveEntityInDraft(draft, EntityRefSchema.parse(ref));
   switch (command.op) {
+    case 'merge_entities': {
+      const batch = UpsertEntitiesInputSchema.parse({
+        entities: command.entities,
+      });
+      if (
+        !createContexts &&
+        batch.entities.some(
+          (item) =>
+            item.category === 'context' &&
+            (!item.ref || !findEntityByRef(draft, item.ref)),
+        )
+      )
+        fail('transaction.invalidSource', '未授权创建上下文。');
+      return upsertEntities(draft, batch);
+    }
+    case 'merge_relationships': {
+      return upsertRelationships(
+        draft,
+        UpsertRelationshipsInputSchema.parse({
+          relationships: command.relationships,
+        }),
+      );
+    }
+    case 'merge_rule': {
+      const rule = RuleDraftSchema.parse(command.rule);
+      const index = insertionIndex.parse(command.index);
+      return mutateRules(draft, { upsert: [{ rule, index }] });
+    }
     case 'replace_context_roots':
       replaceContextRootsMutator(
         draft,
@@ -158,7 +197,7 @@ export function applyGraphCommand(
         draft,
         entity.id,
         field,
-        attributeIndex.parse(command.index),
+        insertionIndex.parse(command.index),
       );
       preserveReferenceSample(draft, entity, field);
       break;

@@ -1,45 +1,18 @@
 import type { Draft } from 'immer';
-import { type DomainModelDocument } from '@evidence/schema';
+import type { DomainModelDocument } from '@evidence/schema';
 import { z } from 'zod';
-import {
-  summarizeEntities,
-  upsertEntities,
-} from '../mutations/batchEntities.js';
-import {
-  deleteRelationships,
-  upsertRelationships,
-} from '../mutations/batchRelationships.js';
-import { mutateRules } from '../mutations/batchRules.js';
-import { deleteStories, upsertStories } from '../mutations/batchStories.js';
-import { deleteEntitiesMutator } from '../mutations/entityMutations.js';
+import { summarizeEntities } from '../mutations/batchEntities.js';
 import {
   growContract,
   growDomain,
   growFulfillment,
 } from '../mutations/growthOperators.js';
-import { updateModelManifest } from '../mutations/manifest.js';
-import {
-  roleifyConfirmationMutator,
-  type OperatorResult,
-} from '../mutations/operators.js';
-import { entityIdOf } from '../mutations/resolveRef.js';
+import type { OperatorResult } from '../mutations/operators.js';
 import { createStory, upsertJourney } from '../mutations/storyMutations.js';
-import type { AdministrativeCommand } from '@evidence/model-core/change-plan';
 import { traceEvidence } from '../mutations/traceEvidence.js';
-import { renameUbiquitousTerm } from './renameUbiquitousTerm.js';
-import { renameFlow } from './renameFlow.js';
+import type { renameFlow } from './renameFlow.js';
 import { operatorContracts } from '../contracts.js';
-
-type ReviewCommand = Extract<
-  AdministrativeCommand,
-  {
-    op:
-      | 'record_assumptions'
-      | 'resolve_assumptions'
-      | 'upsert_dispute_playbacks'
-      | 'review_dispute';
-  }
->;
+import { type OperatorPlan, planStories } from './plan.js';
 
 export type ModelOperatorDefinition<
   TName extends string = string,
@@ -60,8 +33,10 @@ export type ModelOperatorDefinition<
     }
   | {
       readonly plan: (
+        plan: OperatorPlan,
         input: z.output<TSchema>,
-      ) => Extract<ReviewCommand, { op: TName }>;
+        model: DomainModelDocument,
+      ) => void;
     }
 );
 
@@ -72,8 +47,6 @@ function defineModelOperator<
 >(definition: ModelOperatorDefinition<TName, TSchema, TResult>) {
   return Object.freeze(definition);
 }
-
-const noCreatedIds: OperatorResult = { createdIds: [] };
 
 const definitions = [
   defineModelOperator({
@@ -111,12 +84,12 @@ const definitions = [
   }),
   defineModelOperator({
     ...operatorContracts.upsert_entities,
-    apply: upsertEntities,
+    plan: (plan, { entities }) => plan.entities(entities),
     summarize: summarizeEntities,
   }),
   defineModelOperator({
     ...operatorContracts.upsert_relationships,
-    apply: upsertRelationships,
+    plan: (plan, { relationships }) => plan.relationships(relationships),
     summarize: ({ relationships }) => {
       const [edge] = relationships;
       if (relationships.length > 1)
@@ -132,7 +105,10 @@ const definitions = [
   }),
   defineModelOperator({
     ...operatorContracts.delete_relationships,
-    apply: deleteRelationships,
+    plan: (plan, { relationshipIds }) => {
+      for (const ref of new Set(relationshipIds))
+        plan.add({ op: 'remove', kind: 'relationship', ref });
+    },
     summarize: ({ relationshipIds }) =>
       relationshipIds.length === 1
         ? '删除关系'
@@ -140,7 +116,7 @@ const definitions = [
   }),
   defineModelOperator({
     ...operatorContracts.upsert_stories,
-    apply: upsertStories,
+    plan: planStories,
     summarize: ({ stories = [], journeys = [] }) => {
       const count = stories.length + journeys.length;
       if (count > 1) return `保存 ${count} 个故事或旅程`;
@@ -150,7 +126,7 @@ const definitions = [
   }),
   defineModelOperator({
     ...operatorContracts.delete_stories,
-    apply: deleteStories,
+    plan: (plan, input) => plan.add({ op: 'delete_flows', ...input }),
     summarize: ({ storyIds = [], journeyIds = [] }) => {
       const count = storyIds.length + journeyIds.length;
       return count === 1 ? '删除故事或旅程' : `删除 ${count} 个故事或旅程`;
@@ -158,75 +134,61 @@ const definitions = [
   }),
   defineModelOperator({
     ...operatorContracts.mutate_rules,
-    apply: mutateRules,
+    plan: (plan, input) => plan.rules(input),
   }),
   defineModelOperator({
     ...operatorContracts.update_model_manifest,
-    apply: updateModelManifest,
+    plan: (plan, input) => plan.add({ op: 'update_model_manifest', ...input }),
   }),
 
   defineModelOperator({
     ...operatorContracts.rename_ubiquitous_term,
-    apply: (draft, input) => {
-      renameUbiquitousTerm(draft, input);
-      return noCreatedIds;
-    },
+    plan: (plan, input) => plan.add({ op: 'rename_ubiquitous_term', ...input }),
     summarize: ({ previousLabel, label }) => `${previousLabel} → ${label}`,
   }),
   defineModelOperator({
     ...operatorContracts.rename_flow,
-    apply: renameFlow,
+    plan: (plan, input) => plan.add({ op: 'rename_flow', ...input }),
     summarize: ({ rename }) =>
       `${rename.source.id} → ${rename.mode === 'id' ? rename.newId : rename.newTitle}`,
   }),
 
   defineModelOperator({
     ...operatorContracts.delete_entities,
-    apply: (draft, { entityRefs, cascade }) => {
-      deleteEntitiesMutator(
-        draft,
-        entityRefs.map((ref) => entityIdOf(draft, ref)),
-        { cascade },
-      );
-      return noCreatedIds;
-    },
+    plan: (plan, input) =>
+      plan.add({
+        op: 'delete_entities',
+        refs: input.entityRefs,
+        cascade: input.cascade,
+      }),
     summarize: ({ entityRefs }) =>
       entityRefs.length > 1 ? '批量删除对象' : '删除对象',
   }),
 
   defineModelOperator({
     ...operatorContracts.roleify_and_invert_dependency,
-    apply: (
-      draft,
-      { targetConfirmationRef, providerConfirmationRef, socket },
-    ) =>
-      roleifyConfirmationMutator(draft, {
-        targetConfirmationRef: entityIdOf(draft, targetConfirmationRef),
-        providerConfirmationRef: entityIdOf(draft, providerConfirmationRef),
-        socket:
-          socket.mode === 'reuse'
-            ? { ...socket, ref: entityIdOf(draft, socket.ref) }
-            : socket,
-      }),
+    plan: (plan, input) =>
+      plan.add({ op: 'roleify_and_invert_dependency', ...input }),
     summarize: ({ targetConfirmationRef, providerConfirmationRef }) =>
       `反转依赖 · ${targetConfirmationRef} ⇢ ${providerConfirmationRef}`,
   }),
 
   defineModelOperator({
     ...operatorContracts.record_assumptions,
-    plan: (input) => ({ op: 'record_assumptions' as const, ...input }),
+    plan: (plan, input) => plan.add({ op: 'record_assumptions', ...input }),
   }),
   defineModelOperator({
     ...operatorContracts.resolve_assumptions,
-    plan: (input) => ({ op: 'resolve_assumptions' as const, ...input }),
+    plan: (plan, input) => plan.add({ op: 'resolve_assumptions', ...input }),
   }),
   defineModelOperator({
     ...operatorContracts.upsert_dispute_playbacks,
-    plan: (input) => ({ op: 'upsert_dispute_playbacks' as const, ...input }),
+    plan: (plan, input) =>
+      plan.add({ op: 'upsert_dispute_playbacks', ...input }),
   }),
   defineModelOperator({
     ...operatorContracts.review_dispute,
-    plan: (input) => ({ op: 'review_dispute' as const, ...input }),
+    plan: (plan, input) => plan.add({ op: 'review_dispute', ...input }),
   }),
   defineModelOperator({
     ...operatorContracts.spawn_variation_story,
@@ -285,10 +247,12 @@ export type OperatorCommand<
 }[TName];
 
 export type OperatorResultFor<TName extends ModelOperatorName> =
-  OperatorRegistry[TName] extends ModelOperatorDefinition<
-    TName,
-    OperatorRegistry[TName]['inputSchema'],
-    infer Result
-  >
-    ? Result
-    : OperatorResult;
+  TName extends 'rename_flow'
+    ? ReturnType<typeof renameFlow>
+    : OperatorRegistry[TName] extends ModelOperatorDefinition<
+          TName,
+          OperatorRegistry[TName]['inputSchema'],
+          infer Result
+        >
+      ? Result
+      : OperatorResult;
