@@ -56,7 +56,7 @@ it('S2: saves two instances of one authored story, reopens and resolves the orig
   const label = (id: string) =>
     JSON.stringify(document.entities.find((entity) => entity.id === id)!.label);
   const session = createModelSession({ document });
-  const source = `const domain = FindContext(${label(payment.primaryContextRef)})
+  const assembly = `const domain = FindContext(${label(payment.primaryContextRef)})
 const actor = FindRole(domain, ${label(sign.actorRef)})
 const target = FindRole(domain, ${label(sign.targetActorRef!)})
 const terms = FindEvidence(domain, ${label(sign.workObjectRef)})
@@ -67,8 +67,15 @@ Use(assembly, payment, {as: "a", through: payment.confirm})
 Use(assembly, payment, {as: "b", through: payment.confirm})
 Perform(assembly, terms, {id: "later-a", actor: actor, target: target, activity: "签署", asOf: "2026-01-01T04:00:00Z", values: {quantity: 1, id: "later-a"}})
 Perform(assembly, terms, {id: "later-b", actor: actor, target: target, activity: "签署", asOf: "2026-01-01T04:00:00Z", values: {quantity: 1, id: "later-b"}})
-const journey = Journey("两次付款回放", assembly)
+const journey = Journey("两次付款回放", assembly)`;
+  const source = `${assembly}
 Use(journey, payment, {at: "b", through: payment.confirm, overrides: {timeShift: "PT2H", steps: {sign: {values: {id: "contract-18"}}, request: {values: {id: "request-18"}}, confirm: {values: {paidMinorUnits: 100}}}}})`;
+  const implicit = `${assembly}\nUse(journey, payment, {at: "b"})`;
+  const preview = session.preparePlan(planFor(session, implicit), scope);
+  if (preview.status !== 'prepared') throw Error(JSON.stringify(preview));
+  expect(preview.document.journeys[0].prerequisiteBindings).toStrictEqual([
+    { targetRef: 'b', providerStoryId: payment.id },
+  ]);
   const initial = await reopen(apply(session, source));
   const flow = initial.getDocument().journeys[0];
   const receiptResults = (saved: DomainModelDocument, count: number) => {

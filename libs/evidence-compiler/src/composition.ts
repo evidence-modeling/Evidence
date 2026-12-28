@@ -417,7 +417,7 @@ export class Composition {
           fieldTarget,
           evidenceChain: chain,
           verdict,
-          suggestedGapFix,
+          ...(suggestedGapFix !== undefined && { suggestedGapFix }),
         });
         return { tag: 'effect' };
       }
@@ -809,7 +809,7 @@ export class Composition {
             providerStoryId: provider.id,
             returnStepId: through,
             inputBindings,
-            alias,
+            ...(alias !== undefined && { alias }),
           },
         ],
       });
@@ -902,8 +902,8 @@ export class Composition {
           {
             targetRef,
             providerStoryId: provider.id,
-            stepId: through,
-            instanceOverrides,
+            ...(through !== undefined && { stepId: through }),
+            ...(instanceOverrides !== undefined && { instanceOverrides }),
           },
         ],
       });
