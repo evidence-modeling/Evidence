@@ -33,7 +33,7 @@ the local installer, version preview and GitHub release commands.
 
 - Search for a story, step, role, field or money amount (such as `39.00`) in the left rail or with **Cmd/Ctrl+K**. Open a result to jump to its step, then use the star to save the story for this session. **待确认收件箱** lists assumptions and disputes. **下一项** moves to the next item.
 - In a journey, choose an act to expand its steps. **专注演练** narrows the navigator to the current flow while keeping the companion graph available. Select **全部流程** to restore the full navigator.
-- Select **沿用当前口径** for local confirmation. For a different outcome, use **补充意图** to discuss it with the assistant. Check the proposed values, conditions and evidence before authorizing a revision. The story checklist lets you confirm selected assumptions and revisit earlier decisions.
+- Select **沿用当前口径** for local confirmation. To change a pending assumption, choose an alternative on its card or select **继续讨论**, describe the correction and select **按此修订**. Asking a question does not change the decision. A successful revision saves the model changes and the decision together. Use **重新审阅** to reopen a decision.
 - **Shift+D** switches between **业务视角** and **工程视角** in the same step, keeping the selected field, scroll position and camera. **Cmd/Ctrl+B** toggles the navigator and **Cmd/Ctrl+I** toggles the companion graph. The graph opens as an overlay below 1180 px and the navigator below 920 px. Opening chain debugging below 1360 px closes the navigator until you reopen it.
 - Select a story step to open its receipt. **查看核算依据** explains a calculated result with the values used in the rehearsal. **依据凭证** leads back to earlier steps. The companion graph starts with **整个故事** and highlights the selected evidence. Click a receipt or numbered path to return to the step. Manual pan and zoom keep the camera in place.
 - In **双例对照**, choose **只看差异** to compare roles, receipts and field values. Follow a source and return to resume at the same position.
@@ -282,10 +282,10 @@ Type a business example on an empty canvas to sketch evidence cards in
 lifecycle order. Command search is available from the header or **Cmd/Ctrl+K**.
 Paste material into the dashboard composer, or drop a Markdown, plain text or
 Word (.docx) document. On a return visit, press **Cmd/Ctrl+I** to expand the
-composer. Local matching shows the same candidates, evidence and questions as
-modeling bootstrap for the same text. **开始 AI 起草** opens a temporary draft
-and submits the material. Without AI, **打开草稿** brings the material into the
-workbench without sending it.
+composer. Local matching suggests business patterns; you do not have to pick one.
+**开始建模** opens a temporary draft and submits the material. The workbench
+opens the new story or journey after the first save. Without AI, the same button
+brings the material into the workbench without sending it.
 
 Browse **从业务模式开始** to open a complete offline model with **使用模板** or
 prepare an editable outline with **填入主线**. Expand the catalog to filter by

@@ -14,7 +14,13 @@ covers:
 
 # Draft stories and journeys from business material
 
-Create a blank project, use a business template, or open an existing `.evidence/` workspace. Dashboard patterns and material matching are suggestions only; check actual terms and records for amounts, deadlines, roles and acceptance results. Bring a piece of business material or choose a step in an existing story. Natural-language questions require [built-in Pi configuration](./ai-and-mcp); manual EML and rehearsal do not need a model service.
+Describe a transaction or import material on the dashboard and select **开始建模** (Start Modeling). You don't need to choose a mode. The workbench saves the first draft locally and opens the new story or journey. Without [built-in Pi configuration](./ai-and-mcp), the text stays in the editor's input box without being sent. You can also use a template or open an existing `.evidence/` workspace. Dashboard matches are suggestions only; check actual terms and records for amounts, deadlines, roles and acceptance results.
+
+## Review decisions in the story
+
+Follow an item in **待确认收件箱** (Review Inbox) to the relevant step. Select **沿用当前口径** to confirm the current choice, or adopt an alternative on the card. To ask about the impact first, select **继续讨论**. Asking “Would monthly billing affect equipment returns?” doesn't change the model. To apply a correction, enter “We return the equipment first and bill at month end” and select **按此修订**.
+
+Check the affected steps, rules and decision after the save. If the revision fails, the assumption stays pending. If you switch targets or the model changes, locate the item again. To revisit a decision, locate it in the review history and select **重新审阅**.
 
 ## Choose a task and its permissions
 
