@@ -14,6 +14,7 @@ import {
   requireEntity,
 } from './guards.js';
 import { assertRelationshipValid } from './relationshipGuards.js';
+import { assignFields } from './entityMutations.js';
 
 export const createRelationshipMutator = (
   draft: DomainModelDocument,
@@ -60,45 +61,75 @@ export function createTypedRelationshipMutator(
   return { createdIds: [id] };
 }
 
+export const requireRelationship = (
+  draft: DomainModelDocument,
+  relationshipId: string,
+): RelationshipAST => {
+  const edge = draft.relationships.find(({ id }) => id === relationshipId);
+  if (!edge)
+    fail(
+      'relationship.notFound',
+      `unknown relationship '${relationshipId}'.`,
+      [],
+      { kind: 'relationship', reference: relationshipId },
+    );
+  return edge;
+};
+
+export const updateRelationshipMutator = (
+  draft: DomainModelDocument,
+  edge: RelationshipAST,
+  patch: {
+    label?: string;
+    flowKind?: RelationshipFlowKind;
+    terminalRemedyKind?: TerminalRemedyKind | null;
+    sourceCardinality?: RelationshipAST['sourceCardinality'] | null;
+    targetCardinality?: RelationshipAST['targetCardinality'] | null;
+    breachRuleRef?: string | null;
+    notes?: string | null;
+  },
+): void => {
+  const fields: Partial<RelationshipAST> = {};
+  if (patch.label !== undefined) fields.label = patch.label;
+  for (const field of ['sourceCardinality', 'targetCardinality'] as const) {
+    const value = patch[field];
+    if (value !== undefined) fields[field] = value ?? undefined;
+  }
+  for (const field of ['breachRuleRef', 'notes'] as const) {
+    const value = patch[field];
+    if (value !== undefined) fields[field] = value ?? undefined;
+  }
+  const { flowKind, terminalRemedyKind } = patch;
+  if (flowKind !== undefined || terminalRemedyKind !== undefined) {
+    const flow = flowKind ?? edge.flowKind ?? 'primary';
+    if (!RelationshipFlowKindSchema.safeParse(flow).success)
+      fail('relationship.flowKind', 'Unknown relationship flow kind.');
+    fields.flowKind = flow === 'primary' ? undefined : flow;
+    if (flow === 'automatic_expiry') {
+      fields.terminalRemedyKind = terminalRemedyKind ?? 'auto_expire';
+    } else if (flow !== 'escalation' || terminalRemedyKind !== undefined) {
+      fields.terminalRemedyKind = terminalRemedyKind ?? undefined;
+    }
+  }
+  const next = { ...edge };
+  assignFields(next, fields);
+  assertRelationshipValid(draft, next);
+  assignFields(edge, fields);
+};
+
 export const setRelationshipFlowMutator = (
   draft: DomainModelDocument,
   relationshipId: string,
   flowKind: RelationshipFlowKind,
-  {
-    terminalRemedyKind,
-    notes,
-  }: {
+  options: {
     terminalRemedyKind?: TerminalRemedyKind | null;
     notes?: string | null;
   } = {},
 ): void => {
-  const index = draft.relationships.findIndex(
-    (item) => item.id === relationshipId,
-  );
-  const edge = draft.relationships[index];
-  if (edge === undefined)
-    fail('relationship.notFound', `unknown relationship '${relationshipId}'.`);
-  if (!RelationshipFlowKindSchema.safeParse(flowKind).success)
-    fail('relationship.flowKind', 'Unknown relationship flow kind.');
-  const terminal = flowKind === 'escalation' || flowKind === 'automatic_expiry';
-  if (!terminal && terminalRemedyKind !== undefined)
-    fail(
-      'relationship.shape',
-      `创建或修改 ${edge.kind} 关系不允许填写 terminalRemedyKind（仅 references 的争议升级或自动失效关系可用），请移除 terminalRemedyKind 后重试。`,
-    );
-  const next: RelationshipAST = { ...edge, flowKind };
-  if (flowKind === 'primary') delete next.flowKind;
-  if (flowKind === 'automatic_expiry') {
-    next.terminalRemedyKind = terminalRemedyKind ?? 'auto_expire';
-  } else if (!terminal || terminalRemedyKind === null) {
-    delete next.terminalRemedyKind;
-  } else if (terminalRemedyKind !== undefined) {
-    next.terminalRemedyKind = terminalRemedyKind;
-  }
-  if (notes === null) delete next.notes;
-  else if (notes !== undefined) next.notes = notes;
-  assertRelationshipValid(draft, next);
-  draft.relationships[index] = next;
+  updateRelationshipMutator(draft, requireRelationship(draft, relationshipId), {
+    ...options,
+    flowKind,
+  });
 };
 
 export const deleteRelationshipMutator = (

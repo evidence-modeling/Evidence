@@ -49,13 +49,13 @@ export const DerivationRuleDraftSchema = DerivationRuleSchema.extend({
     entityRef: EntityRefSchema,
   }),
 });
-const RuleDraftSchema = z.discriminatedUnion('kind', [
+export const RuleDraftSchema = z.discriminatedUnion('kind', [
   GuardRuleDraftSchema,
   DecisionRuleDraftSchema,
   DerivationRuleDraftSchema,
 ]);
 // A patch identifies an existing rule by ID. Its saved kind is checked on merge.
-const RulePatchSchema = RuleCommonDraftSchema.omit({
+export const RulePatchSchema = RuleCommonDraftSchema.omit({
   id: true,
   type: true,
   contextRef: true,
@@ -116,6 +116,57 @@ export function resolveRuleTrigger(
   };
 }
 
+export function resolveRuleDefinition(
+  draft: DomainModelDocument,
+  source: z.output<typeof RuleDraftSchema>,
+): RuleAST {
+  const refs = {
+    contextRef: entityIdOf(draft, source.contextRef),
+    bindings: resolveRuleBindings(draft, source.bindings),
+  };
+  return source.kind === 'derivation'
+    ? {
+        ...source,
+        ...refs,
+        target: {
+          ...source.target,
+          entityRef: entityIdOf(draft, source.target.entityRef),
+        },
+      }
+    : {
+        ...source,
+        ...refs,
+        trigger: resolveRuleTrigger(draft, source.trigger),
+      };
+}
+
+export function updateRuleDefinition(
+  draft: DomainModelDocument,
+  existing: RuleAST,
+  rule: RuleAST,
+  replaceOptionalFields: boolean,
+): void {
+  if (
+    existing.contextRef !== rule.contextRef ||
+    existing.kind !== rule.kind ||
+    existing.target?.entityRef !== rule.target?.entityRef ||
+    existing.target?.attribute !== rule.target?.attribute
+  )
+    fail('rule.context', `规则 ${rule.id} 的归属、种类和派生目标不能更改。`);
+  updateRuleMutator(draft, rule.id, {
+    label: rule.label,
+    description: rule.description,
+    bindings: rule.bindings,
+    expression: rule.expression,
+    resultType: rule.resultType,
+    ...(rule.trigger && { trigger: rule.trigger }),
+    ...((replaceOptionalFields || 'notes' in rule) && { notes: rule.notes }),
+    ...((replaceOptionalFields || 'counterexamples' in rule) && {
+      counterexamples: rule.counterexamples,
+    }),
+  });
+}
+
 export function mutateRules(
   draft: DomainModelDocument,
   {
@@ -135,48 +186,10 @@ export function mutateRules(
       });
       continue;
     }
-    const source = item.rule;
-    const refs = {
-      contextRef: entityIdOf(draft, source.contextRef),
-      bindings: resolveRuleBindings(draft, source.bindings),
-    };
-    const rule: RuleAST =
-      source.kind === 'derivation'
-        ? {
-            ...source,
-            ...refs,
-            target: {
-              ...source.target,
-              entityRef: entityIdOf(draft, source.target.entityRef),
-            },
-          }
-        : {
-            ...source,
-            ...refs,
-            trigger: resolveRuleTrigger(draft, source.trigger),
-          };
+    const rule = resolveRuleDefinition(draft, item.rule);
     const existing = draft.rules.find(({ id }) => id === rule.id);
-    if (existing) {
-      if (
-        existing.contextRef !== rule.contextRef ||
-        existing.kind !== rule.kind ||
-        existing.target?.entityRef !== rule.target?.entityRef ||
-        existing.target?.attribute !== rule.target?.attribute
-      )
-        fail(
-          'rule.context',
-          `规则 ${rule.id} 的归属、种类和派生目标不能更改。`,
-        );
-      const {
-        id,
-        type: _type,
-        kind: _kind,
-        contextRef: _context,
-        target: _target,
-        ...patch
-      } = rule;
-      updateRuleMutator(draft, id, patch);
-    } else createdIds.push(createRuleMutator(draft, rule, item.index).id);
+    if (existing) updateRuleDefinition(draft, existing, rule, false);
+    else createdIds.push(createRuleMutator(draft, rule, item.index).id);
   }
   for (const id of removeIds) deleteRuleMutator(draft, id, { cascade });
   return { createdIds };

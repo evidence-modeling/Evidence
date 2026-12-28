@@ -4,7 +4,7 @@ import {
   fulfillmentRolePartners,
   responsibleRoleOptions,
 } from '@evidence/model-core';
-import { requireEntity } from './guards.js';
+import { fail, requireEntity } from './guards.js';
 
 export function assertResponsibleRoleBinding(
   draft: DomainModelDocument,
@@ -13,7 +13,7 @@ export function assertResponsibleRoleBinding(
 ): void {
   const evidence = requireEntity(draft, evidenceRef);
   if (!isEvidenceEntity(evidence) || evidence.kind === 'contract')
-    throw new Error('请选择可绑定责任角色的业务凭证。');
+    fail('context.responsibility', '请选择可绑定责任角色的业务凭证。');
   if (responsibleRoleRef !== undefined) {
     const graph = createDomainGraph(draft);
     const options = responsibleRoleOptions(graph, evidence);
@@ -25,11 +25,15 @@ export function assertResponsibleRoleBinding(
         const roleLabel =
           graph.getEntity(responsibleRoleRef)?.label ?? responsibleRoleRef;
         const allowedLabels = options.map(({ label }) => label).join('、');
-        throw new Error(
+        fail(
+          'relationship.fulfillment.sameResponsibleRole',
           `履约请求与履约确认必须由不同参与方角色负责。配对端「${partner.label}」已由「${roleLabel}」负责。可选角色：${allowedLabels || '无'}。若需表达该方核对或内部留痕，请单列普通凭证。`,
         );
       }
-      throw new Error('请选择凭证所属上下文中可承担责任的参与方角色。');
+      fail(
+        'context.responsibility',
+        '请选择凭证所属上下文中可承担责任的参与方角色。',
+      );
     }
   }
 }

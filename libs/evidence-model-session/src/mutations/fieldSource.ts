@@ -62,7 +62,7 @@ export function bindKeyDataSourceMutator(
 ): OperatorResult {
   const evidence = requireEntity(draft, evidenceRef);
   if (!isEvidenceEntity(evidence))
-    throw new Error('请选择凭证上的关键数据项。');
+    fail('attribute.source', '请选择凭证上的关键数据项。');
   const existing = findAttribute(evidence, attribute);
   const field =
     existing ??
@@ -108,7 +108,7 @@ export function bindKeyDataSourceMutator(
       rule.target?.entityRef !== evidenceRef ||
       rule.target.attribute !== attribute)
   )
-    throw new Error('已有派生规则与当前字段不匹配，请先核对来源。');
+    fail('attribute.source', '已有派生规则与当前字段不匹配，请先核对来源。');
   // In-progress models may already owe other source decisions. Reject only errors this edit introduces.
   const existingErrors = new Set(analyzeTraceability(draft).errors);
   const createdIds: string[] = [];
@@ -131,7 +131,7 @@ export function bindKeyDataSourceMutator(
     else bindRule(decision.rule);
   } else {
     if (!evidence.contextRef || !field.valueType)
-      throw new Error('派生字段需要已声明的上下文和数据类型。');
+      fail('attribute.source', '派生字段需要已声明的上下文和数据类型。');
     const candidates = collectCelCandidates({
       graph,
       entityRef: evidenceRef,
@@ -142,7 +142,10 @@ export function bindKeyDataSourceMutator(
       candidates,
     });
     if (!analysis.ok)
-      throw new Error(analysis.diagnostics.map((d) => d.message).join('、'));
+      fail(
+        'rule.celInvalid',
+        analysis.diagnostics.map((d) => d.message).join('、'),
+      );
     if (rule)
       updateRuleMutator(draft, rule.id, { expression: decision.expression });
     else

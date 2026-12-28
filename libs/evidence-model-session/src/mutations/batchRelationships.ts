@@ -9,37 +9,32 @@ import { EntityRefSchema, entityIdOf } from './resolveRef.js';
 import {
   createTypedRelationshipMutator,
   deleteRelationshipMutator,
-  setRelationshipFlowMutator,
+  updateRelationshipMutator,
 } from './relationshipMutations.js';
-import { assertRelationshipValid } from './relationshipGuards.js';
 import { fail } from './guards.js';
 
-export const UpsertRelationshipItemSchema = z
-  .strictObject(RelationshipASTSchema.shape)
-  .omit({
-    id: true,
-    type: true,
-    representativeRefs: true,
-  })
-  .partial()
-  .extend({
-    relationshipId: DomainIdSchema.optional().describe(
-      '仅更新既有关系时传入其 ID；新建关系必须省略。',
-    ),
-    sourceRef: EntityRefSchema.optional(),
-    targetRef: EntityRefSchema.optional(),
-    sourceCardinality: CardinalityASTSchema.nullish(),
-    targetCardinality: CardinalityASTSchema.nullish(),
-    terminalRemedyKind:
-      RelationshipASTSchema.shape.terminalRemedyKind.nullish(),
-    notes: RelationshipASTSchema.shape.notes.nullish(),
-    breachRuleRef: RelationshipASTSchema.shape.breachRuleRef.nullish(),
-  })
-  .refine(
-    ({ relationshipId, sourceRef, targetRef, kind }) =>
-      !!relationshipId || !!(sourceRef && targetRef && kind),
-    '请提供关系 ID 或两端对象和关系类型。',
-  );
+export const RelationshipPatchSchema = z.strictObject({
+  label: RelationshipASTSchema.shape.label.optional(),
+  flowKind: RelationshipASTSchema.shape.flowKind,
+  sourceCardinality: CardinalityASTSchema.nullish(),
+  targetCardinality: CardinalityASTSchema.nullish(),
+  terminalRemedyKind: RelationshipASTSchema.shape.terminalRemedyKind.nullish(),
+  notes: RelationshipASTSchema.shape.notes.nullish(),
+  breachRuleRef: RelationshipASTSchema.shape.breachRuleRef.nullish(),
+});
+
+export const UpsertRelationshipItemSchema = RelationshipPatchSchema.extend({
+  relationshipId: DomainIdSchema.optional().describe(
+    '仅更新既有关系时传入其 ID；新建关系必须省略。',
+  ),
+  sourceRef: EntityRefSchema.optional(),
+  targetRef: EntityRefSchema.optional(),
+  kind: RelationshipASTSchema.shape.kind.optional(),
+}).refine(
+  ({ relationshipId, sourceRef, targetRef, kind }) =>
+    !!relationshipId || !!(sourceRef && targetRef && kind),
+  '请提供关系 ID 或两端对象和关系类型。',
+);
 
 export const UpsertRelationshipsInputSchema = z.strictObject({
   relationships: z.array(UpsertRelationshipItemSchema).min(1),
@@ -127,25 +122,15 @@ export function upsertRelationships(
         [],
         { ...relationshipTarget, reference: edge.id },
       );
-    if (breachRuleRef === null) delete edge.breachRuleRef;
-    else if (breachRuleRef !== undefined) edge.breachRuleRef = breachRuleRef;
-    if (flowKind !== undefined || terminalRemedyKind !== undefined)
-      setRelationshipFlowMutator(
-        draft,
-        edge.id,
-        flowKind ?? edge.flowKind ?? 'primary',
-        { terminalRemedyKind, notes },
-      );
-    else if (notes === null) delete edge.notes;
-    else if (notes !== undefined) edge.notes = notes;
-    if (label !== undefined) edge.label = label;
-    if (sourceCardinality === null) delete edge.sourceCardinality;
-    else if (sourceCardinality !== undefined)
-      edge.sourceCardinality = sourceCardinality;
-    if (targetCardinality === null) delete edge.targetCardinality;
-    else if (targetCardinality !== undefined)
-      edge.targetCardinality = targetCardinality;
-    assertRelationshipValid(draft, edge);
+    updateRelationshipMutator(draft, edge, {
+      label,
+      flowKind,
+      terminalRemedyKind,
+      breachRuleRef,
+      notes,
+      sourceCardinality,
+      targetCardinality,
+    });
   }
   return { createdIds };
 }

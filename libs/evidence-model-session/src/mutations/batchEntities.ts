@@ -19,7 +19,11 @@ import {
   type DomainModelDocument,
   type EntityAST,
 } from '@evidence/schema';
-import { createDomainGraph, storyCapabilitySource } from '@evidence/model-core';
+import {
+  createDomainGraph,
+  storyCapabilitySource,
+  type DomainGraph,
+} from '@evidence/model-core';
 import { nonEmptyText } from '../operators/inputSchemas.js';
 import {
   addAttributeMutator,
@@ -65,7 +69,7 @@ export const AttributeDraftSchema = AttributeASTSchema.extend({
 }).describe(
   '生长算子会为新建凭证的标准时标自动补齐 timeRole。只传声明的字段，不传 immutable 等额外键。',
 );
-const AttributePatchSchema = AttributeDraftSchema.partial().extend({
+export const AttributePatchSchema = AttributeDraftSchema.partial().extend({
   keyData: z.boolean().optional(),
   immutable: z.literal(true).nullish(),
 });
@@ -105,6 +109,20 @@ const TransformSchema = z.discriminatedUnion('kind', [
   }),
   SplitToPairDraftSchema,
 ]);
+export const EntityFieldsPatchSchema = z.strictObject({
+  aliases: z.array(nonEmptyText).nullish(),
+  notes: nonEmptyText.nullish(),
+  contextRef: EntityRefSchema.nullish(),
+  stage: EvidenceStageSchema.nullish(),
+  responsibleRoleRef: EntityRefSchema.nullish(),
+  roleRefs: z.array(EntityRefSchema).nullish(),
+  callbackRoleRefs: z.array(EntityRefSchema).min(1).nullish(),
+  asyncAcceptance: z.literal(true).nullish(),
+  fulfillmentAction: FulfillmentActionSchema.nullish(),
+  entryPlacement: z.enum(['anchored', 'top_level']).nullish(),
+  subjectMatter: z.literal('service').nullish(),
+});
+
 export const UpsertEntityItemSchema = z.strictObject({
   ref: EntityRefSchema.optional(),
   key: EntityKeySchema.optional(),
@@ -119,17 +137,7 @@ export const UpsertEntityItemSchema = z.strictObject({
       EvidenceKindSchema,
     ])
     .optional(),
-  aliases: z.array(nonEmptyText).nullish(),
-  notes: nonEmptyText.nullish(),
-  contextRef: EntityRefSchema.nullish(),
-  stage: EvidenceStageSchema.nullish(),
-  responsibleRoleRef: EntityRefSchema.nullish(),
-  roleRefs: z.array(EntityRefSchema).nullish(),
-  callbackRoleRefs: z.array(EntityRefSchema).min(1).nullish(),
-  asyncAcceptance: z.literal(true).nullish(),
-  fulfillmentAction: FulfillmentActionSchema.nullish(),
-  entryPlacement: z.enum(['anchored', 'top_level']).nullish(),
-  subjectMatter: z.literal('service').nullish(),
+  ...EntityFieldsPatchSchema.shape,
   attributes: z
     .strictObject({
       upsert: z
@@ -177,9 +185,8 @@ export const UpsertEntityItemSchema = z.strictObject({
 export const UpsertEntitiesInputSchema = z.strictObject({
   entities: z.array(UpsertEntityItemSchema).min(1),
 });
-type EntityItem = z.output<typeof UpsertEntityItemSchema>;
 
-function resolveSource(
+export function resolveSource(
   draft: DomainModelDocument,
   source: z.output<typeof SourceDraftSchema>,
 ) {
@@ -209,65 +216,81 @@ export function bindFieldSource(
   return bindKeyDataSourceMutator(draft, { evidenceRef, attribute, decision });
 }
 
+const entityPatchFields = Object.keys(
+  EntityFieldsPatchSchema.shape,
+) as (keyof typeof EntityFieldsPatchSchema.shape)[];
+
 function entityPatch(
   draft: DomainModelDocument,
-  item: EntityItem,
+  fields: z.output<typeof EntityFieldsPatchSchema>,
   category: EntityAST['category'],
+  reference: string,
+): Partial<EntityAST> {
+  const patch: [keyof typeof fields, string | string[] | true | undefined][] =
+    [];
+  for (const field of entityPatchFields) {
+    const value = fields[field];
+    if (value === undefined) continue;
+    if (
+      category !== 'evidence' &&
+      field !== 'aliases' &&
+      field !== 'notes' &&
+      !(field === 'contextRef' && category !== 'context') &&
+      !(field === 'roleRefs' && category === 'participant')
+    )
+      fail('entity.shape', `字段 ${field} 不适用于 ${reference}。`);
+    if (field === 'roleRefs' || field === 'callbackRoleRefs')
+      patch.push([field, fields[field]?.map((ref) => entityIdOf(draft, ref))]);
+    else if (field === 'contextRef' || field === 'responsibleRoleRef') {
+      const ref = fields[field];
+      patch.push([field, ref == null ? undefined : entityIdOf(draft, ref)]);
+    } else patch.push([field, value ?? undefined]);
+  }
+  return Object.fromEntries(patch);
+}
+
+export function collectEntityEdit(
+  draft: DomainModelDocument,
+  edits: Map<EntityAST, Partial<EntityAST>>,
+  entity: EntityAST,
+  fields: z.output<typeof EntityFieldsPatchSchema>,
 ) {
-  const {
-    contextRef,
-    responsibleRoleRef,
-    roleRefs,
-    callbackRoleRefs,
-    aliases,
-    notes,
-    stage,
-    asyncAcceptance,
-    fulfillmentAction,
-    entryPlacement,
-    subjectMatter,
-  } = item;
-  const fields = {
-    contextRef,
-    responsibleRoleRef,
-    roleRefs,
-    callbackRoleRefs,
-    aliases,
-    notes,
-    stage,
-    asyncAcceptance,
-    fulfillmentAction,
-    entryPlacement,
-    subjectMatter,
-  };
-  const patch = Object.fromEntries(
-    Object.entries(fields)
-      .filter(([, value]) => value !== undefined)
-      .map(([field, value]) => {
-        if (
-          category !== 'evidence' &&
-          field !== 'aliases' &&
-          field !== 'notes' &&
-          !(field === 'contextRef' && category !== 'context') &&
-          !(field === 'roleRefs' && category === 'participant')
-        )
-          fail(
-            'entity.shape',
-            `字段 ${field} 不适用于 ${item.ref ?? item.key}。`,
-          );
-        if (value !== null) {
-          if (field.endsWith('Refs'))
-            return [
-              field,
-              (value as string[]).map((ref) => entityIdOf(draft, ref)),
-            ];
-          if (field.endsWith('Ref'))
-            return [field, entityIdOf(draft, value as string)];
-        }
-        return [field, value ?? undefined];
-      }),
-  );
-  return patch;
+  const patch = entityPatch(draft, fields, entity.category, entity.key);
+  const previous = edits.get(entity);
+  if (previous) Object.assign(previous, patch);
+  else if (Object.keys(patch).length) edits.set(entity, patch);
+}
+
+export function applyEntityEditBatch(
+  draft: DomainModelDocument,
+  patches: ReadonlyMap<EntityAST, Partial<EntityAST>>,
+): void {
+  const structuralEdits = new Map<string, EntityAST>();
+  const rebindTargets: EntityAST[] = [];
+  for (const [entity, patch] of patches) {
+    if (!hasStructuralEntityPatch(patch)) continue;
+    const next = { ...entity };
+    assignFields(next, patch);
+    structuralEdits.set(entity.id, next);
+    if (Object.hasOwn(patch, 'responsibleRoleRef')) rebindTargets.push(next);
+  }
+  // Check both ends against the final batch, before writing either end.
+  if (rebindTargets.length) {
+    const preview = {
+      ...draft,
+      entities: draft.entities.map(
+        (entity) => structuralEdits.get(entity.id) ?? entity,
+      ),
+    };
+    for (const next of rebindTargets)
+      assertResponsibleRoleBinding(
+        preview,
+        next.id,
+        next.category === 'evidence' ? next.responsibleRoleRef : undefined,
+      );
+  }
+  assertEntityEdits(draft, [...structuralEdits.values()]);
+  for (const [entity, patch] of patches) assignFields(entity, patch);
 }
 
 const creationOrder = ['context', 'role', 'participant', 'evidence'];
@@ -316,7 +339,7 @@ export function upsertEntities(
       label,
       name,
       ...(attributes?.length && { attributes }),
-      ...entityPatch(draft, item, category!),
+      ...entityPatch(draft, item, category!, identity.key),
     } as EntityAST);
   }
   const createdIds = identities.map(({ id }) => id);
@@ -328,36 +351,9 @@ export function upsertEntities(
       (item.kind && item.kind !== entity.kind)
     )
       fail('entity.shape', `请对 ${entity.key} 使用显式结构变换。`);
-    const patch = entityPatch(draft, item, entity.category);
-    if (Object.keys(patch).length)
-      patches.set(entity, { ...patches.get(entity), ...patch });
+    collectEntityEdit(draft, patches, entity, item);
   }
-  const structuralEdits = new Map<string, EntityAST>();
-  const rebindTargets: EntityAST[] = [];
-  for (const [entity, patch] of patches) {
-    if (!hasStructuralEntityPatch(patch)) continue;
-    const next = { ...entity };
-    assignFields(next, patch);
-    structuralEdits.set(entity.id, next);
-    if (Object.hasOwn(patch, 'responsibleRoleRef')) rebindTargets.push(next);
-  }
-  // Check both ends against the final batch, before writing either end.
-  if (rebindTargets.length) {
-    const preview = {
-      ...draft,
-      entities: draft.entities.map(
-        (entity) => structuralEdits.get(entity.id) ?? entity,
-      ),
-    };
-    for (const next of rebindTargets)
-      assertResponsibleRoleBinding(
-        preview,
-        next.id,
-        next.category === 'evidence' ? next.responsibleRoleRef : undefined,
-      );
-  }
-  assertEntityEdits(draft, [...structuralEdits.values()]);
-  for (const [entity, patch] of patches) assignFields(entity, patch);
+  applyEntityEditBatch(draft, patches);
 
   for (const { item, entity, key } of entries) {
     const id = entity?.id ?? entityIdOf(draft, key!);
@@ -461,35 +457,35 @@ export function upsertEntities(
       );
     }
   }
-  preserveReferenceSamples(draft, entries);
+  if (draft.stories.length) {
+    let graph: DomainGraph | undefined;
+    const getGraph = () => (graph ??= createDomainGraph(draft));
+    for (const { item, entity } of entries) {
+      if (!entity || (!item.attributes?.upsert && !item.keyDataSources))
+        continue;
+      for (const field of entity.attributes ?? [])
+        preserveReferenceSample(draft, entity, field, getGraph);
+    }
+  }
   return { createdIds };
 }
 
 // An input promoted to an upstream reference is now an output. Keep the
 // original example as a replay assertion in the same undoable transaction.
-function preserveReferenceSamples(
+export function preserveReferenceSample(
   draft: DomainModelDocument,
-  entries: readonly { item: EntityItem; entity: EntityAST | undefined }[],
-) {
-  if (!draft.stories.length) return;
-  let graph: ReturnType<typeof createDomainGraph> | undefined;
-  for (const { item, entity } of entries) {
-    if (!entity || (!item.attributes?.upsert && !item.keyDataSources)) continue;
-    for (const field of entity.attributes ?? []) {
-      if (field.source?.kind !== 'reference') continue;
-      // A confirmation may legitimately carry an observed capability result.
-      if (
-        entity.kind === 'fulfillment_confirmation' &&
-        storyCapabilitySource(
-          entity,
-          field,
-          (graph ??= createDomainGraph(draft)),
-        )
-      )
-        continue;
-      preserveComputedSample(draft, entity.id, field.name);
-    }
-  }
+  entity: EntityAST,
+  field: AttributeAST,
+  graph = () => createDomainGraph(draft),
+): void {
+  if (!draft.stories.length || field.source?.kind !== 'reference') return;
+  // A confirmation may legitimately carry an observed capability result.
+  if (
+    entity.kind === 'fulfillment_confirmation' &&
+    storyCapabilitySource(entity, field, graph())
+  )
+    return;
+  preserveComputedSample(draft, entity.id, field.name);
 }
 
 export function summarizeEntities({
