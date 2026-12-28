@@ -276,6 +276,52 @@ it('rolls back a valid prefix when the next operator edits a missing step', () =
   expect(s.canUndo()).toBe(false);
 });
 
+it.each([
+  { op: 'remove', kind: 'unknown', ref: 'payment' },
+  { op: 'link', kind: { toString: 'references' } },
+  { op: 'create', entity: null },
+  { op: 'declare_fields', ref: 'payment', fields: {} },
+  { op: 'story', story: null },
+  { op: 'journey' },
+  { op: 'assumption', assumption: {} },
+  { op: 'dispute', dispute: { title: 42 } },
+  { op: 'rule', rule: { label: '计价', bindings: {} } },
+  {
+    op: 'change_rule',
+    ref: 'rule.contract-total',
+    expression: '1',
+    bindings: { amount: null },
+  },
+])(
+  'rejects a malformed serialized $op without committing a valid prefix',
+  (command) => {
+    const s = session();
+    const before = s.getDocument();
+    const request = plan(s, {
+      origin: ui,
+      command: { op: 'rename', ref: before.entities[0].id, label: '新标题' },
+    });
+    request.commands.push(JSON.parse(JSON.stringify({ origin: cli, command })));
+    expect(s.applyPlan(request, scope)).toMatchObject({
+      status: 'invalid',
+      diagnostics: [{ code: 'plan.shape', origin: cli }],
+    });
+    expect(s.getDocument()).toBe(before);
+    expect(s.canUndo()).toBe(false);
+  },
+);
+
+it('does not interpret a missing command array as a no-op or a missing baseline as a stale revision', () => {
+  const s = session();
+  for (const request of [{ base: s.version() }, { commands: [] }])
+    expect(
+      s.preparePlan(JSON.parse(JSON.stringify(request)), scope),
+    ).toMatchObject({
+      status: 'invalid',
+      diagnostics: [{ code: 'plan.invalid' }],
+    });
+});
+
 it('rejects missing or malformed origins without inventing an EML position', () => {
   const s = session();
   const before = s.getDocument();

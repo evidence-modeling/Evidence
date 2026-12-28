@@ -1,3 +1,4 @@
+import { DomainModelValidationError } from '@evidence/model-core';
 import type {
   ChangeCommand,
   CommandOrigin,
@@ -132,7 +133,11 @@ export function executeCommands(
 
   const reads = readPolicy(commands);
   return executeDraft(before, {
-    onError: observer?.onError,
+    onError(error, draft) {
+      if (observer) observer.onError(error, draft);
+      else if (error instanceof DomainModelValidationError)
+        locations.locateRemovedDependencies(draft, commands);
+    },
     maintainReads,
     reads,
     readEdits:
@@ -211,13 +216,13 @@ export function executeCommands(
             if (allowed)
               fail('transaction.invalidSource', '未授权修改跨上下文的故事。');
             const { story } = cmd;
-            locations.locateStory(story, locations.at, stepOrigins);
             const result = stageStoryChanges(
               draft,
               UpsertStoriesInputSchema.parse({
                 stories: [{ kind: 'fulfillment', story }],
               }),
             );
+            locations.locateStory(story, locations.at, stepOrigins);
             observer?.onResult(result);
             break;
           }
@@ -257,6 +262,8 @@ export function executeCommands(
             ctx.flushRoots();
             locations.at = origin;
             host(draft, cmd, ctx);
+            if (cmd.op === 'describe_flow' && cmd.type === 'read_story')
+              locations.record(cmd.id);
             if (cmd.op === 'domain_story' || cmd.op === 'read_story')
               locations.locateStory(cmd.story, locations.at, stepOrigins);
             if (cmd.op === 'edit_story')

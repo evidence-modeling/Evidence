@@ -8,6 +8,7 @@ import { DomainModelValidationError } from '@evidence/model-core';
 import {
   CommandOriginSchema,
   MAX_PLAN_OPERATIONS,
+  type ChangeCommand,
   type ChangePlan,
   type ModelVersion,
   type PlanDiagnostic,
@@ -29,6 +30,52 @@ export type PlanResult =
   | { status: 'unchanged'; document: DomainModelDocument }
   | { status: 'stale'; base: ModelVersion }
   | { status: 'invalid'; diagnostics: PlanDiagnostic[] };
+
+// Only guard fields read before the command's domain schema can run (e.g.
+// before identity allocation or reference binding). Do not parse a model twice.
+function readablePayload(cmd: ChangeCommand): boolean {
+  switch (cmd.op) {
+    case 'create':
+      return typeof cmd.entity?.key === 'string';
+    case 'remove':
+      return (
+        typeof cmd.ref === 'string' &&
+        ['entity', 'relationship', 'rule', 'story', 'journey'].includes(
+          cmd.kind,
+        )
+      );
+    case 'declare_fields':
+      return Array.isArray(cmd.fields);
+    case 'assumption':
+      return typeof cmd.assumption?.summary === 'string';
+    case 'dispute':
+      return typeof cmd.dispute?.title === 'string';
+    case 'story':
+      return isRecord(cmd.story);
+    case 'journey':
+      return isRecord(cmd.journey);
+    case 'rule':
+      if (
+        !cmd.rule ||
+        typeof cmd.rule.label !== 'string' ||
+        !(cmd.rule.kind === 'derivation'
+          ? typeof cmd.rule.target?.attribute === 'string'
+          : isRecord(cmd.rule.trigger))
+      )
+        return false;
+      return readableBindings(cmd.rule.bindings);
+    case 'change_rule':
+      return (
+        typeof cmd.expression === 'string' && readableBindings(cmd.bindings)
+      );
+    default:
+      return true;
+  }
+}
+
+function readableBindings(value: unknown) {
+  return isRecord(value) && Object.values(value).every(isRecord);
+}
 
 /** The session binds the baseline. Synchronous operator planners and portable
  * plans share the same envelope checks and isolated candidate execution. */
@@ -72,6 +119,17 @@ export function executeChangePlan(
           { code: 'plan.invalid', message: '建模指令或变更来源无效。' },
         ],
       };
+    if (!readablePayload(entry.command))
+      return {
+        status: 'invalid',
+        diagnostics: [
+          {
+            code: 'plan.shape',
+            origin: entry.origin,
+            message: '建模指令缺少必要字段或字段类型错误。',
+          },
+        ],
+      };
   }
 
   const locations = new CommandLocations(plan.commands[0].origin);
@@ -108,7 +166,12 @@ export function executeChangePlan(
         status: 'invalid',
         diagnostics: [
           {
-            origin: locations.at,
+            origin:
+              error instanceof ModelMutationError &&
+              error.code === 'flow.notFound' &&
+              error.location
+                ? locations.origin(error.location.objectRef, '')
+                : locations.at,
             code:
               error instanceof ModelMutationError ? error.code : 'plan.shape',
             message:

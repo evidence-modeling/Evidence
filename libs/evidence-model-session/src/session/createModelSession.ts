@@ -281,6 +281,13 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
     scope: PlanExecutionScope,
     observer?: CommandObserver,
   ) {
+    if (!plan?.base || !Array.isArray(plan.commands))
+      return {
+        status: 'invalid' as const,
+        diagnostics: [
+          { code: 'plan.invalid', message: '缺少计划基线或有序指令。' },
+        ],
+      };
     const base = version();
     if (
       plan.base.revision !== base.revision ||

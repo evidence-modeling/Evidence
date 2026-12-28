@@ -48,6 +48,35 @@ ChangeStep(s.confirm,{values:{paidMinorUnits:300}})`,
   expect(session.canUndo()).toBe(false);
 });
 
+it('locates a broken journey at the removal of its root, not an unrelated later rename', () => {
+  const document = createRehearsablePaymentModel();
+  document.journeys.push({
+    type: 'journey',
+    id: 'journey.payment',
+    title: '付款旅程',
+    rootStoryId: 'payment',
+    roleBindings: [],
+    prerequisiteBindings: [],
+  });
+  const session = createModelSession({ document });
+  const candidate = prepare(
+    session,
+    `  Remove(FindStory("正常付款"))
+Change(FindParty("卖方销售"),{label:"销售代表"})`,
+  );
+  expect(candidate).toMatchObject({
+    status: 'invalid',
+    diagnostics: expect.arrayContaining([
+      expect.objectContaining({
+        code: 'journey.binding',
+        origin: { kind: 'eml', line: 1, column: 3 },
+      }),
+    ]),
+  });
+  expect(session.getDocument()).toBe(document);
+  expect(session.canUndo()).toBe(false);
+});
+
 const target = { storyId: 'payment', stepId: 'confirm' };
 const assumption: Assumption = {
   type: 'assumption',
@@ -321,6 +350,37 @@ it('reopens the same accepted dispute on either path when the proof timestamp ch
   expect(manual.getDocument()).toEqual(document);
 });
 
+it('traces each broken target in the same review to its own removal', () => {
+  const document = createRehearsablePaymentModel();
+  document.stories.push({
+    ...document.stories[0]!,
+    id: 'other',
+    title: '另一笔付款',
+  });
+  document.assumptions = [
+    { ...assumption, targetRefs: [target, { ...target, storyId: 'other' }] },
+  ];
+  const session = createModelSession({ document });
+  const result = prepare(
+    session,
+    `Remove(FindStory("正常付款"))
+Remove(FindStory("另一笔付款"))
+Change(FindParty("卖方销售"),{label:"销售代表"})`,
+  );
+  assert(result.status === 'invalid');
+  expect(
+    result.diagnostics
+      .filter(({ code }) => code === 'story.reviewReference')
+      .map(({ origin }) => origin),
+  ).toEqual([
+    { kind: 'eml', line: 1, column: 1 },
+    { kind: 'eml', line: 1, column: 1 },
+    { kind: 'eml', line: 2, column: 1 },
+    { kind: 'eml', line: 2, column: 1 },
+  ]);
+  expect(session.getDocument()).toBe(document);
+});
+
 it('rejects dangling EML review targets while story deletion recycles only reviews of the removed story', () => {
   const document = createRehearsablePaymentModel();
   const other = { ...document.stories[0], id: 'other', title: '另一笔付款' };
@@ -329,11 +389,18 @@ it('rejects dangling EML review targets while story deletion recycles only revie
   document.assumptions = [{ ...assumption, targetRefs: [target, survivor] }];
   document.disputes = [dispute];
   const session = createModelSession({ document });
-  const result = prepare(session, 'Remove(FindStory("正常付款"))');
+  const result = prepare(
+    session,
+    `Remove(FindStory("正常付款"))
+Change(FindParty("卖方销售"),{label:"销售代表"})`,
+  );
   expect(result).toMatchObject({
     status: 'invalid',
     diagnostics: expect.arrayContaining([
-      expect.objectContaining({ code: 'story.reviewReference' }),
+      expect.objectContaining({
+        code: 'story.reviewReference',
+        origin: { kind: 'eml', line: 1, column: 1 },
+      }),
     ]),
   });
   expect(session.getDocument()).toEqual(document);

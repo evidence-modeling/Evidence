@@ -1,4 +1,9 @@
-import type { CommandOrigin } from '@evidence/model-core/change-plan';
+import { buildStoryDependencyGraph } from '@evidence/model-core';
+import type {
+  CommandOrigin,
+  PlannedCommand,
+} from '@evidence/model-core/change-plan';
+import type { DomainModelDocument } from '@evidence/schema';
 
 /** Retain the origin of each final object and step, including delayed work. */
 export class CommandLocations {
@@ -28,6 +33,73 @@ export class CommandLocations {
     this.positions.set(id, this.at);
   };
 
+  /** Validation reports the surviving owner, not the missing flow. Only infer
+   * origins for unchanged dependents; a direct edit has better provenance. */
+  locateRemovedDependencies(
+    document: DomainModelDocument,
+    commands: readonly PlannedCommand[],
+  ) {
+    let removed: Map<string, CommandOrigin> | undefined;
+    for (const { command, origin } of commands) {
+      if (
+        command.op === 'remove' &&
+        (command.kind === 'story' || command.kind === 'journey')
+      )
+        (removed ??= new Map()).set(command.ref, origin);
+    }
+    if (!removed) return;
+    for (const story of document.stories) removed.delete(story.id);
+    for (const journey of document.journeys) removed.delete(journey.id);
+    if (!removed.size) return;
+    // The dependency graph includes missing nodes; Map iteration visits newly
+    // affected descendants too, without recursively walking long lineages.
+    const causes = removed;
+    const graph = buildStoryDependencyGraph(document.stories);
+    for (const [id, at] of causes)
+      if (graph.hasNode(id))
+        graph.forEachOutNeighbor(id, (child) => {
+          if (!causes.has(child)) causes.set(child, at);
+        });
+    for (const [id, at] of causes)
+      if (!this.positions.has(id)) this.positions.set(id, at);
+    const inherit = (owner: string, field: string, ref: string | undefined) => {
+      if (!ref || this.positions.has(owner)) return;
+      const at = causes.get(ref);
+      if (at) (this.dependencies ??= new Map()).set(`${owner}:${field}`, at);
+    };
+    for (const journey of document.journeys) {
+      inherit(journey.id, 'rootStoryId', journey.rootStoryId);
+      for (const [i, id] of (journey.prerequisites ?? []).entries())
+        inherit(journey.id, `prerequisites[${i}]`, id);
+      for (const field of ['prerequisiteBindings', 'roleBindings'] as const)
+        for (const [i, binding] of journey[field].entries())
+          inherit(journey.id, `${field}[${i}]`, binding.providerStoryId);
+      const at = this.dependencies?.get(`${journey.id}:rootStoryId`);
+      if (at) causes.set(journey.id, at);
+    }
+    for (const read of document.readStories)
+      for (const [i, edge] of (read.prerequisites ?? []).entries())
+        inherit(read.id, `prerequisites[${i}]`, edge.storyId);
+    for (const item of document.assumptions ?? [])
+      for (const [i, target] of item.targetRefs.entries())
+        inherit(item.id, `targetRefs[${i}]`, target.storyId);
+    for (const item of document.disputes ?? []) {
+      inherit(item.id, 'fieldTarget', item.fieldTarget?.targetStepRef.storyId);
+      for (const [i, fact] of item.evidenceChain.entries())
+        inherit(item.id, `evidenceChain[${i}]`, fact.stepRef.storyId);
+    }
+    for (const rule of document.rules)
+      for (const [i, example] of (rule.counterexamples ?? []).entries())
+        inherit(rule.id, `counterexamples[${i}]`, example.storyId);
+  }
+
+  private dependencies?: Map<string, CommandOrigin>;
+  private dependency(objectId: string, path: string) {
+    if (!this.dependencies) return;
+    const field = path.split('.', 2)[1];
+    return this.dependencies.get(`${objectId}:${field}`);
+  }
+
   origin(objectId: string | undefined, path: string) {
     if (!objectId) return this.at;
     const step = /\.steps(?:\.|\[)(\d+)/u.exec(path)?.[1];
@@ -35,6 +107,11 @@ export class CommandLocations {
       step === undefined
         ? undefined
         : this.stepPositions.get(objectId)?.[Number(step)];
-    return authored ?? this.positions.get(objectId) ?? this.at;
+    return (
+      authored ??
+      this.positions.get(objectId) ??
+      this.dependency(objectId, path) ??
+      this.at
+    );
   }
 }

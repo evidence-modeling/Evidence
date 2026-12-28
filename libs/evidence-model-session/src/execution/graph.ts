@@ -1,4 +1,4 @@
-import { AttributeASTSchema } from '@evidence/schema';
+import { AttributeASTSchema, RelationshipKindSchema } from '@evidence/schema';
 import {
   hasGrant,
   type AuthoringCommand,
@@ -28,7 +28,7 @@ export function applyGraphEdit(
   switch (cmd.op) {
     case 'link': {
       const { createdIds } = createTypedRelationshipMutator(draft, {
-        kind: cmd.kind,
+        kind: RelationshipKindSchema.parse(cmd.kind),
         sourceRef: id(cmd.sourceRef),
         targetRef: id(cmd.targetRef),
         label: {
