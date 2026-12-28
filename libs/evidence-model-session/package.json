@@ -46,7 +46,15 @@
       "layer:domain",
       "platform:universal",
       "scope:model"
-    ]
+    ],
+    "targets": {
+      "test": {
+        "inputs": [
+          "...",
+          "{workspaceRoot}/eslint.config.mjs"
+        ]
+      }
+    }
   },
   "dependencies": {
     "@evidence/cel": "workspace:*",

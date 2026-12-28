@@ -6,39 +6,59 @@ import * as jsoncParser from 'jsonc-eslint-parser';
 // Check class fragments at their definition too, including variants passed to cn().
 const arbitraryHexColor = String.raw`/(?:[\w-]+-\[|\[[\w-]+:)[^\s\]]*#[a-fA-F0-9]{3,8}\b[^\s\]]*\]/`;
 const desktopRenderer = 'apps/desktop/src/renderer/**/*.{ts,tsx}';
+const desktopPreload = 'apps/desktop/src/preload/**/*.ts';
 const desktopFeatureSources = 'libs/desktop/feature-*/src/**/*.{ts,tsx}';
-const desktopModelEditors = [desktopRenderer, desktopFeatureSources];
 const desktopReactLibraries = 'libs/desktop/{feature-*,ui-chat,ui-kit}';
-const tests = ['**/*.{spec,test}.{ts,tsx}'];
+const desktopBrowserSources = `${desktopReactLibraries}/src/**/*.{ts,tsx}`;
+const desktopModelEditors = [desktopRenderer, desktopFeatureSources];
+const sourceExtensions = '{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
+const tests = [`**/*.{spec,test}.${sourceExtensions}`];
 const retiredJsonImports = [
   {
     name: 'canonicalize',
     message: 'Use compactCanonicalJson from @evidence/schema.',
   },
 ];
+const privateModelModule = {
+  regex: String.raw`(?:^@evidence/model-|(?:^|/)evidence-model-)(?:core|session)/(?:src|dist|execution|mutations|operators|selection|session)(?:/|$)`,
+  message: 'Use the public model package API.',
+};
 const privateModelImports = [
-  {
-    regex: String.raw`(?:^@evidence/model-|(?:^|/)evidence-model-)(?:core|session)/(?:src|dist|mutations|operators|selection|session)(?:/|$)`,
-    message: 'Use the public model package API.',
-  },
+  privateModelModule,
   {
     group: ['@evidence/model-core', '@evidence/model-session'],
-    importNamePattern: '^(?!executeOperator$).*(?:Mutator|Operator)$',
+    importNamePattern: '(?:Mutator|Operator)$',
     allowTypeImports: true,
     message: 'Dispatch a registered model operator.',
   },
 ];
+const evidencePackage = (packages) =>
+  `(?:^@evidence/|(?:^|/)evidence-)(?:${packages})(?:/|$)`;
+const localModelWriterPattern = `^@evidence/model-session$|${evidencePackage('model-io|runtime')}`;
 const editorWriteImports = {
-  group: ['@evidence/model-session'],
-  importNames: [
-    'MODEL_OPERATORS',
-    'createModelSession',
-    'applyModelPatches',
-    'executeOperator',
-    'prepareCommittedTransaction',
-  ],
-  message: 'Route editor mutations through the CLI workspace session.',
+  regex: `${localModelWriterPattern}|${evidencePackage('agent')}`,
+  allowTypeImports: true,
+  message: 'Request model edits through the Runtime editor port.',
 };
+const agentWriteImports = {
+  regex: localModelWriterPattern,
+  allowTypeImports: true,
+  message: 'Agent tools must request model writes through the Runtime host.',
+};
+const localModelWriteMethods =
+  'applyPlan|preparePlan|applyCommittedTransaction|applyCommittedTurn|reloadDocument|syncReads|lockDocument|captureCheckpoint|createModelSession|applyModelPatches';
+const localModelWriteSyntax = (message) => [
+  {
+    selector: `CallExpression[callee.type="MemberExpression"]:matches([callee.property.name=/^(${localModelWriteMethods})$/], [callee.property.value=/^(${localModelWriteMethods})$/])`,
+    message,
+  },
+  {
+    // Other clients, such as CodeMirror, also have a dispatch method.
+    selector:
+      'CallExpression[callee.type="MemberExpression"][callee.object.name=/^(session|modelSession)$/]:matches([callee.property.name="dispatch"], [callee.property.value="dispatch"])',
+    message,
+  },
+];
 const desktopSyntax = [
   {
     selector:
@@ -52,7 +72,7 @@ const desktopSyntax = [
   {
     selector:
       'CallExpression[callee.type="MemberExpression"]:matches([callee.property.name=/^(mutate|applyPatchBatch)$/], [callee.property.value=/^(mutate|applyPatchBatch)$/])',
-    message: 'Use session.dispatch with a typed operator command.',
+    message: 'Request model edits through the Runtime editor port.',
   },
 ];
 
@@ -67,8 +87,17 @@ const nativeImport = {
 };
 const fsPattern = '^(?:node:)?fs(?:/|$)';
 const fsMessage = 'Route filesystem I/O through @evidence/model-io.';
+const fsImport = { regex: fsPattern, message: fsMessage };
+const sessionHostImport = {
+  regex: `^(?:electron|@earendil-works/pi-coding-agent)(?:/|$)|${evidencePackage('agent')}`,
+  message: 'Model sessions are independent of the Agent and Electron hosts.',
+};
+const compilerIoImport = {
+  regex: `^(?:node:|(?:${builtinModules.join('|')})(?:/|$))`,
+  message: 'EML compilation is platform independent and does not perform I/O.',
+};
 const enginePackages =
-  'model-core|model-session|fulfillment|api|acceptance|acceptance-compiler|delivery-pipeline|sensors|model-io';
+  'model-core|model-session|fulfillment|compiler|api|acceptance|acceptance-compiler|delivery-pipeline|sensors|model-io';
 const rendererSensorsPattern = '^@evidence/sensors(?:/|$)';
 const rendererSensorsMessage =
   'Run sensors through the CLI workspace session; read diagnostics from evidence-model-core.';
@@ -131,11 +160,13 @@ const runtimeImportSyntax = (pattern, message) => {
       message,
     },
     {
-      selector: `TSImportEqualsDeclaration[moduleReference.expression.value=/${escaped}/]`,
+      selector: `TSImportEqualsDeclaration[importKind!="type"][moduleReference.expression.value=/${escaped}/]`,
       message,
     },
   ];
 };
+const runtimeImportsSyntax = (patterns) =>
+  patterns.flatMap(({ regex, message }) => runtimeImportSyntax(regex, message));
 
 // Nx sees a single project on both sides of these imports. Keep the
 // package-wide import restrictions when enforcing directions inside it.
@@ -163,11 +194,34 @@ function internalBoundary(
   };
 }
 
+const desktopHostImports = [rendererSensorsImport, nativeImport];
 const desktopEditorSyntax = [
   ...desktopSyntax,
-  ...runtimeImportSyntax(rendererSensorsPattern, rendererSensorsMessage),
-  ...runtimeImportSyntax(nativeImport.regex, nativeImport.message),
+  ...runtimeImportsSyntax(desktopHostImports),
 ];
+const desktopWriteSyntax = [
+  ...runtimeImportsSyntax([
+    privateModelModule,
+    ...desktopHostImports,
+    editorWriteImports,
+  ]),
+  ...localModelWriteSyntax(editorWriteImports.message),
+];
+const operatorExecutorImport = {
+  regex: String.raw`^(?:@evidence/model-session$|(?:\.\./)+index(?:\.[cm]?[jt]s)?$|\.\.?/(?:.*/)?(?:execution(?:/|$)|session/(?:changePlan|createModelSession|hostCommands|graphCommands|growthCommands|administrativeCommands|jsonPatches|transactions)(?:\.[cm]?[jt]s)?$))`,
+  allowTypeImports: true,
+  message: 'Registered operators build plans; only the session executes them.',
+};
+const modelBoundaryRules = (patterns) => ({
+  'no-restricted-imports': [
+    'error',
+    {
+      paths: retiredJsonImports,
+      patterns: [...privateModelImports, ...patterns],
+    },
+  ],
+  'no-restricted-syntax': ['error', ...runtimeImportsSyntax(patterns)],
+});
 const vitestConfig = '{projectRoot}/vitest.config.{js,ts,mjs,mts}';
 const dependencyChecks = ({
   ignoredFiles = [vitestConfig],
@@ -551,38 +605,50 @@ export default defineConfig(
     rules: { 'no-restricted-syntax': ['error', ...desktopEditorSyntax] },
   },
   ...[
-    ['model-core', 'fulfillment|model-session'],
-    ['fulfillment', 'model-session'],
-    ['model-session', null],
-  ].map(([source, forbidden]) => {
-    const message =
-      'Model dependencies flow from session to fulfillment to core.';
-    const reverseDependency = forbidden && {
-      regex: `^@evidence/(?:${forbidden})(?:/|$)`,
-      message,
-    };
-    const patterns = [
-      ...privateModelImports,
-      { regex: fsPattern, message: fsMessage },
-      ...(reverseDependency ? [reverseDependency] : []),
-    ];
-    return {
-      files: [`libs/evidence-${source}/src/**/*.{ts,mts,cts,js,mjs,cjs}`],
-      rules: {
-        'no-restricted-imports': [
-          'error',
-          { paths: retiredJsonImports, patterns },
-        ],
-        'no-restricted-syntax': [
-          'error',
-          ...runtimeImportSyntax(fsPattern, fsMessage),
-          ...(reverseDependency
-            ? runtimeImportSyntax(reverseDependency.regex, message)
-            : []),
-        ],
+    [
+      'model-core',
+      fsImport,
+      {
+        regex: evidencePackage('fulfillment|model-session|compiler'),
+        message:
+          'The core defines the model and plans; it does not compile or execute them.',
       },
-    };
-  }),
+    ],
+    [
+      'fulfillment',
+      fsImport,
+      {
+        regex: evidencePackage('model-session'),
+        message: 'Model dependencies flow from session to fulfillment to core.',
+      },
+    ],
+    ['model-session', fsImport, sessionHostImport],
+    [
+      'compiler',
+      compilerIoImport,
+      {
+        regex: evidencePackage('model-session|model-io|runtime'),
+        message:
+          'EML compilation produces a change plan; only the host executes or persists it.',
+      },
+    ],
+  ].map(([source, ...imports]) => ({
+    files: [`libs/evidence-${source}/src/**/*.${sourceExtensions}`],
+    rules: modelBoundaryRules(imports),
+  })),
+  {
+    // Registry and planners share a package with the executor, so Nx cannot
+    // enforce the direction. Type-only metadata does not load the executor.
+    files: [
+      `libs/evidence-model-session/src/operators/**/*.${sourceExtensions}`,
+    ],
+    ignores: tests,
+    rules: modelBoundaryRules([
+      fsImport,
+      sessionHostImport,
+      operatorExecutorImport,
+    ]),
+  },
   {
     files: [
       'libs/evidence-runtime/src/editor.ts',
@@ -613,7 +679,7 @@ export default defineConfig(
   },
   {
     files: [
-      'libs/evidence-{api,acceptance,acceptance-compiler,delivery-pipeline,sensors,agent,mcp}/src/**/*.{ts,mts,cts,js,mjs,cjs}',
+      'libs/evidence-{api,acceptance,acceptance-compiler,delivery-pipeline,sensors,mcp}/src/**/*.{ts,mts,cts,js,mjs,cjs}',
       'libs/desktop/native/src/**/*.{ts,mts,cts,js,mjs,cjs}',
       'apps/cli/src/**/*.ts',
     ],
@@ -621,9 +687,7 @@ export default defineConfig(
       ...tests,
       'libs/evidence-acceptance/src/runner/playwright/**/*.ts',
       'libs/evidence-acceptance/src/diff/oasdiffRunner.ts',
-      // Process-side credential checks and local MCP registration, not workspace I/O.
-      'libs/evidence-agent/src/harness/piAgentSession.ts',
-      'libs/evidence-agent/src/harness/fixtures/**',
+      // Local MCP registration is not workspace I/O.
       'libs/desktop/native/src/mcp/clientRegistration.ts',
     ],
     rules: {
@@ -640,6 +704,28 @@ export default defineConfig(
       'no-restricted-syntax': [
         'error',
         ...runtimeImportSyntax(fsPattern, fsMessage),
+      ],
+    },
+  },
+  {
+    files: [`libs/evidence-agent/src/**/*.${sourceExtensions}`],
+    ignores: tests,
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: retiredJsonImports,
+          patterns: [...privateModelImports, fsImport, agentWriteImports],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        ...runtimeImportsSyntax([
+          privateModelModule,
+          fsImport,
+          agentWriteImports,
+        ]),
+        ...localModelWriteSyntax(agentWriteImports.message),
       ],
     },
   },
@@ -727,7 +813,7 @@ export default defineConfig(
     },
   },
   {
-    files: [desktopFeatureSources],
+    files: [desktopBrowserSources],
     ignores: tests,
     rules: {
       'no-restricted-imports': [
@@ -740,22 +826,23 @@ export default defineConfig(
     },
   },
   {
+    files: [desktopBrowserSources],
+    ignores: tests,
+    rules: { 'no-restricted-syntax': ['error', ...desktopWriteSyntax] },
+  },
+  {
     files: desktopModelEditors,
     ignores: tests,
     rules: {
       'no-restricted-syntax': [
         'error',
-        ...desktopEditorSyntax,
-        {
-          selector:
-            'CallExpression[callee.type="MemberExpression"]:matches([callee.property.name=/^(applyCommittedTransaction|applyCommittedTurn|reloadDocument|createModelSession|executeOperator|applyModelPatches)$/], [callee.property.value=/^(applyCommittedTransaction|applyCommittedTurn|reloadDocument|createModelSession|executeOperator|applyModelPatches)$/])',
-          message: 'Only the CLI workspace session can commit model changes.',
-        },
+        ...desktopSyntax,
+        ...desktopWriteSyntax,
       ],
     },
   },
   {
-    files: ['apps/desktop/src/preload/**/*.ts'],
+    files: [desktopPreload],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -765,6 +852,20 @@ export default defineConfig(
         'error',
         ...runtimeImportSyntax(nativeImport.regex, nativeImport.message),
       ],
+    },
+  },
+  {
+    files: [desktopPreload],
+    ignores: tests,
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: retiredJsonImports,
+          patterns: [...rendererImportPatterns, editorWriteImports],
+        },
+      ],
+      'no-restricted-syntax': ['error', ...desktopWriteSyntax],
     },
   },
   {
@@ -845,6 +946,12 @@ export default defineConfig(
         '{projectRoot}/**/*.spec.ts',
         '{projectRoot}/tests/**',
       ],
+    }),
+  },
+  {
+    files: ['libs/evidence-model-session/package.json'],
+    rules: dependencyChecks({
+      ignoredFiles: [vitestConfig, '{projectRoot}/src/purity.spec.ts'],
     }),
   },
   {
