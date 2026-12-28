@@ -6,15 +6,19 @@ import type {
 } from '@evidence/protocol/modeling';
 import type { DomainModelDocument } from '@evidence/schema';
 import { findOccurrence } from './inspectEvidence.js';
-import { createSnapshotReplay } from './rehearse.js';
+import {
+  createSnapshotReplay,
+  type SnapshotReplay,
+  type SnapshotReplayResult,
+} from './rehearse.js';
 import { measureStage, type ObserveModelingStage } from './workbenchTrace.js';
 
 type Preview = Extract<ModelingExecuteResponse, { status: 'previewed' }>;
 type Reports = NonNullable<Preview['rehearsals']>;
-type Snapshot = ReturnType<typeof createSnapshotReplay>;
-type Replay = ReturnType<Snapshot['replay']>;
 
-function gaps(result: Replay) {
+function gaps(
+  result: SnapshotReplayResult | undefined,
+): SnapshotReplayResult['gaps'] {
   if (!result)
     return [
       { code: 'unavailable', message: '没有可执行的流程。', ref: undefined },
@@ -37,7 +41,7 @@ function question(code: string) {
   );
 }
 
-/** Compare failures by occurrence, not display order: a journey can use one story twice. */
+/** Compare failures by occurrence and rejecting rule, not display order or text alone. */
 export function rehearseCandidate(
   before: DomainModelDocument,
   candidate: DomainModelDocument,
@@ -62,12 +66,19 @@ export function rehearseCandidate(
   const snapshot = createSnapshotReplay(candidate, base);
   const traces = snapshot.index?.flows ?? [];
   // A fragment has no standalone inputs. Its bound journey is the executable example.
-  const bound = new Set(
-    traces
-      .filter((f) => f.journey && affected.has(f.flowId))
-      .flatMap((f) => f.steps.map((s) => s.storyId)),
-  );
-  let baseline: Snapshot | undefined;
+  const roots = new Map(candidate.journeys.map((j) => [j.id, j.rootStoryId]));
+  const bound = new Set<string>();
+  for (const { flowId, journey, steps } of traces) {
+    if (!journey || !affected.has(flowId)) continue;
+    bound.add(roots.get(flowId)!);
+    for (const { storyId, callStack } of steps) {
+      bound.add(storyId);
+      // Slot replacement can remove every step authored by the caller.
+      if (callStack)
+        for (const { parentStoryId } of callStack) bound.add(parentStoryId);
+    }
+  }
+  let baseline: SnapshotReplay | undefined;
   for (const { kind, id, title } of flows) {
     if (
       kind === 'story' &&
@@ -103,13 +114,16 @@ export function rehearseCandidate(
     const prior = existed
       ? gaps((baseline ??= createSnapshotReplay(before, base)).replay(kind, id))
       : [];
-    for (const { code, message, ref } of gaps(replay)) {
+    for (const { code, message, ref, ruleRef } of gaps(replay)) {
       const fact =
         ref?.kind === 'step' ? findOccurrence(traces, ref.id)?.fact : undefined;
       const step = fact && 'stepId' in fact ? fact : undefined;
       const introduced = !prior.some(
         (g) =>
-          g.ref?.id === ref?.id && g.code === code && g.message === message,
+          g.ref?.id === ref?.id &&
+          g.code === code &&
+          g.message === message &&
+          g.ruleRef === ruleRef,
       );
       report.gaps.push({
         code,

@@ -44,6 +44,20 @@ export interface RehearsalRefs {
 
 type Request = Extract<ModelingRequest, { name: 'rehearse' }>['arguments'];
 type Replay = Extract<ModelingResponse, { mode: 'replay' }>;
+type RehearsalGap = Replay['gaps'][number] & { ruleRef?: string };
+export type SnapshotReplayResult = Omit<Replay, 'gaps'> & {
+  gaps: RehearsalGap[];
+};
+export interface SnapshotReplay {
+  index: StoryIndex | undefined;
+  replay(
+    kind: 'story' | 'journey',
+    id: string,
+  ): SnapshotReplayResult | undefined;
+}
+type RehearsalResponse =
+  | Exclude<ModelingResponse, Replay>
+  | SnapshotReplayResult;
 type Diff = Extract<ModelingResponse, { mode: 'what_if' }>['data']['diff'];
 type Source = Replay['sources'][number];
 type JsonValue = Source['value'];
@@ -203,16 +217,13 @@ function replayPrefix(
   );
 }
 
-const denied = (reason: string): ModelingResponse => ({
-  status: 'denied',
-  reason,
-});
+const denied = (reason: string) => ({ status: 'denied' as const, reason });
 
 /** Private keys stay inside this snapshot; never add candidate handles to the live reference table. */
 export function createSnapshotReplay(
   doc: DomainModelDocument,
   base: ModelingBase,
-) {
+): SnapshotReplay {
   const index = strictValidateDomainModel(doc).valid
     ? createStoryIndex(doc)
     : undefined;
@@ -228,7 +239,7 @@ export function createSnapshotReplay(
         { mode: 'replay', base, ref: { kind, id } },
         refs,
         () => index,
-        false,
+        'snapshot',
       );
       if (!('mode' in result) || result.mode !== 'replay') return;
       return result;
@@ -248,7 +259,7 @@ export function rehearse(
     args,
     refs,
     () => (strictValidateDomainModel(doc).valid ? readIndex() : undefined),
-    true,
+    'live',
   );
 }
 
@@ -257,18 +268,19 @@ function runRehearsal(
   args: Request,
   refs: RehearsalRefs,
   readIndex: () => StoryIndex | undefined,
-  collectSources: boolean,
-): ModelingResponse {
+  visibility: 'snapshot' | 'live',
+): RehearsalResponse {
+  const collectSources = visibility === 'live';
   const key = refs.resolve(args.ref);
   if (!key) return denied('演练引用不可用。');
   const result = (
     summary: Pick<
-      Replay,
+      SnapshotReplayResult,
       'passed' | 'compiledCount' | 'totalCount' | 'gaps' | 'sources'
     >,
     data: Replay['data'],
     diff: Diff = [],
-  ): ModelingResponse => {
+  ): RehearsalResponse => {
     const common = { status: 'ok', base: args.base, ...summary } as const;
     return args.mode === 'replay'
       ? { ...common, mode: 'replay', data }
@@ -494,7 +506,7 @@ function runRehearsal(
       ? replayPrefix(doc, selected, graph, steps, omitted, detached, affected)
       : baseline;
   const diff: Diff = [];
-  const gaps: Replay['gaps'] = [];
+  const gaps: RehearsalGap[] = [];
   const sources: Source[] = [];
   const addDiff = (
     ref: ModelingRef,
@@ -527,8 +539,13 @@ function runRehearsal(
       addDiff(ref, 'evidence', true, undefined);
       return [];
     }
-    const addGap = (code: string, message: string) =>
-      gaps.push({ code, message, ref });
+    const addGap = (code: string, message: string, ruleRef?: string) =>
+      gaps.push({
+        code,
+        message,
+        ref,
+        ...(visibility === 'snapshot' && ruleRef && { ruleRef }),
+      });
     const gapCount = gaps.length;
     if (omitted.has(step.ref))
       addGap('missing_evidence', '此凭证在隔离演练中缺失。');
@@ -556,9 +573,21 @@ function runRehearsal(
       )
         addGap('causal_clock', '演练时点早于前置凭证。');
       if (actual) {
-        for (const message of actual.gaps) addGap('execution_failed', message);
+        // The dispatch rejection is distinct from fixture and assertion gaps.
+        const rejection =
+          visibility === 'snapshot' &&
+          actual.rejectedByRuleRef &&
+          `HTTP ${actual.status}。`;
+        for (const message of actual.gaps)
+          addGap(
+            'execution_failed',
+            message,
+            rejection && message.startsWith(rejection)
+              ? actual.rejectedByRuleRef
+              : undefined,
+          );
         for (const rule of actual.rules)
-          if (rule.error) addGap('rule_failed', rule.error);
+          if (rule.error) addGap('rule_failed', rule.error, rule.ruleRef);
         if (collectSources) {
           const binding = actual.bindingDiagnostic;
           if (binding) {
