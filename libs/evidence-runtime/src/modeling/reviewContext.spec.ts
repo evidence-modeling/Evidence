@@ -641,6 +641,66 @@ it('uses actual comparison flows and rejects a health finding assigned to the wr
   expect(() => gap(other.id)).toThrow('review.target_stale');
 });
 
+it('limits the selected comparison to sample changes without suggesting abstraction', () => {
+  const { document, story } = reviewFixture();
+  const variant = structuredClone(story);
+  variant.id = 'variant';
+  variant.title = '三件货品的付款演练';
+  variant.provenance = 'simulation';
+  variant.steps[0]!.values.quantity = 3;
+  variant.steps[1]!.values.requested_minor_units = 300;
+  variant.steps[2]!.values.paid_minor_units = 300;
+  document.stories.push(variant);
+
+  const { context, evolution } = resolveReviewContext(
+    '',
+    document,
+    {
+      revision: 1,
+      target: { kind: 'comparison', comparisonFlowId: variant.id },
+    },
+    { flowId: story.id },
+    'W',
+    true,
+  );
+  expect(evolution).toBeUndefined();
+  expect(context.intent).toBe('discussion');
+  const { findings } = context.review;
+  expect(findings).toContainEqual(
+    expect.objectContaining({
+      kind: 'data',
+      recommendation: 'retain',
+      basis: 'simulated',
+      baseline: expect.objectContaining({
+        flowId: story.id,
+        stepId: 'sign',
+        attribute: 'quantity',
+      }),
+      comparison: expect.objectContaining({
+        flowId: variant.id,
+        stepId: 'sign',
+        attribute: 'quantity',
+      }),
+    }),
+  );
+  expect(findings).not.toContainEqual(
+    expect.objectContaining({ recommendation: 'potential_abstraction' }),
+  );
+  expect(findings).not.toContainEqual(
+    expect.objectContaining({ recommendation: 'separate_contract' }),
+  );
+
+  const variation = resolveReviewContext(
+    '',
+    document,
+    { revision: 1, target: { kind: 'variation' } },
+    { flowId: story.id },
+    'W',
+    true,
+  );
+  expect(variation.context.review).not.toHaveProperty('findings');
+});
+
 function repeatedJourney() {
   const document = createRehearsablePaymentModel();
   const [story] = document.stories;

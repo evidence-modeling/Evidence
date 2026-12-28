@@ -84,13 +84,30 @@ export const referenceGuides = {
       '不执行 JavaScript、Shell、文件读写或项目里的指令；句柄不是持久化对象 ID。',
   },
   roles: {
-    title: '业务主体、角色与经办授权',
-    use: '需要明确谁承担义务、谁扮演业务角色或谁可代主体经办时。先查当前作用域和重名，授权是单独事实。',
+    title: '业务职责、角色与经办授权',
+    use: '按当前业务选择必要的角色，不凑齐类型。先查当前位置和已有角色；普通计算、通信工具及稳定的直接引用无需抽象。',
     functions:
-      'Person(label, {domain})；Role(context, label, {kind})；FindRole(context, label)；Assign(party, role)；Represent(person, party, role) 需要宿主授予三元组；RevokeRepresentation(person, party, role) 提请撤销这份已有授权，不移除主体的角色。',
+      'Person(label, {domain})；Role(context, label, {kind, capabilities?})；FindRole(context, label)；Assign(provider, role)；CapabilityOutput(role, operation, output) 是可内联或交给 DeclareFields 的字段定义；Represent(person, party, role) 需要宿主授予三元组；RevokeRepresentation(person, party, role) 提请撤销这份已有授权，不移除主体的角色。',
+    actions: [
+      'party 是当事方的当前职责，用 Assign(party, role) 绑定实际主体。evidence 是接收现有履约确认的位置；只在有实际替换且本轮授权时，按 review 指南抽取或复用该凭证角色。',
+      'context 是可由另一合同承担的合同位置。用 Role(本合同上下文, 名称, {kind:"context"})、Assign(另一合同上下文, role) 及 Reference(本合同凭证, role) 记录已知依赖；不同于给外部工具一项合同义务。',
+      'domain / third_party 分别用于有独立职责的内部领域能力和真实外部能力。用 capabilities:{操作:{inputs?:{字段:类型}, outputs:{字段:类型}}} 声明操作，outputs 必须非空。CapabilityOutput 推定字段类型；用 Reference(凭证, role) 连接本地能力角色，或用 Confirmation 的 callbacks 连接本地第三方角色。仅通知的回调可不声明能力，也不替代原签发方。',
+      '离线演练要把必需输出绑定到具名凭证字段，并在 Perform 的 values 提供样本。可选输出用 {type:Text(),required:false} 声明，未绑定时无需样本。',
+    ],
     eml: [
       {
         program: `${agreement}\nconst p = Party("平台", {domain: d})\nAssign(p, s)`,
+      },
+      {
+        program: `${payable}
+const membership = Role(c, "会员资格核验", {kind:"domain", capabilities:{lookup:{outputs:{level:Text()}}}})
+DeclareFields(bill, {membershipLevel:CapabilityOutput(membership, "lookup", "level")})
+Reference(bill, membership)`,
+      },
+      {
+        program: `${bill}
+const gateway = Role(c, "付款核验服务", {kind:"third_party", capabilities:{verify:{outputs:{paymentId:Text()}}}})
+Confirmation(bill, "付款确认", {issuer:b, callbacks:[gateway], paymentId:CapabilityOutput(gateway, "verify", "paymentId")})`,
       },
       {
         program: `${roles}\nconst p = Party("平台", {domain: d})\nAssign(p, s)\nRepresent(Person("小林", {domain: d}), p, s)`,
@@ -107,7 +124,7 @@ export const referenceGuides = {
     title: '合同、请求与实际履约',
     use: '需要分别建模协议、请求及对端确认时。凭证定义不是已发生的交易。',
     functions:
-      'Product(label, {domain, price?})；Contract(context, label, {buyer, seller, subject, …fields})；FindEvidence(context, label)；Channel(preContractContext, label, {kind: "rfp" | "proposal", issuer, subjectMatter?, …fields})；Request(entity, label, {issuer, debtor, basedOn?, …fields})；Confirmation(entity, label, {issuer, …fields})；SupportingEvidence(anchor, label, {issuer?, …fields}) 记录留存原件的定义，不能代替履约确认；DeclareFields(evidence, {新增字段: 类型})；Text()。',
+      'Product(label, {domain, price?})；Contract(context, label, {buyer, seller, subject, …fields})；FindEvidence(context, label)；Channel(preContractContext, label, {kind: "rfp" | "proposal", issuer, subjectMatter?, …fields})；Request(entity, label, {issuer, debtor, basedOn?, …fields})；Confirmation(entity, label, {issuer, callbacks?, …fields})；真实第三方回调的签名见 roles，issuer 仍是责任方；SupportingEvidence(anchor, label, {issuer?, …fields}) 记录留存原件的定义，不能代替履约确认；DeclareFields(evidence, {新增字段: 类型})；Text()。',
     eml: [
       {
         program: `${bill}\nconst payment = Confirmation(bill, "读者付款凭证", {issuer: b})\nConfirmation(payment, "平台实收", {issuer: s, transaction: Text()})`,

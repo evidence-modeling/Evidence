@@ -1,6 +1,8 @@
 import {
+  classifyBusinessVariations,
   createStoryIndex,
   variationExamples,
+  type BusinessVariationFinding,
   type FlowScenarioTrace,
   type StoryIndex,
 } from '@evidence/model-core';
@@ -38,7 +40,6 @@ interface EvolutionSignals {
 function evolutionSignals(
   flow: FlowScenarioTrace,
   index: StoryIndex,
-  document: DomainModelDocument,
 ): EvolutionSignals {
   const { graph } = index;
   const objects = new Set(flow.steps.map(({ entityId }) => entityId));
@@ -49,26 +50,23 @@ function evolutionSignals(
     return { id, title: entity?.label.slice(0, 160), kind: entity?.kind };
   });
   const evidenceRoles = new Map<string, { id: string; label: string }>();
-  for (const edge of document.relationships) {
-    if (
-      !objects.has(edge.sourceRef) ||
-      (edge.flowKind ?? 'primary') !== 'primary'
-    )
-      continue;
-    const role = graph.getEntity(edge.targetRef);
-    if (
-      (edge.kind === 'references' || edge.kind === 'plays_role') &&
-      role?.category === 'role' &&
-      role.kind === 'evidence'
-    )
-      evidenceRoles.set(role.id, {
-        id: role.id,
-        label: role.label.slice(0, 160),
-      });
-  }
   const rules = new Map<string, { id: string; label: string; kind: string }>();
   const timedInputs: { entityId: string; field: string }[] = [];
   for (const id of objects) {
+    for (const edge of graph.outgoing(id)) {
+      if (evidenceRoles.size >= 8) break;
+      if (
+        (edge.flowKind ?? 'primary') !== 'primary' ||
+        (edge.kind !== 'references' && edge.kind !== 'plays_role')
+      )
+        continue;
+      const role = graph.getEntity(edge.targetRef);
+      if (role?.category === 'role' && role.kind === 'evidence')
+        evidenceRoles.set(role.id, {
+          id: role.id,
+          label: role.label.slice(0, 160),
+        });
+    }
     for (const rule of graph.rulesAffecting(id)) {
       if (rules.size >= 8) break;
       rules.set(rule.id, {
@@ -94,7 +92,7 @@ function evolutionSignals(
       rules: [...rules.values()],
     },
     channel: contextKinds.filter(({ kind }) => kind === 'pre_contract'),
-    implementationRole: [...evidenceRoles.values()].slice(0, 8),
+    implementationRole: [...evidenceRoles.values()],
     thirdPartyContract: contextKinds.filter(({ kind }) => kind === 'contract'),
     billingPeriod: { timedInputs },
     journey: {
@@ -112,6 +110,7 @@ export interface EvolutionReviewContext {
   baseStoryId: string;
   comparisonFlowId?: string;
   variationKind?: VariationKind;
+  findings?: readonly BusinessVariationFinding[];
   dimensions: {
     baseline: EvolutionSignals;
     comparison?: EvolutionSignals;
@@ -144,8 +143,9 @@ export function resolveEvolutionContext(
   )
     throw Error('review.target_stale');
   const dimensions: EvolutionReviewContext['dimensions'] = {
-    baseline: evolutionSignals(base, index, document),
+    baseline: evolutionSignals(base, index),
   };
+  let findings: EvolutionReviewContext['findings'];
   if (target.kind === 'comparison') {
     const comparison = index.flows.find(
       ({ flowId }) => flowId === target.comparisonFlowId,
@@ -157,7 +157,14 @@ export function resolveEvolutionContext(
       )
     )
       throw Error('review.target_stale');
-    dimensions.comparison = evolutionSignals(comparison, index, document);
+    dimensions.comparison = evolutionSignals(comparison, index);
+    // Only compare the two selected traces. Keep structural findings ahead of sample detail.
+    findings = classifyBusinessVariations({
+      baseline: base,
+      comparison,
+      index,
+    });
+    if (findings.length > 16) findings = findings.slice(0, 16);
     const changedFields = new Set<string>();
     let timingsDiffer = false;
     const sameWorkObjects =
@@ -190,6 +197,7 @@ export function resolveEvolutionContext(
     ...(target.variationKind && { variationKind: target.variationKind }),
     ...(target.kind === 'comparison' && {
       comparisonFlowId: target.comparisonFlowId,
+      findings,
     }),
     dimensions,
   };
@@ -566,12 +574,12 @@ export function validateEvolutionWrite(
   return undefined;
 }
 
-export const EVOLUTION_REVIEW_INSTRUCTIONS = `【比较与演进】先说共同的权责、主线、凭证与结果，再说明变化发生在哪里。dimensions 是已有模型线索，不是事实或授权。按材料选择最小层次：
+export const EVOLUTION_REVIEW_INSTRUCTIONS = `【比较与演进】先说不变的权责、凭证与结果，再说有依据的差异。findings 是已选例子的差异建议（retain 保留，reuse 复用；潜在抽象或独立合同仍需核对业务依据），dimensions 是粗略线索。两者都不授权改动，也不证明实际交易。observed 只是未标模拟的样本；simulated 的值和时间不构成新条款或替代做法。用户明确说明的现行约定或替换要求优先于演练值，但不等于已发生的凭证。没有实际差异、明确替换或只读分析请求时，不主动找变体或提议抽象。按材料选择最小层次：
 - 只换输入、金额、时间或渠道值：保留合同、规则和角色，用独立故事的本地步骤与样本值；新数据不是新条款。
 - 已有条件/业务分支：让第二例走实际成立的路线，分别讲清放行或拒收结果。需要演示被守卫拦下的尝试时，用 what_if；要保存拒收后的例子，只记录已定义的拒收动作或凭证，不让被拒的办理冒充成功，也不改原规则或借原例的历史分叉。
 - 渠道：区分同一合同的接收方式和真正的签约前协商。在门店或快递收件地点变化，不等于有独立快递服务合同；确有询价报价协商且明确选择 pre_contract 时，才用签约前上下文。
-- 实现不同但接收职责相同：先确认接收方实际认可哪张不同合同的履约确认。只有用户明确授权 roleify_and_invert_dependency 时，用 InvertDependency 把确认接到同一凭证角色；若已有接收角色就复用，否则在真实直连上抽取。保留原承担责任的一方，不把外部回执说成它的确认。
-- 独立第三方合同：只有材料明确说明当事方、独立义务和产出凭证才建合同；稳定的跨合同借据可直接引用，不必抽象。没有依据就保留原权责并说清需补的事实，不编造第三方。
+- 职责不变而实现确实不同：先复用已有角色或稳定引用。只有用户明确授权 roleify_and_invert_dependency 时，才用 InvertDependency 把接收方已经认可的不同合同履约确认接到同一凭证角色；已有角色就复用，否则在确切的直连上抽取。保留原承担责任的一方。
+- 能力或独立合同：本方的公式仍是规则，传话仍是工具。另有明确职责分工、外部结果或回调时，查 roles 指南核对对应接口；只有明确的当事方、独立义务与产出凭证才建独立合同。稳定的跨合同依赖可直接引用，不必抽成合同角色；只有确实要替换同一依赖才考虑角色槽。
 - 账期：先分辨发生时点、归属周期、出账时点与费率。只是换周期样本就不用新合同或新计价规则；实际变化以有依据的账期条款表示。
 - 旅程：只有实际前置、替换或编排变化才增加 Journey/Use；可组合已有独立故事，不改原旅程。
 提问、比较或建议只读。明确新增第二例才保存：查 review 指南，用全新的 Story 和可单独回放的 Perform 步骤，模拟标记 provenance:"simulation"，不借原故事的步骤或历史值冒充新原件；用 Variation(原故事, 新故事, {}) 持久登记对照，需要时加 options.kind 或 options.journey。原故事、原样本与已确认口径照旧。一次 apply，普通保存不另批；只有实际回执才能确认两例已保存或通过正式回放。`;
