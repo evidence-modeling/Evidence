@@ -158,8 +158,9 @@ const outcomes = [
   'unknown',
   'invalid_arguments',
   'duplicate_read',
+  'duplicate_write',
   'draft_required',
-  'repair_budget',
+  'guide_cursor_expired',
   'stopped',
   'cancelled',
   'failed',
@@ -182,7 +183,7 @@ publication.rolled_back reference.expired reference.invalid review.unavailable s
 source.changed view.unavailable workspace.unknown persistence.recovered persistence.reread model.strict
 rehearsal.replay rehearsal.failed rehearsal.blocked rehearsal.unavailable verification.unavailable
 context_budget generation_budget host_error incomplete invalid_answer invalid_arguments invalid_response needs_approval needs_facts
-no_new_evidence permission provider_error read_denied read_failed repair_budget repair_stalled
+no_new_evidence permission provider_error read_denied read_failed repair_stalled
 selection_conflict task_budget turn_budget unknown_tool write_unknown shape citation unsupported
 answer.shape answer.citation answer.unsupported entity.contextRoots.required entity.referenced
 field.duplicate field.unknown identity.ambiguous limit.source missing_as_of missing_evidence

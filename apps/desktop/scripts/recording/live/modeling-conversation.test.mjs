@@ -109,9 +109,20 @@ test('the event receipt preserves the failure stage but never serializes raw evi
     category: 'read',
     items: [{ category: 'read', label: value, detail: value }],
   });
+  const duplicate = projectEvent({
+    kind: 'task.activity',
+    phase: 'tool',
+    status: 'completed',
+    toolName: 'execute',
+    view: 'preview',
+    outcome: 'duplicate_write',
+    detail: value,
+    category: 'check',
+  });
   const records = [
     reason,
     activity,
+    duplicate,
     projectEvent({
       kind: 'source.resolved',
       sources: [
@@ -142,6 +153,8 @@ test('the event receipt preserves the failure stage but never serializes raw evi
   assert.equal(activity.outcome, 'denied');
   assert.equal(activity.itemCount, 1);
   assert.equal(activity.category, 'read');
+  assert.equal(duplicate.status, 'completed');
+  assert.equal(duplicate.outcome, 'duplicate_write');
   const report = JSON.stringify(records);
   assert.ok(!report.includes(value));
   assert.ok(!report.includes('citationMarks'));

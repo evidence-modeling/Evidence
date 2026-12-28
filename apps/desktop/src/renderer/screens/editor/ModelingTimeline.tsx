@@ -38,6 +38,7 @@ const activityOutcomes: Record<string, [string, ToolCardStatus]> = {
   invalid: ['未通过检查', 'error'],
   invalid_arguments: ['调用参数不符合要求', 'error'],
   duplicate_read: ['没有新增依据', 'ok'],
+  duplicate_write: ['已有相同的检查结果', 'ok'],
   denied: ['未获授权', 'warn'],
   stale: ['版本已变化', 'warn'],
   unknown: ['写入结果待查证', 'warn'],
@@ -70,7 +71,9 @@ function outcomeFor(code: string | undefined) {
 function toolStatus(activity: Activity, running: boolean): ToolCardStatus {
   if (activity.status === 'started') return running ? 'running' : 'cancelled';
   const status = outcomeFor(activity.outcome)?.[1];
-  if (status && status !== 'ok') return status;
+  // Older receipts can mark a duplicate result as failed.
+  if (status && (status !== 'ok' || activity.outcome === 'duplicate_write'))
+    return status;
   return activity.status === 'failed' ? 'error' : 'ok';
 }
 
