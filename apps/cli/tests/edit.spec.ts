@@ -240,6 +240,92 @@ Party("Shop", {domain:catalog})`,
   }
 }, 30000);
 
+it('persists contract ownership, both roles and the subject through manual and offline EML edits', async () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'cli-contract-'));
+  try {
+    const manual = resolve(root, 'manual');
+    const eml = resolve(root, 'eml');
+    mkdirSync(manual);
+    mkdirSync(eml);
+    call(manual, ['init', '--name', 'Sales', '--no-github']);
+    cpSync(resolve(manual, '.evidence'), resolve(eml, '.evidence'), {
+      recursive: true,
+    });
+    const input = resolve(root, 'sale.json');
+    writeFileSync(
+      input,
+      JSON.stringify({
+        operator: 'grow_contract',
+        input: {
+          contracts: [
+            {
+              key: 'context.sale',
+              label: '销售',
+              roles: [
+                { key: 'role.buyer', label: '买方' },
+                { key: 'role.seller', label: '卖方' },
+              ],
+              subjectMatter: {
+                mode: 'create',
+                key: 'thing.course',
+                label: '课程',
+              },
+              contractEvidence: { key: 'contract.sale', label: '购课协议' },
+            },
+          ],
+        },
+      }),
+    );
+    call(manual, ['model', 'apply', '--input', input, '--json']);
+    const program = resolve(root, 'sale.eml');
+    writeFileSync(
+      program,
+      `const d = Context("销售的基础资料", {kind:"domain"})
+const course = Product("课程", {domain:d})
+const c = Context("销售", {kind:"contract"})
+const buyer = Role(c, "买方", {kind:"party"})
+const seller = Role(c, "卖方", {kind:"party"})
+Contract(c, "购课协议", {buyer:buyer, seller:seller, subject:course})`,
+    );
+    call(eml, ['workbench', 'apply', '--input', program, '--json']);
+
+    for (const workspace of [manual, eml]) {
+      const { document, issues } = await readModelDirectory(
+        resolve(workspace, '.evidence/model'),
+      );
+      expect(issues).toEqual([]);
+      const { entities, relationships } = document;
+      const id = (label: string) => {
+        const matches = entities.filter((entity) => entity.label === label);
+        expect(matches).toHaveLength(1);
+        return matches[0].id;
+      };
+      const contextRef = id('销售');
+      const agreement = id('购课协议');
+      expect(entities).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: contextRef, rootRefs: [agreement] }),
+          expect.objectContaining({
+            id: agreement,
+            kind: 'contract',
+            contextRef,
+            roleRefs: [id('买方'), id('卖方')],
+          }),
+        ]),
+      );
+      expect(relationships).toContainEqual(
+        expect.objectContaining({
+          kind: 'references',
+          sourceRef: agreement,
+          targetRef: id('课程'),
+        }),
+      );
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it('previews a candidate story without claiming a verified saved replay', () => {
   const root = mkdtempSync(resolve(tmpdir(), 'cli-preview-'));
   try {
