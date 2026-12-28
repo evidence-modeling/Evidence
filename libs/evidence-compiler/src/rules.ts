@@ -1,18 +1,18 @@
 import type { Expression, Position } from '@evidence/language';
-import type { ChangeCommand } from '@evidence/model-core/change-plan';
+
 import {
   isFulfillmentConfirmation,
   isFulfillmentRequest,
   isRuleKind,
   ownerContextOf,
-  RuleASTSchema,
   RuleTriggerSchema,
   type AttributeAST,
   type EntityAST,
   type RuleBinding,
   type ValueType,
 } from '@evidence/schema';
-import { reject, type PlanBuilder } from './plan.js';
+import type { PlanBuilder } from '@evidence/model-core/planning';
+import { origin, reject } from './diagnostics.js';
 import {
   arithmetic,
   entityAt,
@@ -224,7 +224,7 @@ function lower(
     const key = `${owner.id}:${many}`;
     const existing = aliases.get(key);
     if (existing !== undefined) return existing;
-    plan.resolve(pos, owner.id);
+    plan.resolve(origin(pos), owner.id);
     const next = `source${aliases.size}`;
     aliases.set(key, next);
     bindings[next] = { ref: owner.id, ...(many && { cardinality: 'many' }) };
@@ -294,42 +294,6 @@ function lower(
   return { expression: cel, bindings };
 }
 
-function emitRule(
-  plan: PlanBuilder,
-  pos: Position,
-  rule: Extract<ChangeCommand, { op: 'rule' }>['rule'],
-  owner: EntityAST,
-): Value {
-  // The host allocates entity UUIDs when applying the plan. Validate the rule's
-  // non-reference fields now without replacing the real plan-local references.
-  const entityRef = '00000000-0000-4000-8000-000000000000';
-  const checked = RuleASTSchema.safeParse({
-    ...rule,
-    id: 'rule',
-    contextRef: entityRef,
-    bindings: {},
-    ...(rule.kind === 'derivation'
-      ? { target: { ...rule.target, entityRef } }
-      : {
-          trigger: {
-            ...rule.trigger,
-            subjectRef: entityRef,
-            ...(rule.trigger.requestRef !== undefined && {
-              requestRef: entityRef,
-            }),
-          },
-        }),
-  });
-  if (!checked.success)
-    reject(
-      pos,
-      'rule.invalid',
-      checked.error.issues.map(({ message }) => message).join(' '),
-    );
-  plan.emit(pos, { op: 'rule', rule }, owner.id);
-  return { tag: 'effect' };
-}
-
 function contextAt(pos: Position, owner: EntityAST) {
   return (
     ownerContextOf(owner) ??
@@ -351,21 +315,17 @@ function derive(plan: PlanBuilder, call: Call, args: Value[]) {
       : result.expression,
     target,
   );
-  return emitRule(
-    plan,
-    call,
-    {
-      type: 'rule',
-      kind: 'derivation',
-      label,
-      description: label,
-      contextRef: contextAt(call, target.owner),
-      resultType: type,
-      target: { entityRef: target.owner.id, attribute: target.attribute.name },
-      ...lowered,
-    },
-    target.owner,
-  );
+  plan.createRule(origin(call), {
+    type: 'rule',
+    kind: 'derivation',
+    label,
+    description: label,
+    contextRef: contextAt(call, target.owner),
+    resultType: type,
+    target: { entityRef: target.owner.id, attribute: target.attribute.name },
+    ...lowered,
+  });
+  return { tag: 'effect' } as const;
 }
 
 function requireRule(plan: PlanBuilder, call: Call, args: Value[]) {
@@ -414,7 +374,8 @@ function requireRule(plan: PlanBuilder, call: Call, args: Value[]) {
     resultType: 'bool',
     ...lower(plan, predicateAt, predicate.expression),
   } as const;
-  return emitRule(plan, call, { ...decision, kind }, subject);
+  plan.createRule(origin(call), { ...decision, kind });
+  return { tag: 'effect' } as const;
 }
 
 export function ruleBuiltin(
@@ -497,10 +458,10 @@ export function ruleBuiltin(
     case 'ChangeRule': {
       if (typeof first !== 'object' || first.tag !== 'rule')
         reject(firstAt, 'type.rule', '需要 FindRule 定位的已有规则。');
-      const rule = plan.requireRule(firstAt, first.id);
+      const rule = plan.requireRule(origin(firstAt), first.id);
       const target = rule.kind === 'derivation' ? rule.target : undefined;
       const owner = plan.resolve(
-        firstAt,
+        origin(firstAt),
         rule.kind === 'derivation'
           ? rule.target.entityRef
           : rule.trigger.subjectRef,
@@ -517,12 +478,7 @@ export function ruleBuiltin(
           : result.expression,
         targetField,
       );
-      plan.emit(
-        call,
-        { op: 'change_rule', ref: rule.id, ...lowered },
-        rule.id,
-        owner.id,
-      );
+      plan.changeRule(origin(call), rule.id, lowered);
       return { tag: 'effect' };
     }
     case 'Derive':

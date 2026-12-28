@@ -5,7 +5,7 @@ import {
   type EntityAST,
   type ValueType,
 } from '@evidence/schema';
-import { reject } from './plan.js';
+import { reject } from './diagnostics.js';
 import type { CompositionValue } from './composition.js';
 import type { RuleValue } from './rules.js';
 
@@ -31,6 +31,13 @@ export function text(pos: Position, value: Value | undefined) {
     reject(pos, 'type.text', '需要非空文本。');
   return value.trim();
 }
+export function entityAt<C extends EntityAST['category']>(
+  pos: Position,
+  value: Value | undefined,
+  category: C,
+  kind?: EntityAST['kind'],
+): Extract<EntityAST, { category: C }>;
+export function entityAt(pos: Position, value: Value | undefined): EntityAST;
 export function entityAt(
   pos: Position,
   value: Value | undefined,

@@ -8,17 +8,20 @@ import {
   ContextKindSchema,
   RelationshipKindSchema,
   RoleKindSchema,
-  digestCanonicalJson,
   type DomainModelDocument,
   type EntityAST,
 } from '@evidence/schema';
 import type {
   AuthoringPlan,
   ModelVersion,
-  PlanScope,
-  RepresentationGrant,
 } from '@evidence/model-core/change-plan';
-import { CompileError, PlanBuilder, reject } from './plan.js';
+import {
+  createPlanBuilder,
+  PlanBuildError,
+  type PlanningScope,
+  type PlanBuilder,
+} from '@evidence/model-core/planning';
+import { origin, reject, diagnosticOf } from './diagnostics.js';
 import {
   entityAt,
   fieldName,
@@ -48,12 +51,7 @@ export interface CompileHandle {
   subject: string;
 }
 
-export interface CompileScope extends PlanScope {
-  /** A trusted workbench may stage missing grants for separate human review. */
-  requestRepresentation?: (
-    grant: RepresentationGrant,
-    question: string,
-  ) => void;
+export interface CompileScope extends PlanningScope {
   /** Host-owned inspection results, never a UUID supplied by the program. */
   handles?: ReadonlyMap<string, CompileHandle>;
   subject?: string;
@@ -134,11 +132,11 @@ function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
       if (a !== 'CNY') reject(call, 'money.currency', '仅支持 CNY。');
       return { tag: 'type', type: 'money' };
     case 'FindContext':
-      return ref(plan.find(call.args[0], 'context', text(call, a)));
+      return ref(plan.find(origin(call.args[0]), 'context', text(call, a)));
     case 'FindParty':
       return ref(
         plan.find(
-          call.args[0],
+          origin(call.args[0]),
           'participant',
           text(call, a),
           undefined,
@@ -148,7 +146,7 @@ function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
     case 'FindProduct':
       return ref(
         plan.find(
-          call.args[0],
+          origin(call.args[0]),
           'participant',
           text(call, a),
           undefined,
@@ -159,7 +157,7 @@ function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
     case 'FindEvidence':
       return ref(
         plan.find(
-          call.args[1],
+          origin(call.args[1]),
           call.name === 'FindRole' ? 'role' : 'evidence',
           text(call, b),
           entityAt(call.args[0], a, 'context').id,
@@ -172,7 +170,7 @@ function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
       return {
         tag: 'relationship',
         id: plan.findLink(
-          call,
+          origin(call),
           kind.data,
           entityAt(call.args[1], b),
           entityAt(call.args[2], c),
@@ -183,7 +181,7 @@ function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
       return {
         tag: 'rule',
         id: plan.findRule(
-          call,
+          origin(call),
           entityAt(call.args[0], a, 'context').id,
           text(call.args[1], b),
         ).id,
@@ -193,10 +191,10 @@ function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
         typeof a === 'object' &&
         (a.tag === 'relationship' || a.tag === 'rule')
       ) {
-        plan.remove(call, a.tag, a.id);
+        plan.remove(origin(call), a.tag, a.id);
         return effect;
       }
-      plan.remove(call, 'entity', entityAt(call.args[0], a).id);
+      plan.remove(origin(call), 'entity', entityAt(call.args[0], a).id);
       return effect;
     }
     case 'Context': {
@@ -211,8 +209,8 @@ function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
           ContextKindSchema.options,
         );
       return ref(
-        plan.create(call, text(call, a), {
-          category: 'context',
+        plan.createContext(origin(call), {
+          label: text(call, a),
           kind: kind.data,
         }),
       );
@@ -225,21 +223,12 @@ function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
         b,
         call.name === 'Product' ? ['domain', 'price'] : ['domain'],
       );
-      const contextRef = entityAt(
-        call,
-        fields.get('domain'),
-        'context',
-        'domain',
-      ).id;
+      const domain = entityAt(call, fields.get('domain'), 'context', 'domain');
       const label = text(call, a);
       return ref(
         call.name === 'Product'
-          ? product(plan, call, label, contextRef, fields.get('price'))
-          : plan.create(call, label, {
-              category: 'participant',
-              kind: 'party',
-              contextRef,
-            }),
+          ? product(plan, call, label, domain, fields.get('price'))
+          : plan.createParty(origin(call), { label, domain }),
       );
     }
     case 'Role': {
@@ -254,17 +243,17 @@ function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
           RoleKindSchema.options,
         );
       return ref(
-        plan.create(call, text(call, b), {
-          category: 'role',
+        plan.createRole(origin(call), {
+          label: text(call, b),
           kind: kind.data,
-          contextRef: entityAt(call.args[0], a, 'context').id,
+          context: entityAt(call.args[0], a, 'context'),
         }),
       );
     }
     case 'Change':
       return ref(
         plan.rename(
-          call,
+          origin(call),
           entityAt(call, a),
           text(call, record(call, b, ['label']).get('label')),
         ),
@@ -272,16 +261,16 @@ function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
     case 'Assign':
     case 'Reference':
     case 'Sign': {
-      plan.link(
-        call,
-        call.name === 'Assign'
-          ? 'plays_role'
-          : call.name === 'Sign'
-            ? 'signs'
-            : 'references',
-        entityAt(call.args[0], a),
-        entityAt(call.args[1], b),
-      );
+      const source = entityAt(call.args[0], a),
+        target = entityAt(call.args[1], b);
+      if (call.name === 'Assign') plan.assign(origin(call), source, target);
+      else
+        plan.link(
+          origin(call),
+          call.name === 'Sign' ? 'signs' : 'references',
+          source,
+          target,
+        );
       return effect;
     }
     case 'Represent':
@@ -290,8 +279,14 @@ function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
       const principal = entityAt(call.args[1], b, 'participant', 'party');
       const role = entityAt(call.args[2], c, 'role', 'party');
       if (call.name === 'Represent')
-        plan.represent(call, representative, principal, role);
-      else plan.revokeRepresentation(call, representative, principal, role);
+        plan.represent(origin(call), representative, principal, role);
+      else
+        plan.revokeRepresentation(
+          origin(call),
+          representative,
+          principal,
+          role,
+        );
       return effect;
     }
     case 'SupportingEvidence':
@@ -365,7 +360,7 @@ export function compile({
   program,
 }: CompileRequest): CompileResult {
   const locals = new Map<string, Value>();
-  const plan = new PlanBuilder(model, base, scope);
+  let plan: PlanBuilder;
   let composition: Composition | undefined;
   const arityOf = (name: string) =>
     arities.get(name) ?? compositionArity(name) ?? ruleArities.get(name);
@@ -380,7 +375,10 @@ export function compile({
           reject(expr, 'name.unknown', `未定义变量 ${expr.name}。`);
         if (expr.kind === 'identifier')
           return typeof root === 'object' && root.tag === 'entity'
-            ? { tag: 'entity', entity: plan.resolve(expr, root.entity.id) }
+            ? {
+                tag: 'entity',
+                entity: plan.resolve(origin(expr), root.entity.id),
+              }
             : root;
         let value: Value = root;
         for (const segment of expr.path) {
@@ -395,7 +393,7 @@ export function compile({
               value = composed;
               continue;
             }
-            const owner = plan.resolve(expr, entityAt(expr, value).id);
+            const owner = plan.resolve(origin(expr), entityAt(expr, value).id);
             const name = fieldName(expr, segment);
             const attribute = owner.attributes?.find((a) => a.name === name);
             if (!attribute)
@@ -445,8 +443,11 @@ export function compile({
               '引用无效、过期或不属于本次授权。',
             );
           if (handle.kind === 'entity')
-            return { tag: 'entity', entity: plan.resolve(expr, handle.key) };
-          return (composition ??= new Composition(plan)).resolve(
+            return {
+              tag: 'entity',
+              entity: plan.resolve(origin(expr), handle.key),
+            };
+          return (composition ??= new Composition(plan, expr)).resolve(
             expr,
             handle.kind,
             handle.key,
@@ -457,17 +458,16 @@ export function compile({
           typeof args[0] === 'object' &&
           (args[0].tag === 'story' || args[0].tag === 'journey')
         )
-          return (composition ??= new Composition(plan)).call(expr, args);
+          return (composition ??= new Composition(plan, expr)).call(expr, args);
         if (arities.has(expr.name)) return builtin(plan, expr, args);
         if (compositionArity(expr.name) !== undefined)
-          return (composition ??= new Composition(plan)).call(expr, args);
+          return (composition ??= new Composition(plan, expr)).call(expr, args);
         return ruleBuiltin(plan, expr, args);
       }
     }
   }
   try {
-    if (base.digest !== digestCanonicalJson(model))
-      reject({ line: 1, column: 1 }, 'base.stale', '模型已改变，请重新读取。');
+    plan = createPlanBuilder({ model, base, scope });
     for (const statement of program.statements) {
       if (statement.name && arityOf(statement.name) !== undefined)
         reject(statement, 'name.reserved', '局部变量不能遮蔽内置操作。');
@@ -478,13 +478,14 @@ export function compile({
         locals.set(statement.name, value);
       }
     }
-    composition?.finish();
-    return { status: 'ready', plan: plan.finish() };
+
+    return { status: 'ready', plan: plan.build() };
   } catch (error) {
-    if (!(error instanceof CompileError)) throw error;
+    if (!(error instanceof PlanBuildError)) throw error;
+    const diagnostic = diagnosticOf(error);
     return error.needsFacts
-      ? { status: 'needs_facts', questions: [error.diagnostic] }
-      : { status: 'invalid', diagnostics: [error.diagnostic] };
+      ? { status: 'needs_facts', questions: [diagnostic] }
+      : { status: 'invalid', diagnostics: [diagnostic] };
   }
 }
 

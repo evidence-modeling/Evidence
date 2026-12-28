@@ -1,5 +1,5 @@
 import type { Position } from '@evidence/language';
-import type { CommandOrigin } from '@evidence/model-core/change-plan';
+
 import {
   AssumptionSchema,
   DisputePlaybackSchema,
@@ -10,13 +10,12 @@ import {
   equalJsonData,
   isStoryValueOfType,
   isTimestampText,
-  slugifyIdentifier,
-  type DomainJourneyAST,
   type DomainStoryAST,
   type EntityAST,
   type StoryStepAST,
 } from '@evidence/schema';
-import { PlanBuilder, reject } from './plan.js';
+import type { PlanBuilder } from '@evidence/model-core/planning';
+import { origin, reject } from './diagnostics.js';
 import {
   entityAt,
   fieldName,
@@ -154,90 +153,31 @@ function values(
 
 /** Drafts use the authoritative story/journey shape; object refs are resolved by the model session. */
 export class Composition {
-  private readonly stories: Map<string, DomainStoryAST>;
-  private readonly journeys: Map<string, DomainJourneyAST>;
-  private readonly writes = new Map<string, Position>();
-  private readonly positions = new Map<string, Map<string, CommandOrigin>>();
-  constructor(private readonly plan: PlanBuilder) {
-    this.stories = new Map(
-      plan.model.stories.map((story) => [story.id, story]),
-    );
-    this.journeys = new Map(
-      plan.model.journeys.map((journey) => [journey.id, journey]),
-    );
-  }
-  private authorized(at: Position) {
-    if (this.plan.scope.contexts !== 'all')
-      reject(
-        at,
-        'scope.denied',
-        '故事与旅程可引用多个上下文，需要完整模型范围。',
-      );
+  private readonly flows;
+  constructor(
+    private readonly plan: PlanBuilder,
+    at: Position,
+  ) {
+    this.flows = plan.flows(origin(at));
   }
   resolve(
     at: Position,
     kind: 'story' | 'journey',
     id: string,
   ): Story | Journey {
-    this.authorized(at);
-    const items = kind === 'story' ? this.stories : this.journeys;
-    if (!items.has(id))
-      reject(at, 'reference.invalid', '找不到此模型中的故事或旅程引用。');
-    this.plan.read(id);
+    this.flows.resolve(origin(at), kind, id);
     return { tag: kind, id };
   }
-  private find<T extends DomainStoryAST | DomainJourneyAST>(
-    at: Position,
-    entries: Iterable<T>,
-    title: string,
-  ) {
-    const matches = [...entries].filter((entry) => entry.title === title);
-    if (matches.length !== 1)
-      reject(
-        at,
-        matches.length ? 'identity.ambiguous' : 'flow.notFound',
-        `无法唯一定位「${title}」。`,
-        matches.map(({ id }) => id),
-        matches.length > 1,
-      );
-    this.plan.read(matches[0].id);
-    return matches[0];
-  }
-  private id(at: Position, kind: 'story' | 'journey', title: string) {
-    const entries = kind === 'story' ? this.stories : this.journeys;
-    if ([...entries.values()].some((flow) => flow.title === title))
-      reject(
-        at,
-        'identity.ambiguous',
-        `「${title}」已存在，请引用已有对象或区分名称。`,
-        undefined,
-        true,
-      );
-    const prefix = `${kind}.${slugifyIdentifier(title).slice(0, 40).replace(/-$/u, '') || 'n'}`;
-    let id = prefix;
-    const persisted =
-      kind === 'story' ? this.plan.model.stories : this.plan.model.journeys;
-    for (
-      let suffix = 2;
-      entries.has(id) || persisted.some((flow) => flow.id === id);
-      suffix++
-    )
-      id = `${prefix}-${suffix}`;
-    return id;
-  }
   private update(at: Position, story: DomainStoryAST, step?: string) {
-    this.stories.set(story.id, story);
-    this.writes.set(story.id, at);
-    if (step) {
-      let positions = this.positions.get(story.id);
-      if (!positions) this.positions.set(story.id, (positions = new Map()));
-      positions.set(step, { kind: 'eml', line: at.line, column: at.column });
-    }
+    this.flows.saveStory(origin(at), story, step);
   }
   private story(at: Position, value: Value | undefined) {
     const ref = tagged(at, value, 'story');
+    return this.requireStory(at, ref.id);
+  }
+  private requireStory(at: Position, id: string) {
     return (
-      this.stories.get(ref.id) ?? reject(at, 'flow.notFound', '找不到此故事。')
+      this.flows.story(id) ?? reject(at, 'flow.notFound', '找不到此故事。')
     );
   }
   private authored(at: Position, ref: Step) {
@@ -272,13 +212,14 @@ export class Composition {
   private reference(at: Position, story: DomainStoryAST, value: Value): string {
     const ref = tagged(at, value, 'step');
     if (!ref.input) this.authored(at, ref);
+    const instance = ref.instance;
     if (
-      ref.instance?.owner === story.id &&
+      instance?.owner === story.id &&
       story.prerequisites?.some(
-        (edge) => (edge.alias ?? edge.storyId) === ref.instance!.prefix,
+        (edge) => (edge.alias ?? edge.storyId) === instance.prefix,
       )
     )
-      return canonicalStepRef(ref.instance.prefix, ref.id);
+      return canonicalStepRef(instance.prefix, ref.id);
     if (!ref.instance && ref.story === story.id) return ref.id;
     if (
       !ref.instance &&
@@ -300,11 +241,7 @@ export class Composition {
       (value.tag !== 'story' && value.tag !== 'journey')
     )
       reject(at, 'type.flow', '需要故事或旅程引用。');
-    const entry = (value.tag === 'story' ? this.stories : this.journeys).get(
-      value.id,
-    );
-    if (!entry) reject(at, 'flow.notFound', '找不到此故事或旅程。');
-    return { ref: value, entry };
+    return value;
   }
   private reviewTarget(at: Position, value: Value | undefined) {
     if (typeof value === 'object' && value.tag === 'story')
@@ -319,7 +256,7 @@ export class Composition {
       return this.select(at, value, fieldName(at, name));
     if (value.tag === 'step') {
       const step = this.authored(at, value);
-      const owner = this.plan.resolve(at, step.workObjectRef);
+      const owner = this.plan.resolve(origin(at), step.workObjectRef);
       const normalized = fieldName(at, name);
       const attribute = owner.attributes?.find(
         (attr) => attr.name === normalized,
@@ -336,42 +273,17 @@ export class Composition {
     return undefined;
   }
   call(at: Call, args: Value[]): Value {
-    this.authorized(at);
     const [a, b, c] = args;
     switch (at.name) {
       case 'Remove': {
-        const { ref: flow } = this.flow(at, a);
-        if (this.writes.has(flow.id))
-          reject(
-            at,
-            'change.conflict',
-            '不能移除当前稿中新增或已变更的故事或旅程。',
-          );
-        this.plan.remove(at, flow.tag, flow.id);
-        (flow.tag === 'story' ? this.stories : this.journeys).delete(flow.id);
+        const flow = this.flow(at, a);
+        this.plan.remove(origin(at), flow.tag, flow.id);
         return { tag: 'effect' };
       }
       case 'Change': {
-        const { ref: flow, entry } = this.flow(at, a);
+        const flow = this.flow(at, a);
         const title = text(at, record(at, b, ['label']).get('label'));
-        const entries = flow.tag === 'story' ? this.stories : this.journeys;
-        for (const other of entries.values()) {
-          if (other.id !== flow.id && other.title === title)
-            reject(
-              at,
-              'identity.ambiguous',
-              `「${title}」已存在。`,
-              undefined,
-              true,
-            );
-        }
-        if (entry.title !== title) {
-          if ('steps' in entry) this.update(at, { ...entry, title });
-          else {
-            this.journeys.set(flow.id, { ...entry, title });
-            this.writes.set(flow.id, at);
-          }
-        }
+        this.flows.rename(origin(at), flow.tag, flow.id, title);
         return flow;
       }
       case 'Assume': {
@@ -410,18 +322,15 @@ export class Composition {
           alternatives,
           targetRefs,
         } = checked.data;
-        this.plan.emit(at, {
-          op: 'assumption',
-          assumption: {
-            type,
-            category,
-            impact,
-            summary,
-            rationale,
-            currentChoice,
-            alternatives,
-            targetRefs,
-          },
+        this.plan.recordAssumption(origin(at), {
+          type,
+          category,
+          impact,
+          summary,
+          rationale,
+          currentChoice,
+          alternatives,
+          targetRefs,
         });
         return { tag: 'effect' };
       }
@@ -442,7 +351,7 @@ export class Composition {
           if (name === 'asOf') return name;
           const field = fieldName(at, name);
           const owner = this.plan.resolve(
-            at,
+            origin(at),
             this.authored(at, ref).workObjectRef,
           );
           if (!owner.attributes?.some(({ name }) => name === field))
@@ -500,34 +409,31 @@ export class Composition {
           verdict,
           suggestedGapFix,
         } = checked.data;
-        this.plan.emit(at, {
-          op: 'dispute',
-          dispute: {
-            type,
-            title,
-            challengerRole,
-            claim,
-            fieldTarget,
-            evidenceChain: chain,
-            verdict,
-            suggestedGapFix,
-          },
+        this.plan.recordDispute(origin(at), {
+          type,
+          title,
+          challengerRole,
+          claim,
+          fieldTarget,
+          evidenceChain: chain,
+          verdict,
+          suggestedGapFix,
         });
         return { tag: 'effect' };
       }
       case 'FindStory':
         return {
           tag: 'story',
-          id: this.find(at, this.stories.values(), text(at, a)).id,
+          id: this.flows.find(origin(at), 'story', text(at, a)).id,
         };
       case 'FindJourney':
         return {
           tag: 'journey',
-          id: this.find(at, this.journeys.values(), text(at, a)).id,
+          id: this.flows.find(origin(at), 'journey', text(at, a)).id,
         };
       case 'Story': {
         const title = text(at, a);
-        const id = this.id(at, 'story', title);
+        const id = this.flows.newId(origin(at), 'story', title);
         const options = record(at, b, ['context', 'kind', 'fork', 'asOf']);
         const primaryContextRef = entityAt(
           at,
@@ -571,8 +477,8 @@ export class Composition {
       case 'Journey': {
         const title = text(at, a);
         const root = this.story(at, b);
-        const id = this.id(at, 'journey', title);
-        this.journeys.set(id, {
+        const id = this.flows.newId(origin(at), 'journey', title);
+        this.flows.saveJourney(origin(at), {
           type: 'journey',
           id,
           title,
@@ -580,7 +486,7 @@ export class Composition {
           prerequisiteBindings: [],
           roleBindings: [],
         });
-        this.writes.set(id, at);
+
         return { tag: 'journey', id };
       }
       case 'Step': {
@@ -671,7 +577,7 @@ export class Composition {
       case 'RemoveStep': {
         const ref = tagged(at, a, 'step');
         const id = this.anchor(at, ref, ref.story);
-        const story = this.stories.get(ref.story)!;
+        const story = this.requireStory(at, ref.story);
         const old = this.authored(at, ref);
         if (at.name === 'RemoveStep')
           this.update(
@@ -688,7 +594,7 @@ export class Composition {
               ...values(
                 at,
                 options.get('values'),
-                this.plan.resolve(at, old.workObjectRef),
+                this.plan.resolve(origin(at), old.workObjectRef),
               ),
             },
           };
@@ -800,7 +706,7 @@ export class Composition {
       for (const id of seen) {
         if (id === story.id)
           reject(at, 'story.cycle', '故事前置依赖不能引用自己或形成环。');
-        const node = this.stories.get(id);
+        const node = this.flows.story(id);
         for (const edge of node?.prerequisites ?? []) seen.add(edge.storyId);
         if (node?.forkedFrom) seen.add(node.forkedFrom.storyId);
       }
@@ -815,13 +721,15 @@ export class Composition {
       });
       return instance;
     }
-    const journey = this.journeys.get(tagged(at, consumer, 'journey').id)!;
-    const root = this.stories.get(journey.rootStoryId)!;
+    const journey =
+      this.flows.journey(tagged(at, consumer, 'journey').id) ??
+      reject(at, 'flow.notFound', '找不到此旅程。');
+    const root = this.requireStory(at, journey.rootStoryId);
     if (options.has('slot')) {
       check(['slot', 'through', 'as', 'inputs']);
       const slot = tagged(at, options.get('slot'), 'step');
       const target = this.authored(at, slot);
-      const role = this.plan.resolve(at, target.workObjectRef);
+      const role = this.plan.resolve(origin(at), target.workObjectRef);
       if (role.category !== 'role' || role.kind !== 'evidence')
         reject(at, 'story.slot', `「${role.label}」不是凭证角色槽。`);
       const candidates = provider.steps.filter((step) =>
@@ -860,19 +768,19 @@ export class Composition {
             );
           const source = tagged(at, value, 'step');
           const sourceRef = source.input
-            ? this.stories
-                .get(source.story)
+            ? this.flows
+                .story(source.story)
                 ?.inputs?.find(({ id }) => id === source.id)?.entityRef
             : this.authored(at, source).workObjectRef;
           if (sourceRef !== input.entityRef)
             reject(
               at,
               'story.slotInput',
-              `「${name}」需要「${this.plan.resolve(at, input.entityRef).label}」原件。`,
+              `「${name}」需要「${this.plan.resolve(origin(at), input.entityRef).label}」原件。`,
             );
           return [
             name,
-            this.reference(at, this.stories.get(slot.story)!, source),
+            this.reference(at, this.requireStory(at, slot.story), source),
           ];
         }),
       );
@@ -886,13 +794,13 @@ export class Composition {
           '还缺少提供方的输入原件。',
           absent.map(
             ({ id, entityRef }) =>
-              `${id}: ${this.plan.resolve(at, entityRef).label}`,
+              `${id}: ${this.plan.resolve(origin(at), entityRef).label}`,
           ),
         );
       const alias = options.has('as')
         ? factId(at, options.get('as'))
         : undefined;
-      this.journeys.set(journey.id, {
+      this.flows.saveJourney(origin(at), {
         ...journey,
         roleBindings: [
           ...journey.roleBindings,
@@ -929,9 +837,9 @@ export class Composition {
       const expected =
         edge.stepId === undefined
           ? undefined
-          : this.stories
-              .get(edge.storyId)!
-              .steps.find((step) => step.id === edge.stepId);
+          : this.requireStory(at, edge.storyId).steps.find(
+              (step) => step.id === edge.stepId,
+            );
       const actual = provider.steps.find(
         ({ id }) => id === (through ?? expected?.id),
       );
@@ -939,7 +847,7 @@ export class Composition {
         reject(
           at,
           'story.prerequisite',
-          `此槽需要「${this.plan.resolve(at, expected.workObjectRef).label}」的真实步骤。`,
+          `此槽需要「${this.plan.resolve(origin(at), expected.workObjectRef).label}」的真实步骤。`,
           provider.steps
             .filter((step) => step.workObjectRef === expected.workObjectRef)
             .map(({ id }) => id),
@@ -974,7 +882,7 @@ export class Composition {
                       values: values(
                         at,
                         fields.get('values'),
-                        this.plan.resolve(at, step.workObjectRef),
+                        this.plan.resolve(origin(at), step.workObjectRef),
                       ),
                     }),
                   },
@@ -987,7 +895,7 @@ export class Composition {
           reject(at, 'story.overrides', parsed.error.issues[0].message);
         instanceOverrides = parsed.data;
       }
-      this.journeys.set(journey.id, {
+      this.flows.saveJourney(origin(at), {
         ...journey,
         prerequisiteBindings: [
           ...journey.prerequisiteBindings,
@@ -1000,25 +908,7 @@ export class Composition {
         ],
       });
     }
-    this.writes.set(journey.id, at);
+
     return { tag: 'effect' };
-  }
-  finish() {
-    for (const [id, at] of this.writes) {
-      const story = this.stories.get(id);
-      if (story) {
-        if (!story.steps.length)
-          reject(at, 'story.empty', '故事需要至少一个业务步骤。');
-        const entry = this.plan.emit(at, { op: 'story', story }, id);
-        const steps = this.positions.get(id);
-        if (steps) entry.stepOrigins = Object.fromEntries(steps);
-      } else {
-        this.plan.emit(
-          at,
-          { op: 'journey', journey: this.journeys.get(id)! },
-          id,
-        );
-      }
-    }
   }
 }

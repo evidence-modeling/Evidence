@@ -6,7 +6,7 @@ Phase 0 当前行为盘点。以[语言解析器](../../../libs/evidence-languag
 
 - **语法不注册 builtin。** [词法器](../../../libs/evidence-language/src/lexer.ts)与解析器接受 ASCII 标识符调用、`const`、记录、列表、字段路径和有限的 `+` / `-`；字符串用双引号，数值为安全整数，语句用换行分隔。不支持自定义函数、方法、任意 CEL 文本或动态属性。上限为 UTF-8 64 KiB、128 条语句、表达式深度 16、每组参数／记录／列表 256 项；最终计划最多 512 条命令，规则表达式另有每次展开 512 节点的限制。
 - **编译器判定可用性。** 名称和固定参数个数来自三处 arity 表；未知名称、错误参数个数、同名局部变量都会拒绝。实参、记录值、列表项按源码顺序求值，内层调用先于外层，所以外层标为「无」不代表含写入的实参不会生成命令。`const` 不可前向引用，也不能绑定 `effect`（见下表）；`Assign` 即使跳过已存在的边也不返回关系。字段路径依次解析记录字段、故事／实例步骤与步骤对应的定义字段，或实体定义字段；定义字段不等于读取某次样本的值。
-- **查询与写入共用计划内状态。** [PlanBuilder](../../../libs/evidence-compiler/src/plan.ts)按宿主的 `contexts`（`'all'` 或上下文 ID 列表）索引可见实体；`Find*` 不列出不可见候选。新建实体以业务键作计划内引用，执行时绑定 UUID；后续语句能读新实体和已更新的标签／字段。已有关系和规则查询只查存量（排除本稿已移除项），不是刚发出的 `link` / `rule` 的查询入口。查询可记录 `reads`，但不直接生成命令。
+- **查询与写入共用计划内状态。** [PlanBuilder](../../../libs/evidence-model-core/src/planning/planBuilder.ts)按宿主的 `contexts`（`'all'` 或上下文 ID 列表）索引可见实体；`Find*` 不列出不可见候选。新建实体以业务键作计划内引用，执行时绑定 UUID；后续语句能读新实体和已更新的标签／字段。已有关系和规则查询只查存量（排除本稿已移除项），不是刚发出的 `link` / `rule` 的查询入口。查询可记录 `reads`，但不直接生成命令。
 - **授权分三层。** `createContexts` 独立控制新上下文；获准新建的上下文及其内容可在本稿内引用。组合分派（含故事／旅程查询、选择、审阅与这两类 `Ref`）及所有 `Remove` 都要求 `contexts: 'all'`。`Represent` 另需 `grants`。执行器复核基线修订号和摘要、解析引用并重查写入权限；[Workbench 预检](../../../libs/evidence-runtime/src/modeling/index.ts#L309-L399)还会拒绝越出目标边界的差异，以及受限上下文内影响流程或实际改动故事／旅程／争议的计划。`ready` 只表示编译成功，不保证预检或保存成功；无命令的计划执行为 `unchanged`（先检查基线）。
 
 ## 核心 builtin（37）
@@ -53,7 +53,7 @@ Phase 0 当前行为盘点。以[语言解析器](../../../libs/evidence-languag
 | `Confirmation(parent, label, {issuer, …fields})`                   | `create` → `link(references)` → 币种 `rule`（按字段）；确认凭证                           | parent 为请求或前序确认，同上下文 issuer；直接确认若与请求同责任角色为 `needs_facts`，不会自动补中间凭证。基于前序确认不套用这项编译判断。带 `confirmed_at`。                                                             |
 | `Deadline(request, {after, within})`                               | `rule`（派生 `expired_at`）；`effect`                                                     | after 须为请求自己的开始时标，或请求已主引用的履约确认上的时间字段；within 为正时长且不超 CEL 上限。绑定 `origin`，生成 `origin.<字段> + duration(...)`，不是 `on_deadline` 判定或超时处置。                              |
 
-[实体、关系与授权分支](../../../libs/evidence-compiler/src/plan.ts#L269-L518) · [值与时长](../../../libs/evidence-compiler/src/values.ts) · [履约分支](../../../libs/evidence-compiler/src/fulfillment.ts) · [时标声明](../../../libs/evidence-schema/src/model/entity.ts#L310-L326) · [实体约束](../../../libs/evidence-model-core/src/validation/validateEntity.ts) · [关系约束](../../../libs/evidence-model-core/src/validation/validateRelationship.ts)。
+[实体、关系与授权分支](../../../libs/evidence-model-core/src/planning/planBuilder.ts) · [值与时长](../../../libs/evidence-compiler/src/values.ts) · [履约操作](../../../libs/evidence-model-core/src/planning/fulfillment.ts) · [时标声明](../../../libs/evidence-schema/src/model/entity.ts#L310-L326) · [实体约束](../../../libs/evidence-model-core/src/validation/validateEntity.ts) · [关系约束](../../../libs/evidence-model-core/src/validation/validateRelationship.ts)。
 
 补充边界：额外凭证字段按 camelCase → snake_case 归一，拒绝归一后重名、覆盖已声明字段／标准时标，诸如 `receivedAt` 可单独声明，并不等于 `confirmed_at`。币种 `rule` 为当前凭证 `on_emit` 的 CNY 不变量。创建和实体改名仅对可见候选做同类同归属名称冲突检查；不按名称覆盖、合并实体。经办授权匹配三元组：旧实体以 UUID 标识，新实体以 label 加上下文（旧上下文 UUID／新上下文 label）标识。缺授权通常是 `needs_facts`；特定可信 Workbench apply 入口可暂存确认请求，仅用候选授权做隔离预检，不会因写了 `Represent` 就获得授权。
 
