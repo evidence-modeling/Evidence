@@ -268,6 +268,8 @@ Nx checks project dependencies. `eslint.config.mjs` also checks these imports in
 
 ### Migration baseline
 
+The [model authoring baseline](internal/model-authoring/README.md) maps EML and registered operators to their actual writes, transaction boundaries and regression tests.
+
 - Runtime’s [editor](../libs/evidence-runtime/src/editor.ts) and [modeling host](../libs/evidence-runtime/src/modeling/index.ts) use model-session for authoring; the assistant is not a dependency of model authoring. Built-in inference and MCP use the same modeling contract without translating obsolete tool names or restoring old inference state. The saved model does not depend on EML drafts, guide content or chat history.
 - [CLI check](../apps/cli/src/commands/check.ts) and the [workspace handler](../libs/evidence-runtime/src/rpc/handlers/workspace.ts) for `check.run` use `checkModel` to combine FM validity with the strict assumption gate.
 - [CLI export verification](../apps/cli/src/commands/export.ts) and the [delivery handler](../libs/evidence-runtime/src/rpc/handlers/delivery.ts) for `delivery.verify` use `deliveryVerification` to combine artifact drift, implementation validation and the strict assumption gate.
