@@ -1,10 +1,12 @@
 import {
+  CapabilityOperationSchema,
   EntityCreationSchema,
+  type AttributeAST,
   type DomainModelDocument,
   type EntityAST,
-  type EntityCreation,
 } from '@evidence/schema';
 import type {
+  AuthoringEntityCreation,
   ConfirmedIdentity,
   PlanExecutionScope,
   PlannedCommand,
@@ -21,6 +23,13 @@ import {
 import { fail, requireContext } from '../mutations/guards.js';
 import { resolveExistingEntityInDraft } from '../mutations/resolveRef.js';
 import type { CommandLocations } from './locations.js';
+
+const InitialCapabilitiesSchema = CapabilityOperationSchema.omit({
+  storyStateChanges: true,
+})
+  .array()
+  .min(1)
+  .optional();
 
 /** Only earlier creations are visible by key; allocation never grants visibility. */
 export class ExecutionContext {
@@ -75,7 +84,14 @@ export class ExecutionContext {
       context: newIds.has(owner.id) ? owner.label : owner.id,
     };
   }
-  create(raw: EntityCreation) {
+  readonly bindFieldSource = (field: AttributeAST): AttributeAST => {
+    const source = field?.source;
+    return source?.kind === 'capability-output'
+      ? { ...field, source: { ...source, roleRef: this.id(source.roleRef) } }
+      : field;
+  };
+
+  create(raw: AuthoringEntityCreation) {
     const {
       draft,
       scope,
@@ -89,8 +105,19 @@ export class ExecutionContext {
 
     if (raw.category === 'context' && !scope.createContexts)
       fail('transaction.invalidSource', '未授权创建上下文。');
+    let fields = raw;
+    let capabilities: Extract<EntityAST, { category: 'role' }>['capabilities'];
+    if (raw.category === 'role' && raw.capabilities !== undefined) {
+      const { capabilities: declared, ...role } = raw;
+      fields = role;
+      capabilities = InitialCapabilitiesSchema.parse(declared);
+    }
     const parsed = EntityCreationSchema.parse({
-      ...raw,
+      ...fields,
+      ...(Array.isArray(raw.attributes) &&
+        raw.attributes.some(
+          (field) => field?.source?.kind === 'capability-output',
+        ) && { attributes: raw.attributes.map(this.bindFieldSource) }),
       ...(raw.category !== 'context' && {
         contextRef: id(raw.contextRef),
       }),
@@ -105,7 +132,11 @@ export class ExecutionContext {
           responsibleRoleRef: id(raw.responsibleRoleRef),
         }),
     });
-    const entity = { ...parsed, ...identities[this.nextIdentity++] };
+    const entity = {
+      ...parsed,
+      ...identities[this.nextIdentity++],
+      ...(parsed.category === 'role' && capabilities && { capabilities }),
+    };
     locations.positions.set(entity.id, locations.at);
     if (entity.category === 'evidence' && entity.kind === 'contract')
       createContractMutator(draft, entity);

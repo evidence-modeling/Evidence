@@ -41,6 +41,11 @@ import {
   supportingEvidence,
 } from './fulfillment.js';
 import { Composition, compositionArity } from './composition.js';
+import {
+  capabilities,
+  capabilityOutput,
+  type CapabilityBudget,
+} from './capabilities.js';
 import { ruleArities, ruleArithmetic, ruleBuiltin } from './rules.js';
 
 export interface CompileHandle {
@@ -91,6 +96,7 @@ const arities = new Map<string, number>([
   ['Product', 2],
   ['Context', 2],
   ['Role', 3],
+  ['CapabilityOutput', 3],
   ['Change', 2],
   ['Assign', 2],
   ['Represent', 3],
@@ -107,7 +113,12 @@ const arities = new Map<string, number>([
   ['Deadline', 2],
 ]);
 
-function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
+function builtin(
+  plan: PlanBuilder,
+  call: Call,
+  args: Value[],
+  capabilityBudget: CapabilityBudget,
+): Value {
   const [a, b, c] = args;
   const ref = (entity: EntityAST): Value => ({ tag: 'entity', entity });
   const effect: Value = { tag: 'effect' };
@@ -232,9 +243,8 @@ function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
       );
     }
     case 'Role': {
-      const kind = RoleKindSchema.safeParse(
-        record(call, c, ['kind']).get('kind'),
-      );
+      const options = record(call.args[2], c, ['kind', 'capabilities']);
+      const kind = RoleKindSchema.safeParse(options.get('kind'));
       if (!kind.success)
         reject(
           call,
@@ -247,9 +257,18 @@ function builtin(plan: PlanBuilder, call: Call, args: Value[]): Value {
           label: text(call, b),
           kind: kind.data,
           context: entityAt(call.args[0], a, 'context'),
+          capabilities: options.has('capabilities')
+            ? capabilities(
+                call.args[2],
+                options.get('capabilities'),
+                capabilityBudget,
+              )
+            : undefined,
         }),
       );
     }
+    case 'CapabilityOutput':
+      return capabilityOutput(plan, call, a, b, c);
     case 'Change':
       return ref(
         plan.rename(
@@ -360,6 +379,7 @@ export function compile({
   program,
 }: CompileRequest): CompileResult {
   const locals = new Map<string, Value>();
+  const capabilityBudget: CapabilityBudget = { fields: 0 };
   let plan: PlanBuilder;
   let composition: Composition | undefined;
   const arityOf = (name: string) =>
@@ -459,7 +479,8 @@ export function compile({
           (args[0].tag === 'story' || args[0].tag === 'journey')
         )
           return (composition ??= new Composition(plan, expr)).call(expr, args);
-        if (arities.has(expr.name)) return builtin(plan, expr, args);
+        if (arities.has(expr.name))
+          return builtin(plan, expr, args, capabilityBudget);
         if (compositionArity(expr.name) !== undefined)
           return (composition ??= new Composition(plan, expr)).call(expr, args);
         return ruleBuiltin(plan, expr, args);

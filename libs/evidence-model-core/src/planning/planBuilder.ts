@@ -9,6 +9,7 @@ import {
   hasGrant,
   MAX_PLAN_OPERATIONS,
   type AuthoringCommand,
+  type AuthoringEntityCreation,
   type AuthoringPlan,
   type PlannedCommand,
   type ConfirmedIdentity,
@@ -26,7 +27,6 @@ import {
   type AttributeAST,
   type DomainModelDocument,
   type EntityAST,
-  type EntityCreation,
   type RelationshipAST,
   type ContextEntityAST,
   type RoleEntityAST,
@@ -310,7 +310,7 @@ export class PlanBuilder {
   }
   private unique(
     pos: CommandOrigin,
-    fields: CreationFields<EntityCreation>,
+    fields: CreationFields<AuthoringEntityCreation>,
     label: string,
     except?: string,
   ) {
@@ -356,16 +356,22 @@ export class PlanBuilder {
       label,
       kind,
       context,
+      capabilities,
     }: {
       label: string;
       kind: RoleEntityAST['kind'];
       context: ContextEntityAST;
+      capabilities?: Extract<
+        AuthoringEntityCreation,
+        { category: 'role' }
+      >['capabilities'];
     },
   ) {
     return this.create(pos, label, {
       category: 'role',
       kind,
       contextRef: context.id,
+      ...(capabilities && { capabilities }),
     });
   }
   assign(pos: CommandOrigin, source: EntityAST, target: EntityAST) {
@@ -374,12 +380,12 @@ export class PlanBuilder {
   create<C extends EntityAST['category']>(
     pos: CommandOrigin,
     label: string,
-    fields: CreationFields<EntityCreation> & { category: C },
+    fields: CreationFields<AuthoringEntityCreation> & { category: C },
   ): Extract<EntityAST, { category: C }>;
   create(
     pos: CommandOrigin,
     label: string,
-    fields: CreationFields<EntityCreation>,
+    fields: CreationFields<AuthoringEntityCreation>,
   ) {
     if (fields.category === 'context' && !this.scope.createContexts)
       reject(pos, 'scope.denied', '未授权创建上下文。');
@@ -387,14 +393,46 @@ export class PlanBuilder {
       const context = this.resolve(pos, fields.contextRef, 'context');
       if (fields.category === 'participant' && context.kind !== 'domain')
         reject(pos, 'type.entity', '需要context.domain引用。');
-      if (fields.category === 'role' && !isAllowedRoleContext(fields, context))
-        reject(pos, 'role.context', '该上下文不允许此种角色。');
+      if (fields.category === 'role') {
+        if (!isAllowedRoleContext(fields, context))
+          reject(pos, 'role.context', '该上下文不允许此种角色。');
+        if (
+          fields.capabilities &&
+          fields.kind !== 'domain' &&
+          fields.kind !== 'third_party'
+        )
+          reject(
+            pos,
+            'role.capability.forbidden',
+            '仅领域或第三方角色可以声明能力契约。',
+          );
+      }
       if (fields.category === 'evidence' || fields.category === 'participant') {
         for (const id of fields.roleRefs ?? [])
           this.partyRole(pos, id, context.id);
       }
-      if (fields.category === 'evidence' && fields.responsibleRoleRef)
-        this.partyRole(pos, fields.responsibleRoleRef, context.id);
+      if (fields.category === 'evidence') {
+        if (fields.responsibleRoleRef)
+          this.partyRole(pos, fields.responsibleRoleRef, context.id);
+        if (fields.callbackRoleRefs) {
+          const callbacks = new Set<string>();
+          for (const id of fields.callbackRoleRefs) {
+            const role = this.resolve(pos, id, 'role');
+            if (
+              fields.kind !== 'fulfillment_confirmation' ||
+              role.kind !== 'third_party' ||
+              role.contextRef !== context.id ||
+              callbacks.has(id)
+            )
+              reject(
+                pos,
+                'confirmation.callback',
+                '回调角色须为确认所在上下文内不同的第三方角色。',
+              );
+            callbacks.add(id);
+          }
+        }
+      }
     }
     label = label.trim();
     if (!label) reject(pos, 'type.text', '需要非空文本。');
@@ -403,7 +441,7 @@ export class PlanBuilder {
     let key = prefix;
     for (let i = 2; this.keys.has(key); i++) key = `${prefix}-${i}`;
     this.keys.add(key);
-    const entity: EntityCreation = {
+    const entity: AuthoringEntityCreation = {
       ...fields,
       type: 'entity',
       key,

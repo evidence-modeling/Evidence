@@ -2,6 +2,7 @@ import type { Expression, Position } from '@evidence/language';
 import {
   isAttributeName,
   type AttributeAST,
+  type AttributeSource,
   type EntityAST,
   type ValueType,
 } from '@evidence/schema';
@@ -20,6 +21,11 @@ export type Value =
   | { tag: 'list'; items: Value[] }
   | { tag: 'money' | 'duration'; amount: number }
   | { tag: 'type'; type: ValueType }
+  | {
+      tag: 'capability-output';
+      type: ValueType;
+      source: Extract<AttributeSource, { kind: 'capability-output' }>;
+    }
   | { tag: 'field'; owner: EntityAST; attribute: AttributeAST }
   | { tag: 'rule' | 'relationship'; id: string }
   | { tag: 'effect' }

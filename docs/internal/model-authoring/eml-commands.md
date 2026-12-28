@@ -9,7 +9,7 @@
 - **查询与写入共用计划内状态。** [PlanBuilder](../../../libs/evidence-model-core/src/planning/planBuilder.ts)按宿主的 `contexts`（`'all'` 或上下文 ID 列表）索引可见实体；`Find*` 不列出不可见候选。新建实体以业务键作计划内引用，执行时绑定 UUID；后续语句能读新实体和已更新的标签／字段。已有关系和规则查询只查存量（排除本稿已移除项），不是刚发出的 `link` / `rule` 的查询入口。查询可记录 `reads`，但不直接生成命令。
 - **编译通过不等于授权提交。** `createContexts` 独立控制新上下文；获准新建的上下文及其内容可在本稿内引用。组合分派（含故事／旅程查询、选择、审阅与这两类 `Ref`）及所有 `Remove` 都要求 `contexts: 'all'`。`Represent` 另需 `grants`。会话复核基线修订号和摘要，执行器解析引用并重查写权限；[工作台预检](../../../libs/evidence-runtime/src/modeling/index.ts)还会拒绝越出目标边界的差异，以及受限上下文内影响流程或实际改动故事／旅程／争议的计划。`ready` 不保证预检或保存成功；空计划先检查基线，再返回 `unchanged`。
 
-## 核心 builtin（37）
+## 核心 builtin（38）
 
 参数里的 `?` 表示可选记录字段，不表示可省整个参数。`无` 指 builtin 自身不发命令；`effect` 指仅有操作效果，无可绑定的返回值。`→` 表示同一 builtin 的命令发出顺序。
 
@@ -37,7 +37,8 @@
 | `Party(label, {domain})`                                           | `create`；参与方                                                                          | 创建 `participant.party`，显式要求 `domain` 引用；执行器将其追加为领域根。                                                                                                                                                |
 | `Person(label, {domain})`                                          | `create`；参与方                                                                          | 与 `Party` 同一分支和类型，不推断自然人、组织或经办身份。                                                                                                                                                                 |
 | `Product(label, {domain, price?})`                                 | `create`，有价格再发 `rule`；商品                                                         | 创建 `participant.thing` 并追加为领域根；非负 CNY 价格增加 `price` 字段和常量派生规则。                                                                                                                                   |
-| `Role(context, label, {kind})`                                     | `create`；角色                                                                            | Schema 有 `party`、`domain`、`third_party`、`context`、`evidence`；领域上下文只允许 `party`，合同和前期上下文允许这些 kind，但不保证每种都能用于 `Assign`。                                                               |
+| `Role(context, label, {kind, capabilities?})`                      | `create`；角色                                                                            | `party`、`domain`、`third_party`、`context`、`evidence`。领域上下文只允许 `party`；合同和前期上下文允许五类。仅 `domain` / `third_party` 可在新建时声明能力，不覆盖已有角色。                                             |
+| `CapabilityOutput(role, operation, output)`                        | 无；带类型的凭证字段来源                                                                  | 选择已声明的领域或第三方能力输出。操作和输出名按字段规则归一；由输出确定字段类型，不能用作凭证的 `id` 或标准时标。                                                                                                        |
 | `Change(entity, {label})`                                          | 变更时 `rename`；实体                                                                     | 只改存量实体显示标签，不改 ID、name、key；新实体应改创建语句，既有实体同名不发命令。对故事／旅程走组合分支。                                                                                                              |
 | `Assign(source, role)`                                             | `link(plays_role)` 或无；`effect`                                                         | 已有同向主边或本稿已建边则跳过。可用端点是：参与方 → `party` 角色；合同上下文 → 其他上下文的 `context` 角色；跨上下文的时点凭证或同上下文的 `context` 角色 → `evidence` 角色。不是任意关系，也不写 `representativeRefs`。 |
 | `Reference(source, target)`                                        | `link(references)` 或无；`effect`                                                         | 同向主边去重；候选端点为凭证 → 凭证／有归属的参与方／非当事方角色，或 `thing` → 同领域参与方。草稿写入还校验跨上下文、协商方向等关系约束。                                                                                |
@@ -50,14 +51,22 @@
 | `SupportingEvidence(anchor, label, {issuer?, …fields})`            | `create` → `link(references)` → 币种 `rule`（按字段）；凭证                               | 生成锚点同上下文的 `other_evidence` 和 `created_at`；issuer 省略取锚点责任角色，无此角色则报错。方向是锚点 → 原件，不是履约确认。                                                                                         |
 | `DeclareFields(evidence, fields)`                                  | `declare_fields` → 币种 `rule`（按新增字段）；更新后的凭证                                | 至少一个类型化字段，只增不覆盖；可作用于本稿已创建的凭证。编译器立即更新定义供后续选择，不回填故事事实。                                                                                                                  |
 | `Request(contract, label, {issuer, debtor, basedOn?, …fields})`    | `create` → `link(references)` → 可选 `link(references)` → 币种 `rule`（按字段）；请求凭证 | issuer 与 debtor 为合同上不同的本地当事方角色；建请求 → 合同、可选请求 → `basedOn`。编译器对 `basedOn` 实际检查的是同上下文的履约确认。请求责任角色为 issuer，带 `started_at` / `expired_at`。                            |
-| `Confirmation(parent, label, {issuer, …fields})`                   | `create` → `link(references)` → 币种 `rule`（按字段）；确认凭证                           | parent 为请求或前序确认，同上下文 issuer；直接确认若与请求同责任角色为 `needs_facts`，不会自动补中间凭证。基于前序确认不套用这项编译判断。带 `confirmed_at`。                                                             |
+| `Confirmation(parent, label, {issuer, callbacks?, …fields})`       | `create` → `link(references)` → 币种 `rule`（按字段）；确认凭证                           | parent 为请求或前序确认，issuer 是本地当事方角色；直接确认若与请求同责任角色为 `needs_facts`。带 `confirmed_at`。非空 `callbacks` 列表委托本地第三方角色记录确认；用类型值声明的 `callbacks` 仍是普通凭证字段。           |
 | `Deadline(request, {after, within})`                               | `rule`（派生 `expired_at`）；`effect`                                                     | after 须为请求自己的开始时标，或请求已主引用的履约确认上的时间字段；within 为正时长且不超 CEL 上限。绑定 `origin`，生成 `origin.<字段> + duration(...)`，不是 `on_deadline` 判定或超时处置。                              |
 
 [实体、关系与授权分支](../../../libs/evidence-model-core/src/planning/planBuilder.ts) · [值与时长](../../../libs/evidence-compiler/src/values.ts) · [履约操作](../../../libs/evidence-model-core/src/planning/fulfillment.ts) · [模型字段 Schema](../../../libs/evidence-schema/src/model/entity.ts) · [实体约束](../../../libs/evidence-model-core/src/validation/validateEntity.ts) · [关系约束](../../../libs/evidence-model-core/src/validation/validateRelationship.ts)。
 
 补充边界：额外凭证字段按 camelCase → snake_case 归一，拒绝归一后重名、覆盖已声明字段／标准时标，诸如 `receivedAt` 可单独声明，并不等于 `confirmed_at`。币种 `rule` 为当前凭证 `on_emit` 的 CNY 不变量。创建和实体改名仅对可见候选做同类同归属名称冲突检查；不按名称覆盖、合并实体。经办授权匹配三元组：旧实体以 UUID 标识，新实体以 label 加上下文（旧上下文 UUID／新上下文 label）标识。缺授权通常是 `needs_facts`；特定可信 Workbench apply 入口可暂存确认请求，仅用候选授权做隔离预检，不会因写了 `Represent` 就获得授权。
 
-## 故事、旅程与审阅 builtin（15）
+### 能力、回调与角色复用
+
+`Role(context, "税费计算", {kind:"domain", capabilities:{quote:{outputs:{amount:MoneyType("CNY")}}}})` 声明能力操作。`capabilities` 按操作名组织，每项须有非空 `outputs`，可填 `label`、`description` 和 `inputs`。字段用类型标记，或用 `{type:Text(), required:false}` 声明可选输入／输出；默认必需。操作名与字段名按 camelCase → snake_case 归一，不接受归一后重复。每份 EML 的能力输入与输出合计最多展开 512 个字段；复用同一记录的每次展开分别计数。复用已有能力时先 `FindRole`，不要再建同名角色；修改已有能力契约仍是宿主操作。
+
+凭证创建或 `DeclareFields` 均可绑定输出，例如 `DeclareFields(receipt, {tax:CapabilityOutput(taxRole,"quote","amount")})`。同一稿中还需 `Reference(receipt,taxRole)`，角色与凭证须同上下文；若第三方角色已经列在该确认的 `callbacks` 中，则不需再建引用。回调委托只给列表里的本地第三方角色，不改变 `issuer` 或 `plays_role`，也不授予其他请求或读取权限。能力字段由服务提供，不进入请求体；演练应为每项必需的能力输出绑定凭证字段，再在 `Perform(...,{values:...})` 给出该字段的观察样本。
+
+`Assign(party,partyRole)` 复用同一参与方。要绑定合同上下文槽，用 `Assign(providerContractContext,contextRole)`（槽属于另一个上下文）；本地凭证可用 `Reference(receipt,contextRole)`，也可由同一上下文的 `context` 角色担当 `evidence` 槽。上下文槽只表达边界关系，不替代实际履约凭证或故事输出。实际跨上下文的时点凭证可 `Assign(providerEvidence,evidenceRole)`；已有具体确认引用或合适的接收槽时，也可用 `InvertDependency`。不能用 `Assign` 给领域／第三方能力角色添加玩家。
+
+## 故事、旅程与审阅 builtin（17）
 
 [组合编译器](../../../libs/evidence-compiler/src/composition.ts)只操作 `model.stories` / `model.journeys` 的计划内视图，不把 `domainStories` / `readStories` 暴露为 EML 对象。`story` / `journey` 在[计划构建](../../../libs/evidence-model-core/src/planning/flows.ts)时追加：每个已改对象至多一个整对象命令，故事带步骤位置且至少保留一步。`Assume`、`Dispute` 先发出命令，但执行器延后到故事／旅程落草稿后处理。
 
@@ -78,6 +87,8 @@
 | `Assume(targets, {impact, category, summary, rationale, currentChoice, alternatives})`                          | `assumption`；`effect`                   | 目标为一个原故事／步骤或显式列表；1–3 项 `{id, label, businessEffect}`、ID 不重，高影响至少一个与当前口径不同；只写待决 `ai_assumed`，不接受状态、目标实体／规则 ID 或调用实例。                                                                                                                                                                                        |
 | `Dispute(step, {title, challengerRole, claim, field, evidence, verdict, suggestedGapFix?})`                     | `dispute`；`effect`                      | 原步骤及已声明定义字段或 `asOf`；证据非空，各项 `{step, evidenceLabel, field, explanation}`；不接受 `proofValue`、状态或实例步骤。`challengerRole` 是文本，不是角色绑定；只写 `pending_review`。                                                                                                                                                                        |
 | `Counterexample(step, {id, title, inputs?, basedOn?})`                                                          | 无；拒收反例                             | 引用可独立执行故事的原写入步骤，只覆盖调用方可填写的 `inputs`。省略 `basedOn` 则复用原依赖，不覆盖演练时钟。工作台保存前重放受影响的反例，确认由指定规则拒收；不能手填拒收码。                                                                                                                                                                                          |
+| `Variation(sourceStory, exampleStory, {kind?, journey?})`                                                       | `spawn_variation`；`effect`              | 登记独立变化例；可指定 `pre_contract` 或 `roleify_and_invert_dependency`。旅程须实际使用该例。                                                                                                                                                                                                                                                                          |
+| `InvertDependency(targetConfirmation, providerConfirmation, {mode, role?, label?})`                             | `invert_dependency`；`effect`            | 需要完整模型范围和两份不同合同的真实确认；已有主引用，或显式认可的已有接收槽。`reuse` 传 `role`，`create` 传 `label`，`auto` 由会话选择。保留其他关系。                                                                                                                                                                                                                 |
 
 `Use` 的分派与嵌套：
 
@@ -122,9 +133,9 @@
 
 `+` / `-` 不是额外 builtin：语法只接受变量、字段或调用作两侧操作数，每个表达式节点最多一个中缀操作。常量按同类型整数、CNY、时长做安全整数运算。规则可对金额使用 `cnyAdd` / `cnySubtract`，也可对时间表达式加减时长，例如 `LessOrEqual(receipt.receivedAt, request.startedAt + Hours(48))`；不支持普通数字字段加减。`Require`、`ChangeRule`、`Derive` 共用降级检查（至少一个绑定，可由 `Clock()` 提供）；`Product` 的常量价格、`Deadline` 和币种不变量由履约编译器专门构造，不经此检查。[规则 Schema](../../../libs/evidence-schema/src/model/rule.ts) · [触发语义](../../../libs/evidence-model-core/src/validation/validateRuleTrigger.ts)。
 
-## 13 种 AuthoringCommand 的执行落点
+## 15 种 AuthoringCommand 的执行落点
 
-下表是编译器可发出的指令集合，不是 `ChangeCommand` 全集。`executeCommands` 逐条处理公共和宿主指令，且不反向派发注册算子。同名操作复用草稿原语，不代表入口权限、输入或回执相同。
+下表是编译器可发出的指令集合，不是 `ChangeCommand` 全集。`executeCommands` 逐条处理公共和宿主指令，且不反向派发注册算子。同名操作复用草稿原语，不代表入口权限、输入或回执相同。`create` 可声明新角色的初始能力；`create` 和 `declare_fields` 都按执行作用域把能力输出来源解析成永久 ID，不开放修改存量能力契约的宿主权限。
 
 | `op`                    | 草稿执行                                                                                                                                                                                                                    | 重要边界                                                                                               |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -140,6 +151,8 @@
 | `rename`                | `renameEntityMutator` 只改存量实体的 `label`。                                                                                                                                                                              | 不改身份或传播术语；故事／旅程改标题不走此指令。                                                       |
 | `declare_fields`        | 解析目标凭证，逐字段调用 `addAttributeMutator`。                                                                                                                                                                            | 追加声明，不提供字段覆盖、删除或结构变换。                                                             |
 | `story`                 | 带故事与步骤来源，经 `stageStoryChanges` 写履约故事。                                                                                                                                                                       | 不包含领域／查阅故事和宿主 `edit_story` 的全部局部补丁，也不迁移流程 ID。                              |
-| `journey`               | 经 Schema 和 `stageStoryChanges` 写旅程。                                                                                                                                                                                   | 变体模板、角色化与依赖反转仍是单独的宿主能力。                                                         |
+| `journey`               | 经 Schema 和 `stageStoryChanges` 写旅程。                                                                                                                                                                                   | 只写旅程，不隐式登记变体或反转依赖。                                                                   |
+| `spawn_variation`       | 在故事／旅程命令执行后登记新例和所选变化类型。                                                                                                                                                                              | 需要完整模型范围；不更新原故事。                                                                       |
+| `invert_dependency`     | 创建或复用 `role.evidence`，建立确认引用槽和外部确认扮演槽，移除原主引用。                                                                                                                                                  | 需要完整模型范围；不代替故事或旅程中的实际凭证绑定。                                                   |
 
 [候选执行](../../../libs/evidence-model-session/src/execution/executeDraft.ts)还可维护查阅故事、重开证据已经变化的已接受争议，并执行最终整模校验。编译错误、候选诊断与保存结果分别检查。核对 EML 与类型化规划用 [modelingPlanning.spec.ts](../../../libs/evidence-runtime/src/modelingPlanning.spec.ts)；核对实例、前置槽与履约凭证角色的差异用 [modelingComposition.spec.ts](../../../libs/evidence-runtime/src/modelingComposition.spec.ts)。跨入口的验收入口见[建模架构](README.md#验收入口)。

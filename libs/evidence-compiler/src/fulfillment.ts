@@ -28,12 +28,16 @@ function fields(
   const definitions: FieldDefinition[] = [];
   for (const [key, value] of options) {
     if (reserved.includes(key)) continue;
-    if (typeof value !== 'object' || value.tag !== 'type')
-      reject(pos, 'type.field', `请为 ${key} 指定字段类型。`);
+    if (
+      typeof value !== 'object' ||
+      (value.tag !== 'type' && value.tag !== 'capability-output')
+    )
+      reject(pos, 'type.field', `请为 ${key} 指定字段类型或能力输出。`);
     definitions.push({
       name: fieldName(pos, key),
       label: key,
       type: value.type,
+      ...(value.tag === 'capability-output' && { source: value.source }),
     });
   }
   return definitions;
@@ -135,14 +139,33 @@ export function fulfillment(
   request: boolean,
 ) {
   const issuer = partyRole(pos, options.get('issuer'));
-  if (!request)
+  if (!request) {
+    const option = options.get('callbacks');
+    const callbacks =
+      typeof option === 'object' && option.tag === 'list'
+        ? option.items
+        : undefined;
+    if (callbacks?.length === 0)
+      reject(
+        pos,
+        'confirmation.callback',
+        'callbacks 须为非空第三方角色列表。',
+      );
     return createFulfillment(plan, origin(pos), {
       kind: 'fulfillment_confirmation',
       parent,
       label,
       issuer,
-      fields: fields(pos, options, ['issuer']),
+      callbacks: callbacks?.map((role) =>
+        entityAt(pos, role, 'role', 'third_party'),
+      ),
+      fields: fields(
+        pos,
+        options,
+        callbacks ? ['issuer', 'callbacks'] : ['issuer'],
+      ),
     });
+  }
   const basis = options.get('basedOn');
   return createFulfillment(plan, origin(pos), {
     kind: 'fulfillment_request',

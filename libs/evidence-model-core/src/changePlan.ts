@@ -2,6 +2,7 @@ import {
   equalJsonData,
   type Assumption,
   type AttributeAST,
+  type CapabilityOperationAST,
   type DisputePlayback,
   type DomainJourneyAST,
   type DomainStoryAST,
@@ -97,10 +98,18 @@ export const VariationKindSchema = z.enum([
 ]);
 export type VariationKind = z.infer<typeof VariationKindSchema>;
 
+/** Initial capability declarations are part of creating a fresh role, not a
+ * grant to modify an existing role's operation contract. */
+export type AuthoringEntityCreation =
+  | Exclude<EntityCreation, { category: 'role' }>
+  | (Extract<EntityCreation, { category: 'role' }> & {
+      capabilities?: Omit<CapabilityOperationAST, 'storyStateChanges'>[];
+    });
+
 /** A reference is an existing UUID or an earlier creation's business key.
  * Only a model session can bind the latter to a permanent UUID. */
 export type AuthoringCommand =
-  | { op: 'create'; entity: EntityCreation }
+  | { op: 'create'; entity: AuthoringEntityCreation }
   | {
       op: 'link';
       kind: RelationshipAST['kind'];

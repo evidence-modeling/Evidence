@@ -93,7 +93,7 @@ export function applyGraphEdit(
         addAttributeMutator(
           draft,
           evidence.id,
-          AttributeASTSchema.parse(field),
+          AttributeASTSchema.parse(ctx.bindFieldSource(field)),
         );
       positions.set(evidence.id, at);
       break;

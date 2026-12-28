@@ -17,6 +17,7 @@ export interface FieldDefinition {
   name: string;
   type: ValueType;
   label?: string;
+  source?: Extract<AttributeAST['source'], { kind: 'capability-output' }>;
 }
 type Fields = readonly FieldDefinition[];
 function field(
@@ -58,19 +59,21 @@ function extendFields(
   existing: readonly AttributeAST[] = attributes,
 ) {
   const names = new Set(existing.map((a) => a.name));
-  for (const { name, type, label = name } of fields) {
+  for (const { name, type, label = name, source } of fields) {
     if (
       !isAttributeName(name) ||
       name === 'constructor' ||
       name === 'prototype'
     )
       reject(pos, 'field.invalid', '字段名必须能转换成合法的业务属性。');
-    if (name === 'id' && type !== 'id')
+    if (name === 'id' && (type !== 'id' || source !== undefined))
       reject(pos, 'field.identity', '凭证的 id 属性必须使用 Id()。');
     if (names.has(name))
       reject(pos, 'field.duplicate', `属性 ${name} 重复或覆盖标准时标。`);
     names.add(name);
-    attributes.push(field(name, type, label));
+    const attribute = field(name, type, label);
+    if (source) attribute.source = source;
+    attributes.push(attribute);
   }
   return attributes;
 }
@@ -288,7 +291,10 @@ export function createFulfillment(
         debtor: RoleEntityAST;
         basedOn?: EvidenceEntityAST;
       }
-    | { kind: 'fulfillment_confirmation' }
+    | {
+        kind: 'fulfillment_confirmation';
+        callbacks?: readonly RoleEntityAST[];
+      }
   ),
 ) {
   const { label, kind, fields = [] } = input;
@@ -344,6 +350,10 @@ export function createFulfillment(
     kind,
     contextRef,
     responsibleRoleRef: issuer,
+    ...(input.kind === 'fulfillment_confirmation' &&
+      input.callbacks && {
+        callbackRoleRefs: input.callbacks.map((role) => role.id),
+      }),
     attributes,
   });
   plan.link(pos, 'references', e, parent);

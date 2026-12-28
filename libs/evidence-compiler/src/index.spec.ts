@@ -20,6 +20,149 @@ const sale = `${sales}
 const contract = Contract(shop,"购买",{buyer:buyer,seller:seller,subject:course})
 const bill = Request(contract,"账单",{issuer:seller,debtor:buyer})`;
 const run = (source: string) => compileSource(source, request);
+const capability = `{kind:"third_party",capabilities:{verifyPayment:{outputs:{receiptNumber:Text()}}}}`;
+
+it.each([
+  [
+    'Role(shop,"Empty",{kind:"domain",capabilities:{}})',
+    'capability.operations.empty',
+  ],
+  [
+    'Role(shop,"Empty",{kind:"domain",capabilities:{quote:{outputs:{}}}})',
+    'capability.outputs.empty',
+  ],
+  [
+    'Role(shop,"Unsafe",{kind:"party",capabilities:{quote:{outputs:{total:Integer()}}}})',
+    'role.capability.forbidden',
+  ],
+  [
+    'Role(shop,"Duplicate",{kind:"domain",capabilities:{quoteFee:{outputs:{amount:Integer()}},quote_fee:{outputs:{amount:Integer()}}}})',
+    'role.capability.duplicate',
+  ],
+  [
+    'Role(shop,"Duplicate",{kind:"domain",capabilities:{quote:{outputs:{finalFee:Integer(),final_fee:Integer()}}}})',
+    'role.capability.duplicate',
+  ],
+  [
+    'Role(shop,"Bad field",{kind:"domain",capabilities:{quote:{outputs:{amount:{type:Integer(),required:"no"}}}}})',
+    'type.boolean',
+  ],
+  [
+    'CapabilityOutput(gateway,"verifyPayment","absent")',
+    'attribute.capabilitySource.unresolved',
+  ],
+  [
+    'CapabilityOutput(gateway,"absent","receiptNumber")',
+    'attribute.capabilitySource.unresolved',
+  ],
+  [
+    'CapabilityOutput(seller,"verifyPayment","receiptNumber")',
+    'attribute.capabilitySource.role',
+  ],
+  [
+    'Confirmation(bill,"Bad receipt",{issuer:gateway,callbacks:[gateway]})',
+    'type.entity',
+  ],
+  [
+    'Confirmation(bill,"Repeated callback",{issuer:buyer,callbacks:[gateway,gateway]})',
+    'confirmation.callback',
+  ],
+  [
+    'Confirmation(bill,"Empty callback",{issuer:buyer,callbacks:[]})',
+    'confirmation.callback',
+  ],
+  [
+    'Confirmation(bill,"Foreign callback",{issuer:buyer,callbacks:[Role(Context("Other",{kind:"contract"}),"External",{kind:"third_party"})]})',
+    'confirmation.callback',
+  ],
+  [
+    'Confirmation(bill,"Identity",{issuer:buyer,id:CapabilityOutput(Role(shop,"Sequence",{kind:"domain",capabilities:{allocate:{outputs:{seq:Id()}}}}),"allocate","seq")})',
+    'field.identity',
+  ],
+  ['Assign(p,gateway)', 'relationship.endpoint'],
+  [
+    'Assign(p,Role(shop,"Calculation",{kind:"domain"}))',
+    'relationship.endpoint',
+  ],
+  [
+    'Assign(shop,Role(shop,"Same context",{kind:"context"}))',
+    'relationship.endpoint',
+  ],
+  [
+    'Assign(d,Role(shop,"Wrong context",{kind:"context"}))',
+    'relationship.endpoint',
+  ],
+  [
+    'Assign(bill,Role(shop,"Request is not a moment",{kind:"evidence"}))',
+    'relationship.endpoint',
+  ],
+])('diagnoses invalid role authoring: %s', (draft, code) => {
+  expect(
+    run(
+      `${sale}\nconst gateway = Role(shop,"Gateway",${capability})\n${draft}`,
+    ),
+  ).toMatchObject({
+    status: 'invalid',
+    diagnostics: [{ code, line: sale.split('\n').length + 2 }],
+  });
+});
+
+it('counts reused input and output declarations against one compilation budget', () => {
+  const fields = Array.from({ length: 64 }, (_, i) => `field_${i}:type`).join(
+    ',',
+  );
+  const roles = Array.from(
+    { length: 4 },
+    (_, i) => `Role(c,"Calculator ${i}",{kind:"domain",capabilities:ops})`,
+  );
+  const atLimit = [
+    'const c = Context("Contract",{kind:"contract"})',
+    'const type = Text()',
+    `const fields = {${fields}}`,
+    'const ops = {quote:{inputs:fields,outputs:fields}}',
+    ...roles,
+  ].join('\n');
+  expect(run(atLimit).status).toBe('ready');
+  expect(
+    run(
+      `${atLimit}\nRole(c,"Another calculator",{kind:"domain",capabilities:{validate:{outputs:{ok:Bool()}}}})`,
+    ),
+  ).toMatchObject({
+    status: 'invalid',
+    diagnostics: [{ code: 'limit.capability_fields', line: 9 }],
+  });
+});
+
+it('preserves callbacks as a business field when given a type instead of a delegation list', () => {
+  const result = run(
+    `${sale}\nConfirmation(bill,"Receipt",{issuer:buyer,callbacks:Text()})`,
+  );
+  if (result.status !== 'ready') throw Error(JSON.stringify(result));
+  const command = result.plan.commands.find(
+    ({ command }) =>
+      command.op === 'create' && command.entity.label === 'Receipt',
+  )?.command;
+  expect(command).toMatchObject({
+    op: 'create',
+    entity: {
+      attributes: expect.arrayContaining([
+        expect.objectContaining({ name: 'callbacks', valueType: 'string' }),
+      ]),
+    },
+  });
+  expect(command).not.toHaveProperty('entity.callbackRoleRefs');
+});
+
+it('requires reusing an existing role instead of replacing its capabilities via Role', () => {
+  expect(
+    run(
+      `${sale}\nRole(shop,"Gateway",${capability})\nRole(shop,"Gateway",{kind:"third_party",capabilities:{other:{outputs:{amount:Integer()}}}})`,
+    ),
+  ).toMatchObject({
+    status: 'needs_facts',
+    questions: [{ code: 'identity.ambiguous' }],
+  });
+});
 
 describe('M1 typed lowering', () => {
   it.each([
