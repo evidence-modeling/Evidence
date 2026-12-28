@@ -1,4 +1,4 @@
-import { openModelingWorkspace } from '../../modeling/index.js';
+import { bindWorkspaceMcp } from '../../modeling/mcpBinding.js';
 import type { SessionHandlers } from '../request.js';
 
 const ttl = 15 * 60_000;
@@ -10,43 +10,33 @@ export const externalModeling: SessionHandlers['modeling.external'] = async (
   const { clientId, call: action } = params;
   const { session, editor, signal } = call;
   const bindings = session.externalModeling;
-  let port = bindings.get(clientId);
+  let binding = bindings.get(clientId);
   if (!action) {
-    if (port) {
+    if (binding) {
       bindings.delete(clientId);
-      (await port).close();
+      (await binding).close();
     }
     return {};
   }
-  if (!port) {
+  if (!binding) {
     if (bindings.size >= 64) throw Error('MODELING_CLIENT_LIMIT');
     const expires = Date.now() + ttl;
-    port = Promise.resolve().then(() =>
-      openModelingWorkspace(
-        editor.root,
-        action.version,
-        () =>
-          session.isOpen && bindings.get(clientId) === port
-            ? {
-                subject: 'desktop-external',
-                client: clientId,
-                task: clientId,
-                mode: 'R',
-                contexts: 'all',
-                createContexts: false,
-                expires,
-              }
-            : undefined,
-        Date.now,
-        { editor: editor.modeling },
-      ),
+    binding = Promise.resolve().then(() =>
+      bindWorkspaceMcp(editor.root, editor.modeling, {
+        kind: 'external',
+        clientId,
+        version: action.version,
+        expires,
+        isCurrent: () => session.isOpen && bindings.get(clientId) === binding,
+      }),
     );
-    bindings.set(clientId, port);
-    port.catch(() => {
-      if (bindings.get(clientId) === port) bindings.delete(clientId);
+    bindings.set(clientId, binding);
+    binding.catch(() => {
+      if (bindings.get(clientId) === binding) bindings.delete(clientId);
     });
   }
+  const { port } = await binding;
   return call.view({
-    value: await (await port).port.call(action.name, action.arguments, signal),
+    value: await port.call(action.name, action.arguments, signal),
   });
 };

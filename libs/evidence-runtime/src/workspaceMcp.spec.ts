@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
@@ -21,7 +21,12 @@ import {
 } from '@evidence/protocol/modeling';
 import { createEmptyDomainModel } from '@evidence/schema';
 import { workspacePaths } from '@evidence/model-io';
-import { parseRequest, state as runtimeState } from '@evidence/protocol';
+import {
+  parseRequest,
+  projection,
+  state as runtimeState,
+  type Request,
+} from '@evidence/protocol';
 import { createRuntimeHost } from './host.js';
 import { openEditor } from './editor.js';
 import { readDelivery } from './readDelivery.js';
@@ -99,6 +104,10 @@ it('owns the standalone workspace lease in read-only R mode and refuses writes',
     expect((await readWorkspaceSnapshot(root)).document.manifest.name).toBe(
       'before',
     );
+    const reason = new Error('tool request cancelled');
+    await expect(
+      mcp.port.call('get_state', {}, AbortSignal.abort(reason)),
+    ).rejects.toBe(reason);
     await mcp.close();
     await expect(mcp.port.call('get_state', {})).rejects.toThrow(
       'SESSION_CLOSED',
@@ -139,12 +148,125 @@ it('lets an explicit trusted command mode commit low-impact changes but leaves a
       committed: false,
       impact: [expect.objectContaining({ summary: '修改 · 溪桥学院' })],
     });
+    await expect(call('undo', {})).rejects.toThrow('Unknown modeling tool');
     expect((await readWorkspaceSnapshot(root)).sourceDigest).toBe(
       saved.sourceDigest,
     );
     expect((await state(call)).base).toEqual(next.base);
   } finally {
     await mcp.close();
+  }
+});
+
+function externalClient(
+  handle: (request: Request) => Promise<unknown>,
+  sessionId: string,
+) {
+  const clientId = randomUUID();
+  return {
+    async call(name: string, args: unknown) {
+      const result = await handle(
+        parseRequest('modeling.external', {
+          sessionId,
+          clientId,
+          call: { version: 2, name, arguments: args },
+        }),
+      );
+      return projection.parse(result).data.value;
+    },
+    close: () =>
+      handle(parseRequest('modeling.external', { sessionId, clientId })),
+  };
+}
+
+it.each([false, true])(
+  'keeps desktop external tools read-only with editor readOnly=%s',
+  async (readOnly) => {
+    const root = await workspace();
+    const host = createRuntimeHost(() => undefined, { automated: true });
+    try {
+      const { sessionId } = runtimeState.parse(
+        await host.handle(
+          parseRequest('workspace.open', {
+            root,
+            readOnly,
+            deferInitialArtifacts: true,
+          }),
+        ),
+      );
+      const client = externalClient(host.handle, sessionId);
+      const initial = await state(client.call);
+      expect(initial.data.mode).toBe('R');
+      expect(await execute(client.call, initial.base, seed)).toMatchObject({
+        status: 'denied',
+        committed: false,
+      });
+      await expect(client.call('decide', {})).rejects.toThrow(
+        'Unknown modeling tool',
+      );
+      expect((await state(client.call)).base).toEqual(initial.base);
+      expect((await readWorkspaceSnapshot(root)).document.entities).toEqual([]);
+
+      if (!readOnly) {
+        const edited = await host.handle(
+          parseRequest('model.apply', {
+            sessionId,
+            operationId: randomUUID(),
+            expectedRevision: initial.base.revision,
+            operator: 'update_model_manifest',
+            input: { name: 'edited by desktop' },
+          }),
+        );
+        expect(edited).toMatchObject({ revision: initial.base.revision + 1 });
+        expect(await state(client.call)).toMatchObject({
+          base: { revision: initial.base.revision + 1 },
+          data: { mode: 'R' },
+        });
+      }
+    } finally {
+      await host.shutdown(true);
+    }
+  },
+);
+
+it('expires desktop grants per client and discards old references on release', async () => {
+  const root = await workspace();
+  const host = createRuntimeHost(() => undefined, { automated: true });
+  let now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+  try {
+    const { sessionId } = runtimeState.parse(
+      await host.handle(
+        parseRequest('workspace.open', { root, readOnly: true }),
+      ),
+    );
+    const first = externalClient(host.handle, sessionId);
+    const second = externalClient(host.handle, sessionId);
+    const ref = (await state(first.call)).data.model;
+    const query = { view: 'detail', ref };
+    await expect(first.call('inspect', query)).resolves.toMatchObject({
+      status: 'ok',
+    });
+
+    now += 15 * 60_000 - 1;
+    const secondState = await state(second.call);
+    await expect(second.call('inspect', query)).resolves.toMatchObject({
+      status: 'stale',
+      reason: 'reference.expired',
+    });
+    now++;
+    await expect(first.call('get_state', {})).rejects.toThrow('grant.invalid');
+    expect(await state(second.call)).toEqual(secondState);
+
+    await expect(first.close()).resolves.toEqual({});
+    expect((await state(first.call)).data.mode).toBe('R');
+    await expect(first.call('inspect', query)).resolves.toMatchObject({
+      status: 'stale',
+      reason: 'reference.expired',
+    });
+  } finally {
+    clock.mockRestore();
+    await host.shutdown(true);
   }
 });
 
@@ -287,14 +409,29 @@ it('displays only local historical user and assistant text and never changes tra
   expect(readFileSync(localFile, 'utf8')).toBe(previousBytes);
 });
 
-it('releases the lease on close and keeps failed closes retryable', async () => {
+it('releases the standalone lease after a failed bind or closing an expired grant', async () => {
   const root = await workspace();
-  const mcp = await openStandaloneMcp(root);
-  expect(mcp.port.listTools()).toHaveLength(4);
-  await mcp.close();
-  await expect(mcp.port.call('get_state', {})).rejects.toThrow(
-    'SESSION_CLOSED',
+  const expires = Number.MAX_SAFE_INTEGER;
+  await expect(openStandaloneMcp(root, { now: () => expires })).rejects.toThrow(
+    'grant.invalid',
   );
-  const reopened = await openEditor(root);
-  await reopened.close();
+
+  let now = expires - 1;
+  const mcp = await openStandaloneMcp(root, { now: () => now });
+  try {
+    await state(mcp.port.call);
+    now = expires;
+    expect(mcp.port.listTools()).toEqual([]);
+    await expect(mcp.port.call('get_state', {})).rejects.toThrow(
+      'grant.invalid',
+    );
+    await Promise.all([mcp.close(), mcp.close()]);
+    await expect(mcp.port.call('get_state', {})).rejects.toThrow(
+      'SESSION_CLOSED',
+    );
+    const reopened = await openEditor(root);
+    await reopened.close();
+  } finally {
+    await mcp.close();
+  }
 });
