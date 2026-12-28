@@ -35,7 +35,6 @@ import {
 } from '@evidence/model-core';
 import {
   createModelSession,
-  executeOperator,
   type ModelSelection,
 } from '@evidence/model-session';
 import { createDesktopFixture } from '@evidence/desktop-testing';
@@ -1465,7 +1464,9 @@ describe('CanvasViewport', () => {
       { key: 'thing.goods', name: 'Purchased Goods', label: '采购商品' },
       { key: 'thing.parts', name: 'Spare Parts', label: '备件' },
     ];
-    const traced = executeOperator(createDesktopFixture(), {
+    const traced = createModelSession({
+      document: createDesktopFixture(),
+    }).dispatch({
       operator: 'trace_evidence',
       input: {
         anchorEvidenceRef: '6f95bdde-3c9e-530c-a110-0eb3b699638a',
@@ -1489,7 +1490,7 @@ describe('CanvasViewport', () => {
     });
     let model = traced.document;
     model = structuredClone(
-      executeOperator(model, {
+      createModelSession({ document: model }).dispatch({
         operator: 'grow_fulfillment',
         input: {
           contractContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
@@ -1518,7 +1519,7 @@ describe('CanvasViewport', () => {
     );
     const idOf = (key: string) => model.entities.find((e) => e.key === key)!.id;
     model = structuredClone(
-      executeOperator(model, {
+      createModelSession({ document: model }).dispatch({
         operator: 'grow_fulfillment',
         input: {
           contractContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',

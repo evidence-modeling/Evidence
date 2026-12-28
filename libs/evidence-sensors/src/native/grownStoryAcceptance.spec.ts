@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { projectAcceptanceTests } from '@evidence/acceptance';
 import { buildDelivery, buildDeliveryRoutes } from '@evidence/api';
-import { executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import { createEmptyDomainModel } from '@evidence/schema';
 import { runNativeSensors } from './nativeSensors.js';
 
@@ -14,7 +14,7 @@ it('replays a gateway receipt on its confirmation without a standalone supportin
     valueType: 'int' as const,
     required: true,
   };
-  const { document: traced } = executeOperator(base, {
+  const { document: traced } = createModelSession({ document: base }).dispatch({
     operator: 'trace_evidence',
     input: {
       anchorEvidenceRef: 'activation-refund-confirmation',
@@ -90,7 +90,7 @@ it('replays a gateway receipt on its confirmation without a standalone supportin
   const check = async (document: typeof base) =>
     (await runNativeSensors({ modelRoot: resolve('model'), document })).report;
   expect((await check(traced)).blockCount).toBeGreaterThan(0);
-  const { document } = executeOperator(traced, {
+  const { document } = createModelSession({ document: traced }).dispatch({
     operator: 'upsert_stories',
     input: {
       stories: [
@@ -130,7 +130,9 @@ it('replays a gateway receipt on its confirmation without a standalone supportin
 });
 
 function onboarding() {
-  const { document: signed } = executeOperator(createEmptyDomainModel(), {
+  const { document: signed } = createModelSession({
+    document: createEmptyDomainModel(),
+  }).dispatch({
     operator: 'grow_contract',
     input: {
       domainParticipants: [
@@ -170,7 +172,9 @@ function onboarding() {
       ],
     },
   });
-  const { document: fulfilled } = executeOperator(signed, {
+  const { document: fulfilled } = createModelSession({
+    document: signed,
+  }).dispatch({
     operator: 'grow_fulfillment',
     input: {
       contractContextRef: 'subscription',
@@ -253,7 +257,9 @@ function onboarding() {
       ],
     },
   });
-  const { document: traced } = executeOperator(fulfilled, {
+  const { document: traced } = createModelSession({
+    document: fulfilled,
+  }).dispatch({
     operator: 'trace_evidence',
     input: {
       anchorEvidenceRef: 'initial-payment-review',
@@ -285,7 +291,7 @@ function onboarding() {
     basedOn,
     values: deadline === undefined ? {} : { expired_at: day(deadline) },
   });
-  const { document } = executeOperator(traced, {
+  const { document } = createModelSession({ document: traced }).dispatch({
     operator: 'upsert_stories',
     input: {
       stories: [

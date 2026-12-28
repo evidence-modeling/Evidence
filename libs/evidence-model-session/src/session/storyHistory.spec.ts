@@ -2,7 +2,6 @@ import {
   createPaymentStory,
   createProcurementModel,
 } from '@evidence/model-core/testing';
-import { executeOperator } from '../operators/execute.js';
 import { createReadStorySynthesizer } from '../operators/readStorySynthesizer.js';
 import { previewFlowRename } from '../operators/renameFlow.js';
 import type { OperatorCommand } from '../operators/registry.js';
@@ -154,19 +153,21 @@ it('clears only the requested description and keeps derived read records intact 
       },
     ],
   });
-  const { document: changed, inversePatches } = executeOperator(
+  const { document: changed, transaction } = createModelSession({
     document,
-    {
-      operator: 'upsert_stories',
-      input: {
-        descriptions: [{ type: story.type, id: story.id, description: null }],
-      },
+    maintainReads: () => [],
+  }).dispatch({
+    operator: 'upsert_stories',
+    input: {
+      descriptions: [{ type: story.type, id: story.id, description: null }],
     },
-    () => [],
-  );
+  });
   expect(changed.stories[0]).toEqual(createPaymentStory());
   expect(changed.readStories).toEqual(document.readStories);
-  expect(applyModelPatches(changed, inversePatches)).toEqual(document);
+  if (!transaction) throw new Error('Expected a description edit');
+  expect(applyModelPatches(changed, transaction.inversePatches)).toEqual(
+    document,
+  );
 });
 
 it('refreshes companion reads for rule edits and preserves explicit rename and deletion behavior', () => {
@@ -353,7 +354,7 @@ it('allows explicitly clearing a sample when its inputs are optional', () => {
   confirmation.attributes!.find(
     (a) => a.name === 'paid_minor_units',
   )!.required = false;
-  const next = executeOperator(document, {
+  const next = createModelSession({ document }).dispatch({
     operator: 'upsert_stories',
     input: {
       stories: [
@@ -393,7 +394,7 @@ it('rolls back broken dependencies and fork anchors and records edits in session
   const document = createProcurementModel();
   const story = createPaymentStory();
   document.stories.push(story);
-  const fork = executeOperator(document, {
+  const fork = createModelSession({ document }).dispatch({
     operator: 'upsert_stories',
     input: {
       stories: [

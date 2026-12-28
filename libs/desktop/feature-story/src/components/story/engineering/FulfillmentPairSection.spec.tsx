@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { DomainModelDocument } from '@evidence/schema';
 import { isEvidenceEntity } from '@evidence/schema';
 import { createDomainGraph } from '@evidence/model-core';
-import { executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import { createDesktopFixture } from '@evidence/desktop-testing';
 import { FulfillmentPairSection } from './FulfillmentPairSection';
 
@@ -59,7 +59,9 @@ describe('FulfillmentPairSection', () => {
 
   it('lists the modeled compensation request and terminal handoff for this request', () => {
     const requestRef = '9f790b4d-f91f-59f1-afa0-5408679f49dd';
-    const compensation = executeOperator(createDesktopFixture(), {
+    const compensation = createModelSession({
+      document: createDesktopFixture(),
+    }).dispatch({
       operator: 'grow_fulfillment',
       input: {
         contractContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
@@ -80,7 +82,9 @@ describe('FulfillmentPairSection', () => {
         ],
       },
     });
-    const { document } = executeOperator(compensation.document, {
+    const { document } = createModelSession({
+      document: compensation.document,
+    }).dispatch({
       operator: 'grow_fulfillment',
       input: {
         contractContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',

@@ -15,7 +15,7 @@ import {
 } from '@evidence/desktop-testing/story';
 import { resolveStoryTraces } from '@evidence/model-core';
 import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
-import { executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import { createEmptyDomainModel } from '@evidence/schema';
 import { chooseOption } from '@evidence/desktop-testing/select';
 import { previewDelivery as livePreviewOf } from '@evidence/runtime';
@@ -898,7 +898,7 @@ describe('Editor playback', () => {
     let document = createDesktopStoryFixture();
     const [, requestStep, confirmationStep] = document.stories[0]!.steps;
     confirmationStep.asOf = '2026-11-11T10:00:00Z';
-    document = executeOperator(document, {
+    document = createModelSession({ document }).dispatch({
       operator: 'grow_fulfillment',
       input: {
         contractContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',

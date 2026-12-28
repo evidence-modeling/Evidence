@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import { readModelRoot } from '@evidence/model-io';
 import { fileURLToPath } from 'node:url';
 import { checkNativeApiSensor } from './nativeApiSensor.js';
@@ -176,19 +176,18 @@ describe('API sensor', () => {
 
   it('keeps a stable baseline when reporting breaking changes', async () => {
     const before = await model();
-    const { document: after } = executeOperator(
-      { ...before, readStories: [], stories: [] },
-      {
-        operator: 'delete_entities',
-        input: {
-          entityRefs: [
-            '3625d3a3-dedc-5dee-86b0-05af5d63dac2',
-            '05d382d1-d743-5da3-8985-3f8277790a2c',
-          ],
-          cascade: true,
-        },
+    const { document: after } = createModelSession({
+      document: { ...before, readStories: [], stories: [] },
+    }).dispatch({
+      operator: 'delete_entities',
+      input: {
+        entityRefs: [
+          '3625d3a3-dedc-5dee-86b0-05af5d63dac2',
+          '05d382d1-d743-5da3-8985-3f8277790a2c',
+        ],
+        cascade: true,
       },
-    );
+    });
     const projection = await checkNativeApiSensor({
       currentDocument: after,
       baseDocument: before,
@@ -225,7 +224,9 @@ describe('API sensor', () => {
   it('reports removal of the published path when a typed rename changes the key', async () => {
     const baseDocument = await model();
     const entityId = '3625d3a3-dedc-5dee-86b0-05af5d63dac2';
-    const { document: currentDocument } = executeOperator(baseDocument, {
+    const { document: currentDocument } = createModelSession({
+      document: baseDocument,
+    }).dispatch({
       operator: 'upsert_entities',
       input: {
         entities: [{ ref: entityId, key: 'confirmation.payment-receipt' }],

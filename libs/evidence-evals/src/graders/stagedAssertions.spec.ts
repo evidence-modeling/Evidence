@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { evaluateRuleOnExample } from '@evidence/cel';
-import { executeOperator, type OperatorCommand } from '@evidence/model-session';
+import {
+  createModelSession,
+  type OperatorCommand,
+} from '@evidence/model-session';
 import { createProcurementModel } from '@evidence/model-core/testing';
 import { parse } from 'yaml';
 import { expect, it, vi } from 'vitest';
@@ -108,11 +111,10 @@ async function stagedCase(id: string) {
       return output;
     }
     try {
-      const result = executeOperator(
+      const result = createModelSession({
         document,
-        { operator: name, input } as OperatorCommand,
-        evalMaintainReads,
-      );
+        maintainReads: evalMaintainReads,
+      }).dispatch({ operator: name, input } as OperatorCommand);
       document = result.document;
       if (name === 'resolve_assumptions') {
         const outcome = await runEvalSensors(document, beforeDocument);

@@ -5,24 +5,20 @@ import {
   isDomainModelDocumentShape,
   type DomainModelDocument,
 } from '@evidence/schema';
-import type { ToolFailureTarget } from '../toolRecovery.js';
-import {
-  MODEL_OPERATOR_NAMES,
-  type ModelOperatorName,
-  type OperatorCommand,
+import { MODEL_OPERATOR_NAMES } from '../operatorLabels.js';
+import type {
+  ModelOperatorName,
+  OperatorCommand,
 } from '../operators/registry.js';
 import type { EntityIdentity } from '../mutations/entityMutations.js';
 import type { OperatorResult } from '../mutations/operators.js';
-import { executeOperator } from '../operators/execute.js';
+import { createModelSession } from './createModelSession.js';
 import type { MaintainReads } from '../execution/executeDraft.js';
 import { ModelMutationError } from '../mutations/errors.js';
-import type { OperatorDiagnostic } from '../operators/operatorDiagnostics.js';
 
 /** Records where a transaction originated, independently of operator execution. */
 export type OperatorSource = 'ui' | 'agent' | 'mcp';
 export type ExternalOperatorSource = Exclude<OperatorSource, 'ui'>;
-
-export { modelOperatorLabel } from '../operatorLabels.js';
 
 export interface ModelTransaction<
   TSource extends OperatorSource = OperatorSource,
@@ -46,22 +42,6 @@ export interface ModelPatchRequest {
   readonly command: OperatorCommand;
   readonly baseline: DomainModelDocument;
 }
-
-export type ModelPatchResult =
-  | {
-      success: true;
-      appliedCommands: readonly ModelOperatorName[];
-      createdIds: readonly string[];
-      createdEntities: readonly EntityIdentity[];
-      operatorResult?: OperatorResult;
-    }
-  | {
-      success: false;
-      error: string;
-      code?: string;
-      diagnostic?: OperatorDiagnostic;
-      target?: ToolFailureTarget;
-    };
 
 const OperatorNameSchema = z.enum(MODEL_OPERATOR_NAMES, {
   error: '未知的模型算子。',
@@ -94,26 +74,18 @@ export function prepareCommittedTransaction(
       '模型算子的基线已过期，请重新读取模型后重试。',
     );
 
-  // Select the strict input schema on the host. Only the host produces patches.
-  const executed = executeOperator(
+  // Prepare replay data in an isolated session. Never publish to the live history here.
+  const {
+    document: next,
+    result,
+    transaction,
+  } = createModelSession({
     document,
-    command as OperatorCommand,
     maintainReads,
-  );
+  }).dispatch(command as OperatorCommand);
   return {
-    document: executed.document,
-    operatorResult: executed.result,
-    transaction: executed.patches.length
-      ? {
-          operator,
-          source,
-          rationale: executed.rationale,
-          patches: executed.patches,
-          inversePatches: executed.inversePatches,
-          affectedIds: executed.affectedIds,
-          createdIds: executed.createdIds,
-          createdEntities: executed.createdEntities,
-        }
-      : null,
+    document: next,
+    operatorResult: result,
+    transaction: transaction && { ...transaction, source },
   };
 }

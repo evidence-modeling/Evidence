@@ -30,7 +30,7 @@ export type PlanResult =
  * plans share the same envelope checks and isolated candidate execution. */
 export function executeChangePlan(
   before: DomainModelDocument,
-  plan: Pick<ChangePlan, 'commands'>,
+  plan: ChangePlan,
   scope: PlanExecutionScope,
   maintainReads?: MaintainReads,
   observer?: CommandObserver,

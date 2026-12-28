@@ -18,7 +18,7 @@ import {
   type DomainGraph,
 } from '@evidence/model-core';
 import { ModelMutationError } from '../mutations/errors.js';
-import { operatorScope, planOperator } from '../operators/execute.js';
+import { planOperator } from '../operators/planOperator.js';
 import type { CommandObserver } from '../execution/executeCommands.js';
 import type {
   ModelOperatorName,
@@ -31,12 +31,19 @@ import type {
   MaintainReads,
 } from '../execution/executeDraft.js';
 import { applyModelPatches } from './jsonPatches.js';
-import {
-  modelOperatorLabel,
-  type CommittedOperatorTransaction,
-  type ModelTransaction,
+import { modelOperatorLabel } from '../operatorLabels.js';
+import type {
+  CommittedOperatorTransaction,
+  ModelTransaction,
 } from './transactions.js';
 import type { ModelSelection, ModelSessionEvent } from './types.js';
+
+// Only dispatch of a validated host operator receives this scope.
+const operatorScope = {
+  contexts: 'all',
+  createContexts: true,
+  allowHostCommands: true,
+} as const;
 
 export interface ModelSessionOptions {
   document: DomainModelDocument;

@@ -6,12 +6,12 @@ import {
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { applyModelPatches } from '../session/jsonPatches.js';
-import { executeOperator } from './execute.js';
 import {
-  MODEL_OPERATORS,
-  MODEL_OPERATOR_NAMES,
-  type OperatorCommand,
-} from './registry.js';
+  createModelSession,
+  type ModelSession,
+} from '../session/createModelSession.js';
+import { MODEL_OPERATOR_NAMES } from '../operatorLabels.js';
+import { MODEL_OPERATORS, type OperatorCommand } from './registry.js';
 import {
   createEmptyDomainModel,
   type DomainModelDocument,
@@ -33,7 +33,7 @@ describe('atomic model operator registry', () => {
   it('rejects unknown command names before inspecting their input', () => {
     const document = createProcurementModel();
     expect(() =>
-      executeOperator(document, {
+      createModelSession({ document }).dispatch({
         operator: 'constructor',
         input: {},
       } as unknown as OperatorCommand),
@@ -46,12 +46,12 @@ describe('atomic model operator registry', () => {
       entityId: '186b3e07-8be8-5cea-ad93-f899c416d066',
     } as const;
     const execute = (value: string, entityId: string = input.entityId) =>
-      executeOperator(document, {
+      createModelSession({ document }).dispatch({
         operator: 'upsert_entities',
         input: { entities: [{ ref: entityId, label: value }] },
       });
     expect(() =>
-      executeOperator(document, {
+      createModelSession({ document }).dispatch({
         operator: 'upsert_entities',
         input: { entities: [{ ref: input.entityId, category: 'participant' }] },
       }),
@@ -61,24 +61,19 @@ describe('atomic model operator registry', () => {
       execute('请付款', '01000014-0000-5000-8000-000000000000'),
     ).toThrow(expect.objectContaining({ code: 'entity.notFound' }));
     const result = execute('  请付款  ');
-    expect(result).toMatchObject({
+    const transaction = expectReplay(document, result);
+    expect(transaction).toMatchObject({
       operator: 'upsert_entities',
       affectedIds: ['186b3e07-8be8-5cea-ad93-f899c416d066'],
       createdIds: [],
     });
-    expect(result.patches).toEqual([
+    expect(transaction.patches).toEqual([
       {
         op: 'replace',
         path: `/entities/${document.entities.findIndex(({ id }) => id === input.entityId)}/label`,
         value: '请付款',
       },
     ]);
-    expect(applyModelPatches(document, result.patches)).toEqual(
-      result.document,
-    );
-    expect(applyModelPatches(result.document, result.inversePatches)).toEqual(
-      document,
-    );
   });
 });
 
@@ -101,9 +96,9 @@ it.each([
       input: { upsert: [{ ruleId: rule.id, patch: { expression } }] },
     },
   ] satisfies OperatorCommand[]) {
-    expect(() => executeOperator(model, command)).toThrow(
-      expect.objectContaining({ code: 'rule.celInvalid' }),
-    );
+    expect(() =>
+      createModelSession({ document: model }).dispatch(command),
+    ).toThrow(expect.objectContaining({ code: 'rule.celInvalid' }));
   }
 });
 
@@ -116,7 +111,7 @@ it('accepts a domain write counterexample through the batch operator', () => {
     atStepId: 'new',
     inputs: { status: 'published' },
   };
-  const result = executeOperator(model, {
+  const result = createModelSession({ document: model }).dispatch({
     operator: 'mutate_rules',
     input: {
       upsert: [
@@ -135,7 +130,7 @@ it('creates a derivation and its target binding in one reversible transaction', 
   const model = createProcurementModel();
   const rule = model.rules.find((r) => r.kind === 'derivation')!;
   const target = { ...rule.target!, attribute: 'quantity' };
-  const result = executeOperator(model, {
+  const result = createModelSession({ document: model }).dispatch({
     operator: 'mutate_rules',
     input: {
       upsert: [
@@ -152,9 +147,7 @@ it('creates a derivation and its target binding in one reversible transaction', 
     entity.attributes!.find((a) => a.name === target.attribute)
       ?.derivedByRuleRef,
   ).toBe('rule.quantity');
-  expect(applyModelPatches(result.document, result.inversePatches)).toEqual(
-    model,
-  );
+  expectReplay(model, result);
 });
 
 it('rolls back field changes that would invalidate an existing expression', () => {
@@ -178,9 +171,9 @@ it('rolls back field changes that would invalidate an existing expression', () =
       operator: 'upsert_entities',
       input: { entities: [{ ref: input.entityId, attributes }] },
     } satisfies OperatorCommand;
-    expect(() => executeOperator(model, command)).toThrow(
-      expect.objectContaining({ code: 'rule.celInvalid' }),
-    );
+    expect(() =>
+      createModelSession({ document: model }).dispatch(command),
+    ).toThrow(expect.objectContaining({ code: 'rule.celInvalid' }));
   }
   expect(
     model.entities.find((e) => e.id === input.entityId)?.attributes,
@@ -191,19 +184,22 @@ it('rolls back field changes that would invalidate an existing expression', () =
 
 function expectReplay(
   baseline: DomainModelDocument,
-  result: ReturnType<typeof executeOperator>,
+  result: ReturnType<ModelSession['dispatch']>,
 ) {
-  expect(applyModelPatches(baseline, result.patches)).toEqual(result.document);
-  expect(applyModelPatches(result.document, result.inversePatches)).toEqual(
+  const { document, transaction } = result;
+  if (!transaction) throw new Error('Expected a committed edit');
+  expect(applyModelPatches(baseline, transaction.patches)).toEqual(document);
+  expect(applyModelPatches(document, transaction.inversePatches)).toEqual(
     baseline,
   );
+  return transaction;
 }
 
 const slipId = 'bf5e7bcd-5fd6-53e1-af74-aacade851f6a';
 
 it('updates entity metadata, clears optional fields, and rechecks placement on stage edits', () => {
   const model = createProcurementModel();
-  const edit = executeOperator(model, {
+  const edit = createModelSession({ document: model }).dispatch({
     operator: 'upsert_entities',
     input: {
       entities: [
@@ -221,7 +217,7 @@ it('updates entity metadata, clears optional fields, and rechecks placement on s
     notes: 'Reviewed',
     aliases: ['Slip'],
   });
-  const clear = executeOperator(edit.document, {
+  const clear = createModelSession({ document: edit.document }).dispatch({
     operator: 'upsert_entities',
     input: {
       entities: [
@@ -235,13 +231,13 @@ it('updates entity metadata, clears optional fields, and rechecks placement on s
   expectReplay(model, edit);
   expectReplay(edit.document, clear);
   expect(() =>
-    executeOperator(model, {
+    createModelSession({ document: model }).dispatch({
       operator: 'upsert_entities',
       input: { entities: [{ ref: slipId, ...{ stage: 'rfp' } }] },
     }),
   ).toThrow(expect.objectContaining({ code: 'entity.shape' }));
   expect(() =>
-    executeOperator(model, {
+    createModelSession({ document: model }).dispatch({
       operator: 'upsert_entities',
       input: {
         entities: [
@@ -266,7 +262,7 @@ it.each([
   'rootRefs',
 ])('does not accept %s in upsert_entities', (field) => {
   expect(() =>
-    executeOperator(createProcurementModel(), {
+    createModelSession({ document: createProcurementModel() }).dispatch({
       operator: 'upsert_entities',
       input: {
         entities: [{ ref: slipId, ...{ notes: 'Allowed', [field]: null } }],
@@ -286,23 +282,23 @@ it('upserts by endpoints and checks endpoint constraints', () => {
     targetRef: source.targetRef,
     label: 'Supporting record',
   };
-  const first = executeOperator(model, {
+  const first = createModelSession({ document: model }).dispatch({
     operator: 'upsert_relationships',
     input: { relationships: [input] },
   });
-  const second = executeOperator(first.document, {
+  const second = createModelSession({ document: first.document }).dispatch({
     operator: 'upsert_relationships',
     input: { relationships: [input] },
   });
-  expect(first.createdIds).toEqual([]);
+  expect(first.transaction?.createdIds).toEqual([]);
   expect(second.document).toBe(first.document);
   expect(
     first.document.relationships.find(({ id }) => id === source.id),
   ).toMatchObject(input);
   expectReplay(model, first);
-  expectReplay(first.document, second);
+  expect(second.transaction).toBeNull();
   expect(() =>
-    executeOperator(model, {
+    createModelSession({ document: model }).dispatch({
       operator: 'upsert_relationships',
       input: { relationships: [{ ...input, targetRef: input.sourceRef }] },
     }),
@@ -318,7 +314,7 @@ it('changes relationship flow, remedy and notes together and clears them on retu
     terminalRemedyKind: 'arbitration',
     notes: 'Hand off to arbitration',
   } as const;
-  const change = executeOperator(model, {
+  const change = createModelSession({ document: model }).dispatch({
     operator: 'upsert_relationships',
     input: { relationships: [escalation] },
   });
@@ -329,7 +325,9 @@ it('changes relationship flow, remedy and notes together and clears them on retu
     terminalRemedyKind: 'arbitration',
     notes: escalation.notes,
   });
-  const clearedRemedy = executeOperator(change.document, {
+  const clearedRemedy = createModelSession({
+    document: change.document,
+  }).dispatch({
     operator: 'upsert_relationships',
     input: {
       relationships: [
@@ -342,7 +340,7 @@ it('changes relationship flow, remedy and notes together and clears them on retu
   );
   expect(retained).toMatchObject({ notes: escalation.notes });
   expect(retained).not.toHaveProperty('terminalRemedyKind');
-  const reverted = executeOperator(change.document, {
+  const reverted = createModelSession({ document: change.document }).dispatch({
     operator: 'upsert_relationships',
     input: {
       relationships: [{ relationshipId, flowKind: 'primary', notes: null }],
@@ -352,7 +350,7 @@ it('changes relationship flow, remedy and notes together and clears them on retu
   expectReplay(model, change);
   expectReplay(change.document, reverted);
   expect(() =>
-    executeOperator(model, {
+    createModelSession({ document: model }).dispatch({
       operator: 'upsert_relationships',
       input: { relationships: [{ ...escalation, flowKind: 'primary' }] },
     }),
@@ -371,7 +369,7 @@ it('requires domain roots and accepts only roots in their owning context', () =>
     contextRef: string,
     rootRefs: string[],
   ) =>
-    executeOperator(document, {
+    createModelSession({ document }).dispatch({
       operator: 'upsert_entities',
       input: { entities: [{ ref: contextRef, rootRefs }] },
     });
@@ -404,8 +402,14 @@ it('creates a contract, its owning context and party roles in one transaction', 
       },
     ],
   };
-  const result = executeOperator(model, { operator: 'grow_contract', input });
-  const [contextId, firstRole, secondRole, contractId] = result.createdIds;
+  const result = createModelSession({ document: model }).dispatch({
+    operator: 'grow_contract',
+    input,
+  });
+  const [contextId, firstRole, secondRole, contractId] = expectReplay(
+    model,
+    result,
+  ).createdIds;
   const partyRoleIds = [firstRole, secondRole];
   expect(result.document.entities).toMatchObject([
     {
@@ -439,10 +443,13 @@ it('creates a contract, its owning context and party roles in one transaction', 
       ],
     },
   ]);
-  expect(result.createdIds).toEqual([contextId, ...partyRoleIds, contractId]);
-  expectReplay(model, result);
+  expect(result.result.createdIds).toEqual([
+    contextId,
+    ...partyRoleIds,
+    contractId,
+  ]);
   expect(() =>
-    executeOperator(result.document, {
+    createModelSession({ document: result.document }).dispatch({
       operator: 'grow_contract',
       input,
     }),
@@ -459,7 +466,9 @@ it('groups fulfillment refs by contract even when participant growth creates a d
     ],
     contractEvidence: { key: key + '.agreement', label: '合同' },
   }));
-  const { document, result } = executeOperator(createEmptyDomainModel(), {
+  const { document, result } = createModelSession({
+    document: createEmptyDomainModel(),
+  }).dispatch({
     operator: 'grow_contract',
     input: {
       domainParticipants: [
@@ -484,7 +493,7 @@ it('groups fulfillment refs by contract even when participant growth creates a d
   ]);
   const { contractContextRef, contractEvidenceRef, partyRoleRefs } =
     result.fulfillmentRefs[1];
-  const delivery = executeOperator(document, {
+  const delivery = createModelSession({ document }).dispatch({
     operator: 'grow_fulfillment',
     input: {
       contractContextRef,
@@ -515,7 +524,7 @@ it('records compensation with a confirmation and can attach additional proof', (
     model.entities.find((item) => item.key === key)!.id;
   const contextRef = ref('context.procurement');
   const original = ref('request.payment');
-  const branch = executeOperator(model, {
+  const branch = createModelSession({ document: model }).dispatch({
     operator: 'grow_fulfillment',
     input: {
       contractContextRef: contextRef,
@@ -541,7 +550,8 @@ it('records compensation with a confirmation and can attach additional proof', (
       ],
     },
   });
-  const requestId = branch.createdEntities[0]!.id;
+  const { createdEntities } = expectReplay(model, branch);
+  const requestId = createdEntities[0].id;
   const edge = branch.document.relationships.find(
     ({ flowKind, sourceRef }) =>
       flowKind === 'breach_compensation' && sourceRef === requestId,
@@ -552,7 +562,7 @@ it('records compensation with a confirmation and can attach additional proof', (
     expect.any(String),
     edge?.id,
   ]);
-  expect(branch.createdEntities).toMatchObject([
+  expect(createdEntities).toMatchObject([
     { id: requestId },
     { key: 'confirmation.refund' },
   ]);
@@ -565,9 +575,8 @@ it('records compensation with a confirmation and can attach additional proof', (
   );
   expect(branch.document.rules).toHaveLength(model.rules.length + 1);
   expect(branch.document.stories).toEqual(model.stories);
-  expectReplay(model, branch);
 
-  const receipt = executeOperator(branch.document, {
+  const receipt = createModelSession({ document: branch.document }).dispatch({
     operator: 'upsert_entities',
     input: {
       entities: [
@@ -601,8 +610,8 @@ it('records compensation with a confirmation and can attach additional proof', (
       ],
     },
   });
-  const [receiptId] = receipt.createdIds;
-  const closed = executeOperator(receipt.document, {
+  const [receiptId] = expectReplay(branch.document, receipt).createdIds;
+  const closed = createModelSession({ document: receipt.document }).dispatch({
     operator: 'upsert_entities',
     input: {
       entities: [
@@ -616,7 +625,7 @@ it('records compensation with a confirmation and can attach additional proof', (
       ],
     },
   });
-  expect(closed.createdEntities).toEqual([]);
+  expect(closed.transaction?.createdEntities).toEqual([]);
   expect(closed.document.relationships).toContainEqual(edge);
   const pair = createDomainGraph(closed.document).fulfillmentPair(requestId);
   expect(pair?.confirmations).toEqual(
@@ -635,7 +644,7 @@ it('records compensation with a confirmation and can attach additional proof', (
 it('updates and clears root-level metadata without changing manifest identity', () => {
   const model = createProcurementModel();
   const entryContextRefs = [...model.manifest.entryContextRefs].reverse();
-  const edit = executeOperator(model, {
+  const edit = createModelSession({ document: model }).dispatch({
     operator: 'update_model_manifest',
     input: {
       entryContextRefs,
@@ -651,7 +660,7 @@ it('updates and clears root-level metadata without changing manifest identity', 
     description: 'Summary',
   });
   expect(edit.document.readme).toBe('# Notes');
-  const clear = executeOperator(edit.document, {
+  const clear = createModelSession({ document: edit.document }).dispatch({
     operator: 'update_model_manifest',
     input: { description: null, readme: null },
   });
@@ -661,7 +670,7 @@ it('updates and clears root-level metadata without changing manifest identity', 
   expectReplay(edit.document, clear);
   for (const refs of [[slipId], [entryContextRefs[0]!, entryContextRefs[0]!]])
     expect(() =>
-      executeOperator(model, {
+      createModelSession({ document: model }).dispatch({
         operator: 'update_model_manifest',
         input: { entryContextRefs: refs },
       }),
@@ -671,7 +680,7 @@ it('updates and clears root-level metadata without changing manifest identity', 
 it('promotes a fact against an existing request and rejects other stages and kinds', () => {
   const model = createProcurementModel();
   const promote = (document: DomainModelDocument, evidenceRef: string) =>
-    executeOperator(document, {
+    createModelSession({ document }).dispatch({
       operator: 'upsert_entities',
       input: {
         entities: [
@@ -695,7 +704,7 @@ it('promotes a fact against an existing request and rejects other stages and kin
       expect.objectContaining({ name: 'confirmed_at' }),
     ]),
   });
-  expect(result.createdIds).toEqual([]);
+  expect(result.transaction?.createdIds).toEqual([]);
   expectReplay(model, result);
   expect(() => promote(result.document, slipId)).toThrow(
     expect.objectContaining({ code: 'entity.shape' }),

@@ -1,12 +1,7 @@
 import { OperatorPlan } from './plan.js';
-import type { JsonPatchOperation } from '../session/jsonPatchSchema.js';
-import type { MaintainReads } from '../execution/executeDraft.js';
-import { executeChangePlan } from '../session/changePlan.js';
-import { documentChanges } from '../session/documentChanges.js';
 import { ZodError } from 'zod';
 import { DomainModelValidationError } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
-import type { EntityIdentity } from '../mutations/entityMutations.js';
 import { ModelMutationError } from '../mutations/errors.js';
 import type { OperatorResult } from '../mutations/operators.js';
 import { snapshotRecipeResult } from '../session/recipeResult.js';
@@ -19,21 +14,6 @@ import {
 } from './registry.js';
 import { captureOperatorDiagnostic } from './operatorDiagnostics.js';
 
-export interface OperatorExecutionResult<
-  TResult extends OperatorResult = OperatorResult,
-  TName extends ModelOperatorName = ModelOperatorName,
-> {
-  readonly operator: TName;
-  readonly rationale: string;
-  readonly result: TResult;
-  readonly document: DomainModelDocument;
-  readonly patches: readonly JsonPatchOperation[];
-  readonly inversePatches: readonly JsonPatchOperation[];
-  readonly affectedIds: readonly string[];
-  readonly createdIds: readonly string[];
-  readonly createdEntities: readonly EntityIdentity[];
-}
-
 export function planOperator<TName extends ModelOperatorName>(
   document: DomainModelDocument,
   command: OperatorCommand<TName>,
@@ -44,7 +24,7 @@ export function planOperator<TName extends ModelOperatorName>(
       'operator.unknown',
       `未知的模型算子 ${operator}。`,
     );
-  // The parser, implementation and summarizer are selected together.
+  // The schema, planner and receipt belong to the same registered command.
   const def = MODEL_OPERATORS[operator] as ModelOperatorDefinition;
 
   const parsed = def.inputSchema.safeParse(command.input);
@@ -94,41 +74,5 @@ export function planOperator<TName extends ModelOperatorName>(
           result) as OperatorResultFor<TName>,
       };
     },
-  };
-}
-
-/** Only the trusted operator adapter may opt in to host commands. */
-export const operatorScope = {
-  contexts: 'all',
-  createContexts: true,
-  allowHostCommands: true,
-} as const;
-
-export function executeOperator<TName extends ModelOperatorName>(
-  document: DomainModelDocument,
-  command: OperatorCommand<TName>,
-  maintainReads?: MaintainReads,
-): OperatorExecutionResult<OperatorResultFor<TName>, TName> {
-  const { plan, observer, receipt } = planOperator<TName>(document, command);
-  const change = executeChangePlan(
-    document,
-    plan,
-    operatorScope,
-    maintainReads,
-    observer,
-  );
-  if (change.status === 'invalid')
-    throw new ModelMutationError(
-      'operator.rejected',
-      change.diagnostics[0].message,
-    );
-  return {
-    ...receipt(),
-    document: change.document,
-    patches: change.status === 'applied' ? change.patches : [],
-    inversePatches: change.status === 'applied' ? change.inversePatches : [],
-    ...(change.status === 'applied'
-      ? change.changes
-      : documentChanges(document, document)),
   };
 }

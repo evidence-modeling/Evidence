@@ -6,7 +6,10 @@ import {
 } from '@evidence/model-core/testing';
 import { parse } from 'yaml';
 import { beforeAll, expect, it } from 'vitest';
-import { executeOperator, type OperatorCommand } from '@evidence/model-session';
+import {
+  createModelSession,
+  type OperatorCommand,
+} from '@evidence/model-session';
 import {
   createEmptyDomainModel,
   isFulfillmentConfirmation,
@@ -121,11 +124,11 @@ it.each(['grow_fulfillment', 'upsert_entities'])(
               },
             ],
           };
-    const outcome = executeOperator(
-      beforeDocument,
-      { operator: name, input } as OperatorCommand,
-      evalMaintainReads,
-    );
+    const outcome = createModelSession({
+      document: beforeDocument,
+      maintainReads: evalMaintainReads,
+    }).dispatch({ operator: name, input } as OperatorCommand);
+    if (!outcome.transaction) throw new Error('Expected a model edit');
     const finalDocument = outcome.document;
     const sensors = await runEvalSensors(finalDocument, beforeDocument);
     const blocks = sensors.report.issues.filter(
@@ -137,8 +140,8 @@ it.each(['grow_fulfillment', 'upsert_entities'])(
       revision: 1,
       undoable: true,
       appliedCommands: [name],
-      createdIds: outcome.createdIds,
-      createdEntities: outcome.createdEntities,
+      createdIds: outcome.transaction.createdIds,
+      createdEntities: outcome.transaction.createdEntities,
       sensorBlockers: { blockCount: blocks.length, issues: blocks },
     });
     const metadata: EvidenceMetadata = {
@@ -497,13 +500,14 @@ it.each(skeletonCases)(
   'grades the $contract skeleton from the final graph',
   async (skeleton) => {
     const beforeDocument = createEmptyDomainModel();
-    let document = beforeDocument;
+    const session = createModelSession({ document: beforeDocument });
     function apply<T extends OperatorCommand['operator']>(
       command: OperatorCommand<T>,
     ) {
-      const result = executeOperator(document, command);
-      document = result.document;
-      return result;
+      const { transaction } = session.dispatch(command);
+      if (!transaction)
+        throw new Error(`Expected ${command.operator} to edit the model`);
+      return transaction;
     }
     const contextId = 'context.service';
     const partyRoleIds = ['role.client', 'role.provider'] as const;
@@ -618,6 +622,7 @@ it.each(skeletonCases)(
           ],
         },
       });
+    const document = session.getDocument();
     const metadata = {
       ...baseline,
       beforeDocument,
@@ -712,7 +717,7 @@ it.each(skeletonCases)(
         ],
       },
     });
-    expect(grade(document).reason).toContain(
+    expect(grade(session.getDocument()).reason).toContain(
       `bilateralSkeleton: unexpected evidence: ${invented}`,
     );
   },
@@ -1270,7 +1275,7 @@ it('grades the trace benchmark from a real atomic write and rejects split or inc
   const badInput = { ...input, boundaryRoles: [] };
   let rejectionText: string | undefined;
   try {
-    executeOperator(beforeDocument, {
+    createModelSession({ document: beforeDocument }).dispatch({
       operator: 'trace_evidence',
       input: badInput,
     } as OperatorCommand);
@@ -1282,11 +1287,11 @@ it('grades the trace benchmark from a real atomic write and rejects split or inc
   }
   expect(rejectionText).toBeDefined();
   const rejected = { isError: true, text: rejectionText! };
-  const outcome = executeOperator(
-    beforeDocument,
-    { operator: 'trace_evidence', input } as OperatorCommand,
-    evalMaintainReads,
-  );
+  const outcome = createModelSession({
+    document: beforeDocument,
+    maintainReads: evalMaintainReads,
+  }).dispatch({ operator: 'trace_evidence', input } as OperatorCommand);
+  if (!outcome.transaction) throw new Error('Expected evidence to be traced');
   const finalDocument = outcome.document;
   const sensors = await runEvalSensors(finalDocument, beforeDocument);
   const blocks = sensors.report.issues.filter(
@@ -1299,8 +1304,8 @@ it('grades the trace benchmark from a real atomic write and rejects split or inc
     appliedCommands: ['trace_evidence'],
     saveStatus: 'saved',
     checkStatus: 'no-blockers',
-    createdIds: outcome.createdIds,
-    createdEntities: outcome.createdEntities,
+    createdIds: outcome.transaction.createdIds,
+    createdEntities: outcome.transaction.createdEntities,
     sensorBlockers: { blockCount: blocks.length, issues: blocks },
   });
   const result = { isError: undefined, text };

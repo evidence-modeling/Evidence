@@ -13,7 +13,7 @@ import {
   storyFlow,
   storySnapshot,
 } from '@evidence/desktop-testing/story';
-import { executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import {
   resolveStoryTraces,
   type FlowScenarioTrace,
@@ -538,7 +538,9 @@ describe('story playback', () => {
 
   it('offers agreed remedies on the request before selecting a trial', async () => {
     const { hook, tick } = setup();
-    const { document } = executeOperator(createDesktopStoryFixture(), {
+    const { document } = createModelSession({
+      document: createDesktopStoryFixture(),
+    }).dispatch({
       operator: 'grow_fulfillment',
       input: {
         contractContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',

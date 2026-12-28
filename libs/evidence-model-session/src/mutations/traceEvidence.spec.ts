@@ -4,13 +4,12 @@ import {
   strictValidateDomainModel,
 } from '@evidence/model-core';
 import { createEmptyDomainModel } from '@evidence/schema';
-import { executeOperator } from '../operators/execute.js';
 import { createModelSession } from '../session/createModelSession.js';
 import { resolveEntityInDraft } from './resolveRef.js';
 import { TraceEvidenceInputSchema } from '@evidence/model-core/host-inputs';
 
 function signContracts() {
-  return executeOperator(createEmptyDomainModel(), {
+  return createModelSession({ document: createEmptyDomainModel() }).dispatch({
     operator: 'grow_contract',
     input: {
       contracts: ['service', 'payment'].map((key) => ({
@@ -27,7 +26,7 @@ function signContracts() {
 }
 
 function confirm(key: string) {
-  return executeOperator(signContracts(), {
+  return createModelSession({ document: signContracts() }).dispatch({
     operator: 'grow_fulfillment',
     input: {
       contractContextRef: 'context.service',
@@ -253,7 +252,7 @@ describe('trace_evidence', () => {
         output: amount.name,
       },
     } as const;
-    const { document } = executeOperator(before, {
+    const { document } = createModelSession({ document: before }).dispatch({
       operator: 'trace_evidence',
       input: {
         anchorEvidenceRef: 'evidence.service',
@@ -303,7 +302,7 @@ describe('trace_evidence', () => {
         ),
       ),
     );
-    const replay = executeOperator(document, {
+    const replay = createModelSession({ document }).dispatch({
       operator: 'trace_evidence',
       input: {
         anchorEvidenceRef: 'evidence.service',
@@ -377,7 +376,9 @@ describe('trace_evidence', () => {
   });
 
   it('traces an earlier confirmation and its request without adding a direct shortcut for completion', () => {
-    const { document } = executeOperator(confirm('confirmation.final'), {
+    const { document } = createModelSession({
+      document: confirm('confirmation.final'),
+    }).dispatch({
       operator: 'trace_evidence',
       input: {
         anchorEvidenceRef: 'confirmation.final',
@@ -434,7 +435,9 @@ describe('trace_evidence', () => {
   it.each([false, true])(
     'preserves shared confirmation cardinality (multiple request types: %s)',
     (multiple) => {
-      const { document } = executeOperator(confirm('confirmation.final'), {
+      const { document } = createModelSession({
+        document: confirm('confirmation.final'),
+      }).dispatch({
         operator: 'trace_evidence',
         input: {
           anchorEvidenceRef: 'confirmation.final',
@@ -478,7 +481,9 @@ describe('trace_evidence', () => {
   );
 
   it('uses per-item contexts and anchors in one batch without extra inferred links', () => {
-    const { document } = executeOperator(signContracts(), {
+    const { document } = createModelSession({
+      document: signContracts(),
+    }).dispatch({
       operator: 'trace_evidence',
       input: {
         anchorEvidenceRef: 'evidence.service',
@@ -552,7 +557,7 @@ describe('trace_evidence', () => {
       }).success,
     ).toBe(false);
     expect(() =>
-      executeOperator(signContracts(), {
+      createModelSession({ document: signContracts() }).dispatch({
         operator: 'trace_evidence',
         input: {
           anchorEvidenceRef: 'context.service',

@@ -1,5 +1,5 @@
 import { interactionProjection } from '../publish/interactionProjection.js';
-import { executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import { validateProjection } from '../testing/validateProjection.js';
 import { fixtureContract } from '../testing/contract.js';
 import { operationFor } from '../testing/contract.js';
@@ -18,7 +18,7 @@ const modeledBranches = () => {
     ['refund', 'penalty'],
   ]) {
     model = structuredClone(
-      executeOperator(model, {
+      createModelSession({ document: model }).dispatch({
         operator: 'grow_fulfillment',
         input: {
           contractContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
@@ -51,7 +51,7 @@ const modeledBranches = () => {
     );
   }
   model = structuredClone(
-    executeOperator(model, {
+    createModelSession({ document: model }).dispatch({
       operator: 'grow_fulfillment',
       input: {
         contractContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',

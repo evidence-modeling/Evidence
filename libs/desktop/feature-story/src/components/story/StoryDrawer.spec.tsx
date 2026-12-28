@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 import { useMemo, useState } from 'react';
 import { createEmptyDomainModel } from '@evidence/schema';
-import { executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import {
   createDomainGraph,
   projectModelStories,
@@ -179,7 +179,9 @@ const setup = async ({
           commentListPosition={commentListPosition}
           onReviewDispute={(id, status) =>
             setLiveModel((current) => ({
-              liveDocument: executeOperator(current.liveDocument, {
+              liveDocument: createModelSession({
+                document: current.liveDocument,
+              }).dispatch({
                 operator: 'review_dispute',
                 input: { id, status },
               }).document,
@@ -988,7 +990,7 @@ describe('StoryDrawer', () => {
   it('reopens the agreed handoff from an offline trigger and keeps its inherited anchor read-only', async () => {
     const model = createDesktopStoryFixture();
     model.stories[0]!.steps[1]!.values.expired_at = '2026-11-11T18:00:00+08:00';
-    const { document } = executeOperator(model, {
+    const { document } = createModelSession({ document: model }).dispatch({
       operator: 'grow_fulfillment',
       input: {
         contractContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',

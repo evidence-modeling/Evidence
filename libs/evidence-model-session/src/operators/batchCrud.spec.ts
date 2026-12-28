@@ -8,7 +8,7 @@ import {
   createPaymentStory,
   createProcurementModel,
 } from '@evidence/model-core/testing';
-import { executeOperator } from './execute.js';
+import { createModelSession } from '../session/createModelSession.js';
 import { resolveEntityInDraft } from '../mutations/resolveRef.js';
 import { applyModelPatches } from '../session/jsonPatches.js';
 
@@ -17,7 +17,9 @@ describe('batch model commands', () => {
     const document = createProcurementModel();
     const story = createPaymentStory();
     const roleRef = story.steps[0]!.actorRef;
-    const { document: saved, result } = executeOperator(document, {
+    const { document: saved, result } = createModelSession({
+      document,
+    }).dispatch({
       operator: 'upsert_stories',
       input: {
         stories: [
@@ -69,7 +71,7 @@ describe('batch model commands', () => {
     expect(
       persistedJourney?.prerequisiteBindings[0]?.instanceOverrides?.cast,
     ).toEqual([{ roleRef, name: '小周' }]);
-    const edited = executeOperator(saved, {
+    const edited = createModelSession({ document: saved }).dispatch({
       operator: 'upsert_stories',
       input: {
         stories: [{ kind: 'fulfillment', storyId: story.id, cast: [] }],
@@ -83,7 +85,7 @@ describe('batch model commands', () => {
     const story = createPaymentStory();
     const roleRef = story.steps[0]!.actorRef;
     const save = (cast: NonNullable<typeof story.cast>) =>
-      executeOperator(document, {
+      createModelSession({ document }).dispatch({
         operator: 'upsert_stories',
         input: {
           stories: [{ kind: 'fulfillment', story: { ...story, cast } }],
@@ -130,7 +132,7 @@ describe('batch model commands', () => {
       ],
     };
     const save = (assumptionRefs: string[]) =>
-      executeOperator(document, {
+      createModelSession({ document }).dispatch({
         operator: 'upsert_stories',
         input: {
           stories: [
@@ -152,14 +154,18 @@ describe('batch model commands', () => {
     );
     expect(document).toEqual(original);
 
-    const transaction = save([assumption.id]);
-    expect(transaction.document.stories.map((s) => s.assumptionRefs)).toEqual([
+    const editResult = save([assumption.id]);
+    if (!editResult.transaction) throw new Error('Expected a story edit');
+    expect(editResult.document.stories.map((s) => s.assumptionRefs)).toEqual([
       [assumption.id],
       [assumption.id],
     ]);
-    expect(transaction.document.assumptions).toEqual([assumption]);
+    expect(editResult.document.assumptions).toEqual([assumption]);
     expect(
-      applyModelPatches(transaction.document, transaction.inversePatches),
+      applyModelPatches(
+        editResult.document,
+        editResult.transaction.inversePatches,
+      ),
     ).toEqual(document);
   });
 
@@ -168,7 +174,7 @@ describe('batch model commands', () => {
     const story = createPaymentStory();
     const sign = story.steps[0]!;
     sign.expect = { '$.total_minor_units': 200 };
-    const saved = executeOperator(document, {
+    const saved = createModelSession({ document }).dispatch({
       operator: 'upsert_stories',
       input: { stories: [{ kind: 'fulfillment', story }] },
     }).document;
@@ -176,7 +182,7 @@ describe('batch model commands', () => {
       model: typeof document,
       patch: { expect?: Record<string, unknown>; narration?: string },
     ) =>
-      executeOperator(model, {
+      createModelSession({ document: model }).dispatch({
         operator: 'upsert_stories',
         input: {
           stories: [
@@ -192,10 +198,11 @@ describe('batch model commands', () => {
     expect(updated.stories[0]!.steps[0]!.expect).toEqual(sign.expect);
     const replacement = { '$.quantity': 2 };
     const changed = edit(updated, { expect: replacement });
+    if (!changed.transaction) throw new Error('Expected a story edit');
     expect(changed.document.stories[0]!.steps[0]!.expect).toEqual(replacement);
-    expect(applyModelPatches(changed.document, changed.inversePatches)).toEqual(
-      updated,
-    );
+    expect(
+      applyModelPatches(changed.document, changed.transaction.inversePatches),
+    ).toEqual(updated);
   });
 
   it('protects target actors and sample fields used by story steps', () => {
@@ -215,7 +222,7 @@ describe('batch model commands', () => {
     document.stories.push(story);
     const original = structuredClone(document);
     expect(() =>
-      executeOperator(document, {
+      createModelSession({ document }).dispatch({
         operator: 'delete_entities',
         input: { entityRefs: [auditor.key], cascade: true },
       }),
@@ -229,7 +236,7 @@ describe('batch model commands', () => {
       },
     ])
       expect(() =>
-        executeOperator(document, {
+        createModelSession({ document }).dispatch({
           operator: 'upsert_entities',
           input: { entities: [{ ref: sign.workObjectRef, attributes }] },
         }),
@@ -248,7 +255,7 @@ describe('batch model commands', () => {
     ).toThrow(expect.objectContaining({ code: 'entity.shape' }));
     const original = structuredClone(document);
     expect(() =>
-      executeOperator(document, {
+      createModelSession({ document }).dispatch({
         operator: 'upsert_entities',
         input: {
           entities: [
@@ -259,18 +266,24 @@ describe('batch model commands', () => {
       }),
     ).toThrow();
     expect(document).toEqual(original);
-    const transaction = executeOperator(document, {
+    const editResult = createModelSession({ document }).dispatch({
       operator: 'upsert_entities',
       input: { entities: [{ ref: entity!.key, label: '新名称' }] },
     });
-    expect(transaction.rationale).toBe('重命名「新名称」');
+    if (!editResult.transaction) throw new Error('Expected a rename');
+    expect(editResult.transaction.rationale).toBe('重命名「新名称」');
     expect(
-      applyModelPatches(transaction.document, transaction.inversePatches),
+      applyModelPatches(
+        editResult.document,
+        editResult.transaction.inversePatches,
+      ),
     ).toEqual(document);
   });
 
   it('creates a domain aggregate and saves only UUID references', () => {
-    const { document } = executeOperator(createEmptyDomainModel(), {
+    const { document } = createModelSession({
+      document: createEmptyDomainModel(),
+    }).dispatch({
       operator: 'upsert_entities',
       input: {
         entities: [

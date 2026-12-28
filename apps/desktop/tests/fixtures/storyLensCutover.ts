@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { readModelDirectory } from '@evidence/model-io';
-import { executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import type {
   Assumption,
   DisputePlayback,
@@ -115,20 +115,25 @@ export async function loadStoryLensScenario(scenario: StoryLensScenario) {
   );
   if (issues.length) throw new Error(JSON.stringify(issues));
 
-  let document = structuredClone(baseDocument);
+  const session = createModelSession({ document: baseDocument });
   if (scenario === 'decisions' || scenario === 'combined') {
-    document = executeOperator(document, {
+    session.dispatch({
       operator: 'record_assumptions',
       input: { assumptions: structuredClone(decisions) },
-    }).document;
+    });
   }
   if (scenario === 'dispute' || scenario === 'combined') {
-    document = executeOperator(document, {
+    session.dispatch({
       operator: 'upsert_dispute_playbacks',
       input: { disputes: [structuredClone(dispute)] },
-    }).document;
+    });
   }
-  return { baseDocument, document, scenario };
+  // Scenarios also exercise unsaved edits that cannot enter a model session.
+  return {
+    baseDocument,
+    document: structuredClone(session.getDocument()),
+    scenario,
+  };
 }
 
 /** Unsaved projection input. Missing required observations and caller overrides of

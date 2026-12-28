@@ -6,13 +6,11 @@ export {
   type SelectionOperator,
 } from './selection/selectionContext.js';
 export { ModelMutationError } from './mutations/errors.js';
-export {
-  MODEL_OPERATORS,
-  MODEL_OPERATOR_NAMES,
-  type ModelOperatorName,
-  type OperatorCommand,
+export { MODEL_OPERATOR_NAMES, modelOperatorLabel } from './operatorLabels.js';
+export type {
+  ModelOperatorName,
+  OperatorCommand,
 } from './operators/registry.js';
-export { executeOperator } from './operators/execute.js';
 export type {
   MaintainReads,
   PreparedChange,
@@ -24,12 +22,10 @@ export {
   type OperatorDiagnostic,
 } from './operators/operatorDiagnostics.js';
 export {
-  modelOperatorLabel,
   prepareCommittedTransaction,
   type CommittedOperatorTransaction,
   type ExternalOperatorSource,
   type ModelPatchRequest,
-  type ModelPatchResult,
   type ModelTransaction,
   type OperatorSource,
 } from './session/transactions.js';
@@ -54,7 +50,10 @@ export {
   type StoryReviewFocus,
 } from './selection/storyReviewFocus.js';
 
-export * from './mutations/storyCascadeGc.js';
+export {
+  analyzeStoryDeleteImpact,
+  type StoryDeleteOptions,
+} from './mutations/storyCascadeGc.js';
 
 export { EntityRefSchema } from '@evidence/model-core/host-inputs';
 export {

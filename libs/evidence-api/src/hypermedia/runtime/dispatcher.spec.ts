@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { createFulfillmentRuntime } from '@evidence/fulfillment';
 import { createDomainGraph } from '@evidence/model-core';
-import { executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import { buildDelivery } from '../../projection/projector.js';
 import {
   catalogIds,
@@ -1074,7 +1074,7 @@ it.each([
     const condition = '付款在截止时间后仍未完成，订单自动失效。';
     const expiryRule = 'rule.unpaid-order-expiry';
     const document = structuredClone(
-      executeOperator(original, {
+      createModelSession({ document: original }).dispatch({
         operator: 'grow_fulfillment',
         input: {
           contractContextRef: payment.contextRef,

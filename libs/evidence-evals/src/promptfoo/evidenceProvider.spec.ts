@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import { parse } from 'yaml';
 import { expect, it, vi } from 'vitest';
 import {
@@ -191,30 +191,29 @@ it('R11 preserves the delivery pair through manual operators and keeps story rea
   )!.vars;
   const beforeDocument = await loadEvalDocument(fixture);
   const id = beforeDocument.entities[0]!.id;
-  const paired = executeOperator(
-    beforeDocument,
-    {
-      operator: 'upsert_entities',
-      input: {
-        entities: [
-          {
-            ref: id,
-            transform: {
-              kind: 'split_to_pair',
-              request: {
-                mode: 'create',
-                key: 'request.payment',
-                name: 'Payment Request',
-                label: '付款申请',
-                deadlineMeaning: '申请发出后 24 小时内到账',
-              },
+  const paired = createModelSession({
+    document: beforeDocument,
+    maintainReads: evalMaintainReads,
+  }).dispatch({
+    operator: 'upsert_entities',
+    input: {
+      entities: [
+        {
+          ref: id,
+          transform: {
+            kind: 'split_to_pair',
+            request: {
+              mode: 'create',
+              key: 'request.payment',
+              name: 'Payment Request',
+              label: '付款申请',
+              deadlineMeaning: '申请发出后 24 小时内到账',
             },
           },
-        ],
-      },
+        },
+      ],
     },
-    evalMaintainReads,
-  ).document;
+  }).document;
   const checkPair = async (document: typeof paired) =>
     gradeSensors(
       {
@@ -233,41 +232,40 @@ it('R11 preserves the delivery pair through manual operators and keeps story rea
   expect(paired.stories).toHaveLength(0);
   expect(await checkPair(paired)).toMatchObject({ pass: true });
 
-  const saved = executeOperator(
-    paired,
-    {
-      operator: 'upsert_stories',
-      input: {
-        stories: [
-          {
-            kind: 'fulfillment',
-            story: {
-              type: 'story',
-              id: 'payment-signing',
-              kind: 'primary',
-              primaryContextRef: 'context.payment',
-              title: '付款签约',
-              description: '演练付款合同签约。',
-              steps: [
-                {
-                  id: 'sign',
-                  sequence: 1,
-                  activity: '签署',
-                  actorRef: 'role.payer',
-                  targetActorRef: 'role.payee',
-                  workObjectRef: 'contract.payment',
-                  asOf: '2026-06-01T09:00:00Z',
-                  values: {},
-                  narration: '甲乙双方签署付款合同。',
-                },
-              ],
-            },
+  const saved = createModelSession({
+    document: paired,
+    maintainReads: evalMaintainReads,
+  }).dispatch({
+    operator: 'upsert_stories',
+    input: {
+      stories: [
+        {
+          kind: 'fulfillment',
+          story: {
+            type: 'story',
+            id: 'payment-signing',
+            kind: 'primary',
+            primaryContextRef: 'context.payment',
+            title: '付款签约',
+            description: '演练付款合同签约。',
+            steps: [
+              {
+                id: 'sign',
+                sequence: 1,
+                activity: '签署',
+                actorRef: 'role.payer',
+                targetActorRef: 'role.payee',
+                workObjectRef: 'contract.payment',
+                asOf: '2026-06-01T09:00:00Z',
+                values: {},
+                narration: '甲乙双方签署付款合同。',
+              },
+            ],
           },
-        ],
-      },
+        },
+      ],
     },
-    evalMaintainReads,
-  ).document;
+  }).document;
   const blocked = await checkPair(saved);
   expect(blocked.pass).toBe(false);
   expect(blocked.reason).toContain('STORY_ACCEPTANCE_FRONTIER');
@@ -661,16 +659,15 @@ it('C10 applies both field review comments in one manual operator patch without 
       };
     },
   );
-  const finalDocument = executeOperator(
-    beforeDocument,
-    {
-      operator: 'upsert_stories',
-      input: {
-        stories: [{ kind: 'fulfillment', storyId, steps: { upsert } }],
-      },
+  const finalDocument = createModelSession({
+    document: beforeDocument,
+    maintainReads: evalMaintainReads,
+  }).dispatch({
+    operator: 'upsert_stories',
+    input: {
+      stories: [{ kind: 'fulfillment', storyId, steps: { upsert } }],
     },
-    evalMaintainReads,
-  ).document;
+  }).document;
   const sensorOutcome = await runEvalSensors(finalDocument, beforeDocument);
   const toolCalls: EvidenceMetadata['toolCalls'] = [
     {

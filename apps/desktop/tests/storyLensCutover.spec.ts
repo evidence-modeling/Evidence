@@ -12,7 +12,7 @@ import {
   readWorkspaceConfig,
   resolveWorkspaceConfig,
 } from '@evidence/model-io';
-import { createModelSession, executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import { previewDelivery, startChainDebug } from '@evidence/runtime';
 import type { DomainModelDocument } from '@evidence/schema';
 import {
@@ -376,9 +376,11 @@ it('D1 refuses payment confirmation with missing proof and reads the restored pr
   expect(draft.projection.disputes?.[0]?.proof).toMatchObject([
     { proofField: 'payment_proof_id', status: 'missing' },
   ]);
-  expect(() => executeOperator(missingProof, acceptProof)).toThrow(
-    '请先补齐或核对有缺口的凭证',
-  );
+  expect(() =>
+    createModelSession({ document: structuredClone(missingProof) }).dispatch(
+      acceptProof,
+    ),
+  ).toThrow('请先补齐或核对有缺口的凭证');
   expect(missingProof.disputes![0]?.status).toBe('pending_review');
 
   expect(original).toBe(paymentProof);
@@ -400,7 +402,9 @@ it('D1 refuses payment confirmation with missing proof and reads the restored pr
       ],
     },
   ]);
-  const accepted = executeOperator(missingProof, acceptProof).document;
+  const accepted = createModelSession({ document: missingProof }).dispatch(
+    acceptProof,
+  ).document;
   expect(accepted.disputes![0]?.status).toBe('accepted');
   expect(accepted.stories).toEqual(document.stories);
 });
@@ -408,7 +412,7 @@ it('D1 refuses payment confirmation with missing proof and reads the restored pr
 it('D4 accepts computed payment proof, reopens on evidence change and restores the reviewed evidence on undo', async () => {
   const { document } = await loadStoryLensScenario('dispute');
   const dispute = document.disputes![0]!;
-  const withDerivedProof = executeOperator(document, {
+  const withDerivedProof = createModelSession({ document }).dispatch({
     operator: 'upsert_dispute_playbacks',
     input: {
       disputes: [

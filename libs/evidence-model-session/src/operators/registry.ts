@@ -183,7 +183,6 @@ const definitions = [
 
 type Definition = (typeof definitions)[number];
 export type ModelOperatorName = Definition['name'];
-export { MODEL_OPERATOR_NAMES } from '../operatorLabels.js';
 type OperatorRegistry = { readonly [Def in Definition as Def['name']]: Def };
 export const MODEL_OPERATORS = Object.freeze(
   Object.fromEntries(definitions.map((def) => [def.name, def])),

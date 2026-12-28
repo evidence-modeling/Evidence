@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { DomainModelDocumentSchema } from '@evidence/model-core';
-import { executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import type { DomainModelDocument } from '@evidence/schema';
 import { beforeAll, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -77,11 +77,10 @@ beforeAll(async () => {
     ],
   };
   await call('grow_fulfillment', fulfillmentInput, (current) => {
-    const outcome = executeOperator(
-      current,
-      { operator: 'grow_fulfillment', input: fulfillmentInput },
-      evalMaintainReads,
-    );
+    const outcome = createModelSession({
+      document: current,
+      maintainReads: evalMaintainReads,
+    }).dispatch({ operator: 'grow_fulfillment', input: fulfillmentInput });
     finalDocument = outcome.document;
     return { success: true, saveStatus: 'saved', revision: 1 };
   });

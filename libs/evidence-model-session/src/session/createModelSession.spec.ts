@@ -233,6 +233,28 @@ describe('undo and redo', () => {
     expect(subject.canUndo()).toBe(false);
   });
 
+  it('does not create replay data when an external edit already matches the model', () => {
+    const subject = session();
+    const baseline = subject.getDocument();
+    const { id, label } = baseline.entities[0];
+    const prepared = prepareCommittedTransaction(
+      baseline,
+      {
+        baseline,
+        operator: 'upsert_entities',
+        rationale: '确认当前名称',
+        command: {
+          operator: 'upsert_entities',
+          input: { entities: [{ ref: id, label }] },
+        },
+      },
+      'agent',
+    );
+    expect(prepared.transaction).toBeNull();
+    expect(prepared.document).toBe(baseline);
+    expect(prepared.operatorResult.createdIds).toEqual([]);
+  });
+
   it('replays a committed external transaction while local writes are locked', () => {
     const subject = session();
     const before = subject.getDocument();

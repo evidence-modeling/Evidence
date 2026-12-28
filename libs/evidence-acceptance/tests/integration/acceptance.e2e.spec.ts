@@ -30,7 +30,7 @@ import {
   writeModelDirectory,
   writeWorkspaceConfig,
 } from '@evidence/model-io';
-import { executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import {
   buildDelivery,
   synthesizeReadStories,
@@ -152,7 +152,7 @@ describe(
       let { document } = await readModelDirectory(model);
       const parent = document.stories.find((story) => story.id === 'payment')!;
       const [agreement, request, confirmation] = parent.steps;
-      document = executeOperator(document, {
+      document = createModelSession({ document }).dispatch({
         operator: 'upsert_stories',
         input: {
           stories: [

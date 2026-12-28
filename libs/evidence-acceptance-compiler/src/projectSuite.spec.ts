@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { buildDelivery } from '@evidence/api';
 import { projectAcceptanceTests } from './projectSuite.js';
@@ -481,7 +481,7 @@ describe('native story acceptance projection', () => {
   it('projects a delegated callback without giving it the request action', () => {
     const before = createAcceptanceModel();
     const confirmationRef = getStep(before).workObjectRef;
-    const traced = executeOperator(before, {
+    const traced = createModelSession({ document: before }).dispatch({
       operator: 'trace_evidence',
       input: {
         anchorEvidenceRef: confirmationRef,
@@ -490,9 +490,10 @@ describe('native story acceptance projection', () => {
         ],
       },
     });
-    const roleRef = traced.createdEntities[0]!.id;
+    const roleRef = traced.transaction?.createdEntities[0]?.id;
+    if (!roleRef) throw new Error('Expected the callback role');
     const model = structuredClone(
-      executeOperator(traced.document, {
+      createModelSession({ document: traced.document }).dispatch({
         operator: 'upsert_entities',
         input: {
           entities: [
@@ -530,7 +531,7 @@ describe('native story acceptance projection', () => {
     const expiredAt = '2026-04-04T10:00:00Z';
     const requestId = '186b3e07-8be8-5cea-ad93-f899c416d066';
     model = structuredClone(
-      executeOperator(model, {
+      createModelSession({ document: model }).dispatch({
         operator: 'grow_fulfillment',
         input: {
           contractContextRef: model.stories[0]!.primaryContextRef,

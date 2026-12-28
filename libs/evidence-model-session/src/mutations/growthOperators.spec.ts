@@ -6,7 +6,6 @@ import {
   type DomainModelDocument,
 } from '@evidence/schema';
 import { createModelSession } from '../session/createModelSession.js';
-import { executeOperator } from '../operators/execute.js';
 import { resolveEntityInDraft } from './resolveRef.js';
 import {
   GrowContractInputSchema,
@@ -52,7 +51,7 @@ const preContract = {
 };
 
 function sign(includesSubject = false) {
-  return executeOperator(createEmptyDomainModel(), {
+  return createModelSession({ document: createEmptyDomainModel() }).dispatch({
     operator: 'grow_contract',
     input: {
       domainParticipants: [
@@ -98,7 +97,7 @@ function expectServiceIds(document: DomainModelDocument, ...refs: string[]) {
 describe('model growth', () => {
   it('keeps principal open until actual settlement and freezes elapsed whole days without a rate', () => {
     const grow = (settlementClock: string, complete = true) =>
-      executeOperator(sign(), {
+      createModelSession({ document: sign() }).dispatch({
         operator: 'grow_fulfillment',
         input: {
           contractContextRef: contract.key,
@@ -243,7 +242,7 @@ describe('model growth', () => {
   });
 
   it('keeps a newly drafted pair one-to-one with a custom completion rule', () => {
-    const { document } = executeOperator(sign(), {
+    const { document } = createModelSession({ document: sign() }).dispatch({
       operator: 'grow_fulfillment',
       input: {
         contractContextRef: 'context.software',
@@ -290,7 +289,7 @@ describe('model growth', () => {
   it('builds a batched confirmation chain and decides completion at the final inspection', () => {
     const one = { min: 1, max: 1 } as const;
     const many = { min: 1, max: 'many' } as const;
-    const { document } = executeOperator(sign(), {
+    const { document } = createModelSession({ document: sign() }).dispatch({
       operator: 'grow_fulfillment',
       input: {
         contractContextRef: 'context.software',
@@ -475,7 +474,7 @@ describe('model growth', () => {
   function growWithRejection(targetRef: string) {
     const requestRef = 'request.delivery';
     const subjectRef = 'confirmation.rejection';
-    return executeOperator(sign(), {
+    return createModelSession({ document: sign() }).dispatch({
       operator: 'grow_fulfillment',
       input: {
         contractContextRef: contract.key,
@@ -564,7 +563,7 @@ describe('model growth', () => {
   });
 
   it('uses a local proof role instead of creating a local confirmation', () => {
-    const before = executeOperator(sign(), {
+    const before = createModelSession({ document: sign() }).dispatch({
       operator: 'trace_evidence',
       input: {
         anchorEvidenceRef: 'evidence.agreement',
@@ -577,7 +576,7 @@ describe('model growth', () => {
         ],
       },
     }).document;
-    const { document } = executeOperator(before, {
+    const { document } = createModelSession({ document: before }).dispatch({
       operator: 'grow_fulfillment',
       input: {
         contractContextRef: 'context.software',
@@ -603,7 +602,9 @@ describe('model growth', () => {
   });
 
   it('grows a domain with local roles and a named aggregate root', () => {
-    const { document } = executeOperator(createEmptyDomainModel(), {
+    const { document } = createModelSession({
+      document: createEmptyDomainModel(),
+    }).dispatch({
       operator: 'grow_domain',
       input: {
         context: {
@@ -703,7 +704,9 @@ describe('model growth', () => {
       keyData: true,
     };
     const participantId = { ...customId, source: { kind: 'fact' as const } };
-    const { document } = executeOperator(createEmptyDomainModel(), {
+    const { document } = createModelSession({
+      document: createEmptyDomainModel(),
+    }).dispatch({
       operator: 'grow_contract',
       input: {
         preContract,
@@ -747,7 +750,9 @@ describe('model growth', () => {
       required: true,
       keyData: true,
     });
-    const { document } = executeOperator(createEmptyDomainModel(), {
+    const { document } = createModelSession({
+      document: createEmptyDomainModel(),
+    }).dispatch({
       operator: 'grow_contract',
       input: {
         preContract: {
@@ -788,7 +793,9 @@ describe('model growth', () => {
     ]);
   });
   it('uses the downstream negotiation draft to link a proposal to a later-listed RFP', () => {
-    const { document } = executeOperator(createEmptyDomainModel(), {
+    const { document } = createModelSession({
+      document: createEmptyDomainModel(),
+    }).dispatch({
       operator: 'grow_contract',
       input: {
         preContract: {
@@ -868,7 +875,9 @@ describe('model growth', () => {
   });
 
   it('writes a fulfillment pair with an inline guard and a derivation', () => {
-    const { document, result } = executeOperator(sign(), {
+    const { document, result } = createModelSession({
+      document: sign(),
+    }).dispatch({
       operator: 'grow_fulfillment',
       input: {
         contractContextRef: 'context.software',
@@ -1014,13 +1023,13 @@ describe('model growth', () => {
       trigger: { event: 'on_emit', subjectRef: 'evidence.agreement' },
     } as const;
     const contractContextRef = 'context.software';
-    const { result } = executeOperator(baseline, {
+    const { result } = createModelSession({ document: baseline }).dispatch({
       operator: 'grow_fulfillment',
       input: { contractContextRef, rules: [rule] },
     });
     expect(result.createdIds).toEqual(['rule.signing-time']);
     expect(() =>
-      executeOperator(baseline, {
+      createModelSession({ document: baseline }).dispatch({
         operator: 'grow_fulfillment',
         input: {
           contractContextRef,
@@ -1031,7 +1040,9 @@ describe('model growth', () => {
   });
 
   it('writes the fulfillment pair and breach with inline upstream references', () => {
-    const { document: withBank } = executeOperator(sign(), {
+    const { document: withBank } = createModelSession({
+      document: sign(),
+    }).dispatch({
       operator: 'trace_evidence',
       input: {
         anchorEvidenceRef: 'evidence.agreement',
@@ -1051,7 +1062,7 @@ describe('model growth', () => {
       },
     });
     expectServiceIds(withBank, 'party.bank', 'evidence.bank-receipt');
-    const { document } = executeOperator(withBank, {
+    const { document } = createModelSession({ document: withBank }).dispatch({
       operator: 'grow_fulfillment',
       input: {
         contractContextRef: 'context.software',

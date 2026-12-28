@@ -1,4 +1,4 @@
-import { executeOperator } from '@evidence/model-session';
+import { createModelSession } from '@evidence/model-session';
 import { createAcceptanceModel } from '../testing/acceptance.js';
 import { buildDeliveryRoutes } from './routes.js';
 import { bindStoryFlowsToRoutes } from './storyBinding.js';
@@ -8,7 +8,7 @@ it('binds inherited calls, and a breached request capture to their commands', ()
   const primary = model.stories[0]!;
   const [, requested, confirmed] = primary.steps;
   model = structuredClone(
-    executeOperator(model, {
+    createModelSession({ document: model }).dispatch({
       operator: 'grow_fulfillment',
       input: {
         contractContextRef: primary.primaryContextRef,
@@ -121,7 +121,9 @@ it('binds inherited calls, and a breached request capture to their commands', ()
     depth: 1,
     crossContextFromParent: true,
   });
-  const { document: renamed } = executeOperator(model, {
+  const { document: renamed } = createModelSession({
+    document: model,
+  }).dispatch({
     operator: 'upsert_entities',
     input: {
       entities: [{ ref: requested!.workObjectRef, key: 'request.charge' }],
