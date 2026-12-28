@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { createEmptyDomainModel } from '@evidence/schema';
 import {
@@ -43,6 +43,46 @@ async function openEditor(history?: Parameters<typeof spyModelingRequests>[1]) {
   render(<EditorScreen rootPath="/models/procurement" />);
   await readyCanvas();
   return { api, modeling, modelDocument: document };
+}
+
+async function beginPauseTest(
+  text: string,
+  { blank = false, selectedFlow = false } = {},
+) {
+  const api = readyProject(
+    blank ? createEmptyDomainModel() : createDesktopStoryFixture(),
+  );
+  const emit = captureRuntimeEvents(api);
+  const modeling = spyModelingRequests(api);
+  render(<EditorScreen rootPath="/models/procurement" />);
+  await readyCanvas();
+  if (selectedFlow) await selectCanvasFlow();
+  const region = composer();
+  fireEvent.click(
+    region.getByRole('radio', { name: selectedFlow ? '仅讨论' : '编辑模型' }),
+  );
+  fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
+    target: { value: text },
+  });
+  fireEvent.click(region.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(modeling.starts).toHaveLength(1));
+  const start = modeling.starts[0];
+  const live = api.agentMock.liveModel();
+  assert(start, 'Expected a modeling turn to start');
+  assert(live, 'Expected an open editor session');
+  const { taskId, turnId, mode } = start;
+  const common = {
+    version: 1 as const,
+    taskId,
+    turnId,
+    base: { revision: live.revision, digest: 'a'.repeat(64) },
+  };
+  const publish = (events: ModelingWorkbenchEvent[]) =>
+    act(() => {
+      for (const event of events)
+        emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
+    });
+  return { region, common, mode, publish };
 }
 
 describe('modeling conversation', () => {
@@ -246,8 +286,19 @@ describe('modeling conversation', () => {
         detail: '1 / 2 步 · 存在缺口',
       },
       {
-        ...common,
+        ...activity,
         sequence: 6,
+        activityId: crypto.randomUUID(),
+        category: 'check',
+        status: 'failed',
+        toolName: 'execute',
+        view: 'preview',
+        outcome: 'duplicate_write',
+        label: '预检模型修改',
+      },
+      {
+        ...common,
+        sequence: 7,
         kind: 'task.finished',
         status: 'completed',
         saved: true,
@@ -264,6 +315,9 @@ describe('modeling conversation', () => {
         expanded: true,
       }),
     ).toBeVisible();
+    const duplicate = region.getByText('预检模型修改 · 已有相同的检查结果');
+    expect(duplicate).toBeVisible();
+    expect(duplicate.closest('li')).toHaveAttribute('data-status', 'ok');
     expect(
       region.getByText('建立业务关系 · 检测中心 担任 复核方'),
     ).toBeVisible();
@@ -286,22 +340,8 @@ describe('modeling conversation', () => {
   ])(
     'explains a %s pause using the last tool result without changing save status',
     async (outcome, detail, next) => {
-      const api = readyProject(createDesktopStoryFixture());
-      const emit = captureRuntimeEvents(api);
-      const modeling = spyModelingRequests(api);
-      render(<EditorScreen rootPath="/models/procurement" />);
-      await readyCanvas();
-      const region = composer();
-      fireEvent.click(region.getByRole('radio', { name: '编辑模型' }));
-      fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
-        target: { value: '请检查付款后如何开通权限' },
-      });
-      fireEvent.click(region.getByRole('button', { name: '发送' }));
-      await waitFor(() => expect(modeling.starts).toHaveLength(1));
-      const { taskId, turnId } = modeling.starts[0]!;
-      const live = api.agentMock.liveModel()!;
-      const base = { revision: live.revision, digest: 'a'.repeat(64) };
-      const common = { version: 1 as const, taskId, turnId, base };
+      const { region, common, mode, publish } =
+        await beginPauseTest('请检查付款后如何开通权限');
       const guide = {
         ...common,
         kind: 'task.activity' as const,
@@ -314,7 +354,7 @@ describe('modeling conversation', () => {
       const saved = outcome === 'invalid_arguments';
       let sequence = 1;
       const events: ModelingWorkbenchEvent[] = [
-        { ...common, sequence: sequence++, kind: 'task.started', mode: 'W' },
+        { ...common, sequence: sequence++, kind: 'task.started', mode },
       ];
       if (saved)
         events.push({
@@ -359,10 +399,7 @@ describe('modeling conversation', () => {
           verified: false,
         },
       );
-      act(() => {
-        for (const event of events)
-          emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
-      });
+      publish(events);
       const notice = await region.findByRole('region', { name: '待处理' });
       expect(notice).toHaveTextContent(`${detail}，${next}。`);
       expect(
@@ -374,7 +411,7 @@ describe('modeling conversation', () => {
         ),
       ).toBeNull();
       const receipt = region.queryByRole('region', {
-        name: `已保存版本 ${base.revision}`,
+        name: `已保存版本 ${common.base.revision}`,
       });
       if (saved) expect(receipt).toBeVisible();
       else expect(receipt).toBeNull();
@@ -384,33 +421,14 @@ describe('modeling conversation', () => {
   it.each(['blank draft', 'selected flow'] as const)(
     'explains the AI processing limit for a %s without asking for evidence or a retry',
     async (scope) => {
-      const editing = scope === 'blank draft';
-      const api = readyProject(
-        editing ? createEmptyDomainModel() : createDesktopStoryFixture(),
+      const { region, common, mode, publish } = await beginPauseTest(
+        '付款后开通专栏阅读权限。',
+        {
+          blank: scope === 'blank draft',
+          selectedFlow: scope === 'selected flow',
+        },
       );
-      const emit = captureRuntimeEvents(api);
-      const modeling = spyModelingRequests(api);
-      render(<EditorScreen rootPath="/models/procurement" />);
-      await readyCanvas();
-      if (!editing) await selectCanvasFlow();
-      const region = composer();
-      fireEvent.click(
-        region.getByRole('radio', { name: editing ? '编辑模型' : '仅讨论' }),
-      );
-      fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
-        target: { value: '付款后开通专栏阅读权限。' },
-      });
-      fireEvent.click(region.getByRole('button', { name: '发送' }));
-      await waitFor(() => expect(modeling.starts).toHaveLength(1));
-      const { taskId, turnId, mode } = modeling.starts[0]!;
-      const live = api.agentMock.liveModel()!;
-      const common = {
-        version: 1 as const,
-        taskId,
-        turnId,
-        base: { revision: live.revision, digest: 'a'.repeat(64) },
-      };
-      const events: ModelingWorkbenchEvent[] = [
+      publish([
         { ...common, sequence: 1, kind: 'task.started', mode },
         {
           ...common,
@@ -427,11 +445,7 @@ describe('modeling conversation', () => {
           saved: false,
           verified: false,
         },
-      ];
-      act(() => {
-        for (const event of events)
-          emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
-      });
+      ]);
       const notice = await region.findByRole('region', { name: '待处理' });
       expect(notice).toHaveTextContent(
         '本轮达到 AI 的信息处理上限，暂时无法继续。',
