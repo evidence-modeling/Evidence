@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { projectAcceptanceTests } from '@evidence/acceptance-compiler';
 import {
+  MODELING_PROTOCOL_VERSION,
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
 } from '@evidence/protocol/modeling';
@@ -135,16 +136,20 @@ it('persists and replays early delivery, the inclusive boundary and a rule rejec
     });
     const execute = async (program: string, requireRehearsal = true) => {
       const task = randomUUID();
-      const host = await openModelingWorkspace(root, 2, () => ({
-        subject: 'owner',
-        task,
-        client: 'test',
-        mode: 'W',
-        approver: 'owner',
-        contexts: 'all',
-        createContexts: true,
-        expires: Number.MAX_SAFE_INTEGER,
-      }));
+      const host = await openModelingWorkspace(
+        root,
+        MODELING_PROTOCOL_VERSION,
+        () => ({
+          subject: 'owner',
+          task,
+          client: 'test',
+          mode: 'W',
+          approver: 'owner',
+          contexts: 'all',
+          createContexts: true,
+          expires: Number.MAX_SAFE_INTEGER,
+        }),
+      );
       try {
         const state = ModelingGetStateResponseSchema.parse(
           await host.port.call('get_state', {}),
@@ -264,16 +269,20 @@ async function reviewFixture(
   await createWorkspace(root, createEmptyDomainModel(), {
     githubWorkflows: false,
   });
-  const host = await openModelingWorkspace(root, 2, () => ({
-    subject: 'owner',
-    task: 'review-delivery',
-    client: 'test',
-    mode: 'W',
-    approver: 'owner',
-    contexts: 'all',
-    createContexts: true,
-    expires: Number.MAX_SAFE_INTEGER,
-  }));
+  const host = await openModelingWorkspace(
+    root,
+    MODELING_PROTOCOL_VERSION,
+    () => ({
+      subject: 'owner',
+      task: 'review-delivery',
+      client: 'test',
+      mode: 'W',
+      approver: 'owner',
+      contexts: 'all',
+      createContexts: true,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+  );
   const base = async () => {
     const state = ModelingGetStateResponseSchema.parse(
       await host.port.call('get_state', {}),

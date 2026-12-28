@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
+  MODELING_PROTOCOL_VERSION,
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
@@ -78,6 +79,7 @@ it('owns the standalone workspace lease in read-only R mode and refuses writes',
   const root = await workspace();
   const mcp = await openStandaloneMcp(root);
   try {
+    expect(mcp.port.isAuthorized()).toBe(true);
     expect(mcp.port.listTools().map(({ name }) => name)).toEqual([
       'get_state',
       'read_guide',
@@ -109,6 +111,7 @@ it('owns the standalone workspace lease in read-only R mode and refuses writes',
       mcp.port.call('get_state', {}, AbortSignal.abort(reason)),
     ).rejects.toBe(reason);
     await mcp.close();
+    expect(mcp.port.isAuthorized()).toBe(false);
     await expect(mcp.port.call('get_state', {})).rejects.toThrow(
       'SESSION_CLOSED',
     );
@@ -209,7 +212,7 @@ function externalClient(
         parseRequest('modeling.external', {
           sessionId,
           clientId,
-          call: { version: 2, name, arguments: args },
+          call: { version: MODELING_PROTOCOL_VERSION, name, arguments: args },
         }),
       );
       return projection.parse(result).data.value;

@@ -4,6 +4,7 @@ import type {
   ModelingRequest,
   ModelingWorkbenchEvent,
 } from '@evidence/protocol/modeling';
+import { guideTitle } from './guides.js';
 
 type Activity = Omit<
   Extract<ModelingWorkbenchEvent, { kind: 'task.activity' }>,
@@ -53,25 +54,10 @@ const views = {
 const tools: Record<ModelingRequest['name'], string> = {
   get_state: '核对工作区状态',
   inspect: '核对业务来源',
-  read_guide: '查阅建模规则',
+  read_guide: '查阅建模指南',
   execute: '检查模型修改',
   review: '核对待处理事项',
   rehearse: '回放业务流程',
-};
-const topics = {
-  concepts: '核心概念',
-  methods: '建模方法',
-  patterns: '业务案例',
-  diagnostics: '演练诊断',
-  language: '建模语法',
-  roles: '业务角色',
-  fulfillment: '履约条件',
-  money: '金额规则',
-  time: '业务时点',
-  journey: '业务旅程',
-  breach: '违约处理',
-  review: '审核流程',
-  repair: '工作稿修正',
 };
 const descriptions = {
   previewed: '预检通过，未保存',
@@ -86,7 +72,6 @@ const descriptions = {
   invalid_arguments: '调用参数不符合要求',
   duplicate_read: '已有相同结果，没有新增依据',
   draft_required: '需继续修正原工作稿',
-  repair_budget: '已到自动修正上限',
   stopped: '未执行',
   cancelled: '已停止',
   failed: '执行未成功',
@@ -107,7 +92,7 @@ function summary(result: object, outcome: string) {
   if (typeof count === 'number' && typeof total === 'number')
     return `${count} / ${total} 步 · ${field(result, 'passed') ? '通过' : '存在缺口'}`;
   const data = field(result, 'data');
-  const items = field(data, 'items') ?? field(data, 'sections');
+  const items = field(data, 'items');
   if (Array.isArray(items)) {
     const titles = items
       .slice(0, 2)
@@ -133,29 +118,23 @@ export async function withToolActivity<T extends object>(
   if (invocation.getStore()) return call();
   const tool = allowed(tools, name);
   if (!tool) return call();
-  const view = allowed(
-    views,
-    tool === 'execute'
-      ? field(args, 'editId')
-        ? 'repair'
-        : field(args, 'intent')
-      : (field(args, 'view') ?? field(args, 'mode')),
-  );
-  const requested = field(args, 'topics');
-  const sections =
-    tool === 'read_guide' && Array.isArray(requested)
-      ? requested
-          .flatMap((k) => {
-            const topic = allowed(topics, k);
-            return topic ? [topics[topic]] : [];
-          })
-          .slice(0, 3)
-      : [];
-  const label = view
-    ? views[view]
-    : sections.length
-      ? `查阅${sections.join('、')}`
-      : tools[tool];
+  const view =
+    tool === 'read_guide'
+      ? undefined
+      : allowed(
+          views,
+          tool === 'execute'
+            ? field(args, 'editId')
+              ? 'repair'
+              : field(args, 'intent')
+            : (field(args, 'view') ?? field(args, 'mode')),
+        );
+  const path = tool === 'read_guide' ? field(args, 'path') : undefined;
+  const title =
+    tool === 'read_guide' && (path === undefined || typeof path === 'string')
+      ? guideTitle(path ?? 'index')
+      : undefined;
+  const label = view ? views[view] : title ? `查阅${title}` : tools[tool];
   const category =
     tool === 'execute' && view !== 'preview'
       ? 'write'

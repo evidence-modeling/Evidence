@@ -128,16 +128,13 @@ const pauseKind: Record<ModelingTaskPause, Blocked> = {
   stale: 'stale',
   selection_conflict: 'stale',
   no_new_evidence: 'failed',
-  repair_budget: 'budget',
   incomplete: 'failed',
   invalid_arguments: 'failed',
   repair_stalled: 'invalid',
   read_failed: 'failed',
   read_denied: 'denied',
-  turn_budget: 'budget',
-  task_budget: 'budget',
-  context_budget: 'budget',
-  generation_budget: 'budget',
+  context_overflow: 'failed',
+  output_truncated: 'failed',
 };
 
 /** Resolve provider credentials in the trusted host, only for an actual prompt. */
@@ -603,6 +600,7 @@ export async function openModelingWorkbench(
     }
   }
   const port = {
+    isAuthorized: host.port.isAuthorized,
     listTools: host.port.listTools,
     async call(name, args, requestSignal) {
       const signal =
@@ -681,6 +679,8 @@ export async function openModelingWorkbench(
     onActivity: emit,
     port: {
       ...port,
+      bindAuthority: host.port.bindAuthority,
+      bindDraftAuthority: host.port.bindDraftAuthority,
       readDraftContext: host.port.readDraftContext,
       async call(name, args, signal) {
         if (!promptWriteTurn) throw Error('modeling.turn_inactive');
@@ -753,8 +753,7 @@ export async function openModelingWorkbench(
   return {
     port,
     run(nextTurnId, action, { trustedUserInput } = {}) {
-      if (turns.has(nextTurnId) || turns.size >= 128)
-        throw Error('TURN_ID_REUSED');
+      if (turns.has(nextTurnId)) throw Error('TURN_ID_REUSED');
       if (host.proposal()) throw Error('PROPOSAL_PENDING');
       const next = new AbortController();
       const work = track(async () => {

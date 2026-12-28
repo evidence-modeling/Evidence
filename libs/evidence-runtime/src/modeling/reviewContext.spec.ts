@@ -264,7 +264,6 @@ it('provides the selected assumption and its rule to Pi, then strips the submitt
         async run(turn) {
           contexts.push(turn.input);
           tools.push(turn.tools.map(({ name }) => name));
-          expect(turn.instructions).toContain('真正修改受影响的规则');
           return {
             stopReason: 'end_turn',
             text: JSON.stringify({

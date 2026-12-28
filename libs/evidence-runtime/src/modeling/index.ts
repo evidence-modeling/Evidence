@@ -32,14 +32,17 @@ import {
   type ModelingSourceLocation,
 } from '@evidence/protocol/modeling';
 import { newReadRoleConflict } from '../authoring.js';
-import { DEFAULT_MODELING_TURN_LIMITS } from './agentBudget.js';
 import {
   collectDraftReuse,
   type DraftContextReader,
 } from './draftingContext.js';
 import { Drafts, type Draft } from './drafts.js';
 import type { ModelingWriteTurn } from './agent.js';
-import { GuidePages, MODELING_GUIDE_VERSION } from './guides.js';
+import {
+  diagnosticGuide,
+  MODELING_GUIDE_VERSION,
+  readGuide,
+} from './guides.js';
 import { inspect, entityKind, pending, References } from './inspect.js';
 import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
 import { differences, type Targets } from './changes.js';
@@ -75,10 +78,8 @@ import {
 
 export { createModelingTask } from './agent.js';
 export type {
-  ModelingBudgetOverride,
   ModelingCitation,
   ModelingCitationResolution,
-  ModelingGenerationLimits,
   ModelingTask,
   ModelingTaskAnswer,
   ModelingTaskDecision,
@@ -116,7 +117,6 @@ export interface ModelingGrant extends PlanScope {
   goal?: string;
   selection?: string;
   target?: string;
-  budget?: { inputTokens: number; outputTokens: number; generations: number };
 }
 type Execute = Extract<ModelingRequest, { name: 'execute' }>['arguments'];
 type Approval = Extract<Result, { status: 'needs_approval' }>;
@@ -198,7 +198,6 @@ export async function openModelingWorkspace(
   const owner = digest(initial.subject);
   const binding = digest([initial.subject, initial.client, initial.task]);
   const drafts = new Drafts(now);
-  const guides = new GuidePages();
   let closed = false;
   let proposal: Proposal | undefined;
   let writeTurn: WriteTurn | undefined;
@@ -217,7 +216,7 @@ export async function openModelingWorkspace(
     string,
     { fingerprint: string; authority: string; result: Promise<Result> }
   >();
-  function grant() {
+  function liveGrant() {
     if (closed) return;
     const value = authorize();
     if (
@@ -228,7 +227,11 @@ export async function openModelingWorkspace(
       close();
       return;
     }
-    return structuredClone(value);
+    return value;
+  }
+  function grant() {
+    const value = liveGrant();
+    return value && structuredClone(value);
   }
   function close() {
     closed = true;
@@ -922,11 +925,22 @@ export async function openModelingWorkspace(
             ? denied(id, 'operation.expired')
             : prior;
         }
-        return remember(
-          await execute(current, args, g, authority, fingerprint, signal, turn),
-          fingerprint,
+        const result = await execute(
+          current,
+          args,
+          g,
           authority,
+          fingerprint,
+          signal,
+          turn,
         );
+        if (result.status === 'invalid') {
+          for (const diagnostic of result.diagnostics) {
+            const guide = diagnosticGuide(diagnostic.code);
+            if (guide) diagnostic.guide = guide;
+          }
+        }
+        return remember(result, fingerprint, authority);
       })
       .catch((error) => {
         if (error instanceof ModelTransactionUnknownError)
@@ -1085,6 +1099,39 @@ export async function openModelingWorkspace(
     // Additional host capabilities, not part of the serialized MCP contract.
     beginTurn,
     readDraftContext,
+    bindAuthority() {
+      const value = liveGrant();
+      const bound = value && digest(value);
+      return () => {
+        if (!bound) return false;
+        const live = liveGrant();
+        return !!live && digest(live) === bound;
+      };
+    },
+    bindDraftAuthority() {
+      const value = liveGrant();
+      if (!value) return () => false;
+      const { evidenceVersion: _, grants, ...scope } = value;
+      const boundScope = digest(scope);
+      const boundGrants = new Set<string>();
+      for (const grant of grants ?? []) boundGrants.add(digest(grant));
+      return () => {
+        const live = liveGrant();
+        if (!live) return false;
+        const { evidenceVersion: _, grants, ...scope } = live;
+        // New trusted evidence can unblock this draft. A narrower grant must
+        // not let a later turn resend source collected under the old scope.
+        if (digest(scope) !== boundScope) return false;
+        if (!boundGrants.size) return true;
+        if (!grants || grants.length < boundGrants.size) return false;
+        const remaining = new Set(boundGrants);
+        for (const grant of grants) {
+          if (remaining.delete(digest(grant)) && !remaining.size) return true;
+        }
+        return false;
+      };
+    },
+    isAuthorized: () => !!liveGrant(),
     listTools() {
       const g = grant();
       return g ? protocol.listTools(g.mode) : [];
@@ -1145,15 +1192,11 @@ export async function openModelingWorkspace(
                       goal: g.goal ?? null,
                       pending: pending(doc, refs, g),
                       guideVersion: MODELING_GUIDE_VERSION,
-                      budget: {
-                        ...(g.budget ?? DEFAULT_MODELING_TURN_LIMITS),
-                        automaticRepairs: drafts.remaining(),
-                      },
                     },
                   };
                 }
                 if (request.name === 'read_guide') {
-                  return guides.read(request.arguments, base, authority);
+                  return readGuide(request.arguments, base);
                 }
                 if (request.name === 'inspect') {
                   const query = request.arguments;
@@ -1308,7 +1351,7 @@ export async function openModelingWorkspace(
         if (!live || digest(live) !== authority)
           return { status: 'denied', reason: 'grant.revoked' };
       }
-      // A local prompt may stage an apply; this is not a V2 MCP apply receipt.
+      // A local prompt may stage an apply; this is not an MCP apply receipt.
       if (
         writeTurn &&
         request.name === 'execute' &&
@@ -1334,6 +1377,8 @@ export async function openModelingWorkspace(
     },
   } satisfies ModelingPort & {
     beginTurn: typeof beginTurn;
+    bindAuthority(): () => boolean;
+    bindDraftAuthority(): () => boolean;
     readDraftContext: typeof readDraftContext;
   };
   async function decide(

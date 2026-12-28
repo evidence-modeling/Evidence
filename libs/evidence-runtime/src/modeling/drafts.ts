@@ -11,7 +11,6 @@ import {
 const IDLE_TTL_MS = 30 * 60 * 1000;
 const MAX_PROGRAM_BYTES = 64 * 1024;
 const MAX_EDITS = 16;
-const MAX_REPAIRS = 2;
 
 type ExecuteArgs = Extract<ModelingRequest, { name: 'execute' }>['arguments'];
 type EditArgs = Extract<ExecuteArgs, { editId: string }>;
@@ -37,7 +36,7 @@ type Failure = {
   base: ModelingBase;
   evidenceVersion: string;
   kind: 'invalid' | 'needs_facts';
-  seen: Set<string>;
+  seen?: Map<string, number>[];
   repeated: boolean;
 };
 
@@ -158,11 +157,7 @@ function digest(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-function fingerprints(
-  program: string,
-  diagnostics: ModelingDiagnostic[],
-  evidenceVersion: string,
-): Set<string> {
+function diagnosticCounts(program: string, diagnostics: ModelingDiagnostic[]) {
   const parsed = parseProgram(program);
   const nodes = new Map<string, string>();
   if (parsed.status === 'parsed') {
@@ -218,7 +213,7 @@ function fingerprints(
     }
   }
   let lines: string[] | undefined;
-  const signatures = new Set<string>();
+  const counts = new Map<string, number>();
   for (const { code, line, column, path } of diagnostics) {
     const position = `${line}:${column}`;
     let shape = nodes.get(position);
@@ -245,16 +240,27 @@ function fingerprints(
       );
       nodes.set(position, shape);
     }
-    signatures.add(digest([code, path ?? [], shape, evidenceVersion]));
+    const signature = digest([code, path ?? [], shape]);
+    counts.set(signature, (counts.get(signature) ?? 0) + 1);
   }
-  return signatures;
+  return counts;
+}
+
+function containsFailures(
+  candidate: Map<string, number>,
+  prior: Map<string, number>,
+): boolean {
+  if (candidate.size < prior.size) return false;
+  for (const [signature, count] of prior) {
+    if ((candidate.get(signature) ?? 0) < count) return false;
+  }
+  return true;
 }
 
 /** A single active working copy, owned by one trusted task binding. */
 export class Drafts {
   #active: Entry | undefined;
   #failure: Failure | undefined;
-  #usedRepairs = 0;
   #evidenceTurn: string | undefined;
 
   constructor(private readonly now: () => number) {}
@@ -330,10 +336,6 @@ export class Drafts {
     }
     if (sameFailureContext && failure.repeated)
       return denied(args, '相同诊断再次出现；请补充新证据或重新查证模型基线。');
-    const repair =
-      sameFailureContext || prior?.evidenceVersion === evidenceVersion;
-    if (repair && this.#usedRepairs === MAX_REPAIRS)
-      return denied(args, '本任务的两次自动修补已用完。');
 
     const program =
       'program' in args ? args.program : patched(args, prior!.draft);
@@ -347,10 +349,9 @@ export class Drafts {
       program,
       base: prior?.draft.base ?? Object.freeze({ ...args.base }),
     });
-    if (repair) this.#usedRepairs++;
     if (!sameFailureContext) this.#failure = undefined;
     // Only an accepted submission consumes the supplement. Keep its evidence epoch,
-    // not the user's text, for retry accounting on the resulting draft.
+    // not the user's text, to distinguish a new attempt based on new facts.
     if (supplement) this.#evidenceTurn = supplement.turnId;
     this.#active = { draft, evidenceVersion, expiresAt: now + IDLE_TTL_MS };
     return { ok: true, draft };
@@ -372,16 +373,22 @@ export class Drafts {
     )
       return previous.repeated;
 
-    const signatures = fingerprints(
-      draft.program,
-      diagnostics,
-      evidenceVersion,
-    );
-    const seen = previous?.seen ?? new Set<string>();
+    let seen = previous?.seen;
     let repeated = false;
-    for (const signature of signatures) {
-      if (seen.has(signature)) repeated = true;
-      else seen.add(signature);
+    if (kind === 'invalid') {
+      const counts = diagnosticCounts(draft.program, diagnostics);
+      seen ??= [];
+      repeated = seen.some((prior) => containsFailures(counts, prior));
+      if (!repeated) {
+        // A state that contains another state's failures cannot detect any
+        // recurrence that the smaller state wouldn't catch on its own.
+        let retained = 0;
+        for (const prior of seen) {
+          if (!containsFailures(prior, counts)) seen[retained++] = prior;
+        }
+        seen.length = retained;
+        seen.push(counts);
+      }
     }
     this.#failure = {
       draftId: draft.editId,
@@ -409,15 +416,20 @@ export class Drafts {
     const failure = this.#failure;
     if (
       !text.trim() ||
-      failure?.kind !== 'needs_facts' ||
+      !failure ||
+      (failure.kind !== 'needs_facts' && !failure.repeated) ||
       failure.evidenceVersion !== this.#evidenceVersion(grantVersion)
     )
       return;
     const active = this.#repairEntry(base);
     if (active) active.supplement ??= { turnId, text };
-    // A new answer can resolve the task-level facts barrier even after the old
-    // draft expires. Without a matching draft, do not retain that answer's text.
-    else this.#evidenceTurn = turnId;
+    // A new answer can clear the barrier after the old draft expires. Without
+    // a matching draft, keep the evidence epoch but not the answer's text.
+    else if (
+      failure.kind === 'needs_facts' ||
+      sameModelingBase(failure.base, base)
+    )
+      this.#evidenceTurn = turnId;
   }
 
   #repairEntry(base: ModelingBase): Entry | undefined {
@@ -454,7 +466,7 @@ export class Drafts {
   #discard(draft: Draft): void {
     const failure = this.#failure;
     // A successfully compiled replacement resolves the failure. Dropping a
-    // failed draft alone must not discard its task-level retry history.
+    // failed draft alone must not discard its unresolved diagnostic history.
     if (
       failure &&
       (draft.editVersion !== failure.editVersion ||
@@ -467,12 +479,6 @@ export class Drafts {
   clear(): void {
     this.#active = undefined;
     this.#failure = undefined;
-    this.#usedRepairs = 0;
     this.#evidenceTurn = undefined;
-  }
-
-  remaining(): number {
-    this.#at(this.now());
-    return MAX_REPAIRS - this.#usedRepairs;
   }
 }

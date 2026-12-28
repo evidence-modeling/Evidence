@@ -5,10 +5,12 @@ import { openModelingWorkspace, type ModelingGrant } from './index.js';
 import type { ActiveModelingEditor } from './workspace.js';
 
 type BindingOptions = { clientId: string } & (
-  | ({ kind: 'standalone'; mode?: 'R' | 'W'; now?: () => number } & Pick<
-      ModelingGrant,
-      'selection' | 'budget'
-    >)
+  | {
+      kind: 'standalone';
+      mode?: 'R' | 'W';
+      selection?: string;
+      now?: () => number;
+    }
   | {
       kind: 'external';
       version: unknown;
@@ -22,7 +24,7 @@ export async function bindWorkspaceMcp(
   root: string,
   editor: ActiveModelingEditor,
   options: BindingOptions,
-): Promise<{ readonly port: ModelingPort; close(): void }> {
+): Promise<{ readonly port: Required<ModelingPort>; close(): void }> {
   const standalone = options.kind === 'standalone';
   const mode = standalone && options.mode === 'W' ? 'W' : 'R';
   const grant: ModelingGrant = {
@@ -35,8 +37,6 @@ export async function bindWorkspaceMcp(
     expires: standalone ? Number.MAX_SAFE_INTEGER : options.expires,
     ...(standalone &&
       options.selection !== undefined && { selection: options.selection }),
-    ...(standalone &&
-      options.budget !== undefined && { budget: options.budget }),
   };
   const { port, close } = await openModelingWorkspace(
     root,
@@ -50,6 +50,7 @@ export async function bindWorkspaceMcp(
   let closed = false;
   return {
     port: {
+      isAuthorized: port.isAuthorized,
       listTools: () => port.listTools(),
       async call(name, args, signal) {
         if (closed) throw Error('SESSION_CLOSED');

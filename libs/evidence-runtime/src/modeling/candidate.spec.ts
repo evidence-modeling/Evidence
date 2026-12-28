@@ -8,6 +8,7 @@ import {
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
 import {
+  MODELING_PROTOCOL_VERSION,
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
 } from '@evidence/protocol/modeling';
@@ -39,7 +40,11 @@ async function openPaymentWorkspace(document: DomainModelDocument) {
     createContexts: false,
     expires: Date.now() + 60_000,
   };
-  const host = await openModelingWorkspace(root, 2, () => grant);
+  const host = await openModelingWorkspace(
+    root,
+    MODELING_PROTOCOL_VERSION,
+    () => grant,
+  );
   onTestFinished(() => host.close());
   const state = ModelingGetStateResponseSchema.parse(
     await host.port.call('get_state', {}),

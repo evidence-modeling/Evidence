@@ -20,13 +20,6 @@ import {
 } from '@evidence/protocol/modeling';
 import { digestBytes, digestCanonicalJson } from '@evidence/schema';
 import {
-  ModelingBudget,
-  type ModelingBudgetOverride,
-  type ModelingBudgetPause,
-  type ModelingGenerationLimits,
-  type ModelingTurnBudget,
-} from './agentBudget.js';
-import {
   MODELING_FIRST_DRAFT_INSTRUCTIONS,
   MODELING_REVIEW_INSTRUCTIONS,
   MODELING_TASK_INSTRUCTIONS,
@@ -63,19 +56,15 @@ export type {
   ModelingTaskInput,
   ModelingTaskRecord,
 } from './agentTurnPreparation.js';
-export type {
-  ModelingGenerationLimits,
-  ModelingBudgetOverride,
-} from './agentBudget.js';
 
 export type ModelingTaskPause =
-  | ModelingBudgetPause
+  | 'context_overflow'
+  | 'output_truncated'
   | 'no_new_evidence'
   | 'invalid_arguments'
   | 'read_failed'
   | 'read_denied'
   | 'repair_stalled'
-  | 'repair_budget'
   | 'needs_facts'
   | 'needs_approval'
   | 'review_edit_required'
@@ -124,13 +113,17 @@ type ScopedObservation =
       reason?: string;
       durationMs: number;
       maxProgressGapMs: number;
-      usage: ModelingGenerationLimits | undefined;
+      /** Totals include only generations with provider-reported usage. */
+      usage?: {
+        inputTokens: number;
+        outputTokens: number;
+        reportedGenerations: number;
+      };
       writeAttempts: number;
       repairs: number;
       recovered: boolean;
       firstCommitMs?: number;
       approvalWaitMs?: number;
-      budgetOverride?: ModelingBudgetOverride;
     };
 export type ModelingTaskObservation = ScopedObservation & {
   taskId: string;
@@ -176,13 +169,14 @@ export interface ModelingWriteTurn {
 
 export interface ModelingTaskOptions {
   port: ModelingPort & {
+    /** Capture host authority before any turn reads. Recheck it without exposing grant data. */
+    bindAuthority?(): () => boolean;
+    bindDraftAuthority?(): () => boolean;
     readDraftContext?: DraftContextReader;
     beginTurn?(): ModelingWriteTurn;
   };
   pi: PiModelingRunner;
   taskId: string;
-  taskBudget?: ModelingGenerationLimits;
-  budgetOverride?: ModelingBudgetOverride;
   observe?: (event: ModelingTaskObservation) => void;
 }
 
@@ -195,8 +189,6 @@ const readOnlyTools: Partial<Record<string, true>> = {
   inspect: true,
   rehearse: true,
 };
-const maxRepairs = 2;
-const maxRepeatedObstacles = 2;
 type ReadObstacle = Extract<
   ModelingTaskPause,
   'no_new_evidence' | 'invalid_arguments' | 'read_failed' | 'read_denied'
@@ -207,11 +199,8 @@ export function createModelingTask({
   port,
   pi,
   taskId,
-  taskBudget,
-  budgetOverride,
   observe,
 }: ModelingTaskOptions): ModelingTask {
-  const budget = new ModelingBudget(taskBudget);
   let record: ModelingTaskRecord | undefined;
   let pending:
     | { operationId: string; status: 'unknown' }
@@ -226,11 +215,14 @@ export function createModelingTask({
       }
     | undefined;
   let active = false;
+  let previousAuthority: (() => boolean) | undefined;
+  let previousDraftAuthority: (() => boolean) | undefined;
 
   async function run(input: TaskRunInput): Promise<ModelingTaskResult> {
     if (active) throw Error('modeling.turn_active');
     if (!input.text.trim()) throw Error('modeling.empty_turn');
     active = true;
+    const draftBaseline = record;
     const { turnId, text } = input;
     const signal = input.signal ?? new AbortController().signal;
     let writeCollision = false;
@@ -249,8 +241,21 @@ export function createModelingTask({
     let writeAttempts = 0;
     let repairs = 0;
     let recovered = false;
-    let accounting: ModelingTurnBudget | undefined;
+    let usage: Extract<ScopedObservation, { kind: 'turn' }>['usage'];
     const progress: ModelingExecuteResponse[] = [];
+    let authorizationLost = false;
+    let boundAuthority: (() => boolean) | undefined;
+    function isAuthorized() {
+      if (
+        !authorizationLost &&
+        (boundAuthority ? !boundAuthority() : port.isAuthorized?.() === false)
+      ) {
+        authorizationLost = true;
+        record = undefined;
+        draft = undefined;
+      }
+      return !authorizationLost;
+    }
     const emit = (event: ScopedObservation) => {
       // Observer failures must not change tool execution or a verified answer.
       try {
@@ -311,10 +316,10 @@ export function createModelingTask({
       if (input.review && !sameModelingBase(input.review.base, state.base))
         return { status: 'paused', reason: 'stale' };
       if (
-        !record ||
-        !sameModelingBase(record.base, state.base) ||
-        !sameModelingRef(record.model, state.data.model) ||
-        record.mode !== state.data.mode
+        !draftBaseline ||
+        !sameModelingBase(draftBaseline.base, state.base) ||
+        !sameModelingRef(draftBaseline.model, state.data.model) ||
+        draftBaseline.mode !== state.data.mode
       ) {
         draft = undefined;
       }
@@ -423,10 +428,17 @@ export function createModelingTask({
       let pause: ModelingTaskPause | undefined;
       let denied = false;
       let lastBase = state.base;
-      let obstacle: { reason: ReadObstacle; attempts: number } | undefined;
+      let obstacle: ReadObstacle | undefined;
       let rehearsed = false;
       let rehearsedSimulation = false;
-      const reads = new Set<string>();
+      const obstacles = new Set<ReadObstacle>();
+      // Keep the fingerprints of evicted results, but let Pi fetch their content again.
+      const reads = new Map<string, string | undefined>();
+      const readCalls = new Map<string, string>();
+      const restoredReads = new Set<string>();
+      const operationReceipts = new Map<string, string>();
+      const readOnlyWrites = new Set<string>();
+      let recoverGuideIndex = false;
       const focus = input.focus?.ref ?? activeRecord.target;
       let slice: IssuedModelingSource[] | undefined;
       let focusedSources: readonly Pick<ModelingCitation, 'ref' | 'field'>[] =
@@ -435,13 +447,14 @@ export function createModelingTask({
       const relatedResults: object[] = [];
       let nextSlice: object | undefined;
       const noteObstacle = (reason: ReadObstacle) => {
-        const attempts =
-          obstacle?.reason === reason ? obstacle.attempts + 1 : 1;
-        obstacle = { reason, attempts };
-        if (attempts >= maxRepeatedObstacles) pause = reason;
+        obstacle = reason;
+        if (obstacles.has(reason)) pause = reason;
+        else obstacles.add(reason);
       };
       const madeProgress = () => {
         obstacle = undefined;
+        obstacles.clear();
+        restoredReads.clear();
         notifyProgress();
       };
       const carriedSources: IssuedModelingSource[] = [];
@@ -534,8 +547,6 @@ export function createModelingTask({
         } else if (response.status === 'stale')
           return { status: 'paused', reason: 'stale' };
       }
-      accounting = budget.turn(state.data.budget, budgetOverride);
-      const turnAccounting = accounting;
       const canWrite = offered.has('execute');
       const target = canWrite ? input.readDraftTarget?.(boundBase) : undefined;
       if (canWrite && input.readDraftTarget) {
@@ -571,10 +582,11 @@ export function createModelingTask({
         : undefined;
       if (reuse?.status === 'stale')
         return { status: 'paused', reason: 'stale' };
-      if (reuse?.status === 'denied')
+      signal.throwIfAborted();
+      if (!isAuthorized() || reuse?.status === 'denied')
         return { status: 'failed', reason: 'permission' };
       let outcome: Result | undefined;
-      let explainingApproval = false;
+      let approvalExplanation: 'answering' | 'attempted_tool' | undefined;
       const reviewKind = input.review?.context.review.kind;
       const evolutionReview =
         reviewKind === 'variation' || reviewKind === 'comparison';
@@ -638,21 +650,58 @@ export function createModelingTask({
         },
         tools,
         beforeGeneration(request) {
-          if (denied || signal.aborted) return 0;
+          if (signal.aborted || !isAuthorized() || denied || writeCollision)
+            return 0;
           const approval = input.review && pause === 'needs_approval';
-          if (pause && (!approval || explainingApproval)) return 0;
+          if (pause && (!approval || approvalExplanation === 'attempted_tool'))
+            return 0;
           if (request.tools.some((name) => !offered.has(name))) {
             denied = true;
             return 0;
           }
-          const next = turnAccounting.before(request);
-          if (approval) explainingApproval = true;
-          else pause = next.pause;
-          return next.output;
+          // Pi has already applied the model context and provider limits.
+          if (request.maxOutput <= 0 || request.maxOutput < request.minOutput) {
+            if (!approval) pause = 'context_overflow';
+            return 0;
+          }
+          if (approval) approvalExplanation = 'answering';
+          return request.maxOutput;
         },
         generationFinished(generation) {
-          turnAccounting.finish(generation);
+          if (!observe) return;
+          const reported = generation.usage;
+          if (!reported) {
+            emit({ kind: 'generation', ...generation });
+            return;
+          }
+          const { input, output, cacheRead, cacheWrite } = reported;
+          if (
+            ![input, output, cacheRead, cacheWrite].every(
+              (value) => Number.isSafeInteger(value) && value >= 0,
+            ) ||
+            !Number.isSafeInteger(input + cacheRead + cacheWrite)
+          ) {
+            emit({ kind: 'generation', ...generation, usage: undefined });
+            return;
+          }
+          usage ??= {
+            inputTokens: 0,
+            outputTokens: 0,
+            reportedGenerations: 0,
+          };
+          usage.inputTokens += input + cacheRead + cacheWrite;
+          usage.outputTokens += output;
+          usage.reportedGenerations++;
           emit({ kind: 'generation', ...generation });
+        },
+        forgetReadResults(callIds) {
+          for (const id of callIds) {
+            const fingerprint = readCalls.get(id);
+            if (fingerprint === undefined) continue;
+            if (reads.get(fingerprint) === id)
+              reads.set(fingerprint, undefined);
+            readCalls.delete(id);
+          }
         },
         async settle(result) {
           try {
@@ -668,6 +717,8 @@ export function createModelingTask({
           };
         },
         toolAttempt(name, callId) {
+          if (approvalExplanation === 'answering')
+            approvalExplanation = 'attempted_tool';
           if (name === 'execute') writeAttempts++;
           if (!offered.has(name)) {
             denied = true;
@@ -680,10 +731,30 @@ export function createModelingTask({
             );
           }
         },
+        toolRejected(name, callId) {
+          if (!toolWindowOpen || signal.aborted || !offered.has(name)) return;
+          if (
+            name === 'execute' &&
+            (stagedInTurn || pending?.status === 'unknown')
+          )
+            writeCollision = true;
+          if (!denied && !pause) {
+            if (name === 'read_guide') recoverGuideIndex = true;
+            noteObstacle('invalid_arguments');
+          }
+          toolEvent(
+            name,
+            callId,
+            performance.now(),
+            'invalid_arguments',
+            false,
+          );
+        },
         async call(name, args, callId, toolSignal) {
           if (!toolWindowOpen) return { status: 'stopped' };
           const started = performance.now();
           if (
+            !isAuthorized() ||
             !offered.has(name) ||
             !port.listTools().some((tool) => tool.name === name)
           )
@@ -715,14 +786,14 @@ export function createModelingTask({
               return parsed.denied;
             }
             noteObstacle('invalid_arguments');
+            if (name === 'read_guide') recoverGuideIndex = true;
             toolEvent(name, callId, started, 'invalid_arguments', false);
             return {
               status: 'invalid_arguments',
               issues: parsed.error.issues?.slice(0, 8),
               ...(name === 'read_guide'
                 ? {
-                    next: '只传 topics 数组，按 retryWith 先读取语言指南，不附加其他字段。',
-                    retryWith: { topics: ['language'] },
+                    next: { path: 'index' },
                   }
                 : {
                     next: '按工具参数定义和 issues 的路径纠正；复制本轮基线与 ref，不要原样重试。',
@@ -740,12 +811,14 @@ export function createModelingTask({
               turn?.deferReplay(request.arguments);
             if (resolveReplay) {
               deferredReplay = resolveReplay;
+              madeProgress();
               toolEvent(name, callId, started, 'deferred', false);
               return {
                 status: 'deferred',
                 next: '宿主将在成功保存后回放这个流程并单独报告结果。现在尚未执行，不要声称已通过。',
               };
             }
+            noteObstacle('no_new_evidence');
             toolEvent(name, callId, started, 'not_executed', false);
             return {
               status: 'not_executed',
@@ -814,25 +887,6 @@ export function createModelingTask({
                 next: '用 editId、editVersion 和 edits:[{find,replace}] 修补原稿，不要另送 program。',
               };
             }
-            // The workspace checks for new trusted facts. A fact answer is not
-            // an automatic repair, even if it reveals another diagnostic.
-            if (
-              'edits' in write &&
-              automaticRepair &&
-              repairs >=
-                Math.min(maxRepairs, state.data.budget.automaticRepairs)
-            ) {
-              pause = 'repair_budget';
-              toolEvent(
-                name,
-                callId,
-                started,
-                'repair_budget',
-                false,
-                write.operationId,
-              );
-              return { status: 'repair_budget' };
-            }
             if (write.intent === 'apply') {
               // Enforce candidate rehearsal for agent writes, including repairs.
               write.requireRehearsal = true;
@@ -883,9 +937,50 @@ export function createModelingTask({
             if (operation && write) {
               if (write.intent === 'apply' && operation.status !== 'unknown')
                 pending = undefined;
+              const { operationId, ...result } = operation;
+              const receipt = digestCanonicalJson(result);
+              if (operationReceipts.get(operationId) === receipt) {
+                noteObstacle(
+                  rejectedPatch ? 'invalid_arguments' : 'no_new_evidence',
+                );
+                toolEvent(
+                  name,
+                  callId,
+                  started,
+                  'duplicate_write',
+                  true,
+                  operationId,
+                );
+                return {
+                  status: 'duplicate_write',
+                  operationId,
+                  next: '这项操作已返回相同回执；不要再送同一请求。按已有结果继续或说明剩下的问题。',
+                };
+              }
+              operationReceipts.set(operationId, receipt);
               progress.push(operation);
               if (rejectedPatch) noteObstacle('invalid_arguments');
-              else madeProgress();
+              else if (
+                operation.status === 'unchanged' ||
+                (operation.status === 'previewed' && write.intent === 'preview')
+              ) {
+                const source =
+                  operation.status === 'previewed'
+                    ? digestCanonicalJson([
+                        write.base,
+                        'program' in write
+                          ? write.program
+                          : [write.editId, write.editVersion, write.edits],
+                      ])
+                    : undefined;
+                const repeated =
+                  readOnlyWrites.has(receipt) ||
+                  (source && readOnlyWrites.has(source));
+                readOnlyWrites.add(receipt);
+                if (source) readOnlyWrites.add(source);
+                if (repeated) noteObstacle('no_new_evidence');
+                else madeProgress();
+              } else madeProgress();
               if (
                 'edits' in write &&
                 automaticRepair &&
@@ -904,6 +999,7 @@ export function createModelingTask({
                 rehearsed = false;
                 lastBase = operation.base;
                 reads.clear();
+                readCalls.clear();
               } else if (
                 operation.status === 'invalid' ||
                 operation.status === 'needs_facts'
@@ -1040,15 +1136,16 @@ export function createModelingTask({
             }
             if (response.status === 'stale') {
               noteObstacle('invalid_arguments');
+              if (request.name === 'read_guide') {
+                report(response.status);
+                return response;
+              }
               if (response.reason === 'cursor.expired') {
                 report('invalid_arguments');
                 return {
                   status: 'invalid_arguments',
                   reason: response.reason,
                   next: '删除 cursor 参数后从第一页读取。只有继续相同查询时才能传入上页返回的 nextCursor，不使用版本号或引用。',
-                  ...(request.name === 'read_guide' && {
-                    retryWith: { topics: request.arguments.topics },
-                  }),
                 };
               }
               report(response.status);
@@ -1058,26 +1155,48 @@ export function createModelingTask({
               };
             }
             if (response.status !== 'ok') {
+              if (response.status === 'invalid_arguments') {
+                recoverGuideIndex = true;
+                noteObstacle('invalid_arguments');
+              }
               report(response.status);
               return response;
             }
             const data = response.data;
             const empty = 'items' in data && data.items.length === 0;
-            const fingerprint = digestCanonicalJson([
-              request.name,
-              empty ? request.arguments : undefined,
-              'nextCursor' in data ? { ...data, nextCursor: undefined } : data,
-            ]);
-            if (reads.has(fingerprint)) {
+            const guide =
+              request.name === 'read_guide' && 'path' in data && data;
+            const indexRetry =
+              guide && guide.path === 'index' && recoverGuideIndex;
+            if (indexRetry) recoverGuideIndex = false;
+            const fingerprint = guide
+              ? `guide:${guide.version}:${guide.path}`
+              : digestCanonicalJson([
+                  request.name,
+                  empty ? request.arguments : undefined,
+                  'nextCursor' in data
+                    ? { ...data, nextCursor: undefined }
+                    : data,
+                ]);
+            if (!indexRetry && reads.get(fingerprint) !== undefined) {
               noteObstacle('no_new_evidence');
               report('duplicate_read');
               return {
                 status: 'duplicate_read',
-                next: '已有相同结果；用已有引用回答、提交已明确的修改，或换一个能取得目标证据的查询。',
+                next: guide
+                  ? '这页指南已读取；按现有指引继续，或选择 related 中的相关路径。'
+                  : '已有相同结果；用已有引用回答、提交已明确的修改，或换一个能取得目标证据的查询。',
               };
             }
-            reads.add(fingerprint);
-            madeProgress();
+            if (!reads.has(fingerprint)) madeProgress();
+            else if (!indexRetry) {
+              // Reissue an evicted result without counting it as new evidence.
+              if (restoredReads.has(fingerprint))
+                noteObstacle('no_new_evidence');
+              else restoredReads.add(fingerprint);
+            }
+            reads.set(fingerprint, callId);
+            readCalls.set(callId, fingerprint);
             report(empty ? 'empty' : response.status);
             if ('mode' in response) {
               rehearsed = true;
@@ -1118,6 +1237,7 @@ export function createModelingTask({
       async function complete(result: PiModelingTurnResult): Promise<Result> {
         if (signal.aborted || result.stopReason === 'cancelled')
           return { status: 'cancelled' };
+        if (!isAuthorized()) return { status: 'failed', reason: 'permission' };
         if (writeCollision) return { status: 'paused', reason: 'incomplete' };
         const approval = input.review && pause === 'needs_approval';
         if (approval) {
@@ -1149,8 +1269,10 @@ export function createModelingTask({
             reason: 'provider_error',
             message: result.message,
           };
+        if (result.stopReason === 'context_overflow')
+          return { status: 'paused', reason: 'context_overflow' };
         if (result.stopReason === 'max_tokens')
-          return { status: 'paused', reason: 'generation_budget' };
+          return { status: 'paused', reason: 'output_truncated' };
         if (result.stopReason !== 'end_turn')
           return { status: 'paused', reason: 'incomplete' };
         if (progress.at(-1)?.status === 'invalid')
@@ -1168,7 +1290,7 @@ export function createModelingTask({
               status === 'unchanged',
           );
         if (!answer.citations.length && !supported) {
-          if (obstacle) return { status: 'paused', reason: obstacle.reason };
+          if (obstacle) return { status: 'paused', reason: obstacle };
           if (!answer.unresolved.length)
             return { status: 'invalid_answer', reason: 'unsupported' };
         }
@@ -1256,9 +1378,22 @@ export function createModelingTask({
 
     let result: Result;
     try {
-      turn = port.beginTurn?.();
       try {
-        result = await executeTurn();
+        signal.throwIfAborted();
+        if (previousAuthority && !previousAuthority()) {
+          record = undefined;
+          // A trusted grant supplement can unblock the same facts-bound draft;
+          // it does not authorize carrying the old conversational record.
+          if (draft?.status !== 'needs_facts' || !previousDraftAuthority?.())
+            draft = undefined;
+        }
+        boundAuthority = port.bindAuthority?.();
+        previousAuthority = boundAuthority;
+        previousDraftAuthority = port.bindDraftAuthority?.();
+        if (isAuthorized()) {
+          turn = port.beginTurn?.();
+          result = await executeTurn();
+        } else result = { status: 'failed', reason: 'permission' };
       } catch {
         result = signal.aborted
           ? { status: 'cancelled' }
@@ -1266,6 +1401,8 @@ export function createModelingTask({
       } finally {
         toolWindowOpen = false;
       }
+      if (result.status !== 'cancelled' && !signal.aborted && !isAuthorized())
+        result = { status: 'failed', reason: 'permission' };
       if (turn) {
         const receipt = await turn.finish(
           result.status === 'completed'
@@ -1353,13 +1490,12 @@ export function createModelingTask({
       ...('reason' in result && { reason: result.reason }),
       durationMs: now - start,
       maxProgressGapMs: Math.max(maxProgressGapMs, now - lastProgress),
-      usage: accounting?.usage(),
+      ...(usage && { usage }),
       writeAttempts,
       repairs,
       recovered,
       firstCommitMs,
       approvalWaitMs,
-      budgetOverride,
     });
     return {
       ...result,

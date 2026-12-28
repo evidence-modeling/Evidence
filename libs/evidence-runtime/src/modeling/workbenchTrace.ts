@@ -1,4 +1,5 @@
 import type { HarnessTelemetry, TurnSpan } from '@evidence/agent';
+import { MODELING_PROTOCOL_VERSION } from '@evidence/protocol/modeling';
 
 export type ObserveModelingStage = NonNullable<TurnSpan['recordModelingStage']>;
 type ModelingStage = Parameters<ObserveModelingStage>[0];
@@ -57,7 +58,7 @@ export async function beginWorkbenchTrace(
         taskId,
         turnId,
         requestAttempt: 1,
-        modelingProtocol: 2,
+        modelingProtocol: MODELING_PROTOCOL_VERSION,
         systemPrompt: '',
         userText: '',
         writeTools: new Set(['execute']),

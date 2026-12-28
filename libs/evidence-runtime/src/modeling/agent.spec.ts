@@ -9,12 +9,15 @@ import {
   createHarnessTelemetry,
   createPiModelingRunner,
   type PiModelingStreamEvent,
+  type PiModelingTurn,
 } from '@evidence/agent';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import {
+  MODELING_PROTOCOL_VERSION,
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
+  ModelingReadGuideResponseSchema,
   type ModelingBase,
 } from '@evidence/protocol/modeling';
 import {
@@ -141,7 +144,6 @@ function send(res: ServerResponse, output: Output) {
 it('recovers a cancelled approval and accepts a new modeling request', async () => {
   const { host, state, root } = await setup(
     'W',
-    undefined,
     `${seed}\nContext("闲置目录",{kind:"pre_contract"})`,
   );
   const before = await workspaceFingerprint(root);
@@ -249,7 +251,6 @@ afterEach(async () => {
 });
 async function setup(
   mode: ModelingGrant['mode'] = 'R',
-  budget?: ModelingGrant['budget'],
   initial: string | DomainModelDocument = seed,
 ) {
   const dir = await mkdtemp(join(tmpdir(), 'evidence-m4-'));
@@ -272,7 +273,11 @@ async function setup(
     createContexts: true,
     approver: 'editor',
   };
-  const host = await openModelingWorkspace(root, 2, () => grant);
+  const host = await openModelingWorkspace(
+    root,
+    MODELING_PROTOCOL_VERSION,
+    () => grant,
+  );
   const state = async () => {
     const result = ModelingGetStateResponseSchema.parse(
       await host.port.call('get_state', {}),
@@ -303,7 +308,6 @@ async function setup(
   }
   if (typeof initial === 'string' && initial) await commit(initial);
   grant.mode = mode;
-  grant.budget = budget;
   const requests: ModelRequest[] = [];
   const providerErrors: unknown[] = [];
   const responses: ((request: ModelRequest) => Output | Promise<Output>)[] = [];
@@ -389,7 +393,6 @@ async function setup(
 it('C08 answers the three recorded questions from saved originals through fresh read-only Pi turns', async () => {
   const { root, commit, grant, host, pi, requests, responses } = await setup(
     'W',
-    undefined,
     '',
   );
   const { inputs } = column;
@@ -417,10 +420,11 @@ it('C08 answers the three recorded questions from saved originals through fresh 
     await commit(program);
   const last = await commit(column.refundProgram);
   host.close();
-  const readonly = await openModelingWorkspace(root, 2, () => ({
-    ...grant,
-    mode: 'R',
-  }));
+  const readonly = await openModelingWorkspace(
+    root,
+    MODELING_PROTOCOL_VERSION,
+    () => ({ ...grant, mode: 'R' }),
+  );
   cleanup.add(async () => {
     readonly.close();
   });
@@ -651,7 +655,11 @@ it('C08 answers the three recorded questions from saved originals through fresh 
   expect(await workspaceFingerprint(root)).toEqual(fingerprint);
 
   const revised = new Date(saleClock + 60_000).toISOString();
-  const editor = await openModelingWorkspace(root, 2, () => grant);
+  const editor = await openModelingWorkspace(
+    root,
+    MODELING_PROTOCOL_VERSION,
+    () => grant,
+  );
   const editorState = ModelingGetStateResponseSchema.parse(
     await editor.port.call('get_state', {}),
   );
@@ -897,6 +905,11 @@ it('detects an unoffered write attempt, pauses a broken stream, and rejects an i
       (event) => event.turnId === 'interrupted' && event.kind === 'generation',
     ),
   ).toMatchObject({ usage: undefined });
+  expect(
+    observations.find(
+      (event) => event.turnId === 'interrupted' && event.kind === 'turn',
+    ),
+  ).not.toHaveProperty('usage');
   expect(stream).toContainEqual(
     expect.objectContaining({
       kind: 'answer_delta',
@@ -1096,7 +1109,6 @@ it('resumes a facts-blocked draft only after trusted evidence and leaves approva
   const { root, host, grant, state, task, responses, requests, observations } =
     await setup(
       'W',
-      undefined,
       `${seed}
 Person("小林", {domain: domain})
 const writing = Context("课程创作", {kind:"pre_contract"})
@@ -1218,39 +1230,391 @@ it('stops a provider loop on repeated read results even when query arguments var
   expect(requests).toHaveLength(3);
 });
 
-it('stops before the model when only a new turn or a larger verified context could fit', async () => {
-  const { run, responses, requests, pi, host } = await setup('R', {
-    inputTokens: 64_000,
-    outputTokens: 50,
-    generations: 1,
-  });
-  responses.push(() => [
-    { name: 'inspect', args: { view: 'search', query: '溪桥' } },
-  ]);
-  expect(await run('查平台')).toMatchObject({
-    status: 'paused',
-    reason: 'turn_budget',
-  });
-  expect(requests).toHaveLength(1);
-  const bounded = createModelingTask({
-    pi,
-    port: host.port,
-    taskId: 'bounded',
-    taskBudget: { inputTokens: 64000, outputTokens: 100, generations: 1 },
-  });
-  responses.push(() => finish('缺原件。', [], ['原件尚未提供']));
-  expect(await bounded.run({ turnId: '1', text: '第一题' })).toMatchObject({
-    status: 'completed',
-  });
-  expect(await bounded.run({ turnId: '2', text: '第二题' })).toMatchObject({
-    status: 'paused',
-    reason: 'task_budget',
-  });
-  expect(await run('关键限制不截断：' + '额外条件'.repeat(6000))).toMatchObject(
-    { status: 'paused', reason: 'context_budget' },
+it('stops malformed provider tool calls rejected before execution', async () => {
+  const { observations, requests, responses, run } = await setup();
+  responses.push(
+    () => [{ name: 'inspect', args: { view: 'unknown-view' } }],
+    () => [{ name: 'read_guide', args: { path: { invalid: true } } }],
   );
+  expect(await run('查阅可用资料')).toMatchObject({
+    status: 'paused',
+    reason: 'invalid_arguments',
+  });
+  expect(requests).toHaveLength(2);
+  for (const name of ['inspect', 'read_guide']) {
+    expect(observations).toContainEqual(
+      expect.objectContaining({
+        kind: 'tool',
+        name,
+        status: 'invalid_arguments',
+        executed: false,
+      }),
+    );
+  }
+});
+
+it('keeps approval pending when the explanation attempts a rejected tool', async () => {
+  const { grant, host, requests, responses, state, task } = await setup('W');
+  grant.approveEach = true;
+  const { base } = await state();
+  responses.push(
+    () => [
+      {
+        name: 'execute',
+        args: {
+          operationId: randomUUID(),
+          base,
+          intent: 'apply',
+          description: '登记业务主体',
+          program: 'Party("青禾物流",{domain:FindContext("课程业务")})',
+        },
+      },
+    ],
+    (request) => {
+      expect(lastTool(request)).toMatchObject({ status: 'needs_approval' });
+      return [{ name: 'inspect', args: { view: 'unknown-view' } }];
+    },
+  );
+  const result = await task.run({
+    turnId: 'approval-explanation',
+    text: '登记青禾物流',
+    review: {
+      base,
+      context: {
+        revision: base.revision,
+        intent: 'draft',
+        review: { kind: 'assumption' },
+      },
+    },
+  });
+  expect(result).toMatchObject({ status: 'paused', reason: 'needs_approval' });
+  expect(result).not.toHaveProperty('answer');
+  expect(host.proposal()).toBeDefined();
   expect(requests).toHaveLength(2);
 });
+
+it.each(['same', 'fresh'] as const)(
+  'stops A/B preview replays using %s operation IDs',
+  async (ids) => {
+    const { requests, responses, root, run } = await setup('W');
+    const before = await workspaceFingerprint(root);
+    const firstId = randomUUID();
+    const secondId = randomUUID();
+    for (const [name, id] of [
+      ['青禾物流', firstId],
+      ['山林物流', secondId],
+      ['青禾物流', firstId],
+      ['山林物流', secondId],
+    ] as const) {
+      responses.push((request) => [
+        {
+          name: 'execute',
+          args: {
+            operationId: ids === 'same' ? id : randomUUID(),
+            base: taskInput(request).state.base,
+            intent: 'preview',
+            description: `登记${name}`,
+            program: `Party("${name}",{domain:FindContext("课程业务")})`,
+          },
+        },
+      ]);
+    }
+    expect(await run('预览新增业务主体')).toMatchObject({
+      status: 'paused',
+      reason: 'no_new_evidence',
+    });
+    expect(requests).toHaveLength(4);
+    expect(await workspaceFingerprint(root)).toBe(before);
+  },
+);
+
+it.each(['replayed_apply', 'not_executed_rehearsal'] as const)(
+  'discards a staged candidate when each later tool is a %s',
+  async (scenario) => {
+    const { root, responses, requests, run } = await setup('W');
+    const before = await workspaceFingerprint(root);
+    const operationId = randomUUID();
+    const write = (request: ModelRequest) => ({
+      name: 'execute',
+      args: {
+        operationId,
+        base: taskInput(request).state.base,
+        intent: 'apply',
+        description: '登记青禾物流',
+        program: 'Party("青禾物流",{domain:FindContext("课程业务")})',
+      },
+    });
+    responses.push((request) => [write(request)]);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      responses.push((request) => {
+        const applied = scenario === 'replayed_apply';
+        expect(lastTool(request)).toMatchObject({
+          status:
+            attempt === 0
+              ? 'previewed'
+              : applied
+                ? 'duplicate_write'
+                : 'not_executed',
+        });
+        return applied
+          ? [write(request)]
+          : [
+              {
+                name: 'rehearse',
+                args: {
+                  base: taskInput(request).state.base,
+                  ref: { kind: 'story', id: randomUUID() },
+                  mode: 'replay',
+                },
+              },
+            ];
+      });
+    }
+    expect(await run('登记青禾物流')).toMatchObject({
+      status: 'paused',
+      reason: 'no_new_evidence',
+      progress: [{ status: 'previewed' }],
+    });
+    expect(requests).toHaveLength(3);
+    expect(await workspaceFingerprint(root)).toBe(before);
+  },
+);
+
+it('restores evicted guide pages without treating A/B refetches as new evidence', async () => {
+  const { host } = await setup();
+  const task = createModelingTask({
+    taskId: 'evicted-guides',
+    port: host.port,
+    pi: {
+      async run(turn) {
+        const first = ModelingReadGuideResponseSchema.parse(
+          await turn.call('read_guide', {}, 'index-0', turn.signal),
+        );
+        if (first.status !== 'ok') throw Error(first.status);
+        const related = first.data.related[0]!.path;
+        const readPage = (path: string, id: string) =>
+          turn.call('read_guide', { path }, id, turn.signal);
+        expect(await readPage(related, 'related-0')).toMatchObject({
+          status: 'ok',
+        });
+        let evicted = ['index-0', 'related-0'];
+        for (const attempt of [1, 2]) {
+          turn.forgetReadResults?.(evicted);
+          evicted = [`index-${attempt}`, `related-${attempt}`];
+          expect(await readPage('index', evicted[0]!)).toMatchObject({
+            status: 'ok',
+            data: first.data,
+          });
+          expect(await readPage(related, evicted[1]!)).toMatchObject({
+            status: 'ok',
+            data: { path: related },
+          });
+        }
+        expect(turn.beforeGeneration(generation(turn))).toBe(0);
+        return { stopReason: 'blocked' };
+      },
+      dispose: async () => undefined,
+    },
+  });
+  expect(
+    await task.run({ turnId: 'guides', text: '核对建模指南' }),
+  ).toMatchObject({ status: 'paused', reason: 'no_new_evidence' });
+});
+
+function generation(turn: PiModelingTurn, attempt = 1) {
+  return {
+    attempt,
+    modelId: 'fixture',
+    provider: 'fixture',
+    tools: turn.tools.map(({ name }) => name),
+    input: {
+      instructions: 5_000,
+      tools: 4_000,
+      state: 1_000,
+      user: 12_000,
+      model: 10_000,
+      guide: 4_000,
+      generation: 2_000,
+    },
+    contextWindow: 256_000,
+    maxOutput: 20_000,
+    minOutput: 512,
+  };
+}
+
+it('keeps generating while searches make progress, regardless of provider usage', async () => {
+  const { host } = await setup();
+  const observations: ModelingTaskObservation[] = [];
+  const task = createModelingTask({
+    port: host.port,
+    taskId: 'long-turn',
+    observe: (event) => observations.push(event),
+    pi: {
+      async run(turn) {
+        for (let attempt = 1; attempt <= 36; attempt++) {
+          const request = generation(turn, attempt);
+          expect(turn.beforeGeneration(request)).toBe(request.maxOutput);
+          expect(
+            await turn.call(
+              'inspect',
+              { view: 'search', query: `独立的收款记录 ${attempt}` },
+              `query-${attempt}`,
+              turn.signal,
+            ),
+          ).toMatchObject({ status: 'ok', data: { items: [] } });
+          turn.generationFinished({
+            ...request,
+            durationMs: 1,
+            outputLimit: request.maxOutput,
+            status: 'toolUse',
+            usage:
+              attempt === 1 || attempt === 36
+                ? {
+                    input: 128_000,
+                    cacheRead: 5_000,
+                    cacheWrite: 1_000,
+                    output: 20_000,
+                  }
+                : attempt === 2
+                  ? { input: 500, cacheRead: -10, cacheWrite: 0, output: 2 }
+                  : undefined,
+          });
+        }
+        const answer = generation(turn, 37);
+        expect(turn.beforeGeneration(answer)).toBe(answer.maxOutput);
+        turn.generationFinished({
+          ...answer,
+          durationMs: 1,
+          outputLimit: answer.maxOutput,
+          status: 'stop',
+        });
+        return {
+          stopReason: 'end_turn',
+          text: finish('未找到收款记录。', [], ['请提供收款原件']),
+        };
+      },
+      dispose: async () => undefined,
+    },
+  });
+  expect(
+    await task.run({ turnId: 'find-records', text: '逐项核对收款记录' }),
+  ).toMatchObject({
+    status: 'completed',
+    answer: { unresolved: ['请提供收款原件'] },
+  });
+  expect(observations.at(-1)).toMatchObject({
+    kind: 'turn',
+    usage: {
+      inputTokens: 268_000,
+      outputTokens: 40_000,
+      reportedGenerations: 2,
+    },
+  });
+  expect(observations).toContainEqual(
+    expect.objectContaining({
+      kind: 'generation',
+      attempt: 2,
+      usage: undefined,
+    }),
+  );
+});
+
+it.each([
+  { stopReason: 'blocked', maxOutput: 511, reason: 'context_overflow' },
+  {
+    stopReason: 'context_overflow',
+    maxOutput: 512,
+    reason: 'context_overflow',
+  },
+  { stopReason: 'max_tokens', maxOutput: 512, reason: 'output_truncated' },
+] as const)(
+  'does not publish incomplete output: $stopReason',
+  async ({ stopReason, maxOutput, reason }) => {
+    const { host, root, state } = await setup('W');
+    const before = await workspaceFingerprint(root);
+    const { base } = await state();
+    const task = createModelingTask({
+      port: host.port,
+      taskId: 'capacity',
+      pi: {
+        async run(turn) {
+          const request = generation(turn);
+          expect(turn.beforeGeneration(request)).toBe(request.maxOutput);
+          expect(
+            await turn.call(
+              'execute',
+              {
+                operationId: turn.input.operationId,
+                base,
+                intent: 'apply',
+                description: '登记业务主体',
+                program: 'Party("青禾物流",{domain:FindContext("课程业务")})',
+              },
+              'stage',
+              turn.signal,
+            ),
+          ).toMatchObject({ status: 'previewed', committed: false });
+          expect(
+            turn.beforeGeneration({ ...request, attempt: 2, maxOutput }),
+          ).toBe(maxOutput < request.minOutput ? 0 : maxOutput);
+          return { stopReason };
+        },
+        dispose: async () => undefined,
+      },
+    });
+    const result = await task.run({ turnId: 'stage', text: '登记青禾物流' });
+    expect(result).toMatchObject({
+      status: 'paused',
+      reason,
+      progress: [{ status: 'previewed' }],
+    });
+    expect(result).not.toHaveProperty('answer');
+    expect(await workspaceFingerprint(root)).toBe(before);
+  },
+);
+
+it.each(['entry', 'preparation', 'generation'] as const)(
+  'rechecks a read-only grant at %s',
+  async (phase) => {
+    const { host, grant } = await setup();
+    let stateRead = false;
+    let invoked = false;
+    function revoke() {
+      grant.expires = 0;
+    }
+    const task = createModelingTask({
+      taskId: 'revoked',
+      port: {
+        ...host.port,
+        async call(name, args, signal) {
+          const response = await host.port.call(name, args, signal);
+          if (name === 'get_state') {
+            stateRead = true;
+            if (phase === 'preparation') revoke();
+          }
+          return response;
+        },
+      },
+      pi: {
+        async run(turn) {
+          invoked = true;
+          const request = generation(turn);
+          expect(turn.beforeGeneration(request)).toBe(request.maxOutput);
+          revoke();
+          expect(turn.beforeGeneration({ ...request, attempt: 2 })).toBe(0);
+          return { stopReason: 'blocked' };
+        },
+        dispose: async () => undefined,
+      },
+    });
+    if (phase === 'entry') revoke();
+    expect(
+      await task.run({ turnId: 'revoked', text: '查看收款记录' }),
+    ).toMatchObject({ status: 'failed', reason: 'permission' });
+    expect(stateRead).toBe(phase !== 'entry');
+    expect(invoked).toBe(phase === 'generation');
+  },
+);
 
 it('stops an equivalent compile failure despite renaming a variable in a versioned repair', async () => {
   const { root, responses, requests, observations, run } = await setup('W');
@@ -1303,8 +1667,8 @@ it('stops an equivalent compile failure despite renaming a variable in a version
   expect(await workspaceFingerprint(root)).toEqual(before);
 });
 
-it('stops repeated rejected patches without spending either automatic repair', async () => {
-  const { state, responses, requests, task } = await setup('W');
+it('stops repeated rejected patches that never change the draft', async () => {
+  const { observations, responses, requests, task } = await setup('W');
   const write = (base: ModelingBase, edit: object) => ({
     name: 'execute',
     args: {
@@ -1347,13 +1711,118 @@ it('stops repeated rejected patches without spending either automatic repair', a
     progress: [{ status: 'invalid', editVersion: 1 }, rejected, rejected],
   });
   expect(requests).toHaveLength(3);
-  expect((await state()).data.budget.automaticRepairs).toBe(2);
+  expect(observations.at(-1)).toMatchObject({ kind: 'turn', repairs: 0 });
+});
+
+it('commits after four successive versioned repairs resolve different failures', async () => {
+  const { root, responses, run } = await setup('W');
+  const missing = ['春', '夏', '秋', '冬'].map(
+    (name) => `FindParty("缺失主体${name}")\n`,
+  );
+  const write = (request: ModelRequest, edit: object) => [
+    {
+      name: 'execute',
+      args: {
+        ...edit,
+        intent: 'apply',
+        description: '登记青禾物流',
+        operationId: randomUUID(),
+        base: taskInput(request).state.base,
+      },
+    },
+  ];
+  responses.push((request) =>
+    write(request, {
+      program: `${missing.join('')}Party("青禾物流",{domain:FindContext("课程业务")})`,
+    }),
+  );
+  for (const find of missing) {
+    responses.push((request) => {
+      const failed = lastTool(request);
+      expect(failed).toMatchObject({ status: 'invalid' });
+      expect(failed.diagnostics).toContainEqual(
+        expect.objectContaining({ code: 'participant.notFound' }),
+      );
+      expect(failed).not.toHaveProperty('repairBlocked');
+      return write(request, {
+        editId: failed.editId,
+        editVersion: failed.editVersion,
+        edits: [{ find, replace: '' }],
+      });
+    });
+  }
+  responses.push((request) => {
+    expect(lastTool(request)).toMatchObject({
+      status: 'previewed',
+      committed: false,
+    });
+    return finish('青禾物流已准备保存。');
+  });
+  expect(await run('登记青禾物流')).toMatchObject({
+    status: 'completed',
+    progress: [
+      { status: 'invalid' },
+      { status: 'invalid' },
+      { status: 'invalid' },
+      { status: 'invalid' },
+      { status: 'previewed' },
+      { status: 'committed' },
+    ],
+  });
+  const saved = await readWorkspaceSnapshot(root);
+  expect(saved.document.entities).toContainEqual(
+    expect.objectContaining({ label: '青禾物流' }),
+  );
+});
+
+it('stops an A/B diagnostic cycle even when the edit versions advance', async () => {
+  const { root, responses, requests, run } = await setup('W');
+  const before = await workspaceFingerprint(root);
+  const write = (request: ModelRequest, change: object) => [
+    {
+      name: 'execute',
+      args: {
+        ...change,
+        base: taskInput(request).state.base,
+        intent: 'apply',
+        operationId: randomUUID(),
+        description: '核对参与方',
+      },
+    },
+  ];
+  responses.push((request) =>
+    write(request, { program: 'FindParty("甲方缺失")' }),
+  );
+  for (const [find, replace] of [
+    ['甲方缺失', '乙方缺失'],
+    ['乙方缺失', '甲方缺失'],
+  ]) {
+    responses.push((request) => {
+      const { editId, editVersion } = lastTool(request);
+      return write(request, {
+        editId,
+        editVersion,
+        edits: [{ find, replace }],
+      });
+    });
+  }
+  expect(await run('核对参与方')).toMatchObject({
+    status: 'paused',
+    reason: 'repair_stalled',
+    progress: [
+      { status: 'invalid', editVersion: 1 },
+      { status: 'invalid', editVersion: 2 },
+      { status: 'invalid', editVersion: 3, repairBlocked: true },
+    ],
+  });
+  expect(requests).toHaveLength(3);
+  expect(await workspaceFingerprint(root)).toBe(before);
 });
 
 it('previews a replay regression but blocks both agent apply and its equivalent repair before approval', async () => {
   const document = createRehearsablePaymentModel();
   document.stories[0]!.steps[0]!.expect = { '$.total_minor_units': 200 };
-  const { root, host, responses, run } = await setup('W', undefined, document);
+  const { root, host, responses, run } = await setup('W', document);
   const before = await workspaceFingerprint(root);
   const program = `const sample = Step(FindStory("正常付款"), "sign")
 ChangeStep(sample, {values:{quantity:3}})`;
@@ -1432,7 +1901,7 @@ ChangeStep(sample, {values:{quantity:3}})`;
 it('warns on a simulated replay even when the answer has no citations', async () => {
   const model = createRehearsablePaymentModel();
   model.stories[0]!.steps.at(-1)!.provenance = 'simulation';
-  const { host, responses, task } = await setup('R', undefined, model);
+  const { host, responses, task } = await setup('R', model);
   const focus = await host.focus({
     flowId: 'payment',
     stepRef: 'payment#confirm',
@@ -1476,7 +1945,7 @@ it('traces a selected procurement step, saves a one-field sample edit, and repla
       '../../../evidence-model-core/tests/fixtures/acceptance/procurement',
     ),
   );
-  const { host, responses, root, task } = await setup('W', undefined, document);
+  const { host, responses, root, task } = await setup('W', document);
   const focusOn = async (stepRef: string) => {
     const focus = await host.focus({ flowId: 'payment', stepRef });
     if (!focus) throw Error(`Missing fixture: ${stepRef}`);
@@ -1723,36 +2192,32 @@ it('corrects a bad tool parameter, accepts distinct empty searches, and register
       async run(turn) {
         const inspect = (args: object) =>
           turn.call('inspect', args, randomUUID(), turn.signal);
-        const guide = { topics: ['language'] };
-        const invalidGuide = await turn.call(
-          'read_guide',
-          { topic: 'language' },
-          randomUUID(),
-          turn.signal,
-        );
-        expect(invalidGuide).toMatchObject({
+        const guide = (args: object) =>
+          turn.call('read_guide', args, randomUUID(), turn.signal);
+        expect(await guide({ path: 'index', cursor: 'EML-1' })).toMatchObject({
           status: 'invalid_arguments',
-          retryWith: guide,
+          next: { path: 'index' },
         });
-        expect(
-          await turn.call('read_guide', guide, randomUUID(), turn.signal),
-        ).toMatchObject({ status: 'ok' });
-        const roles = { topics: ['roles'] };
-        expect(
-          await turn.call(
-            'read_guide',
-            { ...roles, cursor: 'EML-1' },
-            randomUUID(),
-            turn.signal,
-          ),
-        ).toMatchObject({
+        const index = ModelingReadGuideResponseSchema.parse(await guide({}));
+        if (index.status !== 'ok') throw Error(index.status);
+        expect(index.data).toMatchObject({ path: 'index', kind: 'index' });
+        expect(await guide({ path: 'index' })).toMatchObject({
+          status: 'duplicate_read',
+        });
+        expect(await guide({ path: 'missing-page' })).toEqual({
           status: 'invalid_arguments',
-          reason: 'cursor.expired',
-          retryWith: roles,
+          reason: 'guide.not_found',
+          next: { path: 'index' },
         });
-        expect(
-          await turn.call('read_guide', roles, randomUUID(), turn.signal),
-        ).toMatchObject({ status: 'ok' });
+        expect(await guide({ path: 'index' })).toMatchObject({
+          status: 'ok',
+          data: index.data,
+        });
+        const { path } = index.data.related[0]!;
+        expect(await guide({ path })).toMatchObject({
+          status: 'ok',
+          data: { path },
+        });
         expect(
           await inspect({ view: 'search', query: '青禾物流', limit: 0 }),
         ).toMatchObject({
@@ -1766,8 +2231,16 @@ it('corrects a bad tool parameter, accepts distinct empty searches, and register
             data: { items: [] },
           });
         }
+        const domainSearch = { view: 'search', query: '课程业务' };
+        expect(
+          await inspect({ ...domainSearch, cursor: randomUUID() }),
+        ).toMatchObject({
+          status: 'invalid_arguments',
+          reason: 'cursor.expired',
+          next: expect.stringContaining('删除 cursor'),
+        });
         const result = ModelingInspectResponseSchema.parse(
-          await inspect({ view: 'search', query: '课程业务' }),
+          await inspect(domainSearch),
         );
         if (result.status !== 'ok' || result.data.view !== 'search')
           throw Error('Missing authorized domain');

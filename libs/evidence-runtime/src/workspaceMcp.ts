@@ -1,6 +1,5 @@
 import type { ModelingPort } from '@evidence/mcp/modeling';
 import { openEditor } from './editor.js';
-import type { ModelingGrant } from './modeling/index.js';
 import { bindWorkspaceMcp } from './modeling/mcpBinding.js';
 
 export interface StandaloneMcpOptions {
@@ -8,15 +7,14 @@ export interface StandaloneMcpOptions {
   mode?: 'R' | 'W';
   selection?: string;
   now?: () => number;
-  budget?: ModelingGrant['budget'];
 }
 
 export interface StandaloneMcp {
-  readonly port: ModelingPort;
+  readonly port: Required<ModelingPort>;
   close(): Promise<void>;
 }
 
-/** Own a workspace lease for a direct CLI v2 stdio session. */
+/** Own a workspace lease for a direct CLI modeling session. */
 export async function openStandaloneMcp(
   root: string,
   options: StandaloneMcpOptions = {},

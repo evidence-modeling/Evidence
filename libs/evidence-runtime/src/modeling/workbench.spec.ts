@@ -1028,10 +1028,6 @@ it.each(['invalid', 'facts'] as const)(
       saved: true,
     });
     expect(await workspaceFingerprint(root)).not.toBe(before);
-    expect(await task.port.call('get_state', {})).toMatchObject({
-      status: 'ok',
-      data: { budget: { automaticRepairs: needsFacts ? 2 : 1 } },
-    });
     const saved = (await readWorkspaceSnapshot(root)).document.entities;
     expect(saved).toContainEqual(
       expect.objectContaining({ label: '溪桥学院' }),
@@ -1050,7 +1046,7 @@ it.each([
   { trusted: true, used: 2, manual: true, resume: false },
   { trusted: true, used: 2, manual: false, resume: true },
 ])(
-  'resumes an agent draft only on a trusted follow-up (trusted: $trusted, repairs used: $used, manual: $manual, rejected patches: $resume)',
+  'resumes an agent draft only on a trusted follow-up (trusted: $trusted, earlier repairs: $used, manual: $manual, rejected patches: $resume)',
   async ({ trusted, used, manual, resume }) => {
     const { root } = await workspace();
     const person = 'Person("小林", {domain:domain})';
@@ -1109,9 +1105,6 @@ it.each([
                 if (!draft) throw Error('Missing draft in Pi input');
                 const target = { editId: draft.id, editVersion: draft.version };
                 if (used === 2) {
-                  expect(input.state).toMatchObject({
-                    budget: { automaticRepairs: 0 },
-                  });
                   for (let attempt = 0; attempt < (resume ? 2 : 1); attempt++) {
                     expect(
                       await execute({
@@ -1166,9 +1159,6 @@ it.each([
                 } else {
                   expect(JSON.stringify(input)).not.toContain(supplement);
                   expect(draft.program).toContain(otherPerson);
-                  expect(input.state).toMatchObject({
-                    budget: { automaticRepairs: 1 },
-                  });
                   expect(
                     await execute({
                       ...target,
@@ -1179,9 +1169,6 @@ it.each([
               } else if (input.question === retryText) {
                 expect(input.draft).toBeUndefined();
                 expect(JSON.stringify(input)).not.toContain(supplement);
-                expect(input.state).toMatchObject({
-                  budget: { automaticRepairs: 0 },
-                });
                 expect(
                   await execute({
                     program: `const domain = FindContext("课程业务")\n${edits[0]!.replace}\n${replacePlatform}`,
@@ -1484,10 +1471,53 @@ it('does not upgrade a discussion task when its writable editor switches to edit
     createContexts: false,
     expires: Number.MAX_SAFE_INTEGER,
   };
+  let result: ModelingTaskResult | undefined;
   const task = await openModelingWorkbench(editor, {
     taskId,
     authorize: () => grant,
     notify: () => undefined,
+    prompt({ taskId, port }) {
+      const model = createModelingTask({
+        taskId,
+        port,
+        pi: {
+          async run(turn) {
+            const request = {
+              attempt: 1,
+              provider: 'fixture',
+              modelId: 'fixture',
+              tools: turn.tools.map(({ name }) => name),
+              input: {
+                instructions: 1,
+                tools: 1,
+                user: 1,
+                state: 1,
+                generation: 1,
+                model: 1,
+                guide: 0,
+              },
+              contextWindow: 64_000,
+              maxOutput: 4_096,
+              minOutput: 512,
+            };
+            expect(turn.beforeGeneration(request)).toBe(request.maxOutput);
+            grant.mode = 'W';
+            grant.createContexts = true;
+            expect(turn.beforeGeneration({ ...request, attempt: 2 })).toBe(0);
+            return { stopReason: 'blocked' };
+          },
+          dispose: async () => undefined,
+        },
+      });
+      return {
+        async run(input) {
+          result = await model.run(input);
+          return result.status === 'failed'
+            ? { status: 'failed', blocked: 'denied', code: result.reason }
+            : { status: 'completed' };
+        },
+      };
+    },
   });
   cleanups.push(() => task.close());
   const before = editor.snapshot();
@@ -1495,8 +1525,8 @@ it('does not upgrade a discussion task when its writable editor switches to edit
     await task.port.call('get_state', {}),
   );
   if (state.status !== 'ok') throw Error(state.status);
-  grant.mode = 'W';
-  grant.createContexts = true;
+  await task.run(randomUUID(), { kind: 'prompt', text: '核对现有课程业务' });
+  expect(result).toMatchObject({ status: 'failed', reason: 'permission' });
   await expect(
     task.port.call('execute', {
       base: state.base,
@@ -1509,6 +1539,45 @@ it('does not upgrade a discussion task when its writable editor switches to edit
   expect(task.port.listTools()).toEqual([]);
   expect(editor.snapshot()).toEqual(before);
   expect(await workspaceFingerprint(root)).toBe(before.sourceDigest);
+});
+
+it('accepts more than 128 fresh turns while rejecting both old and recent duplicate IDs', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root, { readOnly: true });
+  cleanups.push(() => editor.close());
+  const taskId = randomUUID();
+  const finished: string[] = [];
+  const task = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: taskId,
+      subject: 'desktop-modeler',
+      mode: 'R',
+      contexts: 'all',
+      createContexts: false,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify(event) {
+      if (event.kind === 'task.finished' && event.status === 'completed')
+        finished.push(event.turnId);
+    },
+    prompt: () => ({
+      async run() {
+        return { status: 'completed' };
+      },
+    }),
+  });
+  cleanups.push(() => task.close());
+  const ids = Array.from(
+    { length: 129 },
+    (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+  );
+  const action = { kind: 'prompt', text: '核对业务资料' } as const;
+  for (const id of ids) await task.run(id, action);
+  expect(() => task.run(ids[0]!, action)).toThrow('TURN_ID_REUSED');
+  expect(() => task.run(ids.at(-1)!, action)).toThrow('TURN_ID_REUSED');
+  expect(finished).toEqual(ids);
 });
 
 it('aborts an in-flight turn without turning cancellation into a failed operation', async () => {
