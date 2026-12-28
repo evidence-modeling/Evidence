@@ -438,7 +438,7 @@ export function compile({
       case 'binary': {
         const left = evaluate(expr.left);
         const right = evaluate(expr.right);
-        return ruleArithmetic(expr, expr.op, left, right);
+        return ruleArithmetic(expr, left, right);
       }
       case 'call': {
         const arity = arityOf(expr.name);

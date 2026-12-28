@@ -65,6 +65,56 @@ Derive(settlement.payable, earned - offset)`);
   );
 });
 
+it('lowers nested integer arithmetic and CNY scaling in either multiplication order', () => {
+  const result = run(`DeclareFields(settlement, {count:Integer()})
+const one = 1
+const increased = claim.basisPoints + one
+const delta = claim.basisPoints - increased
+Derive(settlement.count, Divide(Multiply(delta, increased), 2))
+const gross = Multiply(claim.basisPoints, receipt.receivedAmount)
+Derive(settlement.payable, Divide(Multiply(gross, 2), 3))`);
+  expect(result).toMatchObject({ status: 'ready' });
+  if (result.status !== 'ready') return;
+  expect(
+    result.plan.commands.flatMap(({ command }) =>
+      command.op === 'rule' && command.rule.kind === 'derivation'
+        ? [command.rule]
+        : [],
+    ),
+  ).toMatchObject([
+    {
+      resultType: 'int',
+      target: { attribute: 'count' },
+      expression:
+        'intDivide(((source0.basis_points - (source0.basis_points + 1)) * (source0.basis_points + 1)), 2)',
+    },
+    {
+      resultType: 'money',
+      target: { attribute: 'payable' },
+      expression:
+        'cnyDivide(cnyMultiply(cnyMultiply(source0.basis_points, source1.received_amount), 2), 3)',
+    },
+  ]);
+});
+
+it.each([
+  [
+    'Multiply(claim.remaining, receipt.receivedAmount)',
+    'receipt.receivedAmount',
+  ],
+  ['Multiply(claim.course, 1)', 'claim.course'],
+  ['Divide(claim.basisPoints, claim.remaining)', 'claim.remaining'],
+  ['Divide(Clock(), 1)', 'Clock()'],
+  ['Equal(claim.basisPoints - claim.remaining, 2)', 'claim.remaining'],
+])('reports the incompatible operand in %s', (source, operand) => {
+  expect(run(source)).toMatchObject({
+    status: 'invalid',
+    diagnostics: [
+      { code: 'rule.type', line: 11, column: source.indexOf(operand) + 1 },
+    ],
+  });
+});
+
 it('offers the stored transaction and amount selectors instead of guessing aliases', () => {
   expect(
     run(

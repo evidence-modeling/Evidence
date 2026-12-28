@@ -22,6 +22,35 @@ describe('evaluateCelExpression (native CEL)', () => {
     expect(evaluateCelExpression('null == null', {})).toBe(true);
   });
 
+  it('uses checked int64 arithmetic without losing precision above the JSON safe range', () => {
+    const inputs = { left: 9007199254740993n, right: 2n };
+    expect(
+      evaluateCelExpression('((left - right) + left) * right', inputs),
+    ).toBe(36028797018963968n);
+    expect(evaluateCelExpression('intDivide(-left, right)', inputs)).toBe(
+      -4503599627370496n,
+    );
+    expect(evaluateCelExpression('intDivide(left, -right)', inputs)).toBe(
+      -4503599627370496n,
+    );
+  });
+
+  it.each([
+    ['max + 1', /integer overflow/],
+    ['min - 1', /integer overflow/],
+    ['max * 2', /integer overflow/],
+    ['intDivide(min, -1)', /signed 64-bit range/],
+    ['intDivide(max, 0)', /division by zero/],
+    ['intDivide(max * 2, 2)', /integer overflow/],
+  ] as const)('rejects invalid integer arithmetic: %s', (expression, error) => {
+    expect(() =>
+      evaluateCelExpression(expression, {
+        min: -9223372036854775808n,
+        max: 9223372036854775807n,
+      }),
+    ).toThrow(error);
+  });
+
   it('evaluates comparisons, boolean operators and nested conditionals', () => {
     expect(evaluateCelExpression('1 < 2 && 2 <= 2', {})).toBe(true);
     expect(evaluateCelExpression('!false || false', {})).toBe(true);

@@ -82,6 +82,9 @@ export function fieldName(pos: Position, name: string) {
     reject(pos, 'field.invalid', '字段名必须能转换成合法的业务属性。');
   return field;
 }
+
+const MAX_SAFE_INTEGER = BigInt(Number.MAX_SAFE_INTEGER);
+
 export function arithmetic(
   pos: Position,
   op: '+' | '-',
@@ -89,10 +92,10 @@ export function arithmetic(
   right: Value,
 ): Value {
   const compute = (x: number, y: number) => {
-    const n = op === '+' ? x + y : x - y;
-    if (!Number.isSafeInteger(n))
+    const n = op === '+' ? BigInt(x) + BigInt(y) : BigInt(x) - BigInt(y);
+    if (n < -MAX_SAFE_INTEGER || n > MAX_SAFE_INTEGER)
       reject(pos, 'number.overflow', '结果超过安全整数范围。');
-    return n;
+    return Number(n);
   };
   if (typeof left === 'number' && typeof right === 'number')
     return compute(left, right);
