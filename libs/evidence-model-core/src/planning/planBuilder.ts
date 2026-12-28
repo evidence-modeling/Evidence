@@ -75,6 +75,8 @@ export class PlanBuilder {
   private readonly writes = new Set<string>();
   private readonly affected = new Set<string>();
   private readonly commands: PlannedCommand<AuthoringCommand>[] = [];
+  private readonly variations: PlannedCommand<Payload<'spawn_variation'>>[] =
+    [];
   private overflow?: CommandOrigin;
   private readonly requiredDecisions: RepresentationGrant[] = [];
   private readonly contexts: Set<string> | undefined;
@@ -200,13 +202,24 @@ export class PlanBuilder {
     const commands = this.commands.slice();
     const writes = this.drafts ? new Set(this.writes) : this.writes;
     this.drafts?.appendTo(commands, writes);
+    for (const entry of this.variations) {
+      if (commands.length >= MAX_PLAN_OPERATIONS)
+        this.rejectOverflow(entry.origin);
+      commands.push(entry);
+      writes.add(entry.command.storyId);
+      if (entry.command.journeyId) writes.add(entry.command.journeyId);
+    }
+    const affectedFlows = this.affectedFlows(commands, writes);
+    for (const { command } of this.variations)
+      if (!affectedFlows.includes(command.sourceStoryId))
+        affectedFlows.push(command.sourceStoryId);
     return {
       base: this.base,
       commands,
       reads: [...this.reads],
       writes: [...writes],
       requiredDecisions: this.requiredDecisions.slice(),
-      affectedFlows: this.affectedFlows(commands, writes),
+      affectedFlows,
     };
   }
   private rejectOverflow(pos: CommandOrigin): never {
@@ -737,6 +750,27 @@ export class PlanBuilder {
     if (change.bindings) this.checkBindings(pos, change.bindings);
     this.emit(pos, { ...change, op: 'change_rule', ref }, ref, owner);
   }
+  spawnVariation(pos: CommandOrigin, command: Payload<'spawn_variation'>) {
+    this.requireFlowScope(pos);
+    this.variations.push({ command, origin: pos });
+  }
+  invertDependency(pos: CommandOrigin, command: Payload<'invert_dependency'>) {
+    this.requireFlowScope(pos);
+    const { targetConfirmationRef, providerConfirmationRef, socket } = command;
+    if (socket.mode === 'reuse') {
+      // A journey authored below may bind the newly accepted provider output.
+      this.links.add(triple(providerConfirmationRef, 'plays_role', socket.ref));
+      this.emit(
+        pos,
+        command,
+        targetConfirmationRef,
+        providerConfirmationRef,
+        socket.ref,
+      );
+    } else
+      this.emit(pos, command, targetConfirmationRef, providerConfirmationRef);
+  }
+
   private requireFlowScope(pos: CommandOrigin) {
     if (this.scope.contexts !== 'all')
       reject(

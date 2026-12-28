@@ -176,12 +176,22 @@ export function rehearseCandidate(
   base: ModelingBase,
   operationId: string,
   observe?: ObserveModelingStage,
+  requiredReplays?: ReadonlySet<string>,
 ) {
   const rehearsals: Reports = [];
   const diagnostics: ModelingDiagnostic[] = [];
   const questions: ModelingDiagnostic[] = [];
   const affected = new Set(plan.affectedFlows);
-  if (!affected.size) return { rehearsals, diagnostics, questions };
+  let passedRequired = 0;
+  if (!affected.size)
+    return {
+      rehearsals,
+      diagnostics,
+      questions,
+      ...(requiredReplays && {
+        requiredReplaysPassed: requiredReplays.size === 0,
+      }),
+    };
   const snapshot = createSnapshotReplay(candidate, base);
   const traces = snapshot.index?.flows ?? [];
   const examples = fragmentCoverage(snapshot.index);
@@ -211,7 +221,8 @@ export function rehearseCandidate(
       .map((j) => ({ kind: 'journey' as const, id: j.id, title: j.title })),
   ];
   for (const { kind, id, title } of flows) {
-    if (kind === 'story' && examples.get(id)) continue;
+    if (kind === 'story' && examples.get(id) && !requiredReplays?.has(id))
+      continue;
     const result = measureStage(
       observe,
       'rehearse',
@@ -232,7 +243,10 @@ export function rehearseCandidate(
       gaps: [],
     };
     rehearsals.push(report);
-    if (result.passed) continue;
+    if (result.passed) {
+      if (requiredReplays?.has(id)) passedRequired++;
+      continue;
+    }
     // A pre-existing failure is visible, but does not prevent unrelated edits.
     const existed = (kind === 'story' ? before.stories : before.journeys).some(
       (flow) => flow.id === id,
@@ -300,5 +314,12 @@ export function rehearseCandidate(
       });
     }
   }
-  return { rehearsals, diagnostics, questions };
+  return {
+    rehearsals,
+    diagnostics,
+    questions,
+    ...(requiredReplays && {
+      requiredReplaysPassed: passedRequired === requiredReplays.size,
+    }),
+  };
 }

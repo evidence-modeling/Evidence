@@ -11,6 +11,104 @@ export interface ReviewOccurrenceScope {
   stepRefs: string[];
 }
 
+export type ReviewCommentScope = readonly {
+  storyId: string;
+  stepId: string;
+  fieldName?: string;
+}[];
+
+export function equalExcept(
+  left: object,
+  right: object,
+  ignored: Readonly<Record<string, true>>,
+) {
+  if (left === right) return true;
+  for (const key of Object.keys(left)) {
+    if (
+      !Object.hasOwn(ignored, key) &&
+      !equalJsonData(Reflect.get(left, key), Reflect.get(right, key))
+    )
+      return false;
+  }
+  return Object.keys(right).every(
+    (key) => Object.hasOwn(ignored, key) || Object.hasOwn(left, key),
+  );
+}
+
+const storiesAndDisputeStatus = { stories: true, disputes: true } as const;
+const stepsOnly = { steps: true } as const;
+const statusOnly = { status: true } as const;
+
+/** Comments must address every named step field without editing other records.
+ * An accepted proof can reopen automatically; publication still requires approval. */
+export function validateReviewComments(
+  before: DomainModelDocument,
+  after: DomainModelDocument,
+  comments: ReviewCommentScope,
+): 'review.comments_outside_scope' | 'review.comments_incomplete' | undefined {
+  if (
+    !equalExcept(before, after, storiesAndDisputeStatus) ||
+    before.stories.length !== after.stories.length ||
+    before.disputes?.length !== after.disputes?.length ||
+    before.disputes?.some((dispute, index) => {
+      const next = after.disputes![index]!;
+      return (
+        !equalJsonData(dispute, next) &&
+        !(
+          dispute.status === 'accepted' &&
+          next.status === 'pending_review' &&
+          equalExcept(dispute, next, statusOnly)
+        )
+      );
+    })
+  )
+    return 'review.comments_outside_scope';
+  let covered = 0;
+  const scoped = before.stories.every((story, index) => {
+    const next = after.stories[index]!;
+    if (story === next) return true;
+    if (
+      !equalExcept(story, next, stepsOnly) ||
+      story.steps.length !== next.steps.length
+    )
+      return false;
+    return story.steps.every((step, index) => {
+      const proposed = next.steps[index]!;
+      if (equalJsonData(step, proposed)) return true;
+      const stepFields: Record<string, true> = Object.create(null);
+      let values: Record<string, true> | undefined;
+      for (const { storyId, stepId, fieldName } of comments) {
+        if (storyId !== story.id || stepId !== step.id) continue;
+        if (!fieldName) {
+          stepFields.activity = stepFields.narration = true;
+          if (
+            step.activity !== proposed.activity ||
+            step.narration !== proposed.narration
+          )
+            covered++;
+        } else if (fieldName === 'asOf') {
+          stepFields.asOf = true;
+          if (step.asOf !== proposed.asOf) covered++;
+        } else {
+          values ??= Object.create(null) as Record<string, true>;
+          values[fieldName] = true;
+          if (
+            !equalJsonData(step.values[fieldName], proposed.values[fieldName])
+          )
+            covered++;
+        }
+      }
+      if (values) stepFields.values = true;
+      return (
+        equalExcept(step, proposed, stepFields) &&
+        (!values || equalExcept(step.values, proposed.values, values))
+      );
+    });
+  });
+  if (!scoped) return 'review.comments_outside_scope';
+  return covered === comments.length ? undefined : 'review.comments_incomplete';
+}
+
 export function preservesOtherReviewOccurrences(
   before: StoryIndex,
   candidate: DomainModelDocument,
@@ -28,7 +126,8 @@ export function preservesOtherReviewOccurrences(
   const templateIds = new Set<string>();
   for (const step of targeted) {
     authoredIds.add(canonicalStepRef(step.storyId, step.stepId));
-    templateIds.add(step.storyId);
+    if (current.journey || step.origin !== 'local' || step.storyId !== flowId)
+      templateIds.add(step.storyId);
   }
   for (const story of before.graph.document.stories) {
     if (
@@ -62,6 +161,7 @@ export function preservesOtherReviewOccurrences(
       if (flow === current && refs.has(step.ref)) continue;
       if (
         next.stepHash !== step.stepHash ||
+        next.narration !== step.narration ||
         next.provenance !== step.provenance ||
         !equalJsonData(next.values, step.values) ||
         !equalJsonData(next.receiptFields, step.receiptFields)

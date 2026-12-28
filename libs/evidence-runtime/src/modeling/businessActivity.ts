@@ -478,6 +478,22 @@ export function describePlan(
       case 'journey':
         items.push(write('编排业务旅程', c.journey.title));
         break;
+      case 'spawn_variation':
+        items.push(
+          write(
+            '登记第二例子',
+            `《${name(c.sourceStoryId)}》与《${name(c.storyId)}》${c.journeyId ? ` · 《${name(c.journeyId)}》` : ''}`,
+          ),
+        );
+        break;
+      case 'invert_dependency':
+        items.push(
+          write(
+            '通过凭证角色接收确认',
+            `《${name(c.targetConfirmationRef)}》接收《${name(c.providerConfirmationRef)}》${c.socket.mode === 'auto' ? '' : ` · ${c.socket.mode === 'reuse' ? name(c.socket.ref) : c.socket.label}`}`,
+          ),
+        );
+        break;
       case 'rule':
         items.push(write('建立业务规则', c.rule.label));
         break;

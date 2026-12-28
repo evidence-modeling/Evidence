@@ -113,11 +113,10 @@ export function variationExamples(
     !document.stories.some(({ id }) => id === baseStoryId)
   )
     return [];
-  const related = new Set(
-    document.stories
-      .filter(({ tags }) => tags?.includes(`variation:${baseStoryId}`))
-      .map(({ id }) => id),
-  );
+  const tag = `variation:${baseStoryId}`;
+  const related = new Set<string>();
+  for (const flows of [document.stories, document.journeys])
+    for (const { id, tags } of flows) if (tags?.includes(tag)) related.add(id);
   const journeyUses = (flow: FlowScenarioTrace, storyId: string) =>
     flow.steps.some((step) => step.storyId === storyId);
   const journeys = flows.filter(
@@ -136,13 +135,15 @@ export function variationExamples(
       flow.kind === 'breach_branch'
     )
       return false;
-    return related.has(flow.flowId)
-      ? !journeys.some((item) => journeyUses(item, flow.flowId))
-      : journeys.includes(flow) ||
-          (flow.primaryContextRef === base.primaryContextRef &&
-            base.steps.some(({ entityId }) =>
-              flow.steps.some((step) => step.entityId === entityId),
-            ));
+    return (
+      related.has(flow.flowId) ||
+      journeys.includes(flow) ||
+      (!flow.fragment &&
+        flow.primaryContextRef === base.primaryContextRef &&
+        base.steps.some(({ entityId }) =>
+          flow.steps.some((step) => step.entityId === entityId),
+        ))
+    );
   };
   return flows
     .filter(canCompare)

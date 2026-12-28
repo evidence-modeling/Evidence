@@ -4,6 +4,8 @@ import {
   DomainIdSchema,
 } from '@evidence/schema';
 import { z } from 'zod';
+import { VariationKindSchema } from '@evidence/model-core/change-plan';
+export { VariationKindSchema };
 
 export const AssumptionResolutionSchema = z.discriminatedUnion('action', [
   z.strictObject({
@@ -22,11 +24,6 @@ export const AssumptionResolutionSchema = z.discriminatedUnion('action', [
   }),
 ]);
 export type AssumptionResolution = z.infer<typeof AssumptionResolutionSchema>;
-
-export const VariationKindSchema = z.enum([
-  'pre_contract',
-  'roleify_and_invert_dependency',
-]);
 
 export const StoryReviewRequestSchema = z.discriminatedUnion('kind', [
   z.strictObject({

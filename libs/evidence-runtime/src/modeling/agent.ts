@@ -50,6 +50,7 @@ import {
   type ModelingCitationResolution,
   type ModelingTaskAnswer,
 } from './citations.js';
+import { EVOLUTION_REVIEW_INSTRUCTIONS } from './evolution.js';
 import { unknown } from './receipts.js';
 
 export type {
@@ -574,12 +575,17 @@ export function createModelingTask({
         return { status: 'failed', reason: 'permission' };
       let outcome: Result | undefined;
       let explainingApproval = false;
+      const reviewKind = input.review?.context.review.kind;
+      const evolutionReview =
+        reviewKind === 'variation' || reviewKind === 'comparison';
       const transport = await pi.run({
         taskId,
         turnId,
         signal,
         instructions: input.review
-          ? `${MODELING_TASK_INSTRUCTIONS}\n${MODELING_REVIEW_INSTRUCTIONS}`
+          ? `${MODELING_TASK_INSTRUCTIONS}\n${MODELING_REVIEW_INSTRUCTIONS}${
+              evolutionReview ? `\n${EVOLUTION_REVIEW_INSTRUCTIONS}` : ''
+            }`
           : brief
             ? `${MODELING_TASK_INSTRUCTIONS}\n${MODELING_FIRST_DRAFT_INSTRUCTIONS}`
             : MODELING_TASK_INSTRUCTIONS,

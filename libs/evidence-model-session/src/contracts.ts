@@ -197,7 +197,7 @@ export const operatorContracts = {
       '按用户选定的变化点，创建一条独立短故事，并可登记连接它的旅程。提前建立真实的签约前渠道或可替换履约关系。',
     inputSchema: z.strictObject({
       sourceStoryId: DomainIdSchema,
-      variationKind: VariationKindSchema,
+      variationKind: VariationKindSchema.optional(),
       title: nonEmptyText,
       description: nonEmptyText,
       story: DomainStoryASTSchema,

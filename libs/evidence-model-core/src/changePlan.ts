@@ -66,6 +66,8 @@ export interface PlanScope {
 /** Supplied by the session's caller, never serialized into a plan or inferred from origin. */
 export interface PlanExecutionScope extends PlanScope {
   allowHostCommands?: boolean;
+  /** A tightly scoped host edit must not materialize unrelated read projections. */
+  preserveDerivedReads?: true;
 }
 
 export type HostCommand =
@@ -88,6 +90,12 @@ export type RuleAuthoringChange =
       bindings?: never;
       counterexamples: RuleCounterexample[];
     };
+
+export const VariationKindSchema = z.enum([
+  'pre_contract',
+  'roleify_and_invert_dependency',
+]);
+export type VariationKind = z.infer<typeof VariationKindSchema>;
 
 /** A reference is an existing UUID or an earlier creation's business key.
  * Only a model session can bind the latter to a permanent UUID. */
@@ -123,7 +131,23 @@ export type AuthoringCommand =
   | { op: 'rename'; ref: string; label: string }
   | { op: 'declare_fields'; ref: string; fields: AttributeAST[] }
   | { op: 'story'; story: DomainStoryAST }
-  | { op: 'journey'; journey: DomainJourneyAST };
+  | { op: 'journey'; journey: DomainJourneyAST }
+  | {
+      op: 'spawn_variation';
+      sourceStoryId: string;
+      storyId: string;
+      variationKind?: VariationKind;
+      journeyId?: string;
+    }
+  | {
+      op: 'invert_dependency';
+      targetConfirmationRef: string;
+      providerConfirmationRef: string;
+      socket:
+        | { mode: 'auto' }
+        | { mode: 'reuse'; ref: string }
+        | { mode: 'create'; label: string };
+    };
 
 export interface PlannedCommand<C extends ChangeCommand = ChangeCommand> {
   command: C;

@@ -94,6 +94,32 @@ export type WorkbenchPromptFactory = (input: {
   mode: ModelingGrant['mode'];
   selection?: ModelingWorkbenchSelection;
 }) => WorkbenchPromptRunner;
+const scopedWriteAnswers: Readonly<Record<string, string>> = {
+  'review.instance_shared':
+    '这项修改会影响共享故事的其他实例，没有保存。若要一起修改，请退出定向审阅后明确修改共享故事；若只改本实例，需要能单独保存的实例设置。',
+  'review.comments_outside_scope':
+    '这项修改超出了已选步骤或字段，没有保存。请先选中要改的步骤与字段。',
+  'review.comments_incomplete':
+    '这次只处理了部分批注，没有保存。请补齐未改的步骤或字段，或只提交这次要处理的批注。',
+  'review.engineering_outside_scope':
+    '这项修改超出了所选字段的派生规则，没有保存。请按选定的字段操作提交。',
+  'review.dispute_outside_scope':
+    '这项举证没有对应到所选争议的原主张和字段，或同时修改了其他内容，没有保存。',
+  'review.inversion_not_authorized':
+    '这项修改会调整既有依赖，没有保存。请从所选故事明确发起角色与依赖变体。',
+  'review.evolution_replay_failed':
+    '变体与原故事未能全部通过回放，没有保存。请先核对原故事和新例的凭证与规则。',
+  'review.evolution_scope':
+    '这项修改没有对应到选中的故事和演进方式，没有保存。',
+  'review.evolution_baseline_changed':
+    '这项新例改动了既有故事或规则，没有保存。请保留原例并另写第二例。',
+  'review.evolution_example_required':
+    '第二例没有形成可独立演练的故事，没有保存。',
+  'review.evolution_distinct_example_required':
+    '第二例还没有体现业务上的变化，没有保存。请明确哪里和原故事不同。',
+  'review.evolution_dependency_required':
+    '新的凭证还没有接到原来接收凭证的职责上，没有保存。',
+};
 const pauseKind: Record<ModelingTaskPause, Blocked> = {
   needs_facts: 'facts',
   needs_approval: 'approval',
@@ -117,6 +143,7 @@ const pauseKind: Record<ModelingTaskPause, Blocked> = {
 /** Resolve provider credentials in the trusted host, only for an actual prompt. */
 export function createWorkbenchPromptFactory(
   resolve: (root: string) => Promise<BuiltinPiLaunchConfig>,
+  telemetry?: HarnessTelemetry,
 ): WorkbenchPromptFactory {
   return ({ port, root, taskId, onActivity }) => {
     let pi: PiModelingRunner | undefined;
@@ -128,7 +155,7 @@ export function createWorkbenchPromptFactory(
           if (!pi) {
             const config = await resolve(root);
             turn.signal.throwIfAborted();
-            pi = createPiModelingRunner({ cwd: root, config });
+            pi = createPiModelingRunner({ cwd: root, config, telemetry });
           }
           return pi.run({
             ...turn,
@@ -712,6 +739,7 @@ export async function openModelingWorkbench(
       code === 'review.choice_unavailable'
         ? 'stale'
         : code === 'review.choice_not_authorized' ||
+            code === 'review.write_not_authorized' ||
             code === 'review.scope_denied'
           ? 'denied'
           : 'failed';
@@ -808,13 +836,14 @@ export async function openModelingWorkbench(
                   trustedUserInput,
                 );
               const inferredStep = resolved?.context.selectedStep?.ref;
-              const promptFocus =
-                selection && !selection.stepRef && inferredStep
-                  ? await host.focus({
-                      flowId: selection.flowId,
-                      stepRef: inferredStep,
-                    })
-                  : focus;
+              const promptSelection =
+                resolved?.focusSelection ??
+                (selection && !selection.stepRef && inferredStep
+                  ? { flowId: selection.flowId, stepRef: inferredStep }
+                  : undefined);
+              const promptFocus = promptSelection
+                ? await host.focus(promptSelection)
+                : focus;
               if (
                 inferredStep &&
                 (!promptFocus || !sameModelingBase(promptFocus.base, at))
@@ -885,12 +914,20 @@ export async function openModelingWorkbench(
               };
               let result: WorkbenchPromptResult | undefined;
               const writeTurn = host.port.beginTurn(
-                resolved && {
-                  review: resolved.choice,
-                  reviewReadOnly: discussionOnly,
-                  reviewRevision: at.revision,
-                  reviewOccurrences: resolved.occurrences,
-                },
+                resolved
+                  ? {
+                      review: resolved.choice,
+                      reviewReadOnly: discussionOnly,
+                      reviewRevision: at.revision,
+                      reviewOccurrences: resolved.occurrences,
+                      reviewComments: resolved.comments,
+                      reviewDispute: resolved.dispute,
+                      reviewEngineering: resolved.engineering,
+                      reviewEvolution: resolved.evolution,
+                    }
+                  : trustedUserInput && mode === 'W' && selection
+                    ? { variationSelection: selection.flowId }
+                    : undefined,
               );
               let settled = false;
               promptWriteTurn = {
@@ -910,7 +947,13 @@ export async function openModelingWorkbench(
                   text: action.text,
                   signal,
                   readDraftTarget: (at) =>
-                    resolved?.choice ? undefined : host.repairTarget(at),
+                    resolved?.choice ||
+                    resolved?.comments ||
+                    resolved?.dispute ||
+                    resolved?.engineering ||
+                    resolved?.evolution
+                      ? undefined
+                      : host.repairTarget(at),
                   focus: promptFocus && {
                     ref: promptFocus.ref,
                     ...(resolved?.focusField && {
@@ -986,18 +1029,16 @@ export async function openModelingWorkbench(
               candidates = result.candidates;
               // A verified publication stays visible even if the answer is interrupted.
               if (result.status !== 'completed') status = result.status;
-              const instanceBlocked =
-                resolved?.occurrences &&
-                events.some(
-                  (event) =>
-                    event.turnId === nextTurnId &&
-                    event.kind === 'task.blocked' &&
-                    event.code === 'review.instance_shared',
-                );
-              if (instanceBlocked) {
+              const scopeBlock = events.find(
+                (event) =>
+                  event.turnId === nextTurnId &&
+                  event.kind === 'task.blocked' &&
+                  event.code &&
+                  Object.hasOwn(scopedWriteAnswers, event.code),
+              );
+              if (scopeBlock?.kind === 'task.blocked' && scopeBlock.code) {
                 status = 'blocked';
-                answer =
-                  '这项修改会影响共享故事的其他实例，没有保存。若要一起修改，请在原故事中发起；若只改本实例，需要能单独保存的实例设置。';
+                answer = scopedWriteAnswers[scopeBlock.code];
               }
               if (
                 result.blocked &&
@@ -1013,7 +1054,7 @@ export async function openModelingWorkbench(
                   reason: result.blocked,
                   code: result.code,
                 });
-              if (answer && !instanceBlocked && result.sources?.length) {
+              if (answer && !scopeBlock && result.sources?.length) {
                 const current = result.sources.filter((source) =>
                   sameModelingBase(source.base, base),
                 );

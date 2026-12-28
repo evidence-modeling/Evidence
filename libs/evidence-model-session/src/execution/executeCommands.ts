@@ -18,6 +18,7 @@ import {
   stageStoryChanges,
   UpsertStoriesInputSchema,
 } from '../mutations/batchStories.js';
+import { invertDependency, spawnVariation } from '../mutations/evolution.js';
 import { fail, modelIds } from '../mutations/guards.js';
 import { requireStory } from '../mutations/storyMutations.js';
 import { uniqueId } from '../mutations/uniqueId.js';
@@ -137,7 +138,7 @@ export function executeCommands(
     command: Extract<ChangeCommand, { op: 'assumption' | 'dispute' }>;
   }[] = [];
 
-  const reads = readPolicy(commands);
+  const reads = scope.preserveDerivedReads ? 'preserve' : readPolicy(commands);
   return executeDraft(before, {
     onError(error, draft) {
       if (observer) observer.onError(error, draft);
@@ -244,6 +245,35 @@ export function executeCommands(
             break;
           }
 
+          case 'spawn_variation': {
+            if (allowed)
+              fail(
+                'transaction.invalidSource',
+                '未授权登记跨上下文的第二例子。',
+              );
+            const result = spawnVariation(draft, before, cmd);
+            observer?.onResult(result);
+            break;
+          }
+          case 'invert_dependency': {
+            if (allowed)
+              fail('transaction.invalidSource', '未授权反转跨合同依赖。');
+            ctx.flushRoots();
+            const entityCount = draft.entities.length;
+            const { socket } = cmd;
+            const result = invertDependency(
+              draft,
+              ctx.id(cmd.targetConfirmationRef),
+              ctx.id(cmd.providerConfirmationRef),
+              socket.mode === 'reuse'
+                ? { ...socket, ref: ctx.id(socket.ref) }
+                : socket,
+            );
+            ctx.trackHostCreations(entityCount);
+            for (const id of result.createdIds) locations.record(id);
+            observer?.onResult(result);
+            break;
+          }
           default: {
             if (allowed || scope.allowHostCommands !== true)
               fail(

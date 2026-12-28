@@ -20,6 +20,7 @@ const text = z
   .min(1)
   .max(64 * 1024);
 const stepRef = z.string().min(1).max(2048);
+const variationKind = z.enum(['pre_contract', 'roleify_and_invert_dependency']);
 export const ModelingWorkbenchSelectionSchema = z.strictObject({
   flowId: modelingHandle,
   stepRef: stepRef.optional(),
@@ -125,6 +126,8 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
                 'rename',
                 'story',
                 'journey',
+                'spawn_variation',
+                'invert_dependency',
                 'rule',
                 'change_rule',
                 'assumption',
@@ -274,12 +277,25 @@ export const ModelingWorkbenchReviewSchema = z.strictObject({
       id: modelingHandle,
       choice: text.trim().min(1).optional(),
     }),
-    z.strictObject({ kind: z.literal('dispute'), id: modelingHandle }),
     z.strictObject({
-      kind: z.literal('field'),
-      entityId: modelingHandle,
-      fieldName: text,
+      kind: z.literal('dispute'),
+      id: modelingHandle,
+      supplement: z.literal(true).optional(),
     }),
+    z
+      .strictObject({
+        kind: z.literal('field'),
+        entityId: modelingHandle,
+        fieldName: text,
+        challenge: z.literal(true).optional(),
+        engineering: z
+          .enum(['edit_derivation', 'set_derived', 'restore_derivation'])
+          .optional(),
+      })
+      .refine(
+        ({ challenge, engineering }) => !(challenge && engineering),
+        'Choose one field action.',
+      ),
     z.strictObject({ kind: z.literal('entity'), id: modelingHandle }),
     z.strictObject({ kind: z.literal('relationship'), id: modelingHandle }),
     z.strictObject({
@@ -297,9 +313,23 @@ export const ModelingWorkbenchReviewSchema = z.strictObject({
         .min(1)
         .max(50),
     }),
+    z
+      .strictObject({
+        kind: z.literal('variation'),
+        variationKind: variationKind.optional(),
+        comparisonFlowId: modelingHandle.optional(),
+        comparisonStepRef: stepRef.optional(),
+      })
+      .refine(
+        ({ comparisonFlowId, comparisonStepRef }) =>
+          !!comparisonFlowId === !!comparisonStepRef,
+        'Choose both the comparison flow and its occurrence.',
+      ),
     z.strictObject({
       kind: z.literal('comparison'),
       comparisonFlowId: modelingHandle,
+      comparisonStepRef: stepRef.optional(),
+      variationKind: variationKind.optional(),
     }),
     z.strictObject({
       kind: z.literal('gap'),

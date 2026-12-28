@@ -16,6 +16,7 @@ import {
   type RuleCounterexample,
   type StoryStepAST,
 } from '@evidence/schema';
+import { VariationKindSchema } from '@evidence/model-core/change-plan';
 import type { PlanBuilder } from '@evidence/model-core/planning';
 import { origin, reject } from './diagnostics.js';
 import {
@@ -68,6 +69,8 @@ const arities = {
   Assume: 2,
   Counterexample: 2,
   Dispute: 2,
+  Variation: 3,
+  InvertDependency: 3,
 } as const;
 export const compositionArity = (name: string): number | undefined =>
   Object.hasOwn(arities, name)
@@ -643,6 +646,68 @@ export class Composition {
       }
       case 'Use':
         return this.use(at, a, this.story(at, b), record(at, c));
+      case 'Variation': {
+        const source = this.story(at, a);
+        const story = this.story(at, b);
+        const options = record(at, c, ['kind', 'journey']);
+        const kind = VariationKindSchema.optional().safeParse(
+          options.get('kind'),
+        );
+        if (!kind.success)
+          reject(
+            at,
+            'story.variationKind',
+            '第二例子的变化类型无效。',
+            VariationKindSchema.options,
+          );
+        const journey = options.has('journey')
+          ? tagged(at, options.get('journey'), 'journey')
+          : undefined;
+        this.plan.spawnVariation(origin(at), {
+          op: 'spawn_variation',
+          sourceStoryId: source.id,
+          storyId: story.id,
+          ...(kind.data && { variationKind: kind.data }),
+          ...(journey && { journeyId: journey.id }),
+        });
+        return { tag: 'effect' };
+      }
+      case 'InvertDependency': {
+        const target = entityAt(at, a, 'evidence');
+        const provider = entityAt(at, b, 'evidence');
+        const mode = record(at, c).get('mode');
+        if (mode !== 'auto' && mode !== 'reuse' && mode !== 'create')
+          reject(at, 'roleify.socket', '指定角色的创建或复用方式。', [
+            'auto',
+            'reuse',
+            'create',
+          ]);
+        const options = record(
+          at,
+          c,
+          mode === 'reuse'
+            ? ['mode', 'role']
+            : mode === 'create'
+              ? ['mode', 'label']
+              : ['mode'],
+        );
+        const socket =
+          mode === 'reuse'
+            ? ({
+                mode,
+                ref: entityAt(at, options.get('role'), 'role', 'evidence').id,
+              } as const)
+            : mode === 'create'
+              ? ({ mode, label: text(at, options.get('label')) } as const)
+              : ({ mode } as const);
+        this.plan.invertDependency(origin(at), {
+          op: 'invert_dependency',
+          targetConfirmationRef: target.id,
+          providerConfirmationRef: provider.id,
+          socket,
+        });
+        return { tag: 'effect' };
+      }
       case 'ChangeStep':
       case 'RemoveStep': {
         const ref = tagged(at, a, 'step');
@@ -656,17 +721,32 @@ export class Composition {
             id,
           );
         else {
-          const options = record(at, b, ['asOf', 'values', 'remove']);
+          const options = record(at, b, [
+            'asOf',
+            'values',
+            'remove',
+            'activity',
+            'narration',
+          ]);
           const next = {
             ...old,
-            values: {
-              ...old.values,
-              ...values(
-                at,
-                options.get('values'),
-                this.plan.resolve(origin(at), old.workObjectRef),
-              ),
-            },
+            ...(options.has('activity') && {
+              activity: text(at, options.get('activity')),
+            }),
+            ...(options.has('narration') && {
+              narration: text(at, options.get('narration')),
+            }),
+            values:
+              options.has('values') || options.has('remove')
+                ? {
+                    ...old.values,
+                    ...values(
+                      at,
+                      options.get('values'),
+                      this.plan.resolve(origin(at), old.workObjectRef),
+                    ),
+                  }
+                : old.values,
           };
           if (options.has('asOf')) next.asOf = clock(at, options.get('asOf'));
           if (options.has('remove'))

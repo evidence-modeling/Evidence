@@ -120,6 +120,7 @@ export function differences(
   refs: References,
   targets?: Targets,
   review?: AssumptionCorrection,
+  supplementId?: string,
 ) {
   const model = diffDomainModels(before, after);
   const impact: Preview['impact'] = [],
@@ -175,6 +176,11 @@ export function differences(
         kind === 'assumption' ? 'ai_assumed' : 'pending_review';
       const priorStatus = previous && Reflect.get(previous, 'status');
       const nextStatus = value && Reflect.get(value, 'status');
+      const supplemented =
+        kind === 'dispute' &&
+        key === supplementId &&
+        priorStatus === 'gap_reported' &&
+        nextStatus === 'pending_review';
       // Opening a review does not decide it. A previously accepted dispute may
       // reopen when its proof changes, but the evidence edit still needs approval.
       const reopensDispute =
@@ -185,11 +191,12 @@ export function differences(
         !value ||
         (nextStatus !== priorStatus &&
           !(previous
-            ? authorizedOverride || reopensDispute
+            ? authorizedOverride || reopensDispute || supplemented
             : nextStatus === draftStatus))
       )
         reviewDecision = true;
-      if (previous && priorStatus !== draftStatus) approvals.add(item);
+      if (previous && priorStatus !== draftStatus && !supplemented)
+        approvals.add(item);
     }
     if (!previous || !value) {
       if (targets) allowed = false;

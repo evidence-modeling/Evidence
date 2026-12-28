@@ -325,6 +325,44 @@ it('still reports an all-slot story without a bound journey', () => {
   });
 });
 
+it('requires success for designated replay IDs without blocking on other pre-existing gaps', () => {
+  const before = createRehearsablePaymentModel();
+  const [basis] = before.stories;
+  const draft = structuredClone(basis!);
+  draft.id = 'old-unclocked';
+  delete draft.steps[2]!.asOf;
+  before.stories.push(draft);
+  const variant = { ...basis!, id: 'new-example', title: '第二例' };
+  const after = { ...before, stories: [...before.stories, variant] };
+  const plan = planFor([variant]);
+  plan.affectedFlows.push(basis!.id, draft.id);
+  const required = new Set([basis!.id, variant.id]);
+  const replay = rehearseCandidate(
+    before,
+    after,
+    plan,
+    base,
+    'preview',
+    undefined,
+    required,
+  );
+  expect(replay).toMatchObject({
+    rehearsals: [
+      { title: basis!.title, passed: true },
+      { title: draft.title, passed: false, gaps: [{ introduced: false }] },
+      { title: variant.title, passed: true },
+    ],
+    diagnostics: [],
+    questions: [],
+    requiredReplaysPassed: true,
+  });
+  required.add(draft.id);
+  expect(
+    rehearseCandidate(before, after, plan, base, 'preview', undefined, required)
+      .requiredReplaysPassed,
+  ).toBe(false);
+});
+
 it('allows approval of an evidence rename while displaying the same actor rejection', async () => {
   const document = createRehearsablePaymentModel();
   const steps = document.stories[0]!.steps;

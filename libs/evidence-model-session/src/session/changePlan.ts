@@ -55,6 +55,22 @@ function readablePayload(cmd: ChangeCommand): boolean {
       return isRecord(cmd.story);
     case 'journey':
       return isRecord(cmd.journey);
+    case 'spawn_variation':
+      return (
+        typeof cmd.sourceStoryId === 'string' &&
+        typeof cmd.storyId === 'string' &&
+        (cmd.journeyId === undefined || typeof cmd.journeyId === 'string')
+      );
+    case 'invert_dependency':
+      return (
+        typeof cmd.targetConfirmationRef === 'string' &&
+        typeof cmd.providerConfirmationRef === 'string' &&
+        isRecord(cmd.socket) &&
+        (cmd.socket.mode === 'auto' ||
+          (cmd.socket.mode === 'reuse' && typeof cmd.socket.ref === 'string') ||
+          (cmd.socket.mode === 'create' &&
+            typeof cmd.socket.label === 'string'))
+      );
     case 'rule':
       if (
         !cmd.rule ||

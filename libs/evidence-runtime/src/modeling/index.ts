@@ -12,6 +12,8 @@ import {
 } from '@evidence/mcp/modeling';
 import type {
   AuthoringPlan,
+  ChangePlan,
+  PlanExecutionScope,
   PlanScope,
   RepresentationGrant,
 } from '@evidence/model-core/change-plan';
@@ -49,8 +51,21 @@ import {
 import { denied, unknown, lifetime } from './receipts.js';
 import {
   preservesOtherReviewOccurrences,
+  validateReviewComments,
+  type ReviewCommentScope,
   type ReviewOccurrenceScope,
 } from './reviewOccurrences.js';
+import {
+  matchesReviewDispute,
+  prepareReviewDispute,
+  type ReviewDisputeScope,
+} from './reviewDisputes.js';
+import {
+  resolveEvolutionContext,
+  validateEvolutionWrite,
+  type EvolutionReviewContext,
+} from './evolution.js';
+import type { ReviewEngineeringScope } from './reviewContext.js';
 import {
   Workspace,
   type ActiveModelingEditor,
@@ -81,6 +96,11 @@ export interface ModelingPromptOptions {
   reviewReadOnly?: boolean;
   reviewRevision?: number;
   reviewOccurrences?: ReviewOccurrenceScope;
+  reviewComments?: ReviewCommentScope;
+  reviewDispute?: ReviewDisputeScope;
+  reviewEngineering?: ReviewEngineeringScope;
+  reviewEvolution?: EvolutionReviewContext;
+  variationSelection?: string;
 }
 
 export interface ModelingGrant extends PlanScope {
@@ -332,7 +352,15 @@ export async function openModelingWorkspace(
   ): Promise<Result> {
     const { base, session, snapshot } = current;
     const { operationId } = args;
-    const decision = turn?.options.review;
+    const options = turn?.options;
+    const decision = options?.review;
+    const occurrenceScope = options?.reviewOccurrences;
+    const commentScope = options?.reviewComments;
+    const disputeScope = options?.reviewDispute;
+    const engineering = options?.reviewEngineering;
+    let evolution = options?.reviewEvolution;
+    const scopedDraft =
+      decision || commentScope || disputeScope || engineering || evolution;
     if (!authorized(authority, signal) || (turn && writeTurn !== turn))
       return denied(operationId, 'grant.revoked');
     if (turn && (turn.candidate || turn.proposal || turn.conflict)) {
@@ -347,7 +375,7 @@ export async function openModelingWorkspace(
         : denied(operationId, 'workspace.uncertain');
     if (proposal && args.intent === 'preview')
       return denied(operationId, 'proposal.pending');
-    if (decision && 'editId' in args && turn?.reviewDraft !== args.editId)
+    if (scopedDraft && 'editId' in args && turn?.reviewDraft !== args.editId)
       return denied(operationId, 'review.edit_required');
     const start = drafts.begin(args, g.evidenceVersion ?? 'initial');
     if (!start.ok) return start.response;
@@ -358,7 +386,7 @@ export async function openModelingWorkspace(
       proposal = undefined;
     }
     const { draft } = start;
-    if (turn && decision) turn.reviewDraft = draft.editId;
+    if (turn && scopedDraft) turn.reviewDraft = draft.editId;
     const common = { operationId, committed: false as const };
     const edit = {
       ...common,
@@ -367,7 +395,7 @@ export async function openModelingWorkspace(
     };
     const guarded =
       args.intent === 'apply' &&
-      (!!decision || host?.requireRehearsal || args.requireRehearsal);
+      (!!scopedDraft || host?.requireRehearsal || args.requireRehearsal);
     function invalid(diagnostics: ModelingDiagnostic[]): Result {
       const repeated = drafts.failure(draft, diagnostics, 'invalid');
       return {
@@ -376,6 +404,12 @@ export async function openModelingWorkspace(
         diagnostics,
         ...(repeated && { repairBlocked: true as const }),
       };
+    }
+    function scopedDenial(reason: string): Result {
+      drafts.discard(draft.editId);
+      const result = denied(operationId, reason);
+      if (turn && args.intent === 'apply') turn.conflict = result;
+      return result;
     }
     function askForFacts(issues: ModelingDiagnostic[]): Result {
       drafts.failure(draft, issues, 'needs_facts');
@@ -411,10 +445,11 @@ export async function openModelingWorkspace(
     const facts: string[] = [];
     // Only domain permissions enter the engine. Tool metadata, approval rights
     // and the manual editor's host-command authority do not cross this boundary.
-    const scope: PlanScope = {
+    const scope: PlanExecutionScope = {
       contexts: g.contexts,
       createContexts: g.createContexts,
       grants: g.grants,
+      ...(commentScope || disputeScope ? { preserveDerivedReads: true } : {}),
     };
     const compileScope = {
       ...scope,
@@ -438,17 +473,102 @@ export async function openModelingWorkspace(
     if (compiled.status === 'needs_facts')
       return askForFacts(compiled.questions);
     if (compiled.status === 'invalid') return invalid(compiled.diagnostics);
-    const plan = assumption
+    if (engineering) {
+      const [entry] = compiled.plan.commands;
+      const command = entry?.command;
+      const matching =
+        engineering.operation === 'edit_derivation'
+          ? command?.op === 'change_rule' &&
+            command.ref === engineering.ruleId &&
+            command.expression !== undefined &&
+            command.counterexamples === undefined
+          : command?.op === 'rule' &&
+            command.rule.kind === 'derivation' &&
+            command.rule.target.entityRef === engineering.entityId &&
+            command.rule.target.attribute === engineering.fieldName;
+      if (compiled.plan.commands.length !== 1 || !matching)
+        return scopedDenial('review.engineering_outside_scope');
+    }
+    if (
+      evolution?.variationKind !== 'roleify_and_invert_dependency' &&
+      compiled.plan.commands.some(
+        ({ command }) => command.op === 'invert_dependency',
+      )
+    )
+      return scopedDenial('review.inversion_not_authorized');
+    const variation = compiled.plan.commands.find(
+      ({ command }) => command.op === 'spawn_variation',
+    )?.command;
+    if (!evolution && variation?.op === 'spawn_variation') {
+      if (variation.variationKind === 'roleify_and_invert_dependency')
+        return scopedDenial('review.inversion_not_authorized');
+      try {
+        evolution = resolveEvolutionContext(
+          doc,
+          options?.variationSelection ?? variation.sourceStoryId,
+          {
+            kind: 'variation',
+            ...(options?.variationSelection
+              ? {}
+              : { variationKind: variation.variationKind }),
+          },
+          refs.storyIndex(doc, base),
+        );
+      } catch (error) {
+        if (
+          !(error instanceof Error) ||
+          error.message !== 'review.target_stale'
+        )
+          throw error;
+        return scopedDenial('review.target_stale');
+      }
+    }
+    let disputeChallenge: AuthoringPlan | undefined;
+    let supplement: ChangePlan | undefined;
+    if (disputeScope) {
+      const review = prepareReviewDispute(
+        refs.storyIndex(doc, base),
+        compiled.plan,
+        disputeScope,
+      );
+      if (review.status === 'outside_scope')
+        return scopedDenial('review.dispute_outside_scope');
+      if (review.status === 'evidence_unavailable') {
+        const { origin } = review;
+        if (origin.kind !== 'eml') throw Error('EML 计划缺少源码位置。');
+        return askForFacts([
+          {
+            code: 'review.evidence_unavailable',
+            message: '哪张现有凭证的具体字段能补足这项争议？',
+            line: origin.line,
+            column: origin.column,
+          },
+        ]);
+      }
+      if (review.status === 'challenge') disputeChallenge = review.plan;
+      else supplement = review.plan;
+    }
+    const authored = disputeChallenge ?? compiled.plan;
+    const requiredReplays = evolution && new Set([evolution.baseFlowId]);
+    if (requiredReplays && evolution) {
+      if (evolution.comparisonFlowId)
+        requiredReplays.add(evolution.comparisonFlowId);
+      if (variation?.op === 'spawn_variation') {
+        requiredReplays.add(variation.storyId);
+        if (variation.journeyId) requiredReplays.add(variation.journeyId);
+      }
+    }
+    const reviewFlows = assumption
+      ? assumption.targetRefs.map(({ storyId }) => storyId)
+      : requiredReplays && [...requiredReplays];
+    const plan = reviewFlows?.some((id) => !authored.affectedFlows.includes(id))
       ? {
-          ...compiled.plan,
+          ...authored,
           affectedFlows: [
-            ...new Set([
-              ...compiled.plan.affectedFlows,
-              ...assumption.targetRefs.map(({ storyId }) => storyId),
-            ]),
+            ...new Set([...authored.affectedFlows, ...reviewFlows]),
           ],
         }
-      : compiled.plan;
+      : authored;
     const preflight = measureStage(
       host?.observe,
       'preflight',
@@ -457,10 +577,12 @@ export async function openModelingWorkspace(
         // These grants belong only to this isolated candidate. They never enter
         // the task's authority, and publication needs two distinct decisions.
         const prepared = session.preparePlan(
-          plan,
-          requested.length
-            ? { ...scope, grants: [...(g.grants ?? []), ...requested] }
-            : scope,
+          supplement ?? plan,
+          supplement
+            ? { ...scope, allowHostCommands: true }
+            : requested.length
+              ? { ...scope, grants: [...(g.grants ?? []), ...requested] }
+              : scope,
           decision && { id: decision.assumptionId, choice: decision.choice },
         );
         if (prepared.status === 'invalid' || prepared.status === 'stale')
@@ -472,6 +594,7 @@ export async function openModelingWorkspace(
           refs,
           g.mode === 'A' ? (g.targets ?? []) : undefined,
           assumption && decision && { assumption, choice: decision.choice },
+          supplement && disputeScope?.disputeId,
         );
         const forbidden =
           !delta.allowed ||
@@ -549,25 +672,42 @@ export async function openModelingWorkspace(
           : 'review.correction_mismatch',
       );
     }
-    const occurrences = turn?.options.reviewOccurrences;
     if (
-      occurrences &&
+      occurrenceScope &&
       delta.changes.length &&
       !preservesOtherReviewOccurrences(
         refs.storyIndex(doc, base),
         prepared.document,
-        occurrences,
+        occurrenceScope,
       )
-    ) {
-      drafts.discard(draft.editId);
-      const result = denied(operationId, 'review.instance_shared');
-      if (args.intent === 'apply') turn!.conflict = result;
-      return result;
+    )
+      return scopedDenial('review.instance_shared');
+    if (commentScope && delta.changes.length) {
+      const reason = validateReviewComments(
+        doc,
+        prepared.document,
+        commentScope,
+      );
+      if (reason) return scopedDenial(reason);
+    }
+    if (
+      disputeScope &&
+      !matchesReviewDispute(doc, prepared.document, disputeScope)
+    )
+      return scopedDenial('review.dispute_outside_scope');
+    if (evolution) {
+      const reason = validateEvolutionWrite(
+        doc,
+        prepared.document,
+        plan,
+        evolution,
+      );
+      if (reason) return scopedDenial(reason);
     }
     const { diff, impact, requiredApprovals } = delta;
     const approvals = g.approveEach ? impact : requiredApprovals;
     const candidate =
-      (guarded || args.intent === 'preview') &&
+      (guarded || evolution || args.intent === 'preview') &&
       delta.changes.length &&
       plan.affectedFlows.length
         ? rehearseCandidate(
@@ -577,12 +717,15 @@ export async function openModelingWorkspace(
             base,
             operationId,
             host?.observe,
+            requiredReplays,
           )
         : undefined;
-    if (guarded && candidate) {
+    if (args.intent === 'apply' && (guarded || evolution) && candidate) {
       const { questions, diagnostics } = candidate;
       if (questions.length) return askForFacts(questions);
       if (diagnostics.length) return invalid(diagnostics);
+      if (candidate.requiredReplaysPassed === false)
+        return scopedDenial('review.evolution_replay_failed');
     }
     if (delta.changes.length) {
       const diagnostics = validateCandidateCounterexamples(
@@ -652,7 +795,7 @@ export async function openModelingWorkspace(
         base,
         draft.editId,
         draft.editVersion,
-        plan,
+        supplement ?? plan,
         prepared.document,
         delta,
         authority,
@@ -725,9 +868,7 @@ export async function openModelingWorkspace(
     if (options?.reviewReadOnly)
       return Promise.resolve(denied(id, 'review.discussion_only'));
     const fingerprint = digest(
-      options?.review || options?.reviewOccurrences
-        ? [args, options.review ?? null, options.reviewOccurrences ?? null]
-        : args,
+      options && Object.keys(options).length ? [args, options] : args,
     );
     const authority = digest(g);
     const running = inflight.get(id);

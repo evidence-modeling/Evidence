@@ -228,6 +228,9 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
         direct(journey.prerequisites!, j, [...path, 'prerequisites']);
     }
     if (!storyUsers) continue;
+    for (const [j, tag] of (journey.tags ?? []).entries())
+      if (tag === `variation:${id}`)
+        change(journey.tags!, j, [...path, 'tags', j], `variation:${newId}`);
     direct(journey, 'rootStoryId', path);
     for (const [j, binding] of (journey.prerequisiteBindings ?? []).entries()) {
       const bindingPath = [...path, 'prerequisiteBindings', j];

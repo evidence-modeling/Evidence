@@ -210,40 +210,18 @@ export function planVariation(
   }: z.output<typeof operatorContracts.spawn_variation_story.inputSchema>,
   model: Readonly<DomainModelDocument>,
 ) {
-  const source = model.stories.find(({ id }) => id === sourceStoryId);
-  const context = model.entities.find(
-    ({ id }) => id === story.primaryContextRef,
-  );
-  if (
-    !source ||
-    source.primaryContextRef === story.primaryContextRef ||
-    context?.category !== 'context'
-  )
-    fail('operator.rejected', '第二例子须有独立上下文和有效的主线。');
-  if (variationKind === 'pre_contract' && context.kind !== 'pre_contract')
-    fail('operator.rejected', '签约前的第二例子需要一个协商渠道。');
-  if (
-    variationKind === 'roleify_and_invert_dependency' &&
-    !journey?.roleBindings?.some(
-      ({ providerStoryId }) => providerStoryId === story.id,
-    )
-  )
-    fail('operator.rejected', '第二个履约方式须绑定到主线已有的接收环节。');
   if (model.stories.some((s) => s.id === story.id))
     fail('id.duplicate', `故事 ${story.id} 已存在。`);
+  plan.add({ op: 'story', story: { ...story, title, description } }, 'story');
+  if (journey) plan.add({ op: 'journey', journey }, 'journey');
   plan.add(
     {
-      op: 'story',
-      story: {
-        ...story,
-        title,
-        description,
-        tags: [
-          ...new Set([...(story.tags ?? []), `variation:${sourceStoryId}`]),
-        ],
-      },
+      op: 'spawn_variation',
+      sourceStoryId,
+      storyId: story.id,
+      ...(variationKind && { variationKind }),
+      ...(journey && { journeyId: journey.id }),
     },
     'story',
   );
-  if (journey) plan.add({ op: 'journey', journey }, 'journey');
 }

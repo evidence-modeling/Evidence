@@ -8,12 +8,18 @@ import {
   MODELING_WORKBENCH_VERSION,
   ModelingGetStateResponseSchema,
   ModelingWorkbenchEventSchema,
+  ModelingWorkbenchReviewSchema,
   type ModelingRef,
   type ModelingWorkbenchAction,
   type ModelingWorkbenchEvent,
+  type ModelingWorkbenchSelection,
 } from '@evidence/protocol/modeling';
 import { parseRequest, parseResult, type Method } from '@evidence/protocol';
-import type { Assumption, DomainModelDocument } from '@evidence/schema';
+import type {
+  Assumption,
+  DisputePlayback,
+  DomainModelDocument,
+} from '@evidence/schema';
 import { afterEach, expect, it } from 'vitest';
 import { openEditor } from '../editor.js';
 import { createRuntimeHost } from '../host.js';
@@ -67,7 +73,7 @@ function reviewFixture() {
 
 async function persistReview(
   document: DomainModelDocument,
-  selection: { flowId: string; stepRef: string },
+  selection: ModelingWorkbenchSelection | undefined,
 ) {
   const root = await mkdtemp(join(tmpdir(), 'evidence-scoped-review-'));
   cleanups.push(() => rm(root, { force: true, recursive: true }));
@@ -79,17 +85,20 @@ async function openReview(
   prompt: WorkbenchPromptFactory,
   approveEach?: boolean,
   document = reviewFixture().document,
-  selection = { flowId: 'payment', stepRef: 'payment#sign' },
+  selection: ModelingWorkbenchSelection | null = {
+    flowId: 'payment',
+    stepRef: 'payment#sign',
+  },
   mode: 'R' | 'W' = 'W',
 ) {
-  const { root } = await persistReview(document, selection);
+  const { root } = await persistReview(document, selection ?? undefined);
   const editor = await openEditor(root);
   cleanups.push(() => editor.close(true));
   const taskId = randomUUID();
   const events: ModelingWorkbenchEvent[] = [];
   const workbench = await openModelingWorkbench(editor, {
     taskId,
-    selection,
+    selection: selection ?? undefined,
     authorize: () => ({
       task: taskId,
       client: 'desktop',
@@ -824,6 +833,992 @@ it('does not publish a shared template edit in response to a review of one journ
   });
   expect(editor.snapshot().document).toEqual(baseline.document);
   expect(editor.snapshot().checkpoints).toEqual([]);
+});
+
+function reviewSubmission(afterExecute?: () => Promise<void>) {
+  let program = '';
+  const receipts: unknown[] = [];
+  const prompt: WorkbenchPromptFactory = ({ port }) => ({
+    async run({ signal }) {
+      const state = ModelingGetStateResponseSchema.parse(
+        await port.call('get_state', {}),
+      );
+      if (state.status !== 'ok') throw Error(state.status);
+      receipts.push(
+        await port.call(
+          'execute',
+          {
+            base: state.base,
+            operationId: randomUUID(),
+            intent: 'apply',
+            description: '处理当前审阅对象',
+            program,
+          },
+          signal,
+        ),
+      );
+      await afterExecute?.();
+      return { status: 'completed' };
+    },
+  });
+  return {
+    prompt,
+    receipts,
+    setProgram(value: string) {
+      program = value;
+    },
+  };
+}
+
+function paymentVariation(options: { time?: string; amount?: number } = {}) {
+  const { time = '2026-01-01T00:30:00Z', amount = 100 } = options;
+  const suffix = amount === 200 ? '17' : '18';
+  return `const c = FindContext("采购合同上下文")
+const buyer = FindRole(c, "买方")
+const seller = FindRole(c, "卖方")
+const base = FindStory("正常付款")
+const second = Story("第二例付款", {context:c,provenance:"simulation"})
+const ordered = Perform(second, FindEvidence(c,"采购合同"), {id:"sign",actor:buyer,target:seller,activity:"签署",asOf:"2026-01-01T00:00:00Z",values:{id:"contract-${suffix}",quantity:${amount / 100}}})
+const billed = Perform(second, FindEvidence(c,"付款请求"), {id:"request",actor:seller,target:buyer,activity:"发起",asOf:"2026-01-01T00:00:00Z",values:{id:"request-${suffix}",expiredAt:"2026-01-01T01:00:00Z",requestedMinorUnits:${amount}},basedOn:[ordered]})
+Perform(second, FindEvidence(c,"付款确认"), {id:"confirm",actor:buyer,target:seller,activity:"确认",${time ? `asOf:${JSON.stringify(time)},` : ''}values:{paidMinorUnits:${amount}},basedOn:[billed]})
+Variation(base,second,{})`;
+}
+
+it.each(['comparison', 'variation'] as const)(
+  'binds a variant-only occurrence to its actual flow during %s',
+  async (kind) => {
+    const { document, story } = reviewFixture();
+    document.stories.push({
+      ...story,
+      id: 'existing-example',
+      title: '既有第二例',
+      tags: ['variation:payment'],
+    });
+    let context: unknown;
+    let focused: unknown;
+    const { workbench, editor, events } = await openReview(
+      ({ port }) => ({
+        async run(input) {
+          context = input.review?.context;
+          focused = await port.call(
+            'inspect',
+            { view: 'sources', ref: input.focus?.ref, limit: 1 },
+            input.signal,
+          );
+          return { status: 'completed', answer: '所选变化点。' };
+        },
+      }),
+      false,
+      document,
+      { flowId: 'payment' },
+    );
+    const revision = editor.snapshot().revision;
+    const ask = (comparisonStepRef: string) =>
+      workbench.run(
+        randomUUID(),
+        {
+          kind: 'prompt',
+          text: '请按选中的变化点处理。',
+          review: ModelingWorkbenchReviewSchema.parse({
+            revision,
+            target: {
+              kind,
+              comparisonFlowId: 'existing-example',
+              comparisonStepRef,
+            },
+          }),
+        },
+        { trustedUserInput: true },
+      );
+    await ask('payment#request');
+    expect(events.at(-2)).toMatchObject({
+      kind: 'task.blocked',
+      code: 'review.target_stale',
+    });
+    expect(focused).toBeUndefined();
+
+    await ask('existing-example#request');
+    expect(context).toMatchObject({
+      intent: kind === 'comparison' ? 'discussion' : 'draft',
+      flow: { id: 'payment' },
+      selectedStep: { ref: 'existing-example#request' },
+      review: { comparisonStep: { ref: 'existing-example#request' } },
+    });
+    expect(focused).toMatchObject({
+      status: 'ok',
+      data: { focus: { flowTitle: '既有第二例', stepId: 'request' } },
+    });
+    await ask('existing-example#confirm');
+    expect(events.at(-2)).toMatchObject({
+      kind: 'task.blocked',
+      code: 'review.scope_changed',
+    });
+  },
+);
+
+it('keeps plain comparison questions read-only despite a write-capable grant', async () => {
+  const { document, story } = reviewFixture();
+  document.stories.push({
+    ...story,
+    id: 'existing-example',
+    title: '既有第二例',
+    tags: ['variation:payment'],
+  });
+  const submission = reviewSubmission();
+  const { workbench, editor } = await openReview(
+    submission.prompt,
+    false,
+    document,
+  );
+  const before = editor.snapshot();
+  submission.setProgram(paymentVariation());
+  await workbench.run(
+    randomUUID(),
+    {
+      kind: 'prompt',
+      text: '两例的付款条件有什么不同？',
+      review: {
+        revision: before.revision,
+        target: { kind: 'comparison', comparisonFlowId: 'existing-example' },
+      },
+    },
+    { trustedUserInput: true },
+  );
+  expect(submission.receipts.at(-1)).toMatchObject({
+    status: 'denied',
+    reason: 'review.discussion_only',
+  });
+  expect(editor.snapshot().document).toEqual(before.document);
+});
+
+it('validates manually registered variations without a selection', async () => {
+  const { document } = reviewFixture();
+  const { workbench, editor, events } = await openReview(
+    reviewSubmission().prompt,
+    false,
+    document,
+    null,
+  );
+  const before = editor.snapshot();
+  for (const [program, code] of [
+    [
+      `${paymentVariation()}\nChangeStep(base.confirm,{narration:"覆写原例说明"})`,
+      'review.evolution_baseline_changed',
+    ],
+    [
+      paymentVariation({ amount: 200 }),
+      'review.evolution_distinct_example_required',
+    ],
+  ] as const) {
+    await workbench.run(randomUUID(), {
+      kind: 'eml',
+      intent: 'apply',
+      program,
+    });
+    expect(events.at(-2)).toMatchObject({ kind: 'task.blocked', code });
+    expect(editor.snapshot().document).toEqual(before.document);
+  }
+  await workbench.run(randomUUID(), {
+    kind: 'eml',
+    intent: 'apply',
+    program: paymentVariation(),
+  });
+  expect(events.at(-1), JSON.stringify(events.at(-2))).toMatchObject({
+    kind: 'task.finished',
+    saved: true,
+  });
+  const saved = editor.snapshot();
+  expect(saved.document.stories).toEqual([
+    ...before.document.stories,
+    expect.objectContaining({
+      title: '第二例付款',
+      tags: ['variation:payment'],
+    }),
+  ]);
+  expect(saved.checkpoints).toHaveLength(1);
+});
+
+it.each(['base', 'variant'] as const)(
+  'does not register a variation while its %s cannot replay',
+  async (unplayable) => {
+    const { document, story } = reviewFixture();
+    if (unplayable === 'base') delete story.steps[2]!.asOf;
+    const { workbench, editor, events } = await openReview(
+      reviewSubmission().prompt,
+      false,
+      document,
+      null,
+    );
+    const before = editor.snapshot();
+    await workbench.run(randomUUID(), {
+      kind: 'eml',
+      intent: 'apply',
+      program: paymentVariation(unplayable === 'variant' ? { time: '' } : {}),
+    });
+    expect(events.at(-2)).toMatchObject({
+      kind: 'task.blocked',
+      ...(unplayable === 'base'
+        ? { code: 'review.evolution_replay_failed' }
+        : { reason: 'facts' }),
+    });
+    expect(editor.snapshot().document).toEqual(before.document);
+  },
+);
+
+it('does not propagate local step commentary into another flow using that step', async () => {
+  const { document, provider } = repeatedJourney();
+  const submission = reviewSubmission();
+  const { workbench, editor } = await openReview(
+    submission.prompt,
+    false,
+    document,
+    {
+      flowId: provider.id,
+      stepRef: 'provider#sign',
+    },
+  );
+  const initial = editor.snapshot();
+  submission.setProgram(
+    `ChangeStep(Step(FindStory(${JSON.stringify(provider.title)}), "sign"), {narration:"这是本例的说明。"})`,
+  );
+  await workbench.run(
+    randomUUID(),
+    {
+      kind: 'prompt',
+      text: '只补本例的说明',
+      review: {
+        revision: initial.revision,
+        target: {
+          kind: 'comments',
+          comments: [
+            { storyId: provider.id, stepId: 'sign', comment: '只说明本例' },
+          ],
+        },
+      },
+    },
+    { trustedUserInput: true },
+  );
+  expect(submission.receipts.at(-1)).toMatchObject({
+    status: 'denied',
+    reason: 'review.instance_shared',
+  });
+  expect(editor.snapshot().document).toEqual(initial.document);
+});
+
+it('applies a versioned batch to the named sample and commentary only, with one undo', async () => {
+  const submission = reviewSubmission();
+  const { workbench, editor, events } = await openReview(
+    submission.prompt,
+    false,
+    undefined,
+    { flowId: 'payment' },
+  );
+  const initial = editor.snapshot();
+  expect(initial.document.readStories).toEqual([]);
+  const [story] = initial.document.stories;
+  const [sign, request] = story!.steps;
+  const time = '2025-12-31T23:59:00Z';
+  const narration = '确认协议后，卖方向买方提出付款申请。';
+  const action: ModelingWorkbenchAction = {
+    kind: 'prompt',
+    text: '处理三条修改意见',
+    review: {
+      revision: initial.revision,
+      target: {
+        kind: 'comments',
+        comments: [
+          {
+            storyId: 'payment',
+            stepId: 'sign',
+            stepRef: 'payment#sign',
+            fieldName: 'asOf',
+            comment: '更新签署时间',
+          },
+          {
+            storyId: 'payment',
+            stepId: 'sign',
+            stepRef: 'payment#sign',
+            fieldName: 'id',
+            comment: '更正签约凭证编号',
+          },
+          {
+            storyId: 'payment',
+            stepId: 'request',
+            stepRef: 'payment#request',
+            comment: '说明付款申请的当事人',
+          },
+        ],
+      },
+    },
+  };
+  const signTimeOnly = `const flow = FindStory("正常付款")
+ChangeStep(Step(flow, "sign"), {asOf:${JSON.stringify(time)}})`;
+  const requestNote = `ChangeStep(Step(flow, "request"), {narration:${JSON.stringify(narration)}})`;
+  const good = `${signTimeOnly}\n${requestNote}\nChangeStep(Step(flow, "sign"), {values:{id:"contract-corrected"}})`;
+  for (const partial of [signTimeOnly, `${signTimeOnly}\n${requestNote}`]) {
+    submission.setProgram(partial);
+    await workbench.run(randomUUID(), action, { trustedUserInput: true });
+    expect(submission.receipts.at(-1)).toMatchObject({
+      status: 'denied',
+      reason: 'review.comments_incomplete',
+    });
+    expect(editor.snapshot().document).toEqual(initial.document);
+  }
+  submission.setProgram(
+    `${good}\nChangeStep(Step(flow, "request"), {values:{id:"unrequested-new-id"}})`,
+  );
+  await workbench.run(randomUUID(), action, { trustedUserInput: true });
+  expect(
+    submission.receipts.at(-1),
+    JSON.stringify(submission.receipts.at(-1)),
+  ).toMatchObject({
+    status: 'denied',
+    reason: 'review.comments_outside_scope',
+  });
+  expect(editor.snapshot().document).toEqual(initial.document);
+
+  const context = initial.document.entities.find(
+    ({ id }) => id === story!.primaryContextRef,
+  )!;
+  const contract = initial.document.entities.find(
+    ({ id }) => id === sign!.workObjectRef,
+  )!;
+  submission.setProgram(
+    `${good}\nconst context = FindContext(${JSON.stringify(context.label)})\nconst contract = FindEvidence(context, ${JSON.stringify(contract.label)})\nChangeRule(FindRule(context, "协议总金额派生"), contract.quantity)`,
+  );
+  await workbench.run(randomUUID(), action, { trustedUserInput: true });
+  expect(
+    submission.receipts.at(-1),
+    JSON.stringify(submission.receipts.at(-1)),
+  ).toMatchObject({
+    status: 'denied',
+    reason: 'review.comments_outside_scope',
+  });
+  expect(editor.snapshot().checkpoints).toEqual([]);
+
+  submission.setProgram(good);
+  await workbench.run(randomUUID(), action, { trustedUserInput: true });
+  const { document, checkpoints } = editor.snapshot();
+  expect(document).toEqual({
+    ...initial.document,
+    stories: [
+      {
+        ...story,
+        steps: [
+          {
+            ...sign,
+            asOf: time,
+            values: { ...sign!.values, id: 'contract-corrected' },
+          },
+          { ...request, narration },
+          ...story!.steps.slice(2),
+        ],
+      },
+    ],
+  });
+  expect(checkpoints).toHaveLength(1);
+  const commit = events.find((event) => event.kind === 'model.committed');
+  if (!commit) throw Error('No scoped comment commit');
+  await workbench.run(randomUUID(), action, { trustedUserInput: true });
+  expect(submission.receipts).toHaveLength(5);
+  expect(events.at(-2)).toMatchObject({
+    kind: 'task.blocked',
+    code: 'review.revision_stale',
+  });
+  await workbench.run(randomUUID(), {
+    kind: 'undo',
+    base: commit.base,
+    checkpoint: { kind: 'checkpoint', id: commit.checkpoint.id },
+  });
+  expect(editor.snapshot().document).toEqual(initial.document);
+});
+
+it.each(['edit_derivation', 'set_derived', 'restore_derivation'] as const)(
+  'authorizes only the selected engineering operation: %s',
+  async (engineering) => {
+    const { document, story, sign } = reviewFixture();
+    const context = document.entities.find(
+      ({ id }) => id === story.primaryContextRef,
+    )!;
+    const contract = document.entities.find(
+      ({ id }) => id === sign.workObjectRef,
+    )!;
+    const existing = engineering === 'edit_derivation';
+    const fieldName = existing ? 'total_minor_units' : 'quantity_check';
+    if (!existing) {
+      contract.attributes!.push({
+        name: fieldName,
+        label: '订单数量校对',
+        meaning: '校对采购的数量',
+        valueType: 'int',
+        required: false,
+        ...(engineering === 'restore_derivation' && {
+          source: { kind: 'fact' as const },
+        }),
+      });
+      sign.values[fieldName] = 2;
+    }
+    const prefix = `const context = FindContext(${JSON.stringify(context.label)})
+const contract = FindEvidence(context, ${JSON.stringify(contract.label)})`;
+    const formula = `${prefix}\n${
+      existing
+        ? 'ChangeRule(FindRule(context, "协议总金额派生"), contract.quantity)'
+        : 'Derive(contract.quantityCheck, contract.quantity)'
+    }`;
+    const submission = reviewSubmission();
+    const { workbench, editor, events } = await openReview(
+      submission.prompt,
+      false,
+      document,
+    );
+    const before = editor.snapshot();
+    const action: ModelingWorkbenchAction = {
+      kind: 'prompt',
+      text: '应用这条派生规则',
+      review: ModelingWorkbenchReviewSchema.parse({
+        revision: before.revision,
+        target: {
+          kind: 'field',
+          entityId: contract.id,
+          fieldName,
+          engineering,
+        },
+      }),
+    };
+    submission.setProgram(
+      `${formula}\nChangeStep(Step(FindStory("正常付款"), "request"), {narration:"不修改这一步。"})`,
+    );
+    await workbench.run(randomUUID(), action, { trustedUserInput: true });
+    expect(submission.receipts.at(-1)).toMatchObject({
+      status: 'denied',
+      reason: 'review.engineering_outside_scope',
+    });
+    expect(editor.snapshot().document).toEqual(before.document);
+
+    submission.setProgram(formula);
+    await workbench.run(randomUUID(), action, { trustedUserInput: true });
+    if (!existing) {
+      // Existing samples become assertions only after the user approves the source conversion.
+      expect(editor.snapshot().document).toEqual(before.document);
+      const approval = events.find(
+        (event) => event.kind === 'task.blocked' && event.reason === 'approval',
+      );
+      if (approval?.kind !== 'task.blocked' || !approval.proposal)
+        throw Error(JSON.stringify(submission.receipts.at(-1)));
+      await workbench.decide({ ...approval.proposal, approved: true });
+    }
+    const saved = editor.snapshot();
+    const rule = createDomainGraph(saved.document).derivationRule(
+      contract.id,
+      fieldName,
+    );
+    expect(rule, JSON.stringify(submission.receipts.at(-1))).toMatchObject({
+      expression: expect.stringMatching(/\.quantity$/),
+    });
+    expect(saved.checkpoints).toHaveLength(1);
+    expect(saved.document.stories[0]?.steps.slice(1)).toEqual(
+      before.document.stories[0]?.steps.slice(1),
+    );
+  },
+);
+
+it('answers an engineering draft in read-only mode without granting a field edit', async () => {
+  const { document, sign } = reviewFixture();
+  let sources: unknown;
+  let write: unknown;
+  const { workbench, editor, events } = await openReview(
+    ({ port }) => ({
+      async run(input) {
+        expect(input.discussionOnly).toBe(true);
+        expect(input.review?.context).toMatchObject({
+          intent: 'discussion',
+          selectedStep: { ref: 'payment#sign' },
+          review: { field: { name: 'quantity' } },
+        });
+        expect(input.review?.context.review).not.toHaveProperty('engineering');
+        sources = await port.call(
+          'inspect',
+          {
+            view: 'sources',
+            ref: input.focus?.ref,
+            fields: ['quantity'],
+            limit: 1,
+          },
+          input.signal,
+        );
+        write = await port.call(
+          'execute',
+          {
+            base: input.review?.base,
+            operationId: randomUUID(),
+            intent: 'apply',
+            description: '改签约数量',
+            program:
+              'ChangeStep(Step(FindStory("正常付款"),"sign"),{values:{quantity:3}})',
+          },
+          input.signal,
+        );
+        return { status: 'completed', answer: '这份协议填写了采购数量。' };
+      },
+    }),
+    false,
+    document,
+    { flowId: 'payment', stepRef: 'payment#sign' },
+    'R',
+  );
+  const before = editor.snapshot();
+  await workbench.run(
+    randomUUID(),
+    {
+      kind: 'prompt',
+      text: '这个字段当前的依据是什么？',
+      review: {
+        revision: before.revision,
+        target: {
+          kind: 'field',
+          entityId: sign.workObjectRef,
+          fieldName: 'quantity',
+          engineering: 'set_derived',
+        },
+      },
+    },
+    { trustedUserInput: true },
+  );
+  expect(sources).toMatchObject({
+    status: 'ok',
+    data: { items: [{ value: 2 }] },
+  });
+  expect(write).toMatchObject({ status: 'denied' });
+  expect(events.at(-1)).toMatchObject({
+    kind: 'task.finished',
+    saved: false,
+    answer: '这份协议填写了采购数量。',
+  });
+  expect(editor.snapshot().document).toEqual(before.document);
+});
+
+it('does not silently replace a field proof that the user already accepted', async () => {
+  const { document, sign } = reviewFixture();
+  const targetStepRef = { storyId: 'payment', stepId: 'sign' };
+  document.disputes = [
+    {
+      type: 'dispute_playback',
+      id: 'existing-accepted-proof',
+      title: '签约时间曾有争议',
+      challengerRole: '买方',
+      claim: '核对签约时间',
+      status: 'accepted',
+      fieldTarget: { targetStepRef, fieldName: 'asOf' },
+      evidenceChain: [
+        {
+          stepRef: targetStepRef,
+          proofField: 'asOf',
+          evidenceLabel: '签约凭证',
+          explanation: '签署时点',
+          proofValue: sign.asOf,
+        },
+      ],
+      verdict: '签约时间已核对',
+    },
+  ];
+  const submission = reviewSubmission();
+  const { workbench, editor, events } = await openReview(
+    submission.prompt,
+    false,
+    document,
+  );
+  const baseline = editor.snapshot();
+  submission.setProgram(
+    'ChangeStep(Step(FindStory("正常付款"), "sign"), {asOf:"2025-12-31T23:59:00Z"})',
+  );
+  await workbench.run(
+    randomUUID(),
+    {
+      kind: 'prompt',
+      text: '修改签署时间',
+      review: {
+        revision: baseline.revision,
+        target: {
+          kind: 'field',
+          entityId: sign.workObjectRef,
+          fieldName: 'asOf',
+        },
+      },
+    },
+    { trustedUserInput: true },
+  );
+  expect(submission.receipts.at(-1)).toMatchObject({
+    status: 'needs_approval',
+  });
+  expect(events.at(-1)).toMatchObject({ kind: 'task.finished', saved: false });
+  expect(editor.snapshot().document).toEqual(baseline.document);
+});
+
+it('does not publish a scoped comment when the persisted base changes after preflight', async () => {
+  const submission = reviewSubmission(async () => {
+    editor.edit({
+      method: 'model.apply',
+      params: {
+        operationId: randomUUID(),
+        sessionId: editor.state().sessionId,
+        expectedRevision: baseline.revision,
+        operator: 'update_model_manifest',
+        input: { name: '先保存的编辑' },
+      },
+    });
+    await editor.flush();
+  });
+  const { workbench, editor, events } = await openReview(submission.prompt);
+  const baseline = editor.snapshot();
+  submission.setProgram(
+    'ChangeStep(Step(FindStory("正常付款"), "sign"), {narration:"签订采购协议。"})',
+  );
+  await workbench.run(
+    randomUUID(),
+    {
+      kind: 'prompt',
+      text: '补充签署说明',
+      review: {
+        revision: baseline.revision,
+        target: {
+          kind: 'comments',
+          comments: [
+            { storyId: 'payment', stepId: 'sign', comment: '补签署说明' },
+          ],
+        },
+      },
+    },
+    { trustedUserInput: true },
+  );
+  expect(submission.receipts.at(-1)).toMatchObject({ status: 'previewed' });
+  expect(events.at(-2)).toMatchObject({
+    kind: 'task.blocked',
+    reason: 'stale',
+  });
+  expect(editor.snapshot().document).toEqual({
+    ...baseline.document,
+    manifest: { ...baseline.document.manifest, name: '先保存的编辑' },
+  });
+  expect(editor.snapshot().checkpoints).toEqual([]);
+});
+
+const disputeProgram = (
+  claim: string,
+  field: string,
+  proof: string,
+) => `const signed = Step(FindStory("正常付款"), "sign")
+Dispute(signed, {title:"数量争议",challengerRole:"买方",claim:${JSON.stringify(claim)},field:${JSON.stringify(field)},evidence:[{step:signed,field:${JSON.stringify(proof)},evidenceLabel:"银行回执",explanation:"核对原件"}],verdict:"待用户核对"})`;
+
+it('creates a pending challenge only for the exact selected field using saved proof', async () => {
+  const submission = reviewSubmission();
+  const { workbench, editor } = await openReview(submission.prompt);
+  const baseline = editor.snapshot();
+  const claim = '核对采购数量';
+  const source = baseline.document.entities.find(
+    ({ id }) => id === baseline.document.stories[0]!.steps[0]!.workObjectRef,
+  )!;
+  const action: ModelingWorkbenchAction = {
+    kind: 'prompt',
+    text: claim,
+    review: {
+      revision: baseline.revision,
+      target: {
+        kind: 'field',
+        entityId: source.id,
+        fieldName: 'quantity',
+        challenge: true,
+      },
+    },
+  };
+  submission.setProgram(disputeProgram(claim, 'id', 'id'));
+  await workbench.run(randomUUID(), action, { trustedUserInput: true });
+  expect(submission.receipts.at(-1)).toMatchObject({
+    status: 'denied',
+    reason: 'review.dispute_outside_scope',
+  });
+  expect(editor.snapshot().document).toEqual(baseline.document);
+
+  submission.setProgram(disputeProgram(claim, 'quantity', 'quantity'));
+  await workbench.run(randomUUID(), action, { trustedUserInput: true });
+  const { document, checkpoints } = editor.snapshot();
+  expect(checkpoints).toHaveLength(1);
+  expect(document).toEqual({
+    ...baseline.document,
+    disputes: [
+      expect.objectContaining({
+        status: 'pending_review',
+        claim,
+        fieldTarget: {
+          targetStepRef: { storyId: 'payment', stepId: 'sign' },
+          fieldName: 'quantity',
+        },
+        evidenceChain: [
+          expect.objectContaining({
+            proofField: 'quantity',
+            evidenceLabel: source.label,
+          }),
+        ],
+      }),
+    ],
+  });
+});
+
+it('retargets only the selected gap after new grounded proof and reopens it for review, not acceptance', async () => {
+  const { document, sign } = reviewFixture();
+  document.entities
+    .find(({ id }) => id === sign.workObjectRef)!
+    .attributes!.push({
+      name: 'bank_confirmation',
+      label: '银行确认编号',
+      meaning: '银行出具的原件编号',
+      valueType: 'string',
+      required: false,
+    });
+  const stepRef = { storyId: 'payment', stepId: 'sign' };
+  const disputed: DisputePlayback = {
+    type: 'dispute_playback',
+    id: 'chosen-gap',
+    title: '已有争议',
+    challengerRole: '买方',
+    claim: '核对采购数量',
+    status: 'gap_reported',
+    fieldTarget: { targetStepRef: stepRef, fieldName: 'quantity' },
+    evidenceChain: [
+      {
+        stepRef,
+        proofField: 'id',
+        evidenceLabel: '签约凭证',
+        explanation: '定位业务原件',
+      },
+      {
+        stepRef,
+        proofField: 'quantity',
+        proofValue: 5,
+        evidenceLabel: '签约凭证',
+        explanation: '原主张的数量与凭证不符',
+      },
+    ],
+    verdict: '尚待举证',
+  };
+  document.disputes = [
+    disputed,
+    { ...disputed, id: 'other-gap', claim: '不同的原主张' },
+  ];
+  const submission = reviewSubmission();
+  const { workbench, editor, events } = await openReview(
+    submission.prompt,
+    false,
+    document,
+  );
+  const before = editor.snapshot();
+  const action: Extract<ModelingWorkbenchAction, { kind: 'prompt' }> = {
+    kind: 'prompt',
+    text: '补齐对该数量的凭证',
+    review: {
+      revision: before.revision,
+      target: { kind: 'dispute', id: disputed.id, supplement: true },
+    },
+  };
+  submission.setProgram(disputeProgram(disputed.claim, 'quantity', 'quantity'));
+  await workbench.run(randomUUID(), action);
+  expect(events.at(-2)).toMatchObject({
+    kind: 'task.blocked',
+    code: 'review.write_not_authorized',
+  });
+  expect(submission.receipts).toEqual([]);
+
+  submission.setProgram(disputeProgram('不同的原主张', 'quantity', 'quantity'));
+  await workbench.run(randomUUID(), action, { trustedUserInput: true });
+  expect(submission.receipts.at(-1)).toMatchObject({
+    status: 'denied',
+    reason: 'review.dispute_outside_scope',
+  });
+  for (const proof of ['id', 'quantity', 'bank_confirmation']) {
+    submission.setProgram(disputeProgram(disputed.claim, 'quantity', proof));
+    await workbench.run(randomUUID(), action, { trustedUserInput: true });
+    expect(submission.receipts.at(-1)).toMatchObject({ status: 'needs_facts' });
+  }
+  expect(editor.snapshot().document).toEqual(before.document);
+  expect(editor.snapshot().checkpoints).toEqual([]);
+
+  submission.setProgram(disputeProgram(disputed.claim, 'quantity', 'asOf'));
+  await workbench.run(randomUUID(), action, { trustedUserInput: true });
+  const saved = editor.snapshot();
+  expect(saved.document).toEqual({
+    ...before.document,
+    disputes: [
+      {
+        ...disputed,
+        status: 'pending_review',
+        verdict: '待用户核对',
+        evidenceChain: [
+          disputed.evidenceChain[0],
+          expect.objectContaining({ proofField: 'asOf' }),
+        ],
+      },
+      before.document.disputes![1],
+    ],
+  });
+  expect(saved.checkpoints).toHaveLength(1);
+  await workbench.run(
+    randomUUID(),
+    {
+      ...action,
+      text: '这些凭证说明什么？',
+      review: {
+        revision: saved.revision,
+        target: { kind: 'dispute', id: disputed.id },
+      },
+    },
+    { trustedUserInput: true },
+  );
+  expect(submission.receipts.at(-1)).toMatchObject({
+    status: 'denied',
+    reason: 'review.discussion_only',
+  });
+  expect(editor.snapshot().document).toEqual(saved.document);
+});
+
+it('supplements a legacy dispute using its original visible proof anchor, without moving or redrafting the dispute', async () => {
+  const { document } = reviewFixture();
+  const anchor = { storyId: 'payment', stepId: 'sign' };
+  const legacy: DisputePlayback = {
+    type: 'dispute_playback',
+    id: 'legacy-gap',
+    title: '既有争议',
+    challengerRole: '买方',
+    claim: '复核签约数量',
+    status: 'gap_reported',
+    evidenceChain: [
+      {
+        stepRef: anchor,
+        proofField: 'quantity',
+        proofValue: 5,
+        evidenceLabel: '签约凭证',
+        explanation: '原记数量需复核',
+      },
+    ],
+    verdict: '尚待举证',
+  };
+  document.disputes = [legacy];
+  const submission = reviewSubmission();
+  const { workbench, editor } = await openReview(
+    submission.prompt,
+    false,
+    document,
+  );
+  const before = editor.snapshot();
+  const action: ModelingWorkbenchAction = {
+    kind: 'prompt',
+    text: '补充已保存的付款请求凭证',
+    review: {
+      revision: before.revision,
+      target: { kind: 'dispute', id: legacy.id, supplement: true },
+    },
+  };
+  submission.setProgram(disputeProgram(legacy.claim, 'id', 'id'));
+  await workbench.run(randomUUID(), action, { trustedUserInput: true });
+  expect(submission.receipts.at(-1)).toMatchObject({
+    status: 'denied',
+    reason: 'review.dispute_outside_scope',
+  });
+  expect(editor.snapshot().document).toEqual(before.document);
+
+  submission.setProgram(`const story = FindStory("正常付款")
+Dispute(Step(story,"sign"),{title:"不覆盖现有标题",challengerRole:"买方",claim:${JSON.stringify(legacy.claim)},field:"quantity",evidence:[{step:Step(story,"request"),field:"id",evidenceLabel:"付款请求",explanation:"定位关联付款请求"}],verdict:"等待用户核对"})`);
+  await workbench.run(randomUUID(), action, { trustedUserInput: true });
+  const saved = editor.snapshot();
+  expect(saved.document).toEqual({
+    ...before.document,
+    disputes: [
+      {
+        ...legacy,
+        status: 'pending_review',
+        fieldTarget: { targetStepRef: anchor, fieldName: 'quantity' },
+        evidenceChain: [
+          expect.objectContaining({
+            stepRef: { storyId: 'payment', stepId: 'request' },
+            proofField: 'id',
+          }),
+        ],
+        verdict: '等待用户核对',
+      },
+    ],
+  });
+  expect(saved.checkpoints).toHaveLength(1);
+});
+
+it('supplements a legacy dispute on the visible story step rather than an earlier prerequisite', async () => {
+  const { document, provider } = repeatedJourney();
+  const anchor = { storyId: 'payment', stepId: 'request' };
+  const prerequisite = {
+    stepRef: { storyId: provider.id, stepId: 'sign' },
+    proofField: 'quantity',
+    evidenceLabel: '采购合同',
+    explanation: '前置签约数量',
+  };
+  const claim = '复核付款请求金额';
+  document.disputes = [
+    {
+      type: 'dispute_playback',
+      id: 'legacy-visible',
+      title: '付款争议',
+      challengerRole: '买方',
+      claim,
+      status: 'gap_reported',
+      verdict: '尚待举证',
+      evidenceChain: [
+        prerequisite,
+        {
+          stepRef: anchor,
+          proofField: 'requested_minor_units',
+          proofValue: 999,
+          evidenceLabel: '付款请求',
+          explanation: '原记金额有出入',
+        },
+      ],
+    },
+  ];
+  const submission = reviewSubmission();
+  const { workbench, editor } = await openReview(
+    submission.prompt,
+    false,
+    document,
+    { flowId: 'payment', stepRef: 'payment#request' },
+  );
+  const before = editor.snapshot();
+  submission.setProgram(`const request = Step(FindStory("正常付款"), "request")
+Dispute(request,{title:"付款争议",challengerRole:"买方",claim:${JSON.stringify(claim)},field:"requestedMinorUnits",evidence:[{step:request,field:"id",evidenceLabel:"付款请求",explanation:"付款原件的编号"}],verdict:"等待用户核对"})`);
+  await workbench.run(
+    randomUUID(),
+    {
+      kind: 'prompt',
+      text: '补付款请求的原件编号',
+      review: {
+        revision: before.revision,
+        target: { kind: 'dispute', id: 'legacy-visible', supplement: true },
+      },
+    },
+    { trustedUserInput: true },
+  );
+  expect(
+    editor.snapshot().document.disputes,
+    JSON.stringify(submission.receipts.at(-1)),
+  ).toEqual([
+    {
+      ...before.document.disputes![0],
+      status: 'pending_review',
+      verdict: '等待用户核对',
+      fieldTarget: {
+        targetStepRef: anchor,
+        fieldName: 'requested_minor_units',
+      },
+      evidenceChain: [
+        prerequisite,
+        expect.objectContaining({ stepRef: anchor, proofField: 'id' }),
+      ],
+    },
+  ]);
 });
 
 it('requires exact field evidence and accepts an exact verified simulation citation on follow-up', async () => {
