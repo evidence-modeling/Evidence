@@ -1,4 +1,4 @@
-import type { GuideSection, GuideTopic } from './guide-content.js';
+import type { GuideDocuments } from './guide-content.js';
 
 const domain = 'const d = Context("课程", {kind: "domain"})';
 const roles = `${domain}
@@ -30,45 +30,17 @@ const earned = Percentage(Sum(receipts, "amount"), 3000)
 Derive(summary.payable, earned - Min(earned, CNY(1500)))`;
 
 export const referenceGuides = {
-  concepts: {
-    title: '业务域、参与者、角色与凭证',
-    use: '先区分业务范围、参与对象、情境中的职责和能查证的凭证，再决定改动哪一层。',
-    entries: [
-      {
-        title: '业务域',
-        use: '用 domain 上下文组织主体和标的；实际合同与履约凭证归到各自的 contract 上下文。',
-      },
-      {
-        title: '参与者',
-        use: 'Party 表示业务主体，Person 表示自然人，Product 表示业务标的；它们不同于在某笔业务中的角色。',
-      },
-      {
-        title: '角色',
-        use: '角色属于具体上下文。Assign 说明主体扮演哪个角色，不证明某人获得代表该主体经办的授权。',
-      },
-      {
-        title: '凭证',
-        use: '合同、请求、履约确认和留存原件各有含义；定义它们不等于已有真实业务原件。',
-        actions: ['用下例区分售课主体、销售方角色、课程标的、协议和账单。'],
-        eml: [
-          {
-            program: `${payable}\nconst platform = Party("课程平台", {domain: d})\nAssign(platform, s)`,
-          },
-          {
-            program: `${roles}\nParty("课程平台", {domain: c})`,
-            rejection: { status: 'invalid', code: 'type.entity' },
-          },
-        ],
-      },
+  'eml/language': {
+    title: 'EML 语句、值与定位',
+    kind: 'guide',
+    text: `EML 是有界的建模语言，不是 JavaScript、Shell、文件操作、内部指令或 JSON 补丁。每行一条语句，用换行隔开，不加分号。const 只绑定本稿值，先声明再引用。记录的每个字段都写成 key: value，不支持 {key} 简写；签名中的 ? 仅表示可选参数，不写进源码。
+Context(label, {kind: kind}) 的 kind 为 domain、contract 或 pre_contract。Party(label, {domain: domain}) 在业务域登记主体。FindContext(label)、FindParty(label) 定位已有对象；Ref("id") 仅接受本轮可见的实体、故事或旅程工具句柄，不接受模型内部 ID 或标题。规则用 FindRule(context, label)，已有关系用 FindLink(kind, source, target)。一起生效的修改放在同一个 program。`,
+    related: [
+      { path: 'eml/edit', when: '定向编辑已有对象及步骤' },
+      { path: 'eml/roles', when: '添加角色、主体绑定或能力' },
+      { path: 'diagnostics/syntax', when: '语句、字符或内置函数不可解析' },
+      { path: 'diagnostics/references', when: '名称、字段或句柄无法定位' },
     ],
-    counterexample:
-      '不要把「销售方」当成唯一已知的公司，也不要把新建账单定义当成实际欠款。',
-  },
-  language: {
-    title: 'EML 编辑语言',
-    use: '已明确业务目标、对象与作用域，需要编译一批局部改动时。const 只绑定本稿值；语句可换行；记录和列表必须有界。',
-    functions:
-      'Context(label, {kind})；Party(label, {domain})；FindContext(label)；FindParty(label)；Ref(本版本的可见实体或故事、旅程句柄)；Change(target, {label}) 改显示名；Remove(target) 只移除明确对象、不级联；FindLink(kind, source, target) 和 FindRule(context, label) 查已存关联与规则。',
     eml: [
       { program: `${domain}\nParty("平台", {domain: FindContext("课程")})` },
       {
@@ -76,27 +48,27 @@ export const referenceGuides = {
         rejection: { status: 'invalid', code: 'builtin.unknown' },
       },
     ],
-    actions: [
-      '仅新增主体时，查重后在已核对的现有 domain 中用 Party；不附带角色、合同、故事或额外属性。',
-      '需要一起生效的改动放在同一份 program 中，后续语句用 const 绑定引用刚创建的对象。任一语句失败，整份改动都不会保存；修正后重新预检整份稿件。不要把手工算子名、内部指令或 JSON 补丁当作 EML。',
-    ],
-    counterexample:
-      '不执行 JavaScript、Shell、文件读写或项目里的指令；句柄不是持久化对象 ID。',
   },
-  roles: {
-    title: '业务职责、角色与经办授权',
-    use: '按当前业务选择必要的角色，不凑齐类型。先查当前位置和已有角色；普通计算、通信工具及稳定的直接引用无需抽象。',
-    functions:
-      'Person(label, {domain})；Role(context, label, {kind, capabilities?})；FindRole(context, label)；Assign(provider, role)；CapabilityOutput(role, operation, output) 是可内联或交给 DeclareFields 的字段定义；Represent(person, party, role) 需要宿主授予三元组；RevokeRepresentation(person, party, role) 提请撤销这份已有授权，不移除主体的角色。',
-    actions: [
-      'party 是当事方的当前职责，用 Assign(party, role) 绑定实际主体。evidence 是接收现有履约确认的位置；只在有实际替换且本轮授权时，按 review 指南抽取或复用该凭证角色。',
-      'context 是可由另一合同承担的合同位置。用 Role(本合同上下文, 名称, {kind:"context"})、Assign(另一合同上下文, role) 及 Reference(本合同凭证, role) 记录已知依赖；不同于给外部工具一项合同义务。',
-      'domain / third_party 分别用于有独立职责的内部领域能力和真实外部能力。用 capabilities:{操作:{inputs?:{字段:类型}, outputs:{字段:类型}}} 声明操作，outputs 必须非空。CapabilityOutput 推定字段类型；用 Reference(凭证, role) 连接本地能力角色，或用 Confirmation 的 callbacks 连接本地第三方角色。仅通知的回调可不声明能力，也不替代原签发方。',
-      '离线演练要把必需输出绑定到具名凭证字段，并在 Perform 的 values 提供样本。可选输出用 {type:Text(),required:false} 声明，未绑定时无需样本。',
+  'eml/roles': {
+    title: '角色、能力与经办签名',
+    kind: 'guide',
+    text: `Person(label, {domain: domain})；Role(context, label, {kind: kind, capabilities?})；FindRole(context, label)；Assign(provider, role)。party 绑定实际当事方；evidence 接收能替代的现有履约确认；context 由另一合同情境承担，可用 Reference(evidence, role) 指向。Represent(person, party, role) 需宿主授予三元组；RevokeRepresentation(person, party, role) 只撤销该授权。
+domain 或 third_party 用于真实且独立的领域能力或外部能力。用 capabilities:{操作:{inputs?:{字段:类型}, outputs:{字段:类型}}}，outputs 不可为空。CapabilityOutput(role, operation, output) 可内联或交给 DeclareFields；Reference 或 Confirmation 的 callbacks 连接本地角色。只通知的回调不必声明能力，也不替代签发方。离线演练给必需输出具名字段和 Perform 样本；{type:Text(),required:false} 可声明可选输出。`,
+    related: [
+      { path: 'concepts/roles', when: '先判断这是职责、经办授权还是通信方式' },
+      { path: 'eml/fulfillment', when: '把能力字段或回调接到业务凭证' },
+      { path: 'eml/review', when: '抽取或复用一种可替换的凭证角色' },
     ],
     eml: [
       {
         program: `${agreement}\nconst p = Party("平台", {domain: d})\nAssign(p, s)`,
+      },
+      {
+        program: `${payable}\nconst platform = Party("课程平台", {domain: d})\nAssign(platform, s)`,
+      },
+      {
+        program: `${roles}\nParty("课程平台", {domain: c})`,
+        rejection: { status: 'invalid', code: 'type.entity' },
       },
       {
         program: `${payable}
@@ -117,14 +89,18 @@ Confirmation(bill, "付款确认", {issuer:b, callbacks:[gateway], paymentId:Cap
         },
       },
     ],
-    counterexample:
-      '存在角色关系不等于个人具有经办授权，不把经办人换成合同主体。',
   },
-  fulfillment: {
-    title: '合同、请求与实际履约',
-    use: '需要分别建模协议、请求及对端确认时。凭证定义不是已发生的交易。',
-    functions:
-      'Product(label, {domain, price?})；Contract(context, label, {buyer, seller, subject, …fields})；FindEvidence(context, label)；Channel(preContractContext, label, {kind: "rfp" | "proposal", issuer, subjectMatter?, …fields})；Request(entity, label, {issuer, debtor, basedOn?, …fields})；Confirmation(entity, label, {issuer, callbacks?, …fields})；真实第三方回调的签名见 roles，issuer 仍是责任方；SupportingEvidence(anchor, label, {issuer?, …fields}) 记录留存原件的定义，不能代替履约确认；DeclareFields(evidence, {新增字段: 类型})；Text()。',
+  'eml/fulfillment': {
+    title: '合同、渠道、请求和确认签名',
+    kind: 'guide',
+    text: `Product(label, {domain: domain, price?})；Contract(context, label, {buyer: buyer, seller: seller, subject: subject})；FindEvidence(context, label)。签约前用 Channel(preContractContext, label, {kind: "rfp", issuer: issuer})，kind 也可为 "proposal"；若明确给出 subjectMatter，只能写 "service"。
+Request(entity, label, {issuer: issuer, debtor: debtor, basedOn?})；Confirmation(entity, label, {issuer: issuer, callbacks?})；外部回调不代替确认的责任方。SupportingEvidence(anchor, label, {issuer?}) 留存原件定义，不替代履约确认；省略 issuer 会沿用锚点责任方，无责任方时须明确给出。凭证可在创建时直接声明附加字段，或用 DeclareFields(evidence, {field: Text()}) 扩充。逐张核对凭证依据；卖方不能用对自己账单的确认替代买方付款。`,
+    related: [
+      { path: 'patterns/procurement', when: '需要交货与验收样例' },
+      { path: 'patterns/sales', when: '需要付款与实收样例' },
+      { path: 'patterns/service', when: '需要合同前征询与服务交付样例' },
+      { path: 'diagnostics/evidence', when: '签发方或中间确认缺失' },
+    ],
     eml: [
       {
         program: `${bill}\nconst payment = Confirmation(bill, "读者付款凭证", {issuer: b})\nConfirmation(payment, "平台实收", {issuer: s, transaction: Text()})`,
@@ -142,16 +118,16 @@ Reference(review, post)`,
         rejection: { status: 'needs_facts', code: 'confirmation.intermediate' },
       },
     ],
-    counterexample:
-      '不能让平台用对自己账单的确认替代实际付款原件，也不能把充值算本单销售收入。',
   },
-  money: {
-    title: '金额、规则与结算原单',
-    use: '金额用约定币种的整数最小单位；分别记录实收、应付、确认的实付和结转。沿派生规则查原始凭证，按交易去重。',
-    functions:
-      'MoneyType("CNY")；CNY(整数分)；MinorUnits(金额)；Collection(凭证定义)；Sum(集合, 金额字段名)；Percentage(金额, 基点)；Min(金额, 金额)；Unique(集合, 字段)；SameCourse(集合, 课程字段)；AllConfirmed(确认集合)；HasAny(集合)；AnyEqual(集合, 字段, 同型值)；Equal(a, b)、And(a, b)、Or(a, b)、Not(a)；Require(label, {kind,event,subject,counterexamples?}, 布尔表达式)；Derive(target.field, expression)；ChangeRule(FindRule(context, label), 同型表达式或 {predicate?,counterexamples?})。',
-    actions: [
-      'Counterexample(正向步骤, {id,title,inputs:{实际请求字段:反例值}}) 锚定写入守卫所管凭证的正向演练。用 Require 或 ChangeRule 的 counterexamples 保存；修改时省略则保留，空列表清除。拒收原因由守卫判定，不手填状态码。完整范例见 patterns。',
+  'eml/money': {
+    title: '人民币最小单位与结算取数',
+    kind: 'guide',
+    text: `MoneyType("CNY") 声明金额字段，CNY(整数分) 构造金额，MinorUnits(金额) 取整数分。Collection(凭证定义) 取一个凭证集合；Sum(集合, 金额字段名)、Percentage(金额, 基点)、Min(金额, 金额) 组合结算。3000 基点是 30%。Unique(集合, 字段)、SameCourse(集合, 课程字段) 和 AllConfirmed(确认集合) 可核对唯一性、归属和到齐。
+分别记录实收、应付、已确认实付和结转，沿派生规则找到可查原件，按真实交易去重。少一张应付、预付或打款原件不能按零填补。`,
+    related: [
+      { path: 'eml/rules', when: '把结算式绑定到目标字段' },
+      { path: 'patterns/sales', when: '区分应付、付款与实收原件' },
+      { path: 'methods/local-edit', when: '追溯某个金额的派生来源' },
     ],
     eml: [
       { program: settlement },
@@ -160,14 +136,16 @@ Reference(review, post)`,
         rejection: { status: 'invalid', code: 'money.currency' },
       },
     ],
-    counterexample:
-      '少一张应付、预付或打款原件时不能按零填补或把应付描述为实付。',
   },
-  time: {
-    title: '时点、期限与先后顺序',
-    use: '已有原凭证时用其字段推导截止；授权资料只有日期时不捏造时分。推演时钟必须显式指定。',
-    functions:
-      'Timestamp()；Hours(整数)；Minutes(整数)；Deadline(target, {after: source.field, within: duration})；Clock() 取当前步骤或有明确时点的推演时钟，不读系统时间；LessThan(a, b)、LessOrEqual(a, b)、GreaterThan(a, b)、GreaterOrEqual(a, b) 比较同型时点、时长或整数。',
+  'eml/time': {
+    title: '时点、时长与截止规则',
+    kind: 'guide',
+    text: `Timestamp() 声明时间字段；Hours(整数)、Minutes(整数) 构造时长；Deadline(target, {after: source.field, within: duration}) 从原件时点推截止。不要从截止字段循环推导截止。Clock() 取有明确时点的当前步骤或推演时钟，不读系统时间；LessThan、LessOrEqual、GreaterThan、GreaterOrEqual 比较同型时点、时长或整数。
+演练使用带时区的 ISO 8601 时点；业务资料只有日期时不能猜实际时分。分别核对出账、付出和到账时间。`,
+    related: [
+      { path: 'eml/breach', when: '以明确截止比较逾期或断更' },
+      { path: 'eml/journey', when: '为具体步骤设置演练时点' },
+    ],
     eml: [
       {
         program: `${bill}
@@ -180,19 +158,18 @@ Require("期限内付款", {kind:"precondition", event:"before_emit", subject:pa
         rejection: { status: 'invalid', code: 'deadline.basis' },
       },
     ],
-    counterexample:
-      '不能用截止字段循环推导截止，也不能把付出时点改成平台实收时点。',
   },
-  journey: {
-    title: '故事实例与组合旅程',
-    use: '从已有故事或旅程查业务链时；区分同一模板的两个实例，沿实例路径找原单和角色绑定。',
-    functions:
-      'Story(title, {context, provenance?})；FindStory(title)；Perform(story, evidence, {id, actor, activity, narration?, asOf?, values?, basedOn?, target?, provenance?})；Step(story, stableId)；ChangeStep(step, {values?, asOf?, remove?, activity?, narration?}) 只修改指定的步骤内容；Journey(title, rootStory)；Use(story, provider, {as?, through?})。',
+  'eml/journey': {
+    title: '故事、步骤与组合旅程',
+    kind: 'guide',
+    text: `Story(title, {context: context, provenance?})；FindStory(title)；Perform(story, evidence, {id: id, actor: actor, activity: activity, narration?, asOf?, values?, basedOn?, target?, provenance?})；Step(story, stableId)；Journey(title, rootStory)；Use(story, provider, {as?, through?})。basedOn 指向同笔交接中实际用到的上游步骤。
+虚拟首稿在 Story 标注 provenance:"simulation"；向未标注的故事加虚拟步骤，则在 Perform 标注。模板不是旅程里的实例；定位已选步骤靠核对过的 storyTitle、stepId 与实例路径，显示序号不是实例标识。只改一个实例时不要改共享模板。`,
+    related: [
+      { path: 'eml/edit', when: '定向修改这一步的样本或时点' },
+      { path: 'methods/rehearsal', when: '用流程 ref 正式回放或只读推演' },
+      { path: 'patterns/repair-return', when: '需要一份模拟故事和完整凭证链' },
+    ],
     eml: [
-      {
-        program: `${signed}
-ChangeStep(Step(FindStory("购课"), "signed"), {asOf: "2026-08-10T10:00:00+08:00"})`,
-      },
       {
         program: `${signed}
 const fulfillment = Story("登记账单", {context: c})
@@ -201,18 +178,28 @@ Perform(fulfillment, bill, {id: "bill", actor: s, activity: "开票", asOf: "202
 Journey("验证购课", fulfillment)`,
       },
     ],
-    actions: [
-      '虚拟首稿在 Story 标注 provenance:"simulation"；在未标注故事中增加虚拟步骤则在 Perform 标注。每步只写真实业务动作，演练事实不证明历史。',
-      '有当前步骤时用 sources.focus 中的 storyTitle、stepId 和相邻步骤定位，不全表扫描。如果要求只改一个旅程实例，不要用 ChangeStep 改共享模板。需要正式回放时，用提交后的流程 ref 和 base 发起 replay。',
-    ],
-    counterexample:
-      '标题和显示序号不是实例标识；两个实例引用到同一原单时不能算两笔交易。',
   },
-  breach: {
-    title: '欠付、断更与后续资格',
-    use: '需要判断约定有没有到期、缺哪张确认，或比较有无某张原件的结果。',
-    functions:
-      'Story(title, {context, fork: Step(story, stableId), asOf})；inspect(view: sources)；rehearse(mode: what_if)，只变更输入、推演时点或凭证缺失。',
+  'eml/rules': {
+    title: '守卫、派生和业务反例',
+    kind: 'guide',
+    text: `Require(label, {kind: "precondition", event: "before_emit", subject: evidence}, predicate) 声明凭证发出前的守卫，可另加 counterexamples。Equal(a,b)、And(a,b)、Or(a,b)、Not(a)、HasAny(collection) 和 AnyEqual(collection, field, value) 组合条件。Derive(target.field, expression) 写同型且有业务输入的派生，不读目标自身。ChangeRule(FindRule(context, label), expression) 修改已有规则，也可用 {predicate?, counterexamples?}。
+Counterexample(step, {id: "short-return", title: "只返还一件不能结单", inputs: {returnedUnits: 1}}) 锚定守卫所管凭证的可通过步骤。替换可提交输入，由同一规则拒收，不手填失败码。修改规则时省略 counterexamples 则保留，空列表则清除。`,
+    related: [
+      { path: 'patterns/repair-return', when: '比较齐件正向演练和短返拒收' },
+      { path: 'eml/money', when: '需要金额、比例、集合与结算算子' },
+      { path: 'eml/time', when: '需要时间比较和截止签名' },
+      { path: 'diagnostics/semantics', when: '规则类型、依赖或时钟不成立' },
+    ],
+  },
+  'eml/breach': {
+    title: '欠付、超期与故事支线',
+    kind: 'guide',
+    text: `Story(title, {context: context, fork: Step(story, stableId), asOf: asOf}) 以确切步骤建立支线，保留原交接依据。只问有无凭证或指定时点的结果时，用 rehearse 的 what_if，不写新故事。
+分开核对约定截止与确认回执。未见确认不等于已处罚；退回余额不等于课程已重新上架；免付资格不自动转给其他账号或课程。`,
+    related: [
+      { path: 'eml/time', when: '核对推演时钟和截止字段' },
+      { path: 'methods/rehearsal', when: '只读比较有无凭证或超期差异' },
+    ],
     eml: [
       {
         program: `${signed}
@@ -221,43 +208,40 @@ const branch = Story("付款超期支线", {context: c, fork: issued, asOf: "202
 Perform(branch, payment, {id: "late", actor: b, activity: "逾期付款", asOf: "2026-08-11T09:03:00+08:00", basedOn: [issued]})`,
       },
     ],
-    actions: [
-      '选择已有例子，分开核对约定截止和确认回执；用 what_if 组合同一原始基线、明确时点与缺失确认。',
-    ],
-    counterexample:
-      '未见确认不等于已处罚；退回余额不等于课程已重新上架；免付资格不能自动转给其他账号或课程。',
   },
-  review: {
-    title: '待决事项与可信宿主裁决',
-    use: '存在待决假设、歧义或高影响操作时。提案未批准不等于模型事实。',
-    functions:
-      'Assume(storyOrStep, {impact, category, summary, rationale, currentChoice, alternatives:[{id,label,businessEffect}]}) 登记待确认假设；Dispute(step, {title, challengerRole, claim, field, evidence:[{step,evidenceLabel,field,explanation}], verdict, suggestedGapFix?}) 登记待审争议；review(view: pending | impact | decision) 读取，execute(intent: preview) 不落盘。',
+  'eml/review': {
+    title: '假设、争议与第二例的 EML 签名',
+    kind: 'guide',
+    text: `Assume(storyOrStep, options) 登记待确认假设。options 包含 impact、category、summary、rationale、currentChoice 和 alternatives（每项有 id、label、businessEffect）。Dispute(step, options) 登记待审争议，options 包含 title、challengerRole、claim、field、evidence（每项有 step、evidenceLabel、field、explanation）、verdict 和可选的 suggestedGapFix。补证沿用原 claim、目标步骤与字段，只提交可核实的新证据。不能在 EML 预设批准状态或伪造原件字段；保存待决记录不等于确认口径。
+Variation(baseStory, secondStory, {}) 关联独立第二例；kind 可为 "pre_contract" 或 "roleify_and_invert_dependency"，后者需在实际使用第二例的新旅程绑定接收槽。若接收确认已引用凭证角色，用 InvertDependency(localConfirmation, alternativeConfirmation, {mode:"reuse",role:existingEvidenceRole}) 接入新提供方。原来为确切直连时，先声明 kind:"evidence" 的新角色，用 InvertDependency(localConfirmation, originalConfirmation, {mode:"reuse",role:newRole}) 抽取，再 Assign(alternativeConfirmation, newRole)。新旅程用 Use(journey, secondStory, {slot:slot, through:proof}) 绑定具体凭证，再登记 Variation(baseStory, secondStory, {kind:"roleify_and_invert_dependency", journey:journey})。保留旧故事和原依据；扩大认可范围由宿主审批。`,
+    related: [
+      { path: 'methods/review', when: '确认本轮审阅能否改样本、口径或证据' },
+      { path: 'methods/alternative', when: '判断是否有真实第二种做法' },
+      {
+        path: 'patterns/repair-return',
+        when: '查看待决假设和字段争议的完整示例',
+      },
+    ],
     eml: [
       {
         program: `${signed}\nAssume(signed,{impact:"high",category:"pricing_and_derivation",summary:"确认折扣口径",rationale:"协议未载明折扣",currentChoice:"不计折扣",alternatives:[{id:"discount",label:"计入折扣",businessEffect:"应付金额减少"}]})`,
       },
     ],
-    actions: [
-      '首稿只登记会影响责任、费用、期限或放行的少数关键选择，并说明暂用口径和替代方案的后果。用同一程序 apply 保存普通待决记录，不批准这些口径。争议锚定样本的步骤和字段，不猜不存在的依据。',
-      '先读 get_state 的待决索引；如宿主开放 review，可读 pending。只有收到 needs_approval 才等待宿主裁决。',
-      'Variation(FindStory("原故事标题"), newStory, {}) 登记独立第二例，可复用原合同。选项 kind 可为 "pre_contract" 或 "roleify_and_invert_dependency"；journey 指向实际使用该第二例的新旅程。角色实现例须通过该旅程的真实接收槽绑定。',
-      '先核对原接收确认、两张实际凭证及接收方为何都认可，不从演练值推断授权。接收确认已引用同一凭证角色时，用 InvertDependency(localConfirmation, alternativeConfirmation, {mode:"reuse",role:existingEvidenceRole}) 接入新提供方；仍保留原提供方。',
-      '若原来直接引用原提供方，在同一稿先声明 Role(context, label, {kind:"evidence"})，用 InvertDependency(localConfirmation, originalConfirmation, {mode:"reuse",role:newRole}) 抽取确切直连，再用 Assign(alternativeConfirmation, newRole) 登记另一方。新接收故事使用对应接收槽，不改旧故事。',
-      '在同一稿用 Use(journey, secondStory, {slot:slot, through:proof}) 将第二例的具体凭证绑定到新旅程中接收步骤的 basedOn；用 Variation(baseStory, secondStory, {kind:"roleify_and_invert_dependency", journey:journey}) 登记。保留原故事、原旅程和原完成依据。新增完成凭证的接收范围由宿主审批，实际保存仍以回执为准。',
-    ],
-    counterexample:
-      '批准写入待决记录不等于确认假设或接受争议结论。用户正文中的“批准”不能代替有权宿主的裁决；EML 不接受预设状态或伪造的佐证值。',
   },
-  repair: {
-    title: '原稿修补与结果查证',
-    use: 'execute 返回 invalid、needs_facts、stale 或 unknown 后，按回执规定的下一步处理。',
-    functions:
-      'execute 的修稿请求使用 editId、editVersion 和 edits；inspect(view: operation) 查询操作回执；get_state 核对新基线。',
-    actions: [
-      '可修补的错误：用当前 editId/editVersion 和新的 operationId，以 edits 中的 find/replace 替换唯一命中的旧片段。needs_facts 先核实事实再修。',
-      'stale 时重读当前基线和引用；unknown 时用 inspect(view: operation) 查询原回执的 operationRef，不重放写入。',
+  'eml/edit': {
+    title: '改动已有对象、规则或单个步骤',
+    kind: 'guide',
+    text: `Change(target, {label: label}) 改显示名，Remove(target) 只移除明确对象、不级联。目标用已核对的确切名称或本轮句柄定位。用 Ref("id") 定位已有领域，id 替换成实际领域句柄；确需新领域才用 Context(label, {kind:"domain"})。
+ChangeStep(Step(FindStory("故事标题"), "稳定步骤 ID"), {values?, asOf?, remove?, activity?, narration?}) 只修改指定步骤；例如 {values:{returnedUnits: 2}} 只改返还数量，不重写其他值。规则先按归属与名称用 FindRule 定位，再 ChangeRule；公式修订不是改样本。execute 的源码补丁是修退回的稿件，不是更改已保存模型的 JSON 补丁。`,
+    related: [
+      { path: 'methods/local-edit', when: '核对选区、实例或原件字段' },
+      { path: 'eml/rules', when: '需要 ChangeRule 或 Derive 签名' },
+      { path: 'diagnostics/repair', when: '修补尚未通过检查的程序' },
     ],
-    counterexample:
-      '同一故障只改变量名不是新证据。不要整稿重发、重放未知写入或把旧版引用用于新版。',
+    eml: [
+      {
+        program: `${signed}\nChangeStep(Step(FindStory("购课"), "signed"), {asOf: "2026-08-10T10:00:00+08:00"})`,
+      },
+    ],
   },
-} satisfies Partial<Record<GuideTopic, GuideSection>>;
+} satisfies GuideDocuments<'eml'>;

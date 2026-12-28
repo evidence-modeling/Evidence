@@ -1,98 +1,131 @@
-import { randomUUID } from 'node:crypto';
-import type { z } from 'zod';
 import type {
   ModelingBase,
   ModelingReadGuideResponseSchema,
 } from '@evidence/protocol/modeling';
+import type { z } from 'zod';
+import { conceptGuides } from './guide-concepts.js';
 import type {
-  GuideExamples,
+  GuideDocument,
+  GuidePath,
   GuideRequest,
-  GuideSection,
-  GuideTopic,
 } from './guide-content.js';
-import { patternGuide } from './guide-patterns.js';
+import { diagnosticGuides } from './guide-diagnostics.js';
+import { patternGuides } from './guide-patterns.js';
 import { playbookGuides } from './guide-playbook.js';
 import { referenceGuides } from './guide-reference.js';
 
-export const MODELING_GUIDE_VERSION = 'EML-2';
+export const MODELING_GUIDE_VERSION = 'modeling-guides-1';
+
 type Response = z.infer<typeof ModelingReadGuideResponseSchema>;
 
-export const modelingGuides: Record<GuideTopic, GuideSection> = {
-  ...referenceGuides,
+export const modelingGuides: Readonly<Record<GuidePath, GuideDocument>> = {
+  index: {
+    title: 'Evidence 建模指南',
+    kind: 'index',
+    text: '每次读一页。按当前业务目的或诊断选下面的路径，再按相关链接深入；示例是可独立运行的假定案例，不是当前项目的事实或授权。已知路径可以直接访问。',
+    related: [
+      { path: 'methods/first-draft', when: '把业务材料落成最小完整首稿' },
+      { path: 'methods/local-edit', when: '只改一个已知对象或追溯一张原件' },
+      { path: 'methods/evolution', when: '扩充已有领域、合同或履约链' },
+      { path: 'methods/alternative', when: '比较另一种做法或保存独立第二例' },
+      { path: 'methods/review', when: '处理指定实例的批注、假设或争议' },
+      { path: 'methods/rehearsal', when: '正式回放或只读推演' },
+      { path: 'concepts/context', when: '辨别业务域、义务、角色与凭证的边界' },
+      { path: 'eml/language', when: '查 EML 语句、引用与内置签名' },
+      { path: 'diagnostics/repair', when: '解释诊断、修稿、补事实或核对提交' },
+    ],
+  },
+  ...conceptGuides,
   ...playbookGuides,
-  patterns: patternGuide,
+  ...referenceGuides,
+  ...patternGuides,
+  ...diagnosticGuides,
 };
 
-function executableExamples({ eml = [] }: GuideExamples) {
-  return eml
-    .filter(({ rejection }) => !rejection)
-    .map(({ program }) => program);
+// Paths select own bundled keys, never inherited properties or filesystem paths.
+function isGuidePath(path: string): path is GuidePath {
+  return Object.hasOwn(modelingGuides, path);
 }
 
-function renderSection(section: GuideSection) {
-  const entries = section.entries ?? [];
+export function guideTitle(path: string): string | undefined {
+  return isGuidePath(path) ? modelingGuides[path].title : undefined;
+}
+
+export function readGuide(args: GuideRequest, base: ModelingBase): Response {
+  const path = args.path ?? 'index';
+  if (!isGuidePath(path)) {
+    return {
+      status: 'invalid_arguments',
+      reason: 'guide.not_found',
+      next: { path: 'index' },
+    };
+  }
+  const { title, kind, text, related, eml } = modelingGuides[path];
+  let examples: string[] | undefined;
+  if (eml) {
+    for (const { program, rejection } of eml) {
+      if (!rejection) (examples ??= []).push(program);
+    }
+  }
   return {
-    title: section.title,
-    text: [
-      `${MODELING_GUIDE_VERSION} · ${section.use}`,
-      ...(section.functions ? [`可用接口：${section.functions}`] : []),
-      ...entries.map(({ title, use }) => `${title}：${use}`),
-      `反例：${section.counterexample}`,
-    ].join('\n'),
-    examples: [
-      ...executableExamples(section),
-      ...(section.actions ?? []),
-      ...entries.flatMap((entry) => [
-        ...(entry.actions ?? []).map((action) => `${entry.title}：${action}`),
-        ...executableExamples(entry),
-      ]),
-    ],
+    status: 'ok',
+    base,
+    data: {
+      version: MODELING_GUIDE_VERSION,
+      path,
+      title,
+      kind,
+      text,
+      ...(examples && { examples }),
+      related: related.map(({ path: relatedPath, when }) => ({
+        path: relatedPath,
+        title: modelingGuides[relatedPath].title,
+        when,
+      })),
+    },
   };
 }
 
-const pageSize = 2;
-const sections = new Map(
-  Object.entries(modelingGuides).map(([topic, section]) => [
-    topic,
-    renderSection(section),
-  ]),
-);
+type DiagnosticPath = Extract<GuidePath, `diagnostics/${string}`>;
 
-export class GuidePages {
-  private readonly pages = new Map<
-    string,
-    { binding: string; offset: number }
-  >();
+const diagnosticFamilies: Readonly<Partial<Record<string, DiagnosticPath>>> = {
+  syntax: 'diagnostics/syntax',
+  builtin: 'diagnostics/syntax',
+  name: 'diagnostics/references',
+  reference: 'diagnostics/references',
+  identity: 'diagnostics/references',
+  flow: 'diagnostics/references',
+  evidence: 'diagnostics/evidence',
+  confirmation: 'diagnostics/evidence',
+  channel: 'diagnostics/evidence',
+  representation: 'diagnostics/evidence',
+  type: 'diagnostics/semantics',
+  context: 'diagnostics/semantics',
+  role: 'diagnostics/semantics',
+  rule: 'diagnostics/semantics',
+  money: 'diagnostics/semantics',
+  deadline: 'diagnostics/semantics',
+  story: 'diagnostics/semantics',
+  journey: 'diagnostics/semantics',
+  capability: 'diagnostics/semantics',
+  attribute: 'diagnostics/semantics',
+  relationship: 'diagnostics/semantics',
+  patch: 'diagnostics/repair',
+  transaction: 'diagnostics/repair',
+};
 
-  read(args: GuideRequest, base: ModelingBase, authority: string): Response {
-    const topics = [...new Set(args.topics)];
-    const binding = JSON.stringify([authority, base, topics]);
-    const page = args.cursor
-      ? this.pages.get(args.cursor)
-      : { binding, offset: 0 };
-    if (page?.binding !== binding)
-      return { status: 'stale', base, reason: 'cursor.expired' };
-    const next = page.offset + pageSize;
-    let nextCursor: string | undefined;
-    if (next < topics.length) {
-      const oldest = this.pages.keys().next();
-      if (this.pages.size === 128 && !oldest.done)
-        this.pages.delete(oldest.value);
-      nextCursor = randomUUID();
-      this.pages.set(nextCursor, { binding, offset: next });
-    }
-    return {
-      status: 'ok',
-      base,
-      data: {
-        version: MODELING_GUIDE_VERSION,
-        sections: topics.slice(page.offset, next).map((topic) => {
-          const section = sections.get(topic);
-          if (!section) throw Error(`Unknown shipped modeling guide: ${topic}`);
-          return { topic, ...section };
-        }),
-        nextCursor,
-      },
-    };
+export function diagnosticGuide(code: string): string | undefined {
+  if (
+    code.endsWith('.notFound') ||
+    code === 'story.stepNotFound' ||
+    code === 'field.unknown'
+  ) {
+    return 'diagnostics/references';
   }
+  const dot = code.indexOf('.');
+  if (dot < 0) return undefined;
+  const family = code.slice(0, dot);
+  return Object.hasOwn(diagnosticFamilies, family)
+    ? diagnosticFamilies[family]
+    : undefined;
 }

@@ -4,25 +4,29 @@ export type GuideRequest = Extract<
   ModelingRequest,
   { name: 'read_guide' }
 >['arguments'];
-export type GuideTopic = GuideRequest['topics'][number];
+
+export type GuidePath =
+  | 'index'
+  | `concepts/${'context' | 'roles' | 'evidence' | 'obligations' | 'rules' | 'simulation'}`
+  | `methods/${'first-draft' | 'local-edit' | 'evolution' | 'alternative' | 'review' | 'rehearsal'}`
+  | `eml/${'language' | 'roles' | 'fulfillment' | 'money' | 'time' | 'journey' | 'rules' | 'breach' | 'review' | 'edit'}`
+  | `patterns/${'procurement' | 'sales' | 'service' | 'repair-return'}`
+  | `diagnostics/${'syntax' | 'references' | 'semantics' | 'evidence' | 'repair'}`;
 
 export interface GuideExample {
   program: string;
   rejection?: { status: 'invalid' | 'needs_facts'; code: string };
 }
 
-export interface GuideExamples {
-  eml?: readonly GuideExample[];
-  actions?: readonly string[];
-}
-
-export interface GuideEntry extends GuideExamples {
+export interface GuideDocument {
   title: string;
-  use: string;
+  kind: 'index' | 'guide' | 'example' | 'diagnostic';
+  text: string;
+  related: readonly { path: GuidePath; when: string }[];
+  eml?: readonly GuideExample[];
 }
 
-export interface GuideSection extends GuideEntry {
-  functions?: string;
-  counterexample: string;
-  entries?: readonly GuideEntry[];
-}
+export type GuideDocuments<Category extends string> = Record<
+  Extract<GuidePath, `${Category}/${string}`>,
+  GuideDocument
+>;

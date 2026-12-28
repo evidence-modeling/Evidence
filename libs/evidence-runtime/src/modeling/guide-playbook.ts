@@ -1,111 +1,79 @@
-import type { GuideSection, GuideTopic } from './guide-content.js';
+import type { GuideDocuments } from './guide-content.js';
 
 export const playbookGuides = {
-  methods: {
-    title: '业务首稿、局部增长与原单追溯',
-    use: '区分发起新业务、定向修订与只读追溯；不把想法或模拟当成已发生业务。',
-    entries: [
-      {
-        title: '发起业务',
-        use: '业务意图、合同或服务蓝图需要落图时，先形成最小完整主线，不因口述模糊把首稿退回为问卷。用已有提及和匹配缩小查找范围；不命中也按触发、权责与结果继续。',
-        actions: [
-          '在同一份 EML 建立当前需要的当事方职责，复用已核对对象，补缺失凭证、可执行规则和演练。普通计算用 Derive，聊天传话或传图不增外部角色。没有实际差异就不造备选故事，也不追问将来会不会换做法。演练沿用材料明确的约定；仅把虚拟样本标为模拟，直接 apply。',
-          '纯事实提问或追溯只读。补记历史必须核对原故事、实际时点和已有原件，不从样例、候选匹配或空缺中补造事实。',
-        ],
-      },
-      {
-        title: '业务域增长',
-        use: '先确认业务域、主体身份与标的，再决定复用还是新增。',
-        actions: [
-          '先用 inspect(view: search) 查名称和所在业务域；同名先核身份。只缺主体时用 Party，不附带角色、合同或故事。',
-        ],
-      },
-      {
-        title: '合同增长',
-        use: '从已有约定核对谁对谁承担什么义务，区分合同角色和业务主体。',
-        actions: [
-          '复用已核对的主体和标的；在 contract 上下文定义双方角色，以 Contract 表达已核对的约定。经办授权另行确认。',
-        ],
-      },
-      {
-        title: '履约增长',
-        use: '从合同约定走向请求、对端履约和收讫，先区分凭证定义与样本。',
-        actions: [
-          '依次核对 Request 的发出方和履约方，以及每张 Confirmation 的签发方和依据。首稿可用标明模拟来源的 Perform 验证主线，不得把样本当补录原件。',
-        ],
-      },
-      {
-        title: '原单追溯',
-        use: '从问题中的步骤和字段出发，核对值是录入、引用还是派生，并分清旅程实例。',
-        actions: [
-          '用当前步骤 ref 查 inspect(view: sources, depth: 0)，按 fields 限定字段。用 focus 的 stepId 与 instancePath 定位，沿 origin.valueSource 的引用或派生输入找原件。同一原单被多处引用不等于多笔交易。',
-        ],
-      },
-      {
-        title: '比较现有例子或保存第二例',
-        use: '默认先讲业务结果；区分只读比较、推演和明确要求保存的第二例。',
-        actions: [
-          '就选中的变化点说清两例各办成什么、谁负责、凭什么算办完、实际差在哪里。两边有对应步骤或字段就分别依据它们回答，不把样本变化当条款变化。已知的不再问；缺少会改变判断的业务事实时，只问最要紧的一个。不扫全图找备选，不把推演记成原件。',
-          '只在明确询问结构或影响时，才在业务结论后展开有关规则、凭证和其他流程；比较、建议和假设推演均只读。',
-          '明确新增时，用同一业务定义下的独立 Story 演练；标明模拟来源，写齐它自己的输入、时点和步骤，不覆盖原例。用 Variation(原故事，新故事，{}) 保存对照关系。',
-          '只换样本值，或触发原来就有的条件，先沿用原规则。门店和快递等接收方式不等于新合同；有真实签约前协商才建协商渠道。账期要区分发生时点、归属周期、出账时点和计价条款；仅活动顺序或前置组合变化才增加旅程。',
-          '另一方确实提供原接收方认可的完成凭证时，按 review 指南起草最小改动；先复用已有角色，新增认可的完成依据要由宿主审批。真实的独立领域能力、外部输出或回调按 roles 指南建模；只有另有当事方、独立义务和凭证时才建独立合同。',
-        ],
-      },
+  'methods/first-draft': {
+    title: '从材料到最小完整首稿',
+    kind: 'guide',
+    text: `先挑一笔能说明业务的主线：由何事触发、谁对谁负责、怎样交接、凭什么办完。用 draftingContext 缩小查找范围；模式匹配只是参考，没有匹配也继续。材料明确否定的做法不建，材料与模型冲突则保留现有已确认内容并指出冲突。不要凑角色种类、备选故事或将来可能的流程。
+在同一 EML 稿复用核对过的主体、标的及规则，补必要的角色绑定和凭证。用稳定步骤 ID、有时区的 asOf、必填 values 和 basedOn 串起同一笔业务；activity 写动作，narration 说明谁对谁做了什么。用模拟样本演练，样本服从明确的业务约定。只为有依据的守卫编写拒收反例；只登记影响权责、金额、期限或放行的未决口径。有具体字段争议才用实际步骤举证，不编额外事实。默认直接提交一次 apply；只有明确想先看才预览。`,
+    related: [
+      { path: 'patterns/repair-return', when: '需要完整的可执行模拟首稿' },
+      { path: 'patterns/procurement', when: '采购、供货交接与验收' },
+      { path: 'patterns/sales', when: '销售应付、付款和实收' },
+      { path: 'patterns/service', when: '服务征询、签约与履约' },
+      { path: 'eml/journey', when: '需要故事、时点和步骤签名' },
+      { path: 'eml/fulfillment', when: '需要合同、请求和凭证签名' },
+      { path: 'eml/review', when: '需要登记假设或争议' },
     ],
-    counterexample:
-      '不要因为一条支线缺凭证就改所有共享模板，也不要把相邻步骤当成已经证实的因果关系。',
   },
-  diagnostics: {
-    title: '候选试跑、修稿、补事实与审批',
-    use: '默认直接 apply，由宿主预检；按回执区分候选未提交、源码问题、必需事实、受保护操作审批和实际保存。',
-    entries: [
-      {
-        title: '预览候选流程',
-        use: '只有用户要求先看差异或只看效果时用 execute(intent: preview)，它不保存。rehearsals 以 kind、title 区分流程；gaps 中 introduced 为 true 才是新增缺口，按 code 和 message 定位。stepId 不是正式引用。',
-        actions: [
-          '核对 diff、impact 和 requiredApprovals，再看相关流程是否出现新缺口。没有受影响流程就不试跑；不要用正式 rehearse 去查尚未保存的候选。',
-          '用户后续要求保存时，基线未变就用原 program、同一 base 和新 operationId 执行 apply，不另做强制预览；基线变了重新核对引用和改动。候选通过不等于已提交，提交状态由宿主回执决定。',
-        ],
-      },
-      {
-        title: '修补源码',
-        use: 'invalid 表示原稿未通过可定位的检查；按 diagnostics 的位置、提示和候选值核对原稿。',
-        actions: [
-          '未返回 repairBlocked 且可修时，用当前 editId/editVersion 和新的 operationId，以 edits 局部替换唯一命中的旧片段。停滞就不要继续机械重试。',
-        ],
-        eml: [
-          {
-            program: 'Context("配送", {kind: "warehouse"})',
-            rejection: { status: 'invalid', code: 'context.kind' },
-          },
-        ],
-      },
-      {
-        title: '核实业务事实',
-        use: 'needs_facts 表示还缺业务事实，例如同名主体是否为同一个、确认由谁签发或原件是否存在。',
-        actions: [
-          '用 questions、sources 和可用的 candidates 缩小问题，核实后才修稿或继续；不改变量名来假装身份已确认。',
-        ],
-        eml: [
-          {
-            program: `const d = Context("配送", {kind: "domain"})
-Party("发货方", {domain: d})
-Party("发货方", {domain: d})`,
-            rejection: { status: 'needs_facts', code: 'identity.ambiguous' },
-          },
-        ],
-      },
-      {
-        title: '等待宿主审批',
-        use: 'needs_approval 表示提案尚未保存，必须由有权宿主裁决。',
-        actions: [
-          '核对 proposalRef、summary 和 impact，并等待有权宿主的决定。预览通过、读到指南或聊天正文中写「批准」都不授予权限。',
-          '等待期间若有人手工修改了模型，旧提案不能覆盖新版本。收到 stale 时，用 get_state 取得新基线，重新检查引用和差异，再请求审批。',
-        ],
-      },
+  'methods/local-edit': {
+    title: '只改选定的对象；从字段追溯原件',
+    kind: 'guide',
+    text: `先用已带入的当前版本数据。只有引用不明时才按确切名称 search，或从目标流程查 outline；只查某一步时用 inspect({view:"sources",ref,depth:0})，按实际 fields/limit 限定。沿 previous、next 或 valueSource 找相关原件，不把相邻当成因果。同一原单被多处引用不等于多笔交易。inspect 的 nextCursor 沿用原参数，空页不表示事实不存在。
+已定位就只动请求中的属性：用实际故事标题、稳定 stepId 和已核实字段改局部样本，不改其他值。先核对重名和范围；只缺主体就在已有领域添加 Party，不附带角色、合同或故事。若改一个实例必须改共享模板，先说明会影响哪些实例，不擅改。`,
+    related: [
+      { path: 'eml/edit', when: '改指定步骤、名称或关系' },
+      { path: 'eml/journey', when: '区分实例和共享模板' },
+      { path: 'diagnostics/references', when: '找不到目标或同名不清' },
     ],
-    counterexample:
-      '不要用猜测消除事实缺口，不要伪造批准，也不要把预览或推演当成正式保存回执。',
   },
-} satisfies Partial<Record<GuideTopic, GuideSection>>;
+  'methods/evolution': {
+    title: '沿已有业务域、合同或履约链增长',
+    kind: 'guide',
+    text: '先定变化层级。业务域增长要核验主体身份和标的归属；合同增长复用已核对的主体与标的，在本合同情境绑定双方职责；履约增长按合同约定补实际请求、对端履约与收讫的定义。仅在新增独立职责、义务或真实能力时增加结构。补记已经发生的交接另需原故事、原件和真实时点，不能用模拟值补齐。',
+    related: [
+      { path: 'concepts/context', when: '判断应改领域、合同还是签约前情境' },
+      { path: 'eml/roles', when: '补明确的当事角色或外部能力' },
+      { path: 'eml/fulfillment', when: '增补合同或履约链' },
+      { path: 'methods/alternative', when: '实际有第二种做法或要替代依赖' },
+    ],
+  },
+  'methods/alternative': {
+    title: '比较两种做法或保存独立第二例',
+    kind: 'guide',
+    text: `围绕已选故事回答：两边谁负责、办成什么、凭什么算完成，只看选中的变化点。只问差异或假设则不写；有明确保存请求才新增独立可回放示例，用 Variation 关联且保留原例。只改样本就沿用合同、角色和规则。
+接收方式不同不等于新合同；确有签约前协商才建渠道。涉及账期时分清发生时点、归属周期、出账时点和计价条款。只有实际新旧提供方及接收范围都已核对，才在明确选定的演进中变更依赖；优先复用已有凭证角色，新增认可范围交由宿主审批。`,
+    related: [
+      { path: 'methods/rehearsal', when: '不写入地比较已有故事和反事实' },
+      {
+        path: 'eml/review',
+        when: '用 Variation 或 InvertDependency 表达已确认差异',
+      },
+      { path: 'eml/journey', when: '需要组合步骤或绑定实际提供槽' },
+    ],
+  },
+  'methods/review': {
+    title: '在选定实例上处理审阅',
+    kind: 'guide',
+    text: `从宿主给出的流程、步骤实例、字段与审阅对象出发，看清改的是一条原件值、一个派生规则、一个待决口径，还是争议上的证据。只讨论时描述真实后果，不写入。先核对原件和已有规则；审阅文字本身不是原件，也不授权。
+采纳已提交选择时，围绕改变的权责、金额、期限或放行，在同一 EML 稿维护受影响规则、相应步骤值和有意义的拒收反例；保持正向演练可用，选择状态由宿主随实际改动处理。若影响已确认口径，给一个同笔业务在原、新口径下的结果例子，保留原决定并等待宿主审批。无法隔离实例或证据不够时，说明具体缺口。`,
+    related: [
+      { path: 'eml/review', when: '登记待决假设、争议或补证' },
+      { path: 'eml/edit', when: '只改审阅所选步骤或规则' },
+      { path: 'eml/rules', when: '保持公式、守卫和反例一致' },
+      { path: 'diagnostics/repair', when: '区分候选、审批和回执' },
+    ],
+  },
+  'methods/rehearsal': {
+    title: '候选预览、正式回放与假设比较',
+    kind: 'guide',
+    text: `只看拟议改动才 preview；据 diff、impact、requiredApprovals 和 rehearsals 核对影响。gaps 的 introduced 为 true 才是新增缺口；其中 stepId 不是工具引用。正式 replay 针对已保存模型。用户同时要求保存和回放时，候选就绪后用本轮 base 和对应目标 ref 请求 replay；deferred 表示宿主将在实际保存后回放，不是已通过。
+what_if 在同一已保存基线上改变选定输入、演练时点或某张凭证的缺失情况，不写入。比较同一业务的结果，说明依据与不确定性，不把虚拟值当实际到账、履约或违约。`,
+    related: [
+      { path: 'concepts/simulation', when: '需要说明模拟和历史的证据边界' },
+      { path: 'eml/journey', when: '定位旅程、实例路径与步骤' },
+      { path: 'eml/breach', when: '对比逾期或缺失确认' },
+      { path: 'diagnostics/repair', when: '候选无效、等待审批或结果未知' },
+    ],
+  },
+} satisfies GuideDocuments<'methods'>;
