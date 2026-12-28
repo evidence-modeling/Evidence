@@ -6,25 +6,10 @@ import {
 import { assertValidDomainModel } from '@evidence/model-core';
 import {
   DomainStoryASTSchema,
-  DomainJourneyASTSchema,
-  type DomainJourneyAST,
   type DomainModelDocument,
   type DomainStoryAST,
   type StoryForkAnchor,
 } from '@evidence/schema';
-
-export function upsertJourney(
-  draft: DomainModelDocument,
-  input: DomainJourneyAST,
-): void {
-  const journey = DomainJourneyASTSchema.parse(input);
-  const existing = draft.journeys.some(({ id }) => id === journey.id);
-  const journeys = existing
-    ? draft.journeys.map((item) => (item.id === journey.id ? journey : item))
-    : [...draft.journeys, journey];
-  assertValidDomainModel({ ...draft, journeys });
-  draft.journeys = journeys;
-}
 
 export function deleteJourney(draft: DomainModelDocument, id: string): void {
   const journeys = draft.journeys.filter((journey) => journey.id !== id);

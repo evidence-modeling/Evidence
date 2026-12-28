@@ -355,8 +355,20 @@ export const GrowFulfillmentInputSchema = z
     assignRequestRefs: z.array(EntityRefSchema).optional(),
   })
   .refine(
-    ({ contractContextRef: _context, ...entries }) =>
-      Object.values(entries).some((entry) => entry?.length),
+    ({
+      evidences,
+      fulfillmentPairs,
+      breachOutcomes,
+      rules,
+      assignRequestRefs,
+    }) =>
+      Boolean(
+        evidences.length ||
+          fulfillmentPairs.length ||
+          breachOutcomes.length ||
+          rules.length ||
+          assignRequestRefs?.length,
+      ),
     '请声明至少一个履约对象、违约处置或履约规则。',
   );
 
@@ -460,3 +472,38 @@ export const TraceEvidenceInputSchema = z
       ),
     '请至少声明一项追溯目标、边界角色、支撑凭证、字段、数据来源、完成规则或派生规则。',
   );
+
+/** A chain resolves deferred references only after embedded pairs and remedies exist. */
+export const FulfillmentChainSchema = z.strictObject({
+  contractContextRef: EntityRefSchema,
+  evidences: z.array(
+    z.strictObject({ key: EntityRefSchema, tracesTo, keyDataSources }),
+  ),
+  fulfillmentPairs: GrowFulfillmentInputSchema.shape.fulfillmentPairs,
+  breachOutcomes: GrowFulfillmentInputSchema.shape.breachOutcomes,
+});
+
+export const SettlementClockSchema = z.strictObject({
+  requestRef: EntityRefSchema,
+  confirmationRef: EntityRefSchema,
+  settlementClock: AttributeNameSchema,
+  completionRuleId: CompletionDraftSchema.shape.id.optional(),
+});
+
+export const TraceSourcesSchema = z.strictObject({
+  anchorEvidenceRef: EntityRefSchema,
+  contextRef: EntityRefSchema,
+  supportingEvidences: z.array(
+    SupportingEvidenceDraftSchema.pick({
+      key: true,
+      anchorRef: true,
+      sourceCardinality: true,
+      targetCardinality: true,
+      attributes: true,
+      keyDataSources: true,
+    }),
+  ),
+  attributes,
+  keyDataSources,
+  derivationRules: TraceEvidenceInputSchema.shape.derivationRules,
+});

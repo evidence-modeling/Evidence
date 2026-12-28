@@ -1,71 +1,54 @@
-import type { Draft } from 'immer';
-import type { DomainModelDocument } from '@evidence/schema';
-import { z } from 'zod';
-import { summarizeEntities } from '../mutations/batchEntities.js';
 import {
-  growContract,
-  growDomain,
-  growFulfillment,
-} from '../mutations/growthOperators.js';
+  planDomain,
+  planContract,
+  contractResult,
+  planFulfillment,
+} from './growthPlans.js';
+import { planTrace } from './tracePlan.js';
+import { planVariation, type OperatorPlan, planStories } from './plan.js';
+import type { DomainModelDocument } from '@evidence/schema';
+import type { z } from 'zod';
+import { summarizeEntities } from '../mutations/batchEntities.js';
 import type { OperatorResult } from '../mutations/operators.js';
-import { createStory, upsertJourney } from '../mutations/storyMutations.js';
-import { traceEvidence } from '../mutations/traceEvidence.js';
 import type { renameFlow } from './renameFlow.js';
 import { operatorContracts } from '../contracts.js';
-import { type OperatorPlan, planStories } from './plan.js';
 
 export type ModelOperatorDefinition<
   TName extends string = string,
   TSchema extends z.ZodType = z.ZodType,
-  TResult extends OperatorResult = OperatorResult,
 > = {
   readonly name: TName;
   readonly label: string;
   readonly description: string;
   readonly inputSchema: TSchema;
-  readonly summarize?: (input: z.output<TSchema>, result: TResult) => string;
-} & (
-  | {
-      readonly apply: (
-        draft: Draft<DomainModelDocument>,
-        input: z.output<TSchema>,
-      ) => TResult;
-    }
-  | {
-      readonly plan: (
-        plan: OperatorPlan,
-        input: z.output<TSchema>,
-        model: DomainModelDocument,
-      ) => void;
-    }
-);
+  readonly plan: (
+    plan: OperatorPlan,
+    input: z.output<TSchema>,
+    model: Readonly<DomainModelDocument>,
+  ) => void;
+  readonly summarize?: (input: z.output<TSchema>) => string;
+  readonly receipt?: (
+    input: z.output<TSchema>,
+    createdIds: readonly string[],
+  ) => OperatorResult;
+};
 
-function defineModelOperator<
-  TName extends string,
-  TSchema extends z.ZodObject,
-  TResult extends OperatorResult,
->(definition: ModelOperatorDefinition<TName, TSchema, TResult>) {
+function defineModelOperator<TName extends string, TSchema extends z.ZodObject>(
+  definition: ModelOperatorDefinition<TName, TSchema>,
+) {
   return Object.freeze(definition);
 }
 
 const definitions = [
   defineModelOperator({
     ...operatorContracts.grow_domain,
-    apply: growDomain,
+    plan: planDomain,
     summarize: ({ context }) => `领域生长「${context.label}」`,
   }),
   defineModelOperator({
     ...operatorContracts.grow_contract,
-    apply: (draft, input) => ({
-      ...growContract(draft, input),
-      fulfillmentRefs: input.contracts.map(
-        ({ key, contractEvidence, roles }) => ({
-          contractContextRef: key,
-          contractEvidenceRef: contractEvidence.key,
-          partyRoleRefs: roles.map((role) => role.key),
-        }),
-      ),
-    }),
+    plan: planContract,
+    receipt: contractResult,
     summarize: ({ contracts }) =>
       contracts.length === 1
         ? `合同生长「${contracts[0]?.label}」`
@@ -73,13 +56,13 @@ const definitions = [
   }),
   defineModelOperator({
     ...operatorContracts.grow_fulfillment,
-    apply: growFulfillment,
+    plan: planFulfillment,
     summarize: ({ fulfillmentPairs, breachOutcomes }) =>
       `履约生长（${fulfillmentPairs.length} 组履约对 + ${breachOutcomes.length} 项违约处置）`,
   }),
   defineModelOperator({
     ...operatorContracts.trace_evidence,
-    apply: traceEvidence,
+    plan: planTrace,
     summarize: ({ anchorEvidenceRef }) => `凭证追溯「${anchorEvidenceRef}」`,
   }),
   defineModelOperator({
@@ -192,40 +175,9 @@ const definitions = [
   }),
   defineModelOperator({
     ...operatorContracts.spawn_variation_story,
-    apply: (
-      draft,
-      { sourceStoryId, variationKind, title, description, story, journey },
-    ) => {
-      const source = draft.stories.find(({ id }) => id === sourceStoryId);
-      const context = draft.entities.find(
-        ({ id }) => id === story.primaryContextRef,
-      );
-      if (
-        !source ||
-        source.primaryContextRef === story.primaryContextRef ||
-        context?.category !== 'context'
-      )
-        throw new Error('第二例子须有独立上下文和有效的主线。');
-      if (variationKind === 'pre_contract' && context.kind !== 'pre_contract')
-        throw new Error('签约前的第二例子需要一个协商渠道。');
-      if (
-        variationKind === 'roleify_and_invert_dependency' &&
-        !journey?.roleBindings?.some(
-          ({ providerStoryId }) => providerStoryId === story.id,
-        )
-      )
-        throw new Error('第二个履约方式须绑定到主线已有的接收环节。');
-      createStory(draft, {
-        ...story,
-        title,
-        description,
-        tags: [
-          ...new Set([...(story.tags ?? []), `variation:${sourceStoryId}`]),
-        ],
-      });
-      if (journey) upsertJourney(draft, journey);
-      return { createdIds: [story.id] };
-    },
+    plan: planVariation,
+    // The linked journey is an implementation detail of this create receipt.
+    receipt: ({ story }) => ({ createdIds: [story.id] }),
   }),
 ] as const;
 
@@ -249,10 +201,6 @@ export type OperatorCommand<
 export type OperatorResultFor<TName extends ModelOperatorName> =
   TName extends 'rename_flow'
     ? ReturnType<typeof renameFlow>
-    : OperatorRegistry[TName] extends ModelOperatorDefinition<
-          TName,
-          OperatorRegistry[TName]['inputSchema'],
-          infer Result
-        >
-      ? Result
+    : TName extends 'grow_contract'
+      ? ReturnType<typeof contractResult>
       : OperatorResult;

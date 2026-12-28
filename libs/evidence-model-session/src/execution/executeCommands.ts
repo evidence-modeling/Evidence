@@ -74,7 +74,12 @@ export function executeCommands(
   observer?: CommandObserver,
 ) {
   const host = (draft: DomainModelDocument, command: HostCommand) => {
-    const result = applyHostCommand(draft, command, scope.createContexts);
+    const result = applyHostCommand(
+      draft,
+      command,
+      scope.createContexts,
+      before,
+    );
     if (result) observer?.onResult(result);
   };
   const decisions: {

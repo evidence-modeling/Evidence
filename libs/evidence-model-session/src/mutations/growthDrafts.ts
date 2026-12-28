@@ -6,8 +6,7 @@ import {
   type DomainModelDocument,
   type EvidenceKind,
 } from '@evidence/schema';
-import { bindFieldSource, upsertEntities } from './batchEntities.js';
-import { upsertRelationships } from './batchRelationships.js';
+import { bindFieldSource } from './batchEntities.js';
 import { entityIdOf } from './resolveRef.js';
 import { withServiceId } from './serviceId.js';
 import type {
@@ -53,8 +52,7 @@ export function participantEdges(
   );
 }
 
-export function writeRoles(
-  draft: DomainModelDocument,
+export function roleBatch(
   contextRef: string,
   roles: (PartyRoleDraft | TraceBoundaryRoleDraft)[],
 ) {
@@ -82,10 +80,7 @@ export function writeRoles(
         label: `扮演${label}`,
       });
   }
-  return [
-    ...upsertEntities(draft, { entities }).createdIds,
-    ...upsertRelationships(draft, { relationships }).createdIds,
-  ];
+  return { entities, relationships };
 }
 
 export function participantEntity(

@@ -1,3 +1,4 @@
+import { applyGrowthCommand } from './growthCommands.js';
 import type { HostCommand } from '@evidence/model-core/change-plan';
 import type { DomainModelDocument } from '@evidence/schema';
 import {
@@ -16,8 +17,15 @@ export function applyHostCommand(
   draft: DomainModelDocument,
   command: HostCommand,
   createContexts: boolean,
+  before: DomainModelDocument,
 ): OperatorResult | void {
   switch (command.op) {
+    case 'assign_fulfillment_context':
+    case 'fulfillment_chain':
+    case 'settlement_clock':
+    case 'trace_sources':
+    case 'complete_pair':
+      return applyGrowthCommand(draft, before, command);
     case 'merge_entities':
     case 'merge_relationships':
     case 'merge_rule':

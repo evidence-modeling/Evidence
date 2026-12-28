@@ -12,9 +12,10 @@ import {
 import { z } from 'zod';
 import type { AdministrativeCommand } from './administrativeCommands.js';
 import type { FlowCommand } from './flowCommands.js';
+import type { GrowthCommand } from './growthCommands.js';
 import type { GraphCommand } from './graphCommands.js';
 
-export type { AdministrativeCommand, FlowCommand, GraphCommand };
+export type { AdministrativeCommand, FlowCommand, GraphCommand, GrowthCommand };
 
 export interface ModelVersion {
   revision: number;
@@ -66,7 +67,11 @@ export interface PlanExecutionScope extends PlanScope {
   allowHostCommands?: boolean;
 }
 
-export type HostCommand = GraphCommand | FlowCommand | AdministrativeCommand;
+export type HostCommand =
+  | GraphCommand
+  | FlowCommand
+  | AdministrativeCommand
+  | GrowthCommand;
 export type ChangeCommand = AuthoringCommand | HostCommand;
 
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never;

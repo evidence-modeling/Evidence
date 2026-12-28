@@ -1,3 +1,9 @@
+import type {
+  FulfillmentChainSchema,
+  SettlementClockSchema,
+  BreachOutcomeDraftSchema,
+  keyDataSources,
+} from '@evidence/model-core/host-inputs';
 import type { z } from 'zod';
 import {
   EVIDENCE_TIME_ATTRIBUTES,
@@ -6,10 +12,6 @@ import {
   timeAttributeOf,
   type DomainModelDocument,
 } from '@evidence/schema';
-import {
-  isChannelEvidence,
-  assertValidDomainModel,
-} from '@evidence/model-core';
 import { upsertEntities } from './batchEntities.js';
 import { upsertRelationships } from './batchRelationships.js';
 import {
@@ -18,7 +20,6 @@ import {
   resolveRuleTrigger,
 } from './batchRules.js';
 import {
-  assignFulfillmentContextMutator,
   attachRootContract,
   addRequestWithProofRole,
   recordBreachOutcomeMutator,
@@ -28,7 +29,6 @@ import {
   writeFulfillmentPair,
 } from './fulfillmentPairMutations.js';
 import { fail, requireContractContext } from './guards.js';
-import { updateModelManifest } from './manifest.js';
 import {
   entityIdOf,
   findEntityByRef,
@@ -38,284 +38,35 @@ import {
   type GrowthEdge,
   applySources,
   evidenceAttributes,
-  participantEntity,
-  participantEdges,
   referenceEdges,
-  writeRoles,
 } from './growthDrafts.js';
-import type {
-  BreachOutcomeDraftSchema,
-  FulfillmentPairDraftSchema,
-  GrowContractInputSchema,
-  GrowDomainInputSchema,
-  GrowFulfillmentInputSchema,
-  UpsertEntityItemSchema,
-  keyDataSources,
-} from '@evidence/model-core/host-inputs';
 
-type EntityItem = z.output<typeof UpsertEntityItemSchema>;
 type SourceUpdate = {
   ref: string;
   keyDataSources: z.output<typeof keyDataSources>;
 };
-const one = { min: 1, max: 1 } as const;
-
-export function growDomain(
+export function addSettlementClock(
   draft: DomainModelDocument,
-  input: z.output<typeof GrowDomainInputSchema>,
-) {
-  const { context, roles, participants, rules, manifest } = input;
-  const createdIds = [
-    ...upsertEntities(draft, {
-      entities: [
-        {
-          ...context,
-          category: 'context',
-          kind: 'domain',
-          rootRefs: context.rootRefs ?? [participants[0]!.key],
-        },
-        ...participants.map((participant) =>
-          participantEntity(context.key, participant),
-        ),
-      ],
-    }).createdIds,
-  ];
-  createdIds.push(...writeRoles(draft, context.key, roles));
-  createdIds.push(
-    ...upsertRelationships(draft, {
-      relationships: participantEdges(participants),
-    }).createdIds,
-  );
-  createdIds.push(
-    ...mutateRules(draft, {
-      upsert: rules.map((rule) => {
-        if (
-          rule.contextRef &&
-          entityIdOf(draft, rule.contextRef) !== entityIdOf(draft, context.key)
-        )
-          fail(
-            'rule.context',
-            `规则 ${rule.id} 必须属于新建领域 ${context.key}。`,
-          );
-        return { rule: { ...rule, contextRef: context.key } };
-      }),
-    }).createdIds,
-  );
-  if (manifest) updateModelManifest(draft, manifest);
-  assertValidDomainModel(draft);
-  return { createdIds };
-}
-
-export function growContract(
-  draft: DomainModelDocument,
-  input: z.output<typeof GrowContractInputSchema>,
-) {
-  const { manifest, domainParticipants, preContract, contracts } = input;
-  const createdIds: string[] = [];
-  const addEntities = (entities: EntityItem[]) =>
-    createdIds.push(...upsertEntities(draft, { entities }).createdIds);
-  const edges = participantEdges(domainParticipants);
-  const subjectDrafts = contracts.flatMap(({ subjectMatter }) =>
-    subjectMatter?.mode === 'create'
-      ? [{ ...subjectMatter, kind: 'thing' as const }]
-      : [],
-  );
-  const participants = [...domainParticipants, ...subjectDrafts];
-  const implicitDomainKey = `${contracts[0]!.key}.domain`;
-  const implicitMembers = participants.filter(({ contextRef }) => !contextRef);
-  if (implicitMembers.length)
-    addEntities([
-      {
-        key: implicitDomainKey,
-        label: `${contracts[0]!.label}的基础资料`,
-        category: 'context',
-        kind: 'domain',
-        rootRefs: implicitMembers
-          .filter(
-            (member) => !('tracesTo' in member) || !member.tracesTo.length,
-          )
-          .map(({ key }) => key),
-      },
-      ...implicitMembers.map((participant) =>
-        participantEntity(implicitDomainKey, participant),
-      ),
-    ]);
-  addEntities(
-    participants
-      .filter(({ contextRef }) => contextRef)
-      .map((participant) =>
-        participantEntity(participant.contextRef!, participant),
-      ),
-  );
-  const subjects = new Set<string>();
-  for (const contract of contracts) {
-    const {
-      key,
-      name,
-      label,
-      roles,
-      subjectMatter,
-      contractEvidence,
-      signedFromProposalRef,
-      signingLabel,
-    } = contract;
-    addEntities([{ key, name, label, category: 'context', kind: 'contract' }]);
-    createdIds.push(...writeRoles(draft, key, roles));
-    addEntities([
-      {
-        key: contractEvidence.key,
-        name: contractEvidence.name,
-        label: contractEvidence.label,
-        category: 'evidence',
-        kind: 'contract',
-        contextRef: key,
-        roleRefs: roles.map(({ key }) => key),
-        attributes: {
-          upsert: evidenceAttributes(
-            'contract',
-            contractEvidence.attributes,
-            undefined,
-            true,
-          ),
-        },
-      },
-      { ref: key, rootRefs: [contractEvidence.key] },
-    ]);
-    const subject =
-      subjectMatter?.mode === 'create' ? subjectMatter.key : subjectMatter?.ref;
-    if (subject) {
-      const thing = resolveEntityInDraft(draft, subject, 'thing');
-      subjects.add(thing.id);
-      edges.push({
-        kind: 'references',
-        sourceRef: contractEvidence.key,
-        targetRef: thing.id,
-        targetCardinality: one,
-        label: '合同标的',
-      });
-    }
-    if (signedFromProposalRef)
-      edges.push({
-        kind: 'signs',
-        sourceRef: signedFromProposalRef,
-        targetRef: contractEvidence.key,
-        label: signingLabel,
-      });
-    edges.push(
-      ...referenceEdges(contractEvidence.key, contractEvidence.tracesTo),
-    );
-  }
-  if (preContract) {
-    addEntities([
-      {
-        key: preContract.key,
-        name: preContract.name,
-        label: preContract.label,
-        category: 'context',
-        kind: 'pre_contract',
-      },
-    ]);
-    createdIds.push(...writeRoles(draft, preContract.key, preContract.roles));
-    if (!subjects.size)
-      for (const participant of participants.filter(
-        ({ kind }) => kind === 'thing',
-      ))
-        subjects.add(entityIdOf(draft, participant.key));
-    const entries: EntityItem[] = [];
-    const channelKeys = new Set(
-      preContract.evidences
-        .filter(({ kind }) => kind !== 'other_evidence')
-        .map(({ key }) => key),
-    );
-    for (const evidence of preContract.evidences) {
-      const {
-        key,
-        name,
-        label,
-        kind,
-        responsibleRoleRef,
-        entryPlacement,
-        subjectMatter,
-      } = evidence;
-      const isChannel = kind !== 'other_evidence';
-      const followsChannelRound =
-        isChannel &&
-        evidence.tracesTo.some(
-          ({ targetRef }) =>
-            channelKeys.has(targetRef) ||
-            isChannelEvidence(findEntityByRef(draft, targetRef)),
-        );
-      const subjectRef =
-        evidence.subjectRef ??
-        (isChannel &&
-        !followsChannelRound &&
-        !subjectMatter &&
-        subjects.size === 1
-          ? [...subjects][0]
-          : undefined);
-      const serviceEntry =
-        isChannel &&
-        !followsChannelRound &&
-        !subjectRef &&
-        (subjectMatter === 'service' || subjects.size === 0);
-      entries.push({
-        key,
-        name,
-        label,
-        category: 'evidence',
-        kind,
-        contextRef: preContract.key,
-        stage: evidence.stage ?? (isChannel ? kind : undefined),
-        responsibleRoleRef,
-        entryPlacement:
-          entryPlacement ?? (serviceEntry ? 'top_level' : undefined),
-        subjectMatter: subjectMatter ?? (serviceEntry ? 'service' : undefined),
-        attributes: { upsert: evidenceAttributes(kind, evidence.attributes) },
-      });
-      if (subjectRef)
-        edges.push({
-          kind: 'references',
-          sourceRef: key,
-          targetRef: subjectRef,
-          label: '渠道标的',
-          targetCardinality: evidence.subjectCardinality ?? one,
-        });
-      edges.push(...referenceEdges(key, evidence.tracesTo));
-    }
-    addEntities(entries);
-  }
-  createdIds.push(
-    ...upsertRelationships(draft, { relationships: edges }).createdIds,
-  );
-  const allEvidence = [
-    ...contracts.map(({ contractEvidence }) => contractEvidence),
-    ...(preContract?.evidences ?? []),
-  ];
-  for (const evidence of allEvidence)
-    createdIds.push(
-      ...applySources(draft, evidence.key, evidence.keyDataSources),
-    );
-  if (manifest) updateModelManifest(draft, manifest);
-  assertValidDomainModel(draft);
-  return { createdIds };
-}
-
-function addSettlementClock(
-  draft: DomainModelDocument,
-  contextRef: string,
-  pair: Extract<
-    z.output<typeof FulfillmentPairDraftSchema>,
-    { settlementClock?: string }
-  > & { settlementClock: string },
+  pair: z.output<typeof SettlementClockSchema>,
 ) {
   const request = resolveEntityInDraft(
     draft,
-    'requestRef' in pair ? pair.requestRef : pair.request.key,
+    pair.requestRef,
+    'fulfillment_request',
   );
   const receipt = resolveEntityInDraft(
     draft,
-    'confirmationRef' in pair ? pair.confirmationRef : pair.result.key,
+    pair.confirmationRef,
+    'fulfillment_confirmation',
   );
+  if (
+    request.category !== 'evidence' ||
+    receipt.category !== 'evidence' ||
+    !request.contextRef ||
+    request.contextRef !== receipt.contextRef
+  )
+    fail('context.responsibility', '结清凭证须属于同一合同。');
+  const contextRef = request.contextRef;
   const clock = pair.settlementClock;
   const field = receipt.attributes?.find((a) => a.name === clock);
   const deadline = timeAttributeOf(request, 'deadline');
@@ -332,7 +83,14 @@ function addSettlementClock(
       '结清需要申请的开始和截止时间，以及确认上的必填实收时间字段。',
     );
   if (
-    !('completionRule' in pair && pair.completionRule) ||
+    !pair.completionRuleId ||
+    !draft.rules.some(
+      (rule) =>
+        rule.id === pair.completionRuleId &&
+        rule.kind === 'completion' &&
+        rule.trigger.requestRef === request.id &&
+        rule.trigger.subjectRef === receipt.id,
+    ) ||
     draft.rules.some(
       (r) =>
         r.trigger?.event === 'on_deadline' &&
@@ -427,60 +185,18 @@ function addSettlementClock(
   return [...ids, ...rules.createdIds];
 }
 
-export function growFulfillment(
+export function applyFulfillmentChain(
   draft: DomainModelDocument,
-  input: z.output<typeof GrowFulfillmentInputSchema>,
+  input: z.output<typeof FulfillmentChainSchema>,
 ) {
-  const {
-    evidences,
-    fulfillmentPairs,
-    breachOutcomes,
-    rules,
-    assignRequestRefs,
-  } = input;
+  const { evidences, fulfillmentPairs, breachOutcomes } = input;
   const contextRef = entityIdOf(draft, input.contractContextRef);
   requireContractContext(draft, contextRef);
   const createdIds: string[] = [];
-  for (const ref of assignRequestRefs ?? [])
-    assignFulfillmentContextMutator(draft, {
-      requestRef: entityIdOf(draft, ref),
-      contextRef,
-    });
-  createdIds.push(
-    ...upsertEntities(draft, {
-      entities: evidences.map(
-        ({
-          key,
-          name,
-          label,
-          kind,
-          responsibleRoleRef,
-          callbackRoleRefs,
-          asyncAcceptance,
-          fulfillmentAction,
-          attributes,
-          deadlineMeaning,
-        }) => ({
-          key,
-          name,
-          label,
-          kind,
-          category: 'evidence',
-          stage: 'fulfillment',
-          contextRef,
-          responsibleRoleRef,
-          callbackRoleRefs,
-          asyncAcceptance,
-          fulfillmentAction,
-          attributes: {
-            upsert: evidenceAttributes(kind, attributes, deadlineMeaning),
-          },
-        }),
-      ),
-    }).createdIds,
-  );
   for (const evidence of evidences) {
     const entity = resolveEntityInDraft(draft, evidence.key);
+    if (entity.category !== 'evidence' || entity.contextRef !== contextRef)
+      fail('context.responsibility', '履约凭证必须属于指定合同。');
     if (isFulfillmentRequest(entity)) attachRootContract(draft, entity);
   }
   // Each rule must see its confirmation chain. Embedded pairs and remedies
@@ -639,32 +355,6 @@ export function growFulfillment(
     createdIds.push(
       ...applySources(draft, evidence.ref, evidence.keyDataSources),
     );
-  if (rules.length)
-    createdIds.push(
-      ...mutateRules(draft, {
-        upsert: rules.map((rule) => {
-          if (
-            rule.contextRef &&
-            entityIdOf(draft, rule.contextRef) !== contextRef
-          )
-            fail(
-              'rule.context',
-              `规则 ${rule.id} 必须属于合同上下文 ${input.contractContextRef}。`,
-            );
-          return { rule: { ...rule, contextRef } };
-        }),
-      }).createdIds,
-    );
-  for (const pair of fulfillmentPairs) {
-    if ('settlementClock' in pair && pair.settlementClock)
-      createdIds.push(
-        ...addSettlementClock(draft, contextRef, {
-          ...pair,
-          settlementClock: pair.settlementClock,
-        }),
-      );
-  }
-  assertValidDomainModel(draft);
   return { createdIds };
 }
 

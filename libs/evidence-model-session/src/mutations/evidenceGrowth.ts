@@ -35,6 +35,7 @@ import {
   pairFulfillmentMutator,
 } from './fulfillmentPairMutations.js';
 import {
+  fail,
   requireAttribute,
   requireContractContext,
   requireEntity,
@@ -116,7 +117,7 @@ export function addRequestWithProofRole(
     role.kind !== 'evidence' ||
     role.contextRef !== contextRef
   )
-    throw new Error('请选用本合同上下文内的凭证角色。');
+    fail('operator.rejected', '请选用本合同上下文内的凭证角色。');
   const [identity] = allocateEntityIdentities(draft, [request.key]);
   const obligation = addRequest(draft, request, identity!, contextRef);
   createRelationshipMutator(draft, {
@@ -138,13 +139,16 @@ const setRole = (
   if (roleRef === undefined) return;
   const role = requirePartyRole(draft, roleRef);
   if (entity.contextRef !== role.contextRef) {
-    throw new Error(`责任角色 ${roleRef} 必须属于凭证所在的上下文。`);
+    fail('operator.rejected', `责任角色 ${roleRef} 必须属于凭证所在的上下文。`);
   }
   if (
     entity.responsibleRoleRef !== undefined &&
     entity.responsibleRoleRef !== roleRef
   ) {
-    throw new Error(`凭证 ${entity.id} 已有责任角色，不能在配对时覆盖。`);
+    fail(
+      'operator.rejected',
+      `凭证 ${entity.id} 已有责任角色，不能在配对时覆盖。`,
+    );
   }
   if (draft.entities.some((item) => item.id === entity.id)) {
     assertEntityEdits(draft, [{ ...entity, responsibleRoleRef: roleRef }]);
@@ -298,9 +302,9 @@ export const splitEvidenceToPairMutator = (
   const graph = createDomainGraph(draft);
   for (const edge of graph.outgoing(confirmation.id)) {
     if (edge.terminalRemedyKind === 'auto_expire')
-      throw new Error('自动失效记录不能作为履约确认。');
+      fail('operator.rejected', '自动失效记录不能作为履约确认。');
     if (edge.terminalRemedyKind !== undefined)
-      throw new Error('争议移交凭证不能作为履约确认。');
+      fail('operator.rejected', '争议移交凭证不能作为履约确认。');
   }
   if (
     !isEvidenceEntity(confirmation) ||
@@ -308,7 +312,7 @@ export const splitEvidenceToPairMutator = (
       confirmation.kind !== 'other_evidence') ||
     graph.evidenceStageOf(confirmation) !== 'fulfillment'
   )
-    throw new Error('请选择履约阶段的事实凭证或履约确认。');
+    fail('operator.rejected', '请选择履约阶段的事实凭证或履约确认。');
   if (confirmation.contextRef !== undefined)
     requireContractContext(draft, confirmation.contextRef);
   const request =
@@ -339,9 +343,9 @@ export const splitEvidenceToPairMutator = (
         )
       : requireEntity(draft, input.request.ref);
   if (!isFulfillmentRequest(request))
-    throw new Error('只能复用已存在的履约请求。');
+    fail('operator.rejected', '只能复用已存在的履约请求。');
   if (request.contextRef !== confirmation.contextRef)
-    throw new Error('不能跨合同或只给履约对的一端分配合同。');
+    fail('operator.rejected', '不能跨合同或只给履约对的一端分配合同。');
   if (
     draft.relationships.some(
       (edge) =>
@@ -354,7 +358,7 @@ export const splitEvidenceToPairMutator = (
         ),
     )
   ) {
-    throw new Error('该确认已关联其他请求，请核对既有履约关系。');
+    fail('operator.rejected', '该确认已关联其他请求，请核对既有履约关系。');
   }
   setRole(draft, confirmation, input.fulfillerRoleRef);
   promoteEvidenceToConfirmation(draft, confirmation);
@@ -367,7 +371,10 @@ export const splitEvidenceToPairMutator = (
       result.timeRole !== undefined ||
       result.derivedByRuleRef !== undefined
     ) {
-      throw new Error(`不能将 ${result.name} 作为申请填报的确认字段。`);
+      fail(
+        'operator.rejected',
+        `不能将 ${result.name} 作为申请填报的确认字段。`,
+      );
     }
     mapped.add(result.name);
     const source = {
@@ -382,7 +389,7 @@ export const splitEvidenceToPairMutator = (
         result.source.entityRef !== source.entityRef ||
         result.source.attribute !== source.attribute)
     ) {
-      throw new Error(`字段 ${result.name} 已有来源，请先澄清冲突。`);
+      fail('operator.rejected', `字段 ${result.name} 已有来源，请先澄清冲突。`);
     }
     const existing = request.attributes?.find(
       ({ name }) => name === link.requestAttribute,
@@ -402,7 +409,7 @@ export const splitEvidenceToPairMutator = (
       existing.derivedByRuleRef !== undefined ||
       (existing.source !== undefined && existing.source.kind !== 'fact')
     ) {
-      throw new Error(`请求字段 ${existing.name} 不是申请人填报项。`);
+      fail('operator.rejected', `请求字段 ${existing.name} 不是申请人填报项。`);
     } else {
       existing.source = { kind: 'fact' };
       existing.keyData = true;
@@ -435,7 +442,8 @@ export function recordBreachOutcomeMutator(
   { completion = true }: BreachOutcomeOptions = {},
 ): BreachOutcomeResult & { confirmationRef?: string } {
   const original = requireEntity(draft, requestRef);
-  if (!isFulfillmentRequest(original)) throw new Error('请选择原履约请求。');
+  if (!isFulfillmentRequest(original))
+    fail('operator.rejected', '请选择原履约请求。');
   const { contextRef } = original;
   const { deadline } = EVIDENCE_TIME_ATTRIBUTES.fulfillment_request;
   const expiredAt =
@@ -443,7 +451,8 @@ export function recordBreachOutcomeMutator(
       ? TimestampSchema.safeParse(forkSource.values?.[deadline])
       : undefined;
   if (expiredAt && !expiredAt.success)
-    throw new Error(
+    fail(
+      'operator.rejected',
       '请在 expired_at 填写经业务确认的履约截止时间（含时区的 RFC 3339 时间戳）。',
     );
   if (
@@ -455,15 +464,19 @@ export function recordBreachOutcomeMutator(
         edge.notes?.trim() === condition,
     )
   ) {
-    throw new Error('这个触发条件已有处理分支，请在现有分支继续澄清。');
+    fail(
+      'operator.rejected',
+      '这个触发条件已有处理分支，请在现有分支继续澄清。',
+    );
   }
   if (outcome.kind === 'automatic_expiry') {
     if (forkSource)
-      throw new Error(
+      fail(
+        'operator.rejected',
         '自动失效由业务时钟触发，请移除人工操作故事的 forkSource。',
       );
     if (breachRule && breachRule.trigger.event !== 'on_deadline')
-      throw new Error('自动失效规则必须由 on_deadline 触发。');
+      fail('operator.rejected', '自动失效规则必须由 on_deadline 触发。');
     const existingRules = draft.rules.filter(
       (rule) =>
         rule.kind === 'breach' &&
@@ -471,7 +484,10 @@ export function recordBreachOutcomeMutator(
         rule.trigger.subjectRef === requestRef,
     );
     if (!breachRule && existingRules.length > 1)
-      throw new Error('该请求有多条到期规则，请为自动失效明确对应的规则。');
+      fail(
+        'operator.rejected',
+        '该请求有多条到期规则，请为自动失效明确对应的规则。',
+      );
     const deadlineField = timeAttributeOf(original, 'deadline');
     const ruleInput =
       breachRule ??
@@ -546,7 +562,7 @@ export function recordBreachOutcomeMutator(
     const { storyId, stepId, asOf, narration } = forkSource;
     const sourceStory = requireStory(draft, storyId);
     const anchor = sourceStory.steps.find((step) => step.id === stepId);
-    if (!anchor) throw new Error(`Unknown fork anchor '${stepId}'`);
+    if (!anchor) fail('operator.rejected', `Unknown fork anchor '${stepId}'`);
     const branchAsOf = asOf ?? anchor.asOf;
     const branchTime =
       branchAsOf === undefined ? undefined : Date.parse(branchAsOf);
@@ -555,7 +571,7 @@ export function recordBreachOutcomeMutator(
       anchor.asOf &&
       branchTime < Date.parse(anchor.asOf)
     )
-      throw new Error('违约分支首步的业务时点不能早于分叉锚点步骤。');
+      fail('operator.rejected', '违约分支首步的业务时点不能早于分叉锚点步骤。');
     const values = { ...forkSource.values };
     if (outcome.kind === 'compensation_pair') {
       if (
@@ -563,7 +579,8 @@ export function recordBreachOutcomeMutator(
         branchTime !== undefined &&
         Date.parse(expiredAt.data) < branchTime
       )
-        throw new Error(
+        fail(
+          'operator.rejected',
           '履约截止时间 expired_at 不能早于违约分支首步的业务时点。',
         );
     }
@@ -722,7 +739,7 @@ export const assignFulfillmentContextMutator = (
 ): OperatorResult => {
   requireContractContext(draft, input.contextRef);
   if (!isFulfillmentRequest(requireEntity(draft, input.requestRef)))
-    throw new Error('请选择履约请求。');
+    fail('operator.rejected', '请选择履约请求。');
   const entities = new Map(
     draft.entities
       .filter(isEvidenceEntity)
@@ -762,7 +779,10 @@ export const assignFulfillmentContextMutator = (
       entity.contextRef !== undefined &&
       entity.contextRef !== input.contextRef
     ) {
-      throw new Error(`凭证 ${entity.id} 已归属另一份合同，不能单边迁移。`);
+      fail(
+        'operator.rejected',
+        `凭证 ${entity.id} 已归属另一份合同，不能单边迁移。`,
+      );
     }
   }
   for (const ref of related) entities.get(ref)!.contextRef = input.contextRef;

@@ -66,7 +66,8 @@ export function promoteEvidenceToConfirmation(
   const occurrence = timeAttributeOf(evidence, 'occurrence');
   if (occurrence) {
     if (occurrence.name !== from)
-      throw new Error(
+      fail(
+        'operator.rejected',
         `other_evidence timeRole 'occurrence' must be named '${from}'.`,
       );
     const expressions = model.rules.map((rule) => ({

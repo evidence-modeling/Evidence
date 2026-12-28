@@ -1,5 +1,5 @@
 import {
-  UpsertEntitiesInputSchema,
+  MergeEntitiesSchema,
   UpsertRelationshipsInputSchema,
   AttributeDraftSchema,
   AttributePatchSchema,
@@ -130,7 +130,7 @@ export function applyGraphCommand(
     resolveEntityInDraft(draft, EntityRefSchema.parse(ref));
   switch (command.op) {
     case 'merge_entities': {
-      const batch = UpsertEntitiesInputSchema.parse({
+      const batch = MergeEntitiesSchema.parse({
         entities: command.entities,
       });
       if (
@@ -256,10 +256,10 @@ export function applyGraphCommand(
       const entity = entityOf(command.ref);
       const name = AttributeNameSchema.parse(command.attribute);
       const decision = FieldSourceDecisionSchema.parse(command.decision);
-      bindFieldSource(draft, entity.id, name, decision);
+      const result = bindFieldSource(draft, entity.id, name, decision);
       if (decision.kind === 'direct' && decision.source.kind === 'reference')
         preserveReferenceSample(draft, entity, requireAttribute(entity, name));
-      break;
+      return result;
     }
     case 'update_relationship':
       updateRelationshipMutator(

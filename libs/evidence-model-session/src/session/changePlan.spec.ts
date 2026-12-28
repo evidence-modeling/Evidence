@@ -322,3 +322,26 @@ it('checks creation authority inside a host batch and discards the valid prefix'
   expect(s.getDocument()).toBe(before);
   expect(s.canUndo()).toBe(false);
 });
+
+it('rejects invalid fulfillment assignments as located diagnostics, not partially applied edits', () => {
+  const s = session();
+  const before = s.getDocument();
+  const request = plan(
+    s,
+    { origin: ui, command: { op: 'update_model_manifest', name: '修订' } },
+    {
+      origin: operator,
+      command: {
+        op: 'assign_fulfillment_context',
+        contextRef: before.stories[0].primaryContextRef,
+        requestRef: before.stories[0].steps[0].workObjectRef,
+      },
+    },
+  );
+  expect(s.preparePlan(request, host)).toMatchObject({
+    status: 'invalid',
+    diagnostics: [{ origin: operator, code: 'operator.rejected' }],
+  });
+  expect(s.getDocument()).toBe(before);
+  expect(s.canUndo()).toBe(false);
+});

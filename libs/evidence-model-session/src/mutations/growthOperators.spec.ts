@@ -5,6 +5,7 @@ import {
   createEmptyDomainModel,
   type DomainModelDocument,
 } from '@evidence/schema';
+import { createModelSession } from '../session/createModelSession.js';
 import { executeOperator } from '../operators/execute.js';
 import { resolveEntityInDraft } from './resolveRef.js';
 import {
@@ -1186,4 +1187,79 @@ describe('model growth', () => {
       }),
     );
   });
+});
+
+it('publishes a variation and its journey together without overwriting an existing story', () => {
+  const model = sign();
+  const ref = (key: string) => resolveEntityInDraft(model, key).id;
+  const step = {
+    id: 'sign',
+    sequence: 1,
+    asOf: '2026-01-01T00:00:00Z',
+    basedOn: [],
+    values: { price: { currency: 'CNY', minorUnits: 1200 } },
+    activity: '签署',
+    actorRef: ref('role.client'),
+    targetActorRef: ref('role.vendor'),
+    workObjectRef: ref('evidence.agreement'),
+  };
+  const source = {
+    type: 'story' as const,
+    kind: 'primary' as const,
+    id: 'sale',
+    title: '订阅',
+    primaryContextRef: ref('context.software'),
+    steps: [step],
+  };
+  const session = createModelSession({
+    document: { ...model, stories: [source] },
+  });
+  const before = session.getDocument();
+  const command = {
+    operator: 'spawn_variation_story',
+    input: {
+      sourceStoryId: source.id,
+      variationKind: 'pre_contract',
+      title: '先报价',
+      description: '从渠道报价开始',
+      story: {
+        ...source,
+        id: 'offer',
+        primaryContextRef: ref('context.quote'),
+        steps: [
+          {
+            id: 'offer',
+            sequence: 1,
+            asOf: step.asOf,
+            basedOn: [],
+            values: { expired_at: '2026-01-02T00:00:00Z' },
+            activity: '报价',
+            actorRef: ref('role.sales'),
+            workObjectRef: ref('evidence.quote'),
+          },
+        ],
+      },
+      journey: {
+        type: 'journey',
+        id: 'offer-route',
+        title: '报价流程',
+        rootStoryId: 'offer',
+        roleBindings: [],
+        prerequisiteBindings: [],
+      },
+    },
+  } satisfies import('../index.js').OperatorCommand<'spawn_variation_story'>;
+  const { result, document } = session.dispatch(command);
+  expect(result.createdIds).toEqual(['offer']);
+  expect(document.stories[1]).toMatchObject({
+    title: '先报价',
+    tags: ['variation:sale'],
+  });
+  expect(document.journeys[0].rootStoryId).toBe('offer');
+  expect(() => session.dispatch(command)).toThrow(
+    expect.objectContaining({ code: 'id.duplicate' }),
+  );
+  expect(session.undo()).toBe(true);
+  expect(session.getDocument()).toBe(before);
+  expect(session.canUndo()).toBe(false);
 });

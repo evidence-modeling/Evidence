@@ -1,10 +1,6 @@
 import { OperatorPlan } from './plan.js';
 import type { JsonPatchOperation } from '../session/jsonPatchSchema.js';
-import {
-  executeDraft,
-  type MaintainReads,
-  type PreparedChange,
-} from '../execution/executeDraft.js';
+import type { MaintainReads } from '../execution/executeDraft.js';
 import { executeCommands } from '../execution/executeCommands.js';
 import { CommandLocations } from '../execution/locations.js';
 import { ZodError } from 'zod';
@@ -63,7 +59,6 @@ export function executeOperator(
     throw parsed.error;
   }
   const input = parsed.data;
-  let result!: OperatorResult;
   const onError = (error: unknown, draft: DomainModelDocument) => {
     captureOperatorDiagnostic(error, input, document, draft);
     if (
@@ -78,46 +73,34 @@ export function executeOperator(
         error instanceof Error ? error.message : '模型算子被拒绝。',
       );
   };
-  let change: PreparedChange;
-  if ('plan' in def) {
-    // The registered host plans and executes synchronously on this snapshot.
-    // No untrusted plan, synthetic revision or separate session is involved.
-    const plan = new OperatorPlan(operator);
-    try {
-      def.plan(plan, input, document);
-    } catch (error) {
-      onError(error, document);
-      throw error;
-    }
-    const createdIds: string[] = [];
-    result = { createdIds };
-    change = executeCommands(
-      document,
-      plan.commands,
-      { contexts: 'all', createContexts: true, allowHostCommands: true },
-      new CommandLocations(plan.commands[0].origin),
-      maintainReads,
-      {
-        onError,
-        onResult(value) {
-          if (plan.commands.length === 1) result = snapshotRecipeResult(value);
-          else createdIds.push(...value.createdIds);
-        },
-      },
-    );
-  } else {
-    change = executeDraft(document, {
-      maintainReads,
-      reads: 'refresh',
-      onError,
-      apply(draft) {
-        result = snapshotRecipeResult(def.apply(draft, input));
-      },
-    });
+  // Local plans are built and consumed synchronously against the same snapshot.
+  const plan = new OperatorPlan(operator);
+  try {
+    def.plan(plan, input, document);
+  } catch (error) {
+    onError(error, document);
+    throw error;
   }
+  const createdIds: string[] = [];
+  let result: OperatorResult = { createdIds };
+  const change = executeCommands(
+    document,
+    plan.commands,
+    { contexts: 'all', createContexts: true, allowHostCommands: true },
+    new CommandLocations(plan.commands[0].origin),
+    maintainReads,
+    {
+      onError,
+      onResult(value) {
+        if (plan.commands.length === 1) result = snapshotRecipeResult(value);
+        else createdIds.push(...value.createdIds);
+      },
+    },
+  );
+  if (def.receipt) result = def.receipt(input, result.createdIds);
   return {
     operator,
-    rationale: def.summarize?.(input, result) ?? def.label,
+    rationale: def.summarize?.(input) ?? def.label,
     result,
     document: change.document,
     patches: change.patches,
