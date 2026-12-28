@@ -2,10 +2,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  createAssistantMessageEventStream,
   createFauxCore,
   fauxAssistantMessage,
   fauxToolCall,
   normalizeContext,
+  type AssistantMessage,
+  type TranscriptContext,
 } from '@earendil-works/pi-ai';
 import {
   InMemorySpanExporter,
@@ -19,6 +22,9 @@ import {
 } from '../telemetry/otelHarnessTracer.js';
 import {
   createPiModelingRunner,
+  type PiInputEstimate,
+  type PiModelingGeneration,
+  type PiModelingRunnerOptions,
   type PiModelingStreamEvent,
   type PiModelingTurn,
 } from './piModelingRunner.js';
@@ -39,7 +45,7 @@ it('exports real Pi generations and tool spans to a local collector without busi
       provider.streamSimple(model, normalizeContext(context), options),
   );
   provider.setResponses([
-    fauxAssistantMessage(fauxToolCall('inspect', { query: 'private-query' })),
+    fauxAssistantMessage(fauxToolCall('read_guide', { path: 'private-query' })),
     fauxAssistantMessage('private-model-answer'),
   ]);
   const pi = createPiModelingRunner({
@@ -59,11 +65,11 @@ it('exports real Pi generations and tool spans to a local collector without busi
       onStream: (event) => stream.push(event),
       tools: [
         {
-          name: 'inspect',
-          description: 'Read the selected item',
+          name: 'read_guide',
+          description: 'Read the selected guide',
           inputSchema: {
             type: 'object',
-            properties: { query: { type: 'string' } },
+            properties: { path: { type: 'string' } },
           },
           annotations: { readOnlyHint: true },
         },
@@ -92,8 +98,12 @@ it('exports real Pi generations and tool spans to a local collector without busi
       throw Error('missing tool start');
     expect(stream.slice(0, 4)).toEqual([
       { kind: 'answer_start' },
-      { kind: 'tool_started', name: 'inspect', callId: expect.any(String) },
-      { kind: 'tool_finished', name: 'inspect', callId: toolStarted?.callId },
+      { kind: 'tool_started', name: 'read_guide', callId: expect.any(String) },
+      {
+        kind: 'tool_finished',
+        name: 'read_guide',
+        callId: toolStarted?.callId,
+      },
       { kind: 'answer_start' },
     ]);
     let streamedAnswer = '';
@@ -125,13 +135,19 @@ it('exports real Pi generations and tool spans to a local collector without busi
         root.spanContext().spanId,
       );
       expect(generation.attributes).toMatchObject({
-        'evidence.generation.tools': ['inspect'],
+        'evidence.generation.tools': ['read_guide'],
         'evidence.generation.output_limit': 128,
         'gen_ai.usage.input_tokens': expect.any(Number),
         'gen_ai.usage.output_tokens': expect.any(Number),
       });
     }
-    const tool = spans.find(({ name }) => name === 'execute_tool inspect');
+    expect(
+      generations[0].attributes['evidence.generation.estimate.guide'],
+    ).toBe(0);
+    expect(
+      generations[1].attributes['evidence.generation.estimate.guide'],
+    ).toBeGreaterThan(0);
+    const tool = spans.find(({ name }) => name === 'execute_tool read_guide');
     expect(tool?.parentSpanContext?.spanId).toBe(root.spanContext().spanId);
     expect(tool?.attributes).toMatchObject({
       'evidence.tool.result_kind': 'completed',
@@ -153,7 +169,7 @@ it('exports real Pi generations and tool spans to a local collector without busi
         turnId: 'host-root',
         sessionId: 'fixture-session',
         modelId: 'gpt-4o',
-        modelingProtocol: 2,
+        modelingProtocol: 3,
         systemPrompt: turn.instructions,
         userText: 'private-user-text',
       },
@@ -188,4 +204,565 @@ it('exports real Pi generations and tool spans to a local collector without busi
     await telemetry.shutdown();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+async function runFixture(
+  config: Omit<PiModelingRunnerOptions['config'], 'agentDir'>,
+  run: (
+    config: PiModelingRunnerOptions['config'],
+    models: NonNullable<PiModelingRunnerOptions['modelRuntime']>,
+    turn: PiModelingTurn,
+    telemetry: NonNullable<PiModelingRunnerOptions['telemetry']>,
+  ) => Promise<void>,
+) {
+  const dir = await mkdtemp(join(tmpdir(), 'evidence-model-capacity-'));
+  const telemetry = await createHarnessTelemetry({});
+  try {
+    const models = await createIsolatedPiModelRuntime(dir, {
+      openai: 'sk-test',
+      anthropic: 'sk-ant-test',
+    });
+    await run(
+      { ...config, agentDir: dir },
+      models,
+      {
+        taskId: 'capacity-task',
+        turnId: 'capacity-turn',
+        instructions: 'Use only authorized modeling tools.',
+        input: { facts: ['User facts must remain.'] },
+        signal: new AbortController().signal,
+        tools: [],
+        beforeGeneration: vi.fn(
+          ({ maxOutput }: PiModelingGeneration) => maxOutput,
+        ),
+        generationFinished: vi.fn(),
+        toolAttempt: vi.fn(),
+        async call() {
+          throw Error('Unexpected tool call');
+        },
+      },
+      telemetry,
+    );
+  } finally {
+    await telemetry.shutdown();
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+const inputTokens = (tokens: number): PiInputEstimate => ({
+  instructions: 0,
+  tools: 0,
+  user: tokens,
+  state: 0,
+  generation: 0,
+  model: 0,
+  guide: 0,
+});
+
+it.each([
+  ['openai', 'gpt-4o', 15, 16, 0, undefined],
+  ['openai', 'gpt-4o', 16, 16, 16, undefined],
+  ['openai', 'gpt-4o', 120_000, 16, 16_384, undefined],
+  ['anthropic', 'claude-haiku-4-5', 1024, 1025, 0, undefined],
+  ['anthropic', 'claude-haiku-4-5', 1025, 1025, 1025, 1024],
+  ['anthropic', 'claude-haiku-4-5', 3000, 1025, 3000, 1976],
+  ['anthropic', 'claude-sonnet-4-6', 900, 1, 900, undefined],
+] as const)(
+  'fits %s %s output (including reasoning) into %i tokens of context',
+  async (providerId, modelId, room, min, limit, thinkingTokens) => {
+    await runFixture(
+      { providerId, modelId, thinkingLevel: 'medium' },
+      async (config, models, turn, telemetry) => {
+        const request = models.streamSimple.bind(models);
+        const bodies: unknown[] = [];
+        vi.spyOn(models, 'streamSimple').mockImplementation(
+          (model, context, options) =>
+            request(model, context, {
+              ...options,
+              maxRetries: 0,
+              async fetch(input, init) {
+                bodies.push(await new Request(input, init).json());
+                return Response.json(
+                  {
+                    error: {
+                      type: 'invalid_request_error',
+                      message: 'Fixture response',
+                    },
+                  },
+                  { status: 400 },
+                );
+              },
+            }),
+        );
+        const pi = createPiModelingRunner({
+          cwd: config.agentDir,
+          config,
+          modelRuntime: models,
+          telemetry,
+          estimateInput: (model) => inputTokens(model.contextWindow - room),
+        });
+        try {
+          const authorize = vi.fn(() => Infinity);
+          const result = await pi.run({ ...turn, beforeGeneration: authorize });
+          expect(authorize).toHaveBeenCalledWith(
+            expect.objectContaining({ minOutput: min, maxOutput: limit }),
+          );
+          if (!limit) {
+            expect(result).toEqual({ stopReason: 'context_overflow' });
+            expect(bodies).toEqual([]);
+            return;
+          }
+          expect(bodies).toEqual([
+            expect.objectContaining(
+              providerId === 'openai'
+                ? { max_output_tokens: limit }
+                : {
+                    max_tokens: limit,
+                    thinking: expect.objectContaining(
+                      thinkingTokens === undefined
+                        ? { type: 'adaptive' }
+                        : { type: 'enabled', budget_tokens: thinkingTokens },
+                    ),
+                  },
+            ),
+          ]);
+          expect(turn.generationFinished).toHaveBeenCalledWith(
+            expect.objectContaining({ outputLimit: limit }),
+          );
+        } finally {
+          await pi.dispose();
+        }
+      },
+    );
+  },
+);
+
+it.each(['preflight', 'provider', 'reused', 'empty'] as const)(
+  'keeps protected exchanges intact under %s context pressure',
+  async (overflow) => {
+    await runFixture(
+      { providerId: 'openai', modelId: 'gpt-4o' },
+      async (config, models, turn, telemetry) => {
+        const provider = createFauxCore({});
+        const oldGuideId = overflow === 'empty' ? '' : 'old';
+        const draftId = overflow === 'reused' ? oldGuideId : 'preview';
+        const canEvict = overflow === 'preflight' || overflow === 'provider';
+        const callIds = (context: TranscriptContext) =>
+          context.messages.flatMap((message) =>
+            message.role === 'toolResult' ? [message.toolCallId] : [],
+          );
+        const guide = (id: string) =>
+          fauxToolCall('read_guide', { path: 'example' }, { id });
+        vi.spyOn(models, 'streamSimple').mockImplementation(
+          (model, context, options) =>
+            provider.streamSimple(model, normalizeContext(context), options),
+        );
+        const refetch = vi.fn((context: TranscriptContext) => {
+          expect(callIds(context)).toEqual([
+            'permission',
+            'receipt',
+            'preview',
+            'fresh',
+          ]);
+          const calls = context.messages.flatMap((message) =>
+            message.role === 'assistant'
+              ? message.content.flatMap((part) =>
+                  part.type === 'toolCall' ? [part.id] : [],
+                )
+              : [],
+          );
+          expect(calls).toEqual(callIds(context));
+          const user = context.messages.find(({ role }) => role === 'user');
+          expect(JSON.stringify(user?.content)).toContain(
+            'User facts must remain.',
+          );
+          // A provider can reuse an evicted call ID in a later response.
+          return fauxAssistantMessage(
+            guide(overflow === 'provider' ? 'old' : 'refetched'),
+          );
+        });
+        provider.setResponses([
+          fauxAssistantMessage(
+            fauxToolCall('get_state', {}, { id: 'permission' }),
+          ),
+          fauxAssistantMessage(
+            fauxToolCall('inspect', { view: 'operation' }, { id: 'receipt' }),
+          ),
+          fauxAssistantMessage(guide(oldGuideId), { stopReason: 'toolUse' }),
+          fauxAssistantMessage([
+            fauxToolCall('execute', { draft: 'active' }, { id: draftId }),
+            fauxToolCall('inspect', { view: 'sources' }, { id: 'fresh' }),
+          ]),
+          ...(overflow === 'provider'
+            ? [
+                fauxAssistantMessage([], {
+                  stopReason: 'error',
+                  errorMessage: 'context_length_exceeded',
+                }),
+              ]
+            : []),
+          refetch,
+          (context) => {
+            expect(callIds(context)).toEqual([
+              'permission',
+              'receipt',
+              'preview',
+              'fresh',
+              overflow === 'provider' ? 'old' : 'refetched',
+            ]);
+            return fauxAssistantMessage('Done');
+          },
+        ]);
+        const pi = createPiModelingRunner({
+          cwd: config.agentDir,
+          config,
+          modelRuntime: models,
+          telemetry,
+          estimateInput: (model, context) =>
+            inputTokens(
+              overflow !== 'provider' &&
+                callIds(context).includes(oldGuideId) &&
+                callIds(context).includes('fresh')
+                ? model.contextWindow - 15
+                : 150,
+            ),
+        });
+        const visibleReads = new Set<string>();
+        const forgetReadResults = vi.fn((ids: readonly string[]) =>
+          ids.forEach((id) => visibleReads.delete(id)),
+        );
+        const call = vi.fn(async (name: string, args: unknown, id: string) => {
+          if (name === 'read_guide') {
+            if (visibleReads.size) return { status: 'duplicate_read' };
+            visibleReads.add(id);
+            return {
+              status: 'ok',
+              data: { path: 'example', text: 'Original guide data' },
+            };
+          }
+          if (name === 'inspect') return { status: 'ok', data: args };
+          if (name === 'execute')
+            return { status: 'previewed', draft: 'active revision' };
+          return { status: 'ok', data: { permission: 'write approved' } };
+        });
+        try {
+          expect(
+            await pi.run({
+              ...turn,
+              tools: ['get_state', 'inspect', 'read_guide', 'execute'].map(
+                (name) => ({
+                  name,
+                  description: `Fixture ${name}`,
+                  inputSchema: { type: 'object', additionalProperties: true },
+                  annotations: { readOnlyHint: name !== 'execute' },
+                }),
+              ),
+              call,
+              forgetReadResults,
+            }),
+          ).toEqual(
+            canEvict
+              ? { stopReason: 'end_turn', text: 'Done' }
+              : { stopReason: 'context_overflow' },
+          );
+          if (canEvict) {
+            expect(forgetReadResults.mock.calls).toEqual([[['old']]]);
+            expect(visibleReads).toEqual(
+              new Set([overflow === 'provider' ? 'old' : 'refetched']),
+            );
+            expect(refetch).toHaveBeenCalledOnce();
+          } else {
+            expect(forgetReadResults).not.toHaveBeenCalled();
+            expect(refetch).not.toHaveBeenCalled();
+          }
+          expect(
+            call.mock.calls.filter(([name]) => name === 'execute'),
+          ).toHaveLength(1);
+          if (overflow === 'provider') {
+            expect(turn.generationFinished).toHaveBeenCalledWith(
+              expect.objectContaining({ status: 'context_overflow' }),
+            );
+          }
+        } finally {
+          await pi.dispose();
+        }
+      },
+    );
+  },
+);
+
+it.each([
+  ['context_length_exceeded', 'context_overflow'],
+  ['429: rate limit triggered by too many tokens', 'provider_error'],
+] as const)(
+  'reports %s without retrying an unchanged request',
+  async (errorMessage, stopReason) => {
+    await runFixture(
+      { providerId: 'openai', modelId: 'gpt-4o' },
+      async (config, models, turn, telemetry) => {
+        const provider = createFauxCore({});
+        provider.setResponses([
+          fauxAssistantMessage([], { stopReason: 'error', errorMessage }),
+        ]);
+        vi.spyOn(models, 'streamSimple').mockImplementation(
+          (model, context, options) =>
+            provider.streamSimple(model, normalizeContext(context), options),
+        );
+        const pi = createPiModelingRunner({
+          cwd: config.agentDir,
+          config,
+          modelRuntime: models,
+          telemetry,
+        });
+        try {
+          expect(await pi.run(turn)).toMatchObject({ stopReason });
+          expect(provider.state.callCount).toBe(1);
+        } finally {
+          await pi.dispose();
+        }
+      },
+    );
+  },
+);
+
+it('blocks tool use when cache-inclusive provider input exceeds the context window', async () => {
+  await runFixture(
+    { providerId: 'openai', modelId: 'gpt-4o' },
+    async (config, models, turn, telemetry) => {
+      const stream = vi
+        .spyOn(models, 'streamSimple')
+        .mockImplementation((model) => {
+          const events = createAssistantMessageEventStream();
+          const message = fauxAssistantMessage(fauxToolCall('execute', {}), {
+            stopReason: 'toolUse',
+          });
+          message.usage = {
+            ...message.usage,
+            input: model.contextWindow / 2,
+            cacheRead: model.contextWindow / 4,
+            cacheWrite: model.contextWindow / 4 + 1,
+            output: 100,
+            totalTokens: model.contextWindow + 101,
+          };
+          events.push({ type: 'done', reason: 'toolUse', message });
+          return events;
+        });
+      const pi = createPiModelingRunner({
+        cwd: config.agentDir,
+        config,
+        modelRuntime: models,
+        telemetry,
+      });
+      const call = vi.fn(async () => ({ status: 'committed' }));
+      const toolRejected = vi.fn();
+      try {
+        expect(
+          await pi.run({
+            ...turn,
+            call,
+            toolRejected,
+            tools: [
+              {
+                name: 'execute',
+                description: 'Apply an authorized change',
+                inputSchema: { type: 'object' },
+                annotations: { readOnlyHint: false },
+              },
+            ],
+          }),
+        ).toEqual({ stopReason: 'context_overflow' });
+        expect(stream).toHaveBeenCalledOnce();
+        expect(call).not.toHaveBeenCalled();
+        expect(toolRejected).not.toHaveBeenCalled();
+        expect(turn.generationFinished).toHaveBeenCalledWith(
+          expect.objectContaining({ status: 'context_overflow' }),
+        );
+      } finally {
+        await pi.dispose();
+      }
+    },
+  );
+});
+
+it('ignores malformed provider usage for the next context estimate and usage telemetry', async () => {
+  await runFixture(
+    { providerId: 'openai', modelId: 'gpt-4o' },
+    async (config, models, turn, telemetry) => {
+      const provider = createFauxCore({});
+      provider.setResponses([fauxAssistantMessage('Done')]);
+      const stream = vi
+        .spyOn(models, 'streamSimple')
+        .mockImplementationOnce((model) => {
+          const events = createAssistantMessageEventStream();
+          const message = fauxAssistantMessage(
+            fauxToolCall('read_guide', { path: 'index' }),
+            {
+              stopReason: 'toolUse',
+            },
+          );
+          // A provider can pass through an incorrectly typed number. The large
+          // total accompanying it would otherwise also block the second request.
+          message.usage = {
+            ...message.usage,
+            output: '100' as unknown as AssistantMessage['usage']['output'],
+            totalTokens: model.contextWindow * 2,
+          };
+          events.push({ type: 'done', reason: 'toolUse', message });
+          return events;
+        })
+        .mockImplementation((model, context, options) =>
+          provider.streamSimple(model, normalizeContext(context), options),
+        );
+      const pi = createPiModelingRunner({
+        cwd: config.agentDir,
+        config,
+        modelRuntime: models,
+        telemetry,
+      });
+      try {
+        expect(
+          await pi.run({
+            ...turn,
+            tools: [
+              {
+                name: 'read_guide',
+                description: 'Read an authorized guide',
+                inputSchema: { type: 'object', additionalProperties: true },
+                annotations: { readOnlyHint: true },
+              },
+            ],
+            async call() {
+              return { status: 'ok', data: { path: 'index' } };
+            },
+          }),
+        ).toEqual({ stopReason: 'end_turn', text: 'Done' });
+        expect(stream).toHaveBeenCalledTimes(2);
+        expect(turn.generationFinished).toHaveBeenNthCalledWith(
+          1,
+          expect.objectContaining({ usage: undefined, status: 'toolUse' }),
+        );
+        expect(turn.generationFinished).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({
+            usage: expect.objectContaining({ output: expect.any(Number) }),
+          }),
+        );
+      } finally {
+        await pi.dispose();
+      }
+    },
+  );
+});
+
+it.each(['schema', 'json'] as const)(
+  'reports Pi pre-validation rejecting %s tool arguments before continuation',
+  async (kind) => {
+    await runFixture(
+      { providerId: 'openai', modelId: 'gpt-4o' },
+      async (config, models, turn, telemetry) => {
+        const provider = createFauxCore({});
+        const malformed = fauxToolCall(
+          'read_guide',
+          { cursor: 'not-allowed' },
+          { id: 'bad-guide' },
+        );
+        if (kind === 'json') malformed.argumentsError = 'Malformed JSON';
+        provider.setResponses([
+          fauxAssistantMessage(malformed, { stopReason: 'toolUse' }),
+        ]);
+        vi.spyOn(models, 'streamSimple').mockImplementation(
+          (model, context, options) =>
+            provider.streamSimple(model, normalizeContext(context), options),
+        );
+        const pi = createPiModelingRunner({
+          cwd: config.agentDir,
+          config,
+          modelRuntime: models,
+          telemetry,
+        });
+        const call = vi.fn(async () => ({ status: 'ok' }));
+        const toolRejected = vi.fn();
+        try {
+          expect(
+            await pi.run({
+              ...turn,
+              call,
+              toolRejected,
+              beforeGeneration: ({ maxOutput }) =>
+                toolRejected.mock.calls.length ? 0 : maxOutput,
+              tools: [
+                {
+                  name: 'read_guide',
+                  description: 'Read an authorized guide',
+                  inputSchema: {
+                    type: 'object',
+                    properties: { path: { type: 'string' } },
+                    additionalProperties: false,
+                  },
+                  annotations: { readOnlyHint: true },
+                },
+              ],
+            }),
+          ).toEqual({ stopReason: 'blocked' });
+          expect(turn.toolAttempt).toHaveBeenCalledWith(
+            'read_guide',
+            'bad-guide',
+          );
+          expect(toolRejected.mock.calls).toEqual([
+            ['read_guide', 'bad-guide'],
+          ]);
+          expect(call).not.toHaveBeenCalled();
+          expect(provider.state.callCount).toBe(1);
+        } finally {
+          await pi.dispose();
+        }
+      },
+    );
+  },
+);
+
+it('stops on truncated output without executing partial tools or silently regenerating', async () => {
+  await runFixture(
+    { providerId: 'openai', modelId: 'gpt-4o' },
+    async (config, models, turn, telemetry) => {
+      const provider = createFauxCore({});
+      provider.setResponses([
+        fauxAssistantMessage(fauxToolCall('execute', {}), {
+          stopReason: 'length',
+        }),
+        fauxAssistantMessage('A hidden regeneration must not run.'),
+      ]);
+      vi.spyOn(models, 'streamSimple').mockImplementation(
+        (model, context, options) =>
+          provider.streamSimple(model, normalizeContext(context), options),
+      );
+      const pi = createPiModelingRunner({
+        cwd: config.agentDir,
+        config,
+        modelRuntime: models,
+        telemetry,
+      });
+      const call = vi.fn(async () => ({ status: 'committed' }));
+      try {
+        expect(
+          await pi.run({
+            ...turn,
+            call,
+            tools: [
+              {
+                name: 'execute',
+                description: 'Apply an authorized change',
+                inputSchema: { type: 'object' },
+                annotations: { readOnlyHint: false },
+              },
+            ],
+          }),
+        ).toEqual({ stopReason: 'max_tokens' });
+        expect(call).not.toHaveBeenCalled();
+        expect(provider.state.callCount).toBe(1);
+      } finally {
+        await pi.dispose();
+      }
+    },
+  );
 });

@@ -1,12 +1,14 @@
 import path from 'node:path';
 import {
-  getCurrentSystemPrompt,
+  createAssistantMessageEventStream,
   getCurrentTools,
   type Api,
   type AssistantMessage,
   type Model,
+  type SimpleStreamOptions,
   type TranscriptContext,
 } from '@earendil-works/pi-ai';
+import { estimateContextTokens } from '@earendil-works/pi-ai/utils/estimate';
 import {
   createAgentSessionFromServices,
   createAgentSessionRuntime,
@@ -22,6 +24,19 @@ import {
   type TurnSpan,
   type TurnTrace,
 } from '../telemetry/otelHarnessTracer.js';
+import {
+  modelingOutputCapacity,
+  modelingOutputOptions,
+} from './piModelingCapacity.js';
+import {
+  estimateModelingContext,
+  ModelingContextProjection,
+} from './piModelingContext.js';
+import {
+  isModelingContextOverflow,
+  validModelingUsage,
+  withoutModelingUsage,
+} from './piModelingUsage.js';
 import {
   generationErrorInfo,
   modelFailureMessage,
@@ -65,6 +80,8 @@ export interface PiModelingGeneration {
   tools: string[];
   input: PiInputEstimate;
   contextWindow: number;
+  minOutput: number;
+  /** Context- and provider-clamped output capacity; zero if no legal request fits. */
   maxOutput: number;
 }
 
@@ -98,14 +115,18 @@ export interface PiModelingTurn {
     inputSchema: object;
     annotations: { readOnlyHint: boolean };
   }[];
-  // Returning zero blocks the provider request, not just its eventual output.
+  // Returning less than minOutput blocks the provider request.
   beforeGeneration(generation: PiModelingGeneration): number;
   generationFinished(generation: PiModelingGenerationResult): void;
+  /** Releases deduplication for read results no longer visible to the model. */
+  forgetReadResults?(callIds: readonly string[]): void;
   /** Optional business validation before the generation's parent trace ends. */
   settle?(
     result: PiModelingTurnResult,
   ): Promise<{ status: string; reason?: string }>;
   toolAttempt(name: string, callId: string): void;
+  /** An offered tool was rejected before the custom call could execute. */
+  toolRejected?(name: string, callId: string): void;
   call(
     name: string,
     args: unknown,
@@ -116,50 +137,12 @@ export interface PiModelingTurn {
 
 export type PiModelingTurnResult =
   | { stopReason: 'end_turn'; text: string }
-  | { stopReason: 'blocked' | 'cancelled' | 'max_tokens' }
+  | { stopReason: 'blocked' | 'cancelled' | 'context_overflow' | 'max_tokens' }
   | { stopReason: 'provider_error'; message: string };
 
 export interface PiModelingRunner {
   run(turn: PiModelingTurn): Promise<PiModelingTurnResult>;
   dispose(): Promise<void>;
-}
-
-// Count non-ASCII bytes conservatively for multilingual Evidence inputs; the
-// task calibrates this estimate against cache-inclusive provider usage.
-function estimate(value: unknown) {
-  return Math.ceil(Buffer.byteLength(JSON.stringify(value) ?? '') / 3) + 8;
-}
-function estimateContext(
-  context: TranscriptContext,
-  input: PiModelingTurn['input'],
-): PiInputEstimate {
-  const parts = {
-    instructions: estimate(getCurrentSystemPrompt(context.messages)),
-    tools: estimate(getCurrentTools(context.messages)),
-    user: 0,
-    state: 0,
-    generation: 0,
-    model: 0,
-    guide: 0,
-  };
-  for (const message of context.messages) {
-    if (message.role === 'system') continue;
-    if (message.role === 'user') {
-      const { state, currentSlice, carriedSources, ...user } = input;
-      parts.state += estimate(state);
-      parts.model += estimate(currentSlice) + estimate(carriedSources);
-      parts.user += estimate(user);
-      continue;
-    }
-    const part =
-      message.role === 'assistant'
-        ? 'generation'
-        : message.toolName === 'read_guide'
-          ? 'guide'
-          : 'model';
-    parts[part] += estimate(message.content);
-  }
-  return parts;
 }
 
 /** Provider services can be reused; every run gets a fresh, nonpersisted Pi session. */
@@ -223,7 +206,7 @@ export function createPiModelingRunner({
             cwd,
             agentDir: config.agentDir,
             modelRuntime,
-            settingsManager: SettingsManager.inMemory(),
+            settingsManager: SettingsManager.inMemory({ cacheWarming: 'off' }),
             resourceLoaderOptions: {
               noSkills: true,
               noExtensions: true,
@@ -278,8 +261,17 @@ export function createPiModelingRunner({
             turn.onTraceSpan?.(span);
           }
           let attempts = 0;
-          let blocked = false;
+          let preflightStop: 'blocked' | 'context_overflow' | undefined;
+          let activeContextWindow = model.contextWindow;
           let final: AssistantMessage | undefined;
+          const projection = new ModelingContextProjection(
+            new Set(
+              turn.tools
+                .filter((tool) => tool.annotations.readOnlyHint)
+                .map((tool) => tool.name),
+            ),
+            turn.forgetReadResults?.bind(turn),
+          );
           const unsubscribe = session.subscribe((event) => {
             if (
               event.type === 'message_start' &&
@@ -291,9 +283,15 @@ export function createPiModelingRunner({
               event.message.role === 'assistant'
             ) {
               final = event.message;
-              for (const content of final.content) {
-                if (content.type === 'toolCall')
-                  turn.toolAttempt(content.name, content.id);
+              if (
+                (final.stopReason === 'stop' ||
+                  final.stopReason === 'toolUse') &&
+                !isModelingContextOverflow(final, activeContextWindow)
+              ) {
+                for (const content of final.content) {
+                  if (content.type === 'toolCall')
+                    turn.toolAttempt(content.name, content.id);
+                }
               }
             } else if (
               event.type === 'message_update' &&
@@ -312,6 +310,19 @@ export function createPiModelingRunner({
                 callId: event.toolCallId,
               });
             } else if (event.type === 'tool_execution_end') {
+              if (
+                turn.toolRejected &&
+                event.isError &&
+                event.durationMs === undefined &&
+                names.has(event.toolName) &&
+                !signal.aborted &&
+                final &&
+                (final.stopReason === 'stop' ||
+                  final.stopReason === 'toolUse') &&
+                !isModelingContextOverflow(final, activeContextWindow)
+              ) {
+                turn.toolRejected(event.toolName, event.toolCallId);
+              }
               span?.endTool(
                 event.toolName,
                 event.toolCallId,
@@ -327,23 +338,74 @@ export function createPiModelingRunner({
             }
           });
           const stream = session.agent.streamFunction;
-          session.agent.streamFunction = async (current, context, options) => {
+          const beforeToolCall = session.agent.beforeToolCall;
+          const finishTurn = session.agent.finishTurn;
+          session.agent.beforeToolCall = async (call, abortSignal) =>
+            isModelingContextOverflow(
+              call.assistantMessage,
+              activeContextWindow,
+            )
+              ? {
+                  block: true,
+                  reason: 'modeling.context_overflow',
+                  terminate: true,
+                }
+              : beforeToolCall?.(call, abortSignal);
+          // Pi can normally continue after rejecting truncated tool calls. Here
+          // the caller must see the truncation rather than a silent extra turn.
+          session.agent.finishTurn = (completed, abortSignal) =>
+            completed.message.stopReason === 'length' ||
+            isModelingContextOverflow(completed.message, activeContextWindow)
+              ? { action: 'end' }
+              : finishTurn?.(completed, abortSignal);
+          async function openStream(
+            current: Model<Api>,
+            originalContext: TranscriptContext,
+            options?: SimpleStreamOptions,
+          ) {
             signal.throwIfAborted();
+            let context: TranscriptContext;
+            let input: PiInputEstimate;
+            let capacity: Pick<PiModelingGeneration, 'minOutput' | 'maxOutput'>;
+            do {
+              context = projection.apply(originalContext);
+              const exact = estimateInput?.(current, context);
+              input = exact ?? estimateModelingContext(context, turn.input);
+              const sum = Object.values(input).reduce(
+                (total, n) => total + n,
+                0,
+              );
+              capacity = modelingOutputCapacity(
+                current,
+                context,
+                exact
+                  ? sum
+                  : Math.max(sum, estimateContextTokens(context).tokens),
+                options,
+                config.subscription,
+              );
+            } while (
+              !capacity.maxOutput &&
+              projection.evictOldRead(originalContext)
+            );
+            activeContextWindow = current.contextWindow;
             const generation: PiModelingGeneration = {
               attempt: ++attempts,
               modelId: current.id,
               provider: current.provider,
-              input:
-                estimateInput?.(current, context) ??
-                estimateContext(context, turn.input),
+              input,
               tools: getCurrentTools(context.messages).map((tool) => tool.name),
               contextWindow: current.contextWindow,
-              maxOutput: current.maxTokens,
+              ...capacity,
             };
-            const maxTokens = turn.beforeGeneration(generation);
-            if (maxTokens <= 0) {
-              blocked = true;
-              throw Error('modeling.generation_blocked');
+            const maxTokens = Math.min(
+              generation.maxOutput,
+              Math.floor(turn.beforeGeneration(generation)),
+            );
+            if (!(maxTokens >= generation.minOutput)) {
+              preflightStop =
+                generation.maxOutput === 0 ? 'context_overflow' : 'blocked';
+              throw Error(`modeling.${preflightStop}`);
             }
             const started = performance.now();
             let chunks = 0;
@@ -375,7 +437,8 @@ export function createPiModelingRunner({
             try {
               const events = await stream(current, context, {
                 ...options,
-                maxTokens,
+                ...modelingOutputOptions(current, maxTokens, options),
+                ...(projection.changed && { disableContinuation: true }),
                 ...(requestHeaders && {
                   headers: {
                     ...options?.headers,
@@ -393,7 +456,11 @@ export function createPiModelingRunner({
               });
               // The result promise observes usage without consuming the iterator.
               void events.result().then((response) => {
-                const { input, output, cacheRead, cacheWrite } = response.usage;
+                const validUsage = validModelingUsage(response.usage);
+                const measured = validUsage
+                  ? response
+                  : withoutModelingUsage(response);
+                const { input, output, cacheRead, cacheWrite } = measured.usage;
                 const error =
                   response.stopReason === 'error'
                     ? generationErrorInfo(
@@ -403,9 +470,11 @@ export function createPiModelingRunner({
                         chunks,
                       )
                     : undefined;
-                generationTrace?.finish(response, error);
+                generationTrace?.finish(measured, error);
                 finished(
-                  response.stopReason,
+                  isModelingContextOverflow(response, current.contextWindow)
+                    ? 'context_overflow'
+                    : response.stopReason,
                   input || output || cacheRead || cacheWrite
                     ? { input, output, cacheRead, cacheWrite }
                     : undefined,
@@ -415,6 +484,48 @@ export function createPiModelingRunner({
             } catch (error) {
               interrupt(error);
               throw error;
+            }
+          }
+          session.agent.streamFunction = async (current, context, options) => {
+            for (;;) {
+              const events = await openStream(current, context, options);
+              const eviction = projection.findOlderExchange(context);
+              if (!eviction) return events;
+              const iterator = events[Symbol.asyncIterator]();
+              const first = await iterator.next();
+              const second =
+                !first.done && first.value.type === 'start'
+                  ? await iterator.next()
+                  : undefined;
+              const next = second ?? first;
+              const terminal = next.done ? undefined : next.value;
+              const response =
+                terminal?.type === 'error'
+                  ? terminal.error
+                  : terminal?.type === 'done'
+                    ? terminal.message
+                    : undefined;
+              // Retry a provider-confirmed overflow only if this generation
+              // has not emitted output and we can make the request smaller.
+              if (
+                !signal.aborted &&
+                response &&
+                isModelingContextOverflow(response, current.contextWindow)
+              ) {
+                await iterator.return?.();
+                projection.evictExchange(context, eviction);
+                continue;
+              }
+              // Forward at the consumer's pace without a second event queue.
+              const forwarded = createAssistantMessageEventStream();
+              forwarded.result = () => events.result();
+              forwarded[Symbol.asyncIterator] = async function* () {
+                if (!first.done) yield first.value;
+                if (second && !second.done) yield second.value;
+                if (!next.done)
+                  yield* { [Symbol.asyncIterator]: () => iterator };
+              };
+              return forwarded;
             }
           };
           async function generate(): Promise<PiModelingTurnResult> {
@@ -428,7 +539,12 @@ export function createPiModelingRunner({
                 },
               });
               if (signal.aborted) return { stopReason: 'cancelled' };
-              if (blocked) return { stopReason: 'blocked' };
+              if (preflightStop) return { stopReason: preflightStop };
+              if (
+                final &&
+                isModelingContextOverflow(final, activeContextWindow)
+              )
+                return { stopReason: 'context_overflow' };
               switch (final?.stopReason) {
                 case 'length':
                   return { stopReason: 'max_tokens' };
@@ -454,13 +570,15 @@ export function createPiModelingRunner({
               }
             } catch (error) {
               if (signal.aborted) return { stopReason: 'cancelled' };
-              if (blocked) return { stopReason: 'blocked' };
+              if (preflightStop) return { stopReason: preflightStop };
               return {
                 stopReason: 'provider_error',
                 message: modelFailureMessage(error, config.subscription),
               };
             } finally {
               session.agent.streamFunction = stream;
+              session.agent.beforeToolCall = beforeToolCall;
+              session.agent.finishTurn = finishTurn;
               unsubscribe();
             }
           }
@@ -481,7 +599,7 @@ export function createPiModelingRunner({
             modelId: model.id,
             systemPrompt: turn.instructions,
             userText: '',
-            modelingProtocol: 2,
+            modelingProtocol: 3,
             writeTools: new Set(
               turn.tools
                 .filter((tool) => !tool.annotations.readOnlyHint)

@@ -40,11 +40,11 @@ export function modelingResult(
   write: boolean,
   output?: unknown,
   details?: unknown,
-  modelingProtocol?: 2,
+  modelingProtocol?: 3,
 ) {
   const structured = record(details);
   const page = record(structured?.data);
-  if (modelingProtocol === 2) {
+  if (modelingProtocol !== undefined) {
     const source = record(page?.receipt) ?? structured;
     const status = oneOf(
       source?.status,
@@ -60,8 +60,9 @@ export function modelingResult(
       'unknown',
       'stopped',
       'invalid_arguments',
+      'duplicate_read',
+      'duplicate_write',
       'draft_required',
-      'repair_budget',
       'failed',
     );
     const base = record(source?.base);

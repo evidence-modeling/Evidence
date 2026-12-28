@@ -115,7 +115,7 @@ export interface HarnessTelemetry {
       modelId?: string;
       writeTools?: ReadonlySet<string>;
       workspaceExample?: string;
-      modelingProtocol?: 2;
+      modelingProtocol?: 3;
       systemPrompt: string;
       userText: string;
     },
