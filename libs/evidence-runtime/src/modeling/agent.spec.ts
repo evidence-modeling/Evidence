@@ -815,6 +815,59 @@ it('uses the real Pi wire to read and recheck multiple fields without replaying 
   });
 });
 
+it('starts a Pi guide read at cursor zero and preserves opaque pagination', async () => {
+  const { host, root, responses, run } = await setup();
+  const before = await workspaceFingerprint(root);
+  const topics = ['language', 'patterns', 'roles'];
+  let nextCursor: string;
+  await expect(
+    host.port.call('read_guide', { topics, cursor: '0' }),
+  ).resolves.toMatchObject({ status: 'stale', reason: 'cursor.expired' });
+
+  responses.push(
+    () => [{ name: 'read_guide', args: { topics, cursor: '0' } }],
+    (request) => {
+      const page = lastTool(request);
+      expect(page).toMatchObject({
+        status: 'ok',
+        data: {
+          sections: [{ topic: 'language' }, { topic: 'patterns' }],
+          nextCursor: expect.any(String),
+        },
+      });
+      nextCursor = page.data.nextCursor;
+      return [
+        { name: 'read_guide', args: { topics: ['roles'], cursor: nextCursor } },
+      ];
+    },
+    (request) => {
+      expect(lastTool(request)).toMatchObject({
+        status: 'invalid_arguments',
+        reason: 'cursor.expired',
+      });
+      return [{ name: 'read_guide', args: { topics, cursor: nextCursor } }];
+    },
+    (request) => {
+      const page = lastTool(request);
+      expect(page).toMatchObject({
+        status: 'ok',
+        data: { sections: [{ topic: 'roles' }] },
+      });
+      expect(page.data.nextCursor).toBeUndefined();
+      const question = '接下来要核对哪条角色规则？';
+      return finish(
+        `已查阅建模语法、典型写法与角色规则。${question}`,
+        [],
+        [question],
+      );
+    },
+  );
+  await expect(run('查阅建模语法、典型写法与角色规则')).resolves.toMatchObject({
+    status: 'completed',
+  });
+  expect(await workspaceFingerprint(root)).toBe(before);
+});
+
 it.each(['get_domain_model', 'update_model_manifest'])(
   'rejects deliberately emitted old Pi tool %s before any write',
   async (name) => {

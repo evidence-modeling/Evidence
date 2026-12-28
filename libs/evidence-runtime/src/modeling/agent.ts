@@ -30,6 +30,7 @@ import {
   MODELING_FIRST_DRAFT_INSTRUCTIONS,
   MODELING_REVIEW_INSTRUCTIONS,
   MODELING_TASK_INSTRUCTIONS,
+  PI_GUIDE_FIRST_PAGE_CURSOR,
   prepareModelingTaskTurn,
   type ModelingTaskInput,
   type ModelingTaskRecord,
@@ -730,6 +731,13 @@ export function createModelingTask({
             };
           }
           const { request } = parsed;
+          // Only Pi accepts an explicit start cursor. The port still resolves
+          // every continuation token against the original read.
+          if (
+            request.name === 'read_guide' &&
+            request.arguments.cursor === PI_GUIDE_FIRST_PAGE_CURSOR
+          )
+            delete request.arguments.cursor;
           const write =
             request.name === 'execute' ? request.arguments : undefined;
           const automaticRepair = draft?.status !== 'needs_facts';
