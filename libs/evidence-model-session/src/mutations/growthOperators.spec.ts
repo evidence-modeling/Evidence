@@ -11,7 +11,7 @@ import {
   GrowContractInputSchema,
   GrowDomainInputSchema,
   GrowFulfillmentInputSchema,
-} from './growthOperators.js';
+} from '@evidence/model-core/host-inputs';
 
 const contract = {
   key: 'context.software',

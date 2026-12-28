@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 import {
   analyzeTraceability,
   assertValidDomainModel,
@@ -6,9 +6,6 @@ import {
   referenceConstraintIssues,
 } from '@evidence/model-core';
 import {
-  CardinalityASTSchema,
-  EvidenceStageSchema,
-  FulfillmentActionSchema,
   findAttribute,
   isContextEntity,
   isCapabilityRole,
@@ -22,138 +19,32 @@ import { addAttributeMutator } from './attributeMutations.js';
 import { fieldFromCapabilityOutput } from './fieldSource.js';
 import { upsertEntities } from './batchEntities.js';
 import { upsertRelationships } from './batchRelationships.js';
-import { DerivationRuleDraftSchema, mutateRules } from './batchRules.js';
+import { mutateRules } from './batchRules.js';
 import { fail, requireAttribute } from './guards.js';
 import { attachRootContract } from './evidenceGrowth.js';
 import {
-  CompletionDraftSchema,
   linkFulfillmentConfirmationMutator,
   oppositeContractRole,
   writeFulfillmentPair,
 } from './fulfillmentPairMutations.js';
-import { nonEmptyText } from '../operators/inputSchemas.js';
 import {
-  NamedDraftSchema,
-  ParticipantGrowthDraftSchema,
-  TraceBoundaryRoleDraftSchema,
   applySources,
-  attributes,
   evidenceAttributes,
-  keyDataSources,
   participantEntity,
   participantEdges,
   referenceEdges,
-  tracesTo,
   writeRoles,
   type GrowthEdge,
 } from './growthDrafts.js';
 import {
-  EntityRefSchema,
   entityIdOf,
   findEntityByRef,
   resolveEntityInDraft,
 } from './resolveRef.js';
-
-const SupportingEvidenceDraftSchema = NamedDraftSchema.extend({
-  kind: z
-    .enum([
-      'other_evidence',
-      'rfp',
-      'proposal',
-      'fulfillment_request',
-      'fulfillment_confirmation',
-    ])
-    .default('other_evidence'),
-  anchorRef:
-    EntityRefSchema.optional().describe('覆盖批次锚点，可引用同批的新凭证。'),
-  stage: EvidenceStageSchema.optional(),
-  responsibleRoleRef: EntityRefSchema.optional().describe(
-    '本地当事方角色。留存外部回执时省略即沿用锚点角色，禁止填网关或能力角色。从本合同的确认追溯请求时缺省取合同对端角色。',
-  ),
-  deadlineMeaning: nonEmptyText.optional(),
-  fulfillmentAction: FulfillmentActionSchema.optional(),
-  asyncAcceptance: z.literal(true).optional(),
-  sourceCardinality: CardinalityASTSchema.optional().describe(
-    '默认锚点引用的来源基数。确认指向请求时，缺省不限制每笔请求可有多次确认。',
-  ),
-  targetCardinality: CardinalityASTSchema.optional().describe(
-    '默认锚点引用的目标基数。一次确认核销多笔同类请求时设 max: many。',
-  ),
-  attributes,
-  keyDataSources,
-  tracesTo,
-});
-
-const TraceDerivationRuleDraftSchema = DerivationRuleDraftSchema.omit({
-  type: true,
-  kind: true,
-}).extend({
-  contextRef: EntityRefSchema.optional(),
-  resultType: DerivationRuleDraftSchema.shape.resultType.optional(),
-  target: DerivationRuleDraftSchema.shape.target.extend({
-    entityRef:
-      EntityRefSchema.optional().describe('派生目标凭证。缺省为锚点凭证。'),
-  }),
-});
-
-export const TraceEvidenceInputSchema = z
-  .strictObject({
-    anchorEvidenceRef: EntityRefSchema.describe('需要向上追溯的现有凭证。'),
-    contextRef: EntityRefSchema.optional().describe(
-      '新增边界角色和支撑凭证的上下文。缺省为锚点凭证的上下文。',
-    ),
-    domainParticipants: z.array(ParticipantGrowthDraftSchema).default([]),
-    boundaryRoles: z
-      .array(TraceBoundaryRoleDraftSchema)
-      .default([])
-      .describe(
-        '被凭证引用的 domain、third_party 角色须提供非空 capabilities 及操作输出。仅留存原件且无服务调用时无需创建能力角色。',
-      ),
-    supportingEvidences: z
-      .array(SupportingEvidenceDraftSchema)
-      .default([])
-      .describe(
-        '新建支撑凭证默认挂到锚点；已有明确连接或属于协商轮次时保留显式关系。',
-      ),
-    tracesTo: tracesTo.describe(
-      '从批次锚点指向上游。支撑凭证已有任一显式引用时不再自动挂接；需要锚点引用它时在这里显式列出。',
-    ),
-    attributes: attributes.describe('在锚点凭证上补充或更新的字段。'),
-    keyDataSources: keyDataSources.describe(
-      '锚点凭证的关键数据来源。绑定能力输出时自动补齐凭证到边界角色的引用。',
-    ),
-    completionRules: z
-      .array(
-        CompletionDraftSchema.extend({
-          requestRef: EntityRefSchema,
-          confirmationRef:
-            EntityRefSchema.optional().describe(
-              '触发完成判断的确认。缺省为批次锚点。',
-            ),
-        }),
-      )
-      .default([]),
-    derivationRules: z
-      .array(TraceDerivationRuleDraftSchema)
-      .default([])
-      .describe(
-        '由目标字段触发的派生规则。结果类型缺省继承目标字段的数据类型。',
-      ),
-  })
-  .refine(
-    (input) =>
-      Boolean(
-        input.domainParticipants.length ||
-          input.boundaryRoles.length ||
-          input.supportingEvidences.length ||
-          input.tracesTo.length ||
-          input.attributes?.length ||
-          Object.keys(input.keyDataSources ?? {}).length ||
-          input.derivationRules.length ||
-          input.completionRules.length,
-      ),
-    '请至少声明一项追溯目标、边界角色、支撑凭证、字段、数据来源、完成规则或派生规则。',
-  );
+import type {
+  SupportingEvidenceDraftSchema,
+  TraceEvidenceInputSchema,
+} from '@evidence/model-core/host-inputs';
 
 type SupportingEvidenceDraft = z.output<typeof SupportingEvidenceDraftSchema>;
 type SupportingPlacement = Pick<

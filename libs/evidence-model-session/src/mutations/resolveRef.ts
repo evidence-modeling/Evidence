@@ -1,15 +1,9 @@
-import { z } from 'zod';
 import {
   ENTITY_ID_PATTERN,
   type DomainModelDocument,
   type EntityAST,
 } from '@evidence/schema';
 import { fail } from './guards.js';
-
-export const EntityRefSchema = z
-  .string()
-  .min(1)
-  .describe('Entity UUID or model-wide business key.');
 
 type EntityKind = EntityAST['kind'];
 

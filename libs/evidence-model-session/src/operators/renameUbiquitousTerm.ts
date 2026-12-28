@@ -8,7 +8,7 @@ import {
 } from '@evidence/schema';
 import { renameEntityMutator } from '../mutations/entityMutations.js';
 import { fail, requireEntity } from '../mutations/guards.js';
-import { nonEmptyText } from './inputSchemas.js';
+import { nonEmptyText } from '@evidence/model-core/host-inputs';
 
 export const RenameUbiquitousTermInputSchema = z.strictObject({
   target: z.discriminatedUnion('kind', [

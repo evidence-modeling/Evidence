@@ -7,7 +7,7 @@ import {
   roleifyConfirmationMutator,
   type OperatorResult,
 } from '../mutations/operators.js';
-import { EntityRefSchema, entityIdOf } from '../mutations/resolveRef.js';
+import { entityIdOf } from '../mutations/resolveRef.js';
 import {
   recordAssumptions,
   resolveAssumptions,
@@ -19,6 +19,7 @@ import {
   renameUbiquitousTerm,
   RenameUbiquitousTermInputSchema,
 } from '../operators/renameUbiquitousTerm.js';
+import { EntityRefSchema } from '@evidence/model-core/host-inputs';
 
 const [entityTarget, activityTarget] =
   RenameUbiquitousTermInputSchema.shape.target.options;

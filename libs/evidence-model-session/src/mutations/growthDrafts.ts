@@ -1,85 +1,24 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 import {
-  AttributeNameSchema,
-  CapabilityOperationSchema,
-  CardinalityASTSchema,
   EVIDENCE_TIME_ATTRIBUTES,
-  NamedEntitySchema,
   canonicalTimeRoleForName,
   type AttributeAST,
   type DomainModelDocument,
   type EvidenceKind,
 } from '@evidence/schema';
-import { nonEmptyText } from '../operators/inputSchemas.js';
-import {
-  AttributeDraftSchema,
-  FieldSourceDecisionSchema,
-  bindFieldSource,
-  upsertEntities,
-  type UpsertEntityItemSchema,
-} from './batchEntities.js';
-import {
-  upsertRelationships,
-  type UpsertRelationshipItemSchema,
-} from './batchRelationships.js';
-import { EntityRefSchema, entityIdOf } from './resolveRef.js';
+import { bindFieldSource, upsertEntities } from './batchEntities.js';
+import { upsertRelationships } from './batchRelationships.js';
+import { entityIdOf } from './resolveRef.js';
 import { withServiceId } from './serviceId.js';
-
-export const NamedDraftSchema = NamedEntitySchema.partial({ name: true });
-export const attributes = z.array(AttributeDraftSchema).optional();
-export const keyDataSources = z
-  .record(AttributeNameSchema, FieldSourceDecisionSchema)
-  .optional();
-
-export const TraceEdgeDraftSchema = z.strictObject({
-  targetRef: EntityRefSchema.describe('上游凭证、本地边界角色或域内参与者。'),
-  label: nonEmptyText.optional(),
-  sourceCardinality: CardinalityASTSchema.optional().describe(
-    '每个上游对象对应的下游对象基数。一笔请求对应多张分批签收单时用 { min: 1, max: "many" }。指向 domain、third_party 或 context 边界角色时省略。',
-  ),
-  cardinality: CardinalityASTSchema.optional().describe(
-    '上游对象的基数。一张确认核销多笔同类请求时用 { min: 1, max: "many" }。指向 domain、third_party 或 context 边界角色时省略。',
-  ),
-});
-export const tracesTo = z
-  .array(TraceEdgeDraftSchema)
-  .default([])
-  .describe('从当前下游对象指向上游对象的引用。');
-export const PartyRoleGrowthDraftSchema = NamedDraftSchema.extend({
-  kind: z.literal('party').optional(),
-  playedBy: EntityRefSchema.optional().describe(
-    '扮演该角色的 participant.party。grow_contract 必须用 roles[].playedBy 绑定合同和签约前渠道的当事方角色；新当事方在 domainParticipants 中声明 kind: party，否则对应 API 路由可能没有合法调用方。',
-  ),
-});
-const CapabilityBoundaryRoleDraftSchema = NamedDraftSchema.extend({
-  kind: z.enum(['domain', 'third_party']),
-  capabilities: z.array(CapabilityOperationSchema).optional(),
-});
-const ContextRoleDraftSchema = NamedDraftSchema.extend({
-  kind: z.literal('context'),
-  capabilities: z.array(CapabilityOperationSchema).optional(),
-  playedBy:
-    EntityRefSchema.optional().describe('扮演该角色的另一上下文的合同。'),
-});
-const EvidenceRoleDraftSchema = NamedDraftSchema.extend({
-  kind: z.literal('evidence'),
-  playedBy: EntityRefSchema.optional().describe(
-    '扮演该角色的跨上下文时点凭证或本地 context 角色。',
-  ),
-});
-export const TraceBoundaryRoleDraftSchema = z.discriminatedUnion('kind', [
-  CapabilityBoundaryRoleDraftSchema,
-  ContextRoleDraftSchema,
-  EvidenceRoleDraftSchema,
-]);
-const ParticipantBaseDraftSchema = NamedDraftSchema.extend({
-  contextRef: EntityRefSchema.optional(),
-  attributes,
-});
-export const ParticipantGrowthDraftSchema = z.discriminatedUnion('kind', [
-  ParticipantBaseDraftSchema.extend({ kind: z.literal('party') }),
-  ParticipantBaseDraftSchema.extend({ kind: z.literal('thing'), tracesTo }),
-]);
+import type {
+  ParticipantGrowthDraftSchema,
+  PartyRoleGrowthDraftSchema,
+  TraceBoundaryRoleDraftSchema,
+  UpsertEntityItemSchema,
+  UpsertRelationshipItemSchema,
+  keyDataSources,
+  tracesTo,
+} from '@evidence/model-core/host-inputs';
 
 type PartyRoleDraft = z.output<typeof PartyRoleGrowthDraftSchema>;
 type TraceBoundaryRoleDraft = z.output<typeof TraceBoundaryRoleDraftSchema>;

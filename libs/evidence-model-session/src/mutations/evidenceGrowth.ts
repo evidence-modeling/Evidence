@@ -1,8 +1,5 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 import {
-  AttributeNameSchema,
-  FulfillmentActionSchema,
-  NamedEntitySchema,
   EVIDENCE_TIME_ATTRIBUTES,
   TimestampSchema,
   isContractEntity,
@@ -18,9 +15,6 @@ import {
   type TerminalRemedyKind,
   type TimeRole,
 } from '@evidence/schema';
-
-import { nonEmptyText } from '../operators/inputSchemas.js';
-import { EntityRefSchema } from './resolveRef.js';
 import { completionExpressionFor } from '@evidence/cel';
 import { createDomainGraph } from '@evidence/model-core';
 import { addAttributeMutator } from './attributeMutations.js';
@@ -50,6 +44,10 @@ import type { OperatorResult } from './operators.js';
 import { createRelationshipMutator } from './relationshipMutations.js';
 import { promoteEvidenceToConfirmation } from './promoteEvidenceToConfirmation.js';
 import { SERVICE_ID_ATTRIBUTE, withServiceId } from './serviceId.js';
+import type {
+  FulfillmentRequestFieldsSchema,
+  SplitToPairDraftSchema,
+} from '@evidence/model-core/host-inputs';
 
 type Time = Pick<AttributeAST, 'name' | 'label' | 'meaning'> & {
   timeRole: TimeRole;
@@ -60,31 +58,6 @@ const timestamp = (time: Time): AttributeAST => ({
   valueType: 'timestamp',
   required: true,
   keyData: true,
-});
-
-export const FulfillmentRequestFieldsSchema = NamedEntitySchema.extend({
-  responsibleRoleRef: EntityRefSchema.optional(),
-  deadlineMeaning: nonEmptyText,
-  fulfillmentAction: FulfillmentActionSchema.optional().describe(
-    '义务方应完成的业务动作，不是请求或确认单据名称。',
-  ),
-});
-
-export const SplitToPairDraftSchema = z.strictObject({
-  kind: z.literal('split_to_pair'),
-  request: z.discriminatedUnion('mode', [
-    FulfillmentRequestFieldsSchema.extend({ mode: z.literal('create') }),
-    z.strictObject({ mode: z.literal('reuse'), ref: EntityRefSchema }),
-  ]),
-  fulfillerRoleRef: EntityRefSchema.optional(),
-  inputAttributes: z
-    .array(
-      z.strictObject({
-        confirmationAttribute: AttributeNameSchema,
-        requestAttribute: AttributeNameSchema,
-      }),
-    )
-    .optional(),
 });
 
 type RequestFields = z.output<typeof FulfillmentRequestFieldsSchema>;

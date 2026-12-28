@@ -1,16 +1,6 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 import {
-  AttributeNameSchema,
-  CardinalityASTSchema,
   EVIDENCE_TIME_ATTRIBUTES,
-  EvidenceStageSchema,
-  StoryForkAnchorSchema,
-  StoryStepASTSchema,
-  StoryNarrationSchema,
-  canonicalTimeRoleForName,
-  FulfillmentActionSchema,
-  RuleTriggerSchema,
-  TerminalRemedyKindSchema,
   TERMINAL_REMEDY_LABELS,
   isFulfillmentRequest,
   timeAttributeOf,
@@ -20,17 +10,9 @@ import {
   isChannelEvidence,
   assertValidDomainModel,
 } from '@evidence/model-core';
-import {
-  upsertEntities,
-  type UpsertEntityItemSchema,
-} from './batchEntities.js';
+import { upsertEntities } from './batchEntities.js';
 import { upsertRelationships } from './batchRelationships.js';
 import {
-  DerivationRuleDraftSchema,
-  GuardRuleDraftSchema,
-  RuleCommonDraftSchema,
-  RuleBindingsDraftSchema,
-  RuleTriggerDraftSchema,
   mutateRules,
   resolveRuleBindings,
   resolveRuleTrigger,
@@ -39,311 +21,37 @@ import {
   assignFulfillmentContextMutator,
   attachRootContract,
   addRequestWithProofRole,
-  FulfillmentRequestFieldsSchema,
   recordBreachOutcomeMutator,
 } from './evidenceGrowth.js';
 import {
-  CompletionDraftSchema,
   oppositeContractRole,
   writeFulfillmentPair,
 } from './fulfillmentPairMutations.js';
 import { fail, requireContractContext } from './guards.js';
+import { updateModelManifest } from './manifest.js';
 import {
-  UpdateModelManifestInputSchema,
-  updateModelManifest,
-} from './manifest.js';
-import {
-  EntityRefSchema,
   entityIdOf,
   findEntityByRef,
   resolveEntityInDraft,
 } from './resolveRef.js';
-import { nonEmptyText } from '../operators/inputSchemas.js';
-
 import {
-  NamedDraftSchema,
-  PartyRoleGrowthDraftSchema,
-  ParticipantGrowthDraftSchema,
-  TraceBoundaryRoleDraftSchema,
   type GrowthEdge,
   applySources,
-  attributes,
   evidenceAttributes,
-  keyDataSources,
   participantEntity,
   participantEdges,
   referenceEdges,
-  tracesTo,
   writeRoles,
 } from './growthDrafts.js';
-
-const RoleDraftSchema = z.union([
-  PartyRoleGrowthDraftSchema,
-  TraceBoundaryRoleDraftSchema,
-]);
-const DomainParticipantDraftSchema = z.discriminatedUnion('kind', [
-  ParticipantGrowthDraftSchema.options[0].omit({ contextRef: true }),
-  ParticipantGrowthDraftSchema.options[1].omit({ contextRef: true }),
-]);
-const GrowthGuardRuleSchema = GuardRuleDraftSchema.omit({
-  counterexamples: true,
-}).partial({ contextRef: true });
-const GrowthDerivationRuleSchema = DerivationRuleDraftSchema.partial({
-  contextRef: true,
-});
-const DomainRuleSchema = z.discriminatedUnion('kind', [
-  GrowthGuardRuleSchema.extend({
-    trigger: RuleTriggerDraftSchema.extend({
-      event: RuleTriggerSchema.shape.event.extract([
-        'before_write',
-        'on_write',
-      ]),
-    }),
-  }),
-  GrowthDerivationRuleSchema,
-]);
-export const GrowDomainInputSchema = z.strictObject({
-  manifest: UpdateModelManifestInputSchema.optional(),
-  context: NamedDraftSchema.extend({
-    rootRefs: z.array(EntityRefSchema).optional(),
-  }),
-  roles: z.array(PartyRoleGrowthDraftSchema).default([]),
-  participants: z.array(DomainParticipantDraftSchema).min(1),
-  rules: z.array(DomainRuleSchema).default([]),
-});
-
-const EvidenceDraftSchema = NamedDraftSchema.extend({
-  responsibleRoleRef: EntityRefSchema.describe(
-    '同一上下文的本地当事方角色。请求由主张方负责，确认由合同另一方负责。',
-  ),
-  stage: EvidenceStageSchema.optional(),
-  attributes,
+import type {
+  BreachOutcomeDraftSchema,
+  FulfillmentPairDraftSchema,
+  GrowContractInputSchema,
+  GrowDomainInputSchema,
+  GrowFulfillmentInputSchema,
+  UpsertEntityItemSchema,
   keyDataSources,
-  tracesTo,
-});
-const ChannelEvidenceDraftSchema = EvidenceDraftSchema.extend({
-  kind: z.enum(['rfp', 'proposal', 'other_evidence']),
-  subjectRef: EntityRefSchema.optional(),
-  subjectCardinality: CardinalityASTSchema.optional(),
-  subjectMatter: z.literal('service').optional(),
-  entryPlacement: z
-    .enum(['anchored', 'top_level'])
-    .optional()
-    .describe('仅为此渠道入口凭证覆盖落位默认值。'),
-});
-export const GrowContractInputSchema = z.strictObject({
-  manifest: UpdateModelManifestInputSchema.optional(),
-  domainParticipants: z.array(ParticipantGrowthDraftSchema).default([]),
-  preContract: NamedDraftSchema.extend({
-    roles: z.array(RoleDraftSchema).default([]),
-    evidences: z.array(ChannelEvidenceDraftSchema).default([]),
-  }).optional(),
-  contracts: z
-    .array(
-      NamedDraftSchema.extend({
-        roles: z.array(PartyRoleGrowthDraftSchema).length(2),
-        subjectMatter: z
-          .discriminatedUnion('mode', [
-            z.strictObject({ mode: z.literal('reuse'), ref: EntityRefSchema }),
-            NamedDraftSchema.extend({
-              mode: z.literal('create'),
-              contextRef: EntityRefSchema.optional(),
-            }),
-          ])
-          .optional(),
-        contractEvidence: NamedDraftSchema.extend({
-          attributes,
-          keyDataSources,
-          tracesTo,
-        }),
-        signedFromProposalRef: EntityRefSchema.optional(),
-        signingLabel: nonEmptyText.optional(),
-      }),
-    )
-    .min(1),
-});
-
-const callbackRoleRefs = z
-  .array(EntityRefSchema)
-  .min(1)
-  .optional()
-  .describe(
-    '仅确认凭证接收第三方回调时填写，限本上下文不重复的 third_party 角色。合同双方不填。',
-  );
-const FulfillmentEvidenceDraftSchema = EvidenceDraftSchema.extend({
-  stage: z.literal('fulfillment').optional(),
-  kind: z.enum([
-    'fulfillment_request',
-    'fulfillment_confirmation',
-    'other_evidence',
-  ]),
-  callbackRoleRefs,
-  asyncAcceptance: z.literal(true).optional(),
-  fulfillmentAction: FulfillmentActionSchema.optional().describe(
-    '仅 fulfillment_request 可填写。',
-  ),
-  deadlineMeaning: nonEmptyText.optional(),
-});
-const FieldDescriptionSchema = z.strictObject({
-  label: nonEmptyText,
-  meaning: nonEmptyText,
-});
-const KeyDataDraftSchema = FieldDescriptionSchema.extend({
-  name: AttributeNameSchema,
-  valueType: DerivationRuleDraftSchema.shape.resultType,
-  required: z.boolean(),
-});
-const RequestDraftSchema = FulfillmentRequestFieldsSchema.partial({
-  name: true,
-}).extend({
-  attributes,
-  keyDataSources,
-  tracesTo,
-});
-const ConfirmationDraftSchema = NamedDraftSchema.extend({
-  responsibleRoleRef: EntityRefSchema,
-  occurrence: FieldDescriptionSchema.optional(),
-  keyData: z
-    .array(
-      KeyDataDraftSchema.refine(
-        ({ name }) =>
-          canonicalTimeRoleForName('fulfillment_confirmation', name) ===
-          undefined,
-        { path: ['name'], message: '请通过 occurrence 声明确认时标。' },
-      ),
-    )
-    .optional(),
-  attributes,
-  keyDataSources,
-  tracesTo: tracesTo.describe(
-    '指向另一确认会组成同一履约的确认链。独立义务之间的前置核验用 rules 绑定前序确认，勿让后续确认再次关闭上游请求。',
-  ),
-  callbackRoleRefs,
-});
-const ConfirmationPairDraftSchema = z.strictObject({
-  result: ConfirmationDraftSchema.extend({
-    kind: z.literal('confirmation'),
-    asyncAcceptance: z.literal(true).optional(),
-  }),
-  request: RequestDraftSchema.extend({
-    responsibleRoleRef: EntityRefSchema.optional().describe(
-      '请求由主张方负责；缺省取根合同中确认签发方的对端角色。',
-    ),
-  }),
-});
-const ProofRolePairDraftSchema = z.strictObject({
-  result: z.strictObject({
-    kind: z.literal('proof_role'),
-    roleRef: EntityRefSchema,
-  }),
-  request: RequestDraftSchema.required({ responsibleRoleRef: true }),
-});
-const settlementClock = AttributeNameSchema.optional().describe(
-  '到期仍须清偿、按日计逾期时，填确认上的实际结清时间字段（如 credited_at）。生成同截止日校验及 overdue_days 整日数，不设费率。显式提供按实收核销的 completionRule，勿用 on_deadline 关闭本金。',
-);
-const FulfillmentPairDraftSchema = z.union([
-  z.strictObject({
-    requestRef: EntityRefSchema,
-    confirmationRef: EntityRefSchema,
-    settlementClock,
-    completionRule: CompletionDraftSchema.optional(),
-  }),
-  ConfirmationPairDraftSchema.extend({
-    settlementClock,
-    completionRule: CompletionDraftSchema.optional(),
-  }),
-  ProofRolePairDraftSchema,
-]);
-const RemedyRequestDraftSchema = RequestDraftSchema.partial({
-  key: true,
-  responsibleRoleRef: true,
-});
-const RemedyConfirmationDraftSchema = ConfirmationDraftSchema.partial({
-  key: true,
-  responsibleRoleRef: true,
-});
-const BreachRuleDraftSchema = RuleCommonDraftSchema.pick({
-  id: true,
-  label: true,
-}).extend({
-  description: nonEmptyText,
-  expression: nonEmptyText,
-  bindings: RuleBindingsDraftSchema,
-  trigger: RuleTriggerDraftSchema,
-});
-const BreachForkDraftSchema = StoryForkAnchorSchema.pick({
-  storyId: true,
-  stepId: true,
-  asOf: true,
-}).extend({
-  narration: StoryNarrationSchema.optional(),
-  values: StoryStepASTSchema.shape.values
-    .removeDefault()
-    .optional()
-    .describe(
-      '分支首步的业务字段值。补偿请求声明 deadlineMeaning 时须提供经业务确认的 expired_at。',
-    ),
-});
-const BreachOutcomeDraftSchema = z
-  .strictObject({
-    requestRef: EntityRefSchema,
-    condition: nonEmptyText.optional(),
-    breachRule: BreachRuleDraftSchema.optional().describe(
-      '可执行违约判定。on_emit 用 subjectRef 指向该请求链上的确认，trigger.requestRef 同外层原请求。on_deadline 仅用 subjectRef 指向请求。若约定届满仍未履约，绑定 asOf:{type:"timestamp"}，用 asOf >= request.expired_at 且排除截止时已履约。严格超过才触发时用 >。',
-    ),
-    forkSource: BreachForkDraftSchema.optional().describe(
-      '仅从已保存的故事步骤创建分支时填写。首稿尚无故事时省略。',
-    ),
-    outcome: z.discriminatedUnion('kind', [
-      z.strictObject({
-        kind: z.literal('remedy_pair'),
-        remedyConfirmation: RemedyConfirmationDraftSchema.describe(
-          '补偿确认归属新补偿请求。原请求一经违约关闭，后续签收、复验不可再沿原请求的确认链出具。',
-        ),
-        remedyRequest: RemedyRequestDraftSchema,
-        completionRule: CompletionDraftSchema.optional(),
-      }),
-      z.strictObject({
-        kind: z.literal('terminal'),
-        terminalRemedyKind: TerminalRemedyKindSchema,
-        label: nonEmptyText.optional(),
-        handoff: NamedDraftSchema.required({ name: true })
-          .partial({ key: true })
-          .extend({
-            responsibleRoleRef: EntityRefSchema.optional(),
-            keyData: z.array(KeyDataDraftSchema).optional(),
-          })
-          .optional(),
-      }),
-    ]),
-  })
-  .refine(
-    ({ condition, breachRule }) => !!(condition ?? breachRule),
-    '请声明经业务确认的违约触发条件或规则。',
-  );
-const FulfillmentRuleSchema = z.discriminatedUnion('kind', [
-  GrowthGuardRuleSchema,
-  GrowthDerivationRuleSchema,
-]);
-export const GrowFulfillmentInputSchema = z
-  .strictObject({
-    contractContextRef: EntityRefSchema,
-    evidences: z.array(FulfillmentEvidenceDraftSchema).default([]),
-    fulfillmentPairs: z.array(FulfillmentPairDraftSchema).default([]),
-    breachOutcomes: z.array(BreachOutcomeDraftSchema).default([]),
-    rules: z
-      .array(FulfillmentRuleSchema)
-      .default([])
-      .describe(
-        '每条须填 type:"rule"。完成、违约判定分别放入 completionRule、breachRule。',
-      ),
-    assignRequestRefs: z.array(EntityRefSchema).optional(),
-  })
-  .refine(
-    ({ contractContextRef: _context, ...entries }) =>
-      Object.values(entries).some((entry) => entry?.length),
-    '请声明至少一个履约对象、违约处置或履约规则。',
-  );
+} from '@evidence/model-core/host-inputs';
 
 type EntityItem = z.output<typeof UpsertEntityItemSchema>;
 type SourceUpdate = {

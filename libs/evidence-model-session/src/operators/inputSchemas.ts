@@ -5,8 +5,8 @@ import {
   NamedEntitySchema,
 } from '@evidence/schema';
 import { z } from 'zod';
+import { nonEmptyText } from '@evidence/model-core/host-inputs';
 
-export const nonEmptyText = z.string().trim().min(1, '请填写业务名称。');
 export const renameEntityInput = z
   .object({
     entityId: EntityIdSchema,

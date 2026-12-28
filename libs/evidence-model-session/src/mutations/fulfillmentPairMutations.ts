@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 import {
   type CardinalityAST,
   type DomainModelDocument,
@@ -12,19 +12,19 @@ import {
 } from '@evidence/schema';
 import { completionExpressionFor } from '@evidence/cel';
 import { createDomainGraph } from '@evidence/model-core';
-
 import {
   fail,
   requireContractContext,
   requireEntity,
   requirePartyRole,
 } from './guards.js';
-import { RuleCommonDraftSchema, mutateRules } from './batchRules.js';
+import { mutateRules } from './batchRules.js';
 import { entityIdOf } from './resolveRef.js';
 import { assertMandatoryTime } from './derivationMutations.js';
 import { createRelationshipMutator } from './relationshipMutations.js';
 import { assertRelationshipValid } from './relationshipGuards.js';
 import { createRuleMutator } from './ruleMutations.js';
+import type { CompletionDraftSchema } from '@evidence/model-core/host-inputs';
 
 export function oppositeContractRole(
   draft: DomainModelDocument,
@@ -243,15 +243,6 @@ export const pairFulfillmentMutator = (
   createRuleMutator(draft, rule);
   return { request, confirmation, rule, reference };
 };
-export const CompletionDraftSchema = RuleCommonDraftSchema.pick({
-  id: true,
-  description: true,
-  label: true,
-  expression: true,
-  bindings: true,
-  notes: true,
-}).partial({ bindings: true });
-
 /** Write a fulfillment pair (or a completion rule on an existing chain). */
 export function writeFulfillmentPair(
   draft: DomainModelDocument,

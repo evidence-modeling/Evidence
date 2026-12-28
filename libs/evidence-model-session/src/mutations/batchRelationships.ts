@@ -1,47 +1,16 @@
-import { z } from 'zod';
-import {
-  CardinalityASTSchema,
-  DomainIdSchema,
-  RelationshipASTSchema,
-  type DomainModelDocument,
-} from '@evidence/schema';
-import { EntityRefSchema, entityIdOf } from './resolveRef.js';
+import type { z } from 'zod';
+import type { DomainModelDocument } from '@evidence/schema';
+import { entityIdOf } from './resolveRef.js';
 import {
   createTypedRelationshipMutator,
   deleteRelationshipMutator,
   updateRelationshipMutator,
 } from './relationshipMutations.js';
 import { fail } from './guards.js';
-
-export const RelationshipPatchSchema = z.strictObject({
-  label: RelationshipASTSchema.shape.label.optional(),
-  flowKind: RelationshipASTSchema.shape.flowKind,
-  sourceCardinality: CardinalityASTSchema.nullish(),
-  targetCardinality: CardinalityASTSchema.nullish(),
-  terminalRemedyKind: RelationshipASTSchema.shape.terminalRemedyKind.nullish(),
-  notes: RelationshipASTSchema.shape.notes.nullish(),
-  breachRuleRef: RelationshipASTSchema.shape.breachRuleRef.nullish(),
-});
-
-export const UpsertRelationshipItemSchema = RelationshipPatchSchema.extend({
-  relationshipId: DomainIdSchema.optional().describe(
-    '仅更新既有关系时传入其 ID；新建关系必须省略。',
-  ),
-  sourceRef: EntityRefSchema.optional(),
-  targetRef: EntityRefSchema.optional(),
-  kind: RelationshipASTSchema.shape.kind.optional(),
-}).refine(
-  ({ relationshipId, sourceRef, targetRef, kind }) =>
-    !!relationshipId || !!(sourceRef && targetRef && kind),
-  '请提供关系 ID 或两端对象和关系类型。',
-);
-
-export const UpsertRelationshipsInputSchema = z.strictObject({
-  relationships: z.array(UpsertRelationshipItemSchema).min(1),
-});
-export const DeleteRelationshipsInputSchema = z.strictObject({
-  relationshipIds: z.array(DomainIdSchema).min(1),
-});
+import type {
+  DeleteRelationshipsInputSchema,
+  UpsertRelationshipsInputSchema,
+} from '@evidence/model-core/host-inputs';
 
 export function upsertRelationships(
   draft: DomainModelDocument,

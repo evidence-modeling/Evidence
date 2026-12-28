@@ -24,7 +24,7 @@ import {
   type DomainModelDocument,
 } from '@evidence/schema';
 import { assertValidDomainModel } from '@evidence/model-core';
-import { EntityRefSchema, entityIdOf } from './resolveRef.js';
+import { entityIdOf } from './resolveRef.js';
 import { fail } from './guards.js';
 import { deleteStory, deleteJourney, requireStory } from './storyMutations.js';
 import { deleteDomainStory } from './domainStoryMutations.js';
@@ -32,6 +32,7 @@ import {
   recordAssumptions,
   upsertDisputePlaybacks,
 } from './storyReviewMutations.js';
+import { EntityRefSchema } from '@evidence/model-core/host-inputs';
 
 const StepDraftSchema = StoryStepASTSchema.extend({
   actorRef: EntityRefSchema,

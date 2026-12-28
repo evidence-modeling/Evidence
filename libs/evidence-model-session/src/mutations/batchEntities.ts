@@ -1,30 +1,17 @@
 import { assertResponsibleRoleBinding } from './businessBindings.js';
 import { assertEntityEdits } from './entityEdits.js';
 import { upsertRelationships } from './batchRelationships.js';
-import { z } from 'zod';
-import {
-  AttributeASTSchema,
-  AttributeNameSchema,
-  CapabilityOperationSchema,
-  CardinalityASTSchema,
-  ContextKindSchema,
-  EntityKeySchema,
-  EvidenceKindSchema,
-  EvidenceStageSchema,
-  FulfillmentActionSchema,
-  ParticipantKindSchema,
-  RoleKindSchema,
-  AttributeSourceSchema,
-  type AttributeAST,
-  type DomainModelDocument,
-  type EntityAST,
+import type { z } from 'zod';
+import type {
+  AttributeAST,
+  DomainModelDocument,
+  EntityAST,
 } from '@evidence/schema';
 import {
   createDomainGraph,
   storyCapabilitySource,
   type DomainGraph,
 } from '@evidence/model-core';
-import { nonEmptyText } from '../operators/inputSchemas.js';
 import {
   addAttributeMutator,
   updateAttributeMutator,
@@ -42,149 +29,21 @@ import {
   renameEntityMutator,
   replaceContextRootsMutator,
 } from './entityMutations.js';
-import {
-  SplitToPairDraftSchema,
-  splitEvidenceToPairMutator,
-} from './evidenceGrowth.js';
+import { splitEvidenceToPairMutator } from './evidenceGrowth.js';
 import { bindKeyDataSourceMutator } from './fieldSource.js';
 import { fail, preserveComputedSample } from './guards.js';
 import {
-  EntityRefSchema,
   entityIdOf,
   findEntityByRef,
   resolveEntityInDraft,
 } from './resolveRef.js';
+import { resolveRuleBindings } from './batchRules.js';
 import {
-  DerivationRuleDraftSchema,
-  resolveRuleBindings,
-} from './batchRules.js';
-
-const SourceDraftSchema = z.discriminatedUnion('kind', [
-  AttributeSourceSchema.options[0],
-  AttributeSourceSchema.options[1].extend({ entityRef: EntityRefSchema }),
-  AttributeSourceSchema.options[2].extend({ roleRef: EntityRefSchema }),
-]);
-export const AttributeDraftSchema = AttributeASTSchema.extend({
-  source: SourceDraftSchema.optional(),
-}).describe(
-  '生长算子会为新建凭证的标准时标自动补齐 timeRole。只传声明的字段，不传 immutable 等额外键。',
-);
-export const AttributePatchSchema = AttributeDraftSchema.partial().extend({
-  keyData: z.boolean().optional(),
-  immutable: z.literal(true).nullish(),
-});
-export const FieldSourceDecisionSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('unknown') }),
-  z.strictObject({
-    kind: z.literal('direct'),
-    source: SourceDraftSchema,
-    createFromOutput: z
-      .boolean()
-      .optional()
-      .describe('绑定能力输出时，按输出定义建立新字段。'),
-  }),
-  z.strictObject({
-    kind: z.literal('derived'),
-    rule: DerivationRuleDraftSchema.pick({
-      id: true,
-      label: true,
-      description: true,
-      expression: true,
-      bindings: true,
-      resultType: true,
-    }).extend({
-      label: nonEmptyText,
-      description: nonEmptyText,
-      expression: nonEmptyText,
-    }),
-  }),
-  z
-    .strictObject({ kind: z.literal('expression'), expression: nonEmptyText })
-    .describe('按当前字段推导绑定，或保留已有规则的元数据并更新公式。'),
-]);
-const TransformSchema = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('promote_to_confirmation'),
-    requestRef: EntityRefSchema,
-  }),
-  SplitToPairDraftSchema,
-]);
-export const EntityFieldsPatchSchema = z.strictObject({
-  aliases: z.array(nonEmptyText).nullish(),
-  notes: nonEmptyText.nullish(),
-  contextRef: EntityRefSchema.nullish(),
-  stage: EvidenceStageSchema.nullish(),
-  responsibleRoleRef: EntityRefSchema.nullish(),
-  roleRefs: z.array(EntityRefSchema).nullish(),
-  callbackRoleRefs: z.array(EntityRefSchema).min(1).nullish(),
-  asyncAcceptance: z.literal(true).nullish(),
-  fulfillmentAction: FulfillmentActionSchema.nullish(),
-  entryPlacement: z.enum(['anchored', 'top_level']).nullish(),
-  subjectMatter: z.literal('service').nullish(),
-});
-
-export const UpsertEntityItemSchema = z.strictObject({
-  ref: EntityRefSchema.optional(),
-  key: EntityKeySchema.optional(),
-  name: nonEmptyText.optional(),
-  label: nonEmptyText.optional(),
-  category: z.enum(['context', 'role', 'participant', 'evidence']).optional(),
-  kind: z
-    .union([
-      ContextKindSchema,
-      RoleKindSchema,
-      ParticipantKindSchema,
-      EvidenceKindSchema,
-    ])
-    .optional(),
-  ...EntityFieldsPatchSchema.shape,
-  attributes: z
-    .strictObject({
-      upsert: z
-        .array(
-          z.union([
-            AttributeDraftSchema,
-            z.strictObject({
-              attributeName: AttributeNameSchema,
-              patch: AttributePatchSchema,
-            }),
-          ]),
-        )
-        .optional(),
-      remove: z.array(AttributeNameSchema).optional(),
-      cascade: z.boolean().optional(),
-    })
-    .optional(),
-  keyDataSources: z
-    .array(
-      z.strictObject({
-        attribute: AttributeNameSchema,
-        decision: FieldSourceDecisionSchema,
-      }),
-    )
-    .optional(),
-  capabilities: z
-    .strictObject({
-      upsert: z.array(CapabilityOperationSchema).optional(),
-      remove: z.array(AttributeNameSchema).optional(),
-      cascade: z.boolean().optional(),
-    })
-    .optional(),
-  rootRefs: z.array(EntityRefSchema).optional(),
-  references: z
-    .array(
-      z.strictObject({
-        targetRef: EntityRefSchema,
-        label: nonEmptyText.optional(),
-        targetCardinality: CardinalityASTSchema.optional(),
-      }),
-    )
-    .optional(),
-  transform: TransformSchema.optional(),
-});
-export const UpsertEntitiesInputSchema = z.strictObject({
-  entities: z.array(UpsertEntityItemSchema).min(1),
-});
+  EntityFieldsPatchSchema,
+  type FieldSourceDecisionSchema,
+  type SourceDraftSchema,
+  type UpsertEntitiesInputSchema,
+} from '@evidence/model-core/host-inputs';
 
 export function resolveSource(
   draft: DomainModelDocument,

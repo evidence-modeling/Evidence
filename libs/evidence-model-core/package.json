@@ -20,6 +20,12 @@
       "import": "./dist/changePlan.js",
       "default": "./dist/changePlan.js"
     },
+    "./host-inputs": {
+      "@evidence/source": "./src/hostInputs/index.ts",
+      "types": "./dist/hostInputs/index.d.ts",
+      "import": "./dist/hostInputs/index.js",
+      "default": "./dist/hostInputs/index.js"
+    },
     "./planning": {
       "@evidence/source": "./src/planning/index.ts",
       "types": "./dist/planning/index.d.ts",

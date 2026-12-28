@@ -7,7 +7,7 @@ import { createEmptyDomainModel } from '@evidence/schema';
 import { executeOperator } from '../operators/execute.js';
 import { createModelSession } from '../session/createModelSession.js';
 import { resolveEntityInDraft } from './resolveRef.js';
-import { TraceEvidenceInputSchema } from './traceEvidence.js';
+import { TraceEvidenceInputSchema } from '@evidence/model-core/host-inputs';
 
 function signContracts() {
   return executeOperator(createEmptyDomainModel(), {

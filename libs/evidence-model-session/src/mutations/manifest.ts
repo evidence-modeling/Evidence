@@ -1,15 +1,8 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 import type { DomainModelDocument } from '@evidence/schema';
-import { nonEmptyText } from '../operators/inputSchemas.js';
 import { fail, requireContext } from './guards.js';
-import { EntityRefSchema, entityIdOf } from './resolveRef.js';
-
-export const UpdateModelManifestInputSchema = z.strictObject({
-  name: nonEmptyText.optional(),
-  description: nonEmptyText.nullish(),
-  entryContextRefs: z.array(EntityRefSchema).optional(),
-  readme: z.string().nullish(),
-});
+import { entityIdOf } from './resolveRef.js';
+import type { UpdateModelManifestInputSchema } from '@evidence/model-core/host-inputs';
 
 export function updateModelManifest(
   draft: DomainModelDocument,

@@ -16,22 +16,15 @@ import {
 } from '../mutations/attributeMutations.js';
 import {
   applyEntityEditBatch,
-  AttributeDraftSchema,
-  AttributePatchSchema,
   bindFieldSource,
-  EntityFieldsPatchSchema,
   collectEntityEdit,
-  FieldSourceDecisionSchema,
   preserveReferenceSample,
   resolveSource,
 } from '../mutations/batchEntities.js';
-import { RelationshipPatchSchema } from '../mutations/batchRelationships.js';
 import {
   resolveRuleBindings,
   resolveRuleDefinition,
   resolveRuleTrigger,
-  RuleDraftSchema,
-  RulePatchSchema,
   updateRuleDefinition,
 } from '../mutations/batchRules.js';
 import {
@@ -48,15 +41,21 @@ import {
   requireRelationship,
   updateRelationshipMutator,
 } from '../mutations/relationshipMutations.js';
-import {
-  entityIdOf,
-  EntityRefSchema,
-  resolveEntityInDraft,
-} from '../mutations/resolveRef.js';
+import { entityIdOf, resolveEntityInDraft } from '../mutations/resolveRef.js';
 import {
   deleteRuleMutator,
   updateRuleMutator,
 } from '../mutations/ruleMutations.js';
+import {
+  AttributeDraftSchema,
+  AttributePatchSchema,
+  EntityFieldsPatchSchema,
+  EntityRefSchema,
+  FieldSourceDecisionSchema,
+  RelationshipPatchSchema,
+  RuleDraftSchema,
+  RulePatchSchema,
+} from '@evidence/model-core/host-inputs';
 
 const refs = z.array(EntityRefSchema);
 const deletionRefs = refs.min(1);

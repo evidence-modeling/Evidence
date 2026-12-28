@@ -56,8 +56,8 @@ export {
 
 export * from './mutations/storyCascadeGc.js';
 
+export { EntityRefSchema } from '@evidence/model-core/host-inputs';
 export {
-  EntityRefSchema,
   findEntityByRef,
   resolveEntityInDraft,
 } from './mutations/resolveRef.js';

@@ -1,6 +1,5 @@
 import { uniqueId } from './uniqueId.js';
 import type { z } from 'zod';
-import type { FieldSourceDecisionSchema } from './batchEntities.js';
 import {
   analyzeCelExpression,
   bindingsForAliases,
@@ -19,13 +18,13 @@ import {
   createDomainGraph,
   analyzeTraceability,
 } from '@evidence/model-core';
-
 import { bindDerivedRuleMutator } from './derivationMutations.js';
 import { addAttributeMutator } from './attributeMutations.js';
 import { requireEntity, requireAttribute, fail, modelIds } from './guards.js';
 import { deleteRuleMutator, updateRuleMutator } from './ruleMutations.js';
 import type { OperatorResult } from './operators.js';
 import { resolveEntityInDraft } from './resolveRef.js';
+import type { FieldSourceDecisionSchema } from '@evidence/model-core/host-inputs';
 
 type FieldSourceDecision = z.output<typeof FieldSourceDecisionSchema>;
 

@@ -11,30 +11,29 @@ import {
   DomainStoryASTSchema,
 } from '@evidence/schema';
 import { z } from 'zod';
-import { UpsertEntitiesInputSchema } from './mutations/batchEntities.js';
-import {
-  DeleteRelationshipsInputSchema,
-  UpsertRelationshipsInputSchema,
-} from './mutations/batchRelationships.js';
-import { MutateRulesInputSchema } from './mutations/batchRules.js';
 import {
   DeleteStoriesInputSchema,
   UpsertStoriesInputSchema,
 } from './mutations/batchStories.js';
 import {
-  GrowContractInputSchema,
-  GrowDomainInputSchema,
-  GrowFulfillmentInputSchema,
-} from './mutations/growthOperators.js';
-import { UpdateModelManifestInputSchema } from './mutations/manifest.js';
-import { EntityRefSchema } from './mutations/resolveRef.js';
-import { TraceEvidenceInputSchema } from './mutations/traceEvidence.js';
-import {
-  nonEmptyText,
   FlowRenameCommitSchema,
   RoleifyConfirmationIntentSchema,
 } from './operators/inputSchemas.js';
 import { RenameUbiquitousTermInputSchema } from './operators/renameUbiquitousTerm.js';
+import {
+  DeleteRelationshipsInputSchema,
+  EntityRefSchema,
+  GrowContractInputSchema,
+  GrowDomainInputSchema,
+  GrowFulfillmentInputSchema,
+  MutateRulesInputSchema,
+  TraceEvidenceInputSchema,
+  UpdateModelManifestInputSchema,
+  UpsertEntitiesInputSchema,
+  UpsertRelationshipsInputSchema,
+  nonEmptyText,
+} from '@evidence/model-core/host-inputs';
+
 export { previewFlowRename } from './operators/renameFlow.js';
 
 export const operatorContracts = {
@@ -207,8 +206,8 @@ export const operatorContracts = {
   },
 } as const;
 export { ModelMutationError } from './mutations/errors.js';
+export { EntityRefSchema };
 export {
-  EntityRefSchema,
   findEntityByRef,
   resolveEntityInDraft,
 } from './mutations/resolveRef.js';
