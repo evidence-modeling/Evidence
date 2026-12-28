@@ -305,6 +305,11 @@ export {
   variationExamples,
   type VariationAlignmentRow,
 } from './projection/variationAlignment.js';
+export {
+  classifyBusinessVariations,
+  type BusinessVariationFinding,
+  type BusinessVariationReference,
+} from './projection/businessVariations.js';
 export { auditUnpairedRequests } from './validation/lintRules.js';
 
 export {

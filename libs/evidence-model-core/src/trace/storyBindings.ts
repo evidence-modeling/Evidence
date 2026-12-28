@@ -5,6 +5,7 @@ import {
   matchesRuleBinding,
   type RuleExecutionOutcome,
 } from './ruleEvaluation.js';
+import { collectStoryDependencyRefs } from './storyLocations.js';
 import {
   storyReferenceOrigin,
   type ResolvedStoryFixture,
@@ -189,15 +190,14 @@ export function indexStoryBindings(
     if (!value) edges.set(source.ref, (value = storyEvidenceEdges(source)));
     return value;
   };
-  const causalRefs = (step: ResolvedStoryStep) => {
-    const refs = new Set(edgesOf(step).map(({ toStepRef }) => toStepRef));
-    for (const ref of refs) {
-      const source = sources.get(ref);
-      if (source)
-        for (const { toStepRef } of edgesOf(source)) refs.add(toStepRef);
-    }
-    return refs;
-  };
+  const causalRefs = (step: ResolvedStoryStep) =>
+    collectStoryDependencyRefs(
+      edgesOf(step).map(({ toStepRef }) => toStepRef),
+      (ref) => {
+        const source = sources.get(ref);
+        return source && edgesOf(source).map(({ toStepRef }) => toStepRef);
+      },
+    );
   const entityOf = (ref: string) =>
     sources.get(ref)?.workObjectRef ?? flow.inputEntities?.get(ref);
   const positions = new Map(flow.steps.map(({ ref }, index) => [ref, index]));

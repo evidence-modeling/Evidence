@@ -52,6 +52,19 @@ export function indexStoryEntitySteps<
   return groupDefinedBy(entries, ({ step }) => entityOf(step));
 }
 
+/** Visit each causal reference once, including shared ancestors and cyclic drafts. */
+export function collectStoryDependencyRefs(
+  roots: Iterable<string>,
+  dependenciesOf: (ref: string) => Iterable<string> | undefined,
+) {
+  const refs = new Set(roots);
+  for (const ref of refs) {
+    const parents = dependenciesOf(ref);
+    if (parents) for (const parent of parents) refs.add(parent);
+  }
+  return refs;
+}
+
 export function matchesStoryLocation(
   actual: StoryStepLocation,
   expected: Pick<StoryStepLocation, 'flowId' | 'stepKey'> &
