@@ -8,8 +8,10 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { afterEach, it, expect, vi } from 'vitest';
+import { afterEach, assert, it, expect, vi } from 'vitest';
+import { createAcceptanceModel } from '@evidence/api/testing';
 import * as modelIO from '@evidence/model-io';
+import { parameters } from '@evidence/protocol';
 import { createEmptyDomainModel } from '@evidence/schema';
 import {
   openEditor,
@@ -25,13 +27,10 @@ afterEach(async () => {
     rmSync(root, { recursive: true, force: true });
   vi.restoreAllMocks();
 });
-async function setup() {
+async function setup(document = createEmptyDomainModel({ name: 'Initial' })) {
   const root = mkdtempSync(path.join(tmpdir(), 'editor-'));
   dirs.push(root);
-  const workspace = await createWorkspace(
-    root,
-    createEmptyDomainModel({ name: 'Initial' }),
-  );
+  const workspace = await createWorkspace(root, document);
   const saved: number[] = [];
   const editor = await openEditor(root, {
     persisted: (m) => saved.push(m.revision),
@@ -104,6 +103,67 @@ it('restores a named checkpoint as an undoable change without resetting the vers
   e.edit({ method: 'model.redo', params: params() });
   expect(e.snapshot().document.manifest.name).toBe('Initial');
   expect(e.state().revision).toBe(4);
+});
+it('rejects a new conflict between authored readers before adding history or queuing a save', async () => {
+  const document = createAcceptanceModel();
+  const [base] = document.readStories;
+  const reader = base.steps.find((s) => s.readKind === 'canonical_detail');
+  assert.isDefined(reader);
+  const other = base.steps.find(
+    (s) =>
+      s.readKind === reader.readKind &&
+      s.targetEntityRef === reader.targetEntityRef &&
+      s.actorRef !== reader.actorRef,
+  );
+  assert.isDefined(other);
+  document.readStories = [
+    {
+      ...base,
+      id: 'read.first',
+      origin: 'authored',
+      steps: [{ ...reader, sequence: 1 }],
+    },
+  ];
+  const { editor, saved } = await setup(document);
+  const before = editor.snapshot();
+  const addReader = (deniedActorRefs: string[]) =>
+    editor.edit({
+      method: 'model.apply',
+      params: parameters['model.apply'].parse({
+        sessionId: before.sessionId,
+        operationId: 'add-reader',
+        expectedRevision: before.revision,
+        operator: 'upsert_stories',
+        input: {
+          stories: [
+            {
+              kind: 'read',
+              story: {
+                ...document.readStories[0],
+                id: 'read.second',
+                steps: [{ ...other, sequence: 1, deniedActorRefs }],
+              },
+            },
+          ],
+        },
+      }),
+    });
+  expect(() => addReader([reader.actorRef])).toThrow('API_READ_ROLE_CONFLICT');
+  await editor.flush();
+  expect(editor.snapshot()).toEqual(before);
+  expect(saved).toEqual([]);
+
+  const receipt = addReader([]);
+  expect(receipt.data?.createdIds).toContain('read.second');
+  await editor.flush();
+  expect(saved).toEqual([before.revision + 1]);
+  const reopened = await readWorkspaceSnapshot(editor.root);
+  expect(reopened.document.readStories).toContainEqual(
+    expect.objectContaining({
+      id: 'read.second',
+      steps: [expect.objectContaining({ actorRef: other.actorRef })],
+    }),
+  );
 });
 it('restores the original rule path when undo queues behind a deletion write', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'editor-'));
