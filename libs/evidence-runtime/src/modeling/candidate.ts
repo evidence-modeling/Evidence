@@ -80,7 +80,7 @@ function fragmentCoverage(index: StoryIndex | undefined) {
   return examples;
 }
 
-/** Compare failures by occurrence and rejecting rule, not display order or text alone. */
+/** Compare failures by occurrence and cause, not display order or text alone. */
 export function rehearseCandidate(
   before: DomainModelDocument,
   candidate: DomainModelDocument,
@@ -156,16 +156,20 @@ export function rehearseCandidate(
             (baseline ??= createSnapshotReplay(before, base)).replay(kind, id),
           )
         : [];
-    for (const { code, message, ref, ruleRef } of gaps(replay)) {
+    for (const { code, message, ref, ruleRef, dispatchKey } of gaps(replay)) {
       const fact =
-        ref?.kind === 'step' ? findOccurrence(traces, ref.id)?.fact : undefined;
+        ref?.kind === 'step' || ref?.kind === 'source'
+          ? findOccurrence(traces, ref.id)?.fact
+          : undefined;
       const step = fact && 'stepId' in fact ? fact : undefined;
       const introduced = !prior.some(
         (g) =>
+          g.ref?.kind === ref?.kind &&
           g.ref?.id === ref?.id &&
           g.code === code &&
-          g.message === message &&
-          g.ruleRef === ruleRef,
+          g.ruleRef === ruleRef &&
+          g.dispatchKey === dispatchKey &&
+          (dispatchKey !== undefined || g.message === message),
       );
       report.gaps.push({
         code,
@@ -176,7 +180,7 @@ export function rehearseCandidate(
       if (!introduced) continue;
       const authored = plan.commands.find(
         ({ command }) =>
-          command.op === 'story' && command.story.id === (step?.storyId ?? id),
+          command.op === 'story' && command.story.id === (fact?.storyId ?? id),
       );
       const journeyId = lostExample ?? id;
       const flow = plan.commands.find(

@@ -1,14 +1,70 @@
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { AuthoringPlan } from '@evidence/model-core/change-plan';
 import {
   createFinanceReplayFixture,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
-import type { DomainJourneyAST, DomainStoryAST } from '@evidence/schema';
-import { expect, it } from 'vitest';
+import {
+  ModelingExecuteResponseSchema,
+  ModelingGetStateResponseSchema,
+} from '@evidence/protocol/modeling';
+import type {
+  DomainJourneyAST,
+  DomainModelDocument,
+  DomainStoryAST,
+} from '@evidence/schema';
+import { expect, it, onTestFinished } from 'vitest';
+import { createWorkspace, readWorkspaceSnapshot } from '../workspaces.js';
 import { rehearseCandidate } from './candidate.js';
+import { openModelingWorkspace, type ModelingGrant } from './index.js';
 
 const base = { revision: 1, digest: 'a'.repeat(64) };
 const origin = { kind: 'eml', line: 1, column: 1 } as const;
+
+async function openPaymentWorkspace(document: DomainModelDocument) {
+  const root = await mkdtemp(join(tmpdir(), 'modeling-candidate-'));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  await createWorkspace(root, document);
+  const grant: ModelingGrant = {
+    subject: 'editor',
+    task: 'payment',
+    client: 'test',
+    approver: 'user',
+    approveEach: true,
+    mode: 'W',
+    contexts: 'all',
+    createContexts: false,
+    expires: Date.now() + 60_000,
+  };
+  const host = await openModelingWorkspace(root, 2, () => grant);
+  onTestFinished(() => host.close());
+  const state = ModelingGetStateResponseSchema.parse(
+    await host.port.call('get_state', {}),
+  );
+  if (state.status !== 'ok') throw Error(JSON.stringify(state));
+  return {
+    root,
+    execute: async (program: string, intent: 'preview' | 'apply') =>
+      ModelingExecuteResponseSchema.parse(
+        await host.port.call('execute', {
+          operationId: randomUUID(),
+          base: state.base,
+          description: '复核付款演练',
+          program,
+          intent,
+          requireRehearsal: true,
+        }),
+      ),
+    approve: () => {
+      const proposal = host.proposal();
+      if (!proposal) throw Error('Expected payment change awaiting approval');
+      return host.decide({ ...proposal, approver: 'user', approved: true });
+    },
+  };
+}
 
 function planFor(
   stories: DomainStoryAST[],
@@ -269,12 +325,140 @@ it('still reports an all-slot story without a bound journey', () => {
   });
 });
 
+it('allows approval of an evidence rename while displaying the same actor rejection', async () => {
+  const document = createRehearsablePaymentModel();
+  const steps = document.stories[0]!.steps;
+  const confirm = steps[2]!;
+  confirm.actorRef = steps[1]!.actorRef;
+  const { execute, approve, root } = await openPaymentWorkspace(document);
+  const program =
+    'Change(FindEvidence(FindContext("采购合同上下文"), "付款确认"), {label:"付款回执"})';
+
+  expect(await execute(program, 'preview')).toMatchObject({
+    status: 'previewed',
+    rehearsals: [
+      {
+        passed: false,
+        compiledCount: 2,
+        gaps: [
+          {
+            code: 'execution_failed',
+            message: 'HTTP 403。Role cannot emit 付款回执.',
+            stepId: 'confirm',
+            introduced: false,
+          },
+        ],
+      },
+    ],
+  });
+  expect(await execute(program, 'apply')).toMatchObject({
+    status: 'needs_approval',
+    committed: false,
+  });
+  expect(await approve()).toMatchObject({
+    status: 'committed',
+    checks: expect.arrayContaining([
+      { code: 'persistence.reread', passed: true },
+      { code: 'rehearsal.replay', passed: false, message: 'execution_failed' },
+    ]),
+  });
+  const saved = (await readWorkspaceSnapshot(root)).document;
+  expect(
+    saved.entities.find(({ id }) => id === confirm.workObjectRef)?.label,
+  ).toBe('付款回执');
+});
+
+it('reports a different unauthorized actor even when the rejection text is unchanged', () => {
+  const before = createRehearsablePaymentModel();
+  const payment = before.stories[0]!;
+  payment.steps[2]!.actorRef = payment.steps[1]!.actorRef;
+  const candidate = structuredClone(before);
+  const story = candidate.stories[0]!;
+  story.steps[2]!.actorRef = candidate.entities.find(
+    ({ key }) => key === 'role.catalogue-item',
+  )!.id;
+
+  expect(
+    rehearseCandidate(before, candidate, planFor([story]), base, 'preview'),
+  ).toMatchObject({
+    rehearsals: [
+      {
+        gaps: [
+          {
+            code: 'execution_failed',
+            message: 'HTTP 403。Role cannot emit 付款确认.',
+            stepId: 'confirm',
+            introduced: true,
+          },
+        ],
+      },
+    ],
+    diagnostics: [{ code: 'rehearsal.execution_failed' }],
+  });
+});
+
+it('allows approval of a reorder without attributing an unchanged fixture gap to either signing step', async () => {
+  const document = createRehearsablePaymentModel();
+  const payment = document.stories[0]!;
+  const sign = payment.steps[0]!;
+  payment.steps = [
+    sign,
+    {
+      ...sign,
+      id: 'alternate',
+      sequence: 2,
+      values: { ...sign.values, id: 'contract-18' },
+    },
+  ];
+  payment.fixtures = [
+    {
+      id: 'catalogue-item',
+      workObjectRef: document.entities.find(
+        ({ key }) => key === 'thing.product',
+      )!.id,
+      values: {},
+    },
+  ];
+  const { execute, approve, root } = await openPaymentWorkspace(document);
+  const program = `const s = FindStory("正常付款")
+Reorder(s, [s.alternate, s.sign])`;
+  const preview = await execute(program, 'preview');
+  if (preview.status !== 'previewed') throw Error(JSON.stringify(preview));
+  expect(preview.rehearsals).toEqual([
+    {
+      kind: 'story',
+      title: payment.title,
+      passed: false,
+      compiledCount: 0,
+      totalCount: 2,
+      gaps: [
+        {
+          code: 'execution_failed',
+          message:
+            '领域前提 payment#catalogue-item：尚未输入【商品.商品编码】。',
+          introduced: false,
+        },
+      ],
+    },
+  ]);
+  expect(await execute(program, 'apply')).toMatchObject({
+    status: 'needs_approval',
+    committed: false,
+  });
+  expect(await approve()).toMatchObject({ status: 'committed' });
+  const saved = (await readWorkspaceSnapshot(root)).document;
+  expect(saved.stories[0]!.steps.map(({ id }) => id)).toEqual([
+    'alternate',
+    'sign',
+  ]);
+});
+
 it.each([
   { quantity: 2, introduced: false },
   { quantity: 3, introduced: true },
 ])(
   'compares identical rejection text by rule when quantity is $quantity',
-  ({ quantity, introduced }) => {
+  async ({ quantity, introduced }) => {
     const before = createRehearsablePaymentModel();
     const payment = before.stories[0]!;
     const sign = payment.steps[0]!;
@@ -295,23 +479,16 @@ it.each([
         resultType: 'bool',
       });
     }
-    const story = {
-      ...payment,
-      title: '复核签约',
-      steps: [{ ...sign, values: { ...sign.values, quantity } }],
-    };
-    const candidate = { ...before, stories: [story] };
-    const result = rehearseCandidate(
-      before,
-      candidate,
-      planFor([story]),
-      base,
-      'preview',
-    );
-    expect(result.rehearsals).toEqual([
+    const { execute } = await openPaymentWorkspace(before);
+    const program = `const s = FindStory("正常付款")
+ChangeStep(s.sign,{values:{quantity:${quantity}}})
+Change(s,{label:"复核签约"})`;
+    const preview = await execute(program, 'preview');
+    if (preview.status !== 'previewed') throw Error(JSON.stringify(preview));
+    expect(preview.rehearsals).toEqual([
       {
         kind: 'story',
-        title: story.title,
+        title: '复核签约',
         passed: false,
         compiledCount: 0,
         totalCount: 1,
@@ -331,10 +508,19 @@ it.each([
         ],
       },
     ]);
-    expect(result.diagnostics.map(({ message }) => message)).toEqual(
+    expect(await execute(program, 'apply')).toMatchObject(
       introduced
-        ? [`「${story.title}」步骤 ${sign.id}：HTTP 422。${description}`]
-        : [],
+        ? {
+            status: 'invalid',
+            committed: false,
+            diagnostics: [
+              {
+                code: 'rehearsal.execution_failed',
+                message: `「复核签约」步骤 ${sign.id}：HTTP 422。${description}`,
+              },
+            ],
+          }
+        : { status: 'needs_approval', committed: false },
     );
   },
 );

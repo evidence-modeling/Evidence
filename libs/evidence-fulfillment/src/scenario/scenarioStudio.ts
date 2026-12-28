@@ -15,13 +15,31 @@ import { type DomainModelDocument, equalJsonData } from '@evidence/schema';
 
 import { readResponsePath } from './responsePath.js';
 import { createStoryReplay } from './storyReplay.js';
-import type { DynamicAffordance, RequestTransition } from '../runtime/types.js';
+import type {
+  DispatchResult,
+  DynamicAffordance,
+  RequestTransition,
+} from '../runtime/types.js';
+
+type DispatchFailure = Extract<DispatchResult, { ok: false }>;
+type GapDetails = Partial<
+  Record<
+    number,
+    | { kind: 'fixture'; ref: string }
+    | ({ kind: 'dispatch' } & Pick<
+        DispatchFailure,
+        'code' | 'failedRuleRef' | 'capabilityRef'
+      >)
+  >
+>;
 
 export interface ScenarioEvaluation {
   ref: string;
   values: Record<string, unknown>;
   rules: RuleExecutionOutcome[];
   gaps: string[];
+  /** Structured causes by gap index, when requested for failure comparison. */
+  gapDetails?: GapDetails;
   status: number;
   rejectedByRuleRef?: string;
   evidence?: {
@@ -37,6 +55,7 @@ export interface ScenarioEvaluation {
 export function evaluateScenario(
   model: DomainModelDocument,
   flowId: string,
+  options?: { includeGapDetails?: boolean },
 ): readonly ScenarioEvaluation[] {
   const journey = model.journeys.some(({ id }) => id === flowId);
   if (!journey && !model.stories.some((s) => s.id === flowId)) return [];
@@ -56,12 +75,18 @@ export function evaluateScenario(
     steps,
   });
   const fixtureGaps: string[] = [];
+  let fixtureGapDetails: GapDetails | undefined;
   for (const fixture of fixtures) {
     if (!isDomainParticipant(graph.getEntity(fixture.workObjectRef), entities))
       throw new Error(`Unknown fixture work object at '${fixture.ref}'`);
     try {
       replay.seedFixture(fixture);
     } catch (error) {
+      if (options?.includeGapDetails)
+        (fixtureGapDetails ??= {})[fixtureGaps.length] = {
+          kind: 'fixture',
+          ref: fixture.ref,
+        };
       fixtureGaps.push(
         `领域前提 ${fixture.ref}：${error instanceof Error ? error.message : String(error)}`,
       );
@@ -79,8 +104,18 @@ export function evaluateScenario(
       diagnosticRoute,
     } = replay.dispatchStep(step);
     const location = storyEvidenceLocation(step);
-    const gaps = index === 0 ? [...fixtureGaps] : [];
-    if (!res.ok) gaps.push(`HTTP ${res.status}。${res.message}`);
+    const gaps = index === 0 ? fixtureGaps : [];
+    let gapDetails = index === 0 ? fixtureGapDetails : undefined;
+    if (!res.ok) {
+      if (options?.includeGapDetails)
+        (gapDetails ??= {})[gaps.length] = {
+          kind: 'dispatch',
+          code: res.code,
+          failedRuleRef: res.failedRuleRef,
+          capabilityRef: res.capabilityRef,
+        };
+      gaps.push(`HTTP ${res.status}。${res.message}`);
+    }
     const values = res.ok ? res.instance.values : {};
     if (res.ok)
       for (const [name, value] of Object.entries(step.values))
@@ -142,6 +177,7 @@ export function evaluateScenario(
       ...(!res.ok &&
         res.failedRuleRef && { rejectedByRuleRef: res.failedRuleRef }),
       gaps,
+      ...(gapDetails && { gapDetails }),
       nextAffordances: source
         ? replay.runtime.affordancesOf(source, step.actorRef, step.asOf)
         : [],

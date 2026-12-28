@@ -78,6 +78,37 @@ it('replays saved evidence and locates a failed runtime assertion at its real st
   });
 });
 
+it('keeps private failure identities out of saved payment replay responses', () => {
+  const document = createRehearsablePaymentModel();
+  const payment = document.stories[0]!;
+  payment.steps[2]!.actorRef = payment.steps[1]!.actorRef;
+  payment.fixtures = [
+    {
+      id: 'catalogue-item',
+      workObjectRef: document.entities.find(
+        ({ key }) => key === 'thing.product',
+      )!.id,
+      values: {},
+    },
+  ];
+  const refs = refsForTest();
+  const ref = { ...refs.issue('story', payment.id), kind: 'story' } as const;
+  const result = run(document, refs, { ref, base, mode: 'replay' });
+  if (result.status !== 'ok') throw Error(JSON.stringify(result));
+  expect(result.gaps).toEqual([
+    {
+      code: 'execution_failed',
+      ref: refs.issue('step', 'payment#sign'),
+      message: '领域前提 payment#catalogue-item：尚未输入【商品.商品编码】。',
+    },
+    {
+      code: 'execution_failed',
+      ref: refs.issue('step', 'payment#confirm'),
+      message: 'HTTP 403。Role cannot emit 付款确认.',
+    },
+  ]);
+});
+
 it('runs what-if caller inputs through the calculation and does not modify the source', () => {
   const document = createRehearsablePaymentModel();
   const original = structuredClone(document);

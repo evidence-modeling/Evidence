@@ -44,7 +44,10 @@ export interface RehearsalRefs {
 
 type Request = Extract<ModelingRequest, { name: 'rehearse' }>['arguments'];
 type Replay = Extract<ModelingResponse, { mode: 'replay' }>;
-type RehearsalGap = Replay['gaps'][number] & { ruleRef?: string };
+type RehearsalGap = Replay['gaps'][number] & {
+  ruleRef?: string;
+  dispatchKey?: string;
+};
 export type SnapshotReplayResult = Omit<Replay, 'gaps'> & {
   gaps: RehearsalGap[];
 };
@@ -492,10 +495,9 @@ function runRehearsal(
   const baseline =
     traces === selected.steps
       ? new Map(
-          evaluateScenario(doc, selected.flowId).map((item) => [
-            item.ref,
-            item,
-          ]),
+          evaluateScenario(doc, selected.flowId, {
+            includeGapDetails: visibility === 'snapshot',
+          }).map((item) => [item.ref, item]),
         )
       : replayPrefix(doc, selected, graph, original, new Set());
   const steps = varied.size
@@ -539,12 +541,16 @@ function runRehearsal(
       addDiff(ref, 'evidence', true, undefined);
       return [];
     }
-    const addGap = (code: string, message: string, ruleRef?: string) =>
+    const addGap = (
+      code: string,
+      message: string,
+      details?: Pick<RehearsalGap, 'ruleRef' | 'dispatchKey' | 'ref'>,
+    ) =>
       gaps.push({
         code,
         message,
         ref,
-        ...(visibility === 'snapshot' && ruleRef && { ruleRef }),
+        ...(visibility === 'snapshot' && details),
       });
     const gapCount = gaps.length;
     if (omitted.has(step.ref))
@@ -573,21 +579,35 @@ function runRehearsal(
       )
         addGap('causal_clock', '演练时点早于前置凭证。');
       if (actual) {
-        // The dispatch rejection is distinct from fixture and assertion gaps.
-        const rejection =
-          visibility === 'snapshot' &&
-          actual.rejectedByRuleRef &&
-          `HTTP ${actual.status}。`;
-        for (const message of actual.gaps)
-          addGap(
-            'execution_failed',
-            message,
-            rejection && message.startsWith(rejection)
-              ? actual.rejectedByRuleRef
-              : undefined,
-          );
+        for (const [index, message] of actual.gaps.entries()) {
+          const detail = actual.gapDetails?.[index];
+          if (detail?.kind === 'fixture') {
+            addGap('execution_failed', message, { ref: sourceRef(detail.ref) });
+          } else if (detail?.kind === 'dispatch') {
+            // Authorization and rule rejection have identities independent of
+            // their display text. Generic problem codes can cover many causes.
+            const cause =
+              detail.code === 'role.forbidden' && !detail.failedRuleRef
+                ? [step.actorRef, step.workObjectRef]
+                : (detail.code === 'guard.rejected' ||
+                      detail.code === 'invariant.violated') &&
+                    detail.failedRuleRef
+                  ? undefined
+                  : message;
+            addGap('execution_failed', message, {
+              ruleRef: detail.failedRuleRef,
+              dispatchKey: JSON.stringify([
+                detail.code,
+                actual.status,
+                detail.capabilityRef,
+                cause,
+              ]),
+            });
+          } else addGap('execution_failed', message);
+        }
         for (const rule of actual.rules)
-          if (rule.error) addGap('rule_failed', rule.error, rule.ruleRef);
+          if (rule.error)
+            addGap('rule_failed', rule.error, { ruleRef: rule.ruleRef });
         if (collectSources) {
           const binding = actual.bindingDiagnostic;
           if (binding) {
