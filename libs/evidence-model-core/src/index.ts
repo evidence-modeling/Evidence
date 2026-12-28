@@ -306,9 +306,14 @@ export {
   type VariationAlignmentRow,
 } from './projection/variationAlignment.js';
 export {
+  analyzeBusinessVariations,
   classifyBusinessVariations,
+  type BusinessRoleSignal,
+  type BusinessVariationAnalysis,
   type BusinessVariationFinding,
+  type BusinessVariationFocus,
   type BusinessVariationReference,
+  type SelectedFulfillmentRoute,
 } from './projection/businessVariations.js';
 export { auditUnpairedRequests } from './validation/lintRules.js';
 

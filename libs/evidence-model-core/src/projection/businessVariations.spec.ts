@@ -655,117 +655,158 @@ it('reuses explicit capability, context, and evidence roles without treating sim
   );
 });
 
-it('proposes preserving an independent contract only when its receipt supplies a selected modeled socket', () => {
-  const model = modelFixture();
-  const externalContext = 'e3b56fe4-d8bd-5edf-a3be-92c4fcdc21ab';
-  const contractId = '6bffdc06-d962-5df5-860b-90a2b8ceafdb';
-  const externalRequest = 'bab1c245-40e4-5d22-8c5f-f294a938aaba';
-  const recipient = 'a1f37968-2a02-50df-8af8-d1680fb93550';
-  const obligor = 'd35bc21a-b5cf-54d5-833e-f03208fa8733';
-  const socket = 'aec03d67-dbd2-5bd5-871c-4e27d789088e';
-  const identity = {
-    type: 'entity',
-    name: 'Transport',
-    label: '运输',
-  } as const;
-  model.entities.push(
-    {
-      ...identity,
-      id: externalContext,
-      key: 'context.transport',
-      category: 'context',
-      kind: 'contract',
-      rootRefs: [contractId],
-    },
-    {
-      ...identity,
-      id: contractId,
-      key: 'contract.transport',
-      category: 'evidence',
-      kind: 'contract',
-      contextRef: externalContext,
-      roleRefs: [recipient, obligor],
-    },
-    {
-      ...identity,
-      id: externalRequest,
-      key: 'request.transport',
-      category: 'evidence',
-      kind: 'fulfillment_request',
-      contextRef: externalContext,
-      responsibleRoleRef: recipient,
-    },
-    role(recipient, 'party', externalContext),
-    role(obligor, 'party', externalContext),
-    role(socket, 'evidence'),
-    receipt(comparisonReceipt, externalContext, obligor),
-  );
-  const connection = { type: 'relationship', label: '运输交接' } as const;
-  model.relationships = [
-    {
-      ...connection,
-      kind: 'references',
-      id: 'reference.transport-request',
-      sourceRef: comparisonReceipt,
-      targetRef: externalRequest,
-    },
-    {
-      ...connection,
-      kind: 'references',
-      id: 'reference.transport-socket',
-      sourceRef: requestId,
-      targetRef: socket,
-    },
-    {
-      ...connection,
-      kind: 'plays_role',
-      id: 'binding.transport-proof',
-      sourceRef: comparisonReceipt,
-      targetRef: socket,
-    },
-  ];
-  const comparison = [
-    entry({
-      id: 'transport',
-      actorRef: recipient,
-      workObjectRef: externalRequest,
-    }),
-    entry({
-      id: 'delivered',
-      sequence: 2,
-      actorRef: obligor,
-      workObjectRef: comparisonReceipt,
-      basedOn: ['transport'],
-    }),
-    entry({ sequence: 3, basedOn: ['delivered'] }),
-  ];
-  const findings = examples(model, [entry()], comparison);
-  expect(findings).toContainEqual(
-    expect.objectContaining({
-      kind: 'contract',
-      basis: 'structural',
-      recommendation: 'separate_contract',
-      comparison: expect.objectContaining({
-        entityId: externalRequest,
-        contractId,
-        contextId: externalContext,
-        roleId: socket,
-        relationshipId: 'binding.transport-proof',
-        providerEntityId: comparisonReceipt,
+it.each([false, true])(
+  'preserves a modeled external contract handoff with a consumer decision: %s',
+  (consumerDecision) => {
+    const model = modelFixture();
+    const externalContext = 'e3b56fe4-d8bd-5edf-a3be-92c4fcdc21ab';
+    const contractId = '6bffdc06-d962-5df5-860b-90a2b8ceafdb';
+    const externalRequest = 'bab1c245-40e4-5d22-8c5f-f294a938aaba';
+    const internalRequest = '99d8b3a7-0f61-5329-a866-402790250e60';
+    const recipient = 'a1f37968-2a02-50df-8af8-d1680fb93550';
+    const obligor = 'd35bc21a-b5cf-54d5-833e-f03208fa8733';
+    const socket = 'aec03d67-dbd2-5bd5-871c-4e27d789088e';
+    const identity = {
+      type: 'entity',
+      name: 'Transport',
+      label: '运输',
+    } as const;
+    model.entities.push(
+      {
+        ...identity,
+        id: externalContext,
+        key: 'context.transport',
+        category: 'context',
+        kind: 'contract',
+        rootRefs: [contractId],
+      },
+      {
+        ...identity,
+        id: contractId,
+        key: 'contract.transport',
+        category: 'evidence',
+        kind: 'contract',
+        contextRef: externalContext,
+        roleRefs: [recipient, obligor],
+      },
+      {
+        ...identity,
+        id: externalRequest,
+        key: 'request.transport',
+        category: 'evidence',
+        kind: 'fulfillment_request',
+        contextRef: externalContext,
+        responsibleRoleRef: recipient,
+      },
+      role(recipient, 'party', externalContext),
+      role(obligor, 'party', externalContext),
+      role(socket, 'evidence'),
+      receipt(comparisonReceipt, externalContext, obligor),
+    );
+    const connection = { type: 'relationship', label: '运输交接' } as const;
+    model.relationships = [
+      {
+        ...connection,
+        kind: 'references',
+        id: 'reference.transport-request',
+        sourceRef: comparisonReceipt,
+        targetRef: externalRequest,
+      },
+      {
+        ...connection,
+        kind: 'references',
+        id: 'reference.transport-socket',
+        sourceRef: requestId,
+        targetRef: socket,
+      },
+      {
+        ...connection,
+        kind: 'plays_role',
+        id: 'binding.transport-proof',
+        sourceRef: comparisonReceipt,
+        targetRef: socket,
+      },
+    ];
+    if (consumerDecision) {
+      model.entities.push({
+        ...identity,
+        id: internalRequest,
+        key: 'request.wait-for-transport',
+        category: 'evidence',
+        kind: 'fulfillment_request',
+        contextRef: context!,
+        responsibleRoleRef: actor,
+      });
+      model.relationships.push({
+        ...connection,
+        id: 'reference.wait-for-transport',
+        kind: 'references',
+        sourceRef: internalRequest,
+        targetRef: socket,
+      });
+      model.rules.push(
+        decision(
+          'rule.transport-qualifies-as-receipt',
+          comparisonReceipt,
+          internalRequest,
+        ),
+      );
+    }
+    const upstream = [
+      entry({
+        id: 'transport',
+        actorRef: recipient,
+        workObjectRef: externalRequest,
       }),
-    }),
-  );
-  expect(findings).toContainEqual(
-    expect.objectContaining({ kind: 'obligation', recommendation: 'retain' }),
-  );
+      ...(consumerDecision
+        ? [
+            entry({
+              id: 'waiting',
+              sequence: 2,
+              workObjectRef: internalRequest,
+            }),
+          ]
+        : []),
+      entry({
+        id: 'delivered',
+        sequence: 3,
+        actorRef: obligor,
+        workObjectRef: comparisonReceipt,
+        basedOn: consumerDecision ? ['transport', 'waiting'] : ['transport'],
+      }),
+    ];
+    const comparison = [
+      ...upstream,
+      entry({ sequence: 4, basedOn: ['delivered'] }),
+    ];
+    const findings = examples(model, [entry()], comparison);
+    expect(findings).toContainEqual(
+      expect.objectContaining({
+        kind: 'contract',
+        basis: 'structural',
+        recommendation: 'separate_contract',
+        comparison: expect.objectContaining({
+          entityId: externalRequest,
+          contractId,
+          contextId: externalContext,
+          roleId: socket,
+          relationshipId: 'binding.transport-proof',
+          providerEntityId: comparisonReceipt,
+        }),
+      }),
+    );
+    expect(findings).toContainEqual(
+      expect.objectContaining({
+        kind: 'obligation',
+        recommendation: 'retain',
+        comparison: expect.objectContaining({ requestId: externalRequest }),
+      }),
+    );
 
-  // Being in a different contract context in the selected journey is not by
-  // itself a modeled handoff to the shared work object.
-  expect(
-    examples(
-      model,
-      [entry()],
-      [comparison[0]!, comparison[1]!, entry({ sequence: 3 })],
-    ),
-  ).toEqual([]);
-});
+    // Being in a different contract context in the selected journey is not by
+    // itself a modeled handoff to the shared work object.
+    expect(
+      examples(model, [entry()], [...upstream, entry({ sequence: 4 })]),
+    ).toEqual([]);
+  },
+);
