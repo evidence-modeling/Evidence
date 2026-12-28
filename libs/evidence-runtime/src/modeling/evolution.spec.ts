@@ -10,10 +10,12 @@ import { ModelingWorkbenchDurableEventSchema } from '@evidence/protocol/modeling
 import { createEmptyDomainModel } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import { describePlan } from './businessActivity.js';
+import { differences } from './changes.js';
 import {
   resolveEvolutionContext,
   validateEvolutionWrite,
 } from './evolution.js';
+import { References } from './inspect.js';
 import { createSnapshotReplay } from './rehearse.js';
 
 const scope = { contexts: 'all', createContexts: true } as const;
@@ -355,6 +357,18 @@ Variation(baseline,second,{kind:"roleify_and_invert_dependency",journey:journey}
   expect(
     validateEvolutionWrite(before, bypassCandidate.document, bypass, ordinary),
   ).toBe('review.evolution_scope');
+  // Approval cannot be bypassed by writing the provider assignment directly.
+  const refs = new References();
+  const impact = differences(before, bypassCandidate.document, [], refs);
+  const receipt = bypassCandidate.document.entities.find(
+    ({ label }) => label === '复测回执',
+  );
+  const assignment = bypassCandidate.document.relationships.find(
+    (edge) => edge.kind === 'plays_role' && edge.sourceRef === receipt?.id,
+  )!;
+  expect(impact.requiredApprovals.map(({ ref }) => refs.resolve(ref))).toEqual([
+    assignment.id,
+  ]);
   const plan = planFor(session, program);
   const candidate = session.preparePlan(plan, scope);
   if (candidate.status !== 'prepared') throw Error(JSON.stringify(candidate));
@@ -372,6 +386,27 @@ Variation(baseline,second,{kind:"roleify_and_invert_dependency",journey:journey}
   });
   expect(
     validateEvolutionWrite(before, candidate.document, plan, context),
+  ).toBeUndefined();
+  const baseTrace = createStoryIndex(before).flows.find(
+    ({ flowId }) => flowId === base.id,
+  )!;
+  const originalProof = baseTrace.steps.find(
+    ({ stepId }) => stepId === 'receipt',
+  )!;
+  const receiving = baseTrace.steps.find(
+    ({ stepId }) => stepId === 'accepted',
+  )!;
+  expect(
+    validateEvolutionWrite(before, candidate.document, plan, {
+      ...context,
+      selectedSteps: { baselineStepRef: originalProof.ref },
+    }),
+  ).toBe('review.evolution_scope');
+  expect(
+    validateEvolutionWrite(before, candidate.document, plan, {
+      ...context,
+      selectedSteps: { baselineStepRef: receiving.ref },
+    }),
   ).toBeUndefined();
   const result = session.applyPlan(plan, scope);
   if (result.status !== 'applied') throw Error(JSON.stringify(result));
@@ -417,6 +452,375 @@ Variation(baseline,second,{kind:"roleify_and_invert_dependency",journey:journey}
   expect(variationExamples(saved, replay.index!.flows, base.id)).toContainEqual(
     { id: variant.id, title: '复测验收' },
   );
+  const comparisonStep = replay
+    .index!.flows.find(({ flowId }) => flowId === variant.id)!
+    .steps.find(({ stepId }) => stepId === 'accepted')!;
+  const reuseProgram = program
+    .replace(
+      /const req = Request[^\n]+\nDeadline[^\n]+\nconst receipt = Confirmation[^\n]+/u,
+      'const req = FindEvidence(x,"复测请求")\nconst receipt = FindEvidence(x,"复测回执")',
+    )
+    .replace('Story("复测",', 'Story("合用复测回执",')
+    .replace('Journey("复测验收",', 'Journey("再次验收",');
+  const existingProvider = planFor(session, reuseProgram);
+  const reused = session.preparePlan(existingProvider, scope);
+  if (reused.status !== 'prepared') throw Error(JSON.stringify(reused));
+  const comparisonContext = resolveEvolutionContext(
+    saved,
+    base.id,
+    {
+      kind: 'comparison',
+      comparisonFlowId: variant.id,
+      variationKind: 'roleify_and_invert_dependency',
+    },
+    replay.index,
+    {
+      baselineStepRef: receiving.ref,
+      comparisonStepRef: comparisonStep.ref,
+    },
+  );
+  expect(
+    validateEvolutionWrite(
+      saved,
+      reused.document,
+      existingProvider,
+      comparisonContext,
+    ),
+  ).toBeUndefined();
+  expect(reused.document.relationships).toEqual(saved.relationships);
+  expect(
+    differences(saved, reused.document, [], new References()).requiredApprovals,
+  ).toEqual([]);
+  const withAnotherRepairer = planFor(
+    session,
+    `${reuseProgram}\nAssign(Party("另一家维保公司",{domain:FindContext("检测")}),FindRole(c,"维保方"))`,
+  );
+  const changedResponsibility = session.preparePlan(withAnotherRepairer, scope);
+  if (changedResponsibility.status !== 'prepared')
+    throw Error(JSON.stringify(changedResponsibility));
+  expect(
+    validateEvolutionWrite(
+      saved,
+      changedResponsibility.document,
+      withAnotherRepairer,
+      comparisonContext,
+    ),
+  ).toBe('review.evolution_scope');
+});
+
+it('extracts one receiving slot from a proven direct dependency and binds the second provider atomically', () => {
+  const session = createModelSession({ document: createEmptyDomainModel() });
+  const setup = session.applyPlan(
+    planFor(
+      session,
+      `${firstProvider}
+Reference(target,provider)
+const spare = Role(c,"其他收据位置",{kind:"evidence"})
+Assign(provider,spare)
+const foreignRequest = Request(test,"其他检测请求",{issuer:p,debtor:q})
+Confirmation(foreignRequest,"未采用的检测回执",{issuer:q})
+const baseline = Story("原验收",{context:c,provenance:"simulation"})
+const result = Use(baseline,first,{as:"inspection",through:proof})
+const signedCore = Perform(baseline,terms,{id:"signed",actor:a,target:b,activity:"签署",asOf:"2026-08-01T11:00:00Z"})
+const asked = Perform(baseline,ask,{id:"asked",actor:a,target:b,activity:"请求验收",asOf:"2026-08-01T12:00:00Z",basedOn:[signedCore]})
+Perform(baseline,target,{id:"accepted",actor:b,target:a,activity:"确认验收",asOf:"2026-08-01T14:00:00Z",basedOn:[asked,result.receipt]})
+Journey("原验收旅程",baseline)
+const alternateRequest = Request(test,"替代检测请求",{issuer:p,debtor:q})
+Deadline(alternateRequest,{after:alternateRequest.startedAt,within:Hours(24)})
+const alternateReceipt = Confirmation(alternateRequest,"替代检测回执",{issuer:q})
+Reference(target,alternateReceipt)
+const precedent = Story("现有替代检测",{context:x,provenance:"simulation"})
+const contractAgain = Perform(precedent,test,{id:"signed",actor:p,target:q,activity:"签署",asOf:"2026-08-01T08:00:00Z"})
+const alternativeOrdered = Perform(precedent,alternateRequest,{id:"ordered",actor:p,target:q,activity:"申请检测",asOf:"2026-08-01T09:00:00Z",basedOn:[contractAgain]})
+const alternativeProof = Perform(precedent,alternateReceipt,{id:"proof",actor:q,target:p,activity:"确认检测",asOf:"2026-08-01T10:00:00Z",basedOn:[alternativeOrdered]})
+const comparison = Story("对照验收",{context:c,provenance:"simulation"})
+const earlier = Use(comparison,precedent,{as:"alternative",through:alternativeProof})
+Use(comparison,first,{as:"unused",through:proof})
+const comparisonSigned = Perform(comparison,terms,{id:"signed",actor:a,target:b,activity:"签署",asOf:"2026-08-01T11:00:00Z"})
+const comparisonAsked = Perform(comparison,ask,{id:"asked",actor:a,target:b,activity:"请求验收",asOf:"2026-08-01T12:00:00Z",basedOn:[comparisonSigned]})
+Perform(comparison,target,{id:"accepted",actor:b,target:a,activity:"确认验收",asOf:"2026-08-01T14:00:00Z",basedOn:[comparisonAsked,earlier.proof]})`,
+    ),
+    scope,
+  );
+  if (setup.status !== 'applied') throw Error(JSON.stringify(setup));
+  const before = setup.document;
+  const baseline = before.stories.find(({ title }) => title === '原验收')!;
+  const originalVersion = session.version();
+  const previousReplay = createSnapshotReplay(before, originalVersion);
+  const original = before.entities.find(({ label }) => label === '实验室回执')!;
+  const target = before.entities.find(({ label }) => label === '检测验收确认')!;
+  const context = resolveEvolutionContext(before, baseline.id, {
+    kind: 'variation',
+    variationKind: 'roleify_and_invert_dependency',
+  });
+  const inversionOnly = planFor(
+    session,
+    `const c = FindContext("维保合同")
+const x = FindContext("实验室合同")
+InvertDependency(FindEvidence(c,"检测验收确认"),FindEvidence(x,"实验室回执"),{mode:"auto"})`,
+  );
+  const extracted = session.preparePlan(inversionOnly, scope);
+  if (extracted.status !== 'prepared') throw Error(JSON.stringify(extracted));
+  const spare = before.entities.find(({ label }) => label === '其他收据位置')!;
+  expect(extracted.document.relationships).not.toContainEqual(
+    expect.objectContaining({
+      kind: 'references',
+      sourceRef: target.id,
+      targetRef: spare.id,
+    }),
+  );
+  expect(
+    validateEvolutionWrite(before, extracted.document, inversionOnly, {
+      ...context,
+      selectedSteps: { baselineStepRef: `${baseline.id}#accepted` },
+    }),
+  ).toBeUndefined();
+  const program = `const c = FindContext("维保合同")
+const a = FindRole(c,"业主")
+const b = FindRole(c,"维保方")
+const x = FindContext("实验室合同")
+const p = FindRole(x,"委托方")
+const q = FindRole(x,"实验室")
+const terms = FindEvidence(c,"维保协议")
+const ask = FindEvidence(c,"验收请求")
+const target = FindEvidence(c,"检测验收确认")
+const test = FindEvidence(x,"检测协议")
+const role = Role(c,"通用检测回执",{kind:"evidence"})
+InvertDependency(target,FindEvidence(x,"实验室回执"),{mode:"reuse",role:role})
+const request = FindEvidence(x,"替代检测请求")
+const alternative = FindEvidence(x,"替代检测回执")
+Assign(alternative,role)
+const second = Story("替代检测",{context:x,provenance:"simulation"})
+const signed = Perform(second,test,{id:"signed",actor:p,target:q,activity:"签署",asOf:"2026-08-01T08:00:00Z"})
+const ordered = Perform(second,request,{id:"ordered",actor:p,target:q,activity:"申请检测",asOf:"2026-08-01T09:00:00Z",basedOn:[signed]})
+const proof = Perform(second,alternative,{id:"proof",actor:q,target:p,activity:"确认检测",asOf:"2026-08-01T10:00:00Z",basedOn:[ordered]})
+const receiving = Story("继续由维保方验收",{context:c,provenance:"simulation"})
+const core = Perform(receiving,terms,{id:"signed",actor:a,target:b,activity:"签署",asOf:"2026-08-01T11:00:00Z"})
+const asked = Perform(receiving,ask,{id:"asked",actor:a,target:b,activity:"请求验收",asOf:"2026-08-01T12:00:00Z",basedOn:[core]})
+const slot = Perform(receiving,role,{id:"slot",actor:b,activity:"收取认可回执",asOf:"2026-08-01T13:00:00Z"})
+Perform(receiving,target,{id:"accepted",actor:b,target:a,activity:"确认验收",asOf:"2026-08-01T14:00:00Z",basedOn:[asked,slot]})
+const journey = Journey("替代检测验收",receiving)
+Use(journey,second,{slot:slot,through:proof})
+Variation(FindStory("原验收"),second,{kind:"roleify_and_invert_dependency",journey:journey})`;
+  const receivingPrefix =
+    /const receiving = Story\([^\n]+\nconst core =[^\n]+\nconst asked =[^\n]+/u;
+  const borrowed = program.replace(
+    receivingPrefix,
+    `const receiving = Story("沿用原验收",{context:c,provenance:"simulation"})
+const prior = FindStory("原验收")
+const old = Use(receiving,prior,{as:"old",through:prior.asked})
+const asked = old.asked`,
+  );
+  const fork = program.replace(
+    receivingPrefix,
+    `const prior = FindStory("原验收")
+const asked = prior.asked
+const receiving = Story("沿用超期验收",{context:c,fork:asked,asOf:"2026-08-01T12:30:00Z"})`,
+  );
+  for (const [source, reason] of [
+    [
+      program.replace('basedOn:[asked,slot]', 'basedOn:[asked]'),
+      'review.evolution_dependency_required',
+    ],
+    [
+      `${program}\nAssign(FindEvidence(x,"未采用的检测回执"),role)`,
+      'review.evolution_scope',
+    ],
+    [borrowed, 'review.evolution_scope'],
+    [fork, 'review.evolution_scope'],
+  ] as const) {
+    const plan = planFor(session, source);
+    const candidate = session.preparePlan(plan, scope);
+    if (candidate.status !== 'prepared') throw Error(JSON.stringify(candidate));
+    expect(
+      validateEvolutionWrite(before, candidate.document, plan, context),
+    ).toBe(reason);
+  }
+  const plan = planFor(session, program);
+  const candidate = session.preparePlan(plan, scope);
+  if (candidate.status !== 'prepared') throw Error(JSON.stringify(candidate));
+  expect(
+    validateEvolutionWrite(before, candidate.document, plan, context),
+  ).toBeUndefined();
+  const index = createStoryIndex(before);
+  const comparison = index.flows.find(
+    ({ flowTitle }) => flowTitle === '对照验收',
+  )!;
+  const comparisonFocus = {
+    kind: 'comparison',
+    comparisonFlowId: comparison.flowId,
+    variationKind: 'roleify_and_invert_dependency',
+  } as const;
+  const baselineReceiver = `${baseline.id}#accepted`;
+  const comparisonReceiver = comparison.steps.find(
+    ({ stepId }) => stepId === 'accepted',
+  )!.ref;
+  const comparisonProof = comparison.steps.find(
+    ({ stepId }) => stepId === 'proof',
+  )!.ref;
+  const unusedProof = comparison.steps.find(
+    ({ entityId }) => entityId === original.id,
+  )!.ref;
+  for (const [focus, result] of [
+    [
+      {
+        baselineStepRef: baselineReceiver,
+        comparisonStepRef: comparisonReceiver,
+      },
+      undefined,
+    ],
+    [{ baselineStepRef: baselineReceiver }, undefined],
+    [{ comparisonStepRef: comparisonProof }, undefined],
+    [
+      { baselineStepRef: baselineReceiver, comparisonStepRef: unusedProof },
+      'review.evolution_scope',
+    ],
+    [
+      {
+        baselineStepRef: `${baseline.id}#asked`,
+        comparisonStepRef: comparisonReceiver,
+      },
+      'review.evolution_scope',
+    ],
+  ] as const) {
+    const focused = resolveEvolutionContext(
+      before,
+      baseline.id,
+      comparisonFocus,
+      index,
+      focus,
+    );
+    expect(
+      validateEvolutionWrite(before, candidate.document, plan, focused),
+    ).toBe(result);
+  }
+  const result = session.applyPlan(plan, scope);
+  if (result.status !== 'applied') throw Error(JSON.stringify(result));
+  const saved = result.document;
+  const role = saved.entities.find(({ label }) => label === '通用检测回执')!;
+  const alternative = saved.entities.find(
+    ({ label }) => label === '替代检测回执',
+  )!;
+  expect(saved.entities.find(({ id }) => id === target.id)).toEqual(target);
+  expect(
+    saved.relationships.filter(({ targetRef }) => targetRef === role.id),
+  ).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ sourceRef: target.id, kind: 'references' }),
+      expect.objectContaining({ sourceRef: original.id, kind: 'plays_role' }),
+      expect.objectContaining({
+        sourceRef: alternative.id,
+        kind: 'plays_role',
+      }),
+    ]),
+  );
+  const replay = createSnapshotReplay(saved, originalVersion);
+  const priorJourney = before.journeys[0]!;
+  const originalResult = previousReplay.replay('journey', priorJourney.id);
+  expect(originalResult).toMatchObject({ passed: true });
+  expect(replay.replay('journey', priorJourney.id)).toEqual(originalResult);
+  expect(
+    replay.replay(
+      'journey',
+      saved.journeys.find(({ title }) => title === '替代检测验收')!.id,
+    ),
+  ).toMatchObject({ passed: true });
+  expect(session.undo()).toBe(true);
+  expect(session.getDocument()).toBe(before);
+});
+
+it('requires approval when an already populated role introduces any receipt the receiver did not previously accept', () => {
+  const session = createModelSession({ document: createEmptyDomainModel() });
+  const setup = session.applyPlan(
+    planFor(
+      session,
+      `${confirmations}
+const role = Role(c,"现成回执位置",{kind:"evidence"})
+Reference(target,provider)
+Assign(provider,role)
+const alternate = Request(test,"其他检测请求",{issuer:p,debtor:q})
+const other = Confirmation(alternate,"其他实验室回执",{issuer:q})
+Assign(other,role)`,
+    ),
+    scope,
+  );
+  if (setup.status !== 'applied') throw Error(JSON.stringify(setup));
+  const before = setup.document;
+  const plan = planFor(
+    session,
+    `const c = FindContext("维保合同")
+Reference(FindEvidence(c,"检测验收确认"),FindRole(c,"现成回执位置"))`,
+  );
+  const linked = session.preparePlan(plan, scope);
+  if (linked.status !== 'prepared') throw Error(JSON.stringify(linked));
+  const refs = new References();
+  const addition = linked.document.relationships.find(
+    ({ id }) => !before.relationships.some((edge) => edge.id === id),
+  )!;
+  expect(
+    differences(before, linked.document, [], refs).requiredApprovals,
+  ).toEqual([
+    expect.objectContaining({ ref: refs.issue('relationship', addition.id) }),
+  ]);
+  const other = before.entities.find(
+    ({ label }) => label === '其他实验室回执',
+  )!;
+  const withoutUnacceptedProvider = (doc: typeof before) => ({
+    ...doc,
+    relationships: doc.relationships.filter(
+      ({ kind, sourceRef }) => kind !== 'plays_role' || sourceRef !== other.id,
+    ),
+  });
+  expect(
+    differences(
+      withoutUnacceptedProvider(before),
+      withoutUnacceptedProvider(linked.document),
+      [],
+      refs,
+    ).requiredApprovals,
+  ).toEqual([]);
+  expect(
+    differences(createEmptyDomainModel(), linked.document, [], refs)
+      .requiredApprovals,
+  ).toEqual([]);
+});
+
+it('requires approval for assigning an already accepted receipt to a second used role', () => {
+  const session = createModelSession({ document: createEmptyDomainModel() });
+  const setup = session.applyPlan(
+    planFor(
+      session,
+      `${confirmations}
+const originalRole = Role(c,"原接收位置",{kind:"evidence"})
+const financeRole = Role(c,"财务接收位置",{kind:"evidence"})
+Reference(target,originalRole)
+Reference(target,financeRole)
+Assign(provider,originalRole)`,
+    ),
+    scope,
+  );
+  if (setup.status !== 'applied') throw Error(JSON.stringify(setup));
+  const before = setup.document;
+  const plan = planFor(
+    session,
+    `const c = FindContext("维保合同")
+const proof = FindEvidence(FindContext("实验室合同"),"实验室回执")
+Assign(proof,FindRole(c,"财务接收位置"))`,
+  );
+  const prepared = session.preparePlan(plan, scope);
+  if (prepared.status !== 'prepared') throw Error(JSON.stringify(prepared));
+  const finance = before.entities.find(
+    ({ label }) => label === '财务接收位置',
+  )!;
+  const assignment = prepared.document.relationships.find(
+    ({ kind, targetRef }) => kind === 'plays_role' && targetRef === finance.id,
+  )!;
+  const refs = new References();
+  expect(
+    differences(before, prepared.document, [], refs).requiredApprovals,
+  ).toEqual([
+    expect.objectContaining({ ref: refs.issue('relationship', assignment.id) }),
+  ]);
 });
 
 it.each(['auto', 'create', 'reuse'] as const)(
@@ -501,21 +905,25 @@ InvertDependency(target,provider,${
   },
 );
 
-it('does not infer that an unrelated confirmation may substitute for the required receipt', () => {
-  const before = createEmptyDomainModel();
-  const session = createModelSession({ document: before });
-  const plan = planFor(
-    session,
-    `${confirmations}\nInvertDependency(target,provider,{mode:"auto"})`,
-  );
-  expect(session.applyPlan(plan, scope)).toMatchObject({
-    status: 'invalid',
-    diagnostics: [
-      {
-        code: 'operator.rejected',
-        message: expect.stringContaining('未找到实际的确认引用'),
-      },
-    ],
-  });
-  expect(session.getDocument()).toBe(before);
-});
+it.each([
+  'InvertDependency(target,provider,{mode:"auto"})',
+  'Reference(target,provider)\nInvertDependency(target,provider,{mode:"auto"})',
+  'const role = Role(c,"自行认可的回执",{kind:"evidence"})\nReference(target,role)\nInvertDependency(target,provider,{mode:"reuse",role:role})',
+])(
+  'does not infer or stage its own authorization for a different receipt: %s',
+  (attempt) => {
+    const before = createEmptyDomainModel();
+    const session = createModelSession({ document: before });
+    const plan = planFor(session, `${confirmations}\n${attempt}`);
+    expect(session.applyPlan(plan, scope)).toMatchObject({
+      status: 'invalid',
+      diagnostics: [
+        {
+          code: 'operator.rejected',
+          message: expect.stringContaining('未找到实际的确认引用'),
+        },
+      ],
+    });
+    expect(session.getDocument()).toBe(before);
+  },
+);

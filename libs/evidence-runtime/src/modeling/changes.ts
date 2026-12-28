@@ -13,7 +13,10 @@ import {
   canonicalStepRef,
   entityKindLabel,
   equalJsonData,
+  isContractContext,
+  isFulfillmentConfirmation,
   type DomainModelDocument as Document,
+  type RelationshipAST,
 } from '@evidence/schema';
 import { entityKind, type References } from './inspect.js';
 import {
@@ -113,6 +116,101 @@ function materialFields(object: object, ignored: object) {
   );
 }
 
+/** An added provider can change existing terms even when no existing row changes. */
+function widensReceiptAcceptance(
+  readBefore: () => DomainGraph,
+  after: DomainGraph,
+  edge: RelationshipAST,
+) {
+  const endpoint = after.getEntity(edge.targetRef);
+  const role =
+    endpoint?.category === 'role' && endpoint.kind === 'evidence'
+      ? endpoint
+      : undefined;
+  const direct =
+    edge.kind === 'references' && isFulfillmentConfirmation(endpoint)
+      ? endpoint
+      : undefined;
+  if (!direct && !role) return false;
+  const before = readBefore();
+  const receivers =
+    edge.kind === 'references'
+      ? [edge.sourceRef]
+      : after
+          .incoming(edge.targetRef)
+          .flatMap((link) =>
+            link.kind === 'references' &&
+            (link.flowKind ?? 'primary') === 'primary'
+              ? [link.sourceRef]
+              : [],
+          );
+  // When both halves are new, the provider addition already carries approval.
+  const providers = direct
+    ? [direct]
+    : edge.kind === 'references'
+      ? after
+          .confirmationProvidersOf(edge.targetRef)
+          .filter(({ id }) =>
+            before
+              .incoming(edge.targetRef)
+              .some(
+                (link) => link.kind === 'plays_role' && link.sourceRef === id,
+              ),
+          )
+      : [after.getEntity(edge.sourceRef)];
+  for (const id of receivers) {
+    const receiver = after.getEntity(id);
+    if (
+      !isFulfillmentConfirmation(before.getEntity(id)) ||
+      !isFulfillmentConfirmation(receiver) ||
+      (role && receiver.contextRef !== role.contextRef) ||
+      !isContractContext(after.getEntity(receiver.contextRef))
+    )
+      continue;
+    const priorLinks = before
+      .outgoing(receiver.id)
+      .filter(
+        (link) =>
+          link.kind === 'references' &&
+          (link.flowKind ?? 'primary') === 'primary',
+      );
+    // Another slot may accept the same proof, but rules bind to the specific role ID.
+    const wasUsingRole =
+      role && priorLinks.some(({ targetRef }) => targetRef === role.id);
+    for (const provider of providers) {
+      if (
+        !isFulfillmentConfirmation(provider) ||
+        provider.contextRef === receiver.contextRef ||
+        !isContractContext(after.getEntity(provider.contextRef))
+      )
+        continue;
+      if (edge.kind === 'plays_role' && wasUsingRole) {
+        if (
+          !before
+            .confirmationProvidersOf(role.id)
+            .some(({ id }) => id === provider.id)
+        )
+          return true;
+        continue;
+      }
+      const accepted = priorLinks.some((link) => {
+        if (link.targetRef === provider.id) return true;
+        const previousRole = before.getEntity(link.targetRef);
+        return (
+          previousRole?.category === 'role' &&
+          previousRole.kind === 'evidence' &&
+          previousRole.contextRef === receiver.contextRef &&
+          before
+            .confirmationProvidersOf(previousRole.id)
+            .some(({ id }) => id === provider.id)
+        );
+      });
+      if (!accepted) return true;
+    }
+  }
+  return false;
+}
+
 export function differences(
   before: Document,
   after: Document,
@@ -123,6 +221,8 @@ export function differences(
   supplementId?: string,
 ) {
   const model = diffDomainModels(before, after);
+  let originalGraph: DomainGraph | undefined;
+  let candidateGraph: DomainGraph | undefined;
   const impact: Preview['impact'] = [],
     diff: Preview['diff'] = [],
     requiredApprovals: Preview['impact'] = [];
@@ -313,7 +413,14 @@ export function differences(
       overwrites.push(item);
     }
   }
-  for (const e of [...model.contexts, ...model.entities])
+  const receiptEndpoints = new Set<string>();
+  for (const e of [...model.contexts, ...model.entities]) {
+    if (
+      before.entities.length &&
+      (isFulfillmentConfirmation(e.target) ||
+        (e.target?.category === 'role' && e.target.kind === 'evidence'))
+    )
+      receiptEndpoints.add(e.id);
     if (e.changeType !== 'unchanged')
       add(
         entityKind(e.category),
@@ -323,9 +430,29 @@ export function differences(
         e.target,
         entityKindLabel((e.target ?? e.base)!),
       );
-  for (const r of model.relationships)
-    if (r.changeType !== 'unchanged')
-      add('relationship', r.id, r.label, r.base, r.target);
+  }
+  for (const r of model.relationships) {
+    if (r.changeType === 'unchanged') continue;
+    add('relationship', r.id, r.label, r.base, r.target);
+    const edge = r.target;
+    if (
+      edge &&
+      receiptEndpoints.has(edge.targetRef) &&
+      (edge.kind === 'references' || edge.kind === 'plays_role') &&
+      (edge.flowKind ?? 'primary') === 'primary' &&
+      (!r.base ||
+        r.base.sourceRef !== edge.sourceRef ||
+        r.base.targetRef !== edge.targetRef ||
+        r.base.kind !== edge.kind ||
+        (r.base.flowKind ?? 'primary') !== 'primary') &&
+      widensReceiptAcceptance(
+        () => (originalGraph ??= createDomainGraph(before)),
+        (candidateGraph ??= createDomainGraph(after)),
+        edge,
+      )
+    )
+      approvals.add(changedRows.get(r.id)!);
+  }
   for (const r of model.rules) {
     if (r.changeType === 'unchanged') continue;
     add('rule', r.id, r.label, r.base, r.target);
@@ -398,8 +525,6 @@ export function differences(
         : materialRows.get(rule.id);
     if (item) changedRuleTerms.set(rule.id, item);
   }
-  let originalGraph: DomainGraph | undefined;
-  let candidateGraph: DomainGraph | undefined;
   const protectedEntities = new Set<string>();
   for (const assumption of before.assumptions ?? []) {
     if (
