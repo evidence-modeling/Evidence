@@ -211,6 +211,7 @@ async function runColumnOnce(
           citations: [],
           generations: [],
           attemptedTools: [],
+          drafting: [],
           approvedWrites: [],
           approvalWaitMs: 0,
           redactedApplicationSpans: false,

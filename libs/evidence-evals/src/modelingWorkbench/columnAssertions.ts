@@ -16,6 +16,7 @@ import {
   sameWorkbook,
   type AgentTurnResult,
   type ClickedCitation,
+  type DraftingObservation,
   type RehearsalRequest,
   type Replay,
   type WorkbookBase,
@@ -201,6 +202,28 @@ function originalReceiptRefs(flow: FlowScenarioTrace, transaction: string) {
   );
 }
 
+const ORDER_GUIDES: Record<string, true> = {
+  'concepts/evidence': true,
+  'concepts/obligations': true,
+  'diagnostics/evidence': true,
+  'eml/fulfillment': true,
+  'eml/money': true,
+  'eml/time': true,
+  'patterns/sales': true,
+};
+
+export function usedOrderGuide(observations: readonly DraftingObservation[]) {
+  let firstDraft = Infinity;
+  let firstRelevantGuide = Infinity;
+  for (const entry of observations) {
+    if (entry.kind === 'draft')
+      firstDraft = Math.min(firstDraft, entry.generation);
+    else if (Object.hasOwn(ORDER_GUIDES, entry.path))
+      firstRelevantGuide = Math.min(firstRelevantGuide, entry.generation);
+  }
+  return firstDraft !== Infinity && firstRelevantGuide < firstDraft;
+}
+
 export async function assertColumn(
   fixture: ColumnCase,
   observations: ReadonlyMap<string, TurnEvidence>,
@@ -214,6 +237,12 @@ export async function assertColumn(
     label: string,
     value: boolean | undefined,
   ) => result.push(finding(id, label, value));
+  const order = observations.get('order');
+  check(
+    'C01',
+    'consults_applicable_guide_before_drafting_order',
+    order && usedOrderGuide(order.result.drafting),
+  );
   const { inputs: i, expected: e } = fixture;
   const { A, B } = i.sales;
   const a = i.alternative;

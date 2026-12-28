@@ -187,9 +187,13 @@ const scenario = new URL(
 );
 export async function loadColumnCase() {
   const source = await readFile(scenario, 'utf8');
+  const data = schema.parse(parse(source));
   return {
-    data: schema.parse(parse(source)),
-    fingerprint: digestCanonicalJson(source),
+    data,
+    fingerprint: digestCanonicalJson({
+      source,
+      disclosures: columnDisclosures(data),
+    }),
   };
 }
 
@@ -221,7 +225,7 @@ export function columnDisclosures({
     {
       case: 'C01',
       key: 'order',
-      text: `${i.platform}在 ${A.billed} 给账号 ${A.account} 的《${i.course.title}》开了 ${i.course.price} 分的订单 ${A.order}。约定 ${i.deadlines.paymentHours} 小时内付款，实际收到有效付款后 ${i.deadlines.accessMinutesAfterReceipt} 分钟内开通。请把订单和待核实事项登记起来。`,
+      text: `${i.platform}在 ${A.billed} 给账号 ${A.account} 的《${i.course.title}》开了 ${i.course.price} 分的订单 ${A.order}。约定 ${i.deadlines.paymentHours} 小时内付款，实际收到有效付款后 ${i.deadlines.accessMinutesAfterReceipt} 分钟内开通。请先查阅产品中与订单、付款凭证或开通有关的建模指南，再把订单和待核实事项登记起来。`,
     },
     {
       case: 'C01',

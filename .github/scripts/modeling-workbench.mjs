@@ -25,6 +25,7 @@ import {
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
+  ModelingReadGuideResponseSchema,
   ModelingRehearseRequestSchema,
   ModelingRehearseResponseSchema,
   negotiateModelingProtocol,
@@ -46,6 +47,7 @@ const workspace = {
     version: MODELING_PROTOCOL_VERSION,
     tools: negotiated.protocol.listTools,
     state: (value) => ModelingGetStateResponseSchema.parse(value),
+    guide: (value) => ModelingReadGuideResponseSchema.safeParse(value).data,
     execute: (value) => ModelingExecuteResponseSchema.parse(value),
     inspect(value) {
       const result = ModelingInspectResponseSchema.parse(value);
@@ -276,7 +278,7 @@ async function liveCampaign() {
       );
     if (!selected || new URL(selected.baseUrl).href !== url.href)
       throw Error('gateway.route_mismatch');
-    // Request capture to assert the v2 path still refuses sensitive content.
+    // Request capture to verify that the modeling path refuses sensitive content.
     // A local processor disables all exporters and keeps only correlation,
     // hierarchy and a redaction boolean; no input/output is written anywhere.
     const traces = new Map();
@@ -319,6 +321,7 @@ async function liveCampaign() {
         let logicalTurn;
         let generationOffset = 0;
         let observations = [];
+        let drafting = [];
         const pi = createPiModelingRunner({
           cwd: root,
           modelRuntime,
@@ -337,7 +340,41 @@ async function liveCampaign() {
         });
         const task = createModelingTask({
           port,
-          pi,
+          pi: {
+            ...pi,
+            run(turn) {
+              let generation = 0;
+              return pi.run({
+                ...turn,
+                beforeGeneration(request) {
+                  generation = generationOffset + request.attempt;
+                  return turn.beforeGeneration(request);
+                },
+                toolAttempt(name, callId) {
+                  // In the initial task the first execute submits a new draft.
+                  // Count the attempt even if Pi rejects it before execution.
+                  if (name === 'execute')
+                    drafting.push({ kind: 'draft', generation });
+                  turn.toolAttempt(name, callId);
+                },
+                call(name, input, callId, signal) {
+                  const ordinal = generation;
+                  const outcome = turn.call(name, input, callId, signal);
+                  if (name !== 'read_guide') return outcome;
+                  return outcome.then((result) => {
+                    const guide = workspace.codec.guide(result);
+                    if (guide?.status === 'ok')
+                      drafting.push({
+                        kind: 'guide',
+                        generation: ordinal,
+                        path: guide.data.path,
+                      });
+                    return result;
+                  });
+                },
+              });
+            },
+          },
           taskId,
           observe: (event) => observations.push(event),
         });
@@ -345,20 +382,20 @@ async function liveCampaign() {
           logicalTurn = id;
           generationOffset = 0;
           observations = [];
+          drafting = [];
           let approvalWaitMs = 0;
           const approvedWrites = [];
           const runTask = (turnId, message) =>
             task.run({ turnId, text: message, signal, traceSpan });
           let result = await runTask(id, text);
-          for (
-            let confirmed = 0;
-            confirmed < 4 &&
+          while (
             result.status === 'paused' &&
-            result.reason === 'needs_approval';
-            confirmed++
+            result.reason === 'needs_approval'
           ) {
+            signal.throwIfAborted();
             const proposal = host.proposal();
-            if (!proposal) break;
+            if (!proposal || approvedWrites.includes(proposal.operationId))
+              break;
             const started = performance.now();
             // A person sees the exact proposal, never a model-generated summary.
             // Write only to the controlling terminal, not stdout/report files.
@@ -464,6 +501,7 @@ async function liveCampaign() {
             attemptedTools: observations
               .filter(({ kind }) => kind === 'tool')
               .map(({ name }) => name),
+            drafting,
             approvedWrites,
             approvalWaitMs,
           };
@@ -480,7 +518,7 @@ async function liveCampaign() {
                   turnId: input.id,
                   requestAttempt: 1,
                   modelId: config.model,
-                  modelingProtocol: 2,
+                  modelingProtocol: MODELING_PROTOCOL_VERSION,
                   systemPrompt: '',
                   userText: '',
                   writeTools: new Set(['execute']),

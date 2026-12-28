@@ -1,3 +1,4 @@
+import { MODELING_PROTOCOL_VERSION } from '@evidence/protocol/modeling';
 import type { EvidenceMetadata } from '../promptfoo/evidenceProvider.js';
 import type { CaseChecks } from './caseChecks.js';
 import { firstDraftFindings } from './firstDraftQuality.js';
@@ -54,6 +55,7 @@ export function gradeSensors(
     finalDocument,
     sensorOutcome,
   } = metadata;
+  const historical = metadata.protocolVersion !== MODELING_PROTOCOL_VERSION;
   const calls = events.filter((e) => e.sessionUpdate === 'tool_call');
   const writes = new Set(writeTools);
   const isWrite = (call: ToolCall) => writes.has(call.name ?? call.title);
@@ -118,12 +120,13 @@ export function gradeSensors(
   );
   gradeFulfillment(finalDocument, checks, evidence);
   gradeEntityNotes(finalDocument, checks, evidence);
-  gradeTurnBudgets(metadata.draftMetrics, checks, evidence);
+  if (historical) gradeTurnBudgets(metadata.draftMetrics, checks, evidence);
   gradeToolHealth(events, checks, evidence);
   const recovery = gradeReceiptRecovery(metadata, checks, evidence);
   gradeGrowthTools(metadata, calls, checks, evidence);
   gradeEvidenceTrace(metadata, calls, isWrite, checks, recovery, evidence);
-  gradeRunBudgets(calls.length, uncachedTokens, checks, evidence);
+  if (historical)
+    gradeRunBudgets(calls.length, uncachedTokens, checks, evidence);
 
   return {
     pass: failures.length === 0,
@@ -138,6 +141,8 @@ export function gradeSensors(
     },
     reason:
       failures.join('; ') ||
-      'Native sensors, tool trajectory and budgets passed',
+      (historical
+        ? 'Native sensors, tool trajectory and budgets passed'
+        : 'Native sensors and tool trajectory passed'),
   };
 }

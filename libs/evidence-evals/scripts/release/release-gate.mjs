@@ -952,7 +952,7 @@ export function inspectReviewedRun(
 export async function main(options, signal) {
   if (options.stage !== 'replay' || options.authorize)
     throw new Invalid(
-      'The legacy Agent release gate supports historical --stage replay only. Use pnpm evals:workbench for the current modeling v2 campaign.',
+      'The legacy Agent release gate supports historical --stage replay only. Use pnpm evals:workbench for the current modeling campaign.',
     );
   const { revision, stage = 'local', checkout, worktree } = options;
   if (

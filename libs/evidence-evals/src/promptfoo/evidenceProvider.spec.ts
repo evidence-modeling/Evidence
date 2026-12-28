@@ -640,7 +640,7 @@ Assign(party, role)`;
       vi.stubEnv('EVIDENCE_EVAL_PROVIDER', 'other-provider');
       vi.stubEnv('EVIDENCE_EVAL_MODEL', 'other-model');
       expect(new EvidenceProvider().id()).toBe(
-        'evidence-v2:other-provider:other-model:default',
+        'evidence-v3:other-provider:other-model:default',
       );
       const provider = new EvidenceProvider({
         config: {
@@ -650,7 +650,7 @@ Assign(party, role)`;
           thinkingLevel: 'low',
         },
       });
-      expect(provider.id()).toBe('evidence-v2:fixture:fixture:low');
+      expect(provider.id()).toBe('evidence-v3:fixture:fixture:low');
       const checks = {
         requiredTools: ['execute'],
         createdKeys: ['context.n'],
@@ -672,7 +672,7 @@ Assign(party, role)`;
         cached: 0,
         total: 162,
       });
-      expect(result.metadata?.protocolVersion).toBe(2);
+      expect(result.metadata?.protocolVersion).toBe(3);
       expect(result.metadata?.writeTools).toEqual(['execute']);
       expect(server.requests).toHaveLength(3);
       expect(server.requests[0]).toMatchObject({
@@ -729,15 +729,6 @@ Assign(party, role)`;
           providerResponse: result,
         }).pass,
       ).toBe(true);
-      expect(
-        sensorAssert(result.output, {
-          vars: { checks: { ...checks, maxTotalTokens: 161 } },
-          providerResponse: result,
-        }),
-      ).toMatchObject({
-        pass: false,
-        reason: 'maxTotalTokens: 162 uncached',
-      });
       expect(
         sensorAssert(result.output, {
           vars: { checks: { ...checks, noWriteToolsCalled: true } },

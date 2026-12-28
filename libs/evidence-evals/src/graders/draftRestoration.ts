@@ -59,7 +59,8 @@ export function gradeDirectSave(
   }
   const [commit] = commits;
   if (
-    metadata.protocolVersion !== MODELING_PROTOCOL_VERSION ||
+    (metadata.protocolVersion !== MODELING_PROTOCOL_VERSION &&
+      metadata.protocolVersion !== 2) ||
     forbiddenOutcome ||
     commits.length !== 1 ||
     !before.success ||

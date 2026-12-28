@@ -46,7 +46,7 @@ beforeAll(async () => {
       throw new Error('Missing stored commit');
     const final = await host.snapshot();
     trial = {
-      protocolVersion: 2,
+      protocolVersion: 3,
       directSave: {
         before,
         after: { revision: final.revision, digest: final.digest },
@@ -67,9 +67,15 @@ beforeAll(async () => {
   }
 });
 
-it('accepts a receipt saved on the original order with its confirmed quantity rule', () => {
-  const result = gradeSensors(trial, checks, 100);
+it('accepts a saved receipt with its confirmed quantity rule even without provider usage data', () => {
+  const result = gradeSensors(trial, checks, undefined);
   expect(result.pass, result.reason).toBe(true);
+  const archived = gradeSensors(
+    { ...trial, protocolVersion: 2 },
+    checks,
+    undefined,
+  );
+  expect(archived.reason).toBe('maxTotalTokens: missing');
 });
 
 it('rejects a visually identical saved receipt obtained through an implicit host approval', async () => {
