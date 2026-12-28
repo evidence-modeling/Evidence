@@ -1,8 +1,10 @@
-import { evaluateCelExpression } from '@evidence/cel';
+import { evaluateCelExpression, prepareTypedValue } from '@evidence/cel';
 import {
   aggregateCollectionName,
   aggregateTree,
   createDomainGraph,
+  deriveValues,
+  type RuleFact,
 } from '@evidence/model-core';
 import {
   compactCanonicalJson,
@@ -32,6 +34,10 @@ export interface AggregateCommand {
   actor: string;
   values?: Values;
   ifMatch?: string;
+  /** Required when a derivation binds the business clock. */
+  asOf?: string;
+  /** Trusted creation identity supplied by a rehearsal or transport adapter. */
+  injectedInstanceId?: string;
 }
 interface Instance {
   id: string;
@@ -58,6 +64,7 @@ export type AggregateResult =
       ok: false;
       failedRuleRef?: string;
       field?: string;
+      message?: string;
     });
 
 export function createAggregateRuntime(
@@ -91,6 +98,18 @@ function indexAggregateModel(model: DomainModelDocument) {
     nodes.values(),
     ({ parentRef }) => parentRef,
   );
+  const derivations = Map.groupBy(
+    model.rules.filter((rule) => rule.kind === 'derivation'),
+    (rule) => rule.target.entityRef,
+  );
+  const integerFields = new Map<string, [string, 'int' | 'uint'][]>();
+  for (const { entity } of nodes.values()) {
+    let fields: [string, 'int' | 'uint'][] | undefined;
+    for (const { name, valueType } of entity.attributes ?? [])
+      if (valueType === 'int' || valueType === 'uint')
+        (fields ??= []).push([name, valueType]);
+    if (fields) integerFields.set(entity.id, fields);
+  }
   const beforeWrite = new Map<string, RuleAST[]>();
   const onWrite = new Map<string, RuleAST[]>();
   const invariantRoots = new Set<string>();
@@ -116,6 +135,8 @@ function indexAggregateModel(model: DomainModelDocument) {
     graph,
     nodes,
     childrenByParent,
+    derivations,
+    integerFields,
     beforeWrite,
     onWrite,
     invariantRoots,
@@ -145,6 +166,8 @@ function bindAggregateRuntime(
     graph,
     nodes,
     childrenByParent,
+    derivations,
+    integerFields,
     beforeWrite,
     onWrite,
     invariantRoots,
@@ -160,19 +183,40 @@ function bindAggregateRuntime(
     problem: ProblemResponse,
     failedRuleRef?: string,
     field?: string,
-  ): AggregateResult => ({ ok: false, ...problem, failedRuleRef, field });
+    message?: string,
+  ): AggregateResult => ({
+    ok: false,
+    ...problem,
+    failedRuleRef,
+    field,
+    ...(message !== undefined && { message }),
+  });
   const rejectRule = (rule: RuleAST) =>
     fail(ruleRejectionContract(rule.kind)!, rule.id);
   const missing = () => fail(fixedProblem('resource.missing'));
   const tag = (root: Instance, version: number) =>
     `"${digestBytes(compactCanonicalJson({ version, root }))}"`;
+  // Guard collections and previous/next are dynamic maps. Convert their
+  // declared integer fields to CEL integers without changing stored JSON.
+  function guardValues(entityRef: string, values: Values) {
+    const fields = integerFields.get(entityRef);
+    if (!fields) return values;
+    let typed = values;
+    for (const [name, type] of fields) {
+      if (!Object.hasOwn(values, name)) continue;
+      if (typed === values) typed = { ...values };
+      typed[name] = prepareTypedValue(values[name], type, name);
+    }
+    return typed;
+  }
   function snapshot(root: Instance) {
     const all = new Map<Instance, Values>();
     const parents = new Map<Instance, Instance>();
     function visit(instance: Instance) {
-      const value: Values = { ...instance.values };
-      all.set(instance, value);
+      let value = guardValues(instance.entityRef, instance.values);
       const definitions = childrenByParent.get(instance.entityRef);
+      if (definitions && value === instance.values) value = { ...value };
+      all.set(instance, value);
       if (definitions) {
         const childrenByType = Map.groupBy(
           instance.children,
@@ -232,7 +276,9 @@ function bindAggregateRuntime(
       };
     if (current && ifMatch !== current.etag)
       return fail(fixedProblem('request.preconditionFailed'));
-    const id = create ? generateId(node.entity.key, serial + 1) : stored!.id;
+    const id = create
+      ? (command.injectedInstanceId ?? generateId(node.entity.key, serial + 1))
+      : stored!.id;
     if (
       create &&
       (node.parentRef
@@ -273,6 +319,7 @@ function bindAggregateRuntime(
     const values: Values = { ...previous, ...input, id };
     if (operation !== 'delete')
       for (const [name, { field }] of fields) {
+        if (field.reason === 'derived') delete values[name];
         if (field.reason !== 'caller') continue;
         if (operation === 'replace' && !Object.hasOwn(input, name))
           delete values[name];
@@ -280,27 +327,114 @@ function bindAggregateRuntime(
           return fail(fixedProblem('input.invalid'), undefined, name);
       }
     const next = operation === 'delete' ? null : values;
+    if (next) {
+      const rules = derivations.get(entityRef);
+      const failed = (ruleRef: string, field: string, message: string) =>
+        fail(fixedProblem('derivation.failed'), ruleRef, field, message);
+      if (rules) {
+        for (const rule of rules) {
+          const field = rule.target.attribute;
+          if (field === 'id')
+            return failed(
+              rule.id,
+              field,
+              'Aggregate identity is generated, not derived.',
+            );
+          if (!fields.has(field))
+            return failed(
+              rule.id,
+              field,
+              `Unknown derivation target '${field}'.`,
+            );
+          for (const [alias, binding] of Object.entries(rule.bindings))
+            if ('ref' in binding && !node.path.includes(binding.ref))
+              return failed(
+                rule.id,
+                field,
+                `Binding '${alias}' must refer to the written resource or one of its ancestors.`,
+              );
+        }
+        // Derivations read modeled values on this command's branch. Child
+        // collections belong to aggregate guards, not per-resource derivations.
+        const facts: RuleFact[] = [];
+        let ancestor = current?.root;
+        for (let depth = 0; ancestor && depth < node.path.length - 1; depth++) {
+          facts.push({
+            entityRef: ancestor.entityRef,
+            instanceId: ancestor.id,
+            values: ancestor.values,
+          });
+          ancestor = ancestor.children[positions[depth]!];
+        }
+        facts.push({ entityRef, instanceId: id, values });
+        const issue = deriveValues(
+          graph,
+          { entityRef, emittedAt: command.asOf ?? null },
+          facts,
+          values,
+          [],
+        );
+        if (issue)
+          return failed(
+            issue.ruleRef,
+            rules.find(({ id }) => id === issue.ruleRef)!.target.attribute,
+            issue.error!,
+          );
+        for (const rule of rules) {
+          const field = rule.target.attribute;
+          const { attr } = fields.get(field)!;
+          const schema = HTTP_VALUE_SCHEMAS[attr.valueType ?? 'string'];
+          const parsed = schema.safeParse(values[field]);
+          if (!parsed.success)
+            return failed(
+              rule.id,
+              field,
+              `Invalid derived value for '${field}': ${parsed.error.issues[0]!.message}`,
+            );
+        }
+      }
+      for (const [name, { field }] of fields)
+        if (field.reason === 'derived' && !Object.hasOwn(values, name))
+          return failed(
+            field.ruleRef!,
+            name,
+            `Missing derivation for '${name}'.`,
+          );
+    }
+    let transition: Values | undefined;
     const applies = (
       rule: RuleAST,
       subject: Instance,
       { all, parents }: ReturnType<typeof snapshot>,
     ) => {
-      const activation: Values = { previous, next, operation };
+      const activation: Values = {
+        ...(transition ??= {
+          previous: previous && guardValues(entityRef, previous),
+          next: next && guardValues(entityRef, next),
+          operation,
+        }),
+      };
       for (const [alias, binding] of Object.entries(rule.bindings)) {
         if (Object.hasOwn(activation, alias) || !('ref' in binding)) continue;
-        const matches = [...all]
-          .filter(([record]) => record.entityRef === binding.ref)
-          .map(([, v]) => v);
+        if (binding.cardinality === 'many') {
+          const matches: Values[] = [];
+          for (const [record, value] of all)
+            if (record.entityRef === binding.ref) matches.push(value);
+          activation[alias] = matches;
+          continue;
+        }
         // Resolve an ancestor on this branch before considering sibling instances.
         let ancestor: Instance | undefined = subject;
         while (ancestor && ancestor.entityRef !== binding.ref)
           ancestor = parents.get(ancestor);
-        activation[alias] =
-          binding.cardinality === 'many'
-            ? matches
-            : ancestor
-              ? all.get(ancestor)
-              : (matches[0] ?? null);
+        let match = ancestor && all.get(ancestor);
+        if (!match)
+          for (const [record, value] of all)
+            if (record.entityRef === binding.ref) {
+              match = value;
+              break;
+            }
+        activation[alias] = match ?? null;
       }
       try {
         return evaluateCelExpression(rule.expression, activation) === true;
@@ -327,22 +461,20 @@ function bindAggregateRuntime(
     if (create) {
       parent = target;
       if (parent) parent.children = [...parent.children, candidate];
-    }
+    } else if (next) target!.values = next;
     const root = tree ?? candidate;
     const guards = beforeWrite.get(entityRef);
-    if (guards) {
-      const before = snapshot(root);
+    const before = guards && snapshot(root);
+    if (before && guards)
       for (const rule of guards)
         if (!applies(rule, create ? candidate : target!, before))
           return rejectRule(rule);
-    }
-    if (operation === 'delete') {
-      if (parent)
-        parent.children = parent.children.filter((child) => child !== target);
-    } else if (!create) target!.values = values;
+    if (operation === 'delete' && parent)
+      parent.children = parent.children.filter((child) => child !== target);
     const removeRoot = operation === 'delete' && !parent;
     if (!removeRoot && invariantRoots.has(node.rootRef)) {
-      const all = snapshot(root);
+      const all =
+        operation === 'delete' ? snapshot(root) : (before ?? snapshot(root));
       for (const subject of all.all.keys())
         for (const rule of onWrite.get(subject.entityRef) ?? [])
           if (!applies(rule, subject, all)) return rejectRule(rule);

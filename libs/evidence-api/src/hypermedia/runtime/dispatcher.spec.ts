@@ -82,6 +82,98 @@ it.each([
   },
 );
 
+it('derives domain response values from the actual clock and trusted creation identity', () => {
+  const document = createCatalogModel();
+  const { publisher, context, ops } = catalogIds;
+  document.entities
+    .find(({ id }) => id === publisher)!
+    .attributes!.push(
+      {
+        name: 'computed_at',
+        label: 'Computed at',
+        meaning: 'Business time of the write',
+        required: true,
+        valueType: 'timestamp',
+        derivedByRuleRef: 'rule.computed-at',
+      },
+      {
+        name: 'code',
+        label: 'Publisher code',
+        meaning: 'Code based on the generated publisher ID',
+        required: true,
+        valueType: 'string',
+        derivedByRuleRef: 'rule.publisher-code',
+      },
+    );
+  document.rules.push({
+    type: 'rule',
+    id: 'rule.computed-at',
+    contextRef: context,
+    kind: 'derivation',
+    label: 'Computed at',
+    description: 'Derive the write time from the business clock.',
+    resultType: 'timestamp',
+    target: { entityRef: publisher, attribute: 'computed_at' },
+    bindings: { asOf: { type: 'timestamp' } },
+    expression: 'asOf',
+  });
+  document.rules.push({
+    type: 'rule',
+    id: 'rule.publisher-code',
+    contextRef: context,
+    kind: 'derivation',
+    label: 'Publisher code',
+    description: 'Derive the code from the generated identity.',
+    resultType: 'string',
+    target: { entityRef: publisher, attribute: 'code' },
+    bindings: { publisher: { ref: publisher } },
+    expression: '"book:" + publisher.id',
+  });
+  const clock = '2026-02-01T00:00:00Z';
+  for (const step of document.domainStories![0]!.steps)
+    if (step.entityRef === publisher) step.asOf = clock;
+  const routes = buildDeliveryRoutes(document);
+  const { handle } = createHttpDispatcher({
+    document,
+    routes,
+    hypermedia: weaveHypermedia(document, routes),
+    runtime: createFulfillmentRuntime(document, {
+      clock: () => clock,
+      idGenerator: () => 'id',
+    }),
+  });
+  const create = routes.find(
+    ({ entityRef, purpose }) => entityRef === publisher && purpose === 'create',
+  )!;
+  const post = {
+    method: 'POST',
+    path: create.path,
+    headers: { 'x-evidence-role': ops, 'x-evidence-actor': 'owner' },
+    body: { status: 'draft' },
+  } as const;
+  expect(
+    handle({ ...post, body: { ...post.body, computed_at: clock } }),
+  ).toMatchObject({
+    status: 422,
+    body: { code: 'input.forbiddenField' },
+  });
+  expect(handle(post)).toMatchObject({
+    status: 201,
+    body: { computed_at: clock },
+  });
+  const asOf = '2026-02-02T00:00:00Z';
+  const id = 'publisher-fixture';
+  expect(handle({ ...post, body: { ...post.body, id } })).toMatchObject({
+    status: 422,
+    body: { code: 'input.forbiddenField' },
+  });
+  expect(handle({ ...post, asOf, injectedInstanceId: id })).toMatchObject({
+    status: 201,
+    headers: { Location: `${create.path}/${id}` },
+    body: { id, code: `book:${id}`, computed_at: asOf },
+  });
+});
+
 it('discovers authorized entries, paged empty collections and supported methods', () => {
   const document = createProcurementModel();
   const { delivery } = workspaceConfigSchema.parse({

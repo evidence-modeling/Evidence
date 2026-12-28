@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest';
 import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
+import type { AttributeAST, RuleAST } from '@evidence/schema';
 import {
   createAggregateRuntime,
   prepareAggregateRuntime,
@@ -76,6 +77,206 @@ it('commits a new version only after validating the whole aggregate and rejects 
     values: { title: 'One' },
     etag: published.etag,
   });
+});
+
+it('derives on the written branch before guards and commits only successful previews and writes', () => {
+  const model = createCatalogModel();
+  const { publisher, chapter, context, ops, admin } = catalogIds;
+  const derivation = {
+    type: 'rule',
+    contextRef: context,
+    kind: 'derivation',
+    resultType: 'int',
+  } as const;
+  const rules = [
+    {
+      ...derivation,
+      id: 'rule.total',
+      label: 'Total',
+      description: 'Double the base.',
+      target: { entityRef: publisher, attribute: 'total' },
+      bindings: { publisher: { ref: publisher } },
+      expression: 'has(publisher.base) ? publisher.base * 2 : -1',
+    },
+    {
+      ...derivation,
+      id: 'rule.base',
+      label: 'Base',
+      description: 'Merge quantity and optional adjustment.',
+      target: { entityRef: publisher, attribute: 'base' },
+      bindings: { publisher: { ref: publisher } },
+      expression:
+        'publisher.quantity == 0 ? 1 / publisher.quantity : publisher.quantity + (has(publisher.adjustment) ? publisher.adjustment : 0)',
+    },
+    {
+      ...derivation,
+      id: 'rule.chapter-base',
+      label: 'Chapter base',
+      description: 'Read the base of the enclosing publisher.',
+      target: { entityRef: chapter, attribute: 'inherited_base' },
+      bindings: { publisher: { ref: publisher } },
+      expression: 'publisher.base',
+    },
+  ] satisfies RuleAST[];
+  for (const rule of rules)
+    model.entities
+      .find(({ id }) => id === rule.target.entityRef)!
+      .attributes!.push({
+        name: rule.target.attribute,
+        label: rule.label,
+        meaning: rule.description,
+        valueType: rule.resultType,
+        derivedByRuleRef: rule.id,
+        required: true,
+      });
+  model.rules.push(...rules);
+  const input: AttributeAST = {
+    name: 'quantity',
+    label: 'Quantity',
+    meaning: 'Publisher quantity',
+    valueType: 'int',
+    required: true,
+  };
+  model.entities
+    .find(({ id }) => id === publisher)!
+    .attributes!.push(input, {
+      ...input,
+      name: 'adjustment',
+      required: false,
+    });
+  model.rules[0]!.bindings = { publisher: { ref: publisher } };
+  model.rules[0]!.expression =
+    'publisher.total == next.total && intDivide(next.total, 2) < 15 && (previous == null || previous.total + 1 > 1)';
+  model.rules[1]!.expression =
+    'intDivide(publisher.total, 2) != 9 && publisher.chapters.all(c, c.inherited_base - 1 >= 4)';
+  const { execute, preview } = createAggregateRuntime(model);
+  const create: AggregateCommand = {
+    operation: 'create',
+    entityRef: publisher,
+    address: [],
+    actor: 'owner',
+    actingRoleRef: ops,
+    injectedInstanceId: 'publisher-preview',
+    values: { status: 'draft', quantity: 3, adjustment: 4 },
+  };
+  const root = success(preview(create));
+  expect(root.values).toMatchObject({
+    id: 'publisher-preview',
+    base: 7,
+    total: 14,
+  });
+  expect(execute(create)).toEqual(root);
+  const target: AggregateCommand = {
+    ...create,
+    operation: 'update',
+    address: [root.id],
+    ifMatch: root.etag,
+    values: { quantity: 4 },
+  };
+  expect(execute({ ...target, values: { total: 14 } })).toMatchObject({
+    code: 'input.forbiddenField',
+    field: 'total',
+  });
+  const invalid = { ...target, values: { quantity: 0 } };
+  expect(preview(invalid)).toMatchObject({
+    code: 'derivation.failed',
+    failedRuleRef: 'rule.base',
+    field: 'base',
+  });
+  expect(execute(invalid)).toEqual(preview(invalid));
+  const overflow = { ...target, values: { quantity: 4_503_599_627_370_492 } };
+  const overflowRejection = preview(overflow);
+  expect(overflowRejection).toMatchObject({
+    code: 'derivation.failed',
+    failedRuleRef: 'rule.total',
+    field: 'total',
+    message: expect.stringContaining('Invalid derived value'),
+  });
+  expect(execute(overflow)).toEqual(overflowRejection);
+  expect(execute({ ...target, values: { quantity: 12 } })).toMatchObject({
+    code: 'guard.rejected',
+    failedRuleRef: 'editable',
+  });
+  expect(preview({ ...target, values: { quantity: 5 } })).toMatchObject({
+    code: 'invariant.violated',
+    failedRuleRef: 'has-content',
+  });
+  const updated = success(preview(target));
+  expect(updated.values).toMatchObject({ adjustment: 4, base: 8, total: 16 });
+  expect(execute({ ...target, operation: 'read' })).toMatchObject({
+    values: root.values,
+    etag: root.etag,
+    version: root.version,
+  });
+  expect(execute(target)).toEqual(updated);
+  const replaced = success(
+    execute({
+      ...target,
+      operation: 'replace',
+      ifMatch: updated.etag,
+      values: { status: 'draft', quantity: 5 },
+    }),
+  );
+  expect(replaced.values).not.toHaveProperty('adjustment');
+  expect(replaced.values).toMatchObject({ base: 5, total: 10 });
+  expect(execute({ ...create, injectedInstanceId: undefined })).toMatchObject({
+    values: { base: 7 },
+  });
+  expect(
+    execute({
+      ...create,
+      entityRef: chapter,
+      address: [root.id],
+      injectedInstanceId: undefined,
+      ifMatch: replaced.etag,
+      actingRoleRef: admin,
+      values: { title: 'Intro' },
+    }),
+  ).toMatchObject({ status: 201, values: { inherited_base: 5 } });
+});
+
+it('does not substitute an empty collection for an out-of-scope descendant binding', () => {
+  const model = createCatalogModel();
+  const { chapter, context, publisher, ops } = catalogIds;
+  model.entities
+    .find(({ id }) => id === publisher)!
+    .attributes!.push({
+      name: 'chapter_count',
+      label: 'Chapter count',
+      meaning: 'Number of chapters',
+      required: true,
+      valueType: 'int',
+      derivedByRuleRef: 'rule.chapter-count',
+    });
+  model.rules.push({
+    type: 'rule',
+    id: 'rule.chapter-count',
+    kind: 'derivation',
+    contextRef: context,
+    label: 'Chapter count',
+    description: 'Count chapters.',
+    target: { entityRef: publisher, attribute: 'chapter_count' },
+    bindings: { chapters: { ref: chapter, cardinality: 'many' } },
+    expression: 'size(chapters)',
+    resultType: 'int',
+  });
+  const { execute, list } = createAggregateRuntime(model);
+  expect(
+    execute({
+      operation: 'create',
+      entityRef: publisher,
+      address: [],
+      actor: 'owner',
+      actingRoleRef: ops,
+      values: { status: 'draft' },
+    }),
+  ).toMatchObject({
+    ok: false,
+    code: 'derivation.failed',
+    failedRuleRef: 'rule.chapter-count',
+    field: 'chapter_count',
+  });
+  expect(list(publisher, [])).toEqual([]);
 });
 
 it.each([

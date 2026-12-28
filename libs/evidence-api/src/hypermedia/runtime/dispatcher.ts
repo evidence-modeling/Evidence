@@ -54,6 +54,7 @@ export interface DispatchHttpRequest {
   inputError?: 'input.invalid' | 'input.forbiddenField';
   asOf?: string;
   injectedCapabilityResults?: DispatchCommand['injectedCapabilityResults'];
+  /** Trusted creation identity, not a wire header or request field. */
   injectedInstanceId?: string;
   /** Trusted causal captures from the transport adapter, including cross-context dependencies. */
   parentInstanceIds?: readonly string[];
@@ -229,6 +230,7 @@ function bindHttpDispatcher({
     actor: string,
     address: string[],
     etag: string,
+    asOf: string,
   ) {
     const links: Record<string, unknown> = { ...halSelf(self, policy) };
     for (const action of hypermedia.affordances) {
@@ -255,6 +257,7 @@ function bindHttpDispatcher({
         actor,
         address,
         ifMatch: etag,
+        asOf,
       });
       if (
         !check.ok &&
@@ -322,6 +325,7 @@ function bindHttpDispatcher({
     const allowed = allowedCallerRoleRefs(route);
     if (allowed.length && (!role || !allowed.includes(role)))
       return failFixed('role.forbidden');
+    let asOf = request.asOf;
     if (
       route.domainWrite ||
       (domainContexts.has(route.contextRef) &&
@@ -355,8 +359,13 @@ function bindHttpDispatcher({
         );
         return failFixed(extra ? 'input.forbiddenField' : 'input.invalid');
       }
+      asOf ??= runtime.clock();
+      if (!isTimestampText(asOf))
+        return failFixed('input.invalid', { detail: 'Invalid business clock' });
       const result = aggregates.execute({
         operation,
+        asOf,
+        injectedInstanceId: request.injectedInstanceId,
         entityRef: route.entityRef,
         address,
         actingRoleRef: role ?? '',
@@ -400,12 +409,16 @@ function bindHttpDispatcher({
               requestHeaders['x-evidence-actor'] ?? '',
               operation === 'create' ? [...address, result.id] : address,
               result.etag,
+              asOf,
             ),
           },
         };
       }
       if (route.domainWrite || result.code !== 'resource.missing')
-        return fail(result, { failedRuleRef: result.failedRuleRef });
+        return fail(result, {
+          failedRuleRef: result.failedRuleRef,
+          detail: result.message,
+        });
       // A business-only run reads the immutable fixture store below.
     }
     if (route.method === 'POST') {
@@ -434,7 +447,7 @@ function bindHttpDispatcher({
         return failFixed(code, { detail: errors?.[0]?.detail, errors });
       }
     }
-    const asOf = request.asOf ?? runtime.clock();
+    asOf ??= runtime.clock();
     if (!isTimestampText(asOf))
       return failFixed('input.invalid', { detail: 'Invalid business clock' });
     if (!domainContexts.has(route.contextRef)) runtime.advanceClock(asOf);
