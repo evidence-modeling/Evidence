@@ -34,8 +34,8 @@ import { bindKeyDataSourceMutator } from './fieldSource.js';
 import { fail, preserveComputedSample } from './guards.js';
 import {
   entityIdOf,
-  findEntityByRef,
   resolveEntityInDraft,
+  resolveExistingEntityInDraft,
 } from './resolveRef.js';
 import { resolveRuleBindings } from './batchRules.js';
 import {
@@ -158,7 +158,9 @@ export function upsertEntities(
   { entities }: z.output<typeof UpsertEntitiesInputSchema>,
 ) {
   const entries = entities.map((item) => {
-    const entity = item.ref ? findEntityByRef(draft, item.ref) : undefined;
+    const entity = item.ref
+      ? resolveExistingEntityInDraft(draft, item.ref)
+      : undefined;
     return { item, entity, key: item.key ?? (entity ? entity.key : item.ref) };
   });
   const creations = entries.filter(({ entity }) => !entity);

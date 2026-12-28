@@ -9,6 +9,7 @@ import type {
   PlanExecutionScope,
   PlannedCommand,
 } from '@evidence/model-core/change-plan';
+import { EntityRefSchema } from '@evidence/model-core/host-inputs';
 import {
   allocateEntityIdentities,
   createEntityMutator,
@@ -17,6 +18,7 @@ import {
   type EntityIdentity,
 } from '../mutations/entityMutations.js';
 import { fail, requireContext } from '../mutations/guards.js';
+import { resolveExistingEntityInDraft } from '../mutations/resolveRef.js';
 import type { CommandLocations } from './locations.js';
 
 /** Only earlier creations are visible by key; allocation never grants visibility. */
@@ -40,12 +42,11 @@ export class ExecutionContext {
     );
     this.identities = keys.length ? allocateEntityIdentities(before, keys) : [];
   }
-  resolve(ref: string) {
+  resolve(raw: string) {
+    const ref = EntityRefSchema.parse(raw);
     const { draft, newIds, allowed } = this;
     // Resolve against the live draft so renames never leave stale key aliases.
-    const e = draft.entities.find(
-      ({ id, key }) => id === ref || (key === ref && newIds.has(id)),
-    );
+    const e = resolveExistingEntityInDraft(draft, ref, newIds);
     if (!e)
       fail('entity.notFound', `unknown entity '${ref}'.`, [], {
         kind: 'entity',

@@ -19,6 +19,7 @@ import { migrateStoryPathParameters } from './storyPathParameters.js';
 import { assertEntityEdits } from './entityEdits.js';
 import {
   assertEntityInsertable,
+  assertEntityKeyAvailable,
   fail,
   modelIds,
   requireContext,
@@ -61,10 +62,7 @@ export function renameEntityMutator(
     fail('entity.shape', '请至少填写业务名称、英文业务名或业务键之一。');
   const entity = requireEntity(draft, entityId);
   if (key !== undefined && key !== entity.key) {
-    if (
-      draft.entities.some((other) => other.id !== entityId && other.key === key)
-    )
-      fail('key.duplicate', `entity key '${key}' is already used.`);
+    assertEntityKeyAvailable(draft, key, entityId);
     const hasCaptures = draft.stories.some(
       (story) =>
         story.steps.some((step) => step.pathParameters) ||
@@ -85,19 +83,21 @@ export const allocateEntityIdentities = (
   requestedKeys: readonly EntityKey[],
 ): EntityIdentity[] => {
   const keys = modelEntityKeys(document);
-  const ids = modelIds(document);
-  return requestedKeys.map((requestedKey) => {
-    const key = EntityKeySchema.parse(requestedKey);
+  for (const key of requestedKeys) {
+    EntityKeySchema.parse(key);
     if (keys.has(key))
       fail('key.duplicate', `entity key '${key}' is already used.`, [], {
         objectRef: key,
         field: ['key'],
       });
     keys.add(key);
-    // A collision never makes an existing identity available for reuse.
+  }
+  const ids = modelIds(document);
+  return requestedKeys.map((key) => {
+    // Reserve business keys as well as IDs, including later creations' keys.
     for (let attempt = 0; attempt < 16; attempt++) {
       const id = globalThis.crypto.randomUUID();
-      if (!ids.has(id)) {
+      if (!ids.has(id) && !keys.has(id)) {
         ids.add(id);
         return { id, key };
       }

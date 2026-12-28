@@ -156,6 +156,23 @@ export const requireAttribute = (
   );
 };
 
+export function assertEntityKeyAvailable(
+  document: DomainModelDocument,
+  key: string,
+  ownId: string,
+): void {
+  for (const other of document.entities) {
+    if (other.id === ownId) continue;
+    if (other.key === key)
+      fail('key.duplicate', `entity key '${key}' is already used.`);
+    if (other.id === key)
+      fail(
+        'key.duplicate',
+        `entity key '${key}' is already used as an entity ID.`,
+      );
+  }
+}
+
 /** Category-specific guards that keep an inserted object well formed. */
 export const assertEntityInsertable = (
   document: DomainModelDocument,
@@ -165,8 +182,12 @@ export const assertEntityInsertable = (
     fail('id.invalid', `'${entity.id}' must be a lowercase UUID.`);
   EntityKeySchema.parse(entity.key);
   assertUniqueId(document, entity.id);
-  if (document.entities.some(({ key }) => key === entity.key))
-    fail('key.duplicate', `entity key '${entity.key}' is already used.`);
+  assertEntityKeyAvailable(document, entity.key, entity.id);
+  if (document.entities.some(({ key }) => key === entity.id))
+    fail(
+      'id.duplicate',
+      `entity ID '${entity.id}' is already used as an entity key.`,
+    );
   assertEntityPlacement(document, entity);
 };
 

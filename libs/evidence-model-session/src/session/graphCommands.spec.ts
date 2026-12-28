@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { ChangeCommand } from '@evidence/model-core/change-plan';
 import { applyHostPlan as apply } from '../testing/applyHostPlan.js';
 import { createPlanBuilder } from '@evidence/model-core/planning';
 import { createEmptyDomainModel } from '@evidence/schema';
@@ -6,13 +7,149 @@ import {
   createCapabilityModel,
   createPaymentStory,
   createProcurementModel,
+  timestamp,
 } from '@evidence/model-core/testing';
 import { createModelSession, type ModelSession } from './createModelSession.js';
 
 const findEntity = (session: ModelSession, key: string) =>
   session.getDocument().entities.find((entity) => entity.key === key);
 
+const warehouse = {
+  category: 'context',
+  kind: 'pre_contract',
+  key: 'context.warehouse',
+  name: 'Warehouse',
+  label: '仓库',
+} as const;
+const warehouseId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const inventory = {
+  ...warehouse,
+  key: 'context.inventory',
+  name: 'Inventory',
+  label: '库存',
+};
+const inventoryId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
 describe('host graph plans', () => {
+  it.each([
+    {
+      op: 'create',
+      entity: { ...inventory, type: 'entity', key: warehouseId },
+    },
+    { op: 'merge_entities', entities: [{ ...inventory, key: warehouseId }] },
+    { op: 'rename_entity_identity', ref: inventory.key, key: warehouseId },
+    {
+      op: 'merge_entities',
+      entities: [{ ref: inventory.key, key: warehouseId }],
+    },
+  ] satisfies ChangeCommand[])(
+    'rejects an ID/key collision in $op atomically',
+    (command) => {
+      const document = {
+        ...createEmptyDomainModel(),
+        entities: [{ ...warehouse, type: 'entity' as const, id: warehouseId }],
+      };
+      const session = createModelSession({ document });
+      const result = apply(
+        session,
+        { op: 'merge_entities', entities: [inventory] },
+        JSON.parse(JSON.stringify(command)),
+        { op: 'rename', ref: warehouseId, label: '新库存' },
+      );
+      expect(result).toMatchObject({
+        status: 'invalid',
+        diagnostics: [
+          { code: 'key.duplicate', origin: { action: command.op } },
+        ],
+      });
+      expect(session.getDocument()).toBe(document);
+    },
+  );
+
+  it.each([false, true])(
+    'does not confuse an existing UUID with a hidden business key (reverse: %s)',
+    (reverse) => {
+      const entities = [
+        { ...warehouse, type: 'entity' as const, id: warehouseId },
+        {
+          ...inventory,
+          type: 'entity' as const,
+          key: warehouseId,
+          id: inventoryId,
+        },
+      ];
+      const document = {
+        ...createEmptyDomainModel(),
+        entities: reverse ? entities.reverse() : entities,
+      };
+      const session = createModelSession({ document });
+      expect(
+        apply(session, {
+          op: 'rename_entity_identity',
+          ref: warehouseId,
+          label: '新仓库',
+        }),
+      ).toMatchObject({
+        status: 'invalid',
+        diagnostics: [{ code: 'entity.shape' }],
+      });
+      expect(session.getDocument()).toBe(document);
+      expect(
+        apply(session, { op: 'rename', ref: warehouseId, label: '新仓库' })
+          .status,
+      ).toBe('applied');
+      expect(findEntity(session, warehouse.key)?.label).toBe('新仓库');
+      expect(findEntity(session, warehouseId)?.label).toBe(inventory.label);
+    },
+  );
+
+  it.each(['authoring', 'host'] as const)(
+    'keeps a UUID-shaped plan-local key distinct from IDs during %s creation',
+    (method) => {
+      const otherId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+      const random = vi
+        .spyOn(globalThis.crypto, 'randomUUID')
+        .mockReturnValueOnce(warehouseId)
+        .mockReturnValueOnce(otherId)
+        .mockReturnValueOnce(inventoryId);
+      try {
+        const session = createModelSession({
+          document: createEmptyDomainModel(),
+        });
+        const creations = [warehouse, { ...inventory, key: warehouseId }];
+        const commands: ChangeCommand[] =
+          method === 'host'
+            ? [{ op: 'merge_entities', entities: creations }]
+            : creations.map((entity) => ({
+                op: 'create',
+                entity: { ...entity, type: 'entity' },
+              }));
+        const result = apply(
+          session,
+          ...commands,
+          { op: 'rename', ref: warehouseId, label: '新库存' },
+          {
+            op: 'rename_entity_identity',
+            ref: warehouseId,
+            key: inventory.key,
+          },
+          { op: 'rename', ref: otherId, label: '新仓库' },
+        );
+        expect(result.status).toBe('applied');
+        expect(findEntity(session, warehouse.key)).toMatchObject({
+          id: otherId,
+          label: '新仓库',
+        });
+        expect(findEntity(session, inventory.key)).toMatchObject({
+          id: inventoryId,
+          label: '新库存',
+        });
+      } finally {
+        random.mockRestore();
+      }
+    },
+  );
+
   it('resolves host-created entities at their current keys in later authoring commands', () => {
     const session = createModelSession({ document: createEmptyDomainModel() });
     const contextRef = 'context.inventory';
@@ -121,44 +258,68 @@ describe('host graph plans', () => {
     expect(session.getDocument()).toBe(document);
   });
 
-  it('reports malformed serialized participant roles without applying earlier commands', () => {
-    const session = createModelSession({ document: createEmptyDomainModel() });
-    const before = session.getDocument();
-    const result = apply(
-      session,
-      {
-        op: 'merge_entities',
-        entities: [
-          {
-            key: 'context.warehouse',
-            category: 'context',
-            kind: 'domain',
-            label: '仓库',
-          },
-        ],
-      },
-      JSON.parse(
-        JSON.stringify({
-          op: 'create',
-          entity: {
-            type: 'entity',
-            category: 'participant',
-            kind: 'thing',
-            key: 'thing.shelf',
-            name: 'Shelf',
-            label: '货架',
-            contextRef: 'context.warehouse',
-            roleRefs: 'role.clerk',
-          },
-        }),
-      ),
-    );
-    expect(result).toMatchObject({
-      status: 'invalid',
-      diagnostics: [{ code: 'plan.shape', origin: { action: 'create' } }],
-    });
-    expect(session.getDocument()).toBe(before);
-  });
+  it.each([
+    ['participant', 'role.clerk'],
+    ['participant', [{ toString: 'role.clerk' }]],
+    ['evidence', [{ toString: 'role.clerk' }]],
+  ])(
+    'reports malformed serialized %s roles without applying earlier commands',
+    (category, roleRefs) => {
+      const session = createModelSession({
+        document: createEmptyDomainModel(),
+      });
+      const before = session.getDocument();
+      const result = apply(
+        session,
+        {
+          op: 'merge_entities',
+          entities: [
+            { ...warehouse, kind: 'domain' },
+            {
+              key: 'role.clerk',
+              category: 'role',
+              kind: 'party',
+              label: '值班员',
+              contextRef: warehouse.key,
+            },
+          ],
+        },
+        JSON.parse(
+          JSON.stringify({
+            op: 'create',
+            entity: {
+              type: 'entity',
+              category,
+              contextRef: warehouse.key,
+              roleRefs,
+              ...(category === 'participant'
+                ? {
+                    kind: 'thing',
+                    key: 'thing.shelf',
+                    name: 'Shelf',
+                    label: '货架',
+                  }
+                : {
+                    kind: 'other_evidence',
+                    key: 'evidence.stock-report',
+                    name: 'Stock Report',
+                    label: '库存报告',
+                    responsibleRoleRef: 'role.clerk',
+                    attributes: [
+                      timestamp('occurrence', 'created_at', '登记时间'),
+                    ],
+                  }),
+            },
+          }),
+        ),
+      );
+      expect(result).toMatchObject({
+        status: 'invalid',
+        diagnostics: [{ code: 'plan.shape', origin: { action: 'create' } }],
+      });
+      expect(session.getDocument()).toBe(before);
+    },
+  );
 
   it('executes a built participant creation with a plan-local write role', () => {
     const model = createEmptyDomainModel();
