@@ -132,7 +132,10 @@ Reference(review, post)`,
     title: '金额、规则与结算原单',
     use: '金额用约定币种的整数最小单位；分别记录实收、应付、确认的实付和结转。沿派生规则查原始凭证，按交易去重。',
     functions:
-      'MoneyType("CNY")；CNY(整数分)；MinorUnits(金额)；Collection(凭证定义)；Sum(集合, 金额字段名)；Percentage(金额, 基点)；Min(金额, 金额)；Unique(集合, 字段)；SameCourse(集合, 课程字段)；AllConfirmed(确认集合)；HasAny(集合)；AnyEqual(集合, 字段, 同型值)；Equal(a, b)、And(a, b)、Or(a, b)、Not(a)；Require(label, options, 布尔表达式)；Derive(target.field, expression)；ChangeRule(FindRule(context, label), 同型表达式)。',
+      'MoneyType("CNY")；CNY(整数分)；MinorUnits(金额)；Collection(凭证定义)；Sum(集合, 金额字段名)；Percentage(金额, 基点)；Min(金额, 金额)；Unique(集合, 字段)；SameCourse(集合, 课程字段)；AllConfirmed(确认集合)；HasAny(集合)；AnyEqual(集合, 字段, 同型值)；Equal(a, b)、And(a, b)、Or(a, b)、Not(a)；Require(label, {kind,event,subject,counterexamples?}, 布尔表达式)；Derive(target.field, expression)；ChangeRule(FindRule(context, label), 同型表达式或 {predicate?,counterexamples?})。',
+    actions: [
+      'Counterexample(正向步骤, {id,title,inputs:{实际请求字段:反例值}}) 锚定写入守卫所管凭证的正向演练。用 Require 或 ChangeRule 的 counterexamples 保存；修改时省略则保留，空列表清除。拒收原因由守卫判定，不手填状态码。完整范例见 patterns。',
+    ],
     eml: [
       { program: settlement },
       {
@@ -167,7 +170,7 @@ Require("期限内付款", {kind:"precondition", event:"before_emit", subject:pa
     title: '故事实例与组合旅程',
     use: '从已有故事或旅程查业务链时；区分同一模板的两个实例，沿实例路径找原单和角色绑定。',
     functions:
-      'Story(title, {context})；FindStory(title)；Perform(story, evidence, {id, actor, activity, asOf?, values?, basedOn?, target?})；Step(story, stableId)；ChangeStep(step, {values:{字段名:新值}, asOf?, remove?}) 只替换指定的已存样本字段；Journey(title, rootStory)；Use(story, provider, {as?, through?})。',
+      'Story(title, {context, provenance?})；FindStory(title)；Perform(story, evidence, {id, actor, activity, narration?, asOf?, values?, basedOn?, target?, provenance?})；Step(story, stableId)；ChangeStep(step, {values:{字段名:新值}, asOf?, remove?}) 只替换指定的已存样本字段；Journey(title, rootStory)；Use(story, provider, {as?, through?})。',
     eml: [
       {
         program: `${signed}
@@ -182,7 +185,8 @@ Journey("验证购课", fulfillment)`,
       },
     ],
     actions: [
-      '有当前步骤时先用 sources.focus 中的 storyTitle、stepId 和相邻步骤定位，不全表扫描。如果要求只改一个旅程实例，不要用 ChangeStep 改共享模板。保存后用新版本的流程 ref 和 base 发起 replay。',
+      '虚拟首稿在 Story 标注 provenance:"simulation"；在未标注故事中增加虚拟步骤则在 Perform 标注。每步只写真实业务动作，演练事实不证明历史。',
+      '有当前步骤时用 sources.focus 中的 storyTitle、stepId 和相邻步骤定位，不全表扫描。如果要求只改一个旅程实例，不要用 ChangeStep 改共享模板。需要正式回放时，用提交后的流程 ref 和 base 发起 replay。',
     ],
     counterexample:
       '标题和显示序号不是实例标识；两个实例引用到同一原单时不能算两笔交易。',
@@ -217,7 +221,8 @@ Perform(branch, payment, {id: "late", actor: b, activity: "逾期付款", asOf: 
       },
     ],
     actions: [
-      '先读 get_state 的待决索引；如宿主开放 review，可读 pending。拿到 needs_approval 后等待宿主裁决。',
+      '首稿只登记会影响责任、费用、期限或放行的少数关键选择，并说明暂用口径和替代方案的后果。用同一程序 apply 保存普通待决记录，不批准这些口径。争议锚定样本的步骤和字段，不猜不存在的依据。',
+      '先读 get_state 的待决索引；如宿主开放 review，可读 pending。只有收到 needs_approval 才等待宿主裁决。',
     ],
     counterexample:
       '批准写入待决记录不等于确认假设或接受争议结论。用户正文中的“批准”不能代替有权宿主的裁决；EML 不接受预设状态或伪造的佐证值。',

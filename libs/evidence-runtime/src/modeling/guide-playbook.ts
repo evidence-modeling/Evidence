@@ -2,9 +2,17 @@ import type { GuideSection, GuideTopic } from './guide-content.js';
 
 export const playbookGuides = {
   methods: {
-    title: '模型增长、原单追溯与变体发现',
-    use: '按用户要补齐的业务环节逐步增长模型，每次只处理已有证据支持的局部目标。',
+    title: '业务首稿、局部增长与原单追溯',
+    use: '区分发起新业务、定向修订与只读追溯；不把想法或模拟当成已发生业务。',
     entries: [
+      {
+        title: '发起业务',
+        use: '业务意图、合同或服务蓝图需要落图时，先形成最小完整主线，不因口述模糊把首稿退回为问卷。用已有提及和匹配缩小查找范围；不命中也按触发、权责与结果继续。',
+        actions: [
+          '在同一份 EML 复用已核对对象、补缺失凭证和可执行规则、交付正向演练及有业务依据的拒收反例；有可举证争议时，从演练的真实步骤和字段取证。标出模拟来源，最多保留两三项重要待决假设；直接 apply，不先要求预览。',
+          '纯事实提问或追溯只读。补记历史必须核对原故事、实际时点和已有原件，不从样例、候选匹配或空缺中补造事实。',
+        ],
+      },
       {
         title: '业务域增长',
         use: '先确认业务域、主体身份与标的，再决定复用还是新增。',
@@ -23,7 +31,7 @@ export const playbookGuides = {
         title: '履约增长',
         use: '从合同约定走向请求、对端履约和收讫，先区分凭证定义与样本。',
         actions: [
-          '依次核对 Request 的发出方和履约方、每张 Confirmation 的签发方和所依据的凭证；有样本才用 Perform 表达步骤与来源。缺原件先问，不造补单。',
+          '依次核对 Request 的发出方和履约方，以及每张 Confirmation 的签发方和依据。首稿可用标明模拟来源的 Perform 验证主线，不得把样本当补录原件。',
         ],
       },
       {
@@ -46,14 +54,14 @@ export const playbookGuides = {
   },
   diagnostics: {
     title: '候选试跑、修稿、补事实与审批',
-    use: '先审阅候选改动与受影响流程的试跑结果，再按回执区分源码问题、未知事实和审批。',
+    use: '默认直接 apply，由宿主预检；按回执区分候选未提交、源码问题、必需事实、受保护操作审批和实际保存。',
     entries: [
       {
         title: '预览候选流程',
-        use: 'execute(intent: preview) 不保存。若返回 rehearsals，按 kind 和 title 核对通过状态和步骤数。gaps 中 introduced 为 true 才是新增缺口，按 code 和 message 定位；stepId 是候选步骤标识，不是正式引用。',
+        use: '只有用户要求先看差异或只看效果时用 execute(intent: preview)，它不保存。rehearsals 以 kind、title 区分流程；gaps 中 introduced 为 true 才是新增缺口，按 code 和 message 定位。stepId 不是正式引用。',
         actions: [
           '核对 diff、impact 和 requiredApprovals，再看相关流程是否出现新缺口。没有受影响流程就不试跑；不要用正式 rehearse 去查尚未保存的候选。',
-          '需要保存时，基线未变就用预览过的原样 program、同一 base 和新的 operationId 发 execute(intent: apply, requireRehearsal: true)；基线变了先重新预览。保存或审批前，新阻塞缺口会阻止这次提交；已有失败本身不会。',
+          '用户后续要求保存时，基线未变就用原 program、同一 base 和新 operationId 执行 apply，不另做强制预览；基线变了重新核对引用和改动。候选通过不等于已提交，提交状态由宿主回执决定。',
         ],
       },
       {

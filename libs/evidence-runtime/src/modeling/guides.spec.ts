@@ -6,6 +6,8 @@ import {
 } from '@evidence/protocol/modeling';
 import { createEmptyDomainModel, digestCanonicalJson } from '@evidence/schema';
 import { expect, it } from 'vitest';
+import { References } from './inspect.js';
+import { rehearse } from './rehearse.js';
 import {
   GuidePages,
   MODELING_GUIDE_VERSION,
@@ -54,6 +56,83 @@ it.each(
     expect(session.getDocument()).toBe(model);
   },
 );
+
+it('rehearses the shipped end-to-end draft and rejects its recorded short return at the same guard', () => {
+  const example = modelingGuides.patterns.entries?.find(({ title }) =>
+    title.startsWith('首稿：'),
+  )?.eml?.[0];
+  if (!example)
+    throw Error('The shipped guide must have a complete first draft.');
+  const compiled = compileSource(example.program, { model, base, scope });
+  if (compiled.status !== 'ready') throw Error(JSON.stringify(compiled));
+  const prepared = createModelSession({ document: model }).preparePlan(
+    compiled.plan,
+    scope,
+  );
+  if (prepared.status !== 'prepared') throw Error(JSON.stringify(prepared));
+  const document = prepared.document;
+  const [story] = document.stories;
+  const [rule] = document.rules;
+  const [counterexample] = rule?.counterexamples ?? [];
+  if (!story || !rule || !counterexample?.inputs)
+    throw Error('Incomplete guide example.');
+  const target = { storyId: story.id, stepId: 'returned' };
+  expect(story.provenance).toBe('simulation');
+  expect(document.assumptions).toMatchObject([
+    { status: 'ai_assumed', impact: 'high', targetRefs: [target] },
+  ]);
+  expect(document.disputes).toMatchObject([
+    { status: 'pending_review', fieldTarget: { targetStepRef: target } },
+  ]);
+  expect(counterexample).toMatchObject({
+    storyId: story.id,
+    atStepId: target.stepId,
+  });
+
+  const refs = new References();
+  const request = {
+    base: { revision: 1, digest: digestCanonicalJson(document) },
+    ref: { kind: 'story' as const, id: refs.issue('story', story.id).id },
+  };
+  const positive = rehearse(document, { ...request, mode: 'replay' }, refs);
+  expect(positive).toMatchObject({
+    status: 'ok',
+    passed: true,
+    compiledCount: 3,
+    totalCount: 3,
+  });
+  if (
+    positive.status !== 'ok' ||
+    !('mode' in positive) ||
+    positive.mode !== 'replay'
+  )
+    throw Error('No positive steps.');
+  const { kind, id } = positive.data.steps[2]!.ref;
+  const [[field, value] = []] = Object.entries(counterexample.inputs);
+  if (kind !== 'step' || !field || typeof value !== 'number')
+    throw Error('Expected a change to the returned quantity.');
+  const returned = { kind, id };
+  const rejected = rehearse(
+    document,
+    {
+      ...request,
+      mode: 'what_if',
+      changes: [{ kind: 'input', ref: returned, field, value }],
+    },
+    refs,
+  );
+  expect(rejected).toMatchObject({
+    status: 'ok',
+    passed: false,
+    gaps: [
+      expect.objectContaining({
+        code: 'execution_failed',
+        message: expect.stringContaining(rule.label),
+        ref: returned,
+      }),
+    ],
+  });
+});
 
 it('pages bundled guides in request order, serves runnable examples, and binds cursors to the read', () => {
   const guide = new GuidePages();
