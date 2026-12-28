@@ -149,12 +149,23 @@ Reference(review, post)`,
     title: '金额、规则与结算原单',
     use: '金额用约定币种的整数最小单位；分别记录实收、应付、确认的实付和结转。沿派生规则查原始凭证，按交易去重。',
     functions:
-      'MoneyType("CNY")；CNY(整数分)；MinorUnits(金额)；Collection(凭证定义)；Sum(集合, 金额字段名)；Percentage(金额, 基点)；Min(金额, 金额)；Unique(集合, 字段)；SameCourse(集合, 课程字段)；AllConfirmed(确认集合)；HasAny(集合)；AnyEqual(集合, 字段, 同型值)；Equal(a, b)、And(a, b)、Or(a, b)、Not(a)；Require(label, {kind,event,subject,counterexamples?}, 布尔表达式)；Derive(target.field, expression)；ChangeRule(FindRule(context, label), 同型表达式或 {predicate?,counterexamples?})。',
+      'MoneyType("CNY")；CNY(整数分)；MinorUnits(金额)；整数或金额可同型相加减；Multiply(整数或金额, 整数)；Divide(整数或金额, 整数)；Collection(凭证定义)；Sum(集合, 金额字段名)；Percentage(金额, 基点)；Min(金额, 金额)；Unique(集合, 字段)；SameCourse(集合, 课程字段)；AllConfirmed(确认集合)；HasAny(集合)；AnyEqual(集合, 字段, 同型值)；Equal(a, b)、And(a, b)、Or(a, b)、Not(a)；Require(label, {kind,event,subject,counterexamples?}, 布尔表达式)；Derive(target.field, expression)；ChangeRule(FindRule(context, label), 同型表达式或 {predicate?,counterexamples?})。',
     actions: [
+      '整数除法向零截断；金额除法必须精确到分。除数不能为零。分摊有余款时先核对约定，不擅自取整或改填结果。',
       'Counterexample(正向步骤, {id,title,inputs:{实际请求字段:反例值}}) 锚定写入守卫所管凭证的正向演练。用 Require 或 ChangeRule 的 counterexamples 保存；修改时省略则保留，空列表清除。拒收原因由守卫判定，不手填状态码。完整范例见 patterns。',
     ],
     eml: [
       { program: settlement },
+      {
+        program: `${roles}
+Assign(Person("小林", {domain: d}), b)
+Assign(Party("平台", {domain: d}), s)
+const course = Product("入门课", {domain: d})
+const order = Contract(c, "购课协议", {buyer: b, seller: s, subject: course, quantity: Integer(), unitPrice: MoneyType("CNY"), total: MoneyType("CNY")})
+Derive(order.total, Multiply(order.unitPrice, order.quantity))
+const flow = Story("按份购课", {context: c, provenance: "simulation"})
+Perform(flow, order, {id: "sign", actor: b, target: s, activity: "签购", asOf: "2026-08-10T09:00:00+08:00", values: {quantity: 3, unitPrice: CNY(1500)}})`,
+      },
       {
         program: 'MoneyType("EUR")',
         rejection: { status: 'invalid', code: 'money.currency' },
@@ -203,6 +214,7 @@ Journey("验证购课", fulfillment)`,
     ],
     actions: [
       '虚拟首稿在 Story 标注 provenance:"simulation"；在未标注故事中增加虚拟步骤则在 Perform 标注。每步只写真实业务动作，演练事实不证明历史。',
+      'values 只给原始输入和必要观察值（如外部能力结果）。上游引用、系统时标和派生字段由回放补全，改数量或单价时不要同步填写总额。没有输入或观察值就省略 values。',
       '有当前步骤时用 sources.focus 中的 storyTitle、stepId 和相邻步骤定位，不全表扫描。如果要求只改一个旅程实例，不要用 ChangeStep 改共享模板。需要正式回放时，用提交后的流程 ref 和 base 发起 replay。',
     ],
     counterexample:

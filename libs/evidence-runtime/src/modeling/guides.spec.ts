@@ -57,6 +57,55 @@ it.each(
   },
 );
 
+it('recalculates the illustrated order when only the quantity changes', () => {
+  const example = modelingGuides.money.eml?.[1];
+  if (!example) throw Error('Missing order example.');
+  const compiled = compileSource(example.program, { model, base, scope });
+  if (compiled.status !== 'ready') throw Error(JSON.stringify(compiled));
+  const prepared = createModelSession({ document: model }).preparePlan(
+    compiled.plan,
+    scope,
+  );
+  if (prepared.status !== 'prepared') throw Error(JSON.stringify(prepared));
+  const { document } = prepared;
+  const story = document.stories[0]!;
+  const sign = story.steps[0]!;
+  const refs = new References();
+  const ref = { kind: 'story' as const, id: refs.issue('story', story.id).id };
+  const step = {
+    kind: 'step' as const,
+    id: refs.issue('step', `${story.id}#${sign.id}`).id,
+  };
+  const result = rehearse(
+    document,
+    {
+      mode: 'what_if',
+      ref,
+      base: { revision: 1, digest: digestCanonicalJson(document) },
+      changes: [{ kind: 'input', ref: step, field: 'quantity', value: 4 }],
+    },
+    refs,
+  );
+  expect(result).toMatchObject({
+    status: 'ok',
+    passed: true,
+    data: {
+      diff: expect.arrayContaining([
+        expect.objectContaining({
+          field: 'values.total',
+          before: { currency: 'CNY', minorUnits: 4500 },
+          after: { currency: 'CNY', minorUnits: 6000 },
+        }),
+      ]),
+    },
+  });
+  expect(sign.values).toEqual({
+    quantity: 3,
+    unit_price: { currency: 'CNY', minorUnits: 1500 },
+  });
+  expect(sign.expect).toBeUndefined();
+});
+
 it('rehearses the shipped end-to-end draft and rejects its recorded short return at the same guard', () => {
   const example = modelingGuides.patterns.entries?.find(({ title }) =>
     title.startsWith('首稿：'),
@@ -72,11 +121,18 @@ it('rehearses the shipped end-to-end draft and rejects its recorded short return
   if (prepared.status !== 'prepared') throw Error(JSON.stringify(prepared));
   const document = prepared.document;
   const [story] = document.stories;
-  const [rule] = document.rules;
+  const rule = document.rules.find(
+    (candidate) => candidate.counterexamples?.length,
+  );
   const [counterexample] = rule?.counterexamples ?? [];
   if (!story || !rule || !counterexample?.inputs)
     throw Error('Incomplete guide example.');
   const target = { storyId: story.id, stepId: 'returned' };
+  expect(
+    createModelSession({ document }).validate().warnings ?? [],
+  ).not.toContainEqual(
+    expect.objectContaining({ path: 'stories[0].steps[0].values' }),
+  );
   expect(story.provenance).toBe('simulation');
   expect(document.assumptions).toMatchObject([
     { status: 'ai_assumed', impact: 'high', targetRefs: [target] },
