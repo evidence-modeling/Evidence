@@ -78,6 +78,58 @@ it('rejects a stale snapshot and cannot use a previously obtained entity outside
   expect(() => restricted.flows(ui)).toThrowError(PlanBuildError);
   expect(restricted.build().commands).toEqual([]);
 });
+it('reserves colliding story and journey IDs before the first save', () => {
+  const request = input(createRehearsablePaymentModel());
+  const builder = createPlanBuilder(request);
+  const flows = builder.flows(ui);
+  const titles = ['采购付款', '销售收款'];
+  const stories = titles.map((title) => flows.newId(ui, 'story', title));
+  const journeys = titles.map((title) => flows.newId(ui, 'journey', title));
+  titles.forEach((title, i) => {
+    flows.saveStory(ui, { ...request.model.stories[0], id: stories[i], title });
+    flows.saveJourney(ui, {
+      type: 'journey',
+      id: journeys[i],
+      title,
+      rootStoryId: stories[i],
+      prerequisiteBindings: [],
+      roleBindings: [],
+    });
+  });
+  expect(builder.build().commands.map(({ command }) => command)).toMatchObject([
+    { story: { title: titles[0] } },
+    { journey: { title: titles[0], rootStoryId: stories[0] } },
+    { story: { title: titles[1] } },
+    { journey: { title: titles[1], rootStoryId: stories[1] } },
+  ]);
+});
+
+it('rejects stale story and journey objects saved after their removal', () => {
+  const model = createRehearsablePaymentModel();
+  const [story] = model.stories;
+  const journey = {
+    type: 'journey' as const,
+    id: 'journey.payment',
+    title: '支付过程',
+    rootStoryId: story.id,
+    prerequisiteBindings: [],
+    roleBindings: [],
+  };
+  model.journeys.push(journey);
+  const builder = createPlanBuilder(input(model));
+  const flows = builder.flows(ui);
+  builder.remove(ui, 'journey', journey.id);
+  builder.remove(ui, 'story', story.id);
+  const conflict = expect.objectContaining({
+    diagnostic: expect.objectContaining({
+      code: 'change.conflict',
+      origin: cli,
+    }),
+  });
+  expect(() => flows.saveStory(cli, story)).toThrowError(conflict);
+  expect(() => flows.saveJourney(cli, journey)).toThrowError(conflict);
+});
+
 it('batches a flow by identity, preserves distinct step origins and tracks dependent journeys', () => {
   const request = input(createRehearsablePaymentModel());
   const builder = createPlanBuilder(request);
