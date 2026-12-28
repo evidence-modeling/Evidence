@@ -339,8 +339,7 @@ export function upsertEntities(
   return { createdIds };
 }
 
-// An input promoted to an upstream reference is now an output. Keep the
-// original example as a replay assertion in the same undoable transaction.
+// A resolved upstream reference replaces the former input in this transaction.
 export function preserveReferenceSample(
   draft: DomainModelDocument,
   entity: EntityAST,

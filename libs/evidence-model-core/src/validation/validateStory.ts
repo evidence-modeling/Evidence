@@ -507,12 +507,6 @@ export function validateStories(
             [...path, 'asOf'],
             'business clock is not specified',
           );
-        if (entity?.category !== 'role' && !Object.keys(step.values).length)
-          warn?.(
-            'story.value',
-            [...path, 'values'],
-            'no example values specified',
-          );
         const targets = remedyTargets.get(step.workObjectRef);
         if (
           targets &&
