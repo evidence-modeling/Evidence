@@ -15,7 +15,7 @@ import {
 import { upsertEntities } from './batchEntities.js';
 import { upsertRelationships } from './batchRelationships.js';
 import {
-  mutateRules,
+  mergeRule,
   resolveRuleBindings,
   resolveRuleTrigger,
 } from './batchRules.js';
@@ -133,56 +133,56 @@ export function addSettlementClock(
       },
     ],
   }).createdIds;
-  const rules = mutateRules(draft, {
-    upsert: [
-      {
-        rule: {
-          ...common,
-          id: 'rule.' + receipt.key + '-settlement-clock',
-          kind: 'precondition',
-          label: '校验结清时间和账期',
-          description: '同次结清须同一截止时间，实收不得早于申请或晚于确认。',
-          bindings: { ...bindings, now: { type: 'timestamp' } },
-          trigger: { event: 'before_emit', subjectRef: receipt.id },
-          resultType: 'bool',
-          expression:
-            'bills.size() > 0 && ' +
-            at +
-            ' <= now && bills.all(b, b.' +
-            deadline.name +
-            ' == ' +
-            due +
-            ' && ' +
-            at +
-            ' >= b.' +
-            start.name +
-            ')',
-        },
-      },
-      {
-        rule: {
-          ...common,
-          id: 'rule.' + receipt.key + '-overdue-days',
-          kind: 'derivation',
-          label: '结清时核算逾期天数',
-          description: '按实收时刻冻结逾期整日数，不推定费用。',
-          bindings,
-          target: { entityRef: receipt.id, attribute: fieldName },
-          resultType: 'int',
-          expression:
-            at +
-            ' <= ' +
-            due +
-            ' ? 0 : (' +
-            at +
-            ' - ' +
-            due +
-            ').getMilliseconds() / 86400000',
-        },
-      },
-    ],
-  });
-  return [...ids, ...rules.createdIds];
+  mergeRule(
+    draft,
+    {
+      ...common,
+      id: 'rule.' + receipt.key + '-settlement-clock',
+      kind: 'precondition',
+      label: '校验结清时间和账期',
+      description: '同次结清须同一截止时间，实收不得早于申请或晚于确认。',
+      bindings: { ...bindings, now: { type: 'timestamp' } },
+      trigger: { event: 'before_emit', subjectRef: receipt.id },
+      resultType: 'bool',
+      expression:
+        'bills.size() > 0 && ' +
+        at +
+        ' <= now && bills.all(b, b.' +
+        deadline.name +
+        ' == ' +
+        due +
+        ' && ' +
+        at +
+        ' >= b.' +
+        start.name +
+        ')',
+    },
+    ids,
+  );
+  mergeRule(
+    draft,
+    {
+      ...common,
+      id: 'rule.' + receipt.key + '-overdue-days',
+      kind: 'derivation',
+      label: '结清时核算逾期天数',
+      description: '按实收时刻冻结逾期整日数，不推定费用。',
+      bindings,
+      target: { entityRef: receipt.id, attribute: fieldName },
+      resultType: 'int',
+      expression:
+        at +
+        ' <= ' +
+        due +
+        ' ? 0 : (' +
+        at +
+        ' - ' +
+        due +
+        ').getMilliseconds() / 86400000',
+    },
+    ids,
+  );
+  return ids;
 }
 
 export function applyFulfillmentChain(

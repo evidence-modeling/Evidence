@@ -5,14 +5,9 @@ import type {
   RuleBinding,
 } from '@evidence/schema';
 import { entityIdOf } from './resolveRef.js';
-import {
-  createRuleMutator,
-  updateRuleMutator,
-  deleteRuleMutator,
-} from './ruleMutations.js';
+import { createRuleMutator, updateRuleMutator } from './ruleMutations.js';
 import { fail } from './guards.js';
 import type {
-  MutateRulesInputSchema,
   RuleDraftSchema,
   RuleTriggerDraftSchema,
 } from '@evidence/model-core/host-inputs';
@@ -95,30 +90,14 @@ export function updateRuleDefinition(
   });
 }
 
-export function mutateRules(
+export function mergeRule(
   draft: DomainModelDocument,
-  {
-    upsert = [],
-    removeIds = [],
-    cascade,
-  }: z.output<typeof MutateRulesInputSchema>,
-) {
-  const createdIds: string[] = [];
-  for (const item of upsert) {
-    if ('ruleId' in item) {
-      const { bindings, trigger, ...patch } = item.patch;
-      updateRuleMutator(draft, item.ruleId, {
-        ...patch,
-        ...(bindings && { bindings: resolveRuleBindings(draft, bindings) }),
-        ...(trigger && { trigger: resolveRuleTrigger(draft, trigger) }),
-      });
-      continue;
-    }
-    const rule = resolveRuleDefinition(draft, item.rule);
-    const existing = draft.rules.find(({ id }) => id === rule.id);
-    if (existing) updateRuleDefinition(draft, existing, rule, false);
-    else createdIds.push(createRuleMutator(draft, rule, item.index).id);
-  }
-  for (const id of removeIds) deleteRuleMutator(draft, id, { cascade });
-  return { createdIds };
+  input: z.output<typeof RuleDraftSchema>,
+  createdIds: string[],
+  index?: number,
+): void {
+  const rule = resolveRuleDefinition(draft, input);
+  const existing = draft.rules.find(({ id }) => id === rule.id);
+  if (existing) updateRuleDefinition(draft, existing, rule, false);
+  else createdIds.push(createRuleMutator(draft, rule, index).id);
 }

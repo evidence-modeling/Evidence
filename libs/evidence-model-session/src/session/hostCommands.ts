@@ -79,7 +79,6 @@ export function applyHostCommand(
               ],
             };
       return stageStoryChanges(draft, UpsertStoriesInputSchema.parse(batch));
-      return;
     }
     default:
       command satisfies never;

@@ -20,7 +20,7 @@ import {
 } from '../mutations/batchEntities.js';
 import { upsertRelationships } from '../mutations/batchRelationships.js';
 import {
-  mutateRules,
+  mergeRule,
   resolveRuleBindings,
   resolveRuleDefinition,
   resolveRuleTrigger,
@@ -155,7 +155,9 @@ export function applyGraphCommand(
     case 'merge_rule': {
       const rule = RuleDraftSchema.parse(command.rule);
       const index = insertionIndex.parse(command.index);
-      return mutateRules(draft, { upsert: [{ rule, index }] });
+      const createdIds: string[] = [];
+      mergeRule(draft, rule, createdIds, index);
+      return { createdIds };
     }
     case 'replace_context_roots':
       replaceContextRootsMutator(

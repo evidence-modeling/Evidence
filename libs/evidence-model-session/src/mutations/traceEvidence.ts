@@ -16,7 +16,7 @@ import {
 import { addAttributeMutator } from './attributeMutations.js';
 import { fieldFromCapabilityOutput } from './fieldSource.js';
 import { upsertRelationships } from './batchRelationships.js';
-import { mutateRules } from './batchRules.js';
+import { mergeRule } from './batchRules.js';
 import { fail, requireAttribute } from './guards.js';
 import { attachRootContract } from './evidenceGrowth.js';
 import { linkFulfillmentConfirmationMutator } from './fulfillmentPairMutations.js';
@@ -154,29 +154,27 @@ export function resolveTraceSources(
     }
   }
 
-  createdIds.push(
-    ...mutateRules(draft, {
-      upsert: input.derivationRules.map((rule) => {
-        const target = resolveEntityInDraft(
-          draft,
-          rule.target.entityRef ?? anchor.id,
-        );
-        const field = requireAttribute(target, rule.target.attribute);
-        return {
-          rule: {
-            ...rule,
-            type: 'rule',
-            kind: 'derivation',
-            contextRef:
-              rule.contextRef ??
-              (isEvidenceEntity(target) ? target.contextRef : context.id),
-            target: { entityRef: target.id, attribute: field.name },
-            resultType: rule.resultType ?? field.valueType,
-          },
-        };
-      }),
-    }).createdIds,
-  );
+  for (const rule of input.derivationRules) {
+    const target = resolveEntityInDraft(
+      draft,
+      rule.target.entityRef ?? anchor.id,
+    );
+    const field = requireAttribute(target, rule.target.attribute);
+    mergeRule(
+      draft,
+      {
+        ...rule,
+        type: 'rule',
+        kind: 'derivation',
+        contextRef:
+          rule.contextRef ??
+          (isEvidenceEntity(target) ? target.contextRef : context.id),
+        target: { entityRef: target.id, attribute: field.name },
+        resultType: rule.resultType ?? field.valueType,
+      },
+      createdIds,
+    );
+  }
 
   for (const { key, keyDataSources } of sourceUpdates)
     createdIds.push(...applySources(draft, key, keyDataSources));

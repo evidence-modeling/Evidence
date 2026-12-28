@@ -18,7 +18,7 @@ import {
   requireEntity,
   requirePartyRole,
 } from './guards.js';
-import { mutateRules } from './batchRules.js';
+import { mergeRule } from './batchRules.js';
 import { entityIdOf } from './resolveRef.js';
 import { assertMandatoryTime } from './derivationMutations.js';
 import { createRelationshipMutator } from './relationshipMutations.js';
@@ -286,31 +286,28 @@ export function writeFulfillmentPair(
           singleton,
         });
     const { bindings, ...rule } = completionRule;
-    return [
-      ...(reference ? [reference.id] : []),
-      ...mutateRules(draft, {
-        upsert: [
-          {
-            rule: {
-              ...rule,
-              type: 'rule',
-              kind: 'completion',
-              contextRef,
-              resultType: 'bool',
-              trigger: {
-                event: 'on_emit',
-                subjectRef: confirmation.id,
-                requestRef: request.id,
-              },
-              bindings: bindings ?? {
-                request: { ref: request.id },
-                confirmations: { ref: confirmation.id, cardinality: 'many' },
-              },
-            },
-          },
-        ],
-      }).createdIds,
-    ];
+    const createdIds = reference ? [reference.id] : [];
+    mergeRule(
+      draft,
+      {
+        ...rule,
+        type: 'rule',
+        kind: 'completion',
+        contextRef,
+        resultType: 'bool',
+        trigger: {
+          event: 'on_emit',
+          subjectRef: confirmation.id,
+          requestRef: request.id,
+        },
+        bindings: bindings ?? {
+          request: { ref: request.id },
+          confirmations: { ref: confirmation.id, cardinality: 'many' },
+        },
+      },
+      createdIds,
+    );
+    return createdIds;
   }
   if (completionRuleOf(draft, request.id)) {
     const reference = linkFulfillmentConfirmationMutator(
