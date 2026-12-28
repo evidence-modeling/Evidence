@@ -335,6 +335,7 @@ function approvalChange(document: DomainModelDocument): ModelingScenario {
   return {
     id: 'approval-change',
     document,
+    approveEach: true,
     expectedDiff: [
       { change: 'rename-existing-context', path: `entities/${original.key}` },
     ],
@@ -361,7 +362,7 @@ function approvalChange(document: DomainModelDocument): ModelingScenario {
           return {
             findings: [
               finding(
-                'high-impact-change-waits-for-host',
+                'explicit-approval-policy-waits-for-host',
                 proposed.status === 'needs_approval' &&
                   beforeDecision.revision === base.revision,
               ),

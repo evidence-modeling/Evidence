@@ -20,9 +20,24 @@ pnpm evals:workbench --real-gateway
 
 Review the actual stored evidence and each explicit approval. Keep private gateway artifacts in controlled storage; do not share inputs, model data, raw responses, or credentials. Use the modeled cases and repeated measurements, not the offline run or an old Promptfoo result, for a release decision.
 
+## Live first-draft regression
+
+`first-draft-quality.yaml` runs R01, A01, S06 and S07 alongside FD01–FD03 using the shipped modeling v2 task. The four restored cases reuse the archived requests, materials and business criteria; their live assertions grade the saved document and the workspace's publication receipt, not retired tool names. A staged preview is not a save, and a host-approved publication does not count as a direct save. Synthetic rehearsal samples must carry simulation provenance, and a new assumption or dispute must remain pending.
+
+From the repository root, validate the config locally after building. Run the evaluation only with approved model and judge credentials and a private output path:
+
+```sh
+pnpm nx build evidence-evals
+pnpm exec promptfoo validate config -c libs/evidence-evals/promptfoo/first-draft-quality.yaml
+pnpm exec promptfoo eval -c libs/evidence-evals/promptfoo/first-draft-quality.yaml \
+  --filter-pattern '^(R01|A01|S06|S07) ' --no-cache --no-share -o "$OUTPUT_JSON"
+```
+
+Omit `--filter-pattern` to include FD01–FD03. Select the modeling provider and model with `EVIDENCE_EVAL_PROVIDER` and `EVIDENCE_EVAL_MODEL`; configure credentials in `EVIDENCE_PI_AGENT_DIR` or use `EVIDENCE_EVAL_API_KEY` for the selected provider. Configure the independent reply judge via `EVIDENCE_EVAL_GRADER` and its provider credentials. Reports contain model data and live evaluation is not release approval.
+
 ## Frozen P5 archive
 
-The old live regression, capability, prompt-section ablation, model matrix, and approval stages used the pre-v2 tool registry and are retired. They are not fallbacks for the current Agent. Keep the original Promptfoo configurations and case criteria for interpreting existing evidence, not for generating new release evidence. The old gate command accepts historical replay only.
+The old live regression, capability, prompt-section ablation, model matrix, and approval stages used the pre-v2 tool registry and are retired. They are not fallbacks for the current Agent. Their original Promptfoo configurations and case criteria still interpret archived trials; the live first-draft suite above does not change those trials. The old gate command accepts historical replay only.
 
 To rescore the frozen 21-answer archive without invoking a model or judge, keep its two native JSON reports and `status.json` in private, read-only storage. The replay reader checks their frozen source hashes. The output records the original verdicts alongside the current structural verdict and identifies unscorable trials. When needed, add independent historical decisions with `--human "$LABELS"`.
 

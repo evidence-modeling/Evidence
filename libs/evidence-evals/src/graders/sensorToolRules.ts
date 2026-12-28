@@ -82,59 +82,24 @@ function sensorCheck(name: string | null | undefined, output: unknown) {
 export function gradeInitialReads(
   events: ToolEvents,
   isWrite: IsWrite,
-  checks: Pick<CaseChecks, 'readBeforeWrite' | 'firstDraftQuality'>,
+  checks: Pick<CaseChecks, 'readBeforeWrite'>,
   evidence: SensorEvidence,
 ) {
-  const { readBeforeWrite, firstDraftQuality } = checks;
-  if (!readBeforeWrite && !firstDraftQuality) return;
+  const { readBeforeWrite } = checks;
+  if (!readBeforeWrite) return;
   const { failures, record } = evidence;
   const firstWrite = events.findIndex(
     (event) => event.sessionUpdate === 'tool_call' && isWrite(event),
   );
   const reads = firstWrite < 0 ? events : events.slice(0, firstWrite);
-  if (readBeforeWrite) {
-    const readCompleted = reads.some(
-      (event) =>
-        event.sessionUpdate === 'tool_call' &&
-        (event.name ?? event.title) === readBeforeWrite &&
-        completed(event, reads),
-    );
-    if (!readCompleted) failures.push(`readBeforeWrite: ${readBeforeWrite}`);
-    record('readBeforeWrite', 'toolCalls');
-  }
-  if (!firstDraftQuality) return;
-  const matchingRead = reads.some((event) => {
-    if (event.sessionUpdate !== 'tool_call') return false;
-    const name = event.name ?? event.title;
-    if (
-      name !== 'get_modeling_bootstrap_context' &&
-      name !== 'match_business_archetype'
-    )
-      return false;
-    const input = event.rawInput;
-    const inputKey =
-      name === 'get_modeling_bootstrap_context' ? 'businessBrief' : 'summary';
-    const brief = object(input) ? input[inputKey] : undefined;
-    if (typeof brief !== 'string' || !brief.trim()) return false;
-    return reads.some((update) => {
-      if (
-        update.sessionUpdate !== 'tool_call_update' ||
-        update.toolCallId !== event.toolCallId ||
-        update.status !== 'completed'
-      )
-        return false;
-      const result = parseResult(update.rawOutput);
-      return (
-        object(result) &&
-        (Array.isArray(result.matches) || Array.isArray(result.patterns))
-      );
-    });
-  });
-  if (!matchingRead)
-    failures.push(
-      'firstDraftMatching: expected a completed match with a business brief before writing',
-    );
-  record('firstDraftMatching', 'toolCalls', 'missing');
+  const readCompleted = reads.some(
+    (event) =>
+      event.sessionUpdate === 'tool_call' &&
+      (event.name ?? event.title) === readBeforeWrite &&
+      completed(event, reads),
+  );
+  if (!readCompleted) failures.push(`readBeforeWrite: ${readBeforeWrite}`);
+  record('readBeforeWrite', 'toolCalls');
 }
 
 export function toolIssues(
@@ -245,6 +210,9 @@ export function gradeWriteTrajectory(
   isWrite: IsWrite,
   checks: Pick<CaseChecks, 'noWriteToolsCalled' | 'readOnlyTurns'>,
   evidence: SensorEvidence,
+  settlements?: NonNullable<
+    EvidenceMetadata['directSave']
+  >['settlementReceipts'],
 ) {
   const { failures, record } = evidence;
   const readOnlyFailures: string[] = [];
@@ -275,8 +243,14 @@ export function gradeWriteTrajectory(
           event.status === 'completed' &&
           (!!sensorCheck(event.name, event.rawOutput) ||
             (object(v2Receipt) &&
-              v2Receipt.status === 'committed' &&
-              Array.isArray(v2Receipt.checks)));
+              ((v2Receipt.status === 'committed' &&
+                Array.isArray(v2Receipt.checks)) ||
+                (v2Receipt.status === 'previewed' &&
+                  settlements?.some(
+                    (receipt) =>
+                      receipt.status === 'committed' &&
+                      receipt.operationId === v2Receipt.operationId,
+                  ) === true))));
       }
     }
     const after = trace.slice(afterWrite);

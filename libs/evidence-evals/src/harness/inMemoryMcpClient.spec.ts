@@ -116,8 +116,8 @@ Assign(party, role)`;
     );
     expect(previewed.status).toBe('previewed');
     expect(
-      previewed.status === 'previewed' && previewed.requiredApprovals.length,
-    ).toBeGreaterThan(0);
+      previewed.status === 'previewed' && previewed.requiredApprovals,
+    ).toEqual([]);
     expect(
       (await host.snapshot()).document.entities.find(
         ({ label }) => label === '评估商品目录',
@@ -128,8 +128,11 @@ Assign(party, role)`;
   }
 });
 
-it('requires a trusted host decision for high-impact changes and supports undo', async () => {
-  const host = await createInMemoryMcpClient({ fixture: 'catalog' });
+it('honors explicit workspace approval policy and supports undo', async () => {
+  const host = await createInMemoryMcpClient({
+    fixture: 'catalog',
+    approveEach: true,
+  });
   try {
     const before = await host.snapshot();
     const context = before.document.entities.find(

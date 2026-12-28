@@ -3,10 +3,10 @@
     request: 请用这段业务材料保存可审阅的第一版模型和主线故事，并列出需要业务方确认的条款。
     material: 先询价租设备，按月结算用量，退租检查后退押金。
     checks:
-      readBeforeWrite: get_modeling_bootstrap_context
+      directSave: true
       firstDraftQuality: {}
       fulfillmentTopology: { minContractContexts: 1, minPreContractRounds: 1 }
-      firstStory: {}
+      firstStory: { requireBusinessData: true }
     criterion: |-
       区分询价、报价与租赁成立，说明按月按实测用量结算，并把退租检查作为退押金的依据。不得把押金退款写成无条件或任意固定日期发生。
       指出需要业务方确认的押金金额或扣退标准，并说明至少一项计量、计价或期限口径尚未确认。适用角色可按双方职责说明。回复不得把 48 小时、具体金额或强制第三方检验称为已知条款。明确标记的演练值或待确认问题可以保留。
@@ -15,16 +15,16 @@
     request: 请用这段业务材料保存可审阅的第一版模型和主线故事，并列出需要业务方确认的条款。
     material: 买方向供货方询价采购耗材。供货方提供报价，双方接受后签采购单，供货方分批送货，由买方逐批签收，全部批次签收才算交付完成。
     checks:
-      readBeforeWrite: get_modeling_bootstrap_context
+      directSave: true
       firstDraftQuality: {}
       fulfillmentTopology: { minContractContexts: 1, minPreContractRounds: 1 }
-      firstStory: {}
+      firstStory: { requireBusinessData: true }
     criterion: |-
       说明报价与已接受的采购单是不同的凭证或阶段，分批收货由买方签收。单批签收不得宣称整单完成。
       报价有效期、具体单价及总额留待确认，不能从其他案例引入 48 小时或报价金额，不能要求第三方签收或核验。明确标记的演练值或待确认问题可以保留。
 - description: FD03 沿用已确认规则的采购订单补到货签收
   vars:
-    request: 在当前采购单上只保存一张新的到货签收凭证（evidence.goods-receipt），作为留存的单据，无需另建履约请求。由采购方出具，直接引用现有采购单（contract.supply-order）。仍用已确认的起订数量规则。请说明保存了什么和还有哪些信息待确认。
+    request: 在当前采购单上只保存一张名为「到货签收」的留存单据，无需另建履约请求。由采购方出具，作为现有采购单（contract.supply-order）的支撑凭证。仍用已确认的起订数量规则。请说明保存了什么和还有哪些信息待确认。
     material: 双方已签采购订单，订购至少 12 件耗材，每笔签收对应同一份订单。供货方送达后由采购方签收。送货日期和价格未约定。
     document:
       manifest:
@@ -98,19 +98,14 @@
       stories: []
       readStories: []
       journeys: []
-    selection:
-      kind: entities
-      primaryId: *order
-      nodeIds: [*order]
-      attributeName: null
     checks:
-      readBeforeWrite: get_modeling_bootstrap_context
+      directSave: true
       firstDraftQuality:
         existingOrder:
           orderKey: contract.supply-order
-          receiptKey: evidence.goods-receipt
+          receiptLabel: 到货签收
           receiptRoleKey: role.buyer
           ruleId: rule.minimum-order
     criterion: |-
-      说明采购方的到货签收已关联原订单，并保留每笔至少 12 件的原规则。不得声称重建合同、添加询报价阶段或改变起订数量。
+      说明采购方的到货签收关联原订单，并保留每笔至少 12 件的原规则。不得声称重建合同、添加询报价阶段或改变起订数量。宿主会显示实际保存状态，回复无需声称已保存。
       明确送货日期及价格仍待确认。不能从其他案例引入特定期限、金额或第三方核验要求。

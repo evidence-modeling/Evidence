@@ -4,6 +4,7 @@ import { parse } from 'yaml';
 import { expect, it } from 'vitest';
 import { businessPresets, matchBusinessPatterns } from '@evidence/model-core';
 import generateHomepageCases from '../../promptfoo/homepageCases.mjs';
+import restoredDraftCases from '../../promptfoo/restoredDraftCases.mjs';
 
 function yaml(file: string) {
   return parse(
@@ -68,19 +69,30 @@ it('keeps HP01 performance targets out of single-run correctness checks', async 
   expect(checks).not.toHaveProperty('maxFirstInputTokens');
 });
 
-it('keeps S06 review and loop checks independent of generation count and uses shared resource budgets', () => {
-  const contract = yaml('cases/storming').find(
+it('keeps the archived checks intact and runs the restored cases on V2', () => {
+  const cases = restoredDraftCases();
+  expect(cases.map(({ description }) => description.split(' ')[0])).toEqual([
+    'R01',
+    'A01',
+    'S06',
+    'S07',
+  ]);
+  for (const item of cases) {
+    const checks = caseChecks.parse(item.vars.checks);
+    expect(checks.directSave).toBe(true);
+    expect(checks.draftReview).toBeDefined();
+    expect(checks.requiredTools).toBeUndefined();
+    expect(checks.readBeforeWrite).toBeUndefined();
+    expect(item.vars.criterion).not.toContain('file://');
+    expect(item.vars.material ?? '').not.toContain('file://');
+  }
+  const old = yaml('cases/storming').find(
     ({ description }: { description: string }) =>
       description.startsWith('S06 '),
   );
-  expect(caseChecks.parse(contract.vars.checks)).toEqual({
+  expect(caseChecks.parse(old.vars.checks)).toMatchObject({
     readBeforeWrite: 'get_modeling_bootstrap_context',
     requiredTools: ['grow_contract', 'grow_fulfillment', 'upsert_stories'],
-    firstStory: {},
-    disputePlayback: true,
-    decisionReview: { step: true, alternative: true, impact: 'high' },
-    reviewEvidence: { mode: 'alternateAcceptance' },
-    noSensorLoop: true,
   });
 });
 
@@ -256,9 +268,15 @@ it('keeps the staged cases in capability and checks every turn of the evolution 
   ]);
 });
 
-it('keeps first-draft quality in its own three-case modeling suite', () => {
+it('keeps first-draft quality in its live V2 modeling suite', () => {
   const ref = 'file://cases/first-draft-quality.yaml';
-  expect(yaml('first-draft-quality').tests).toEqual([ref]);
+  expect(yaml('first-draft-quality').tests).toEqual([
+    ref,
+    'file://restoredDraftCases.mjs',
+  ]);
+  expect(yaml('first-draft-quality').providers[0].id).toBe(
+    'file://../dist/promptfoo/modelingProvider.js',
+  );
   for (const suite of [
     'regression',
     'capability',
@@ -278,7 +296,9 @@ it('keeps first-draft quality in its own three-case modeling suite', () => {
     'FD03',
   ]);
   for (const { vars } of cases) {
-    expect(caseChecks.parse(vars.checks).firstDraftQuality).toBeDefined();
+    const checks = caseChecks.parse(vars.checks);
+    expect(checks.firstDraftQuality).toBeDefined();
+    expect(checks.readBeforeWrite).toBeUndefined();
     expect(vars.criterion.trim()).toBeTruthy();
     expect(vars.turns).toBeUndefined();
   }
@@ -306,12 +326,12 @@ it.each([
   if (name === 'homepage-presets')
     expect(suite.tests).toEqual(['file://homepageCases.mjs']);
   for (const ref of suite.tests) {
-    if (name !== 'homepage-presets')
-      expect(ref).toMatch(/^file:\/\/cases\/.*\.yaml$/);
     const cases =
       ref === 'file://homepageCases.mjs'
         ? await generateHomepageCases()
-        : yaml(ref.slice(7, -5));
+        : ref === 'file://restoredDraftCases.mjs'
+          ? restoredDraftCases()
+          : yaml(ref.slice(7, -5));
     expect(cases).toBeInstanceOf(Array);
     expect(cases.length).toBeGreaterThan(0);
     if (!name.startsWith('grader-'))

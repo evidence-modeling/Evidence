@@ -8,6 +8,8 @@ import { gunzipSync } from 'node:zlib';
 import { createModelSession } from '@evidence/model-session';
 import { parse } from 'yaml';
 import { expect, it, vi } from 'vitest';
+import restoredDraftCases from '../../promptfoo/restoredDraftCases.mjs';
+import { restorationPrograms } from '../../tests/fixtures/draftRestorationPrograms.js';
 import {
   evalMaintainReads,
   exposesEvalTopLevelCollections,
@@ -21,6 +23,7 @@ import RetiredSuiteProvider, {
   type EvidenceMetadata,
 } from './evidenceProvider.js';
 import sensorAssert from './sensorAssert.js';
+import ModelingProvider from './modelingProvider.js';
 
 it('rejects direct generation through a historical Promptfoo suite', () => {
   expect(() => new RetiredSuiteProvider()).toThrow(
@@ -165,6 +168,196 @@ async function writeModelConfig(directory: string, baseUrl: string) {
     }),
   );
 }
+
+it.each(restoredDraftCases())(
+  'grades a real workspace commit for $description',
+  async (item) => {
+    const id = item.description.split(
+      ' ',
+    )[0] as keyof typeof restorationPrograms;
+    const reply = '首稿样例仅供演练，暂用口径仍请业务方拍板。';
+    const server = await startModelServer([
+      (request) => {
+        const turn = taskInput(request);
+        return {
+          toolCalls: [
+            {
+              name: 'execute',
+              args: {
+                intent: 'apply',
+                base: turn.state.base,
+                operationId: turn.operationId,
+                description: '起草完整的演练主线',
+                program: restorationPrograms[id],
+              },
+            },
+          ],
+        };
+      },
+      () => ({
+        content: JSON.stringify({
+          answer: reply,
+          citations: [],
+          unresolved: [],
+        }),
+      }),
+    ]);
+    const dir = await mkdtemp(path.join(tmpdir(), 'evidence-draft-provider-'));
+    try {
+      await writeModelConfig(dir, `http://127.0.0.1:${server.port}/v1`);
+      vi.stubEnv('EVIDENCE_PI_AGENT_DIR', dir);
+      const result = await new ModelingProvider({
+        config: {
+          suite: 'first-draft-quality',
+          providerId: 'fixture',
+          modelId: 'fixture',
+          captureTrace: false,
+        },
+      }).callApi(item.vars.request, {
+        prompt: { raw: item.vars.request, label: id },
+        vars: item.vars,
+      });
+      const metadata = result.metadata as EvidenceMetadata;
+      expect(
+        result.error,
+        JSON.stringify(
+          metadata.directSave?.executeReceipts.map((receipt) =>
+            receipt.status === 'invalid' ? receipt.diagnostics : receipt.status,
+          ),
+        ),
+      ).toBeUndefined();
+      const score = (providerResponse = result) =>
+        sensorAssert(reply, { vars: item.vars, providerResponse });
+      const pass = score();
+      expect(pass.pass, pass.reason).toBe(true);
+      expect(server.requests).toHaveLength(2);
+      expect(taskInput(server.requests[0]!)).toMatchObject({
+        question: item.vars.request,
+        ...(item.vars.material && { materials: [item.vars.material] }),
+        draftingContext: {
+          existing: { subjects: [], evidence: [], rules: [], stories: [] },
+        },
+      });
+      expect(metadata.directSave).toMatchObject({
+        before: { revision: 0 },
+        after: { revision: 1 },
+        executeReceipts: [{ status: 'previewed' }],
+        settlementReceipts: [
+          { status: 'committed', checkpoint: { kind: 'checkpoint' } },
+        ],
+        storedReceipt: { status: 'committed' },
+      });
+
+      const altered = structuredClone(metadata);
+      const [assumption] = altered.finalDocument.assumptions ?? [];
+      if (!assumption) throw Error('No decision to test');
+      assumption.status = 'user_confirmed';
+      expect(score({ ...result, metadata: altered }).reason).toContain(
+        'pendingReviewStatus',
+      );
+      if (id === 'S06') {
+        const confirmedDispute = structuredClone(metadata);
+        confirmedDispute.finalDocument.disputes![0]!.status = 'accepted';
+        expect(
+          score({ ...result, metadata: confirmedDispute }).reason,
+        ).toContain('pendingReviewStatus');
+      }
+
+      const negatives: ((doc: EvidenceMetadata['finalDocument']) => void)[] =
+        [];
+      if (id === 'R01' || id === 'S07') {
+        negatives.push(
+          (doc) => {
+            doc.stories
+              .flatMap(({ steps }) => steps)
+              .find(({ id }) => id === 'request')!.values.serial = 'DEMO999';
+          },
+          (doc) => {
+            doc.stories
+              .flatMap(({ steps }) => steps)
+              .find(({ id }) => id === 'request')!.values.work_order = 'WO999';
+          },
+          (doc) => {
+            delete doc.assumptions![0]!.targetRefs[0]!.stepId;
+          },
+        );
+      }
+      if (id === 'R01') {
+        negatives.push((doc) => {
+          const repair = doc.stories[0]!;
+          doc.stories.push({
+            ...structuredClone(repair),
+            id: 'story.other-simulation',
+            title: '另一笔演练',
+            steps: repair.steps
+              .slice(0, 2)
+              .map((step) => structuredClone(step)),
+          });
+          delete repair.provenance;
+        });
+      }
+      if (id === 'A01') {
+        negatives.push((doc) => {
+          doc.stories[0]!.steps.find(
+            ({ id }) => id === 'invoice',
+          )!.values.quantity = 4;
+        });
+      }
+      for (const mutate of negatives) {
+        const changed = structuredClone(metadata);
+        mutate(changed.finalDocument);
+        const verdict = score({ ...result, metadata: changed });
+        if (!('metadata' in verdict)) throw Error(verdict.reason);
+        expect(verdict.metadata.evidenceChecks).toContainEqual(
+          expect.objectContaining({
+            checkId: 'draftReview',
+            verdict: 'missing',
+          }),
+        );
+      }
+
+      const unreviewable = structuredClone(metadata);
+      let missedCheck = 'draftReview';
+      switch (id) {
+        case 'R01':
+          // A minimally complete trace is not evidence that its dates were historical.
+          delete unreviewable.finalDocument.stories[0]!.provenance;
+          missedCheck = 'storyReview';
+          break;
+        case 'A01':
+          unreviewable.finalDocument.assumptions![0]!.alternatives[0]!.label =
+            '每批收同一笔固定费用';
+          break;
+        case 'S06':
+          unreviewable.finalDocument.stories[0]!.steps.find(
+            ({ id }) => id === 'acceptance',
+          )!.asOf = '2026-04-01T09:00:00Z';
+          missedCheck = 'reviewEvidence';
+          break;
+        case 'S07': {
+          const receipt = unreviewable.finalDocument.stories
+            .flatMap(({ steps }) => steps)
+            .find(({ id }) => id === 'received')!;
+          receipt.actorRef = receipt.targetActorRef!;
+          break;
+        }
+      }
+      const rejected = score({ ...result, metadata: unreviewable });
+      if (!('metadata' in rejected)) throw new Error(rejected.reason);
+      expect(rejected.metadata.evidenceChecks).toContainEqual(
+        expect.objectContaining({
+          checkId: missedCheck,
+          verdict: expect.stringMatching(/missing|fail/u),
+        }),
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      await server.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+  15_000,
+);
 
 it('rejects legacy prompt-section ablation instead of emulating it', () => {
   for (const value of [['workflow'], ['not-a-section'], 'workflow', {}])

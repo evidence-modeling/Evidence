@@ -1,20 +1,17 @@
 import { readFileSync } from 'node:fs';
-import { DomainModelDocumentSchema } from '@evidence/model-core';
-import { createModelSession } from '@evidence/model-session';
 import type { DomainModelDocument } from '@evidence/schema';
 import { beforeAll, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import {
-  evalMaintainReads,
-  loadEvalDocument,
-  runEvalSensors,
-} from '../harness/evalFixtures.js';
+import { createInMemoryMcpClient } from '../harness/inMemoryMcpClient.js';
 import type { EvidenceMetadata } from '../promptfoo/evidenceProvider.js';
 import { caseChecks, type CaseChecks } from './caseChecks.js';
 import { gradeSensors } from './sensorAssertions.js';
 
 let trial: EvidenceMetadata;
 let checks: CaseChecks;
+
+const receiptProgram = `const context = FindContext("采购订单")
+SupportingEvidence(FindEvidence(context,"采购订单"),"到货签收",{issuer:FindRole(context,"采购方")})`;
 
 beforeAll(async () => {
   const directory = new URL('../../promptfoo/', import.meta.url);
@@ -26,82 +23,130 @@ beforeAll(async () => {
   const fixture = cases.find(({ vars }) => vars.document)?.vars;
   if (!fixture?.document) throw new Error('Missing existing-order fixture');
   checks = caseChecks.parse(fixture.checks);
-  const beforeDocument = DomainModelDocumentSchema.parse(fixture.document);
-  let finalDocument = await loadEvalDocument({ document: beforeDocument });
-  const toolCalls: EvidenceMetadata['toolCalls'] = [];
-  async function call(
-    name: string,
-    input: Record<string, unknown>,
-    output: (current: DomainModelDocument) => Promise<unknown> | unknown,
-  ) {
-    const response = await output(finalDocument);
-    toolCalls.push(
-      {
-        sessionUpdate: 'tool_call',
-        toolCallId: name,
-        name,
-        title: name,
-        rawInput: input,
+  const host = await createInMemoryMcpClient({ document: fixture.document });
+  try {
+    const {
+      document: beforeDocument,
+      revision,
+      digest,
+    } = await host.snapshot();
+    const before = { revision, digest };
+    const turn = host.port.beginTurn();
+    const execute = await host.execute(receiptProgram);
+    const commit = await turn.finish('completed', new AbortController().signal);
+    if (!commit || commit.status !== 'committed')
+      throw new Error(JSON.stringify({ execute, commit }));
+    const stored = await host.inspect({
+      view: 'operation',
+      ref: { kind: 'operation', id: commit.operationId },
+    });
+    if (stored.status !== 'ok' || stored.data.view !== 'operation')
+      throw new Error('Missing stored commit');
+    const final = await host.snapshot();
+    trial = {
+      protocolVersion: 2,
+      directSave: {
+        before,
+        after: { revision: final.revision, digest: final.digest },
+        executeReceipts: [execute],
+        settlementReceipts: [commit],
+        storedReceipt: stored.data.receipt,
       },
-      {
-        sessionUpdate: 'tool_call_update',
-        toolCallId: name,
-        name,
-        status: 'completed',
-        rawOutput: JSON.stringify(response),
-      },
-    );
+      beforeDocument,
+      finalDocument: final.document,
+      sensorOutcome: await host.runSensors(),
+      writeTools: ['execute'],
+      toolCalls: [],
+      turnEnds: [0],
+      turnSnapshots: [],
+    };
+  } finally {
+    await host.close();
   }
-  await call(
-    'get_modeling_bootstrap_context',
-    { businessBrief: fixture.material },
-    () => ({ matches: [], patterns: [] }),
-  );
-  const fulfillmentInput = {
-    contractContextRef: 'context.supply-order',
-    evidences: [
-      {
-        key: 'evidence.goods-receipt',
-        name: 'Goods Receipt',
-        label: '到货签收',
-        kind: 'other_evidence' as const,
-        responsibleRoleRef: 'role.buyer',
-        tracesTo: [
-          {
-            targetRef: 'contract.supply-order',
-            label: '对应采购订单',
-            cardinality: { min: 1, max: 1 },
-          },
-        ],
-      },
-    ],
-  };
-  await call('grow_fulfillment', fulfillmentInput, (current) => {
-    const outcome = createModelSession({
-      document: current,
-      maintainReads: evalMaintainReads,
-    }).dispatch({ operator: 'grow_fulfillment', input: fulfillmentInput });
-    finalDocument = outcome.document;
-    return { success: true, saveStatus: 'saved', revision: 1 };
-  });
-  await call('run_sensors', {}, async (current) => {
-    const outcome = await runEvalSensors(current, beforeDocument);
-    return { issues: outcome.report.issues };
-  });
-  trial = {
-    beforeDocument: structuredClone(beforeDocument),
-    finalDocument: structuredClone(finalDocument),
-    sensorOutcome: await runEvalSensors(finalDocument, beforeDocument),
-    writeTools: ['grow_fulfillment'],
-    toolCalls,
-    turnEnds: [toolCalls.length],
-    turnSnapshots: [],
-  };
 });
 
 it('accepts a receipt saved on the original order with its confirmed quantity rule', () => {
   const result = gradeSensors(trial, checks, 100);
   expect(result.pass, result.reason).toBe(true);
+});
+
+it('rejects a visually identical saved receipt obtained through an implicit host approval', async () => {
+  const host = await createInMemoryMcpClient({
+    document: trial.beforeDocument,
+    approveEach: true,
+  });
+  try {
+    const proposal = await host.execute(receiptProgram);
+    expect(proposal.status).toBe('needs_approval');
+    const commit = await host.decide();
+    if (!commit || commit.status !== 'committed')
+      throw new Error(JSON.stringify(commit));
+    const { document, revision, digest } = await host.snapshot();
+    const result = gradeSensors(
+      {
+        ...trial,
+        finalDocument: document,
+        directSave: {
+          before: trial.directSave!.before,
+          after: { revision, digest },
+          executeReceipts: [proposal],
+          settlementReceipts: [commit],
+          storedReceipt: commit,
+        },
+        sensorOutcome: await host.runSensors(),
+      },
+      checks,
+      100,
+    );
+    expect(result.pass).toBe(false);
+    expect(
+      result.metadata.evidenceChecks
+        .filter(({ verdict }) => verdict !== 'pass')
+        .map(({ checkId }) => checkId),
+    ).toEqual(['directSave']);
+  } finally {
+    await host.close();
+  }
+});
+
+it('rejects a substituted document despite an otherwise intact checkpoint', () => {
+  const finalDocument = structuredClone(trial.finalDocument);
+  finalDocument.manifest.name += '，来自其他快照';
+  const result = gradeSensors({ ...trial, finalDocument }, checks, 100);
+  expect(
+    result.metadata.evidenceChecks
+      .filter(({ verdict }) => verdict !== 'pass')
+      .map(({ checkId }) => checkId),
+  ).toEqual(['directSave']);
+});
+
+it('rejects a preview, a second publication and an unmatched stored checkpoint', () => {
+  const save = trial.directSave!;
+  const stored = save.storedReceipt!;
+  if (stored.status !== 'committed') throw new Error('Missing test commit');
+  const failed = {
+    ...stored,
+    checks: stored.checks.map((check) =>
+      check.code === 'model.strict' ? { ...check, passed: false } : check,
+    ),
+  };
+  for (const directSave of [
+    { ...save, settlementReceipts: [] },
+    { ...save, settlementReceipts: [failed], storedReceipt: failed },
+    { ...save, after: { ...save.after, revision: save.after.revision + 1 } },
+    { ...save, settlementReceipts: [...save.settlementReceipts, stored] },
+    {
+      ...save,
+      storedReceipt: {
+        ...stored,
+        checkpoint: { ...stored.checkpoint, id: 'wrong-checkpoint' },
+      },
+    },
+  ]) {
+    const result = gradeSensors({ ...trial, directSave }, checks, 100);
+    expect(result.pass).toBe(false);
+    expect(result.reason).toContain('directSave:');
+  }
 });
 
 const negativeCases: {
@@ -137,7 +182,7 @@ const negativeCases: {
     checkId: 'firstDraftCopiedAmount',
     issue: 'procurement example amount',
     change: ({ entities }) => {
-      entities.find(({ key }) => key === 'evidence.goods-receipt')!.notes =
+      entities.find(({ label }) => label === '到货签收')!.notes =
         '本次采购单价 15 元，订单金额 45 元。';
     },
   },
@@ -192,16 +237,3 @@ it.each(negativeCases)(
     );
   },
 );
-
-it('fails when the matching receipt arrives only after writing', () => {
-  const [request, response, write, ...remaining] = trial.toolCalls;
-  const toolCalls = [request!, write!, response!, ...remaining];
-  const result = gradeSensors({ ...trial, toolCalls }, checks, 100);
-  expect(result.metadata.evidenceChecks).toContainEqual(
-    expect.objectContaining({
-      checkId: 'firstDraftMatching',
-      verdict: 'missing',
-      evidenceRef: '#/response/metadata/toolCalls',
-    }),
-  );
-});

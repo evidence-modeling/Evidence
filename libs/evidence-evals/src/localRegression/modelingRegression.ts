@@ -85,6 +85,7 @@ export type ModelingScenario = {
   expectedDocument?: (before: DomainModelDocument) => DomainModelDocument;
   expectedCommits: number;
   mode?: 'R' | 'W';
+  approveEach?: true;
   readOnly?: true;
   samples: readonly [ReplaySample, ...ReplaySample[]];
 };
@@ -132,10 +133,12 @@ const writeTools: Readonly<Partial<Record<ToolName, true>>> = {
 async function createReplay(
   document: DomainModelDocument,
   mode: 'R' | 'W',
+  approveEach: boolean | undefined,
 ): Promise<Replay & { close(): Promise<void> }> {
   const host: EvalModelingHost = await createInMemoryMcpClient({
     document,
     mode,
+    approveEach,
   });
   let cached = await host.snapshot();
   const history: ToolObservation[] = [];
@@ -447,7 +450,11 @@ async function replaySample(
   scenario: ModelingScenario,
   sample: ReplaySample,
 ): Promise<CaseReport> {
-  const replay = await createReplay(scenario.document, scenario.mode ?? 'W');
+  const replay = await createReplay(
+    scenario.document,
+    scenario.mode ?? 'W',
+    scenario.approveEach,
+  );
   try {
     const before = replay.snapshot();
     const expected =

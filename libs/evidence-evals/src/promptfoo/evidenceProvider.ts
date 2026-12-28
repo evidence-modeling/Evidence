@@ -18,6 +18,11 @@ import {
   createModelingTask,
   type ModelingTaskObservation,
 } from '@evidence/runtime/modeling';
+import {
+  ModelingExecuteResponseSchema,
+  type ModelingBase,
+  type ModelingExecuteResponse,
+} from '@evidence/protocol/modeling';
 import type { DomainModelDocument } from '@evidence/schema';
 import type { SensorOutcome } from '@evidence/sensors';
 import type {
@@ -57,6 +62,13 @@ type ToolUpdate = { toolCallId: string; name?: string } & (
 
 export interface EvidenceMetadata {
   protocolVersion?: 2;
+  directSave?: {
+    before: ModelingBase;
+    after: ModelingBase;
+    executeReceipts: ModelingExecuteResponse[];
+    settlementReceipts: ModelingExecuteResponse[];
+    storedReceipt?: ModelingExecuteResponse;
+  };
   toolCalls: ToolUpdate[];
   turnEnds: number[];
   /** Final assistant reply from each completed user turn, in order. */
@@ -246,7 +258,33 @@ export class EvidenceProvider implements ApiProvider {
         ...(assumptions !== undefined && { assumptions }),
         mode: checks?.noWriteToolsCalled ? 'R' : 'W',
       });
-      const beforeDocument = (await host.snapshot()).document;
+      const before = await host.snapshot();
+      const beforeDocument = before.document;
+      const evalHost = host;
+      const executeReceipts: ModelingExecuteResponse[] = [];
+      const settlementReceipts: ModelingExecuteResponse[] = [];
+      // Record raw workspace outcomes before the Agent decorates them. The
+      // host-only settlement is separate from the model's execute call.
+      const port = {
+        ...evalHost.port,
+        beginTurn() {
+          const turn = evalHost.port.beginTurn();
+          return {
+            ...turn,
+            async finish(...args: Parameters<typeof turn.finish>) {
+              const result = await turn.finish(...args);
+              if (result) settlementReceipts.push(result);
+              return result;
+            },
+          };
+        },
+        async call(name: string, args: unknown, signal?: AbortSignal) {
+          const result = await evalHost.port.call(name, args, signal);
+          if (name === 'execute')
+            executeReceipts.push(ModelingExecuteResponseSchema.parse(result));
+          return result;
+        },
+      };
       const writeTools = host.port
         .listTools()
         .filter((tool) => tool.annotations.readOnlyHint === false)
@@ -310,13 +348,17 @@ export class EvidenceProvider implements ApiProvider {
       pi = recordingRunner;
       const taskId = randomUUID();
       const task = createModelingTask({
-        port: host.port,
+        port,
         pi: recordingRunner,
         taskId,
         observe: (event) => observations.push(event),
       });
       const modelStart = performance.now();
-      const messages = [prompt, ...turns];
+      const material =
+        typeof vars.material === 'string' ? vars.material : undefined;
+      const request =
+        material && typeof vars.request === 'string' ? vars.request : prompt;
+      const messages = [request, ...turns];
       for (const [index, text] of messages.entries()) {
         signal?.throwIfAborted();
         const turnId = randomUUID();
@@ -324,6 +366,7 @@ export class EvidenceProvider implements ApiProvider {
         const result = await task.run({
           turnId,
           text,
+          ...(index === 0 && material && { materials: [material] }),
           ...(signal && { signal }),
           discussionOnly: checks?.noWriteToolsCalled === true,
         });
@@ -415,8 +458,34 @@ export class EvidenceProvider implements ApiProvider {
       const promptTokens = tokenUsage
         ? tokenUsage.input + tokenUsage.cacheRead + tokenUsage.cacheWrite
         : undefined;
+      let directSave: EvidenceMetadata['directSave'];
+      if (checks?.directSave || executeReceipts.length) {
+        const committed =
+          checks?.directSave &&
+          settlementReceipts.find(({ status }) => status === 'committed');
+        const stored =
+          committed &&
+          (await host.inspect({
+            view: 'operation',
+            ref: { kind: 'operation', id: committed.operationId },
+          }));
+        directSave = {
+          before: { revision: before.revision, digest: before.digest },
+          after: {
+            revision: finalSnapshot.revision,
+            digest: finalSnapshot.digest,
+          },
+          executeReceipts,
+          settlementReceipts,
+          ...(stored?.status === 'ok' &&
+            stored.data.view === 'operation' && {
+              storedReceipt: stored.data.receipt,
+            }),
+        };
+      }
       const metadata: EvidenceMetadata = {
         protocolVersion: 2,
+        ...(directSave && { directSave }),
         toolCalls,
         turnEnds,
         turnOutputs,

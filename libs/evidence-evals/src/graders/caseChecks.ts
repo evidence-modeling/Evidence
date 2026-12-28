@@ -170,11 +170,18 @@ export const caseChecks = object({
   firstDraftQuality: object({
     existingOrder: object({
       orderKey: text,
-      receiptKey: text,
+      receiptLabel: text,
       receiptRoleKey: text,
       ruleId: text,
     }).optional(),
   }),
+  directSave: z.literal(true),
+  draftReview: z.enum([
+    'repairReturn',
+    'inspectionBilling',
+    'acceptance',
+    'repairJourney',
+  ]),
   firstStory,
   firstJourney: object({ minStories: positive }),
   decisionReview,

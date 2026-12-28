@@ -1,6 +1,7 @@
 import type { EvidenceMetadata } from '../promptfoo/evidenceProvider.js';
 import type { CaseChecks } from './caseChecks.js';
 import { firstDraftFindings } from './firstDraftQuality.js';
+import { gradeDirectSave, gradeDraftReview } from './draftRestoration.js';
 import { gradeRunBudgets, gradeTurnBudgets } from './sensorBudgetRules.js';
 import {
   gradeContractNotice,
@@ -60,6 +61,15 @@ export function gradeSensors(
   // Keep report entries and their failure reasons in the original grading order.
   gradeNativeSensorReport(finalDocument, sensorOutcome, checks, evidence);
   gradeInitialReads(events, isWrite, checks, evidence);
+  if (checks.directSave) gradeDirectSave(metadata, evidence);
+  if (checks.draftReview)
+    gradeDraftReview(
+      beforeDocument,
+      finalDocument,
+      checks.draftReview,
+      checks.firstJourney?.minStories,
+      evidence,
+    );
   if (checks.firstDraftQuality) {
     for (const { checkId, path, findings } of firstDraftFindings(
       beforeDocument,
@@ -77,7 +87,15 @@ export function gradeSensors(
     record('staged', 'finalDocument');
   }
   gradeApiStageGate(events, isWrite, checks, evidence);
-  gradeWriteTrajectory(events, calls, turnEnds, isWrite, checks, evidence);
+  gradeWriteTrajectory(
+    events,
+    calls,
+    turnEnds,
+    isWrite,
+    checks,
+    evidence,
+    metadata.directSave?.settlementReceipts,
+  );
   gradeEntityIdentity(beforeDocument, finalDocument, checks, evidence);
   gradeContractNotice(metadata, isWrite, checks, evidence);
   gradeEntityChanges(beforeDocument, finalDocument, events, checks, evidence);
@@ -96,6 +114,7 @@ export function gradeSensors(
     metadata.exposeTopLevelCollections,
     checks,
     evidence,
+    checks.directSave === true,
   );
   gradeFulfillment(finalDocument, checks, evidence);
   gradeEntityNotes(finalDocument, checks, evidence);

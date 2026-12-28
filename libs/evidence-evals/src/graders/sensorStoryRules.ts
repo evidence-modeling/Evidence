@@ -5,6 +5,8 @@ import {
   indexStoryReview,
   projectDisputeEvidenceChain,
   resolveStoryTraces,
+  type DomainGraph,
+  type FlowScenarioTrace,
 } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
 import type { EvidenceMetadata } from '../promptfoo/evidenceProvider.js';
@@ -46,10 +48,49 @@ export function pendingDecision(
   );
 }
 
+export function reviewableTrace(
+  { steps }: FlowScenarioTrace,
+  graph: DomainGraph | undefined,
+  requireSimulation: boolean,
+) {
+  const byRef = new Map(
+    steps.map((step) => [step.ref, Date.parse(step.asOf ?? '')]),
+  );
+  return (
+    steps.length >= 2 &&
+    steps.length <= 14 &&
+    steps.some(({ values, entityId }) =>
+      graph
+        ? graph
+            .attributesOf(entityId)
+            .some(
+              ({ name, timeRole }) =>
+                !timeRole &&
+                name !== 'id' &&
+                values[name] != null &&
+                String(values[name]).trim() !== '',
+            )
+        : Object.keys(values).length > 0,
+    ) &&
+    steps.every(({ ref, basedOn, narration, provenance }) => {
+      const date = byRef.get(ref) ?? NaN;
+      return (
+        Number.isFinite(date) &&
+        !!narration?.trim() &&
+        (!requireSimulation || provenance === 'simulation') &&
+        basedOn.every(
+          (parent) => !byRef.has(parent) || byRef.get(parent)! <= date,
+        )
+      );
+    })
+  );
+}
+
 export function storyIssues(
   beforeDocument: DomainModelDocument,
   finalDocument: DomainModelDocument,
   checks: Pick<CaseChecks, 'firstStory' | 'firstJourney'>,
+  requireSimulation = false,
 ) {
   const failures: string[] = [];
   if (checks.firstStory || checks.firstJourney) {
@@ -61,48 +102,22 @@ export function storyIssues(
     const traces = resolveStoryTraces(finalDocument).filter(
       ({ flowId, fragment }) => !known.has(flowId) && !fragment,
     );
-    const reviewable = ({ steps }: (typeof traces)[number]) => {
-      const byRef = new Map(
-        steps.map((step) => [step.ref, Date.parse(step.asOf ?? '')]),
-      );
-      return (
-        steps.length >= 2 &&
-        steps.length <= 14 &&
-        steps.some(({ values }) => Object.keys(values).length) &&
-        steps.every(({ ref, basedOn, narration }) => {
-          const date = byRef.get(ref) ?? NaN;
-          return (
-            Number.isFinite(date) &&
-            !!narration?.trim() &&
-            basedOn.every(
-              (parent) => !byRef.has(parent) || byRef.get(parent)! <= date,
-            )
-          );
-        })
-      );
-    };
     const storyCheck = checks.firstStory;
-    const graph = storyCheck?.requireBusinessData
-      ? createDomainGraph(finalDocument)
-      : undefined;
+    const graph =
+      storyCheck?.requireBusinessData ||
+      (requireSimulation && checks.firstJourney)
+        ? createDomainGraph(finalDocument)
+        : undefined;
     if (
       storyCheck &&
       !traces.some((trace) => {
-        if (trace.journey || trace.kind !== 'primary' || !reviewable(trace))
-          return false;
-        // Projected steps include timestamps populated automatically from asOf.
         if (
-          graph &&
-          !trace.steps.some(({ entityId, values }) =>
-            graph.attributesOf(entityId).some(({ name, timeRole }) => {
-              const value = values[name];
-              return (
-                !timeRole &&
-                name !== 'id' &&
-                value != null &&
-                String(value).trim() !== ''
-              );
-            }),
+          trace.journey ||
+          trace.kind !== 'primary' ||
+          !reviewableTrace(
+            trace,
+            storyCheck.requireBusinessData ? graph : undefined,
+            requireSimulation,
           )
         )
           return false;
@@ -126,7 +141,11 @@ export function storyIssues(
       !traces.some(
         (trace) =>
           trace.journey &&
-          reviewable(trace) &&
+          reviewableTrace(
+            trace,
+            requireSimulation ? graph : undefined,
+            requireSimulation,
+          ) &&
           new Set(trace.steps.map(({ storyId }) => storyId)).size >=
             checks.firstJourney!.minStories,
       )
@@ -331,9 +350,12 @@ export function gradeStoryRevision(
     | 'revisionLimit'
   >,
   evidence: SensorEvidence,
+  requireSimulation = false,
 ) {
   const { failures, record } = evidence;
-  failures.push(...storyIssues(beforeDocument, finalDocument, checks));
+  failures.push(
+    ...storyIssues(beforeDocument, finalDocument, checks, requireSimulation),
+  );
   if (checks.firstStory || checks.firstJourney)
     record('storyReview', 'finalDocument', 'missing');
   if (checks.revisedStorySteps?.length) {

@@ -3,7 +3,7 @@ tags: { suite: &suite first-draft-quality }
 description: Evidence Agent first-draft grounding and preservation
 prompts: [file://request.txt]
 providers:
-  - id: file://../dist/promptfoo/evidenceProvider.js
+  - id: file://../dist/promptfoo/modelingProvider.js
     config: { suite: *suite }
 sharing: false
 extensions: [file://../dist/promptfoo/langfuseReporter.js:afterAll]
@@ -13,3 +13,4 @@ defaultTest:
   $ref: libs/evidence-evals/promptfoo/defaults.yaml
 tests:
   - file://cases/first-draft-quality.yaml
+  - file://restoredDraftCases.mjs

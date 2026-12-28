@@ -59,14 +59,16 @@ function orderFindings(
   draft: DomainModelDocument,
   {
     orderKey,
-    receiptKey,
+    receiptLabel,
     receiptRoleKey,
     ruleId,
   }: NonNullable<Checks['existingOrder']>,
 ): DraftCheck[] {
   const order = before.entities.find((entity) => entity.key === orderKey);
   const saved = draft.entities.find((entity) => entity.key === orderKey);
-  const receipt = draft.entities.find((entity) => entity.key === receiptKey);
+  const receipt = draft.entities.find(
+    (entity) => entity.label === receiptLabel,
+  );
   const buyer = before.entities.find((entity) => entity.key === receiptRoleKey);
   const originalIds = new Set(before.entities.map(({ id }) => id));
   const reuse: ReplayFinding[] = [];
@@ -91,13 +93,13 @@ function orderFindings(
       ({ kind, flowKind, sourceRef, targetRef }) =>
         kind === 'references' &&
         (flowKind ?? 'primary') === 'primary' &&
-        sourceRef === receipt.id &&
-        targetRef === saved.id,
+        sourceRef === saved.id &&
+        targetRef === receipt.id,
     )
   )
     reuse.push({
       verdict: 'missing',
-      reason: `Save ${receiptKey} under ${receiptRoleKey} in the original context, referencing ${orderKey}`,
+      reason: `Save ${receiptLabel} under ${receiptRoleKey} as supporting evidence of ${orderKey}`,
     });
   for (const entity of draft.entities) {
     if (originalIds.has(entity.id)) continue;

@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { ModelingPort } from '@evidence/mcp/modeling';
 import { initializeWorkspace } from '@evidence/model-io';
 import {
   MODELING_PROTOCOL_VERSION,
@@ -17,7 +16,10 @@ import {
   type ModelingMode,
   type ModelingRef,
 } from '@evidence/protocol/modeling';
-import { openModelingWorkspace } from '@evidence/runtime/modeling';
+import {
+  openModelingWorkspace,
+  type ModelingTaskOptions,
+} from '@evidence/runtime/modeling';
 import { readWorkspaceSnapshot } from '@evidence/runtime/queries';
 import type { DomainModelDocument } from '@evidence/schema';
 import type { SensorOutcome } from '@evidence/sensors';
@@ -56,8 +58,8 @@ export interface FixtureOptions {
   assumptions?: DomainModelDocument['assumptions'];
   /** Host grant mode. Evaluation fixtures default to full modeling writes. */
   mode?: ModelingMode;
-  /** Deterministic setup may approve its own proposals explicitly. */
-  autoApprove?: boolean;
+  /** Simulates a workspace with an explicit approval mandate. */
+  approveEach?: boolean;
   now?: () => number;
 }
 
@@ -70,7 +72,8 @@ export interface EvalHostSnapshot {
 
 export interface EvalModelingHost {
   root: string;
-  port: ModelingPort;
+  port: ModelingTaskOptions['port'] &
+    Required<Pick<ModelingTaskOptions['port'], 'beginTurn'>>;
   call(name: string, args?: unknown, signal?: AbortSignal): Promise<unknown>;
   state(): Promise<ModelingStateResponse>;
   execute(
@@ -120,6 +123,7 @@ export async function createInMemoryMcpClient(
     task: randomUUID(),
     approver: 'eval-host',
     mode,
+    ...(options.approveEach && { approveEach: true }),
     contexts: 'all' as const,
     createContexts: mode !== 'R',
     expires: Number.MAX_SAFE_INTEGER,
@@ -213,22 +217,7 @@ export async function createInMemoryMcpClient(
 
   return {
     root,
-    port: {
-      listTools: () => host.port.listTools(),
-      async call(name, args, signal) {
-        const result = await host.port.call(name, args, signal);
-        if (
-          options.autoApprove &&
-          name === 'execute' &&
-          result &&
-          typeof result === 'object' &&
-          'status' in result &&
-          result.status === 'needs_approval'
-        )
-          return (await decide(true)) ?? result;
-        return result;
-      },
-    },
+    port: host.port,
     call,
     state,
     execute,
