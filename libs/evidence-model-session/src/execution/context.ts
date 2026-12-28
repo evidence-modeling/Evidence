@@ -11,9 +11,10 @@ import type {
 } from '@evidence/model-core/change-plan';
 import { EntityRefSchema } from '@evidence/model-core/host-inputs';
 import {
-  allocateEntityIdentities,
+  reserveEntityIdentities,
   createEntityMutator,
   createContractMutator,
+  deleteEntitiesMutator,
   replaceContextRootsMutator,
   type EntityIdentity,
 } from '../mutations/entityMutations.js';
@@ -40,7 +41,7 @@ export class ExecutionContext {
     const keys = commands.flatMap(({ command }) =>
       command.op === 'create' ? [command.entity.key] : [],
     );
-    this.identities = keys.length ? allocateEntityIdentities(before, keys) : [];
+    this.identities = keys.length ? reserveEntityIdentities(before, keys) : [];
   }
   resolve(raw: string) {
     const ref = EntityRefSchema.parse(raw);
@@ -116,6 +117,18 @@ export class ExecutionContext {
       newRoots.set(entity.contextRef, roots);
     }
     newIds.add(entity.id);
+  }
+  removeEntity(ref: string) {
+    const entity = this.resolve(ref);
+    deleteEntitiesMutator(this.draft, [entity.id]);
+    this.newIds.delete(entity.id);
+    if (entity.category === 'context') this.newRoots.delete(entity.id);
+    if (entity.category !== 'participant') return;
+    const roots = this.newRoots.get(entity.contextRef);
+    if (!roots) return;
+    const index = roots.indexOf(entity.id);
+    if (index !== -1) roots.splice(index, 1);
+    if (!roots.length) this.newRoots.delete(entity.contextRef);
   }
   flushRoots() {
     const { draft, newRoots, locations } = this;

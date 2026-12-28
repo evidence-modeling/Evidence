@@ -12,7 +12,6 @@ import {
   isJsonValue,
   type DomainModelDocument,
 } from '@evidence/schema';
-import { deleteEntitiesMutator } from '../mutations/entityMutations.js';
 import { deleteRelationshipMutator } from '../mutations/relationshipMutations.js';
 import { deleteRuleMutator } from '../mutations/ruleMutations.js';
 import {
@@ -153,7 +152,7 @@ export function executeCommands(
         before,
         commands,
       );
-      const { allowed, id } = ctx;
+      const { allowed } = ctx;
       for (const { command: cmd, origin, stepOrigins } of commands) {
         locations.at = origin;
         switch (cmd.op) {
@@ -180,7 +179,7 @@ export function executeCommands(
             locations.positions.set(cmd.ref, locations.at);
             switch (cmd.kind) {
               case 'entity':
-                deleteEntitiesMutator(draft, [id(cmd.ref)]);
+                ctx.removeEntity(cmd.ref);
                 break;
               case 'relationship':
                 deleteRelationshipMutator(draft, cmd.ref);

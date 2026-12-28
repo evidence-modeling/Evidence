@@ -150,6 +150,86 @@ describe('host graph plans', () => {
     },
   );
 
+  it('reuses a released key only after the original owner has moved', () => {
+    const document = {
+      ...createEmptyDomainModel(),
+      entities: [{ ...warehouse, id: warehouseId, type: 'entity' as const }],
+    };
+    const session = createModelSession({ document });
+    const move = {
+      op: 'rename_entity_identity',
+      ref: warehouseId,
+      key: inventory.key,
+    } as const;
+    const create = {
+      op: 'create',
+      entity: { ...warehouse, type: 'entity' },
+    } as const;
+    expect(apply(session, create, move)).toMatchObject({
+      status: 'invalid',
+      diagnostics: [{ code: 'key.duplicate', origin: { action: 'create' } }],
+    });
+    expect(
+      apply(session, move, create, {
+        op: 'rename',
+        ref: warehouse.key,
+        label: '新仓库',
+      }).status,
+    ).toBe('applied');
+    expect(findEntity(session, warehouse.key)).toMatchObject({
+      label: '新仓库',
+      id: expect.not.stringMatching(warehouseId),
+    });
+    expect(findEntity(session, inventory.key)).toMatchObject({
+      id: warehouseId,
+      label: warehouse.label,
+    });
+    expect(session.undo()).toBe(true);
+    expect(session.getDocument()).toBe(document);
+  });
+
+  it.each([false, true])(
+    'does not register a recycled participant as a root (recreate owner: %s)',
+    (recreate) => {
+      const session = createModelSession({
+        document: createEmptyDomainModel(),
+      });
+      const domain = {
+        op: 'create',
+        entity: { ...warehouse, type: 'entity', kind: 'domain' },
+      } as const;
+      const participant = {
+        op: 'create',
+        entity: {
+          type: 'entity',
+          category: 'participant',
+          kind: 'party',
+          contextRef: warehouse.key,
+          key: 'party.owner',
+          name: 'Owner',
+          label: '所有人',
+        },
+      } as const;
+      const changes: ChangeCommand[] = [
+        domain,
+        participant,
+        { op: 'remove', kind: 'entity', ref: participant.entity.key },
+      ];
+      if (recreate)
+        changes.push(
+          { op: 'remove', kind: 'entity', ref: warehouse.key },
+          domain,
+        );
+      expect(apply(session, ...changes, participant).status).toBe('applied');
+      const owner = findEntity(session, participant.entity.key)!;
+      expect(findEntity(session, warehouse.key)).toMatchObject({
+        rootRefs: [owner.id],
+      });
+      expect(session.undo()).toBe(true);
+      expect(session.getDocument().entities).toEqual([]);
+    },
+  );
+
   it('resolves host-created entities at their current keys in later authoring commands', () => {
     const session = createModelSession({ document: createEmptyDomainModel() });
     const contextRef = 'context.inventory';
@@ -619,6 +699,53 @@ describe('host graph plans', () => {
     ).toBe('invalid');
     expect(session.getDocument()).toEqual(saved);
   });
+
+  it.each(['shared snapshot', 'serialized plan'])(
+    'isolates migrated samples in a %s even after a later failure',
+    (mode) => {
+      const document = createProcurementModel();
+      document.stories.push(createPaymentStory());
+      const session = createModelSession({ document });
+      const source = { ...document.stories[0]!, title: '修订付款' };
+      const story =
+        mode === 'shared snapshot' ? source : structuredClone(source);
+      const changes: ChangeCommand[] = [
+        { op: 'story', story },
+        {
+          op: 'bind_field_source',
+          ref: 'request.payment',
+          attribute: 'requested_minor_units',
+          decision: {
+            kind: 'direct',
+            source: {
+              kind: 'reference',
+              entityRef: 'contract.procurement',
+              attribute: 'total_minor_units',
+            },
+          },
+        },
+      ];
+      expect(
+        apply(session, ...changes, {
+          op: 'remove',
+          kind: 'story',
+          ref: 'missing',
+        }),
+      ).toMatchObject({
+        status: 'invalid',
+        diagnostics: [{ code: 'story.notFound' }],
+      });
+      expect(story.steps[1].values.requested_minor_units).toBe(200);
+      expect(session.getDocument()).toBe(document);
+      expect(apply(session, ...changes).status).toBe('applied');
+      const saved = session.getDocument().stories[0].steps[1];
+      expect(saved.values).not.toHaveProperty('requested_minor_units');
+      expect(saved.expect?.['$.requested_minor_units']).toBe(200);
+      expect(story.steps[1].values.requested_minor_units).toBe(200);
+      expect(session.undo()).toBe(true);
+      expect(session.getDocument()).toBe(document);
+    },
+  );
 
   it('preserves a sample as a replay assertion when a field becomes a reference', () => {
     const document = createProcurementModel();

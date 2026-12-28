@@ -49,8 +49,10 @@ export function preserveComputedSample(
           'attribute.source',
           `故事「${story.title}」的 ${name} 样本与预期值冲突，请先核对。`,
         );
-      (step.expect ??= {})[path] = step.values[name];
-      delete step.values[name];
+      // Inserted steps can still reference the caller's (possibly frozen) JSON.
+      const { [name]: sample, ...remaining } = step.values;
+      step.expect = { ...step.expect, [path]: sample };
+      step.values = remaining;
     }
   }
 }

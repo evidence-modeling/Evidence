@@ -99,8 +99,8 @@ export function promoteEvidenceToConfirmation(
           step.workObjectRef === evidence.id &&
           Object.hasOwn(step.values, from)
         ) {
-          step.values[to] = step.values[from]!;
-          delete step.values[from];
+          const { [from]: sample, ...remaining } = step.values;
+          step.values = { ...remaining, [to]: sample };
         }
       }
     }

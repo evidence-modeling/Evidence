@@ -92,19 +92,31 @@ export const allocateEntityIdentities = (
       });
     keys.add(key);
   }
+  return reserveEntityIdentities(document, requestedKeys, keys);
+};
+
+/** Sequential plans reserve UUIDs up front but check each key on insertion:
+ * a preceding command can release it by renaming or removing its owner. */
+export function reserveEntityIdentities(
+  document: DomainModelDocument,
+  requestedKeys: readonly EntityKey[],
+  keys?: Set<EntityKey>,
+): EntityIdentity[] {
+  const reserved = keys ?? modelEntityKeys(document);
+  if (!keys) for (const key of requestedKeys) reserved.add(key);
   const ids = modelIds(document);
   return requestedKeys.map((key) => {
     // Reserve business keys as well as IDs, including later creations' keys.
     for (let attempt = 0; attempt < 16; attempt++) {
       const id = globalThis.crypto.randomUUID();
-      if (!ids.has(id) && !keys.has(id)) {
+      if (!ids.has(id) && !reserved.has(id)) {
         ids.add(id);
         return { id, key };
       }
     }
     return fail('id.duplicate', 'Could not allocate a fresh entity ID.');
   });
-};
+}
 
 export const createEntityMutator = (
   draft: DomainModelDocument,
