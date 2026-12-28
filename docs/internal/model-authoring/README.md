@@ -8,6 +8,8 @@
 
 > Phase 4：所有[注册算子](../../../libs/evidence-model-session/src/operators/registry.ts)都只规划变更，不再接收可写草稿。`dispatch` 在当前快照上同步生成带来源的指令，与 EML 计划共用 `executeCommands`。一次合同生长即使包含多份合同、参与者和角色，也只提交一次；后续指令失败会丢弃整个候选变更。`fulfillmentRefs` 仍按输入合同分组，返回业务键。宿主专用指令不向 EML 开放。见[计划跨入口回放与权限测试](../../../libs/evidence-model-session/src/session/changePlan.spec.ts)。
 
+> Phase 5：桌面端和 CLI 的手工操作、工作台 EML 与 MCP 现在共用[会话预检和发布](../../../libs/evidence-model-session/src/session/createModelSession.ts)。手工操作仍逐步返回回执并异步保存；工作台仍先核实落盘，再采纳候选。两者都会拒绝新引入的查阅角色冲突。切换讨论和编辑权限时须新建工作台任务，旧任务不能继承写权限。[外部 MCP](../../../libs/evidence-runtime/src/modeling/mcpBinding.ts) 不提供审批或撤销能力；桌面桥接始终只读，独立模式须显式 `--edit` 才能请求写入。见 [CLI 跨入口对照](../../../apps/cli/tests/edit.spec.ts)和 [MCP 权限用例](../../../libs/evidence-runtime/src/workspaceMcp.spec.ts)。
+
 以下为 Phase 0 的生产行为对照。当时同一份 `DomainModelDocument` 有两条编辑路径：手工算子用 `dispatch`，EML 用 `preparePlan`。两者复用部分 mutation、模型校验和会话历史，**不共享指令集、提交粒度或保存时序**。
 
 能力矩阵按两种查找方向组织：[EML 内置调用 → ChangeCommand → 执行点](eml-commands.md)；[注册算子 → mutation、直接写入及计划覆盖](operator-mutations.md)。查到同名业务动作后，还要核对下列宿主行为；不能按函数名机械替换。
