@@ -168,6 +168,7 @@ export const caseChecks = object({
   apiStageGate: z.enum(['pass', 'block']),
   unchangedStoriesAndRules: flag,
   firstDraftQuality: object({
+    ordinaryRepair: z.literal(true).optional(),
     existingOrder: object({
       orderKey: text,
       receiptLabel: text,

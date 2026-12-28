@@ -294,6 +294,7 @@ it('keeps first-draft quality in its live V2 modeling suite', () => {
     'FD01',
     'FD02',
     'FD03',
+    'FD04',
   ]);
   for (const { vars } of cases) {
     const checks = caseChecks.parse(vars.checks);

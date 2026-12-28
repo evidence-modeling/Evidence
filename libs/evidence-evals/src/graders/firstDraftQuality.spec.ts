@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { evaluateScenario } from '@evidence/fulfillment';
 import type { DomainModelDocument } from '@evidence/schema';
 import { beforeAll, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { createInMemoryMcpClient } from '../harness/inMemoryMcpClient.js';
 import type { EvidenceMetadata } from '../promptfoo/evidenceProvider.js';
 import { caseChecks, type CaseChecks } from './caseChecks.js';
+import { firstDraftFindings } from './firstDraftQuality.js';
 import { gradeSensors } from './sensorAssertions.js';
 
 let trial: EvidenceMetadata;
@@ -146,6 +148,101 @@ it('rejects a preview, a second publication and an unmatched stored checkpoint',
     const result = gradeSensors({ ...trial, directSave }, checks, 100);
     expect(result.pass).toBe(false);
     expect(result.reason).toContain('directSave:');
+  }
+});
+
+it('grades the saved repair duties, payment choice and parts-dependent bill', async () => {
+  const host = await createInMemoryMcpClient();
+  try {
+    const { document: before } = await host.snapshot();
+    const turn = host.port.beginTurn();
+    const proposal =
+      await host.execute(`const d = Context("小修业务", {kind:"domain"})
+const c = Context("维修合同", {kind:"contract"})
+const customer = Role(c,"送修方",{kind:"party"})
+const shop = Role(c,"维修方",{kind:"party"})
+Assign(Person("李岚",{domain:d}),customer)
+Assign(Party("启明维修",{domain:d}),shop)
+const service = Product("咖啡机维修",{domain:d})
+const contract = Contract(c,"维修协议",{buyer:customer,seller:shop,subject:service,id:Id()})
+const bill = Request(contract,"维修账单",{issuer:shop,debtor:customer,id:Id(),partsFee:MoneyType("CNY"),total:MoneyType("CNY")})
+Derive(bill.total, bill.partsFee + CNY(8000))
+const story = Story("维修结算",{context:c,provenance:"simulation"})
+const agreed = Perform(story,contract,{id:"repair",actor:customer,target:shop,activity:"送修",asOf:"2026-09-01T09:00:00Z",values:{id:"contract-1"}})
+const issued = Perform(story,bill,{id:"bill",actor:shop,target:customer,activity:"开账单",asOf:"2026-09-01T12:00:00Z",values:{id:"bill-1",partsFee:CNY(3000),expiredAt:"2026-09-02T12:00:00Z"},basedOn:[agreed]})
+Assume(issued,{impact:"medium",category:"evidence_sufficiency",summary:"如何留存已获银行转账凭证",rationale:"只约定转账，尚未决定怎么留档",currentChoice:"保留电子回单",alternatives:[{id:"print",label:"另存纸质回单",businessEffect:"凭证可在门店查阅"}]})`);
+    const commit = await turn.finish('completed', new AbortController().signal);
+    if (commit?.status !== 'committed')
+      throw Error(JSON.stringify({ proposal, commit }));
+    const { document: draft } = await host.snapshot();
+    const [story] = draft.stories;
+    const issues = (document: DomainModelDocument) =>
+      firstDraftFindings(before, document, { ordinaryRepair: true })
+        .filter(({ findings }) => findings.length > 0)
+        .map(({ checkId }) => checkId);
+    expect(issues(draft)).toEqual([]);
+    for (const kind of ['party', 'domain'] as const) {
+      const surplus = structuredClone(draft);
+      surplus.entities.push({
+        type: 'entity',
+        id: 'unnecessary-role',
+        key: 'role.unnecessary',
+        category: 'role',
+        kind,
+        label: kind === 'party' ? '微信' : '计费',
+        name: 'Unnecessary Role',
+        contextRef: story!.primaryContextRef!,
+      });
+      expect(issues(surplus)).toEqual(['firstDraftPartyRoles']);
+    }
+    expect(
+      issues({
+        ...draft,
+        stories: [...draft.stories, { ...story!, id: 'alternative-payment' }],
+      }),
+    ).toEqual(['firstDraftSingleStory']);
+    const withAlternative = structuredClone(draft);
+    withAlternative.assumptions!.push({
+      ...withAlternative.assumptions![0]!,
+      id: 'pay-in-cash',
+      category: 'variation_point',
+      summary: '备选付款方式',
+      currentChoice: '银行转账',
+      alternatives: [
+        { id: 'cash', label: '现金', businessEffect: '改为门店交款' },
+      ],
+    });
+    expect(issues(withAlternative)).toEqual(['firstDraftPaymentMethod']);
+
+    const fixed = structuredClone(draft);
+    const billStep = fixed.stories[0]!.steps.find(({ id }) => id === 'bill')!;
+    const bill = fixed.entities.find(
+      ({ id }) => id === billStep.workObjectRef,
+    )!;
+    const total = bill.attributes!.find(({ name }) => name === 'total')!;
+    fixed.rules = fixed.rules.filter(({ id }) => id !== total.derivedByRuleRef);
+    delete total.derivedByRuleRef;
+    billStep.values.total = { currency: 'CNY', minorUnits: 11000 };
+    expect(evaluateScenario(fixed, story!.id).at(-1)).toMatchObject({
+      status: 201,
+      values: { total: { currency: 'CNY', minorUnits: 11000 } },
+    });
+    expect(issues(fixed)).toEqual(['firstDraftRepairPrice']);
+
+    const wrongFormula = structuredClone(draft);
+    const rule = wrongFormula.rules.find(
+      ({ target }) => target?.attribute === 'total',
+    )!;
+    const [alias] = Object.keys(rule.bindings);
+    const parts = `${alias}.parts_fee`;
+    rule.expression = `cnyAdd(cnyAdd(${parts}, ${parts}), {"currency": dyn("CNY"), "minorUnits": dyn(5000)})`;
+    expect(evaluateScenario(wrongFormula, story!.id).at(-1)).toMatchObject({
+      status: 201,
+      values: { total: { currency: 'CNY', minorUnits: 11000 } },
+    });
+    expect(issues(wrongFormula)).toEqual(['firstDraftRepairPrice']);
+  } finally {
+    await host.close();
   }
 });
 

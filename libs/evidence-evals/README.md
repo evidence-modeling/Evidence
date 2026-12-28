@@ -22,7 +22,7 @@ Review the actual stored evidence and each explicit approval. Keep private gatew
 
 ## Live first-draft regression
 
-`first-draft-quality.yaml` runs R01, A01, S06 and S07 alongside FD01–FD03 using the shipped modeling v2 task. The four restored cases reuse the archived requests, materials and business criteria; their live assertions grade the saved document and the workspace's publication receipt, not retired tool names. A staged preview is not a save, and a host-approved publication does not count as a direct save. Synthetic rehearsal samples must carry simulation provenance, and a new assumption or dispute must remain pending.
+`first-draft-quality.yaml` runs R01, A01, S06 and S07 alongside FD01–FD04 using the shipped modeling v2 task. The four restored cases reuse the archived requests, materials and business criteria; their live assertions grade the saved document and the workspace's publication receipt, not retired tool names. FD04 checks that an ordinary repair draft keeps one mainline, the two contracting duties, and no invented payment alternatives. It also varies the saved parts cost in replay to check that the bill correctly adds the fixed labor fee. A staged preview is not a save, and a host-approved publication does not count as a direct save. Synthetic rehearsal samples must carry simulation provenance, and a new assumption or dispute must remain pending.
 
 From the repository root, validate the config locally after building. Run the evaluation only with approved model and judge credentials and a private output path:
 
@@ -33,7 +33,7 @@ pnpm exec promptfoo eval -c libs/evidence-evals/promptfoo/first-draft-quality.ya
   --filter-pattern '^(R01|A01|S06|S07) ' --no-cache --no-share -o "$OUTPUT_JSON"
 ```
 
-Omit `--filter-pattern` to include FD01–FD03. Select the modeling provider and model with `EVIDENCE_EVAL_PROVIDER` and `EVIDENCE_EVAL_MODEL`; configure credentials in `EVIDENCE_PI_AGENT_DIR` or use `EVIDENCE_EVAL_API_KEY` for the selected provider. Configure the independent reply judge via `EVIDENCE_EVAL_GRADER` and its provider credentials. Reports contain model data and live evaluation is not release approval.
+Omit `--filter-pattern` to include FD01–FD04. Select the modeling provider and model with `EVIDENCE_EVAL_PROVIDER` and `EVIDENCE_EVAL_MODEL`; configure credentials in `EVIDENCE_PI_AGENT_DIR` or use `EVIDENCE_EVAL_API_KEY` for the selected provider. Configure the independent reply judge via `EVIDENCE_EVAL_GRADER` and its provider credentials. Reports contain model data and live evaluation is not release approval.
 
 ## Review and evolution regression
 

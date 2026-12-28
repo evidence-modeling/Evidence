@@ -1,9 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
+import { evaluateScenario } from '@evidence/fulfillment';
+import { createDomainGraph, type DomainGraph } from '@evidence/model-core';
 import {
   isContextEntity,
   isContractEntity,
   isEvidenceEntity,
+  isFulfillmentRequest,
   type DomainModelDocument,
+  type DomainStoryAST,
 } from '@evidence/schema';
 import type { CaseChecks } from './caseChecks.js';
 import type { ReplayFinding } from './replayPrefix.js';
@@ -154,10 +158,191 @@ function orderFindings(
   ];
 }
 
+const paymentMethod =
+  /(?:支付|付款|付费|收款|结算)(?:的)?(?:方式|渠道|手段)|(?:payment|settlement)[_ -]*(?:method|channel)/iu;
+const alternativePayment =
+  /^(?:现金|刷卡|扫码|微信|分期|cash)$|(?:用|收|付)现金|现金(?:支付|付款|结算)|(?:刷卡|扫码|微信|分期)(?:支付|付款)|支付宝|货到付款|\b(?:pay(?:ment)? in cash|credit card|debit card|alipay)\b/iu;
+const bankTransfer = /转账|电汇|bank[_ -]*transfer|wire[_ -]*transfer/iu;
+const partsCost =
+  /配件|零件|部件|parts?[_ -]*(?:cost|fee|price)|(?:cost|fee|price)[_ -]*parts?/iu;
+const billTotal =
+  /应付|总额|合计|账单金额|维修费|\bamount\b|total|payable|(?:amount[_ -]*)?due/iu;
+const cny = (minorUnits: number) => ({ currency: 'CNY', minorUnits });
+
+function repairPriceReplays(
+  draft: DomainModelDocument,
+  story: DomainStoryAST,
+  graph: DomainGraph,
+): boolean {
+  const replay = (document: DomainModelDocument) => {
+    try {
+      return evaluateScenario(document, story.id);
+    } catch {
+      return []; // An unreplayable draft provides no pricing evidence.
+    }
+  };
+  const baseline = replay(draft);
+  const bills = story.steps.flatMap((step, position) => {
+    const entity = graph.getEntity(step.workObjectRef);
+    if (!isFulfillmentRequest(entity)) return [];
+    const result = baseline.find(
+      ({ status, evidence }) =>
+        status === 201 &&
+        evidence?.location.storyId === story.id &&
+        evidence.location.stepId === step.id,
+    );
+    if (!result) return [];
+    return (entity.attributes ?? [])
+      .filter(
+        ({ name, label, valueType, derivedByRuleRef }) =>
+          valueType === 'money' &&
+          derivedByRuleRef &&
+          billTotal.test(`${name} ${label}`) &&
+          isDeepStrictEqual(result.values[name], cny(11000)),
+      )
+      .map(({ name }) => ({ stepId: step.id, position, name }));
+  });
+  const lastBill = bills.at(-1);
+  if (!lastBill) return false;
+  for (const [position, step] of story.steps.entries()) {
+    if (position > lastBill.position) break;
+    for (const { name, label, valueType } of graph.attributesOf(
+      step.workObjectRef,
+    )) {
+      if (
+        valueType !== 'money' ||
+        !partsCost.test(`${name} ${label}`) ||
+        !isDeepStrictEqual(step.values[name], cny(3000))
+      )
+        continue;
+      // Vary a submitted parts fee, not the derived result or later payment.
+      const steps = story.steps.slice(0, lastBill.position + 1);
+      steps[position] = {
+        ...step,
+        values: { ...step.values, [name]: cny(4700) },
+      };
+      const changed = replay({
+        ...draft,
+        stories: draft.stories.map((other) =>
+          other === story ? { ...story, steps } : other,
+        ),
+      });
+      if (
+        bills.some(
+          (bill) =>
+            bill.position >= position &&
+            changed.some(
+              ({ status, evidence, values }) =>
+                status === 201 &&
+                evidence?.location.storyId === story.id &&
+                evidence.location.stepId === bill.stepId &&
+                isDeepStrictEqual(values[bill.name], cny(12700)),
+            ),
+        )
+      )
+        return true;
+    }
+  }
+  return false;
+}
+
+function ordinaryRepairFindings(
+  before: DomainModelDocument,
+  draft: DomainModelDocument,
+): DraftCheck[] {
+  const graph = createDomainGraph(draft);
+  const previousStories = new Set(before.stories.map(({ id }) => id));
+  const newStories = draft.stories.filter(({ id }) => !previousStories.has(id));
+  const [story] = newStories;
+  const mainline = newStories.length === 1 && story?.kind === 'primary';
+  const contract =
+    story?.primaryContextRef && graph.rootContractOf(story.primaryContextRef);
+  const partyRoles = contract ? contract.roleRefs : undefined;
+  const previousEntityIds = new Set(before.entities.map(({ id }) => id));
+  const extraRoles: ReplayFinding[] =
+    partyRoles?.length === 2
+      ? []
+      : [
+          {
+            verdict: 'fail',
+            reason: 'Expected two party duties on the repair contract',
+          },
+        ];
+  for (const role of draft.entities) {
+    if (
+      role.category === 'role' &&
+      !previousEntityIds.has(role.id) &&
+      (role.kind !== 'party' || !partyRoles?.includes(role.id))
+    )
+      extraRoles.push({
+        verdict: 'fail',
+        reason: `Unnecessary ${role.kind} role ${role.key} outside the repair contract's duties`,
+      });
+  }
+  const priorAssumptions = new Map(
+    (before.assumptions ?? []).map((item) => [item.id, item]),
+  );
+  const paymentAlternatives: ReplayFinding[] = [];
+  for (const item of draft.assumptions ?? []) {
+    if (isDeepStrictEqual(priorAssumptions.get(item.id), item)) continue;
+    const aboutMethod = paymentMethod.test(item.summary);
+    if (
+      item.alternatives.some(
+        ({ label, businessEffect }) =>
+          alternativePayment.test(label) ||
+          alternativePayment.test(businessEffect) ||
+          (aboutMethod && !bankTransfer.test(label)),
+      )
+    )
+      paymentAlternatives.push({
+        verdict: 'fail',
+        reason: `Assumption ${item.id} introduces an unsupported alternative to bank transfer`,
+      });
+  }
+  return [
+    {
+      checkId: 'firstDraftPartyRoles',
+      path: 'finalDocument/entities',
+      findings: extraRoles,
+    },
+    {
+      checkId: 'firstDraftSingleStory',
+      path: 'finalDocument/stories',
+      findings: mainline
+        ? []
+        : [
+            {
+              verdict: 'fail',
+              reason: 'Expected one new mainline story and no extra scenarios',
+            },
+          ],
+    },
+    {
+      checkId: 'firstDraftPaymentMethod',
+      path: 'finalDocument/assumptions',
+      findings: paymentAlternatives,
+    },
+    {
+      checkId: 'firstDraftRepairPrice',
+      path: 'finalDocument',
+      findings:
+        story && repairPriceReplays(draft, story, graph)
+          ? []
+          : [
+              {
+                verdict: 'fail',
+                reason:
+                  'Expected the saved bill to derive CNY 80 plus actual parts cost: CNY 110 with the requested CNY 30 sample, and CNY 127 when it changes to CNY 47',
+              },
+            ],
+    },
+  ];
+}
+
 export function firstDraftFindings(
   before: DomainModelDocument,
   draft: DomainModelDocument,
-  { existingOrder }: Checks,
+  { existingOrder, ordinaryRepair }: Checks,
 ): DraftCheck[] {
   const deadlines: ReplayFinding[] = [];
   const thirdParties: ReplayFinding[] = [];
@@ -248,5 +433,6 @@ export function firstDraftFindings(
       findings: copiedAmounts,
     },
     ...(existingOrder ? orderFindings(before, draft, existingOrder) : []),
+    ...(ordinaryRepair ? ordinaryRepairFindings(before, draft) : []),
   ];
 }
