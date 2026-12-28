@@ -253,8 +253,13 @@ describe('roleifyConfirmation', () => {
     label: '付款能力',
   } as const;
 
-  it('replaces only the chosen direct reference and reuses the provider confirmation', () => {
+  it('replaces only the chosen direct reference, carrying its terms to the receiver', () => {
     const model = setup();
+    const direct = model.relationships.find(
+      ({ id }) => id === 'relation.payment-uses-wallet',
+    )!;
+    direct.notes = '只接收当前账单的回单';
+    direct.targetCardinality = { min: 1, max: 1 };
     const patch = runMutation(model, (draft) =>
       roleifyConfirmationMutator(draft, {
         targetConfirmationRef,
@@ -279,6 +284,8 @@ describe('roleifyConfirmation', () => {
           kind: 'references',
           sourceRef: targetConfirmationRef,
           targetRef: roleId,
+          notes: '只接收当前账单的回单',
+          targetCardinality: { min: 1, max: 1 },
         }),
         expect.objectContaining({
           kind: 'plays_role',
@@ -295,6 +302,37 @@ describe('roleifyConfirmation', () => {
     ).toBe(false);
     expect(strictValidateDomainModel(patch.document).issues).toEqual([]);
     expect(patch.undo()).toStrictEqual(model);
+  });
+
+  it('does not adopt a populated role containing an unaccepted confirmation', () => {
+    const model = setup();
+    const other = '580e4062-c2df-53c9-acaa-b0ff97d0ecf6';
+    const original = 'b81ef2d8-0abd-54a7-a0d8-71f63d05e09a';
+    const prepared = runMutation(model, (draft) =>
+      roleifyConfirmationMutator(draft, {
+        targetConfirmationRef,
+        providerConfirmationRef: other,
+        socket: createSocket,
+      }),
+    ).document;
+    const socket = prepared.entities.find(
+      ({ key }) => key === createSocket.key,
+    )!;
+    const detached = {
+      ...prepared,
+      relationships: prepared.relationships.filter(
+        (edge) => edge.kind !== 'references' || edge.targetRef !== socket.id,
+      ),
+    };
+    expect(() =>
+      runMutation(detached, (draft) =>
+        roleifyConfirmationMutator(draft, {
+          targetConfirmationRef,
+          providerConfirmationRef: original,
+          socket: { mode: 'reuse', ref: socket.id },
+        }),
+      ),
+    ).toThrow('该位置已有其他提供方');
   });
 
   it('adds a second confirmed provider to the same socket without duplicating the consumer link', () => {

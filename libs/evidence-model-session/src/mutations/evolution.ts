@@ -96,40 +96,30 @@ export function spawnVariation(
 
 export function invertDependency(
   draft: DomainModelDocument,
+  before: DomainModelDocument,
   targetConfirmationRef: string,
   providerConfirmationRef: string,
   socket: Extract<AuthoringCommand, { op: 'invert_dependency' }>['socket'],
 ) {
-  // A real confirmation alone is not evidence that this receiver accepts it.
-  // Require the concrete dependency or an explicitly chosen existing socket.
-  const accepts = (ref: string) =>
-    draft.relationships.some(
-      (edge) =>
-        edge.kind === 'references' &&
-        (edge.flowKind ?? 'primary') === 'primary' &&
-        edge.sourceRef === targetConfirmationRef &&
-        edge.targetRef === ref,
-    );
-  if (
-    !accepts(providerConfirmationRef) &&
-    !(socket.mode === 'reuse' && accepts(socket.ref))
-  )
-    fail(
-      'operator.rejected',
-      '未找到实际的确认引用或明确接收该凭证的已有角色。',
-    );
-
-  return roleifyConfirmationMutator(draft, {
-    targetConfirmationRef,
-    providerConfirmationRef,
-    socket:
-      socket.mode === 'create'
-        ? {
-            mode: 'create',
-            key: uniqueEntityKey('role', socket.label, modelEntityKeys(draft)),
-            name: socket.label,
-            label: socket.label,
-          }
-        : socket,
-  });
+  return roleifyConfirmationMutator(
+    draft,
+    {
+      targetConfirmationRef,
+      providerConfirmationRef,
+      socket:
+        socket.mode === 'create'
+          ? {
+              mode: 'create',
+              key: uniqueEntityKey(
+                'role',
+                socket.label,
+                modelEntityKeys(draft),
+              ),
+              name: socket.label,
+              label: socket.label,
+            }
+          : socket,
+    },
+    before,
+  );
 }

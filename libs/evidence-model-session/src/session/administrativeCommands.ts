@@ -47,6 +47,7 @@ const RecordAssumptionsSchema =
 export function applyAdministrativeCommand(
   draft: DomainModelDocument,
   command: AdministrativeCommand,
+  before: DomainModelDocument,
 ): OperatorResult | void {
   const { op, ...input } = command;
   switch (op) {
@@ -98,11 +99,15 @@ export function applyAdministrativeCommand(
           input,
         );
       if (socket.mode === 'reuse') socket.ref = entityIdOf(draft, socket.ref);
-      return roleifyConfirmationMutator(draft, {
-        targetConfirmationRef: entityIdOf(draft, targetConfirmationRef),
-        providerConfirmationRef: entityIdOf(draft, providerConfirmationRef),
-        socket,
-      });
+      return roleifyConfirmationMutator(
+        draft,
+        {
+          targetConfirmationRef: entityIdOf(draft, targetConfirmationRef),
+          providerConfirmationRef: entityIdOf(draft, providerConfirmationRef),
+          socket,
+        },
+        before,
+      );
     }
   }
 }

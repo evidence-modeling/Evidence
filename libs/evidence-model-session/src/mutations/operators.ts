@@ -1,6 +1,8 @@
 import type { RoleifyConfirmationIntent } from '../operators/inputSchemas.js';
 import {
+  equalJsonData,
   isFulfillmentConfirmation,
+  isFulfillmentRequest,
   type EntityCreation,
   type DomainModelDocument,
 } from '@evidence/schema';
@@ -12,7 +14,10 @@ import {
   modelEntityKeys,
   uniqueEntityKey,
 } from './entityMutations.js';
-import { createRelationshipMutator } from './relationshipMutations.js';
+import {
+  createRelationshipMutator,
+  deleteRelationshipMutator,
+} from './relationshipMutations.js';
 import {
   assertEntityPlacement,
   assertId,
@@ -193,8 +198,13 @@ export function expandContextRoleOperator(
 export const roleifyConfirmationMutator = (
   document: DomainModelDocument,
   intent: RoleifyConfirmationIntent,
+  before = document,
 ): OperatorResult => {
-  const { targetConfirmationRef, providerConfirmationRef } = intent;
+  const {
+    targetConfirmationRef,
+    providerConfirmationRef,
+    socket: requested,
+  } = intent;
   const target = requireEntity(document, targetConfirmationRef);
   const provider = requireEntity(document, providerConfirmationRef);
   if (
@@ -211,32 +221,87 @@ export const roleifyConfirmationMutator = (
   requireContractContext(document, target.contextRef);
   requireContractContext(document, provider.contextRef);
 
-  const autoSocket = (): Exclude<
-    RoleifyConfirmationIntent['socket'],
-    { mode: 'auto' }
-  > => {
-    const role = document.relationships
-      .filter(
-        (edge) => edge.kind === 'plays_role' && edge.sourceRef === provider.id,
+  const isPrimary = (edge: DomainModelDocument['relationships'][number]) =>
+    (edge.flowKind ?? 'primary') === 'primary';
+  const accepts = (edge: DomainModelDocument['relationships'][number]) =>
+    edge.kind === 'references' &&
+    edge.sourceRef === target.id &&
+    isPrimary(edge);
+  const approved = before.relationships.filter(accepts);
+  const direct = approved.filter(({ targetRef }) => targetRef === provider.id);
+  if (direct.length > 1)
+    fail(
+      'operator.rejected',
+      '同一确认有多条直接引用，不能将它们合并为一个凭证角色。',
+    );
+  if (
+    !direct.length &&
+    !(
+      requested.mode === 'reuse' &&
+      approved.some(({ targetRef }) => targetRef === requested.ref)
+    )
+  )
+    fail(
+      'operator.rejected',
+      '未找到实际的确认引用或明确接收该凭证的已有角色。',
+    );
+
+  for (const confirmation of [target, provider]) {
+    if (
+      !document.relationships.some((edge) => {
+        if (
+          edge.kind !== 'references' ||
+          edge.sourceRef !== confirmation.id ||
+          !isPrimary(edge)
+        )
+          return false;
+        const request = document.entities.find(
+          ({ id }) => id === edge.targetRef,
+        );
+        return (
+          isFulfillmentRequest(request) &&
+          request.contextRef === confirmation.contextRef
+        );
+      })
+    )
+      fail('operator.rejected', '只能接入有实际履约请求的确认凭证。');
+  }
+
+  let socket: Exclude<RoleifyConfirmationIntent['socket'], { mode: 'auto' }>;
+  if (requested.mode === 'auto') {
+    // Do not repurpose a socket solely because the same provider plays it.
+    const matching = new Set<string>();
+    for (const { targetRef } of approved) {
+      const role = document.entities.find(({ id }) => id === targetRef);
+      if (
+        role?.category === 'role' &&
+        role.kind === 'evidence' &&
+        role.contextRef === target.contextRef &&
+        before.relationships.some(
+          (edge) =>
+            edge.kind === 'plays_role' &&
+            isPrimary(edge) &&
+            edge.sourceRef === provider.id &&
+            edge.targetRef === role.id,
+        )
       )
-      .map((edge) =>
-        document.entities.find((entity) => entity.id === edge.targetRef),
-      )
-      .find(
-        (entity) =>
-          entity?.category === 'role' &&
-          entity.kind === 'evidence' &&
-          entity.contextRef === target.contextRef,
+        matching.add(role.id);
+    }
+    if (matching.size > 1)
+      fail(
+        'operator.rejected',
+        '有多个已接收这张凭证的位置，请指定实际使用的位置。',
       );
-    if (role) return { mode: 'reuse', ref: role.id };
-    return {
-      mode: 'create',
-      key: uniqueEntityKey('role', provider.key, modelEntityKeys(document)),
-      name: provider.name,
-      label: provider.label,
-    };
-  };
-  const socket = intent.socket.mode === 'auto' ? autoSocket() : intent.socket;
+    const ref = matching.values().next().value;
+    socket = ref
+      ? { mode: 'reuse', ref }
+      : {
+          mode: 'create',
+          key: uniqueEntityKey('role', provider.key, modelEntityKeys(document)),
+          name: provider.name,
+          label: provider.label,
+        };
+  } else socket = requested;
   const identity =
     socket.mode === 'create'
       ? allocateEntityIdentities(document, [socket.key])[0]!
@@ -262,45 +327,82 @@ export const roleifyConfirmationMutator = (
       role.contextRef !== target.contextRef
     )
       fail('operator.rejected', '只能复用核心合同内的凭证角色。');
+    const links = document.relationships.filter(
+      ({ targetRef }) => targetRef === socketId,
+    );
+    const players = links.filter(({ kind }) => kind === 'plays_role');
+    const alreadyPlays = players.some(
+      ({ sourceRef }) => sourceRef === provider.id,
+    );
+    if (
+      !alreadyPlays &&
+      links.some(
+        (edge) =>
+          edge.kind === 'references' &&
+          isPrimary(edge) &&
+          edge.sourceRef !== target.id,
+      )
+    )
+      fail(
+        'operator.rejected',
+        '这个凭证位置也被其他业务使用，不能同时改变它们接收的凭证。',
+      );
+    if (
+      !approved.some(({ targetRef }) => targetRef === socketId) &&
+      players.some(
+        ({ sourceRef }) =>
+          sourceRef !== provider.id &&
+          !approved.some(({ targetRef }) => targetRef === sourceRef),
+      )
+    )
+      fail(
+        'operator.rejected',
+        '该位置已有其他提供方，不能连带接收未认可的凭证。',
+      );
   }
 
+  const original = direct[0];
+  const termsOf = (edge: DomainModelDocument['relationships'][number]) => {
+    const { sourceCardinality, targetCardinality, notes } = edge;
+    return {
+      ...(sourceCardinality && { sourceCardinality }),
+      ...(targetCardinality && { targetCardinality }),
+      ...(notes && { notes }),
+    };
+  };
   const ensureLink = (
     kind: 'references' | 'plays_role',
     sourceRef: string,
     label: string,
   ) => {
-    if (
-      document.relationships.some(
-        (edge) =>
-          edge.kind === kind &&
-          (edge.flowKind === undefined || edge.flowKind === 'primary') &&
-          edge.sourceRef === sourceRef &&
-          edge.targetRef === socketId,
-      )
-    )
+    const existing = document.relationships.find(
+      (edge) =>
+        edge.kind === kind &&
+        isPrimary(edge) &&
+        edge.sourceRef === sourceRef &&
+        edge.targetRef === socketId,
+    );
+    const directTerms =
+      kind === 'references' && original ? original : undefined;
+    const inherited = directTerms && termsOf(directTerms);
+    if (existing) {
+      if (inherited && !equalJsonData(inherited, termsOf(existing)))
+        fail('operator.rejected', '已有接收关系与原引用的限制不同，不能合并。');
       return;
+    }
     const edge = createRelationshipMutator(document, {
       type: 'relationship',
       id: `relation.${requireEntity(document, sourceRef).key}-${kind === 'references' ? 'uses' : 'plays'}-${requireEntity(document, socketId).key}`,
       kind,
       sourceRef,
       targetRef: socketId,
-      label,
+      label: directTerms?.label ?? label,
+      ...inherited,
     });
     createdIds.push(edge.id);
   };
   ensureLink('references', target.id, '确认引用履约能力角色');
   ensureLink('plays_role', provider.id, '外部履约确认扮演能力角色');
-  const relationships = document.relationships.filter(
-    (edge) =>
-      !(
-        edge.kind === 'references' &&
-        (edge.flowKind === undefined || edge.flowKind === 'primary') &&
-        edge.sourceRef === target.id &&
-        edge.targetRef === provider.id
-      ),
-  );
-  if (relationships.length !== document.relationships.length)
-    document.relationships = relationships;
+  if (original) deleteRelationshipMutator(document, original.id);
   return { createdIds };
 };

@@ -53,7 +53,7 @@ export function applyHostCommand(
     case 'rename_flow':
     case 'rename_ubiquitous_term':
     case 'roleify_and_invert_dependency':
-      return applyAdministrativeCommand(draft, command);
+      return applyAdministrativeCommand(draft, command, before);
     case 'delete_flows':
     case 'domain_story':
     case 'read_story':

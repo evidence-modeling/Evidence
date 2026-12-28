@@ -263,6 +263,7 @@ export function executeCommands(
             const { socket } = cmd;
             const result = invertDependency(
               draft,
+              before,
               ctx.id(cmd.targetConfirmationRef),
               ctx.id(cmd.providerConfirmationRef),
               socket.mode === 'reuse'
