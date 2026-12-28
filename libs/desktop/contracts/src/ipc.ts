@@ -114,12 +114,7 @@ export interface EvidenceDesktopApi {
       rootPath: string;
       baseDir: string;
     }>;
-    /** Optionally hand a new workspace window the source for its first canvas turn. */
-    openEditorWindow: (
-      rootPath: string,
-      initialPrompt?: string,
-      startAiDraft?: boolean,
-    ) => Promise<void>;
+    openEditorWindow: (rootPath: string) => Promise<void>;
     /** Read-only authoring preview; it never triggers disk sync. */
     deliveryLivePreview: (
       input: WorkspaceRevisionQuery,

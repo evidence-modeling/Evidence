@@ -13,7 +13,7 @@ import {
   EVIDENCE_IPC_CHANNELS,
   getProjectExampleUrl,
 } from '@evidence/desktop-contracts/ipc';
-import { listEditorWindows } from './windows';
+import { listEditorWindows, type openEditorWindow } from './windows';
 import type { WorkspaceWindows } from './workspaceWindows';
 import type {
   CreateProjectDialogResult,
@@ -68,13 +68,7 @@ export interface ProjectIpcOptions {
   projectCatalog: ProjectCatalog;
   preferences: Pick<ReturnType<typeof createAppPreferences>, 'get'>;
   closeDashboardFor?: (sender: WebContents) => void;
-  openEditorWindow: (
-    rootPath: string,
-    initialPrompt?: string,
-    startAiDraft?: boolean,
-    modeling?: ProjectSourceHandoff['modeling'],
-    newWindow?: boolean,
-  ) => unknown;
+  openEditorWindow: (...args: Parameters<typeof openEditorWindow>) => unknown;
   ownsProject?: (sender: WebContents, rootPath: string) => boolean;
   takeInitialPrompt?: (sender: WebContents) => ProjectSourceHandoff | undefined;
   projects: WorkspaceWindows;
@@ -192,7 +186,6 @@ export function registerProjectIpc({
   ipcMain.handle(
     EVIDENCE_IPC_CHANNELS.startDraft,
     async ({ sender }, input: StartDraftInput) => {
-      const modeling = input?.modeling;
       if (
         !isDashboard(sender) ||
         !input ||
@@ -200,25 +193,16 @@ export function registerProjectIpc({
         !input.name.trim() ||
         typeof input.initialPrompt !== 'string' ||
         !input.initialPrompt.trim() ||
-        (input.startAiDraft !== undefined &&
-          typeof input.startAiDraft !== 'boolean') ||
-        (modeling !== undefined &&
-          (!modeling ||
-            (modeling.mode !== 'automatic' &&
-              modeling.mode !== 'rapid' &&
-              modeling.mode !== 'guided') ||
-            (modeling.source !== undefined && modeling.source !== 'file')))
+        typeof input.startAiDraft !== 'boolean'
       )
         return { success: false, error: '缺少有效的业务原文。' } as const;
-      const result = await projects.create({ name: input.name });
+      const { name, initialPrompt, startAiDraft } = input;
+      const result = await projects.create({ name });
       if (!result.success) return result;
       try {
-        await openEditorWindow(
-          result.project.rootPath,
-          input.initialPrompt,
-          input.startAiDraft,
-          modeling,
-        );
+        await openEditorWindow(result.project.rootPath, {
+          handoff: { initialPrompt, startAiDraft },
+        });
         if (
           (await preferences.get().catch(() => undefined))
             ?.closeDashboardOnOpen !== false
@@ -373,27 +357,15 @@ export function registerProjectIpc({
         !ownsProject(sender, root)
       )
         throw Error('INVALID_WORKSPACE_HANDLE');
-      await openEditorWindow(root, undefined, undefined, undefined, true);
+      await openEditorWindow(root, { newWindow: true });
     },
   );
   ipcMain.handle(
     EVIDENCE_IPC_CHANNELS.openEditorWindow,
-    async (
-      { sender },
-      rootPath: string,
-      initialPrompt?: string,
-      startAiDraft?: boolean,
-    ) => {
+    async ({ sender }, rootPath: string) => {
       if (!(await authorized(sender, rootPath)))
         throw new Error('缺少项目路径。');
-      if (
-        initialPrompt !== undefined &&
-        (typeof initialPrompt !== 'string' || !initialPrompt.trim())
-      )
-        throw new Error('业务原文为空或格式无效。');
-      if (startAiDraft !== undefined && typeof startAiDraft !== 'boolean')
-        throw new Error('起草选项无效。');
-      await openEditorWindow(rootPath, initialPrompt, startAiDraft);
+      await openEditorWindow(rootPath);
       if (
         closeDashboardFor &&
         (await preferences.get().catch(() => undefined))

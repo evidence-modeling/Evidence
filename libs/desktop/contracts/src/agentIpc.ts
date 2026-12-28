@@ -36,7 +36,6 @@ export interface ReviewDiscussion {
   sequence?: number;
 }
 
-type GuidedModeling = 'retell' | 'discuss' | 'write' | 'handover';
 export type InquiryFocus = (
   | {
       kind: 'entities';
@@ -47,7 +46,6 @@ export type InquiryFocus = (
   | { kind: 'relationship'; edgeId: string }
 ) & {
   readOnly?: true;
-  guidedModeling?: GuidedModeling;
   inquiry?: 'trace';
 };
 
@@ -64,8 +62,6 @@ export type AgentTurnFocus =
         | { kind: 'assumption'; revision: number; previewId: string }
         | { kind: 'dispute'; revision: number };
       reviewDiscussion?: ReviewDiscussion;
-      guidedModeling?: GuidedModeling | 'start';
-      modelingMaterial?: true;
       rehearsal?: RehearsalScope;
     };
 

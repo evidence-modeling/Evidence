@@ -3,10 +3,7 @@ import { remoteProjection } from '../state/remoteProjection';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { EditorSnapshot } from '@evidence/model-session/view';
 import { isEvidenceEntity } from '@evidence/schema';
-import type {
-  EvidenceProjectSummary,
-  ProjectModelingLaunch,
-} from '@evidence/desktop-contracts/projects';
+import type { EvidenceProjectSummary } from '@evidence/desktop-contracts/projects';
 import { WorkbenchSaveStatus } from '../components/WorkbenchSaveStatus';
 import { CommandPalette } from '../components/command/CommandPalette';
 import {
@@ -68,7 +65,6 @@ export const EditorScreen = ({ rootPath }: { rootPath: string }) => {
           persistenceId,
           initialPrompt,
           startAiDraft,
-          modeling: modelingLaunch,
         }) => (
           <EditorWorkspace
             project={project}
@@ -76,7 +72,6 @@ export const EditorScreen = ({ rootPath }: { rootPath: string }) => {
             persistenceId={persistenceId}
             initialPrompt={initialPrompt}
             startAiDraft={startAiDraft}
-            modelingLaunch={modelingLaunch}
           />
         )}
       </ProjectLoader>
@@ -90,7 +85,6 @@ interface EditorWorkspaceProps {
   snapshot: EditorSnapshot;
   initialPrompt?: string;
   startAiDraft?: boolean;
-  modelingLaunch?: ProjectModelingLaunch;
 }
 
 const EditorWorkspace = ({
@@ -99,7 +93,6 @@ const EditorWorkspace = ({
   persistenceId,
   initialPrompt,
   startAiDraft,
-  modelingLaunch,
 }: EditorWorkspaceProps) => {
   const [projection] = useState(() => {
     return remoteProjection(
@@ -648,9 +641,7 @@ const EditorWorkspace = ({
               sendRef={sendRef}
               initialPrompt={initialPrompt}
               startAiDraft={startAiDraft}
-              initialMode={
-                initialPrompt && modelingLaunch?.mode !== 'guided' ? 'W' : 'R'
-              }
+              initialMode={initialPrompt ? 'W' : 'R'}
             />
           }
         >

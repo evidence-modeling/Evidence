@@ -103,10 +103,10 @@ export function closeDashboardFor(sender: WebContents) {
  */
 export const openEditorWindow = async (
   rootPath: string,
-  initialPrompt?: string,
-  startAiDraft?: boolean,
-  modeling?: ProjectSourceHandoff['modeling'],
-  newWindow = false,
+  {
+    handoff,
+    newWindow,
+  }: { handoff?: ProjectSourceHandoff; newWindow?: boolean } = {},
 ): Promise<BrowserWindow> => {
   // A symlink and its target must never open independent writers.
   try {
@@ -121,7 +121,7 @@ export const openEditorWindow = async (
       )?.[0];
 
   if (existing !== undefined) {
-    if (initialPrompt !== undefined)
+    if (handoff)
       throw new Error('此工作区已在打开的工作台中，请关闭该窗口后重试。');
     if (existing.isMinimized()) existing.restore();
     existing.focus();
@@ -152,12 +152,7 @@ export const openEditorWindow = async (
 
   editorWindowOpenCount += 1;
   editorWindows.set(window, rootPath);
-  if (initialPrompt !== undefined)
-    initialPrompts.set(window.webContents, {
-      initialPrompt,
-      ...(startAiDraft !== undefined && { startAiDraft }),
-      ...(modeling && { modeling }),
-    });
+  if (handoff) initialPrompts.set(window.webContents, handoff);
   window.on('closed', () => {
     editorWindows.delete(window);
   });

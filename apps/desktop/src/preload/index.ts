@@ -125,13 +125,7 @@ const api: EvidenceDesktopApi = {
     removeRecent: request(WORKSPACE.projectsRemoveRecent),
     revealInFinder: request(WORKSPACE.projectsRevealInFinder),
     resolveDefaultPath: request(WORKSPACE.projectsResolveDefaultPath),
-    openEditorWindow: (rootPath, initialPrompt, startAiDraft) =>
-      ipcRenderer.invoke(
-        WORKSPACE.openEditorWindow,
-        rootPath,
-        initialPrompt,
-        startAiDraft,
-      ),
+    openEditorWindow: request(WORKSPACE.openEditorWindow),
     deliveryLivePreview: queries.preview,
     deliveryImplementationContext: queries.implementationContext,
     openDocumentation: request(WORKSPACE.openDocumentation),

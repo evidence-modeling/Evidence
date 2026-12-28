@@ -39,9 +39,11 @@ it('shows the composer, featured starters and standalone templates before the fi
       name: '从业务原文开始构建你的履约模型',
     }),
   ).toBeVisible();
-  expect(screen.getByRole('textbox', { name: '业务原文' })).toBeVisible();
-  expect(screen.getByRole('radio', { name: '自动建模' })).toBeChecked();
-  expect(screen.getByRole('button', { name: '开始建模' })).toBeDisabled();
+  const form = within(screen.getByRole('form', { name: '业务原文' }));
+  expect(form.getByRole('textbox', { name: '业务原文' })).toBeVisible();
+  expect(form.getAllByRole('textbox')).toHaveLength(1);
+  expect(form.queryByRole('radiogroup')).not.toBeInTheDocument();
+  expect(form.getByRole('button', { name: '开始建模' })).toBeDisabled();
   expect(
     screen.queryByRole('region', { name: '最近打开的项目' }),
   ).not.toBeInTheDocument();
@@ -64,7 +66,7 @@ it('shows the composer, featured starters and standalone templates before the fi
     ),
   ).toBeVisible();
   expect(
-    await screen.findByText('材料直接起草，口述从事实开始，提问只读。'),
+    await screen.findByText('原文会发送给 AI，起草一版可审阅的履约模型。'),
   ).toBeVisible();
 });
 
@@ -123,11 +125,13 @@ it('filters by several patterns, offers related examples and opens a combined dr
   expect(input.value).toMatch(/询价报价.*\n周期计费/);
   expect(start).not.toHaveBeenCalled();
   const original = input.value;
-  fireEvent.click(screen.getByRole('button', { name: '打开草稿' }));
+  fireEvent.click(screen.getByRole('button', { name: '开始建模' }));
   await waitFor(() =>
-    expect(start).toHaveBeenCalledWith(
-      expect.objectContaining({ initialPrompt: original, startAiDraft: false }),
-    ),
+    expect(start).toHaveBeenCalledWith({
+      name: '新履约模型',
+      initialPrompt: original,
+      startAiDraft: false,
+    }),
   );
 });
 
@@ -286,7 +290,7 @@ it('expands on the AI shortcut, preserves the draft on collapse, and starts AI w
   expect(input).toHaveFocus();
   fireEvent.change(input, { target: { value: source } });
   fireEvent.keyDown(input, { key: 'Enter' });
-  expect(api.calls.open).toEqual([]);
+  expect(open).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '收起' }));
   const expand = screen.getByRole('button', { name: '展开' });
   expect(expand).toHaveFocus();
@@ -302,37 +306,11 @@ it('expands on the AI shortcut, preserves the draft on collapse, and starts AI w
       name: '新履约模型',
       initialPrompt: source,
       startAiDraft: true,
-      modeling: { mode: 'automatic' },
     }),
   );
   expect(api.calls.create).toEqual([]);
   expect(api.calls.showCreateDialog).toBe(0);
 });
-
-it.each([
-  ['guided', '引导式建模', '开始引导'],
-  ['rapid', '快速起草', '开始 AI 起草'],
-] as const)(
-  'hands the chosen %s mode and original material to the editor',
-  async (mode, label, submit) => {
-    const api = installDesktopApi({ createResult: created(suggestedPath) });
-    const startDraft = vi.spyOn(api.projects, 'startDraft');
-    renderWithAi();
-    const input = await screen.findByRole('textbox', { name: '业务原文' });
-    fireEvent.change(input, { target: { value: source } });
-    fireEvent.click(screen.getByRole('radio', { name: label }));
-    expect(startDraft).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole('button', { name: submit }));
-    await waitFor(() =>
-      expect(startDraft).toHaveBeenCalledWith({
-        name: '新履约模型',
-        initialPrompt: source,
-        startAiDraft: true,
-        modeling: { mode },
-      }),
-    );
-  },
-);
 
 it('keeps the draft when configuring AI and hands the text off without auto-sending when AI is unavailable', async () => {
   const api = installDesktopApi({ createResult: created(suggestedPath) });
@@ -359,13 +337,12 @@ it('keeps the draft when configuring AI and hands the text off without auto-send
   expect(screen.getByRole('textbox', { name: '业务原文' })).toHaveValue(source);
   fireEvent.click(screen.getByRole('button', { name: '忽略' }));
   expect(screen.queryByText('AI 尚未配置。')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '打开草稿' }));
+  fireEvent.click(screen.getByRole('button', { name: '开始建模' }));
   await waitFor(() =>
     expect(open).toHaveBeenCalledWith({
       name: '新履约模型',
       initialPrompt: source,
       startAiDraft: false,
-      modeling: { mode: 'automatic' },
     }),
   );
 });
@@ -393,32 +370,28 @@ it('drops a document anywhere to load it, without creating a project', async () 
   expect(api.calls.create).toEqual([]);
 });
 
-it.each([false, true])(
-  'keeps file provenance only when the submitted material is unchanged (edited: %s)',
-  async (edited) => {
-    const api = installDesktopApi({ createResult: created(suggestedPath) });
-    const startDraft = vi.spyOn(api.projects, 'startDraft');
-    const { container } = renderWithAi();
-    const input = await screen.findByRole('textbox', { name: '业务原文' });
-    const picker =
-      container.querySelector<HTMLInputElement>('input[type="file"]')!;
-    fireEvent.change(picker, {
-      target: { files: [new File([source], 'terms.txt')] },
-    });
-    await screen.findByText('已载入原文：terms.txt');
-    const question = '请问这张确认函能证明什么？';
-    if (edited) fireEvent.change(input, { target: { value: question } });
-    fireEvent.click(await screen.findByRole('button', { name: '开始建模' }));
-    await waitFor(() =>
-      expect(startDraft).toHaveBeenCalledWith({
-        name: '新履约模型',
-        initialPrompt: edited ? question : source,
-        startAiDraft: true,
-        modeling: { mode: 'automatic', ...(!edited && { source: 'file' }) },
-      }),
-    );
-  },
-);
+it('starts modeling with the edited document text, not the original file contents', async () => {
+  const api = installDesktopApi({ createResult: created(suggestedPath) });
+  const startDraft = vi.spyOn(api.projects, 'startDraft');
+  const { container } = renderWithAi();
+  const input = await screen.findByRole('textbox', { name: '业务原文' });
+  const picker =
+    container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  fireEvent.change(picker, {
+    target: { files: [new File([source], 'terms.txt')] },
+  });
+  await screen.findByText('已载入原文：terms.txt');
+  const edited = `${source}\n客户签收确认函后生效。`;
+  fireEvent.change(input, { target: { value: edited } });
+  fireEvent.click(screen.getByRole('button', { name: '开始建模' }));
+  await waitFor(() =>
+    expect(startDraft).toHaveBeenCalledWith({
+      name: '新履约模型',
+      initialPrompt: edited,
+      startAiDraft: true,
+    }),
+  );
+});
 
 it('loads a selected text file and lets a preset replace it without creating a project', async () => {
   const api = installDesktopApi({ projects: [] });
@@ -498,7 +471,6 @@ it.each([
         name: '新履约模型',
         initialPrompt,
         startAiDraft: true,
-        modeling: { mode: 'automatic' },
       }),
     );
   },

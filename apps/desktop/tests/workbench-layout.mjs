@@ -165,7 +165,7 @@ export async function checkDraft(dashboard, context) {
   ]) {
     await dashboard.setViewportSize({ width, height });
     const project = dashboard.getByRole('button', { name: '打开本地项目' });
-    const draft = dashboard.getByRole('button', { name: '打开草稿' });
+    const draft = dashboard.getByRole('button', { name: '开始建模' });
     assert(await project.getAttribute('aria-keyshortcuts'));
     assert(await draft.isDisabled());
     const medium = await checkControl(project, 'md');
@@ -199,7 +199,7 @@ export async function checkDraft(dashboard, context) {
     pressed: false,
   });
   await keepOpen.waitFor();
-  const open = dashboard.getByRole('button', { name: '打开草稿' });
+  const open = dashboard.getByRole('button', { name: '开始建模' });
   await open.waitFor();
   assert(await open.isDisabled());
   await dashboard.getByRole('button', { name: '软件采购开通' }).click();

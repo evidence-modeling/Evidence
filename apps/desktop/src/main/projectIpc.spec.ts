@@ -28,6 +28,7 @@ import {
   hasProjectExample,
 } from '@evidence/desktop-contracts/ipc';
 import type {
+  CreateProjectResult,
   OpenProjectResult,
   InspectDiskResult,
 } from '@evidence/desktop-contracts/projects';
@@ -515,24 +516,20 @@ describe('project persistence IPC', () => {
     );
     const dashboard = editor(1);
     const source = '客户提交开通申请。\n服务商出具开通确认函。';
+    const input = {
+      name: 'Procurement',
+      initialPrompt: source,
+      startAiDraft: false,
+    };
     try {
       const projectCatalog = createProjectCatalog({
+        draftDirectory: root,
         starterModelsDirectory,
         recentProjectsFile: path.join(root, 'recents.json'),
       });
       const projects = connect(projectCatalog, root, ownsEditorProject);
-      const created = await projects.create({
-        targetPath: root,
-        name: 'Procurement',
-        templateId: 'blank',
-      });
-      expect(created).toMatchObject({
-        success: true,
-        project: { modelId: 'procurement' },
-        document: { entities: [] },
-      });
       registerProjectIpc({
-        isDashboard: () => true,
+        isDashboard: (sender) => Object.is(sender, dashboard),
         projects,
         projectCatalog,
         preferences: createAppPreferences(root, root),
@@ -540,28 +537,43 @@ describe('project persistence IPC', () => {
         ownsProject: ownsEditorProject,
         takeInitialPrompt: takeEditorInitialPrompt,
       });
-      await expect(
-        invoke(channels.openEditorWindow, dashboard, root, {}),
-      ).rejects.toThrow('业务原文');
+      expect(await invoke(channels.startDraft, editor(2), input)).toMatchObject(
+        {
+          success: false,
+        },
+      );
+      expect(
+        await invoke(channels.startDraft, dashboard, {
+          ...input,
+          initialPrompt: '  ',
+        }),
+      ).toMatchObject({ success: false });
       mocks.loadURL.mockRejectedValueOnce(new Error('renderer unavailable'));
-      await expect(
-        invoke(channels.openEditorWindow, dashboard, root, source),
-      ).rejects.toThrow('renderer unavailable');
+      expect(await invoke(channels.startDraft, dashboard, input)).toEqual({
+        success: false,
+        error: 'renderer unavailable',
+      });
       expect(listEditorWindows()).toHaveLength(0);
-      await invoke(channels.openEditorWindow, dashboard, root, source, false);
+      const started = await invoke<CreateProjectResult>(
+        channels.startDraft,
+        dashboard,
+        input,
+      );
+      if (!started.success) throw Error(started.error);
+      const draftRoot = started.project.rootPath;
       expect(mocks.loadURL).toHaveBeenLastCalledWith(
-        `evidence://app/index.html#/editor?rootPath=${encodeURIComponent(root)}`,
+        `evidence://app/index.html#/editor?rootPath=${encodeURIComponent(draftRoot)}`,
       );
-      expect(await invoke(channels.open, dashboard, root)).not.toHaveProperty(
-        'initialPrompt',
-      );
+      expect(
+        await invoke(channels.open, dashboard, draftRoot),
+      ).not.toHaveProperty('initialPrompt');
       const [window] = listEditorWindows();
       if (!window) throw new Error('Expected the project editor to open');
       const contents = window.webContents;
       const opened = await invoke<OpenProjectResult>(
         channels.open,
         contents,
-        root,
+        draftRoot,
       );
       expect(opened).toMatchObject({
         success: true,
@@ -573,10 +585,16 @@ describe('project persistence IPC', () => {
       );
       if (!opened.success || !opened.persistenceId || !opened.sourceDigest)
         throw Error('Opening did not bind the editor');
+      const reopened = await invoke(channels.open, contents, draftRoot);
+      expect(reopened).toMatchObject({
+        success: true,
+        persistenceId: opened.persistenceId,
+      });
+      expect(reopened).not.toHaveProperty('initialPrompt');
       const reloaded = await invoke<OpenProjectResult>(
         channels.open,
         contents,
-        root,
+        draftRoot,
         {
           persistenceId: opened.persistenceId,
           sourceDigest: opened.sourceDigest,
@@ -1140,21 +1158,21 @@ it('starts a draft with source text and saves persisted changes into an existing
       openEditorWindow: open,
       ownsProject: (sender) => sender.id === draftEditor.id,
     });
-    const started = await invoke<
-      import('@evidence/desktop-contracts/projects').CreateProjectResult
-    >(channels.startDraft, editor(18), {
-      name: '维修业务',
-      initialPrompt: '修好后交付客户。',
-      startAiDraft: true,
-      modeling: { mode: 'guided', source: 'file' },
-    });
+    const started = await invoke<CreateProjectResult>(
+      channels.startDraft,
+      editor(18),
+      {
+        name: '维修业务',
+        initialPrompt: '修好后交付客户。',
+        startAiDraft: true,
+      },
+    );
     if (!started.success) throw new Error(started.error);
     const draftRoot = started.project.rootPath;
     expect(started.project.draft).toBe(true);
     expect(path.dirname(draftRoot)).toBe(draftDirectory);
-    expect(open).toHaveBeenCalledWith(draftRoot, '修好后交付客户。', true, {
-      mode: 'guided',
-      source: 'file',
+    expect(open).toHaveBeenCalledWith(draftRoot, {
+      handoff: { initialPrompt: '修好后交付客户。', startAiDraft: true },
     });
     expect(mocks.pickDirectory).not.toHaveBeenCalled();
     const loaded = await invoke<OpenProjectResult>(

@@ -200,7 +200,6 @@ export interface DesktopApiMock extends EvidenceDesktopApi {
     persistence: LivePersistenceInput[];
     flushPersistence: string[];
     openEditorWindow: string[];
-    importedSource: string[];
     showOpenDialog: number;
     showCreateDialog: number;
     create: CreateProjectInput[];
@@ -269,7 +268,6 @@ export const installDesktopApi = ({
     persistence: [],
     flushPersistence: [],
     openEditorWindow: [],
-    importedSource: [],
     showOpenDialog: 0,
     showCreateDialog: 0,
     create: [],
@@ -557,7 +555,7 @@ export const installDesktopApi = ({
 
         return createResult;
       },
-      startDraft: async ({ initialPrompt }) => {
+      startDraft: async () => {
         if (!createResult.success) return createResult;
         const result = {
           success: true,
@@ -565,7 +563,6 @@ export const installDesktopApi = ({
           document: createResult.document,
         } as const;
         calls.openEditorWindow.push(result.project.rootPath);
-        calls.importedSource.push(initialPrompt);
         return result;
       },
       saveDraft: async () => ({ success: false, canceled: true }),
@@ -709,10 +706,8 @@ export const installDesktopApi = ({
         const baseDir = preferences.preferences.defaultProjectsDir;
         return { rootPath: baseDir + '/' + name, baseDir };
       },
-      openEditorWindow: async (rootPath, initialPrompt) => {
+      openEditorWindow: async (rootPath) => {
         calls.openEditorWindow.push(rootPath);
-        if (initialPrompt !== undefined)
-          calls.importedSource.push(initialPrompt);
       },
 
       openDocumentation: async () => ({

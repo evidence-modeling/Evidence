@@ -7,19 +7,8 @@ import {
   type Ref,
 } from 'react';
 import { Paperclip, Sparkles } from 'lucide-react';
-import {
-  Button,
-  Card,
-  Input,
-  Kbd,
-  Textarea,
-  ToggleGroup,
-  ToggleGroupItem,
-} from '@evidence/desktop-ui-kit';
-import type {
-  EvidenceProjectSummary,
-  ModelingMode,
-} from '@evidence/desktop-contracts/projects';
+import { Button, Card, Kbd, Textarea } from '@evidence/desktop-ui-kit';
+import type { EvidenceProjectSummary } from '@evidence/desktop-contracts/projects';
 import { businessPresets } from '@evidence/model-core';
 import { BusinessMatchPreview } from './BusinessMatchPreview';
 import { ingestionFileAccept, readIngestionFile } from './readIngestionFile';
@@ -30,27 +19,6 @@ export interface ComposerHandle {
   suggest: (text: string) => void;
   loadFiles: (files: readonly File[]) => void;
 }
-
-const modelingModes = {
-  automatic: {
-    title: '自动建模',
-    submit: '开始建模',
-    hint: '材料直接起草，口述从事实开始，提问只读。',
-  },
-  rapid: {
-    title: '快速起草',
-    submit: '开始 AI 起草',
-    hint: '从业务材料起草履约主线，标出待拍板事项与争议举证。',
-  },
-  guided: {
-    title: '引导式建模',
-    submit: '开始引导',
-    hint: '从一笔业务出发，逐步核对动作和凭证。',
-  },
-} satisfies Record<
-  ModelingMode,
-  { title: string; submit: string; hint: string }
->;
 
 export function DashboardAiComposer({
   ref,
@@ -71,9 +39,8 @@ export function DashboardAiComposer({
 }) {
   const [collapsed, setCollapsed] = useState(true);
   const [content, setContent] = useState('');
-  const [mode, setMode] = useState<ModelingMode>('automatic');
   const [suggestion, setSuggestion] = useState<string>();
-  const [file, setFile] = useState<{ name: string; content: string }>();
+  const [fileName, setFileName] = useState<string>();
   const [busy, setBusy] = useState<'reading' | 'creating'>();
   const [error, setError] = useState<string>();
   const pending = useRef(false);
@@ -81,6 +48,7 @@ export function DashboardAiComposer({
   const source = useRef<HTMLTextAreaElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const sourceId = useId();
   const sourceHintId = useId();
   const expanded = !canCollapse || !collapsed;
   const blocked = disabled || Boolean(busy);
@@ -99,10 +67,10 @@ export function DashboardAiComposer({
     }
   }, [expanded]);
 
-  const updateSource = (text: string, origin?: typeof file) => {
+  const updateSource = (text: string, originName?: string) => {
     setContent(text);
     setSuggestion(undefined);
-    setFile(origin);
+    setFileName(originName);
     setError(undefined);
   };
   const loadFiles = async (files: readonly File[]) => {
@@ -113,7 +81,7 @@ export function DashboardAiComposer({
     setError(undefined);
     try {
       const imported = await readIngestionFile(files);
-      updateSource(imported.content, imported);
+      updateSource(imported.content, imported.name);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '无法读取业务原文。');
     } finally {
@@ -146,16 +114,10 @@ export function DashboardAiComposer({
         name: DEFAULT_PROJECT_NAME,
         initialPrompt: content,
         startAiDraft: aiConfigured,
-        modeling: {
-          mode,
-          ...(file &&
-            content.trim() === file.content.trim() && { source: 'file' }),
-        },
       });
       if (!result.success) throw new Error(result.error);
       onCreated(result.project);
       updateSource('');
-      setMode('automatic');
       setCollapsed(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '无法创建并打开模型。');
@@ -204,14 +166,9 @@ export function DashboardAiComposer({
       {!expanded ? (
         <div className="flex min-h-[52px] items-center gap-3 px-3 py-2">
           {mark}
-          <Input
-            readOnly
-            disabled={blocked}
-            aria-label="快速输入业务原文"
-            className="min-w-0 flex-1 cursor-text border-none bg-transparent px-0 shadow-none"
-            placeholder="讲一笔实际业务，粘贴合同或凭证，也可以直接提问…"
-            onFocus={focus}
-          />
+          <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+            讲一笔实际业务，或粘贴合同、凭证…
+          </p>
           {importButton}
           <Button
             ref={expandButton}
@@ -226,6 +183,7 @@ export function DashboardAiComposer({
         </div>
       ) : (
         <form
+          aria-labelledby={`${sourceId}-heading`}
           className="motion-safe:animate-surface-fade"
           onSubmit={(event) => {
             event.preventDefault();
@@ -235,8 +193,11 @@ export function DashboardAiComposer({
           <div className="flex flex-col gap-2.5 p-3.5">
             <div className="flex flex-wrap items-center gap-2">
               {mark}
-              <h2 className="mr-auto text-sm font-semibold">
-                从业务原文开始建模
+              <h2
+                id={`${sourceId}-heading`}
+                className="mr-auto text-sm font-semibold"
+              >
+                <label htmlFor={sourceId}>业务原文</label>
               </h2>
               <span className="font-mono text-[11px] text-muted-foreground">
                 .md / .txt / .docx
@@ -257,49 +218,27 @@ export function DashboardAiComposer({
                 </Button>
               )}
             </div>
-            {file && (
+            {fileName && (
               <p
                 role="status"
                 className="flex items-center gap-1.5 text-xs wrap-anywhere text-secondary-foreground"
               >
                 <Paperclip aria-hidden="true" className="size-3.5 shrink-0" />
-                已载入原文：{file.name}
+                已载入原文：{fileName}
               </p>
             )}
-            <ToggleGroup
-              aria-label="建模方式"
-              role="radiogroup"
-              type="single"
-              value={mode}
-              disabled={blocked}
-              onValueChange={(value) => {
-                if (
-                  value === 'automatic' ||
-                  value === 'rapid' ||
-                  value === 'guided'
-                )
-                  setMode(value);
-              }}
-            >
-              {Object.entries(modelingModes).map(([value, { title }]) => (
-                <ToggleGroupItem key={value} type="button" value={value}>
-                  {title}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
             <Textarea
               ref={source}
-              aria-label="业务原文"
+              id={sourceId}
+              name="business-source"
               aria-describedby={sourceHintId}
               value={content}
               readOnly={Boolean(busy)}
               disabled={disabled}
               className="min-h-24 resize-y bg-surface [@media(min-height:800px)]:min-h-36"
-              placeholder={
-                '讲一笔实际经历、粘贴合同或凭证，也可以直接提问。\n可以把文件拖到窗口任意位置。'
-              }
+              placeholder="讲一笔实际业务，或粘贴合同、凭证。也可以把文件拖到窗口任意位置。"
               onChange={(event) =>
-                updateSource(event.currentTarget.value, file)
+                updateSource(event.currentTarget.value, fileName)
               }
               onKeyDown={(event) => {
                 if (
@@ -386,7 +325,7 @@ export function DashboardAiComposer({
                   ? '正在打开建模工作区…'
                   : !aiConfigured
                     ? '原文会带到画布，不会自动发送给 AI。'
-                    : modelingModes[mode].hint}
+                    : '原文会发送给 AI，起草一版可审阅的履约模型。'}
             </p>
             <Button
               type="submit"
@@ -403,7 +342,7 @@ export function DashboardAiComposer({
                 className="size-4"
                 data-icon="inline-start"
               />
-              {aiConfigured ? modelingModes[mode].submit : '打开草稿'}
+              开始建模
               <span aria-hidden="true">{shortcut}↵</span>
             </Button>
           </div>

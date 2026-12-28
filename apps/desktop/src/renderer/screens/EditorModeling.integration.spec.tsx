@@ -838,7 +838,7 @@ describe('modeling conversation', () => {
       );
     },
   );
-  it('auto-starts a guided launch prompt read-only through modeling.start', async () => {
+  it('auto-starts new business material as a writable modeling task', async () => {
     const document = createDesktopStoryFixture();
     const api = installDesktopApi({
       openResult: {
@@ -848,7 +848,6 @@ describe('modeling conversation', () => {
         issues: [],
         initialPrompt: '梳理采购履约流程',
         startAiDraft: true,
-        modeling: { mode: 'guided' },
       },
     });
     const modeling = spyModelingRequests(api);
@@ -856,10 +855,12 @@ describe('modeling conversation', () => {
     await readyCanvas();
     await waitFor(() => expect(modeling.starts).toHaveLength(1));
     expect(modeling.starts[0]).toMatchObject({
-      mode: 'R',
+      mode: 'W',
       action: { kind: 'prompt', text: '梳理采购履约流程' },
     });
-    expect(modeling.starts).toHaveLength(1);
+    expect(composer().getByRole('textbox', { name: '业务场景' })).toHaveValue(
+      '',
+    );
   });
 
   it('keeps a source-only handoff in the composer without starting a task', async () => {
@@ -872,7 +873,6 @@ describe('modeling conversation', () => {
         issues: [],
         initialPrompt: '导入资料原文',
         startAiDraft: false,
-        modeling: { mode: 'automatic', source: 'file' },
       },
     });
     const modeling = spyModelingRequests(api);
