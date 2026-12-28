@@ -337,8 +337,10 @@ restarting Desktop. Do not share the token or client configuration.
 Use `tools/list`, then `get_state`, to verify the grant and workspace. For an
 independent workspace use `evidence mcp --stdio --workspace .` (read-only by default).
 Explicit `--edit` enables independent modeling; close other writers first. It does
-not inherit desktop approvals or canvas state. Legacy MCP tools and in-progress tasks are
-not compatible with modeling v2. See [MCP configuration and upgrade](../docs/en/how-to/ai-and-mcp.md#upgrade-to-modeling-v2).
+not inherit desktop approvals or canvas state. V3 keeps the six modeling tools,
+but `read_guide` takes a path instead of a topic list or continuation cursor.
+Re-register managed clients when upgrading from v2, reload their MCP configuration,
+and start a new task. See [MCP configuration and upgrade](../docs/en/how-to/ai-and-mcp.md#upgrade-to-modeling-v3).
 
 ## Application icons
 

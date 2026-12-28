@@ -28,13 +28,13 @@ Record the running tool version, then check the workspace source, the shape of e
 
 ## Versions, snapshots and digests
 
-- CLI SemVer identifies the installed package. The MCP transport version, Evidence modeling protocol v2, app-server pairing, EML and the stored model are separate contracts. Neither OpenAPI version identifies the CLI.
+- CLI SemVer identifies the installed package. The MCP transport version, Evidence modeling protocol v3, app-server pairing, EML and the stored model are separate contracts. Neither OpenAPI version identifies the CLI.
 - For each example, record its repository and commit SHA and the version and origin of the CLI that verified it. Include the build ID for a candidate package.
 - `evidence inspect --digest --json` returns `sourceDigest` for source paths and bytes. Implementation and acceptance documents use `kind`, `source` and `data`. `source.modelDigest` identifies the normalized model and `source.policyDigest` identifies the delivery policy. Use the manifest’s `byteDigest` to check individual files.
 
 ## Breaking changes
 
-Modeling v2 replaces the legacy tool surface without aliases or payload translation. Existing model files are not rewritten by the protocol change. Re-register external clients, verify `tools/list`, migrate prompts and scripts, and begin a new task. Old grants and proposals are not reusable. See the [modeling v2 upgrade instructions](../how-to/ai-and-mcp#upgrade-to-modeling-v2).
+Modeling v3 keeps the six tools and changes how clients read bundled guidance. The v2 request shape is not translated. Existing model files are not rewritten by the protocol change. Re-register external clients, verify `tools/list`, migrate prompts and scripts, and begin a new task. Old grants and proposals are not reusable. See the [modeling v3 upgrade instructions](../how-to/ai-and-mcp#upgrade-to-modeling-v3).
 
 1. Preserve user models, configuration, handwritten files and historical reports. Update current consumers, CI templates and tests together. Run `evidence check` at the workspace root. Protect local edits and resolve ownership conflicts using the [workspace migration steps](./workspace-layout#migrate-an-existing-workspace).
 2. Run a full `evidence export` with the current CLI, followed by `evidence export --verify` for a read-only byte comparison. Fail explicitly on a version mismatch or stale input. Do not convert legacy products automatically, install an older tool or fall back to framework sources.

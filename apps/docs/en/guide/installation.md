@@ -16,7 +16,7 @@ covers:
 
 Evidence ships as a **Desktop Modeling Workbench** (Electron + React Flow) and a **Unified CLI** (`evidence`). Install the prebuilt desktop app for visual modeling, or use the CLI on its own to run checks and acceptance tests.
 
-Before starting a short task or connecting an MCP client, check that the installed build supports [modeling v2](../how-to/ai-and-mcp#upgrade-to-modeling-v2). Update Desktop and its bundled CLI together. A separately installed terminal CLI does not update Desktop.
+Before starting a short task or connecting an MCP client, check that the installed build supports [modeling v3](../how-to/ai-and-mcp#upgrade-to-modeling-v3). Update Desktop and its bundled CLI together. A separately installed terminal CLI does not update Desktop.
 
 ## Option 1: Prebuilt Desktop Installer
 

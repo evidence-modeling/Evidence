@@ -156,7 +156,7 @@ views {
     evidence.desktop-renderer -> evidence.desktop-host 'Sends modeling.start via projects.request'
     evidence.desktop-host -> evidence.cli 'Routes the request to the owning app-server workspace session'
     evidence.cli -> evidence.libs.evidence-runtime 'Dispatches to the editor-bound modeling port'
-    evidence.libs.evidence-runtime -> evidence.libs.evidence-protocol 'Parses the v2 request for the bound grant'
+    evidence.libs.evidence-runtime -> evidence.libs.evidence-protocol 'Parses the v3 modeling request for the bound grant'
     evidence.libs.evidence-runtime -> evidence.libs.evidence-compiler 'Compiles EML against the current snapshot'
     evidence.libs.evidence-runtime -> evidence.libs.evidence-model-session 'Preflights the ordered plan on an isolated draft'
     evidence.libs.evidence-runtime -> evidence.libs.evidence-model-io 'Commits with the editor lease and source guard'

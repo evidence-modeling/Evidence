@@ -1,6 +1,6 @@
 ---
 title: MCP Tools & Boundaries
-description: The six modeling v2 tools, task permissions, write receipts, and recovery.
+description: The six modeling v3 tools, task permissions, write receipts, and recovery.
 docType: reference
 nxProjects:
   - evidence-protocol
@@ -15,9 +15,9 @@ covers:
 
 # MCP Tools & Boundaries
 
-Built-in Pi and external MCP clients use the same modeling v2 request and response contracts. Pi calls the runtime directly; external clients use MCP. Standard `initialize.protocolVersion` identifies the MCP transport, not Evidence modeling version `2`.
+Built-in Pi and external MCP clients use the same modeling v3 request and response contracts. Pi calls the runtime directly; external clients use MCP. Standard `initialize.protocolVersion` identifies the MCP transport, not Evidence modeling version `3`.
 
-For a custom client, send `capabilities.experimental["evidence/modeling"] = { "version": 2 }` in `initialize` and check the same capability in the server response. Managed desktop registration supports clients that cannot set an experimental capability: HTTP registration supplies `Evidence-Modeling-Version: 2`, and the bundled stdio bridge supplies missing metadata. An explicit incompatible version fails. After successful negotiation, check `tools/list` and `get_state`. On HTTP, preserve `Mcp-Session-Id` on subsequent requests, including `DELETE` to end the session, and continue sending the bearer credential. See [Configure AI & MCP](../how-to/ai-and-mcp).
+For a custom client, send `capabilities.experimental["evidence/modeling"] = { "version": 3 }` in `initialize` and check the same capability in the server response. Managed desktop registration supports clients that cannot set an experimental capability: HTTP registration supplies `Evidence-Modeling-Version: 3`, and the bundled stdio bridge supplies missing metadata. An explicit incompatible version fails. After successful negotiation, check `tools/list` and `get_state`. On HTTP, preserve `Mcp-Session-Id` on subsequent requests, including `DELETE` to end the session, and continue sending the bearer credential. See [Configure AI & MCP](../how-to/ai-and-mcp).
 
 ## Permissions and tools
 
@@ -25,8 +25,8 @@ The host binds the workspace, model, caller and permissions. A tool request cann
 
 | Tool         | Modes     | Request and purpose                                                                                                                                                                                                                                                                                                                           |
 | ------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_state`  | R / W / A | Pass `{}`. Returns the current `base`, model, mode, selection, target, pending-item summary, guide version and budget. If `selection` is `null`, use the outline to choose a target.                                                                                                                                                          |
-| `read_guide` | R / W / A | Pass `topics` and an optional continuation `cursor`. Reads bundled guidance, not instructions from the workspace. Topics: `language`, `roles`, `fulfillment`, `money`, `time`, `journey`, `breach`, `review`, `repair`. At most two sections per page.                                                                                        |
+| `get_state`  | R / W / A | Pass `{}`. Returns the current `base`, model, mode, selection, target, pending-item summary, and guide version. If `selection` is `null`, use the outline to choose a target.                                                                                                                                                                 |
+| `read_guide` | R / W / A | Pass `{}` to open the bundled guide index or `{"path": "…"}` to read one entry. Guides do not read workspace files.                                                                                                                                                                                                                           |
 | `inspect`    | R / W / A | Pass `view`. Start with `outline` or `search` with `query`. `detail`, `sources`, `bindings`, `rule_scope`, `impact`, `report`, `openapi`, and `implementation` require `ref`. Engineering views are read-only: they do not publish or run HTTP acceptance. `operation` checks an original receipt using the caller's own operation reference. |
 | `execute`    | W / A     | The only write tool. Pass `operationId`, `base`, `description`, `intent` and either an EML `program` or `editId`, `editVersion`, `edits`. `preview` checks a draft; `apply` requests a commit.                                                                                                                                                |
 | `rehearse`   | R / W / A | Pass `ref`, `base` and `mode`. `replay` uses a saved example and takes no `changes`. `what_if` requires nonempty `changes` to vary example inputs, timestamps or evidence availability. It never edits rules or writes to the model.                                                                                                          |
@@ -35,6 +35,12 @@ The host binds the workspace, model, caller and permissions. A tool request cann
 `base` is the current `{revision, digest}`. Use the complete returned object, not a hand-entered digest or the revision alone. A `ref` is a host-issued `{kind, id}` in the current grant, not a title, displayed step number or path. Use `fields`, `depth` (0–2) and `limit` (default 10, maximum 30) to narrow supported queries. If a result has `nextCursor`, pass it with the same query; start again if the model or grant changes. Absence from the first page is not evidence an object is missing.
 
 You can also inspect relationships and API candidates. For `relationships`, use a context `ref` for internal and visible cross-context links, or an entity `ref` for its adjacent links. With full-model access, `topology` takes a model or context reference and pages through candidate boundaries and cross-context connections; `next_hops` takes a role reference and lists entry points when `routeId` is omitted. Pass a `routeId` from that result to inspect reachable links and actions. These are model projections, not authorization at a live endpoint or HTTP acceptance results.
+
+## Read guidance by path
+
+Start with `read_guide({})` (equivalent to `{"path": "index"}`), then follow the `related` links that suit the current task. You can also open a known path directly, such as `eml/language`, `methods/first-draft`, or `diagnostics/repair`. For example, follow the index to `methods/first-draft`, then open the runnable `patterns/repair-return` example.
+
+A successful result has `data` with `version`, `path`, `title`, `kind` (`index`, `guide`, `example`, or `diagnostic`), `text`, optional `examples` (an array of EML program strings), and `related` links (`path`, `title`, `when`). Each call returns one entry, with no pagination or multi-topic request. Pagination for `inspect` is unchanged. An unknown path returns `status: "invalid_arguments"` and `reason: "guide.not_found"`; use `next.path` to reopen the index. If a write diagnostic includes `guide`, read that value as a guide `path`.
 
 ## Example: inspect sources before previewing or rehearsing
 
@@ -50,7 +56,7 @@ These are the `name` and `arguments` objects for `tools/call`. Read the state an
 
 Use a returned story or step reference with `inspect` and `view: "sources"` or `"bindings"`. Request only the fields you need. For a saved story, call `rehearse` with `mode: "replay"`, the current `base` and the story reference. Read `passed`, the step coverage and the reported gaps; a successful tool call is not a passing rehearsal.
 
-Before writing, read the `language` guide and any relevant business topics with `read_guide`. This preview adds a party in an authorized writable model. Replace the illustrative `base` with the one from `get_state`. Use a new UUID for each new logical operation.
+Before writing, read `eml/language` and any relevant entries with `read_guide`. This preview adds a party in an authorized writable model. Replace the illustrative `base` with the one from `get_state`. Use a new UUID for each new logical operation.
 
 ```json
 {
@@ -67,7 +73,7 @@ Before writing, read the `language` guide and any relevant business topics with 
 
 EML is a bounded language for one edit, not JavaScript or a model source file. A preview neither saves nor approves. Inspect the diff, then use a new operation ID for `apply`. An EML program cannot wrap a lower-level operator name or a legacy JSON payload.
 
-To record an assumption or dispute, read the `review` guide and use `Assume` or `Dispute` to describe an item supported by business evidence. Saving a review item does not confirm the assumption or settle the dispute. EML cannot preapprove it or invent a source value.
+To record an assumption or dispute, read `eml/review` and use `Assume` or `Dispute` to describe an item supported by business evidence. Saving a review item does not confirm the assumption or settle the dispute. EML cannot preapprove it or invent a source value.
 
 ## Follow the actual receipt
 

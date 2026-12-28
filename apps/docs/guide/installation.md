@@ -16,7 +16,7 @@ covers:
 
 Evidence 由 **桌面建模工作台**（Electron + React Flow）与 **统一 CLI**（`evidence`）组成。可以安装桌面应用浏览模型与画布，也可以单独安装 CLI 运行检查和验收。
 
-使用短任务或连接 MCP 前，核对安装制品是否支持[建模 v2](../how-to/ai-and-mcp#upgrade-to-modeling-v2)。桌面与随包 CLI 成对更新；单独更新终端 CLI 不会改变桌面内的版本。
+使用短任务或连接 MCP 前，核对安装制品是否支持[建模 v3](../how-to/ai-and-mcp#upgrade-to-modeling-v3)。桌面与随包 CLI 成对更新；单独更新终端 CLI 不会改变桌面内的版本。
 
 ## 方式一：下载桌面安装包（推荐用于快速体验画布）
 

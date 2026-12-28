@@ -81,7 +81,7 @@ From the bottom **AI 指令** (AI Instructions), expand **画布 AI 对话** (Ca
 1. Launch the target client once so its configuration directory exists.
 2. Open and focus the intended Evidence editor. Start a new connection from that editor after switching projects, closing an editor, or letting the session expire.
 3. After restarting Desktop, select **文件 → 注册或更新 MCP 客户端…** to refresh the endpoint and token. If version negotiation fails, check that the generated configuration is active. For custom connections see [MCP setup](./ai-and-mcp).
-4. Reload MCP, look for four read-only tools in `tools/list`, and then confirm the model with `get_state`. The client cannot enable writes from a tool call. If you see an earlier tool set, follow the [client upgrade instructions](./ai-and-mcp#upgrade-to-modeling-v2).
+4. Reload MCP, look for four read-only tools in `tools/list`, and then confirm the model with `get_state`. The client cannot enable writes from a tool call. If you see an earlier tool set, follow the [client upgrade instructions](./ai-and-mcp#upgrade-to-modeling-v3).
 
 ---
 

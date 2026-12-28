@@ -27,11 +27,13 @@ Pi is Evidence's built-in modeling assistant. It interprets business language, f
 ## How a turn runs
 
 1. A task sent from **AI 指令** (AI Instructions) at the bottom of the desktop editor binds the target, grant and current revision, just like a CLI [short task](../reference/cli#modeling-workbench). Electron main handles window authorization, trusted confirmation and forwarding; the CLI runtime owns the write lease.
-2. `createModelingTask` prepares the current request, selection and verified material needed for this turn. `createPiModelingRunner` starts a fresh in-memory Pi session each turn. It disables discovery of workspace skills, extensions and context files, and disables built-in file and Shell tools. It does not replay old transcripts, roll up summaries or retry model requests automatically. It loads bundled guides as needed.
+2. `createModelingTask` prepares the current request, selection and verified material needed for this turn. `createPiModelingRunner` starts a fresh in-memory Pi session each turn. It disables discovery of workspace skills, extensions and context files, and disables built-in file and Shell tools. It does not replay old transcripts or roll up summaries. It retries a model request only when the provider confirms context overflow before emitting output and the runner can shrink the input by dropping an older tool result that can be fetched again. It reads one bundled guide at a time, following index links or diagnostic paths as needed.
 3. Pi calls the runtime modeling port directly. External MCP adapts the same [tool contract](../reference/mcp-tools) to a separate transport. Read-only tasks have neither the write tool nor the review tool. Replay, manual EML and delivery checks do not require a model service.
 4. **画布 AI 对话** (Canvas AI Conversation) displays actual tool outcomes. Temporary answer snapshots contain display text only and do not consume sequence numbers for sources, previews, approvals, commits or rehearsals. Final answers require citation, permission and revision checks. Changing the selection does not retarget a running task; a source is checked against the current revision before opening it.
 
 Business facts live in `.evidence/model/`. A follow-up such as “What if only one payment arrived?” can reuse the task's goal and still-valid references, but not the previous turn's reasoning. Old sessions, tool histories, drafts and grants are not resumable execution state.
+
+Evidence does not impose task quotas. A run can still stop when the model cannot fit the input (`context_overflow`) or its output is truncated (`output_truncated`). Narrow the selection or split the request, and verify any already-submitted operation before retrying. You can stop a running task in the editor.
 
 ## Write and verification boundaries
 
@@ -42,5 +44,5 @@ Business facts live in `.evidence/model/`. A follow-up such as “What if only o
 ## Engineering guardrails and evidence
 
 - The Agent, protocol, runtime, transport and domain model have separate responsibilities. The renderer consumes projections and requests actions through a guarded interface; it does not own filesystem writes. See [Architecture Overview](./index) and [Contributing & Extending](../how-to/contributing-and-extending) for development boundaries.
-- [OTLP / Langfuse tracing](../how-to/observability) is off by default. Modeling v2 records metadata, model and tool timing, task outcomes and actual usage when available, without business content. Application traces do not substitute for independent gateway measurements.
+- [OTLP / Langfuse tracing](../how-to/observability) is off by default. Modeling v3 records metadata, model and tool timing, task outcomes and actual usage when available, without business content. Application traces do not substitute for independent gateway measurements.
 - Local contract, transaction and replay checks do not prove final installers, existing-model preservation and rollback, target-service HTTP acceptance, desktop interactions, real gateway runs or performance gates. Verify those separately; assistant text is not a verdict.

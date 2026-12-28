@@ -28,13 +28,13 @@ covers:
 
 ## 区分版本、快照和摘要
 
-- CLI SemVer 标识安装包。MCP 传输版本、Evidence 建模协议 v2、app-server 配套协议、EML 和持久化模型是不同的契约。OpenAPI 中的版本字段不能用于判断 CLI 版本。
+- CLI SemVer 标识安装包。MCP 传输版本、Evidence 建模协议 v3、app-server 配套协议、EML 和持久化模型是不同的契约。OpenAPI 中的版本字段不能用于判断 CLI 版本。
 - 记录案例仓库和实际检出的提交 SHA，另记验证它的 CLI 版本和来源。候选包还需记录构建标识。
 - `evidence inspect --digest --json` 输出 `sourceDigest`，反映源文件路径与字节。实现和验收文件用 `kind`、`source`、`data` 表达当前结构。`source.modelDigest` 标识规范化模型，`source.policyDigest` 标识交付策略。清单中的 `byteDigest` 用于核对具体文件。
 
 ## 破坏性变更
 
-建模 v2 替换旧工具，不保留别名或载荷转换。协议切换不改写既有模型文件。重新注册外部客户端、核对 `tools/list`、迁移提示和脚本后新建任务。旧授权与提案不可复用。见[建模 v2 升级说明](../how-to/ai-and-mcp#upgrade-to-modeling-v2)。
+建模 v3 保留六个工具，改用路径读取内置指南，不转换 v2 请求。协议切换不改写既有模型文件。重新注册外部客户端、核对 `tools/list`、迁移提示和脚本后新建任务。旧授权与提案不可复用。见[建模 v3 升级说明](../how-to/ai-and-mcp#upgrade-to-modeling-v3)。
 
 1. 保留用户模型、配置、手写文件和历史报告。同步更新当前消费者、CI 模板和测试，在工作区根执行 `evidence check`。遇到归属冲突时先保护本地改动，按[工作区迁移步骤](./workspace-layout#迁移已有工作区)解决冲突。
 2. 用当前 CLI 执行完整的 `evidence export`，再运行 `evidence export --verify`。验证只比较字节。版本不符或输入过期时明确失败，不自动转换旧产物、安装旧工具或回退到框架源码。

@@ -1,6 +1,6 @@
 ---
 title: evidence-mcp Modeling MCP Transport
-description: Connect an authorized MCP client to the modeling v2 runtime port.
+description: Connect an authorized MCP client to the modeling v3 runtime port.
 docType: library
 nxProjects:
   - evidence-mcp
@@ -12,7 +12,7 @@ covers:
 
 # `evidence-mcp` Modeling MCP Transport
 
-`@evidence/mcp/modeling` adapts the modeling v2 port to the standard MCP SDK. The workspace host binds identity, version and grant; the server does not read or write the model directly. Built-in Pi calls the runtime port without MCP. External clients see only the six-tool contract, narrowed to the connection's grant.
+`@evidence/mcp/modeling` adapts the modeling v3 port to the standard MCP SDK. The workspace host binds identity, version and grant; the server does not read or write the model directly. Built-in Pi calls the runtime port without MCP. External clients see only the six-tool contract, narrowed to the connection's grant.
 
 ## Connect an authorized client
 
@@ -23,15 +23,15 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 export async function readModelingState(endpoint: string, token: string) {
-  const client = new Client({ name: 'model-reader', version: '1.0.0' }, { capabilities: { experimental: { 'evidence/modeling': { version: 2 } } } });
+  const client = new Client({ name: 'model-reader', version: '1.0.0' }, { capabilities: { experimental: { 'evidence/modeling': { version: 3 } } } });
   const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
     requestInit: { headers: { Authorization: `Bearer ${token}` } },
   });
   try {
     await client.connect(transport);
     const capability = client.getServerCapabilities()?.experimental?.['evidence/modeling'];
-    if (capability?.version !== 2) {
-      throw new Error('Evidence modeling v2 is required');
+    if (capability?.version !== 3) {
+      throw new Error('Evidence modeling v3 is required');
     }
     return await client.callTool({ name: 'get_state', arguments: {} });
   } finally {

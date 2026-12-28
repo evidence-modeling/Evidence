@@ -93,6 +93,8 @@ If a draft uses `Represent` without evidence of the authority to act, the intera
 
 Use `--json` on task actions to emit versioned JSON Lines. Read `task.finished` for the task status, `saved` and `verified`; a preview may complete without either a save or a passed replay. JSON output never interactively approves a proposal. `workbench verify` emits the receipt query result rather than task progress. These are not delivery acceptance results. For external clients, see [Configure AI & MCP](../how-to/ai-and-mcp).
 
+If `task.blocked` reports `code: "context_overflow"`, narrow the selection or reduce the material for this request. If it reports `code: "output_truncated"`, split the request. Check `task.finished.saved` and any commit receipt before continuing. Do not resend a write whose result is unknown.
+
 ## App-server protocol
 
 `app-server` is the paired Desktop–CLI channel, not the public MCP endpoint. It uses Content-Length framed JSON-RPC and the 5.0 handshake. Use the CLI bundled with the desktop build; do not mix versions.
