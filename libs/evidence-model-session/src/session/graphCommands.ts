@@ -1,5 +1,6 @@
 import {
   MergeEntitiesSchema,
+  MergeRuleSchema,
   UpsertRelationshipsInputSchema,
   AttributeDraftSchema,
   AttributePatchSchema,
@@ -155,7 +156,7 @@ export function applyGraphCommand(
       );
     }
     case 'merge_rule': {
-      const rule = RuleDraftSchema.parse(command.rule);
+      const rule = MergeRuleSchema.parse(command.rule);
       const index = insertionIndex.parse(command.index);
       const createdIds: string[] = [];
       mergeRule(draft, rule, createdIds, index);

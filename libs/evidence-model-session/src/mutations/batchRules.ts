@@ -99,5 +99,9 @@ export function mergeRule(
   const rule = resolveRuleDefinition(draft, input);
   const existing = draft.rules.find(({ id }) => id === rule.id);
   if (existing) updateRuleDefinition(draft, existing, rule, false);
-  else createdIds.push(createRuleMutator(draft, rule, index).id);
+  else {
+    if (rule.notes === undefined) delete rule.notes;
+    if (rule.counterexamples === undefined) delete rule.counterexamples;
+    createdIds.push(createRuleMutator(draft, rule, index).id);
+  }
 }

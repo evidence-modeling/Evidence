@@ -19,12 +19,15 @@ import type { UpsertStoriesInputSchema } from '../mutations/batchStories.js';
 /** Synchronous fragments of a host plan, bound to the current session snapshot.
  * Optional properties in typed UI input can be explicitly undefined. Omit them
  * without changing the caller's input or copying already JSON-shaped branches. */
-function omitAbsent(value: unknown): unknown {
+function omitAbsent(
+  value: unknown,
+  clears?: ReadonlyMap<object, readonly string[]>,
+): unknown {
   if (!value || typeof value !== 'object') return value;
   if (Array.isArray(value)) {
     let copy: unknown[] | undefined;
     for (const [index, child] of value.entries()) {
-      const next = omitAbsent(child);
+      const next = omitAbsent(child, clears);
       if (next !== child) (copy ??= value.slice())[index] = next;
     }
     return copy ?? value;
@@ -33,13 +36,45 @@ function omitAbsent(value: unknown): unknown {
   let copy: Record<string, unknown> | undefined;
   for (const key of Object.keys(source)) {
     const child = source[key];
-    if (child === undefined) delete (copy ??= { ...source })[key];
-    else {
-      const next = omitAbsent(child);
+    if (child === undefined) {
+      copy ??= { ...source };
+      if (clears?.get(source)?.includes(key)) copy[key] = null;
+      else delete copy[key];
+    } else {
+      const next = omitAbsent(child, clears);
       if (next !== child) (copy ??= { ...source })[key] = next;
     }
   }
   return copy ?? source;
+}
+
+const ruleClears = ['notes', 'counterexamples'];
+const fieldClears = ['notes', 'timeRole', 'derivedByRuleRef', 'keyData'];
+const definitionClears = [
+  'notes',
+  'timeRole',
+  'derivedByRuleRef',
+  'source',
+  'immutable',
+];
+
+function clearableFields(command: ChangeCommand) {
+  let fields: Map<object, string[]> | undefined;
+  function mark(input: Record<string, unknown>, keys: string[]) {
+    if (
+      keys.some((key) => Object.hasOwn(input, key) && input[key] === undefined)
+    )
+      (fields ??= new Map()).set(input, keys);
+  }
+  if (command.op === 'merge_rule') mark(command.rule, ruleClears);
+  if (command.op === 'patch_rule') mark(command.patch, ruleClears);
+  if (command.op === 'merge_entities')
+    for (const entity of command.entities)
+      for (const field of entity.attributes?.upsert ?? []) {
+        if ('patch' in field) mark(field.patch, fieldClears);
+        else mark(field, definitionClears);
+      }
+  return fields;
 }
 
 export class OperatorPlan {
@@ -66,7 +101,7 @@ export class OperatorPlan {
         `变更数量超过 ${MAX_PLAN_OPERATIONS} 条，请分批提交。`,
       );
     this.commands.push({
-      command: omitAbsent(command) as ChangeCommand,
+      command: omitAbsent(command, clearableFields(command)) as ChangeCommand,
       origin: {
         kind: 'operator',
         name: this.name,
@@ -98,28 +133,7 @@ export class OperatorPlan {
         this.add({ op: 'merge_rule', ...item }, path);
         return;
       }
-      const { patch } = item;
-      // Null is the JSON command's clear marker; an omitted field is unchanged.
-      const clearNotes =
-        Object.hasOwn(patch, 'notes') && patch.notes === undefined;
-      const clearCounterexamples =
-        Object.hasOwn(patch, 'counterexamples') &&
-        patch.counterexamples === undefined;
-      this.add(
-        {
-          op: 'patch_rule',
-          ref: item.ruleId,
-          patch:
-            clearNotes || clearCounterexamples
-              ? {
-                  ...patch,
-                  ...(clearNotes && { notes: null }),
-                  ...(clearCounterexamples && { counterexamples: null }),
-                }
-              : patch,
-        },
-        path,
-      );
+      this.add({ op: 'patch_rule', ref: item.ruleId, patch: item.patch }, path);
     });
     removeIds?.forEach((ref, i) =>
       this.add({ op: 'delete_rule', ref, cascade }, `removeIds.${i}`),

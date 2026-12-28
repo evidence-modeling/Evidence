@@ -153,6 +153,14 @@ export function applyEntityEditBatch(
 }
 
 const creationOrder = ['context', 'role', 'participant', 'evidence'];
+// A clear on a new attribute means absence, not an undefined document field.
+function newAttribute(attribute: AttributeAST) {
+  let next: AttributeAST | undefined;
+  for (const key of Object.keys(attribute) as (keyof AttributeAST)[])
+    if (attribute[key] === undefined) delete (next ??= { ...attribute })[key];
+  return next ?? attribute;
+}
+
 export function upsertEntities(
   draft: DomainModelDocument,
   { entities }: z.output<typeof UpsertEntitiesInputSchema>,
@@ -190,7 +198,7 @@ export function upsertEntities(
     const attributes = item.attributes?.upsert?.flatMap((field) => {
       if ('patch' in field) return [];
       const { source: _source, ...definition } = field;
-      return [definition];
+      return [newAttribute(definition)];
     });
     createEntityMutator(draft, {
       type: 'entity',
@@ -252,7 +260,7 @@ export function upsertEntities(
           )
         )
           updateAttributeMutator(draft, id, attribute.name, attribute);
-        else addAttributeMutator(draft, id, attribute);
+        else addAttributeMutator(draft, id, newAttribute(attribute));
       }
     }
     for (const attribute of item.attributes?.remove ?? [])

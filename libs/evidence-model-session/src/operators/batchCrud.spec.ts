@@ -251,9 +251,14 @@ describe('batch model commands', () => {
     expect(document).toEqual(original);
   });
 
-  it.each(['notes', 'counterexamples'] as const)(
-    'clears explicit undefined %s without clearing the omitted field',
-    (field) => {
+  it.each([
+    ['notes', 'patch'],
+    ['counterexamples', 'patch'],
+    ['notes', 'definition'],
+    ['counterexamples', 'definition'],
+  ] as const)(
+    'clears explicit undefined %s in a rule %s without clearing the omitted field',
+    (field, mode) => {
       const session = createModelSession({ document: createCatalogModel() });
       const ruleId = 'has-content';
       const metadata = {
@@ -276,9 +281,27 @@ describe('batch model commands', () => {
         field === 'notes'
           ? { notes: undefined }
           : { counterexamples: undefined };
+      const original = before.rules.find(({ id }) => id === ruleId);
+      if (
+        original?.kind !== 'precondition' &&
+        original?.kind !== 'eligibility' &&
+        original?.kind !== 'invariant'
+      )
+        throw Error('Missing guard');
+      const {
+        notes: _notes,
+        counterexamples: _examples,
+        ...definition
+      } = original;
       const command = {
         operator: 'mutate_rules' as const,
-        input: { upsert: [{ ruleId, patch }] },
+        input: {
+          upsert: [
+            mode === 'patch'
+              ? { ruleId, patch }
+              : { rule: { ...definition, ...patch } },
+          ],
+        },
       };
       const { plan } = planOperator(before, command);
       const built = plan.build(session.version());
@@ -298,6 +321,49 @@ describe('batch model commands', () => {
         expect(rule).not.toHaveProperty(field);
         expect(rule).toHaveProperty(kept, metadata[kept]);
       }
+    },
+  );
+
+  it.each(['patch', 'definition'] as const)(
+    'replays an explicit attribute notes clear in a %s without losing other metadata',
+    (mode) => {
+      const model = createProcurementModel();
+      const ref = createPaymentStory().steps[0]!.workObjectRef;
+      const quantity = model.entities
+        .find(({ id }) => id === ref)!
+        .attributes!.find(({ name }) => name === 'quantity')!;
+      quantity.notes = '旧的说明';
+      const session = createModelSession({ document: model });
+      const field =
+        mode === 'patch'
+          ? { attributeName: quantity.name, patch: { notes: undefined } }
+          : { ...quantity, notes: undefined };
+      const command = {
+        operator: 'upsert_entities' as const,
+        input: { entities: [{ ref, attributes: { upsert: [field] } }] },
+      };
+      const built = planOperator(model, command).plan.build(session.version());
+      expect(isJsonValue(built)).toBe(true);
+      const candidate = session.preparePlan(JSON.parse(JSON.stringify(built)), {
+        contexts: 'all',
+        createContexts: true,
+        allowHostCommands: true,
+      });
+      if (candidate.status !== 'prepared')
+        throw Error(JSON.stringify(candidate));
+      const { document } = session.dispatch(command);
+      expect(document).toEqual(candidate.document);
+      const saved = document.entities
+        .find(({ id }) => id === ref)!
+        .attributes!.find(({ name }) => name === 'quantity');
+      expect(saved).toMatchObject({
+        required: true,
+        keyData: true,
+        meaning: quantity.meaning,
+      });
+      expect(saved).not.toHaveProperty('notes');
+      expect(session.undo()).toBe(true);
+      expect(session.getDocument()).toBe(model);
     },
   );
 
