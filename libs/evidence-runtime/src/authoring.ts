@@ -38,25 +38,44 @@ export function synchronizeReads(
   return readStories;
 }
 
+function readDiagnostics(document: DomainModelDocument, knownDenials = false) {
+  if (
+    !knownDenials &&
+    !document.readStories.some((story) =>
+      story.steps.some((step) => step.deniedActorRefs?.length),
+    )
+  )
+    return undefined;
+  return resolveEffectiveRoutes(document, buildDeliveryRoutes(document))
+    .diagnostics;
+}
+
 /** Compare only newly conflicting routes; an existing conflict must remain repairable. */
 export function newReadRoleConflict(
   before: DomainModelDocument,
   after: DomainModelDocument,
 ) {
   if (
-    before.readStories === after.readStories ||
-    !after.readStories.some((story) =>
-      story.steps.some((step) => step.deniedActorRefs?.length),
-    )
+    before.readStories === after.readStories &&
+    before.entities === after.entities &&
+    before.relationships === after.relationships &&
+    before.rules === after.rules &&
+    before.stories === after.stories &&
+    before.domainStories === after.domainStories &&
+    before.journeys === after.journeys
   )
     return false;
-  const routes = buildDeliveryRoutes(after);
-  const conflicts = (doc: DomainModelDocument) =>
-    resolveEffectiveRoutes(doc, routes)
-      .diagnostics.filter((d) => d.code === 'API_READ_ROLE_CONFLICT')
-      .map((d) => d.targetRef);
-  const next = conflicts(after);
-  if (!next.length) return false;
-  const existing = new Set(conflicts(before));
-  return next.some((ref) => !existing.has(ref));
+
+  const conflict = 'API_READ_ROLE_CONFLICT';
+  const next = readDiagnostics(after);
+  if (!next?.some((d) => d.code === conflict)) return false;
+
+  const previous = readDiagnostics(
+    before,
+    before.readStories === after.readStories,
+  );
+  if (!previous) return true;
+  const existing = new Set<string | undefined>();
+  for (const d of previous) if (d.code === conflict) existing.add(d.targetRef);
+  return next.some((d) => d.code === conflict && !existing.has(d.targetRef));
 }
