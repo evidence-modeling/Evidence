@@ -32,7 +32,7 @@ export async function withModelingCli(executable, args, options, check) {
       if (expectedError) {
         assert.equal(reply.error?.code, -32602);
         assert.equal(reply.error.data?.code, expectedError);
-        return;
+        return reply.error.data;
       }
       assert(!reply.error, JSON.stringify(reply.error));
       return reply.result;
@@ -45,16 +45,23 @@ export async function withModelingCli(executable, args, options, check) {
       clientInfo: { name: 'smoke', version: String(version) },
     });
     if (!args.includes('--bridge')) {
-      await request('initialize', init(1), 'unsupported_modeling_version');
+      for (const version of [1, 2]) {
+        const refusal = await request(
+          'initialize',
+          init(version),
+          'unsupported_modeling_version',
+        );
+        assert.deepEqual(refusal.supportedVersions, [3]);
+      }
       await request('tools/list', {}, 'unsupported_modeling_version');
     }
-    const info = await request('initialize', init(2));
+    const info = await request('initialize', init(3));
     assert.equal(
       info.capabilities.experimental?.['evidence/modeling']?.version,
-      2,
+      3,
     );
     assert.equal(info.serverInfo.name, 'evidence-modeling');
-    assert.match(info.serverInfo.version, /^2\./);
+    assert.match(info.serverInfo.version, /^3\./);
     send({ method: 'notifications/initialized' });
     const { tools } = await request('tools/list', {});
     for (const name of [
@@ -74,9 +81,30 @@ export async function withModelingCli(executable, args, options, check) {
       return result.structuredContent;
     };
     const state = await call('get_state');
-    const guide = await call('read_guide', { topics: ['journey'] });
-    assert.equal(guide.data.version, state.data.guideVersion);
-    assert(guide.data.sections[0].examples.length);
+    assert(!Object.hasOwn(state.data, 'budget'));
+    const { data: index } = await call('read_guide');
+    assert.equal(index.path, 'index');
+    assert.equal(index.kind, 'index');
+    assert.equal(index.version, state.data.guideVersion);
+    const [related] = index.related;
+    assert(related?.path && related.when);
+    const { data: linked } = await call('read_guide', { path: related.path });
+    assert.equal(linked.path, related.path);
+    assert.equal(linked.title, related.title);
+    const { data: journey } = await call('read_guide', {
+      path: 'eml/journey',
+    });
+    assert.equal(journey.path, 'eml/journey');
+    assert(journey.text.length && journey.examples?.length);
+    const { structuredContent: missing } = await request('tools/call', {
+      name: 'read_guide',
+      arguments: { path: 'unknown-guide-path' },
+    });
+    assert.deepEqual(missing, {
+      status: 'invalid_arguments',
+      reason: 'guide.not_found',
+      next: { path: 'index' },
+    });
     await check(call, state, tools.map(({ name }) => name).sort());
   } finally {
     child.stdin.end();

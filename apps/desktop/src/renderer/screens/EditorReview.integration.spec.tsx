@@ -128,7 +128,7 @@ async function setup(model = createDesktopStoryFixture()) {
   };
 }
 
-afterEach(() => sessionStorage.removeItem('modeling-task:editor'));
+afterEach(() => sessionStorage.removeItem('modeling-task:v3:editor'));
 
 it('sends questions read-only and applies an explicit natural-language correction in a distinct W task', async () => {
   const { api, requests, card, composer, input, finish, revision, selection } =

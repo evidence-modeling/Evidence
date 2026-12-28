@@ -43,7 +43,7 @@ it('lists real MCP tools and closes stdio before a CLI turn opens the same proje
           params: {
             protocolVersion: '2025-03-26',
             capabilities: {
-              experimental: { 'evidence/modeling': { version: 2 } },
+              experimental: { 'evidence/modeling': { version: 3 } },
             },
             clientInfo: { name: 'test', version: '1' },
           },

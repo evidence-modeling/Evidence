@@ -159,7 +159,6 @@ const outcomes = [
   'invalid_arguments',
   'duplicate_read',
   'draft_required',
-  'repair_budget',
   'stopped',
   'cancelled',
   'failed',
@@ -171,19 +170,18 @@ const reasons = [
   'stale',
   'unknown',
   'denied',
-  'budget',
   'failed',
 ];
 const codes = new Set(
   `
-AI_NOT_CONFIGURED SOURCE_CHANGED baseline.changed cursor.expired grant.revoked operation.invalid
+AI_NOT_CONFIGURED SOURCE_CHANGED baseline.changed cursor.expired grant.revoked guide.not_found operation.invalid
 proposal.expired proposal.rejected proposal.unavailable publication.failed publication.revoked
 publication.rolled_back reference.expired reference.invalid review.unavailable scope.denied selection.stale
 source.changed view.unavailable workspace.unknown persistence.recovered persistence.reread model.strict
 rehearsal.replay rehearsal.failed rehearsal.blocked rehearsal.unavailable verification.unavailable
-context_budget generation_budget host_error incomplete invalid_answer invalid_arguments invalid_response needs_approval needs_facts
-no_new_evidence permission provider_error read_denied read_failed repair_budget repair_stalled
-selection_conflict task_budget turn_budget unknown_tool write_unknown shape citation unsupported
+context_overflow output_truncated host_error incomplete invalid_answer invalid_arguments invalid_response needs_approval needs_facts
+no_new_evidence permission provider_error read_denied read_failed repair_stalled
+selection_conflict unknown_tool write_unknown shape citation unsupported
 answer.shape answer.citation answer.unsupported entity.contextRoots.required entity.referenced
 field.duplicate field.unknown identity.ambiguous limit.source missing_as_of missing_evidence
 participant.notFound patch.count patch.find patch.matches patch.version repair.notUnique role.notFound

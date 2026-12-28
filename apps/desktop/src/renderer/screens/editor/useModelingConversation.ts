@@ -3,6 +3,7 @@ import type { ThreadMessageLike } from '@evidence/desktop-ui-chat';
 import type { AttributeAST } from '@evidence/schema';
 import { projectModelingTurn } from './modelingParts';
 import {
+  MODELING_PROTOCOL_VERSION,
   MODELING_WORKBENCH_VERSION,
   ModelingSourceLocationSchema,
   ModelingWorkbenchEventSchema,
@@ -302,7 +303,8 @@ export function useModelingConversation(
   const [requests, setRequests] = useState<Request[]>([]);
   const [error, setError] = useState('');
   const [deciding, setDeciding] = useState(false);
-  const storage = `modeling-task:${handle}`;
+  // A task key binds an active grant, not the read-only conversation archive.
+  const storage = `modeling-task:v${MODELING_PROTOCOL_VERSION}:${handle}`;
   const [task, setTask] = useState<Task | undefined>(() => {
     try {
       const saved = sessionStorage.getItem(storage);

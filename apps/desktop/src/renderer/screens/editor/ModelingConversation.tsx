@@ -41,11 +41,12 @@ const recoveryByCode: Record<string, Notice> = {
   'workspace.uncertain': {
     text: '还不确定有没有保存。恢复连接后先查记录，别重复提交。',
   },
-  repair_budget: { text: '自动修正次数已用完，请手动修改草稿。' },
-  generation_budget: { text: '回答太长，没能写完。请分开问。' },
-  turn_budget: { text: '这轮已到处理上限。接着问还没弄清的部分就行。' },
-  task_budget: { text: '这段对话已到上限，请新建对话。' },
-  context_budget: { text: '材料太多了，请先选一份凭证。' },
+  context_overflow: {
+    text: '本次材料超出模型能一次处理的范围。请缩小选区，或只问其中一个问题。',
+  },
+  output_truncated: {
+    text: '模型的输出被截断，没能完成本次请求。请缩小回答或修改的范围，或拆成几个请求。',
+  },
 };
 const recoveryByReason: Record<Blocked['reason'], Notice> = {
   facts: { text: '还缺信息，暂时办不了。' },
@@ -57,7 +58,6 @@ const recoveryByReason: Record<Blocked['reason'], Notice> = {
   },
   unknown: { text: '还不确定有没有保存。请先查证，别重复提交。' },
   denied: { text: '这项操作没获批准。' },
-  budget: { text: '这次已到处理上限，请分开问。' },
   failed: { text: '操作中断了。' },
 };
 
@@ -243,7 +243,7 @@ function BlockedNotice({
     chat.mode === 'W' &&
     blocked.base.revision === chat.scope.revision &&
     (chat.action === 'eml' || chat.action === 'repair') &&
-    (needsFacts || reason === 'invalid' || code === 'repair_budget');
+    (needsFacts || reason === 'invalid');
   const canRetryRead =
     latest &&
     notice.recovery === 'read' &&
@@ -327,7 +327,7 @@ function BlockedNotice({
           latest={latest}
         />
       ) : (
-        <p>{notice.text}</p>
+        <p role={latest ? 'status' : undefined}>{notice.text}</p>
       )}
       {latest && blocked.operationRef ? (
         <Button

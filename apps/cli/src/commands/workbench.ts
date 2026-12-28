@@ -31,7 +31,6 @@ const reasons: Record<Blocked['reason'], string> = {
   stale: '版本已变化；请重新核对',
   unknown: '写入结果未知；请查证原操作',
   denied: '操作未获授权或已被拒绝',
-  budget: '已到本轮预算',
   failed: '任务未完成',
 };
 function describe(event: ModelingWorkbenchEvent): string[] {
@@ -81,9 +80,15 @@ function describe(event: ModelingWorkbenchEvent): string[] {
         ),
         ...event.gaps.map(({ message }) => `缺口：${message}`),
       ];
-    case 'task.blocked':
+    case 'task.blocked': {
+      const reason =
+        event.code === 'context_overflow'
+          ? '模型上下文空间不足；请缩小问题范围后重试'
+          : event.code === 'output_truncated'
+            ? '模型输出未完成；请缩小任务范围后重试'
+            : reasons[event.reason];
       return [
-        ...(event.proposal?.facts ?? [reasons[event.reason]]),
+        ...(event.proposal?.facts ?? [reason]),
         ...(event.questions ?? []),
         ...(event.candidates ?? []),
         ...(event.diagnostics?.map(
@@ -91,6 +96,7 @@ function describe(event: ModelingWorkbenchEvent): string[] {
         ) ?? []),
         ...(event.operationRef ? [`原操作：${event.operationRef.id}`] : []),
       ];
+    }
     case 'model.committed':
       return [`已保存 v${event.base.revision} · 原操作 ${event.operationId}`];
     case 'rehearsal.finished':

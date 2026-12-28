@@ -45,7 +45,10 @@ async function openEditor(history?: Parameters<typeof spyModelingRequests>[1]) {
 }
 
 describe('modeling conversation', () => {
-  afterEach(() => sessionStorage.removeItem('modeling-task:editor'));
+  afterEach(() => {
+    sessionStorage.removeItem('modeling-task:editor');
+    sessionStorage.removeItem('modeling-task:v3:editor');
+  });
   it('keeps the literal composer tokens and sends the current story selection through modeling.start', async () => {
     const { modeling, modelDocument } = await openEditor();
     const story = modelDocument.stories[0]!;
@@ -94,6 +97,19 @@ describe('modeling conversation', () => {
     const start = modeling.starts[0]!;
     const live = api.agentMock.liveModel()!;
     const base = { revision: live.revision, digest: 'a'.repeat(64) };
+    const activityId = crypto.randomUUID();
+    const guideRead = {
+      version: 1,
+      taskId: start.taskId,
+      turnId: start.turnId,
+      base,
+      kind: 'task.activity',
+      activityId,
+      phase: 'tool',
+      label: '查阅《修理与返还》指南',
+      toolName: 'read_guide',
+      callId: 'guide-1',
+    } as const;
     const events: ModelingWorkbenchEvent[] = [
       {
         version: 1,
@@ -104,11 +120,13 @@ describe('modeling conversation', () => {
         kind: 'task.started',
         mode: 'R',
       },
+      { ...guideRead, sequence: 2, status: 'started' },
+      { ...guideRead, sequence: 3, status: 'completed', outcome: 'ok' },
       {
         version: 1,
         taskId: start.taskId,
         turnId: start.turnId,
-        sequence: 2,
+        sequence: 4,
         base,
         kind: 'task.activity',
         activityId: crypto.randomUUID(),
@@ -122,7 +140,7 @@ describe('modeling conversation', () => {
         version: 1,
         taskId: start.taskId,
         turnId: start.turnId,
-        sequence: 2,
+        sequence: 4,
         base,
         kind: 'assistant.draft',
         update: 1,
@@ -132,7 +150,7 @@ describe('modeling conversation', () => {
         version: 1,
         taskId: start.taskId,
         turnId: start.turnId,
-        sequence: 3,
+        sequence: 5,
         base,
         kind: 'task.finished',
         status: 'completed',
@@ -141,14 +159,14 @@ describe('modeling conversation', () => {
         verified: false,
       },
     ];
-    act(() => {
-      for (const event of events.slice(0, -1))
-        emit({
-          type: 'modeling',
-          sessionId: live.editorId,
-          data: { event },
-        });
-    });
+    const emitEvents = (events: ModelingWorkbenchEvent[]) =>
+      act(() => {
+        for (const event of events)
+          emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
+      });
+    emitEvents(events.slice(0, 2));
+    expect(await region.findByText(/正在查阅《修理与返还》指南/)).toBeVisible();
+    emitEvents(events.slice(2, -1));
     expect(await region.findByText(/正在核对业务来源/)).toBeVisible();
     expect(await region.findByText(/回答草稿/)).toBeVisible();
     expect(await region.findByText('正在核对付款状态……')).toBeVisible();
@@ -162,6 +180,65 @@ describe('modeling conversation', () => {
     expect(await region.findByText('已核实付款申请。')).toBeVisible();
     expect(region.queryByText(/回答草稿|正在核对付款状态/)).toBeNull();
   });
+
+  it.each([
+    ['context_overflow', /请缩小选区/],
+    ['output_truncated', /请缩小回答或修改的范围/],
+  ] as const)(
+    'shows recovery guidance for %s without repeating the request',
+    async (code, guidance) => {
+      const api = readyProject(createDesktopStoryFixture());
+      const emit = captureRuntimeEvents(api);
+      const modeling = spyModelingRequests(api);
+      render(<EditorScreen rootPath="/models/procurement" />);
+      await readyCanvas();
+      const region = composer();
+      const input = region.getByRole('textbox', { name: '业务场景' });
+      fireEvent.change(input, { target: { value: '核对这笔订单' } });
+      fireEvent.click(region.getByRole('button', { name: '发送' }));
+      await waitFor(() => expect(modeling.starts).toHaveLength(1));
+      const { taskId, turnId } = modeling.starts[0]!;
+      const live = api.agentMock.liveModel()!;
+      const common = {
+        version: 1,
+        taskId,
+        turnId,
+        base: { revision: live.revision, digest: 'a'.repeat(64) },
+      } as const;
+      const events: ModelingWorkbenchEvent[] = [
+        {
+          ...common,
+          sequence: 1,
+          kind: 'task.blocked',
+          reason: 'failed',
+          code,
+        },
+        {
+          ...common,
+          sequence: 2,
+          kind: 'task.finished',
+          status: 'blocked',
+          saved: false,
+          verified: false,
+        },
+      ];
+      act(() => {
+        for (const event of events)
+          emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
+      });
+      expect(await region.findByText(guidance)).toBeVisible();
+      expect(region.queryByText(code)).toBeNull();
+      expect(region.queryByRole('button', { name: '停止任务' })).toBeNull();
+      expect(modeling.starts).toHaveLength(1);
+      fireEvent.change(input, { target: { value: '只核对付款' } });
+      fireEvent.click(region.getByRole('button', { name: '发送' }));
+      await waitFor(() => expect(modeling.starts).toHaveLength(2));
+      expect(modeling.starts[1]?.action).toEqual({
+        kind: 'prompt',
+        text: '只核对付款',
+      });
+    },
+  );
 
   it('groups actual operations, expands findings and keeps tool codes out of business view', async () => {
     const api = readyProject(createDesktopStoryFixture());
@@ -386,7 +463,7 @@ describe('modeling conversation', () => {
     const api = readyProject(createDesktopStoryFixture());
     const taskId = crypto.randomUUID();
     sessionStorage.setItem(
-      'modeling-task:editor',
+      'modeling-task:v3:editor',
       JSON.stringify({ id: taskId, mode: 'R' }),
     );
     const common = {
@@ -470,7 +547,7 @@ describe('modeling conversation', () => {
       'modeling-task:editor',
       JSON.stringify({ id: expired, mode: 'W' }),
     );
-    const { modeling } = await openEditor({
+    const { api, modeling } = await openEditor({
       history: [
         {
           id: 'legacy-session',
@@ -489,6 +566,7 @@ describe('modeling conversation', () => {
     expect(screen.getByText(/旧会话仅供查阅/)).toBeVisible();
     expect(screen.queryByRole('button', { name: '重新生成' })).toBeNull();
     expect(screen.queryByRole('button', { name: '编辑' })).toBeNull();
+    expect(requestCall(api, 'modeling.snapshot')).toBeUndefined();
 
     const input = region.getByRole('textbox', { name: '业务场景' });
     fireEvent.change(input, { target: { value: '只发送新的业务问题' } });
