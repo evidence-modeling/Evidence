@@ -1234,6 +1234,53 @@ it('stops an equivalent compile failure despite renaming a variable in a version
   expect(await workspaceFingerprint(root)).toEqual(before);
 });
 
+it('stops repeated rejected patches without spending either automatic repair', async () => {
+  const { state, responses, requests, task } = await setup('W');
+  const write = (base: ModelingBase, edit: object) => ({
+    name: 'execute',
+    args: {
+      ...edit,
+      intent: 'apply',
+      description: '登记角色',
+      operationId: randomUUID(),
+      base,
+    },
+  });
+  const badEdit = (request: ModelRequest, find: string) => {
+    const { editId, editVersion } = lastTool(request);
+    return [
+      write(taskInput(request).state.base, {
+        editId,
+        editVersion,
+        edits: [{ find, replace: '溪桥课堂' }],
+      }),
+    ];
+  };
+  responses.push(
+    (request) => [
+      write(taskInput(request).state.base, {
+        program: 'FindParty("缺失主体")',
+      }),
+    ],
+    (request) => badEdit(request, '错误查找一'),
+    (request) => badEdit(request, '错误查找二'),
+  );
+  const rejected = {
+    status: 'invalid',
+    editVersion: 1,
+    diagnostics: [{ code: 'patch.matches' }],
+  };
+  expect(
+    await task.run({ turnId: 'patch-loop', text: '核对参与方' }),
+  ).toMatchObject({
+    status: 'paused',
+    reason: 'invalid_arguments',
+    progress: [{ status: 'invalid', editVersion: 1 }, rejected, rejected],
+  });
+  expect(requests).toHaveLength(3);
+  expect((await state()).data.budget.automaticRepairs).toBe(2);
+});
+
 it('previews a replay regression but blocks both agent apply and its equivalent repair before approval', async () => {
   const document = createRehearsablePaymentModel();
   document.stories[0]!.steps[0]!.expect = { '$.total_minor_units': 200 };

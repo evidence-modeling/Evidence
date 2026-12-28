@@ -272,6 +272,49 @@ it('does not publish a failed third command, preview, business question or no-op
   expect(await workspaceFingerprint(root)).toBe(before);
 });
 
+it.each(['preview', 'expired'] as const)(
+  'retires the repair target after a %s candidate without restoring the spent quota',
+  async (ending) => {
+    const { host, base, root, advance } = await seeded();
+    const before = await workspaceFingerprint(root);
+    const original = await execute(
+      host,
+      request(base, rename.replace('溪桥课堂', '甲')),
+    );
+    if (original.status !== 'invalid') throw Error(original.status);
+    const repair = (draft: typeof original, find: string, replace: string) =>
+      execute(host, {
+        base,
+        intent: ending === 'preview' ? 'preview' : 'apply',
+        description: '修正平台名称',
+        operationId: randomUUID(),
+        editId: draft.editId,
+        editVersion: draft.editVersion,
+        edits: [{ find, replace }],
+      });
+    const first = await repair(original, '甲', '乙');
+    if (first.status !== 'invalid') throw Error(first.status);
+    const candidate = await repair(first, '乙', '溪桥课堂');
+    if (ending === 'expired') {
+      expect(candidate).toMatchObject({ status: 'needs_approval' });
+      advance(30 * 60_000);
+      expect(await lookup(host, candidate.operationId)).toMatchObject({
+        receipt: { status: 'denied', reason: 'proposal.expired' },
+      });
+    } else {
+      expect(candidate).toMatchObject({ status: 'previewed' });
+    }
+    expect((await state(host)).data.budget.automaticRepairs).toBe(0);
+    expect(await repair(first, '乙', '溪桥课堂')).toMatchObject({
+      status: 'stale',
+    });
+    expect(await execute(host, request(base, rename))).toMatchObject({
+      status: 'needs_approval',
+    });
+    expect(await workspaceFingerprint(root)).toBe(before);
+  },
+);
+
 it('serializes racing approvals and refuses altered, expired, rejected and revoked grants', async () => {
   const { host, open, base, root, grant, advance } = await seeded();
   const other = await open({ ...grant, client: 'other' });

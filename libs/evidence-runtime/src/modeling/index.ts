@@ -448,7 +448,10 @@ export async function openModelingWorkspace(
       }
       return invalid(diagnostics);
     }
-    if (prepared.status === 'stale' || !delta) return stale(operationId, base);
+    if (prepared.status === 'stale' || !delta) {
+      drafts.discard(draft.editId);
+      return stale(operationId, base);
+    }
     if (preflight.status === 'denied') {
       drafts.discard(draft.editId);
       return denied(operationId, 'scope.denied');
@@ -1101,6 +1104,11 @@ export async function openModelingWorkspace(
     undo,
     close,
     proposal: proposalView,
+    repairTarget: (base: ModelingBase) => drafts.repairTarget(base),
+    needsDraftEvidence() {
+      const g = grant();
+      return !!g && drafts.needsEvidence(draftEvidenceVersion(g));
+    },
     async readProposal() {
       const g = grant();
       if (!g || !proposal) return;

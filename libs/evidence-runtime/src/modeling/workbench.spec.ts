@@ -598,20 +598,23 @@ it('exports one metadata-only trace per turn with discrete compile, preflight, a
 });
 
 it.each([
-  { trusted: false, used: 0 },
-  { trusted: true, used: 1 },
-  { trusted: true, used: 2 },
+  { trusted: false, used: 0, manual: false },
+  { trusted: true, used: 1, manual: false },
+  { trusted: true, used: 2, manual: false },
+  { trusted: true, used: 2, manual: true },
 ])(
-  'resumes an agent draft only on a trusted follow-up (trusted: $trusted, repairs used: $used)',
-  async ({ trusted, used }) => {
+  'resumes an agent draft only on a trusted follow-up (trusted: $trusted, repairs used: $used, manual: $manual)',
+  async ({ trusted, used, manual }) => {
     const { root } = await workspace();
     const person = 'Person("小林", {domain:domain})';
+    const otherPerson = 'Person("小李", {domain:domain})';
     const ambiguity = `${person}\n${person}`;
     const supplement = '第二位叫小李。';
+    const retryText = '拒绝了上一版，按已确认的信息重新提交。';
     const edits = [
       {
         find: ambiguity,
-        replace: `${person}\nPerson("小李", {domain:domain})`,
+        replace: `${person}\n${otherPerson}`,
       },
     ];
     const invalidRole = 'Role(domain,"外部机构",{kind:"third_party"})\n';
@@ -647,9 +650,25 @@ it.each([
               };
               if (input.question === supplement) {
                 const draft = input.draft as { id: string; version: number };
+                const target = { editId: draft.id, editVersion: draft.version };
+                if (used === 2) {
+                  expect(input.state).toMatchObject({
+                    budget: { automaticRepairs: 0 },
+                  });
+                  expect(
+                    await execute({
+                      ...target,
+                      edits: [{ find: person, replace: otherPerson }],
+                    }),
+                  ).toMatchObject({
+                    status: 'invalid',
+                    ...target,
+                    diagnostics: [{ code: 'patch.matches', matches: 2 }],
+                  });
+                  if (manual) return { stopReason: 'blocked' };
+                }
                 const answer = (await execute({
-                  editId: draft.id,
-                  editVersion: draft.version,
+                  ...target,
                   edits:
                     used === 1
                       ? [
@@ -665,6 +684,16 @@ it.each([
                     edits: [{ find: invalidRole, replace: '' }],
                   });
                 }
+              } else if (input.question === retryText) {
+                expect(input.draft).toBeUndefined();
+                expect(input.state).toMatchObject({
+                  budget: { automaticRepairs: 0 },
+                });
+                expect(
+                  await execute({
+                    program: `const domain = FindContext("课程业务")\n${edits[0]!.replace}\n${rename}`,
+                  }),
+                ).toMatchObject({ status: 'needs_approval' });
               } else {
                 let result = (await execute({
                   program: `const domain = FindContext("课程业务")\n${invalidLines.join('')}${ambiguity}\n${rename}`,
@@ -758,7 +787,8 @@ it.each([
     ).toMatchObject({
       reason: 'facts',
     });
-    const resumed = await start({ kind: 'prompt', text: supplement });
+    let resumed = await start({ kind: 'prompt', text: supplement });
+    if (manual) resumed = await start({ kind: 'repair', edits });
     const blocked = resumed.findLast((event) => event.kind === 'task.blocked');
     expect(await workspaceFingerprint(root)).toBe(before);
     if (!trusted) {
@@ -774,8 +804,29 @@ it.each([
         ]),
       },
     });
-    const proposal = blocked?.proposal;
+    let proposal = blocked?.proposal;
     if (!proposal) throw Error('Missing approval after the supplement');
+    if (used === 2) {
+      const rejected = proposal;
+      await request('modeling.decide', {
+        ...scope,
+        proposalRef: rejected.proposalRef,
+        digest: rejected.digest,
+        approved: false,
+      });
+      expect(await workspaceFingerprint(root)).toBe(before);
+      const retired = await start({ kind: 'repair', edits });
+      expect(
+        retired.findLast((event) => event.kind === 'task.blocked'),
+      ).toMatchObject({ code: 'selection.stale' });
+      const retry = await start({ kind: 'prompt', text: retryText });
+      proposal = retry.findLast(
+        (event) => event.kind === 'task.blocked',
+      )?.proposal;
+      if (!proposal) throw Error('Missing approval after rejection');
+      expect(proposal.operationId).not.toBe(rejected.operationId);
+      expect(await workspaceFingerprint(root)).toBe(before);
+    }
     await request('modeling.decide', {
       ...scope,
       proposalRef: proposal.proposalRef,

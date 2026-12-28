@@ -17,7 +17,6 @@ import {
   type ModelingBase,
   type ModelingExecuteResponse,
   type ModelingRef,
-  type ModelingRequest,
   type ModelingSourceLocation,
   type ModelingWorkbenchAction,
   type ModelingWorkbenchDecision,
@@ -34,8 +33,11 @@ import {
 } from '@evidence/schema';
 import type { WorkspaceEditor } from '../editor.js';
 import { openModelingWorkspace, type ModelingGrant } from './index.js';
-import { createModelingTask, type ModelingTaskPause } from './agent.js';
-import type { ModelingTaskInput } from './agentTurnPreparation.js';
+import {
+  createModelingTask,
+  type ModelingTask,
+  type ModelingTaskPause,
+} from './agent.js';
 import { beginWorkbenchTrace } from './workbenchTrace.js';
 import { createAnswerDraft } from './answerDraft.js';
 import {
@@ -61,7 +63,6 @@ type Blocked = Extract<
   ModelingWorkbenchEvent,
   { kind: 'task.blocked' }
 >['reason'];
-type ExecuteArgs = Extract<ModelingRequest, { name: 'execute' }>['arguments'];
 export interface WorkbenchPromptResult {
   status: Finished;
   answer?: string;
@@ -77,7 +78,7 @@ export interface WorkbenchPromptResult {
 }
 export interface WorkbenchPromptRunner {
   run(
-    input: ModelingTaskInput & { signal: AbortSignal },
+    input: Parameters<ModelingTask['run']>[0] & { signal: AbortSignal },
   ): Promise<WorkbenchPromptResult>;
   close?(): Promise<void> | void;
 }
@@ -254,14 +255,6 @@ export async function openModelingWorkbench(
   let trace: Awaited<ReturnType<typeof beginWorkbenchTrace>>;
   let promptTrace: TurnTrace | undefined;
   let draftEvidenceVersion: string | undefined;
-  let draft:
-    | {
-        editId: string;
-        editVersion: number;
-        base: ModelingBase;
-        needsFacts: boolean;
-      }
-    | undefined;
   let sequence = 0;
   const turns = new Set<string>();
   const events: StoredEvent[] = [];
@@ -437,7 +430,6 @@ export async function openModelingWorkbench(
   }
   async function accept(
     result: ModelingExecuteResponse,
-    attemptBase = base,
     verifiedReceipt = false,
   ) {
     const key = digestCanonicalJson(result);
@@ -451,7 +443,6 @@ export async function openModelingWorkbench(
       case 'committed': {
         if (result.base.revision < base.revision) return;
         base = result.base;
-        draft = undefined;
         saved = true;
         verified = false;
         status = 'completed';
@@ -481,7 +472,6 @@ export async function openModelingWorkbench(
       }
       case 'unchanged':
         if (result.base.revision >= base.revision) base = result.base;
-        draft = undefined;
         status = 'completed';
         return;
       case 'needs_approval': {
@@ -498,13 +488,6 @@ export async function openModelingWorkbench(
       case 'needs_facts':
       case 'invalid':
         status = 'blocked';
-        if (attemptBase)
-          draft = {
-            editId: result.editId,
-            editVersion: result.editVersion,
-            base: attemptBase,
-            needsFacts: result.status === 'needs_facts',
-          };
         emit(
           result.status === 'needs_facts'
             ? {
@@ -569,7 +552,7 @@ export async function openModelingWorkbench(
       if ('base' in result && result.base.revision >= base.revision)
         base = result.base;
       if (name === 'execute' && 'operationId' in result) {
-        await accept(result, (args as ExecuteArgs).base);
+        await accept(result);
       } else if (
         name === 'inspect' &&
         result.status === 'ok' &&
@@ -723,13 +706,11 @@ export async function openModelingWorkbench(
               if (!runner) throw Error('AI_NOT_CONFIGURED');
               if (
                 trustedUserInput &&
-                draft?.needsFacts &&
-                sameModelingBase(at, draft.base) &&
-                action.text.trim()
+                action.text.trim() &&
+                host.needsDraftEvidence()
               ) {
                 // A human follow-up can reopen the draft, not approve its contents.
                 draftEvidenceVersion = nextTurnId;
-                draft.needsFacts = false;
               }
               const projection = createAnswerDraft();
               let update = 0;
@@ -790,6 +771,7 @@ export async function openModelingWorkbench(
                   turnId: nextTurnId,
                   text: action.text,
                   signal,
+                  readDraftTarget: host.repairTarget,
                   focus: focus && { ref: focus.ref },
                   followPrevious: turns.size > 1,
                   discussionOnly: mode === 'R',
@@ -867,10 +849,9 @@ export async function openModelingWorkbench(
                 operationId: randomUUID(),
                 description: '工作台模型修改',
               };
-              if (
-                action.kind === 'repair' &&
-                (!draft || !sameModelingBase(at, draft.base))
-              )
+              const draft =
+                action.kind === 'repair' ? host.repairTarget(at) : undefined;
+              if (action.kind === 'repair' && !draft)
                 throw Error('selection.stale');
               const result = await port.call(
                 'execute',
@@ -1003,7 +984,7 @@ export async function openModelingWorkbench(
           result.data.view === 'operation'
         ) {
           results.delete(ref.id);
-          await accept(result.data.receipt, base, true);
+          await accept(result.data.receipt, true);
           emit({ kind: 'task.finished', status, saved, verified });
         } else throw Error('operation.unavailable');
       });

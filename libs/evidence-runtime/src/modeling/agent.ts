@@ -13,6 +13,7 @@ import {
   ModelingInspectResponseSchema,
   negotiateModelingProtocol,
   sameModelingBase,
+  type ModelingBase,
   type ModelingExecuteResponse,
 } from '@evidence/protocol/modeling';
 import { digestBytes, digestCanonicalJson } from '@evidence/schema';
@@ -121,8 +122,15 @@ export type ModelingTaskObservation = ScopedObservation & {
   turnId: string;
 };
 
+type TaskRunInput = ModelingTaskInput & {
+  /** The trusted host may also edit, preview, or retire a draft between turns. */
+  readDraftTarget?(
+    base: ModelingBase,
+  ): { editId: string; editVersion: number; needsFacts: boolean } | undefined;
+};
+
 export interface ModelingTask {
-  run(input: ModelingTaskInput): Promise<ModelingTaskResult>;
+  run(input: TaskRunInput): Promise<ModelingTaskResult>;
   resolveCitation(
     citation: ModelingCitation,
     signal?: AbortSignal,
@@ -179,7 +187,7 @@ export function createModelingTask({
     | undefined;
   let active = false;
 
-  async function run(input: ModelingTaskInput): Promise<ModelingTaskResult> {
+  async function run(input: TaskRunInput): Promise<ModelingTaskResult> {
     if (active) throw Error('modeling.turn_active');
     if (!input.text.trim()) throw Error('modeling.empty_turn');
     active = true;
@@ -314,6 +322,22 @@ export function createModelingTask({
         if (pending.status === 'needs_approval')
           approvalWaitMs = performance.now() - pending.started;
         pending = undefined;
+        if (receipt.status === 'invalid' || receipt.status === 'needs_facts') {
+          const unchanged =
+            draft?.id === receipt.editId &&
+            draft.version === receipt.editVersion;
+          draft = {
+            id: receipt.editId,
+            version: receipt.editVersion,
+            status:
+              unchanged && draft?.status === 'needs_facts'
+                ? 'needs_facts'
+                : receipt.status,
+            program: unchanged ? draft?.program : undefined,
+          };
+        } else {
+          draft = undefined;
+        }
         progress.push(receipt);
         recovered = true;
         notifyProgress();
@@ -324,6 +348,18 @@ export function createModelingTask({
           !sameModelingBase(current.base, state.base)
         )
           return { status: 'paused', reason: 'stale' };
+      }
+      if (input.readDraftTarget) {
+        const target = input.readDraftTarget(state.base);
+        draft = target && {
+          id: target.editId,
+          version: target.editVersion,
+          status: target.needsFacts ? 'needs_facts' : 'invalid',
+          program:
+            draft?.id === target.editId && draft.version === target.editVersion
+              ? draft.program
+              : undefined,
+        };
       }
       const { mode: boundMode, model: boundModel } = state.data;
       const boundBase = state.base;
@@ -567,6 +603,7 @@ export function createModelingTask({
           const { request } = parsed;
           const write =
             request.name === 'execute' ? request.arguments : undefined;
+          const automaticRepair = draft?.status !== 'needs_facts';
           if (write) {
             if (pending) {
               toolEvent(
@@ -606,23 +643,22 @@ export function createModelingTask({
             }
             // The workspace checks for new trusted facts. A fact answer is not
             // an automatic repair, even if it reveals another diagnostic.
-            if ('edits' in write && draft?.status !== 'needs_facts') {
-              if (
-                repairs >=
+            if (
+              'edits' in write &&
+              automaticRepair &&
+              repairs >=
                 Math.min(maxRepairs, state.data.budget.automaticRepairs)
-              ) {
-                pause = 'repair_budget';
-                toolEvent(
-                  name,
-                  callId,
-                  started,
-                  'repair_budget',
-                  false,
-                  write.operationId,
-                );
-                return { status: 'repair_budget' };
-              }
-              repairs++;
+            ) {
+              pause = 'repair_budget';
+              toolEvent(
+                name,
+                callId,
+                started,
+                'repair_budget',
+                false,
+                write.operationId,
+              );
+              return { status: 'repair_budget' };
             }
             if (write.intent === 'apply') {
               // Enforce candidate rehearsal for agent writes, including repairs.
@@ -644,11 +680,33 @@ export function createModelingTask({
             const operation = write
               ? ModelingExecuteResponseSchema.parse(response)
               : undefined;
-            if (operation) {
-              if (write?.intent === 'apply' && operation.status !== 'unknown')
+            const versionMismatch =
+              operation?.status === 'invalid' &&
+              operation.diagnostics.some(
+                ({ code }) => code === 'patch.version',
+              );
+            const rejectedPatch =
+              write &&
+              'edits' in write &&
+              operation?.status === 'invalid' &&
+              (versionMismatch || operation.editVersion === write.editVersion);
+            if (operation && write) {
+              if (write.intent === 'apply' && operation.status !== 'unknown')
                 pending = undefined;
               progress.push(operation);
-              madeProgress();
+              if (rejectedPatch) noteObstacle('invalid_arguments');
+              else madeProgress();
+              if (
+                'edits' in write &&
+                automaticRepair &&
+                !rejectedPatch &&
+                operation.status !== 'stale' &&
+                operation.status !== 'denied' &&
+                operation.status !== 'unknown' &&
+                (operation.status !== 'needs_facts' ||
+                  operation.editVersion !== write.editVersion)
+              )
+                repairs++;
               if (operation.status === 'committed') {
                 firstCommitMs ??= performance.now() - start;
                 draft = undefined;
@@ -660,29 +718,25 @@ export function createModelingTask({
                 operation.status === 'needs_facts'
               ) {
                 let program = draft?.program;
-                if (write && 'program' in write) {
+                if (versionMismatch) {
+                  program = undefined;
+                } else if ('program' in write) {
                   program = write.program;
                 } else if (
-                  write &&
                   program !== undefined &&
                   operation.editVersion === write.editVersion + 1
                 ) {
-                  if (
-                    operation.status === 'invalid' &&
-                    operation.diagnostics.some(
-                      ({ code }) => code === 'patch.version',
-                    )
-                  ) {
-                    program = undefined;
-                  } else {
-                    for (const { find, replace } of write.edits)
-                      program = program.replace(find, () => replace);
-                  }
+                  for (const { find, replace } of write.edits)
+                    program = program.replace(find, () => replace);
                 }
                 draft = {
                   id: operation.editId,
                   version: operation.editVersion,
-                  status: operation.status,
+                  // A rejected patch did not recompile or change the facts barrier.
+                  status:
+                    rejectedPatch && draft?.status === 'needs_facts'
+                      ? 'needs_facts'
+                      : operation.status,
                   program,
                 };
                 if (operation.status === 'needs_facts') {
@@ -690,6 +744,7 @@ export function createModelingTask({
                   pause = 'needs_facts';
                 } else if (operation.repairBlocked) pause = 'repair_stalled';
               } else if (operation.status === 'needs_approval') {
+                draft = undefined;
                 pending = {
                   operationId: operation.operationId,
                   status: 'needs_approval',
@@ -702,9 +757,13 @@ export function createModelingTask({
                   status: 'unknown',
                 };
                 pause = 'write_unknown';
-              } else if (operation.status === 'stale') pause = 'stale';
-              else if (operation.status === 'denied') denied = true;
-              else draft = undefined;
+              } else if (operation.status === 'stale') {
+                draft = undefined;
+                pause = 'stale';
+              } else if (operation.status === 'denied') {
+                if (operation.reason === 'scope.denied') draft = undefined;
+                denied = true;
+              } else draft = undefined;
             }
             const counts =
               'compiledCount' in response
@@ -740,7 +799,9 @@ export function createModelingTask({
               if (operation.status === 'invalid' && !operation.repairBlocked) {
                 return {
                   ...operation,
-                  next: '未保存。按 diagnostics 的源码位置，用返回的 editId/editVersion 和新 UUID 局部修补；需要新业务事实则询问，不猜测，也不另起整稿。',
+                  next: rejectedPatch
+                    ? '这次修补未应用。用返回的 editId/editVersion 和新 UUID 按 diagnostics 修正替换，确保每个 find 在该步骤中唯一匹配。'
+                    : '未保存。按 diagnostics 的源码位置，用返回的 editId/editVersion 和新 UUID 局部修补；需要新业务事实则询问，不猜测，也不另起整稿。',
                 };
               }
               return operation;

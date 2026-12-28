@@ -258,7 +258,8 @@ export class Drafts {
   constructor(private readonly now: () => number) {}
 
   #at(now: number): Entry | undefined {
-    if (this.#active && this.#active.expiresAt <= now) this.#active = undefined;
+    if (this.#active && this.#active.expiresAt <= now)
+      this.#discard(this.#active.draft);
     return this.#active;
   }
 
@@ -380,16 +381,45 @@ export class Drafts {
     return this.#at(this.now())?.draft === draft;
   }
 
+  needsEvidence(evidenceVersion: string): boolean {
+    const failure = this.#failure;
+    return (
+      failure?.kind === 'needs_facts' &&
+      failure.evidenceVersion === evidenceVersion
+    );
+  }
+
+  repairTarget(base: ModelingBase) {
+    const draft = this.#at(this.now())?.draft;
+    const failure = this.#failure;
+    if (
+      !draft ||
+      !failure ||
+      draft.editId !== failure.draftId ||
+      draft.editVersion !== failure.editVersion ||
+      !sameModelingBase(draft.base, base)
+    )
+      return;
+    return {
+      editId: draft.editId,
+      editVersion: draft.editVersion,
+      needsFacts: failure.kind === 'needs_facts',
+    };
+  }
+
   discard(editId: string): void {
     const active = this.#at(this.now());
-    if (active?.draft.editId !== editId) return;
+    if (active?.draft.editId === editId) this.#discard(active.draft);
+  }
+
+  #discard(draft: Draft): void {
     const failure = this.#failure;
     // A successfully compiled replacement resolves the failure. Dropping a
     // failed draft alone must not discard its task-level retry history.
     if (
       failure &&
-      (active.draft.editVersion !== failure.editVersion ||
-        active.draft.editId !== failure.draftId)
+      (draft.editVersion !== failure.editVersion ||
+        draft.editId !== failure.draftId)
     )
       this.#failure = undefined;
     this.#active = undefined;
