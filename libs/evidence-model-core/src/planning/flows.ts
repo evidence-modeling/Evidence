@@ -22,7 +22,7 @@ export class FlowDrafts {
     PlannedCommand<Extract<AuthoringCommand, { op: FlowKind }>>
   >();
   private readonly positions = new Map<string, Map<string, CommandOrigin>>();
-  private readonly reserved = new Set<string>();
+  private readonly reserved = new Map<string, FlowKind>();
   private readonly removed = new Set<string>();
   constructor(
     model: DomainModelDocument,
@@ -78,11 +78,14 @@ export class FlowDrafts {
     let id = prefix;
     for (
       let suffix = 2;
-      entries.has(id) || this.reserved.has(id) || this.removed.has(id);
+      this.stories.has(id) ||
+      this.journeys.has(id) ||
+      this.reserved.has(id) ||
+      this.removed.has(id);
       suffix++
     )
       id = `${prefix}-${suffix}`;
-    this.reserved.add(id);
+    this.reserved.set(id, kind);
     return id;
   }
 
@@ -116,12 +119,15 @@ export class FlowDrafts {
       reject(at, 'flow.notFound', '找不到此故事或旅程。');
     this.removed.add(id);
   }
-  private assertWritable(at: CommandOrigin, id: string) {
+  private assertWritable(at: CommandOrigin, kind: FlowKind, id: string) {
     if (this.removed.has(id))
       reject(at, 'change.conflict', '不能修改当前稿中已移除的故事或旅程。');
+    const other = kind === 'story' ? 'journey' : 'story';
+    if (this.entries(other).has(id) || this.reserved.get(id) === other)
+      reject(at, 'change.conflict', `故事和旅程不能共用标识「${id}」。`);
   }
   saveStory(at: CommandOrigin, story: DomainStoryAST, step?: string) {
-    this.assertWritable(at, story.id);
+    this.assertWritable(at, 'story', story.id);
     this.stories.set(story.id, story);
     this.writes.set(story.id, { origin: at, command: { op: 'story', story } });
     if (step) {
@@ -132,7 +138,7 @@ export class FlowDrafts {
   }
 
   saveJourney(at: CommandOrigin, journey: DomainJourneyAST) {
-    this.assertWritable(at, journey.id);
+    this.assertWritable(at, 'journey', journey.id);
     this.journeys.set(journey.id, journey);
     this.writes.set(journey.id, {
       origin: at,

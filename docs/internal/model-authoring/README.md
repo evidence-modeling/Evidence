@@ -27,6 +27,8 @@ flowchart TD
 3. **预检和执行。** [会话](../../../libs/evidence-model-session/src/session/createModelSession.ts)核对基线，再由 [executeChangePlan](../../../libs/evidence-model-session/src/session/changePlan.ts)校验计划来源和 512 条指令上限，并调用 [executeCommands](../../../libs/evidence-model-session/src/execution/executeCommands.ts)。执行器在草稿中解析引用并复查权限，不靠计划声明的读写集放行。已有实体用 UUID 定位；计划内创建可按先前声明的业务键引用并绑定 UUID。宿主批量编辑也支持按业务键解析已有对象，并可在同批预留实体身份。
 4. **候选和校验。** [executeDraft](../../../libs/evidence-model-session/src/execution/executeDraft.ts)隔离草稿，按指令维护派生查阅故事，比较已接受争议的证据是否改变，处理显式审阅裁决，再进行整模校验。失败丢弃整份候选，不保留有效前缀；预检成功返回文档、正逆补丁和实际影响，不改历史、不写磁盘。可携带来源的计划诊断与手工入口的类型化异常各自保留；真正发布还要核对会话版本。`applyPlan` 是内存提交接口，不是工作台持久化入口。
 
+一个计划最多包含 512 条指令。一次建模操作可能展开成多条指令，例如金额字段和对应的币种规则。直接调用规划器时，若展开超限，应丢弃本次规划器并拆分操作；不能捕获错误后再用 `build()` 取出不完整的计划。故事与旅程共享 ID 空间，编辑既有流程时应沿用它的类型和 ID。
+
 ### 派生、审阅和删除的差异
 
 - **查阅故事。** 有查阅投影维护器时，履约故事、领域故事或旅程的内容编辑先从草稿移走旧派生项，由投影器在重算时尽量保留身份；人工查阅故事保留。普通图或规则编辑刷新投影；只含显式 `rename_flow`、`delete_flows` 或 `describe_flow` 的计划按这些指令的结果保留查阅故事，不额外重算。EML 的整对象标题修改、显式 `Remove` 与同名手工操作不必采用相同策略。

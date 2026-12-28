@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { createEmptyDomainModel, digestCanonicalJson } from '@evidence/schema';
 import { createRehearsablePaymentModel } from '../testing/modelFixture.js';
-import { createPlanBuilder, PlanBuildError } from './index.js';
+import { MAX_PLAN_OPERATIONS } from '../changePlan.js';
+import { createPlanBuilder, declareFields, PlanBuildError } from './index.js';
 const scope = { contexts: 'all', createContexts: true } as const;
 const ui = { kind: 'ui', action: '设置角色' } as const;
 const cli = { kind: 'cli', command: 'assign' } as const;
@@ -55,6 +56,25 @@ it('resolves local keys across origins without assigning IDs or changing an earl
     }),
   );
 });
+it('uses the generated identity when creating from a typed template with its own key', () => {
+  const builder = createPlanBuilder(input());
+  const template = {
+    type: 'entity',
+    category: 'context',
+    kind: 'domain',
+    key: 'old',
+    name: 'Original',
+    label: '原业务',
+  } as const;
+  const domain = builder.create(ui, '新业务', template);
+  builder.createParty(cli, { label: '经办方', domain });
+  expect(domain.key).not.toBe(template.key);
+  expect(builder.build().commands).toMatchObject([
+    { command: { op: 'create', entity: { key: domain.id, label: '新业务' } } },
+    { command: { op: 'create', entity: { contextRef: domain.id } } },
+  ]);
+});
+
 it('rejects a stale snapshot and cannot use a previously obtained entity outside its scope', () => {
   const request = input(createRehearsablePaymentModel());
   const { model } = request;
@@ -102,6 +122,86 @@ it('reserves colliding story and journey IDs before the first save', () => {
     { story: { title: titles[1] } },
     { journey: { title: titles[1], rootStoryId: stories[1] } },
   ]);
+});
+
+it('keeps a new story and an edited journey with a story-shaped ID in the same plan', () => {
+  const model = createRehearsablePaymentModel();
+  const [story] = model.stories;
+  const journey = {
+    type: 'journey' as const,
+    id: 'story.payment',
+    title: '付款旅程',
+    rootStoryId: story.id,
+    roleBindings: [],
+    prerequisiteBindings: [],
+  };
+  model.journeys.push(journey);
+  const builder = createPlanBuilder(input(model));
+  const flows = builder.flows(ui);
+  const id = flows.newId(ui, 'story', 'Payment');
+  expect(id).not.toBe(journey.id);
+  expect(() => flows.saveJourney(cli, { ...journey, id })).toThrowError(
+    PlanBuildError,
+  );
+  flows.saveStory(ui, { ...story, id, title: 'Payment' });
+  flows.rename(cli, 'journey', journey.id, '更新旅程');
+  expect(() => flows.saveStory(ui, { ...story, id: journey.id })).toThrowError(
+    PlanBuildError,
+  );
+  expect(() =>
+    flows.saveJourney(cli, { ...journey, id: story.id }),
+  ).toThrowError(PlanBuildError);
+  expect(builder.build().commands).toMatchObject([
+    { command: { op: 'story', story: { id, title: 'Payment' } } },
+    {
+      command: {
+        op: 'journey',
+        journey: { id: journey.id, title: '更新旅程' },
+      },
+    },
+  ]);
+});
+
+it('copies rule content without redirecting a change to the source rule', () => {
+  const model = createRehearsablePaymentModel();
+  const builder = createPlanBuilder(input(model));
+  const [source, target] = model.rules;
+  const change = {
+    op: 'change_rule' as const,
+    ref: source.id,
+    expression: 'contract.quantity * 200',
+    bindings: target.bindings,
+  };
+  builder.changeRule(cli, target.id, change);
+  const plan = builder.build();
+  expect(plan.writes).toContain(target.id);
+  expect(plan.commands).toEqual([
+    { origin: cli, command: { ...change, ref: target.id } },
+  ]);
+});
+
+it('cannot export a money declaration without its currency invariant after hitting the limit', () => {
+  const model = createRehearsablePaymentModel();
+  const builder = createPlanBuilder(input(model));
+  const contract = model.entities.find(
+    (e) => e.kind === 'contract' && e.category === 'evidence',
+  );
+  if (contract?.category !== 'evidence') throw Error('Missing contract');
+  for (let i = 1; i < MAX_PLAN_OPERATIONS; i++)
+    builder.rename(ui, contract, `采购合同 ${i}`);
+  const earlier = builder.build();
+  const limit = expect.objectContaining({
+    diagnostic: expect.objectContaining({
+      code: 'limit.operations',
+      origin: cli,
+    }),
+  });
+  expect(() =>
+    declareFields(builder, cli, contract, [{ name: 'bonus', type: 'money' }]),
+  ).toThrowError(limit);
+  expect(() => builder.build()).toThrowError(limit);
+  expect(earlier.commands).toHaveLength(MAX_PLAN_OPERATIONS - 1);
+  expect(contract.attributes?.some(({ name }) => name === 'bonus')).toBe(false);
 });
 
 it('rejects stale story and journey objects saved after their removal', () => {

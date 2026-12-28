@@ -40,6 +40,35 @@ async function reopen(document: DomainModelDocument) {
   }
 }
 
+it('publishes a new EML story and a renamed journey even when the journey owns the preferred story ID', () => {
+  const document = createRehearsablePaymentModel();
+  document.journeys.push({
+    type: 'journey',
+    id: 'story.payment',
+    title: '付款旅程',
+    rootStoryId: 'payment',
+    roleBindings: [],
+    prerequisiteBindings: [],
+  });
+  const session = createModelSession({ document });
+  const saved = apply(
+    session,
+    `const c = FindContext("采购合同上下文")
+const s = Story("Payment", {context:c})
+Perform(s, FindEvidence(c,"采购合同"), {id:"sign",actor:FindRole(c,"买方"),target:FindRole(c,"卖方"),activity:"签署",asOf:"2026-01-01T00:00:00Z",values:{quantity:1,id:"new-contract"}})
+Change(FindJourney("付款旅程"),{label:"新版旅程"})`,
+  );
+  expect(saved.stories.find(({ title }) => title === 'Payment')).toMatchObject({
+    id: expect.not.stringMatching(/^story\.payment$/),
+    steps: [{ id: 'sign' }],
+  });
+  expect(saved.journeys).toMatchObject([
+    { id: 'story.payment', title: '新版旅程', rootStoryId: 'payment' },
+  ]);
+  expect(session.undo()).toBe(true);
+  expect(session.getDocument()).toBe(document);
+});
+
 it('S2: saves two instances of one authored story, reopens and resolves the original after a reorder', async () => {
   const document = createRehearsablePaymentModel();
   const [payment] = document.stories;

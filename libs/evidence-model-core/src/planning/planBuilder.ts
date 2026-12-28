@@ -73,6 +73,7 @@ export class PlanBuilder {
   private readonly writes = new Set<string>();
   private readonly affected = new Set<string>();
   private readonly commands: PlannedCommand<AuthoringCommand>[] = [];
+  private overflow?: CommandOrigin;
   private readonly requiredDecisions: RepresentationGrant[] = [];
   private readonly contexts: Set<string> | undefined;
 
@@ -192,6 +193,8 @@ export class PlanBuilder {
     return [...affected];
   }
   build(): AuthoringPlan {
+    // A compound operation may already have staged part of its commands.
+    if (this.overflow) this.rejectOverflow(this.overflow);
     const commands = this.commands.slice();
     const writes = this.drafts ? new Set(this.writes) : this.writes;
     this.drafts?.appendTo(commands, writes);
@@ -204,17 +207,20 @@ export class PlanBuilder {
       affectedFlows: this.affectedFlows(commands, writes),
     };
   }
+  private rejectOverflow(pos: CommandOrigin): never {
+    this.overflow ??= pos;
+    reject(
+      this.overflow,
+      'limit.operations',
+      `展开超过 ${MAX_PLAN_OPERATIONS} 个操作，请分段建模。`,
+    );
+  }
   private emit(
     pos: CommandOrigin,
     command: AuthoringCommand,
     ...writes: string[]
   ) {
-    if (this.commands.length >= MAX_PLAN_OPERATIONS)
-      reject(
-        pos,
-        'limit.operations',
-        `展开超过 ${MAX_PLAN_OPERATIONS} 个操作，请分段建模。`,
-      );
+    if (this.commands.length >= MAX_PLAN_OPERATIONS) this.rejectOverflow(pos);
     this.commands.push({ command, origin: pos });
     for (const id of writes) {
       this.writes.add(id);
@@ -383,11 +389,11 @@ export class PlanBuilder {
     for (let i = 2; this.keys.has(key); i++) key = `${prefix}-${i}`;
     this.keys.add(key);
     const entity: EntityCreation = {
+      ...fields,
       type: 'entity',
       key,
       name: key,
       label,
-      ...fields,
     };
     const symbol: EntityAST = { ...entity, id: key };
     this.entities.set(key, symbol);
@@ -732,7 +738,13 @@ export class PlanBuilder {
         : rule.trigger.subjectRef;
     this.resolve(pos, owner);
     this.checkBindings(pos, change.bindings);
-    this.emit(pos, { op: 'change_rule', ref, ...change }, ref, owner);
+    const { expression, bindings } = change;
+    this.emit(
+      pos,
+      { op: 'change_rule', ref, expression, bindings },
+      ref,
+      owner,
+    );
   }
   private requireFlowScope(pos: CommandOrigin) {
     if (this.scope.contexts !== 'all')
