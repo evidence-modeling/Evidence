@@ -21,6 +21,7 @@ import {
   negotiateModelingProtocol,
   sameModelingBase,
   type ModelingBase,
+  type ModelingDiagnostic,
   type ModelingMode,
   type ModelingRequest,
   type ModelingResponse,
@@ -36,6 +37,7 @@ import { inspect, entityKind, pending, References } from './inspect.js';
 import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
 import { differences, type Targets } from './changes.js';
 import { rehearse } from './rehearse.js';
+import { rehearseCandidate } from './candidate.js';
 import { denied, unknown, lifetime } from './receipts.js';
 import {
   Workspace,
@@ -112,6 +114,7 @@ export async function openModelingWorkspace(
   now: () => number = Date.now,
   host?: {
     editor?: ActiveModelingEditor;
+    requireRehearsal?: boolean;
     checked?: (
       base: ModelingBase,
       result: Extract<Result, { status: 'previewed' }>,
@@ -309,6 +312,30 @@ export async function openModelingWorkspace(
       editId: draft.editId,
       editVersion: draft.editVersion,
     };
+    const guarded =
+      args.intent === 'apply' &&
+      (host?.requireRehearsal || args.requireRehearsal);
+    function invalid(diagnostics: ModelingDiagnostic[]): Result {
+      const repeated = drafts.failure(draft, diagnostics, 'invalid');
+      return {
+        ...edit,
+        status: 'invalid',
+        diagnostics,
+        ...(repeated && { repairBlocked: true as const }),
+      };
+    }
+    function askForFacts(issues: ModelingDiagnostic[]): Result {
+      drafts.failure(draft, issues, 'needs_facts');
+      return {
+        ...edit,
+        status: 'needs_facts',
+        questions: [
+          ...new Set(issues.map(({ message, code }) => message ?? code)),
+        ],
+        candidates: issues.flatMap((issue) => issue.candidates ?? []),
+        sources: [],
+      };
+    }
     const doc = session.getDocument();
     const local = session.version();
     const requested: RepresentationGrant[] = [];
@@ -339,29 +366,9 @@ export async function openModelingWorkspace(
         scope: compileScope,
       }),
     );
-    if (compiled.status === 'needs_facts') {
-      drafts.failure(draft, compiled.questions, compiled.status);
-      return {
-        ...edit,
-        status: 'needs_facts',
-        questions: compiled.questions.map((q) => q.message),
-        sources: [],
-        candidates: compiled.questions.flatMap((q) => q.candidates ?? []),
-      };
-    }
-    if (compiled.status === 'invalid') {
-      const repeated = drafts.failure(
-        draft,
-        compiled.diagnostics,
-        compiled.status,
-      );
-      return {
-        ...edit,
-        status: 'invalid',
-        diagnostics: compiled.diagnostics,
-        ...(repeated && { repairBlocked: true as const }),
-      };
-    }
+    if (compiled.status === 'needs_facts')
+      return askForFacts(compiled.questions);
+    if (compiled.status === 'invalid') return invalid(compiled.diagnostics);
     const { plan } = compiled;
     const preflight = measureStage(
       host?.observe,
@@ -426,13 +433,15 @@ export async function openModelingWorkspace(
         if (origin?.kind !== 'eml') throw new Error('EML 计划缺少源码位置。');
         return { ...issue, line: origin.line, column: origin.column };
       });
-      const repeated = drafts.failure(draft, diagnostics, prepared.status);
-      return {
-        ...edit,
-        status: 'invalid',
-        diagnostics,
-        ...(repeated && { repairBlocked: true as const }),
-      };
+      if (guarded) {
+        const missing = diagnostics.filter(
+          ({ code }) =>
+            code === 'story.input.required' ||
+            code === 'story.observation.required',
+        );
+        if (missing.length) return askForFacts(missing);
+      }
+      return invalid(diagnostics);
     }
     if (prepared.status === 'stale' || !delta) return stale(operationId, base);
     if (preflight.status === 'denied') {
@@ -441,10 +450,29 @@ export async function openModelingWorkspace(
     }
     const { diff, impact, requiredApprovals } = delta;
     const approvals = g.approveEach ? impact : requiredApprovals;
+    const candidate =
+      (guarded || args.intent === 'preview') &&
+      delta.changes.length &&
+      plan.affectedFlows.length
+        ? rehearseCandidate(
+            doc,
+            prepared.document,
+            plan,
+            base,
+            operationId,
+            host?.observe,
+          )
+        : undefined;
+    if (guarded && candidate) {
+      const { questions, diagnostics } = candidate;
+      if (questions.length) return askForFacts(questions);
+      if (diagnostics.length) return invalid(diagnostics);
+    }
     if (host?.checked || args.intent === 'preview') {
       const checked = {
         ...common,
         status: 'previewed' as const,
+        ...(candidate && { rehearsals: candidate.rehearsals }),
         diff,
         impact,
         requiredApprovals: approvals,

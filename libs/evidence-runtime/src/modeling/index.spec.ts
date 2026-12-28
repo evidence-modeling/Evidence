@@ -494,6 +494,74 @@ it('reconciles a lost acknowledgement from the expected source digest without ex
   expect(spy).toHaveBeenCalledOnce();
 });
 
+it('rehearses a new story and journey in isolation and waits for a missing business clock', async () => {
+  const { root, host, base, grant } = await setup();
+  const before = await workspaceFingerprint(root);
+  const program = `${seed}
+const sales = Context("销售", {kind:"contract"})
+const b = Role(sales,"买方",{kind:"party"})
+const s = Role(sales,"卖方",{kind:"party"})
+Assign(FindParty("溪桥课堂"),s)
+Assign(Person("小林",{domain:domain}),b)
+const agreement = Contract(sales,"购课协议",{buyer:b,seller:s,subject:FindProduct("系统设计入门")})
+const flow = Story("签约",{context:sales})
+Perform(flow,agreement,{id:"signed",actor:b,target:s,activity:"签约"})
+Journey("购课旅程",flow)`;
+  const preview = await execute(host, request(base, program, 'preview'));
+  expect(preview).toMatchObject({
+    status: 'previewed',
+    committed: false,
+    rehearsals: ['story', 'journey'].map((kind) => ({
+      kind,
+      passed: false,
+      compiledCount: 0,
+      totalCount: 1,
+      gaps: [{ code: 'missing_as_of', stepId: 'signed', introduced: true }],
+    })),
+  });
+  const blocked = await execute(host, {
+    ...request(base, program),
+    requireRehearsal: true,
+  });
+  if (blocked.status !== 'needs_facts') throw Error(JSON.stringify(blocked));
+  expect(blocked.questions[0]).toContain('时点');
+  const repair = () =>
+    execute(host, {
+      base,
+      intent: 'apply',
+      description: '补充签约时间',
+      requireRehearsal: true,
+      operationId: randomUUID(),
+      editId: blocked.editId,
+      editVersion: blocked.editVersion,
+      edits: [
+        {
+          find: 'activity:"签约"',
+          replace: 'activity:"签约",asOf:"2026-08-10T09:00:00+08:00"',
+        },
+      ],
+    });
+  expect(await repair()).toMatchObject({ status: 'needs_facts' });
+  expect(host.proposal()).toBeUndefined();
+  expect((await state(host)).base).toEqual(base);
+  expect(await workspaceFingerprint(root)).toBe(before);
+  grant.evidenceVersion = 'confirmed-clock';
+  const resumed = await repair();
+  const saved =
+    resumed.status === 'needs_approval'
+      ? await host.decide(approve(host))
+      : resumed;
+  expect(saved).toMatchObject({
+    status: 'committed',
+    checks: expect.arrayContaining([
+      { code: 'rehearsal.replay', passed: true },
+    ]),
+  });
+  expect(
+    (await readWorkspaceSnapshot(root)).document.stories[0].steps[0].asOf,
+  ).toBe('2026-08-10T09:00:00+08:00');
+});
+
 it('keeps the approved change when an affected saved story fails its own assertion', async () => {
   const { root, host } = await setup(true);
   const { document, sourceDigest } = await readWorkspaceSnapshot(root);
@@ -504,7 +572,22 @@ it('keeps the approved change when an affected saved story fails its own asserti
     base,
     'Change(FindRole(FindContext("采购"),"买方"),{label:"采购方"})',
   );
-  expect(await execute(host, args)).toMatchObject({ status: 'needs_approval' });
+  expect(
+    await execute(host, request(base, args.program, 'preview')),
+  ).toMatchObject({
+    status: 'previewed',
+    rehearsals: expect.arrayContaining([
+      expect.objectContaining({
+        passed: false,
+        gaps: expect.arrayContaining([
+          expect.objectContaining({ introduced: false }),
+        ]),
+      }),
+    ]),
+  });
+  expect(
+    await execute(host, { ...args, requireRehearsal: true }),
+  ).toMatchObject({ status: 'needs_approval' });
   const result = await host.decide(approve(host));
   expect(result).toMatchObject({
     status: 'committed',

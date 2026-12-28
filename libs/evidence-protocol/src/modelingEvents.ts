@@ -156,6 +156,7 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
       ...envelope,
       kind: z.literal('draft.checked'),
       operationId: id,
+      rehearsals: preview.shape.rehearsals,
       diff: preview.shape.diff,
       impact: preview.shape.impact,
       gaps: preview.shape.gaps,

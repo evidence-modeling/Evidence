@@ -20,6 +20,7 @@ import {
   type StoryIndex,
 } from '@evidence/model-core';
 import type {
+  ModelingBase,
   ModelingRef,
   ModelingRequest,
   ModelingResponse,
@@ -207,12 +208,56 @@ const denied = (reason: string): ModelingResponse => ({
   reason,
 });
 
+/** Private keys stay inside this snapshot; never add candidate handles to the live reference table. */
+export function createSnapshotReplay(
+  doc: DomainModelDocument,
+  base: ModelingBase,
+) {
+  const index = strictValidateDomainModel(doc).valid
+    ? createStoryIndex(doc)
+    : undefined;
+  const refs: RehearsalRefs = {
+    issue: (kind, id) => ({ kind, id }),
+    resolve: ({ id }) => id,
+  };
+  return {
+    index,
+    replay(kind: 'story' | 'journey', id: string) {
+      const result = runRehearsal(
+        doc,
+        { mode: 'replay', base, ref: { kind, id } },
+        refs,
+        () => index,
+        false,
+      );
+      if (!('mode' in result) || result.mode !== 'replay') return;
+      return result;
+    },
+  };
+}
+
 /** Replay an authorized, baseline-checked snapshot without persisting a variant. */
 export function rehearse(
   doc: DomainModelDocument,
   args: Request,
   refs: RehearsalRefs,
   readIndex: () => StoryIndex = () => createStoryIndex(doc),
+): ModelingResponse {
+  return runRehearsal(
+    doc,
+    args,
+    refs,
+    () => (strictValidateDomainModel(doc).valid ? readIndex() : undefined),
+    true,
+  );
+}
+
+function runRehearsal(
+  doc: DomainModelDocument,
+  args: Request,
+  refs: RehearsalRefs,
+  readIndex: () => StoryIndex | undefined,
+  collectSources: boolean,
 ): ModelingResponse {
   const key = refs.resolve(args.ref);
   if (!key) return denied('演练引用不可用。');
@@ -246,10 +291,9 @@ export function rehearse(
       { steps, blockingRef },
     );
 
-  const validation = strictValidateDomainModel(doc);
-  if (!validation.valid)
-    return blocked('invalid_model', '已存模型未通过校验，无法执行演练。');
-  const { flows, graph } = readIndex();
+  const index = readIndex();
+  if (!index) return blocked('invalid_model', '模型未通过校验，无法执行演练。');
+  const { flows, graph } = index;
   const authored = flows.filter(({ source }) => source === 'authored');
   let flow =
     args.ref.kind === 'step'
@@ -271,14 +315,13 @@ export function rehearse(
   if (!flow) {
     const journey = doc.journeys.find(({ id }) => id === key);
     return args.ref.kind === 'journey' && journey
-      ? blocked('unavailable_journey', '已存旅程没有可执行的步骤。')
+      ? blocked('unavailable_journey', '旅程没有可执行的步骤。')
       : denied('演练引用不可用。');
   }
   const selected = flow;
   const journey =
     selected.journey && doc.journeys.find(({ id }) => id === selected.flowId);
-  if (!selected.steps.length)
-    return blocked('no_steps', '没有可执行的已存步骤。');
+  if (!selected.steps.length) return blocked('no_steps', '没有可执行的步骤。');
   const traces =
     target && target.sequence < selected.steps.length
       ? selected.steps.slice(0, target.sequence)
@@ -514,46 +557,51 @@ export function rehearse(
         addGap('causal_clock', '演练时点早于前置凭证。');
       if (actual) {
         for (const message of actual.gaps) addGap('execution_failed', message);
-        const binding = actual.bindingDiagnostic;
-        if (binding) {
-          addSource(ref, 'bindingDiagnostic', {
-            issues: binding.issues,
-            ...(binding.binding && { binding: binding.binding }),
-            candidates: binding.candidates.map(
-              ({ entityRef, instanceId, references }) => ({
-                entityRef,
-                ...(instanceId && { instanceId }),
-                references,
-              }),
-            ),
-          });
-        }
-        const transitions = actual.evidence?.requestTransitions;
-        if (transitions?.length)
-          addSource(ref, 'requestTransitions', transitions);
-        for (const rule of actual.rules) {
+        for (const rule of actual.rules)
           if (rule.error) addGap('rule_failed', rule.error);
-          if (isJsonValue(rule.value))
-            addSource(refs.issue('rule', rule.ruleRef), 'outcome', {
-              step: ref,
-              value: rule.value,
+        if (collectSources) {
+          const binding = actual.bindingDiagnostic;
+          if (binding) {
+            addSource(ref, 'bindingDiagnostic', {
+              issues: binding.issues,
+              ...(binding.binding && { binding: binding.binding }),
+              candidates: binding.candidates.map(
+                ({ entityRef, instanceId, references }) => ({
+                  entityRef,
+                  ...(instanceId && { instanceId }),
+                  references,
+                }),
+              ),
             });
+          }
+          const transitions = actual.evidence?.requestTransitions;
+          if (transitions?.length)
+            addSource(ref, 'requestTransitions', transitions);
+          for (const rule of actual.rules) {
+            if (isJsonValue(rule.value))
+              addSource(refs.issue('rule', rule.ruleRef), 'outcome', {
+                step: ref,
+                value: rule.value,
+              });
+          }
+          addSource(ref, 'status', actual.status);
+          if (actual.rejectedByRuleRef)
+            addSource(
+              ref,
+              'rejectedBy',
+              refs.issue('rule', actual.rejectedByRuleRef),
+            );
+          for (const [field, value] of Object.entries(actual.values))
+            addSource(ref, `values.${field}`, value);
+          for (const parent of dependencies) supplied.add(parent);
         }
-        addSource(ref, 'status', actual.status);
-        if (actual.rejectedByRuleRef)
-          addSource(
-            ref,
-            'rejectedBy',
-            refs.issue('rule', actual.rejectedByRuleRef),
-          );
-        for (const [field, value] of Object.entries(actual.values))
-          addSource(ref, `values.${field}`, value);
-        for (const parent of dependencies) supplied.add(parent);
       } else if (!blockingRef)
         addGap('not_executed', '该步骤未在演练引擎中执行。');
-      addSource(ref, 'asOf', step.asOf);
-      if (dependencies.length)
-        addSource(ref, 'basedOn', dependencies.map(sourceRef));
+      if (collectSources) {
+        addSource(ref, 'asOf', step.asOf);
+        if (dependencies.length)
+          addSource(ref, 'basedOn', dependencies.map(sourceRef));
+      }
     }
     earlier.set(step.ref, step);
     if (args.mode === 'what_if') {
@@ -607,7 +655,7 @@ export function rehearse(
     else blockingRef ??= ref;
     return [{ ref, passed }];
   });
-  for (let i = selected.fixtures.length - 1; i >= 0; i--) {
+  for (let i = selected.fixtures.length - 1; collectSources && i >= 0; i--) {
     const fixture = selected.fixtures[i]!;
     if (omitted.has(fixture.ref)) {
       addDiff(sourceRef(fixture.ref), 'evidence', true, undefined);

@@ -103,7 +103,7 @@ const tools = [
   ),
   tool(
     'execute',
-    'Submit one local EML edit: {operationId,base,description,intent:"apply"|"preview",program}. Separate EML statements with real newlines, never semicolons. Apply includes preflight and any host approval. For a failed draft send {operationId,base,description,intent,editId,editVersion,edits:[{find,replace}]} instead. Never resend a write with unknown status.',
+    'Submit local EML: {operationId,base,description,intent:"apply"|"preview",program}. Separate statements with newlines, never semicolons. Preview returns unsaved candidate rehearsals, not verified evidence. Use requireRehearsal:true on apply to check for new gaps before approval or saving. For a failed draft replace program with editId,editVersion,edits:[{find,replace}]. Never resend an unknown write.',
     writeModes,
     ModelingExecuteRequestSchema,
     ModelingExecuteResponseSchema,

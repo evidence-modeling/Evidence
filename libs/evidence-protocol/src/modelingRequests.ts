@@ -155,6 +155,12 @@ const executeCommon = {
   description: modelingText.describe(
     'Brief business description of the requested change.',
   ),
+  requireRehearsal: z
+    .boolean()
+    .optional()
+    .describe(
+      'On apply, stop for new candidate replay gaps before requesting approval or writing.',
+    ),
   intent: z
     .enum(['preview', 'apply'])
     .describe(

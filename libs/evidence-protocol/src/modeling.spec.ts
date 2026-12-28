@@ -416,6 +416,44 @@ describe('modeling protocol v2', () => {
     }
   });
 
+  it('keeps provisional replay handles and contradictory verdicts out of previews', () => {
+    const request = accepted('execute', { ...program, intent: 'preview' });
+    const report = {
+      kind: 'story',
+      title: '签约',
+      passed: false,
+      compiledCount: 0,
+      totalCount: 1,
+      gaps: [
+        {
+          code: 'missing_as_of',
+          message: '缺少签约时点',
+          stepId: 'sign',
+          introduced: true,
+        },
+      ],
+    };
+    const preview = (replay: unknown) =>
+      protocol.serializeResponse(request, {
+        operationId,
+        status: 'previewed',
+        committed: false,
+        diff: [],
+        impact: [],
+        gaps: [],
+        requiredApprovals: [],
+        rehearsals: [replay],
+      });
+    expect(preview(report).ok).toBe(true);
+    for (const invalid of [
+      { ...report, passed: true },
+      { ...report, compiledCount: 2 },
+      { ...report, sources: [] },
+      { ...report, gaps: [{ ...report.gaps[0], ref: entity }] },
+    ])
+      expect(preview(invalid).ok).toBe(false);
+  });
+
   it('retains the work draft when facts are missing and compares unchanged or stale baselines', () => {
     const request = accepted('execute', program);
     const notCommitted = { operationId, committed: false };

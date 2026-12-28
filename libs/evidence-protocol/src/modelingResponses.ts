@@ -129,9 +129,32 @@ const draft = {
   editId: ModelingEditIdSchema,
   editVersion: ModelingEditVersionSchema,
 };
+// No live handles or source values: this snapshot cannot be cited or navigated.
+const candidateRehearsal = z
+  .strictObject({
+    kind: z.enum(['story', 'journey']),
+    title: modelingText,
+    passed: z.boolean(),
+    compiledCount: count,
+    totalCount: count,
+    gaps: z.array(
+      z.strictObject({
+        code: modelingText,
+        message: modelingText,
+        stepId: modelingText.optional(),
+        introduced: z.boolean(),
+      }),
+    ),
+  })
+  .refine(
+    ({ passed, compiledCount, totalCount, gaps }) =>
+      compiledCount <= totalCount &&
+      (passed ? compiledCount === totalCount && !gaps.length : gaps.length > 0),
+  );
 export const ModelingPreviewSchema = z.strictObject({
   ...notCommitted,
   status: z.literal('previewed'),
+  rehearsals: z.array(candidateRehearsal).optional(),
   diff: z.array(ModelingChangeSchema),
   impact: z.array(ModelingImpactSchema),
   gaps: z.array(ModelingGapSchema),
