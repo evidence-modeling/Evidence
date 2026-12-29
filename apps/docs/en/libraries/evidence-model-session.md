@@ -17,7 +17,7 @@ covers:
 
 # `evidence-model-session` Library
 
-This page documents the typed library and manual editing entry points. Operator names below are not MCP tools and cannot be passed to Pi. For agent use, see [modeling protocol v3](../reference/mcp-tools).
+This page documents the typed library and manual editing entry points. Operator names below are not MCP tools and cannot be passed to Pi. For agent use, see [modeling tools](../reference/mcp-tools).
 
 `@evidence/model-session` owns model edits. It uses the read-only graph from [`evidence-model-core`](/en/libraries/evidence-model-core) and canonical route addresses from [`evidence-fulfillment`](/en/libraries/evidence-fulfillment) to keep story path parameters aligned when an entity key changes. It never writes files or calls IPC.
 

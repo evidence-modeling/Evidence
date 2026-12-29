@@ -169,7 +169,7 @@ it('exports real Pi generations and tool spans to a local collector without busi
         turnId: 'host-root',
         sessionId: 'fixture-session',
         modelId: 'gpt-4o',
-        modelingProtocol: 3,
+        modeling: true,
         systemPrompt: turn.instructions,
         userText: 'private-user-text',
       },

@@ -4,10 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import {
-  MODELING_MCP_CAPABILITIES,
-  startModelingHttp,
-} from '@evidence/mcp/modeling';
+import { startModelingHttp } from '@evidence/mcp/modeling';
 import { evaluateRuleOnExample } from '@evidence/cel';
 import { checkRepresentation } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
@@ -89,7 +86,6 @@ export async function localColumn(
     const open = (g: WorkbookGrant) =>
       adapter.mount(
         root,
-        adapter.codec.version,
         () => g,
         () => now,
       );
@@ -132,20 +128,6 @@ export async function localColumn(
           blank.document.journeys.length === 0,
       );
       check('C09', 'legacy_request_rejected', await rejectedLegacyTool(client));
-      let oldVersionRejected = false;
-      try {
-        await (
-          await adapter.mount(
-            root,
-            2,
-            () => grant,
-            () => now,
-          )
-        ).close();
-      } catch {
-        oldVersionRejected = true;
-      }
-      check('C09', 'legacy_version_rejected', oldVersionRejected);
       check('C09', 'write_protocol_discovery', await discover(client, 'W'));
       check(
         'C09',
@@ -549,13 +531,10 @@ Confirmation(access,"课程开通记录",{issuer:seller,account:Text(),openedAt:
               i.deadlines.accessMinutesAfterReceipt * 60_000,
       );
       const listener = await startModelingHttp(reader.host.port);
-      const http = new Client(
-        {
-          name: 'evidence-column-http',
-          version: String(adapter.codec.version),
-        },
-        { capabilities: MODELING_MCP_CAPABILITIES },
-      );
+      const http = new Client({
+        name: 'evidence-column-http',
+        version: '1.0.0',
+      });
       try {
         const endpoint = new URL(listener.endpoint);
         const unauthorized = await fetch(endpoint, { method: 'POST' });

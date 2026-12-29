@@ -356,7 +356,7 @@ export function otlpTelemetry(
         [LangfuseOtelSpanAttributes.TRACE_SESSION_ID]: turn.sessionId,
         'evidence.task.id': turn.taskId ?? turn.turnId,
       });
-      const captureContent = capture && turn.modelingProtocol === undefined;
+      const captureContent = capture && !turn.modeling;
       const input = captureContent ? redactTraceText(turn.userText) : undefined;
       const promptDigest = digestBytes(turn.systemPrompt);
       const root = tracer.startSpan(
@@ -553,7 +553,7 @@ export function otlpTelemetry(
               wasWrite,
               output,
               details,
-              turn.modelingProtocol,
+              turn.modeling,
             );
             const operationId =
               evidence.operationId ??
@@ -676,10 +676,7 @@ export function otlpTelemetry(
         });
         if (stopReason === 'error' || stopReason === 'provider_error')
           failures.add('turn_error');
-        if (
-          turn.modelingProtocol === undefined &&
-          (pendingWrites.size || writes > checkedWrites)
-        )
+        if (!turn.modeling && (pendingWrites.size || writes > checkedWrites))
           failures.add('write_without_sensors');
         markFailures(root, 'evidence-modeling', failures);
         root.end();

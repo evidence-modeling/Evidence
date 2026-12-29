@@ -47,7 +47,6 @@ async function openEditor(history?: Parameters<typeof spyModelingRequests>[1]) {
 describe('modeling conversation', () => {
   afterEach(() => {
     sessionStorage.removeItem('modeling-task:editor');
-    sessionStorage.removeItem('modeling-task:v3:editor');
   });
   it('keeps the literal composer tokens and sends the current story selection through modeling.start', async () => {
     const { modeling, modelDocument } = await openEditor();
@@ -463,7 +462,7 @@ describe('modeling conversation', () => {
     const api = readyProject(createDesktopStoryFixture());
     const taskId = crypto.randomUUID();
     sessionStorage.setItem(
-      'modeling-task:v3:editor',
+      'modeling-task:editor',
       JSON.stringify({ id: taskId, mode: 'R' }),
     );
     const common = {
@@ -541,11 +540,15 @@ describe('modeling conversation', () => {
     ).toBe(false);
   });
 
-  it('shows old session history read-only and never sends it as model context', async () => {
-    const expired = crypto.randomUUID();
+  it('ignores an invalid stored task and keeps old session history read-only', async () => {
+    const invalid = crypto.randomUUID();
     sessionStorage.setItem(
       'modeling-task:editor',
-      JSON.stringify({ id: expired, mode: 'W' }),
+      JSON.stringify({
+        id: invalid,
+        mode: 'W',
+        selection: { stepRef: 'stray' },
+      }),
     );
     const { api, modeling } = await openEditor({
       history: [
@@ -577,7 +580,7 @@ describe('modeling conversation', () => {
       text: '只发送新的业务问题',
     });
     expect(modeling.starts[0]?.mode).toBe('R');
-    expect(modeling.starts[0]?.taskId).not.toBe(expired);
+    expect(modeling.starts[0]?.taskId).not.toBe(invalid);
     expect(JSON.stringify(modeling.starts[0])).not.toContain('旧会话');
   });
 

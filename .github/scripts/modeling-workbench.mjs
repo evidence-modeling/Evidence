@@ -21,14 +21,13 @@ import {
 import { workspacePaths } from '@evidence/model-io';
 import { createEmptyDomainModel } from '@evidence/schema';
 import {
-  MODELING_PROTOCOL_VERSION,
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
   ModelingReadGuideResponseSchema,
   ModelingRehearseRequestSchema,
   ModelingRehearseResponseSchema,
-  negotiateModelingProtocol,
+  modelingProtocol,
 } from '@evidence/protocol/modeling';
 import {
   GATEWAY_EVIDENCE_SCHEMA,
@@ -39,13 +38,10 @@ import {
 } from '@evidence/evals/modeling-workbench';
 
 // Composition root only: the eval library does not depend on the Runtime or protocol layer.
-const negotiated = negotiateModelingProtocol(MODELING_PROTOCOL_VERSION);
-if (!negotiated.ok) throw Error('modeling.protocol_unavailable');
 const activeTurnSpan = new AsyncLocalStorage();
 const workspace = {
   codec: {
-    version: MODELING_PROTOCOL_VERSION,
-    tools: negotiated.protocol.listTools,
+    tools: modelingProtocol.listTools,
     state: (value) => ModelingGetStateResponseSchema.parse(value),
     guide: (value) => ModelingReadGuideResponseSchema.safeParse(value).data,
     execute: (value) => ModelingExecuteResponseSchema.parse(value),
@@ -68,10 +64,9 @@ const workspace = {
     createWorkspace(root, createEmptyDomainModel({ name: '专栏验收' }), {
       githubWorkflows: false,
     }),
-  mount: (root, version, authorize, now) =>
+  mount: (root, authorize, now) =>
     openModelingWorkspace(
       root,
-      version,
       () => {
         const grant = authorize();
         if (!grant) return;
@@ -518,7 +513,7 @@ async function liveCampaign() {
                   turnId: input.id,
                   requestAttempt: 1,
                   modelId: config.model,
-                  modelingProtocol: MODELING_PROTOCOL_VERSION,
+                  modeling: true,
                   systemPrompt: '',
                   userText: '',
                   writeTools: new Set(['execute']),

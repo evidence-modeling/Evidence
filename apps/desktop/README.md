@@ -327,20 +327,19 @@ The main process authorizes the project and privately supplies the selected mode
 ## MCP transport
 
 From the intended editor, **文件 → 注册或更新 MCP 客户端…** previews changes
-before updating the managed client entry. Cursor uses authorized loopback
-Streamable HTTP with the generated version header; Claude Desktop uses the
-packaged `mcp --stdio --bridge` command. Focus the intended editor before
-connecting. The session is read-only and cannot follow you to another workspace;
-reconnect from the intended editor after expiry or closure. Register again after
-restarting Desktop. Do not share the token or client configuration.
+before updating the managed client entry. Cursor uses authenticated loopback
+Streamable HTTP; Claude Desktop uses the packaged `mcp --stdio --bridge` command.
+Focus the intended editor before connecting. The session is read-only and cannot
+follow you to another workspace; reconnect from the intended editor after
+expiry or closure. Register again after restarting Desktop. Do not share the
+token or client configuration.
 
-Use `tools/list`, then `get_state`, to verify the grant and workspace. For an
-independent workspace use `evidence mcp --stdio --workspace .` (read-only by default).
-Explicit `--edit` enables independent modeling; close other writers first. It does
-not inherit desktop approvals or canvas state. V3 keeps the six modeling tools,
-but `read_guide` takes a path instead of a topic list or continuation cursor.
-Re-register managed clients when upgrading from v2, reload their MCP configuration,
-and start a new task. See [MCP configuration and upgrade](../docs/en/how-to/ai-and-mcp.md#upgrade-to-modeling-v3).
+After standard MCP initialization, use `tools/list` and `get_state` to verify
+the grant and workspace. For an independent workspace use
+`evidence mcp --stdio --workspace .` (read-only by default). Explicit `--edit`
+enables independent modeling; close other writers first. It does not inherit
+desktop approvals or canvas state. Use `read_guide({})` for the bundled index
+or pass one `path` for a guide. See [MCP configuration](../docs/en/how-to/ai-and-mcp.md#connect-mcp-clients).
 
 ## Application icons
 

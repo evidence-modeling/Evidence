@@ -10,7 +10,6 @@ import {
 import type { ModelingPort } from '@evidence/mcp/modeling';
 import { createStoryIndex, type StoryIndex } from '@evidence/model-core';
 import {
-  MODELING_PROTOCOL_VERSION,
   MODELING_WORKBENCH_VERSION,
   ModelingGetStateResponseSchema,
   ModelingWorkbenchDurableEventSchema,
@@ -322,60 +321,48 @@ export async function openModelingWorkbench(
     )
       trace?.approvalStart(payload.operationId);
   }
-  const host = await openModelingWorkspace(
-    editor.root,
-    MODELING_PROTOCOL_VERSION,
-    authorizeTask,
-    now,
-    {
-      editor: editor.modeling,
-      observe(stage) {
-        trace?.observe(stage);
-      },
-      read(request, result, document, refs) {
-        recordActivity(() =>
-          describeRead(request, result, document, refs, validating),
-        );
-      },
-      checked(at, checked, plan, document) {
-        if (plan && document)
-          recordActivity(() => ({
-            ...describePlan(plan, editor.snapshot().document, document),
-            operationId: checked.operationId,
-          }));
-        const {
+  const host = await openModelingWorkspace(editor.root, authorizeTask, now, {
+    editor: editor.modeling,
+    observe(stage) {
+      trace?.observe(stage);
+    },
+    read(request, result, document, refs) {
+      recordActivity(() =>
+        describeRead(request, result, document, refs, validating),
+      );
+    },
+    checked(at, checked, plan, document) {
+      if (plan && document)
+        recordActivity(() => ({
+          ...describePlan(plan, editor.snapshot().document, document),
+          operationId: checked.operationId,
+        }));
+      const { operationId, diff, impact, gaps, requiredApprovals, rehearsals } =
+        checked;
+      emit(
+        {
+          kind: 'draft.checked',
           operationId,
           diff,
           impact,
-          gaps,
+          ...(rehearsals && { rehearsals }),
+          gaps: rehearsals
+            ? [
+                ...gaps,
+                ...rehearsals.flatMap(({ title, gaps }) =>
+                  gaps.map(({ code, message, stepId, introduced }) => ({
+                    code: `rehearsal.${code}`,
+                    message: `候选演练${introduced ? '新增' : '已有'} · ${title}${stepId ? ` · ${stepId}` : ''}：${message}`,
+                  })),
+                ),
+              ]
+            : gaps,
           requiredApprovals,
-          rehearsals,
-        } = checked;
-        emit(
-          {
-            kind: 'draft.checked',
-            operationId,
-            diff,
-            impact,
-            ...(rehearsals && { rehearsals }),
-            gaps: rehearsals
-              ? [
-                  ...gaps,
-                  ...rehearsals.flatMap(({ title, gaps }) =>
-                    gaps.map(({ code, message, stepId, introduced }) => ({
-                      code: `rehearsal.${code}`,
-                      message: `候选演练${introduced ? '新增' : '已有'} · ${title}${stepId ? ` · ${stepId}` : ''}：${message}`,
-                    })),
-                  ),
-                ]
-              : gaps,
-            requiredApprovals,
-          },
-          at,
-        );
-      },
+        },
+        at,
+      );
     },
-  );
+  });
   if (!authorizeTask()) {
     host.close();
     throw Error('grant.revoked');

@@ -8,8 +8,8 @@ pnpm nx run evidence-evals:eval-modeling-local
 pnpm nx run evidence-evals:replay-check
 ```
 
-- `evals:workbench --local` runs the C01–C09 scenario through the modeling v3 runtime. It checks deterministic domain behavior, transactions, replay, transport authorization, and whether a client can follow guide links to a runnable example and preview it without writing. It does not start a model or use credentials.
-- `eval-modeling-local` runs additional isolated model changes, reads, and checks against actual workspace fixtures. The report identifies which earlier cases it cannot cover under the new protocol.
+- `evals:workbench --local` runs the C01–C09 scenario through the modeling runtime. It checks deterministic domain behavior, transactions, replay, transport authorization, and whether a client can follow guide links to a runnable example and preview it without writing. It does not start a model or use credentials.
+- `eval-modeling-local` runs additional isolated model changes, reads, and checks against actual workspace fixtures. The report identifies which earlier cases it cannot cover with the current tools.
 - `replay-check` verifies the graders and historical report readers with local fixtures. It does not certify real provider or judge output.
 
 A passing offline run is not evidence of model quality, target HTTP operation, release approval, or gateway performance. The live order scenario checks that the agent receives applicable guidance in an earlier generation than its first draft submission. It does not prescribe a call sequence. Run real-gateway evaluation only from an isolated, interactive terminal with an approved provider and spending policy. See the [evaluation runner](../../.github/scripts/modeling-workbench.mjs) for the required `EVIDENCE_WORKBENCH_*` settings:
@@ -22,7 +22,7 @@ Review the actual stored evidence and each explicit approval. Keep private gatew
 
 ## Live first-draft regression
 
-`first-draft-quality.yaml` runs R01, A01, S06 and S07 alongside FD01–FD04 using the shipped modeling v3 task. The four restored cases reuse the archived requests, materials and business criteria; their live assertions grade the saved document and the workspace's publication receipt, not retired tool names. FD04 checks that an ordinary repair draft keeps one mainline, the two contracting duties, and no invented payment alternatives. It also varies the saved parts cost in replay to check that the bill correctly adds the fixed labor fee. A staged preview is not a save, and a host-approved publication does not count as a direct save. Synthetic rehearsal samples must carry simulation provenance, and a new assumption or dispute must remain pending.
+`first-draft-quality.yaml` runs R01, A01, S06 and S07 alongside FD01–FD04 using the shipped modeling task. The four restored cases reuse the archived requests, materials and business criteria; their live assertions grade the saved document and the workspace's publication receipt, not retired tool names. FD04 checks that an ordinary repair draft keeps one mainline, the two contracting duties, and no invented payment alternatives. It also varies the saved parts cost in replay to check that the bill correctly adds the fixed labor fee. A staged preview is not a save, and a host-approved publication does not count as a direct save. Synthetic rehearsal samples must carry simulation provenance, and a new assumption or dispute must remain pending.
 
 From the repository root, validate the config locally after building. Run the evaluation only with approved model and judge credentials and a private output path:
 
@@ -56,7 +56,7 @@ Run live evaluation only with an approved provider, model, judge, and budget. Se
 
 ## Frozen P5 archive
 
-The old live regression, capability, prompt-section ablation, model matrix, and approval stages used the pre-v2 tool registry and are retired. They are not fallbacks for the current Agent. Their original Promptfoo configurations and case criteria, including historical call and token thresholds, still interpret archived trials. V3 first-draft grading checks the model and its receipts without those quota checks. The old gate command accepts historical replay only.
+The live regression, capability, prompt-section ablation, model matrix, and approval stages in this archive used a retired tool registry. They are not fallbacks for the current Agent. Use their original Promptfoo configurations and criteria, including historical call and token thresholds, to interpret archived trials. Current first-draft grading checks the model and its receipts without those quota checks. The old gate command accepts historical replay only.
 
 To rescore the frozen 21-answer archive without invoking a model or judge, keep its two native JSON reports and `status.json` in private, read-only storage. The replay reader checks their frozen source hashes. The output records the original verdicts alongside the current structural verdict and identifies unscorable trials. When needed, add independent historical decisions with `--human "$LABELS"`.
 

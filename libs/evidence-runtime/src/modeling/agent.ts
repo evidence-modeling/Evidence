@@ -7,12 +7,11 @@ import type {
 import type { ModelingPort } from '@evidence/mcp/modeling';
 import {
   MODELING_INSPECT_MAX_LIMIT,
-  MODELING_PROTOCOL_VERSION,
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
   ModelingRehearseResponseSchema,
-  negotiateModelingProtocol,
+  modelingProtocol,
   sameModelingBase,
   type ModelingBase,
   type ModelingExecuteResponse,
@@ -180,9 +179,6 @@ export interface ModelingTaskOptions {
   observe?: (event: ModelingTaskObservation) => void;
 }
 
-const negotiated = negotiateModelingProtocol(MODELING_PROTOCOL_VERSION);
-if (!negotiated.ok) throw Error('modeling.protocol_invalid');
-const protocol = negotiated.protocol;
 const readOnlyTools: Partial<Record<string, true>> = {
   get_state: true,
   read_guide: true,
@@ -411,7 +407,7 @@ export function createModelingTask({
           ? 'R'
           : boundMode;
       const names = new Set<string>(
-        protocol.listTools(mode).map((tool) => tool.name),
+        modelingProtocol.listTools(mode).map((tool) => tool.name),
       );
       const tools = port
         .listTools()
@@ -769,7 +765,7 @@ export function createModelingTask({
             );
             return { status: 'stopped' };
           }
-          const parsed = protocol.parseRequest(mode, name, args);
+          const parsed = modelingProtocol.parseRequest(mode, name, args);
           if (!parsed.ok) {
             if (
               name === 'execute' &&
@@ -918,7 +914,10 @@ export function createModelingTask({
                     },
                   }
                 : request;
-            const validated = protocol.serializeResponse(checkedRequest, raw);
+            const validated = modelingProtocol.serializeResponse(
+              checkedRequest,
+              raw,
+            );
             if (!validated.ok) throw Error('modeling.response_invalid');
             const response = validated.result;
             const operation = write

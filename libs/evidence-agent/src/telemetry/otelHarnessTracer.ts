@@ -115,7 +115,8 @@ export interface HarnessTelemetry {
       modelId?: string;
       writeTools?: ReadonlySet<string>;
       workspaceExample?: string;
-      modelingProtocol?: 3;
+      /** Modeling workbench traces preserve structured metadata, never content. */
+      modeling?: true;
       systemPrompt: string;
       userText: string;
     },

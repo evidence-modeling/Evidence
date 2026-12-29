@@ -20,7 +20,7 @@ import type {
 import { ModelTransactionUnknownError } from '@evidence/model-io';
 import { digestCanonicalJson as digest } from '@evidence/schema';
 import {
-  negotiateModelingProtocol,
+  modelingProtocol,
   sameModelingBase,
   type ModelingBase,
   type ModelingDiagnostic,
@@ -161,7 +161,6 @@ const stale = (operationId: string, base: ModelingBase): Result => ({
 /** Bind exactly one host task. Never hand the approval/undo capability to MCP. */
 export async function openModelingWorkspace(
   root: string,
-  version: unknown,
   authorize: () => ModelingGrant | undefined,
   now: () => number = Date.now,
   host?: {
@@ -182,9 +181,6 @@ export async function openModelingWorkspace(
     observe?: ObserveModelingStage;
   },
 ) {
-  const negotiated = negotiateModelingProtocol(version);
-  if (!negotiated.ok) throw Error(negotiated.error.code);
-  const { protocol } = negotiated;
   const initial = structuredClone(authorize());
   if (
     !initial ||
@@ -1134,12 +1130,12 @@ export async function openModelingWorkspace(
     isAuthorized: () => !!liveGrant(),
     listTools() {
       const g = grant();
-      return g ? protocol.listTools(g.mode) : [];
+      return g ? modelingProtocol.listTools(g.mode) : [];
     },
     async call(name: string, args: unknown, signal?: AbortSignal) {
       const g = grant();
       if (!g) throw Error('grant.invalid');
-      const parsed = protocol.parseRequest(g.mode, name, args);
+      const parsed = modelingProtocol.parseRequest(g.mode, name, args);
       if (!parsed.ok) {
         if ('denied' in parsed) return parsed.denied;
         throw new ModelingMcpRequestError(
@@ -1358,7 +1354,7 @@ export async function openModelingWorkspace(
         request.arguments.intent === 'apply' &&
         result.status === 'previewed'
       ) {
-        const validated = protocol.serializeResponse(
+        const validated = modelingProtocol.serializeResponse(
           {
             ...request,
             arguments: { ...request.arguments, intent: 'preview' },
@@ -1368,7 +1364,7 @@ export async function openModelingWorkspace(
         if (!validated.ok) throw Error(validated.error.code);
         return validated.result;
       }
-      const wire = protocol.serializeResponse(request, result);
+      const wire = modelingProtocol.serializeResponse(request, result);
       if (!wire.ok)
         throw Error(wire.error.code + ': ' + JSON.stringify(wire.error.issues));
       if (reading && wire.result.status === 'ok')

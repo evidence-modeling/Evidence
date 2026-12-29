@@ -4,8 +4,6 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import type { WebContents } from 'electron';
 import {
-  MODELING_MCP_CAPABILITIES,
-  MODELING_MCP_VERSION_HEADER,
   ModelingMcpRequestError,
   type ModelingPort,
   type ModelingToolDefinition,
@@ -43,10 +41,7 @@ const connect = async (endpoint: string, token: string) => {
   const client = new Client({ name: 'MCP client', version: '1' });
   const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
     requestInit: {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        [MODELING_MCP_VERSION_HEADER]: '3',
-      },
+      headers: { Authorization: `Bearer ${token}` },
     },
   });
   await client.connect(transport);
@@ -77,9 +72,6 @@ it('keeps the first editor through focus changes and rejects its closed grant an
   const { client, transport } = await connect(runtime.endpoint, runtime.token);
   const sessionId = transport.sessionId!;
   try {
-    expect(client.getServerCapabilities()).toMatchObject(
-      MODELING_MCP_CAPABILITIES,
-    );
     expect(await client.listTools()).toEqual({ tools: [tool] });
     await expect(
       client.callTool({ name: 'get_domain_model' }),
@@ -140,7 +132,7 @@ it('keeps the first editor through focus changes and rejects its closed grant an
   expect(runtime.status().listening).toBe(false);
 });
 
-it('rejects unauthorized and old-version clients before binding an editor', async () => {
+it('rejects unauthorized clients before binding an editor', async () => {
   const selectSender = vi.fn(() => sender().contents);
   const runtime = await startMcpBridgeRuntime({
     selectSender,
@@ -150,10 +142,7 @@ it('rejects unauthorized and old-version clients before binding an editor', asyn
   try {
     const headerCases: Record<string, string>[] = [
       {},
-      {
-        Authorization: `Bearer ${runtime.token}`,
-        [MODELING_MCP_VERSION_HEADER]: '2',
-      },
+      { Authorization: `Bearer ${'X'.repeat(43)}` },
     ];
     for (const headers of headerCases) {
       const client = new Client({ name: 'client', version: '1' });
@@ -162,16 +151,9 @@ it('rejects unauthorized and old-version clients before binding an editor', asyn
         { requestInit: { headers } },
       );
       try {
-        await expect(client.connect(transport)).rejects.toMatchObject(
-          headers.Authorization
-            ? {
-                data: {
-                  code: 'unsupported_modeling_version',
-                  supportedVersions: [3],
-                },
-              }
-            : { code: 401 },
-        );
+        await expect(client.connect(transport)).rejects.toMatchObject({
+          code: 401,
+        });
       } finally {
         await client.close();
       }

@@ -930,7 +930,7 @@ async function run() {
   const endpoint = new URL(entry.url);
   assert.equal(endpoint.origin, `http://127.0.0.1:${endpoint.port}`);
   const auth = entry.headers?.Authorization;
-  assert.equal(entry.headers?.['Evidence-Modeling-Version'], '3');
+  assert.deepEqual(Object.keys(entry.headers ?? {}), ['Authorization']);
   assert(
     typeof auth === 'string' && auth.startsWith('Bearer ') && auth.length > 7,
     'Missing Cursor MCP bearer token',

@@ -19,7 +19,6 @@ import {
   type ModelingTaskObservation,
 } from '@evidence/runtime/modeling';
 import {
-  MODELING_PROTOCOL_VERSION,
   ModelingExecuteResponseSchema,
   type ModelingBase,
   type ModelingExecuteResponse,
@@ -63,7 +62,9 @@ type ToolUpdate = { toolCallId: string; name?: string } & (
 );
 
 export interface EvidenceMetadata {
-  protocolVersion?: 2 | typeof MODELING_PROTOCOL_VERSION;
+  modeling?: true;
+  /** Read only when replaying archived evaluation results. */
+  protocolVersion?: 2 | 3;
   directSave?: {
     before: ModelingBase;
     after: ModelingBase;
@@ -142,7 +143,7 @@ export class EvidenceProvider implements ApiProvider {
   }
 
   id() {
-    return `evidence-v${MODELING_PROTOCOL_VERSION}:${this.provider}:${this.modelId}:${this.thinkingLevel ?? 'default'}`;
+    return `evidence:${this.provider}:${this.modelId}:${this.thinkingLevel ?? 'default'}`;
   }
 
   private launchConfig(directory: string) {
@@ -495,7 +496,7 @@ export class EvidenceProvider implements ApiProvider {
         };
       }
       const metadata: EvidenceMetadata = {
-        protocolVersion: MODELING_PROTOCOL_VERSION,
+        modeling: true,
         ...(directSave && { directSave }),
         toolCalls,
         turnEnds,

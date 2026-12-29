@@ -8,8 +8,6 @@ import { expect, it } from 'vitest';
 import {
   createModelingMcpServer,
   ModelingMcpRequestError,
-  MODELING_MCP_CAPABILITIES,
-  MODELING_MCP_VERSION_HEADER,
   runModelingBridgeStdio,
   startModelingHttp,
   type ModelingPort,
@@ -40,32 +38,10 @@ const port: ModelingPort = {
   },
 };
 
-it.each(
-  ['in-memory', 'HTTP', 'stdio'].flatMap((kind) => [
-    { kind, version: 1 },
-    { kind, version: 2 },
-    { kind, version: 3 },
-  ]),
-)(
-  'uses only modeling v3 over $kind (requested $version)',
-  async ({ kind, version }) => {
-    const client = new Client(
-      { name: 'modeling-test', version: '1.0.0' },
-      {
-        capabilities: { experimental: { 'evidence/modeling': { version } } },
-      },
-    );
-    const connect = async (transport: Parameters<Client['connect']>[0]) => {
-      if (version === 3) await client.connect(transport);
-      else
-        await expect(client.connect(transport)).rejects.toMatchObject({
-          code: ErrorCode.InvalidParams,
-          data: {
-            code: 'unsupported_modeling_version',
-            supportedVersions: [3],
-          },
-        });
-    };
+it.each(['in-memory', 'HTTP', 'stdio'])(
+  'serves modeling tools to a plain MCP client over %s',
+  async (kind) => {
+    const client = new Client({ name: 'modeling-test', version: '1.0.0' });
     let closeHost: (() => Promise<void>) | undefined;
     try {
       if (kind === 'in-memory') {
@@ -73,17 +49,17 @@ it.each(
         closeHost = () => mcp.close();
         const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
         await mcp.connect(serverSide);
-        await connect(clientSide);
+        await client.connect(clientSide);
       } else if (kind === 'HTTP') {
         const { endpoint, token, close } = await startModelingHttp(port);
         closeHost = close;
-        await connect(
+        await client.connect(
           new StreamableHTTPClientTransport(new URL(endpoint), {
             requestInit: { headers: { Authorization: `Bearer ${token}` } },
           }),
         );
       } else {
-        await connect(
+        await client.connect(
           new StdioClientTransport({
             command: process.execPath,
             cwd: import.meta.dirname,
@@ -110,10 +86,7 @@ it.each(
         );
       }
 
-      if (version !== 3) return;
-      expect(client.getServerCapabilities()).toMatchObject(
-        MODELING_MCP_CAPABILITIES,
-      );
+      expect(client.getServerCapabilities()).toEqual({ tools: {} });
       await expect(client.listTools()).resolves.toEqual({ tools: [tool] });
       await expect(client.callTool({ name: 'get_state' })).resolves.toEqual({
         structuredContent: state,
@@ -144,50 +117,6 @@ it.each(
     } finally {
       await client.close();
       await closeHost?.();
-    }
-  },
-);
-
-it.each([
-  { header: undefined, capability: undefined },
-  { header: '2', capability: 3 },
-  { header: '3', capability: 2 },
-  { header: '3, 3', capability: 3 },
-])(
-  'rejects missing or inconsistent HTTP version declarations: $header / $capability',
-  async ({ header, capability }) => {
-    const listener = await startModelingHttp(port);
-    const client = new Client(
-      { name: 'modeling-http-test', version: '1.0.0' },
-      capability === undefined
-        ? {}
-        : {
-            capabilities: {
-              experimental: { 'evidence/modeling': { version: capability } },
-            },
-          },
-    );
-    try {
-      await expect(
-        client.connect(
-          new StreamableHTTPClientTransport(new URL(listener.endpoint), {
-            requestInit: {
-              headers: {
-                Authorization: `Bearer ${listener.token}`,
-                ...(header === undefined
-                  ? {}
-                  : { [MODELING_MCP_VERSION_HEADER]: header }),
-              },
-            },
-          }),
-        ),
-      ).rejects.toMatchObject({
-        code: ErrorCode.InvalidParams,
-        data: { code: 'unsupported_modeling_version', supportedVersions: [3] },
-      });
-    } finally {
-      await client.close();
-      await listener.close();
     }
   },
 );
@@ -242,59 +171,37 @@ it('rejects unauthenticated calls, foreign origins and mismatched hosts before d
   }
 });
 
-it.each([undefined, 2, 3])(
-  'forwards a stdio bridge client without rewriting an explicit version: %s',
-  async (version) => {
-    const listener = await startModelingHttp(port);
-    const client = new Client(
-      { name: 'modeling-bridge-test', version: '1.0.0' },
-      version === undefined
-        ? {}
-        : {
-            capabilities: {
-              experimental: { 'evidence/modeling': { version } },
-            },
-          },
+it('forwards a plain MCP client through the stdio bridge', async () => {
+  const listener = await startModelingHttp(port);
+  const client = new Client({ name: 'modeling-bridge-test', version: '1.0.0' });
+  try {
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        cwd: import.meta.dirname,
+        args: [
+          '--conditions=@evidence/source',
+          '--input-type=module',
+          '-e',
+          `import { runModelingBridgeStdio } from '@evidence/mcp/modeling';
+        await runModelingBridgeStdio({
+          endpoint: ${JSON.stringify(listener.endpoint)},
+          token: ${JSON.stringify(listener.token)},
+        });`,
+        ],
+        stderr: 'pipe',
+      }),
     );
-    try {
-      const connecting = client.connect(
-        new StdioClientTransport({
-          command: process.execPath,
-          cwd: import.meta.dirname,
-          args: [
-            '--conditions=@evidence/source',
-            '--input-type=module',
-            '-e',
-            `import { runModelingBridgeStdio } from '@evidence/mcp/modeling';
-          await runModelingBridgeStdio({
-            endpoint: ${JSON.stringify(listener.endpoint)},
-            token: ${JSON.stringify(listener.token)},
-          });`,
-          ],
-          stderr: 'pipe',
-        }),
-      );
-      if (version === 2) {
-        await expect(connecting).rejects.toMatchObject({
-          data: {
-            code: 'unsupported_modeling_version',
-            supportedVersions: [3],
-          },
-        });
-        return;
-      }
-      await connecting;
-      await expect(client.listTools()).resolves.toEqual({ tools: [tool] });
-      await expect(client.callTool({ name: 'get_state' })).resolves.toEqual({
-        structuredContent: state,
-        content: [{ type: 'text', text: JSON.stringify(state) }],
-      });
-    } finally {
-      await client.close();
-      await listener.close();
-    }
-  },
-);
+    await expect(client.listTools()).resolves.toEqual({ tools: [tool] });
+    await expect(client.callTool({ name: 'get_state' })).resolves.toEqual({
+      structuredContent: state,
+      content: [{ type: 'text', text: JSON.stringify(state) }],
+    });
+  } finally {
+    await client.close();
+    await listener.close();
+  }
+});
 
 it('rejects a bridge endpoint that is not the modeling loopback path', async () => {
   await expect(
@@ -327,10 +234,7 @@ it.each(['cancel', 'disconnect', 'shutdown'] as const)(
       await client.connect(
         new StreamableHTTPClientTransport(new URL(listener.endpoint), {
           requestInit: {
-            headers: {
-              Authorization: `Bearer ${listener.token}`,
-              [MODELING_MCP_VERSION_HEADER]: '3',
-            },
+            headers: { Authorization: `Bearer ${listener.token}` },
           },
         }),
       );

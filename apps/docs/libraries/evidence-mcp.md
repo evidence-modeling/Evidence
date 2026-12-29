@@ -1,6 +1,6 @@
 ---
 title: evidence-mcp 建模 MCP 传输库
-description: 将获授权的 MCP 客户端连接到建模 v3 端口。
+description: 将获授权的 MCP 客户端连接到建模运行时端口。
 docType: library
 nxProjects:
   - evidence-mcp
@@ -12,7 +12,7 @@ covers:
 
 # `evidence-mcp` 建模 MCP 传输库
 
-`@evidence/mcp/modeling` 把建模 v3 端口接入标准 MCP SDK。工作区宿主绑定身份、版本与权限；MCP 服务不直接读写模型。内置 Pi 直接调用运行时端口，不经过 MCP。外部客户端只看到六工具契约中本次授权的工具。
+`@evidence/mcp/modeling` 把建模运行时端口接入标准 MCP SDK。工作区宿主为连接绑定工作区和权限，MCP 服务不直接读写模型。内置 Pi 直接调用运行时端口，不经过 MCP。外部客户端通过 `tools/list` 查看本次授权可用的工具。
 
 ## 接入授权客户端
 
@@ -23,15 +23,15 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 export async function readModelingState(endpoint: string, token: string) {
-  const client = new Client({ name: 'model-reader', version: '1.0.0' }, { capabilities: { experimental: { 'evidence/modeling': { version: 3 } } } });
+  const client = new Client({ name: 'model-reader', version: '1.0.0' });
   const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
     requestInit: { headers: { Authorization: `Bearer ${token}` } },
   });
   try {
     await client.connect(transport);
-    const capability = client.getServerCapabilities()?.experimental?.['evidence/modeling'];
-    if (capability?.version !== 3) {
-      throw new Error('Evidence modeling v3 is required');
+    const { tools } = await client.listTools();
+    if (!tools.some((tool) => tool.name === 'get_state')) {
+      throw new Error('The connection does not expose get_state');
     }
     return await client.callTool({ name: 'get_state', arguments: {} });
   } finally {

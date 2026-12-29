@@ -181,7 +181,7 @@ Tags drive `@nx/enforce-module-boundaries` in `eslint.config.mjs`:
 - `libs/evidence-language` (`@evidence/language`) parses Evidence Modeling Language (EML) without depending on other workspace packages. `libs/evidence-compiler` (`@evidence/compiler`) reads the parsed program and model snapshot through `@evidence/language`, `@evidence/model-core`, and `@evidence/schema`. Both are tagged `type:lib`, `layer:domain`, `platform:universal`, and `scope:model`.
 - `@evidence/model-core/planning` lets typed callers and the EML compiler build the same `AuthoringPlan` from a snapshot. The broader `ChangePlan` contract lives in `@evidence/model-core/change-plan`, including per-command diagnostic origins and host-only commands. An origin is not a grant.
 - `evidence-model-session` plans manual operators and executes both manual and compiled plans on one isolated draft path, without importing the compiler. Host-only commands require explicit host authority and full model scope; they are not EML or MCP operations. Runtime preflights each candidate and owns publication.
-- `@evidence/protocol` defines browser-safe editor JSON-RPC and the `/modeling` v3 contract. The full modeling surface is `get_state`, `read_guide`, `inspect`, `execute`, `rehearse`, and `review`. R mode exposes only `get_state`, `read_guide`, `inspect`, and `rehearse`. Runtime binds the grant, model and task before exposing the port. `@evidence/mcp/modeling` adapts the port to MCP; it does not register primitive model operators or own a writer. `review` is a query, not a way to approve a proposal.
+- `@evidence/protocol` defines browser-safe editor JSON-RPC and exports `modelingProtocol` from `@evidence/protocol/modeling` for the current tool schemas. The full modeling surface is `get_state`, `read_guide`, `inspect`, `execute`, `rehearse`, and `review`. R mode exposes only `get_state`, `read_guide`, `inspect`, and `rehearse`. Runtime binds the grant, model and task before exposing the port. `@evidence/mcp/modeling` adapts the port to MCP; it does not register primitive model operators or own a writer. `review` is a query, not a way to approve a proposal.
 - Runtime owns the workspace lease, model session and save queue. Desktop modeling uses the active editor's write path: manual edits and accepted modeling plans share the same revisions and undo history. Terminal commands call Runtime directly. Electron supervises `app-server --stdio`, binds each window to its authorized session, and sends provider configuration through a private channel. Only a trusted host can approve or reject a proposal, against the displayed revision and plan digest.
 - Renderer features use `@evidence/model-session/view` for projections and local selection. The workbench sends `modeling.*` requests over `projects.request`; it reads typed `modeling` events, recovers gaps with `modeling.snapshot`, and rechecks source locations through `modeling.locate`. It never persists source files. The desktop build checks rendered chunks for workspace writers.
 - `desktop-contracts` contains transport types, channel constants and input
@@ -210,9 +210,10 @@ checkpoint. `workbench replay --flow <id>` checks saved examples;
 writing. A save receipt, successful replay and a passing HTTP acceptance run
 are three separate results.
 
-The authorized desktop MCP bridge uses `modeling.external` to read the open
-editor through its existing App Server session. Its separate R grant cannot
-write, approve a proposal, or borrow the window's own authoring permissions.
+The authorized desktop MCP bridge reads the open editor through its existing
+App Server session. `modeling.external.call` carries the validated modeling
+request in `call`. Its separate R grant cannot write, approve a proposal, or
+borrow the window's own authoring permissions.
 Registered external clients use `mcp --stdio --bridge` to forward to the
 bound, authenticated loopback endpoint.
 `evidence mcp --stdio --workspace <dir>` binds a workspace at startup and is
@@ -224,9 +225,11 @@ or `workbench verify --operation <uuid>` in a trusted terminal. Do not resubmit
 the write. Only a trusted workbench or interactive terminal may decide an
 actual proposal.
 
-The App Server handshake (`5.0`), modeling tool contract (`3`), and workbench
-event envelope (`1`) are distinct from the model storage format. The saved
-model does not depend on EML drafts, guide content or chat history.
+Standard MCP initialization identifies the MCP transport and server software;
+clients use `tools/list` to discover the modeling tool schemas. The App Server
+handshake (`5.0`) and workbench event envelope (`1`) are separate, as are EML
+and the bundled guide content version. The saved model does not depend on EML
+drafts, guide content or chat history.
 `modeling.history` returns user and assistant text for display, not tool traces
 or context for the next turn.
 

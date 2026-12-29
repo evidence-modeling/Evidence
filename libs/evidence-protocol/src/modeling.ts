@@ -1,7 +1,6 @@
 import { z } from 'zod';
 export * from './modelingEvents.js';
 import {
-  MODELING_PROTOCOL_VERSION,
   ModelingExecuteRequestSchema,
   ModelingGetStateRequestSchema,
   ModelingInspectRequestSchema,
@@ -23,7 +22,6 @@ import {
 export {
   MODELING_INSPECT_DEFAULT_LIMIT,
   MODELING_INSPECT_MAX_LIMIT,
-  MODELING_PROTOCOL_VERSION,
   ModelingBaseSchema,
   ModelingExecuteRequestSchema,
   ModelingGetStateRequestSchema,
@@ -131,12 +129,7 @@ export type ModelingRequest = z.infer<Tool['request']>;
 export type ModelingResponse = z.infer<Tool['response']>;
 
 export const ModelingProtocolErrorSchema = z.strictObject({
-  code: z.enum([
-    'unsupported_version',
-    'unknown_tool',
-    'invalid_arguments',
-    'invalid_response',
-  ]),
+  code: z.enum(['unknown_tool', 'invalid_arguments', 'invalid_response']),
   message: z.string(),
   issues: z
     .array(
@@ -416,17 +409,9 @@ function serializeResponse(
     : validationError('invalid_response', parsed.error);
 }
 
-const protocol = Object.freeze({ listTools, parseRequest, serializeResponse });
-
-/** Negotiation precedes listing and parsing. Scope, freshness and field access are host decisions. */
-export function negotiateModelingProtocol(
-  version: unknown,
-): { ok: true; protocol: typeof protocol } | ProtocolError {
-  if (version !== MODELING_PROTOCOL_VERSION) {
-    return protocolError(
-      'unsupported_version',
-      `Modeling protocol version ${MODELING_PROTOCOL_VERSION} is required`,
-    );
-  }
-  return { ok: true, protocol };
-}
+/** Scope, freshness, and field access are host decisions. */
+export const modelingProtocol = Object.freeze({
+  listTools,
+  parseRequest,
+  serializeResponse,
+});

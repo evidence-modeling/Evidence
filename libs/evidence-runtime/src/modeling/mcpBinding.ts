@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelingPort } from '@evidence/mcp/modeling';
-import { MODELING_PROTOCOL_VERSION } from '@evidence/protocol/modeling';
 import { openModelingWorkspace, type ModelingGrant } from './index.js';
 import type { ActiveModelingEditor } from './workspace.js';
 
@@ -13,7 +12,6 @@ type BindingOptions = { clientId: string } & (
     }
   | {
       kind: 'external';
-      version: unknown;
       expires: number;
       isCurrent: () => boolean;
     }
@@ -40,7 +38,6 @@ export async function bindWorkspaceMcp(
   };
   const { port, close } = await openModelingWorkspace(
     root,
-    standalone ? MODELING_PROTOCOL_VERSION : options.version,
     () => (standalone || options.isCurrent() ? grant : undefined),
     standalone ? options.now : undefined,
     { editor, requireRehearsal: true },

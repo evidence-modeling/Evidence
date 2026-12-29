@@ -1,6 +1,6 @@
 ---
 title: MCP 工具清单与边界
-description: 建模协议 v3 的六个工具、任务权限、提交回执和故障恢复。
+description: 六个建模工具、任务权限、提交回执和故障恢复。
 docType: reference
 nxProjects:
   - evidence-protocol
@@ -15,9 +15,9 @@ covers:
 
 # MCP 工具清单与边界
 
-建模协议 v3 在内置 Pi 和外部 MCP 连接上使用同样的请求与结果契约。Pi 直接调用运行时，外部客户端用 MCP。标准 `initialize.protocolVersion` 是 MCP 传输版本，不是 Evidence 建模协议的 `3`。
+内置 Pi 和外部 MCP 客户端使用同一套建模工具 Schema。Pi 直接调用运行时，外部客户端用 MCP。`initialize.protocolVersion` 是标准 MCP 传输版本，`serverInfo` 标识服务端软件。
 
-自定义客户端在 `initialize` 中发送 `capabilities.experimental["evidence/modeling"] = { "version": 3 }`，并核对服务端返回同一能力。不能发送自定义能力的客户端可用桌面受管配置：HTTP 注册配置发送 `Evidence-Modeling-Version: 3`，随包 stdio 桥补齐缺少的版本信息；显式声明不兼容版本仍会失败。协商通过后再查 `tools/list` 和 `get_state`。HTTP 后续请求携带返回的 `Mcp-Session-Id`（含结束会话的 `DELETE`）及 Bearer 凭据。见[配置 AI 与 MCP](../how-to/ai-and-mcp)。
+按标准 MCP 流程初始化连接即可，无需 Evidence 专用能力声明或版本请求头。用 `tools/list` 查看本次连接可用的工具及输入 Schema，再调用 `get_state`。HTTP 后续请求（含结束会话的 `DELETE`）继续携带 Bearer 凭据和返回的 `Mcp-Session-Id`。见[配置 AI 与 MCP](../how-to/ai-and-mcp)。
 
 ## 权限与工具
 
@@ -38,7 +38,7 @@ covers:
 
 ## 按路径读取指南
 
-先调用 `read_guide({})`（等同于 `{"path": "index"}`），从 `related` 里选择当前任务需要的条目。也可直接用已知路径，例如 `eml/language`、`methods/first-draft` 或 `diagnostics/repair`。例如，从索引打开 `methods/first-draft`，再沿链接查看可运行的 `patterns/repair-return` 示例。
+先调用 `read_guide({})`（等同于 `{"path": "index"}`），从 `related` 里选择当前任务需要的条目。也可直接用已知路径，例如 `eml/language`、`methods/first-draft` 或 `diagnostics/repair`。从索引打开 `methods/first-draft`，再沿链接查看可运行的 `patterns/repair-return` 示例。返回的 `version` 标识内置指南内容。
 
 成功结果的 `data` 包含 `version`、`path`、`title`、`kind`（`index`、`guide`、`example` 或 `diagnostic`）、`text`、可选的 `examples`（EML 程序字符串数组），以及 `related`（每项有 `path`、`title`、`when`）。一次只返回一个条目，不跨页或一次读多个主题；业务查询 `inspect` 的分页不变。路径未找到时返回 `status: "invalid_arguments"`、`reason: "guide.not_found"`，可用 `next.path` 重新打开索引。写入诊断如果带 `guide`，把它作为 `path` 读取对应说明。
 
@@ -86,4 +86,4 @@ EML 是一次编辑的受限语言，不是 JavaScript，也不是模型数据�
 | `stale` / `denied`         | `stale` 要重新读取当前状态；`denied` 要停止，不得换工具绕过权限。                                                                                                 |
 | `unknown` 或提交后连接中断 | 保留原操作号，不重发写入。用 `inspect` 的 `operation` 查询 `{ "kind": "operation", "id": "原操作 UUID" }`，在同一授权主体下查证。结果仍不明时不能断言成功或失败。 |
 
-传输或参数失败不等于业务回执。对 MCP 错误、未支持的工具或不匹配的协议版本应停止并核对连接。工具返回的业务结果优先读取 `structuredContent`，不要从聊天文字推断提交结果。
+传输或参数失败不等于业务回执。连接失败时核对 MCP 初始化和凭据；工具不可用时核对 `tools/list` 和连接权限。优先从 `structuredContent` 读取业务结果，不从聊天文字推断是否提交。

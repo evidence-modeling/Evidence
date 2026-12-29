@@ -394,10 +394,10 @@ it('correlates retries, recovery and receipts without exporting arguments or pri
   }
 });
 
-it('reports duplicate modeling reads and writes as business rejections', async () => {
+it('classifies duplicate modeling calls without exporting content even when capture is enabled', async () => {
   const exporter = new InMemorySpanExporter();
   const telemetry = await createHarnessTelemetry(
-    {},
+    { EVIDENCE_OTEL_CAPTURE_CONTENT: '1' },
     new SimpleSpanProcessor({ exporter }),
   );
   try {
@@ -406,12 +406,21 @@ it('reports duplicate modeling reads and writes as business rejections', async (
       ['execute', 'duplicate_write'],
     ] as const;
     await telemetry.withTurnSpan(
-      { ...turn, modelingProtocol: 3, writeTools: new Set(['execute']) },
+      {
+        ...turn,
+        modeling: true,
+        userText: 'private-modeling-question',
+        writeTools: new Set(['execute']),
+      },
       async (span) => {
         assert(span);
+        span.recordResponse?.('private-modeling-answer');
         for (const [name, status] of duplicates) {
-          span.startTool(name, name, {});
-          span.endTool(name, name, false, undefined, { status });
+          span.startTool(name, name, { program: 'private-modeling-source' });
+          span.endTool(name, name, false, 'private-modeling-result', {
+            status,
+            operationId: 'private-modeling-operation',
+          });
         }
         return { stopReason: 'end_turn' };
       },
@@ -427,6 +436,9 @@ it('reports duplicate modeling reads and writes as business rejections', async (
       });
     }
     expect(spans.at(-1)?.attributes['evidence.task.rejected_calls']).toBe(2);
+    expect(
+      JSON.stringify(spans.map(({ attributes }) => attributes)),
+    ).not.toContain('private-modeling-');
   } finally {
     await telemetry.shutdown();
   }

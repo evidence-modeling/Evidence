@@ -23,7 +23,7 @@ const key = `evidence.businessDiscussions.v1:${JSON.stringify([workspace, model.
 
 afterEach(() => {
   localStorage.removeItem(key);
-  sessionStorage.removeItem('modeling-task:v3:editor');
+  sessionStorage.removeItem('modeling-task:editor');
 });
 
 it('defers and records a business answer locally, then checks it in a separate read-only turn', async () => {

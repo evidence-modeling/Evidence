@@ -3,14 +3,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import {
-  MODELING_MCP_CAPABILITIES,
-  startModelingHttp,
-} from '@evidence/mcp/modeling';
+import { startModelingHttp } from '@evidence/mcp/modeling';
 import * as io from '@evidence/model-io';
 import { createEmptyDomainModel } from '@evidence/schema';
 import {
-  MODELING_PROTOCOL_VERSION,
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
@@ -109,7 +105,6 @@ async function setup(fixture = false) {
   const open = (access = grant) =>
     openModelingWorkspace(
       root,
-      MODELING_PROTOCOL_VERSION,
       () => access,
       () => time,
     );
@@ -594,9 +589,6 @@ it('serializes racing approvals and refuses altered, expired, rejected and revok
 
 it('binds references and cursors to the authorized version, and restricts A by actual changed fields', async () => {
   const { root, host, open, base, grant } = await seeded();
-  await expect(openModelingWorkspace(root, 2, () => grant)).rejects.toThrow(
-    'unsupported_version',
-  );
   await expect(host.port.call('upsert_entities', {})).rejects.toThrow();
   await expect(
     host.port.call('execute', { ...request(base, seed), approved: true }),
@@ -1114,7 +1106,7 @@ it('exposes relationship endpoints only if both are in scope, never a partial de
   await host.close();
 });
 
-it('uses v3 validation and real transactions over authenticated MCP HTTP', async () => {
+it('validates tool calls and executes real transactions over authenticated MCP HTTP', async () => {
   const { host, base } = await setup();
   const server = await startModelingHttp(host.port);
   let session: string | undefined;
@@ -1135,15 +1127,15 @@ it('uses v3 validation and real transactions over authenticated MCP HTTP', async
       const body = await response.text();
       return JSON.parse(body.startsWith('{') ? body : body.split('data: ')[1]);
     };
-    expect(
-      (
-        await call('initialize', {
-          protocolVersion: '2025-03-26',
-          clientInfo: { name: 'runtime-test', version: '1' },
-          capabilities: MODELING_MCP_CAPABILITIES,
-        })
-      ).result.capabilities,
-    ).toMatchObject(MODELING_MCP_CAPABILITIES);
+    const initialized = await call('initialize', {
+      protocolVersion: '2025-03-26',
+      clientInfo: { name: 'runtime-test', version: '1' },
+      capabilities: {},
+    });
+    expect(initialized.result).toMatchObject({
+      protocolVersion: '2025-03-26',
+      capabilities: { tools: expect.any(Object) },
+    });
     expect(session).toBeTruthy();
     const listed = await call('tools/list', {});
     expect(
@@ -1156,9 +1148,16 @@ it('uses v3 validation and real transactions over authenticated MCP HTTP', async
       'rehearse',
       'review',
     ]);
+    const args = request(base, seed);
+    expect(
+      await call('tools/call', {
+        name: 'execute',
+        arguments: { ...args, approved: true },
+      }),
+    ).toMatchObject({ error: { data: { code: 'invalid_arguments' } } });
     const result = await call('tools/call', {
       name: 'execute',
-      arguments: request(base, seed),
+      arguments: args,
     });
     expect(result.result.structuredContent).toMatchObject({
       status: 'committed',

@@ -179,7 +179,7 @@ async function openFlowTree() {
 }
 
 describe('first saved draft story', () => {
-  afterEach(() => sessionStorage.removeItem('modeling-task:v3:editor'));
+  afterEach(() => sessionStorage.removeItem('modeling-task:editor'));
 
   it('waits for the saved checkpoint and selects the receipt story rather than the first story in the model', async () => {
     const { api, main, root, save, step, send, record } = await openDraft();

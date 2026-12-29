@@ -1,6 +1,6 @@
 ---
 title: MCP Tools & Boundaries
-description: The six modeling v3 tools, task permissions, write receipts, and recovery.
+description: The six modeling tools, task permissions, write receipts, and recovery.
 docType: reference
 nxProjects:
   - evidence-protocol
@@ -15,9 +15,9 @@ covers:
 
 # MCP Tools & Boundaries
 
-Built-in Pi and external MCP clients use the same modeling v3 request and response contracts. Pi calls the runtime directly; external clients use MCP. Standard `initialize.protocolVersion` identifies the MCP transport, not Evidence modeling version `3`.
+Built-in Pi and external MCP clients use the same modeling tool schemas. Pi calls the runtime directly; external clients use MCP. `initialize.protocolVersion` is the standard MCP transport version, and `serverInfo` identifies the server software.
 
-For a custom client, send `capabilities.experimental["evidence/modeling"] = { "version": 3 }` in `initialize` and check the same capability in the server response. Managed desktop registration supports clients that cannot set an experimental capability: HTTP registration supplies `Evidence-Modeling-Version: 3`, and the bundled stdio bridge supplies missing metadata. An explicit incompatible version fails. After successful negotiation, check `tools/list` and `get_state`. On HTTP, preserve `Mcp-Session-Id` on subsequent requests, including `DELETE` to end the session, and continue sending the bearer credential. See [Configure AI & MCP](../how-to/ai-and-mcp).
+Connect using standard MCP initialization; no Evidence-specific capability or version header is needed. Use `tools/list` to discover the tools and input schemas available to the connection, then call `get_state`. On HTTP, continue sending the bearer credential and preserve `Mcp-Session-Id` on subsequent requests, including `DELETE` to end the session. See [Configure AI & MCP](../how-to/ai-and-mcp).
 
 ## Permissions and tools
 
@@ -38,7 +38,7 @@ You can also inspect relationships and API candidates. For `relationships`, use 
 
 ## Read guidance by path
 
-Start with `read_guide({})` (equivalent to `{"path": "index"}`), then follow the `related` links that suit the current task. You can also open a known path directly, such as `eml/language`, `methods/first-draft`, or `diagnostics/repair`. For example, follow the index to `methods/first-draft`, then open the runnable `patterns/repair-return` example.
+Start with `read_guide({})` (equivalent to `{"path": "index"}`), then follow the `related` links that suit the current task. You can also open a known path directly, such as `eml/language`, `methods/first-draft`, or `diagnostics/repair`. For example, follow the index to `methods/first-draft`, then open the runnable `patterns/repair-return` example. The returned `version` identifies the guide content.
 
 A successful result has `data` with `version`, `path`, `title`, `kind` (`index`, `guide`, `example`, or `diagnostic`), `text`, optional `examples` (an array of EML program strings), and `related` links (`path`, `title`, `when`). Each call returns one entry, with no pagination or multi-topic request. Pagination for `inspect` is unchanged. An unknown path returns `status: "invalid_arguments"` and `reason: "guide.not_found"`; use `next.path` to reopen the index. If a write diagnostic includes `guide`, read that value as a guide `path`.
 
@@ -86,4 +86,4 @@ To record an assumption or dispute, read `eml/review` and use `Assume` or `Dispu
 | `stale` / `denied`                       | Reread current state after `stale`. Stop on `denied`; do not switch tools to bypass the grant.                                                                                                                                                                          |
 | `unknown` or disconnect after submission | Keep the original operation ID and do not resubmit the write. Use `inspect` with `view: "operation"` and `{ "kind": "operation", "id": "original operation UUID" }` in `ref` under the same authorization identity. If still unknown, do not report success or failure. |
 
-Transport and parameter errors are not business receipts. Stop and check the connection on an MCP error, unsupported tool or protocol mismatch. Prefer `structuredContent` for a tool's business result; don't infer a commit from chat text.
+Transport and parameter errors are not business receipts. On a connection error, check MCP initialization and credentials. If a tool is unavailable, check `tools/list` and the connection's grant. Prefer `structuredContent` for a tool's business result; don't infer a commit from chat text.

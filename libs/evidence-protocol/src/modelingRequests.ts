@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-export const MODELING_PROTOCOL_VERSION = 3;
 export const ModelingModeSchema = z.enum(['R', 'W', 'A']);
 export type ModelingMode = z.infer<typeof ModelingModeSchema>;
 

@@ -30,38 +30,31 @@ export async function withModelingCli(executable, args, options, check) {
       const reply = JSON.parse(value);
       if (reply.id !== id) continue;
       if (expectedError) {
-        assert.equal(reply.error?.code, -32602);
-        assert.equal(reply.error.data?.code, expectedError);
-        return reply.error.data;
+        if (typeof expectedError === 'number') {
+          assert.equal(reply.error?.code, expectedError);
+        } else {
+          assert.equal(reply.error?.code, -32602);
+          assert.equal(reply.error.data?.code, expectedError);
+        }
+        return;
       }
       assert(!reply.error, JSON.stringify(reply.error));
       return reply.result;
     }
   }
   try {
-    const init = (version) => ({
-      protocolVersion: '2025-03-26',
-      capabilities: { experimental: { 'evidence/modeling': { version } } },
-      clientInfo: { name: 'smoke', version: String(version) },
-    });
     if (!args.includes('--bridge')) {
-      for (const version of [1, 2]) {
-        const refusal = await request(
-          'initialize',
-          init(version),
-          'unsupported_modeling_version',
-        );
-        assert.deepEqual(refusal.supportedVersions, [3]);
-      }
-      await request('tools/list', {}, 'unsupported_modeling_version');
+      await request('tools/list', {}, -32600);
+      await request('tools/call', { name: 'get_state' }, -32600);
     }
-    const info = await request('initialize', init(3));
-    assert.equal(
-      info.capabilities.experimental?.['evidence/modeling']?.version,
-      3,
-    );
+    const info = await request('initialize', {
+      protocolVersion: '2025-03-26',
+      capabilities: {},
+      clientInfo: { name: 'smoke', version: '1.0.0' },
+    });
+    assert.equal(info.protocolVersion, '2025-03-26');
     assert.equal(info.serverInfo.name, 'evidence-modeling');
-    assert.match(info.serverInfo.version, /^3\./);
+    assert(info.serverInfo.version);
     send({ method: 'notifications/initialized' });
     const { tools } = await request('tools/list', {});
     for (const name of [
@@ -71,6 +64,11 @@ export async function withModelingCli(executable, args, options, check) {
     ]) {
       await request('tools/call', { name, arguments: {} }, 'unknown_tool');
     }
+    await request(
+      'tools/call',
+      { name: 'read_guide', arguments: { topics: ['journey'] } },
+      'invalid_arguments',
+    );
     const call = async (name, input = {}) => {
       const result = await request('tools/call', { name, arguments: input });
       assert.deepEqual(

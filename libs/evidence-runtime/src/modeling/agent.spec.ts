@@ -13,7 +13,6 @@ import {
 } from '@evidence/agent';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import {
-  MODELING_PROTOCOL_VERSION,
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
@@ -273,11 +272,7 @@ async function setup(
     createContexts: true,
     approver: 'editor',
   };
-  const host = await openModelingWorkspace(
-    root,
-    MODELING_PROTOCOL_VERSION,
-    () => grant,
-  );
+  const host = await openModelingWorkspace(root, () => grant);
   const state = async () => {
     const result = ModelingGetStateResponseSchema.parse(
       await host.port.call('get_state', {}),
@@ -420,11 +415,10 @@ it('C08 answers the three recorded questions from saved originals through fresh 
     await commit(program);
   const last = await commit(column.refundProgram);
   host.close();
-  const readonly = await openModelingWorkspace(
-    root,
-    MODELING_PROTOCOL_VERSION,
-    () => ({ ...grant, mode: 'R' }),
-  );
+  const readonly = await openModelingWorkspace(root, () => ({
+    ...grant,
+    mode: 'R',
+  }));
   cleanup.add(async () => {
     readonly.close();
   });
@@ -655,11 +649,7 @@ it('C08 answers the three recorded questions from saved originals through fresh 
   expect(await workspaceFingerprint(root)).toEqual(fingerprint);
 
   const revised = new Date(saleClock + 60_000).toISOString();
-  const editor = await openModelingWorkspace(
-    root,
-    MODELING_PROTOCOL_VERSION,
-    () => grant,
-  );
+  const editor = await openModelingWorkspace(root, () => grant);
   const editorState = ModelingGetStateResponseSchema.parse(
     await editor.port.call('get_state', {}),
   );

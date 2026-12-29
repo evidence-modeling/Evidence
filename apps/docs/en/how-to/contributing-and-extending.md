@@ -48,7 +48,7 @@ pnpm exec nx sync
 
 ## 2. Change the modeling contract
 
-The six tools are defined in `@evidence/protocol/modeling`. An internal model operator does not become an Agent tool. Extend the appropriate bounded view in `inspect` rather than adding a read tool per feature. Changes to editing go through the EML compiler and `execute`; keep domain rules in their existing libraries. The runtime binds model, principal and grant; the MCP adapter transports that port. Update request and response validation, generated schemas and both reference pages together. Test read scope, denial, stale revisions and durable receipts rather than exposing internal command schemas.
+`modelingProtocol` from `@evidence/protocol/modeling` defines the six tools. Clients and hosts use the current request and response schemas directly. An internal model operator does not become an Agent tool. Extend the appropriate bounded view in `inspect` rather than adding a read tool per feature. Changes to editing go through the EML compiler and `execute`; keep domain rules in their existing libraries. The runtime binds model, principal and grant; the MCP adapter transports that port. Update request and response validation, generated schemas and both reference pages together. Test read scope, denial, stale revisions and durable receipts rather than exposing internal command schemas.
 
 ## 3. Verify modeling behavior
 

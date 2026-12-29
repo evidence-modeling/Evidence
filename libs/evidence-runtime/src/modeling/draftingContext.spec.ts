@@ -6,7 +6,6 @@ import type { PiModelingTurn } from '@evidence/agent';
 import { businessPresets } from '@evidence/model-core';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import {
-  MODELING_PROTOCOL_VERSION,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
 } from '@evidence/protocol/modeling';
@@ -35,11 +34,7 @@ async function setup(access: Partial<ModelingGrant> = {}) {
     expires: Date.now() + 60_000,
     ...access,
   };
-  const host = await openModelingWorkspace(
-    root,
-    MODELING_PROTOCOL_VERSION,
-    () => grant,
-  );
+  const host = await openModelingWorkspace(root, () => grant);
   onTestFinished(host.close);
   const readDraftContext = vi.fn(host.port.readDraftContext);
   const call = vi.fn(host.port.call);

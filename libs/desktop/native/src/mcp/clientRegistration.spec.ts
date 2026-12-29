@@ -61,8 +61,12 @@ it('uses Streamable HTTP for Cursor and the stdio adapter for Claude Desktop', (
   });
 });
 
-it.each([{ path: '/mcp' }, { path: '/modeling', version: '2' }])(
-  'upgrades the legacy managed $path registration to modeling v3',
+it.each([
+  { path: '/mcp' },
+  { path: '/modeling', version: '2' },
+  { path: '/modeling', version: '3' },
+])(
+  'upgrades the legacy managed $path registration ($version)',
   async ({ path: route, version }) => {
     const configPath = path.join(root, 'legacy.json');
     const token = 'L'.repeat(43);
@@ -91,14 +95,11 @@ it.each([{ path: '/mcp' }, { path: '/modeling', version: '2' }])(
     expect(authorize).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'upgrade' }),
     );
-    expect(JSON.parse(await readFile(configPath, 'utf8'))).toMatchObject({
+    expect(JSON.parse(await readFile(configPath, 'utf8'))).toEqual({
       mcpServers: {
         'evidence-desktop': {
-          url: 'http://127.0.0.1:32123/modeling',
-          headers: {
-            Authorization: `Bearer ${'N'.repeat(43)}`,
-            'Evidence-Modeling-Version': '3',
-          },
+          url: endpoint,
+          headers: { Authorization: `Bearer ${'N'.repeat(43)}` },
         },
       },
     });
@@ -128,10 +129,7 @@ it('rotates credentials in a private config while preserving other servers and s
       other: { command: 'other' },
       'evidence-desktop': {
         url: endpoint,
-        headers: {
-          Authorization: 'Bearer ' + 'new'.padEnd(43, 'x'),
-          'Evidence-Modeling-Version': '3',
-        },
+        headers: { Authorization: 'Bearer ' + 'new'.padEnd(43, 'x') },
       },
     },
   });
@@ -225,6 +223,23 @@ it('refuses custom scripts, stale approvals and edits to a registered server', a
     1,
   );
   expect(await readFile(file, 'utf8')).toBe(custom);
+  const customHeaders = JSON.stringify({
+    mcpServers: {
+      'evidence-desktop': {
+        url: endpoint,
+        headers: {
+          Authorization: `Bearer ${input.token}`,
+          'Evidence-Modeling-Version': '3',
+          'X-Custom': 'preserve',
+        },
+      },
+    },
+  });
+  await writeFile(file, customHeaders);
+  expect((await synchronizeEvidenceMcpRegistration(input)).failed).toHaveLength(
+    1,
+  );
+  expect(await readFile(file, 'utf8')).toBe(customHeaders);
   await writeFile(file, '{}');
   const conflict = await synchronizeEvidenceMcpRegistration({
     ...input,

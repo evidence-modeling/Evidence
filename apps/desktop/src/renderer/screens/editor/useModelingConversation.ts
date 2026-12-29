@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { z } from 'zod';
 import type { ThreadMessageLike } from '@evidence/desktop-ui-chat';
 import type { AttributeAST } from '@evidence/schema';
 import { projectModelingTurn } from './modelingParts';
 import {
-  MODELING_PROTOCOL_VERSION,
   MODELING_WORKBENCH_VERSION,
   ModelingSourceLocationSchema,
   ModelingWorkbenchEventSchema,
+  ModelingWorkbenchSelectionSchema,
   ModelingWorkbenchSnapshotSchema,
   type ModelingSourceLocation,
   type ModelingWorkbenchAction,
@@ -57,10 +58,12 @@ export type ConversationScope = {
     event: Extract<ModelingWorkbenchEvent, { kind: 'model.committed' }>,
   ): void;
 };
-type Task = {
-  id: string;
-  mode: 'R' | 'W';
-  selection?: ModelingWorkbenchSelection;
+const savedTask = z.strictObject({
+  id: z.uuid(),
+  mode: z.enum(['R', 'W']),
+  selection: ModelingWorkbenchSelectionSchema.optional(),
+});
+type Task = z.infer<typeof savedTask> & {
   viewSelection?: ModelingWorkbenchSelection;
   graphKey?: string;
   context?: ReviewPromptScope;
@@ -304,11 +307,11 @@ export function useModelingConversation(
   const [error, setError] = useState('');
   const [deciding, setDeciding] = useState(false);
   // A task key binds an active grant, not the read-only conversation archive.
-  const storage = `modeling-task:v${MODELING_PROTOCOL_VERSION}:${handle}`;
+  const storage = `modeling-task:${handle}`;
   const [task, setTask] = useState<Task | undefined>(() => {
     try {
       const saved = sessionStorage.getItem(storage);
-      return saved ? (JSON.parse(saved) as Task) : undefined;
+      return saved ? savedTask.safeParse(JSON.parse(saved)).data : undefined;
     } catch {
       return undefined;
     }
@@ -417,6 +420,7 @@ export function useModelingConversation(
         )
           return;
         const snapshot = ModelingWorkbenchSnapshotSchema.parse(result.data);
+        if (snapshot.taskId !== id) throw Error('modeling.snapshot_mismatch');
         if (restoring.current?.id === id) {
           setMode(restoring.current.mode);
           restoring.current = undefined;
@@ -690,7 +694,13 @@ export function useModelingConversation(
       setStream(streamRef.current);
       try {
         if (nextTask.context?.review) sessionStorage.removeItem(storage);
-        else sessionStorage.setItem(storage, JSON.stringify(nextTask));
+        else {
+          const { id, mode, selection } = nextTask;
+          sessionStorage.setItem(
+            storage,
+            JSON.stringify({ id, mode, selection }),
+          );
+        }
       } catch {
         /* Keep prompts in memory only. */
       }

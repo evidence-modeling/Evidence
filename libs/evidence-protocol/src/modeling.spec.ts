@@ -4,15 +4,12 @@ import {
   ModelingExecuteResponseSchema,
   ModelingWorkbenchActionSchema,
   ModelingWorkbenchEventSchema,
-  negotiateModelingProtocol,
+  modelingProtocol as protocol,
   sameModelingBase,
   type ModelingMode,
   type ModelingToolName,
 } from './modeling.js';
 
-const negotiated = negotiateModelingProtocol(3);
-if (!negotiated.ok) throw new Error(negotiated.error.message);
-const protocol = negotiated.protocol;
 const operationId = '66c6b177-f817-4211-a8c2-116fa0cc5a91';
 const base = { revision: 12, digest: 'a'.repeat(64) };
 const entity = { kind: 'entity', id: 'entity-37' };
@@ -92,16 +89,7 @@ const fieldIssue = (path: (string | number)[]) => ({
   },
 });
 
-describe('modeling protocol v3', () => {
-  it('negotiates exactly version 3 before a client gets access to the registry', () => {
-    for (const version of [undefined, 1, 2, 4, '3']) {
-      expect(negotiateModelingProtocol(version)).toMatchObject({
-        ok: false,
-        error: { code: 'unsupported_version' },
-      });
-    }
-  });
-
+describe('modeling protocol', () => {
   it('lists only mode-permitted tools and rejects attempts after downgrade', () => {
     const reads = protocol.listTools('R');
     expect(reads.map(({ name }) => name)).toEqual([

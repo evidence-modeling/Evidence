@@ -44,5 +44,5 @@ Evidence does not impose task quotas. A run can still stop when the model cannot
 ## Engineering guardrails and evidence
 
 - The Agent, protocol, runtime, transport and domain model have separate responsibilities. The renderer consumes projections and requests actions through a guarded interface; it does not own filesystem writes. See [Architecture Overview](./index) and [Contributing & Extending](../how-to/contributing-and-extending) for development boundaries.
-- [OTLP / Langfuse tracing](../how-to/observability) is off by default. Modeling v3 records metadata, model and tool timing, task outcomes and actual usage when available, without business content. Application traces do not substitute for independent gateway measurements.
+- [OTLP / Langfuse tracing](../how-to/observability) is off by default. Modeling traces record metadata, model and tool timing, task outcomes and actual usage when available, without business content. Application traces do not substitute for independent gateway measurements.
 - Local contract, transaction and replay checks do not prove final installers, existing-model preservation and rollback, target-service HTTP acceptance, desktop interactions, real gateway runs or performance gates. Verify those separately; assistant text is not a verdict.

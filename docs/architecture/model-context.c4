@@ -133,7 +133,7 @@ model {
 
   evidence -[fs]-> workspace-fs 'Reads/writes .evidence/model and derived artifacts'
   evidence -[llm]-> llm-providers 'Requests model inference through Pi'
-  mcp-clients -[mcp]-> evidence 'Discovers and calls the authorized v3 modeling tools'
+  mcp-clients -[mcp]-> evidence 'Discovers and calls the authorized modeling tools'
   evidence -[http]-> target-service 'Runs compiled HTTP acceptance'
   evidence -[otlp]-> telemetry-backend 'Exports opt-in redacted modeling telemetry'
   evidence -[subprocess]-> external-tooling 'Invokes native oasdiff for breaking checks'

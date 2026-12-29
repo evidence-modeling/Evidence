@@ -599,7 +599,7 @@ export function createPiModelingRunner({
             modelId: model.id,
             systemPrompt: turn.instructions,
             userText: '',
-            modelingProtocol: 3,
+            modeling: true,
             writeTools: new Set(
               turn.tools
                 .filter((tool) => !tool.annotations.readOnlyHint)

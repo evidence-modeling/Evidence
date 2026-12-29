@@ -3,7 +3,6 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import {
   createModelingMcpServer,
-  MODELING_MCP_CAPABILITIES,
   type ModelingPort,
 } from '@evidence/mcp/modeling';
 import { equalJsonData, type DomainModelDocument } from '@evidence/schema';
@@ -15,7 +14,7 @@ import type {
 } from './measurements.js';
 
 // Narrow observation shapes, not MCP schemas. The composition root owns
-// negotiation and validation with the exact shipped protocol definitions.
+// validation with the shipped modeling schemas.
 export interface WorkbookBase {
   revision: number;
   digest: string;
@@ -98,7 +97,6 @@ export type Replay = {
     }
 );
 export interface WorkbookCodec {
-  version: number;
   state(value: unknown): WorkbookState;
   guide(value: unknown): WorkbookGuide | undefined;
   execute(value: unknown): ExecuteOutcome;
@@ -153,7 +151,6 @@ export interface WorkspaceAdapter {
   snapshot(root: string): Promise<WorkbookSnapshot>;
   mount(
     root: string,
-    version: number,
     authorize: () => WorkbookGrant | undefined,
     now: () => number,
   ): Promise<WorkbookHost>;
@@ -223,13 +220,10 @@ export async function connectWorkbook(
   codec: WorkbookCodec,
 ): Promise<WorkbookClient> {
   const server = createModelingMcpServer(port);
-  const client = new Client(
-    {
-      name: 'evidence-workbook-acceptance',
-      version: String(codec.version),
-    },
-    { capabilities: MODELING_MCP_CAPABILITIES },
-  );
+  const client = new Client({
+    name: 'evidence-workbook-acceptance',
+    version: '1.0.0',
+  });
   try {
     const [remote, local] = InMemoryTransport.createLinkedPair();
     await server.connect(local);

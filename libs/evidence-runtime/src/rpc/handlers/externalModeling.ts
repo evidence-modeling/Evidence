@@ -25,7 +25,6 @@ export const externalModeling: SessionHandlers['modeling.external'] = async (
       bindWorkspaceMcp(editor.root, editor.modeling, {
         kind: 'external',
         clientId,
-        version: action.version,
         expires,
         isCurrent: () => session.isOpen && bindings.get(clientId) === binding,
       }),

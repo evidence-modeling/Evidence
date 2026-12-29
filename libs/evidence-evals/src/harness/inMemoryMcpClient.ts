@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { initializeWorkspace } from '@evidence/model-io';
 import {
-  MODELING_PROTOCOL_VERSION,
   ModelingExecuteRequestSchema,
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
@@ -136,15 +135,12 @@ export async function createInMemoryMcpClient(
     await rm(root, { recursive: true, force: true });
     throw error;
   }
-  const host = await openModelingWorkspace(
-    root,
-    MODELING_PROTOCOL_VERSION,
-    () => grant,
-    now,
-  ).catch(async (error) => {
-    await rm(root, { recursive: true, force: true });
-    throw error;
-  });
+  const host = await openModelingWorkspace(root, () => grant, now).catch(
+    async (error) => {
+      await rm(root, { recursive: true, force: true });
+      throw error;
+    },
+  );
   let closed = false;
 
   async function state(): Promise<ModelingStateResponse> {

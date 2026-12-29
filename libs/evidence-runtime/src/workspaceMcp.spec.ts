@@ -13,7 +13,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
-  MODELING_PROTOCOL_VERSION,
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
@@ -212,7 +211,7 @@ function externalClient(
         parseRequest('modeling.external', {
           sessionId,
           clientId,
-          call: { version: MODELING_PROTOCOL_VERSION, name, arguments: args },
+          call: { name, arguments: args },
         }),
       );
       return projection.parse(result).data.value;

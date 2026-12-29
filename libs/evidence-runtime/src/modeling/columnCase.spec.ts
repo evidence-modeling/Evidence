@@ -9,7 +9,6 @@ import {
   strictValidateDomainModel,
 } from '@evidence/model-core';
 import {
-  MODELING_PROTOCOL_VERSION,
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
@@ -95,7 +94,6 @@ async function workspace() {
     open: (overrides?: Partial<ModelingGrant>) =>
       openModelingWorkspace(
         root,
-        MODELING_PROTOCOL_VERSION,
         () => ({ ...grant, ...overrides }),
         () => now,
       ),

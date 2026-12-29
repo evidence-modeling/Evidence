@@ -107,10 +107,10 @@ pnpm desktop
 4. Paste your business text on the home screen and select **开始建模** (Start Modeling). The workbench opens the story or journey after saving the first draft. Review pending decisions in context, choose an alternative or describe what actually happens. You can restore a checkpoint before saving the draft to a local project.
 5. To record an earlier event, select the original document and tell the assistant which story to update, which dates are known, and which times it may simulate. After saving, open that story to check the new steps and replay result.
 
-| Assistant                   | How to Connect                                                                                                                                                                 |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Built-in Pi**             | Select a provider and model, or add a local OpenAI-compatible endpoint such as Ollama (`http://127.0.0.1:11434/v1`) without an API key.                                        |
-| **Cursor / Claude Desktop** | Open the editor, choose **文件 → 注册或更新 MCP 客户端…**, confirm registration and reload the client. Register again after restarting Evidence or upgrading from modeling v2. |
+| Assistant                   | How to Connect                                                                                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Built-in Pi**             | Select a provider and model, or add a local OpenAI-compatible endpoint such as Ollama (`http://127.0.0.1:11434/v1`) without an API key.          |
+| **Cursor / Claude Desktop** | Open the editor, choose **文件 → 注册或更新 MCP 客户端…**, confirm registration and reload the client. Register again after restarting Evidence. |
 
 ### Option 2: Run the CLI Loop in Your Terminal
 
