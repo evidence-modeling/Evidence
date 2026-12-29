@@ -144,6 +144,7 @@ export function evaluateScenario(
           }),
         }
       : {
+          status: res.status,
           code: res.code,
           capabilityRef: 'capabilityRef' in res ? res.capabilityRef : undefined,
           error:

@@ -424,7 +424,7 @@ it('reports a rejected draft fact as a rehearsal gap', () => {
     {
       ...sign,
       values: { ...sign.values, quantity: 0 },
-      expect: { '$.failedRuleRef': guard.id },
+      expect: { '$.status': 422, '$.failedRuleRef': guard.id },
     },
   ];
   model.stories = [story];
@@ -435,6 +435,11 @@ it('reports a rejected draft fact as a rehearsal gap', () => {
       values: {},
       gaps: [expect.stringContaining('HTTP 422')],
     },
+  ]);
+  story.steps[0]!.expect!['$.status'] = 409;
+  expect(evaluateScenario(model, story.id)[0]!.gaps).toEqual([
+    expect.stringContaining('HTTP 422'),
+    '$.status 与填写的预期值不一致。',
   ]);
 });
 
