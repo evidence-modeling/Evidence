@@ -123,6 +123,22 @@ function tradeModel(trade: 'purchase' | 'rental') {
               attributes: [price],
               tracesTo: [{ targetRef: 'rfp.inquiry' }],
             },
+            {
+              key: 'rfp.revised',
+              label: '追加数量询价单',
+              kind: 'rfp' as const,
+              responsibleRoleRef: 'role.inquirer',
+              attributes: [quantity],
+              tracesTo: [{ targetRef: 'proposal.quote' }],
+            },
+            {
+              key: 'proposal.revised',
+              label: '批量报价单',
+              kind: 'proposal' as const,
+              responsibleRoleRef: 'role.quoter',
+              attributes: [price],
+              tracesTo: [{ targetRef: 'rfp.revised' }],
+            },
           ],
         },
       }),
@@ -148,7 +164,7 @@ function tradeModel(trade: 'purchase' | 'rental') {
             label: purchase ? '采购合同' : '租约',
             attributes: purchase ? [quantity, price] : [],
           },
-          ...(purchase && { signedFromProposalRef: 'proposal.quote' }),
+          ...(purchase && { signedFromProposalRef: 'proposal.revised' }),
         },
       ],
     },
@@ -409,10 +425,18 @@ function purchaseModel(signer = 'role.inquirer', basis = 'offer') {
     steps: [
       issue('ask', '询价', 'role.inquirer', 'rfp.inquiry', start, {
         uses: { item: 'input.item' },
+        values: { expired_at: due, quantity: 1 },
+      }),
+      issue('initial', '单件报价', 'role.quoter', 'proposal.quote', start, {
+        basedOn: ['ask'],
+        values: { expired_at: due, unit_price_minor: 1500 },
+      }),
+      issue('revise', '追加询价', 'role.inquirer', 'rfp.revised', start, {
+        basedOn: ['initial'],
         values: { expired_at: due, quantity: 4 },
       }),
-      issue('offer', '报价', 'role.quoter', 'proposal.quote', start, {
-        basedOn: ['ask'],
+      issue('offer', '批量报价', 'role.quoter', 'proposal.revised', start, {
+        basedOn: ['revise'],
         values: { expired_at: due, unit_price_minor: 1200 },
       }),
     ],
@@ -469,6 +493,7 @@ function purchaseModel(signer = 'role.inquirer', basis = 'offer') {
 
 it.each([
   ['不能把询价单当作报价签约', 'role.inquirer', 'ask'],
+  ['追加询价后不能按首轮报价签约', 'role.inquirer', 'initial'],
   ['报价方不能接受自己的报价', 'role.quoter', 'offer'],
 ])('商品采购：%s', (_, signer, basis) => {
   const { model, set } = purchaseModel(signer, basis);
@@ -486,19 +511,26 @@ it('商品采购：接受有效报价和直接签约走不同入口，履约与�
   const { model, set, ref } = purchaseModel();
   const compile = compileTrade(model, set);
   const quoted = compile('quoted-order');
-  const [product, inquiry, quote, signed, delivery] = quoted.filter(
-    ({ route }) => route.method === 'POST',
-  );
+  const [product, inquiry, initial, revised, quote, signed, delivery] =
+    quoted.filter(({ route }) => route.method === 'POST');
   expect(inquiry!.route.purpose).toBe('open');
   expect(inquiry!.factBindings).toEqual({ item: product!.ref });
   expect(quote!.route.purpose).toBe('propose');
-  expect(quote!.dependencies).toContain(inquiry!.ref);
+  expect(initial!.dependencies).toContain(inquiry!.ref);
+  expect(revised!.dependencies).toContain(initial!.ref);
+  expect(quote!.dependencies).toContain(revised!.ref);
+  expect(initial!.inputs.unit_price_minor).toBe(1500);
+  expect(quote!.inputs.unit_price_minor).toBe(1200);
   expect(signed!.route.channelBasisRef).toBe(quote!.route.entityRef);
   expect(signed!.dependencies).toContain(quote!.ref);
-  expect(quote!.captures[signed!.parameters.quoteId!]).toBe('$.id');
+  expect(
+    Object.values(signed!.parameters).some(
+      (key) => quote!.captures[key] === '$.id',
+    ),
+  ).toBe(true);
   expect(signed!.actingRoleRef).toBe(ref('role.inquirer'));
   expect(signed!.inputs).toMatchObject({
-    quantity: inquiry!.inputs.quantity,
+    quantity: revised!.inputs.quantity,
     unit_price_minor: quote!.inputs.unit_price_minor,
   });
   expect(delivery!.dependencies).toContain(signed!.ref);
