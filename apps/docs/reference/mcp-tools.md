@@ -77,7 +77,9 @@ EML 是一次编辑的受限语言，不是 JavaScript，也不是模型数据�
 
 需要登记假设或争议时，从 `read_guide` 读取 `eml/review`，使用 `Assume` 或 `Dispute` 描述有业务依据的待审项。把记录写入模型不等于确认假设或接受争议结论；不能用 EML 设为已批准，也不能伪造来源值。
 
-`inspect` 的 `sources` 结果中，`valueType` 可选。类型为 `timestamp` 时可按原时区展示时间；查证时仍使用原始 `value`。不要仅凭字符串形状把编号当作时间，也不要把同值的标价和模拟付款合并成一条依据。
+`inspect` 的 `sources` 结果中，`valueType` 可选。类型为 `timestamp` 时可按原时区展示时间；查证时仍使用原始 `value`。不要仅凭字符串形状把编号当作时间。
+
+来源带 `declaration` 时，`declaration.title` 标识模型中的对象，`declaration.rule` 指向声明该值的规则。按返回的对象引用和字段追溯，不按金额合并来源。即使标价和模拟付款相同，也不能据此证明有人付过款。查阅多页来源时，先读完相关页再判断有没有对应的声明。
 
 ## 根据实际回执继续
 

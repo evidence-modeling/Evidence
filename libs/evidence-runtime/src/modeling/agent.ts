@@ -493,7 +493,13 @@ export function createModelingTask({
         mode === 'R' &&
         input.focus?.ref.kind === 'step' &&
         fields?.length === 1;
-      if (focus && (focus.kind === 'step' || fields)) {
+      if (
+        focus &&
+        (focus.kind === 'step' ||
+          fields ||
+          (mode === 'R' &&
+            (focus.kind === 'story' || focus.kind === 'journey')))
+      ) {
         const query = {
           view: 'sources',
           ref: focus,
@@ -1184,11 +1190,20 @@ export function createModelingTask({
             const indexRetry =
               guide && guide.path === 'index' && recoverGuideIndex;
             if (indexRetry) recoverGuideIndex = false;
+            // Different stories can start with the same declaration. Keep
+            // their cursors discoverable without hashing fresh cursor tokens.
+            const pagingTarget =
+              request.name === 'inspect' &&
+              'view' in data &&
+              data.view === 'sources' &&
+              data.nextCursor
+                ? request.arguments.ref
+                : undefined;
             const fingerprint = guide
               ? `guide:${guide.version}:${guide.path}`
               : digestCanonicalJson([
                   request.name,
-                  empty ? request.arguments : undefined,
+                  empty ? request.arguments : pagingTarget,
                   'nextCursor' in data
                     ? { ...data, nextCursor: undefined }
                     : data,

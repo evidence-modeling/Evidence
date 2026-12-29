@@ -422,6 +422,105 @@ async function setup(
   };
 }
 
+it.each([
+  ['story', undefined],
+  ['step', 'payment#confirm'],
+] as const)(
+  'starts a fresh read-only %s discussion with independent model and transaction evidence',
+  async (_, stepRef) => {
+    const model = createRehearsablePaymentModel();
+    model.stories[0]!.provenance = 'simulation';
+    const { host, root, grant, task, commit, responses } = await setup(
+      'W',
+      model,
+    );
+    const products = Array.from(
+      { length: 6 },
+      (_, index) => `关联配件 ${index + 1}`,
+    );
+    const catalog = model.entities.find(
+      ({ key }) => key === 'context.catalogue',
+    );
+    if (!catalog) throw Error('Missing catalog context');
+    await commit(
+      [
+        `const domain = FindContext(${JSON.stringify(catalog.label)})`,
+        'const contract = FindEvidence(FindContext("采购合同上下文"), "采购合同")',
+        ...products.map(
+          (title) =>
+            `Reference(contract, Product(${JSON.stringify(title)}, {domain:domain, price:CNY(200)}))`,
+        ),
+        'Product("无关联同价配件", {domain:domain, price:CNY(200)})',
+      ].join('\n'),
+    );
+    grant.mode = 'R';
+    const focus = await host.focus({ flowId: 'payment', stepRef });
+    if (!focus) throw Error('Missing discussion focus');
+    const before = await workspaceFingerprint(root);
+    responses.push((request) => {
+      expect(
+        request.tools?.map(({ function: { name } }) => name),
+      ).not.toContain('execute');
+      const { currentSlice, nextSlice, carriedSources } = taskInput(request);
+      expect(carriedSources).toBeUndefined();
+      if (!stepRef)
+        expect(nextSlice).toMatchObject({ view: 'sources', ref: focus.ref });
+      const sources: IssuedModelingSource[] = currentSlice;
+      const reference = sources.find(({ declaration }) => declaration);
+      const transaction = sources.find(
+        ({ field }) =>
+          field ===
+          (stepRef ? 'values.paid_minor_units' : 'values.total_minor_units'),
+      );
+      if (!reference || !transaction) throw Error('Missing distinct evidence');
+      expect(reference).toMatchObject({
+        ref: { kind: 'entity' },
+        field: 'values.price',
+        value: { minorUnits: 200, currency: 'CNY' },
+        declaration: { rule: { kind: 'rule' } },
+      });
+      expect(reference.provenance).toBeUndefined();
+      expect(transaction).toMatchObject({
+        value: 200,
+        provenance: 'simulation',
+      });
+      expect(transaction.ref).not.toEqual(reference.ref);
+      return finish(
+        `模型标价是 {{${reference.citation}}}，本次演练中的交易金额是 {{${transaction.citation}}} 分。`,
+        [reference.citation, transaction.citation],
+      );
+    });
+    const result = await task.run({
+      turnId: randomUUID(),
+      focus,
+      text: '这段业务中有哪些模型约定，哪些只是演练？',
+    });
+    if (result.status !== 'completed') throw Error(JSON.stringify(result));
+    expect(result.answer.answer).toMatch(/模型标价是 [¥￥]2\.00/);
+    expect(result.answer.answer).toContain('200（模拟样例）');
+    expect(await workspaceFingerprint(root)).toEqual(before);
+
+    const query = { view: 'sources', ref: focus.ref, depth: 0, limit: 5 };
+    const titles: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = ModelingInspectResponseSchema.parse(
+        await host.port.call('inspect', { ...query, cursor }),
+      );
+      if (page.status !== 'ok' || page.data.view !== 'sources')
+        throw Error('Missing source page');
+      for (const { declaration } of page.data.items)
+        if (declaration) titles.push(declaration.title);
+      cursor = page.data.nextCursor;
+    } while (cursor);
+    expect(titles.sort()).toEqual(products);
+    grant.contexts = [];
+    expect(await host.port.call('inspect', query)).toMatchObject({
+      status: 'stale',
+    });
+  },
+);
+
 it.each(['W', 'R'] as const)(
   'verifies prices, transactions and policies in %s-bound discussion without writing',
   async (mode) => {
@@ -1494,6 +1593,90 @@ Represent(person, FindParty("溪桥课堂"), FindRole(FindContext("课程创作"
       approvalWaitMs: expect.any(Number),
     }),
   );
+});
+
+it('offers separate story source cursors for an identical shared declaration without repeating the same page', async () => {
+  const model = createRehearsablePaymentModel();
+  const [first] = model.stories;
+  const second = {
+    ...structuredClone(first),
+    id: 'alternate-payment',
+    title: '另一笔付款',
+  };
+  model.stories.push(second);
+  const catalog = model.entities.find(({ key }) => key === 'context.catalogue');
+  if (!catalog) throw Error('Missing catalog context');
+  const { host, responses, commit, grant, run } = await setup('W', model);
+  await commit(`const offering = Product("保养服务", {domain:FindContext(${JSON.stringify(catalog.label)}), price:CNY(500)})
+Reference(FindEvidence(FindContext("采购合同上下文"), "采购合同"), offering)`);
+  grant.mode = 'R';
+  const firstFocus = await host.focus({ flowId: first.id });
+  const secondFocus = await host.focus({ flowId: second.id });
+  if (!firstFocus || !secondFocus) throw Error('Missing payment story');
+  const inspect = (ref: ModelingRef, cursor?: string) => [
+    {
+      name: 'inspect',
+      args: { view: 'sources', ref, limit: 1, cursor },
+    },
+  ];
+  let firstCursor: string;
+  let firstDeclaration: IssuedModelingSource;
+  responses.push(
+    () => inspect(firstFocus.ref),
+    (request) => {
+      const page = lastTool(request);
+      expect(page).toMatchObject({
+        status: 'ok',
+        data: {
+          nextCursor: expect.any(String),
+          items: [{ declaration: { title: '保养服务' } }],
+        },
+      });
+      firstCursor = page.data.nextCursor;
+      [firstDeclaration] = page.data.items;
+      return inspect(secondFocus.ref);
+    },
+    (request) => {
+      const page = lastTool(request);
+      expect(page).toMatchObject({
+        status: 'ok',
+        data: {
+          nextCursor: expect.any(String),
+          items: [firstDeclaration],
+        },
+      });
+      expect(page.data.nextCursor).not.toBe(firstCursor);
+      return inspect(secondFocus.ref, page.data.nextCursor);
+    },
+    (request) => {
+      expect(lastTool(request)).toMatchObject({
+        status: 'ok',
+        data: {
+          items: [{ origin: { flow: secondFocus.ref } }],
+        },
+      });
+      return inspect(secondFocus.ref);
+    },
+    (request) => {
+      expect(lastTool(request)).toMatchObject({ status: 'duplicate_read' });
+      return inspect(firstFocus.ref, firstCursor);
+    },
+    (request) => {
+      expect(lastTool(request)).toMatchObject({
+        status: 'ok',
+        data: {
+          items: [{ origin: { flow: firstFocus.ref } }],
+        },
+      });
+      return finish(
+        `两条故事关联的服务共用模型标价 {{${firstDeclaration.citation}}}。`,
+        [firstDeclaration.citation],
+      );
+    },
+  );
+  expect(await run('比较两条故事的标价与各自凭证')).toMatchObject({
+    status: 'completed',
+  });
 });
 
 it('stops a provider loop on repeated read results even when query arguments vary', async () => {

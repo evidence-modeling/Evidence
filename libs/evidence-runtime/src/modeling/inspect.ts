@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { evaluateRuleOnExample } from '@evidence/cel';
 import {
   buildDelivery,
   projectDeliveryTopologySummary,
@@ -27,13 +26,14 @@ import type {
 } from '@evidence/protocol/modeling';
 import {
   digestCanonicalJson,
-  isJsonValue,
   type DomainModelDocument as Document,
   type StoryProvenance,
 } from '@evidence/schema';
 import {
   findOccurrence,
+  inspectDeclarations,
   inspectFlowImpact,
+  inspectRelatedDeclarations,
   inspectRuleScope,
   inspectSourceFocus,
   inspectSources,
@@ -354,6 +354,7 @@ export async function inspect(
     label?: string;
     valueType?: string;
     sourceRefs?: Ref[];
+    declaration?: { title: string; rule: Ref };
   };
   const fields = (value: object): Field[] =>
     Object.entries(value)
@@ -378,15 +379,24 @@ export async function inspect(
           'NEEDS_REBIND')
     )
       return stale;
+    const items = inspectSources(
+      graph,
+      flow,
+      occurrence?.fact,
+      focus.kind !== 'source' && args.depth !== 0,
+      refs,
+      include,
+    );
+    const declarations =
+      !args.fields && focus.kind !== 'source'
+        ? inspectRelatedDeclarations(graph, flow, occurrence?.fact, refs)
+        : undefined;
+    // Reserve space for both kinds in the initial slice; the regular cursor
+    // enumerates all remaining transaction fields and model declarations.
     const result = page(
-      inspectSources(
-        graph,
-        flow,
-        occurrence?.fact,
-        focus.kind !== 'source' && args.depth !== 0,
-        refs,
-        include,
-      ),
+      declarations?.length
+        ? [...declarations.slice(0, 4), ...items, ...declarations.slice(4)]
+        : items,
     );
     if (!result.data || focus.kind !== 'step' || !occurrence || args.cursor)
       return result;
@@ -399,39 +409,27 @@ export async function inspect(
         !['steps', 'fixtures'].includes(name) &&
         JSON.stringify(value).length <= 4096,
     );
-    if (all && focus.kind === 'entity') {
-      const entity = doc.entities.find(({ id }) => id === key);
-      for (const rule of doc.rules) {
-        if (rule.kind !== 'derivation' || !rule.declaredValue) continue;
-        const target = rule.target;
-        if (target?.entityRef !== key) continue;
-        const name = `values.${target.attribute}`;
-        if (!include(name)) continue;
-        const attribute = entity?.attributes?.find(
-          (a) => a.name === target.attribute,
-        );
-        if (!attribute) continue;
-        // A declared value is a model configuration, not a recorded payment
-        // or proof that a user confirmed it. Use the same evaluator as replay.
-        let value: unknown;
-        try {
-          value = evaluateRuleOnExample(doc, rule, {
-            bindings: {},
-            asOf: null,
-          });
-        } catch {
-          continue; // Invalid declarations do not supply evidence.
-        }
-        if (isJsonValue(value) && JSON.stringify(value).length <= 4096)
-          data.push({
-            name,
-            type: attribute.valueType ?? rule.resultType,
-            value,
-            label: attribute.label,
-            valueType: attribute.valueType ?? rule.resultType,
-            sourceRefs: [refs.issue('rule', rule.id)],
-          });
-      }
+    const entity =
+      all && focus.kind === 'entity'
+        ? doc.entities.find(({ id }) => id === key)
+        : undefined;
+    if (entity) {
+      for (const {
+        field,
+        fieldLabel,
+        value,
+        valueType,
+        declaration,
+      } of inspectDeclarations(doc, entity, doc.rules, refs, include))
+        data.push({
+          name: field,
+          type: valueType ?? typeof value,
+          label: fieldLabel,
+          value,
+          valueType,
+          declaration,
+          sourceRefs: [declaration.rule],
+        });
     }
     if (focus.kind === 'assumption') {
       const assumption = doc.assumptions?.find(({ id }) => id === key);
@@ -448,15 +446,21 @@ export async function inspect(
       return denied;
     return page(
       args.view === 'sources'
-        ? data.map(({ name, value, label, valueType }) => ({
+        ? data.map(({ name, value, label, valueType, declaration }) => ({
             ref: ref(focus),
             field: name,
             value,
             ...(label && { fieldLabel: label }),
             ...(valueType && { valueType }),
+            ...(declaration && { declaration }),
           }))
         : data.map(
-            ({ label: _label, valueType: _valueType, ...field }) => field,
+            ({
+              label: _label,
+              valueType: _valueType,
+              declaration: _declaration,
+              ...field
+            }) => field,
           ),
     );
   }

@@ -157,6 +157,7 @@ async function resolve(
           item.valueType === entry.valueType &&
           item.provenance === entry.provenance &&
           equalJsonData(item.value, entry.value) &&
+          equalJsonData(item.declaration ?? null, entry.declaration ?? null) &&
           equalJsonData(item.origin ?? null, entry.origin ?? null),
       ),
   );

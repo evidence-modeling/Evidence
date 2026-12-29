@@ -1,3 +1,4 @@
+import { evaluateRuleOnExample } from '@evidence/cel';
 import {
   matchesRuleBinding,
   storyCapabilitySource,
@@ -11,12 +12,14 @@ import type {
   ModelingRef as Ref,
   ModelingInspectResponseSchema,
 } from '@evidence/protocol/modeling';
-import type { output } from 'zod';
+import { z, type output } from 'zod';
 import {
   equalJsonData,
   isJsonValue,
   isRuleClockBinding,
   ownerContextOf,
+  type DomainModelDocument,
+  type EntityAST,
   type RuleAST,
 } from '@evidence/schema';
 import type { References } from './inspect.js';
@@ -57,6 +60,108 @@ const dependencies = (fact: Fact) =>
   'stepId' in fact ? fact.basedOn : fact.dependsOn;
 const fieldsOf = (fact: Fact) =>
   'stepId' in fact ? fact.receiptFields : undefined;
+
+function sourceAncestry(facts: readonly Fact[], focus: Fact) {
+  const byRef = new Map(facts.map((fact) => [fact.ref, fact]));
+  const selected = new Set([focus.ref]);
+  for (const ref of selected) {
+    const fact = byRef.get(ref);
+    if (!fact) continue;
+    for (const parent of dependencies(fact)) selected.add(parent);
+    for (const field of Object.values(fieldsOf(fact) ?? {})) {
+      if (field.kind === 'reference') selected.add(field.source.ref);
+      else for (const operand of field.operands) selected.add(operand.ref);
+    }
+  }
+  return selected;
+}
+
+type Declaration = Items<'sources'>[number] & {
+  declaration: NonNullable<Items<'sources'>[number]['declaration']>;
+};
+const declarationValue = z.json();
+export function* inspectDeclarations(
+  document: DomainModelDocument,
+  entity: EntityAST,
+  rules: Iterable<RuleAST>,
+  refs: References,
+  include: (field: string) => boolean,
+): Generator<Declaration> {
+  if (
+    entity.category === 'role' ||
+    entity.category === 'context' ||
+    !entity.attributes?.length
+  )
+    return;
+  for (const rule of rules) {
+    if (
+      rule.kind !== 'derivation' ||
+      !rule.declaredValue ||
+      rule.target?.entityRef !== entity.id
+    )
+      continue;
+    const field = `values.${rule.target.attribute}`;
+    if (!include(field)) continue;
+    const attribute = entity.attributes.find(
+      ({ name }) => name === rule.target?.attribute,
+    );
+    if (!attribute) continue;
+    let value: unknown;
+    try {
+      value = evaluateRuleOnExample(document, rule, {
+        bindings: {},
+        asOf: null,
+      });
+    } catch {
+      continue; // Invalid declarations do not supply evidence.
+    }
+    const parsed = declarationValue.safeParse(value);
+    if (!parsed.success || JSON.stringify(parsed.data).length > 4096) continue;
+    yield {
+      ref: refs.issue('entity', entity.id),
+      field,
+      ...(attribute.label && { fieldLabel: attribute.label }),
+      valueType: attribute.valueType ?? rule.resultType,
+      value: parsed.data,
+      declaration: { title: entity.label, rule: refs.issue('rule', rule.id) },
+    };
+  }
+}
+
+export function inspectRelatedDeclarations(
+  graph: DomainGraph,
+  flow: FlowScenarioTrace,
+  focus: Fact | undefined,
+  refs: References,
+) {
+  const facts = [...flow.steps, ...flow.fixtures];
+  const selected = focus && sourceAncestry(facts, focus);
+  const considered = new Set<string>();
+  const declarations: Declaration[] = [];
+  const add = (entityId: string) => {
+    if (considered.has(entityId)) return;
+    considered.add(entityId);
+    const entity = graph.getEntity(entityId);
+    if (!entity) return;
+    for (const item of inspectDeclarations(
+      graph.document,
+      entity,
+      graph.rulesAffecting(entityId),
+      refs,
+      () => true,
+    ))
+      declarations.push(item);
+  };
+  for (const fact of facts) {
+    if (selected && !selected.has(fact.ref)) continue;
+    add(fact.entityId);
+    // A modeled reference identifies the related object, not a formula
+    // relating its settings to values on this particular occurrence.
+    for (const edge of graph.outgoing(fact.entityId))
+      if (edge.kind === 'references') add(edge.targetRef);
+  }
+  return declarations;
+}
 
 type SourceFocus = Extract<Page, { view: 'sources' }>['focus'];
 export function inspectSourceFocus(
@@ -133,19 +238,7 @@ export function inspectSources(
     focus && !upstream ? [focus] : [...flow.fixtures, ...flow.steps];
   const source = (ref: string) =>
     refs.issue('source', occurrenceKey(flow, ref));
-  const selected = focus && upstream ? new Set([focus.ref]) : undefined;
-  if (selected) {
-    const byRef = new Map(facts.map((f) => [f.ref, f]));
-    for (const ref of selected) {
-      const fact = byRef.get(ref);
-      if (!fact) continue;
-      for (const parent of dependencies(fact)) selected.add(parent);
-      for (const field of Object.values(fieldsOf(fact) ?? {})) {
-        if (field.kind === 'reference') selected.add(field.source.ref);
-        else for (const operand of field.operands) selected.add(operand.ref);
-      }
-    }
-  }
+  const selected = focus && upstream ? sourceAncestry(facts, focus) : undefined;
   const stories = new Map(
     graph.document.stories.map((story) => [story.id, story]),
   );

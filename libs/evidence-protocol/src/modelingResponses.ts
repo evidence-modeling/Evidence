@@ -345,9 +345,15 @@ export const ModelingInspectResponseSchema = readResponse(
     page('outline', outlineItem),
     page('search', outlineItem),
     page('detail', field),
-    page('sources', source.extend({ origin: sourceOrigin.optional() })).extend({
-      focus: sourceFocus.optional(),
-    }),
+    page(
+      'sources',
+      source.extend({
+        origin: sourceOrigin.optional(),
+        declaration: z
+          .strictObject({ title: modelingText, rule: ModelingRefSchema })
+          .optional(),
+      }),
+    ).extend({ focus: sourceFocus.optional() }),
     page(
       'bindings',
       z.strictObject({

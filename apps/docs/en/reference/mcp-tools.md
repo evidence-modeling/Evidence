@@ -77,7 +77,9 @@ EML is a bounded language for one edit, not JavaScript or a model source file. A
 
 To record an assumption or dispute, read `eml/review` and use `Assume` or `Dispute` to describe an item supported by business evidence. Saving a review item does not confirm the assumption or settle the dispute. EML cannot preapprove it or invent a source value.
 
-In `inspect` results for `sources`, `valueType` is optional. For `timestamp` values, you can display the time with its recorded offset. Keep the original `value` for verification. Don't infer that an ID is a timestamp from its shape or merge a declared price and a simulated payment just because the amounts match.
+In `inspect` results for `sources`, `valueType` is optional. For `timestamp` values, you can display the time with its recorded offset. Keep the original `value` for verification. Don't infer that an ID is a timestamp from its shape.
+
+When a source includes `declaration`, `declaration.title` names the modeled object and `declaration.rule` points to the rule declaring the value. Trace the object reference and field, not the amount. Matching a declared price to a simulated payment does not establish that someone paid. Check the relevant pages of sources before concluding there is no declaration.
 
 ## Follow the actual receipt
 
