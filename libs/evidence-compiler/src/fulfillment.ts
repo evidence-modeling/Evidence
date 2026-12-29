@@ -1,5 +1,9 @@
 import type { Position } from '@evidence/language';
-import type { ContextEntityAST, EvidenceEntityAST } from '@evidence/schema';
+import type {
+  ContextEntityAST,
+  EvidenceEntityAST,
+  ParticipantAccess,
+} from '@evidence/schema';
 import {
   createProduct,
   createContract,
@@ -15,6 +19,8 @@ import { origin, reject } from './diagnostics.js';
 import {
   entityAt,
   fieldName,
+  list,
+  factId,
   record,
   text,
   type Options,
@@ -59,6 +65,7 @@ export function product(
   label: string,
   domain: ContextEntityAST,
   price: Value | undefined,
+  access?: ParticipantAccess[],
 ) {
   if (
     price !== undefined &&
@@ -69,6 +76,7 @@ export function product(
     label,
     domain,
     price: price?.amount,
+    access,
   });
 }
 export function contract(
@@ -148,6 +156,17 @@ export function fulfillment(
 ) {
   const issuer = partyRole(pos, options.get('issuer'));
   if (!request) {
+    const delivery = options.has('delivery')
+      ? record(pos, options.get('delivery'), [
+          'resource',
+          'requestUse',
+          'resultUse',
+          'sharedUses',
+          'invariantRefs',
+        ])
+      : undefined;
+    if (delivery && parent.kind !== 'fulfillment_request')
+      reject(pos, 'confirmation.delivery', '交付确认须直接引用开通请求。');
     const option = options.get('callbacks');
     const callbacks =
       typeof option === 'object' && option.tag === 'list'
@@ -164,14 +183,33 @@ export function fulfillment(
       parent,
       label,
       issuer,
+      ...(delivery && {
+        delivery: {
+          requestRef: parent.id,
+          resourceRef: entityAt(pos, delivery.get('resource'), 'participant')
+            .id,
+          requestUse: factId(pos, delivery.get('requestUse')),
+          resultUse: factId(pos, delivery.get('resultUse')),
+          ...(delivery.has('sharedUses') && {
+            sharedUses: list(pos, delivery.get('sharedUses')).map((item) =>
+              factId(pos, item),
+            ),
+          }),
+          ...(delivery.has('invariantRefs') && {
+            invariantRefs: list(pos, delivery.get('invariantRefs')).map(
+              (item) => text(pos, item),
+            ),
+          }),
+        },
+      }),
       callbacks: callbacks?.map((role) =>
         entityAt(pos, role, 'role', 'third_party'),
       ),
-      fields: fields(
-        pos,
-        options,
-        callbacks ? ['issuer', 'callbacks'] : ['issuer'],
-      ),
+      fields: fields(pos, options, [
+        'issuer',
+        'delivery',
+        ...(callbacks ? ['callbacks'] : []),
+      ]),
     });
   }
   const basis = options.get('basedOn');

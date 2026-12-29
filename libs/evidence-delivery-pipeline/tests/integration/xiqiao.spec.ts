@@ -19,9 +19,9 @@ const trial = {
   type: ref('article'),
   id: 'sample',
   parentId: column.id,
-  data: {},
+  data: { trial: true },
 };
-const paid = { ...trial, id: 'chapter' };
+const paid = { ...trial, id: 'chapter', data: { trial: false } };
 const authorizeEntitlement: StoryExecutionInputs['authorizeEntitlement'] = ({
   entitlement,
   target,

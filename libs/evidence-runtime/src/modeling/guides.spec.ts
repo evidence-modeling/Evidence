@@ -97,7 +97,13 @@ it('replays public browsing, a trial, payment, domain access and a receipt witho
     {
       category: 'participant',
       kind: 'thing',
-      roleRefs: [grant.actingRoleRef],
+      access: [
+        {
+          operation: 'create',
+          scope: 'global',
+          roleRefs: [grant.actingRoleRef],
+        },
+      ],
     },
   );
   expect(story.scenes.map((s) => s.kind)).toEqual([

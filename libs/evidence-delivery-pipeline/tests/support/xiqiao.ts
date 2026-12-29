@@ -4,6 +4,7 @@ import {
   createEmptyDomainModel,
   type AttributeAST,
   type EntityAST,
+  type ParticipantAccess,
   type StorySet,
 } from '@evidence/schema';
 import { xiqiao } from '../../../evidence-schema/tests/story-design/xiqiao.js';
@@ -161,7 +162,34 @@ export function xiqiaoModel() {
     category: 'participant',
     kind: 'thing',
     contextRef,
-    roleRefs: [ref(owner)],
+    access: [
+      { operation: 'create', scope: 'global', roleRefs: [ref(owner)] },
+      ...(key === 'column'
+        ? ([
+            { operation: 'update', scope: 'global', roleRefs: [ref(owner)] },
+            { operation: 'list', scope: 'public' },
+            { operation: 'read', scope: 'public' },
+          ] satisfies ParticipantAccess[])
+        : key === 'article'
+          ? ([
+              { operation: 'list', scope: 'public' },
+              {
+                operation: 'read',
+                scope: 'authorized',
+                roleRefs: [ref('buyer')],
+                condition: 'target.trial',
+              },
+              {
+                operation: 'read',
+                scope: 'authorized',
+                roleRefs: [ref('buyer')],
+                entitlementTypeRef: ref('reading-right'),
+                condition:
+                  "entitlement.status == 'active' && entitlement.reader == actor",
+              },
+            ] satisfies ParticipantAccess[])
+          : []),
+    ],
     attributes: [id, ...fields],
   });
   const evidence = (
@@ -225,7 +253,11 @@ export function xiqiaoModel() {
       field('status'),
       field('price_minor', 'int'),
     ),
-    resource('article', '文章', content, 'author'),
+    resource('article', '文章', content, 'author', {
+      ...field('trial'),
+      valueType: 'bool',
+      required: false,
+    }),
     resource(
       'reading-right',
       '阅读权益',

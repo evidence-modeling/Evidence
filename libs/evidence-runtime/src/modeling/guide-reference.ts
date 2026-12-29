@@ -104,7 +104,7 @@ Confirmation(bill, "付款确认", {issuer:b, callbacks:[gateway], paymentId:Cap
     title: '合同、渠道、请求和确认签名',
     kind: 'guide',
     text: `Product(label, {domain: domain, price?})；Contract(context, label, {buyer: buyer, seller: seller, subject: subject})；FindEvidence(context, label)。只有真实征询或报价才建 Channel(preContractContext, label, {kind: "rfp", issuer: issuer})，响应方案用 "proposal"；商品征询用 Reference(inquiry, product) 绑定标的，报价用 Reference(offer, inquiry) 回应原征询。Channel 不接受 subject。服务征询才写 subjectMatter:"service"。公开介绍、看价、试用走领域查询或叙述，不补渠道和期限。
-Request(entity, label, {issuer: issuer, debtor: debtor, basedOn?})；Confirmation(entity, label, {issuer: issuer, callbacks?})；外部回调不代替确认的责任方。SupportingEvidence(anchor, label, {issuer?}) 留存原件定义，不替代履约确认；省略 issuer 会沿用锚点责任方，无责任方时须明确给出。卖方账单 → 买方付款 Confirmation(bill,...) → 卖方实收 Confirmation(payment,...)。不能由卖方对自己的账单直接确认。再申请开通时 Request 的 basedOn 是实收定义本身，不是数组；对应 Perform 的 basedOn 列出签约和实收步骤。跨幕确认用 basedOn:["input.request"] 及 uses:{access:"input.access"}，分别绑定原请求和生效记录。
+Request(entity, label, {issuer: issuer, debtor: debtor, basedOn?})；Confirmation(entity, label, {issuer: issuer, callbacks?, delivery?})；外部回调不代替确认的责任方。SupportingEvidence(anchor, label, {issuer?}) 留存原件定义，不替代履约确认；省略 issuer 会沿用锚点责任方，无责任方时须明确给出。卖方账单 → 买方付款 Confirmation(bill,...) → 卖方实收 Confirmation(payment,...)。不能由卖方对自己的账单直接确认。再申请开通时 Request 的 basedOn 是实收定义本身，不是数组；对应 Perform 的 basedOn 列出签约和实收步骤。跨幕确认用 basedOn:["input.request"] 及 uses:{access:"input.access"}，分别绑定原请求和生效记录。 若承诺交付资源，声明 delivery:{resource:right,requestUse:"request",resultUse:"access",sharedUses?:["beneficiary"],invariantRefs?:["rule.match"]}。写入的 uses.request 与确认的 basedOn 对应同一笔请求，uses.access 指向本次写入结果；普通付款回调不必声明交付。
 创建凭证或用 DeclareFields 增补字段时，写稳定字段键与用户能辨认的业务名称，例如 DeclareFields(evidence, {batchNo: {type: Text(), label: "批次号"}})。label 用业务语言；meaning 可另写口径，省略时沿用 label。取值、规则和 Perform 的 values 仍用 batchNo 等字段键。type 也可用 CapabilityOutput(...)；旧写法 {batchNo: Text()} 仍可用，但显示名默认是字段键。`,
     related: [
       { path: 'patterns/procurement', when: '需要交货与验收样例' },
@@ -206,9 +206,9 @@ Require("期限内付款", {kind:"precondition", event:"before_emit", subject:pa
     title: '按原话组织业务故事、叙述和系统操作',
     kind: 'guide',
     text: `BusinessStory(title, {provenance:"simulation", inputs?}) 是整段经历。幕、章节、操作的 id 以小写字母或数字开头，后续只用小写字母、数字、点、横线或下划线，如 "read_column"，不用驼峰或中文。inputs、uses 和 bindings 的键统一用小写下划线，引用也保持一致。Narrate(business, {id, text, title?}) 保留非系统行为或未明确原话；Scene(business, systemStory, {id, title?, sectionId?, bindings?}) 引用系统片段，可交替、重复引用。相同 sectionId 的连续片段共用标题。续编先 inspect detail 查原幕，再用 FindBusinessStory(title)、FindDomainStory(title)、FindFulfillmentStory(履约标题) 或当前工具 Ref。可用 Input(business,"item",resource) 补充输入。新 id 追加，同 id 原位补全；保留原话和无关各幕，不重建模型。
-领域：Resource(label, {domain, parent?, roles?, fields?}) 创建资源定义，parent 指同域父资源；roles 只列获准写入的同域当事角色，纯查阅省略。独立资源的领域写角色直接作为 actor，不要 Assign(platform, operator)；合同角色仍按真实身份绑定。若绑定，只能由聚合根或根唯一必需的本地 Party 担任；不要把合同卖方直接指派为另一独立资源的所有者。DomainStory(title, {context, root, inputs?}) 指明聚合根。Create、Update、Replace、Delete 均用 (story, resource, {id, actor, activity, asOf?, uses? ...})；创建子项用 parent，其余写操作需 target；除删除外可写 values。已有资源通过输入引用，不虚构创建步骤。
+领域：Resource(label, {domain, parent?, access?, fields?}) 创建资源定义，parent 指同域父资源；access 按操作逐项授权，如 [{operation:"create",scope:"global",roles:[operator]},{operation:"read",scope:"authorized",roles:[reader],entitlement:right,condition:"entitlement.reader == actor && entitlement.column == target.id && asOf < entitlement.expires"}]。写用 own 或 global，读和列表用 public（不列角色）、own 或 authorized；actor 是主体 ID。省略操作即不授权。简写 roles 只授予四项写权限，不可和 access 混用。独立资源的领域写角色直接作为 actor，不要 Assign(platform, operator)；合同角色仍按真实身份绑定。若绑定，只能由聚合根或根唯一必需的本地 Party 担任；不要把合同卖方直接指派为另一独立资源的所有者。DomainStory(title, {context, root, inputs?}) 指明聚合根。Create、Update、Replace、Delete 均用 (story, resource, {id, actor, activity, asOf?, uses? ...})；创建子项用 parent，其余写操作需 target；除删除外可写 values。已有资源通过输入引用，不虚构创建步骤。
 履约：FulfillmentStory(title, {context, provenance:"simulation", inputs?})，Perform 凭证详见 eml/assembly。系统操作的结果与证明结果的凭证必须分别表达。inputs:{item:resource} 声明所需类型，target:"input.item" 指该实例；本幕可引用先前操作 id。Scene 的 bindings:{item:"input.item"} 连接业务输入，或 {item:"publish#created"} 引用前幕输出。uses:{item:"input.item"} 说明实际使用的资源，basedOn 只引用有依据的凭证。不要把出现顺序写成强制前置。
-查询：Read 或 List(story, resourceOrEvidence, {id, actor, activity, scope, deniedActors?, queryParams?, asOf?})。Read 详情用 target；仅 authorized 可用 entitlement 指向领域权益输入（如 "input.membership"），不能填角色或付款凭证。List 集合可用 parent。scope 只按事实用 public、own、authorized，public 不可列拒绝者。查询的 actor 和 deniedActors 都用当事方角色，不用计算器。无完整实例的查询设计不能当成已验收。不要补技术性查询或猜访问权。`,
+查询：Read 或 List(story, resourceOrEvidence, {id, actor, activity, scope, entitlement?, deniedActors?, queryParams?, asOf?})。Read 详情用 target；两种操作都仅在 authorized 时 可用 entitlement 指向领域权益输入（如 "input.membership"），不能填角色或付款凭证。List 集合可用 parent。scope 只按事实用 public、own、authorized，public 不可列拒绝者。查询的 actor 和 deniedActors 都用当事方角色，不用计算器。无完整实例的查询设计不能当成已验收。不要补技术性查询或猜访问权。`,
     related: [
       {
         path: 'patterns/subscription',
@@ -226,7 +226,7 @@ Narrate(story, {id:"talk", text:"两人商量了出行日期，尚未决定是�
       {
         program: `const d = Context("活动目录", {kind:"domain"})
 const visitor = Role(d, "访客", {kind:"party"})
-const event = Resource("活动", {domain:d, fields:{name:{type:Text(),label:"活动名称"}}})
+const event = Resource("活动", {domain:d, access:[{operation:"list",scope:"public"}],fields:{name:{type:Text(),label:"活动名称"}}})
 const browse = DomainStory("浏览公开活动", {context:d, root:event})
 List(browse, event, {id:"open", actor:visitor, activity:"查看公开活动列表", scope:"public"})
 const story = BusinessStory("选择活动", {provenance:"simulation"})

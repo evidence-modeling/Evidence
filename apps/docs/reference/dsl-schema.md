@@ -46,12 +46,12 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 
 每个实体具有全局唯一 UUID `id`、用于文件名与路由派生的唯一业务键 `key`、英文业务名 `name` 和中文展示名 `label`（不加括号英文后缀，不含 `角色`/`上下文` 等元模型词）。
 
-| `category`    | `kind` 可选值                                                                                      | 关键特有字段                                                                                                                                                 |
-| ------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `context`     | `contract`、`pre_contract`、`domain`                                                               | 不含 `contextRef`                                                                                                                                            |
-| `participant` | `party`（组织/个人）、`thing`（标的物）                                                            | `thing` 必须带 `contextRef`                                                                                                                                  |
-| `role`        | `party`、`domain`、`third_party`、`context`、`evidence`                                            | 必须带 `contextRef`；不可设置 `responsibleRoleRef`；`domain`/`third_party` 可声明 `capabilities` 操作契约                                                    |
-| `evidence`    | `rfp`、`proposal`、`contract`、`fulfillment_request`、`fulfillment_confirmation`、`other_evidence` | `responsibleRoleRef`、`stage`、`fulfillmentAction`（仅请求）、`asyncAcceptance`、`callbackRoleRefs`（仅确认）、`entryPlacement`、`subjectMatter`、`roleRefs` |
+| `category`    | `kind` 可选值                                                                                      | 关键特有字段                                                                                                                                                             |
+| ------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `context`     | `contract`、`pre_contract`、`domain`                                                               | 不含 `contextRef`                                                                                                                                                        |
+| `participant` | `party`（组织/个人）、`thing`（标的物）                                                            | `thing` 必须带 `contextRef`；领域资源用 `access` 分别授权各操作                                                                                                          |
+| `role`        | `party`、`domain`、`third_party`、`context`、`evidence`                                            | 必须带 `contextRef`；不可设置 `responsibleRoleRef`；`domain`/`third_party` 可声明 `capabilities` 操作契约                                                                |
+| `evidence`    | `rfp`、`proposal`、`contract`、`fulfillment_request`、`fulfillment_confirmation`、`other_evidence` | `responsibleRoleRef`、`stage`、`fulfillmentAction`（仅请求）、`asyncAcceptance`、`callbackRoleRefs`、`delivery`（仅确认）、`entryPlacement`、`subjectMatter`、`roleRefs` |
 
 ### 角色能力契约（`capabilities`）与高阶语义
 
@@ -127,12 +127,15 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 
 - 每步填 `id`、`actorRef`、`activity`、`entityRef` 和 `operation`。`actorSlot` 默认 `primary`，`foreign` 表示另一主体。`asOf` 可指定 UTC 时间。`values` 只填调用方可写字段，`expect` 用 JSONPath 指定预期响应值。
 - `create` 创建根或子实体；创建子实体时，`parentRef` 指向父实例。`update`、`replace`、`delete` 用 `targetRef` 指向仍存在的实例。引用可指向 `input.<名称>` 或前序单实例步骤。`delete` 不提交 `values`。参与方属性的 `immutable: true` 禁止调用方在请求体中传入该字段，凭证属性不使用此标记。`read` 和 `list` 见下文。
-- 在可写参与方上声明非空 `roleRefs`，引用本领域的 `role.party`。根通过 `plays_role` 扮演的角色只管理所属聚合与子实体；没有扮演方的角色可管理获授权实体的所有实例。
+- 在参与方的 `access` 数组里逐项授权，未列出的操作默认不允许。例如 `{ operation: "update", scope: "own", roleRefs: [编辑角色 UUID] }` 不授予创建或读取权限。写操作为 `create`、`update`、`replace`、`delete`，`roleRefs` 必须列出本域的当事方角色。`own` 限于角色扮演方所属的聚合，`global` 仅用于无扮演方的角色。
+- 旧参与方的顶层 `roleRefs` 只在导入时转换为四项写权限，保留原有所有权边界，并迁移能确定的既有查询。无法从旧回调推导权益条件时，需显式补充策略。新文件不要混用两种写法。合同的 `roleRefs` 含义不变。
 - `precondition` 用 `trigger.event: "before_write"` 比较 `previous` 与 `next`（创建时前者为 `null`，删除时后者为 `null`）。`invariant` 用 `trigger.event: "on_write"` 在提交前检查候选聚合树。两者的 `trigger.subjectRef` 都填写领域参与方 UUID。例如，绑定 `column` 后用 `column.status == 'published' ? size(column.chapters) >= 1 : true` 要求发布时至少有一章。现行验收编译器会捕获生成的 ID 和最新强 `ETag`，供后续写入使用。
 
 ## 7. 履约系统故事（`fulfillment-stories/fulfillment-story--<slug>.json`）
 
 `fulfillment_story` 声明 `id`、`title`、`inputs`、`contextRef` 和有序的 `steps`。签发使用 `operation: "issue"`，以 `actorRef` 标识执行角色、`evidenceRef` 指向凭证或本地 `role.evidence` 槽位，可用 `targetActorRef` 指定接收角色。实际签发不能以槽位代替具体凭证。用 `basedOn` 显式声明签发依据，用 `values`、`asOf` 和 `expect` 表达业务样本、时点和预期结果。履约系统可以签发、查询，不能更新或删除历史凭证。
+
+若回执承诺交付资源，在 `fulfillment_confirmation` 上声明 `delivery`，例如 `{ requestRef: 请求 UUID, resourceRef: 资格 UUID, requestUse: "order", resultUse: "right", sharedUses: ["beneficiary", "payment"] }`。在业务故事中用 `bindings` 传递具体实例：资格的创建、更新或替换步骤用 `uses.order` 指向原请求；回执的 `basedOn` 指向同一笔请求，`uses.right` 指向该写入结果。`sharedUses` 可选，核对写入与请求因果链中的同名事实或付款等依据。`invariantRefs` 可列出资格 `on_write` 或回执 `on_emit` 的不变量 ID。普通付款回调不必声明交付，后续查阅也无需重复签发回执。
 
 两类系统故事的 `actorRef` 和 `deniedActorRefs` 都必须指向能发起该类调用的角色。领域读写和凭证查阅只用 `role.party`；出具履约确认还可用该确认在 `callbackRoleRefs` 中声明的本地 `role.third_party`。委托回调不改变凭证责任方。计算器、凭证槽和合同情境槽都不是调用者。
 
@@ -147,7 +150,9 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 
 独立查阅也保存为 `domain_story` 或 `fulfillment_story`。`read` 读取单项，默认 `readKind: "canonical_detail"`，通常用 `targetRef` 指向实例。显式写 `readKind: "canonical_detail"` 或 `"async_poll_result"` 时可省略 `targetRef`。`list` 列举集合，默认有 `parentRef` 时为 `contextual_collection`，否则为 `top_level_collection`。列表不是单实例输出。
 
-`scope` 必填，可为 `public`、`own` 或 `authorized`。`deniedActorRefs` 不得包含执行角色、不得重复，也不能用于公开查询；`read.entitlementRef` 只能用于 `authorized`，指向记录该权益的领域资源输入，不能用角色或付款凭证替代。`queryParams` 和 `halRel` 描述调用参数和链接关系，不授予权限。独立查阅可用 `origin: "authored" | "ai_derived"` 标记来源；标记本身不能证明授权或发布状态。参见[查阅与接口下线](./cli#查询与接口下线)和[接口边界](../concepts/model-to-api-binding)。
+领域资源在 `access` 中分别声明 `read` 和 `list`。`public` 不列角色；`own` 和 `authorized` 用 `roleRefs` 指定当事方角色。`authorized` 可用 CEL `condition` 限定范围，例如 `entitlement.reader == actor && entitlement.column == target.id && asOf < entitlement.expires`。`actor` 是可信主体 ID，`target` 是目标实例，`asOf` 是业务时点。声明 `entitlementTypeRef` 时必须用布尔条件核对 `entitlement`。故事中的查询不能扩大权限，可用 `expect: { "$.status": 403 }` 表示拒绝反例。
+
+`scope` 必填，可为 `public`、`own` 或 `authorized`。`deniedActorRefs` 不得包含执行角色、不得重复，也不能用于公开查询；`read` 和 `list` 的 `entitlementRef` 只能用于 `authorized`，指向记录该权益的领域资源输入，不能用角色或付款凭证替代。`queryParams` 和 `halRel` 描述调用参数和链接关系，不授予权限。独立查阅可用 `origin: "authored" | "ai_derived"` 标记来源；标记本身不能证明授权或发布状态。参见[查阅与接口下线](./cli#查询与接口下线)和[接口边界](../concepts/model-to-api-binding)。
 
 三类源文件的字段以 [`storySources.ts`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/src/model/storySources.ts) 为准。可用[溪桥课堂样例](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/tests/story-design/xiqiao.ts)核对装配与系统边界。早期[出版案例](https://github.com/evidence-modeling/example-column-subscription/blob/main/.evidence/model/domain-stories/domain-story--column-lifecycle.json)仍可参考业务规则；源文件形状以本页为准。
 

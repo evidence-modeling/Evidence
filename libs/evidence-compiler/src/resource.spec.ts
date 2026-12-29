@@ -37,7 +37,11 @@ Reference(chapter,column)`);
       category: 'participant',
       kind: 'thing',
       contextRef: created('溪桥课堂').entity.key,
-      roleRefs: [created('编辑').entity.key],
+      access: ['create', 'update', 'replace', 'delete'].map((operation) => ({
+        operation,
+        scope: 'global',
+        roleRefs: [created('编辑').entity.key],
+      })),
       attributes: [
         {
           name: 'preview_text',

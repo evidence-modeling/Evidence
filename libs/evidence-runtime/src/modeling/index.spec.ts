@@ -220,7 +220,7 @@ Narrate(b,{id:"think",text:"小林考虑是否购买。"})`;
   ).toMatchObject({ passed: false, gaps: [{ code: 'no_steps' }] });
   const update = `const d = Context("溪桥课堂",{kind:"domain"})
 const reader = Role(d,"读者",{kind:"party"})
-const column = Resource("专栏",{domain:d})
+const column = Resource("专栏",{domain:d,access:[{operation:"list",scope:"public"}]})
 const view = DomainStory("浏览专栏",{context:d,root:column})
 List(view,column,{id:"catalog",actor:reader,activity:"浏览专栏",scope:"public"})
 Scene(Ref("${ref.id}"),view,{id:"browse"})`;
@@ -261,8 +261,8 @@ it('rechecks entitlement on the observed grant for a non-writer at preview, save
 const writer = Role(d,"编辑",{kind:"party"})
 const operator = Role(d,"管理员",{kind:"party"})
 const reader = Role(d,"读者",{kind:"party"})
-const text = Resource("正文",{domain:d,roles:[writer],fields:{title:Text()}})
 const right = Resource("阅读权益",{domain:d,roles:[operator],fields:{status:Text()}})
+const text = Resource("正文",{domain:d,access:[{operation:"create",scope:"global",roles:[writer]},{operation:"read",scope:"authorized",roles:[reader],entitlement:right,condition:"entitlement.status == '有效'"}],fields:{title:Text()}})
 const publish = DomainStory("发布正文",{context:d,root:text})
 Create(publish,text,{id:"post",actor:writer,activity:"发布正文",values:{title:"设计"}})
 const enable = DomainStory("开通权益",{context:d,root:right})

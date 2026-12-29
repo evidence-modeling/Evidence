@@ -822,7 +822,7 @@ it('counts a source operation once even when a scene is repeated', async () => {
     intent: 'apply',
     program: `${firstDraft}
 const visitor = Role(domain, "访客", {kind:"party"})
-const course = Resource("课程", {domain:domain, fields:{name:Text()}})
+const course = Resource("课程", {domain:domain, access:[{operation:"list",scope:"public"}],fields:{name:Text()}})
 const browse = DomainStory("选课", {context:domain, root:course})
 List(browse, course, {id:"list", actor:visitor, activity:"浏览课程", scope:"public"})
 const purchase = BusinessStory("小林购课", {provenance:"simulation"})

@@ -41,7 +41,7 @@ import {
   supportingEvidence,
 } from './fulfillment.js';
 import { Composition, compositionArity } from './composition.js';
-import { resource } from './resource.js';
+import { resource, resourceAccess } from './resource.js';
 import {
   capabilities,
   capabilityOutput,
@@ -236,13 +236,20 @@ function builtin(
       const fields = record(
         call,
         b,
-        call.name === 'Product' ? ['domain', 'price'] : ['domain'],
+        call.name === 'Product' ? ['domain', 'price', 'access'] : ['domain'],
       );
       const domain = entityAt(call, fields.get('domain'), 'context', 'domain');
       const label = text(call, a);
       return ref(
         call.name === 'Product'
-          ? product(plan, call, label, domain, fields.get('price'))
+          ? product(
+              plan,
+              call,
+              label,
+              domain,
+              fields.get('price'),
+              resourceAccess(call, fields.get('access')),
+            )
           : plan.createParty(origin(call), { label, domain }),
       );
     }

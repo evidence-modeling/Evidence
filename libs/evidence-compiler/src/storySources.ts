@@ -352,8 +352,19 @@ function query(at: Call, story: System, entity: string, options: Options) {
   );
   if (!parsed.success)
     reject(at, 'story.queryParams', '查询条件只接受文本、数字或布尔值。');
+  const entitlement = options.get('entitlement');
+  const entitlementRef =
+    entitlement === undefined
+      ? undefined
+      : localBinding(at, story, entitlement);
+  if (
+    entitlementRef &&
+    (scope !== 'authorized' || !entitlementRef.startsWith('input.'))
+  )
+    reject(at, 'story.entitlement', '权益必须来自输入，且仅用于授权查询。');
   const fields = {
     scope,
+    ...(entitlementRef && { entitlementRef }),
     ...(parsed.data && { queryParams: parsed.data }),
     ...(options.has('halRel') && { halRel: text(at, options.get('halRel')) }),
   };
@@ -380,22 +391,11 @@ function query(at: Call, story: System, entity: string, options: Options) {
     readKind !== 'async_poll_result'
   )
     reject(at, 'story.readKind', 'Read 需要单个实例查询类型。');
-  const entitlement = options.get('entitlement');
-  const entitlementRef =
-    entitlement === undefined
-      ? undefined
-      : localBinding(at, story, entitlement);
-  if (
-    entitlementRef &&
-    (scope !== 'authorized' || !entitlementRef.startsWith('input.'))
-  )
-    reject(at, 'story.entitlement', '权益必须来自输入，且仅用于授权查询。');
   const navigation =
     readKind === 'async_poll_result' || (readKind && fields.halRel);
   return {
     ...fields,
     operation: 'read',
-    ...(entitlementRef && { entitlementRef }),
     ...(options.has('target')
       ? {
           targetRef: localBinding(
@@ -420,7 +420,7 @@ const queryFields = [
 ];
 const writeFields = [...commonFields, 'uses'];
 const stepFields = {
-  List: [...queryFields, 'parent'],
+  List: [...queryFields, 'parent', 'entitlement'],
   Read: [...queryFields, 'target', 'entitlement'],
   Create: [...writeFields, 'parent', 'values'],
   Update: [...writeFields, 'target', 'values'],
@@ -582,7 +582,7 @@ export function changeSourceStep(
       'story.deniedActors',
       '请同步调整与执行者或查询范围冲突的拒绝名单。',
     );
-  if (old.operation === 'read' && old.entitlementRef && scope !== 'authorized')
+  if ('entitlementRef' in old && old.entitlementRef && scope !== 'authorized')
     reject(at, 'story.entitlement', '权益仅用于授权查询。');
   const entity = 'entityRef' in old ? old.entityRef : old.evidenceRef;
   const changes = {
