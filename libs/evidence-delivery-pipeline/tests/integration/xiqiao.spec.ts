@@ -306,6 +306,12 @@ it('buys without a trial and binds the receipt and full read to the grant, never
     column: column.id,
     unit_price_minor: 3900,
   });
+  const bill = step('purchase#bill');
+  expect(bill.generatedId).toBeTruthy();
+  expect(step('purchase#paid').inputs).toMatchObject({
+    request_ids: [bill.generatedId],
+  });
+  expect(step('purchase#paid').dependencies).toContain(bill.ref);
   expect(step('purchase#request').dependencies).toContain(
     'direct/purchase#paid',
   );

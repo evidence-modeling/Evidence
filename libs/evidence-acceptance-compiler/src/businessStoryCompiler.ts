@@ -1,6 +1,7 @@
 import {
   allowedCallerRoleRefs,
   bindDomainOperation,
+  SHARED_REQUEST_IDS,
   type DeliveryRoute,
   type HypermediaGraph,
 } from '@evidence/api/delivery';
@@ -467,7 +468,36 @@ export function compileSceneFlow(
     if (navigationStep.kind !== 'entry')
       dependencies.add(navigationStep.fromStepRef);
     const assertions = observedAssertions(ref, route, result, step.expect);
-    const inputs = command?.callerInputs ?? effects.domainInputs ?? {};
+    let inputs = command?.callerInputs ?? effects.domainInputs ?? {};
+    if (
+      command &&
+      route.requestRefs &&
+      !Object.hasOwn(inputs, SHARED_REQUEST_IDS)
+    ) {
+      // A confirmation can cite another confirmation (e.g. receipt of payment).
+      // Stop at the nearest matching request on each branch, not every past bill.
+      const pending = new Set(command.parentInstanceIds);
+      const ids: string[] = [];
+      for (const id of pending) {
+        const fact = observation.runtime.get(id);
+        if (!fact) continue;
+        if (route.requestRefs.includes(fact.entityRef)) {
+          ids.push(id);
+          dependencies.add(producer({ id, type: fact.entityRef }).ref);
+        } else if (
+          fact.emittedAt !== undefined &&
+          fact.requestState === undefined
+        ) {
+          for (const parent of fact.parentRefs) pending.add(parent);
+        }
+      }
+      if (!ids.length)
+        return compilerFail(
+          ref,
+          'Missing request instances for shared confirmation',
+        );
+      inputs = { ...inputs, [SHARED_REQUEST_IDS]: ids };
+    }
     if (status < 400) {
       requireHttpValues(ref, inputs, route.fields, 'request');
       if (instance?.data)

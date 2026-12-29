@@ -21,7 +21,10 @@ export {
   problemCodes,
   PROBLEM_MEDIA_TYPE,
 } from './hypermedia/problem.js';
-export { buildDeliveryRoutes } from './projection/routes.js';
+export {
+  buildDeliveryRoutes,
+  SHARED_REQUEST_IDS,
+} from './projection/routes.js';
 export { numericConstraints } from './openapi/numericConstraints.js';
 export { withoutContractExamples } from './openapi/contractReferences.js';
 export { rejectionBodyOf } from './openapi/rejectionExample.js';
