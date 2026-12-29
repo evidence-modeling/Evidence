@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { evaluateScenario } from '@evidence/fulfillment';
 import type { AuthoringPlan } from '@evidence/model-core/change-plan';
 import {
   createFinanceReplayFixture,
@@ -119,6 +120,35 @@ it('keeps a new simulated rehearsal clock repairable but asks about an existing 
     line: 7,
     column: 1,
     message: `「${existing.title}」的「${first.activity}」步骤发生在什么时间？`,
+  });
+});
+
+it('locates a missing sample clock in the right story when a batch reuses a step ID', async () => {
+  const { execute } = await openPaymentWorkspace(
+    createRehearsablePaymentModel(),
+  );
+  const result = await execute(
+    `const c = FindContext("采购合同上下文")
+const buyer = FindRole(c,"买方")
+const seller = FindRole(c,"卖方")
+const contract = FindEvidence(c,"采购合同")
+const first = FulfillmentStory("首单",{context:c,provenance:"simulation"})
+  Perform(first,contract,{id:"sign",actor:buyer,target:seller,activity:"签署",values:{id:"first",quantity:1}})
+const second = FulfillmentStory("次单",{context:c,provenance:"simulation"})
+Perform(second,contract,{id:"sign",actor:buyer,target:seller,activity:"签署",asOf:"2026-01-01T00:00:00Z",values:{id:"second",quantity:1}})`,
+    'apply',
+  );
+  expect(result).toMatchObject({
+    status: 'invalid',
+    committed: false,
+    diagnostics: [
+      {
+        code: 'rehearsal.missing_as_of',
+        line: 6,
+        column: 3,
+        message: expect.stringMatching(/首单.*asOf.*仅用于模拟演练/),
+      },
+    ],
   });
 });
 
@@ -412,6 +442,25 @@ it('requires success for designated replay IDs without blocking on other pre-exi
   ).toBe(false);
 });
 
+// A legitimate actor with a rejected payment reaches dispatch. An unauthorized
+// issuer without an explicit negative expectation is rejected before replay.
+function requirePositivePayment(model: DomainModelDocument) {
+  const payment = model.stories.find(({ id }) => id === 'payment')!;
+  const subjectRef = payment.steps[2]!.workObjectRef;
+  model.rules.push({
+    type: 'rule',
+    id: 'rule.payment-positive',
+    kind: 'eligibility',
+    label: '付款金额必须为正',
+    description: '付款金额必须为正。',
+    contextRef: payment.primaryContextRef,
+    trigger: { event: 'before_emit', subjectRef },
+    bindings: { confirmation: { ref: subjectRef } },
+    expression: 'confirmation.paid_minor_units > 0',
+    resultType: 'bool',
+  });
+}
+
 it.each([
   'covered inversion',
   'ordinary variation',
@@ -422,6 +471,7 @@ it.each([
   'new journey failed',
 ] as const)('checks a selected fragment baseline for %s', (scenario) => {
   const { model, caller, journey } = accountingFixture();
+  requirePositivePayment(model);
   const before = structuredClone(model);
   const payment = (doc: DomainModelDocument) =>
     doc.stories.find(({ id }) => id === 'payment')!;
@@ -435,15 +485,13 @@ it.each([
     id: 'alternative-journey',
     title: '备选核算',
   };
-  const rejectPayment = (doc: DomainModelDocument) => {
-    const { steps } = payment(doc);
-    steps[2]!.actorRef = steps[1]!.actorRef;
-  };
-  if (scenario === 'original replay failed before') rejectPayment(before);
-  if (scenario === 'original replay regressed') rejectPayment(model);
+  if (scenario === 'original replay failed before')
+    payment(before).steps[2]!.values.paid_minor_units = 0;
+  if (scenario === 'original replay regressed')
+    payment(model).steps[2]!.values.paid_minor_units = 0;
   if (scenario === 'replacement journey only') model.journeys = [];
   if (scenario === 'new example failed')
-    variant.steps[2]!.actorRef = variant.steps[1]!.actorRef;
+    variant.steps[2]!.values.paid_minor_units = 0;
   if (scenario === 'new journey failed') newJourney.status = 'NEEDS_REBIND';
   model.stories.push(variant);
   model.journeys.push(newJourney);
@@ -497,12 +545,13 @@ it.each([
 
 it('does not silently remove an existing authored rejection during inversion', () => {
   const after = createRehearsablePaymentModel();
+  requirePositivePayment(after);
   const [basis] = after.stories;
   const additional = { ...structuredClone(basis!), id: 'alternate-payment' };
   after.stories.push(additional);
   const before = structuredClone(after);
   const rejected = before.stories[1]!;
-  rejected.steps[2]!.actorRef = rejected.steps[1]!.actorRef;
+  rejected.steps[2]!.values.paid_minor_units = 0;
   const plan = planFor([basis!, additional]);
   const required = { flowIds: new Set([basis!.id]) };
 
@@ -530,6 +579,7 @@ it('allows approval of an evidence rename while displaying the same actor reject
   const steps = document.stories[0]!.steps;
   const confirm = steps[2]!;
   confirm.actorRef = steps[1]!.actorRef;
+  confirm.expect = { '$.status': 403, '$.code': 'role.forbidden' };
   const { execute, approve, root } = await openPaymentWorkspace(document);
   const program =
     'Change(FindEvidence(FindContext("采购合同上下文"), "付款确认"), {label:"付款回执"})';
@@ -563,6 +613,11 @@ it('allows approval of an evidence rename while displaying the same actor reject
     ]),
   });
   const saved = (await readWorkspaceSnapshot(root)).document;
+  expect(saved.stories[0]!.steps[2]).toEqual(confirm);
+  expect(evaluateScenario(saved, saved.stories[0]!.id)[2]).toMatchObject({
+    status: 403,
+    gaps: ['HTTP 403。Role cannot emit 付款回执.'],
+  });
   expect(
     saved.entities.find(({ id }) => id === confirm.workObjectRef)?.label,
   ).toBe('付款回执');
@@ -572,6 +627,7 @@ it('reports a different unauthorized actor even when the rejection text is uncha
   const before = createRehearsablePaymentModel();
   const payment = before.stories[0]!;
   payment.steps[2]!.actorRef = payment.steps[1]!.actorRef;
+  payment.steps[2]!.expect = { '$.status': 403, '$.code': 'role.forbidden' };
   const candidate = structuredClone(before);
   const story = candidate.stories[0]!;
   story.steps[2]!.actorRef = candidate.entities.find(
@@ -597,6 +653,34 @@ it('reports a different unauthorized actor even when the rejection text is uncha
   });
 });
 
+it.each(['role.catalogue-item', 'seller'])(
+  'blocks an unauthorized %s confirmation before approval or persistence',
+  async (actor) => {
+    const document = createRehearsablePaymentModel();
+    const payment = document.stories[0]!;
+    payment.steps[2]!.actorRef =
+      actor === 'seller'
+        ? payment.steps[1]!.actorRef
+        : document.entities.find(({ key }) => key === actor)!.id;
+    const { execute, root } = await openPaymentWorkspace(document);
+    const before = await readWorkspaceSnapshot(root);
+    for (const intent of ['preview', 'apply'] as const)
+      expect(
+        await execute(
+          'Change(FindEvidence(FindContext("采购合同上下文"), "付款确认"), {label:"付款回执"})',
+          intent,
+        ),
+      ).toMatchObject({
+        status: 'invalid',
+        committed: false,
+        diagnostics: [{ code: 'story.reference' }],
+      });
+    expect((await readWorkspaceSnapshot(root)).sourceDigest).toBe(
+      before.sourceDigest,
+    );
+  },
+);
+
 it('allows approval of a reorder without attributing an unchanged fixture gap to either signing step', async () => {
   const document = createRehearsablePaymentModel();
   const payment = document.stories[0]!;
@@ -620,7 +704,7 @@ it('allows approval of a reorder without attributing an unchanged fixture gap to
     },
   ];
   const { execute, approve, root } = await openPaymentWorkspace(document);
-  const program = `const s = FindStory("正常付款")
+  const program = `const s = FindFulfillmentStory("正常付款")
 Reorder(s, [s.alternate, s.sign])`;
   const preview = await execute(program, 'preview');
   if (preview.status !== 'previewed') throw Error(JSON.stringify(preview));
@@ -680,7 +764,7 @@ it.each([
       });
     }
     const { execute } = await openPaymentWorkspace(before);
-    const program = `const s = FindStory("正常付款")
+    const program = `const s = FindFulfillmentStory("正常付款")
 ChangeStep(s.sign,{values:{quantity:${quantity}}})
 Change(s,{label:"复核签约"})`;
     const preview = await execute(program, 'preview');

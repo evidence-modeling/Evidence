@@ -4,7 +4,13 @@ import type {
   PlanDiagnostic,
   PlannedCommand,
 } from '@evidence/model-core/change-plan';
-import type { DomainModelDocument } from '@evidence/schema';
+import {
+  canonicalStepRef,
+  type BusinessStory,
+  type DomainModelDocument,
+  type DomainStory,
+  type FulfillmentStory,
+} from '@evidence/schema';
 
 const stepIndex = (path: string) => /\.steps(?:\.|\[)(\d+)/u.exec(path)?.[1];
 
@@ -17,7 +23,11 @@ export class CommandLocations {
   >();
   private readonly stepPositions = new Map<
     string,
-    (CommandOrigin | undefined)[]
+    {
+      source: (CommandOrigin | undefined)[];
+      issues?: (CommandOrigin | undefined)[];
+      queries?: (CommandOrigin | undefined)[];
+    }
   >();
   constructor(public at: CommandOrigin) {}
   locateStory(
@@ -28,12 +38,37 @@ export class CommandLocations {
     this.positions.set(story.id, origin);
     if (!steps) this.stepPositions.delete(story.id);
     else
-      this.stepPositions.set(
-        story.id,
-        story.steps.map(({ id }) =>
+      this.stepPositions.set(story.id, {
+        source: story.steps.map(({ id }) =>
           Object.hasOwn(steps, id) ? steps[id] : undefined,
         ),
-      );
+      });
+  }
+
+  locateSource(
+    story: BusinessStory | DomainStory | FulfillmentStory,
+    origin: CommandOrigin,
+    origins?: Record<string, CommandOrigin>,
+  ) {
+    this.positions.set(story.id, origin);
+    if (!origins) {
+      this.stepPositions.delete(story.id);
+      return;
+    }
+    const items = story.type === 'business_story' ? story.scenes : story.steps;
+    const source = items.map(({ id }) =>
+      typeof id === 'string'
+        ? origins[canonicalStepRef(story.id, id)]
+        : undefined,
+    );
+    // Mixed sources have three index spaces: authored operations, issues and reads.
+    if (story.type === 'fulfillment_story') {
+      const issues: (CommandOrigin | undefined)[] = [];
+      const queries: (CommandOrigin | undefined)[] = [];
+      for (const [index, step] of story.steps.entries())
+        (step.operation === 'issue' ? issues : queries).push(source[index]);
+      this.stepPositions.set(story.id, { source, issues, queries });
+    } else this.stepPositions.set(story.id, { source });
   }
 
   readonly record = (id: string) => {
@@ -143,11 +178,17 @@ export class CommandLocations {
 
   origin(objectId: string | undefined, path: string) {
     if (!objectId) return this.at;
-    const step = stepIndex(path);
+    const step = stepIndex(path) ?? /\.scenes(?:\.|\[)(\d+)/u.exec(path)?.[1];
+    const positions = this.stepPositions.get(objectId);
+    const indexed = path.startsWith('stories[')
+      ? positions?.issues
+      : path.startsWith('readStories[')
+        ? positions?.queries
+        : undefined;
     const authored =
       step === undefined
         ? undefined
-        : this.stepPositions.get(objectId)?.[Number(step)];
+        : (indexed ?? positions?.source)?.[Number(step)];
     return (
       authored ??
       this.positions.get(objectId) ??

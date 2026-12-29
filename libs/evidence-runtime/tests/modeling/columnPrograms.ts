@@ -22,7 +22,7 @@ const role = (context: string, label: string) =>
   `FindRole(${context}, ${q(label)})`;
 const evidence = (context: string, label: string) =>
   `FindEvidence(${context}, ${q(label)})`;
-const s = (title: string) => `FindStory(${q(title)})`;
+const s = (title: string) => `FindFulfillmentStory(${q(title)})`;
 const lookup = (
   context: string,
   buyer: string,
@@ -54,7 +54,8 @@ const fields = (values: Record<string, unknown>) =>
     ),
   );
 export const cny = (minorUnits: number) => ({ currency: 'CNY', minorUnits });
-const story = (title: string) => `const st = Story(${q(title)}, {context:c})`;
+const story = (title: string) =>
+  `const st = FulfillmentStory(${q(title)}, {context:c,provenance:"simulation"})`;
 const perform = (
   id: string,
   definition: string,
@@ -71,11 +72,11 @@ const expose = (...names: string[]) =>
 const step = (instance: string, id: string) => `Step(${instance}, ${q(id)})`;
 const use = (name: string, title: string, through?: string) =>
   lines(
-    `const ${name}Story = ${s(title)}`,
-    `const ${name} = Use(st, ${name}Story, {as:${q(name)}${through ? `,through:${step(`${name}Story`, through)}` : ''}})`,
+    `const ${name}FulfillmentStory = ${s(title)}`,
+    `const ${name} = Use(st, ${name}FulfillmentStory, {as:${q(name)}${through ? `,through:${step(`${name}FulfillmentStory`, through)}` : ''}})`,
   );
-const journey = (key: string, root = 'st') =>
-  `const j = Journey(${q(key)}, ${root})`;
+const assemble = (key: string, root = 'st') =>
+  `const j = AssembleBusinessStory(${q(key)}, ${root})`;
 
 export const identityProgram = lines(
   `const c = Context(${q(domain)}, {kind:"domain"})`,
@@ -352,7 +353,7 @@ function purchase(
       e.order.values,
       ['purchase'],
     ),
-    journey(key),
+    assemble(key),
   );
   const finish = lines(
     perform(
@@ -441,7 +442,7 @@ function bindSale(alias: string, sale: Sale, through?: 'receipt') {
         ]),
     ),
   };
-  return `Use(j, ${alias}Story, {at:${q(alias)}${through ? `,through:${step(`${alias}Story`, through)}` : ''},overrides:{steps:${record(steps)}}})`;
+  return `Use(j, ${alias}FulfillmentStory, {at:${q(alias)}${through ? `,through:${step(`${alias}FulfillmentStory`, through)}` : ''},overrides:{steps:${record(steps)}}})`;
 }
 const topupStory = '历史余额充值';
 export const topupProgram = lines(
@@ -495,7 +496,7 @@ export const walletProgram = lines(
     { expiredAt: b.openedAt },
     [step('wallet', 'receipt'), step('balance', 'topup')],
   ),
-  journey('wallet_purchase'),
+  assemble('wallet_purchase'),
   bindSale('wallet', b),
 );
 
@@ -688,7 +689,7 @@ export const weekProgram = lines(
     { expiredAt: t.weeklyCheck },
     [step('terms', 'signed'), 'approved', 'fourth'],
   ),
-  journey('editorial_week'),
+  assemble('editorial_week'),
 );
 
 export function royaltyProgram(single: boolean) {
@@ -718,7 +719,7 @@ export function royaltyProgram(single: boolean) {
       ],
     ),
     expose('settlement'),
-    journey(single ? 'one_receipt' : 'two_receipts'),
+    assemble(single ? 'one_receipt' : 'two_receipts'),
     single ? '' : bindSale('wallet', b, 'receipt'),
   );
 }
@@ -842,7 +843,7 @@ export const interruptionProgram = lines(
   perform('takedown', 'takedownDef', 'buyer', '记录实际下架', t.takenDown, {}, [
     'takedown_due',
   ]),
-  journey('interruption_claim'),
+  assemble('interruption_claim'),
 );
 export const refundProgram = lines(
   lookup(
@@ -895,7 +896,7 @@ export const refundProgram = lines(
     },
     ['refund', step('original', 'order')],
   ),
-  journey('refund_and_eligibility'),
+  assemble('refund_and_eligibility'),
 );
 const audits = {
   advance: {
@@ -1011,5 +1012,5 @@ export const compensationProgram = lines(
     { amount: cny(alt.compensationReceived) },
     ['compensation_due'],
   ),
-  journey('compensation_after_refund'),
+  assemble('compensation_after_refund'),
 );

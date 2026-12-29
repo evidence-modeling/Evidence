@@ -14,7 +14,7 @@ export const playbookGuides = {
       { path: 'patterns/procurement', when: '采购、供货交接与验收' },
       { path: 'patterns/sales', when: '销售应付、付款和实收' },
       { path: 'patterns/service', when: '服务征询、签约与履约' },
-      { path: 'eml/journey', when: '需要故事、时点和步骤签名' },
+      { path: 'eml/assembly', when: '需要故事、时点和步骤签名' },
       { path: 'eml/money', when: '需要标价、金额输入或派生计算' },
       { path: 'eml/fulfillment', when: '需要合同、请求和凭证签名' },
       { path: 'eml/review', when: '需要登记假设或争议' },
@@ -28,7 +28,7 @@ export const playbookGuides = {
     related: [
       { path: 'eml/scenes', when: '按原幕 id 补全叙述或绑定已有系统操作' },
       { path: 'eml/edit', when: '改指定步骤、名称或关系' },
-      { path: 'eml/journey', when: '区分实例和共享模板' },
+      { path: 'eml/assembly', when: '区分实例和共享模板' },
       { path: 'diagnostics/references', when: '找不到目标或同名不清' },
     ],
   },
@@ -54,7 +54,7 @@ export const playbookGuides = {
         path: 'eml/review',
         when: '用 Variation 或 InvertDependency 表达已确认差异',
       },
-      { path: 'eml/journey', when: '需要组合步骤或绑定实际提供槽' },
+      { path: 'eml/assembly', when: '需要组合步骤或绑定实际提供槽' },
     ],
   },
   'methods/review': {
@@ -76,7 +76,7 @@ export const playbookGuides = {
 what_if 在同一已保存基线上改变选定输入、演练时点或某张凭证的缺失情况，不写入。比较同一业务的结果，说明依据与不确定性，不把虚拟值当实际到账、履约或违约。`,
     related: [
       { path: 'concepts/simulation', when: '需要说明模拟和历史的证据边界' },
-      { path: 'eml/journey', when: '定位旅程、实例路径与步骤' },
+      { path: 'eml/assembly', when: '定位旅程、实例路径与步骤' },
       { path: 'eml/breach', when: '对比逾期或缺失确认' },
       { path: 'diagnostics/repair', when: '候选无效、等待审批或结果未知' },
     ],

@@ -36,13 +36,13 @@ const inspection = Request(contract,"检修申请",{issuer:buyer,debtor:seller,s
 const report = Confirmation(inspection,"检修报告",{issuer:seller,result:Text()})
 const returned = Request(contract,"返还申请",{issuer:seller,debtor:buyer,basedOn:report,id:Id(),serial:Text(),workOrder:Text()})
 const receipt = Confirmation(returned,"签收回执",{issuer:buyer,serial:Text(),workOrder:Text()})
-const flow = Story("检修设备",{context:context,provenance:"simulation"})
+const flow = FulfillmentStory("检修设备",{context:context,provenance:"simulation"})
 ${step('flow', 'sign', 'contract', 'buyer', '客户和维修点签订维修服务单')}
 ${step('flow', 'request', 'inspection', 'buyer', '客户送交设备并提出检修', ['sign'], `{serial:"DEMO001",workOrder:"WO001",expiredAt:${q(deadline)}}`)}
 ${step('flow', 'tested', 'report', 'seller', '维修点维修、复测后交给客户检修报告', ['request'], '{result:"复测正常"}')}
 ${
   journey
-    ? `const returnFlow = Story("返还设备",{context:context,provenance:"simulation"})
+    ? `const returnFlow = FulfillmentStory("返还设备",{context:context,provenance:"simulation"})
 const repaired = Use(returnFlow,flow,{as:"repair",through:tested})`
     : ''
 }
@@ -51,7 +51,7 @@ ${step(journey ? 'returnFlow' : 'flow', 'received', 'receipt', 'buyer', '客户�
 const incorrect = Counterexample(received,{id:"wrong-serial",title:"设备编号不符",inputs:{serial:"DEMO002"},basedOn:[handoff]})
 Require("只签收工单对应的设备",{kind:"precondition",event:"before_emit",subject:receipt,counterexamples:[incorrect]},Equal(receipt.serial,returned.serial))
 Assume(received,{impact:"high",category:"deadline_and_breach",summary:"返还选自取还是快递寄回",rationale:"寄送费用归属待确认",currentChoice:"本次仅演练到店自取",alternatives:[{id:"ship",label:"快递寄回",businessEffect:"需确认运费责任并核实客户签收"}]})
-${journey ? 'Journey("检修、返还及签收",returnFlow)' : ''}`;
+${journey ? 'AssembleBusinessStory("检修、返还及签收",returnFlow)' : ''}`;
 }
 
 export const restorationPrograms = {
@@ -61,7 +61,7 @@ const submitted = Request(contract,"送检申请",{issuer:buyer,debtor:seller,sa
 const report = Confirmation(submitted,"检测报告",{issuer:seller,qualifiedCount:Integer()})
 const bill = Request(contract,"结算单",{issuer:seller,debtor:buyer,basedOn:report,quantity:Integer()})
 const paid = Confirmation(bill,"付款回执",{issuer:buyer})
-const flow = Story("送检、出报告与结算",{context:context,provenance:"simulation"})
+const flow = FulfillmentStory("送检、出报告与结算",{context:context,provenance:"simulation"})
 ${step('flow', 'sign', 'contract', 'buyer', '双方签订检测协议')}
 ${step('flow', 'sample', 'submitted', 'buyer', '客户送交本批待检样本', ['sign'], `{sampleCount:5,expiredAt:${q(deadline)}}`)}
 ${step('flow', 'tested', 'report', 'seller', '检测方签发检测报告', ['sample'], '{qualifiedCount:4}')}
@@ -75,7 +75,7 @@ const assessment = Request(contract,"验收申请",{issuer:seller,debtor:buyer,b
 const accepted = Confirmation(assessment,"客户验收确认",{issuer:buyer})
 const bill = Request(contract,"工时材料发票",{issuer:seller,debtor:buyer,basedOn:accepted,amount:MoneyType("CNY")})
 const paid = Confirmation(bill,"付款回执",{issuer:buyer})
-const flow = Story("模拟工时材料交付至付款",{context:context,provenance:"simulation"})
+const flow = FulfillmentStory("模拟工时材料交付至付款",{context:context,provenance:"simulation"})
 ${step('flow', 'sign', 'contract', 'buyer', '客户与承包方签署商业协议')}
 ${step('flow', 'requested', 'delivery', 'buyer', '客户要求按协议交付服务', ['sign'], `{scope:"演练服务",expiredAt:${q(deadline)}}`)}
 ${step('flow', 'tendered', 'delivered', 'seller', '承包方交付本笔工时材料服务', ['requested'])}

@@ -69,7 +69,7 @@ it('keeps HP01 performance targets out of single-run correctness checks', async 
   expect(checks).not.toHaveProperty('maxFirstInputTokens');
 });
 
-it('keeps the archived checks intact and runs the restored cases on V2', () => {
+it('keeps the archived checks intact and runs the restored cases on the current runtime', () => {
   const cases = restoredDraftCases();
   expect(cases.map(({ description }) => description.split(' ')[0])).toEqual([
     'R01',
@@ -96,7 +96,7 @@ it('keeps the archived checks intact and runs the restored cases on V2', () => {
   });
 });
 
-// The v2 runtime ships one modeling task instruction set in @evidence/runtime.
+// The runtime ships one modeling task instruction set in @evidence/runtime.
 // These legacy section names remain only as the static ablation configuration
 // until the Promptfoo prompt suite is regenerated; Provider rejects the option.
 const legacyPromptSections = [
@@ -268,7 +268,7 @@ it('keeps the staged cases in capability and checks every turn of the evolution 
   ]);
 });
 
-it('keeps first-draft quality in its live V2 modeling suite', () => {
+it('keeps first-draft quality in its live modeling suite', () => {
   const ref = 'file://cases/first-draft-quality.yaml';
   expect(yaml('first-draft-quality').tests).toEqual([
     ref,

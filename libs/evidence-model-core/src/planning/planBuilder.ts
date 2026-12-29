@@ -857,7 +857,7 @@ export class PlanBuilder {
       reject(
         pos,
         'scope.denied',
-        '故事与旅程可引用多个上下文，需要完整模型范围。',
+        '故事与装配可引用多个上下文，需要完整模型范围。',
       );
   }
   recordAssumption(

@@ -179,7 +179,7 @@ const service = Product("咖啡机维修",{domain:d})
 const contract = Contract(c,"维修协议",{buyer:customer,seller:shop,subject:service,id:Id()})
 const bill = Request(contract,"维修账单",{issuer:shop,debtor:customer,id:Id(),partsFee:MoneyType("CNY"),total:MoneyType("CNY")})
 Derive(bill.total, bill.partsFee + CNY(8000))
-const story = Story("维修结算",{context:c,provenance:"simulation"})
+const story = FulfillmentStory("维修结算",{context:c,provenance:"simulation"})
 const agreed = Perform(story,contract,{id:"repair",actor:customer,target:shop,activity:"送修",asOf:"2026-09-01T09:00:00Z",values:{id:"contract-1"}})
 const issued = Perform(story,bill,{id:"bill",actor:shop,target:customer,activity:"开账单",asOf:"2026-09-01T12:00:00Z",values:{id:"bill-1",partsFee:CNY(3000),expiredAt:"2026-09-02T12:00:00Z"},basedOn:[agreed]})
 Assume(issued,{impact:"medium",category:"evidence_sufficiency",summary:"如何留存已获银行转账凭证",rationale:"只约定转账，尚未决定怎么留档",currentChoice:"保留电子回单",alternatives:[{id:"print",label:"另存纸质回单",businessEffect:"凭证可在门店查阅"}]})`);

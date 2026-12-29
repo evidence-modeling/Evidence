@@ -62,7 +62,7 @@ ${request}
 const receipt = Confirmation(invoice,"Receipt",{issuer:buyer,callbacks:[gateway],id:Id(),receipt:CapabilityOutput(gateway,"verifyPayment","receiptNumber")})
 DeclareFields(receipt,{credits:CapabilityOutput(calculator,"calculate","credit_total")})
 Reference(receipt,calculator)
-const story = Story("Successful subscription",{context:main})
+const story = FulfillmentStory("Successful subscription",{context:main, provenance:"simulation"})
 const signed = Perform(story,sale,{id:"signed",actor:buyer,target:seller,activity:"Sign",asOf:"2026-01-01T00:00:00Z",values:{id:"agreement-1"}})
 const billed = Perform(story,invoice,{id:"billed",actor:seller,target:buyer,activity:"Request payment",asOf:"2026-01-01T00:01:00Z",basedOn:[signed],values:{id:"request-1",expiredAt:"2026-01-02T00:00:00Z"}})
 Perform(story,receipt,{id:"confirmed",actor:gateway,target:buyer,activity:"Record callback",asOf:"2026-01-01T00:02:00Z",basedOn:[billed],values:{id:"receipt-1",receipt:"payment-notification",credits:42}})`,
@@ -170,7 +170,7 @@ Perform(story,receipt,{id:"confirmed",actor:gateway,target:buyer,activity:"Recor
 });
 
 it('reuses one Party across contracts and inverts a real cross-contract confirmation through an existing socket', () => {
-  const model = prepare(
+  const approved = prepare(
     empty(),
     `${contracts}
 ${request}
@@ -190,7 +190,14 @@ const socket = Role(main,"Settlement proof slot",{kind:"evidence"})
 Assign(partner,boundary)
 Assign(boundary,socket)
 Reference(receipt,boundary)
-Reference(receipt,proof)
+Reference(receipt,proof)`,
+  );
+  const model = prepare(
+    createModelSession({ document: approved }),
+    `const main = FindContext("Subscription contract")
+const receipt = FindEvidence(main,"Receipt")
+const proof = FindEvidence(FindContext("Settlement contract"),"Settlement proof")
+const socket = FindRole(main,"Settlement proof slot")
 InvertDependency(receipt,proof,{mode:"reuse",role:socket})`,
   );
   const id = (label: string) => entity(model, label).id;

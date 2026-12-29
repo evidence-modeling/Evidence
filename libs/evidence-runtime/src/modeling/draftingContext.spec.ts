@@ -268,7 +268,7 @@ it('keeps the saved draft question and goal for a short follow-up at the new rev
         operationId: turn.input.operationId,
         description: '起草付款完成口径',
         program:
-          'Assume(Step(FindStory("正常付款"), "confirm"), {impact:"high",category:"deadline_and_breach",summary:"付款完成时点",rationale:"样例需要核对完成口径",currentChoice:"以确认付款为准",alternatives:[{id:"submission",label:"以提交付款为准",businessEffect:"更早认定付款完成"}]})',
+          'Assume(Step(FindFulfillmentStory("正常付款"), "confirm"), {impact:"high",category:"deadline_and_breach",summary:"付款完成时点",rationale:"样例需要核对完成口径",currentChoice:"以确认付款为准",alternatives:[{id:"submission",label:"以提交付款为准",businessEffect:"更早认定付款完成"}]})',
       },
       'apply-draft',
       turn.signal,

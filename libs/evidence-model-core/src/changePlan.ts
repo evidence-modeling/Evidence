@@ -183,7 +183,7 @@ export type AuthoringCommand =
 export interface PlannedCommand<C extends ChangeCommand = ChangeCommand> {
   command: C;
   origin: CommandOrigin;
-  /** Keyed by stable local step ID, not the step's current sequence number. */
+  /** Local step IDs for a single story; source IDs and sourceId#stepId for author_sources. */
   stepOrigins?: Record<string, CommandOrigin>;
 }
 

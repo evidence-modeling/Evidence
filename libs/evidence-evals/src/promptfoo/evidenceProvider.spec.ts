@@ -613,7 +613,7 @@ it('R11 preserves the delivery pair through manual operators and keeps story rea
 });
 
 it.each(['offline', 'metadata', 'content'])(
-  'runs the v2 runtime and Pi modeling runner and respects experiment content settings (%s)',
+  'runs the runtime and Pi modeling runner and respects experiment content settings (%s)',
   async (mode) => {
     const langfuse = mode !== 'offline';
     const capture = mode === 'content';

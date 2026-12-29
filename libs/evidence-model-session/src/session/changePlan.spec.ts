@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { storySources } from '@evidence/model-core';
 import {
   MAX_PLAN_OPERATIONS,
   type ChangePlan,
@@ -10,7 +11,11 @@ import {
   createProcurementModel,
   createRehearsablePaymentModel,
 } from '@evidence/model-core/testing';
-import { createEmptyDomainModel, isJsonValue } from '@evidence/schema';
+import {
+  createEmptyDomainModel,
+  isJsonValue,
+  type FulfillmentStory,
+} from '@evidence/schema';
 import { MODEL_OPERATORS } from '../operators/registry.js';
 import { OperatorPlan } from '../operators/plan.js';
 import { createModelSession, type ModelSession } from './createModelSession.js';
@@ -68,6 +73,101 @@ it('does not allow portable authoring plans to claim that a narrative is a verif
     status: 'invalid',
     diagnostics: [{ code: 'transaction.invalidSource' }],
   });
+});
+
+it('keeps host records unmarked and refuses to create or relabel one in an authoring plan', () => {
+  const s = session();
+  const [source] = storySources(s.getDocument()).fulfillmentStories;
+  for (const replacement of [
+    { ...source, id: 'invented' },
+    { ...source, provenance: 'simulation' as const },
+  ]) {
+    const request = plan(s, {
+      origin: ui,
+      command: { op: 'author_sources', sources: [replacement] },
+    });
+    expect(s.preparePlan(request, scope)).toMatchObject({
+      status: 'invalid',
+      diagnostics: [{ code: 'transaction.invalidSource' }],
+    });
+  }
+  const request = plan(s, {
+    origin: ui,
+    command: {
+      op: 'author_sources',
+      sources: [{ ...source, title: '记录更正' }],
+    },
+  });
+  expect(s.applyPlan(request, scope).status).toBe('applied');
+  expect(s.getDocument().stories[0].provenance).toBeUndefined();
+});
+
+it('locates an invalid issue after a read by its source-qualified step, not the query or final edit', () => {
+  const s = session();
+  const [source] = storySources(s.getDocument()).fulfillmentStories;
+  const [sign, request] = source.steps;
+  if (request.operation !== 'issue') throw Error('Expected payment request');
+  request.values = { ...request.values, requested_minor_units: 'invalid' };
+  source.steps.splice(1, 0, {
+    id: 'lookup',
+    operation: 'read',
+    actorRef: sign.actorRef,
+    activity: '核对合同',
+    evidenceRef: sign.evidenceRef,
+    targetRef: sign.id,
+    scope: 'own',
+  });
+  const result = s.preparePlan(
+    plan(s, {
+      origin: ui,
+      stepOrigins: { 'payment#request': cli, 'payment#lookup': operator },
+      command: { op: 'author_sources', sources: [source] },
+    }),
+    scope,
+  );
+  expect(result).toMatchObject({
+    status: 'invalid',
+    diagnostics: expect.arrayContaining([
+      expect.objectContaining({ code: 'story.value', origin: cli }),
+    ]),
+  });
+});
+
+it('removes a query-only fulfillment without deleting the provider or its issues', () => {
+  const s = session();
+  const [source] = storySources(s.getDocument()).fulfillmentStories;
+  const [sign] = source.steps;
+  const query: FulfillmentStory = {
+    type: 'fulfillment_story',
+    id: 'lookup',
+    title: '查阅合同',
+    provenance: 'simulation',
+    inputs: {},
+    contextRef: source.contextRef,
+    prerequisites: [{ storyId: source.id }],
+    steps: [
+      {
+        id: 'review',
+        operation: 'read',
+        actorRef: sign.actorRef,
+        activity: '查看合同',
+        evidenceRef: sign.evidenceRef,
+        targetRef: `${source.id}#${sign.id}`,
+        scope: 'own',
+      },
+    ],
+  };
+  const add = plan(s, {
+    origin: ui,
+    command: { op: 'author_sources', sources: [query] },
+  });
+  expect(s.applyPlan(add, scope).status).toBe('applied');
+  const remove = plan(s, {
+    origin: cli,
+    command: { op: 'remove', kind: 'story', ref: query.id },
+  });
+  expect(s.applyPlan(remove, scope).status).toBe('applied');
+  expect(storySources(s.getDocument()).fulfillmentStories).toEqual([source]);
 });
 
 it('replays a contract plan by business key only under host authority and rolls back a late conflict', () => {

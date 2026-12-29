@@ -134,7 +134,7 @@ it('keeps explicit order queries in position when a later turn changes an issuan
   );
   const session = createModelSession({ document });
   const compiled = compileSource(
-    'ChangeStep(Step(FindStory("订阅付款"),"signed"),{activity:"签订订阅协议"})',
+    'ChangeStep(Step(FindFulfillmentStory("订阅付款"),"signed"),{activity:"签订订阅协议"})',
     { model: document, base: session.version(), scope },
   );
   if (compiled.status !== 'ready') throw Error(JSON.stringify(compiled));
@@ -202,7 +202,7 @@ it('recalculates the shipped order example when only its quantity changes', () =
 });
 
 it.each([
-  { path: 'eml/journey', title: '验证购课', kind: 'journey', count: 2 },
+  { path: 'eml/assembly', title: '验证购课', kind: 'journey', count: 2 },
   { path: 'eml/breach', title: '付款超期支线', kind: 'story', count: 3 },
 ] as const)(
   'rehearses the shipped $path example with a derived request deadline',
@@ -362,12 +362,12 @@ it('reaches every bundled page from the default index using accurate, actionable
 it.each([
   '',
   'unshipped/page',
-  '../eml/journey',
+  '../eml/assembly',
   'eml/../index',
   'eml/%2e%2e/index',
-  '/eml/journey',
-  'eml\\journey',
-  'eml//journey',
+  '/eml/assembly',
+  'eml\\assembly',
+  'eml//assembly',
   'constructor',
   '__proto__',
 ])(

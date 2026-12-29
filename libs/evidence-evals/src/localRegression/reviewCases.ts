@@ -139,7 +139,7 @@ export async function reviewCase(id: ReviewCaseId): Promise<ReviewCase> {
   };
 }
 
-export const commentProgram = `const order = FindStory("直接签约")
+export const commentProgram = `const order = FindFulfillmentStory("直接签约")
 ${Object.entries(commentUpdates)
   .map(
     ([step, narration]) =>
@@ -147,19 +147,19 @@ ${Object.entries(commentUpdates)
   )
   .join('\n')}`;
 
-export const paymentDisputeProgram = `const step = Step(FindStory("直接签约"),"pay")
+export const paymentDisputeProgram = `const step = Step(FindFulfillmentStory("直接签约"),"pay")
 Dispute(step,{title:"模拟付款核对",challengerRole:"采购方",claim:"采购方声称已支付 45 元",field:"paid_minor",evidence:[{step:step,evidenceLabel:"货款支付回执",field:"paid_minor",explanation:"回执中的模拟付款金额为 45 元。"}],verdict:"模拟回执支持演练中的付款金额，不证明银行真实到账。"})`;
 
-export const supplementProgram = `const step = Step(FindStory("直接签约"),"pay")
+export const supplementProgram = `const step = Step(FindFulfillmentStory("直接签约"),"pay")
 Dispute(step,{title:"银行实收金额争议",challengerRole:"采购方",claim:${JSON.stringify(bankClaim)},field:"paid_minor",evidence:[{step:step,evidenceLabel:"货款支付回执",field:"id",explanation:"找到对应的演练回执。"},{step:step,evidenceLabel:"货款支付回执",field:"payment_proof_id",explanation:"该编号来自演练回执，只供对照。"}],verdict:"找到演练中的付款凭据编号，仍未见银行入账确认。",suggestedGapFix:"仍须核对银行入账确认。"})`;
 
-export const alternateProgram = `const baseline = FindStory("直接签约")
+export const alternateProgram = `const baseline = FindFulfillmentStory("直接签约")
 const context = FindContext("商品询价磋商")
 const buyer = FindRole(context, "询价方")
 const supplier = FindRole(context, "报价方")
 const inquiry = FindEvidence(context, "商品询价书")
 const quote = FindEvidence(context, "商品报价单")
-const example = Story("${alternateOrder}",{context:context,provenance:"simulation"})
+const example = FulfillmentStory("${alternateOrder}",{context:context,provenance:"simulation"})
 const asks = Perform(example,inquiry,{id:"ask",actor:buyer,target:supplier,activity:"询价",asOf:"2026-07-08T09:00:00Z",values:{id:"cotton-second-inquiry",sku:"cotton-01",quantity:4}})
 Perform(example,quote,{id:"offer",actor:supplier,target:buyer,activity:"报价",asOf:"2026-07-08T10:00:00Z",basedOn:[asks],values:{id:"cotton-second-offer",unitPriceMinor:1600}})
 Variation(baseline,example,{kind:"pre_contract"})`;
@@ -188,16 +188,16 @@ const askDelivery = Request(delivery,"设备交付申请",{issuer:buyer,debtor:s
 Deadline(askDelivery,{after:askDelivery.startedAt,within:Hours(24)})
 const confirmDelivery = Confirmation(askDelivery,"设备交付回执",{issuer:seller})
 Reference(confirmDelivery,report)
-const testingStory = Story("设备送检",{context:inspection,provenance:"simulation"})
+const testingStory = FulfillmentStory("设备送检",{context:inspection,provenance:"simulation"})
 const testSigned = Perform(testingStory,testing,{id:"test-contract",actor:principal,target:inspector,activity:"签署",asOf:"2026-08-01T08:00:00Z"})
 const testRequested = Perform(testingStory,askTest,{id:"test-request",actor:principal,target:inspector,activity:"委托检测",asOf:"2026-08-01T09:00:00Z",basedOn:[testSigned]})
 const tested = Perform(testingStory,report,{id:"report",actor:inspector,target:principal,activity:"签发检测回执",asOf:"2026-08-01T10:00:00Z",basedOn:[testRequested],values:{result:"合格"}})
-const deliveryStory = Story("设备交付",{context:sales,provenance:"simulation"})
+const deliveryStory = FulfillmentStory("设备交付",{context:sales,provenance:"simulation"})
 const testingInstance = Use(deliveryStory,testingStory,{as:"inspection",through:tested})
 const saleSigned = Perform(deliveryStory,delivery,{id:"sales-contract",actor:buyer,target:seller,activity:"签署",asOf:"2026-08-01T11:00:00Z"})
 const requested = Perform(deliveryStory,askDelivery,{id:"delivery-request",actor:buyer,target:seller,activity:"请求交付",asOf:"2026-08-01T12:00:00Z",basedOn:[saleSigned]})
 Perform(deliveryStory,confirmDelivery,{id:"delivery-receipt",actor:seller,target:buyer,activity:"确认交付",asOf:"2026-08-01T13:00:00Z",basedOn:[requested,Step(testingInstance,"report")]})
-Journey("${cooperation}",deliveryStory)`;
+AssembleBusinessStory("${cooperation}",deliveryStory)`;
 
 export const providerProgram = `const domain = FindContext("支付服务商")
 const subscriber = FindParty("用户")
@@ -214,11 +214,11 @@ Deadline(instruction,{after:instruction.startedAt,within:Hours(24)})
 const receipt = Confirmation(instruction,"云桥代付回执",{issuer:agent,id:Id(),billId:Id(),paidMinor:Integer()})
 const receiving = FindContext("内容订阅协议")
 InvertDependency(FindEvidence(receiving,"订阅款到账确认"),receipt,{mode:"reuse",role:FindRole(receiving,"订阅到账依据")})
-const example = Story("云桥支付划付",{context:context,provenance:"simulation"})
+const example = FulfillmentStory("云桥支付划付",{context:context,provenance:"simulation"})
 const sign = Perform(example,mandate,{id:"sign",actor:principal,target:agent,activity:"签署",asOf:"2026-08-10T09:10:00Z"})
 const instructed = Perform(example,instruction,{id:"instruct",actor:principal,target:agent,activity:"发代付指令",asOf:"2026-08-10T09:15:00Z",basedOn:[sign],values:{billId:"author-onboarding-and-royalty-bill-1",amountMinor:3900}})
 const transferred = Perform(example,receipt,{id:"transfer",actor:agent,target:principal,activity:"签发代付回执",asOf:"2026-08-10T10:00:00Z",basedOn:[instructed],values:{id:"cloudbridge-transfer-sample",billId:"author-onboarding-and-royalty-bill-1",paidMinor:3900}})
-const baseline = FindStory("订阅、确认到账与开通")
-const journey = Journey("${providerJourney}",baseline)
+const baseline = FindFulfillmentStory("订阅、确认到账与开通")
+const journey = AssembleBusinessStory("${providerJourney}",baseline)
 Use(journey,example,{slot:Step(baseline,"payment-proof-slot"),through:transferred})
-Variation(baseline,example,{kind:"roleify_and_invert_dependency",journey:journey})`;
+Variation(baseline,example,{kind:"roleify_and_invert_dependency",assembly:journey})`;

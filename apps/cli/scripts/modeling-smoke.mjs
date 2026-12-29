@@ -89,11 +89,11 @@ export async function withModelingCli(executable, args, options, check) {
     const { data: linked } = await call('read_guide', { path: related.path });
     assert.equal(linked.path, related.path);
     assert.equal(linked.title, related.title);
-    const { data: journey } = await call('read_guide', {
-      path: 'eml/journey',
+    const { data: assembly } = await call('read_guide', {
+      path: 'eml/assembly',
     });
-    assert.equal(journey.path, 'eml/journey');
-    assert(journey.text.length && journey.examples?.length);
+    assert.equal(assembly.path, 'eml/assembly');
+    assert(assembly.text.length && assembly.examples?.length);
     const { structuredContent: missing } = await request('tools/call', {
       name: 'read_guide',
       arguments: { path: 'unknown-guide-path' },

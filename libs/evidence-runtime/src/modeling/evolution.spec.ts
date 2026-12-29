@@ -38,7 +38,7 @@ function paymentExample(
   return `const c = FindContext("采购合同上下文")
 const buyer = FindRole(c, "买方")
 const seller = FindRole(c, "卖方")
-const second = Story(${JSON.stringify(title)}, {context:c,provenance:"simulation"})
+const second = FulfillmentStory(${JSON.stringify(title)}, {context:c,provenance:"simulation"})
 const ordered = Perform(second, FindEvidence(c,"采购合同"), {id:"sign",actor:buyer,target:seller,activity:"签署",asOf:"2026-01-01T00:00:00Z",values:{id:"contract-${suffix}",quantity:${quantity}}})
 const billed = Perform(second, FindEvidence(c,"付款请求"), {id:"request",actor:seller,target:buyer,activity:"发起",asOf:"2026-01-01T00:00:00Z",values:{id:"request-${suffix}",expiredAt:"2026-01-01T01:00:00Z",requestedMinorUnits:${amount}},basedOn:[ordered]})
 Perform(second, FindEvidence(c,"付款确认"), {id:"confirm",actor:buyer,target:seller,activity:"确认",asOf:"2026-01-01T00:30:00Z",values:{paidMinorUnits:${amount}},basedOn:[billed]})`;
@@ -51,8 +51,8 @@ it('saves and reopens a same-contract second example and its comparison without 
   const plan = planFor(
     session,
     `${paymentExample('一件货品的付款', 1, 100, '18')}
-const journey = Journey("一件货品回放", second)
-Variation(FindStory("正常付款"), second, {journey:journey})`,
+const assembly = AssembleBusinessStory("一件货品回放", second)
+Variation(FindFulfillmentStory("正常付款"), second, {assembly:assembly})`,
   );
   const approved = resolveEvolutionContext(before, original.id, {
     kind: 'variation',
@@ -137,11 +137,11 @@ it('rejects rewriting the original, disguising it with a new title, or linking o
   });
   for (const [eml, reason] of [
     [
-      `${paymentExample('改写原例', 1, 100, '18')}\nconst base = FindStory("正常付款")\nChangeStep(base.confirm,{narration:"覆写原例说明"})\nVariation(base,second,{})`,
+      `${paymentExample('改写原例', 1, 100, '18')}\nconst base = FindFulfillmentStory("正常付款")\nChangeStep(base.confirm,{narration:"覆写原例说明"})\nVariation(base,second,{})`,
       'review.evolution_baseline_changed',
     ],
     [
-      `${paymentExample('只有新标题', 2, 200, '17')}\nVariation(FindStory("正常付款"),second,{})`,
+      `${paymentExample('只有新标题', 2, 200, '17')}\nVariation(FindFulfillmentStory("正常付款"),second,{})`,
       'review.evolution_distinct_example_required',
     ],
     [paymentExample('没有对照关系', 1, 100, '18'), 'review.evolution_scope'],
@@ -162,7 +162,7 @@ it('rejects rewriting the original, disguising it with a new title, or linking o
   const originalAsPrerequisite = planFor(
     session,
     `${paymentExample('依赖原例', 1, 100, '18')}
-const base = FindStory("正常付款")
+const base = FindFulfillmentStory("正常付款")
 Use(second,base,{as:"original"})
 Variation(base,second,{})`,
   );
@@ -184,7 +184,7 @@ it('records a separately selected negotiation channel, not a mislabeled contract
   const wrong = planFor(
     session,
     `${paymentExample('仍在合同内', 1, 100, '18')}
-Variation(FindStory("正常付款"),second,{kind:"pre_contract"})`,
+Variation(FindFulfillmentStory("正常付款"),second,{kind:"pre_contract"})`,
   );
   expect(session.preparePlan(wrong, scope)).toMatchObject({
     status: 'invalid',
@@ -195,9 +195,9 @@ const channel = Context("询价协商",{kind:"pre_contract"})
 const seller = Role(channel,"报价方",{kind:"party"})
 Assign(Party("报价部门",{domain:d}),seller)
 const quote = Channel(channel,"报价单",{kind:"proposal",subjectMatter:"service",issuer:seller})
-const example = Story("先询价",{context:channel,provenance:"simulation"})
+const example = FulfillmentStory("先询价",{context:channel,provenance:"simulation"})
 Perform(example,quote,{id:"quoted",actor:seller,activity:"报价",asOf:"2026-01-01T00:00:00Z",values:{expiredAt:"2026-01-03T00:00:00Z"}})
-Variation(FindStory("正常付款"),example,{kind:"pre_contract"})`;
+Variation(FindFulfillmentStory("正常付款"),example,{kind:"pre_contract"})`;
   const plan = planFor(session, eml);
   const candidate = session.preparePlan(plan, scope);
   if (candidate.status !== 'prepared') throw Error(JSON.stringify(candidate));
@@ -251,7 +251,7 @@ Assign(maintainer,p)
 Assign(Party("实验室公司",{domain:d}),q)
 Deadline(ask,{after:ask.startedAt,within:Hours(24)})
 Deadline(request,{after:request.startedAt,within:Hours(24)})
-const first = Story("首家检测",{context:x,provenance:"simulation"})
+const first = FulfillmentStory("首家检测",{context:x,provenance:"simulation"})
 const signed = Perform(first,test,{id:"signed",actor:p,target:q,activity:"签署",asOf:"2026-08-01T08:00:00Z"})
 const ordered = Perform(first,request,{id:"ordered",actor:p,target:q,activity:"请求",asOf:"2026-08-01T09:00:00Z",basedOn:[signed]})
 const proof = Perform(first,provider,{id:"receipt",actor:q,target:p,activity:"确认检测",asOf:"2026-08-01T10:00:00Z",basedOn:[ordered]})`;
@@ -261,21 +261,21 @@ it('registers an ordinary journey with new standalone stories on both sides of a
   const session = createModelSession({ document: before });
   const program = `${firstProvider}
 Reference(target,provider)
-const second = Story("凭检测回执验收",{context:c,provenance:"simulation"})
+const second = FulfillmentStory("凭检测回执验收",{context:c,provenance:"simulation"})
 const results = Use(second,first,{as:"inspection",through:proof})
 const termsSigned = Perform(second,terms,{id:"signed",actor:a,target:b,activity:"签署",asOf:"2026-08-01T11:00:00Z"})
 const asked = Perform(second,ask,{id:"asked",actor:a,target:b,activity:"请求验收",asOf:"2026-08-01T12:00:00Z",basedOn:[termsSigned]})
 Perform(second,target,{id:"accepted",actor:b,target:a,activity:"确认验收",asOf:"2026-08-01T14:00:00Z",basedOn:[asked,results.receipt]})
-const journey = Journey("检测和验收",second)
-Variation(FindStory("正常付款"),second,{journey:journey})`;
+const assembly = AssembleBusinessStory("检测和验收",second)
+Variation(FindFulfillmentStory("正常付款"),second,{assembly:assembly})`;
   const context = resolveEvolutionContext(before, 'payment', {
     kind: 'variation',
   });
   for (const extra of [
     'const detachedDomain = Context("无关领域",{kind:"domain"})\nParty("无关主体",{domain:detachedDomain})',
     'const separate = Request(test,"另一业务的请求",{issuer:p,debtor:q})\nConfirmation(separate,"另一业务的确认",{issuer:q})\nDeadline(separate,{after:separate.startedAt,within:Hours(24)})',
-    'Assume(FindStory("正常付款"),{impact:"high",category:"pricing_and_derivation",summary:"改动既有付款",rationale:"无关口径",currentChoice:"原付款",alternatives:[{id:"other",label:"改金额",businessEffect:"付款改变"}]})',
-    `const detached = Story("游离验收",{context:c,provenance:"simulation"})\nPerform(detached,terms,{id:"other",actor:a,target:b,activity:"签署",asOf:"2026-09-01T10:00:00Z"})`,
+    'Assume(FindFulfillmentStory("正常付款"),{impact:"high",category:"pricing_and_derivation",summary:"改动既有付款",rationale:"无关口径",currentChoice:"原付款",alternatives:[{id:"other",label:"改金额",businessEffect:"付款改变"}]})',
+    `const detached = FulfillmentStory("游离验收",{context:c,provenance:"simulation"})\nPerform(detached,terms,{id:"other",actor:a,target:b,activity:"签署",asOf:"2026-09-01T10:00:00Z"})`,
   ]) {
     const plan = planFor(session, `${program}\n${extra}`);
     const candidate = session.preparePlan(plan, scope);
@@ -309,13 +309,13 @@ it('uses an explicitly approved provider in a new journey while the original rec
 const role = Role(c,"获认可检测凭证",{kind:"evidence"})
 Reference(target,role)
 Assign(provider,role)
-const baseline = Story("验收",{context:c,provenance:"simulation"})
+const baseline = FulfillmentStory("验收",{context:c,provenance:"simulation"})
 const accepted = Perform(baseline,terms,{id:"signed",actor:a,target:b,activity:"签署",asOf:"2026-08-01T11:00:00Z"})
 const asked = Perform(baseline,ask,{id:"asked",actor:a,target:b,activity:"请求验收",asOf:"2026-08-01T12:00:00Z",basedOn:[accepted]})
 const slot = Perform(baseline,role,{id:"slot",actor:b,activity:"收取检测回执",asOf:"2026-08-01T13:00:00Z"})
 Perform(baseline,target,{id:"accepted",actor:b,target:a,activity:"确认验收",asOf:"2026-08-01T14:00:00Z",basedOn:[asked,slot]})
-const journey = Journey("首家检测验收",baseline)
-Use(journey,first,{slot:slot,through:proof})`,
+const assembly = AssembleBusinessStory("首家检测验收",baseline)
+Use(assembly,first,{slot:slot,through:proof})`,
     ),
     scope,
   );
@@ -331,14 +331,14 @@ const req = Request(terms,"复测请求",{issuer:p,debtor:q})
 Deadline(req,{after:req.startedAt,within:Hours(24)})
 const receipt = Confirmation(req,"复测回执",{issuer:q})
 InvertDependency(FindEvidence(c,"检测验收确认"),receipt,{mode:"reuse",role:FindRole(c,"获认可检测凭证")})
-const second = Story("复测",{context:x,provenance:"simulation"})
+const second = FulfillmentStory("复测",{context:x,provenance:"simulation"})
 const signed = Perform(second,terms,{id:"signed",actor:p,target:q,activity:"签署",asOf:"2026-08-01T08:00:00Z"})
 const ordered = Perform(second,req,{id:"ordered",actor:p,target:q,activity:"请求复测",asOf:"2026-08-01T09:00:00Z",basedOn:[signed]})
 const proof = Perform(second,receipt,{id:"receipt",actor:q,target:p,activity:"确认复测",asOf:"2026-08-01T10:00:00Z",basedOn:[ordered]})
-const baseline = FindStory("验收")
-const journey = Journey("复测验收",baseline)
-Use(journey,second,{slot:baseline.slot,through:proof})
-Variation(baseline,second,{kind:"roleify_and_invert_dependency",journey:journey})`;
+const baseline = FindFulfillmentStory("验收")
+const assembly = AssembleBusinessStory("复测验收",baseline)
+Use(assembly,second,{slot:baseline.slot,through:proof})
+Variation(baseline,second,{kind:"roleify_and_invert_dependency",assembly:assembly})`;
   const ordinary = resolveEvolutionContext(before, base.id, {
     kind: 'variation',
   });
@@ -460,8 +460,11 @@ Variation(baseline,second,{kind:"roleify_and_invert_dependency",journey:journey}
       /const req = Request[^\n]+\nDeadline[^\n]+\nconst receipt = Confirmation[^\n]+/u,
       'const req = FindEvidence(x,"复测请求")\nconst receipt = FindEvidence(x,"复测回执")',
     )
-    .replace('Story("复测",', 'Story("合用复测回执",')
-    .replace('Journey("复测验收",', 'Journey("再次验收",');
+    .replace('FulfillmentStory("复测",', 'FulfillmentStory("合用复测回执",')
+    .replace(
+      'AssembleBusinessStory("复测验收",',
+      'AssembleBusinessStory("再次验收",',
+    );
   const existingProvider = planFor(session, reuseProgram);
   const reused = session.preparePlan(existingProvider, scope);
   if (reused.status !== 'prepared') throw Error(JSON.stringify(reused));
@@ -519,21 +522,21 @@ const spare = Role(c,"其他收据位置",{kind:"evidence"})
 Assign(provider,spare)
 const foreignRequest = Request(test,"其他检测请求",{issuer:p,debtor:q})
 Confirmation(foreignRequest,"未采用的检测回执",{issuer:q})
-const baseline = Story("原验收",{context:c,provenance:"simulation"})
+const baseline = FulfillmentStory("原验收",{context:c,provenance:"simulation"})
 const result = Use(baseline,first,{as:"inspection",through:proof})
 const signedCore = Perform(baseline,terms,{id:"signed",actor:a,target:b,activity:"签署",asOf:"2026-08-01T11:00:00Z"})
 const asked = Perform(baseline,ask,{id:"asked",actor:a,target:b,activity:"请求验收",asOf:"2026-08-01T12:00:00Z",basedOn:[signedCore]})
 Perform(baseline,target,{id:"accepted",actor:b,target:a,activity:"确认验收",asOf:"2026-08-01T14:00:00Z",basedOn:[asked,result.receipt]})
-Journey("原验收旅程",baseline)
+AssembleBusinessStory("原验收旅程",baseline)
 const alternateRequest = Request(test,"替代检测请求",{issuer:p,debtor:q})
 Deadline(alternateRequest,{after:alternateRequest.startedAt,within:Hours(24)})
 const alternateReceipt = Confirmation(alternateRequest,"替代检测回执",{issuer:q})
 Reference(target,alternateReceipt)
-const precedent = Story("现有替代检测",{context:x,provenance:"simulation"})
+const precedent = FulfillmentStory("现有替代检测",{context:x,provenance:"simulation"})
 const contractAgain = Perform(precedent,test,{id:"signed",actor:p,target:q,activity:"签署",asOf:"2026-08-01T08:00:00Z"})
 const alternativeOrdered = Perform(precedent,alternateRequest,{id:"ordered",actor:p,target:q,activity:"申请检测",asOf:"2026-08-01T09:00:00Z",basedOn:[contractAgain]})
 const alternativeProof = Perform(precedent,alternateReceipt,{id:"proof",actor:q,target:p,activity:"确认检测",asOf:"2026-08-01T10:00:00Z",basedOn:[alternativeOrdered]})
-const comparison = Story("对照验收",{context:c,provenance:"simulation"})
+const comparison = FulfillmentStory("对照验收",{context:c,provenance:"simulation"})
 const earlier = Use(comparison,precedent,{as:"alternative",through:alternativeProof})
 Use(comparison,first,{as:"unused",through:proof})
 const comparisonSigned = Perform(comparison,terms,{id:"signed",actor:a,target:b,activity:"签署",asOf:"2026-08-01T11:00:00Z"})
@@ -590,32 +593,32 @@ InvertDependency(target,FindEvidence(x,"实验室回执"),{mode:"reuse",role:rol
 const request = FindEvidence(x,"替代检测请求")
 const alternative = FindEvidence(x,"替代检测回执")
 Assign(alternative,role)
-const second = Story("替代检测",{context:x,provenance:"simulation"})
+const second = FulfillmentStory("替代检测",{context:x,provenance:"simulation"})
 const signed = Perform(second,test,{id:"signed",actor:p,target:q,activity:"签署",asOf:"2026-08-01T08:00:00Z"})
 const ordered = Perform(second,request,{id:"ordered",actor:p,target:q,activity:"申请检测",asOf:"2026-08-01T09:00:00Z",basedOn:[signed]})
 const proof = Perform(second,alternative,{id:"proof",actor:q,target:p,activity:"确认检测",asOf:"2026-08-01T10:00:00Z",basedOn:[ordered]})
-const receiving = Story("继续由维保方验收",{context:c,provenance:"simulation"})
+const receiving = FulfillmentStory("继续由维保方验收",{context:c,provenance:"simulation"})
 const core = Perform(receiving,terms,{id:"signed",actor:a,target:b,activity:"签署",asOf:"2026-08-01T11:00:00Z"})
 const asked = Perform(receiving,ask,{id:"asked",actor:a,target:b,activity:"请求验收",asOf:"2026-08-01T12:00:00Z",basedOn:[core]})
 const slot = Perform(receiving,role,{id:"slot",actor:b,activity:"收取认可回执",asOf:"2026-08-01T13:00:00Z"})
 Perform(receiving,target,{id:"accepted",actor:b,target:a,activity:"确认验收",asOf:"2026-08-01T14:00:00Z",basedOn:[asked,slot]})
-const journey = Journey("替代检测验收",receiving)
-Use(journey,second,{slot:slot,through:proof})
-Variation(FindStory("原验收"),second,{kind:"roleify_and_invert_dependency",journey:journey})`;
+const assembly = AssembleBusinessStory("替代检测验收",receiving)
+Use(assembly,second,{slot:slot,through:proof})
+Variation(FindFulfillmentStory("原验收"),second,{kind:"roleify_and_invert_dependency",assembly:assembly})`;
   const receivingPrefix =
-    /const receiving = Story\([^\n]+\nconst core =[^\n]+\nconst asked =[^\n]+/u;
+    /const receiving = FulfillmentStory\([^\n]+\nconst core =[^\n]+\nconst asked =[^\n]+/u;
   const borrowed = program.replace(
     receivingPrefix,
-    `const receiving = Story("沿用原验收",{context:c,provenance:"simulation"})
-const prior = FindStory("原验收")
+    `const receiving = FulfillmentStory("沿用原验收",{context:c,provenance:"simulation"})
+const prior = FindFulfillmentStory("原验收")
 const old = Use(receiving,prior,{as:"old",through:prior.asked})
 const asked = old.asked`,
   );
   const fork = program.replace(
     receivingPrefix,
-    `const prior = FindStory("原验收")
+    `const prior = FindFulfillmentStory("原验收")
 const asked = prior.asked
-const receiving = Story("沿用超期验收",{context:c,fork:asked,asOf:"2026-08-01T12:30:00Z"})`,
+const receiving = FulfillmentStory("沿用超期验收",{context:c,provenance:"simulation",fork:asked,asOf:"2026-08-01T12:30:00Z"})`,
   );
   for (const [source, reason] of [
     [

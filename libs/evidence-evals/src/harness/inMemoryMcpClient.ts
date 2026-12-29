@@ -104,7 +104,7 @@ export interface EvalModelingHost {
 type ModelingExecuteResponse = z.infer<typeof ModelingExecuteResponseSchema>;
 
 /**
- * Open a real isolated v2 modeling workspace for deterministic evaluation.
+ * Open a real isolated modeling workspace for deterministic evaluation.
  * The host owns the grant; only the six-tool ModelingPort reaches callers.
  */
 export async function createInMemoryMcpClient(

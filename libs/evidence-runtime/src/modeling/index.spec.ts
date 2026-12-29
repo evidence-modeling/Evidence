@@ -33,6 +33,10 @@ import {
   openModelingWorkspace,
   type ModelingGrant,
 } from './index.js';
+import {
+  missingSigningClock,
+  recordedCourse,
+} from '../../tests/modeling/recordedCourse.js';
 import { withToolActivity } from './workbenchActivity.js';
 
 const roots: string[] = [];
@@ -831,7 +835,7 @@ it.each(['execute', 'approval', 'undo'] as const)(
     const story = document.stories.find(({ id }) => id === 'payment')!;
     const args = request(
       base,
-      `ChangeStep(Step(FindStory(${JSON.stringify(story.title)}), "requested"), {narration:"卖方提出付款申请。"})`,
+      `ChangeStep(Step(FindFulfillmentStory(${JSON.stringify(story.title)}), "requested"), {narration:"卖方提出付款申请。"})`,
     );
     const storyChanges = {
       businessStories: 0,
@@ -927,7 +931,7 @@ it('reconciles a lost acknowledgement from the expected source digest without ex
   const story = document.stories.find(({ id }) => id === 'payment')!;
   const args = request(
     base,
-    `ChangeStep(Step(FindStory(${JSON.stringify(story.title)}), "requested"), {narration:"卖方提出付款申请。"})`,
+    `ChangeStep(Step(FindFulfillmentStory(${JSON.stringify(story.title)}), "requested"), {narration:"卖方提出付款申请。"})`,
   );
   const commit = io.commitModelDirectory;
   const spy = vi
@@ -961,33 +965,34 @@ it('reconciles a lost acknowledgement from the expected source digest without ex
 it.each(['story', 'step', 'unmarked', 'derived deadline'] as const)(
   'distinguishes a missing request deadline with %s provenance',
   async (provenance) => {
-    const { root, host, base } = await setup();
+    const simulated =
+      provenance === 'story' || provenance === 'derived deadline';
+    const { root, host, base } = await setup(recordedCourse('购课'));
     const before = await workspaceFingerprint(root);
     const step = 'activity:"发出",asOf:"2026-08-10T09:00:00+08:00"';
-    const program = `${seed}
-const sales = Context("销售", {kind:"contract"})
-const b = Role(sales,"买方",{kind:"party"})
-const s = Role(sales,"卖方",{kind:"party"})
-Assign(FindParty("溪桥课堂"),s)
-Assign(Person("小林",{domain:domain}),b)
-const agreement = Contract(sales,"购课协议",{buyer:b,seller:s,subject:FindProduct("系统设计入门")})
+    const program = `const sales = FindContext("销售")
+const b = FindRole(sales,"买方")
+const s = FindRole(sales,"卖方")
+const agreement = FindEvidence(sales,"购课协议")
 const bill = Request(agreement,"购课请求",{issuer:b,debtor:s})
 ${provenance === 'derived deadline' ? 'Deadline(bill,{after:bill.startedAt,within:Hours(24)})' : ''}
-const flow = Story("购课",{context:sales${provenance === 'story' || provenance === 'derived deadline' ? ',provenance:"simulation"' : ''}})
+const flow = ${simulated ? 'FulfillmentStory("购课演练",{context:sales,provenance:"simulation"})' : 'FindFulfillmentStory("购课")'}
   Perform(flow,bill,{id:"requested",actor:b,target:s,${step}${provenance === 'step' ? ',provenance:"simulation"' : ''}})`;
     const executeGuarded = (source: string, at = base) =>
       execute(host, { ...request(at, source), requireRehearsal: true });
     const result = await executeGuarded(program);
+    const title = simulated ? '购课演练' : '购课';
+    const savedStep = async () =>
+      (await readWorkspaceSnapshot(root)).document.stories
+        .find((story) => story.title === title)!
+        .steps.find((item) => item.id === 'requested')!;
     if (provenance === 'derived deadline') {
       const saved =
         result.status === 'needs_approval'
           ? await host.decide(approve(host))
           : result;
       expect(saved).toMatchObject({ status: 'committed', committed: true });
-      expect(
-        (await readWorkspaceSnapshot(root)).document.stories[0]?.steps[0]
-          ?.values,
-      ).toEqual({});
+      expect((await savedStep()).values).toEqual({});
       return;
     }
     const rejected = result;
@@ -1027,20 +1032,20 @@ const flow = Story("购课",{context:sales${provenance === 'story' || provenance
         ? await host.decide(approve(host))
         : repaired;
     expect(saved).toMatchObject({ status: 'committed', committed: true });
-    expect(
-      (await readWorkspaceSnapshot(root)).document.stories[0]?.steps[0]?.values,
-    ).toEqual({
-      expired_at: sample,
-    });
+    const added = await savedStep();
+    expect(added.values).toEqual({ expired_at: sample });
+    expect(added.provenance).toBe(
+      provenance === 'step' ? 'simulation' : undefined,
+    );
     if (saved.status !== 'committed') throw Error(saved.status);
     const after = await workspaceFingerprint(root);
     const historical = await executeGuarded(
-      `const flow = FindStory("购课")\nChangeStep(flow.requested,{remove:["expired_at"]})`,
+      `const flow = FindFulfillmentStory("${title}")\nChangeStep(flow.requested,{remove:["expired_at"]})`,
       saved.base,
     );
     expect(historical).toMatchObject({
       status: 'needs_facts',
-      questions: ['「购课」的「发出」步骤的凭证何时到期？'],
+      questions: [`「${title}」的「发出」步骤的凭证何时到期？`],
     });
     expect(await workspaceFingerprint(root)).toBe(after);
   },
@@ -1087,18 +1092,18 @@ it.each([
 ])(
   'uses a general deadline question and sample instruction for %s evidence',
   async (kind, label) => {
-    const { root, host, base } = await setup();
+    const { root, host, base } = await setup(
+      recordedCourse('课程询报价', { kind, label }),
+    );
     const before = await workspaceFingerprint(root);
-    const program = `${seed}
-const pre = Context("课程询报价",{kind:"pre_contract"})
-const issuer = Role(pre,"发起方",{kind:"party"})
-Assign(FindParty("溪桥课堂"),issuer)
-const quote = Channel(pre,"${label}",{kind:"${kind}",issuer:issuer,subjectMatter:"service"})
-const flow = Story("课程询报价",{context:pre})
+    const program = `const pre = FindContext("课程询报价")
+const issuer = FindRole(pre,"发起方")
+const quote = FindEvidence(pre,"${label}")
+const flow = FindFulfillmentStory("课程询报价")
 Perform(flow,quote,{id:"issued",actor:issuer,activity:"发出",asOf:"2026-08-10T09:00:00+08:00"})`;
     const simulation = program.replace(
-      '{context:pre}',
-      '{context:pre,provenance:"simulation"}',
+      'FindFulfillmentStory("课程询报价")',
+      'FulfillmentStory("询报价演练",{context:pre,provenance:"simulation"})',
     );
     expect(
       await execute(host, {
@@ -1129,19 +1134,12 @@ Perform(flow,quote,{id:"issued",actor:issuer,activity:"发出",asOf:"2026-08-10T
   },
 );
 
-it('rehearses a new story and journey in isolation and waits for a missing business clock', async () => {
-  const { root, host, base, grant } = await setup();
+it('rehearses a recorded story and new assembly in isolation and waits for a missing business clock', async () => {
+  const recorded = recordedCourse('签约');
+  const { root, host, base, grant } = await setup(recorded);
   const before = await workspaceFingerprint(root);
-  const program = `${seed}
-const sales = Context("销售", {kind:"contract"})
-const b = Role(sales,"买方",{kind:"party"})
-const s = Role(sales,"卖方",{kind:"party"})
-Assign(FindParty("溪桥课堂"),s)
-Assign(Person("小林",{domain:domain}),b)
-const agreement = Contract(sales,"购课协议",{buyer:b,seller:s,subject:FindProduct("系统设计入门")})
-const flow = Story("签约",{context:sales})
-Perform(flow,agreement,{id:"signed",actor:b,target:s,activity:"签约"})
-Journey("购课旅程",flow)`;
+  const program = `${missingSigningClock}
+AssembleBusinessStory("购课旅程",flow)`;
   const preview = await execute(host, request(base, program, 'preview'));
   expect(preview).toMatchObject({
     status: 'previewed',
@@ -1149,8 +1147,8 @@ Journey("购课旅程",flow)`;
     rehearsals: ['story', 'journey'].map((kind) => ({
       kind,
       passed: false,
-      compiledCount: 0,
-      totalCount: 1,
+      compiledCount: 1,
+      totalCount: 2,
       gaps: [{ code: 'missing_as_of', stepId: 'signed', introduced: true }],
     })),
   });
@@ -1192,9 +1190,11 @@ Journey("购课旅程",flow)`;
       { code: 'rehearsal.replay', passed: true },
     ]),
   });
-  expect(
-    (await readWorkspaceSnapshot(root)).document.stories[0].steps[0].asOf,
-  ).toBe('2026-08-10T09:00:00+08:00');
+  const [story] = (await readWorkspaceSnapshot(root)).document.stories;
+  expect(story.steps[0]).toEqual(recorded.stories[0].steps[0]);
+  expect(story.steps[1].asOf).toBe('2026-08-10T09:00:00+08:00');
+  expect(story).not.toHaveProperty('provenance');
+  expect(story.steps[1]).not.toHaveProperty('provenance');
 });
 
 it('protects the reviewed field without locking an unrelated sample edit on the same step', async () => {
@@ -1224,7 +1224,7 @@ it('protects the reviewed field without locking an unrelated sample edit on the 
   ];
   await saveWorkspace(root, original.document, original.sourceDigest);
   const program = (values: string) =>
-    `ChangeStep(Step(FindStory(${JSON.stringify(story.title)}), "requested"), {values:{${values}}})`;
+    `ChangeStep(Step(FindFulfillmentStory(${JSON.stringify(story.title)}), "requested"), {values:{${values}}})`;
   const first = await execute(
     host,
     request((await state(host)).base, program('unitPrice:51')),
@@ -1256,7 +1256,7 @@ ChangeRule(FindRule(c,"Total amount"), order.unitPrice)`,
   ],
   [
     'operand',
-    'ChangeStep(Step(FindStory("支付货款"), "requested"), {values:{unitPrice:51}})',
+    'ChangeStep(Step(FindFulfillmentStory("支付货款"), "requested"), {values:{unitPrice:51}})',
   ],
 ])(
   'requires approval when a %s changes an already-reviewed derived target',
@@ -1355,7 +1355,7 @@ Assign(Party("设备站",{domain:domain}),owner)
 const meter = Product("检测仪",{domain:domain})
 const agreement = Contract(rental,"检测仪租用协议",{buyer:renter,seller:owner,subject:meter,rentalDays:{type:Integer(),label:"租用天数"},batchNo:Text()})
 DeclareFields(agreement,{meterCount:{type:Integer(),label:"租用台数",meaning:"本协议约定租用的检测仪台数"}})
-const flow = Story("租用检测仪",{context:rental,provenance:"simulation"})
+const flow = FulfillmentStory("租用检测仪",{context:rental,provenance:"simulation"})
 Perform(flow,agreement,{id:"agreed",actor:renter,target:owner,activity:"签约",asOf:"2026-08-10T09:00:00+08:00",values:{rentalDays:4,batchNo:"B42",meterCount:2}})`;
   const saved = await execute(host, request(base, program));
   expect(saved).toMatchObject({ status: 'committed', committed: true });

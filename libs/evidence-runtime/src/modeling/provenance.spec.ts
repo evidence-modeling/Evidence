@@ -22,6 +22,20 @@ it('preserves simulated samples on disk and through source references, rule outp
   const document = createRehearsablePaymentModel();
   const [payment] = document.stories;
   const [sign, request] = payment.steps;
+  const recorded = {
+    ...payment,
+    id: 'purchase-replay',
+    title: '采购回放',
+    steps: [
+      {
+        ...sign,
+        id: 'recorded',
+        asOf: '2026-01-01T00:05:00Z',
+        values: { id: 'recorded-order', quantity: 2 },
+      },
+    ],
+  };
+  document.stories.push(recorded);
   document.entities
     .find(({ id }) => id === request.workObjectRef)!
     .attributes!.push({
@@ -58,9 +72,9 @@ it('preserves simulated samples on disk and through source references, rule outp
 const buyer = FindRole(c, "买方")
 const seller = FindRole(c, "卖方")
 const contract = FindEvidence(c, "采购合同")
-const s = Story("模拟采购", {context:c, provenance:"simulation"})
+const s = FulfillmentStory("模拟采购", {context:c, provenance:"simulation"})
 Perform(s, contract, {id:"sign", actor:buyer, target:seller, activity:"签署", narration:"买卖双方签署了一份示例采购合同。", asOf:"2026-01-01T00:00:00Z", values:{id:"example-order", quantity:3}})
-const follow = Story("采购回放", {context:c})
+const follow = FindFulfillmentStory("采购回放")
 const instance = Use(follow, s, {as:"sample", through:s.sign})
 Perform(follow, FindEvidence(c,"付款请求"), {id:"request", actor:seller, target:buyer, activity:"发起", asOf:"2026-01-01T00:15:00Z", basedOn:[instance.sign], values:{id:"example-request", expiredAt:"2026-01-01T01:00:00Z", requestedMinorUnits:300}})
 Perform(follow, contract, {id:"other", actor:buyer, target:seller, activity:"签署", provenance:"simulation", asOf:"2026-01-01T01:00:00Z", values:{id:"other-order", quantity:7}})`;
@@ -86,11 +100,13 @@ Perform(follow, contract, {id:"other", actor:buyer, target:seller, activity:"签
       provenance: 'simulation',
       steps: [{ id: 'sign', narration: '买卖双方签署了一份示例采购合同。' }],
     });
-    expect(following.steps[1]).toMatchObject({
+    expect(following).not.toHaveProperty('provenance');
+    expect(following.steps[0]).toEqual(recorded.steps[0]);
+    expect(following.steps[2]).toMatchObject({
       id: 'other',
       provenance: 'simulation',
     });
-    expect(following.steps[0]).not.toHaveProperty('provenance');
+    expect(following.steps[1]).not.toHaveProperty('provenance');
     const reader = new StoryReader(persisted);
     expect(
       reader.read(original.id).projection.scenes[0]?.narrative,
@@ -98,9 +114,14 @@ Perform(follow, contract, {id:"other", actor:buyer, target:seller, activity:"签
       status: 'recorded',
       prose: '买卖双方签署了一份示例采购合同。',
     });
-    expect(reader.read(following.id).projection).toMatchObject({
+    const mixed = reader.read(following.id).projection;
+    expect(mixed.scenes[0]).not.toHaveProperty('provenance');
+    expect(mixed.scenes.slice(1)).toMatchObject([
+      { provenance: 'simulation' },
+      { provenance: 'simulation' },
+    ]);
+    expect(mixed).toMatchObject({
       provenance: 'simulation',
-      scenes: [{ provenance: 'simulation' }, { provenance: 'simulation' }],
       receiptTrace: { prerequisiteScenes: [{ provenance: 'simulation' }] },
     });
     expect(reader.read(payment.id).projection).not.toHaveProperty('provenance');
@@ -165,7 +186,12 @@ Perform(follow, contract, {id:"other", actor:buyer, target:seller, activity:"签
     if (!nestedStep) throw Error('Missing nested occurrence path');
     const nested = await inspectSources(nestedStep, [quantity.field]);
     expect(nested.items).toContainEqual(quantity);
-    expect(items.filter(({ field }) => field === 'asOf')).toMatchObject([
+    const clocks = items.filter(({ field }) => field === 'asOf');
+    const originalClock = clocks.find(
+      (item) => item.value === recorded.steps[0].asOf,
+    );
+    expect(originalClock).not.toHaveProperty('provenance');
+    expect(clocks.filter((item) => item !== originalClock)).toMatchObject([
       { provenance: 'simulation' },
       { provenance: 'simulation' },
       { provenance: 'simulation' },

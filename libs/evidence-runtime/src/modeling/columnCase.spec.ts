@@ -213,10 +213,22 @@ function checkValue(
   field: string,
   value: unknown,
 ) {
+  const deadline = field === 'expired_at';
   expect(report.sources, field).toContainEqual({
     ref,
     field: `values.${field}`,
+    fieldLabel: deadline
+      ? '截止时间'
+      : field.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()),
+    valueType: deadline
+      ? 'timestamp'
+      : typeof value === 'boolean'
+        ? 'bool'
+        : typeof value === 'string'
+          ? 'string'
+          : 'money',
     value,
+    provenance: 'simulation',
   });
 }
 function statusOf(report: Report, ref: ModelingRef) {
@@ -422,19 +434,14 @@ const seller = Role(c,"供应方",{kind:"party"})
 Assign(Party("公司甲",{domain:d}),buyer)
 Assign(Party("公司乙",{domain:d}),seller)
 Contract(c,"采购协议",{buyer:buyer,seller:seller,subject:Product("货物",{domain:d})})`;
-const signFixture = `const c = FindContext("采购合同")
-const contract = FindEvidence(c,"采购协议")
-const story = Story("签署采购协议",{context:c})
-Perform(story,contract,{id:"signed",actor:FindRole(c,"采购方"),target:FindRole(c,"供应方"),activity:"签署",asOf:"2026-03-31T10:00:00Z",values:{quantity:1,total_minor_units:100}})`;
-
 it('saves a high-impact assumption directly and keeps it pending, including after reopen', async () => {
   const purchase = await workspace();
-  const host = await purchase.open();
-  await apply(host, signingFixture, 'procurement definition');
+  const setup = await purchase.open();
+  await apply(setup, signingFixture, 'procurement definition');
   const newFields =
     'DeclareFields(FindEvidence(FindContext("采购合同"),"采购协议"),{quantity:Integer(),totalMinorUnits:Integer()})';
   const probe = await purchase.open({ task: 'duplicate-field-probe' });
-  expect(await execute(host, await request(host, newFields))).toMatchObject({
+  expect(await execute(setup, await request(setup, newFields))).toMatchObject({
     status: 'committed',
   });
   expect(await execute(probe, await request(probe, newFields))).toMatchObject({
@@ -442,7 +449,30 @@ it('saves a high-impact assumption directly and keeps it pending, including afte
     diagnostics: [{ code: 'field.duplicate' }],
   });
   probe.close();
-  await apply(host, signFixture, 'actual signed step');
+  setup.close();
+  const { document, sourceDigest } = await readWorkspaceSnapshot(purchase.root);
+  document.stories.push({
+    type: 'story',
+    id: 'signed-purchase',
+    kind: 'primary',
+    title: '签署采购协议',
+    primaryContextRef: entityId(document, '采购合同'),
+    steps: [
+      {
+        id: 'signed',
+        sequence: 1,
+        actorRef: entityId(document, '采购方'),
+        targetActorRef: entityId(document, '供应方'),
+        workObjectRef: entityId(document, '采购协议'),
+        activity: '签署',
+        asOf: '2026-03-31T10:00:00Z',
+        basedOn: [],
+        values: { quantity: 1, total_minor_units: 100 },
+      },
+    ],
+  });
+  await saveWorkspace(purchase.root, document, sourceDigest);
+  const host = await purchase.open();
   const supporting = `const c = FindContext("采购合同")
 const contract = FindEvidence(c,"采购协议")
 SupportingEvidence(contract,"采购询价原件",{issuer:FindRole(c,"采购方"),reference:Text()})`;
@@ -480,7 +510,7 @@ SupportingEvidence(contract,"采购询价原件",{issuer:FindRole(c,"采购方")
     ]),
   );
   const story = requireValue(before.document.stories[0], 'signed story');
-  const program = `Assume(Step(FindStory("签署采购协议"),"signed"),{impact:"high",category:"pricing_and_derivation",summary:"现付不计折扣",rationale:"折扣条件尚待确认。",currentChoice:"不计折扣",alternatives:[{id:"discount",label:"计入折扣",businessEffect:"结算金额减少。"}]})`;
+  const program = `Assume(Step(FindFulfillmentStory("签署采购协议"),"signed"),{impact:"high",category:"pricing_and_derivation",summary:"现付不计折扣",rationale:"折扣条件尚待确认。",currentChoice:"不计折扣",alternatives:[{id:"discount",label:"计入折扣",businessEffect:"结算金额减少。"}]})`;
   const limited = await purchase.open({
     mode: 'A',
     targets: [{ id: story.id, fields: ['steps'] }],
@@ -531,7 +561,7 @@ SupportingEvidence(contract,"采购询价原件",{issuer:FindRole(c,"采购方")
   expect(
     await execute(
       host,
-      await request(host, 'Remove(FindStory("签署采购协议"))'),
+      await request(host, 'Remove(FindFulfillmentStory("签署采购协议"))'),
     ),
   ).toMatchObject({ status: 'invalid' });
   expect((await readWorkspaceSnapshot(purchase.root)).sourceDigest).toBe(
@@ -544,7 +574,7 @@ SupportingEvidence(contract,"采购询价原件",{issuer:FindRole(c,"采购方")
     before.document,
   );
   const disputeHost = await purchase.open({ task: 'dispute' });
-  const dispute = `const step = Step(FindStory("签署采购协议"),"signed")
+  const dispute = `const step = Step(FindFulfillmentStory("签署采购协议"),"signed")
 Dispute(step,{title:"采购账款争议",challengerRole:"采购方",claim:"应计折扣",field:"totalMinorUnits",evidence:[{step:step,evidenceLabel:"采购协议",field:"totalMinorUnits",explanation:"核对原始条款"}],verdict:"折扣待核对"})`;
   expect(
     await execute(
@@ -1113,6 +1143,7 @@ it('C05 recomputes one/two/changed receipts and rejects duplicate, wrong course 
       ref: rejectedStep,
       field: 'rejectedBy',
       value: await refOf(host, guard, 'rule'),
+      provenance: 'simulation',
     });
     expect(
       invalid.sources.map(({ field }) => field),

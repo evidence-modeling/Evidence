@@ -31,6 +31,10 @@ import { createRuntimeHost } from './host.js';
 import { openEditor } from './editor.js';
 import { readDelivery } from './readDelivery.js';
 import { createWorkspace, readWorkspaceSnapshot } from './workspaces.js';
+import {
+  missingSigningClock,
+  recordedCourse,
+} from '../tests/modeling/recordedCourse.js';
 import { openStandaloneMcp } from './workspaceMcp.js';
 
 const roots: string[] = [];
@@ -38,10 +42,12 @@ afterEach(() => {
   for (const root of roots.splice(0))
     rmSync(root, { recursive: true, force: true });
 });
-async function workspace() {
+async function workspace(
+  document = createEmptyDomainModel({ name: 'before' }),
+) {
   const root = mkdtempSync(path.join(tmpdir(), 'workspace-mcp-'));
   roots.push(root);
-  await createWorkspace(root, createEmptyDomainModel({ name: 'before' }));
+  await createWorkspace(root, document);
   return root;
 }
 const seed = `const domain = Context("课程业务", {kind:"domain"})
@@ -121,22 +127,14 @@ it('owns the standalone workspace lease in read-only R mode and refuses writes',
 });
 
 it('cannot opt out of candidate checks or publish a story without a clock through MCP', async () => {
-  const root = await workspace();
+  const recorded = recordedCourse('签约');
+  const root = await workspace(recorded);
   const mcp = await openStandaloneMcp(root, { mode: 'W' });
   try {
     const { base } = await state(mcp.port.call);
-    const program = `${seed}
-const sales = Context("购课", {kind:"contract"})
-const b = Role(sales,"买方",{kind:"party"})
-const s = Role(sales,"卖方",{kind:"party"})
-Assign(FindParty("溪桥课堂"),s)
-Assign(Person("小林",{domain:domain}),b)
-const agreement = Contract(sales,"购课协议",{buyer:b,seller:s,subject:Product("教材",{domain:domain})})
-const flow = Story("签约",{context:sales})
-Perform(flow,agreement,{id:"signed",actor:b,target:s,activity:"签约"})`;
     expect(
       await mcp.port.call('execute', {
-        ...executeArgs(base, program),
+        ...executeArgs(base, missingSigningClock),
         requireRehearsal: false,
       }),
     ).toMatchObject({
@@ -145,7 +143,9 @@ Perform(flow,agreement,{id:"signed",actor:b,target:s,activity:"签约"})`;
       questions: [expect.stringContaining('发生在什么时间')],
     });
     expect((await state(mcp.port.call)).base).toEqual(base);
-    expect((await readWorkspaceSnapshot(root)).document.stories).toEqual([]);
+    expect((await readWorkspaceSnapshot(root)).document.stories).toEqual(
+      recorded.stories,
+    );
   } finally {
     await mcp.close();
   }

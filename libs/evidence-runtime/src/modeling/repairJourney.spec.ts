@@ -32,7 +32,7 @@ const signedNumber = 'TEST-SIGN-1107';
 const courierAmount = { currency: 'CNY', minorUnits: 85000 };
 
 function repairExample(title: string, intake: string, cents: number) {
-  return `const repair = Story("${title}",{context:c,provenance:"simulation"})
+  return `const repair = FulfillmentStory("${title}",{context:c,provenance:"simulation"})
 const agreement = Perform(repair,contract,{id:"agreement",actor:client,target:shop,activity:"签约",asOf:"2026-01-01T09:00:00Z",values:{terms:"${title === originalTitle ? '逐单报价付款' : monthlyChoice}"}})
 const job = Perform(repair,order,{id:"job",actor:client,target:shop,activity:"送修",asOf:"2026-11-05T09:00:00Z",basedOn:[agreement],values:{channel:"${intake}",expiredAt:"2026-11-12T09:00:00Z"}})
 const fee = Perform(repair,feeNote,{id:"fee",actor:shop,target:client,activity:"报完工费用",asOf:"2026-11-06T09:00:00Z",basedOn:[job],values:{amount:CNY(${cents})}})`;
@@ -63,7 +63,7 @@ const feeNote = FindEvidence(c,"完工费用单")`;
 const billStep = `Perform(repair,bill,{id:"bill",actor:shop,target:client,activity:"出月账单",asOf:"2026-11-30T09:00:00Z",basedOn:[agreement,fee],values:{month:"2026-11",expiredAt:"2026-12-15T09:00:00Z"}})`;
 const correction = `${lookup}
 const contract = FindEvidence(c,"单次维修协议")
-const repair = FindStory("${originalTitle}")
+const repair = FindFulfillmentStory("${originalTitle}")
 const agreement = Step(repair,"agreement")
 const fee = Step(repair,"fee")
 Change(contract,{label:"年度维修协议"})
@@ -80,10 +80,10 @@ const order = FindEvidence(c,"维修工单")
 const bill = FindEvidence(c,"维修月账单")
 ${repairExample(courierTitle, '快递', courierAmount.minorUnits)}
 ${billStep}
-Variation(FindStory("${originalTitle}"),repair,{})`;
+Variation(FindFulfillmentStory("${originalTitle}"),repair,{})`;
 
 const signedConfirmation = `${lookup}
-const repair = FindStory("${courierTitle}")
+const repair = FindFulfillmentStory("${courierTitle}")
 const signed = Confirmation(feeNote,"客户签收确认",{issuer:client,number:Text(),amount:MoneyType("CNY")})
 Require("签收金额与维修费用一致",{kind:"precondition",event:"before_emit",subject:signed},Equal(signed.amount,feeNote.amount))
 Perform(repair,signed,{id:"signed",actor:client,target:shop,activity:"确认维修费用",asOf:"2026-11-30T10:00:00Z",basedOn:[Step(repair,"fee")],values:{number:"${signedNumber}",amount:CNY(${courierAmount.minorUnits})}})`;
@@ -101,7 +101,7 @@ function feeDispute(supplement = false) {
   const verdict = supplement
     ? '本演练的签收金额与维修月账单一致；不代表真实付款。'
     : '报价样本不是客户确认，需要补充签收。';
-  return `const repair = FindStory("${courierTitle}")
+  return `const repair = FindFulfillmentStory("${courierTitle}")
 const fee = Step(repair,"fee")
 Dispute(fee,{title:"快递寄修费用核对",challengerRole:"客户",claim:"${claim}",field:"amount",evidence:[${evidence.join(',')}],verdict:"${verdict}"})`;
 }

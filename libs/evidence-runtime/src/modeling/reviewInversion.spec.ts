@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { storySources } from '@evidence/model-core';
+import { isRecord } from '@evidence/schema';
 import {
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
@@ -40,14 +42,14 @@ Deadline(instruction,{after:instruction.startedAt,within:Hours(24)})
 const receipt = Confirmation(instruction,"${receiptTitle}",{issuer:agent,id:Id(),billId:Id(),paidMinor:Integer()})
 const receiving = FindContext("内容订阅协议")
 InvertDependency(FindEvidence(receiving,"订阅款到账确认"),receipt,{mode:"reuse",role:FindRole(receiving,"订阅到账依据")})
-const example = Story("${providerStoryTitle}",{context:context,provenance:"simulation"})
+const example = FulfillmentStory("${providerStoryTitle}",{context:context,provenance:"simulation"})
 const signed = Perform(example,mandate,{id:"sign",actor:principal,target:agent,activity:"签署",asOf:"2026-08-10T09:10:00Z"})
 const instructed = Perform(example,instruction,{id:"instruct",actor:principal,target:agent,activity:"发代付指令",asOf:"2026-08-10T09:15:00Z",basedOn:[signed],values:{billId:"author-onboarding-and-royalty-bill-1"}})
 const transferred = Perform(example,receipt,{id:"transfer",actor:agent,target:principal,activity:"签发代付回执",asOf:"2026-08-10T10:00:00Z",basedOn:[instructed],values:{id:"cloudbridge-transfer-sample",billId:"author-onboarding-and-royalty-bill-1",paidMinor:3900}})
-const original = FindStory("订阅、确认到账与开通")
-const journey = Journey("${journeyTitle}",original)
-Use(journey,example,{slot:Step(original,"payment-proof-slot"),through:transferred})
-Variation(original,example,{kind:"${variant.variationKind}",journey:journey})`;
+const original = FindFulfillmentStory("订阅、确认到账与开通")
+const assembly = AssembleBusinessStory("${journeyTitle}",original)
+Use(assembly,example,{slot:Step(original,"payment-proof-slot"),through:transferred})
+Variation(original,example,{kind:"${variant.variationKind}",assembly:assembly})`;
 
 const extractDirectReceipt = `const receiving = FindContext("内容订阅协议")
 const provider = FindContext("第三方代付协议")
@@ -280,12 +282,16 @@ it('publishes a new cross-contract receipt on the existing socket only after one
       }),
     ]),
   );
-  expect(saved.stories).toEqual(
-    expect.arrayContaining(before.document.stories),
+  // Disk ordering can change the execution index, not the authored originals.
+  const originals = storySources(before.document);
+  const published = storySources(saved);
+  expect(published.fulfillmentStories).toEqual(
+    expect.arrayContaining(originals.fulfillmentStories),
   );
-  expect(saved.journeys).toEqual(
-    expect.arrayContaining(before.document.journeys),
+  expect(published.businessStories).toEqual(
+    expect.arrayContaining(originals.businessStories),
   );
+  expect(published.domainStories).toEqual(originals.domainStories);
   expect(saved.rules).toEqual(expect.arrayContaining(before.document.rules));
   expect(saved.entities).toContainEqual(posting);
   const journey = saved.journeys.find(({ title }) => title === journeyTitle);
@@ -328,16 +334,28 @@ it('publishes a new cross-contract receipt on the existing socket only after one
       gaps: [],
     });
     if (replay.status !== 'ok') throw Error(`Cannot replay ${title}`);
-    const postingReceipt = replay.sources.find(
+    // A mixed assembly includes the domain prerequisite and returns complete
+    // operation results. Compare the same issued and received fields in both.
+    const fields = replay.sources.flatMap((source) =>
+      source.field === 'result' && isRecord(source.value)
+        ? Object.entries(source.value).map(([name, value]) => ({
+            ref: source.ref,
+            field: `values.${name}`,
+            value,
+          }))
+        : [source],
+    );
+    const postingReceipt = fields.find(
       ({ field }) => field === 'values.receipt_id',
     );
     if (!postingReceipt) throw Error(`Missing posted receipt in ${title}`);
-    const issuedReceipt = replay.sources.find(
+    const issuedReceipt = fields.find(
       ({ field, value }) =>
         field === 'values.id' && value === postingReceipt.value,
     );
     if (!issuedReceipt) throw Error(`Missing issuing receipt in ${title}`);
-    expect(replay.sources, title).toEqual(
+    expect(issuedReceipt.ref).not.toEqual(postingReceipt.ref);
+    expect(fields, title).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           ref: postingReceipt.ref,

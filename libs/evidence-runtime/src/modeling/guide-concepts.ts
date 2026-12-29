@@ -56,7 +56,7 @@ export const conceptGuides = {
     kind: 'guide',
     text: '演练用明确的模拟来源、相容的样本与有时区的时钟验证流程。样本、时间和派生值不证明实际交易、到账、验收或逾期，未标注也不自动证明真实。补记历史必须定位原件、原故事与实际时点；缺失就问。比较假设不改已保存模型。',
     related: [
-      { path: 'eml/journey', when: '在故事或步骤上标注模拟' },
+      { path: 'eml/assembly', when: '在故事或步骤上标注模拟' },
       { path: 'methods/rehearsal', when: '回放已保存流程或只读反事实比较' },
       {
         path: 'patterns/repair-return',

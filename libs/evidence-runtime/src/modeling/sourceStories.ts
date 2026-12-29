@@ -9,7 +9,7 @@ import type {
 } from '@evidence/schema';
 
 type System = DomainStory | FulfillmentStory;
-type Story = BusinessStory | System;
+type SourceStory = BusinessStory | System;
 export interface SourceStep {
   key: string;
   ref: string;
@@ -21,7 +21,7 @@ export interface SourceStep {
   dependencies: Set<string>;
 }
 export interface SourcePath {
-  flow: Story;
+  flow: SourceStory;
   steps: Map<string, SourceStep>;
 }
 
@@ -31,7 +31,7 @@ export const sourceStepKey = (flowId: string, ref: string) =>
 
 export class SourceStories {
   readonly set;
-  readonly stories = new Map<string, Story>();
+  readonly stories = new Map<string, SourceStory>();
   private readonly paths = new Map<string, SourcePath | undefined>();
 
   constructor(private readonly doc: DomainModelDocument) {

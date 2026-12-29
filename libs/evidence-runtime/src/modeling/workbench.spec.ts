@@ -187,7 +187,7 @@ Assign(FindParty("溪桥课堂"),seller)
 Assign(Person("小林",{domain:domain}),buyer)
 const agreement = Contract(sales,"购课协议",{buyer:buyer,seller:seller,subject:Product("教材",{domain:domain}),amount:Integer()})
 Require("金额为正", {kind:"precondition",event:"before_emit",subject:agreement}, GreaterThan(agreement.amount, 0))
-const flow = Story("签约",{context:sales,provenance:"simulation"})
+const flow = FulfillmentStory("签约",{context:sales,provenance:"simulation"})
 const signed = Perform(flow,agreement,{id:"signed",actor:buyer,target:seller,activity:"签约",asOf:"2026-08-10T09:00:00+08:00",values:{amount:50}})
 Assume(signed,{impact:"high",category:"pricing_and_derivation",summary:"暂按场次计费",rationale:"以单次签约为示例",currentChoice:"场次计费",alternatives:[{id:"membership",label:"会员制",businessEffect:"改为周期结算"}]})
 Dispute(signed,{title:"购课费用争议",challengerRole:"买方",claim:"核对应付费用",field:"amount",evidence:[{step:signed,evidenceLabel:"购课协议",field:"amount",explanation:"核对协议金额"}],verdict:"待核对"})`;

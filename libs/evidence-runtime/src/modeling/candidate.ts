@@ -8,7 +8,11 @@ import type {
   ModelingDiagnostic,
   ModelingExecuteResponse,
 } from '@evidence/protocol/modeling';
-import type { DomainModelDocument, RuleCounterexample } from '@evidence/schema';
+import {
+  canonicalStepRef,
+  type DomainModelDocument,
+  type RuleCounterexample,
+} from '@evidence/schema';
 import {
   coveringAuthoredJourneys,
   fragmentCoverage,
@@ -62,6 +66,23 @@ function sameGap(a: Gap, b: Gap): boolean {
   );
 }
 
+function authoredOrigin(plan: AuthoringPlan, storyId: string, stepId?: string) {
+  for (const { command, origin, stepOrigins } of plan.commands) {
+    if (command.op === 'story' && command.story.id === storyId)
+      return (stepId && stepOrigins?.[stepId]) || origin;
+    if (
+      command.op === 'author_sources' &&
+      command.sources.some((source) => source.id === storyId)
+    )
+      return (
+        (stepId && stepOrigins?.[canonicalStepRef(storyId, stepId)]) ||
+        stepOrigins?.[storyId] ||
+        origin
+      );
+  }
+  return undefined;
+}
+
 /** Reuse acceptance's dispatch and exact rule matching to check affected cases. */
 export function validateCandidateCounterexamples(
   before: DomainModelDocument,
@@ -92,7 +113,7 @@ export function validateCandidateCounterexamples(
       example: RuleCounterexample,
       reason: string,
     ) => {
-      const origin = (
+      const origin =
         plan.commands.find(
           ({ command }) =>
             (command.op === 'change_rule' && command.ref === ruleRef) ||
@@ -100,10 +121,10 @@ export function validateCandidateCounterexamples(
               command.rule.counterexamples?.some(
                 ({ storyId, id }) =>
                   storyId === example.storyId && id === example.id,
-              )) ||
-            (command.op === 'story' && command.story.id === example.storyId),
-        ) ?? plan.commands[0]
-      ).origin;
+              )),
+        )?.origin ??
+        authoredOrigin(plan, example.storyId, example.atStepId) ??
+        plan.commands[0].origin;
       if (origin.kind !== 'eml') throw Error('EML 计划缺少源码位置。');
       failures.push({
         code: 'rehearsal.rule_counterexample',
@@ -368,15 +389,6 @@ export function rehearseCandidate(
           code === 'query_target_unbound')
       )
         continue;
-      const authored = plan.commands.find(
-        ({ command }) =>
-          (command.op === 'story' &&
-            command.story.id === (fact?.storyId ?? id)) ||
-          (command.op === 'author_sources' &&
-            command.sources.some(
-              (source) => source.id === (fact?.storyId ?? id),
-            )),
-      );
       const journeyId = lostExample ?? id;
       const flow = plan.commands.find(
         ({ command }) =>
@@ -386,8 +398,7 @@ export function rehearseCandidate(
             command.ref === journeyId),
       );
       const origin =
-        (step && authored?.stepOrigins?.[step.stepId]) ??
-        authored?.origin ??
+        authoredOrigin(plan, fact?.storyId ?? id, step?.stepId) ??
         flow?.origin ??
         plan.commands[0].origin;
       if (origin.kind !== 'eml') throw Error('EML 计划缺少源码位置。');

@@ -16,7 +16,7 @@ const signed = `${payable}
 Assign(Person("小林", {domain: d}), b)
 Assign(Party("平台", {domain: d}), s)
 Deadline(bill, {after: bill.startedAt, within: Hours(24)})
-const flow = Story("购课", {context: c, provenance: "simulation"})
+const flow = FulfillmentStory("购课", {context: c, provenance: "simulation"})
 const signed = Perform(flow, contract, {id: "signed", actor: b, target: s, activity: "签购", asOf: "2026-08-10T09:00:00+08:00"})`;
 const settlement = `${payable}
 const receipt = Confirmation(payment, "平台实收", {issuer: s, amount: MoneyType("CNY"), transaction: Text()})
@@ -34,7 +34,7 @@ export const referenceGuides = {
     title: 'EML 语句、值与定位',
     kind: 'guide',
     text: `EML 是有界的建模语言，不是 JavaScript、Shell、文件操作、内部指令或 JSON 补丁。每行一条语句，用换行隔开，不加分号。const 只绑定本稿值，先声明再引用。记录的每个字段都写成 key: value，不支持 {key} 简写；签名中的 ? 仅表示可选参数，不写进源码。
-Context(label, {kind: kind}) 的 kind 为 domain、contract 或 pre_contract。Party(label, {domain: domain}) 在业务域登记主体。FindContext(label)、FindParty(label) 定位已有对象；Ref("id") 仅接受本轮可见的实体、故事或旅程工具句柄，不接受模型内部 ID 或标题。规则用 FindRule(context, label)，已有关系用 FindLink(kind, source, target)。一起生效的修改放在同一个 program。`,
+Context(label, {kind: kind}) 的 kind 为 domain、contract 或 pre_contract。Party(label, {domain: domain}) 在业务域登记主体。FindContext(label)、FindParty(label) 定位已有对象；Ref("id") 仅接受本轮可见的实体、故事或装配工具句柄，不接受模型内部 ID 或标题。规则用 FindRule(context, label)，已有关系用 FindLink(kind, source, target)。一起生效的修改放在同一个 program。`,
     related: [
       { path: 'eml/edit', when: '定向编辑已有对象及步骤' },
       { path: 'eml/roles', when: '添加角色、主体绑定或能力' },
@@ -161,7 +161,7 @@ Assign(Party("平台", {domain: d}), s)
 const course = Product("入门课", {domain: d})
 const order = Contract(c, "购课协议", {buyer: b, seller: s, subject: course, quantity: Integer(), unitPrice: MoneyType("CNY"), total: MoneyType("CNY")})
 Derive(order.total, Multiply(order.unitPrice, order.quantity))
-const flow = Story("按份购课", {context: c, provenance: "simulation"})
+const flow = FulfillmentStory("按份购课", {context: c, provenance: "simulation"})
 Perform(flow, order, {id: "sign", actor: b, target: s, activity: "签购", asOf: "2026-08-10T09:00:00+08:00", values: {quantity: 3, unitPrice: CNY(1500)}})`,
       },
       {
@@ -177,7 +177,7 @@ Perform(flow, order, {id: "sign", actor: b, target: s, activity: "签购", asOf:
 演练使用带时区的 ISO 8601 时点；业务资料只有日期时不能猜实际时分。分别核对出账、付出和到账时间。若 Request 没有派生截止，新模拟步骤的 Perform 用 values.expiredAt 提供晚于开始时点的样本；有 Deadline 等派生规则就省略该值。不为补样本编造业务期限或新增 Deadline。`,
     related: [
       { path: 'eml/breach', when: '以明确截止比较逾期或断更' },
-      { path: 'eml/journey', when: '为具体步骤设置演练时点' },
+      { path: 'eml/assembly', when: '为具体步骤设置演练时点' },
     ],
     eml: [
       {
@@ -195,16 +195,16 @@ Require("期限内付款", {kind:"precondition", event:"before_emit", subject:pa
   'eml/scenes': {
     title: '按原话组织业务故事、叙述和系统操作',
     kind: 'guide',
-    text: `BusinessStory(title, {provenance:"simulation", inputs?}) 是整段经历。幕、章节、操作的 id 以小写字母或数字开头，后续只用小写字母、数字、点、横线或下划线，如 "read_column"，不用驼峰或中文。inputs、uses 和 bindings 的键统一用小写下划线，引用也保持一致。Narrate(business, {id, text, title?}) 保留非系统行为或未明确原话；Scene(business, systemStory, {id, title?, sectionId?, bindings?}) 引用系统片段，可交替、重复引用。相同 sectionId 的连续片段共用标题。续编先 inspect detail 查原幕，再用 FindBusinessStory(title)、FindDomainStory(title)、FindStory(履约标题) 或当前工具 Ref。可用 Input(business,"item",resource) 补充输入。新 id 追加，同 id 原位补全；保留原话和无关各幕，不重建模型。
+    text: `BusinessStory(title, {provenance:"simulation", inputs?}) 是整段经历。幕、章节、操作的 id 以小写字母或数字开头，后续只用小写字母、数字、点、横线或下划线，如 "read_column"，不用驼峰或中文。inputs、uses 和 bindings 的键统一用小写下划线，引用也保持一致。Narrate(business, {id, text, title?}) 保留非系统行为或未明确原话；Scene(business, systemStory, {id, title?, sectionId?, bindings?}) 引用系统片段，可交替、重复引用。相同 sectionId 的连续片段共用标题。续编先 inspect detail 查原幕，再用 FindBusinessStory(title)、FindDomainStory(title)、FindFulfillmentStory(履约标题) 或当前工具 Ref。可用 Input(business,"item",resource) 补充输入。新 id 追加，同 id 原位补全；保留原话和无关各幕，不重建模型。
 领域：Resource(label, {domain, parent?, roles?, fields?}) 创建资源定义，parent 指同域父资源；roles 只列获准写入的同域当事角色，纯查阅省略。独立资源的领域写角色直接作为 actor，不要 Assign(platform, operator)；合同角色仍按真实身份绑定。若绑定，只能由聚合根或根唯一必需的本地 Party 担任；不要把合同卖方直接指派为另一独立资源的所有者。DomainStory(title, {context, root, inputs?}) 指明聚合根。Create、Update、Replace、Delete 均用 (story, resource, {id, actor, activity, asOf?, uses? ...})；创建子项用 parent，其余写操作需 target；除删除外可写 values。已有资源通过输入引用，不虚构创建步骤。
-履约：FulfillmentStory(title, {context, provenance:"simulation", inputs?})，Perform 凭证详见 eml/journey。系统操作的结果与证明结果的凭证必须分别表达。inputs:{item:resource} 声明所需类型，target:"input.item" 指该实例；本幕可引用先前操作 id。Scene 的 bindings:{item:"input.item"} 连接业务输入，或 {item:"publish#created"} 引用前幕输出。uses:{item:"input.item"} 说明实际使用的资源，basedOn 只引用有依据的凭证。不要把出现顺序写成强制前置。
+履约：FulfillmentStory(title, {context, provenance:"simulation", inputs?})，Perform 凭证详见 eml/assembly。系统操作的结果与证明结果的凭证必须分别表达。inputs:{item:resource} 声明所需类型，target:"input.item" 指该实例；本幕可引用先前操作 id。Scene 的 bindings:{item:"input.item"} 连接业务输入，或 {item:"publish#created"} 引用前幕输出。uses:{item:"input.item"} 说明实际使用的资源，basedOn 只引用有依据的凭证。不要把出现顺序写成强制前置。
 查询：Read 或 List(story, resourceOrEvidence, {id, actor, activity, scope, deniedActors?, queryParams?, asOf?})。Read 详情用 target，可用 entitlement 引用权益输入；List 集合可用 parent。scope 只按事实用 public、own、authorized，public 不可列拒绝者。无完整实例的查询设计不能当成已验收。不要补技术性查询或猜访问权。`,
     related: [
       {
         path: 'patterns/subscription',
         when: '用实收开通权益，再出具回执的跨幕样例',
       },
-      { path: 'eml/journey', when: '凭证的签发、引用和分支' },
+      { path: 'eml/assembly', when: '凭证的签发、引用和分支' },
       { path: 'eml/roles', when: '核对主体及权限' },
       { path: 'methods/first-draft', when: '选择原文支持的最小主线' },
     ],
@@ -225,12 +225,12 @@ Narrate(story, {id:"think", text:"小林想等朋友决定后再报名。"})`,
       },
     ],
   },
-  'eml/journey': {
+  'eml/assembly': {
     title: '履约步骤、单据依据与跨合同装配',
     kind: 'guide',
-    text: `普通分幕用 eml/scenes。FulfillmentStory(title, {context, provenance:"simulation", inputs?})；FindStory(title)；Perform(story, evidence, {id, actor, activity, narration?, asOf?, values?, basedOn?, uses?, target?, provenance?})；Step(story, stableId)。只有跨合同装配才用 Journey(title, rootStory)、Use(story, provider, {as?, through?})。basedOn 指向同笔交接实际用到的上游步骤，不指向先发生的浏览。
-虚拟履约故事标注 provenance:"simulation"；向未标注的故事加虚拟步骤，则在 Perform 标注。新模拟步骤可选遵守约定、前后一致的样本时点。values 只填必要输入和外部观察值（例如能力输出）；无输入则省略。引用、系统时标和派生值由回放补全：下例账单有 Deadline，不填 expiredAt；改数量或单价也不手填总额。
-模板不是旅程里的实例；用已核对的 storyTitle、stepId 与实例路径定位，不用显示序号当标识。只改一个实例时不要改共享模板。`,
+    text: `普通分幕用 eml/scenes。FulfillmentStory(title, {context, provenance:"simulation", inputs?})；FindFulfillmentStory(title)；Perform(story, evidence, {id, actor, activity, narration?, asOf?, values?, basedOn?, uses?, target?, provenance?})；Step(story, stableId)。Use(story, provider, {as?, through?}) 引用前置实例。basedOn 指向同笔交接实际用到的上游步骤，不指向先发生的浏览。
+新建履约故事（含支线）必须标注 provenance:"simulation"。真实记录由宿主建立，有原件和实际时点才用 FindFulfillmentStory 或 Ref 续写；给已有未标注故事追加模拟步骤，只在该步 Perform 标注 provenance:"simulation"。新模拟步骤可选遵守约定、前后一致的样本时点。values 只填必要输入和外部观察值（例如能力输出）；无输入则省略。引用、系统时标和派生值由回放补全：下例账单有 Deadline，不填 expiredAt；改数量或单价也不手填总额。
+按时间线分幕用 BusinessStory(title, {provenance:"simulation"}) 和 Scene；按根履约故事装配前置实例或替换提供方用 AssembleBusinessStory(title, root)，已有装配用 FindAssembly(title)。Use(assembly, provider, {at, through?, overrides?}) 指定前置实例；Use(assembly, provider, {slot, through, inputs?}) 绑定实际接收槽。模板不是装配里的实例；用已核对的 storyTitle、stepId 与实例路径定位，不用显示序号当标识。只改一个实例时不要改共享模板。`,
     related: [
       { path: 'eml/edit', when: '定向修改这一步的样本或时点' },
       { path: 'eml/time', when: '分辨需要输入与由规则派生的截止' },
@@ -240,10 +240,10 @@ Narrate(story, {id:"think", text:"小林想等朋友决定后再报名。"})`,
     eml: [
       {
         program: `${signed}
-const fulfillment = Story("登记账单", {context: c, provenance: "simulation"})
+const fulfillment = FulfillmentStory("登记账单", {context: c, provenance: "simulation"})
 const order = Use(fulfillment, flow, {as: "ordering", through: Step(flow, "signed")})
 Perform(fulfillment, bill, {id: "bill", actor: s, activity: "开票", asOf: "2026-08-10T09:01:00+08:00", values: {amount: CNY(3900)}, basedOn: [Step(order, "signed")]})
-Journey("验证购课", fulfillment)`,
+AssembleBusinessStory("验证购课", fulfillment)`,
       },
     ],
   },
@@ -262,7 +262,7 @@ Counterexample(step, {id: "short-return", title: "只返还一件不能结单", 
   'eml/breach': {
     title: '欠付、超期与故事支线',
     kind: 'guide',
-    text: `Story(title, {context: context, fork: Step(story, stableId), asOf: asOf}) 以确切步骤建立支线，保留原交接依据。只问有无凭证或指定时点的结果时，用 rehearse 的 what_if，不写新故事。
+    text: `FulfillmentStory(title, {context: context, provenance:"simulation", fork: Step(story, stableId), asOf: asOf}) 以确切步骤建立支线，保留原交接依据。只问有无凭证或指定时点的结果时，用 rehearse 的 what_if，不写新故事。
 分开核对约定截止与确认回执。未见确认不等于已处罚；退回余额不等于课程已重新上架；免付资格不自动转给其他账号或课程。`,
     related: [
       { path: 'eml/time', when: '核对推演时钟和截止字段' },
@@ -272,7 +272,7 @@ Counterexample(step, {id: "short-return", title: "只返还一件不能结单", 
       {
         program: `${signed}
 const issued = Perform(flow, bill, {id: "bill", actor: s, activity: "开票", asOf: "2026-08-10T09:01:00+08:00", values: {amount: CNY(3900)}, basedOn: [signed]})
-const branch = Story("付款超期支线", {context: c, provenance: "simulation", fork: issued, asOf: "2026-08-11T09:02:00+08:00"})
+const branch = FulfillmentStory("付款超期支线", {context: c, provenance: "simulation", fork: issued, asOf: "2026-08-11T09:02:00+08:00"})
 Perform(branch, payment, {id: "late", actor: b, activity: "逾期付款", asOf: "2026-08-11T09:03:00+08:00", basedOn: [issued]})`,
       },
     ],
@@ -281,7 +281,7 @@ Perform(branch, payment, {id: "late", actor: b, activity: "逾期付款", asOf: 
     title: '假设、争议与第二例的 EML 签名',
     kind: 'guide',
     text: `Assume(storyOrStep, options) 登记待确认假设。options 包含 impact、category、summary、rationale、currentChoice 和 alternatives（每项有 id、label、businessEffect）。Dispute(step, options) 登记待审争议，options 包含 title、challengerRole、claim、field、evidence（每项有 step、evidenceLabel、field、explanation）、verdict 和可选的 suggestedGapFix。补证沿用原 claim、目标步骤与字段，只提交可核实的新证据。不能在 EML 预设批准状态或伪造原件字段；保存待决记录不等于确认口径。
-Variation(baseStory, secondStory, {}) 关联独立第二例；kind 可为 "pre_contract" 或 "roleify_and_invert_dependency"，后者需在实际使用第二例的新旅程绑定接收槽。若接收确认已引用凭证角色，用 InvertDependency(localConfirmation, alternativeConfirmation, {mode:"reuse",role:existingEvidenceRole}) 接入新提供方。原来为确切直连时，先声明 kind:"evidence" 的新角色，用 InvertDependency(localConfirmation, originalConfirmation, {mode:"reuse",role:newRole}) 抽取，再 Assign(alternativeConfirmation, newRole)。新旅程用 Use(journey, secondStory, {slot:slot, through:proof}) 绑定具体凭证，再登记 Variation(baseStory, secondStory, {kind:"roleify_and_invert_dependency", journey:journey})。保留旧故事和原依据；扩大认可范围由宿主审批。`,
+Variation(baseStory, secondStory, {}) 关联独立第二例；kind 可为 "pre_contract" 或 "roleify_and_invert_dependency"，后者需在实际使用第二例的新装配绑定接收槽。若接收确认已引用凭证角色，用 InvertDependency(localConfirmation, alternativeConfirmation, {mode:"reuse",role:existingEvidenceRole}) 接入新提供方。原来为确切直连时，先声明 kind:"evidence" 的新角色，用 InvertDependency(localConfirmation, originalConfirmation, {mode:"reuse",role:newRole}) 抽取，再 Assign(alternativeConfirmation, newRole)。新装配用 Use(assembly, secondStory, {slot:slot, through:proof}) 绑定具体凭证，再登记 Variation(baseStory, secondStory, {kind:"roleify_and_invert_dependency", assembly:assembly})。保留旧故事和原依据；扩大认可范围由宿主审批。`,
     related: [
       { path: 'methods/review', when: '确认本轮审阅能否改样本、口径或证据' },
       { path: 'methods/alternative', when: '判断是否有真实第二种做法' },
@@ -300,7 +300,7 @@ Variation(baseStory, secondStory, {}) 关联独立第二例；kind 可为 "pre_c
     title: '改动已有对象、规则或单个步骤',
     kind: 'guide',
     text: `Change(target, {label: label}) 改显示名，Remove(target) 只移除明确对象、不级联。目标用已核对的确切名称或本轮句柄定位。用 Ref("id") 定位已有领域，id 替换成实际领域句柄；确需新领域才用 Context(label, {kind:"domain"})。
-ChangeStep(Step(FindStory("故事标题"), "稳定步骤 ID"), {values?, asOf?, remove?, activity?, narration?}) 只修改指定步骤；例如 {values:{returnedUnits: 2}} 只改返还数量，不重写其他值。规则先按归属与名称用 FindRule 定位，再 ChangeRule；公式修订不是改样本。execute 的源码补丁是修退回的稿件，不是更改已保存模型的 JSON 补丁。`,
+ChangeStep(Step(FindFulfillmentStory("故事标题"), "稳定步骤 ID"), {values?, asOf?, remove?, activity?, narration?}) 只修改指定步骤；例如 {values:{returnedUnits: 2}} 只改返还数量，不重写其他值。规则先按归属与名称用 FindRule 定位，再 ChangeRule；公式修订不是改样本。execute 的源码补丁是修退回的稿件，不是更改已保存模型的 JSON 补丁。`,
     related: [
       { path: 'methods/local-edit', when: '核对选区、实例或原件字段' },
       { path: 'eml/rules', when: '需要 ChangeRule 或 Derive 签名' },
@@ -308,7 +308,7 @@ ChangeStep(Step(FindStory("故事标题"), "稳定步骤 ID"), {values?, asOf?, 
     ],
     eml: [
       {
-        program: `${signed}\nChangeStep(Step(FindStory("购课"), "signed"), {asOf: "2026-08-10T10:00:00+08:00"})`,
+        program: `${signed}\nChangeStep(Step(FindFulfillmentStory("购课"), "signed"), {asOf: "2026-08-10T10:00:00+08:00"})`,
       },
     ],
   },

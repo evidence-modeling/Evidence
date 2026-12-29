@@ -1,4 +1,5 @@
 import {
+  canonicalStepRef,
   slugifyIdentifier,
   type DomainModelDocument,
   type DomainStoryAST,
@@ -104,7 +105,12 @@ export class FlowDrafts {
   }
   newSourceId(at: CommandOrigin, kind: SourceKind, title: string) {
     for (const item of this.sourceIndex().values())
-      if (item.type === kind && item.title === title)
+      if (
+        item.type === kind &&
+        item.title === title &&
+        !this.removed.has(item.id) &&
+        !this.writes.has(item.id)
+      )
         reject(
           at,
           'identity.ambiguous',
@@ -130,7 +136,10 @@ export class FlowDrafts {
         kind: source.kind ?? 'primary',
         primaryContextRef: source.contextRef,
         steps: [],
-        ...(source.provenance && { provenance: source.provenance }),
+        prerequisites: source.prerequisites,
+        forkedFrom: source.forkedFrom,
+        fixtures: source.fixtures,
+        provenance: source.provenance,
         inputs: Object.entries(source.inputs).map(([id, entityRef]) => ({
           id,
           entityRef,
@@ -138,15 +147,17 @@ export class FlowDrafts {
       },
     );
   }
-  saveSource(at: CommandOrigin, source: Source) {
+  saveSource(at: CommandOrigin, source: Source, step?: string) {
     if (this.removed.has(source.id))
       reject(at, 'change.conflict', '不能修改已移除的故事。');
     if (source.type === 'fulfillment_story') {
+      this.assertWritable(at, 'story', source.id);
       this.indexFulfillment(source);
       this.writes.delete(source.id);
     }
     this.sourceIndex().set(source.id, source);
     this.sourceEdits.set(source.id, at);
+    if (step) this.locateStep(source.id, step, at);
   }
   story(id: string) {
     return this.stories.get(id);
@@ -164,22 +175,21 @@ export class FlowDrafts {
     }
     const entry = this.entries(kind).get(id);
     if (!entry)
-      reject(at, 'reference.invalid', '找不到此模型中的故事或旅程引用。');
+      reject(
+        at,
+        'reference.invalid',
+        '找不到此模型中的履约故事或业务故事装配。',
+      );
     this.reads.add(id);
     return entry;
   }
   find(at: CommandOrigin, kind: FlowKind, title: string) {
-    if (
-      kind === 'story' &&
-      this.model.readStories.some(
-        (s) => !s.fulfillmentStoryRef && s.title === title,
-      )
-    ) {
+    if (kind === 'story') {
       const source = this.findSource(at, 'fulfillment_story', title);
-      if (!this.stories.has(source.id)) this.indexFulfillment(source);
+      return this.resolve(at, kind, source.id);
     }
-    const entries = this.entries(kind).values();
-    const matches: (DomainStoryAST | DomainJourneyAST)[] = [];
+    const entries = this.journeys.values();
+    const matches: DomainJourneyAST[] = [];
     for (const entry of entries) if (entry.title === title) matches.push(entry);
     if (matches.length !== 1)
       reject(
@@ -229,7 +239,24 @@ export class FlowDrafts {
   rename(at: CommandOrigin, kind: FlowKind, id: string, title: string) {
     const entries = this.entries(kind);
     const entry = entries.get(id);
-    if (!entry) reject(at, 'flow.notFound', '找不到此故事或旅程。');
+    if (!entry) reject(at, 'flow.notFound', '找不到此履约故事或业务故事装配。');
+    if (entry.title === title) return;
+    if (kind === 'story') {
+      for (const other of this.sourceIndex().values())
+        if (
+          other.type === 'fulfillment_story' &&
+          other.title === title &&
+          !this.removed.has(other.id) &&
+          !this.writes.has(other.id)
+        )
+          reject(
+            at,
+            'identity.ambiguous',
+            `「${title}」已存在。`,
+            undefined,
+            true,
+          );
+    }
     for (const other of entries.values()) {
       if (other.id !== id && other.title === title)
         reject(
@@ -240,28 +267,32 @@ export class FlowDrafts {
           true,
         );
     }
-    if (entry.title !== title) {
-      if ('steps' in entry) this.saveStory(at, { ...entry, title });
-      else this.saveJourney(at, { ...entry, title });
-    }
+    if (!('steps' in entry)) this.saveJourney(at, { ...entry, title });
+    else if (this.writes.has(id)) this.saveStory(at, { ...entry, title });
+    else
+      this.saveSource(at, { ...this.source('fulfillment_story', id)!, title });
   }
   remove(at: CommandOrigin, kind: FlowKind, id: string) {
     if (this.writes.has(id) || this.sourceEdits.has(id))
       reject(
         at,
         'change.conflict',
-        '不能移除当前稿中新增或已变更的故事或旅程。',
+        '不能移除当前稿中新增或已变更的故事或装配。',
       );
     if (!this.entries(kind).delete(id))
-      reject(at, 'flow.notFound', '找不到此故事或旅程。');
+      reject(at, 'flow.notFound', '找不到此履约故事或业务故事装配。');
     this.removed.add(id);
   }
   private assertWritable(at: CommandOrigin, kind: FlowKind, id: string) {
     if (this.removed.has(id))
-      reject(at, 'change.conflict', '不能修改当前稿中已移除的故事或旅程。');
+      reject(at, 'change.conflict', '不能修改当前稿中已移除的故事或装配。');
     const other = kind === 'story' ? 'journey' : 'story';
     if (this.entries(other).has(id) || this.reserved.get(id) === other)
-      reject(at, 'change.conflict', `故事和旅程不能共用标识「${id}」。`);
+      reject(
+        at,
+        'change.conflict',
+        `履约故事和业务故事装配不能共用标识「${id}」。`,
+      );
   }
   saveStory(at: CommandOrigin, story: DomainStoryAST, step?: string) {
     this.assertWritable(at, 'story', story.id);
@@ -292,11 +323,12 @@ export class FlowDrafts {
         command: { op: 'story', story },
       });
     }
-    if (step) {
-      let positions = this.positions.get(story.id);
-      if (!positions) this.positions.set(story.id, (positions = new Map()));
-      positions.set(step, at);
-    }
+    if (step) this.locateStep(story.id, step, at);
+  }
+  private locateStep(id: string, step: string, at: CommandOrigin) {
+    let positions = this.positions.get(id);
+    if (!positions) this.positions.set(id, (positions = new Map()));
+    positions.set(step, at);
   }
 
   saveJourney(at: CommandOrigin, journey: DomainJourneyAST) {
@@ -308,25 +340,10 @@ export class FlowDrafts {
     });
   }
   appendTo(commands: PlannedCommand<AuthoringCommand>[], writes: Set<string>) {
-    for (const [id, { origin, command }] of this.writes) {
-      if (command.op === 'story' && !command.story.steps.length)
-        reject(origin, 'story.empty', '故事需要至少一个业务步骤。');
-      if (commands.length >= MAX_PLAN_OPERATIONS)
-        reject(
-          origin,
-          'limit.operations',
-          `展开超过 ${MAX_PLAN_OPERATIONS} 个操作，请分段建模。`,
-        );
-      const steps = this.positions.get(id);
-      commands.push({
-        origin,
-        command,
-        ...(steps && { stepOrigins: Object.fromEntries(steps) }),
-      });
-      writes.add(id);
-    }
+    // Stage all scene providers together before the assemblies that consume them.
     if (this.sourceEdits.size) {
       const sources: Source[] = [];
+      const origins = new Map<string, CommandOrigin>();
       for (const [id, origin] of this.sourceEdits) {
         const source = this.sourceIndex().get(id)!;
         if (
@@ -345,12 +362,36 @@ export class FlowDrafts {
             `展开超过 ${MAX_PLAN_OPERATIONS} 个操作，请分段建模。`,
           );
         sources.push(source);
+        origins.set(id, origin);
+        for (const [step, at] of this.positions.get(id) ?? [])
+          origins.set(canonicalStepRef(id, step), at);
         writes.add(id);
       }
       commands.push({
         origin: this.sourceEdits.get(sources[0].id)!,
         command: { op: 'author_sources', sources },
+        stepOrigins: Object.fromEntries(origins),
       });
+    }
+    for (const [id, { origin, command }] of this.writes) {
+      if (command.op === 'story' && !command.story.steps.length)
+        reject(origin, 'story.empty', '故事需要至少一个业务步骤。');
+      if (
+        commands.length + Math.max(0, this.sourceEdits.size - 1) >=
+        MAX_PLAN_OPERATIONS
+      )
+        reject(
+          origin,
+          'limit.operations',
+          `展开超过 ${MAX_PLAN_OPERATIONS} 个操作，请分段建模。`,
+        );
+      const steps = this.positions.get(id);
+      commands.push({
+        origin,
+        command,
+        ...(steps && { stepOrigins: Object.fromEntries(steps) }),
+      });
+      writes.add(id);
     }
   }
 }

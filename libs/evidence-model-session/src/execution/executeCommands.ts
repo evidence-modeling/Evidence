@@ -1,3 +1,4 @@
+import { ZodError } from 'zod';
 import { DomainModelValidationError } from '@evidence/model-core';
 import type {
   ChangeCommand,
@@ -8,10 +9,12 @@ import type {
 } from '@evidence/model-core/change-plan';
 import {
   AssumptionSchema,
+  canonicalStepRef,
   DisputePlaybackSchema,
   isJsonValue,
   isRecord,
   type DomainModelDocument,
+  type StoryProvenance,
 } from '@evidence/schema';
 import { deleteRelationshipMutator } from '../mutations/relationshipMutations.js';
 import { deleteRuleMutator } from '../mutations/ruleMutations.js';
@@ -45,6 +48,21 @@ export interface CommandObserver {
 export interface PendingAssumptionChoice {
   id: string;
   choice: string;
+}
+
+function checkFulfillmentProvenance(
+  draft: DomainModelDocument,
+  id: string,
+  provenance: StoryProvenance | undefined,
+) {
+  const existing =
+    draft.stories.find((s) => s.id === id) ??
+    draft.readStories.find((s) => s.id === id && !s.rootEntityRef);
+  if (provenance !== (existing ? existing.provenance : 'simulation'))
+    fail(
+      'transaction.invalidSource',
+      '新建履约故事必须标注模拟出处，不能变更已有故事的出处。',
+    );
 }
 
 /** The host has checked the base and envelope. Authority is still checked at
@@ -143,7 +161,14 @@ export function executeCommands(
                 deleteRuleMutator(draft, cmd.ref);
                 break;
               case 'story':
-                requireStory(draft, cmd.ref);
+                if (!draft.stories.some(({ id }) => id === cmd.ref)) {
+                  // A query-only fulfillment has no issuance index. Resolve by
+                  // source kind so this cannot remove a domain resource query.
+                  editStorySources(draft, {
+                    remove: [{ type: 'fulfillment_story', id: cmd.ref }],
+                  });
+                  break;
+                }
                 draft.stories = draft.stories.filter(
                   ({ id }) => id !== cmd.ref,
                 );
@@ -176,8 +201,17 @@ export function executeCommands(
             ctx.flushRoots();
             locations.at = origin;
             const upsert = cmd.sources.map((source) => {
-              if (!isRecord(source) || !isRecord(source.inputs))
+              if (
+                !isRecord(source) ||
+                typeof source.id !== 'string' ||
+                !isRecord(source.inputs)
+              )
                 fail('input.required', '缺少故事及其输入声明。');
+              const sourceOrigin =
+                stepOrigins && Object.hasOwn(stepOrigins, source.id)
+                  ? stepOrigins[source.id]
+                  : origin;
+              locations.at = sourceOrigin;
               const inputs = Object.fromEntries(
                 Object.entries(source.inputs).map(([key, ref]) => [
                   key,
@@ -195,14 +229,26 @@ export function executeCommands(
                     'transaction.invalidSource',
                     '不能用模拟建模指令创建或转换真实记录。',
                   );
+                if (
+                  !Array.isArray(source.scenes) ||
+                  !source.scenes.every(isRecord)
+                )
+                  fail('input.required', '缺少业务故事的幕。');
+                locations.locateSource(source, sourceOrigin, stepOrigins);
                 return { ...source, inputs };
               }
               if (!Array.isArray(source.steps))
                 fail('input.required', '缺少系统故事步骤。');
+              if (source.type === 'fulfillment_story')
+                checkFulfillmentProvenance(draft, source.id, source.provenance);
               // Only bind entity slots. A narrative, sample value or scene alias can equal a new entity key.
               const steps = source.steps.map((step) => {
                 if (!isRecord(step))
                   fail('input.required', '缺少系统故事步骤。');
+                locations.at =
+                  (typeof step.id === 'string' &&
+                    stepOrigins?.[canonicalStepRef(source.id, step.id)]) ||
+                  sourceOrigin;
                 return {
                   ...step,
                   actorRef: ctx.id(step.actorRef),
@@ -221,6 +267,8 @@ export function executeCommands(
                   }),
                 };
               });
+              locations.at = sourceOrigin;
+              locations.locateSource(source, sourceOrigin, stepOrigins);
               return {
                 ...source,
                 inputs,
@@ -231,16 +279,28 @@ export function executeCommands(
                 }),
               };
             });
-            const result = editStorySources(draft, { upsert });
-            for (const source of upsert)
-              locations.positions.set(source.id, origin);
-            observer?.onResult(result);
+            try {
+              const result = editStorySources(draft, { upsert });
+              observer?.onResult(result);
+            } catch (error) {
+              if (error instanceof ZodError) {
+                const [collection, index, ...path] = error.issues[0].path;
+                if (collection === 'upsert' && typeof index === 'number')
+                  locations.at = locations.origin(
+                    upsert[index]?.id,
+                    `upsert.${path.join('.')}`,
+                  );
+              }
+              throw error;
+            }
             break;
           }
           case 'story': {
             if (allowed)
               fail('transaction.invalidSource', '未授权修改跨上下文的故事。');
             const { story } = cmd;
+            if (!scope.allowHostCommands)
+              checkFulfillmentProvenance(draft, story.id, story.provenance);
             const result = stageStoryChanges(
               draft,
               UpsertStoriesInputSchema.parse({

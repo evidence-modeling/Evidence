@@ -297,7 +297,7 @@ function composeScene(flows: Flows, at: Call, [a, b, c]: Value[]): Value {
       reject(at, 'story.scene', '同一章节的幕必须使用相同标题。');
   }
   if (!old || !equalJsonData(old, next))
-    flows.saveSource(origin(at), { ...story, scenes });
+    flows.saveSource(origin(at), { ...story, scenes }, id);
   return { tag: 'effect' };
 }
 
@@ -466,7 +466,7 @@ function appendStep(flows: Flows, at: Call, [a, b, c]: Value[]): SourceStep {
       evidenceRef,
       ...query(at, story, evidenceRef, options),
     };
-    flows.saveSource(pos, { ...story, steps: [...story.steps, step] });
+    flows.saveSource(pos, { ...story, steps: [...story.steps, step] }, id);
     return ref;
   }
   const entity = entityAt(at, b, 'participant');
@@ -512,7 +512,7 @@ function appendStep(flows: Flows, at: Call, [a, b, c]: Value[]): SourceStep {
             };
     }
   }
-  flows.saveSource(pos, { ...story, steps: [...story.steps, step] });
+  flows.saveSource(pos, { ...story, steps: [...story.steps, step] }, id);
   return ref;
 }
 
@@ -624,7 +624,7 @@ export function changeSourceStep(
   if (!equalJsonData(old, step)) {
     next.steps = source.steps.slice();
     next.steps[index] = step;
-    flows.saveSource(origin(at), next);
+    flows.saveSource(origin(at), next, ref.id);
   }
   return { tag: 'effect' };
 }

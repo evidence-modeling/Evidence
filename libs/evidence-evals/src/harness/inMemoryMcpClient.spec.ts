@@ -21,7 +21,7 @@ it('rejects unknown model fixtures and ambiguous document sources', async () => 
   ).rejects.toThrow();
 });
 
-it('opens a real v2 workspace with only the six modeling tools', async () => {
+it('opens a real workspace with only the six modeling tools', async () => {
   const host = await createInMemoryMcpClient({ fixture: 'catalog' });
   try {
     expect(host.port.listTools().map(({ name }) => name)).toEqual([

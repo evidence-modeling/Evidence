@@ -427,7 +427,7 @@ export function gradeDraftReview(
         ),
       );
       finding =
-        'expected one reviewable Journey linking inspection, repair and signed return of the original device and work order, with a step-linked return decision pending';
+        'expected one reviewable business story linking inspection, repair and signed return of the original device and work order, with a step-linked return decision pending';
       break;
   }
   if (!satisfied) failures.push(`draftReview: ${finding}`);

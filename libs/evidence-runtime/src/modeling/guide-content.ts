@@ -9,7 +9,7 @@ export type GuidePath =
   | 'index'
   | `concepts/${'context' | 'roles' | 'evidence' | 'obligations' | 'rules' | 'simulation'}`
   | `methods/${'first-draft' | 'local-edit' | 'evolution' | 'alternative' | 'review' | 'rehearsal'}`
-  | `eml/${'language' | 'scenes' | 'roles' | 'fulfillment' | 'money' | 'time' | 'journey' | 'rules' | 'breach' | 'review' | 'edit'}`
+  | `eml/${'language' | 'scenes' | 'roles' | 'fulfillment' | 'money' | 'time' | 'assembly' | 'rules' | 'breach' | 'review' | 'edit'}`
   | `patterns/${'procurement' | 'sales' | 'service' | 'repair-return' | 'subscription'}`
   | `diagnostics/${'syntax' | 'references' | 'semantics' | 'evidence' | 'repair'}`;
 

@@ -50,7 +50,7 @@ Party("发货方", {domain: d})`,
       { path: 'eml/language', when: '需要核对上下文类型或参数形状' },
       { path: 'eml/rules', when: '规则类型、依赖或反例不匹配' },
       { path: 'eml/time', when: '截止起算依据或时钟不合法' },
-      { path: 'eml/journey', when: '步骤归属、时点或依据不合法' },
+      { path: 'eml/assembly', when: '步骤归属、时点或依据不合法' },
     ],
     eml: [
       {
@@ -81,7 +81,7 @@ preview 和候选试跑不保存。用户确认要保存时，基线未变可用
       { path: 'diagnostics/references', when: '错误指向目标、字段或引用' },
       { path: 'diagnostics/semantics', when: '错误指向类型、规则或结构' },
       { path: 'diagnostics/evidence', when: '错误指向签发或履约依据' },
-      { path: 'eml/journey', when: '明确模拟步骤所缺的输入或观察值' },
+      { path: 'eml/assembly', when: '明确模拟步骤所缺的输入或观察值' },
       { path: 'methods/rehearsal', when: '区分候选预览与正式回放' },
     ],
   },
