@@ -95,7 +95,9 @@ function derive(
     description: label,
     contextRef: target.contextRef,
     target: { entityRef: target.id, attribute },
-    bindings: source ? { origin: { ref: source.id } } : {},
+    ...(source
+      ? { bindings: { origin: { ref: source.id } } }
+      : { bindings: {}, declaredValue: true as const }),
     expression,
     resultType: source ? 'timestamp' : 'money',
   });
@@ -144,7 +146,8 @@ export function createProduct(
     kind: 'thing',
     contextRef: domain.id,
     ...(price !== undefined && {
-      attributes: [field('price', 'money', '售价')],
+      // The declared quote is stored as an evaluable value, not a key calculation.
+      attributes: [{ ...field('price', 'money', '售价'), keyData: false }],
     }),
   });
   if (price !== undefined)

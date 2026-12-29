@@ -276,9 +276,20 @@ export function applyGraphCommand(
       );
       break;
     case 'update_rule': {
-      const input = RuleDraftSchema.parse(command.rule);
+      const definition = { ...command.rule };
+      const existing = draft.rules.find(({ id }) => id === definition.id);
+      // A full update may echo the saved marker, but cannot set or change it.
+      if ('declaredValue' in definition) {
+        if (
+          definition.declaredValue !== true ||
+          existing?.kind !== 'derivation' ||
+          existing.declaredValue !== true
+        )
+          fail('rule.context', 'declaredValue must match the saved rule.');
+        delete definition.declaredValue;
+      }
+      const input = RuleDraftSchema.parse(definition);
       record(input.id);
-      const existing = draft.rules.find(({ id }) => id === input.id);
       if (!existing) fail('rule.notFound', `unknown rule '${input.id}'.`);
       updateRuleDefinition(
         draft,

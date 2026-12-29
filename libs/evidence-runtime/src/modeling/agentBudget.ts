@@ -9,30 +9,6 @@ export interface ModelingGenerationLimits {
   generations: number;
 }
 
-export const DEFAULT_MODELING_TURN_LIMITS: Readonly<ModelingGenerationLimits> =
-  Object.freeze({
-    inputTokens: 64_000,
-    outputTokens: 8_000,
-    generations: 8,
-  });
-const taskDefaults: Readonly<ModelingGenerationLimits> = Object.freeze({
-  inputTokens: 256_000,
-  outputTokens: 32_000,
-  generations: 32,
-});
-export const ModelingContextTargets = Object.freeze({
-  instructions: 1500,
-  tools: 2000,
-  state: 1000,
-  model: 4000,
-  user: 2000,
-  guide: 3000,
-});
-const contextTarget = Object.values(ModelingContextTargets).reduce(
-  (sum, n) => sum + n,
-  0,
-);
-const outputReserve = 2000;
 type Counter = ModelingGenerationLimits;
 const emptyCounter = (): Counter => ({
   inputTokens: 0,
@@ -44,9 +20,13 @@ export type ModelingBudgetPause =
   | 'task_budget'
   | 'context_budget'
   | 'generation_budget';
-export type ModelingBudgetOverride =
-  | 'extended_model_scope'
-  | 'larger_evidence_slice';
+
+export interface ModelingTurnUsage {
+  generations: number;
+  /** Token totals are omitted if any generation did not report complete usage. */
+  inputTokens?: number;
+  outputTokens?: number;
+}
 
 export interface ModelingTurnBudget {
   before(request: PiModelingGeneration): {
@@ -54,25 +34,29 @@ export interface ModelingTurnBudget {
     pause?: ModelingBudgetPause;
   };
   finish(result: PiModelingGenerationResult): void;
-  usage(): ModelingGenerationLimits;
+  usage(): ModelingTurnUsage;
+}
+
+function snapshotLimits(limit: ModelingGenerationLimits | undefined) {
+  if (!limit) return undefined;
+  if (Object.values(limit).some((n) => !Number.isSafeInteger(n) || n < 0))
+    throw Error('modeling.budget_invalid');
+  return { ...limit };
 }
 
 export class ModelingBudget {
   private readonly task: Counter = emptyCounter();
-  private readonly limit: ModelingGenerationLimits;
+  private readonly limit: ModelingGenerationLimits | undefined;
   private readonly calibration = new Map<string, number>();
 
-  constructor(limit: ModelingGenerationLimits = taskDefaults) {
-    if (Object.values(limit).some((n) => !Number.isSafeInteger(n) || n < 0))
-      throw Error('modeling.budget_invalid');
-    this.limit = { ...limit };
+  constructor(limit?: ModelingGenerationLimits) {
+    this.limit = snapshotLimits(limit);
   }
 
-  turn(
-    host: ModelingGenerationLimits,
-    override?: ModelingBudgetOverride,
-  ): ModelingTurnBudget {
+  turn(limits?: ModelingGenerationLimits): ModelingTurnBudget {
+    const host = snapshotLimits(limits);
     const used = emptyCounter();
+    let completeUsage = true;
     let active:
       | { input: number; output: number; raw: number; model: string }
       | undefined;
@@ -85,32 +69,39 @@ export class ModelingBudget {
         if (!Number.isFinite(raw) || raw < 0)
           throw Error('modeling.estimate_invalid');
         const model = `${request.provider}:${request.modelId}`;
-        const input = Math.ceil(raw * (this.calibration.get(model) ?? 1));
-        const turnOutput = host.outputTokens - used.outputTokens;
-        const taskOutput = this.limit.outputTokens - this.task.outputTokens;
+        const scale = this.calibration.get(model) ?? 1;
+        const input = Math.ceil(raw * scale);
+        const minOutput = request.minOutput ?? 1;
+        const turnOutput = host
+          ? host.outputTokens - used.outputTokens
+          : Infinity;
+        const taskOutput = this.limit
+          ? this.limit.outputTokens - this.task.outputTokens
+          : Infinity;
         if (
-          this.task.generations >= this.limit.generations ||
-          input + this.task.inputTokens > this.limit.inputTokens ||
-          taskOutput <= 0
+          this.limit &&
+          (this.task.generations >= this.limit.generations ||
+            input + this.task.inputTokens > this.limit.inputTokens ||
+            taskOutput < minOutput)
         )
           return { output: 0, pause: 'task_budget' };
         if (
-          used.generations >= host.generations ||
-          input + used.inputTokens > host.inputTokens ||
-          turnOutput <= 0
+          host &&
+          (used.generations >= host.generations ||
+            input + used.inputTokens > host.inputTokens ||
+            turnOutput < minOutput)
         )
           return { output: 0, pause: 'turn_budget' };
         const room = request.contextWindow - input;
-        if (room <= 0 || (!override && input > contextTarget))
-          return { output: 0, pause: 'context_budget' };
+        if (room < minOutput) return { output: 0, pause: 'context_budget' };
         const output = Math.min(
-          outputReserve,
           request.maxOutput,
           turnOutput,
           taskOutput,
           room,
         );
-        if (output <= 0) return { output: 0, pause: 'generation_budget' };
+        if (output < minOutput)
+          return { output: 0, pause: 'generation_budget' };
         used.generations++;
         this.task.generations++;
         active = { input, output, raw, model };
@@ -125,9 +116,12 @@ export class ModelingBudget {
           Object.values(usage).every(
             (value) => Number.isSafeInteger(value) && value >= 0,
           );
-        const input = hasUsage && reported ? reported : active.input;
-        const output =
-          hasUsage && (reported || usage.output) ? usage.output : active.output;
+        const measuredInput = hasUsage && !!reported;
+        // Reserve conservatively for configured limits when a stream did not
+        // report usage, without presenting the reservation as measured tokens.
+        const input = measuredInput ? reported : active.input;
+        const output = hasUsage ? usage.output : active.output;
+        completeUsage &&= measuredInput;
         used.inputTokens += input;
         used.outputTokens += output;
         this.task.inputTokens += input;
@@ -142,7 +136,8 @@ export class ModelingBudget {
           );
         active = undefined;
       },
-      usage: () => ({ ...used }),
+      usage: () =>
+        completeUsage ? { ...used } : { generations: used.generations },
     };
   }
 }

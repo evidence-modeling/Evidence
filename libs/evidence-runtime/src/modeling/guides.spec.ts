@@ -60,14 +60,7 @@ it.each(
 it('recalculates the illustrated order when only the quantity changes', () => {
   const example = modelingGuides.money.eml?.[1];
   if (!example) throw Error('Missing order example.');
-  const compiled = compileSource(example.program, { model, base, scope });
-  if (compiled.status !== 'ready') throw Error(JSON.stringify(compiled));
-  const prepared = createModelSession({ document: model }).preparePlan(
-    compiled.plan,
-    scope,
-  );
-  if (prepared.status !== 'prepared') throw Error(JSON.stringify(prepared));
-  const { document } = prepared;
+  const document = prepareExample(example.program);
   const story = document.stories[0]!;
   const sign = story.steps[0]!;
   const refs = new References();
@@ -106,20 +99,75 @@ it('recalculates the illustrated order when only the quantity changes', () => {
   expect(sign.expect).toBeUndefined();
 });
 
-it('rehearses the shipped end-to-end draft and rejects its recorded short return at the same guard', () => {
-  const example = modelingGuides.patterns.entries?.find(({ title }) =>
-    title.startsWith('首稿：'),
-  )?.eml?.[0];
-  if (!example)
-    throw Error('The shipped guide must have a complete first draft.');
-  const compiled = compileSource(example.program, { model, base, scope });
+function prepareExample(program: string) {
+  const compiled = compileSource(program, { model, base, scope });
   if (compiled.status !== 'ready') throw Error(JSON.stringify(compiled));
   const prepared = createModelSession({ document: model }).preparePlan(
     compiled.plan,
     scope,
   );
   if (prepared.status !== 'prepared') throw Error(JSON.stringify(prepared));
-  const document = prepared.document;
+  return prepared.document;
+}
+
+it.each([
+  {
+    topic: 'journey',
+    example: 1,
+    title: '验证购课',
+    kind: 'journey',
+    count: 2,
+  },
+  {
+    topic: 'breach',
+    example: 0,
+    title: '付款超期支线',
+    kind: 'story',
+    count: 3,
+  },
+] as const)(
+  'rehearses the shipped $topic example with a derived request deadline',
+  ({ topic, example, title, kind, count }) => {
+    const program = modelingGuides[topic].eml?.[example]?.program;
+    if (!program) throw Error(`Missing ${topic} guide example`);
+    const document = prepareExample(program);
+    const flow = (
+      kind === 'journey' ? document.journeys : document.stories
+    ).find((flow) => flow.title === title);
+    if (!flow) throw Error(`Missing guide flow ${title}`);
+    const refs = new References();
+    const replay = rehearse(
+      document,
+      {
+        mode: 'replay',
+        base: { revision: 1, digest: digestCanonicalJson(document) },
+        ref: { kind, id: refs.issue(kind, flow.id).id },
+      },
+      refs,
+    );
+    expect(replay).toMatchObject({
+      status: 'ok',
+      passed: true,
+      compiledCount: count,
+      totalCount: count,
+      sources: expect.arrayContaining([
+        expect.objectContaining({
+          field: 'values.expired_at',
+          provenance: 'simulation',
+          value: expect.stringMatching(/^2026-08-11T01:01:00(?:\.000)?Z$/),
+        }),
+      ]),
+    });
+  },
+);
+
+it('rehearses the shipped end-to-end draft and rejects its recorded short return at the same guard', () => {
+  const example = modelingGuides.patterns.entries?.find(({ title }) =>
+    title.startsWith('首稿：'),
+  )?.eml?.[0];
+  if (!example)
+    throw Error('The shipped guide must have a complete first draft.');
+  const document = prepareExample(example.program);
   const [story] = document.stories;
   const rule = document.rules.find(
     (candidate) => candidate.counterexamples?.length,
@@ -163,6 +211,13 @@ it('rehearses the shipped end-to-end draft and rejects its recorded short return
     positive.mode !== 'replay'
   )
     throw Error('No positive steps.');
+  const deadline = positive.sources.find(
+    (source) => source.field === 'values.expired_at',
+  );
+  expect(deadline?.provenance).toBe('simulation');
+  expect(Date.parse(String(deadline?.value))).toBe(
+    Date.parse('2026-08-12T09:10:00+08:00'),
+  );
   const { kind, id } = positive.data.steps[2]!.ref;
   const [[field, value] = []] = Object.entries(counterexample.inputs);
   if (kind !== 'step' || !field || typeof value !== 'number')

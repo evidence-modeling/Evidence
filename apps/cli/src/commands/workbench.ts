@@ -31,7 +31,7 @@ const reasons: Record<Blocked['reason'], string> = {
   stale: '版本已变化；请重新核对',
   unknown: '写入结果未知；请查证原操作',
   denied: '操作未获授权或已被拒绝',
-  budget: '已到本轮预算',
+  budget: '已达到处理上限，任务暂时无法继续',
   failed: '任务未完成',
 };
 function describe(event: ModelingWorkbenchEvent): string[] {

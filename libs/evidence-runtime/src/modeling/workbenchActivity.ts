@@ -83,10 +83,11 @@ const descriptions = {
   denied: '未获授权',
   stale: '模型版本已变化',
   unknown: '写入结果待查证',
-  invalid_arguments: '调用参数不符合要求',
+  invalid_arguments: '系统请求格式不符',
+  guide_cursor_expired: '建模指南的翻页位置已失效',
   duplicate_read: '已有相同结果，没有新增依据',
+  duplicate_write: '已有相同的检查结果',
   draft_required: '需继续修正原工作稿',
-  repair_budget: '已到自动修正上限',
   stopped: '未执行',
   cancelled: '已停止',
   failed: '执行未成功',
@@ -187,8 +188,13 @@ export async function withToolActivity<T extends object>(
     return result;
   } finally {
     const value = field(result, 'status');
-    const outcome =
-      value === 'ok'
+    const expiredGuidePage =
+      tool === 'read_guide' &&
+      value === 'invalid_arguments' &&
+      field(result, 'reason') === 'cursor.expired';
+    const outcome = expiredGuidePage
+      ? 'guide_cursor_expired'
+      : value === 'ok'
         ? field(result, 'passed') === false
           ? 'gaps'
           : 'ok'
@@ -213,7 +219,7 @@ export async function withToolActivity<T extends object>(
           operationId: context.business.operationId,
         }),
       ...business,
-      status: success ? 'completed' : 'failed',
+      status: success || outcome === 'duplicate_write' ? 'completed' : 'failed',
       outcome,
       durationMs: Math.round(performance.now() - start),
       detail: business?.detail ?? summary(result ?? {}, outcome),

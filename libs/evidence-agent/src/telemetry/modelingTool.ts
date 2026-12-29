@@ -60,8 +60,9 @@ export function modelingResult(
       'unknown',
       'stopped',
       'invalid_arguments',
+      'duplicate_read',
+      'duplicate_write',
       'draft_required',
-      'repair_budget',
       'failed',
     );
     const base = record(source?.base);

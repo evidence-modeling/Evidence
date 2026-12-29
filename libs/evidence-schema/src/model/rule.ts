@@ -164,6 +164,8 @@ export const RuleASTSyntaxSchema = z.discriminatedUnion('kind', [
     kind: z.literal('derivation'),
     resultType: ValueTypeSchema,
     target: RuleTargetSchema,
+    // Authored as a fixed value; a replacement with inputs is a computation.
+    declaredValue: z.literal(true).optional(),
   }),
 ]);
 
@@ -181,6 +183,16 @@ export const RuleASTSchema: z.ZodType<
   z.input<typeof RuleASTSyntaxSchema>
 > = RuleASTSyntaxSchema.superRefine((rule, ctx) => {
   const { kind } = rule;
+  if (
+    kind === 'derivation' &&
+    rule.declaredValue &&
+    Object.keys(rule.bindings).length
+  )
+    ctx.addIssue({
+      code: 'custom',
+      path: ['bindings'],
+      message: 'A declared value cannot have rule bindings.',
+    });
   const counterexamples =
     'counterexamples' in rule ? rule.counterexamples : undefined;
   const counterexampleIds = new Set<string>();

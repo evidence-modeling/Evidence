@@ -1,6 +1,5 @@
 import type { ModelingPort } from '@evidence/mcp/modeling';
 import { openEditor } from './editor.js';
-import type { ModelingGrant } from './modeling/index.js';
 import { bindWorkspaceMcp } from './modeling/mcpBinding.js';
 
 export interface StandaloneMcpOptions {
@@ -8,7 +7,6 @@ export interface StandaloneMcpOptions {
   mode?: 'R' | 'W';
   selection?: string;
   now?: () => number;
-  budget?: ModelingGrant['budget'];
 }
 
 export interface StandaloneMcp {

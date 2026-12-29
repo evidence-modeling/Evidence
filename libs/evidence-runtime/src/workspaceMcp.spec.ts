@@ -140,7 +140,7 @@ Perform(flow,agreement,{id:"signed",actor:b,target:s,activity:"签约"})`;
     ).toMatchObject({
       status: 'needs_facts',
       committed: false,
-      questions: [expect.stringContaining('时点')],
+      questions: [expect.stringContaining('发生在什么时间')],
     });
     expect((await state(mcp.port.call)).base).toEqual(base);
     expect((await readWorkspaceSnapshot(root)).document.stories).toEqual([]);

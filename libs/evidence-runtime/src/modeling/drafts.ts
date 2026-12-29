@@ -11,7 +11,7 @@ import {
 const IDLE_TTL_MS = 30 * 60 * 1000;
 const MAX_PROGRAM_BYTES = 64 * 1024;
 const MAX_EDITS = 16;
-const MAX_REPAIRS = 2;
+const FAILURE_HISTORY_SIZE = 128;
 
 type ExecuteArgs = Extract<ModelingRequest, { name: 'execute' }>['arguments'];
 type EditArgs = Extract<ExecuteArgs, { editId: string }>;
@@ -37,7 +37,8 @@ type Failure = {
   base: ModelingBase;
   evidenceVersion: string;
   kind: 'invalid' | 'needs_facts';
-  seen: Set<string>;
+  diagnostics: Set<string>;
+  seenBatches: Set<string>;
   repeated: boolean;
 };
 
@@ -158,11 +159,7 @@ function digest(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-function fingerprints(
-  program: string,
-  diagnostics: ModelingDiagnostic[],
-  evidenceVersion: string,
-): Set<string> {
+function fingerprints(program: string, diagnostics: ModelingDiagnostic[]) {
   const parsed = parseProgram(program);
   const nodes = new Map<string, string>();
   if (parsed.status === 'parsed') {
@@ -245,7 +242,7 @@ function fingerprints(
       );
       nodes.set(position, shape);
     }
-    signatures.add(digest([code, path ?? [], shape, evidenceVersion]));
+    signatures.add(digest([code, path ?? [], shape]));
   }
   return signatures;
 }
@@ -254,7 +251,6 @@ function fingerprints(
 export class Drafts {
   #active: Entry | undefined;
   #failure: Failure | undefined;
-  #usedRepairs = 0;
   #evidenceTurn: string | undefined;
 
   constructor(private readonly now: () => number) {}
@@ -275,7 +271,7 @@ export class Drafts {
   ): { ok: true; draft: Draft } | Rejected {
     const now = this.now();
     const active = this.#at(now);
-    let prior: Entry | undefined;
+    let prior: Draft | undefined;
     if ('editId' in args) {
       if (!active || active.draft.editId !== args.editId)
         return stale(args, '工作稿不存在或已过期，请重新读取模型。');
@@ -295,7 +291,7 @@ export class Drafts {
           '工作稿版本已更新。',
           ['editVersion'],
         );
-      prior = active;
+      prior = draft;
     }
 
     // A fresh program can answer a manual draft's question without patching
@@ -330,24 +326,18 @@ export class Drafts {
     }
     if (sameFailureContext && failure.repeated)
       return denied(args, '相同诊断再次出现；请补充新证据或重新查证模型基线。');
-    const repair =
-      sameFailureContext || prior?.evidenceVersion === evidenceVersion;
-    if (repair && this.#usedRepairs === MAX_REPAIRS)
-      return denied(args, '本任务的两次自动修补已用完。');
 
-    const program =
-      'program' in args ? args.program : patched(args, prior!.draft);
+    const program = 'program' in args ? args.program : patched(args, prior!);
     if (typeof program !== 'string') return program;
     if (!withinLimit(program))
       return denied(args, '工作稿不得超过 UTF-8 64 KiB。');
 
     const draft: Draft = Object.freeze({
-      editId: prior?.draft.editId ?? randomUUID(),
-      editVersion: (prior?.draft.editVersion ?? 0) + 1,
+      editId: prior?.editId ?? randomUUID(),
+      editVersion: (prior?.editVersion ?? 0) + 1,
       program,
-      base: prior?.draft.base ?? Object.freeze({ ...args.base }),
+      base: prior?.base ?? Object.freeze({ ...args.base }),
     });
-    if (repair) this.#usedRepairs++;
     if (!sameFailureContext) this.#failure = undefined;
     // Only an accepted submission consumes the supplement. Keep its evidence epoch,
     // not the user's text, for retry accounting on the resulting draft.
@@ -372,16 +362,25 @@ export class Drafts {
     )
       return previous.repeated;
 
-    const signatures = fingerprints(
-      draft.program,
-      diagnostics,
-      evidenceVersion,
-    );
-    const seen = previous?.seen ?? new Set<string>();
-    let repeated = false;
-    for (const signature of signatures) {
-      if (seen.has(signature)) repeated = true;
-      else seen.add(signature);
+    const signatures = fingerprints(draft.program, diagnostics);
+    // Fixing part of a diagnostic batch is progress. Detect no improvement
+    // and cycles separately, retaining only fingerprints of recent batches.
+    const batch = digest([...signatures].sort());
+    const seenBatches = previous?.seenBatches ?? new Set<string>();
+    let unchanged = !!previous?.diagnostics.size;
+    if (previous) {
+      for (const signature of previous.diagnostics) {
+        if (!signatures.has(signature)) {
+          unchanged = false;
+          break;
+        }
+      }
+    }
+    const repeated = unchanged || seenBatches.has(batch);
+    if (!repeated) {
+      if (seenBatches.size === FAILURE_HISTORY_SIZE)
+        seenBatches.delete(seenBatches.values().next().value!);
+      seenBatches.add(batch);
     }
     this.#failure = {
       draftId: draft.editId,
@@ -389,7 +388,8 @@ export class Drafts {
       base: draft.base,
       evidenceVersion,
       kind,
-      seen,
+      diagnostics: signatures,
+      seenBatches,
       repeated,
     };
     active.expiresAt = now + IDLE_TTL_MS;
@@ -467,12 +467,6 @@ export class Drafts {
   clear(): void {
     this.#active = undefined;
     this.#failure = undefined;
-    this.#usedRepairs = 0;
     this.#evidenceTurn = undefined;
-  }
-
-  remaining(): number {
-    this.#at(this.now());
-    return MAX_REPAIRS - this.#usedRepairs;
   }
 }

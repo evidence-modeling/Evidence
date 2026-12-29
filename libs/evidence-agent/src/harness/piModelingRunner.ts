@@ -8,6 +8,10 @@ import {
   type TranscriptContext,
 } from '@earendil-works/pi-ai';
 import {
+  clampMaxTokensToContext,
+  MIN_ANSWER_TOKENS,
+} from '@earendil-works/pi-ai/api/simple-options';
+import {
   createAgentSessionFromServices,
   createAgentSessionRuntime,
   createAgentSessionServices,
@@ -65,6 +69,7 @@ export interface PiModelingGeneration {
   tools: string[];
   input: PiInputEstimate;
   contextWindow: number;
+  minOutput?: number;
   maxOutput: number;
 }
 
@@ -106,6 +111,8 @@ export interface PiModelingTurn {
     result: PiModelingTurnResult,
   ): Promise<{ status: string; reason?: string }>;
   toolAttempt(name: string, callId: string): void;
+  /** The argument schema rejected a call before it could reach `call`. */
+  toolRejected?(name: string, args: unknown, callId: string): void;
   call(
     name: string,
     args: unknown,
@@ -151,8 +158,10 @@ function estimateContext(
       parts.user += estimate(user);
       continue;
     }
+    // Write receipts and diagnostics describe this turn's generated candidate,
+    // not additional source material selected by a read.
     const part =
-      message.role === 'assistant'
+      message.role === 'assistant' || message.toolName === 'execute'
         ? 'generation'
         : message.toolName === 'read_guide'
           ? 'guide'
@@ -322,6 +331,23 @@ export function createPiModelingRunner({
                 callId: event.toolCallId,
               });
             } else if (event.type === 'tool_execution_end') {
+              // Pi omits the execution duration for errors during preparation.
+              // Do not count errors from turn.call a second time.
+              if (
+                event.isError &&
+                event.durationMs === undefined &&
+                !signal.aborted
+              ) {
+                const call = final?.content.find(
+                  (part) =>
+                    part.type === 'toolCall' && part.id === event.toolCallId,
+                );
+                turn.toolRejected?.(
+                  event.toolName,
+                  call?.type === 'toolCall' ? call.arguments : undefined,
+                  event.toolCallId,
+                );
+              }
               span?.endTool(
                 event.toolName,
                 event.toolCallId,
@@ -339,6 +365,25 @@ export function createPiModelingRunner({
           const stream = session.agent.streamFunction;
           session.agent.streamFunction = async (current, context, options) => {
             signal.throwIfAborted();
+            // Responses adapters round caps below 16 up to the wire minimum.
+            const responses =
+              current.api === 'openai-responses' ||
+              current.api === 'openai-codex-responses' ||
+              current.api === 'azure-openai-responses';
+            // Bedrock negotiates thinking by model name internally and does not
+            // expose that check. Skip optional thinking on either adapter when
+            // the cap cannot fit a manual thinking budget and an answer.
+            const thinkingMayNeedBudget =
+              !!options?.reasoning &&
+              (current.api === 'bedrock-converse-stream' ||
+                (current.api === 'anthropic-messages' &&
+                  !(current as Model<'anthropic-messages'>).compat
+                    ?.forceAdaptiveThinking));
+            const maxOutput =
+              responses || thinkingMayNeedBudget
+                ? clampMaxTokensToContext(current, context, current.maxTokens)
+                : current.maxTokens;
+            const minOutput = responses ? 16 : 1;
             const generation: PiModelingGeneration = {
               attempt: ++attempts,
               modelId: current.id,
@@ -348,10 +393,14 @@ export function createPiModelingRunner({
                 estimateContext(context, turn.input),
               tools: getCurrentTools(context.messages).map((tool) => tool.name),
               contextWindow: current.contextWindow,
-              maxOutput: current.maxTokens,
+              minOutput,
+              maxOutput,
             };
-            const maxTokens = turn.beforeGeneration(generation);
-            if (maxTokens <= 0) {
+            const maxTokens = Math.min(
+              turn.beforeGeneration(generation),
+              maxOutput,
+            );
+            if (maxTokens < minOutput) {
               blocked = true;
               throw Error('modeling.generation_blocked');
             }
@@ -383,9 +432,21 @@ export function createPiModelingRunner({
               finished(aborted ? 'aborted' : 'error');
             };
             try {
-              const events = await stream(current, context, {
+              // Some adapters (such as Anthropic thinking) expand maxTokens up
+              // to the model limit. Apply the approved ceiling to both inputs.
+              const bounded =
+                maxTokens < current.maxTokens
+                  ? { ...current, maxTokens }
+                  : current;
+              const events = await stream(bounded, context, {
                 ...options,
                 maxTokens,
+                // The manual Anthropic mode needs 1024 tokens in addition to
+                // Pi's answer room. Prefer an answer without optional thinking.
+                ...(thinkingMayNeedBudget &&
+                  maxTokens < 1024 + MIN_ANSWER_TOKENS && {
+                    reasoning: undefined,
+                  }),
                 ...(requestHeaders && {
                   headers: {
                     ...options?.headers,

@@ -71,7 +71,6 @@ it('rolls back a whole patch when the second replacement overlaps at three exact
     ],
   });
   expect(drafts.current(draft)).toBe(true);
-  expect(drafts.remaining()).toBe(2);
   const fixed = begin(
     drafts,
     patch(draft, [
@@ -177,13 +176,9 @@ it('binds handles to their own task and exact base; edits renew a 30-minute idle
   expect(
     reject(drafts, patch(renewed, [{ find: 'b', replace: 'c' }])),
   ).toMatchObject({ status: 'stale' });
-  expect(drafts.remaining()).toBe(1);
   const replacement = begin(drafts, { ...common, program: 'c' });
   drafts.discard(replacement.editId);
   expect(drafts.current(replacement)).toBe(false);
-  expect(drafts.remaining()).toBe(1);
-  drafts.clear();
-  expect(drafts.remaining()).toBe(2);
 });
 
 it('rejects renamed and relocated repeats across request IDs and full-text submissions', () => {
@@ -206,45 +201,34 @@ it('rejects renamed and relocated repeats across request IDs and full-text submi
     status: 'denied',
     reason: expect.stringContaining('相同诊断'),
   });
-  expect(drafts.remaining()).toBe(1);
   const refreshed = begin(drafts, renamed, 'facts-2');
   drafts.failure(refreshed, [{ ...invalid, line: 3, column: 3 }], 'invalid');
   expect(begin(drafts, renamed, 'facts-2').editId).not.toBe(refreshed.editId);
-  expect(drafts.remaining()).toBe(0);
 });
 
-it('distinguishes changed targets and paths but caps two accepted automatic repairs for the task', () => {
+it('continues successive repairs that each resolve part of the diagnostic batch', () => {
   const drafts = new Drafts(() => 0);
-  const first = begin(drafts, { ...common, program: example });
-  drafts.failure(first, [invalid], 'invalid');
-  const second = begin(
-    drafts,
-    patch(first, [{ find: '课程', replace: '工作坊' }]),
-  );
-  drafts.failure(second, [invalid], 'invalid');
-  const third = begin(drafts, { ...common, program: example });
-  drafts.failure(third, [{ ...invalid, path: ['alternateRole'] }], 'invalid');
-  expect(
-    reject(drafts, {
-      ...common,
-      operationId: nextOperation,
-      program: 'Party("张三")',
-    }),
-  ).toMatchObject({
-    status: 'denied',
-    reason: expect.stringContaining('两次自动修补已用完'),
-  });
-  const newBase = { ...base, revision: 2 };
-  const onNewBase = begin(drafts, {
+  const names = ['作者', '编者', '审校', '校对'];
+  const first = begin(drafts, {
     ...common,
-    base: newBase,
-    program: example,
+    program: `const local = FindContext("课程")\n${names.map((name) => `FindRole(local, "${name}")`).join('\n')}`,
   });
-  drafts.failure(onNewBase, [invalid], 'invalid');
-  expect(
-    reject(drafts, patch(onNewBase, [{ find: '作者', replace: '讲师' }])),
-  ).toMatchObject({ status: 'denied' });
-  expect(drafts.remaining()).toBe(0);
+  const issues = names.map((_, index) => ({ ...invalid, line: index + 2 }));
+  let draft = first;
+  for (const [index, name] of names.entries()) {
+    expect(drafts.failure(draft, issues.slice(index), 'invalid')).toBe(false);
+    draft = begin(
+      drafts,
+      patch(draft, [
+        {
+          find: `FindRole(local, "${name}")`,
+          replace: `Role(local, "${name}", {kind:"party"})`,
+        },
+      ]),
+    );
+  }
+  expect(draft.program).not.toContain('FindRole');
+  expect(draft.editId).toBe(first.editId);
 });
 
 it('detects an older fingerprint after a different failure in between, but accepts a new baseline', () => {
@@ -301,7 +285,6 @@ it('keeps facts blocked even for full-text rewrites until trusted evidence chang
   const informed = begin(drafts, edit, 'facts-2');
   expect(informed.program).toContain('讲师');
   expect(drafts.current(draft)).toBe(false);
-  expect(drafts.remaining()).toBe(2);
 });
 
 it('only consumes a manual supplement on an accepted replacement at the same baseline', () => {
@@ -325,7 +308,6 @@ it('only consumes a manual supplement on an accepted replacement at the same bas
     program: example.replace('作者', '讲师'),
   });
   expect(replacement.editId).not.toBe(draft.editId);
-  expect(drafts.remaining()).toBe(2);
   drafts.failure(replacement, [invalid], 'needs_facts');
   expect(drafts.repairTarget(base)?.userSupplement).toBeUndefined();
   expect(reject(drafts, { ...common, program: example }).status).toBe(

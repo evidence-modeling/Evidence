@@ -23,7 +23,7 @@ const recoveryByCode: Record<string, Notice> = {
     recovery: 'read',
   },
   invalid_arguments: {
-    text: '查询格式有误，没能查到结果。',
+    text: '系统请求格式不符，操作中断了。',
     recovery: 'read',
   },
   repair_stalled: { text: '自动修正没能解决问题，请手动修改草稿。' },
@@ -41,11 +41,10 @@ const recoveryByCode: Record<string, Notice> = {
   'workspace.uncertain': {
     text: '还不确定有没有保存。恢复连接后先查记录，别重复提交。',
   },
-  repair_budget: { text: '自动修正次数已用完，请手动修改草稿。' },
   generation_budget: { text: '回答太长，没能写完。请分开问。' },
   turn_budget: { text: '这轮已到处理上限。接着问还没弄清的部分就行。' },
   task_budget: { text: '这段对话已到上限，请新建对话。' },
-  context_budget: { text: '材料太多了，请先选一份凭证。' },
+  context_budget: { text: '本轮达到 AI 的信息处理上限，暂时无法继续。' },
 };
 const recoveryByReason: Record<Blocked['reason'], Notice> = {
   facts: { text: '还缺信息，暂时办不了。' },
@@ -60,6 +59,34 @@ const recoveryByReason: Record<Blocked['reason'], Notice> = {
   budget: { text: '这次已到处理上限，请分开问。' },
   failed: { text: '操作中断了。' },
 };
+
+function noticeForBlock(blocked: Blocked, history: Turn['history']): Notice {
+  const { code, reason, sequence } = blocked;
+  if (reason === 'failed' && code === 'invalid_arguments') {
+    // Timeline rows are shown in start order, not result order.
+    let lastTool: Turn['history'][number] | undefined;
+    for (const activity of history) {
+      if (
+        activity.phase === 'tool' &&
+        activity.status !== 'started' &&
+        activity.outcome !== 'stopped' &&
+        activity.sequence < sequence &&
+        (!lastTool || activity.sequence > lastTool.sequence)
+      )
+        lastTool = activity;
+    }
+    if (lastTool?.outcome === 'guide_cursor_expired')
+      return {
+        text: '建模指南的翻页位置已失效，需要从头查阅。',
+        recovery: 'read',
+      };
+  }
+  return (
+    (reason !== 'unknown' && code && Object.hasOwn(recoveryByCode, code)
+      ? recoveryByCode[code]
+      : undefined) ?? recoveryByReason[reason]
+  );
+}
 
 function comparableLine(text: string) {
   return text
@@ -231,10 +258,7 @@ function BlockedNotice({
   latest: boolean;
 }) {
   const { proposal, code, diagnostics, reason } = blocked;
-  const notice =
-    (reason !== 'unknown' && code && Object.hasOwn(recoveryByCode, code)
-      ? recoveryByCode[code]
-      : undefined) ?? recoveryByReason[reason];
+  const notice = noticeForBlock(blocked, turn.history);
   const needsFacts = reason === 'facts' && (!code || code === 'needs_facts');
   const canRepair =
     latest &&
@@ -243,7 +267,7 @@ function BlockedNotice({
     chat.mode === 'W' &&
     blocked.base.revision === chat.scope.revision &&
     (chat.action === 'eml' || chat.action === 'repair') &&
-    (needsFacts || reason === 'invalid' || code === 'repair_budget');
+    (needsFacts || reason === 'invalid');
   const canRetryRead =
     latest &&
     notice.recovery === 'read' &&

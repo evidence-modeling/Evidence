@@ -246,6 +246,10 @@ const contractMetadata = () => {
   metadata.add(RuleASTSchema, {
     allOf: [
       {
+        if: has('declaredValue'),
+        then: fields({ bindings: { maxProperties: 0 } }),
+      },
+      {
         if: has('counterexamples'),
         then: fields({
           counterexamples: {

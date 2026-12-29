@@ -142,8 +142,15 @@ export function executeCommands(
   return executeDraft(before, {
     onError(error, draft) {
       if (observer) observer.onError(error, draft);
-      else if (error instanceof DomainModelValidationError)
+      else if (error instanceof DomainModelValidationError) {
         locations.locateRemovedDependencies(draft, commands);
+        for (const { code, objectId, path } of error.issues)
+          if (
+            code === 'story.input.required' ||
+            code === 'story.observation.required'
+          )
+            locations.locateStoryInput(draft, objectId, path);
+      }
     },
     maintainReads,
     reads,

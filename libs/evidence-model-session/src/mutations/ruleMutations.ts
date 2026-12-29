@@ -124,17 +124,33 @@ export const updateRuleMutator = (
   const rule = draft.rules.find((candidate) => candidate.id === ruleId);
   if (rule === undefined) fail('rule.notFound', `unknown rule '${ruleId}'.`);
   if (
-    ['id', 'type', 'kind', 'contextRef', 'target'].some((key) => key in patch)
+    ['id', 'type', 'kind', 'contextRef', 'target', 'declaredValue'].some(
+      (key) => key in patch,
+    )
   ) {
     fail(
       'rule.context',
-      'id, type, kind, contextRef and target are immutable once a rule is saved.',
+      'id, type, kind, contextRef, target and declaredValue cannot be patched directly.',
     );
   }
   const candidate = { ...rule };
   assignFields(candidate, patch);
+  const becomesComputed =
+    candidate.kind === 'derivation' &&
+    candidate.declaredValue &&
+    Object.keys(candidate.bindings).length > 0;
+  if (becomesComputed && candidate.kind === 'derivation')
+    delete candidate.declaredValue;
   const next = assertRuleWritable(draft, candidate);
   assertRuleCel(draft, next);
+  if (becomesComputed && rule.kind === 'derivation') {
+    const attribute = requireAttribute(
+      requireEntity(draft, rule.target.entityRef),
+      rule.target.attribute,
+    );
+    attribute.keyData = true;
+    delete rule.declaredValue;
+  }
   assignFields(rule, patch);
   return rule;
 };

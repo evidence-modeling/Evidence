@@ -1,13 +1,20 @@
 import { buildStoryDependencyGraph } from '@evidence/model-core';
 import type {
   CommandOrigin,
+  PlanDiagnostic,
   PlannedCommand,
 } from '@evidence/model-core/change-plan';
 import type { DomainModelDocument } from '@evidence/schema';
 
+const stepIndex = (path: string) => /\.steps(?:\.|\[)(\d+)/u.exec(path)?.[1];
+
 /** Retain the origin of each final object and step, including delayed work. */
 export class CommandLocations {
   readonly positions = new Map<string, CommandOrigin>();
+  readonly storyInputs = new Map<
+    string,
+    NonNullable<PlanDiagnostic['storyInput']>
+  >();
   private readonly stepPositions = new Map<
     string,
     (CommandOrigin | undefined)[]
@@ -100,9 +107,43 @@ export class CommandLocations {
     return this.dependencies.get(`${objectId}:${field}`);
   }
 
+  locateStoryInput(
+    document: DomainModelDocument,
+    objectId: string | undefined,
+    path: string,
+  ) {
+    const story = document.stories.find(({ id }) => id === objectId);
+    const index = stepIndex(path);
+    const step = index === undefined ? undefined : story?.steps[Number(index)];
+    const values = path.indexOf('.values.');
+    if (!story || !step || values < 0) return;
+    const name = path.slice(values + '.values.'.length);
+    const entity = document.entities.find(
+      ({ id }) => id === step.workObjectRef,
+    );
+    const field = entity?.attributes?.find((input) => input.name === name);
+    // Copy only the needed scalars before Immer revokes the draft.
+    this.storyInputs.set(path, {
+      storyId: story.id,
+      stepId: step.id,
+      title: story.title,
+      activity: step.activity,
+      simulation:
+        step.provenance === 'simulation' || story.provenance === 'simulation',
+      field: field
+        ? {
+            name,
+            label: field.label,
+            valueType: field.valueType,
+            timeRole: field.timeRole,
+          }
+        : { name },
+    });
+  }
+
   origin(objectId: string | undefined, path: string) {
     if (!objectId) return this.at;
-    const step = /\.steps(?:\.|\[)(\d+)/u.exec(path)?.[1];
+    const step = stepIndex(path);
     const authored =
       step === undefined
         ? undefined

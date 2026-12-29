@@ -603,7 +603,7 @@ describe('modeling protocol v2', () => {
     ).toEqual({ ok: true, result: receipt });
   });
 
-  it('requires an explicit null selection in state and disallows extra budget fields', () => {
+  it('requires an explicit null selection and keeps generation policy out of state', () => {
     const request = accepted('get_state', {}, 'R');
     const data = {
       model: { kind: 'model', id: 'model-1' },
@@ -613,12 +613,6 @@ describe('modeling protocol v2', () => {
       goal: null,
       pending: [],
       guideVersion: 'guide-v1',
-      budget: {
-        inputTokens: 13_500,
-        outputTokens: 2_000,
-        generations: 8,
-        automaticRepairs: 2,
-      },
     };
     const result = { status: 'ok', base, data };
     expect(protocol.serializeResponse(request, result)).toEqual({
@@ -642,14 +636,14 @@ describe('modeling protocol v2', () => {
     expect(
       protocol.serializeResponse(request, {
         ...result,
-        data: { ...data, budget: { ...data.budget, credits: 42 } },
+        data: { ...data, budget: { inputTokens: 9_000 } },
       }),
     ).toMatchObject({
       ok: false,
       error: {
         code: 'invalid_response',
         issues: expect.arrayContaining([
-          expect.objectContaining({ path: ['data', 'budget', 'credits'] }),
+          expect.objectContaining({ path: ['data', 'budget'] }),
         ]),
       },
     });

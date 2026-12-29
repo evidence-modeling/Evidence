@@ -128,7 +128,6 @@ const pauseKind: Record<ModelingTaskPause, Blocked> = {
   stale: 'stale',
   selection_conflict: 'stale',
   no_new_evidence: 'failed',
-  repair_budget: 'budget',
   incomplete: 'failed',
   invalid_arguments: 'failed',
   repair_stalled: 'invalid',
@@ -682,6 +681,7 @@ export async function openModelingWorkbench(
     port: {
       ...port,
       readDraftContext: host.port.readDraftContext,
+      readGenerationLimits: host.port.readGenerationLimits,
       async call(name, args, signal) {
         if (!promptWriteTurn) throw Error('modeling.turn_inactive');
         if (name !== 'rehearse' || !saved) return port.call(name, args, signal);

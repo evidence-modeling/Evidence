@@ -273,7 +273,7 @@ it('does not publish a failed third command, preview, business question or no-op
 });
 
 it.each(['preview', 'expired'] as const)(
-  'retires the repair target after a %s candidate without restoring the spent quota',
+  'retires the repair target after a %s candidate without saving',
   async (ending) => {
     const { host, base, root, grant, advance } = await seeded();
     grant.approveEach = true;
@@ -305,7 +305,6 @@ it.each(['preview', 'expired'] as const)(
     } else {
       expect(candidate).toMatchObject({ status: 'previewed' });
     }
-    expect((await state(host)).data.budget.automaticRepairs).toBe(0);
     expect(await repair(first, '乙', '溪桥课堂')).toMatchObject({
       status: 'stale',
     });
@@ -537,6 +536,176 @@ it('reconciles a lost acknowledgement from the expected source digest without ex
   expect(spy).toHaveBeenCalledOnce();
 });
 
+it.each(['story', 'step', 'unmarked', 'derived deadline'] as const)(
+  'distinguishes a missing request deadline with %s provenance',
+  async (provenance) => {
+    const { root, host, base } = await setup();
+    const before = await workspaceFingerprint(root);
+    const step = 'activity:"发出",asOf:"2026-08-10T09:00:00+08:00"';
+    const program = `${seed}
+const sales = Context("销售", {kind:"contract"})
+const b = Role(sales,"买方",{kind:"party"})
+const s = Role(sales,"卖方",{kind:"party"})
+Assign(FindParty("溪桥课堂"),s)
+Assign(Person("小林",{domain:domain}),b)
+const agreement = Contract(sales,"购课协议",{buyer:b,seller:s,subject:FindProduct("系统设计入门")})
+const bill = Request(agreement,"购课请求",{issuer:b,debtor:s})
+${provenance === 'derived deadline' ? 'Deadline(bill,{after:bill.startedAt,within:Hours(24)})' : ''}
+const flow = Story("购课",{context:sales${provenance === 'story' || provenance === 'derived deadline' ? ',provenance:"simulation"' : ''}})
+  Perform(flow,bill,{id:"requested",actor:b,target:s,${step}${provenance === 'step' ? ',provenance:"simulation"' : ''}})`;
+    const executeGuarded = (source: string, at = base) =>
+      execute(host, { ...request(at, source), requireRehearsal: true });
+    const result = await executeGuarded(program);
+    if (provenance === 'derived deadline') {
+      const saved =
+        result.status === 'needs_approval'
+          ? await host.decide(approve(host))
+          : result;
+      expect(saved).toMatchObject({ status: 'committed', committed: true });
+      expect(
+        (await readWorkspaceSnapshot(root)).document.stories[0]?.steps[0]
+          ?.values,
+      ).toEqual({});
+      return;
+    }
+    const rejected = result;
+    expect(await workspaceFingerprint(root)).toBe(before);
+    if (provenance === 'unmarked') {
+      expect(rejected).toMatchObject({
+        status: 'needs_facts',
+        questions: ['「购课」的「发出」步骤的凭证何时到期？'],
+      });
+      return;
+    }
+    if (rejected.status !== 'invalid') throw Error(JSON.stringify(rejected));
+    expect(rejected.diagnostics).toContainEqual({
+      code: 'story.input.required',
+      line: program.split('\n').length,
+      column: 3,
+      message: expect.stringMatching(
+        /values\.expiredAt.*带时区.*晚于该凭证开始时点.*仅用于模拟演练/,
+      ),
+    });
+    const sample = '2026-08-11T09:00:00+08:00';
+    const repaired = await execute(host, {
+      operationId: randomUUID(),
+      intent: 'apply',
+      requireRehearsal: true,
+      description: '补充模拟到期时间',
+      base,
+      editId: rejected.editId,
+      editVersion: rejected.editVersion,
+      edits: [
+        { find: step, replace: `${step},values:{expiredAt:"${sample}"}` },
+      ],
+    });
+    const saved =
+      repaired.status === 'needs_approval'
+        ? await host.decide(approve(host))
+        : repaired;
+    expect(saved).toMatchObject({ status: 'committed', committed: true });
+    expect(
+      (await readWorkspaceSnapshot(root)).document.stories[0]?.steps[0]?.values,
+    ).toEqual({
+      expired_at: sample,
+    });
+    if (saved.status !== 'committed') throw Error(saved.status);
+    const after = await workspaceFingerprint(root);
+    const historical = await executeGuarded(
+      `const flow = FindStory("购课")\nChangeStep(flow.requested,{remove:["expired_at"]})`,
+      saved.base,
+    );
+    expect(historical).toMatchObject({
+      status: 'needs_facts',
+      questions: ['「购课」的「发出」步骤的凭证何时到期？'],
+    });
+    expect(await workspaceFingerprint(root)).toBe(after);
+  },
+);
+
+it('asks separately about missing business fields and hides the story from context-only grants', async () => {
+  const { root, host, base, open, grant } = await setup(true);
+  const before = await workspaceFingerprint(root);
+  const { document } = await readWorkspaceSnapshot(root);
+  const purchase = document.entities.find(({ label }) => label === '采购');
+  if (!purchase) throw Error('Missing purchasing context');
+  const program = `const c = FindContext("采购")
+DeclareFields(FindEvidence(c,"货款支付申请"),{installments:Integer(),invoiceAmount:MoneyType("CNY")})`;
+  const permitted = await execute(host, {
+    ...request(base, program),
+    requireRehearsal: true,
+  });
+  if (permitted.status !== 'needs_facts')
+    throw Error(JSON.stringify(permitted));
+  expect(permitted.questions).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining('所需的「Installments」是什么？'),
+      expect.stringContaining('所需的「Invoice amount」是什么？'),
+    ]),
+  );
+  const scoped = await open({ ...grant, contexts: [purchase.id] });
+  for (const intent of ['apply', 'preview']) {
+    const args = { ...request(base, program, intent), requireRehearsal: true };
+    expect(await execute(scoped, args)).toEqual({
+      operationId: args.operationId,
+      committed: false,
+      status: 'denied',
+      reason: 'scope.denied',
+    });
+  }
+  expect(scoped.proposal()).toBeUndefined();
+  await scoped.close();
+  expect(await workspaceFingerprint(root)).toBe(before);
+});
+
+it.each([
+  ['rfp', '询价单'],
+  ['proposal', '报价单'],
+])(
+  'uses a general deadline question and sample instruction for %s evidence',
+  async (kind, label) => {
+    const { root, host, base } = await setup();
+    const before = await workspaceFingerprint(root);
+    const program = `${seed}
+const pre = Context("课程询报价",{kind:"pre_contract"})
+const issuer = Role(pre,"发起方",{kind:"party"})
+Assign(FindParty("溪桥课堂"),issuer)
+const quote = Channel(pre,"${label}",{kind:"${kind}",issuer:issuer,subjectMatter:"service"})
+const flow = Story("课程询报价",{context:pre})
+Perform(flow,quote,{id:"issued",actor:issuer,activity:"发出",asOf:"2026-08-10T09:00:00+08:00"})`;
+    const simulation = program.replace(
+      '{context:pre}',
+      '{context:pre,provenance:"simulation"}',
+    );
+    expect(
+      await execute(host, {
+        ...request(base, simulation),
+        requireRehearsal: true,
+      }),
+    ).toMatchObject({
+      status: 'invalid',
+      diagnostics: expect.arrayContaining([
+        expect.objectContaining({
+          code: 'story.input.required',
+          message: expect.stringMatching(
+            /values\.expiredAt.*晚于该凭证开始时点/,
+          ),
+        }),
+      ]),
+    });
+    expect(
+      await execute(host, {
+        ...request(base, program),
+        requireRehearsal: true,
+      }),
+    ).toMatchObject({
+      status: 'needs_facts',
+      questions: ['「课程询报价」的「发出」步骤的凭证何时到期？'],
+    });
+    expect(await workspaceFingerprint(root)).toBe(before);
+  },
+);
+
 it('rehearses a new story and journey in isolation and waits for a missing business clock', async () => {
   const { root, host, base, grant } = await setup();
   const before = await workspaceFingerprint(root);
@@ -567,7 +736,7 @@ Journey("购课旅程",flow)`;
     requireRehearsal: true,
   });
   if (blocked.status !== 'needs_facts') throw Error(JSON.stringify(blocked));
-  expect(blocked.questions[0]).toContain('时点');
+  expect(blocked.questions).toEqual(['「签约」的「签约」步骤发生在什么时间？']);
   const repair = () =>
     execute(host, {
       base,
@@ -883,8 +1052,12 @@ it('exposes relationship endpoints only if both are in scope, never a partial de
   await host.close();
 });
 
-it('uses v2 validation and real transactions over authenticated MCP HTTP', async () => {
-  const { host, base } = await setup();
+it('uses v2 validation and real transactions over authenticated MCP HTTP without exposing generation limits', async () => {
+  const { host, base, grant } = await setup();
+  expect(host.port.readGenerationLimits()).toBeUndefined();
+  const budget = { inputTokens: 10_000, outputTokens: 1_000, generations: 3 };
+  grant.budget = budget;
+  expect(host.port.readGenerationLimits()).toEqual(budget);
   const server = await startModelingHttp(host.port);
   let session: string | undefined;
   try {
@@ -925,6 +1098,19 @@ it('uses v2 validation and real transactions over authenticated MCP HTTP', async
       'rehearse',
       'review',
     ]);
+    const stateTool = listed.result.tools.find(
+      (tool: { name: string }) => tool.name === 'get_state',
+    );
+    expect(JSON.stringify(stateTool)).not.toMatch(/budget|generation limits/i);
+    const state = await call('tools/call', {
+      name: 'get_state',
+      arguments: {},
+    });
+    expect(state.result.structuredContent).toMatchObject({
+      status: 'ok',
+      base,
+    });
+    expect(state.result.structuredContent.data).not.toHaveProperty('budget');
     const result = await call('tools/call', {
       name: 'execute',
       arguments: request(base, seed),
@@ -933,6 +1119,8 @@ it('uses v2 validation and real transactions over authenticated MCP HTTP', async
       status: 'committed',
       base: { revision: 1 },
     });
+    grant.client = 'new client';
+    expect(host.port.readGenerationLimits()).toBeNull();
   } finally {
     await server.close();
   }
