@@ -6878,34 +6878,6 @@
                           ]
                         },
                         {
-                          "type": "frame",
-                          "id": "studio584",
-                          "name": "自动生成顶层集合查阅故事",
-                          "width": "fill_container",
-                          "gap": 8,
-                          "justifyContent": "space_between",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "studio582",
-                              "name": "自动生成顶层集合查阅故事",
-                              "fill": "$ui:muted-foreground",
-                              "fontFamily": "Inter",
-                              "fontSize": "$ui:text-control",
-                              "fontWeight": "normal",
-                              "lineHeight": 1.45,
-                              "content": "自动生成顶层集合查阅故事"
-                            },
-                            {
-                              "id": "studio583",
-                              "type": "ref",
-                              "ref": "ui:DjL5e",
-                              "name": "开启"
-                            }
-                          ]
-                        },
-                        {
                           "id": "studio585",
                           "type": "ref",
                           "ref": "ui:Input",
