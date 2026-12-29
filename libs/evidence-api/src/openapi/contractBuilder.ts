@@ -46,7 +46,10 @@ import { weaveHypermedia } from '../hypermedia/weaver.js';
 import type { ReadCacheContract } from '../projection/cacheContract.js';
 import { applyRoutePolicies } from '../projection/routePolicies.js';
 import { readApiContract } from './apiContract.js';
-import { isProposalContractRead } from '../projection/routeHelpers.js';
+import {
+  grantsAccess,
+  isProposalContractRead,
+} from '../projection/routeHelpers.js';
 import {
   halSelf,
   HAL_MEDIA_TYPE,
@@ -395,6 +398,50 @@ function protocolHeaders(
   };
 }
 
+function accessDescription(route: DeliveryRoute) {
+  const lines = new Set<string>();
+  for (const grant of route.access ?? []) {
+    const roles =
+      grant.scope === 'public' ? '' : `：${grant.roleRefs.join('、')}`;
+    const entitlement =
+      'entitlementTypeRef' in grant
+        ? `；由服务端核验当前权益 ${grant.entitlementTypeRef}`
+        : '';
+    const condition =
+      'condition' in grant && grant.condition
+        ? `；条件：${grant.condition}`
+        : '';
+    lines.add(
+      `${grant.operation} / ${grant.scope}${roles}${entitlement}${condition}`,
+    );
+  }
+  if (!route.access && route.allowedPartyRoleRefs.length)
+    lines.add(`调用角色：${route.allowedPartyRoleRefs.join('、')}`);
+  if (route.allowedCallbackRoleRefs?.length)
+    lines.add(`委托回调：${route.allowedCallbackRoleRefs.join('、')}`);
+  for (const use of route.operationUses ?? []) {
+    if (!grantsAccess(use)) continue;
+    if (
+      use.origin === 'required_dependency' &&
+      use.dependency === 'strong-etag'
+    )
+      lines.add(`仅属主可获取写入版本：${use.actorRef}`);
+    else if (use.system === 'fulfillment' && use.operation !== 'issue')
+      lines.add(`${use.operation} / ${use.scope}：${use.actorRef}`);
+  }
+  const delivery = route.delivery;
+  if (delivery) {
+    lines.add(
+      `交付结果：uses.${delivery.resultUse} 必须是 ${delivery.resourceRef} 的成功写入，写入的 uses.${delivery.requestUse} 必须与 basedOn 的 ${delivery.requestRef} 是同一笔申请。`,
+    );
+    if (delivery.sharedUses)
+      lines.add(`共同事实：${delivery.sharedUses.join('、')}`);
+    if (delivery.invariantRefs)
+      lines.add(`交付不变量：${delivery.invariantRefs.join('、')}`);
+  }
+  return lines.size ? [...lines].join('\n\n') : undefined;
+}
+
 const operationOf = (
   route: DeliveryRoute,
   tags: string[],
@@ -406,6 +453,7 @@ const operationOf = (
   path: route.path,
   operationId: route.operationId,
   summary: route.summary,
+  description: accessDescription(route),
   tags,
   ...(Object.keys(security).length && {
     security: route.requiresAuth ? [security] : [],

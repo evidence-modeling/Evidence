@@ -198,6 +198,7 @@ it('selects domain detail, top-level and nested lists from explicit inputs and p
   story.inputs = [{ id: 'item', entityRef: publisher }];
   const browse: DomainStoryStep = {
     id: 'browse',
+    scope: 'public',
     actingRoleRef: ops,
     entityRef: publisher,
     operation: 'list',
@@ -206,6 +207,7 @@ it('selects domain detail, top-level and nested lists from explicit inputs and p
   const read: DomainStoryStep = {
     ...browse,
     id: 'inspect',
+    scope: 'authorized',
     sequence: 10,
     operation: 'read',
     targetStepRef: 'input.item',
@@ -213,6 +215,8 @@ it('selects domain detail, top-level and nested lists from explicit inputs and p
   const list: DomainStoryStep = {
     ...browse,
     id: 'chapters',
+    actingRoleRef: catalogIds.admin,
+    scope: 'authorized',
     sequence: 1,
     entityRef: chapter,
     parentStepRef: `${story.id}#inspect`,

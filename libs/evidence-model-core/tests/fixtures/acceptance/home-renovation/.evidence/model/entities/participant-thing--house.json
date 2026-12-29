@@ -6,6 +6,18 @@
   "name": "House",
   "label": "房屋",
   "contextRef": "ae9b898f-3ce9-5244-824f-c7964bb23a20",
+  "access": [
+    {
+      "operation": "read",
+      "scope": "authorized",
+      "roleRefs": ["06a3e503-e8c7-55de-b8aa-fdeeda9eca56"]
+    },
+    {
+      "operation": "list",
+      "scope": "authorized",
+      "roleRefs": ["06a3e503-e8c7-55de-b8aa-fdeeda9eca56"]
+    }
+  ],
   "attributes": [
     {
       "name": "id",

@@ -1,5 +1,15 @@
 import type { EvidenceKind } from '@evidence/schema';
 import type { DeliveryRoute } from './routes.js';
+import type { OperationUse } from '../schemas/apiProjectionSchema.js';
+
+/** An expected authorization rejection is an assertion, never a grant. */
+export function grantsAccess(use: OperationUse) {
+  return (
+    use.expectedStatus !== 401 &&
+    use.expectedStatus !== 403 &&
+    !(use.expectedStatus === 404 && use.actorSlot === 'foreign')
+  );
+}
 
 export type RouteLifecycleStage = 'pre_contract' | 'signing' | 'fulfillment';
 

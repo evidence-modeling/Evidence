@@ -4,6 +4,7 @@ import {
   DYNAMIC_PROBLEM_CONTRACTS,
   fixedProblem,
 } from '@evidence/delivery-contracts';
+import { DeliverySchema, ParticipantAccessSchema } from '@evidence/schema';
 import { z } from 'zod';
 
 const text = z.string();
@@ -95,6 +96,7 @@ const use = {
   actorSlot: z.enum(['primary', 'foreign']).optional(),
   targetRef: nonempty.optional(),
   entitlementRef: nonempty.optional(),
+  entitlementTypeRef: nonempty.optional(),
   deniedActorRefs: uniqueStrings.optional(),
   expectedStatus: z.int().min(400).max(599).optional(),
   scope: z.enum(['actor', 'public', 'own', 'authorized']),
@@ -180,6 +182,8 @@ const route = z.looseObject({
     .optional(),
   requiresAuth: z.boolean().optional(),
   operationUses: z.array(operationUseSchema).min(1).optional(),
+  access: ParticipantAccessSchema.optional(),
+  delivery: DeliverySchema.optional(),
   idempotencyHeader: z
     .strictObject({
       name: nonempty,

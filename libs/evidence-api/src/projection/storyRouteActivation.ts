@@ -1,7 +1,8 @@
 import { fixedProblem } from '@evidence/delivery-contracts';
 import type { DomainModelDocument } from '@evidence/schema';
 import { errorDiagnostic } from '../diagnostics.js';
-import { compileOperationUses, grantsAccess } from './operationUses.js';
+import { compileOperationUses } from './operationUses.js';
+import { grantsAccess } from './routeHelpers.js';
 import type { DeliveryRoute } from './routes.js';
 
 /** Candidate addresses never grant access. A denial only tests an existing grant. */
@@ -34,7 +35,7 @@ export function resolveEffectiveRoutes(
         grants.some(
           (other) =>
             use.scope === other.scope &&
-            use.entitlementRef === other.entitlementRef &&
+            use.entitlementTypeRef === other.entitlementTypeRef &&
             (other.scope === 'public' ||
               use.deniedActorRefs!.includes(other.actorRef)),
         ),
@@ -62,37 +63,65 @@ export function resolveEffectiveRoutes(
         grants.some(
           (use) => use.scope === 'own' || use.scope === 'authorized',
         ));
-    const restricted = reading || denied || !!route.domainWrite;
+    const { access: declared, allowedCallbackRoleRefs, ...shape } = route;
+    const callbacks = allowedCallbackRoleRefs?.filter((role) =>
+      roles.has(role),
+    );
+    const access = declared?.flatMap((grant): (typeof grant)[] => {
+      const covered = grants.filter(
+        (use) =>
+          (use.origin === 'explicit' &&
+            use.operation === grant.operation &&
+            (!reading || use.scope === grant.scope) &&
+            use.entitlementTypeRef ===
+              ('entitlementTypeRef' in grant
+                ? grant.entitlementTypeRef
+                : undefined)) ||
+          (use.origin === 'required_dependency' &&
+            grant.operation === 'read' &&
+            !('entitlementTypeRef' in grant) &&
+            (use.dependency !== 'strong-etag' ||
+              !('condition' in grant && grant.condition))),
+      );
+      if (grant.scope === 'public') return covered.length ? [grant] : [];
+      const roleRefs = grant.roleRefs.filter((role) =>
+        covered.some((use) => use.actorRef === role),
+      );
+      return roleRefs.length ? [{ ...grant, roleRefs }] : [];
+    });
     effectiveRoutes.push({
-      ...route,
+      ...shape,
       activatedByStories: sources,
       operationUses: uses,
       ...(protectedRead && { requiresAuth: true }),
-      ...(restricted && {
-        allowedPartyRoleRefs: publicRead
-          ? []
-          : [...roles]
-              .filter((role) => !route.allowedCallbackRoleRefs?.includes(role))
-              .sort(),
-        ...(route.allowedCallbackRoleRefs && {
-          allowedCallbackRoleRefs: route.allowedCallbackRoleRefs.filter(
-            (role) => roles.has(role),
+      ...(access?.length && { access }),
+      ...(route.domainWrite && {
+        domainWrite: {
+          ...route.domainWrite,
+          ownerRoleRefs: route.domainWrite.ownerRoleRefs.filter((role) =>
+            roles.has(role),
           ),
-        }),
-        responses:
-          publicRead ||
-          route.responses.some(
-            (r) => r.status === fixedProblem('role.forbidden').status,
-          )
-            ? route.responses
-            : [
-                ...route.responses,
-                {
-                  status: fixedProblem('role.forbidden').status,
-                  description: '无权查阅',
-                },
-              ],
+        },
       }),
+      allowedPartyRoleRefs: publicRead
+        ? []
+        : [...roles]
+            .filter((role) => !route.allowedCallbackRoleRefs?.includes(role))
+            .sort(),
+      ...(callbacks?.length && { allowedCallbackRoleRefs: callbacks }),
+      responses:
+        publicRead ||
+        route.responses.some(
+          (r) => r.status === fixedProblem('role.forbidden').status,
+        )
+          ? route.responses
+          : [
+              ...route.responses,
+              {
+                status: fixedProblem('role.forbidden').status,
+                description: '无权查阅',
+              },
+            ],
     });
   }
   return {

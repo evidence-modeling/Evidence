@@ -1,4 +1,8 @@
-import { createReadStoryResolver, storySources } from '@evidence/model-core';
+import {
+  createReadStoryResolver,
+  resolveParticipantAccess,
+  storySources,
+} from '@evidence/model-core';
 import {
   expectedStoryRejectionStatus,
   isPartyRole,
@@ -10,7 +14,7 @@ import {
   type ReadStoryStep,
 } from '@evidence/schema';
 import type { DeliveryRoute } from './routes.js';
-import { isCanonicalDetailRoute } from './routeHelpers.js';
+import { grantsAccess, isCanonicalDetailRoute } from './routeHelpers.js';
 import { weaveHypermedia, type HypermediaGraph } from '../hypermedia/weaver.js';
 import { errorDiagnostic, type Diagnostic } from '../diagnostics.js';
 
@@ -169,13 +173,13 @@ function domainReferences(
   return lookup;
 }
 
-/** Select a candidate without granting it to the caller. */
-export function bindDomainOperation(
+/** Return the selected type along with the route; a scene reference is not a policy key. */
+export function domainBinding(
   model: DomainModelDocument,
   routes: readonly DeliveryRoute[],
   story: AggregateStory,
   step: DomainStoryStep,
-): DeliveryRoute | undefined {
+) {
   const { operation, entityRef, actingRoleRef, halRel } = step;
   const query = operation === 'list' || operation === 'read';
   const actor = model.entities.find(({ id }) => id === actingRoleRef);
@@ -237,13 +241,47 @@ export function bindDomainOperation(
     !Object.values(route.parameterEntityRefs).includes(story.rootEntityRef)
   )
     return undefined;
-  if (
-    !expectsDenial(step) &&
-    (!query || route.allowedPartyRoleRefs.length) &&
-    !route.allowedPartyRoleRefs.includes(actingRoleRef)
-  )
-    return undefined;
-  return route;
+  const entitlementTypeRef = lookup(step.entitlementRef)?.entityRef;
+  const entity = model.entities.find((e) => e.id === entityRef);
+  if (entity?.category !== 'participant') return;
+  if (!expectsDenial(step)) {
+    const grant = resolveParticipantAccess(
+      entity,
+      operation,
+      actingRoleRef,
+      entitlementTypeRef,
+    );
+    if (
+      !grant ||
+      (query && grant.scope !== (step.scope ?? 'authorized')) ||
+      (grant.scope !== 'public' &&
+        !route.allowedPartyRoleRefs.includes(actingRoleRef))
+    )
+      return;
+    if (
+      route.operationUses &&
+      !route.operationUses.some(
+        (use) =>
+          use.origin === 'explicit' &&
+          use.operation === operation &&
+          use.actorRef === actingRoleRef &&
+          use.entitlementTypeRef === entitlementTypeRef &&
+          (!query || use.scope === grant.scope) &&
+          grantsAccess(use),
+      )
+    )
+      return;
+  }
+  return { route, entitlementTypeRef };
+}
+
+export function bindDomainOperation(
+  model: DomainModelDocument,
+  routes: readonly DeliveryRoute[],
+  story: AggregateStory,
+  step: DomainStoryStep,
+): DeliveryRoute | undefined {
+  return domainBinding(model, routes, story, step)?.route;
 }
 
 export function bindReadStories(
@@ -252,6 +290,7 @@ export function bindReadStories(
 ) {
   const diagnostics: Diagnostic[] = [];
   const bindings = new Map<string, DeliveryRoute>();
+  const entitlementTypes = new Map<string, string>();
   const results = new Map<string, DeliveryRoute[]>();
   const entities = new Map(model.entities.map((e) => [e.id, e]));
   const resolveReadStory = createReadStoryResolver(model);
@@ -269,7 +308,7 @@ export function bindReadStories(
         ),
       );
     const bound = new Map<number, DeliveryRoute>();
-    for (const { step, index, source } of steps) {
+    for (const { step, index, source, entitlement } of steps) {
       const key = `${story.id}#${step.id}`;
       const carrier =
         source?.kind === 'read' ? bound.get(source.index) : source;
@@ -296,12 +335,29 @@ export function bindReadStories(
         graph,
       );
       const actor = entities.get(step.actorRef);
+      const entity = entities.get(step.targetEntityRef);
+      const query = step.readKind.endsWith('_collection') ? 'list' : 'read';
+      const rightType =
+        entitlement?.kind === 'read'
+          ? bound.get(entitlement.index)?.entityRef
+          : entitlement?.entityRef;
+      const right = rightType && entities.get(rightType);
       if (
         !route ||
         !isPartyRole(actor) ||
+        (step.entitlementRef &&
+          (!right ||
+            right.category !== 'participant' ||
+            entity?.category !== 'participant')) ||
         (!expectsDenial(step) &&
-          route.allowedPartyRoleRefs.length &&
-          !route.allowedPartyRoleRefs.includes(step.actorRef))
+          ((entity?.category === 'participant' &&
+            resolveParticipantAccess(entity, query, step.actorRef, rightType)
+              ?.scope !== (step.scope ?? 'authorized')) ||
+            (route.allowedPartyRoleRefs.length > 0 &&
+              !route.allowedPartyRoleRefs.includes(step.actorRef)) ||
+            (entity?.category === 'evidence' &&
+              !route.allowedPartyRoleRefs.length &&
+              step.scope !== 'public')))
       ) {
         diagnostics.push(
           errorDiagnostic(
@@ -328,7 +384,8 @@ export function bindReadStories(
       }
       bound.set(index, route);
       bindings.set(key, route);
+      if (rightType) entitlementTypes.set(key, rightType);
     }
   }
-  return { bindings, diagnostics, results };
+  return { bindings, diagnostics, results, entitlementTypes };
 }

@@ -17,6 +17,7 @@ interface ResolvedReadStoryStep {
   index: number;
   step: Readonly<ReadStoryStep>;
   source: ReadStorySource | undefined;
+  entitlement?: ReadStorySource;
 }
 
 interface ReadStoryPrerequisiteIssue {
@@ -108,29 +109,32 @@ export function createReadStoryResolver(
         (b.step.sourcePosition ?? b.step.sequence),
     );
     for (const entry of steps) {
-      const { id, sourceStepRef } = entry.step;
-      if (sourceStepRef !== undefined) {
+      const { id, sourceStepRef, entitlementRef } = entry.step;
+      function resolve(sourceStepRef: string): ReadStorySource | undefined {
         const ref = sourceStepRef.startsWith(`${story.id}#`)
           ? sourceStepRef.slice(story.id.length + 1)
           : sourceStepRef;
         const fact = issued.get(ref);
         if (!fact) {
-          entry.source = sources.get(ref);
-          if (!entry.source && ref === sourceStepRef && !local?.has(ref)) {
+          const source = sources.get(ref);
+          if (source) return source;
+          if (ref === sourceStepRef && !local?.has(ref)) {
             const output = inherited?.get(ref);
-            if (output)
-              entry.source = { kind: 'prerequisite', entityRef: output.type };
+            if (output) return { kind: 'prerequisite', entityRef: output.type };
           }
         } else if (
           expectedStoryRejectionStatus(fact) === undefined &&
           (fact.sourcePosition ?? fact.sequence) <
             (entry.step.sourcePosition ?? entry.step.sequence)
         )
-          entry.source = {
+          return {
             kind: 'prerequisite',
             entityRef: fact.workObjectRef,
           };
+        return undefined;
       }
+      if (sourceStepRef) entry.source = resolve(sourceStepRef);
+      if (entitlementRef) entry.entitlement = resolve(entitlementRef);
       if (
         !entry.step.readKind.endsWith('_collection') &&
         expectedStoryRejectionStatus(entry.step) === undefined

@@ -20,6 +20,7 @@ function publicationModel() {
   const product = model.entities.find((e) => e.key === 'thing.product');
   if (!product || product.category !== 'participant')
     throw new Error('Missing product');
+  product.access = [{ operation: 'list', scope: 'public' }];
   model.readStories.push({
     type: 'read_story',
     id: 'read.catalog',
@@ -125,6 +126,17 @@ it('keeps denied domain reads out of anonymous discovery in a public context', (
   const model = publicationModel();
   const story = model.readStories.find((s) => s.id === 'read.catalog')!;
   story.steps[0]!.scope = 'authorized';
+  const product = model.entities.find(
+    (e) => e.id === story.steps[0]!.targetEntityRef,
+  );
+  if (product?.category !== 'participant') throw new Error('Missing product');
+  product.access = [
+    {
+      operation: 'list',
+      scope: 'authorized',
+      roleRefs: [story.steps[0]!.actorRef],
+    },
+  ];
   story.steps[0]!.deniedActorRefs = [model.stories[0]!.steps[1]!.actorRef];
   const { delivery } = workspaceConfigSchema.parse({
     delivery: { auth: { publicReadContexts: ['domain'] } },

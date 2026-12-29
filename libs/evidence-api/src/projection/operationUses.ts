@@ -2,12 +2,13 @@ import {
   expectedStoryRejectionStatus,
   type DomainModelDocument,
 } from '@evidence/schema';
-import { aggregateTree } from '@evidence/model-core';
+import { aggregateTree, resolveParticipantAccess } from '@evidence/model-core';
 import { errorDiagnostic } from '../diagnostics.js';
+import { grantsAccess } from './routeHelpers.js';
 import { weaveHypermedia } from '../hypermedia/weaver.js';
 import type { HypermediaGraph } from '../hypermedia/format.js';
 import type { OperationUse } from '../schemas/apiProjectionSchema.js';
-import { bindDomainOperation, bindReadStories } from './readStoryBinding.js';
+import { domainBinding, bindReadStories } from './readStoryBinding.js';
 import type { DeliveryRoute } from './routes.js';
 import { bindStoryFlowsToRoutes, type BoundStoryStep } from './storyBinding.js';
 
@@ -78,15 +79,6 @@ function contextualize(
   };
 }
 
-/** An expected authorization rejection is an assertion, never a grant. */
-export function grantsAccess(use: OperationUse) {
-  return (
-    use.expectedStatus !== 401 &&
-    use.expectedStatus !== 403 &&
-    !(use.expectedStatus === 404 && use.actorSlot === 'foreign')
-  );
-}
-
 function dependencies({ source }: BoundStoryStep) {
   return [
     ...source.basedOn,
@@ -127,7 +119,10 @@ export function compileOperationUses(
   const instances = sceneInstances(model);
   const byRoute = new Map<string, OperationUse[]>();
   const active = new Set<string>();
-  const { bindings, diagnostics, results } = bindReadStories(model, routes);
+  const { bindings, diagnostics, results, entitlementTypes } = bindReadStories(
+    model,
+    routes,
+  );
   const domains = new Set(
     model.entities
       .filter((e) => e.category === 'context' && e.kind === 'domain')
@@ -149,8 +144,17 @@ export function compileOperationUses(
     dependency: Dependency,
     targetRef?: string,
   ) {
+    const isDomain = route && domains.has(route.contextRef);
+    const grant =
+      isDomain &&
+      route.access?.find(
+        (g) =>
+          !('entitlementTypeRef' in g) &&
+          (g.scope === 'public' || g.roleRefs.includes(source.actorRef)),
+      );
     if (
       !route ||
+      (isDomain && !grant) ||
       (route.allowedPartyRoleRefs.length &&
         !route.allowedPartyRoleRefs.includes(source.actorRef))
     ) {
@@ -175,13 +179,20 @@ export function compileOperationUses(
       system: domains.has(route.contextRef) ? 'domain' : 'fulfillment',
       operation: 'read',
       dependency,
-      scope: dependency === 'strong-etag' ? 'own' : 'actor',
+      scope:
+        dependency === 'strong-etag'
+          ? 'own'
+          : grant && grant.scope !== 'global'
+            ? grant.scope
+            : 'actor',
       ...(targetRef && { targetRef }),
     });
   }
   for (const story of model.readStories) {
     for (const step of story.steps) {
-      const route = bindings.get(`${story.id}#${step.id}`);
+      const key = `${story.id}#${step.id}`;
+      const route = bindings.get(key);
+      const entitlementTypeRef = entitlementTypes.get(key);
       if (!route) continue;
       const use: OperationUse = {
         origin: 'explicit',
@@ -193,6 +204,7 @@ export function compileOperationUses(
         scope: step.scope ?? 'authorized',
         ...(step.actorSlot && { actorSlot: step.actorSlot }),
         ...(step.sourceStepRef && { targetRef: step.sourceStepRef }),
+        ...(entitlementTypeRef && { entitlementTypeRef }),
         ...(step.queryParams && { queryParams: step.queryParams }),
         ...(step.entitlementRef && { entitlementRef: step.entitlementRef }),
         ...(step.deniedActorRefs && { deniedActorRefs: step.deniedActorRefs }),
@@ -210,8 +222,8 @@ export function compileOperationUses(
   for (const story of model.domainStories ?? []) {
     for (const step of story.steps) {
       active.add(step.entityRef);
-      const route = bindDomainOperation(model, routes, story, step);
-      if (!route) {
+      const binding = domainBinding(model, routes, story, step);
+      if (!binding) {
         diagnostics.push(
           errorDiagnostic(
             'API_DOMAIN_OPERATION_INVALID',
@@ -222,6 +234,7 @@ export function compileOperationUses(
         );
         continue;
       }
+      const { route, entitlementTypeRef } = binding;
       const targetRef = step.targetStepRef ?? step.parentStepRef;
       const use: OperationUse = {
         origin: 'explicit',
@@ -231,6 +244,7 @@ export function compileOperationUses(
         stepId: step.id,
         actorRef: step.actingRoleRef,
         scope: route.method === 'GET' ? (step.scope ?? 'authorized') : 'actor',
+        ...(entitlementTypeRef && { entitlementTypeRef }),
         ...(step.actorSlot && { actorSlot: step.actorSlot }),
         ...(targetRef && { targetRef }),
         ...(step.queryParams && { queryParams: step.queryParams }),
@@ -246,6 +260,12 @@ export function compileOperationUses(
           step.operation === 'create'
             ? forest?.get(step.entityRef)?.parentRef
             : step.entityRef;
+        const node = resource && forest?.get(resource);
+        const grant =
+          node && resolveParticipantAccess(node.entity, 'read', use.actorRef);
+        // A write can reuse an earlier version. It must not invent a GET,
+        // nor replace a conditional read by a weaker owner check.
+        if (!grant || ('condition' in grant && grant.condition)) continue;
         requireRead(
           byId.get(`route.read.${resource}`),
           use,
@@ -331,7 +351,12 @@ export function compileOperationUses(
             parents.add(stepRef);
           const detail = byId.get(`route.read.${fixture.workObjectRef}`);
           if (
-            detail &&
+            detail?.access?.some(
+              (grant) =>
+                grant.scope === 'public' ||
+                (!('entitlementTypeRef' in grant) &&
+                  grant.roleRefs.includes(actorRef)),
+            ) &&
             !byRoute
               .get(detail.id)
               ?.some(

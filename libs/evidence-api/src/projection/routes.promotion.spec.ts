@@ -1,4 +1,7 @@
-import { strictValidateDomainModel } from '@evidence/model-core';
+import {
+  strictValidateDomainModel,
+  storyStepInstanceId,
+} from '@evidence/model-core';
 import { halLinksFor } from '../hypermedia/weaver.js';
 import { fixtureContract } from '../testing/contract.js';
 import {
@@ -77,6 +80,15 @@ it('projects explicit roots, nested collections and singletons, and internal rea
   expect(strictValidateDomainModel(document).issues).toEqual([]);
   const routes = buildDeliveryRoutes(document);
   const byId = (id: string) => routes.find((route) => route.id === id);
+  for (const { id, workObjectRef } of fixtures) {
+    const ref = `registration#${id}`;
+    expect(byId(`route.read.${workObjectRef}`)?.examples).toContainEqual(
+      expect.objectContaining({
+        occurrenceId: ref,
+        value: { id: storyStepInstanceId(ref, {}) },
+      }),
+    );
+  }
   const domainRoutes = routes.filter(
     ({ contextRef }) => contextRef === 'cd8f4493-dcc5-5824-a60d-3d2bce78b5c3',
   );

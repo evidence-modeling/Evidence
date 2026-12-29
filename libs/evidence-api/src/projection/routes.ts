@@ -31,6 +31,8 @@ import {
   expectedStoryRejectionStatus,
   ruleRejectionContract,
   type DomainModelDocument,
+  type Delivery,
+  type ParticipantAccess,
   type RuleAST,
   type StoryKind,
 } from '@evidence/schema';
@@ -80,6 +82,9 @@ export const apiRootRoute = {
 export interface DeliveryRoute extends Omit<RouteAddress, 'accepted'> {
   activatedByStories?: readonly string[];
   operationUses?: readonly OperationUse[];
+  /** Model grants for this operation, narrowed to covered callers on publication. */
+  access?: readonly ParticipantAccess[];
+  delivery?: Delivery;
   /** Present on the final GET projection, after hypermedia selection. */
   cacheContract?: ReadCacheContract;
   domainWrite?: {
@@ -160,7 +165,11 @@ function examplesOf(
         stepId: seed.id,
         expectedStatus: 200,
         label: flow.journey ? `${flow.storyId}/${seed.ref}` : seed.ref,
-        value: seed.values,
+        value:
+          seed.values.id === undefined &&
+          !graph.attribute(seed.workObjectRef, 'id')
+            ? { ...seed.values, id: storyStepInstanceId(seed.ref, seed.values) }
+            : seed.values,
       });
     }
     const facts = projectRehearsalFacts(graph, {
@@ -315,13 +324,22 @@ export const buildDeliveryRoutes = (
       const capabilities = reading
         ? []
         : capabilityRequirements(graph, classified.serviceValues);
-      const aggregate = !reading ? forest.get(entityRef) : undefined;
-      const allowedPartyRoleRefs = aggregate
-        ? (aggregate.entity.access ?? []).flatMap((grant) =>
-            grant.operation === route.purpose && 'roleRefs' in grant
-              ? grant.roleRefs
-              : [],
-          )
+      const entity = graph.getEntity(entityRef);
+      const node = forest.get(entityRef);
+      const aggregate = !reading ? node : undefined;
+      const operation =
+        reading && route.responseShape === 'collection' ? 'list' : purpose;
+      const access = node?.entity.access?.filter(
+        (grant) => grant.operation === operation,
+      );
+      const allowedPartyRoleRefs = node
+        ? [
+            ...new Set(
+              access?.flatMap((grant) =>
+                'roleRefs' in grant ? grant.roleRefs : [],
+              ),
+            ),
+          ]
         : callerRoles(graph, route);
       const allowedCallbackRoleRefs = callbackRoles(graph, route);
       const {
@@ -365,6 +383,10 @@ export const buildDeliveryRoutes = (
           .map((rule) => rule.id);
       return {
         ...identity,
+        ...(access?.length && { access }),
+        ...(purpose === 'confirm' &&
+          entity?.category === 'evidence' &&
+          entity.delivery && { delivery: entity.delivery }),
         ...(aggregate && {
           domainWrite: {
             rootRef: aggregate.rootRef,

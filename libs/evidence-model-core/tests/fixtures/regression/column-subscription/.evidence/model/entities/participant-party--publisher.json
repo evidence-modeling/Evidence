@@ -24,5 +24,31 @@
     }
   ],
   "key": "party.publisher",
-  "roleRefs": ["7fb6eb55-4d79-5fb2-8684-41bc85742904"]
+  "access": [
+    {
+      "operation": "create",
+      "scope": "global",
+      "roleRefs": ["7fb6eb55-4d79-5fb2-8684-41bc85742904"]
+    },
+    {
+      "operation": "update",
+      "scope": "global",
+      "roleRefs": ["7fb6eb55-4d79-5fb2-8684-41bc85742904"]
+    },
+    {
+      "operation": "replace",
+      "scope": "global",
+      "roleRefs": ["7fb6eb55-4d79-5fb2-8684-41bc85742904"]
+    },
+    {
+      "operation": "delete",
+      "scope": "global",
+      "roleRefs": ["7fb6eb55-4d79-5fb2-8684-41bc85742904"]
+    },
+    {
+      "operation": "read",
+      "scope": "own",
+      "roleRefs": ["1bf0e138-6298-5481-a350-8c56514e66da"]
+    }
+  ]
 }

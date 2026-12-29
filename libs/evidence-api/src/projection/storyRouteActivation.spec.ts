@@ -52,6 +52,47 @@ it('only publishes actions of living stories and never suggests dormant resource
     uncoveredCapabilities: [],
   });
 });
+it('does not activate missing, broader or denial-only access, even on an otherwise active resource', () => {
+  const { admin, ops, publisher } = catalogIds;
+  const model = createCatalogModel({
+    publisher: [{ operation: 'read', scope: 'own', roleRefs: [admin] }],
+  });
+  const story = model.domainStories![0]!;
+  const read = {
+    id: 'detail',
+    operation: 'read' as const,
+    actingRoleRef: admin,
+    entityRef: publisher,
+    targetStepRef: 'new',
+    values: {},
+  };
+  const candidates = buildDeliveryRoutes(model);
+  for (const step of [
+    { ...read, scope: 'public' as const },
+    { ...read, scope: 'authorized' as const },
+    { ...read, scope: 'own' as const, actingRoleRef: ops },
+    { ...read, expect: { '$.status': 403 } },
+    {
+      ...read,
+      operation: 'list' as const,
+      targetStepRef: undefined,
+      scope: 'public' as const,
+    },
+  ]) {
+    story.steps = [story.steps[0]!, step];
+    const result = resolveEffectiveRoutes(model, candidates);
+    expect(result.effectiveRoutes.map((r) => r.id)).toEqual([
+      `route.create.${publisher}`,
+    ]);
+    expect(result.effectiveRoutes[0]?.allowedPartyRoleRefs).toEqual([ops]);
+    expect(result.diagnostics.map((d) => d.code)).toContain(
+      'expect' in step
+        ? 'API_OPERATION_UNGRANTED'
+        : 'API_DOMAIN_OPERATION_INVALID',
+    );
+  }
+});
+
 it('blocks conflicting grants and leaves explicit query sources intact', () => {
   const model = createAcceptanceModel();
   const candidates = buildDeliveryRoutes(model);
@@ -97,7 +138,9 @@ it('blocks conflicting grants and leaves explicit query sources intact', () => {
 });
 
 it('retains per-scene sources and author-only ETag reads without publishing unused CRUD or collections', () => {
-  const model = createCatalogModel();
+  const model = createCatalogModel({
+    publisher: [{ operation: 'read', scope: 'public' }],
+  });
   const publish = model.domainStories![0]!;
   const { context, publisher, admin, ops } = catalogIds;
   model.domainStories!.push({
