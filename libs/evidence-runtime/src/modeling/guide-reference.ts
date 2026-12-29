@@ -94,7 +94,8 @@ Confirmation(bill, "付款确认", {issuer:b, callbacks:[gateway], paymentId:Cap
     title: '合同、渠道、请求和确认签名',
     kind: 'guide',
     text: `Product(label, {domain: domain, price?})；Contract(context, label, {buyer: buyer, seller: seller, subject: subject})；FindEvidence(context, label)。签约前用 Channel(preContractContext, label, {kind: "rfp", issuer: issuer})，kind 也可为 "proposal"；若明确给出 subjectMatter，只能写 "service"。
-Request(entity, label, {issuer: issuer, debtor: debtor, basedOn?})；Confirmation(entity, label, {issuer: issuer, callbacks?})；外部回调不代替确认的责任方。SupportingEvidence(anchor, label, {issuer?}) 留存原件定义，不替代履约确认；省略 issuer 会沿用锚点责任方，无责任方时须明确给出。凭证可在创建时直接声明附加字段，或用 DeclareFields(evidence, {field: Text()}) 扩充。逐张核对凭证依据；卖方不能用对自己账单的确认替代买方付款。`,
+Request(entity, label, {issuer: issuer, debtor: debtor, basedOn?})；Confirmation(entity, label, {issuer: issuer, callbacks?})；外部回调不代替确认的责任方。SupportingEvidence(anchor, label, {issuer?}) 留存原件定义，不替代履约确认；省略 issuer 会沿用锚点责任方，无责任方时须明确给出。逐张核对凭证依据；卖方不能用对自己账单的确认替代买方付款。
+创建凭证或用 DeclareFields 增补字段时，写稳定字段键与用户能辨认的业务名称，例如 DeclareFields(evidence, {batchNo: {type: Text(), label: "批次号"}})。label 用业务语言；meaning 可另写口径，省略时沿用 label。取值、规则和 Perform 的 values 仍用 batchNo 等字段键。type 也可用 CapabilityOutput(...)；旧写法 {batchNo: Text()} 仍可用，但显示名默认是字段键。`,
     related: [
       { path: 'patterns/procurement', when: '需要交货与验收样例' },
       { path: 'patterns/sales', when: '需要付款与实收样例' },
@@ -109,8 +110,9 @@ Request(entity, label, {issuer: issuer, debtor: debtor, basedOn?})；Confirmatio
         program: `const c = Context("试写渠道", {kind:"pre_contract"})
 const a = Role(c, "作者", {kind:"party"})
 const b = Role(c, "平台", {kind:"party"})
-const post = Channel(c, "试写投稿", {kind:"rfp",subjectMatter:"service",issuer:a,count:Integer()})
-const review = Channel(c, "试写评议", {kind:"proposal",subjectMatter:"service",issuer:b,decision:Text()})
+const post = Channel(c, "试写投稿", {kind:"rfp",subjectMatter:"service",issuer:a,count:{type:Integer(),label:"征集篇数"}})
+const review = Channel(c, "试写评议", {kind:"proposal",subjectMatter:"service",issuer:b,decision:{type:Text(),label:"评议结论"}})
+DeclareFields(review, {batchNo:{type:Text(),label:"批次号",meaning:"本次评议对应的征集批次"}})
 Reference(review, post)`,
       },
       {

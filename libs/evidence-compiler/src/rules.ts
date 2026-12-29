@@ -19,7 +19,7 @@ import { origin, reject } from './diagnostics.js';
 import {
   arithmetic,
   entityAt,
-  fieldName,
+  normalizedFieldName,
   record,
   text,
   type Call,
@@ -100,22 +100,28 @@ function selectField(
   owner: EntityAST,
   name: string,
   types: readonly ValueType[],
+  match: 'key' | 'key-or-label' = 'key',
 ): DefinitionField {
-  const storage = fieldName(pos, name);
-  const matches = (owner.attributes ?? []).filter(
-    (attribute) => attribute.name === storage || attribute.label === name,
-  );
-  const [attribute, ambiguous] = matches;
-  if (
-    !attribute ||
-    ambiguous ||
-    !types.some((type) => type === attribute.valueType)
-  )
+  const attributes = owner.attributes ?? [];
+  const key = match === 'key-or-label' ? normalizedFieldName(name) : name;
+  let attribute = attributes.find((candidate) => candidate.name === key);
+  // A display label never shadows a stable key, even if the key has the wrong type.
+  if (!attribute && match === 'key-or-label') {
+    for (const candidate of attributes) {
+      if (candidate.label !== name) continue;
+      if (attribute) {
+        attribute = undefined;
+        break;
+      }
+      attribute = candidate;
+    }
+  }
+  if (!attribute || !types.some((type) => type === attribute.valueType))
     reject(
       pos,
       'rule.field',
       `${owner.label} 的 ${name} 必须唯一对应 ${types.join(' 或 ')} 字段。`,
-      (owner.attributes ?? [])
+      attributes
         .filter(({ valueType }) => types.some((type) => type === valueType))
         .map(({ name }) => name),
     );
@@ -565,6 +571,7 @@ export function ruleBuiltin(
         owner,
         text(secondAt, second),
         equalityTypes,
+        'key-or-label',
       );
       const expected = expressionAt(thirdAt, third, field.attribute.valueType);
       return typed('bool', {
@@ -645,6 +652,7 @@ export function ruleBuiltin(
         owner,
         text(secondAt, second),
         sum ? ['money'] : ['string', 'id'],
+        'key-or-label',
       );
       return sum
         ? typed('money', { kind: 'sum', field })

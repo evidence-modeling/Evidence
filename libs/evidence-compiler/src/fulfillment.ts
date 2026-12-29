@@ -16,6 +16,7 @@ import {
   entityAt,
   fieldName,
   record,
+  text,
   type Options,
   type Value,
 } from './values.js';
@@ -28,16 +29,23 @@ function fields(
   const definitions: FieldDefinition[] = [];
   for (const [key, value] of options) {
     if (reserved.includes(key)) continue;
+    const metadata =
+      typeof value === 'object' && value.tag === 'record'
+        ? record(pos, value, ['type', 'label', 'meaning'])
+        : undefined;
+    const declared = metadata ? metadata.get('type') : value;
     if (
-      typeof value !== 'object' ||
-      (value.tag !== 'type' && value.tag !== 'capability-output')
+      typeof declared !== 'object' ||
+      (declared.tag !== 'type' && declared.tag !== 'capability-output')
     )
       reject(pos, 'type.field', `请为 ${key} 指定字段类型或能力输出。`);
+    const meaning = metadata?.get('meaning');
     definitions.push({
       name: fieldName(pos, key),
-      label: key,
-      type: value.type,
-      ...(value.tag === 'capability-output' && { source: value.source }),
+      label: metadata ? text(pos, metadata.get('label')) : key,
+      type: declared.type,
+      ...(meaning !== undefined && { meaning: text(pos, meaning) }),
+      ...(declared.tag === 'capability-output' && { source: declared.source }),
     });
   }
   return definitions;

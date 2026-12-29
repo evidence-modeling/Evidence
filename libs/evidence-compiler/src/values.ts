@@ -76,11 +76,22 @@ export function record(
         reject(pos, 'field.unknown', `不支持参数 ${key}。`, [...allowed]);
   return value.fields;
 }
-export function fieldName(pos: Position, name: string) {
+export function normalizedFieldName(name: string) {
   const field = name.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
-  if (!isAttributeName(field) || ['constructor', 'prototype'].includes(field))
-    reject(pos, 'field.invalid', '字段名必须能转换成合法的业务属性。');
-  return field;
+  if (
+    field !== 'constructor' &&
+    field !== 'prototype' &&
+    isAttributeName(field)
+  )
+    return field;
+  return undefined;
+}
+
+export function fieldName(pos: Position, name: string) {
+  return (
+    normalizedFieldName(name) ??
+    reject(pos, 'field.invalid', '字段名必须能转换成合法的业务属性。')
+  );
 }
 
 const MAX_SAFE_INTEGER = BigInt(Number.MAX_SAFE_INTEGER);

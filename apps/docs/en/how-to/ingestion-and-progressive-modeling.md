@@ -47,6 +47,8 @@ Choose a question under **待讨论** (Business Questions) in the navigator. Sel
 
 For example, a column lists for CNY 39 and Lin pays CNY 39 in a rehearsal. The first amount is the modeled price; the second is a simulated payment. Check the pricing basis for the former. Only a real payment record can establish that Lin actually paid. A due date on a simulated bill doesn't establish the platform's payment policy either.
 
+When writing EML, you can name a receipt field with `paidAmount: {type: MoneyType("CNY"), label: "Amount paid"}`. The source shows **Amount paid**, while rehearsal values still use `paidAmount`.
+
 ## Move from discussion to editing
 
 1. Switch to **编辑模型** (Edit Model) in **AI 指令** before sending. Describe a business to draft a complete story, or request a specific change to an existing story. Ordinary drafts, rules, pending assumptions, pending disputes and explicit local sample edits are saved together at the end of the turn without individual approval. Review the saved story and correct what doesn't match your business. Simulated examples are not historical evidence; verify original records before entering actual signers, payments or timestamps.

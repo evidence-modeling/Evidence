@@ -135,6 +135,73 @@ it('offers the stored transaction and amount selectors instead of guessing alias
 });
 
 it.each([
+  ['receivedAmount', 'received_amount'],
+  ['received_amount', 'received_amount'],
+  ['实收金额', 'other_amount'],
+  ['receiptValue', 'other_amount'],
+])('selects the intended collection field for %s', (selector, attribute) => {
+  const result =
+    run(`const current = DeclareFields(receipt,{otherAmount:{type:MoneyType("CNY"),label:"${selector}"}})
+Derive(settlement.payable, Sum(Collection(current),"${selector}"))`);
+  if (result.status !== 'ready') throw Error(JSON.stringify(result));
+  expect(
+    result.plan.commands.find(
+      ({ command }) =>
+        command.op === 'rule' && command.rule.kind === 'derivation',
+    )?.command,
+  ).toMatchObject({
+    rule: {
+      expression: `cnySum(source0.map(item, item.${attribute}))`,
+    },
+  });
+});
+
+it.each([
+  ['transaction', 'otherAmount:{type:MoneyType("CNY"),label:"transaction"}'],
+  [
+    '实收金额',
+    'otherAmount:{type:MoneyType("CNY"),label:"实收金额"},thirdAmount:{type:MoneyType("CNY"),label:"实收金额"}',
+  ],
+])(
+  'rejects an incompatible or ambiguous collection selector %s',
+  (selector, fields) => {
+    expect(
+      run(`const current = DeclareFields(receipt,{${fields}})
+Derive(settlement.payable, Sum(Collection(current),"${selector}"))`),
+    ).toMatchObject({
+      status: 'invalid',
+      diagnostics: [{ code: 'rule.field' }],
+    });
+  },
+);
+
+it('uses only the standard confirmation clock key even with a matching display label', () => {
+  const result =
+    run(`const current = DeclareFields(receipt,{receivedAt:{type:Timestamp(),label:"confirmed_at"}})
+Require("实收确认",{kind:"precondition",event:"before_emit",subject:settlement},AllConfirmed(Collection(current)))`);
+  if (result.status !== 'ready') throw Error(JSON.stringify(result));
+  expect(
+    result.plan.commands.find(
+      ({ command }) =>
+        command.op === 'rule' && command.rule.label === '实收确认',
+    )?.command,
+  ).toMatchObject({
+    rule: {
+      expression:
+        'size(source0) > 0 && source0.all(item, has(item.confirmed_at))',
+    },
+  });
+});
+
+it('does not join collection fields that only share a display label', () => {
+  expect(
+    run(`const order = DeclareFields(claim,{courseId:Text()})
+const current = DeclareFields(receipt,{itemId:{type:Text(),label:"course_id"}})
+Require("课程相同",{kind:"precondition",event:"before_emit",subject:settlement}, SameCourse(Collection(current),order.courseId))`),
+  ).toMatchObject({ status: 'invalid', diagnostics: [{ code: 'rule.field' }] });
+});
+
+it.each([
   ['Derive(settlement.payable, CNY(840))', 'rule.constant'],
   ['Derive(settlement.payable, settlement.payable)', 'rule.cycle'],
   ['Derive(settlement.payable, Clock())', 'rule.type'],

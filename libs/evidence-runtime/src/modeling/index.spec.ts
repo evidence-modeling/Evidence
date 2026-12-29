@@ -1226,6 +1226,77 @@ it('keeps an ordinary saved change when an affected story already fails its own 
   });
 });
 
+it('persists authored business field names and returns them with stable source keys', async () => {
+  const { host, base, root, open } = await setup();
+  const program = `const domain = Context("设备租用", {kind:"domain"})
+const rental = Context("设备租用合同", {kind:"contract"})
+const renter = Role(rental,"承租方",{kind:"party"})
+const owner = Role(rental,"出租方",{kind:"party"})
+Assign(Party("检测中心",{domain:domain}),renter)
+Assign(Party("设备站",{domain:domain}),owner)
+const meter = Product("检测仪",{domain:domain})
+const agreement = Contract(rental,"检测仪租用协议",{buyer:renter,seller:owner,subject:meter,rentalDays:{type:Integer(),label:"租用天数"},batchNo:Text()})
+DeclareFields(agreement,{meterCount:{type:Integer(),label:"租用台数",meaning:"本协议约定租用的检测仪台数"}})
+const flow = Story("租用检测仪",{context:rental,provenance:"simulation"})
+Perform(flow,agreement,{id:"agreed",actor:renter,target:owner,activity:"签约",asOf:"2026-08-10T09:00:00+08:00",values:{rentalDays:4,batchNo:"B42",meterCount:2}})`;
+  const saved = await execute(host, request(base, program));
+  expect(saved).toMatchObject({ status: 'committed', committed: true });
+  const { document } = await readWorkspaceSnapshot(root);
+  expect(
+    document.entities.find(({ label }) => label === '检测仪租用协议'),
+  ).toMatchObject({
+    attributes: expect.arrayContaining([
+      expect.objectContaining({
+        name: 'rental_days',
+        label: '租用天数',
+        meaning: '租用天数',
+      }),
+      expect.objectContaining({
+        name: 'meter_count',
+        label: '租用台数',
+        meaning: '本协议约定租用的检测仪台数',
+      }),
+      expect.objectContaining({
+        name: 'batch_no',
+        label: 'batchNo',
+        meaning: 'batchNo',
+      }),
+    ]),
+  });
+  await host.close();
+  const reopened = await open();
+  const story = await inspect(reopened, {
+    view: 'search',
+    query: '租用检测仪',
+  });
+  if (story.view !== 'search') throw Error(story.view);
+  const ref = story.items.find(({ ref }) => ref.kind === 'story')!.ref;
+  expect(
+    await inspect(reopened, {
+      view: 'sources',
+      ref,
+      fields: ['values.rental_days', 'values.meter_count'],
+    }),
+  ).toMatchObject({
+    items: expect.arrayContaining([
+      expect.objectContaining({
+        field: 'values.rental_days',
+        fieldLabel: '租用天数',
+        value: 4,
+        provenance: 'simulation',
+      }),
+      expect.objectContaining({
+        field: 'values.meter_count',
+        fieldLabel: '租用台数',
+        value: 2,
+        provenance: 'simulation',
+        origin: expect.objectContaining({ valueSource: { kind: 'authored' } }),
+      }),
+    ]),
+  });
+  await reopened.close();
+});
+
 it('runs the persisted procurement story, inspects a step and simulates missing evidence without saving', async () => {
   const { host, base, root } = await setup(true);
   const before = await workspaceFingerprint(root);

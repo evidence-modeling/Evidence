@@ -17,6 +17,7 @@ export interface FieldDefinition {
   name: string;
   type: ValueType;
   label?: string;
+  meaning?: string;
   source?: Extract<AttributeAST['source'], { kind: 'capability-output' }>;
 }
 type Fields = readonly FieldDefinition[];
@@ -59,7 +60,7 @@ function extendFields(
   existing: readonly AttributeAST[] = attributes,
 ) {
   const names = new Set(existing.map((a) => a.name));
-  for (const { name, type, label = name, source } of fields) {
+  for (const { name, type, label = name, meaning, source } of fields) {
     if (
       !isAttributeName(name) ||
       name === 'constructor' ||
@@ -72,6 +73,7 @@ function extendFields(
       reject(pos, 'field.duplicate', `属性 ${name} 重复或覆盖标准时标。`);
     names.add(name);
     const attribute = field(name, type, label);
+    if (meaning !== undefined) attribute.meaning = meaning;
     if (source) attribute.source = source;
     attributes.push(attribute);
   }

@@ -58,6 +58,8 @@
 
 补充边界：额外凭证字段按 camelCase → snake_case 归一，拒绝归一后重名、覆盖已声明字段／标准时标，诸如 `receivedAt` 可单独声明，并不等于 `confirmed_at`。币种 `rule` 为当前凭证 `on_emit` 的 CNY 不变量。创建和实体改名仅对可见候选做同类同归属名称冲突检查；不按名称覆盖、合并实体。经办授权匹配三元组：旧实体以 UUID 标识，新实体以 label 加上下文（旧上下文 UUID／新上下文 label）标识。缺授权通常是 `needs_facts`；特定可信 Workbench apply 入口可暂存确认请求，仅用候选授权做隔离预检，不会因写了 `Represent` 就获得授权。
 
+创建凭证或用 `DeclareFields` 增加字段时，可以给字段指定业务名称。例如 `DeclareFields(receipt, {paidAmount: {type: MoneyType("CNY"), label: "实付金额", meaning: "本次付款凭证记载的金额"}})`。业务视角使用 `label`；省略 `meaning` 时沿用 `label`。在 `Perform` 中仍用字段键 `paidAmount` 填值。`type` 也可以是 `CapabilityOutput(...)`。原有的简写 `paidAmount: MoneyType("CNY")` 仍有效。
+
 ### 能力、回调与角色复用
 
 `Role(context, "税费计算", {kind:"domain", capabilities:{quote:{outputs:{amount:MoneyType("CNY")}}}})` 声明能力操作。`capabilities` 按操作名组织，每项须有非空 `outputs`，可填 `label`、`description` 和 `inputs`。字段用类型标记，或用 `{type:Text(), required:false}` 声明可选输入／输出；默认必需。操作名与字段名按 camelCase → snake_case 归一，不接受归一后重复。每份 EML 的能力输入与输出合计最多展开 512 个字段；复用同一记录的每次展开分别计数。复用已有能力时先 `FindRole`，不要再建同名角色；修改已有能力契约仍是宿主操作。
@@ -102,7 +104,7 @@
 
 ## 规则 builtin（24）
 
-[规则编译器](../../../libs/evidence-compiler/src/rules.ts)将下面的类型化表达式降为选定的 CEL 函数和绑定。单值源与集合源分别绑定，集合用 `cardinality: 'many'`；参数中的字段名文本按归一后的声明名或原 label 唯一匹配。表达式 builtin 不执行 CEL、不写规则；把表达式传给 `Derive` / `Require` / `ChangeRule` 才会编译出规则命令。
+[规则编译器](../../../libs/evidence-compiler/src/rules.ts)将下面的类型化表达式降为选定的 CEL 函数和绑定。单值源与集合源分别绑定，集合用 `cardinality: 'many'`；参数中的字段名文本先按归一后的声明名匹配。没有对应字段键时，才按原 `label` 唯一匹配。表达式 builtin 不执行 CEL、不写规则；把表达式传给 `Derive` / `Require` / `ChangeRule` 才会编译出规则命令。
 
 `Require` 的选项可带 `counterexamples: [例…]`，仅限 `precondition`、`eligibility`、`invariant`，且各反例的步骤必须写入该规则的触发凭证。`ChangeRule(rule, {predicate?, counterexamples?})` 可在同一稿中修改表达式和拒收反例；至少填一项，反例列表省略则保留、传 `[]` 则清空，其他规则字段与 ID 不变。反例编辑需要完整模型范围。正常与恰好到界的样本仍用 `Perform` / `ChangeStep` 编写。
 

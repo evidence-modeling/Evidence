@@ -153,6 +153,48 @@ it('preserves callbacks as a business field when given a type instead of a deleg
   expect(command).not.toHaveProperty('entity.callbackRoleRefs');
 });
 
+it('keeps the capability source when adding an evidence field label', () => {
+  const result = run(`${sale}
+const gateway = Role(shop,"Gateway",${capability})
+DeclareFields(bill, {paymentReceipt:{type:CapabilityOutput(gateway,"verifyPayment","receiptNumber"),label:"付款凭证编号"}})`);
+  if (result.status !== 'ready') throw Error(JSON.stringify(result));
+  const command = result.plan.commands.find(
+    ({ command }) => command.op === 'declare_fields',
+  )?.command;
+  expect(command).toMatchObject({
+    fields: [
+      {
+        name: 'payment_receipt',
+        label: '付款凭证编号',
+        meaning: '付款凭证编号',
+        valueType: 'string',
+        source: {
+          kind: 'capability-output',
+          operation: 'verify_payment',
+          output: 'receipt_number',
+        },
+      },
+    ],
+  });
+});
+
+it.each([
+  ['quantity:{type:12,label:"数量"}', 'type.field'],
+  ['quantity:{label:"数量"}', 'type.field'],
+  ['quantity:{type:Integer(),label:" "}', 'type.text'],
+  ['quantity:{type:Integer(),label:"数量",meaning:false}', 'type.text'],
+  ['quantity:{type:Integer(),label:"数量",required:false}', 'field.unknown'],
+  [
+    'itemCount:Integer(),item_count:{type:Integer(),label:"件数"}',
+    'field.duplicate',
+  ],
+])('rejects invalid evidence field definitions: %s', (fields, code) => {
+  expect(run(`${sale}\nDeclareFields(bill, {${fields}})`)).toMatchObject({
+    status: 'invalid',
+    diagnostics: [{ code }],
+  });
+});
+
 it('requires reusing an existing role instead of replacing its capabilities via Role', () => {
   expect(
     run(
