@@ -135,10 +135,12 @@ export function createProduct(
     label,
     domain,
     price,
+    access,
   }: {
     label: string;
     domain: ContextEntityAST;
     /** CNY minor units. */ price?: number;
+    access?: ParticipantEntityAST['access'];
   },
 ) {
   if (price !== undefined && (!Number.isSafeInteger(price) || price < 0))
@@ -147,6 +149,7 @@ export function createProduct(
     category: 'participant',
     kind: 'thing',
     contextRef: domain.id,
+    ...(access && { access }),
     ...(price !== undefined && {
       // The declared quote is stored as an evaluable value, not a key calculation.
       attributes: [{ ...field('price', 'money', '售价'), keyData: false }],
@@ -299,6 +302,7 @@ export function createFulfillment(
     | {
         kind: 'fulfillment_confirmation';
         callbacks?: readonly RoleEntityAST[];
+        delivery?: EvidenceEntityAST['delivery'];
       }
   ),
 ) {
@@ -355,6 +359,8 @@ export function createFulfillment(
     kind,
     contextRef,
     responsibleRoleRef: issuer,
+    ...(input.kind === 'fulfillment_confirmation' &&
+      input.delivery && { delivery: input.delivery }),
     ...(input.kind === 'fulfillment_confirmation' &&
       input.callbacks && {
         callbackRoleRefs: input.callbacks.map((role) => role.id),

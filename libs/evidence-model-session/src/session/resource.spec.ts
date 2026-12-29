@@ -25,7 +25,15 @@ function catalog() {
     context,
     kind: 'party',
   });
-  plan.create(pos, '章节', { ...thing, roleRefs: [editor.id] }, column.id);
+  plan.create(
+    pos,
+    '章节',
+    {
+      ...thing,
+      access: [{ operation: 'create', scope: 'global', roleRefs: [editor.id] }],
+    },
+    column.id,
+  );
   return { session, plan, column };
 }
 
@@ -44,7 +52,9 @@ it('resolves aggregate membership by local key without demoting roots that have 
     rootRefs: [find('专栏').id, find('作者').id],
   });
   expect(find('专栏')).not.toHaveProperty('roleRefs');
-  expect(find('章节')).toMatchObject({ roleRefs: [find('编辑').id] });
+  expect(find('章节')).toMatchObject({
+    access: [{ operation: 'create', roleRefs: [find('编辑').id] }],
+  });
   expect(relationships).toContainEqual(
     expect.objectContaining({
       kind: 'references',

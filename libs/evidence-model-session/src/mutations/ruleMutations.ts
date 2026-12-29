@@ -166,6 +166,17 @@ export const deleteRuleMutator = (
 ): boolean => {
   const index = draft.rules.findIndex((rule) => rule.id === ruleId);
   if (index === -1) fail('rule.notFound', `unknown rule '${ruleId}'.`);
+  const confirmations = draft.entities.filter(
+    (entity) =>
+      entity.category === 'evidence' &&
+      entity.delivery?.invariantRefs?.includes(ruleId),
+  );
+  if (confirmations.length)
+    fail(
+      'rule.referenced',
+      `rule '${ruleId}' is required for delivery.`,
+      confirmations.map((entity) => entity.id),
+    );
   const branches = draft.stories.filter(
     (story) => story.forkedFrom?.triggerRuleRef === ruleId,
   );

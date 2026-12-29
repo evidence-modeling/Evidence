@@ -397,7 +397,23 @@ it('SE04 requires the local writer and a before-write rule on the domain root', 
     ],
   });
   await run('upsert_entities', {
-    entities: [{ ref: 'thing.asset', roleRefs: ['role.asset-registrar'] }],
+    entities: [
+      {
+        ref: 'thing.asset',
+        access: [
+          ...['create', 'update'].map((operation) => ({
+            operation,
+            scope: 'own',
+            roleRefs: ['role.asset-registrar'],
+          })),
+          {
+            operation: 'read',
+            scope: 'authorized',
+            roleRefs: ['role.asset-registrar'],
+          },
+        ],
+      },
+    ],
   });
   const actor = {
     actingRoleRef: 'role.asset-registrar',

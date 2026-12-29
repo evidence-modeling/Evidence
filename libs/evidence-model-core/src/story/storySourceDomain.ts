@@ -142,7 +142,13 @@ function projectDomainStep(
           step.readKind === 'contextual_collection'
             ? step.readKind
             : undefined;
-        return { ...query, operation, parentRef: parentStepRef, readKind };
+        return {
+          ...query,
+          operation,
+          parentRef: parentStepRef,
+          readKind,
+          entitlementRef: step.entitlementRef,
+        };
       }
       const readKind =
         step.readKind === 'async_poll_result' ||

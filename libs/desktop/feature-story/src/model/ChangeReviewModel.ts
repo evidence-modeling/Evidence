@@ -1,5 +1,9 @@
 import type { StoryReviewBaseline } from '@evidence/desktop-contracts/story';
-import { diffDomainModels, storySources } from '@evidence/model-core';
+import {
+  diffDomainModels,
+  storySources,
+  participantAccessRefs,
+} from '@evidence/model-core';
 import type { TurnCheckpoint } from '@evidence/model-session/view';
 import {
   equalJsonData,
@@ -155,12 +159,16 @@ function dependencyIndex(
   for (const object of model.entities) {
     const key = add('entity', object.id, object.label, 'object');
     if (object.category !== 'context') depend(key, entity(object.contextRef));
-    if (object.category === 'evidence' || object.category === 'participant')
-      depend(key, ...(object.roleRefs?.map(entity) ?? []));
+    if (object.category === 'participant')
+      depend(key, ...participantAccessRefs(object).map(entity));
     if (object.category === 'evidence')
       depend(
         key,
         entity(object.responsibleRoleRef),
+        ...(object.roleRefs?.map(entity) ?? []),
+        entity(object.delivery?.requestRef),
+        entity(object.delivery?.resourceRef),
+        ...(object.delivery?.invariantRefs?.map(rule) ?? []),
         ...(object.callbackRoleRefs?.map(entity) ?? []),
       );
     for (const attr of object.attributes ?? []) {

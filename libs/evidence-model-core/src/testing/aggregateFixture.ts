@@ -1,7 +1,9 @@
 import {
   createEmptyDomainModel,
   type DomainModelDocument,
+  type ParticipantAccess,
 } from '@evidence/schema';
+import { expandWriteRoles } from '../model/participantAccess.js';
 export const catalogIds = {
   context: '12345678-1234-4234-8234-123456789001',
   publisher: '12345678-1234-4234-8234-123456789002',
@@ -9,7 +11,12 @@ export const catalogIds = {
   admin: '12345678-1234-4234-8234-123456789004',
   ops: '12345678-1234-4234-8234-123456789005',
 };
-export function createCatalogModel(): DomainModelDocument {
+export function createCatalogModel(
+  queries: {
+    publisher?: ParticipantAccess[];
+    chapter?: ParticipantAccess[];
+  } = {},
+): DomainModelDocument {
   const { context, publisher, chapter, admin, ops } = catalogIds;
   const named = (id: string, key: string) => ({
     type: 'entity' as const,
@@ -43,7 +50,18 @@ export function createCatalogModel(): DomainModelDocument {
         ...named(publisher, 'party.publisher'),
         category: 'participant',
         kind: 'party',
-        roleRefs: [ops, admin],
+        access: [
+          ...expandWriteRoles([ops, admin], (id) => id === admin),
+          ...(queries.publisher ??
+            ([
+              {
+                operation: 'read',
+                scope: 'authorized',
+                roleRefs: [admin, ops],
+              },
+              { operation: 'list', scope: 'public' },
+            ] satisfies ParticipantAccess[])),
+        ],
         attributes: [
           id,
           {
@@ -59,7 +77,14 @@ export function createCatalogModel(): DomainModelDocument {
         ...named(chapter, 'thing.chapter'),
         category: 'participant',
         kind: 'thing',
-        roleRefs: [admin],
+        access: [
+          ...expandWriteRoles([admin], () => true),
+          ...(queries.chapter ??
+            ([
+              { operation: 'read', scope: 'authorized', roleRefs: [admin] },
+              { operation: 'list', scope: 'authorized', roleRefs: [admin] },
+            ] satisfies ParticipantAccess[])),
+        ],
         attributes: [
           id,
           {

@@ -187,7 +187,9 @@ it('reuses an authenticated explicit detail for a matching write and keeps calle
 });
 
 it('does not use an anonymous detail or its validator for a protected write', () => {
-  const model = createCatalogModel();
+  const model = createCatalogModel({
+    publisher: [{ operation: 'read', scope: 'public' }],
+  });
   const story = model.domainStories![0]!;
   story.steps.splice(2, 0, {
     id: 'preview',

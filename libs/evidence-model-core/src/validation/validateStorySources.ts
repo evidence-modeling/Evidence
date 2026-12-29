@@ -24,6 +24,8 @@ import {
   type Path,
 } from './modelIndex.js';
 import { isStoryInputResource } from './storyInputResource.js';
+import { validateDelivery } from './validateDelivery.js';
+import { resolveParticipantAccess } from '../model/participantAccess.js';
 
 type SystemStory = StorySet['domainStories' | 'fulfillmentStories'][number];
 type SystemStep = SystemStory['steps'][number];
@@ -131,6 +133,7 @@ export function validateStorySources(
     }
   }
 
+  if (parsed.success) validateDelivery(sources, systems, index, ctx);
   const hasDenials =
     sources.domainStories.some(({ steps }) =>
       steps.some(({ deniedActorRefs }) => deniedActorRefs?.length),
@@ -265,19 +268,40 @@ export function validateStorySources(
             'Expected a party role for this domain query.',
           );
         }
-        if (query && step.operation === 'read') {
-          if (step.entitlementRef) {
-            const entitlement = entityOf(index, resolve(step.entitlementRef));
-            const owner =
-              entitlement?.category === 'participant'
-                ? entityOf(index, entitlement.contextRef)
-                : undefined;
-            if (owner?.category !== 'context' || owner.kind !== 'domain')
-              report(
-                at('entitlementRef'),
-                'Use the domain resource that records the entitlement as a story input. A payment receipt or role cannot stand in for that resource.',
-              );
-          }
+        const entitlementType =
+          query && step.entitlementRef
+            ? resolve(step.entitlementRef)
+            : undefined;
+        if (query && step.entitlementRef) {
+          const entitlement = entityOf(index, entitlementType);
+          const owner =
+            entitlement?.category === 'participant'
+              ? entityOf(index, entitlement.contextRef)
+              : undefined;
+          if (owner?.category !== 'context' || owner.kind !== 'domain')
+            report(
+              at('entitlementRef'),
+              'Use the domain resource that records the entitlement as a story input. A payment receipt or role cannot stand in for that resource.',
+            );
+        }
+        if (
+          query &&
+          resource?.category === 'participant' &&
+          expectedStoryRejectionStatus(step) !== 403
+        ) {
+          const grant = resolveParticipantAccess(
+            resource,
+            step.operation,
+            step.actorRef,
+            entitlementType,
+          );
+          if (!grant || grant.scope !== step.scope)
+            report(
+              at(step.entitlementRef ? 'entitlementRef' : 'scope'),
+              'This operation, caller, scope and entitlement must match one access declaration.',
+            );
+        }
+        if (step.operation === 'read') {
           if (step.targetRef !== undefined) {
             const target = resolve(step.targetRef);
             if (
@@ -362,10 +386,31 @@ export function validateStorySources(
           ('actorSlot' in step && step.actorSlot === 'foreign')
         )
           continue;
-        const entitlementType =
-          step.operation === 'read' && step.entitlementRef
-            ? resolve(step.entitlementRef)
-            : undefined;
+        if (
+          resource?.category === 'participant' &&
+          step.operation !== 'issue'
+        ) {
+          for (const [k, role] of denied.entries()) {
+            const grant = resolveParticipantAccess(
+              resource,
+              step.operation,
+              role,
+              entitlementType,
+            );
+            if (
+              grant?.scope === 'global' ||
+              (query &&
+                grant?.scope === 'authorized' &&
+                step.scope === 'authorized' &&
+                !grant.condition)
+            )
+              report(
+                at('deniedActorRefs', k),
+                `Role '${role}' has unconditional access to this operation and scope.`,
+                'story.permissionConflict',
+              );
+          }
+        }
         const key = JSON.stringify([
           story.contextRef,
           resourceRef,

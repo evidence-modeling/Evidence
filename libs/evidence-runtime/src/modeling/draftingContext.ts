@@ -1,5 +1,6 @@
 import {
   businessPresets,
+  participantAccessRefs,
   isDeniedBusinessMention,
   matchBusinessPatterns,
 } from '@evidence/model-core';
@@ -198,6 +199,12 @@ export function collectDraftReuse(
     if (e.category === 'evidence' && e.kind === 'contract')
       contractContexts.add(e.contextRef);
     if ('roleRefs' in e) e.roleRefs?.forEach((id) => related.add(id));
+    if (e.category === 'participant')
+      participantAccessRefs(e).forEach((id) => related.add(id));
+    if (e.category === 'evidence' && e.delivery) {
+      related.add(e.delivery.requestRef);
+      related.add(e.delivery.resourceRef);
+    }
     if (e.category === 'evidence' && e.responsibleRoleRef)
       related.add(e.responsibleRoleRef);
   }

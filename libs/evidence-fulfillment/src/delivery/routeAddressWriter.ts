@@ -347,7 +347,7 @@ export function createRouteAddressWriter(
     const { id } = participant;
     const first = routes.length;
     reads(id, contextRef, parent);
-    if (participant.roleRefs?.length) {
+    if (participant.access) {
       const detail = routes[first]!;
       for (const [purpose, method, verb] of [
         ['create', 'POST', '创建'],
@@ -355,6 +355,8 @@ export function createRouteAddressWriter(
         ['replace', 'PUT', '替换'],
         ['delete', 'DELETE', '删除'],
       ] as const) {
+        if (!participant.access.some((grant) => grant.operation === purpose))
+          continue;
         routes.push({
           ...detail,
           id: `route.${purpose}.${id}`,

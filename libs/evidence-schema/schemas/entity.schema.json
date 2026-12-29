@@ -318,6 +318,57 @@
             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
           }
         },
+        "delivery": {
+          "type": "object",
+          "properties": {
+            "requestRef": {
+              "type": "string",
+              "minLength": 36,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "resourceRef": {
+              "type": "string",
+              "minLength": 36,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            },
+            "requestUse": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]*$",
+              "description": "The resource write binds this fact to the fulfillment request."
+            },
+            "resultUse": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]*$",
+              "description": "The confirmation binds this fact to the delivered resource."
+            },
+            "sharedUses": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]*$"
+              },
+              "description": "Other facts bound under the same name by the request and the resource write."
+            },
+            "invariantRefs": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$"
+              }
+            }
+          },
+          "required": [
+            "requestRef",
+            "resourceRef",
+            "requestUse",
+            "resultUse"
+          ],
+          "additionalProperties": false
+        },
         "asyncAcceptance": {
           "type": "boolean",
           "const": true
@@ -1054,8 +1105,17 @@
         },
         {
           "if": {
-            "required": [
-              "callbackRoleRefs"
+            "anyOf": [
+              {
+                "required": [
+                  "callbackRoleRefs"
+                ]
+              },
+              {
+                "required": [
+                  "delivery"
+                ]
+              }
             ]
           },
           "then": {
@@ -1332,14 +1392,182 @@
           "type": "string",
           "minLength": 1
         },
-        "roleRefs": {
+        "access": {
           "minItems": 1,
           "type": "array",
           "items": {
-            "type": "string",
-            "minLength": 36,
-            "maxLength": 36,
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "enum": [
+                      "create",
+                      "update",
+                      "replace",
+                      "delete"
+                    ]
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "own",
+                      "global"
+                    ]
+                  },
+                  "roleRefs": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 36,
+                      "maxLength": 36,
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  }
+                },
+                "required": [
+                  "operation",
+                  "scope",
+                  "roleRefs"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "list"
+                    ]
+                  },
+                  "scope": {
+                    "type": "string",
+                    "const": "public"
+                  }
+                },
+                "required": [
+                  "operation",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "list"
+                    ]
+                  },
+                  "scope": {
+                    "type": "string",
+                    "const": "own"
+                  },
+                  "roleRefs": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 36,
+                      "maxLength": 36,
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  }
+                },
+                "required": [
+                  "operation",
+                  "scope",
+                  "roleRefs"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "list"
+                    ]
+                  },
+                  "scope": {
+                    "type": "string",
+                    "const": "authorized"
+                  },
+                  "roleRefs": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 36,
+                      "maxLength": 36,
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  },
+                  "condition": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                },
+                "required": [
+                  "operation",
+                  "scope",
+                  "roleRefs"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "operation": {
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "list"
+                    ]
+                  },
+                  "scope": {
+                    "type": "string",
+                    "const": "authorized"
+                  },
+                  "roleRefs": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 36,
+                      "maxLength": 36,
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    }
+                  },
+                  "entitlementTypeRef": {
+                    "type": "string",
+                    "minLength": 36,
+                    "maxLength": 36,
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  },
+                  "condition": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                },
+                "required": [
+                  "operation",
+                  "scope",
+                  "roleRefs",
+                  "entitlementTypeRef",
+                  "condition"
+                ],
+                "additionalProperties": false
+              }
+            ]
           }
         },
         "category": {

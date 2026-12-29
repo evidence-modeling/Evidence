@@ -12,6 +12,10 @@ import type {
   PlannedCommand,
 } from '@evidence/model-core/change-plan';
 import { EntityRefSchema } from '@evidence/model-core/host-inputs';
+import { bindParticipantAccess } from '@evidence/model-core';
+import { participantAccessSchema, deliverySchema } from '@evidence/schema';
+const accessInput = participantAccessSchema(EntityRefSchema);
+const deliveryInput = deliverySchema(EntityRefSchema);
 import {
   reserveEntityIdentities,
   createEntityMutator,
@@ -113,6 +117,10 @@ export class ExecutionContext {
       fields = role;
       capabilities = InitialCapabilitiesSchema.parse(declared);
     }
+    const delivery =
+      raw.category === 'evidence' && raw.delivery !== undefined
+        ? deliveryInput.parse(raw.delivery)
+        : undefined;
     const parsed = EntityCreationSchema.parse({
       ...fields,
       ...(Array.isArray(raw.attributes) &&
@@ -122,7 +130,18 @@ export class ExecutionContext {
       ...(raw.category !== 'context' && {
         contextRef: id(raw.contextRef),
       }),
-      ...((raw.category === 'evidence' || raw.category === 'participant') &&
+      ...(raw.category === 'participant' &&
+        raw.access !== undefined && {
+          access: bindParticipantAccess(accessInput.parse(raw.access), id),
+        }),
+      ...(delivery && {
+        delivery: {
+          ...delivery,
+          requestRef: id(delivery.requestRef),
+          resourceRef: id(delivery.resourceRef),
+        },
+      }),
+      ...(raw.category === 'evidence' &&
         Array.isArray(raw.roleRefs) && { roleRefs: raw.roleRefs.map(id) }),
       ...(raw.category === 'evidence' &&
         Array.isArray(raw.callbackRoleRefs) && {

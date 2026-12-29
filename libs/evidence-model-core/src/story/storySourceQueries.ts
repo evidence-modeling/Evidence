@@ -63,7 +63,7 @@ export function compileQuery(
     readKind: step.readKind ?? readKind,
     sourceStepRef,
     scope: step.scope === 'authorized' ? undefined : step.scope,
-    ...(read && { entitlementRef: step.entitlementRef }),
+    entitlementRef: step.entitlementRef,
     asOf: step.asOf,
     halRel: step.halRel,
     queryParams: step.queryParams,
@@ -121,6 +121,7 @@ export function projectQuery(step: ReadStoryStep, position: number) {
         ...common,
         operation: 'list' as const,
         parentRef: sourceStepRef,
+        entitlementRef: step.entitlementRef,
         readKind:
           readKind ===
             (sourceStepRef

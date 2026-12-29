@@ -178,7 +178,7 @@ const contractMetadata = () => {
         then: fields({ kind: is('fulfillment_request') }),
       },
       {
-        if: has('callbackRoleRefs'),
+        if: { anyOf: [has('callbackRoleRefs'), has('delivery')] },
         then: fields({ kind: is('fulfillment_confirmation') }),
       },
     ],

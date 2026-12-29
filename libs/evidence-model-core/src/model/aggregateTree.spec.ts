@@ -112,11 +112,18 @@ it('rejects an inaccessible child, the wrong parent and a role outside the aggre
   const steps = document.domainStories![0]!.steps;
   steps[1]!.parentStepRef = 'release';
   steps[1]!.actingRoleRef = catalogIds.ops;
-  expect(
-    strictValidateDomainModel(document).issues.filter(
-      (issue) => issue.code === 'domainStory.invalid',
-    ),
-  ).toHaveLength(2);
+  expect(strictValidateDomainModel(document).issues).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        code: 'domainStory.invalid',
+        path: 'domainStories[0].steps[1].actingRoleRef',
+      }),
+      expect.objectContaining({
+        code: 'domainStory.invalid',
+        path: 'domainStories[0].steps[1].parentStepRef',
+      }),
+    ]),
+  );
   document.relationships.shift();
   expect(
     strictValidateDomainModel(document).issues.map((issue) => issue.code),

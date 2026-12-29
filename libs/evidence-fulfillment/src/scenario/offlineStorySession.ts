@@ -1,5 +1,6 @@
 import {
   createDomainGraph,
+  resolveParticipantAccess,
   type BusinessStoryInstance,
   type BusinessStoryRejection,
   type BusinessStoryStepContext,
@@ -421,19 +422,19 @@ export function createOfflineStorySession(
           : 'primary'
         : undefined);
     const entity = graph.getEntity(type);
+    const grant =
+      entity?.category === 'participant' &&
+      resolveParticipantAccess(entity, step.operation, role, entitlement?.type);
     const allowed = options.canRead
       ? options.canRead(context)
-      : step.scope === 'public' ||
-        // Domain resource roleRefs authorize writes. A reader need not be a writer
-        // when the host independently checks this actor and grant in permitted().
-        (step.scope === 'authorized' &&
-          !!entitlement &&
-          !!options.authorizeEntitlement &&
-          entity?.category === 'participant' &&
-          isPartyRole(graph.getEntity(role))) ||
-        ((entity?.category === 'participant' ||
-          entity?.category === 'evidence') &&
-          entity.roleRefs?.includes(role));
+      : entity?.category === 'participant'
+        ? grant &&
+          grant.scope === step.scope &&
+          isPartyRole(graph.getEntity(role)) &&
+          (!('condition' in grant && grant.condition) ||
+            (!!entitlement && !!options.authorizeEntitlement))
+        : step.scope === 'public' ||
+          (entity?.category === 'evidence' && entity.roleRefs?.includes(role));
     if (!allowed)
       return rejection(step, {
         status: 403,

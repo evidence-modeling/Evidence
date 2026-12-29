@@ -437,7 +437,19 @@ export class PlanBuilder {
             '仅 domain 或 third_party 可声明能力。保留当事方身份，另用 CapabilityOutput 把计算结果接到凭证字段。',
           );
       }
-      if (fields.category === 'evidence' || fields.category === 'participant') {
+      if (fields.category === 'participant') {
+        for (const grant of fields.access ?? []) {
+          if (grant.scope === 'public') continue;
+          for (const ref of grant.roleRefs) {
+            if (grant.operation === 'read' || grant.operation === 'list') {
+              if (!isPartyRole(this.resolve(pos, ref, 'role')))
+                reject(pos, 'type.entity', '读取操作需要当事方角色。');
+            } else this.partyRole(pos, ref, context.id);
+          }
+          if ('entitlementTypeRef' in grant)
+            this.resolve(pos, grant.entitlementTypeRef, 'participant');
+        }
+      } else if (fields.category === 'evidence') {
         for (const id of fields.roleRefs ?? [])
           this.partyRole(pos, id, context.id);
       }
@@ -699,6 +711,11 @@ export class PlanBuilder {
     };
     this.entities.set(current.id, updated);
     return updated;
+  }
+  hasPlayer(role: string) {
+    for (const source of this.entities.keys())
+      if (this.linked(source, 'plays_role', role)) return true;
+    return false;
   }
   linked(source: string, kind: RelationshipAST['kind'], target: string) {
     return this.links.has(triple(source, kind, target));

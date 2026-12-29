@@ -10,6 +10,7 @@ import type {
   CapabilityOperationAST,
   EntityAST,
   EvidenceEntityAST,
+  ParticipantEntityAST,
   RelationshipAST,
   RuleAST,
 } from '@evidence/schema';
@@ -18,11 +19,13 @@ type Clearable<T> = { [K in keyof T]?: T[K] | null };
 
 type EntityPatch = Clearable<
   Pick<EntityAST, 'aliases' | 'notes'> &
+    Pick<ParticipantEntityAST, 'access'> &
     Pick<
       EvidenceEntityAST,
       | 'stage'
       | 'responsibleRoleRef'
       | 'roleRefs'
+      | 'delivery'
       | 'callbackRoleRefs'
       | 'asyncAcceptance'
       | 'fulfillmentAction'

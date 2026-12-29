@@ -19,6 +19,16 @@ export {
   rootedAggregatePaths,
 } from './model/aggregatePaths.js';
 export { aggregateTree, type AggregateNode } from './model/aggregateTree.js';
+export { deliveryIssue, type DeliveryFact } from './model/delivery.js';
+export {
+  participantWrites,
+  expandWriteRoles,
+  hasParticipantWrite,
+  resolveParticipantAccess,
+  participantAccessRefs,
+  bindParticipantAccess,
+  decideParticipantRead,
+} from './model/participantAccess.js';
 export {
   sliceDocumentByContext,
   summarizeDomainModel,

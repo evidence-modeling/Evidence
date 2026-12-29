@@ -18,7 +18,10 @@ const { context, publisher, chapter, admin } = catalogIds;
 const permit = '12345678-1234-4234-8234-123456789006';
 const activity = '根据离线数据核对实例';
 const createFixture = () => {
-  const model = createCatalogModel();
+  const model = createCatalogModel({
+    publisher: [{ operation: 'read', scope: 'public' }],
+    chapter: [{ operation: 'list', scope: 'public' }],
+  });
   model.entities.push({
     type: 'entity',
     category: 'evidence',
@@ -140,7 +143,7 @@ const createFixture = () => {
         actorRef: admin,
         activity,
         operation: 'read',
-        scope: 'own',
+        scope: 'public',
         entityRef: publisher,
         targetRef: 'review',
         expect: { status: 'reviewed' },
@@ -498,7 +501,9 @@ describe('offline rehearsal', () => {
   });
 
   it('reads the aggregate written by a standalone domain query prerequisite', () => {
-    const model = createCatalogModel();
+    const model = createCatalogModel({
+      publisher: [{ operation: 'read', scope: 'public' }],
+    });
     const set = storySources(model);
     const publish = set.domainStories[0]!;
     set.domainStories.push({

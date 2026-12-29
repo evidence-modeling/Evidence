@@ -198,7 +198,18 @@ it('keeps a rejected domain mutation out of the subsequently observed state', ()
 });
 
 it('authorizes against the observed grant, not the expected state or an unrelated result', () => {
-  const model = createCatalogModel();
+  const model = createCatalogModel({
+    chapter: [
+      {
+        operation: 'read',
+        scope: 'authorized',
+        roleRefs: [admin],
+        entitlementTypeRef: publisher,
+        condition:
+          "entitlement.status == 'published' && target.title == 'Intro'",
+      },
+    ],
+  });
   const set = storySources(model);
   const { chapter } = catalogIds;
   set.domainStories.push({

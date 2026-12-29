@@ -17,6 +17,7 @@ import {
   type RuleAST,
 } from '@evidence/schema';
 import { ZodError } from 'zod';
+import { migrateParticipantAccess } from './migrateParticipantAccess.js';
 import { applyStorySources, storySources } from '../story/storySources.js';
 import {
   DomainModelDocumentSchema,
@@ -172,14 +173,34 @@ export function parseSourceDocument(input: unknown): DomainModelDocument {
     domainStories,
     fulfillmentStories,
   } as StorySet);
-  return DomainModelDocumentSchema.parse({
+  const source = {
     ...compiled,
     manifest,
     entities,
     relationships,
     rules,
     ...model,
-  });
+  };
+  if (
+    Array.isArray(entities) &&
+    Array.isArray(relationships) &&
+    entities.every(isRecord) &&
+    relationships.every(isRecord)
+  ) {
+    if (
+      entities.some(
+        (entity) => entity.category === 'participant' && 'roleRefs' in entity,
+      )
+    ) {
+      source.entities = entities.map((entity) =>
+        entity.category === 'participant' && !('access' in entity)
+          ? { ...entity }
+          : entity,
+      );
+      migrateParticipantAccess(source as DomainModelDocument);
+    }
+  }
+  return DomainModelDocumentSchema.parse(source);
 }
 
 interface NamedItem {
@@ -472,6 +493,19 @@ export function parseModelSourceFiles(
             });
           else seenKeys.set(key.data, path);
         }
+        if (
+          parsed.category === 'participant' &&
+          'roleRefs' in parsed &&
+          'access' in parsed
+        ) {
+          issues.push({
+            path,
+            code: 'entity.shape',
+            message:
+              'Use participant.access alone, not alongside legacy roleRefs.',
+          });
+          break;
+        }
         document.entities.push(parsed as unknown as EntityAST);
         break;
       }
@@ -561,6 +595,7 @@ export function parseModelSourceFiles(
     }
   }
 
+  migrateParticipantAccess(document);
   if (options.validate === true) {
     for (const issue of strictValidateDomainModel(document).issues) {
       const storyPath =

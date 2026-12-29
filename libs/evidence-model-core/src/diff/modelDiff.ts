@@ -155,6 +155,8 @@ const ENTITY_FIELDS = Object.keys({
   capabilities: true,
   asyncAcceptance: true,
   roleRefs: true,
+  access: true,
+  delivery: true,
   entryPlacement: true,
   subjectMatter: true,
   rootRefs: true,

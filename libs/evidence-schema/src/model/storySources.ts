@@ -119,6 +119,7 @@ const listStep = {
   ...query,
   operation: z.literal('list'),
   parentRef: StoryStepRefSchema.optional(),
+  entitlementRef: inputRef.optional(),
   readKind: StoryReadKindSchema.extract([
     'contextual_collection',
     'top_level_collection',
@@ -639,7 +640,7 @@ function walkSteps(
     }
     if (step.operation === 'read' && !step.targetRef && !step.readKind)
       fail(['targetRef'], 'A read must name its target instance');
-    if (step.operation === 'read' && step.entitlementRef) {
+    if ('entitlementRef' in step && step.entitlementRef) {
       if (step.scope !== 'authorized')
         fail(['entitlementRef'], 'An entitlement requires authorized scope');
       resolve(step.entitlementRef, ['entitlementRef']);

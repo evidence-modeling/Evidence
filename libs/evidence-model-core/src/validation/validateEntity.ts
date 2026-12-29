@@ -5,6 +5,8 @@ import {
   contractRoleCountMessage,
   EVIDENCE_KIND_DEFINITIONS,
   EvidenceEntitySchema,
+  ParticipantAccessSchema,
+  isPartyRole,
   isContextEntity,
   isCapabilityRole,
   isContractEntity,
@@ -19,6 +21,8 @@ import {
   validateAttributeSource,
 } from './validateAttributeSource.js';
 import { validateAttributes } from './validateAttribute.js';
+import { accessConditionIssue } from '../model/participantAccess.js';
+import { isDomainParticipant } from '../queries/domainParticipant.js';
 import { checkEvidencePlacement } from './validateEvidence.js';
 import {
   addIssue,
@@ -52,6 +56,7 @@ const FulfillmentMetadataSchema = z.object({
   fulfillmentAction: EvidenceEntitySchema.shape.fulfillmentAction,
   asyncAcceptance: EvidenceEntitySchema.shape.asyncAcceptance,
   callbackRoleRefs: EvidenceEntitySchema.shape.callbackRoleRefs,
+  delivery: EvidenceEntitySchema.shape.delivery,
 });
 
 /** Check entity placement without parsing the document or mutating it. */
@@ -74,11 +79,13 @@ export function entityPlacementIssues(
   }
   // A mutation preview has not passed the AST parser like document validation has.
   if (entity.category === 'evidence') {
-    const { fulfillmentAction, asyncAcceptance, callbackRoleRefs } = entity;
+    const { fulfillmentAction, asyncAcceptance, callbackRoleRefs, delivery } =
+      entity;
     const parsed = FulfillmentMetadataSchema.safeParse({
       fulfillmentAction,
       asyncAcceptance,
       callbackRoleRefs,
+      delivery,
     });
     if (!parsed.success)
       return parsed.error.issues.map(({ path, message }) => ({
@@ -90,6 +97,25 @@ export function entityPlacementIssues(
       }));
   }
 
+  if (entity.category === 'participant') {
+    if ('roleRefs' in entity)
+      return [
+        {
+          code: 'entity.shape',
+          path: ['roleRefs'],
+          message: 'Use participant.access, not roleRefs.',
+        },
+      ];
+    const result = ParticipantAccessSchema.optional().safeParse(entity.access);
+    if (!result.success)
+      return [
+        {
+          code: 'entity.shape',
+          path: ['access'],
+          message: result.error.message,
+        },
+      ];
+  }
   const entities = new Map(document.entities.map((item) => [item.id, item]));
   entities.set(entity.id, entity);
   return collectPlacementIssues(entity, entities, document.relationships);
@@ -132,29 +158,81 @@ function collectPlacementIssues(
       }
       break;
     case 'participant': {
-      const roles = entity.roleRefs ?? [];
-      if (new Set(roles).size !== roles.length)
-        report(
-          'entity.roleRefs.count',
-          ['roleRefs'],
-          'Domain write roles must be unique.',
-        );
-      for (const [position, ref] of roles.entries()) {
-        const role = entities.get(ref);
-        if (
-          role?.category !== 'role' ||
-          role.kind !== 'party' ||
-          role.contextRef !== entity.contextRef
-        )
+      const seen = new Set<string>();
+      const unconditional = new Set<string>();
+      const conditional = new Set<string>();
+      const publicReads = new Set<string>();
+      const restricted = new Set<string>();
+      for (const [i, grant] of (entity.access ?? []).entries()) {
+        const path = ['access', i];
+        const { operation, scope } = grant;
+        if (scope === 'public') {
+          if (publicReads.has(operation) || restricted.has(operation))
+            report(
+              'entity.shape',
+              path,
+              'A public query cannot have overlapping access declarations.',
+            );
+          publicReads.add(operation);
+          continue;
+        }
+        restricted.add(operation);
+        if (publicReads.has(operation))
           report(
-            !role
-              ? 'entity.roleRefs.unresolved'
-              : ownerContextOf(role) !== entity.contextRef
-                ? 'entity.roleRefs.foreign'
-                : 'entity.roleRefs.notPartyRole',
-            ['roleRefs', position],
-            'A participant write role must be a party role in the same domain. Use the local operator, not a contract role or capability provider.',
+            'entity.shape',
+            path,
+            'A public query cannot have restricted access.',
           );
+        const type =
+          'entitlementTypeRef' in grant ? grant.entitlementTypeRef : undefined;
+        for (const [position, ref] of grant.roleRefs.entries()) {
+          const role = entities.get(ref);
+          const pair = `${operation}:${ref}`;
+          const key = `${pair}:${type ?? ''}`;
+          const at = [...path, 'roleRefs', position];
+          const guarded = 'condition' in grant && !!grant.condition;
+          if (
+            seen.has(key) ||
+            (guarded ? unconditional : conditional).has(pair)
+          )
+            report(
+              'entity.roleRefs.count',
+              at,
+              'Conflicting access for the same role and operation.',
+            );
+          (guarded ? conditional : unconditional).add(pair);
+          seen.add(key);
+          if (
+            !isPartyRole(role) ||
+            (operation !== 'read' &&
+              operation !== 'list' &&
+              role.contextRef !== entity.contextRef)
+          )
+            report(
+              !role
+                ? 'entity.roleRefs.unresolved'
+                : ownerContextOf(role) !== entity.contextRef
+                  ? 'entity.roleRefs.foreign'
+                  : 'entity.roleRefs.notPartyRole',
+              at,
+              'Access requires a party role. Writers must belong to this domain.',
+            );
+        }
+        const entitlement = type ? entities.get(type) : undefined;
+        if (type && !isDomainParticipant(entitlement, entities))
+          report(
+            'entity.shape',
+            [...path, 'entitlementTypeRef'],
+            'Expected a domain entitlement resource, not evidence or a role.',
+          );
+        else if (grant.scope === 'authorized' && grant.condition) {
+          const message = accessConditionIssue(
+            entity,
+            grant.condition,
+            entitlement?.category === 'participant' ? entitlement : undefined,
+          );
+          if (message) report('entity.shape', [...path, 'condition'], message);
+        }
       }
       if (context !== undefined && context.kind !== 'domain') {
         if (entity.kind === 'party') {
@@ -174,6 +252,12 @@ function collectPlacementIssues(
       break;
     }
     case 'evidence':
+      if (entity.delivery && entity.kind !== 'fulfillment_confirmation')
+        report(
+          'entity.shape',
+          ['delivery'],
+          'Only a fulfillment confirmation can attest delivery.',
+        );
       checkEvidencePlacement(entity, context, entities, relationships, report);
       break;
   }

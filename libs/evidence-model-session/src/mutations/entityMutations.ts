@@ -1,4 +1,5 @@
 import { uniqueId } from './uniqueId.js';
+import { participantAccessRefs } from '@evidence/model-core';
 import {
   EntityKeySchema,
   isAttributeSourceReference,
@@ -163,6 +164,8 @@ const STRUCTURAL_ENTITY_FIELDS = [
   'subjectMatter',
   'responsibleRoleRef',
   'roleRefs',
+  'access',
+  'delivery',
   'callbackRoleRefs',
   'asyncAcceptance',
   'fulfillmentAction',
@@ -283,6 +286,18 @@ export const entityReferences = (
         });
       }
     }
+    if (
+      (entity.category === 'participant' &&
+        participantAccessRefs(entity).includes(entityId)) ||
+      (entity.category === 'evidence' &&
+        (entity.delivery?.resourceRef === entityId ||
+          entity.delivery?.requestRef === entityId))
+    )
+      references.push({
+        id: entity.id,
+        description: `entity '${entity.id}' ${entity.category === 'participant' ? 'access' : 'delivery'}`,
+        removable: false,
+      });
     if ('roleRefs' in entity && entity.roleRefs?.includes(entityId)) {
       references.push({
         id: entity.id,

@@ -516,7 +516,9 @@ describe('native story acceptance projection', () => {
       },
     });
     getStep(model, '186b3e07-8be8-5cea-ad93-f899c416d066').actorRef = roleRef;
-    expect(() => projectAcceptanceTests(model)).toThrow('authorized to issue');
+    expect(() => projectAcceptanceTests(model)).toThrow(
+      /stories\[0\]\.steps\[1\]\.actorRef: \[story.reference\]/,
+    );
     expect(
       JSON.stringify(
         projectAcceptanceTests(model, undefined, undefined, undefined, {

@@ -17,6 +17,8 @@ import {
   EvidenceKindSchema,
   EvidenceStageSchema,
   ParticipantKindSchema,
+  participantAccessSchema,
+  deliverySchema,
   RoleKindSchema,
   AttributeSourceSchema,
 } from '@evidence/schema';
@@ -231,6 +233,8 @@ export const EntityFieldsPatchSchema = z.strictObject({
   stage: EvidenceStageSchema.nullish(),
   responsibleRoleRef: EntityRefSchema.nullish(),
   roleRefs: z.array(EntityRefSchema).nullish(),
+  access: participantAccessSchema(EntityRefSchema).nullish(),
+  delivery: deliverySchema(EntityRefSchema).nullish(),
   callbackRoleRefs: z.array(EntityRefSchema).min(1).nullish(),
   asyncAcceptance: z.literal(true).nullish(),
   fulfillmentAction: FulfillmentActionSchema.nullish(),

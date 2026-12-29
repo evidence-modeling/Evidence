@@ -317,7 +317,11 @@ export const buildDeliveryRoutes = (
         : capabilityRequirements(graph, classified.serviceValues);
       const aggregate = !reading ? forest.get(entityRef) : undefined;
       const allowedPartyRoleRefs = aggregate
-        ? [...(aggregate.entity.roleRefs ?? [])]
+        ? (aggregate.entity.access ?? []).flatMap((grant) =>
+            grant.operation === route.purpose && 'roleRefs' in grant
+              ? grant.roleRefs
+              : [],
+          )
         : callerRoles(graph, route);
       const allowedCallbackRoleRefs = callbackRoles(graph, route);
       const {
@@ -364,7 +368,9 @@ export const buildDeliveryRoutes = (
         ...(aggregate && {
           domainWrite: {
             rootRef: aggregate.rootRef,
-            ownerRoleRefs: aggregate.ownerRoleRefs,
+            ownerRoleRefs: aggregate.ownerRoleRefs.filter((ref) =>
+              allowedPartyRoleRefs.includes(ref),
+            ),
             requiresIfMatch: route.method !== 'POST' || !!aggregate.parentRef,
           },
         }),

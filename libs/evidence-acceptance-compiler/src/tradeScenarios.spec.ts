@@ -82,7 +82,27 @@ function tradeModel(trade: 'purchase' | 'rental') {
   });
   session.dispatch({
     operator: 'upsert_entities',
-    input: { entities: [{ ref: subject, roleRefs: ['role.manager'] }] },
+    input: {
+      entities: [
+        {
+          ref: subject,
+          access: [
+            ...(['create', 'update', 'replace', 'delete'] as const).map(
+              (operation) => ({
+                operation,
+                scope: 'global' as const,
+                roleRefs: ['role.manager'],
+              }),
+            ),
+            {
+              operation: 'read',
+              scope: 'authorized',
+              roleRefs: ['role.manager'],
+            },
+          ],
+        },
+      ],
+    },
   });
   session.dispatch({
     operator: 'grow_contract',

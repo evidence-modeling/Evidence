@@ -35,7 +35,7 @@ function fixture() {
       name: 'Account',
       label: '账户',
       contextRef: domain,
-      roleRefs: [owner],
+      access: [{ operation: 'create', scope: 'own', roleRefs: [owner] }],
     }),
     fixtureEntity({
       category: 'participant',
@@ -45,7 +45,20 @@ function fixture() {
       name: 'Account Item',
       label: '账户条目',
       contextRef: domain,
-      roleRefs: [owner],
+      access: [
+        { operation: 'create', scope: 'own', roleRefs: [owner] },
+        { operation: 'delete', scope: 'own', roleRefs: [owner] },
+        { operation: 'list', scope: 'authorized', roleRefs: [owner] },
+        { operation: 'list', scope: 'own', roleRefs: [visitor] },
+        { operation: 'read', scope: 'authorized', roleRefs: [owner] },
+        {
+          operation: 'read',
+          scope: 'authorized',
+          roleRefs: [visitor],
+          entitlementTypeRef: account,
+          condition: 'entitlement.id == actor',
+        },
+      ],
       attributes: [
         {
           name: 'calculated',
@@ -360,8 +373,16 @@ describe('strict validation of story sources', () => {
 
   it('accepts a domain query by an existing party role from a different context', () => {
     const model = fixture();
-    model.domainStories![0]!.steps[1]!.actingRoleRef =
-      model.stories[0]!.steps[0]!.actorRef;
+    const actor = model.stories[0]!.steps[0]!.actorRef;
+    model.domainStories![0]!.steps[1]!.actingRoleRef = actor;
+    expect(strictValidateDomainModel(model).valid).toBe(false);
+    const resource = model.entities.find((entity) => entity.id === item);
+    if (resource?.category !== 'participant') throw Error('Missing resource');
+    resource.access!.push({
+      operation: 'list',
+      scope: 'authorized',
+      roleRefs: [actor],
+    });
     expect(strictValidateDomainModel(model).issues).toEqual([]);
   });
 

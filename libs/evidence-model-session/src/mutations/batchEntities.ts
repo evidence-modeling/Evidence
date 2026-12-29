@@ -9,6 +9,7 @@ import type {
 } from '@evidence/schema';
 import {
   createDomainGraph,
+  bindParticipantAccess,
   storyCapabilitySource,
   type DomainGraph,
 } from '@evidence/model-core';
@@ -85,20 +86,43 @@ function entityPatch(
   category: EntityAST['category'],
   reference: string,
 ): Partial<EntityAST> {
-  const patch: [keyof typeof fields, string | string[] | true | undefined][] =
-    [];
+  const patch: [keyof typeof fields, unknown][] = [];
   for (const field of entityPatchFields) {
     const value = fields[field];
     if (value === undefined) continue;
+    if (field === 'access') {
+      if (category !== 'participant')
+        fail('entity.shape', `字段 access 不适用于 ${reference}。`);
+      patch.push([
+        field,
+        fields.access
+          ? bindParticipantAccess(fields.access, (ref) =>
+              entityIdOf(draft, ref),
+            )
+          : undefined,
+      ]);
+      continue;
+    }
     if (
       category !== 'evidence' &&
       field !== 'aliases' &&
       field !== 'notes' &&
-      !(field === 'contextRef' && category !== 'context') &&
-      !(field === 'roleRefs' && category === 'participant')
+      !(field === 'contextRef' && category !== 'context')
     )
       fail('entity.shape', `字段 ${field} 不适用于 ${reference}。`);
-    if (field === 'roleRefs' || field === 'callbackRoleRefs')
+    if (field === 'delivery') {
+      const delivery = fields.delivery;
+      patch.push([
+        field,
+        delivery
+          ? {
+              ...delivery,
+              requestRef: entityIdOf(draft, delivery.requestRef),
+              resourceRef: entityIdOf(draft, delivery.resourceRef),
+            }
+          : undefined,
+      ]);
+    } else if (field === 'roleRefs' || field === 'callbackRoleRefs')
       patch.push([field, fields[field]?.map((ref) => entityIdOf(draft, ref))]);
     else if (field === 'contextRef' || field === 'responsibleRoleRef') {
       const ref = fields[field];
@@ -194,7 +218,15 @@ export function upsertEntities(
       creationOrder.indexOf(b.item.category!),
   );
   for (const { item, identity } of pending) {
-    const { kind, category, label, name = identity.key } = item;
+    const {
+      kind,
+      category,
+      label,
+      name = identity.key,
+      access: _access,
+      delivery: _delivery,
+      ...fields
+    } = item;
     const attributes = item.attributes?.upsert?.flatMap((field) => {
       if ('patch' in field) return [];
       const { source: _source, ...definition } = field;
@@ -208,11 +240,24 @@ export function upsertEntities(
       label,
       name,
       ...(attributes?.length && { attributes }),
-      ...entityPatch(draft, item, category!, identity.key),
+      ...entityPatch(draft, fields, category!, identity.key),
     } as EntityAST);
   }
   const createdIds = identities.map(({ id }) => id);
   const patches = new Map<EntityAST, Partial<EntityAST>>();
+  // Policies can refer to another resource or request created later in the same batch.
+  for (const {
+    item: { access, delivery },
+    identity,
+  } of pending) {
+    if (access !== undefined || delivery !== undefined)
+      collectEntityEdit(
+        draft,
+        patches,
+        resolveEntityInDraft(draft, identity.id),
+        { access, delivery },
+      );
+  }
   for (const { item, entity } of entries) {
     if (!entity) continue;
     if (

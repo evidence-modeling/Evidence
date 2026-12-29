@@ -3,7 +3,11 @@ import {
   type DomainModelDocument,
   type EntityAST,
 } from '@evidence/schema';
-import { isDomainParticipant, isStoryWorkObject } from '@evidence/model-core';
+import {
+  isDomainParticipant,
+  isStoryWorkObject,
+  participantAccessRefs,
+} from '@evidence/model-core';
 import { assertEntityPlacement, fail } from './guards.js';
 import { assertRelationshipValid } from './relationshipGuards.js';
 
@@ -44,9 +48,12 @@ export function assertEntityEdits(
     if (
       isEdited(entity.id) ||
       isEdited(owner) ||
-      (entity.category === 'participant' && entity.roleRefs?.some(isEdited)) ||
+      (entity.category === 'participant' &&
+        participantAccessRefs(entity).some(isEdited)) ||
       (entity.category === 'evidence' &&
         (isEdited(entity.responsibleRoleRef) ||
+          isEdited(entity.delivery?.requestRef) ||
+          isEdited(entity.delivery?.resourceRef) ||
           entity.roleRefs?.some(isEdited) ||
           entity.callbackRoleRefs?.some(isEdited) ||
           changedBinding))

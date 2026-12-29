@@ -2,6 +2,7 @@ import { evaluateCelExpression, prepareTypedValue } from '@evidence/cel';
 import {
   aggregateCollectionName,
   aggregateTree,
+  resolveParticipantAccess,
   createDomainGraph,
   deriveValues,
   matchesRuleBinding,
@@ -260,7 +261,7 @@ function bindAggregateRuntime(
     if (
       !reading &&
       (!actor ||
-        !node.entity.roleRefs?.includes(actingRoleRef) ||
+        !resolveParticipantAccess(node.entity, operation, actingRoleRef) ||
         (!node.globalRoleRefs.includes(actingRoleRef) &&
           !node.ownerRoleRefs.includes(actingRoleRef)))
     )

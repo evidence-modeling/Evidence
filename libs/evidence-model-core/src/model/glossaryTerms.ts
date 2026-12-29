@@ -326,6 +326,10 @@ export function projectGlossary(
     const roleRefs = new Set(
       'roleRefs' in entity ? entity.roleRefs : undefined,
     );
+    if (entity.category === 'participant')
+      for (const grant of entity.access ?? [])
+        if ('roleRefs' in grant)
+          for (const ref of grant.roleRefs) roleRefs.add(ref);
     if (entity.category === 'evidence' && entity.responsibleRoleRef)
       roleRefs.add(entity.responsibleRoleRef);
     const relationships: GlossaryObject['relationships'] = [

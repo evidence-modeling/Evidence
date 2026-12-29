@@ -172,6 +172,59 @@ const EntityBaseSchema = z.object({
 
 export const FulfillmentActionSchema = z.string().regex(/\S/u);
 
+/** References are UUIDs in a model and may be business keys in an authoring command. */
+export function participantAccessSchema<T extends z.ZodType<string>>(ref: T) {
+  const roleRefs = z.array(ref).min(1);
+  const query = z.enum(['read', 'list']);
+  const authorized = {
+    operation: query,
+    scope: z.literal('authorized'),
+    roleRefs,
+  };
+  const condition = z.string().regex(/\S/u);
+  return z
+    .array(
+      z.union([
+        z.strictObject({
+          operation: z.enum(['create', 'update', 'replace', 'delete']),
+          scope: z.enum(['own', 'global']),
+          roleRefs,
+        }),
+        z.strictObject({ operation: query, scope: z.literal('public') }),
+        z.strictObject({ operation: query, scope: z.literal('own'), roleRefs }),
+        z.strictObject({ ...authorized, condition: condition.optional() }),
+        z.strictObject({ ...authorized, entitlementTypeRef: ref, condition }),
+      ]),
+    )
+    .min(1);
+}
+export const ParticipantAccessSchema = participantAccessSchema(EntityIdSchema);
+export type ParticipantAccess = z.infer<typeof ParticipantAccessSchema>[number];
+
+export function deliverySchema(ref: z.ZodString) {
+  const use = z.string().regex(/^[a-z0-9][a-z0-9._-]*$/u);
+  return z.strictObject({
+    requestRef: ref,
+    resourceRef: ref,
+    requestUse: use.describe(
+      'The resource write binds this fact to the fulfillment request.',
+    ),
+    resultUse: use.describe(
+      'The confirmation binds this fact to the delivered resource.',
+    ),
+    sharedUses: z
+      .array(use)
+      .min(1)
+      .optional()
+      .describe(
+        'Other facts bound under the same name by the request and the resource write.',
+      ),
+    invariantRefs: z.array(DomainIdSchema).min(1).optional(),
+  });
+}
+export const DeliverySchema = deliverySchema(EntityIdSchema);
+export type Delivery = z.infer<typeof DeliverySchema>;
+
 /** Evidence objects carry a context and may own responsibility metadata. */
 const EvidenceEntitySyntax = EntityBaseSchema.extend({
   category: z.literal('evidence'),
@@ -185,6 +238,7 @@ const EvidenceEntitySyntax = EntityBaseSchema.extend({
   fulfillmentAction: FulfillmentActionSchema.optional(),
   /** Explicit delegates for recording this confirmation; they do not own the obligation. */
   callbackRoleRefs: z.array(EntityIdSchema).min(1).optional(),
+  delivery: DeliverySchema.optional(),
   /** Accept processing now; record the outcome separately as a confirmation. */
   asyncAcceptance: z.literal(true).optional(),
   roleRefs: z.array(EntityIdSchema).optional(),
@@ -221,6 +275,12 @@ const refineEvidence = (
       message: '凭证必须明确责任角色。',
     });
   }
+  if (entity.delivery && entity.kind !== 'fulfillment_confirmation')
+    ctx.addIssue({
+      code: 'custom',
+      path: ['delivery'],
+      message: 'Only a fulfillment confirmation can attest delivery.',
+    });
   const times = EVIDENCE_TIME_ATTRIBUTES[entity.kind];
   for (const [role, name] of Object.entries(times)) {
     if (
@@ -246,7 +306,7 @@ export const EvidenceEntitySchema =
 
 /** Every Participant (Party or Thing) belongs to a Domain Context. */
 export const ParticipantEntitySchema = EntityBaseSchema.extend({
-  roleRefs: z.array(EntityIdSchema).min(1).optional(),
+  access: ParticipantAccessSchema.optional(),
   category: z.literal('participant'),
   kind: ParticipantKindSchema,
   contextRef: EntityIdSchema,

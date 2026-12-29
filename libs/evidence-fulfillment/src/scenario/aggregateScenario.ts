@@ -1,4 +1,8 @@
-import { createDomainGraph, type RuleFact } from '@evidence/model-core';
+import {
+  createDomainGraph,
+  resolveParticipantAccess,
+  type RuleFact,
+} from '@evidence/model-core';
 import {
   fixedProblem,
   type ProblemCode,
@@ -140,10 +144,12 @@ export function rehearseAggregate(
     function execute(): AggregateResult | Collection {
       if (!query) return runtime.execute(command!);
       const node = runtime.nodeOf(entityRef);
+      const grant =
+        node && resolveParticipantAccess(node.entity, operation, actingRoleRef);
       const permitted = canRead
         ? canRead(step)
-        : step.scope === 'public' ||
-          node?.entity.roleRefs?.includes(actingRoleRef);
+        : grant?.scope === (step.scope ?? 'authorized') &&
+          !('condition' in grant && grant.condition);
       if (!permitted) return { ok: false, ...fixedProblem('role.forbidden') };
       const filters = Object.entries(step.queryParams ?? {}).filter(
         ([name]) => name === 'id' || graph.attribute(entityRef, name),

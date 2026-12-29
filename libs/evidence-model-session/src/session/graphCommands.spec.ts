@@ -233,6 +233,64 @@ describe('host graph plans', () => {
     },
   );
 
+  it('binds a read policy to an entitlement created later in the same batch', () => {
+    const session = createModelSession({ document: createEmptyDomainModel() });
+    const contextRef = 'context.library';
+    const role = 'role.reader';
+    const entitlement = 'thing.membership';
+    const grant = {
+      operation: 'read',
+      scope: 'authorized',
+      roleRefs: [role],
+      entitlementTypeRef: entitlement,
+      condition: 'entitlement.id == actor',
+    } as const;
+    const result = apply(session, {
+      op: 'merge_entities',
+      entities: [
+        {
+          category: 'context',
+          kind: 'domain',
+          key: contextRef,
+          label: '图书馆',
+          rootRefs: ['thing.book', entitlement],
+        },
+        {
+          category: 'role',
+          kind: 'party',
+          key: role,
+          contextRef,
+          label: '读者',
+        },
+        {
+          category: 'participant',
+          kind: 'thing',
+          key: 'thing.book',
+          contextRef,
+          label: '图书',
+          access: [{ ...grant, roleRefs: [role] }],
+        },
+        {
+          category: 'participant',
+          kind: 'thing',
+          key: entitlement,
+          contextRef,
+          label: '会员资格',
+        },
+      ],
+    });
+    expect(result.status).toBe('applied');
+    expect(findEntity(session, 'thing.book')).toMatchObject({
+      access: [
+        {
+          ...grant,
+          roleRefs: [findEntity(session, role)!.id],
+          entitlementTypeRef: findEntity(session, entitlement)!.id,
+        },
+      ],
+    });
+  });
+
   it('resolves host-created entities at their current keys in later authoring commands', () => {
     const session = createModelSession({ document: createEmptyDomainModel() });
     const contextRef = 'context.inventory';
@@ -274,7 +332,9 @@ describe('host graph plans', () => {
           name: 'Shelf',
           label: '货架',
           contextRef,
-          roleRefs: [roleRef],
+          access: [
+            { operation: 'create', scope: 'global', roleRefs: [roleRef] },
+          ],
         },
       },
       { op: 'rename', ref: roleRef, label: '库管员' },
@@ -286,7 +346,7 @@ describe('host graph plans', () => {
     expect(role).toMatchObject({ label: '库管员', contextRef: context?.id });
     expect(shelf).toMatchObject({
       contextRef: context?.id,
-      roleRefs: [role?.id],
+      access: [{ operation: 'create', roleRefs: [role?.id] }],
     });
     expect(context).toMatchObject({ rootRefs: [shelf?.id] });
   });
@@ -427,12 +487,14 @@ describe('host graph plans', () => {
       category: 'participant',
       kind: 'thing',
       contextRef: domain.id,
-      roleRefs: [role.id],
+      access: [{ operation: 'create', scope: 'global', roleRefs: [role.id] }],
     });
 
     expect(session.applyPlan(builder.build(), scope).status).toBe('applied');
     expect(findEntity(session, participant.key)).toMatchObject({
-      roleRefs: [findEntity(session, role.key)?.id],
+      access: [
+        { operation: 'create', roleRefs: [findEntity(session, role.key)?.id] },
+      ],
     });
   });
 
@@ -473,7 +535,9 @@ describe('host graph plans', () => {
           category: 'participant',
           kind: 'thing',
           contextRef: domain.id,
-          roleRefs: [role.id],
+          access: [
+            { operation: 'create', scope: 'global', roleRefs: [role.id] },
+          ],
         }),
       ).toThrowError(
         expect.objectContaining({

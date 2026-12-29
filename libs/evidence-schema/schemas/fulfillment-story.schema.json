@@ -725,6 +725,10 @@
                 "type": "string",
                 "pattern": "^[a-z0-9][a-z0-9._-]*(?:#[a-z0-9][a-z0-9._-]*)?$"
               },
+              "entitlementRef": {
+                "type": "string",
+                "pattern": "^input\\.[a-z0-9][a-z0-9._-]*$"
+              },
               "readKind": {
                 "type": "string",
                 "enum": [

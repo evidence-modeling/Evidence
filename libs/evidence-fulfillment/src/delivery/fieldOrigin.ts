@@ -1,5 +1,6 @@
 import {
   contractSourceIssue,
+  hasParticipantWrite,
   storyCapabilitySource,
   type ChannelSubjectInput,
   type DomainGraph,
@@ -105,7 +106,7 @@ export const fieldFor = (
     route?.purpose === 'create' &&
     attribute.name !== 'id' &&
     source === undefined &&
-    !!owner?.roleRefs?.length;
+    !!owner.access?.some((grant) => grant.operation === 'create');
   const provider =
     source?.kind === 'reference'
       ? graph.getEntity(source.entityRef)
@@ -122,7 +123,7 @@ export const fieldFor = (
     inherited ||
     (owner?.category === 'participant' &&
       ((attribute.immutable && !suppliedOnCreate) ||
-        (!owner.roleRefs?.length && source?.kind !== 'fact')))
+        (!hasParticipantWrite(owner) && source?.kind !== 'fact')))
   )
     return { ...field, reason: 'service-value' };
   return attribute.timeRole === 'start' || attribute.timeRole === 'occurrence'

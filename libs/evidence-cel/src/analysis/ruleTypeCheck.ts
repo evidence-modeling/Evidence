@@ -6,7 +6,7 @@ import { CEL_TYPE_NAMES } from '../values/codec.js';
 /** Type-check against the authored aliases, including element types in CEL macros. */
 export function analyzeRule(
   model: Pick<DomainModelDocument, 'entities'>,
-  rule: RuleAST,
+  rule: Pick<RuleAST, 'bindings' | 'expression' | 'resultType' | 'trigger'>,
 ): string | undefined {
   // Entities and money are JSON records and can contain values of different types.
   const env = createCelEnvironment({ homogeneousAggregateLiterals: false });

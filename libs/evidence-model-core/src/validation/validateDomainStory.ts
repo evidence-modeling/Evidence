@@ -14,6 +14,10 @@ import {
   type RootedParticipant,
 } from '../queries/domainHierarchy.js';
 import { addIssue, type IssueContext } from './modelIndex.js';
+import {
+  hasParticipantWrite,
+  resolveParticipantAccess,
+} from '../model/participantAccess.js';
 import { isStoryInputResource } from './storyInputResource.js';
 import type { SourceIndex } from './validateStorySources.js';
 
@@ -21,6 +25,7 @@ interface DomainInstance {
   entityRef: string;
   parent?: DomainInstance;
   deleted?: true;
+  owner?: 'primary' | 'foreign';
 }
 
 function isLive(instance: DomainInstance | undefined): boolean {
@@ -57,14 +62,14 @@ export function validateDomainStories(
   for (const [i, entity] of document.entities.entries())
     if (
       entity.category === 'participant' &&
-      entity.roleRefs &&
+      entity.access &&
       !rooted.has(entity.id)
     )
       addIssue(
         ctx,
         'entity.domainHierarchy.unrooted',
-        ['entities', i, 'roleRefs'],
-        'A writable participant needs a unique path to a declared domain root.',
+        ['entities', i, 'access'],
+        'A participant with access needs a unique path to a declared domain root.',
         entity.id,
       );
   const playersByRole = Map.groupBy(
@@ -73,25 +78,34 @@ export function validateDomainStories(
   );
   const ownerParties = indexAggregateOwnerParties(document);
   for (const [i, entity] of document.entities.entries()) {
-    if (entity.category !== 'participant' || !entity.roleRefs) continue;
+    if (entity.category !== 'participant' || !entity.access) continue;
     const root = rooted.get(entity.id)?.rootRef;
-    for (const [j, role] of entity.roleRefs.entries()) {
-      const players = playersByRole.get(role);
+    if (!root) continue;
+    for (const [j, grant] of entity.access.entries()) {
       if (
-        root &&
-        players?.length &&
-        !players.some(
-          ({ sourceRef }) =>
-            sourceRef === root || sourceRef === ownerParties.get(root),
-        )
+        !('roleRefs' in grant) ||
+        grant.operation === 'read' ||
+        grant.operation === 'list'
       )
-        addIssue(
-          ctx,
-          'entity.roleRefs.foreign',
-          ['entities', i, 'roleRefs', j],
-          'An owner role must be played by the aggregate root or its single required local Party.',
-          entity.id,
-        );
+        continue;
+      for (const [k, role] of grant.roleRefs.entries()) {
+        const players = playersByRole.get(role);
+        if (
+          grant.scope === 'global'
+            ? players?.length
+            : !players?.some(
+                ({ sourceRef }) =>
+                  sourceRef === (ownerParties.get(root) ?? root),
+              )
+        )
+          addIssue(
+            ctx,
+            'entity.roleRefs.foreign',
+            ['entities', i, 'access', j, 'roleRefs', k],
+            'An own writer must be played by the aggregate owner. A global writer cannot have a player.',
+            entity.id,
+          );
+      }
     }
   }
   const derivations = new Map<string, Map<string, string>>();
@@ -102,7 +116,7 @@ export function validateDomainStories(
     const entity = entities.get(entityRef);
     if (
       entity?.category !== 'participant' ||
-      !entity.roleRefs?.length ||
+      !hasParticipantWrite(entity) ||
       !rooted.has(entityRef)
     )
       continue;
@@ -217,13 +231,14 @@ export function validateDomainStories(
         !isPartyRole(role) ||
         (!query &&
           (role.contextRef !== story.contextRef ||
-            (rejection !== 403 && !entity.roleRefs?.includes(role.id))))
+            (rejection !== 403 &&
+              !resolveParticipantAccess(entity, step.operation, role.id))))
       )
         fail(
           'actingRoleRef',
           query
             ? 'A reader must be a party role, not a capability provider.'
-            : 'Use a party role in this domain for writes. Check the resource roleRefs; a calculator cannot create or modify resources.',
+            : 'Use a party role in this domain with access for this operation; a calculator cannot create or modify resources.',
         );
       for (const [k, denied] of (step.deniedActorRefs ?? []).entries())
         if (!isPartyRole(entities.get(denied)))
@@ -241,6 +256,29 @@ export function validateDomainStories(
         );
       const ref = step[key];
       const source = ref ? lookup(ref) : undefined;
+      if (
+        !query &&
+        (step.scope !== undefined || step.entitlementRef !== undefined)
+      )
+        fail(
+          'scope',
+          'A write takes its scope from the access declaration, not the caller.',
+        );
+      if (
+        source?.owner &&
+        !navigates &&
+        step.operation !== 'list' &&
+        rejection === undefined &&
+        (query
+          ? step.scope === 'own'
+          : resolveParticipantAccess(entity, step.operation, step.actingRoleRef)
+              ?.scope === 'own') &&
+        source.owner !== (step.actorSlot ?? 'primary')
+      )
+        fail(
+          'actorSlot',
+          'An own operation cannot address another principal’s resource.',
+        );
       const contextualNavigation =
         step.operation === 'list' &&
         ref === undefined &&
@@ -306,7 +344,15 @@ export function validateDomainStories(
           !navigates || source?.entityRef === participant.parentRef
             ? source
             : undefined;
-        prior.set(step.id, { entityRef: entity.id, parent });
+        prior.set(step.id, {
+          entityRef: entity.id,
+          parent,
+          owner: parent
+            ? parent.owner
+            : creates
+              ? (step.actorSlot ?? 'primary')
+              : undefined,
+        });
       } else if (step.operation !== 'list' && source?.entityRef === entity.id) {
         prior.set(step.id, source);
       }

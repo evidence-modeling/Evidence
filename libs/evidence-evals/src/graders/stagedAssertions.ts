@@ -243,8 +243,21 @@ export function stagedIssues(
       !context.rootRefs?.includes(root.id) ||
       !isPartyRole(writer) ||
       writer.contextRef !== context.id ||
-      root.roleRefs?.length !== 1 ||
-      root.roleRefs[0] !== writer.id ||
+      !['create', 'update'].every((operation) =>
+        root.access?.some(
+          (grant) =>
+            grant.operation === operation &&
+            grant.scope === 'own' &&
+            grant.roleRefs.includes(writer.id),
+        ),
+      ) ||
+      root.access?.some(
+        (grant) =>
+          'roleRefs' in grant &&
+          grant.operation !== 'read' &&
+          grant.operation !== 'list' &&
+          grant.roleRefs.some((ref) => ref !== writer.id),
+      ) ||
       !graph
         .partiesOfRole(writer.id)
         .some(

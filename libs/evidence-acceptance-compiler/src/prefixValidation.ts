@@ -1,5 +1,9 @@
 import type { BoundStoryStep } from '@evidence/api/delivery';
-import type { DomainGraph, ValidationResult } from '@evidence/model-core';
+import {
+  participantAccessRefs,
+  type DomainGraph,
+  type ValidationResult,
+} from '@evidence/model-core';
 
 type PrefixCheck = (
   step: BoundStoryStep,
@@ -36,6 +40,15 @@ export function prefixValidation(
       if ('contextRef' in entity) dependencyRefs.add(entity.contextRef);
       if (entity.category === 'context') {
         for (const root of entity.rootRefs ?? []) dependencyRefs.add(root);
+      }
+      if (entity.category === 'participant')
+        for (const ref of participantAccessRefs(entity))
+          dependencyRefs.add(ref);
+      if (entity.category === 'evidence' && entity.delivery) {
+        dependencyRefs.add(entity.delivery.requestRef);
+        dependencyRefs.add(entity.delivery.resourceRef);
+        for (const ref of entity.delivery.invariantRefs ?? [])
+          dependencyRefs.add(ref);
       }
       if (entity.category === 'evidence') {
         if (entity.responsibleRoleRef)
