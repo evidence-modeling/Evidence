@@ -77,6 +77,8 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 | `signs`      | `pre_contract` 中的终局 `proposal` 签约创建合同上下文中的 `contract`                                   | 两端基数可选。`flowKind` 只能省略或设为 `primary`，不得声明 `terminalRemedyKind`。                                                                                                                                                  |
 | `plays_role` | 参与方扮演参与方角色（`Party → role.party`）或确认凭证扮演跨合同凭证角色（`Evidence → role.evidence`） | 不允许设置两端基数；若声明 `flowKind`，必须为 `primary`。                                                                                                                                                                           |
 
+同一参与方按情境承担不同职责，复用原 `Party`，不按页面或 API 拆身份。读者自己订阅时，可直接以本合同的读者角色担当买方。会员状态记在领域资源上，能单独开通、续期或核销的权益建成独立资源。`role.domain` 表示计算能力：有效期计算器的输出可以填凭证字段，但计算本身不会创建权益，也不算履约确认。
+
 参与方承担当事方角色的 `plays_role` 可以用 `representativeRefs` 列出经办人。每项必须是不同于主体的参与方 UUID，不得重复。名单只授权该主体的这一项角色，不改变签约方，也不授予其他角色权限。省略或空数组表示没有代办授权。旧版严格校验器会拒绝含此字段的模型。
 
 来自 `video-vip-membership` 的凭证角色扮演示例：
@@ -132,6 +134,8 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 
 `fulfillment_story` 声明 `id`、`title`、`inputs`、`contextRef` 和有序的 `steps`。签发使用 `operation: "issue"`，以 `actorRef` 标识执行角色、`evidenceRef` 指向凭证或本地 `role.evidence` 槽位，可用 `targetActorRef` 指定接收角色。实际签发不能以槽位代替具体凭证。用 `basedOn` 显式声明签发依据，用 `values`、`asOf` 和 `expect` 表达业务样本、时点和预期结果。履约系统可以签发、查询，不能更新或删除历史凭证。
 
+两类系统故事的 `actorRef` 和 `deniedActorRefs` 都必须指向能发起该类调用的角色。领域读写和凭证查阅只用 `role.party`；出具履约确认还可用该确认在 `callbackRoleRefs` 中声明的本地 `role.third_party`。委托回调不改变凭证责任方。计算器、凭证槽和合同情境槽都不是调用者。
+
 离线编排中，步骤若预期拒绝（例如 `expect: { "$.status": 403 }`），必须取得相符的实际拒绝结果才能继续。拒绝不会产生可引用的实例、删除已有资源或满足角色的凭证要求。HTTP 规则反例仍由 `counterexamples` 声明。
 
 - `prerequisites` 填 `{ storyId, stepId?, alias? }`。锚点限制前置重放范围，别名隔离重复实例。用 `storyId#stepId` 或 `alias#stepId` 引用前置凭证。受委托故事在 `inputs` 声明所需凭证，在 `basedOn` 或 `pathParameters.stepRef` 中用 `input.<名称>` 引用它。`fixtures` 可预置演练所需的已有领域参与方；`cast` 等角色配置仍保留。
@@ -143,7 +147,7 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 
 独立查阅也保存为 `domain_story` 或 `fulfillment_story`。`read` 读取单项，默认 `readKind: "canonical_detail"`，通常用 `targetRef` 指向实例。显式写 `readKind: "canonical_detail"` 或 `"async_poll_result"` 时可省略 `targetRef`。`list` 列举集合，默认有 `parentRef` 时为 `contextual_collection`，否则为 `top_level_collection`。列表不是单实例输出。
 
-`scope` 必填，可为 `public`、`own` 或 `authorized`。`deniedActorRefs` 不得包含执行角色、不得重复，也不能用于公开查询；`read.entitlementRef` 只能用于 `authorized`，指向故事输入。`queryParams` 和 `halRel` 描述调用参数和链接关系，不授予权限。独立查阅可用 `origin: "authored" | "ai_derived"` 标记来源；标记本身不能证明授权或发布状态。参见[查阅与接口下线](./cli#查询与接口下线)和[接口边界](../concepts/model-to-api-binding)。
+`scope` 必填，可为 `public`、`own` 或 `authorized`。`deniedActorRefs` 不得包含执行角色、不得重复，也不能用于公开查询；`read.entitlementRef` 只能用于 `authorized`，指向记录该权益的领域资源输入，不能用角色或付款凭证替代。`queryParams` 和 `halRel` 描述调用参数和链接关系，不授予权限。独立查阅可用 `origin: "authored" | "ai_derived"` 标记来源；标记本身不能证明授权或发布状态。参见[查阅与接口下线](./cli#查询与接口下线)和[接口边界](../concepts/model-to-api-binding)。
 
 三类源文件的字段以 [`storySources.ts`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/src/model/storySources.ts) 为准。可用[溪桥课堂样例](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/tests/story-design/xiqiao.ts)核对装配与系统边界。早期[出版案例](https://github.com/evidence-modeling/example-column-subscription/blob/main/.evidence/model/domain-stories/domain-story--column-lifecycle.json)仍可参考业务规则；源文件形状以本页为准。
 

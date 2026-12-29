@@ -104,7 +104,7 @@ Confirmation(bill, "书店实收", {issuer: seller})`,
   'patterns/subscription': {
     title: '溪桥课堂：从试读到开通与确认',
     kind: 'example',
-    text: '模拟例：公开专栏、免费试读已有文章，考虑后订阅。付款与平台实收分列。用实收申请开通，按这笔申请写入阅读权益，再据原申请和生效的权益出具回执。article 是预先存在的试读内容，演练时须提供该实例。金额、请求截止和时点仅是模拟样本，不是浏览期限或通用业务约定。',
+    text: '模拟例：小林试读后自己订阅。同一人担任领域读者和合同买方。付款与平台实收分列。用实收申请开通，权益管理员按申请写入阅读权益，平台再据原申请和生效的权益出具回执。本例承诺到开通为止，不要求每次阅读都出具回执。article 是预先存在的试读内容，演练时须提供该实例。金额、请求截止和时点仅是模拟样本，不是浏览期限或通用业务约定。',
     related: [
       { path: 'eml/scenes', when: '绑定已有实例与前幕结果' },
       { path: 'eml/fulfillment', when: '核对请求和确认的依据' },
@@ -112,7 +112,9 @@ Confirmation(bill, "书店实收", {issuer: seller})`,
     eml: [
       {
         program: `const d = Context("溪桥课堂",{kind:"domain"})
+const lin = Person("小林",{domain:d})
 const reader = Role(d,"读者",{kind:"party"})
+Assign(lin,reader)
 const operator = Role(d,"权益管理员",{kind:"party"})
 const column = Product("系统设计专栏",{domain:d,price:CNY(3900)})
 const trial = Resource("免费试读内容",{domain:d,fields:{content:Text()}})
@@ -124,7 +126,7 @@ Read(sample,trial,{id:"read",actor:reader,activity:"免费试读",target:"input.
 const c = Context("订阅",{kind:"contract"})
 const buyer = Role(c,"订阅人",{kind:"party"})
 const seller = Role(c,"平台",{kind:"party"})
-Assign(Person("小林",{domain:d}),buyer)
+Assign(lin,buyer)
 Assign(Party("溪桥课堂运营方",{domain:d}),seller)
 const sale = Contract(c,"订阅协议",{buyer:buyer,seller:seller,subject:column})
 const bill = Request(sale,"账单",{issuer:seller,debtor:buyer,id:Id(),amount:MoneyType("CNY")})

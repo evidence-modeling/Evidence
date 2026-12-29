@@ -52,8 +52,9 @@ Context(label, {kind: kind}) 的 kind 为 domain、contract 或 pre_contract。P
   'eml/roles': {
     title: '角色、能力与经办签名',
     kind: 'guide',
-    text: `Person(label, {domain: domain})；Role(context, label, {kind: kind, capabilities?})；FindRole(context, label)；Assign(provider, role)。party 绑定实际当事方；evidence 接收能替代的现有履约确认；context 由另一合同情境承担，可用 Reference(evidence, role) 指向。Represent(person, party, role) 需宿主授予三元组；RevokeRepresentation(person, party, role) 只撤销该授权。
-domain 或 third_party 用于真实且独立的领域能力或外部能力。用 capabilities:{操作:{inputs?:{字段:类型}, outputs:{字段:类型}}}，outputs 不可为空。CapabilityOutput(role, operation, output) 可内联或交给 DeclareFields；Reference 或 Confirmation 的 callbacks 连接本地角色。只通知的回调不必声明能力，也不替代签发方。离线演练给必需输出具名字段和 Perform 样本；{type:Text(),required:false} 可声明可选输出。`,
+    text: `Party(label, {domain: domain}) 或 Person(label, {domain: domain}) 登记主体。已有主体用 FindParty(label)；同一份稿件用原变量。Role(context, label, {kind: kind, capabilities?}) 声明角色，FindRole(context, label) 定位已有角色。Assign(provider, role) 用同一主体分别承担不同情境的 party 角色，不把一个角色指派给另一个 party 角色。读者就是买方时，合同的 buyer 直接填本合同的读者角色。Represent(person, party, role) 需宿主授予三元组；RevokeRepresentation(person, party, role) 只撤销该授权。
+业务域中的角色只用 party。合同或签约前情境中，evidence 接收可替换的履约确认；context 由另一合同情境承担。domain 是领域计算能力，third_party 是外部能力，都不能填入 Resource.roles。用 capabilities:{操作:{inputs?:{字段:类型}, outputs:{字段:类型}}}，outputs 不可为空。用 Reference(凭证, 能力角色) 关联，CapabilityOutput(role, operation, output) 可内联到凭证字段或交给 DeclareFields。离线演练给必需输出具名字段和 Perform 样本；{type:Text(),required:false} 可声明可选输出。
+Confirmation 的 issuer 仍是本合同当事方。只有 callbacks 中明确委托的本地 third_party 才可代为执行这张确认的 Perform；只通知的回调不必声明能力。`,
     related: [
       { path: 'concepts/roles', when: '先判断这是职责、经办授权还是通信方式' },
       { path: 'eml/fulfillment', when: '把能力字段或回调接到业务凭证' },
@@ -61,7 +62,16 @@ domain 或 third_party 用于真实且独立的领域能力或外部能力。用
     ],
     eml: [
       {
-        program: `${agreement}\nconst p = Party("平台", {domain: d})\nAssign(p, s)`,
+        program: `${domain}
+const lin = Person("小林", {domain:d})
+const visitor = Role(d, "访客", {kind:"party"})
+Assign(lin, visitor)
+const c = Context("订阅", {kind:"contract"})
+const reader = Role(c, "读者", {kind:"party"})
+const seller = Role(c, "出版方", {kind:"party"})
+Assign(lin, reader)
+Assign(Party("出版社", {domain:d}), seller)
+Contract(c, "订阅协议", {buyer:reader, seller:seller, subject:Product("专栏", {domain:d})})`,
       },
       {
         program: `${payable}\nconst platform = Party("课程平台", {domain: d})\nAssign(platform, s)`,
@@ -198,7 +208,7 @@ Require("期限内付款", {kind:"precondition", event:"before_emit", subject:pa
     text: `BusinessStory(title, {provenance:"simulation", inputs?}) 是整段经历。幕、章节、操作的 id 以小写字母或数字开头，后续只用小写字母、数字、点、横线或下划线，如 "read_column"，不用驼峰或中文。inputs、uses 和 bindings 的键统一用小写下划线，引用也保持一致。Narrate(business, {id, text, title?}) 保留非系统行为或未明确原话；Scene(business, systemStory, {id, title?, sectionId?, bindings?}) 引用系统片段，可交替、重复引用。相同 sectionId 的连续片段共用标题。续编先 inspect detail 查原幕，再用 FindBusinessStory(title)、FindDomainStory(title)、FindFulfillmentStory(履约标题) 或当前工具 Ref。可用 Input(business,"item",resource) 补充输入。新 id 追加，同 id 原位补全；保留原话和无关各幕，不重建模型。
 领域：Resource(label, {domain, parent?, roles?, fields?}) 创建资源定义，parent 指同域父资源；roles 只列获准写入的同域当事角色，纯查阅省略。独立资源的领域写角色直接作为 actor，不要 Assign(platform, operator)；合同角色仍按真实身份绑定。若绑定，只能由聚合根或根唯一必需的本地 Party 担任；不要把合同卖方直接指派为另一独立资源的所有者。DomainStory(title, {context, root, inputs?}) 指明聚合根。Create、Update、Replace、Delete 均用 (story, resource, {id, actor, activity, asOf?, uses? ...})；创建子项用 parent，其余写操作需 target；除删除外可写 values。已有资源通过输入引用，不虚构创建步骤。
 履约：FulfillmentStory(title, {context, provenance:"simulation", inputs?})，Perform 凭证详见 eml/assembly。系统操作的结果与证明结果的凭证必须分别表达。inputs:{item:resource} 声明所需类型，target:"input.item" 指该实例；本幕可引用先前操作 id。Scene 的 bindings:{item:"input.item"} 连接业务输入，或 {item:"publish#created"} 引用前幕输出。uses:{item:"input.item"} 说明实际使用的资源，basedOn 只引用有依据的凭证。不要把出现顺序写成强制前置。
-查询：Read 或 List(story, resourceOrEvidence, {id, actor, activity, scope, deniedActors?, queryParams?, asOf?})。Read 详情用 target，可用 entitlement 引用权益输入；List 集合可用 parent。scope 只按事实用 public、own、authorized，public 不可列拒绝者。无完整实例的查询设计不能当成已验收。不要补技术性查询或猜访问权。`,
+查询：Read 或 List(story, resourceOrEvidence, {id, actor, activity, scope, deniedActors?, queryParams?, asOf?})。Read 详情用 target；仅 authorized 可用 entitlement 指向领域权益输入（如 "input.membership"），不能填角色或付款凭证。List 集合可用 parent。scope 只按事实用 public、own、authorized，public 不可列拒绝者。查询的 actor 和 deniedActors 都用当事方角色，不用计算器。无完整实例的查询设计不能当成已验收。不要补技术性查询或猜访问权。`,
     related: [
       {
         path: 'patterns/subscription',

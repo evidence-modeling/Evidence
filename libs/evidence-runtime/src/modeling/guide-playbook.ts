@@ -5,11 +5,15 @@ export const playbookGuides = {
     title: '从材料到最小完整首稿',
     kind: 'guide',
     text: `1. 按原话从触发到结果组织 BusinessStory。先看谁做了什么，是否真的需要系统执行。普通经历或信息不足时原话写入 Narrate，即使没有系统步骤也可保存，不称为已验证。材料否定的做法不建，发生顺序不是强制条件。draftingContext 仅供查找，不是事实；复用核实过的对象，冲突时保留已确认内容并指出冲突。
-2. 资源的浏览、使用和维护放 DomainStory；有明确约定、交付、证明或查阅凭证才用 FulfillmentStory。用 Scene 按需交替组合，实际交接用 inputs 和 bindings 引用同一实例。查详情不要求开放集合，读者不因此获得写权限。不要为演练虚构上游创建或为技术依赖编写额外查询。
+2. 先认主体和职责，同一 Party 按情境担任角色，读者可直接作为订阅买方。资源的浏览、使用和维护放 DomainStory；有明确约定、交付、证明或查阅凭证才用 FulfillmentStory。用 Scene 按需交替组合，实际交接用 inputs 和 bindings 引用同一实例。若承诺止于开通会员，确认开通后即已履约；以后凭权益阅读不必每次都签发凭证。查详情不要求开放集合，读者不因此获得写权限。不要为演练虚构上游创建或为技术依赖编写额外查询。
 3. 公开标价写 Product 的 price，不是定向报价。只有正式征询、响应或要约才用 pre_contract 和相应 Channel；不把交易之前的活动一律当成协商。核对真实输入、责任角色及必要凭证；activity 写动作，narration 交代参与方。模拟履约用稳定 ID、带时区 asOf 和实际依据 basedOn；只模拟已有操作的样本，不伪造历史或增加真实截止规则。计算才用 Derive，派生值不手填。
 只为有依据的守卫编写拒收反例；只登记影响权责、金额、期限或放行的未决口径。有具体字段争议才用实际步骤举证，不编额外事实。默认直接提交一次 apply；只有明确想先看才预览。`,
     related: [
       { path: 'eml/scenes', when: '从原话分幕、接入领域资源或续编原故事' },
+      {
+        path: 'concepts/roles',
+        when: '判断谁承担职责、什么是权益、谁只提供计算',
+      },
       { path: 'patterns/repair-return', when: '需要完整的可执行模拟首稿' },
       { path: 'patterns/procurement', when: '采购、供货交接与验收' },
       { path: 'patterns/sales', when: '销售应付、付款和实收' },

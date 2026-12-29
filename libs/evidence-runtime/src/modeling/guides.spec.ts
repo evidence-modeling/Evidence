@@ -80,6 +80,26 @@ it('replays public browsing, a trial, payment, domain access and a receipt witho
     openPage('patterns/subscription').examples![0]!,
   );
   const [story] = storySources(document).businessStories;
+  const rolesOf = (label: string) => {
+    const party = document.entities.find((e) => e.label === label)!;
+    return document.relationships
+      .filter(
+        (edge) => edge.kind === 'plays_role' && edge.sourceRef === party.id,
+      )
+      .map((edge) => edge.targetRef);
+  };
+  const reader = document.readStories[0]!.steps[0]!.actorRef;
+  const buyer = document.stories[0]!.steps[0]!.actorRef;
+  expect(rolesOf('小林')).toEqual(expect.arrayContaining([reader, buyer]));
+  const grant = document.domainStories![0]!.steps[0]!;
+  expect([reader, buyer]).not.toContain(grant.actingRoleRef);
+  expect(document.entities.find((e) => e.id === grant.entityRef)).toMatchObject(
+    {
+      category: 'participant',
+      kind: 'thing',
+      roleRefs: [grant.actingRoleRef],
+    },
+  );
   expect(story.scenes.map((s) => s.kind)).toEqual([
     'domain',
     'domain',
@@ -393,6 +413,11 @@ it.each([
   ['reference.invalid', 'diagnostics/references'],
   ['role.notFound', 'diagnostics/references'],
   ['rule.cycle', 'diagnostics/semantics'],
+  ['story.deniedActors', 'diagnostics/semantics'],
+  ['readStory.invalid', 'diagnostics/semantics'],
+  ['domainStory.invalid', 'diagnostics/semantics'],
+  ['entity.roleRefs.notPartyRole', 'diagnostics/semantics'],
+  ['attribute.capabilitySource.unlinked', 'diagnostics/semantics'],
   ['evidence.issuer', 'diagnostics/evidence'],
   ['confirmation.intermediate', 'diagnostics/evidence'],
   ['channel.subject', 'diagnostics/evidence'],

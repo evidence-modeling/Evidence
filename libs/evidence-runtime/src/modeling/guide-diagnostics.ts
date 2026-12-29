@@ -45,9 +45,14 @@ Party("发货方", {domain: d})`,
   'diagnostics/semantics': {
     title: '核对字段类型、规则或结构约束',
     kind: 'diagnostic',
-    text: '语法通过也不代表模型成立。type / rule / deadline / story 诊断先核对对象种类、字段类型、归属、依赖和时点；比如 domain 与 contract 不能互换、截止字段不能作为自己的起算依据、规则目标不能读取自身。用诊断位置和候选值收窄修订，只在有业务依据时更换关系或约定。',
+    text: `语法通过也不代表模型成立。type / rule / deadline / story 诊断先核对对象种类、字段类型、归属、依赖和时点；比如 domain 与 contract 不能互换、截止字段不能作为自己的起算依据、规则目标不能读取自身。
+role.foreign / relationship.endpoint：先找原 Party，再用 Assign 绑定所在情境的当事方角色。领域资源的 roles 只列本域写入者，不能照搬合同卖方。会员状态、可独立管理的权益用 Resource，不用权限角色。
+story.deniedActors / story.reference：按诊断位置核对 actor 和拒绝名单。读写资源或查阅凭证都用 party，拒绝名单不含执行者；只有出具履约确认可用该确认声明的 third_party 回调。凭证槽填在工作对象位置，不是调用者。
+attribute.capabilitySource.unlinked：核对操作和输出，用 Reference 把凭证连到计算器，再用 CapabilityOutput 取字段。计算有效期不会创建会员资源；实际开通用 Create 或 Update，按约定另由责任方确认。`,
     related: [
       { path: 'eml/language', when: '需要核对上下文类型或参数形状' },
+      { path: 'eml/roles', when: '区分当事方、履约回调和能力输出' },
+      { path: 'eml/scenes', when: '核对领域资源写入者、权益输入或查阅角色' },
       { path: 'eml/rules', when: '规则类型、依赖或反例不匹配' },
       { path: 'eml/time', when: '截止起算依据或时钟不合法' },
       { path: 'eml/assembly', when: '步骤归属、时点或依据不合法' },
@@ -56,6 +61,13 @@ Party("发货方", {domain: d})`,
       {
         program: 'Context("配送", {kind: "warehouse"})',
         rejection: { status: 'invalid', code: 'context.kind' },
+      },
+      {
+        program: `const d = Context("阅读", {kind:"domain"})
+const c = Context("订阅", {kind:"contract"})
+const calculator = Role(c, "期限计算器", {kind:"domain", capabilities:{estimate:{outputs:{days:Integer()}}}})
+Resource("阅读权益", {domain:d, roles:[calculator]})`,
+        rejection: { status: 'invalid', code: 'type.entity' },
       },
     ],
   },

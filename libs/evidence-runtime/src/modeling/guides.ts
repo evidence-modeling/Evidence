@@ -102,6 +102,9 @@ const diagnosticFamilies: Readonly<Partial<Record<string, DiagnosticPath>>> = {
   type: 'diagnostics/semantics',
   context: 'diagnostics/semantics',
   role: 'diagnostics/semantics',
+  resource: 'diagnostics/semantics',
+  domainStory: 'diagnostics/semantics',
+  readStory: 'diagnostics/semantics',
   rule: 'diagnostics/semantics',
   money: 'diagnostics/semantics',
   deadline: 'diagnostics/semantics',
@@ -129,6 +132,12 @@ export function diagnosticGuide(code: string): string | undefined {
   ) {
     return 'diagnostics/repair';
   }
+  if (
+    code.startsWith('entity.roleRefs.') ||
+    code.startsWith('entity.responsibleRole.') ||
+    code === 'entity.roleContext.kind'
+  )
+    return 'diagnostics/semantics';
   const dot = code.indexOf('.');
   if (dot < 0) return undefined;
   const family = code.slice(0, dot);
