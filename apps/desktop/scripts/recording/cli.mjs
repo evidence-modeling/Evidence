@@ -4,7 +4,12 @@ import { constants } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { capture, MediaError } from './runtime/capture.mjs';
-import { checkBuild, openEditor, withDesktop } from './runtime/desktop.mjs';
+import {
+  checkBuild,
+  enterBusiness,
+  openEditor,
+  withDesktop,
+} from './runtime/desktop.mjs';
 import { director } from './runtime/director.mjs';
 import { createRun, output, summary } from './runtime/manifest.mjs';
 import { checkEncoder } from './runtime/media.mjs';
@@ -201,8 +206,7 @@ async function execute({ mode, scene, batch }, control) {
           try {
             if (index) {
               await d.reopen();
-              const business = page.getByRole('radio', { name: '业务视角' });
-              if (!(await business.isChecked())) await d.click(business);
+              await enterBusiness(page);
             }
             current.reducedMotion = await page.evaluate(
               () => matchMedia('(prefers-reduced-motion: reduce)').matches,

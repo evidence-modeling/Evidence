@@ -42,7 +42,7 @@ async function sheet(d, name, state, stepRef) {
   const story = stepRef
     ? d.story.locator(`[data-story-step-key="${stepRef}"]`)
     : d.story;
-  await focusStep({ story }, name);
+  await focusStep({ page: d.page, story }, name);
   const card = story.getByRole('article', { name: '业务单据' });
   await card.getByText(state, { exact: true }).waitFor();
   return card;

@@ -5,6 +5,7 @@ import {
   summary,
 } from './performance-metrics.mjs';
 import assert from 'node:assert/strict';
+import { enterBusiness } from '../../scripts/recording/runtime/desktop.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
@@ -247,9 +248,7 @@ try {
             throw Error('rename did not persist');
           })();
           const [renameMs, saveMs] = await Promise.all([displayed, saved]);
-          await page
-            .getByRole('radio', { name: '业务视角' })
-            .click({ timeout: 45000 });
+          await enterBusiness(page);
           let deliveredMs;
           if (mode === 'delivered') {
             await page.waitForFunction(() => window.deliveryReady, undefined, {

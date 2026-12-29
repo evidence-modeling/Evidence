@@ -22,7 +22,7 @@ export async function finishTurn(page, { signal }) {
 
 export async function ask(page, prompt, { signal }) {
   const region = page.getByRole('region', { name: 'AI 指令', exact: true });
-  await region.getByRole('textbox', { name: '业务场景' }).fill(prompt);
+  await region.getByPlaceholder('继续讲，或者告诉我哪里不对…').fill(prompt);
   signal.throwIfAborted();
   await button(region, '发送').click();
   return finishTurn(page, { signal });

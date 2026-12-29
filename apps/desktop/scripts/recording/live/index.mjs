@@ -37,7 +37,7 @@ async function draft({ dashboard, temp, signal, manifest, save }) {
     exact: true,
   });
   await source.fill(manifest.prompt);
-  const start = button(dashboard, '开始建模');
+  const start = button(dashboard, '帮我整理');
   await start.waitFor();
   manifest.generation = 'requested';
   await save();

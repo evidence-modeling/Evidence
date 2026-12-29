@@ -1,5 +1,7 @@
+import { enterEngineering } from '../../scripts/recording/runtime/desktop.mjs';
+
 export async function openRenameForm(page, node) {
-  await page.getByRole('radio', { name: '工程视角' }).click();
+  await enterEngineering(page);
   // Enter can navigate a story step instead of selecting its underlying object.
   await node.click({ button: 'right' });
   await page.getByRole('menuitem', { name: '选择对象', exact: true }).click();

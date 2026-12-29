@@ -2,7 +2,12 @@ import { normalizedFacts, verifyBoundary } from './boundary.mjs';
 import assert from 'node:assert/strict';
 import { cp, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { openEditor, withDesktop } from '../runtime/desktop.mjs';
+import {
+  openEditor,
+  waitForDeliveryCheck,
+  withDesktop,
+  workbenchAction,
+} from '../runtime/desktop.mjs';
 import { director } from '../runtime/director.mjs';
 import { createRun, summary } from '../runtime/manifest.mjs';
 import {
@@ -94,7 +99,8 @@ try {
               }
             : opening[0],
           async () => {
-            const input = region.getByRole('textbox', { name: '业务场景' });
+            const input =
+              region.getByPlaceholder('继续讲，或者告诉我哪里不对…');
             await input.fill(prompt);
             await d.hold(inquiry ? 4800 : 9000);
             signal.throwIfAborted();
@@ -164,10 +170,7 @@ try {
         assert.equal(await treeDigest(source), m.before);
       }
       await turn(scene, m.prompt);
-      if (scene !== 'E06')
-        await page
-          .getByRole('button', { name: '交付 · 模型检查通过', exact: true })
-          .waitFor({ timeout: 30000 });
+      if (scene !== 'E06') await waitForDeliveryCheck(page, 30000);
     } finally {
       m.after = await treeDigest(source);
       for (const name of [
@@ -220,9 +223,7 @@ try {
       ])
         assert(m.journeys.includes(id));
       for (const j of selected) await selectJourney(d, j.id, j.title, {});
-      await page
-        .getByRole('button', { name: '交付 · 模型检查通过', exact: true })
-        .click();
+      await (await workbenchAction(page, '交付 · 模型检查通过')).click();
       await page
         .getByRole('dialog', { name: '交付中心', exact: true })
         .waitFor();

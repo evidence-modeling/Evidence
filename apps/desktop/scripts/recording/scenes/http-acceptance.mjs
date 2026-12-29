@@ -4,6 +4,7 @@ import {
   withPaymentServer,
 } from '../../../../../libs/evidence-acceptance/tests/support/paymentServer.mjs';
 import { focusStep, selectStory } from '../actions/story.mjs';
+import { enterEngineering, workbenchMenu } from '../runtime/desktop.mjs';
 import {
   configurePayment,
   observedConfirmation,
@@ -198,7 +199,7 @@ export default {
     await selectStory(d, 'payment', 'payment');
     await focusStep(d, confirmationStep);
     await d.take(cues[0], async () => {
-      await d.click(d.page.getByRole('radio', { name: '工程视角' }));
+      await enterEngineering(d.page);
       const fields = d.story
         .locator('[aria-current="step"]')
         .getByRole('region', { name: '工程契约 X 光' });
@@ -236,10 +237,12 @@ export default {
     );
     await d.click(chain.getByRole('button', { name: '关闭', exact: true }));
     await d.take(cues[4], async () => {
+      await d.click(workbenchMenu(d.page));
       await d.click(
-        d.page
-          .getByRole('banner', { name: '工作台顶栏' })
-          .getByRole('button', { name: '交付 · 模型检查通过', exact: true }),
+        d.page.getByRole('menuitem', {
+          name: '交付 · 模型检查通过',
+          exact: true,
+        }),
       );
       const sheet = d.page.getByRole('dialog', {
         name: '交付中心',

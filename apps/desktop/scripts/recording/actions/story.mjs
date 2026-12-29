@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { showStoryDetails } from '../runtime/desktop.mjs';
 
 export async function waitForStory(d, id, title) {
   assert.match(id, /^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/);
@@ -11,12 +12,13 @@ export async function waitForStory(d, id, title) {
 }
 
 export async function selectStory(d, id, title) {
-  const rail = d.page.getByRole('complementary', { name: '业务流' });
-  await d.click(rail.getByRole('treeitem', { name: title }));
+  const rail = d.page.getByRole('navigation', { name: '业务故事' });
+  await d.click(rail.getByRole('treeitem', { name: title, exact: true }));
   await waitForStory(d, id, title);
 }
 
 export async function focusStep(d, name) {
+  await showStoryDetails(d.page);
   const button = d.story.getByRole('button', { name, exact: true });
   await button.scrollIntoViewIfNeeded();
   // The row contains other controls, so activate its own disclosure by keyboard.

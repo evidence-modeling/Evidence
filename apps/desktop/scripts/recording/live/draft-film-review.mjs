@@ -155,12 +155,8 @@ async function record(runId, id) {
       const card = page.locator(`[data-assumption-id=${JSON.stringify(id)}]`);
       const confirm = button(card, '沿用当前口径');
       await d.take(cues[5], async () => {
-        await d.click(
-          page
-            .getByRole('banner', { name: '工作台顶栏' })
-            .getByRole('button', { name: /^待确认 [1-9]/ }),
-        );
-        const inbox = page.getByRole('region', { name: '待确认收件箱' });
+        await d.click(page.getByRole('button', { name: /需要我确认/ }));
+        const inbox = page.getByRole('dialog', { name: '审阅收件箱' });
         await d.click(
           inbox.getByRole('button').filter({ hasText: target.summary }),
         );

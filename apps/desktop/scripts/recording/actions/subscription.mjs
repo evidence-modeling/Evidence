@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { enterBusiness, enterEngineering } from '../runtime/desktop.mjs';
 import { readAcceptancePlan } from '../runtime/workspace.mjs';
 import { focusStep, waitForStory } from './story.mjs';
 
@@ -33,21 +34,27 @@ export async function selectJourney(d, id, title, expected) {
     journeyLinks(await readAcceptancePlan(d.workspace), id, expected),
   );
   await d.check(title, async () => {
+    await enterBusiness(d.page);
     const rail = d.page.getByRole('region', {
-      name: '端到端旅程',
+      name: '业务旅程',
       exact: true,
     });
     await d.click(rail.getByTitle(title, { exact: true }));
     await rail.getByRole('button', { name: title, pressed: true }).waitFor();
     await waitForStory(d, id, title);
-    const count = await d.story.locator('[data-story-step]').count();
-    assert.ok(count > 0);
-    const progress = d.story
-      .getByRole('group', { name: '流程分析', exact: true })
-      .getByText(/^示例数据齐备/);
-    await progress.getByText(count + '/' + count, { exact: true }).waitFor();
-    const status = await progress.innerText();
-    return { id, status };
+    await enterEngineering(d.page);
+    try {
+      const steps = d.story.locator('[data-story-step]');
+      await steps.first().waitFor();
+      const count = await steps.count();
+      const progress = d.story
+        .getByRole('group', { name: '流程分析', exact: true })
+        .getByText(/^示例数据齐备/);
+      await progress.getByText(count + '/' + count, { exact: true }).waitFor();
+      return { id, status: await progress.innerText() };
+    } finally {
+      await enterBusiness(d.page);
+    }
   });
 }
 
@@ -64,7 +71,7 @@ export async function documentStep(
     const scope = stepRef
       ? d.story.locator(`[data-story-step-key="${stepRef}"]`)
       : d.story;
-    await focusStep({ story: scope }, name);
+    await focusStep({ page: d.page, story: scope }, name);
     const card = d.story.locator('[aria-current="step"]').filter({
       has: d.page.getByRole('button', { name, exact: true, expanded: true }),
     });

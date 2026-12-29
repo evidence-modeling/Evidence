@@ -94,6 +94,73 @@ export async function openEditor(dashboard, workspace) {
   return page;
 }
 
+export const workbenchMenu = (page) =>
+  page
+    .getByRole('banner', { name: '工作台顶栏', exact: true })
+    .getByRole('button', { name: '更多工作台操作', exact: true });
+
+export async function workbenchAction(page, name) {
+  await workbenchMenu(page).click();
+  return page.getByRole('menuitem', { name, exact: true });
+}
+
+export async function waitForDeliveryCheck(page, timeout) {
+  const status = await workbenchAction(page, '交付 · 模型检查通过');
+  try {
+    await status.waitFor({ timeout });
+  } finally {
+    await page.keyboard.press('Escape');
+    await page.getByRole('menu').waitFor({ state: 'hidden' });
+  }
+}
+
+export const workbenchLens = (page, lens) =>
+  page.locator(`[data-workbench-lens="${lens}"]`);
+
+export async function enterEngineering(page) {
+  if (
+    (await workbenchLens(page, 'business')
+      .or(workbenchLens(page, 'engineering'))
+      .getAttribute('data-workbench-lens')) === 'business'
+  ) {
+    await (await workbenchAction(page, '工程视角')).click();
+    await workbenchLens(page, 'engineering').waitFor();
+  }
+}
+
+export async function enterBusiness(page) {
+  if (
+    (await workbenchLens(page, 'business')
+      .or(workbenchLens(page, 'engineering'))
+      .getAttribute('data-workbench-lens')) === 'engineering'
+  ) {
+    await page
+      .getByRole('button', { name: '返回业务视角', exact: true })
+      .click();
+    await workbenchLens(page, 'business').waitFor();
+  }
+}
+
+export async function showStoryDetails(page) {
+  const story = page.getByRole('region', { name: '业务故事', exact: true });
+  await story.waitFor();
+  if (await workbenchLens(page, 'engineering').isVisible()) return story;
+  const prose = story.getByRole('region', { name: '业务故事复述' });
+  await prose.waitFor();
+  const endRetelling = prose.getByRole('button', {
+    name: '结束复述',
+    exact: true,
+  });
+  if (await endRetelling.isVisible()) await endRetelling.click();
+  const operations = prose
+    .getByText('故事操作', { exact: true })
+    .and(prose.locator('summary'));
+  const details = prose.getByRole('button', { name: '详细过程', exact: true });
+  if (!(await details.isVisible())) await operations.click();
+  await details.click();
+  return story;
+}
+
 export function withDesktop(signal, run, signer, temp) {
   const launch = (directory) => runDesktop(signal, run, signer, directory);
   return temp ? launch(temp) : withRecordingTemp(launch);
@@ -159,7 +226,7 @@ async function runDesktop(signal, run, signer, temp) {
     const dashboard =
       context.pages()[0] ?? (await context.waitForEvent('page'));
     await dashboard.waitForURL('evidence://app/index.html#/dashboard');
-    await dashboard.getByText('v' + pkg.version + ' · 履约建模法').waitFor();
+    await dashboard.getByText(`v${pkg.version}`, { exact: true }).waitFor();
     await ready(dashboard);
     return await run({ dashboard, temp, appDigest, appVersion: pkg.version });
   } finally {

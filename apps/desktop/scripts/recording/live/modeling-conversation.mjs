@@ -5,7 +5,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual as same, parseArgs } from 'node:util';
 import { capture } from '../runtime/capture.mjs';
-import { openEditor, withDesktop } from '../runtime/desktop.mjs';
+import {
+  openEditor,
+  withDesktop,
+  enterEngineering,
+  enterBusiness,
+} from '../runtime/desktop.mjs';
 import { checkEncoder, encode } from '../runtime/media.mjs';
 import { copyFixture, withRecordingTemp } from '../runtime/workspace.mjs';
 import { normalizedFacts } from './boundary.mjs';
@@ -832,13 +837,12 @@ async function perform({ page, workspace, report, config, signal, journal }) {
   ].includes(config.scenario);
   const proposalOnly = config.scenario.endsWith('-proposal');
   report.stage = 'select';
+  await enterEngineering(page);
   if (!defaultSelection) {
     const step = page
       .getByRole('region', { name: '当前流程步骤', exact: true })
       .getByRole('button', { name: /^货款支付申请/ });
-    if ((await step.count()) === 1 && (await step.isVisible()))
-      await step.click();
-    else await page.mouse.click(125, 505); // Known rail coordinate at the check build's 1440×900 viewport.
+    await step.click();
   }
   const expand = button(region, '展开对话');
   if (await expand.isVisible()) await expand.click();
@@ -1207,6 +1211,7 @@ async function perform({ page, workspace, report, config, signal, journal }) {
           'party',
         ].includes(name)
       ) {
+        await enterBusiness(page);
         const verifyPlan = name === 'lease' || name === 'domain';
         const inspectPlan = verifyPlan || name === 'party';
         const activity = events.find(
@@ -1301,12 +1306,12 @@ async function perform({ page, workspace, report, config, signal, journal }) {
           await screenshot(`${name}-relationships`);
         }
         if (name === 'renovation') {
-          await page.getByRole('radio', { name: '工程视角' }).click();
+          await enterEngineering(page);
           await body
             .getByText(/inspect · sources · ok · \d+ ms/)
             .waitFor({ timeout: 3000 });
           await screenshot(`${name}-engineering`);
-          await page.getByRole('radio', { name: '业务视角' }).click();
+          await enterBusiness(page);
           await body.getByRole('list').waitFor({ timeout: 3000 });
           requireResult(
             !/inspect · sources/.test(await group.innerText()),
@@ -1326,6 +1331,7 @@ async function perform({ page, workspace, report, config, signal, journal }) {
             .locator('[data-slot="answer-text"]')
             .last()
             .scrollIntoViewIfNeeded();
+        await enterEngineering(page);
       }
       await delay(1200);
       const replay = events.findLast((event) =>
@@ -1407,6 +1413,7 @@ async function perform({ page, workspace, report, config, signal, journal }) {
       requireResult(report.reopened, '重新打开后模型或签约事实发生了变化。');
       await screenshot('reopened');
       report.stage = 'replay';
+      await enterEngineering(page);
       await journal.subscribe();
       const first = journal.records.length;
       if (await expand.isVisible()) await expand.click();

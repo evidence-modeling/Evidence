@@ -5,7 +5,13 @@ import path from 'node:path';
 import { selectJourney, documentStep } from '../actions/subscription.mjs';
 import { focusStep } from '../actions/story.mjs';
 import { verifyExport } from '../runtime/acceptance.mjs';
-import { withDesktop, openEditor } from '../runtime/desktop.mjs';
+import {
+  withDesktop,
+  openEditor,
+  enterEngineering,
+  enterBusiness,
+  waitForDeliveryCheck,
+} from '../runtime/desktop.mjs';
 import { director } from '../runtime/director.mjs';
 import { createRun, summary } from '../runtime/manifest.mjs';
 import { checkEncoder } from '../runtime/media.mjs';
@@ -26,10 +32,7 @@ const read = async (file) => JSON.parse(await readFile(file, 'utf8'));
 const old = ['journey-subscribe-third-party', 'journey-subscribe-prepaid'];
 const grant = '内容提供方出具《阅读权限开通回执》';
 const payment = '订阅方登记《订阅款到账确认》';
-const delivery = (page) =>
-  page
-    .getByRole('button', { name: '交付 · 模型检查通过', exact: true })
-    .waitFor({ timeout: 60000 });
+const delivery = (page) => waitForDeliveryCheck(page, 60000);
 
 // Resolve generated IDs from the saved role binding, never from the assistant's reply.
 export function channel(before, after) {
@@ -197,10 +200,7 @@ async function tour(d, plan) {
   await focusStep(d, proof);
   await d.take(cues[7], async () => {
     await d.hold(1200);
-    await d.page.keyboard.press('Shift+D');
-    await d.page
-      .getByRole('radio', { name: '工程视角', checked: true })
-      .waitFor();
+    await enterEngineering(d.page);
     const contract = d.story
       .locator('[aria-current="step"]')
       .getByRole('region', { name: '工程契约 X 光' });
@@ -215,10 +215,7 @@ async function tour(d, plan) {
       return ['bill_id', 'paid_minor'];
     });
   });
-  await d.page.keyboard.press('Shift+D');
-  await d.page
-    .getByRole('radio', { name: '业务视角', checked: true })
-    .waitFor();
+  await enterBusiness(d.page);
   await d.check('交付物逐字节同步', async () => {
     await verifyExport(d);
     return true;

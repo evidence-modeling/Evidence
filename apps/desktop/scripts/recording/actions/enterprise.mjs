@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { focusStep, waitForStory } from './story.mjs';
+import { enterEngineering, workbenchAction } from '../runtime/desktop.mjs';
 export { cuesFor } from './enterprise-cues.mjs';
 
 const parents = {
@@ -47,7 +48,7 @@ export async function ready(d) {
 
 async function synchronized(d) {
   await d.check('交付中心已同步', async () => {
-    await d.click(d.page.locator('[data-workbench-trigger="delivery"]'));
+    await d.click(await workbenchAction(d.page, /^交付/));
     const status = d.page.getByRole('button', { name: /^交付状态，/ });
     await status.waitFor({ timeout: 30000 });
     try {
@@ -67,6 +68,7 @@ async function synchronized(d) {
 }
 
 export async function openFlow(d, id, title) {
+  await enterEngineering(d.page);
   const rail = d.page.getByRole('complementary', { name: '业务流' });
   const agreement = parents[id];
   if (agreement) {
@@ -97,7 +99,7 @@ export async function sheet(d, ref) {
     .locator('[data-story-step-toggle]')
     .getAttribute('aria-label');
   assert(name, ref);
-  await focusStep({ story }, name);
+  await focusStep({ page: d.page, story }, name);
   const card = story.getByRole('article', { name: '业务单据' });
   await card.waitFor();
   return card;
