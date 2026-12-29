@@ -150511,22 +150511,19 @@
                         },
                         {
                           "type": "frame",
-                          "id": "jnV81",
-                          "name": "读取专栏介绍",
+                          "id": "LHxEN",
+                          "name": "读取集合 · 专栏列表",
                           "width": "fill_container",
-                          "height": 41,
+                          "height": 37,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "frame",
-                              "id": "oY1KD",
+                              "id": "cOWdM",
                               "name": "步骤",
                               "width": 222,
                               "height": "fill_container",
                               "stroke": "$ui:border",
-                              "strokeWidth": {
-                                "bottom": 1
-                              },
                               "strokeAlignment": "inner",
                               "gap": 12,
                               "padding": [
@@ -150560,6 +150557,109 @@
                                   "content": "了解专栏"
                                 }
                               ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "eydR1",
+                              "name": "系统",
+                              "width": 110,
+                              "height": "fill_container",
+                              "stroke": "$ui:border",
+                              "strokeWidth": {
+                                "bottom": 1
+                              },
+                              "strokeAlignment": "inner",
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                16
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "WkHUe",
+                                  "name": "领域",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.5,
+                                  "content": "领域"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "QuLYY",
+                              "name": "操作",
+                              "width": "fill_container",
+                              "height": "fill_container",
+                              "stroke": "$ui:border",
+                              "strokeWidth": {
+                                "bottom": 1
+                              },
+                              "strokeAlignment": "inner",
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                16
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mZYX6",
+                                  "name": "读取集合",
+                                  "width": 118,
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.5,
+                                  "content": "读取集合",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "rLUzS",
+                                  "name": "GET /columns",
+                                  "fill": "$ui:muted-foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "400",
+                                  "lineHeight": 1.5,
+                                  "content": "GET /columns"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "jnV81",
+                          "name": "读取专栏介绍",
+                          "width": "fill_container",
+                          "height": 37,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "oY1KD",
+                              "name": "步骤",
+                              "width": 222,
+                              "height": "fill_container",
+                              "stroke": "$ui:border",
+                              "strokeWidth": {
+                                "bottom": 1
+                              },
+                              "strokeAlignment": "inner",
+                              "gap": 12,
+                              "padding": [
+                                0,
+                                16
+                              ],
+                              "alignItems": "center"
                             },
                             {
                               "type": "frame",
@@ -150613,14 +150713,14 @@
                                 {
                                   "type": "text",
                                   "id": "BDj9V",
-                                  "name": "读取专栏介绍",
+                                  "name": "读取",
                                   "width": 118,
                                   "fill": "$ui:foreground",
                                   "fontFamily": "Inter",
                                   "fontSize": 14,
                                   "fontWeight": "400",
                                   "lineHeight": 1.5,
-                                  "content": "读取专栏介绍",
+                                  "content": "读取",
                                   "textGrowth": "fixed-width"
                                 },
                                 {
@@ -150643,7 +150743,7 @@
                           "id": "DG7NY",
                           "name": "仅叙述，不产生接口",
                           "width": "fill_container",
-                          "height": 41,
+                          "height": 37,
                           "alignItems": "center",
                           "children": [
                             {
@@ -150759,7 +150859,7 @@
                           "id": "HcNQC",
                           "name": "创建订阅",
                           "width": "fill_container",
-                          "height": 41,
+                          "height": 37,
                           "alignItems": "center",
                           "children": [
                             {
@@ -150883,7 +150983,7 @@
                           "id": "rsb2x",
                           "name": "确认 39 元到账",
                           "width": "fill_container",
-                          "height": 41,
+                          "height": 37,
                           "alignItems": "center",
                           "children": [
                             {
@@ -150983,7 +151083,7 @@
                           "id": "T57U1A",
                           "name": "发起交付请求",
                           "width": "fill_container",
-                          "height": 41,
+                          "height": 37,
                           "alignItems": "center",
                           "children": [
                             {
@@ -151086,7 +151186,7 @@
                           "id": "uJTe6",
                           "name": "授予阅读权益 · 已选中",
                           "width": "fill_container",
-                          "height": 41,
+                          "height": 37,
                           "stroke": "$ui:primary",
                           "strokeWidth": {
                             "left": 3
@@ -151224,7 +151324,7 @@
                           "id": "V7ERxY",
                           "name": "记录开通回执",
                           "width": "fill_container",
-                          "height": 41,
+                          "height": 37,
                           "alignItems": "center",
                           "children": [
                             {
@@ -151327,7 +151427,7 @@
                           "id": "h0dH9r",
                           "name": "读取文章全文",
                           "width": "fill_container",
-                          "height": 41,
+                          "height": 37,
                           "alignItems": "center",
                           "children": [
                             {
