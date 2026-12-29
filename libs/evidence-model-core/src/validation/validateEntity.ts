@@ -153,7 +153,7 @@ function collectPlacementIssues(
                 ? 'entity.roleRefs.foreign'
                 : 'entity.roleRefs.notPartyRole',
             ['roleRefs', position],
-            'A participant write role must be a party role in the same domain.',
+            'A participant write role must be a party role in the same domain. Use the local operator, not a contract role or capability provider.',
           );
       }
       if (context !== undefined && context.kind !== 'domain') {

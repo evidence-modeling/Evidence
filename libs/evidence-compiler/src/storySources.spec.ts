@@ -324,6 +324,73 @@ ${statement}`),
   ).toMatchObject({ status: 'invalid', diagnostics: [{ code }] });
 });
 
+const membership = `${purchase}
+const calculator = Role(c,"有效期计算器",{kind:"domain",capabilities:{estimate:{outputs:{days:Integer()}}}})
+const gateway = Role(c,"支付网关",{kind:"third_party"})
+const receipt = Confirmation(bill,"付款确认",{issuer:buyer,callbacks:[gateway]})
+const flow = FulfillmentStory("付款",{context:c,provenance:"simulation"})`;
+
+it.each([
+  ['Resource("会员资格",{domain:d,roles:[calculator]})', 'type.entity'],
+  ['Resource("会员资格",{domain:d,roles:[buyer]})', 'role.foreign'],
+  [
+    'Resource("会员资格",{domain:d,fields:{days:CapabilityOutput(calculator,"estimate","days")}})',
+    'type.field',
+  ],
+  ['Assign(reader,buyer)', 'relationship.endpoint'],
+  [
+    'Create(grant,column,{id:"grant",actor:calculator,activity:"开通"})',
+    'type.entity',
+  ],
+  [
+    'Create(grant,column,{id:"grant",actor:editor,activity:"开通",deniedActors:[calculator]})',
+    'story.deniedActors',
+  ],
+  [
+    'List(grant,column,{id:"all",actor:reader,activity:"浏览",scope:"own",deniedActors:[gateway]})',
+    'story.deniedActors',
+  ],
+  [
+    'Perform(flow,receipt,{id:"paid",actor:calculator,activity:"确认"})',
+    'story.reference',
+  ],
+  [
+    'Perform(flow,bill,{id:"charge",actor:seller,activity:"出账",deniedActors:[gateway]})',
+    'story.deniedActors',
+  ],
+  [
+    'Perform(flow,receipt,{id:"paid",actor:buyer,activity:"确认",deniedActors:[Role(c,"收据槽",{kind:"evidence"})]})',
+    'story.deniedActors',
+  ],
+  [
+    'const paid = Perform(flow,receipt,{id:"paid",actor:buyer,activity:"确认"})\nChangeStep(paid,{deniedActors:[calculator]})',
+    'story.deniedActors',
+  ],
+])(
+  'rejects invalid role use in membership authoring: %s',
+  (statement, code) => {
+    expect(
+      compile(`${membership}
+const grant = DomainStory("开通",{context:d,root:column})
+${statement}`),
+    ).toMatchObject({
+      status: 'invalid',
+      diagnostics: [{ code }],
+    });
+  },
+);
+
+it('keeps an explicit confirmation callback available when editing denial lists', () => {
+  const [story] = authored(`${membership}
+const paid = Perform(flow,receipt,{id:"paid",actor:buyer,activity:"确认"})
+ChangeStep(paid,{deniedActors:[gateway]})
+const transfer = Confirmation(bill,"代付回执",{issuer:buyer,callbacks:[gateway]})
+Perform(flow,transfer,{id:"callback",actor:gateway,activity:"回调"})`);
+  if (story.type !== 'fulfillment_story') throw Error('Expected fulfillment');
+  const [paid, callback] = story.steps;
+  expect(paid.deniedActorRefs).toEqual([callback.actorRef]);
+});
+
 it('uses an authorized handle to disambiguate same-titled stories without widening scope', () => {
   const story: BusinessStory = {
     type: 'business_story',

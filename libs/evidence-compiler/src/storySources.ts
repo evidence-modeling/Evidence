@@ -1,7 +1,8 @@
 import type { Position } from '@evidence/language';
-import type {
-  PlanBuilder,
-  PlanningFlows as Flows,
+import {
+  isStoryCaller,
+  type PlanBuilder,
+  type PlanningFlows as Flows,
 } from '@evidence/model-core/planning';
 import {
   equalJsonData,
@@ -11,6 +12,7 @@ import {
   StoryQueryScopeSchema,
   type BusinessStory,
   type DomainStory,
+  type EntityAST,
   type FulfillmentStory,
 } from '@evidence/schema';
 import { origin, reject } from './diagnostics.js';
@@ -305,11 +307,18 @@ export function deniedActors(
   at: Position,
   options: Options,
   actor: string,
-  scope?: Value,
+  { scope, issuance }: { scope?: Value; issuance?: EntityAST },
 ) {
-  const denied = list(at, options.get('deniedActors')).map(
-    (value) => entityAt(at, value, 'role').id,
-  );
+  const denied = list(at, options.get('deniedActors')).map((value) => {
+    const role = entityAt(at, value, 'role');
+    if (!isStoryCaller(role, issuance))
+      reject(
+        at,
+        'story.deniedActors',
+        `「${role.label}」不能发起此操作。拒绝名单只列当事方角色${issuance?.kind === 'fulfillment_confirmation' ? '或本确认声明的第三方回调' : ''}，不列计算器或角色槽。`,
+      );
+    return role.id;
+  });
   if (
     (scope === 'public' && denied.length) ||
     denied.includes(actor) ||
@@ -437,12 +446,9 @@ function appendStep(flows: Flows, at: Call, [a, b, c]: Value[]): SourceStep {
     activity: text(at, options.get('activity')),
     ...(options.has('asOf') && { asOf: clock(at, options.get('asOf')) }),
     ...(options.has('deniedActors') && {
-      deniedActorRefs: deniedActors(
-        at,
-        options,
-        actorRef,
-        options.get('scope'),
-      ),
+      deniedActorRefs: deniedActors(at, options, actorRef, {
+        scope: options.get('scope'),
+      }),
     }),
   };
   const pos = origin(at);
@@ -583,7 +589,7 @@ export function changeSourceStep(
     actorRef,
     ...(scope && { scope }),
     ...(options.has('deniedActors') && {
-      deniedActorRefs: deniedActors(at, options, actorRef, scope),
+      deniedActorRefs: deniedActors(at, options, actorRef, { scope }),
     }),
     ...(options.has('parent') && {
       parentRef: localBinding(

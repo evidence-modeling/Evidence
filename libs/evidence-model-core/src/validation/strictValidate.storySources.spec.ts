@@ -229,6 +229,84 @@ describe('strict validation of story sources', () => {
     expect(strictValidateDomainModel(model).issues).toEqual([]);
   });
 
+  it('reports each non-caller at its denial index across writes, queries and issuance', () => {
+    const model = fixture();
+    const calculator = model.entities.find(
+      ({ key }) => key === 'role.catalogue-item',
+    )!;
+    const denied = [visitor, calculator.id];
+    for (const step of model.domainStories![0]!.steps)
+      step.deniedActorRefs = denied;
+    model.readStories[0]!.steps[0]!.deniedActorRefs = denied;
+    model.stories[0]!.steps[2]!.deniedActorRefs = denied;
+    expect(
+      strictValidateDomainModel(model)
+        .issues.map(({ path }) => path)
+        .sort(),
+    ).toEqual([
+      'domainStories[0].steps[0].deniedActorRefs[1]',
+      'domainStories[0].steps[1].deniedActorRefs[1]',
+      'readStories[0].steps[0].deniedActorRefs[1]',
+      'stories[0].steps[2].deniedActorRefs[1]',
+    ]);
+  });
+
+  it('allows a delegated callback only on its own confirmation, not on reads or requests', () => {
+    const model = fixture();
+    const payment = model.stories[0]!;
+    const confirmation = payment.steps[2]!;
+    const receipt = model.entities.find(
+      ({ id }) => id === confirmation.workObjectRef,
+    );
+    if (receipt?.category !== 'evidence') throw Error('Missing receipt');
+    const gateway = 'a386ab9a-a9f4-5c83-a2d0-a3f356f80006';
+    model.entities.push(
+      fixtureEntity({
+        category: 'role',
+        kind: 'third_party',
+        id: gateway,
+        key: 'role.gateway',
+        name: 'Payment gateway',
+        label: '支付网关',
+        contextRef: payment.primaryContextRef,
+      }),
+    );
+    receipt.callbackRoleRefs = [gateway];
+    confirmation.deniedActorRefs = [gateway];
+    expect(strictValidateDomainModel(model).issues).toEqual([]);
+    delete confirmation.deniedActorRefs;
+    confirmation.actorRef = gateway;
+    expect(strictValidateDomainModel(model).issues).toEqual([]);
+    payment.steps[1]!.deniedActorRefs = [gateway];
+    model.readStories[0]!.steps[0]!.deniedActorRefs = [gateway];
+    expect(
+      strictValidateDomainModel(model)
+        .issues.map(({ path }) => path)
+        .sort(),
+    ).toEqual([
+      'readStories[0].steps[0].deniedActorRefs[0]',
+      'stories[0].steps[1].deniedActorRefs[0]',
+    ]);
+  });
+
+  it('requires a real caller even for an expected forbidden issuance', () => {
+    const model = createRehearsablePaymentModel();
+    const payment = model.stories[0]!;
+    const confirmation = payment.steps[2]!;
+    confirmation.expect = { '$.status': 403 };
+    confirmation.actorRef = payment.steps[1]!.actorRef;
+    expect(strictValidateDomainModel(model).issues).toEqual([]);
+    confirmation.actorRef = model.entities.find(
+      ({ key }) => key === 'role.catalogue-item',
+    )!.id;
+    expect(strictValidateDomainModel(model).issues).toContainEqual(
+      expect.objectContaining({
+        code: 'story.reference',
+        path: 'stories[0].steps[2].actorRef',
+      }),
+    );
+  });
+
   it('rejects issuance by a different party in the same fulfillment context', () => {
     const model = createRehearsablePaymentModel();
     const payment = model.stories[0]!;
@@ -240,6 +318,31 @@ describe('strict validation of story sources', () => {
       expect.objectContaining({
         code: 'story.reference',
         path: 'stories[0].steps[1].actorRef',
+      }),
+    );
+  });
+
+  it('requires an entitlement resource rather than the receipt used to grant it', () => {
+    const model = fixture();
+    const story = model.domainStories![0]!;
+    const [written] = story.steps;
+    story.steps.push({
+      id: 'details',
+      operation: 'read',
+      activity: '凭账户权益查看条目',
+      entityRef: item,
+      targetStepRef: written!.id,
+      actingRoleRef: visitor,
+      scope: 'authorized',
+      entitlementRef: 'input.account',
+      values: {},
+    });
+    expect(strictValidateDomainModel(model).issues).toEqual([]);
+    story.steps[2]!.entitlementRef = 'input.receipt';
+    expect(strictValidateDomainModel(model).issues).toContainEqual(
+      expect.objectContaining({
+        code: 'domainStory.invalid',
+        path: 'domainStories[0].steps[2].entitlementRef',
       }),
     );
   });

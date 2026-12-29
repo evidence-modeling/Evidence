@@ -81,7 +81,7 @@ export function validateAttributeSource(
     )
       return {
         code: 'attribute.capabilitySource.unlinked',
-        reason: `Evidence must reference capability role '${role.key}'.`,
+        reason: `Link this evidence to '${role.key}' with Reference before using its CapabilityOutput. Only delegated third-party confirmations use callbacks.`,
       };
     const operation = role.capabilities?.find(
       (op) => op.name === source.operation,

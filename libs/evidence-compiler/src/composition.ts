@@ -13,7 +13,7 @@ import {
   type FulfillmentStory,
 } from '@evidence/schema';
 import { VariationKindSchema } from '@evidence/model-core/change-plan';
-import type { PlanBuilder } from '@evidence/model-core/planning';
+import { isStoryCaller, type PlanBuilder } from '@evidence/model-core/planning';
 import { origin, reject } from './diagnostics.js';
 import {
   changeSourceStep,
@@ -612,7 +612,14 @@ export class Composition {
           : [];
         if (new Set(basedOn).size !== basedOn.length)
           reject(at, 'story.dependency', '不能重复绑定同一个步骤来源。');
-        const actorRef = entityAt(at, options.get('actor'), 'role').id;
+        const actor = entityAt(at, options.get('actor'), 'role');
+        if (!isStoryCaller(actor, evidence))
+          reject(
+            at,
+            'story.reference',
+            `「${actor.label}」不能签发「${evidence.label}」。请用当事方角色或本确认声明的第三方回调；计算结果用 CapabilityOutput 写入凭证字段，不能代替履约确认。`,
+          );
+        const actorRef = actor.id;
         const step: FulfillmentStory['steps'][number] = {
           operation: 'issue',
           id,
@@ -624,7 +631,9 @@ export class Composition {
           actorRef,
           activity: text(at, options.get('activity')),
           ...(options.has('deniedActors') && {
-            deniedActorRefs: deniedActors(at, options, actorRef),
+            deniedActorRefs: deniedActors(at, options, actorRef, {
+              issuance: evidence,
+            }),
           }),
           ...(options.has('uses') && {
             uses: uses(at, source, options),
@@ -758,7 +767,9 @@ export class Composition {
           const next = {
             ...old,
             ...(options.has('deniedActors') && {
-              deniedActorRefs: deniedActors(at, options, old.actorRef),
+              deniedActorRefs: deniedActors(at, options, old.actorRef, {
+                issuance: this.plan.resolve(origin(at), old.evidenceRef),
+              }),
             }),
             ...(options.has('activity') && {
               activity: text(at, options.get('activity')),

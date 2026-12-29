@@ -1,6 +1,8 @@
 import {
   type RelationshipAST,
+  isFulfillmentConfirmation,
   isFulfillmentRequest,
+  isPartyRole,
   type EntityAST,
   type EvidenceEntityAST,
   type EvidenceKind,
@@ -21,6 +23,21 @@ export function isStoryWorkObject(
   entity: EntityAST | undefined,
 ): entity is StoryWorkObjectEntity {
   return entity?.category === 'evidence' || isStoryEvidenceSlot(entity);
+}
+
+/** A denial needs a possible caller, not necessarily an authorized one. */
+export function isStoryCaller(
+  role: EntityAST | undefined,
+  issuance?: EntityAST,
+): boolean {
+  return (
+    isPartyRole(role) ||
+    (role?.category === 'role' &&
+      role.kind === 'third_party' &&
+      isFulfillmentConfirmation(issuance) &&
+      role.contextRef === issuance.contextRef &&
+      issuance.callbackRoleRefs?.includes(role.id) === true)
+  );
 }
 
 export function isTerminalHandoff(

@@ -24,7 +24,11 @@ function attributes(call: Call, value: Value): AttributeAST[] {
   return fields(call, record(call, value)).map(
     ({ name, label = name, meaning = label, type, source }) => {
       if (source)
-        reject(call, 'type.field', '领域资源字段不能使用凭证的能力输出来源。');
+        reject(
+          call,
+          'type.field',
+          'CapabilityOutput 只提供凭证字段值。领域资源由获授权的当事方通过 Create 或 Update 写入，不能靠计算结果自动开通。',
+        );
       if (name === 'id' && type !== 'id')
         reject(call, 'field.identity', '资源的 id 属性必须使用 Id()。');
       if (names.has(name))

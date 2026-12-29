@@ -6,6 +6,7 @@ export {
   type PlanningScope,
 } from './planBuilder.js';
 export { PlanBuildError } from './diagnostics.js';
+export { isStoryCaller } from '../queries/storyWorkObject.js';
 export {
   createProduct,
   createContract,

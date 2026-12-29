@@ -104,7 +104,7 @@
 | `Variation(sourceStory, exampleStory, {kind?, assembly?})`                                                                                          | `spawn_variation`；`effect`                       | 登记独立变化例；可指定 `pre_contract` 或 `roleify_and_invert_dependency`。装配须实际使用该例。                                                                                                          |
 | `InvertDependency(targetConfirmation, providerConfirmation, {mode, role?, label?})`                                                                 | `invert_dependency`；`effect`                     | 需要完整模型范围和两份不同合同的真实确认；已有主引用，或显式认可的已有接收槽。`reuse` 传 `role`，`create` 传 `label`，`auto` 由会话选择。保留其他关系。                                                 |
 
-系统操作均需 `id`、`actor`、`activity`，可带含时区的 `asOf` 和 `deniedActors`。公开查询不能拒绝角色，拒绝名单不能重复或包含执行者。样本值必须匹配声明字段。`uses` 按名称引用本故事的输入或先前单个实例；列表和删除结果不能作为单个实例。
+系统操作均需 `id`、`actor`、`activity`，可带含时区的 `asOf` 和 `deniedActors`。执行者与拒绝名单都要用可发起调用的角色：领域读写和凭证查阅用 `party`；出具履约确认还可用该确认 `callbacks` 声明的本地 `third_party`。公开查询不能拒绝角色，拒绝名单不能重复或包含执行者。样本值必须匹配声明字段。`uses` 按名称引用本故事的输入或先前单个实例；列表和删除结果不能作为单个实例。
 
 `Use` 的分派与嵌套：
 

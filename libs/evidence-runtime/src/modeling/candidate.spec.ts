@@ -626,13 +626,22 @@ it('allows approval of an evidence rename while displaying the same actor reject
 it('reports a different unauthorized actor even when the rejection text is unchanged', () => {
   const before = createRehearsablePaymentModel();
   const payment = before.stories[0]!;
+  const auditor = '2f5b64ab-0720-5aa1-a8fc-815be6c9c649';
+  before.entities.push({
+    type: 'entity',
+    category: 'role',
+    kind: 'party',
+    id: auditor,
+    key: 'role.auditor',
+    name: 'Auditor',
+    label: '审计员',
+    contextRef: payment.primaryContextRef,
+  });
   payment.steps[2]!.actorRef = payment.steps[1]!.actorRef;
   payment.steps[2]!.expect = { '$.status': 403, '$.code': 'role.forbidden' };
   const candidate = structuredClone(before);
   const story = candidate.stories[0]!;
-  story.steps[2]!.actorRef = candidate.entities.find(
-    ({ key }) => key === 'role.catalogue-item',
-  )!.id;
+  story.steps[2]!.actorRef = auditor;
 
   expect(
     rehearseCandidate(before, candidate, planFor([story]), base, 'preview'),

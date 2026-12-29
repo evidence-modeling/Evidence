@@ -23,6 +23,7 @@ import {
 import { isDomainParticipant } from '../queries/domainParticipant.js';
 import { storyCastBindingIssue } from '../queries/storyCast.js';
 import {
+  isStoryCaller,
   isStoryEvidenceSlot,
   isTerminalHandoff,
   isStoryWorkObject,
@@ -491,19 +492,30 @@ export function validateStories(
         const path = ['steps', story.steps.indexOf(step)];
         const issue: Report = (code, location, message) =>
           report(code, [...path, ...location], message);
-        for (const field of ['actorRef', 'targetActorRef'] as const) {
-          const role = step[field];
-          if (role && entities.get(role)?.category !== 'role')
-            issue('story.reference', [field], `expected a role at '${role}'`);
-        }
-        for (const [i, role] of (step.deniedActorRefs ?? []).entries())
-          if (entities.get(role)?.category !== 'role')
+        const entity = entities.get(step.workObjectRef);
+        const role = entities.get(step.actorRef);
+        if (!isStoryCaller(role, entity))
+          issue(
+            'story.reference',
+            ['actorRef'],
+            'Use a party role or a third-party callback declared on this confirmation. Capability outputs supply fields, not proof of fulfillment.',
+          );
+        if (
+          step.targetActorRef &&
+          entities.get(step.targetActorRef)?.category !== 'role'
+        )
+          issue(
+            'story.reference',
+            ['targetActorRef'],
+            `expected a role at '${step.targetActorRef}'`,
+          );
+        for (const [i, denied] of (step.deniedActorRefs ?? []).entries())
+          if (!isStoryCaller(entities.get(denied), entity))
             issue(
               'story.reference',
               ['deniedActorRefs', i],
-              `expected a role at '${role}'`,
+              `Expected a denied party role or a third-party callback declared on this confirmation at '${denied}'.`,
             );
-        const entity = entities.get(step.workObjectRef);
         if (!isStoryWorkObject(entity))
           issue(
             'story.reference',
@@ -526,30 +538,22 @@ export function validateStories(
         else {
           if (
             entity.category === 'evidence' &&
+            isPartyRole(role) &&
             step.expect?.['$.status'] !== 403
           ) {
-            const role = entities.get(step.actorRef);
             const signer = isContractContext(context)
               ? entities.get(context.rootRefs?.[0] ?? '')
               : undefined;
             const responsible =
-              isPartyRole(role) &&
               role.contextRef === entity.contextRef &&
               (signer?.category !== 'evidence' ||
                 signer.roleRefs?.includes(role.id)) &&
               (entity.responsibleRoleRef === undefined ||
                 entity.responsibleRoleRef === role.id);
-            const delegated =
-              entity.kind === 'fulfillment_confirmation' &&
-              role?.category === 'role' &&
-              role.kind === 'third_party' &&
-              role.contextRef === entity.contextRef &&
-              entity.callbackRoleRefs?.includes(role.id);
             let acceptsProposal = false;
             if (
               !responsible &&
               entity.kind === 'contract' &&
-              isPartyRole(role) &&
               isPreContractContext(entities.get(role.contextRef))
             ) {
               const causes = [
@@ -599,7 +603,7 @@ export function validateStories(
                 if (acceptsProposal) break;
               }
             }
-            if (!responsible && !delegated && !acceptsProposal)
+            if (!responsible && !acceptsProposal)
               issue(
                 'story.reference',
                 ['actorRef'],

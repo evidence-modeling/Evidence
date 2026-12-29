@@ -275,7 +275,7 @@ export function validateStorySources(
             if (owner?.category !== 'context' || owner.kind !== 'domain')
               report(
                 at('entitlementRef'),
-                'An entitlement must reference a domain resource input.',
+                'Use the domain resource that records the entitlement as a story input. A payment receipt or role cannot stand in for that resource.',
               );
           }
           if (step.targetRef !== undefined) {

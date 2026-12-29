@@ -1,4 +1,4 @@
-import type { DomainModelDocument } from '@evidence/schema';
+import { isPartyRole, type DomainModelDocument } from '@evidence/schema';
 import { createReadStoryResolver } from '../queries/readStorySources.js';
 import { addIssue, type IssueContext } from './modelIndex.js';
 import { isStoryInputResource } from './storyInputResource.js';
@@ -66,9 +66,14 @@ export function validateReadStories(
       const target = entities.get(step.targetEntityRef);
       if (!target || !['participant', 'evidence'].includes(target.category))
         fail('Expected a readable resource.');
-      for (const actor of [step.actorRef, ...(step.deniedActorRefs ?? [])])
-        if (entities.get(actor)?.category !== 'role')
-          fail(`Unknown role ${actor}.`);
+      if (entities.get(step.actorRef)?.category !== 'role')
+        fail(`Unknown role ${step.actorRef}.`);
+      for (const [k, denied] of (step.deniedActorRefs ?? []).entries())
+        if (!isPartyRole(entities.get(denied)))
+          issue(
+            ['steps', index, 'deniedActorRefs', k],
+            `Expected a denied party role at '${denied}'. A capability or slot cannot read resources or evidence.`,
+          );
       if (step.deniedActorRefs?.includes(step.actorRef))
         fail('A reader cannot also be denied.');
       if (step.sourceStepRef !== undefined && !source)

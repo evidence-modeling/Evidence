@@ -21,6 +21,7 @@ import {
 } from '../changePlan.js';
 import {
   digestCanonicalJson,
+  isPartyRole,
   slugifyIdentifier,
   RuleASTSchema,
   type RuleAST,
@@ -420,7 +421,11 @@ export class PlanBuilder {
         reject(pos, 'type.entity', '需要context.domain引用。');
       if (fields.category === 'role') {
         if (!isAllowedRoleContext(fields, context))
-          reject(pos, 'role.context', '该上下文不允许此种角色。');
+          reject(
+            pos,
+            'role.context',
+            '业务域只接受 party 操作角色。domain 是计算能力，和 third_party 一样在引用它的合同或签约前情境声明。',
+          );
         if (
           fields.capabilities &&
           fields.kind !== 'domain' &&
@@ -429,7 +434,7 @@ export class PlanBuilder {
           reject(
             pos,
             'role.capability.forbidden',
-            '仅领域或第三方角色可以声明能力契约。',
+            '仅 domain 或 third_party 可声明能力。保留当事方身份，另用 CapabilityOutput 把计算结果接到凭证字段。',
           );
       }
       if (fields.category === 'evidence' || fields.category === 'participant') {
@@ -508,9 +513,13 @@ export class PlanBuilder {
   partyRole(pos: CommandOrigin, id: string, context: string) {
     const role = this.resolve(pos, id, 'role');
     if (role.kind !== 'party')
-      reject(pos, 'type.entity', '需要role.party引用。');
+      reject(pos, 'type.entity', '需要当事方角色；能力提供者不能代替责任方。');
     if (role.contextRef !== context)
-      reject(pos, 'role.foreign', '不能使用其他上下文的角色。');
+      reject(
+        pos,
+        'role.foreign',
+        '请选本上下文的当事方角色。同一主体可复用原 Party，按实际职责绑定本地角色；合同身份不授予领域写权限。',
+      );
     return role.id;
   }
   rename(pos: CommandOrigin, entity: EntityAST, label: string) {
@@ -706,7 +715,9 @@ export class PlanBuilder {
       reject(
         pos,
         'relationship.endpoint',
-        `「${source.label}」不能以 ${kind} 指向「${target.label}」。`,
+        kind === 'plays_role' && isPartyRole(target)
+          ? `请用原 Party 或 Person 担任「${target.label}」，不要把其他角色、权益资源或计算能力当作主体。`
+          : `「${source.label}」不能以 ${kind} 指向「${target.label}」。`,
       );
     if (this.linked(source.id, kind, target.id)) return;
     this.links.add(triple(source.id, kind, target.id));

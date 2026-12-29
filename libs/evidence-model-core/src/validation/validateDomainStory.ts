@@ -1,5 +1,6 @@
 import {
   expectedStoryRejectionStatus,
+  isPartyRole,
   isRuleClockBinding,
   isStoryNavigationRead,
   isStoryValueOfType,
@@ -213,21 +214,22 @@ export function validateDomainStories(
       const navigates = isStoryNavigationRead(step);
       const rejection = expectedStoryRejectionStatus(step);
       if (
-        role?.category !== 'role' ||
-        role.kind !== 'party' ||
+        !isPartyRole(role) ||
         (!query &&
           (role.contextRef !== story.contextRef ||
             (rejection !== 403 && !entity.roleRefs?.includes(role.id))))
       )
         fail(
           'actingRoleRef',
-          'Expected an authorized party role in this domain.',
+          query
+            ? 'A reader must be a party role, not a capability provider.'
+            : 'Use a party role in this domain for writes. Check the resource roleRefs; a calculator cannot create or modify resources.',
         );
       for (const [k, denied] of (step.deniedActorRefs ?? []).entries())
-        if (entities.get(denied)?.category !== 'role')
+        if (!isPartyRole(entities.get(denied)))
           issue(
             ['steps', j, 'deniedActorRefs', k],
-            `Unknown denied role '${denied}'.`,
+            `Expected a denied party role at '${denied}'. A capability or slot cannot call a domain operation.`,
           );
       const creates = step.operation === 'create';
       const addressesParent = creates || step.operation === 'list';

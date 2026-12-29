@@ -65,7 +65,9 @@ export function entityAt(
     reject(
       pos,
       'type.entity',
-      `需要${category ?? '业务对象'}${kind ? '.' + kind : ''}引用。`,
+      category === 'role' && kind === 'party'
+        ? '需要当事方角色（role.party）。用实际承担职责的角色，不用主体、权益资源或能力提供者；计算结果可用 CapabilityOutput 作为凭证字段来源。'
+        : `需要${category ?? '业务对象'}${kind ? '.' + kind : ''}引用。`,
     );
   return value.entity;
 }
