@@ -30,6 +30,14 @@
       "source": "jwynia/agent-skills",
       "sourceType": "github"
     },
+    "impeccable": {
+      "commit": "11c04008e739c8004761b43d9aa6a3e73937d305",
+      "computedHash": "811cfe25aa3f1c9c37cc5a877689cbc9bd92da7101395ae14ea03f81bedf745b",
+      "installMode": "copy",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
     "interrupt-ui": {
       "commit": "8660acef2380863cd8a6f40febd208e4f396d0d2",
       "computedHash": "8a61bd5d47d4270cd559a3d9d5aa2316300a300bca9c71adb36ebd111305b702",
@@ -121,6 +129,22 @@
       "computedHash": "9f84955f461d236a7ec7adf52934ce8389406f2d28e63b7e25bd2d134d5e50d2",
       "skillPath": "plugins/developer-kit-typescript/skills/tailwind-css-patterns/SKILL.md",
       "source": "giuseppe-trisciuoglio/developer-kit",
+      "sourceType": "github"
+    },
+    "ux-heuristics": {
+      "commit": "5702729f134fbaeb290d59ef438f561826affcb1",
+      "computedHash": "3b1dc2f8fe817aa4227c6637b612753a262f072e6d33f8aa159b2a21570edfdf",
+      "installMode": "copy",
+      "skillPath": "ux-heuristics/SKILL.md",
+      "source": "wondelai/skills",
+      "sourceType": "github"
+    },
+    "ux-writing": {
+      "commit": "4fe50e70d6935d39488dee2b412298f73e1f3be9",
+      "computedHash": "0376177356fd488e52e7c3976d2aa0be70d12ebd1d0b2b24d6c0d35566c2ae7f",
+      "installMode": "copy",
+      "skillPath": "SKILL.md",
+      "source": "content-designer/ux-writing-skill",
       "sourceType": "github"
     },
     "vercel-react-best-practices": {
