@@ -176,6 +176,18 @@ it('treats clocks, roles, statuses, route templates, inputs and typed assertions
   compare({ assertions: { ...step.assertions, '$.someValue': null } });
 });
 
+it('selects a changed fact binding even when its causal dependencies stay the same', () => {
+  const baseline = fixture();
+  const [agreement, , request, , confirmation] = baseline.flows[0]!.steps;
+  confirmation!.dependencies = [agreement!.ref, request!.ref];
+  confirmation!.factBindings = { basis: agreement!.ref };
+  const current = structuredClone(baseline);
+  current.flows[0]!.steps.at(-1)!.factBindings = { basis: request!.ref };
+  expect(
+    selectAcceptanceFlows(current, { baseline, gate: 'dod' }).flows,
+  ).toEqual(current.flows);
+});
+
 it('strips only schema-node annotations, not business property names and const data', () => {
   const prior = fixture();
   const first = prior.flows[0]!.steps[0]!;

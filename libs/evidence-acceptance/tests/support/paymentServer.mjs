@@ -143,7 +143,9 @@ export async function startPaymentServer(
         ...(location && { location }),
       };
       if (req.method === 'GET' && status === 200) {
-        headers['cache-control'] = 'private, no-cache';
+        headers['cache-control'] = isSourcing(url)
+          ? 'private, no-cache'
+          : 'private, no-store';
         headers.vary =
           'authorization, accept, x-evidence-role, x-evidence-actor';
         headers.etag = `W/"${createHash('sha256').update(body).digest('hex')}"`;

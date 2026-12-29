@@ -104,13 +104,26 @@ export function fingerprintFlow(
     ]),
   );
   const domainSeeds = flow.domainSeeds.map(
-    ({ ref, entityRef, path, values, dependsOn, captures: seedCaptures }) => {
+    ({
+      ref,
+      entityRef,
+      path,
+      values,
+      dependsOn,
+      captures: seedCaptures,
+      owner,
+      evidence,
+      aggregate,
+    }) => {
       for (const [variable, path] of Object.entries(seedCaptures))
         captures.set(variable, { producer: seedIndexes.get(ref)!, path });
       return {
         entityRef,
         path,
         values,
+        owner,
+        evidence,
+        aggregate,
         dependsOn: dependsOn.map((ref) => seedIndexes.get(ref)).sort(),
       };
     },
@@ -138,6 +151,14 @@ export function fingerprintFlow(
       method: step.route.method,
       path: step.route.path,
       bindings: bindings(step.parameters, step.ref),
+      ...(step.factBindings && {
+        factBindings: Object.fromEntries(
+          Object.entries(step.factBindings).map(([alias, ref]) => [
+            alias,
+            indexes.get(ref) ?? seedIndexes.get(ref),
+          ]),
+        ),
+      }),
       navigation:
         navigation.kind === 'entry'
           ? navigation

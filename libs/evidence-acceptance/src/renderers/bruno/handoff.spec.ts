@@ -57,7 +57,7 @@ it('copies unchanged request prefixes, independent detail reads and negative cas
     'bru run 00-smoke/flow-002/001-sign.bru --env test --sandbox safe --bail --env-var "host=$BRUNO_TEST_HOST"',
   );
   expect(commands).toContain(
-    'bru run 10-happy-path/flow-002/001-inquire.bru 10-happy-path/flow-002/002-discover.bru 10-happy-path/flow-002/003-quote.bru 10-happy-path/flow-002/004-discover.bru 10-happy-path/flow-002/005-sign.bru --env test --sandbox safe --bail --env-var "host=$BRUNO_TEST_HOST"',
+    'bru run 10-happy-path/flow-003/001-inquire.bru 10-happy-path/flow-003/002-discover.bru 10-happy-path/flow-003/003-quote.bru 10-happy-path/flow-003/004-discover.bru 10-happy-path/flow-003/005-sign.bru --env test --sandbox safe --bail --env-var "host=$BRUNO_TEST_HOST"',
   );
   const requested = new Set(
     commands.flatMap((command) =>
@@ -79,7 +79,7 @@ it('copies unchanged request prefixes, independent detail reads and negative cas
 
 it('rejects a missing prerequisite and a mapping that exchanges case identities', () => {
   const acceptanceFiles = { ...publication.acceptanceFiles };
-  const absent = '10-happy-path/flow-002/003-quote.bru';
+  const absent = '10-happy-path/flow-003/003-quote.bru';
   delete acceptanceFiles[absent];
   const implementationFiles = { ...publication.files };
   const input = { implementationFiles, acceptanceFiles };

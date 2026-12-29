@@ -1,4 +1,3 @@
-import { synthesizeReadStories } from '@evidence/api';
 import { modelDailyDeadlines } from '../../tests/support/dailyDeadlines.js';
 import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -1348,7 +1347,6 @@ it('follows a named HAL result across contract-backed dependency stubs', async (
     },
   );
   modelDailyDeadlines(model);
-  model.readStories = synthesizeReadStories(model);
   const workspaceRoot = await mkdtemp(
     path.join(tmpdir(), 'acceptance-cross-contract-'),
   );

@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { readFixtureModel } from '../../tests/support/fulfillmentExamples.js';
 import { assert, expect, it, onTestFinished } from 'vitest';
 import { buildDelivery } from '@evidence/api';
+import { applyStorySources, storySources } from '@evidence/model-core';
 
 import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { prepareAcceptancePlan } from '../runner/index.js';
@@ -182,8 +183,33 @@ it('refuses template injection in literal example data', () => {
   expect(() => renderBruno(projection)).toThrow('TEST_TEMPLATE_UNSUPPORTED');
 });
 
-async function projectColumnSubscription(clockHeader?: null) {
+async function projectColumnSubscription({
+  clockHeader,
+  withHistory,
+}: { clockHeader?: null; withHistory?: boolean } = {}) {
   const document = await readFixtureModel('column-subscription');
+  if (withHistory) {
+    const sources = storySources(document);
+    sources.fulfillmentStories.push({
+      type: 'fulfillment_story',
+      id: 'read.prepaid-subscriptions',
+      title: '预付订阅后核对订阅记录',
+      contextRef: '3cfa87d0-ea5c-5e09-8f99-f72ccd3f5bc6',
+      inputs: {},
+      prerequisites: [{ storyId: 'journey-subscribe-prepaid' }],
+      steps: [
+        {
+          id: 'subscriptions',
+          activity: '查阅订阅列表',
+          operation: 'list',
+          actorRef: 'ad265ca1-91b0-5b37-8a39-5c6107f27dd3',
+          scope: 'own',
+          evidenceRef: '84ada3a1-7c62-58ac-b6a7-ac699c065298',
+        },
+      ],
+    });
+    applyStorySources(document, sources);
+  }
   const { routes, openapi } = buildDelivery(document);
   const { delivery, acceptance } = workspaceConfigSchema.parse({
     acceptance: { clockHeader },
@@ -201,8 +227,9 @@ async function projectColumnSubscription(clockHeader?: null) {
 }
 
 it('validates and round-trips skipped derivation sources in manifest and report JSON', async () => {
-  const { projection, document, delivery } =
-    await projectColumnSubscription(null);
+  const { projection, document, delivery } = await projectColumnSubscription({
+    clockHeader: null,
+  });
   const compiled = compileAcceptancePlan(
     document,
     projection,
@@ -308,7 +335,9 @@ it('round-trips derived rejections and selects them without running their parent
 }, 45_000);
 
 it('validates negative provenance within the named authored flow', async () => {
-  const { document, projection, delivery } = await projectColumnSubscription();
+  const { document, projection, delivery } = await projectColumnSubscription({
+    withHistory: true,
+  });
   const compiled = compileAcceptancePlan(
     document,
     projection,
@@ -317,9 +346,7 @@ it('validates negative provenance within the named authored flow', async () => {
   );
   const parsed = parseSuite(renderAcceptanceManifest(compiled.plan));
   const { flows } = parsed.data;
-  const read = flows.find(
-    ({ id }) => id === 'read.context-content-subscription-7a9541634335',
-  )!;
+  const read = flows.find(({ id }) => id === 'read.prepaid-subscriptions')!;
   const derived = flows.find(
     ({ derivation }) => derivation && derivation.sourceFlowId !== read.id,
   )!;
@@ -433,8 +460,15 @@ it('checks embedded summaries at the collection URL resolved by the authored wri
       text.includes('address_1_1_1: res.headers.location'),
     ),
   ).toBe(true);
-  expect(read).toContain('url: {{collection_1_1}}');
-  expect(read).toContain('ev:agreements');
+  const collection = read?.match(/url: \{\{(collection_\d+_\d+)\}\}/)?.[1];
+  expect(collection).toBeDefined();
+  expect(
+    Object.values(files).some(
+      (text) =>
+        text.includes(`${collection}: req.getUrl()`) && text.includes('post {'),
+    ),
+  ).toBe(true);
+  expect(read).toContain('ev:payments');
   expect(read).toContain('additionalProperties');
   expect(files['collection.bru']).toContain('to.have.jsonSchema(schema');
 });

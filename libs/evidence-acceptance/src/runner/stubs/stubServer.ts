@@ -20,9 +20,9 @@ import {
 } from '@evidence/api/delivery';
 import {
   exampleCapabilityResults,
+  prepareAggregateRuntime,
   prepareFulfillmentRuntime,
   readResponseField as field,
-  type FulfillmentRuntime,
   type FactInstance,
   type RuntimePorts,
 } from '@evidence/fulfillment';
@@ -84,6 +84,8 @@ export function prepareStubContract(
 ) {
   if (!source) return undefined;
   let runtimeFactory: ReturnType<typeof prepareFulfillmentRuntime> | undefined;
+  const ownershipRejectionStatus =
+    source.ownershipRejectionStatus ?? defaultOwnershipRejectionStatus;
   const dispatchers = new Map<
     string | undefined,
     ReturnType<typeof prepareHttpDispatcher>
@@ -143,10 +145,10 @@ export function prepareStubContract(
     ),
     createRuntime: (ports: RuntimePorts) =>
       (runtimeFactory ??= prepareFulfillmentRuntime(source.model))(ports),
-    createDispatcher(
-      runtime: FulfillmentRuntime,
-      context?: string,
-    ): ReturnType<ReturnType<typeof prepareHttpDispatcher>> {
+    createAggregates: prepareAggregateRuntime(source.model, {
+      ownershipRejectionStatus,
+    }),
+    dispatcherFor(context?: string) {
       let factory = dispatchers.get(context);
       if (!factory) {
         const routes =
@@ -157,12 +159,13 @@ export function prepareStubContract(
           document: source.model,
           routes,
           hypermedia,
-          ownershipRejectionStatus:
-            source.ownershipRejectionStatus ?? defaultOwnershipRejectionStatus,
+          authorizeRead: source.authorizeRead,
+          ownerOfFact: source.ownerOfFact,
+          ownershipRejectionStatus,
         });
         dispatchers.set(context, factory);
       }
-      return factory(runtime);
+      return factory;
     },
     getBackend: () =>
       (backend ??= initialize().catch((error) => {
@@ -221,15 +224,39 @@ export async function startContractStubs(
   }
   const ids = new Map<string, string>();
   const seeds = new Map(flow.domainSeeds.map((seed) => [seed.ref, seed]));
-  if (runtime) {
+  const aggregates = contract?.createAggregates();
+  let owners: Map<string, string> | undefined;
+  if (runtime && source && aggregates) {
+    let addresses: Map<string, readonly string[]> | undefined;
     for (const seed of flow.domainSeeds) {
+      const { entityRef, evidence, owner } = seed;
       const instanceId = domainSeedResourceId(seed.ref, seed.values);
-      runtime.seedDomainFact({
-        instanceId,
-        entityRef: seed.entityRef,
-        parentRefs: seed.dependsOn.map((ref) => ids.get(ref)!),
-        values: seed.values,
-      });
+      const parentRefs = seed.dependsOn.map((ref) => ids.get(ref)!);
+      // Ordinary preflight fixtures remain read-only. Only explicit aggregate
+      // inputs participate in live aggregate addressing and If-Match checks.
+      if (seed.aggregate) {
+        addresses ??= new Map();
+        const parent = seed.dependsOn[0];
+        const address = parent
+          ? [...addresses.get(parent)!, instanceId]
+          : [instanceId];
+        aggregates.seed(entityRef, address, seed.values, owner);
+        addresses.set(seed.ref, address);
+      }
+      let values = seed.values;
+      if (
+        Object.hasOwn(values, 'id') &&
+        !source.model.entities
+          .find(({ id }) => id === entityRef)
+          ?.attributes?.some(({ name }) => name === 'id')
+      ) {
+        const { id: _id, ...data } = values;
+        values = data;
+      }
+      const fact = { instanceId, entityRef, parentRefs, values };
+      if (evidence) runtime.seedEvidenceFact({ ...evidence, ...fact });
+      else runtime.seedDomainFact(fact);
+      if (owner) (owners ??= new Map()).set(instanceId, owner);
       ids.set(seed.ref, instanceId);
     }
   }
@@ -253,7 +280,17 @@ export async function startContractStubs(
   if (contract && runtime) {
     const { source, contexts, routesByOperation } = contract;
     const { backend, match } = await contract.getBackend();
-    const dispatcher = contract.createDispatcher(runtime);
+    const ownerOfFact: StubContract['ownerOfFact'] = owners
+      ? ({ instanceId }) => {
+          const actor = owners.get(instanceId);
+          return actor ? { actor } : undefined;
+        }
+      : undefined;
+    const dispatcher = contract.dispatcherFor()(
+      runtime,
+      aggregates,
+      ownerOfFact,
+    );
     const operationKey = (context: string, method: string, path: string) =>
       `${context}\0${method}\0${path}`;
     const stepsByOperation = Map.groupBy(flow.steps, (step) =>
@@ -378,6 +415,16 @@ export async function startContractStubs(
         role,
         inputs,
       );
+      let factBindings: Record<string, string> | undefined;
+      if (step?.factBindings) {
+        factBindings = Object.create(null) as Record<string, string>;
+        for (const [alias, ref] of Object.entries(step.factBindings)) {
+          const id = ids.get(ref);
+          if (!id || !step.dependencies.includes(ref))
+            return problem(http, 'input.invalid');
+          factBindings[alias] = id;
+        }
+      }
       const expectedId = step?.assertions['$["id"]'];
       const asOf =
         req.header('x-evidence-asof') ?? step?.asOf ?? runtime.clock();
@@ -399,22 +446,23 @@ export async function startContractStubs(
             body: inputs,
             inputError,
             parentInstanceIds: step ? parents(step) : [],
+            factBindings,
             injectedInstanceId:
               typeof expectedId === 'string' ? expectedId : undefined,
           }),
       );
       if (
         step &&
-        !route.domainWrite &&
         response.status < 300 &&
-        response.headers.Location
+        response.status !== 204 &&
+        route.responseShape === 'item'
       ) {
         const id = field(response.body, 'id');
-        const instanceId =
-          typeof id === 'string'
-            ? id
-            : runtime.instances(route.entityRef).at(-1)?.instanceId;
-        if (instanceId) ids.set(step.ref, instanceId);
+        if (typeof id === 'string') ids.set(step.ref, id);
+        else if (response.headers.Location && !route.domainWrite) {
+          const fact = runtime.instances(route.entityRef).at(-1);
+          if (fact) ids.set(step.ref, fact.instanceId);
+        }
       }
       return response.status === 304 || response.status === 204
         ? new Response(null, {
@@ -450,7 +498,11 @@ export async function startContractStubs(
       if (!operation) {
         let dispatcher = scoped.get(contextId);
         if (!dispatcher) {
-          dispatcher = contract.createDispatcher(runtime, contextId);
+          dispatcher = contract.dispatcherFor(contextId)(
+            runtime,
+            aggregates,
+            ownerOfFact,
+          );
           scoped.set(contextId, dispatcher);
         }
         // A POST that failed OpenAPI routing must only probe for 404 vs 405.
@@ -491,6 +543,13 @@ export async function startContractStubs(
     });
   }
   return {
+    invalidate(refs: readonly string[]) {
+      for (const ref of refs) {
+        const seed = seeds.get(ref);
+        if (seed) ids.set(ref, domainSeedResourceId(ref, seed.values));
+        else ids.delete(ref);
+      }
+    },
     recordDomainRead(step: SuiteStep, value: unknown) {
       const seed = seeds.get(step.ref);
       if (!runtime || !seed) return;
@@ -530,16 +589,55 @@ export async function startContractStubs(
         ids.has(step.ref)
       )
         return;
-      const route = source.routes.find(
-        (r) =>
-          r.method === step.route.method &&
-          r.path === step.route.path &&
-          r.contextRef === step.contextRef,
-      );
-      if (!route || route.domainWrite || route.method !== 'POST') return;
+      const route = step.route.operationId
+        ? contract?.routesByOperation.get(step.route.operationId)
+        : source.routes.find(
+            (r) =>
+              r.method === step.route.method &&
+              r.path === step.route.path &&
+              r.contextRef === step.contextRef,
+          );
+      if (!route || route.responseShape !== 'item') return;
+      const observed = field(value, 'id');
+      if (route.domainWrite || route.method === 'GET') {
+        if (typeof observed !== 'string') return;
+        // A live aggregate can supply the input of a later, stubbed issue.
+        // Copy only modeled fields and the addressed parent, never HAL state.
+        const node = aggregates?.nodeOf(route.entityRef);
+        if (node) {
+          const { entity, parentRef } = node;
+          const parentRefs =
+            runtime.get(observed)?.parentRefs ??
+            (parentRef
+              ? parents(step).filter(
+                  (id) => runtime.get(id)?.entityRef === parentRef,
+                )
+              : []);
+          if (parentRef && parentRefs.length !== 1)
+            throw new Error(`${step.ref}: Missing unique aggregate parent.`);
+          runtime.seedDomainFact(
+            {
+              instanceId: observed,
+              entityRef: entity.id,
+              parentRefs,
+              values: Object.fromEntries(
+                (entity.attributes ?? []).flatMap(({ name }) =>
+                  Object.hasOwn(value, name)
+                    ? [[name, field(value, name)]]
+                    : [],
+                ),
+              ),
+            },
+            { refresh: true },
+          );
+        }
+        ids.set(step.ref, observed);
+        return;
+      }
+      if (route.method !== 'POST') return;
       const id =
-        typeof field(value, 'id') === 'string'
-          ? String(field(value, 'id'))
+        typeof observed === 'string'
+          ? observed
           : decodeURIComponent(pathname.split('/').at(-1)!);
       const result = runtime.dispatch({
         entityRef: route.entityRef,

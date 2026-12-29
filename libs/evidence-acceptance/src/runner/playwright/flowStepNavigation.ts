@@ -100,32 +100,33 @@ export function createFlowStepNavigation(
       const source = stepOf(navigation.fromStepRef);
       if (!source) continue;
       const reader = options.discoveryRead?.(source);
-      for (const role of new Set([
-        next.actingRoleRef,
-        ...(reader?.roles ?? []),
-      ])) {
-        if (options.signal?.aborted) break;
-        try {
-          const resource = await send(
-            {
-              ...source,
-              contextRef: reader?.contextRef ?? next.contextRef,
-              actingRoleRef: role,
-              omitAuth: undefined,
-            },
-            locationOf(upstream),
-            { read: true, clock: next.asOf },
-          );
-          if (resource.status === 200 && !resource.invalidJson) {
-            discovered.set(next.ref, resource);
-            if (allowedAddress(navigate(next), next)) break;
-          }
-        } catch (error) {
-          if (error instanceof MockTargetError) throw error;
-          // Missing or forbidden discovery leaves the downstream step locked.
+      if (
+        !reader ||
+        (reader.roles.length && !reader.roles.includes(next.actingRoleRef))
+      )
+        continue;
+      if (options.signal?.aborted) return;
+      try {
+        const resource = await send(
+          {
+            ...next,
+            contextRef: reader.contextRef,
+            route: reader.route,
+            ifMatchFrom: undefined,
+            omitAuth: reader.route.requiresAuth === false ? true : undefined,
+          },
+          locationOf(upstream),
+          { read: true },
+        );
+        if (resource.status === 200 && !resource.invalidJson) {
+          discovered.set(next.ref, resource);
+          if (allowedAddress(navigate(next), next)) continue;
         }
-        discovered.delete(next.ref);
+      } catch (error) {
+        if (error instanceof MockTargetError) throw error;
+        // Missing or forbidden discovery leaves the downstream step locked.
       }
+      discovered.delete(next.ref);
     }
   }
 

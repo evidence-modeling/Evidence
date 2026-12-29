@@ -33,7 +33,6 @@ import {
 import { createModelSession } from '@evidence/model-session';
 import {
   buildDelivery,
-  synthesizeReadStories,
   readPublishedContract,
   assertOpenApiContract,
 } from '@evidence/api';
@@ -396,7 +395,6 @@ it('runs HAL exports against a monolith, a split gateway, and scoped HTTP depend
   modelDailyDeadlines(document);
   const workspaceRoot = path.join(root, 'workspace');
   mkdirSync(workspaceRoot);
-  document.readStories = synthesizeReadStories(document);
   const workspace = await initializeWorkspace(workspaceRoot, document);
   await writeWorkspaceConfig(workspaceRoot, fixtureConfig);
   const { files, releaseFiles, delivery, plan } = renderRunnerFixture(document);

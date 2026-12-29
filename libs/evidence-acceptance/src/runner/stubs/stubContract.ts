@@ -1,8 +1,13 @@
-import type { EvidenceApiSnapshot, DeliveryContract } from '@evidence/api';
+import type {
+  EvidenceApiSnapshot,
+  DeliveryContract,
+  ReadPolicy,
+} from '@evidence/api';
 import type { DomainModelDocument } from '@evidence/schema';
 import type { OwnershipRejectionStatus } from '@evidence/delivery-contracts';
 export interface StubContract
-  extends Pick<EvidenceApiSnapshot, 'routes' | 'hypermedia' | 'affordances'> {
+  extends Pick<EvidenceApiSnapshot, 'routes' | 'hypermedia' | 'affordances'>,
+    ReadPolicy {
   model: DomainModelDocument;
   document: DeliveryContract;
   contextIds: readonly string[];

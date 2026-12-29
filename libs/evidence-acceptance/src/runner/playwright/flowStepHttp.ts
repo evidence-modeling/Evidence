@@ -28,9 +28,13 @@ export interface HttpRunOptions {
   inspectDrift?: SuiteDrift;
   /** Interactive chains require a real affordance and constrain its origin. */
   interactive?: boolean;
-  discoveryRead?: (
-    step: SuiteStep,
-  ) => { contextRef: string; roles: readonly string[] } | undefined;
+  discoveryRead?: (step: SuiteStep) =>
+    | {
+        contextRef: string;
+        roles: readonly string[];
+        route: SuiteStep['route'];
+      }
+    | undefined;
   signal?: AbortSignal;
 }
 
@@ -141,7 +145,8 @@ export function createFlowHttp(
             url.pathname.startsWith(`${base.pathname}/`)),
       ) &&
       (read ||
-        publicPathOf(url) ===
+        publicPathOf(url) +
+          (step.navigation.kind === 'entry' ? url.search : '') ===
           expandPath(
             step.navigation.kind === 'entry'
               ? step.navigation.path

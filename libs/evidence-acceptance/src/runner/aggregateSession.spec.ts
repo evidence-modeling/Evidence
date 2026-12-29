@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import { createCatalogModel, catalogIds } from '@evidence/model-core/testing';
 import { buildDelivery } from '@evidence/api';
+import { createAcceptanceModel, EXAMPLE_AS_OF } from '@evidence/api/testing';
+import { applyStorySources, storySources } from '@evidence/model-core';
 import {
   compileAcceptancePlan,
   projectAcceptanceTests,
@@ -90,6 +92,215 @@ it('runs the authored foreign catalog actor and its forbidden-field check with a
     await session.close();
   }
 });
+
+it('runs a filtered list with the created publisher and its bound chapter identity', async () => {
+  const model = createCatalogModel();
+  const { chapter, admin, context } = catalogIds;
+  const story = model.domainStories![0]!;
+  const add = story.steps[1]!;
+  model.entities
+    .find(({ id }) => id === chapter)!
+    .attributes!.push({
+      name: 'publisher_id',
+      label: '出版方编号',
+      meaning: '章节所属的出版方',
+      valueType: 'id',
+      required: true,
+    });
+  add.uses = { publisher_id: 'new' };
+  story.steps.splice(
+    2,
+    0,
+    { ...add, id: 'second', values: { title: 'Questions & answers' } },
+    {
+      id: 'search',
+      operation: 'list',
+      entityRef: chapter,
+      actingRoleRef: admin,
+      parentStepRef: 'new',
+      queryParams: { title: 'Questions & answers' },
+      values: {},
+      expect: { count: 1 },
+    },
+  );
+  const delivery = buildDelivery(model);
+  const suite = projectAcceptanceTests(
+    model,
+    delivery.routes,
+    story.id,
+    delivery.openapi,
+    { delivery, includeDerivedNegative: false },
+  );
+  const session = await startChainSession(
+    suite,
+    { ...delivery, model, document: delivery.openapi, contextIds: [context] },
+    story.id,
+    { mode: 'stub' },
+    new AbortController().signal,
+  );
+  try {
+    for (const { ref } of session.snapshot().steps) {
+      const { receipt } = await session.invoke({ stepRef: ref });
+      expect(receipt.passed, JSON.stringify(receipt)).toBe(true);
+      if (ref === 'publish#search') {
+        expect(receipt.url).toContain('?title=Questions+%26+answers');
+        expect(receipt.body).toMatchObject({ total: 1 });
+      }
+    }
+  } finally {
+    await session.close();
+  }
+});
+
+it.each([10, 9])(
+  'checks the issued payment for %i units against its originating aggregate over HTTP',
+  async (quantity) => {
+    const model = createAcceptanceModel();
+    const catalog = createCatalogModel();
+    const { publisher, context, admin } = catalogIds;
+    model.entities.push(...catalog.entities);
+    model.rules.push(...catalog.rules);
+    model.relationships.push(...catalog.relationships);
+    model.domainStories = catalog.domainStories;
+    model.manifest.entryContextRefs.push(context);
+    model.readStories = [];
+    const sources = storySources(model);
+    const payment = sources.fulfillmentStories[0]!;
+    const [sign, request, confirm] = payment.steps;
+    if (request?.operation !== 'issue')
+      throw new Error('Missing payment request');
+    request.values = { ...request.values, quantity };
+    const paid = quantity === 10;
+    if (sign?.operation !== 'issue' || confirm?.operation !== 'issue')
+      throw new Error('Expected a signed agreement and a payment receipt.');
+    payment.inputs = { book: publisher };
+    sign.uses = { book: 'input.book' };
+    model.rules.push({
+      type: 'rule',
+      id: 'paid-in-full',
+      kind: 'precondition',
+      contextRef: context,
+      label: '核对到账金额',
+      description: '核对回执后才可登记收款',
+      trigger: { event: 'before_write', subjectRef: publisher },
+      bindings: { receipt: { ref: confirm.evidenceRef } },
+      expression: "next.status != 'paid' || receipt.total_amount == 500",
+      resultType: 'bool',
+    });
+    sources.domainStories[0]!.steps.length = 1;
+    sources.domainStories.push({
+      type: 'domain_story',
+      id: 'verify-payment',
+      title: '核对到账',
+      contextRef: context,
+      rootEntityRef: publisher,
+      inputs: { book: publisher, proof: confirm.evidenceRef },
+      steps: [
+        {
+          id: 'verify',
+          operation: 'update',
+          activity: '登记收款',
+          entityRef: publisher,
+          actorRef: admin,
+          asOf: EXAMPLE_AS_OF,
+          targetRef: 'input.book',
+          uses: { receipt: 'input.proof' },
+          values: { status: 'paid' },
+          ...(!paid && {
+            expect: { '$.status': 409, '$.failedRuleRef': 'paid-in-full' },
+          }),
+        },
+        {
+          id: 'check',
+          operation: 'read',
+          activity: '复核收款状态',
+          entityRef: publisher,
+          actorRef: admin,
+          asOf: EXAMPLE_AS_OF,
+          targetRef: 'input.book',
+          scope: 'authorized',
+          expect: { status: paid ? 'paid' : 'draft' },
+        },
+      ],
+    });
+    const id = 'book-payment';
+    const publish = {
+      id: 'catalog',
+      sectionId: 'launch',
+      kind: 'domain' as const,
+      storyRef: 'publish',
+      title: '登记出版方',
+      bindings: {},
+    };
+    sources.businessStories.push({
+      type: 'business_story',
+      id,
+      title: '出版方收款',
+      inputs: {},
+      provenance: 'record',
+      scenes: [
+        publish,
+        {
+          ...publish,
+          kind: 'fulfillment',
+          id: 'charge',
+          sectionId: 'pay',
+          title: '付款',
+          storyRef: payment.id,
+          bindings: { book: 'catalog#new' },
+        },
+        {
+          ...publish,
+          id: 'paid',
+          sectionId: 'verify',
+          title: '核对到账',
+          storyRef: 'verify-payment',
+          bindings: { book: 'catalog#new', proof: 'charge#confirmed' },
+        },
+      ],
+    });
+    applyStorySources(model, sources);
+    const delivery = buildDelivery(model);
+    const suite = projectAcceptanceTests(
+      model,
+      delivery.routes,
+      id,
+      delivery.openapi,
+      { delivery },
+    );
+    const session = await startChainSession(
+      suite,
+      {
+        ...delivery,
+        model,
+        document: delivery.openapi,
+        contextIds: [
+          ...new Set(delivery.routes.map(({ contextRef }) => contextRef)),
+        ],
+      },
+      id,
+      { mode: 'stub' },
+      new AbortController().signal,
+    );
+    try {
+      const steps = session.snapshot().steps;
+      for (const { ref } of steps) {
+        const { receipt } = await session.invoke({ stepRef: ref });
+        expect(receipt.passed, JSON.stringify(receipt)).toBe(true);
+      }
+      const observed = session.snapshot().steps;
+      if (!paid)
+        expect(
+          observed.find((s) => s.ref.endsWith('#verify'))?.receipt?.body,
+        ).toMatchObject({ status: 409, failedRuleRef: 'paid-in-full' });
+      expect(observed.at(-1)?.receipt?.body).toMatchObject({
+        status: paid ? 'paid' : 'draft',
+      });
+    } finally {
+      await session.close();
+    }
+  },
+);
 
 it.each(['singleton', 'collection'])(
   'runs the %s lifecycle and derived rejections through the HTTP stub, including PUT and DELETE',

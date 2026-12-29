@@ -293,11 +293,12 @@ it('uses the projected GET cache contract in the generated Bruno tests', () => {
       res: { getHeader: (name: string) => headers[name] },
     });
   };
-  expect(() => run('Private, NO-CACHE')).not.toThrow();
-  expect(() => run('Private, NO-CACHE', undefined, undefined, true)).toThrow();
-  expect(() => run('public, private, no-cache')).toThrow();
-  expect(() => run('private, no-cache', 'Accept-Language')).toThrow();
-  expect(() => run('private, no-cache', undefined, '')).toThrow();
+  expect(() => run('Private, NO-STORE')).not.toThrow();
+  expect(() => run('Private, NO-STORE', undefined, undefined, true)).toThrow();
+  expect(() => run('private, no-cache')).toThrow();
+  expect(() => run('public, private, no-store')).toThrow();
+  expect(() => run('private, no-store', 'Accept-Language')).toThrow();
+  expect(() => run('private, no-store', undefined, '')).toThrow();
 });
 
 it.each([undefined, 'current'])(

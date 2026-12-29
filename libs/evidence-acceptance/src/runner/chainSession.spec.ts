@@ -607,7 +607,7 @@ it.each(['', '/gateway', '/services/contracts'])(
         'content-type': 'application/hal+json',
         ...(reading
           ? {
-              'cache-control': 'private, no-cache',
+              'cache-control': 'private, no-store',
               vary: 'authorization, accept, x-evidence-role',
               etag: 'W/"contract"',
             }

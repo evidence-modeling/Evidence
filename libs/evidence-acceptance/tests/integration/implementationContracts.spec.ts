@@ -101,7 +101,7 @@ import {
 
 const direct = { flowId: 'direct-order', occurrenceId: 'direct-order#sign' };
 const repeatedDirect = {
-  flowId: 'read.context-commodity-order-6c9ecf5e9388',
+  flowId: 'read.order-payment',
   occurrenceId: direct.occurrenceId,
 };
 const quote = {
@@ -130,7 +130,7 @@ const signingExamples = [
     operationPath: '/inquiries/{inquiryId}/quotation/commodity-orders',
     pointer:
       '#/paths/~1inquiries~1%7BinquiryId%7D~1quotation~1commodity-orders/post',
-    folder: '10-happy-path/flow-002',
+    folder: '10-happy-path/flow-003',
     requests: [
       '001-inquire.bru',
       '002-discover.bru',
@@ -2091,12 +2091,6 @@ it('publishes the source-defined chapter POST without an authored operation or f
     domainStories: [],
     journeys: document.journeys.filter(
       ({ id }) => id !== 'journey-subscribe-third-party',
-    ),
-    readStories: document.readStories.filter(
-      ({ prerequisites }) =>
-        !prerequisites?.some(
-          ({ storyId }) => storyId === 'journey-subscribe-third-party',
-        ),
     ),
   };
   const { delivery, plan } = compileEditedModel(

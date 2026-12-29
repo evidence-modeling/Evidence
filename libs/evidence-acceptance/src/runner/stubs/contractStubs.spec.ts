@@ -9,7 +9,9 @@ import {
 import { buildDeliveryRoutes } from '@evidence/api';
 import { createAcceptanceModel, EXAMPLE_AS_OF } from '@evidence/api/testing';
 import {
+  catalogIds,
   createCapabilityModel,
+  createCatalogModel,
   createPaymentStory,
 } from '@evidence/model-core/testing';
 import {
@@ -212,7 +214,7 @@ it.each([false, true])(
 );
 
 it.for(['private', 'id', 'key', 'kind'] as const)(
-  'enforces the write role and applies the %s policy to reads',
+  'enforces the write role and keeps authorized reads private under the %s context policy',
   async (selector, { onTestFinished }) => {
     const model = createAcceptanceModel();
     const write = buildDeliveryRoutes(model).find(
@@ -262,9 +264,9 @@ it.for(['private', 'id', 'key', 'kind'] as const)(
     );
     const body = await created.json();
     const anonymousRead = await fetch(resource);
-    expect(anonymousRead.status).toBe(selector === 'private' ? 401 : 403);
+    expect(anonymousRead.status).toBe(401);
     expect(await anonymousRead.json()).toMatchObject({
-      code: selector === 'private' ? 'auth.unauthenticated' : 'role.forbidden',
+      code: 'auth.unauthenticated',
     });
     const authorizedRead = await fetch(resource, {
       headers: { 'x-evidence-role': role },
@@ -275,6 +277,111 @@ it.for(['private', 'id', 'key', 'kind'] as const)(
     });
   },
 );
+
+it('keeps a supplied agreement snapshot private to its recorded owner', async () => {
+  const model = createAcceptanceModel();
+  const agreement = model.readStories[0]!.steps[0]!;
+  agreement.scope = 'own';
+  const delivery = buildDelivery(model);
+  const route = delivery.routes.find(
+    (item) =>
+      item.method === 'GET' && item.entityRef === agreement.targetEntityRef,
+  )!;
+  const stubs = await startContractStubs(
+    {
+      ...delivery,
+      model,
+      document: delivery.openapi,
+      contextIds: [route.contextRef],
+      ownershipRejectionStatus: 404,
+    },
+    {
+      steps: [],
+      domainSeeds: [
+        {
+          ref: 'verify#input.signed',
+          entityRef: route.entityRef,
+          path: null,
+          dependsOn: [],
+          captures: {},
+          owner: 'customer-42',
+          evidence: { emittedAt: EXAMPLE_AS_OF, parentRefs: [] },
+          values: { id: 'previous', signed_at: EXAMPLE_AS_OF },
+        },
+      ],
+    },
+  );
+  try {
+    const read = (actor: string) =>
+      fetch(stubs.address(route.contextRef, '/agreements/previous', ''), {
+        headers: {
+          'x-evidence-role': agreement.actorRef,
+          'x-evidence-actor': actor,
+        },
+      });
+    expect((await read('customer-41')).status).toBe(404);
+    const response = await read('customer-42');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      id: 'previous',
+      signed_at: EXAMPLE_AS_OF,
+    });
+  } finally {
+    await stubs.close();
+  }
+});
+
+it('uses a seeded aggregate as the authoritative source for versioned writes', async () => {
+  const model = createCatalogModel();
+  const { publisher, context, admin } = catalogIds;
+  const delivery = buildDelivery(model);
+  const path = '/publishers/imported';
+  const stubs = await startContractStubs(
+    { ...delivery, model, document: delivery.openapi, contextIds: [context] },
+    {
+      steps: [],
+      domainSeeds: [
+        {
+          ref: 'catalog#input.publisher',
+          entityRef: publisher,
+          aggregate: true,
+          owner: 'operator',
+          path,
+          dependsOn: [],
+          captures: {},
+          values: { id: 'imported', status: 'draft' },
+        },
+      ],
+    },
+  );
+  try {
+    const headers = {
+      'x-evidence-role': admin,
+      'x-evidence-actor': 'operator',
+    };
+    const url = stubs.address(context, path, '');
+    const response = await fetch(url, { headers });
+    expect(response.status).toBe(200);
+    const version = response.headers.get('etag')!;
+    expect(version).toMatch(/^"/);
+    const updated = await fetch(url, {
+      method: 'PATCH',
+      headers: {
+        ...headers,
+        'content-type': 'application/json',
+        'if-match': version,
+      },
+      body: JSON.stringify({ status: 'revised' }),
+    });
+    expect(updated.status).toBe(200);
+    expect(await (await fetch(url, { headers })).json()).toMatchObject({
+      id: 'imported',
+      status: 'revised',
+    });
+  } finally {
+    await stubs.close();
+  }
+});
 
 it('handles unscripted HTTP commands in causal order and rechecks guards, roles and closed requests', async () => {
   const document = createAcceptanceModel();

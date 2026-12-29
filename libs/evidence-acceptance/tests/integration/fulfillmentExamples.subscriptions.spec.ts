@@ -244,8 +244,17 @@ it('preloads nested domain details into each local HTTP stub', async () => {
     const headers = {
       'x-evidence-role': paid.steps.find((step) => step.ref === chapter.ref)!
         .actingRoleRef,
+      'x-evidence-actor': 'fixture-primary',
     };
     expect((await fetch(address(chapter.path!))).status).toBe(401);
+    const publisher = paid.domainSeeds[0]!;
+    expect(
+      (
+        await fetch(address(publisher.path!), {
+          headers: { ...headers, 'x-evidence-actor': 'foreign' },
+        })
+      ).status,
+    ).toBe(404);
     const response = await fetch(address(chapter.path!), { headers });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({

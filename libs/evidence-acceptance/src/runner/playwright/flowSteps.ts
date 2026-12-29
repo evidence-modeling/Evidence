@@ -9,7 +9,6 @@ import {
   configureHttpBases,
   createFlowHttp,
   createPlaywrightTransport,
-  locationOf,
   type HttpResponse,
   type HttpRunOptions,
   type HttpTransport,
@@ -131,10 +130,10 @@ export function createFlowExecutor(
           state.recordResponse(step.ref, response);
           if (step.stepKind === 'domain_read' && status === 200)
             stubs.recordDomainRead(step, response.body);
-          if (response.headers.has('location')) {
+          if (location || status === 200) {
             stubs.recordResource(
               step,
-              publicPathOf(locationOf(response)),
+              publicPathOf(location ?? response.url),
               response.body,
             );
           }
@@ -181,6 +180,7 @@ export function createFlowExecutor(
   function invalidate(refs: readonly string[]) {
     state.invalidate(refs);
     navigation.invalidate(refs);
+    stubs.invalidate(refs);
   }
 
   return { address, invalidate, run, variables: state.variables };

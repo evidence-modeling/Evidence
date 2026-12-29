@@ -202,6 +202,7 @@ export async function startChainSession(
             reader && {
               contextRef: reader.contextRef,
               roles: allowedCallerRoleRefs(reader),
+              route: reader,
             }
           );
         },
