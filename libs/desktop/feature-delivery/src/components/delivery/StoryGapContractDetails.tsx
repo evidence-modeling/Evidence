@@ -1,8 +1,5 @@
 import { useState, type Ref } from 'react';
-import type {
-  DeliveryOccurrenceIndex,
-  DeliveryStoryCall,
-} from '@evidence/acceptance-compiler';
+import type { DeliveryOccurrenceIndex } from '@evidence/acceptance-compiler';
 import { uniqueMatch } from '@evidence/model-core';
 import type { ChainStepOpenIntent } from '@evidence/desktop-contracts/chainDebug';
 import type {
@@ -20,6 +17,7 @@ import { type DeliveryConceptLookup } from '../../model/conceptNavigation';
 import type {
   ContractBrowseMode,
   ContractBrowseView,
+  ContractRow,
   DeliveryOpenTarget,
 } from '../../model/contractBrowser';
 import type { StoryGapBrowserSelection } from './useStoryGapBrowser';
@@ -69,8 +67,8 @@ function RouteCallHeader({
   select,
 }: {
   route: DeliveryReviewRoute;
-  call?: DeliveryStoryCall;
-  routeCalls: readonly DeliveryStoryCall[];
+  call?: ContractRow;
+  routeCalls: readonly ContractRow[];
   select: (target: DeliveryOpenTarget) => void;
 }) {
   return (
@@ -81,7 +79,7 @@ function RouteCallHeader({
         </code>
       </p>
       <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-muted-foreground">
-        {call && <span>{call.step.actorLabel} ·</span>}
+        {call?.call && <span>{call.call.step.actorLabel} ·</span>}
         <h2 className="font-medium text-foreground">{route.summary}</h2>
         <span>· {routeCalls.length} 个调用实例</span>
       </div>
@@ -89,28 +87,23 @@ function RouteCallHeader({
         <section aria-label="调用实例">
           <ul className="flex flex-wrap gap-1">
             {routeCalls.map((item) => {
-              const label = `${item.flow.title} · 第 ${item.step.sequence} 步`;
+              const { operation, target } = item;
+              const title = operation?.flowTitle ?? item.call?.flow.title;
+              const scene = operation?.scene
+                ? `第 ${operation.sceneNumber} 幕 · `
+                : '';
+              const label = `${title} · ${scene}第 ${operation?.sequence ?? target.sequence} 步`;
               return (
-                <li
-                  key={`${item.flow.storyId}:${item.step.ref}:${item.step.sequence}`}
-                  className="min-w-0 max-w-full"
-                >
+                <li key={JSON.stringify(target)} className="min-w-0 max-w-full">
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
                     className="h-auto min-h-control max-w-full justify-start text-left whitespace-normal wrap-anywhere aria-pressed:font-medium"
-                    aria-label={`${label} · ${item.step.ref}`}
+                    aria-label={`${label} · ${target.stepRef}`}
                     aria-pressed={item === call}
-                    title={item.step.ref}
-                    onClick={() =>
-                      select({
-                        routeId: item.step.routeId,
-                        storyId: item.flow.storyId,
-                        stepRef: item.step.ref,
-                        sequence: item.step.sequence,
-                      })
-                    }
+                    title={target.stepRef}
+                    onClick={() => select(target)}
                   >
                     {label}
                   </Button>
@@ -162,7 +155,7 @@ export function StoryGapContractDetails({
   detailRef: Ref<HTMLDivElement>;
   selection: Pick<
     StoryGapBrowserSelection,
-    'current' | 'readStory' | 'concept' | 'invalid' | 'ambiguous'
+    'current' | 'concept' | 'invalid' | 'ambiguous'
   >;
   target: StoryGapContractTarget;
   tree: FlowReviewTree;
@@ -185,7 +178,7 @@ export function StoryGapContractDetails({
   ) => void;
   openDocumentation?: (target: DocumentationOperation) => Promise<void>;
 }) {
-  const { current, readStory, concept, invalid, ambiguous } = selection;
+  const { current, concept, invalid, ambiguous } = selection;
   const {
     route,
     node,
@@ -284,34 +277,36 @@ export function StoryGapContractDetails({
       {routeMode && route && (
         <RouteCallHeader
           route={route}
-          call={call}
+          call={target.instance}
           routeCalls={routeCalls}
           select={select}
         />
       )}
-      {current && (route || call || negative) && (
-        <StoryGapContractSource
-          analysis={analysis}
-          current={current}
-          call={call}
-          operation={operation}
-          document={document}
-          session={session}
-          routeMode={routeMode}
-          storyId={view.storyId}
-          readStory={readStory}
-          names={names}
-          occurrences={occurrences}
-          acceptanceReceipts={acceptanceReceipts}
-          stale={stale}
-          disabled={disabled}
-          onOpenAcceptance={onOpenAcceptance}
-          onDebugStep={onDebugStep}
-          onLocateStory={onLocateStory}
-          viewRouteConcept={viewRouteConcept}
-          hasAttribute={hasAttribute}
-        />
-      )}
+      {current &&
+        !selectedCallMissing &&
+        (route || call || negative || current.operation) && (
+          <StoryGapContractSource
+            analysis={analysis}
+            current={current}
+            call={call}
+            operation={operation}
+            document={document}
+            session={session}
+            routeMode={routeMode}
+            storyId={view.storyId}
+            instance={target.instance}
+            names={names}
+            occurrences={occurrences}
+            acceptanceReceipts={acceptanceReceipts}
+            stale={stale}
+            disabled={disabled}
+            onOpenAcceptance={onOpenAcceptance}
+            onDebugStep={onDebugStep}
+            onLocateStory={onLocateStory}
+            viewRouteConcept={viewRouteConcept}
+            hasAttribute={hasAttribute}
+          />
+        )}
       {openDocumentation && documentationTarget && detailOperationId && (
         <div className="px-4 py-2">
           <OpenDocumentationButton

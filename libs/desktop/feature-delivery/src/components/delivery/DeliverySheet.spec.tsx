@@ -1,7 +1,13 @@
 import { editorClientForTest } from '@evidence/desktop-testing/desktopApi';
 import { projectAcceptanceTests } from '@evidence/acceptance-compiler';
+import {
+  buildDeliveryRoutes,
+  resolveEffectiveRoutes,
+} from '@evidence/api/delivery';
+import { applyStorySources, storySources } from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
 import {
+  createCatalogModel,
   createProcurementModel,
   createPaymentStory,
 } from '@evidence/model-core/testing';
@@ -717,7 +723,9 @@ describe('DeliverySheet', () => {
 it('shows story provenance and offers generation only for gaps', () => {
   const gap = candidateRoute(reviewRoute('detail', 'read'), false);
   show(controller({ analysis: { ...analysis, uncoveredCapabilities: [gap] } }));
-  expect(screen.getByText('查阅故事')).toBeVisible();
+  expect(screen.getByText('业务故事')).toBeVisible();
+  expect(screen.getByText('领域故事')).toBeVisible();
+  expect(screen.getByText('履约故事')).toBeVisible();
   expect(screen.getByText('缺口雷达')).toBeVisible();
   expect(screen.getByRole('button', { name: 'POST /agreement' })).toBeVisible();
   expect(screen.queryByRole('checkbox')).toBeNull();
@@ -770,7 +778,115 @@ it('expands all delivery blockers and dispatches preflight actions', () => {
   expect(onRepairBlockers).toHaveBeenCalledOnce();
 });
 
-it('opens a read story, previews its removal and commits only on confirmation', async () => {
+it('follows the second invocation of one system operation across Bruno and its route', async () => {
+  const document = createCatalogModel();
+  const set = storySources(document);
+  const publish = set.domainStories[0]!;
+  const scene = {
+    kind: 'domain' as const,
+    storyRef: publish.id,
+    sectionId: 'launch',
+    bindings: {},
+    title: '发行',
+  };
+  set.businessStories.push({
+    type: 'business_story',
+    id: 'launch',
+    title: '连续发行',
+    inputs: {},
+    provenance: 'simulation',
+    scenes: [
+      { ...scene, id: 'first' },
+      {
+        id: 'pause',
+        sectionId: 'pause',
+        kind: 'narrative',
+        title: '等待',
+        text: '等待下一期。',
+      },
+      {
+        id: 'preface',
+        sectionId: 'next',
+        kind: 'narrative',
+        title: '发行',
+        text: '开始第二期。',
+      },
+      { ...scene, id: 'second', sectionId: 'next' },
+    ],
+  });
+  applyStorySources(document, set);
+  const session = createModelSession({ document });
+  const { effectiveRoutes } = resolveEffectiveRoutes(
+    document,
+    buildDeliveryRoutes(document),
+  );
+  const { flows } = projectAcceptanceTests(document, effectiveRoutes, 'launch');
+  const compiled = flows.find(({ id }) => id === 'launch')!;
+  const preview: LiveDeliveryPreview = {
+    ...base,
+    reviewRoutes: effectiveRoutes.map((route) => ({
+      ...route,
+      entityLabel: route.entityRef,
+      examples: [],
+    })),
+    acceptanceFlows: [
+      {
+        id: compiled.id,
+        steps: compiled.steps.map((step) => ({
+          ...step,
+          method: step.route.method,
+          path: step.route.path,
+          occurrence: {
+            flowId: compiled.id,
+            occurrenceId: step.ref,
+            routeId: step.route.id,
+            method: step.route.method,
+            path: step.route.path,
+          },
+        })),
+      },
+    ],
+  };
+  const hub = controller({
+    session: editorClientForTest(session),
+    analysis: preview,
+  });
+  const stepRef = 'launch/second#new';
+  render(
+    <DeliveryHarness
+      hub={hub}
+      pendingPersistence={false}
+      externalChange={false}
+      openTarget={{ storyId: 'launch', stepRef }}
+    />,
+  );
+  const trace = () => within(screen.getByRole('region', { name: '契约来源' }));
+  expect(trace().getByText(/调用实例 ·/)).toHaveTextContent(stepRef);
+  fireEvent.click(trace().getByRole('button', { name: '查看 Bruno 验收步骤' }));
+  const cases = within(screen.getByRole('list', { name: '验收用例' }));
+  expect(
+    cases
+      .getAllByRole('heading', { name: /^第 \d+ 幕/ })
+      .map((h) => h.textContent),
+  ).toEqual([
+    expect.stringContaining('第 1 幕 · 发行'),
+    expect.stringContaining('第 3 幕 · 发行'),
+  ]);
+  expect(cases.getByRole('button', { pressed: true })).toHaveAccessibleName(
+    /第 3 幕.*launch\/second#new/,
+  );
+  fireEvent.click(cases.getByRole('button', { name: '查看接口契约' }));
+  expect(trace().getByText(/调用实例 ·/)).toHaveTextContent(stepRef);
+  fireEvent.click(screen.getByRole('button', { name: '删除故事 连续发行' }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+  });
+  const remaining = storySources(session.getDocument());
+  expect(remaining.businessStories).toEqual([]);
+  expect(remaining.domainStories).toEqual(set.domainStories);
+});
+
+it('previews query-only fulfillment story removal and commits only on confirmation', async () => {
   const model = createProcurementModel();
   const source = createPaymentStory();
   model.stories.push(source);
@@ -913,7 +1029,13 @@ it('opens a story-scoped read with multiple locations and promotes it when restr
   );
   const { rerender } = render(showRead());
   fireEvent.click(screen.getByRole('button', { name: '查看 Bruno 验收步骤' }));
-  expect(screen.getByText(`GET ${route.path}`)).toBeVisible();
+  const cases = within(screen.getByRole('list', { name: '验收用例' }));
+  expect(cases.getByRole('button', { pressed: true })).toHaveTextContent(
+    `GET ${route.path}`,
+  );
+  expect(cases.getByRole('button', { pressed: false })).toHaveAccessibleName(
+    /detail-1.*尚未生成/,
+  );
   fireEvent.click(screen.getByRole('button', { name: '返回故事与接口' }));
   const roles = within(
     screen.getByRole('group', { name: '查阅权限 · AI 生成' }),

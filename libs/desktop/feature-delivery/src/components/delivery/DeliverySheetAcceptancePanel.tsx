@@ -3,6 +3,8 @@ import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
 import type { DomainModelDocument } from '@evidence/schema';
 import { Button, TabsContent } from '@evidence/desktop-ui-kit';
 import type { DeliveryConceptLookup } from '../../model/conceptNavigation';
+import { deliverySources } from '../../model/deliveryStories';
+import type { DeliveryOpenTarget } from '../../model/contractBrowser';
 import type { DeliverySheetProps } from './DeliverySheet';
 import { AcceptanceFrontierBanner } from './AcceptanceFrontierBanner';
 import { DeliveryAcceptancePreview } from './DeliveryAcceptancePreview';
@@ -19,6 +21,7 @@ export function DeliverySheetAcceptancePanel({
   allowDebug,
   navigation,
   onReturnToContracts,
+  onReviewOperation,
   onJumpToFrontier,
   renderScenarioAction,
   onDebugStep,
@@ -42,6 +45,7 @@ export function DeliverySheetAcceptancePanel({
   allowDebug: boolean;
   navigation: DeliveryAcceptanceNavigation;
   onReturnToContracts: () => void;
+  onReviewOperation: (target: DeliveryOpenTarget) => void;
   onViewConcept?: (
     focusKey: string,
     ...args: Parameters<DeliveryConceptLookup>
@@ -69,9 +73,13 @@ export function DeliverySheetAcceptancePanel({
     compiledExpanded,
     cases,
   } = state;
+  const source = activeStoryId
+    ? deliverySources(model)?.byId.get(activeStoryId)
+    : undefined;
   const standalone =
-    model?.readStories.find((s) => s.id === activeStoryId) ??
-    model?.domainStories?.find((s) => s.id === activeStoryId);
+    source && !analysis?.storyFlows.some(({ storyId }) => storyId === source.id)
+      ? source
+      : undefined;
   return (
     <TabsContent value="bruno" hidden={!active}>
       {analysis && (
@@ -103,6 +111,7 @@ export function DeliverySheetAcceptancePanel({
             expanded={compiledExpanded ?? true}
             onExpanded={setCompiledExpanded}
             onSelectStory={selectStory}
+            onReviewOperation={allowLocation ? onReviewOperation : undefined}
             caseState={cases}
             onCaseStateChange={setCases}
             acceptanceReceipts={acceptanceReceipts}

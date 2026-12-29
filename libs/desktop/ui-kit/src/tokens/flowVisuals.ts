@@ -4,13 +4,14 @@ import type { BadgeProps } from '../components/badge/Badge.js';
 type FlowBadge = { label: string; variant: NonNullable<BadgeProps['variant']> };
 
 export const FLOW_SECTION_LABELS = {
-  journeys: '端到端旅程',
-  stories: '业务故事',
+  journeys: '业务故事',
+  stories: '履约故事',
+  domains: '领域故事',
   structural: '自动推导流程',
 } as const;
 
 export const STORY_ROLE_BADGES = {
-  journey: { label: '旅程', variant: 'info' },
+  journey: { label: FLOW_SECTION_LABELS.journeys, variant: 'info' },
   pre_contract: { label: '签约前', variant: 'outline' },
   primary: { label: '主线', variant: 'outline' },
   fragment: { label: '片段', variant: 'outline' },

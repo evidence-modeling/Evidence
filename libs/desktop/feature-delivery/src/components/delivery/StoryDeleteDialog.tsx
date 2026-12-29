@@ -3,6 +3,7 @@ import type { EditorClient } from '@evidence/model-session/view';
 import type { DomainModelDocument } from '@evidence/schema';
 import { Button, Checkbox, WorkbenchDialog } from '@evidence/desktop-ui-kit';
 import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
+import { deliverySources } from '../../model/deliveryStories';
 
 export function StoryDeleteDialog({
   session,
@@ -19,6 +20,8 @@ export function StoryDeleteDialog({
   disabled: boolean;
   onClose: () => void;
 }) {
+  const source = deliverySources(document)!.byId.get(storyId);
+  const business = source?.type === 'business_story' ? source : undefined;
   const [recycleDomainRefs, setDomains] = useState<string[]>([]);
   const [deleteJourneys, setJourneys] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -33,6 +36,7 @@ export function StoryDeleteDialog({
     error?: string;
   }>();
   useEffect(() => {
+    if (business) return;
     let active = true;
     void session
       .deleteImpact(input.storyId, {
@@ -51,7 +55,52 @@ export function StoryDeleteDialog({
     return () => {
       active = false;
     };
-  }, [session, input]);
+  }, [session, input, business]);
+  if (business)
+    return (
+      <WorkbenchDialog
+        size="lg"
+        title={`删除业务故事 · ${business.title}`}
+        description="仅删除本故事的分幕与绑定，保留引用的领域故事和履约故事。"
+        busy={false}
+        onClose={onClose}
+      >
+        {error && (
+          <p role="alert" className="text-destructive">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose}>
+            取消
+          </Button>
+          <Button
+            variant="destructive"
+            disabled={disabled || session.getDocument() !== document}
+            onClick={async () => {
+              if (session.getDocument() !== document || disabled) return;
+              try {
+                await session.requestEdit({
+                  operator: 'upsert_stories',
+                  input: {
+                    storySources: {
+                      remove: [{ type: business.type, id: storyId }],
+                    },
+                  },
+                });
+                onClose();
+              } catch (cause) {
+                setError(
+                  cause instanceof Error ? cause.message : String(cause),
+                );
+              }
+            }}
+          >
+            确认删除
+          </Button>
+        </div>
+      </WorkbenchDialog>
+    );
   const impact = result?.input === input ? result.impact : undefined;
   if (!impact)
     return (
@@ -71,10 +120,7 @@ export function StoryDeleteDialog({
     [
       ...document.entities,
       ...document.rules,
-      ...document.stories,
-      ...document.readStories,
-      ...document.journeys,
-      ...(document.domainStories ?? []),
+      ...deliverySources(document)!.byId.values(),
     ].map((s) => [s.id, 'label' in s ? s.label : s.title]),
   );
   const removed = new Set(impact.removedIds);
@@ -112,7 +158,7 @@ export function StoryDeleteDialog({
       <div className="min-h-0 space-y-4 overflow-y-auto text-sm [overflow-wrap:anywhere]">
         {(
           [
-            ['删除故事和旅程', impact.removedIds],
+            ['删除故事', impact.removedIds],
             ['回收实体、关系及规则', impact.autoRecycle],
             ['解除绑定，等待重绑', impact.rebind],
             ['下线接口', lost.map((r) => `${r.method} ${r.path}`)],
@@ -139,7 +185,7 @@ export function StoryDeleteDialog({
                 setConfirmed(false);
               }}
             />
-            同时删除待重绑旅程
+            同时删除待重绑的业务故事
           </label>
         )}
         {impact.optionalRecycle.map((id) => (
@@ -155,7 +201,7 @@ export function StoryDeleteDialog({
                 setConfirmed(false);
               }}
             />
-            一并回收独立支撑域「{label(id)}」及其生命周期故事
+            一并回收独立支撑域「{label(id)}」及其领域故事
           </label>
         ))}
         {!!impact.hardBlockers.length && !impact.validationError && (

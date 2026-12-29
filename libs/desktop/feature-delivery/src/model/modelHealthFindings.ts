@@ -1,4 +1,5 @@
 import type { CanvasAiIntent } from '@evidence/desktop-contracts/canvas';
+import { deliverySources } from './deliveryStories';
 import {
   inspectModelHealth,
   formatBusinessQuantity,
@@ -213,9 +214,7 @@ export function modelHealthFindings({
   }
 
   const storyLabel = (id: string) =>
-    graph.document.stories.find((story) => story.id === id)?.title ??
-    graph.document.journeys.find((journey) => journey.id === id)?.title ??
-    '业务流程';
+    deliverySources(graph.document)?.byId.get(id)?.title ?? '业务流程';
   const gaps = {
     missing_as_of: '缺少演练时间。',
     missing_required_input: '示例单据缺少必填值。',

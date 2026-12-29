@@ -22,10 +22,23 @@ import type {
 } from '../../model/contractBrowser';
 import { StoryGapCallFields } from './StoryGapCallFields';
 import { ReadStoryRoles } from './ReadStoryRoles';
+import { operationInstanceRef, storyLabels } from '../../model/deliveryStories';
 
 type StoryGapOperation = LiveDeliveryPreview['openapi']['paths'][string]['get'];
 
-type ReadStory = DomainModelDocument['readStories'][number];
+const scopes = {
+  actor: '当前角色',
+  public: '公开',
+  own: '仅本人',
+  authorized: '授权角色',
+};
+const dependencies = {
+  'strong-etag': '获取版本标识',
+  hal: '发现后续操作',
+  'async-poll': '轮询异步请求',
+  'async-result': '读取异步结果',
+  fixture: '读取前置数据',
+};
 
 function RouteLinks({
   analysis,
@@ -69,7 +82,7 @@ export function StoryGapContractSource({
   session,
   routeMode,
   storyId,
-  readStory,
+  instance,
   names,
   occurrences,
   acceptanceReceipts,
@@ -89,7 +102,7 @@ export function StoryGapContractSource({
   session?: EditorClient;
   routeMode: boolean;
   storyId?: string;
-  readStory?: ReadStory;
+  instance?: ContractRow;
   names: ReadonlyMap<string, string>;
   occurrences: DeliveryOccurrenceIndex;
   acceptanceReceipts?: AcceptanceReceipts | null;
@@ -103,12 +116,20 @@ export function StoryGapContractSource({
 }) {
   const { route, negative } = current;
   const source = negative && caseSource(negative);
-  const activeStory = call?.flow.storyId ?? source?.sourceFlowId ?? storyId;
+  const authored = instance?.operation;
+  const activeStory =
+    instance?.target.storyId ?? source?.sourceFlowId ?? storyId;
+  const readStory =
+    !authored?.scene &&
+    document?.readStories.find(
+      (story) => !story.fulfillmentStoryRef && story.id === authored?.system.id,
+    );
   const compiled = activeStory
     ? uniqueMatch(occurrences.compiled.get(activeStory))
     : undefined;
   const acceptanceStory =
-    activeStory && (negative ? !!call : !!compiled || !!call)
+    activeStory &&
+    (negative ? !!call || !!authored : !!compiled || !!call || !!authored)
       ? activeStory
       : undefined;
   const routeAvailability =
@@ -138,6 +159,36 @@ export function StoryGapContractSource({
       aria-label="契约来源"
       className="space-y-2 px-3.5 py-2.5 wrap-anywhere"
     >
+      {authored && (
+        <div className="grid gap-1">
+          {authored.scene && (
+            <h3 className="font-semibold">
+              {authored.flowTitle} · 第 {authored.sceneNumber} 幕 ·{' '}
+              {authored.scene.title}
+            </h3>
+          )}
+          <p>
+            {storyLabels[authored.system.type]} · {authored.system.title} ·{' '}
+            {authored.step.activity}
+          </p>
+          <p>
+            系统操作 ·{' '}
+            <code>
+              {authored.step.operation} {authored.system.id}#{authored.step.id}
+            </code>
+          </p>
+          {authored.scene && (
+            <p>
+              调用实例 · <code>{authored.ref}</code>
+            </p>
+          )}
+          {!call && !routeMode && (
+            <code>
+              {route ? `${route.method} ${route.path}` : '未绑定接口'}
+            </code>
+          )}
+        </div>
+      )}
       {call && route && !negative ? (
         <>
           {!routeMode && (
@@ -228,19 +279,20 @@ export function StoryGapContractSource({
             onClick={() =>
               onOpenAcceptance(
                 acceptanceStory,
-                call || negative
-                  ? {
-                      ...current.target,
-                      ...(call && {
-                        storyId: call.flow.storyId,
-                        stepRef: call.step.ref,
-                      }),
-                    }
-                  : undefined,
+                instance?.target ?? (negative ? current.target : undefined),
               )
             }
           >
             查看 Bruno 验收步骤
+          </Button>
+        )}
+        {authored && !call && onLocateStory && (
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() => onLocateStory(authored.flowId, authored.ref)}
+          >
+            定位故事步骤
           </Button>
         )}
         {call && onLocateStory && (routeMode || !route || negative) && (
@@ -266,6 +318,54 @@ export function StoryGapContractSource({
       {route && (
         <>
           <p className="text-muted-foreground">允许角色 · {allowedRoles}</p>
+          {!!route.operationUses?.length && (
+            <details>
+              <summary className="cursor-pointer py-1">
+                操作与权限来源 · {route.operationUses.length}
+              </summary>
+              <code>
+                {route.operationId} · {route.id}
+              </code>
+              <ul className="grid gap-2 pt-2">
+                {route.operationUses.map((use) => {
+                  const ref = operationInstanceRef(use);
+                  const role =
+                    document?.entities.find(({ id }) => id === use.actorRef)
+                      ?.label ?? use.actorRef;
+                  return (
+                    <li key={JSON.stringify(use)}>
+                      <p>
+                        {use.system === 'domain' ? '领域' : '履约'} ·{' '}
+                        {use.operation} ·{' '}
+                        {names.get(use.storyId) ?? use.storyId} ·{' '}
+                        <code>{ref}</code>
+                      </p>
+                      <p className="text-muted-foreground">
+                        {use.origin === 'required_dependency'
+                          ? `必要读取 · ${dependencies[use.dependency]}`
+                          : '显式操作'}
+                        {' · '}
+                        {role} · {scopes[use.scope]}
+                        {use.expectedStatus &&
+                          ` · 预期拒绝 HTTP ${use.expectedStatus}`}
+                        {!!use.deniedActorRefs?.length &&
+                          ` · 拒绝角色 ${use.deniedActorRefs
+                            .map(
+                              (id) =>
+                                document?.entities.find(
+                                  (entity) => entity.id === id,
+                                )?.label ?? id,
+                            )
+                            .join('、')}`}
+                        {use.targetRef && ` · 目标 ${use.targetRef}`}
+                        {use.entitlementRef && ` · 权益 ${use.entitlementRef}`}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          )}
           {session && readStory && route.method === 'GET' && (
             <ReadStoryRoles
               key={`${readStory.id}:${route.id}`}

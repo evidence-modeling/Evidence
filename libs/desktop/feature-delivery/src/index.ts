@@ -10,6 +10,7 @@ export {
 } from './chain/components/ChainStepDrawer';
 export type { DeliveryConceptLookup } from './model/conceptNavigation';
 export { resolveDeliveryStepDebug } from './model/acceptanceCases';
+export { deliverySourceRefs } from './model/deliveryStories';
 export { useDeliveryChain } from './chain/state/useDeliveryChain';
 export { useDeliveryFindings } from './state/useDeliveryFindings';
 export {

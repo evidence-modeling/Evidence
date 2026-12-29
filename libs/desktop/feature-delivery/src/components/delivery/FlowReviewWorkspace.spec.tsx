@@ -258,7 +258,7 @@ it('reviews repeated journey calls by act and updates evidence without changing 
     ...purchase!,
     journey: true as const,
     storyId: 'checkout',
-    title: '采购与退款旅程',
+    title: '采购与退款',
     steps: [
       ...aliasSteps('sub1', 0),
       { ...refund!.steps.at(-1)!, sequence: 3 },
@@ -297,15 +297,15 @@ it('reviews repeated journey calls by act and updates evidence without changing 
     switcher
       .getAllByRole('group')
       .map((group) => group.getAttribute('aria-label')),
-  ).toEqual(['端到端旅程', '业务故事']);
+  ).toEqual(['业务故事', '履约故事']);
   fireEvent.click(
-    within(switcher.getByRole('group', { name: '端到端旅程' })).getByRole(
+    within(switcher.getByRole('group', { name: '业务故事' })).getByRole(
       'button',
-      { name: /旅程.*采购与退款旅程/ },
+      { name: /业务故事.*采购与退款/ },
     ),
   );
   const steps = within(
-    spine.getByRole('list', { name: '采购与退款旅程的 API 步骤' }),
+    spine.getByRole('list', { name: '采购与退款的 API 步骤' }),
   );
   expect(
     steps.getAllByRole('heading').map((heading) => heading.textContent),

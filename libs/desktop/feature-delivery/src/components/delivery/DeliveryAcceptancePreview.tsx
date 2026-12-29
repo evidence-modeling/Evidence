@@ -29,6 +29,8 @@ import {
   type AcceptanceCaseSelection,
 } from '../../model/acceptanceCases';
 import type { AcceptanceReceipts } from '../../model/acceptanceReceipts';
+import { deliverySources, storyLabels } from '../../model/deliveryStories';
+import type { DeliveryOpenTarget } from '../../model/contractBrowser';
 import { NegativeCaseEvidence } from './RouteNegativeChecks';
 
 const filters = {
@@ -89,6 +91,7 @@ export function DeliveryAcceptancePreview({
   expanded: expandedOverride,
   onExpanded,
   onSelectStory,
+  onReviewOperation,
   caseState,
   onCaseStateChange,
   acceptanceReceipts,
@@ -106,6 +109,7 @@ export function DeliveryAcceptancePreview({
   expanded?: boolean | undefined;
   onExpanded: (expanded: boolean) => void;
   onSelectStory?: ((storyId: string | null) => void) | undefined;
+  onReviewOperation?: (target: DeliveryOpenTarget) => void;
   caseState?: DeliveryAcceptanceCaseState | undefined;
   onCaseStateChange?:
     | ((state: DeliveryAcceptanceCaseState) => void)
@@ -201,6 +205,11 @@ export function DeliveryAcceptancePreview({
     (flow) => flow.storyId === storyId,
   );
   const compiledCount = analysis.acceptanceFlows ? counts.requests : undefined;
+  const source = storyId && deliverySources(document)?.byId.get(storyId);
+  const narrative =
+    source &&
+    source.type === 'business_story' &&
+    source.scenes.every(({ kind }) => kind === 'narrative');
   const routeLabel = (item: AcceptanceCase) =>
     item.route && `${item.route.method} ${item.route.path}`;
   return (
@@ -395,6 +404,15 @@ export function DeliveryAcceptancePreview({
                       : `预期 HTTP ${item.expectedStatus}`;
                   const executionLabel = receiptLabel(item);
                   const flowId = item.selection.storyId;
+                  const { operation } = item;
+                  const sceneLabel =
+                    operation?.scene &&
+                    `第 ${operation.sceneNumber} 幕 · ${operation.scene.title}`;
+                  const previous = cases[index - 1]?.operation;
+                  const showScene =
+                    operation?.scene &&
+                    (operation.flowId !== previous?.flowId ||
+                      operation.scene.sectionId !== previous.scene?.sectionId);
                   const showFlow =
                     storyId === null &&
                     cases[index - 1]?.selection.storyId !== flowId;
@@ -412,6 +430,11 @@ export function DeliveryAcceptancePreview({
                           {flowTitles.get(flowId) ?? flowId}
                         </h3>
                       )}
+                      {showScene && (
+                        <h4 className="pt-3 font-semibold wrap-anywhere">
+                          {sceneLabel}
+                        </h4>
+                      )}
                       <div className="flex min-h-[68px] flex-wrap items-center gap-x-3 gap-y-1 py-2">
                         <button
                           ref={selected ? selectedRow : undefined}
@@ -420,10 +443,13 @@ export function DeliveryAcceptancePreview({
                           aria-label={[
                             storyId === null &&
                               flowTitles.get(item.selection.storyId),
+                            sceneLabel,
                             typeLabel,
                             stepLabel,
                             item.title,
                             routeLabel(item),
+                            item.title !== item.selection.stepRef &&
+                              item.selection.stepRef,
                             expectedLabel,
                             '执行回执 ' + executionLabel,
                             item.unavailableReason,
@@ -433,6 +459,13 @@ export function DeliveryAcceptancePreview({
                           className="grid min-w-0 flex-1 basis-48 gap-2 rounded text-left wrap-anywhere hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
                           onClick={select}
                         >
+                          {operation?.scene && (
+                            <span className="text-muted-foreground">
+                              {storyLabels[operation.system.type]} ·{' '}
+                              {operation.system.title} ·{' '}
+                              {operation.step.operation}
+                            </span>
+                          )}
                           <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px]">
                             {stepLabel && (
                               <span className="font-medium tabular-nums">
@@ -488,6 +521,23 @@ export function DeliveryAcceptancePreview({
                                 {state.expanded ? '收起详情' : '查看详情'}
                               </Button>
                             )}
+                          {selected &&
+                            operation?.route &&
+                            onReviewOperation && (
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                onClick={() =>
+                                  onReviewOperation({
+                                    storyId: operation.flowId,
+                                    stepRef: operation.ref,
+                                    routeId: operation.route?.id,
+                                  })
+                                }
+                              >
+                                查看接口契约
+                              </Button>
+                            )}
                           {!stale &&
                             target &&
                             onDebugStep &&
@@ -539,6 +589,28 @@ export function DeliveryAcceptancePreview({
                               <p>{receiptLabel(active)}</p>
                             </section>
                           </div>
+                          {state.expanded && operation && (
+                            <p className="wrap-anywhere">
+                              {storyLabels[operation.system.type]} ·{' '}
+                              {operation.system.title} ·{' '}
+                              <code>
+                                {operation.step.operation} {operation.system.id}
+                                #{operation.step.id}
+                              </code>
+                              {operation.scene && (
+                                <>
+                                  {' '}
+                                  · 实例 <code>{operation.ref}</code>
+                                </>
+                              )}
+                              {operation.route && (
+                                <>
+                                  {' '}
+                                  · 路由 <code>{operation.route.id}</code>
+                                </>
+                              )}
+                            </p>
+                          )}
                           {state.expanded &&
                             (active.type === 'negative' ? (
                               <NegativeCaseEvidence
@@ -580,7 +652,11 @@ export function DeliveryAcceptancePreview({
               </ul>
             ) : (
               <div className="flex flex-wrap items-start gap-2 text-muted-foreground">
-                <p>没有符合筛选条件的验收用例。</p>
+                <p>
+                  {narrative
+                    ? '当前业务故事只有叙述，没有需要验收的系统操作。'
+                    : '没有符合筛选条件的验收用例。'}
+                </p>
                 {(state.filter !== 'all' ||
                   (storyId && !standaloneTitle && onSelectStory)) && (
                   <Button

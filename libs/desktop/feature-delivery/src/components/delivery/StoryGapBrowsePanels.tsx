@@ -29,21 +29,39 @@ function ContractListItem({
   pressed: boolean;
   onSelect: () => void;
 }) {
-  const { call, root, route } = row;
+  const { call, operation, root, route } = row;
   const method = root ? 'GET' : route?.method;
   const path = root ? '/' : route?.path;
   const title = root ? '发现服务与可用操作' : route?.summary;
   return (
     <button
       type="button"
-      aria-label={call ? undefined : `${method} ${path}`}
+      aria-label={call || operation ? undefined : `${method} ${path}`}
       aria-pressed={pressed}
       title={call ? undefined : `${method} ${path}`}
       className="block w-full rounded px-2 py-1.5 text-left wrap-anywhere hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-accent"
       onClick={onSelect}
     >
       {compact && <span className="block font-medium">{title}</span>}
-      {call ? (
+      {operation ? (
+        <span className="grid gap-1 px-1 py-1">
+          <span className={showStory ? 'text-muted-foreground' : 'sr-only'}>
+            {operation.flowTitle}
+          </span>
+          {operation.scene && (
+            <span className="font-medium">
+              第 {operation.sceneNumber} 幕 · {operation.scene.title}
+            </span>
+          )}
+          <span className="font-semibold">
+            第 {operation.sequence} 步 · {operation.step.activity}
+          </span>
+          <code className="text-muted-foreground">
+            {route ? `${method} ${path}` : '未绑定接口'}
+          </code>
+          <span className="sr-only">{operation.ref}</span>
+        </span>
+      ) : call ? (
         <span className="grid gap-1.5 px-1 py-1">
           <span className="text-[13px] font-semibold">
             <span className={showStory ? undefined : 'sr-only'}>
@@ -66,7 +84,7 @@ function ContractListItem({
       ) : !method ? (
         <span className="text-muted-foreground">未绑定接口</span>
       ) : null}
-      {!call && !compact && title && (
+      {!operation && !call && !compact && title && (
         <span className="mt-1 block text-muted-foreground">{title}</span>
       )}
     </button>

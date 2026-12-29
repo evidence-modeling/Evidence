@@ -9,6 +9,10 @@ import type {
   LiveDeliveryPreview,
   RouteNegativeCase,
 } from '@evidence/desktop-contracts/delivery';
+import type {
+  DeliveryOperation,
+  DeliveryOperationFlow,
+} from './deliveryStories';
 
 export type ContractBrowseMode = 'stories' | 'routes' | 'negative';
 
@@ -38,6 +42,7 @@ export interface ContractRow {
   target: DeliveryOpenTarget;
   route?: DeliveryReviewRoute | undefined;
   call?: ContractCall | undefined;
+  operation?: DeliveryOperation | undefined;
   negative?: RouteNegativeCase | undefined;
   root?: true;
 }
@@ -70,32 +75,73 @@ export function contractRows(
   analysis: LiveDeliveryPreview,
   mode: ContractBrowseMode,
   index: DeliveryOccurrenceIndex,
+  operations?: ReadonlyMap<string, DeliveryOperationFlow>,
 ): ContractRow[] {
-  if (mode === 'stories')
-    return [
-      ...index.calls.map((call) => ({
+  if (mode === 'stories') {
+    const rows: ContractRow[] = [];
+    for (const [id, { steps }] of operations ?? []) {
+      for (const operation of steps.values()) {
+        const { ref, sequence, route } = operation;
+        if (index.storySteps.get(id)?.has(ref)) continue;
+        rows.push({
+          target: { storyId: id, stepRef: ref, routeId: route?.id, sequence },
+          operation,
+          route,
+        });
+      }
+    }
+    for (const call of index.calls) {
+      const projection = operations?.get(call.flow.storyId);
+      const operation = projection?.steps.get(call.step.ref);
+      if (projection?.kind === 'scenes' && !operation) continue;
+      rows.push({
         target: callTarget(call),
         route: call.step.routeId
           ? index.routes.get(call.step.routeId)
           : undefined,
         call,
-      })),
-      ...index.readCalls().map(({ route, location }) => ({
-        target: {
-          storyId: location.flowId,
-          stepRef: location.stepKey,
-          routeId: route.id,
-        },
-        route,
-      })),
-    ];
+        operation,
+      });
+    }
+    if (operations?.size) {
+      const positions = new Map(
+        Array.from(operations.keys(), (id, i) => [id, i]),
+      );
+      rows.sort(
+        (a, b) =>
+          (positions.get(a.target.storyId!) ?? Infinity) -
+            (positions.get(b.target.storyId!) ?? Infinity) ||
+          (a.operation?.sequence ?? a.target.sequence!) -
+            (b.operation?.sequence ?? b.target.sequence!),
+      );
+    }
+    return rows;
+  }
   if (mode === 'negative')
     return Object.entries(index.defenses).flatMap(([routeId, cases]) =>
       (cases ?? []).map((negative) => {
         const call = deliveryNegativeStoryCall(index, routeId, negative);
+        const source = caseSource(negative);
+        const operation =
+          source &&
+          operations?.get(source.sourceFlowId)?.steps.get(source.sourceStepRef);
+        const linked =
+          operation &&
+          negative.sourceOccurrence?.flowId === operation.flowId &&
+          negative.sourceOccurrence.occurrenceId === operation.ref &&
+          negative.sourceOccurrence.routeId === operation.route?.id
+            ? operation
+            : undefined;
         return {
+          operation: linked,
           target: {
-            ...(call && callTarget(call)),
+            ...(call
+              ? callTarget(call)
+              : linked && {
+                  storyId: linked.flowId,
+                  stepRef: linked.ref,
+                  sequence: linked.sequence,
+                }),
             routeId,
             caseId: negative.id,
           },
@@ -138,7 +184,7 @@ function matchesQuery(
   candidate?: LiveDeliveryPreview['candidateRoutes'][number],
   storyTitle?: string,
 ) {
-  const { route, call, negative, root } = row;
+  const { route, call, negative, root, operation } = row;
   const callFields = ({ step, flow }: ContractCall) => [
     flow.title,
     flow.storyId,
@@ -152,6 +198,18 @@ function matchesQuery(
   ];
   const values = [
     storyTitle,
+    operation?.scene?.title,
+    operation?.system.title,
+    operation?.step.operation,
+    operation?.step.activity,
+    operation?.ref,
+    route?.operationId,
+    route?.operationUses
+      ?.map(
+        (use) =>
+          `${use.storyId}#${use.stepId} ${use.businessStoryId ?? ''} ${use.sceneId ?? ''} ${use.operation}`,
+      )
+      .join(' '),
     root ? 'GET / 发现服务与可用操作' : '',
     ...calls.flatMap(callFields),
     ...(call ? callFields(call) : []),
@@ -202,15 +260,6 @@ export function visibleContractRows(
   storyTitles?: ReadonlyMap<string, string>,
 ) {
   const query = view.query?.trim().toLocaleLowerCase();
-  const readRouteIds = view.storyId
-    ? new Set(
-        index
-          .readCalls()
-          .flatMap(({ location, route }) =>
-            location.flowId === view.storyId ? [route.id] : [],
-          ),
-      )
-    : undefined;
   return rows.filter((row) => {
     const routeCalls =
       row.call || row.negative || !row.route
@@ -230,7 +279,11 @@ export function visibleContractRows(
       view.storyId &&
       (sourceStory || row.call || row.negative
         ? view.storyId !== sourceStory
-        : !readRouteIds?.has(row.route?.id ?? '') &&
+        : !row.route?.operationUses?.some(
+            (use) =>
+              use.storyId === view.storyId ||
+              use.businessStoryId === view.storyId,
+          ) &&
           !row.route?.activatedByStories?.includes(view.storyId) &&
           !routeCalls.some(({ flow }) => flow.storyId === view.storyId))
     )

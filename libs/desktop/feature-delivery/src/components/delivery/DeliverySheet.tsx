@@ -300,6 +300,10 @@ export function DeliverySheet<Finding extends PreflightFinding>({
             allowDebug={allowDebug}
             navigation={acceptanceNavigation}
             onReturnToContracts={() => openArtifact('openapi')}
+            onReviewOperation={(target) => {
+              contract.onNavigate('stories', target);
+              openArtifact('openapi');
+            }}
             onJumpToFrontier={onJumpToFrontier}
             renderScenarioAction={renderScenarioAction}
             onDebugStep={onDebugStep}

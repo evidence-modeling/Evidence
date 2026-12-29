@@ -13,6 +13,7 @@ import type {
   DeliveryOpenTarget,
 } from '../../model/contractBrowser';
 import type { DeliveryConceptLookup } from '../../model/conceptNavigation';
+import { deliverySources } from '../../model/deliveryStories';
 import type { DeliverySheetProps, DeliveryTab } from './DeliverySheet';
 import { useDeliverySheetScroll } from './useDeliverySheetScroll';
 import {
@@ -28,7 +29,6 @@ import {
 function initialContractViews(
   mode: ContractBrowseMode,
   storyId?: string | null,
-  readStoryId?: string,
   routeId?: string,
 ): Partial<Record<ContractBrowseMode, ContractBrowseView>> {
   return {
@@ -36,7 +36,6 @@ function initialContractViews(
       storyId: mode === 'stories' ? (storyId ?? undefined) : undefined,
     },
     routes: {
-      storyId: readStoryId,
       selection: routeId ? { routeId } : undefined,
     },
   };
@@ -86,23 +85,16 @@ export function useDeliverySheetNavigation({
   const [acceptance, setAcceptance] = useState(() =>
     initialDeliveryAcceptance(initialStoryId, initialRouteId),
   );
-  const initialReadId = model?.readStories.find(
-    (s) => s.id === initialStoryId,
-  )?.id;
   const defaultMode: ContractBrowseMode =
     !initialRouteId &&
-    (initialReadId || model?.stories.some(({ id }) => id === initialStoryId))
+    initialStoryId &&
+    deliverySources(model)?.byId.has(initialStoryId)
       ? 'stories'
       : 'routes';
   const [contractMode, setContractMode] =
     useState<ContractBrowseMode>(defaultMode);
   const [contractViews, setContractViews] = useState(() =>
-    initialContractViews(
-      defaultMode,
-      initialStoryId,
-      initialReadId,
-      initialRouteId,
-    ),
+    initialContractViews(defaultMode, initialStoryId, initialRouteId),
   );
   const contractPositions = useRef<Partial<Record<ContractBrowseMode, number>>>(
     {},
@@ -165,12 +157,7 @@ export function useDeliverySheetNavigation({
     setAcceptance(initialDeliveryAcceptance(initialStoryId, initialRouteId));
     setContractMode(defaultMode);
     setContractViews(
-      initialContractViews(
-        defaultMode,
-        initialStoryId,
-        initialReadId,
-        initialRouteId,
-      ),
+      initialContractViews(defaultMode, initialStoryId, initialRouteId),
     );
     contractPositions.current = {};
     resetPositions();
@@ -182,7 +169,6 @@ export function useDeliverySheetNavigation({
     session,
     initialStoryId,
     initialRouteId,
-    initialReadId,
     defaultMode,
     preflightInitiallyExpanded,
     resetPositions,
@@ -363,6 +349,7 @@ export function useDeliverySheetNavigation({
         storyId: target.storyId,
         selection:
           target.caseId || target.routeId !== undefined ? target : undefined,
+        focus: !!target.stepRef,
       },
     }));
     contractPositions.current[mode] = 0;

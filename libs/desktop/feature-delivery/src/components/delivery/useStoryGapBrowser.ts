@@ -1,7 +1,12 @@
 import { useMemo } from 'react';
 import type { DeliveryOccurrenceIndex } from '@evidence/acceptance-compiler';
 import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
-import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
+import type { DomainModelDocument } from '@evidence/schema';
+import {
+  deliveryOperations,
+  deliverySources,
+  storyLabels,
+} from '../../model/deliveryStories';
 import {
   contractRows,
   matchesContractTarget,
@@ -21,26 +26,10 @@ export interface StoryGapStoryGroup {
 export interface StoryGapBrowserSelection {
   current?: ContractRow;
   requestedRow?: ContractRow;
-  readStory?: DomainModelDocument['readStories'][number];
-  requestedRead: boolean;
+  routeInstances: readonly ContractRow[];
   concept?: DeliveryOpenTarget['concept'];
   invalid: boolean;
   ambiguous: boolean;
-}
-
-function storyGroups(document?: DomainModelDocument): StoryGapStoryGroup[] {
-  return [
-    {
-      name: '主业务故事',
-      items: document?.stories.filter((s) => s.kind === 'primary') ?? [],
-    },
-    {
-      name: '违约分支',
-      items: document?.stories.filter((s) => s.kind === 'breach_branch') ?? [],
-    },
-    { name: '领域生命周期', items: document?.domainStories ?? [] },
-    { name: '查阅故事', items: document?.readStories ?? [] },
-  ];
 }
 
 export function useStoryGapBrowser({
@@ -60,19 +49,28 @@ export function useStoryGapBrowser({
   stale: boolean;
   onView: (view: ContractBrowseView) => void;
 }) {
+  const sources = deliverySources(document);
+  const operations = deliveryOperations(occurrences, document);
+  const instances = useMemo(
+    () => contractRows(analysis, 'stories', occurrences, operations),
+    [analysis, occurrences, operations],
+  );
   const rows = useMemo(
-    () => contractRows(analysis, mode, occurrences),
-    [analysis, mode, occurrences],
+    () =>
+      mode === 'stories'
+        ? instances
+        : contractRows(analysis, mode, occurrences, operations),
+    [analysis, mode, occurrences, operations, instances],
   );
-  const groups = storyGroups(document);
-  const names = new Map(
-    analysis.storyFlows.map(({ storyId, title }) => [storyId, title]),
-  );
+  const groups =
+    sources?.groups ??
+    Object.values(storyLabels).map((name) => ({ name, items: [] }));
+  const names = new Map<string, string>();
   for (const { items } of groups)
     for (const item of items) names.set(item.id, item.title);
-  for (const route of analysis.reviewRoutes)
-    for (const id of route.activatedByStories ?? [])
-      if (!names.has(id)) names.set(id, id);
+  if (!sources)
+    for (const { storyId, title } of analysis.storyFlows)
+      names.set(storyId, title);
   const visible = visibleContractRows(rows, view, occurrences, names);
 
   const selected = view.selection;
@@ -92,22 +90,12 @@ export function useStoryGapBrowser({
   const requestedRow =
     requested?.status === 'found' ? requested.row : undefined;
   const ambiguous = requested?.status === 'ambiguous';
-  const readStory = document?.readStories.find(({ id }) => id === view.storyId);
-  const requestedRead = mode === 'routes' && readStory && selected?.stepRef;
   const invalid = Boolean(
     ambiguous ||
       (concept && !hasSpecificSelection) ||
       (concept?.revision !== undefined &&
         !stale &&
         concept.revision !== analysis.revision) ||
-      (requestedRead &&
-        analysis.readBindings?.filter(
-          ({ ref, storyId, stepId, routeId }) =>
-            storyId === readStory.id &&
-            ref === requestedRead &&
-            ref === canonicalStepRef(storyId, stepId) &&
-            routeId === selected.routeId,
-        ).length !== 1) ||
       (selected &&
         (hasSpecificSelection
           ? !requestedRow || (view.requested && !visible.includes(requestedRow))
@@ -176,8 +164,10 @@ export function useStoryGapBrowser({
   const selection: StoryGapBrowserSelection = {
     current,
     requestedRow,
-    readStory,
-    requestedRead: Boolean(requestedRead),
+    routeInstances:
+      mode === 'routes' && current?.route
+        ? instances.filter((row) => row.route?.id === current.route?.id)
+        : [],
     concept,
     invalid,
     ambiguous,

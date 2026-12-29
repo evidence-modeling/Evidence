@@ -95,7 +95,6 @@ export function StoryGapRadar({
     target: view.selection,
     exampleLabel: view.exampleLabel,
     selection,
-    occurrences,
     tree,
     stale,
   });

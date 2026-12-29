@@ -1,19 +1,13 @@
-import type {
-  DeliveryOccurrenceIndex,
-  DeliveryStoryCall,
-} from '@evidence/acceptance-compiler';
+import type { DeliveryStoryCall } from '@evidence/acceptance-compiler';
 import type { DeliveryReviewRoute } from '@evidence/desktop-contracts/delivery';
 import type { StoryStepLocation } from '@evidence/model-core';
-import {
-  canonicalStepRef,
-  findAttribute,
-  type DomainModelDocument,
-} from '@evidence/schema';
+import { findAttribute, type DomainModelDocument } from '@evidence/schema';
 import type {
   FlowReviewNode,
   FlowReviewTree,
 } from '../../model/buildFlowReviewTree';
 import type {
+  ContractRow,
   ContractBrowseMode,
   DeliveryOpenTarget,
 } from '../../model/contractBrowser';
@@ -29,7 +23,8 @@ type CallLocation = Pick<StoryStepLocation, 'flowId' | 'stepKey'> &
 export interface StoryGapContractTarget {
   route?: DeliveryReviewRoute;
   node?: FlowReviewNode;
-  routeCalls: readonly DeliveryStoryCall[];
+  routeCalls: readonly ContractRow[];
+  instance?: ContractRow;
   call?: DeliveryStoryCall;
   sourceLocation?: CallLocation;
   lookupLocation?: CallLocation;
@@ -45,7 +40,6 @@ export function resolveStoryGapContractTarget({
   selection,
   target,
   exampleLabel,
-  occurrences,
   tree,
   stale,
 }: {
@@ -53,80 +47,60 @@ export function resolveStoryGapContractTarget({
   mode: ContractBrowseMode;
   selection: Pick<
     StoryGapBrowserSelection,
-    'current' | 'requestedRow' | 'requestedRead' | 'concept'
+    'current' | 'requestedRow' | 'routeInstances' | 'concept'
   >;
   target?: DeliveryOpenTarget;
   exampleLabel?: string;
-  occurrences: DeliveryOccurrenceIndex;
   tree: FlowReviewTree;
   stale: boolean;
 }): StoryGapContractTarget {
-  const { current, requestedRow, requestedRead, concept } = selection;
+  const {
+    current,
+    requestedRow,
+    routeInstances: routeCalls,
+    concept,
+  } = selection;
   const selected = target;
   const route = current?.route;
   const routeMode = mode === 'routes';
   const node = route && tree.byRouteId.get(route.id);
-  const routeCalls = route
-    ? (occurrences.callsByRoute.get(route.id) ?? [])
-    : [];
   const chosenCalls =
-    routeMode && selected?.routeId === route?.id
+    routeMode && selected?.routeId === route?.id && selected?.stepRef
       ? routeCalls.filter(
-          ({ flow, step }) =>
-            flow.storyId === selected?.storyId &&
-            step.ref === selected?.stepRef,
+          ({ target }) =>
+            target.storyId === selected.storyId &&
+            target.stepRef === selected.stepRef,
         )
       : [];
-  const chosenCall =
-    chosenCalls.length === 1 &&
-    (selected?.sequence === undefined ||
-      selected.sequence === chosenCalls[0]?.step.sequence)
+  const instance = routeMode
+    ? chosenCalls.length === 1 &&
+      (selected?.sequence === undefined ||
+        selected.sequence === chosenCalls[0]?.target.sequence)
       ? chosenCalls[0]
-      : undefined;
-  const storyId = selected?.storyId;
-  const domainCall =
-    routeMode &&
-    storyId &&
-    selected.stepRef &&
-    route &&
-    document?.domainStories
-      ?.find(({ id }) => id === storyId)
-      ?.steps.some(
-        (step, index) =>
-          canonicalStepRef(storyId, step.id) === selected.stepRef &&
-          `route.${step.operation}.${step.entityRef}` === route.id &&
-          (selected.sequence === undefined || index + 1 === selected.sequence),
-      );
+      : undefined
+    : current;
   const selectedCallMissing =
-    routeMode &&
-    requestedRow === current &&
-    !!selected?.stepRef &&
-    !requestedRead &&
-    !domainCall &&
-    !chosenCall;
-  const call = current?.call ?? chosenCall;
+    routeMode && requestedRow === current && !!selected?.stepRef && !instance;
+  const call = instance?.call;
   const selectedExample = route?.examples.find(
     ({ label }) => label === exampleLabel,
   );
   const exampleCalls =
     selectedExample &&
     routeCalls.filter(
-      ({ flow, step }) =>
-        flow.storyId === selectedExample.flowId &&
-        step.ref === selectedExample.occurrenceId,
+      ({ target }) =>
+        target.storyId === selectedExample.flowId &&
+        target.stepRef === selectedExample.occurrenceId,
     );
-  const sourceLocation = call
-    ? call.location
-    : current?.target.storyId && current.target.stepRef
-      ? { flowId: current.target.storyId, stepKey: current.target.stepRef }
-      : (domainCall || requestedRead) && selected?.storyId && selected.stepRef
-        ? { flowId: selected.storyId, stepKey: selected.stepRef }
-        : undefined;
+  const locationOf = (row?: ContractRow) =>
+    row?.call?.location ??
+    (row?.target.storyId && row.target.stepRef
+      ? { flowId: row.target.storyId, stepKey: row.target.stepRef }
+      : undefined);
+  const sourceLocation = locationOf(instance);
   const lookupLocation =
     sourceLocation ??
-    (exampleCalls && exampleCalls.length === 1
-      ? exampleCalls[0]?.location
-      : undefined);
+    (exampleCalls?.length === 1 ? locationOf(exampleCalls[0]) : undefined);
   const routeEntity =
     route && document?.entities.find(({ id }) => id === route.entityRef);
   const hasAttribute = (name: string) =>
@@ -148,6 +122,7 @@ export function resolveStoryGapContractTarget({
     route,
     node,
     routeCalls,
+    instance,
     call,
     sourceLocation,
     lookupLocation,

@@ -121,16 +121,7 @@ export function StoryGapStoryManagement({
                   type="button"
                   aria-pressed={story.id === storyId}
                   className="min-w-0 flex-1 py-1.5 text-left [overflow-wrap:anywhere] hover:underline"
-                  onClick={() =>
-                    onNavigate(
-                      analysis.storyFlows.some(
-                        ({ storyId }) => storyId === story.id,
-                      )
-                        ? 'stories'
-                        : 'routes',
-                      { storyId: story.id },
-                    )
-                  }
+                  onClick={() => onNavigate('stories', { storyId: story.id })}
                 >
                   {story.title}
                 </button>

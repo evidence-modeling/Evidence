@@ -1,4 +1,5 @@
-import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
+import type { DomainModelDocument } from '@evidence/schema';
+import { deliverySources } from '../../model/deliveryStories';
 import type {
   ContractBrowseMode,
   ContractBrowseView,
@@ -11,27 +12,10 @@ export function resolveDeliveryEntryStep(
   stepRef: string,
   routeId?: string,
 ): { target: DeliveryOpenTarget; mode: ContractBrowseMode } | undefined {
-  const domainStory = model?.domainStories?.find(({ id }) => id === storyId);
-  if (
-    model &&
-    !domainStory &&
-    !model.stories.some(({ id }) => id === storyId) &&
-    !model.journeys.some(({ id }) => id === storyId) &&
-    !model.readStories.some(({ id }) => id === storyId)
-  )
-    return;
-  const domainStep = domainStory?.steps.find(
-    ({ id }) => canonicalStepRef(storyId, id) === stepRef,
-  );
+  if (model && !deliverySources(model)?.byId.has(storyId)) return;
   return {
-    target: {
-      storyId,
-      stepRef,
-      routeId:
-        routeId ??
-        (domainStep && `route.${domainStep.operation}.${domainStep.entityRef}`),
-    },
-    mode: domainStory ? 'routes' : 'stories',
+    target: { storyId, stepRef, routeId },
+    mode: 'stories',
   };
 }
 
@@ -42,12 +26,10 @@ export function resolveDeliveryContractTarget(
   const { routeId, storyId, stepRef, caseId, concept } = target;
   if (routeId === undefined && !storyId && !stepRef && !caseId && !concept)
     return;
-  const readStoryTarget = model?.readStories.some(({ id }) => id === storyId);
-  const standaloneStory =
-    readStoryTarget || model?.domainStories?.some(({ id }) => id === storyId);
   const mode = caseId
     ? 'negative'
-    : readStoryTarget || (!standaloneStory && stepRef) || (storyId && !routeId)
+    : stepRef ||
+        (storyId && (!routeId || deliverySources(model)?.byId.has(storyId)))
       ? 'stories'
       : 'routes';
   return {

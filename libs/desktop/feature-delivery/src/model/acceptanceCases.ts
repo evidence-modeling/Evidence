@@ -13,6 +13,13 @@ import {
 } from '@evidence/acceptance-compiler';
 import { uniqueMatch } from '@evidence/model-core';
 import {
+  deliveryOperations,
+  deliverySources,
+  operationRoutes,
+  storyLabels,
+  type DeliveryOperation,
+} from './deliveryStories';
+import {
   canonicalStepRef,
   groupDefinedBy,
   type AggregateStory,
@@ -51,6 +58,7 @@ interface TargetResult {
 type AcceptanceCase = TargetResult & {
   selection: AcceptanceCaseSelection;
   title: string;
+  operation?: DeliveryOperation;
   route?: Pick<Route, 'method' | 'path'>;
   expectedStatus?: number;
   sequence?: number;
@@ -85,20 +93,25 @@ export const acceptanceCaseKey = ({
   caseId,
 }: AcceptanceCaseSelection) => JSON.stringify([storyId, stepRef, caseId]);
 
-const domainAcceptanceBindings = (
-  story?: Pick<AggregateStory, 'id' | 'steps'>,
+function domainAcceptanceBindings(
+  index: DeliveryOccurrenceIndex,
+  story?: { id: string; steps: readonly { id: string }[] },
   steps?: readonly DomainAcceptanceStep[],
-) =>
-  groupDefinedBy(
-    steps ??
-      story?.steps.map((step, index) => ({
-        ref: canonicalStepRef(story.id, step.id),
-        sequence: index + 1,
-        routeId: `route.${step.operation}.${step.entityRef}`,
-      })) ??
-      [],
-    ({ ref }) => ref,
-  );
+) {
+  if (steps) return groupDefinedBy(steps, ({ ref }) => ref);
+  if (!story) return;
+  const routes = operationRoutes(index);
+  const bindings = new Map<string, DomainAcceptanceStep[]>();
+  story.steps.forEach((step, position) => {
+    const ref = canonicalStepRef(story.id, step.id);
+    const route = routes.get(ref);
+    if (!route) return;
+    const matches = bindings.get(ref) ?? [];
+    matches.push({ ref, routeId: route.id, sequence: position + 1 });
+    bindings.set(ref, matches);
+  });
+  return bindings;
+}
 
 const negativeCasesById = new WeakMap<
   DeliveryOccurrenceIndex,
@@ -162,7 +175,7 @@ export function resolveDeliveryStepDebug(
     (domainStory && flows?.length)
   )
     return;
-  const domain = domainStory && domainAcceptanceBindings(domainStory);
+  const domain = domainStory && domainAcceptanceBindings(index, domainStory);
   const binding = domainStory
     ? uniqueMatch(domain?.get(stepRef))
     : index.storyCall(flowId, stepRef)?.step;
@@ -217,6 +230,40 @@ export function resolveDeliveryStepDebug(
           }
         : undefined,
   };
+}
+
+/** A scene request is inspectable even when the chain debugger has no executable binding. */
+function operationStatus(
+  index: DeliveryOccurrenceIndex,
+  { flowId, scene, ref, step, route }: DeliveryOperation,
+  compiled?: CompiledStep,
+) {
+  const matches = index.compiledSteps.get(flowId)?.get(ref);
+  if ((matches?.length ?? 0) > 1) return gapLabels.ambiguous;
+  if (!compiled) {
+    const readiness = index.readiness.get(flowId);
+    const report = uniqueMatch(
+      readiness?.get(ref) ??
+        (scene && readiness?.get(canonicalStepRef(scene.id, step.id))),
+    );
+    const reason = report?.ownGaps[0]?.message;
+    if (reason) return reason;
+    if (report?.status === 'waiting_upstream')
+      return gapLabels['waiting-upstream'];
+    return gapLabels[route ? 'missing-compilation' : 'missing-route'];
+  }
+  const { occurrence } = compiled;
+  if (
+    !route ||
+    !occurrence ||
+    occurrence.flowId !== flowId ||
+    occurrence.occurrenceId !== ref ||
+    occurrence.routeId !== route.id ||
+    !sameDeliveryOperation(route, compiled) ||
+    !sameDeliveryOperation(route, occurrence)
+  )
+    return gapLabels.mismatch;
+  return gapLabels['read-only'];
 }
 
 function resolveTarget(
@@ -311,21 +358,14 @@ export function acceptanceCasesOf(
   },
 ) {
   const index = indexDeliveryOccurrences(analysis);
-  const domainStories = new Map(
-    document?.domainStories?.map((flow) => [flow.id, flow]),
-  );
-  const readTitles = new Map(
-    document?.readStories.map(({ id, title }) => [id, title]),
-  );
+  const sources = deliverySources(document);
+  const operations = deliveryOperations(index, document);
   const entityLabels = new Map(
     document?.entities.map(({ id, label }) => [id, label]),
   );
-  const flowIds = new Set([
-    ...index.flows.keys(),
-    ...domainStories.keys(),
-    ...index.compiled.keys(),
-  ]);
-  if (storyId) flowIds.add(storyId);
+  const flowIds = sources
+    ? sources.byId.keys()
+    : new Set([...index.flows.keys(), ...index.compiled.keys()]);
   const positiveFlowIds = new Set(
     [...flowIds].filter((id) => !index.negativeFlows.has(id)),
   );
@@ -344,52 +384,77 @@ export function acceptanceCasesOf(
   for (const id of visibleFlows) {
     const flow = uniqueMatch(index.flows.get(id));
     const compiledSteps = index.compiledSteps.get(id);
-    const domainStory = domainStories.get(id);
+    const source = sources?.byId.get(id);
+    const projection = operations.get(id);
+    const authored = projection?.steps;
+    const domainStory = source?.type === 'domain_story' ? source : undefined;
     const domain = flow
       ? undefined
       : domainAcceptanceBindings(
+          index,
           domainStory,
           id === storyId ? domainSteps : undefined,
         );
     if (domain?.size) domainBindings.set(id, domain);
     const bound = index.storySteps.get(id);
+    const sceneFlow = projection?.kind === 'scenes';
+    const mixed =
+      source?.type === 'fulfillment_story' &&
+      source.steps.some(({ operation }) => operation !== 'issue');
+    const sourceOrder = sceneFlow || mixed || !flow;
+    const ordered = sourceOrder ? authored : bound;
     for (const stepRef of new Set([
-      ...(bound?.keys() ?? []),
+      ...(projection?.kind === 'assembly' && compiledSteps
+        ? compiledSteps.keys()
+        : []),
+      ...(ordered?.keys() ?? []),
+      ...(!sceneFlow && bound ? bound.keys() : []),
       ...(domain?.keys() ?? []),
       ...(compiledSteps?.keys() ?? []),
     ])) {
+      const operation = authored?.get(stepRef);
       const step = uniqueMatch(bound?.get(stepRef));
       const compiled = uniqueMatch(compiledSteps?.get(stepRef));
       const domainStep = uniqueMatch(domain?.get(stepRef));
-      const routeId = step?.routeId ?? domainStep?.routeId;
+      const routeId =
+        step?.routeId ?? domainStep?.routeId ?? operation?.route?.id;
       const selection = { storyId: id, stepRef };
-      const result = routeId
-        ? resolveTarget(index, { ...selection, routeId }, receipts, domain)
-        : {
-            unavailableReason: step
-              ? gapLabel(deliveryCompilationGap(index, id, step))
-              : (bound?.get(stepRef)?.length ??
-                    domain?.get(stepRef)?.length ??
-                    0) > 1
-                ? gapLabels.ambiguous
-                : gapLabels['read-only'],
-          };
+      const result =
+        operation && !step && !domainStep
+          ? { unavailableReason: operationStatus(index, operation, compiled) }
+          : routeId
+            ? resolveTarget(index, { ...selection, routeId }, receipts, domain)
+            : {
+                unavailableReason: step
+                  ? gapLabel(deliveryCompilationGap(index, id, step))
+                  : (bound?.get(stepRef)?.length ??
+                        domain?.get(stepRef)?.length ??
+                        0) > 1
+                    ? gapLabels.ambiguous
+                    : gapLabels['read-only'],
+              };
       const route =
         compiled ?? (routeId ? index.routes.get(routeId) : undefined);
       const expectedStatus = compiled?.status ?? step?.expectedStatus;
-      const sequence = step?.sequence ?? domainStep?.sequence;
-      const domainSource =
-        domainStep && domainStory?.steps[domainStep.sequence - 1];
-      if (step || domainStep) businessSteps++;
+      const sequence = sourceOrder
+        ? (operation?.sequence ?? domainStep?.sequence ?? step?.sequence)
+        : (step?.sequence ?? operation?.sequence);
+      const object =
+        operation &&
+        ('entityRef' in operation.step
+          ? operation.step.entityRef
+          : operation.step.evidenceRef);
+      if (step || domainStep || operation) businessSteps++;
       if (compiled) compiledRequests++;
       positives.push({
         type: 'positive',
-        title: step
-          ? `${step.activity}《${step.workObjectLabel}》`
-          : domainSource
-            ? (entityLabels.get(domainSource.entityRef) ??
-              domainSource.entityRef)
-            : stepRef,
+        title:
+          operation && object
+            ? `${operation.step.activity}《${entityLabels.get(object) ?? object}》`
+            : step
+              ? `${step.activity}《${step.workObjectLabel}》`
+              : stepRef,
+        ...(operation && { operation }),
         selection,
         ...(route && { route }),
         ...(sequence !== undefined && { sequence }),
@@ -411,7 +476,8 @@ export function acceptanceCasesOf(
       const binding = flow
         ? uniqueMatch(index.storySteps.get(sourceFlowId)?.get(sourceStepRef))
         : uniqueMatch(domain?.get(sourceStepRef));
-      if (!binding) continue;
+      const operation = operations.get(sourceFlowId)?.steps.get(sourceStepRef);
+      if (!binding && !operation) continue;
       const selection = {
         storyId: sourceFlowId,
         stepRef: sourceStepRef,
@@ -425,8 +491,11 @@ export function acceptanceCasesOf(
         expectedStatus: item.status,
         evidence: item,
         ...(route && { route }),
-        sequence: binding.sequence,
-        ...resolveTarget(index, { ...selection, routeId }, receipts, domain),
+        ...(operation && { operation }),
+        sequence: operation?.sequence ?? binding?.sequence,
+        ...(binding
+          ? resolveTarget(index, { ...selection, routeId }, receipts, domain)
+          : { unavailableReason: gapLabels['read-only'] }),
       });
     }
   }
@@ -446,24 +515,17 @@ export function acceptanceCasesOf(
   return {
     flows: [...positiveFlowIds].map((id) => {
       const flow = uniqueMatch(index.flows.get(id));
-      const domain = domainStories.get(id);
-      const readTitle = readTitles.get(id);
+      const source = sources?.byId.get(id);
       return {
         id,
-        title: flow?.title ?? domain?.title ?? readTitle ?? id,
-        group: flow?.journey
-          ? '业务旅程'
-          : flow?.template
-            ? '故事片段'
-            : flow?.kind === 'breach_branch'
-              ? '违约分支'
-              : flow
-                ? '业务故事'
-                : domain
-                  ? '领域生命周期'
-                  : readTitle
-                    ? '查阅故事'
-                    : '其他流程',
+        title: source?.title ?? flow?.title ?? id,
+        group: source
+          ? storyLabels[source.type]
+          : flow?.journey
+            ? '业务故事'
+            : flow
+              ? '履约故事'
+              : '其他流程',
       };
     }),
     receiptsBySource,
@@ -475,18 +537,11 @@ export function acceptanceCasesOf(
       requests: compiledRequests,
     },
     cases:
-      filter === 'all'
-        ? positives.flatMap((item) => [
-            item,
-            ...(byStep.get(acceptanceCaseKey(item.selection)) ?? []),
-          ])
-        : filter === 'positive'
-          ? positives
-          : Array.from(
-              groupDefinedBy(
-                negatives,
-                ({ selection }) => selection.storyId,
-              ).values(),
-            ).flat(),
+      filter === 'positive'
+        ? positives
+        : positives.flatMap((item) => {
+            const related = byStep.get(acceptanceCaseKey(item.selection)) ?? [];
+            return filter === 'all' ? [item, ...related] : related;
+          }),
   };
 }
