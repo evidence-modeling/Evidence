@@ -59,7 +59,8 @@ function describe(event: ModelingWorkbenchEvent): string[] {
       ];
     }
     case 'assistant.draft':
-      // The CLI prints only validated answers, including in JSON mode.
+    case 'task.redacted':
+      // Neither a transient draft nor redacted history is a printable answer.
       return [];
     case 'source.resolved':
       return event.sources.map(

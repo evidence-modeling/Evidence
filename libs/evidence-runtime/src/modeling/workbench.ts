@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import {
   createHarnessTelemetry,
@@ -9,6 +10,7 @@ import {
 } from '@evidence/agent';
 import type { ModelingPort } from '@evidence/mcp/modeling';
 import { createStoryIndex, type StoryIndex } from '@evidence/model-core';
+import { ModelTransactionUnknownError } from '@evidence/model-io';
 import {
   MODELING_WORKBENCH_VERSION,
   ModelingGetStateResponseSchema,
@@ -56,7 +58,7 @@ type EventBody<E = StoredEvent> = E extends StoredEvent
   : never;
 type Citation = Pick<
   ModelingWorkbenchSource,
-  'ref' | 'field' | 'fieldLabel' | 'value' | 'provenance'
+  'ref' | 'field' | 'fieldLabel' | 'valueType' | 'value' | 'provenance'
 >;
 type Finished = Extract<
   ModelingWorkbenchEvent,
@@ -261,7 +263,7 @@ export async function openModelingWorkbench(
     (editor.state().readOnly && initial.mode !== 'R')
   )
     throw Error('grant.invalid');
-  const { mode } = initial;
+  const { mode, subject, client } = initial;
   let closed = false;
   // A mode switch starts a new task. A retained prompt runner must never gain
   // write tools or reuse approvals when the host changes the current mode.
@@ -269,6 +271,149 @@ export async function openModelingWorkbench(
     if (closed) return;
     const grant = options.authorize();
     return grant?.task === taskId && grant.mode === mode ? grant : undefined;
+  }
+  function readGrant() {
+    const grant = authorizeTask();
+    return grant?.subject === subject &&
+      grant.client === client &&
+      grant.expires > now()
+      ? grant
+      : undefined;
+  }
+  type ReadScope = { contexts: 'all' | Set<string> };
+  type EventScope = { turnId: string | undefined; read?: ReadScope };
+  const eventScope = new AsyncLocalStorage<EventScope>();
+  let draftScope: ReadScope | undefined;
+  const eventScopes = new WeakMap<StoredEvent, ReadScope>();
+  function captureScope(turnId: string | undefined): EventScope {
+    const contexts = readGrant()?.contexts;
+    return {
+      turnId,
+      read: contexts && {
+        contexts: contexts === 'all' ? contexts : new Set(contexts),
+      },
+    };
+  }
+  function includeReadScope(grant = readGrant()) {
+    const scope = eventScope.getStore()?.read;
+    if (!scope || !grant || scope.contexts === 'all') return;
+    if (grant.contexts === 'all') scope.contexts = 'all';
+    else for (const context of grant.contexts) scope.contexts.add(context);
+  }
+  function canRead(
+    scope: ReadScope | undefined,
+    contexts: ModelingGrant['contexts'] | undefined,
+  ) {
+    if (contexts === 'all') return true;
+    if (!contexts || !scope || scope.contexts === 'all') return false;
+    for (const id of scope.contexts) if (!contexts.includes(id)) return false;
+    return true;
+  }
+  function visibleEvent(
+    event: StoredEvent,
+    grant: ModelingGrant | undefined,
+  ): StoredEvent {
+    if (grant && canRead(eventScopes.get(event), grant.contexts)) {
+      if (
+        event.kind !== 'model.committed' ||
+        grant.contexts === 'all' ||
+        !event.storyChanges
+      )
+        return event;
+      const { storyChanges: _, ...receipt } = event;
+      return receipt;
+    }
+    const { version, taskId, turnId, sequence, base } = event;
+    const hidden = {
+      version,
+      taskId,
+      turnId,
+      sequence,
+      base,
+      kind: 'task.redacted' as const,
+    };
+    if (!grant) return hidden;
+    switch (event.kind) {
+      case 'task.started': {
+        const { selection: _selection, title: _title, ...start } = event;
+        return start;
+      }
+      case 'task.activity': {
+        const { detail: _detail, items: _items, ...activity } = event;
+        return { ...activity, label: '活动详情不可用' };
+      }
+      case 'task.finished': {
+        const {
+          answer: _answer,
+          cited: _cited,
+          citationMarks: _marks,
+          unresolved: _unresolved,
+          candidates: _candidates,
+          ...outcome
+        } = event;
+        return outcome;
+      }
+      case 'task.blocked': {
+        const {
+          proposal: _proposal,
+          questions: _questions,
+          candidates: _candidates,
+          diagnostics: _diagnostics,
+          ...outcome
+        } = event;
+        return outcome;
+      }
+      case 'model.committed': {
+        const {
+          storyChanges: _story,
+          locations: _locations,
+          steps: _steps,
+          checks,
+          ...receipt
+        } = event;
+        return {
+          ...receipt,
+          checks: checks.map(({ code, passed }) => ({ code, passed })),
+        };
+      }
+      case 'rehearsal.finished': {
+        if (
+          event.mode !== 'replay' ||
+          event.passed ||
+          event.totalCount ||
+          event.compiledCount
+        )
+          return hidden;
+        const gap = event.gaps[0];
+        let reason: { code: string; message: string };
+        if (gap?.code === 'replay.stale') {
+          reason = { code: 'replay.stale', message: 'baseline.changed' };
+        } else if (gap?.code === 'replay.denied') {
+          const message =
+            gap.message === 'scope.denied' ||
+            gap.message === 'grant.revoked' ||
+            gap.message === 'replay.cancelled'
+              ? gap.message
+              : 'replay.failed';
+          reason = { code: 'replay.denied', message };
+        } else return hidden;
+        return {
+          version,
+          taskId,
+          turnId,
+          sequence,
+          base,
+          kind: 'rehearsal.finished',
+          mode: 'replay',
+          passed: false,
+          compiledCount: 0,
+          totalCount: 0,
+          gaps: [reason],
+        };
+      }
+      default:
+        return hidden;
+    }
   }
   let turnId: string | undefined;
   const starting = editor.snapshot();
@@ -283,6 +428,9 @@ export async function openModelingWorkbench(
   let validating = false;
   let verified = false;
   let status: Finished = 'completed';
+  // Only a precheck of this exact invalid draft may clear its turn interruption.
+  // Other blocks (including an invalid independent draft) keep it interrupted.
+  let repairableInvalid: string | undefined;
   let telemetry: HarnessTelemetry | undefined = options.telemetry;
   let trace: Awaited<ReturnType<typeof beginWorkbenchTrace>>;
   let promptTrace: TurnTrace | undefined;
@@ -294,10 +442,12 @@ export async function openModelingWorkbench(
   let previousChoice = false;
   const events: StoredEvent[] = [];
   let liveDraft: ModelingWorkbenchDraft | undefined;
+  let draftCursor: ModelingWorkbenchDraft | undefined;
   const shownSources = new Set<string>();
   const results = new Map<string, string>();
   function emit(payload: EventBody, at = base) {
-    if (!turnId || closed) return;
+    const scope = eventScope.getStore();
+    if (!turnId || closed || (scope && scope.turnId !== turnId)) return;
     const event = ModelingWorkbenchDurableEventSchema.parse({
       ...payload,
       version: MODELING_WORKBENCH_VERSION,
@@ -309,9 +459,21 @@ export async function openModelingWorkbench(
     if (payload.kind === 'task.finished' || payload.kind === 'model.committed')
       liveDraft = undefined;
     sequence = event.sequence;
+    if (scope?.read) eventScopes.set(event, scope.read);
     events.push(event);
     if (events.length > 96) events.shift();
-    notify(event);
+    const grant = readGrant();
+    const visible = visibleEvent(event, grant);
+    notify(
+      !grant && event.kind === 'task.blocked' && event.code === 'permission'
+        ? {
+            ...visible,
+            kind: 'task.blocked',
+            reason: 'denied',
+            code: 'permission',
+          }
+        : visible,
+    );
     if (payload.kind !== 'task.started') trace?.progress(payload.kind);
     if (
       payload.kind === 'task.blocked' &&
@@ -396,7 +558,7 @@ export async function openModelingWorkbench(
       return;
     const items: ModelingWorkbenchSource[] = [];
     citations.forEach(
-      ({ ref, field, fieldLabel, value, provenance }, index) => {
+      ({ ref, field, fieldLabel, valueType, value, provenance }, index) => {
         const key = sourceKey(at, ref, field);
         if (shownSources.has(key)) return;
         shownSources.add(key);
@@ -405,6 +567,7 @@ export async function openModelingWorkbench(
           ref,
           field,
           fieldLabel,
+          ...(valueType && { valueType }),
           value,
           ...(provenance && { provenance }),
           title: location?.title ?? fieldLabel ?? field,
@@ -481,15 +644,36 @@ export async function openModelingWorkbench(
   }
   async function accept(
     result: ModelingExecuteResponse,
-    verifiedReceipt = false,
+    {
+      verifiedReceipt = false,
+      repairedDraft,
+    }: {
+      verifiedReceipt?: boolean;
+      repairedDraft?: string;
+    } = {},
   ) {
     const key = digestCanonicalJson(result);
     if (results.get(result.operationId) === key) return;
     results.set(result.operationId, key);
     if (results.size > 256) results.delete(results.keys().next().value!);
     const operationId = result.operationId;
+    if (result.status !== 'previewed') {
+      repairableInvalid =
+        result.status === 'invalid' &&
+        (status === 'completed' || repairableInvalid === result.editId)
+          ? result.editId
+          : undefined;
+    }
     switch (result.status) {
       case 'previewed':
+        if (
+          status === 'blocked' &&
+          repairedDraft &&
+          repairedDraft === repairableInvalid
+        ) {
+          status = 'completed';
+          repairableInvalid = undefined;
+        }
         return;
       case 'committed': {
         if (result.base.revision < base.revision) return;
@@ -517,6 +701,7 @@ export async function openModelingWorkbench(
           operationId,
           checkpoint: result.checkpoint,
           changes: result.changes,
+          ...(result.storyChanges && { storyChanges: result.storyChanges }),
           checks: result.checks,
         });
         return;
@@ -595,16 +780,23 @@ export async function openModelingWorkbench(
           ? AbortSignal.any([controller.signal, requestSignal])
           : (controller?.signal ?? requestSignal);
       signal?.throwIfAborted();
-      if (name === 'execute' && (args as { editId?: string } | null)?.editId)
-        trace?.repair();
-      const invoke = () => host.port.call(name, args, signal);
+      const repairedDraft =
+        name === 'execute'
+          ? (args as { editId?: string } | null)?.editId
+          : undefined;
+      if (repairedDraft) trace?.repair();
+      const invoke = () => {
+        // Attribute answers to every context the runner could read in this turn.
+        includeReadScope();
+        return host.port.call(name, args, signal);
+      };
       const result = active
         ? await withToolActivity(emit, name, args, undefined, signal, invoke)
         : await invoke();
       if ('base' in result && result.base.revision >= base.revision)
         base = result.base;
       if (name === 'execute' && 'operationId' in result) {
-        await accept(result);
+        await accept(result, { repairedDraft });
       } else if (
         name === 'inspect' &&
         result.status === 'ok' &&
@@ -699,11 +891,11 @@ export async function openModelingWorkbench(
     mode,
     selection,
   });
-  function track(work: () => Promise<void>) {
+  function track(scopeTurnId: string | undefined, work: () => Promise<void>) {
     if (closed) throw Error('task.closed');
     if (active) throw Error('task.busy');
     const running = Promise.resolve()
-      .then(work)
+      .then(() => eventScope.run(captureScope(scopeTurnId), work))
       .finally(() => {
         active = undefined;
       });
@@ -715,7 +907,12 @@ export async function openModelingWorkbench(
       status = 'cancelled';
       return;
     }
-    const code = error instanceof Error ? error.message : '';
+    const code =
+      error instanceof ModelTransactionUnknownError
+        ? 'workspace.unknown'
+        : error instanceof Error
+          ? error.message
+          : '';
     const reason =
       code === 'SOURCE_CHANGED' ||
       code === 'selection.stale' ||
@@ -738,13 +935,25 @@ export async function openModelingWorkbench(
     });
   }
   return {
-    port,
+    port: {
+      ...port,
+      call(name, args, signal) {
+        // Public reads can overlap a turn or outlive it; their authorization
+        // belongs to this call, not to the previous or current answer.
+        return eventScope.run(captureScope(turnId), () =>
+          port.call(name, args, signal),
+        );
+      },
+    },
     run(nextTurnId, action, { trustedUserInput } = {}) {
       if (turns.has(nextTurnId)) throw Error('TURN_ID_REUSED');
       if (host.proposal()) throw Error('PROPOSAL_PENDING');
       const next = new AbortController();
-      const work = track(async () => {
+      const work = track(nextTurnId, async () => {
+        const read = eventScope.getStore()?.read;
+        draftScope = read;
         status = 'completed';
+        repairableInvalid = undefined;
         validating = verified = saved = false;
         shownSources.clear();
         let answer: string | undefined;
@@ -773,6 +982,7 @@ export async function openModelingWorkbench(
               : undefined;
           const current = await currentBase();
           const wholeFlow = action.kind === 'replay' && action.wholeFlow;
+          if (selection && action.kind !== 'undo') includeReadScope();
           const focus =
             selection && action.kind !== 'undo'
               ? await host.focus(
@@ -801,8 +1011,10 @@ export async function openModelingWorkbench(
               if (reviewScope !== undefined && reviewScope !== scope)
                 throw Error('review.scope_changed');
               if (review) {
-                if (authorizeTask()?.contexts !== 'all')
+                const grant = readGrant();
+                if (grant?.contexts !== 'all')
                   throw Error('review.scope_denied');
+                includeReadScope(grant);
                 if (
                   review.revision !== at.revision ||
                   snapshot.revision !== at.revision ||
@@ -871,7 +1083,12 @@ export async function openModelingWorkbench(
                   update: ++update,
                   text,
                 };
-                notify(liveDraft);
+                draftCursor = { ...liveDraft, text: '' };
+                notify(
+                  canRead(read, readGrant()?.contexts)
+                    ? liveDraft
+                    : draftCursor,
+                );
               };
               let stage:
                 | {
@@ -1154,11 +1371,12 @@ export async function openModelingWorkbench(
       });
       turns.add(nextTurnId);
       turnId = nextTurnId;
+      draftCursor = undefined;
       controller = next;
       return work;
     },
     decide(decision) {
-      return track(async () => {
+      return track(turnId, async () => {
         const approver = authorizeTask()?.approver;
         if (!approver || !controller || controller.signal.aborted)
           throw Error('proposal.unavailable');
@@ -1186,7 +1404,7 @@ export async function openModelingWorkbench(
       });
     },
     verify(ref) {
-      return track(async () => {
+      return track(turnId, async () => {
         const result = await host.port.call('inspect', {
           view: 'operation',
           ref,
@@ -1198,7 +1416,7 @@ export async function openModelingWorkbench(
           result.data.view === 'operation'
         ) {
           results.delete(ref.id);
-          await accept(result.data.receipt, true);
+          await accept(result.data.receipt, { verifiedReceipt: true });
           emit({ kind: 'task.finished', status, saved, verified });
         } else throw Error('operation.unavailable');
       });
@@ -1229,22 +1447,30 @@ export async function openModelingWorkbench(
       }
     },
     snapshot() {
+      const grant = readGrant();
+      // Supply the latest draft cursor with empty text when the scope no
+      // longer permits it, so equal-sequence recovery replaces cached text.
+      const draft = canRead(draftScope, grant?.contexts)
+        ? liveDraft
+        : draftCursor;
       return {
         taskId,
         sequence,
         revision: editor.state().revision,
-        events: [...events],
-        ...(liveDraft && { draft: liveDraft }),
+        events: events.map((event) => visibleEvent(event, grant)),
+        ...(active && draft && { draft }),
         active: !!active,
       };
     },
     async locate(at, ref, field) {
-      if (closed || at.revision !== editor.state().revision) return;
+      const grant = readGrant();
+      if (!grant || at.revision !== editor.state().revision) return;
       // Authorize exactly the sources in the retained snapshot. A single
       // journey can contain more fields than a fixed-size lookup cache.
-      const visible = events.some(
+      const visible = events.find(
         (event) =>
           sameModelingBase(event.base, at) &&
+          canRead(eventScopes.get(event), grant.contexts) &&
           ((event.kind === 'model.committed' &&
             field === 'change' &&
             ((!!event.locations?.[ref.id] &&
@@ -1268,7 +1494,11 @@ export async function openModelingWorkbench(
                   source.ref.id === ref.id,
               ))),
       );
-      return visible ? host.locate(ref, at) : undefined;
+      if (!visible) return;
+      const location = await host.locate(ref, at);
+      return canRead(eventScopes.get(visible), readGrant()?.contexts)
+        ? location
+        : undefined;
     },
   };
 }

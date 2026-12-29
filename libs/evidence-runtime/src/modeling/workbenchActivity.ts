@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type {
-  ModelingRequest,
-  ModelingWorkbenchEvent,
+import {
+  ModelingExecuteRequestSchema,
+  type ModelingRequest,
+  type ModelingWorkbenchEvent,
 } from '@evidence/protocol/modeling';
 import { guideTitle } from './guides.js';
 
@@ -186,13 +187,19 @@ export async function withToolActivity<T extends object>(
       success || outcome === 'gaps' || outcome === 'unknown'
         ? context.business
         : undefined;
+    const operation =
+      tool === 'execute'
+        ? ModelingExecuteRequestSchema.options[0].shape.operationId.safeParse(
+            field(result, 'operationId'),
+          ).data
+        : undefined;
+    const operationId =
+      operation ??
+      (outcome === 'cancelled' ? context.business?.operationId : undefined);
     emit({
       ...common,
-      ...(outcome === 'cancelled' &&
-        context.business?.operationId && {
-          operationId: context.business.operationId,
-        }),
       ...business,
+      ...(operationId && { operationId }),
       status: success || outcome === 'duplicate_write' ? 'completed' : 'failed',
       outcome,
       durationMs: Math.round(performance.now() - start),

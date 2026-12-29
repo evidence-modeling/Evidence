@@ -59,6 +59,7 @@ export const ModelingWorkbenchSourceSchema = z.strictObject({
   ref: ModelingRefSchema,
   field: text,
   fieldLabel: text.optional(),
+  valueType: text.optional(),
   value: z.json(),
   provenance: z.literal('simulation').optional(),
   title: text,
@@ -100,6 +101,8 @@ const activityCategory = z.enum(['read', 'write', 'check', 'delivery']);
 export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
   'kind',
   [
+    // Retains sequence continuity without retaining the now inaccessible payload.
+    z.strictObject({ ...envelope, kind: z.literal('task.redacted') }),
     z.strictObject({
       ...envelope,
       kind: z.literal('task.activity'),

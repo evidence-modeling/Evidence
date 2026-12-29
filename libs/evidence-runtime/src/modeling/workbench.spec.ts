@@ -8,12 +8,15 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createStoryIndex } from '@evidence/model-core';
+import { ModelTransactionUnknownError } from '@evidence/model-io';
 import { createHarnessTelemetry } from '@evidence/agent';
 import { createEmptyDomainModel } from '@evidence/schema';
 import { parseRequest, parseResult, type Method } from '@evidence/protocol';
 import {
   MODELING_WORKBENCH_VERSION,
+  ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
+  ModelingInspectResponseSchema,
   ModelingWorkbenchSnapshotSchema,
   type ModelingBase,
   type ModelingExecuteResponse,
@@ -80,6 +83,45 @@ const flow = Story("签约",{context:sales,provenance:"simulation"})
 const signed = Perform(flow,agreement,{id:"signed",actor:buyer,target:seller,activity:"签约",asOf:"2026-08-10T09:00:00+08:00",values:{amount:50}})
 Assume(signed,{impact:"high",category:"pricing_and_derivation",summary:"暂按场次计费",rationale:"以单次签约为示例",currentChoice:"场次计费",alternatives:[{id:"membership",label:"会员制",businessEffect:"改为周期结算"}]})
 Dispute(signed,{title:"购课费用争议",challengerRole:"买方",claim:"核对应付费用",field:"amount",evidence:[{step:signed,evidenceLabel:"购课协议",field:"amount",explanation:"核对协议金额"}],verdict:"待核对"})`;
+
+it('reports structured workspace uncertainty without inventing a write receipt for a read', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root, { readOnly: true });
+  cleanups.push(() => editor.close());
+  const taskId = randomUUID();
+  const workbench = await openModelingWorkbench(editor, {
+    taskId,
+    notify: vi.fn(),
+    authorize: () => ({
+      task: taskId,
+      client: 'desktop',
+      subject: 'owner',
+      mode: 'R',
+      contexts: 'all',
+      createContexts: false,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    prompt: () => ({
+      async run() {
+        throw new ModelTransactionUnknownError();
+      },
+    }),
+  });
+  cleanups.push(() => workbench.close());
+  await workbench.run(randomUUID(), { kind: 'prompt', text: '核对业务模型' });
+  const { events } = workbench.snapshot();
+  const blocked = events.find((event) => event.kind === 'task.blocked');
+  expect(blocked).toMatchObject({
+    reason: 'failed',
+    code: 'workspace.unknown',
+  });
+  expect(blocked).not.toHaveProperty('operationRef');
+  expect(events.at(-1)).toMatchObject({
+    kind: 'task.finished',
+    status: 'failed',
+    saved: false,
+  });
+});
 
 it.each([undefined, 'new owner'])(
   'blocks a generation when the grant subject changes to %s',
@@ -355,7 +397,13 @@ it.each([
       expect(editor.snapshot().checkpoints).toEqual([]);
       return;
     }
-    expect(commits).toMatchObject([{ operationId, base: { revision: 1 } }]);
+    expect(commits).toMatchObject([
+      {
+        operationId,
+        base: { revision: 1 },
+        storyChanges: { businessStories: 1, businessSteps: 1 },
+      },
+    ]);
     expect(events.at(-1)).toMatchObject({
       kind: 'task.finished',
       status: 'completed',
@@ -369,12 +417,39 @@ it.each([
       (event) => event.kind === 'rehearsal.finished',
     );
     if (scenario === 'save-replay-denied') {
+      const scoped = ModelingWorkbenchSnapshotSchema.parse(
+        workbench.snapshot(),
+      );
+      const retained = scoped.events.find(
+        (event) => event.sequence === commit.sequence,
+      );
+      expect(retained).toMatchObject({
+        kind: 'model.committed',
+        checkpoint: commit.checkpoint,
+      });
+      expect(retained).not.toHaveProperty('storyChanges');
+      allowReplay = true;
+      expect(
+        workbench
+          .snapshot()
+          .events.find((event) => event.sequence === commit.sequence),
+      ).toEqual(commit);
       expect(savedReplay).toMatchObject({
         status: 'denied',
         reason: 'scope.denied',
       });
       expect(replay).toBeGreaterThan(events.indexOf(commit));
-      expect(events[replay]).toMatchObject({ mode: 'replay', passed: false });
+      const notRun = events[replay]!;
+      expect(notRun).toMatchObject({
+        mode: 'replay',
+        passed: false,
+        compiledCount: 0,
+        totalCount: 0,
+        gaps: [{ code: 'replay.denied', message: 'scope.denied' }],
+      });
+      expect(
+        scoped.events.find(({ sequence }) => sequence === notRun.sequence),
+      ).toEqual(notRun);
       expect(events.at(-1)).toMatchObject({
         kind: 'task.finished',
         saved: true,
@@ -399,6 +474,26 @@ it.each([
       compiledCount: 1,
       totalCount: 1,
     });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        kind: 'source.resolved',
+        sources: expect.arrayContaining([
+          expect.objectContaining({
+            field: 'asOf',
+            valueType: 'timestamp',
+            value: '2026-08-10T09:00:00+08:00',
+            provenance: 'simulation',
+          }),
+          expect.objectContaining({
+            field: 'values.signed_at',
+            fieldLabel: '发生时间',
+            value: '2026-08-10T09:00:00+08:00',
+            valueType: 'timestamp',
+            provenance: 'simulation',
+          }),
+        ]),
+      }),
+    );
     expect(events.at(-1)).toMatchObject({
       kind: 'task.finished',
       saved: true,
@@ -640,9 +735,18 @@ it('previews separately, repairs an actual invalid working draft and shares hand
   expect(await task.locate(published.base, entity, 'other')).toBeUndefined();
   expect(seeded).not.toBe(before);
   await apply(assignments.replace('writing,"试写作者"', 'writing,"失踪作者"'));
+  const invalid = events.findLast((event) => event.kind === 'task.blocked');
+  expect(invalid).toMatchObject({
+    reason: 'invalid',
+    diagnostics: [{ line: 7 }],
+  });
+  if (!invalid?.operationId) throw Error('missing rejected operation');
   expect(
-    events.findLast((event) => event.kind === 'task.blocked'),
-  ).toMatchObject({ reason: 'invalid', diagnostics: [{ line: 7 }] });
+    events.findLast((event) => event.kind === 'task.activity'),
+  ).toMatchObject({
+    outcome: 'invalid',
+    operationId: invalid.operationId,
+  });
   expect(await workspaceFingerprint(root)).toBe(seeded);
   await task.run(randomUUID(), {
     kind: 'repair',
@@ -751,6 +855,100 @@ it('previews separately, repairs an actual invalid working draft and shares hand
   );
 });
 
+it.each([true, false])(
+  'only a linked preview completes a failed draft (linked: %s)',
+  async (linked) => {
+    const { root } = await workspace();
+    const editor = await openEditor(root);
+    cleanups.push(() => editor.close(true));
+    const taskId = randomUUID();
+    const events: ModelingWorkbenchEvent[] = [];
+    const attempt = randomUUID();
+    const repair = randomUUID();
+    const task = await openModelingWorkbench(editor, {
+      taskId,
+      authorize: () => ({
+        task: taskId,
+        client: taskId,
+        subject: 'desktop-modeler',
+        mode: 'W',
+        contexts: 'all',
+        createContexts: true,
+        expires: Number.MAX_SAFE_INTEGER,
+      }),
+      notify: (event) => events.push(event),
+      prompt: ({ port }) => ({
+        async run({ signal }) {
+          const state = ModelingGetStateResponseSchema.parse(
+            await port.call('get_state', {}, signal),
+          );
+          if (state.status !== 'ok') throw Error('missing baseline');
+          const request = {
+            base: state.base,
+            intent: 'preview',
+            description: '预检课程业务',
+          };
+          const failed = ModelingExecuteResponseSchema.parse(
+            await port.call(
+              'execute',
+              {
+                ...request,
+                operationId: attempt,
+                program: seed.replace('domain:domain', 'domain:missingDomain'),
+              },
+              signal,
+            ),
+          );
+          if (failed.status !== 'invalid')
+            throw Error('expected a repairable draft');
+          const preview = await port.call(
+            'execute',
+            {
+              ...request,
+              operationId: repair,
+              ...(linked
+                ? {
+                    editId: failed.editId,
+                    editVersion: failed.editVersion,
+                    edits: [
+                      {
+                        find: 'domain:missingDomain',
+                        replace: 'domain:domain',
+                      },
+                    ],
+                  }
+                : { program: seed }),
+            },
+            signal,
+          );
+          expect(preview).toMatchObject({
+            status: 'previewed',
+            operationId: repair,
+          });
+          return { status: 'completed', answer: '已核对课程业务。' };
+        },
+      }),
+    });
+    cleanups.push(() => task.close());
+    const before = await workspaceFingerprint(root);
+    await task.run(randomUUID(), { kind: 'prompt', text: '预检课程业务' });
+    expect(events.filter(({ kind }) => kind !== 'task.activity')).toEqual([
+      expect.objectContaining({ kind: 'task.started' }),
+      expect.objectContaining({
+        kind: 'task.blocked',
+        reason: 'invalid',
+        operationId: attempt,
+      }),
+      expect.objectContaining({ kind: 'draft.checked', operationId: repair }),
+      expect.objectContaining({
+        kind: 'task.finished',
+        status: linked ? 'completed' : 'blocked',
+        saved: false,
+      }),
+    ]);
+    expect(await workspaceFingerprint(root)).toBe(before);
+  },
+);
 it('keeps proposals read-only to tools and revokes an old version after concurrent manual editing', async () => {
   const { root } = await workspace();
   const editor = await openEditor(root);
@@ -1752,6 +1950,314 @@ it.each([
     );
   },
 );
+
+it('redacts private source history and drafts after narrowing authority without losing save recovery', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root);
+  cleanups.push(() => editor.close(true));
+  const taskId = randomUUID();
+  const events: ModelingWorkbenchEvent[] = [];
+  let contexts: 'all' | string[] = 'all';
+  const shown = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  let hold = false;
+  const secretAnswer = '独家价格 8637 分，备选改为周期结算。';
+  const task = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: taskId,
+      subject: 'desktop-modeler',
+      mode: 'W',
+      contexts,
+      createContexts: true,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify: (event) => events.push(event),
+    prompt: ({ port }) => ({
+      async run({ onStream }) {
+        const state = ModelingGetStateResponseSchema.parse(
+          await port.call('get_state', {}),
+        );
+        if (state.status !== 'ok') throw Error(state.status);
+        const results = ModelingInspectResponseSchema.parse(
+          await port.call('inspect', {
+            view: 'search',
+            query: '独家产品',
+          }),
+        );
+        if (results.status !== 'ok' || results.data.view !== 'search')
+          throw Error('Missing product');
+        const price = ModelingInspectResponseSchema.parse(
+          await port.call('inspect', {
+            view: 'sources',
+            ref: results.data.items[0]!.ref,
+            fields: ['values.price'],
+          }),
+        );
+        const policy = ModelingInspectResponseSchema.parse(
+          await port.call('inspect', {
+            view: 'sources',
+            ref: state.data.pending[0]!.ref,
+            fields: ['alternatives.membership.businessEffect'],
+          }),
+        );
+        if (
+          price.status !== 'ok' ||
+          price.data.view !== 'sources' ||
+          policy.status !== 'ok' ||
+          policy.data.view !== 'sources'
+        )
+          throw Error('Missing sources');
+        onStream?.({
+          kind: 'answer_delta',
+          text: JSON.stringify({ answer: secretAnswer }),
+          verified: false,
+        });
+        if (hold) {
+          shown.resolve();
+          await finish.promise;
+        }
+        return {
+          status: 'completed',
+          answer: secretAnswer,
+          sources: [...price.data.items, ...policy.data.items].map((item) => ({
+            ...item,
+            base: state.base,
+          })),
+        };
+      },
+    }),
+  });
+  cleanups.push(() => task.close());
+  await task.run(randomUUID(), {
+    kind: 'eml',
+    intent: 'apply',
+    program: `${firstDraft}\nProduct("独家产品", {domain:domain,price:CNY(8637)})`,
+  });
+  await task.run(randomUUID(), {
+    kind: 'prompt',
+    text: '核对产品标价和备选政策',
+  });
+  const allowed = ModelingWorkbenchSnapshotSchema.parse(task.snapshot());
+  const committed = allowed.events.find(
+    (event) => event.kind === 'model.committed',
+  );
+  const source = allowed.events.find(
+    (event) =>
+      event.kind === 'source.resolved' &&
+      event.sources.some(({ field }) => field === 'values.price'),
+  );
+  if (!committed || !source || source.kind !== 'source.resolved')
+    throw Error('Missing receipts');
+  expect(allowed.events.at(-1)).toMatchObject({ answer: secretAnswer });
+  const activity = allowed.events.find(
+    (event) =>
+      event.kind === 'task.activity' &&
+      event.view === 'sources' &&
+      event.items?.some(({ label }) => label.includes('独家产品')),
+  );
+  expect(activity).toMatchObject({
+    kind: 'task.activity',
+    status: 'completed',
+  });
+  expect(allowed.events).toContainEqual(
+    expect.objectContaining({
+      kind: 'source.resolved',
+      sources: [expect.objectContaining({ value: '改为周期结算' })],
+    }),
+  );
+  const scope = editor
+    .snapshot()
+    .document.entities.find(({ label }) => label === '课程业务')!;
+  contexts = [scope.id];
+  const denied = ModelingWorkbenchSnapshotSchema.parse(task.snapshot());
+  expect(denied.sequence).toBe(allowed.sequence);
+  expect(denied.events.map(({ sequence }) => sequence)).toEqual(
+    allowed.events.map(({ sequence }) => sequence),
+  );
+  expect(
+    denied.events.find(({ sequence }) => sequence === source.sequence),
+  ).toMatchObject({ kind: 'task.redacted' });
+  expect(denied.events.at(-1)).toMatchObject({
+    kind: 'task.finished',
+    status: 'completed',
+  });
+  const hiddenActivity = denied.events.find(
+    ({ sequence }) => sequence === activity?.sequence,
+  );
+  expect(hiddenActivity).toMatchObject({
+    kind: 'task.activity',
+    status: 'completed',
+  });
+  expect(hiddenActivity).not.toHaveProperty('detail');
+  expect(hiddenActivity).not.toHaveProperty('items');
+  expect(JSON.stringify(denied)).not.toMatch(
+    /8637|改为周期结算|独家产品|values\.price/,
+  );
+  const price = source.sources[0]!;
+  expect(
+    await task.locate(source.base, price.ref, price.field),
+  ).toBeUndefined();
+  await task.verify({ kind: 'operation', id: committed.operationId });
+  expect(task.snapshot().events).toContainEqual(
+    expect.objectContaining({
+      kind: 'model.committed',
+      operationId: committed.operationId,
+      checkpoint: committed.checkpoint,
+    }),
+  );
+  expect(task.snapshot().events.at(-1)).toMatchObject({
+    kind: 'task.finished',
+    saved: true,
+  });
+  expect(JSON.stringify(task.snapshot())).not.toMatch(
+    /8637|改为周期结算|独家产品|values\.price/,
+  );
+
+  contexts = 'all';
+  hold = true;
+  const running = task.run(randomUUID(), {
+    kind: 'prompt',
+    text: '再核对一次',
+  });
+  try {
+    await Promise.race([
+      shown.promise,
+      running.then(() => {
+        throw Error('Prompt never streamed');
+      }),
+    ]);
+    const active = ModelingWorkbenchSnapshotSchema.parse(task.snapshot());
+    expect(active.draft?.text).toBe(secretAnswer);
+    contexts = [scope.id];
+    const restored = ModelingWorkbenchSnapshotSchema.parse(task.snapshot());
+    expect(restored.draft).toMatchObject({
+      sequence: active.draft?.sequence,
+      update: active.draft?.update,
+      text: '',
+    });
+    expect(JSON.stringify(restored)).not.toMatch(
+      /8637|改为周期结算|独家产品|values\.price/,
+    );
+  } finally {
+    finish.resolve();
+    await running;
+  }
+  expect(events.at(-1)).toMatchObject({ kind: 'task.finished' });
+  expect(events.at(-1)).not.toHaveProperty('answer');
+});
+
+it('scopes verification and independent reads to the authority used for each request', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root);
+  cleanups.push(() => editor.close(true));
+  const taskId = randomUUID();
+  let contexts: 'all' | string[] = 'all';
+  const secret = '集团机密供应商';
+  const task = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: taskId,
+      subject: 'desktop-modeler',
+      mode: 'W',
+      contexts,
+      createContexts: true,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify: vi.fn(),
+    prompt: ({ port }) => ({
+      async run() {
+        const result = ModelingInspectResponseSchema.parse(
+          await port.call('inspect', { view: 'search', query: '溪桥课堂' }),
+        );
+        if (result.status !== 'ok' || result.data.view !== 'search')
+          throw Error('Missing matching party');
+        await port.call('inspect', {
+          view: 'sources',
+          ref: result.data.items[0]!.ref,
+          fields: ['label'],
+        });
+        return { status: 'completed', answer: '业务主体是溪桥课堂。' };
+      },
+    }),
+  });
+  cleanups.push(() => task.close());
+  await task.run(randomUUID(), {
+    kind: 'eml',
+    intent: 'apply',
+    program: `${seed}\nconst privateDomain = Context("集团采购", {kind:"domain"})\nParty(${JSON.stringify(secret)}, {domain:privateDomain})`,
+  });
+  await task.run(randomUUID(), {
+    kind: 'eml',
+    intent: 'apply',
+    program: 'FindParty("未录入的供应商")',
+  });
+  const invalid = task
+    .snapshot()
+    .events.findLast(
+      (event) => event.kind === 'task.blocked' && event.reason === 'invalid',
+    );
+  if (invalid?.kind !== 'task.blocked' || !invalid.operationId)
+    throw Error('Missing invalid operation');
+  expect(JSON.stringify(invalid.diagnostics)).toContain(secret);
+  const scope = editor
+    .snapshot()
+    .document.entities.find(({ label }) => label === '课程业务')!;
+  const scopedTurn = randomUUID();
+  contexts = [scope.id];
+  await task.run(scopedTurn, {
+    kind: 'prompt',
+    text: '核对当前授权内业务主体',
+  });
+  const before = task
+    .snapshot()
+    .events.filter(({ turnId }) => turnId === scopedTurn);
+  expect(before).toContainEqual(
+    expect.objectContaining({
+      kind: 'source.resolved',
+      sources: [expect.objectContaining({ value: '溪桥课堂' })],
+    }),
+  );
+  expect(before.at(-1)).toMatchObject({ answer: '业务主体是溪桥课堂。' });
+
+  contexts = 'all';
+  expect(await task.port.call('get_state', {})).toMatchObject({ status: 'ok' });
+  contexts = [scope.id];
+  expect(
+    task.snapshot().events.filter(({ turnId }) => turnId === scopedTurn),
+  ).toEqual(before);
+
+  contexts = 'all';
+  await task.verify({ kind: 'operation', id: invalid.operationId });
+  const recovered = task
+    .snapshot()
+    .events.findLast(
+      (event) =>
+        event.kind === 'task.blocked' &&
+        event.operationId === invalid.operationId,
+    );
+  expect(recovered?.sequence).toBeGreaterThan(invalid.sequence);
+  expect(JSON.stringify(recovered)).toContain(secret);
+  contexts = [scope.id];
+  const narrowed = ModelingWorkbenchSnapshotSchema.parse(task.snapshot());
+  const restricted = narrowed.events.find(
+    ({ sequence }) => sequence === recovered?.sequence,
+  );
+  expect(restricted).toMatchObject({
+    kind: 'task.blocked',
+    reason: 'invalid',
+    operationId: invalid.operationId,
+  });
+  expect(restricted).not.toHaveProperty('diagnostics');
+  expect(JSON.stringify(narrowed)).not.toContain(secret);
+  expect(
+    narrowed.events.find(
+      ({ sequence }) => sequence === before.at(-1)?.sequence,
+    ),
+  ).toEqual(before.at(-1));
+});
 
 it('coalesces long answers without losing tool results, citations or contiguous recovery', async () => {
   const { root } = await workspace();
