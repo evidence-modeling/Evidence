@@ -1,4 +1,4 @@
-import { BookOpen, ChevronRight, CircleCheck, Star } from 'lucide-react';
+import { BookOpen, ChevronRight, Star } from 'lucide-react';
 import type { StoryLocationRequest } from '../../model/storyLocation';
 import type { RenameSemanticTerm } from './SemanticTermChip';
 import {
@@ -172,7 +172,11 @@ interface StoryDrawerProps {
     scene: StoryScene,
     navigation: StoryEngineeringNavigation,
   ) => ReactNode;
-  exampleProgress?: { exampleReady?: number; total: number };
+  deliveryProgress?: {
+    exampleReady?: number;
+    compiled?: number;
+    total: number;
+  };
   stepBlockLabel?: (sequence: number) => string | undefined;
   renderDiagnostics?: (scene: StoryScene, blocking: boolean) => ReactNode;
   reviewStrip?: ReactNode;
@@ -257,7 +261,7 @@ export const StoryDrawer = ({
   renderEngineering,
   stepBlockLabel,
   renderDiagnostics,
-  exampleProgress,
+  deliveryProgress,
   stageActions,
   changeReview,
   commentListOpen: controlledCommentList,
@@ -350,22 +354,20 @@ export const StoryDrawer = ({
       )}
     </>
   );
-  const progress =
-    !playback.stale && analysis.kind === 'ready'
-      ? projection?.prefixProgress
-      : undefined;
+  const analysisReady = !playback.stale && analysis.kind === 'ready';
+  const progress = analysisReady ? projection?.prefixProgress : undefined;
   const frontier = progress?.frontierStepSequence;
   const rehearsal = rehearsalRangeOf(progress);
-  const hasReadiness = progress?.modelingReadyPrefixLength !== undefined;
-  const exampleReady = hasReadiness ? exampleProgress?.exampleReady : undefined;
-  const readyCount =
-    exampleReady ?? (hasReadiness ? progress.compiledCount : undefined);
-  const readyTotal =
-    exampleReady === undefined ? progress?.totalCount : exampleProgress?.total;
+  const delivery = analysisReady ? deliveryProgress : undefined;
+  const compiled =
+    progress?.modelingReadyPrefixLength === undefined ? undefined : progress;
+  const compiledCount = delivery?.compiled ?? compiled?.compiledCount;
+  const compiledTotal =
+    delivery?.compiled === undefined ? compiled?.totalCount : delivery.total;
+  const examples = delivery?.exampleReady !== undefined ? delivery : undefined;
   const analysisPending = analysis.kind === 'pending';
   const analysisError = analysis.kind === 'error' ? analysis : undefined;
-  const gapAction =
-    !playback.stale && analysis.kind === 'ready' ? onGapSlot : undefined;
+  const gapAction = analysisReady ? onGapSlot : undefined;
   const flowId = projection?.flowId;
   const commentPanel = useStoryDrawerComments({
     comments,
@@ -473,36 +475,47 @@ export const StoryDrawer = ({
                 </Button>
               )}
               {title && (
-                <div className="ms-auto flex flex-wrap items-center gap-1 text-xs tabular-nums text-muted-foreground">
-                  {analysisPending && (
-                    <span role="progressbar" aria-label="正在分析示例就绪状态">
-                      正在分析示例就绪状态…
+                <div
+                  role="group"
+                  aria-label="流程分析"
+                  aria-description={
+                    examples ? '示例数据齐备不代表规则通过。' : undefined
+                  }
+                  className="ms-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-muted-foreground"
+                >
+                  {analysisPending ? (
+                    <span role="progressbar" aria-label="正在分析流程">
+                      正在分析流程…
                     </span>
-                  )}
-                  <span role="status" className="flex items-center gap-1">
-                    {analysisError ? (
-                      <span title={analysisError.message}>
-                        示例就绪分析失败
-                      </span>
-                    ) : readyCount !== undefined ? (
-                      <>
-                        {exampleReady === undefined ? '已编译' : '示例就绪'}{' '}
+                  ) : analysisError ? (
+                    <span
+                      role={analysisError.retry ? 'alert' : undefined}
+                      title={analysisError.message}
+                    >
+                      流程分析失败
+                    </span>
+                  ) : compiledCount !== undefined ? (
+                    <>
+                      {examples && (
+                        <span title="示例数据齐备不代表规则通过。">
+                          示例数据齐备{' '}
+                          <strong className="font-semibold text-foreground">
+                            {examples.exampleReady}/{examples.total}
+                          </strong>{' '}
+                          步
+                        </span>
+                      )}
+                      <span>
+                        已编译{' '}
                         <strong className="font-semibold text-foreground">
-                          {readyCount}/{readyTotal}
+                          {compiledCount}/{compiledTotal}
                         </strong>{' '}
                         步
-                        {exampleReady !== undefined &&
-                          exampleReady === readyTotal && (
-                            <CircleCheck
-                              aria-hidden="true"
-                              className="ms-1 size-3.5 text-success"
-                            />
-                          )}
-                      </>
-                    ) : !analysisPending ? (
-                      '示例就绪状态未知'
-                    ) : null}
-                  </span>
+                      </span>
+                    </>
+                  ) : (
+                    <span>编译未核对</span>
+                  )}
                   {analysisError?.retry && (
                     <Button
                       size="xs"
@@ -510,7 +523,7 @@ export const StoryDrawer = ({
                       aria-description={analysisError.message}
                       onClick={analysisError.retry}
                     >
-                      重试就绪分析
+                      重试流程分析
                     </Button>
                   )}
                 </div>

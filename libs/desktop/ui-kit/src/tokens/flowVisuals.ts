@@ -35,7 +35,7 @@ export function storyRoleOf(
 }
 
 export const ACCEPTANCE_STATUS_LABELS = {
-  compiled: { label: '已就绪', variant: 'success' },
+  compiled: { label: '已编译', variant: 'success' },
   frontier: { label: '待补充', variant: 'warning' },
   fragment: { label: '可复用片段', variant: 'outline' },
   waiting_upstream: { label: '等待前序', variant: 'outline' },

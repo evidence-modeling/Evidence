@@ -62,6 +62,13 @@ export const WorkbenchTopBar = ({
   const help = commands.find(({ id }) => id === 'view.shortcuts');
   const recheck = commands.find(({ id }) => id === 'diagnostics.rerun');
   const delivery = commands.find(({ id }) => id === 'delivery.contract');
+  const modelChecksPassed = deliveryReady && !checking && healthBlocks === 0;
+  const deliveryStatus = healthBlocks
+    ? `${healthBlocks} 项阻断`
+    : modelChecksPassed
+      ? '模型检查通过'
+      : undefined;
+  const deliveryLabel = deliveryStatus ? `交付 · ${deliveryStatus}` : '交付';
   const [saving, setSaving] = useState(false);
   const saveDraft = async () => {
     if (!state.persistenceId || saving || state.session.isDocumentLocked())
@@ -205,7 +212,7 @@ export const WorkbenchTopBar = ({
           >
             <Presentation aria-hidden="true" />
             <span className="hidden @min-[1280px]/workspace:inline">
-              {layout.focusedReading ? '退出专注' : '专注演练'}
+              专注演练
             </span>
           </Button>
         )}
@@ -316,17 +323,13 @@ export const WorkbenchTopBar = ({
             size="md"
             variant="delivery"
             aria-haspopup="dialog"
-            aria-label={
-              healthBlocks
-                ? `交付 · ${healthBlocks} 项阻断`
-                : deliveryReady && !checking
-                  ? '交付就绪'
-                  : '交付'
-            }
+            aria-label={deliveryLabel}
             title={
               deliveryProgress
-                ? `当前流程示例就绪 ${deliveryProgress} 步`
-                : '打开交付中心'
+                ? `${deliveryLabel} · 当前流程示例数据齐备 ${deliveryProgress} 步`
+                : deliveryStatus
+                  ? deliveryLabel
+                  : '打开交付中心'
             }
             aria-expanded={surfaces.deliveryOpen}
             data-workbench-trigger="delivery"
@@ -334,9 +337,20 @@ export const WorkbenchTopBar = ({
             onClick={delivery?.perform}
           >
             <Package size={14} aria-hidden="true" data-icon="inline-start" />
-            <span className="hidden @min-[480px]/workspace:inline">交付</span>
+            <span className="hidden @min-[480px]/workspace:inline">
+              交付
+              {deliveryStatus && (
+                <span className="hidden tabular-nums @min-[1180px]/workspace:inline">
+                  {' · '}
+                  {deliveryStatus}
+                </span>
+              )}
+            </span>
             {healthBlocks > 0 && (
-              <span aria-hidden="true" className="tabular-nums">
+              <span
+                aria-hidden="true"
+                className="tabular-nums @min-[1180px]/workspace:hidden"
+              >
                 {healthBlocks}
               </span>
             )}
@@ -346,7 +360,7 @@ export const WorkbenchTopBar = ({
                 'size-1.5 rounded-full',
                 healthBlocks
                   ? 'bg-destructive'
-                  : deliveryReady && !checking
+                  : modelChecksPassed
                     ? 'bg-success'
                     : 'bg-warning',
               )}

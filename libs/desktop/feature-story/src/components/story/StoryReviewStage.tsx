@@ -2,7 +2,7 @@ import {
   useStoryComparisonState,
   type StoryComparisonSource,
 } from '../../state/useStoryComparison';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, type ComponentProps, type ReactNode } from 'react';
 import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
 import {
   deliveryStoryNegativeCases,
@@ -132,7 +132,7 @@ export const StoryReviewStage = ({
   onOpenChainDebug,
   onOpenDiagnostics,
   onOpenDeliveryRoute,
-  exampleProgress,
+  deliveryProgress,
   onFieldDraft,
   onCompareStories,
   engineeringReadOnly,
@@ -245,7 +245,7 @@ export const StoryReviewStage = ({
   onOpenChainDebug?: (flowId: string, intent: ChainStepOpenIntent) => void;
   onOpenDiagnostics?: () => void;
   onOpenDeliveryRoute?: (routeId: string) => void;
-  exampleProgress?: { exampleReady?: number; total: number };
+  deliveryProgress?: ComponentProps<typeof StoryDrawer>['deliveryProgress'];
   onFieldDraft?: (intent: FieldRevisionDraftIntent) => void;
   onCompareStories?: () => void;
   engineeringReadOnly?: boolean;
@@ -480,7 +480,7 @@ export const StoryReviewStage = ({
       engineering={engineering}
       stepBlockLabel={stepBlockLabel}
       renderDiagnostics={renderDiagnostics}
-      exampleProgress={exampleProgress}
+      deliveryProgress={deliveryProgress}
       renderEngineering={(scene, navigation) => {
         const entityRef = scene.activity.workObject.entityId;
         const call =

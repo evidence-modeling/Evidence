@@ -43,8 +43,8 @@ export async function selectJourney(d, id, title, expected) {
     const count = await d.story.locator('[data-story-step]').count();
     assert.ok(count > 0);
     const progress = d.story
-      .getByRole('status')
-      .filter({ hasText: '示例就绪' });
+      .getByRole('group', { name: '流程分析', exact: true })
+      .getByText(/^示例数据齐备/);
     await progress.getByText(count + '/' + count, { exact: true }).waitFor();
     const status = await progress.innerText();
     return { id, status };

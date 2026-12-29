@@ -37,11 +37,11 @@ export function sourceFor(d, story, ids, kind) {
 
 export async function ready(d) {
   const status = d.story
-    .getByRole('status')
-    .filter({ hasText: /示例就绪|分析失败/ });
+    .getByRole('group', { name: '流程分析', exact: true })
+    .filter({ hasText: /示例数据齐备|流程分析失败/ });
   await status.waitFor({ timeout: 60000 });
   const text = await status.innerText();
-  assert.match(text, /示例就绪\s*([1-9]\d*)\/\1\s*步/, text);
+  assert.match(text, /示例数据齐备\s*([1-9]\d*)\/\1\s*步/, text);
   return text;
 }
 

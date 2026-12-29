@@ -458,7 +458,7 @@ export async function checkDirectOrder(editor, context, temp) {
     .waitFor();
   const delivery = page
     .getByRole('banner', { name: '工作台顶栏' })
-    .getByRole('button', { name: /^交付就绪/ });
+    .getByRole('button', { name: '交付 · 模型检查通过', exact: true });
   await checkControl(delivery, 'md');
   await review.getByRole('button', { name: '订单总价 ¥45.00' }).waitFor();
   await checkInitialReceipt(review);
@@ -878,7 +878,7 @@ async function checkEngineeringJourney(page, review, rail, delivery) {
     await passed.click();
   await negative
     .getByRole('status')
-    .filter({ hasText: /422 · .*验收通过/ })
+    .filter({ hasText: /422 · .*模拟通过/ })
     .waitFor();
   const problem = JSON.parse(
     await negative.getByLabel('响应体 JSON', { exact: true }).textContent(),
@@ -1263,9 +1263,7 @@ export async function checkQuestions(editor, context, temp, requests) {
   await page
     .getByRole('menuitem', { name: '回放当前选区', exact: true })
     .click();
-  await rehearsal
-    .getByText(/正式回放 · 通过 · [1-9]\d*\/[1-9]\d* 步/)
-    .waitFor();
+  await rehearsal.getByText(/^模型回放通过 · [1-9]\d*\/[1-9]\d* 步$/).waitFor();
   await composer.getByRole('button', { name: '工具', exact: true }).click();
   await page.getByRole('menuitem', { name: '假设推演', exact: true }).click();
   const omit = thread.getByRole('region', { name: '假设推演', exact: true });
@@ -1282,7 +1280,7 @@ export async function checkQuestions(editor, context, temp, requests) {
     .click();
   await rehearsal
     .last()
-    .getByText(/正式回放 · 通过/)
+    .getByText(/^模型回放通过 · [1-9]\d*\/[1-9]\d* 步$/)
     .waitFor();
   assert.deepEqual(requests, [
     { hypothetical: false, readOnly: true, prior: false },

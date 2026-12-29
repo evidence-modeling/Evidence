@@ -166,7 +166,7 @@ try {
       await turn(scene, m.prompt);
       if (scene !== 'E06')
         await page
-          .getByRole('button', { name: /^交付就绪/ })
+          .getByRole('button', { name: '交付 · 模型检查通过', exact: true })
           .waitFor({ timeout: 30000 });
     } finally {
       m.after = await treeDigest(source);
@@ -220,7 +220,9 @@ try {
       ])
         assert(m.journeys.includes(id));
       for (const j of selected) await selectJourney(d, j.id, j.title, {});
-      await page.getByRole('button', { name: /^交付就绪/ }).click();
+      await page
+        .getByRole('button', { name: '交付 · 模型检查通过', exact: true })
+        .click();
       await page
         .getByRole('dialog', { name: '交付中心', exact: true })
         .waitFor();

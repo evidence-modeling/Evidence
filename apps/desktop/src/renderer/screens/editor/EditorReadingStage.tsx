@@ -544,7 +544,7 @@ export function EditorReadingStage({
           hub.setDeliveryTab('openapi');
           showDeliveryWorkspace();
         }}
-        exampleProgress={
+        deliveryProgress={
           selectedFlowId ? health.storyProgress.get(selectedFlowId) : undefined
         }
         onDiscussWhatIf={(focus) => {

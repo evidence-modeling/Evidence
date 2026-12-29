@@ -117,6 +117,9 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
         <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 py-2">
           <span
             role="status"
+            aria-live={
+              !checking && !error && blockers.length ? 'polite' : 'off'
+            }
             className={cn(
               'flex items-center gap-1 font-medium',
               passed ? 'text-success' : 'text-muted-foreground',
@@ -160,11 +163,12 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
         <DisclosureContent id={listId} open={expanded}>
           {context}
           <div className="pb-2 text-muted-foreground">
-            <strong className="font-medium text-foreground">离线演练</strong>
+            <strong className="font-medium text-foreground">示例数据</strong>
             {' · '}
             {ready && checkedStories.length
-              ? `${completeExamples}/${checkedStories.length} 个已核对流程的示例完整`
+              ? `${completeExamples}/${checkedStories.length} 个已核对流程的示例数据齐备`
               : '示例待核对'}
+            {'。示例数据齐备不代表规则通过。'}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 text-muted-foreground">
             <span>
@@ -220,14 +224,14 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
                       <span>
                         {exampleReady === undefined
                           ? '示例待检查'
-                          : `演练示例 ${exampleReady} / ${total} 步`}
+                          : `示例数据齐备 ${exampleReady} / ${total} 步`}
                       </span>
                       <span>
                         HTTP 绑定 {routeCount} / {total} 步
                       </span>
                       {compiled !== undefined && (
                         <span>
-                          可联调前缀 {compiled} / {total} 步
+                          已编译前缀 {compiled} / {total} 步
                         </span>
                       )}
                       {blocked && (

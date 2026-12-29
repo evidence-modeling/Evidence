@@ -2695,7 +2695,7 @@ describe('EditorScreen sensors', () => {
     expect(api.calls.persistence).toHaveLength(1);
   });
 
-  it('announces delivery readiness after a check for the current revision', async () => {
+  it('labels a passed model check only for the current saved revision', async () => {
     const api = readyProject();
     vi.spyOn(api.projects, 'deliveryLivePreview').mockImplementation(
       async (input) => ({
@@ -2747,7 +2747,10 @@ describe('EditorScreen sensors', () => {
     fireEvent.click(recheck);
     expect(await preflight.findByText('正在检查模型…')).toBeVisible();
     await act(async () => finish(healthyReport({ documentRevision: 0 })));
-    await waitFor(() => expect(entry).toHaveAccessibleName('交付就绪'));
+    await waitFor(() =>
+      expect(entry).toHaveAccessibleName('交付 · 模型检查通过'),
+    );
+    expect(entry).toHaveTextContent('交付 · 模型检查通过');
     act(() =>
       api.emitPersistenceStatus({
         persistenceId: 'editor',
@@ -2808,7 +2811,9 @@ describe('EditorScreen sensors', () => {
         expect(
           preflight.getByText('部分检查未能完成，请重新检查。'),
         ).toBeVisible();
-        expect(screen.queryByRole('button', { name: '交付就绪' })).toBeNull();
+        expect(
+          screen.queryByRole('button', { name: '交付 · 模型检查通过' }),
+        ).toBeNull();
       }
 
       fireEvent.click(

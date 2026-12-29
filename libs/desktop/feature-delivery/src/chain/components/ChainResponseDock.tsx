@@ -212,6 +212,7 @@ export function ChainResponseDock({
       <div className="flex min-w-0 shrink-0 items-center min-h-[34px] flex-wrap justify-between gap-x-2.5 border-b border-border px-2.5 py-1">
         <div
           role="status"
+          aria-live={receipt && !receipt.passed ? 'polite' : 'off'}
           className="flex min-w-0 flex-wrap items-center gap-1"
         >
           {receipt ? (
@@ -221,9 +222,11 @@ export function ChainResponseDock({
               </Badge>
               <Badge variant={receipt.passed ? 'success' : 'destructive'}>
                 {receipt.passed
-                  ? localSimulation
+                  ? localSimulation === true
                     ? '模拟通过'
-                    : '验收通过'
+                    : localSimulation === false
+                      ? '验收通过'
+                      : '断言通过'
                   : receipt.status === undefined
                     ? receipt.resultUnknown
                       ? '结果未知'

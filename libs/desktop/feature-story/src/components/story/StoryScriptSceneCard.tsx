@@ -291,7 +291,7 @@ export function StoryScriptSceneCard({
                     !scene.gapSlots?.length &&
                     !blockingDiagnostics && (
                       <p className="text-muted-foreground">
-                        本步已就绪，等待前序第 {frontier} 步补齐后即可一并交付。
+                        等待前序第 {frontier} 步补齐后再编译本步。
                       </p>
                     )}
                   {modelingGaps.length > 0 && (

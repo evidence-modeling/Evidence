@@ -487,11 +487,13 @@ describe('DeliverySheet', () => {
       screen.queryByRole('tab', { name: '原始产物与变更日志' }),
     ).toBeNull();
     openStatus();
-    const acceptance = screen.getByText('验收准备 · 2 个流程已同步');
+    const acceptance = screen.getByText('验收用例生成 · 2 个流程已同步');
     expect(acceptance).toBeVisible();
     fireEvent.click(acceptance);
     expect(
-      screen.getByText('已为 2 个业务流程生成本地验收用例。'),
+      screen.getByText(
+        '已为 2 个业务流程生成本地验收用例；生成用例不代表目标 HTTP 验收通过。',
+      ),
     ).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '复制 OpenAPI' }));
     await waitFor(() =>
@@ -967,8 +969,8 @@ it('opens and refocuses preflight without losing the previous artifact', () => {
   recheck.focus();
   rerender(<DeliverySheet {...props} checkRequest={1} checkCurrent={false} />);
   expect(recheck).toHaveFocus();
-  expect(screen.getByText('演练示例 3 / 3 步')).toBeVisible();
-  expect(screen.getByText('可联调前缀 1 / 3 步')).toBeVisible();
+  expect(screen.getByText('示例数据齐备 3 / 3 步')).toBeVisible();
+  expect(screen.getByText('已编译前缀 1 / 3 步')).toBeVisible();
   const clickArtifact = () => {
     const tab = screen.getByRole('tab', { name: 'Bruno 黑盒验收' });
     fireEvent.mouseDown(tab, { button: 0 });
@@ -1307,7 +1309,10 @@ it('opens from the current journey step and preserves a selected case on tool re
   const { rerender } = render(show(false, 'late#1'));
   rerender(show(true, 'late#1'));
   expect(
-    list().getByRole('button', { name: /正向 · 第 3 步/, pressed: true }),
+    list().getByRole('button', {
+      name: /正向 HTTP 请求 · 第 3 步/,
+      pressed: true,
+    }),
   ).toBeVisible();
   const negative = { name: /规则反例.*退款时效已过/ };
   fireEvent.click(list().getByRole('button', negative));
@@ -1319,7 +1324,10 @@ it('opens from the current journey step and preserves a selected case on tool re
   rerender(show(false, 'late#3'));
   rerender(show(true, 'late#3'));
   expect(
-    list().getByRole('button', { name: /正向 · 第 4 步/, pressed: true }),
+    list().getByRole('button', {
+      name: /正向业务步 · 第 4 步/,
+      pressed: true,
+    }),
   ).toBeVisible();
 });
 

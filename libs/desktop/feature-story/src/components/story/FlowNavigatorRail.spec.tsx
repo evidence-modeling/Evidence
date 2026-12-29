@@ -15,6 +15,7 @@ import {
 import {
   createDomainGraph,
   createWorkspaceSearchRecords,
+  type FlowPrefixProgress,
 } from '@evidence/model-core';
 import { buildStorySearchIndex } from '../../model/storySearch';
 import { flowReviewPreview } from '@evidence/desktop-testing/liveDelivery';
@@ -36,11 +37,21 @@ describe('FlowNavigatorRail', () => {
     doc.stories = [branch, main];
     const onSelectFlow = vi.fn(),
       onPreviewStep = vi.fn();
+    const refundFlow = flowReviewPreview().storyFlows.find(
+      ({ storyId }) => storyId === branch.id,
+    )!;
     const props = {
       stories: doc.stories,
       selectedStoryId: null,
       onSelectFlow,
       onPreviewStep,
+      coverage: [{ ...refundFlow, steps: refundFlow.steps.slice(0, 3) }],
+      flowProgress: new Map([
+        [
+          branch.id,
+          { compiledCount: 3, totalCount: 3, modelingReadyPrefixLength: 3 },
+        ],
+      ]),
     };
     const { rerender } = render(<FlowNavigatorRail {...props} />);
     const root = screen.getByRole('complementary', { name: '业务流' });
@@ -63,8 +74,9 @@ describe('FlowNavigatorRail', () => {
       expect(button.children.length).toBeLessThanOrEqual(3);
     }
     const branchButton = within(tree).getByRole('treeitem', {
-      name: /违约 · 逾期交货/,
+      name: '违约 · 逾期交货 · HTTP 绑定 3/3 · 已编译 3/3',
     });
+    expect(branchButton).toHaveTextContent('HTTP 绑定 3/3 · 已编译 3/3');
     expect(branchButton).toHaveAttribute(
       'title',
       expect.stringContaining('自第 2 步转入'),
@@ -238,11 +250,17 @@ describe('FlowNavigatorRail', () => {
       forkedFrom: { storyId: main.id, stepId: main.steps[1]!.id },
     };
     const bound = flowReviewPreview().storyFlows[0]!;
-    const progress = new Map([
+    const progress = new Map<string, FlowPrefixProgress>([
       [
         fragment.id,
-        { compiledCount: 0, totalCount: 1, frontierStepSequence: 1 },
+        {
+          compiledCount: 0,
+          totalCount: 1,
+          frontierStepSequence: 1,
+          modelingReadyPrefixLength: 0,
+        },
       ],
+      [main.id, { compiledCount: 0, totalCount: 1 }],
     ]);
     const coverage = [main, preContract, fragment, branch].map((story) => ({
       ...bound,
@@ -292,11 +310,15 @@ describe('FlowNavigatorRail', () => {
       screen.getByRole('treeitem', { name: /签约前 · 前期故事/ }),
     ).toBeVisible();
     expect(
-      screen.getByRole('treeitem', { name: /主线 · 采购履约流/ }),
-    ).toBeVisible();
+      screen.getByRole('treeitem', {
+        name: '主线 · 采购履约流 · HTTP 绑定 1/1 · 编译未核对',
+      }),
+    ).toHaveTextContent('HTTP 绑定 1/1 · 编译未核对');
     expect(
-      screen.getByRole('treeitem', { name: /片段 · 支撑故事/ }),
-    ).toBeVisible();
+      screen.getByRole('treeitem', {
+        name: '片段 · 支撑故事 · HTTP 绑定 1/1 · 已编译 0/1',
+      }),
+    ).toHaveTextContent('HTTP 绑定 1/1 · 已编译 0/1');
     expect(screen.getByRole('searchbox')).toBeVisible();
     const unready = screen.getByRole('button', { name: '仅未就绪' });
     fireEvent.click(unready);

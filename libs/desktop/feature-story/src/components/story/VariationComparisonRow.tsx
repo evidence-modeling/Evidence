@@ -614,7 +614,7 @@ export function VariationComparisonRow({
                             结果 · {scene.documentCard.statusLabel}
                             {scene.acceptanceStatus &&
                               (engineering || row.resultChanged) &&
-                              ` · ${ACCEPTANCE_STATUS_LABELS[scene.acceptanceStatus]}`}
+                              ` · ${ACCEPTANCE_STATUS_LABELS[scene.acceptanceStatus].label}`}
                           </p>
                           {item.result && !item.calculation && (
                             <p className="font-semibold tabular-nums">

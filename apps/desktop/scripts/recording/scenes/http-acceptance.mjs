@@ -239,7 +239,7 @@ export default {
       await d.click(
         d.page
           .getByRole('banner', { name: '工作台顶栏' })
-          .getByRole('button', { name: /^交付就绪/ }),
+          .getByRole('button', { name: '交付 · 模型检查通过', exact: true }),
       );
       const sheet = d.page.getByRole('dialog', {
         name: '交付中心',

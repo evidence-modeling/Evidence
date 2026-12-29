@@ -35,6 +35,36 @@ import {
 } from '../../state/useStoryReviewComments';
 import { StepEngineeringXRay } from './StepEngineeringXRay';
 
+const modelWithHandoff = () => {
+  const model = createDesktopStoryFixture();
+  const story = model.stories[0]!;
+  const request = story.steps[1]!;
+  request.values.expired_at = '2026-11-11T18:00:00+08:00';
+  const { document } = createModelSession({ document: model }).dispatch({
+    operator: 'grow_fulfillment',
+    input: {
+      contractContextRef: story.primaryContextRef!,
+      breachOutcomes: [
+        {
+          requestRef: request.workObjectRef,
+          condition: '未按期交付',
+          breachRule: deliveryTimeoutRule,
+          forkSource: {
+            storyId: story.id,
+            stepId: request.id,
+            asOf: '2026-11-12T18:00:00+08:00',
+          },
+          outcome: {
+            kind: 'terminal',
+            terminalRemedyKind: 'arbitration',
+            handoff: { name: 'Arbitration Referral', label: '仲裁移交凭证' },
+          },
+        },
+      ],
+    },
+  });
+  return structuredClone(document);
+};
 const setup = async ({
   empty = false,
   noRules = false,
@@ -61,6 +91,9 @@ const setup = async ({
   model = createDesktopStoryFixture(),
   initialFlow = storyFlow(),
   initialAnalysis = undefined as StoryPlaybackOptions['analysis'],
+  deliveryProgress = undefined as React.ComponentProps<
+    typeof StoryDrawer
+  >['deliveryProgress'],
   drawerPlayback = (playback: StoryPlaybackController) => playback,
 } = {}) => {
   vi.useFakeTimers();
@@ -127,7 +160,9 @@ const setup = async ({
           : [
               flow,
               ...resolveStoryTraces(liveDocument).filter(
-                (trace) => trace.kind === 'breach_branch',
+                (trace) =>
+                  trace.kind === 'breach_branch' &&
+                  trace.flowId !== flow.flowId,
               ),
             ],
       [liveDocument],
@@ -154,6 +189,7 @@ const setup = async ({
               ?.flowTitle
           }
           playback={drawerPlayback(playback)}
+          deliveryProgress={deliveryProgress}
           aiConfigured={aiConfigured}
           onConfigureAi={onConfigureAi}
           onOpenBranchEntity={onOpenBranchEntity}
@@ -262,8 +298,14 @@ describe('StoryDrawer', () => {
 
   it('cancels autoplay from the pause button and can explicitly resume', async () => {
     const { flow } = await setup();
-    const transport = within(screen.getByRole('group', { name: '故事演练' }));
-    fireEvent.click(transport.getByRole('button', { name: '开始演练' }));
+    const controls = screen.getByRole('group', { name: '故事演练' });
+    expect(controls).toHaveAccessibleDescription(
+      '按顺序查看故事步骤，不发送 HTTP 请求。',
+    );
+    const transport = within(controls);
+    const play = transport.getByRole('button', { name: '开始演练' });
+    expect(play).toHaveTextContent('开始演练');
+    fireEvent.click(play);
     fireEvent.click(transport.getByRole('button', { name: '暂停演练' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(STORY_REHEARSAL_INTERVAL * 2);
@@ -297,7 +339,7 @@ describe('StoryDrawer', () => {
     expect(
       timeline.querySelectorAll('[data-story-step] [data-story-step-index]'),
     ).toHaveLength(0);
-    expect(screen.getByText('示例就绪状态未知')).toBeVisible();
+    expect(screen.getByText('编译未核对')).toBeVisible();
     expect(screen.queryByText('已编译', { exact: false })).toBeNull();
     expect(screen.queryByLabelText('业务检查器')).toBeNull();
     expect(
@@ -309,7 +351,9 @@ describe('StoryDrawer', () => {
     const { flow, read, updateAnalysis } = await setup({
       initialAnalysis: { kind: 'pending' },
     });
-    expect(screen.getByText('正在分析示例就绪状态…')).toBeVisible();
+    expect(
+      screen.getByRole('progressbar', { name: '正在分析流程' }),
+    ).toBeVisible();
     expect(currentStep()).toHaveAttribute(
       'data-story-step-key',
       flow.steps[0]!.ref,
@@ -359,8 +403,8 @@ describe('StoryDrawer', () => {
     const { flow, read } = await setup({
       initialAnalysis: { kind: 'error', message: '交付分析暂不可用', retry },
     });
-    expect(screen.getByText('示例就绪分析失败')).toBeVisible();
-    expect(screen.queryByText('示例就绪状态未知')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('流程分析失败');
+    expect(screen.queryByText('编译未核对')).toBeNull();
     expect(screen.queryByRole('button', { name: /补全前/ })).toBeNull();
     await act(async () =>
       fireEvent.click(screen.getByRole('button', { name: '下一步' })),
@@ -369,7 +413,7 @@ describe('StoryDrawer', () => {
       'data-story-step-key',
       flow.steps[1]!.ref,
     );
-    fireEvent.click(screen.getByRole('button', { name: '重试就绪分析' }));
+    fireEvent.click(screen.getByRole('button', { name: '重试流程分析' }));
     expect(retry).toHaveBeenCalledOnce();
     expect(read).toHaveBeenCalledOnce();
   });
@@ -428,6 +472,49 @@ describe('StoryDrawer', () => {
     expect(screen.queryByText('这条业务流尚无争议考题。')).toBeNull();
   });
 
+  it('uses the compiler total while keeping a saved automatic-expiry handoff in the walkthrough', async () => {
+    const model = modelWithHandoff();
+    model.relationships.find(
+      ({ terminalRemedyKind }) => terminalRemedyKind === 'arbitration',
+    )!.terminalRemedyKind = 'auto_expire';
+    const flow = resolveStoryTraces(model).find(
+      ({ kind }) => kind === 'breach_branch',
+    )!;
+    const { updateAnalysis } = await setup({
+      model,
+      initialFlow: flow,
+      initialAnalysis: {
+        kind: 'ready',
+        flows: [
+          {
+            flowId: flow.flowId,
+            prefixProgress: {
+              compiledCount: 2,
+              totalCount: 3,
+              modelingReadyPrefixLength: 2,
+            },
+            gapSlots: [],
+            steps: flow.steps.slice(0, 2).map(({ ref }) => ({
+              stepRef: ref,
+              acceptanceStatus: 'compiled',
+              gapSlots: [],
+            })),
+          },
+        ],
+      },
+      deliveryProgress: { total: 2, compiled: 2, exampleReady: 2 },
+    });
+    expect(currentStep()).toHaveAttribute('data-story-step', '3');
+    expect(screen.getByRole('article', { name: '业务单据' })).toHaveTextContent(
+      '仲裁移交凭证',
+    );
+    const analysis = screen.getByRole('group', { name: '流程分析' });
+    expect(analysis).toHaveTextContent('示例数据齐备 2/2 步');
+    expect(analysis).toHaveTextContent('已编译 2/2 步');
+    updateAnalysis({ kind: 'pending' });
+    expect(analysis).not.toHaveTextContent('已编译');
+  });
+
   it('focuses the blocking step and sends its specific gap as a spatial pointer', async () => {
     const flow = storyFlow();
     const slot = {
@@ -473,7 +560,7 @@ describe('StoryDrawer', () => {
     const { onGapSlot } = await setup({
       initialAnalysis: { kind: 'ready', flows: [analysis] },
     });
-    expect(screen.getByText('已编译', { exact: false })).toHaveTextContent(
+    expect(screen.getByRole('group', { name: '流程分析' })).toHaveTextContent(
       '已编译 1/3 步',
     );
     fireEvent.click(
@@ -501,7 +588,7 @@ describe('StoryDrawer', () => {
     await act(async () =>
       fireEvent.click(screen.getByRole('button', { name: '下一步' })),
     );
-    expect(screen.getByText(/本步已就绪，等待前序第 2 步/)).toBeVisible();
+    expect(screen.getByText('等待前序第 2 步补齐后再编译本步。')).toBeVisible();
   });
   it('proposes the whole ready rehearsal range without jumping to a step', async () => {
     const flow = storyFlow();
@@ -991,35 +1078,7 @@ describe('StoryDrawer', () => {
   });
 
   it('reopens the agreed handoff from an offline trigger and keeps its inherited anchor read-only', async () => {
-    const model = createDesktopStoryFixture();
-    model.stories[0]!.steps[1]!.values.expired_at = '2026-11-11T18:00:00+08:00';
-    const { document } = createModelSession({ document: model }).dispatch({
-      operator: 'grow_fulfillment',
-      input: {
-        contractContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
-        breachOutcomes: [
-          {
-            requestRef: '9f790b4d-f91f-59f1-afa0-5408679f49dd',
-            condition: '未按期交付',
-            breachRule: deliveryTimeoutRule,
-            forkSource: {
-              storyId: 'procurement',
-              stepId: 'step-2',
-              asOf: '2026-11-12T18:00:00+08:00',
-            },
-            outcome: {
-              kind: 'terminal',
-              terminalRemedyKind: 'arbitration',
-              handoff: { name: 'Arbitration Referral', label: '仲裁移交凭证' },
-            },
-          },
-        ],
-      },
-    });
-    await setup({
-      model: structuredClone(document),
-      aiConfigured: false,
-    });
+    await setup({ model: modelWithHandoff(), aiConfigured: false });
     fireEvent.click(screen.getByRole('button', { name: /下一步/ }));
     await act(async () => undefined);
     showWhatIf();

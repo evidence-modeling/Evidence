@@ -69,13 +69,13 @@ function AcceptanceSyncDetails({
   return (
     <details className="min-w-0 [overflow-wrap:anywhere]">
       <summary className="cursor-pointer rounded-full border border-info-border bg-info-subtle px-2.5 py-1 text-info">
-        验收准备 · {label}
+        验收用例生成 · {label}
       </summary>
       <p className="mt-1 text-secondary-foreground">
         {acceptance?.kind === 'synced'
-          ? `已为 ${acceptance.flows} 个业务流程生成本地验收用例。`
+          ? `已为 ${acceptance.flows} 个业务流程生成本地验收用例；生成用例不代表目标 HTTP 验收通过。`
           : acceptance?.kind === 'empty'
-            ? '没有声明可生成的验收场景。'
+            ? '当前模型未生成可同步的验收用例。'
             : acceptance?.kind === 'blocked' || acceptance?.kind === 'failed'
               ? acceptance.error
               : '等待当前磁盘模型的投影。'}

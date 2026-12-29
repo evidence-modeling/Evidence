@@ -93,13 +93,13 @@ async function plannedAcceptance(d, delivery, source) {
   await d.click(source.getByRole('button', exact('查看 Bruno 验收步骤')));
   const list = delivery.getByRole('list', exact('验收用例'));
   const selected = list.getByRole('button', {
-    name: /正向 · .*验收《客户合格验收确认》.*预期 HTTP 201 · 本次联调 未运行/,
+    name: /正向 HTTP 请求 · .*验收《客户合格验收确认》.*预期 HTTP 201 · 执行回执 未运行/,
     pressed: true,
   });
   const row = selected.locator('xpath=ancestor::li[1]');
   await d.click(row.getByRole('button', exact('查看详情')));
   await row
-    .getByRole('region', exact('本次联调'))
+    .getByRole('region', exact('执行回执'))
     .getByText('未运行', { exact: true })
     .waitFor();
   const json = row.getByLabel('编译验收请求', { exact: true });
@@ -195,13 +195,13 @@ async function plannedRejection(d, delivery) {
   );
   const list = delivery.getByRole('list', exact('验收用例'));
   const selected = list.getByRole('button', {
-    name: /提交只读字段「revenue_fen」.*预期 HTTP 422 · 本次联调 未运行/,
+    name: /提交只读字段「revenue_fen」.*预期 HTTP 422 · 执行回执 未运行/,
   });
   await d.click(selected);
   const row = selected.locator('xpath=ancestor::li[1]');
   await d.click(row.getByRole('button', exact('查看详情')));
   await row
-    .getByRole('region', exact('本次联调'))
+    .getByRole('region', exact('执行回执'))
     .getByText('未运行', { exact: true })
     .waitFor();
   const request = await readJSON(row.getByLabel('请求体', { exact: true }));

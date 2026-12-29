@@ -220,14 +220,10 @@ export function FlowNavigatorRail({
   const groups = useMemo(() => buildStoryFlowGroups(stories), [stories]);
   const countsByFlow = useMemo(() => {
     const counts = new Map<string, FlowNavigatorCoverage>();
-    for (const { storyId, steps, journey } of coverage ?? []) {
-      const local = journey
-        ? steps
-        : steps.filter(({ origin }) => origin === 'local');
-      counts.set(storyId, {
-        bound: local.filter(({ routeId }) => routeId !== null).length,
-        total: local.length,
-      });
+    for (const { storyId, steps } of coverage ?? []) {
+      let bound = 0;
+      for (const { routeId } of steps) if (routeId !== null) bound++;
+      counts.set(storyId, { bound, total: steps.length });
     }
     return counts;
   }, [coverage]);

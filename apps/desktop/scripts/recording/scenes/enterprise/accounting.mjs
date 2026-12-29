@@ -27,7 +27,7 @@ const row = (scope, name) =>
 const valueCell = (record) => record.getByRole('cell').first();
 
 const desktopError = (d) =>
-  d.page.getByText(/实时模型同步失败|CLI 连接中断|示例就绪分析失败/).first();
+  d.page.getByText(/实时模型同步失败|CLI 连接中断|流程分析失败/).first();
 
 async function requireConnected(d) {
   const error = desktopError(d);
@@ -38,13 +38,13 @@ async function desktop(d) {
   await openFlow(d, flow, '财务核算全程');
   const signingStep = d.story.locator(`[data-story-step-key="${signing}"]`);
   await d.check('财务核算全程 · 第 113 步已编译', async () => {
-    const ready = d.story.getByRole('status').filter({
-      hasText: /(?:已编译|示例就绪)\s*113\/113\s*步/,
-    });
+    const ready = d.story
+      .getByRole('group', { name: '流程分析', exact: true })
+      .filter({ hasText: /已编译\s*113\/113\s*步/ });
     await ready.or(desktopError(d)).first().waitFor({ timeout: 60000 });
     await requireConnected(d);
     // The summary is roll-up evidence; the step's own status must also be compiled.
-    const compiled = signingStep.locator('[title="已就绪"]');
+    const compiled = signingStep.getByTitle('已编译', exact);
     await compiled.waitFor();
     return {
       status: await ready.innerText(),

@@ -227,6 +227,17 @@ function StoryTree({
           const { story } = row;
           const summary = branchSummary(row);
           const counts = coverage.get(id);
+          const progress = flowProgress?.get(id);
+          const compiled =
+            progress?.modelingReadyPrefixLength === undefined
+              ? undefined
+              : progress;
+          const compilationLabel = compiled
+            ? `已编译 ${compiled.compiledCount}/${compiled.totalCount}`
+            : '编译未核对';
+          const deliveryLabel = counts
+            ? `HTTP 绑定 ${counts.bound}/${counts.total} · ${compilationLabel}`
+            : compilationLabel;
           const badge =
             STORY_ROLE_BADGES[
               storyRoleOf(story, contextKind, terminalWorkObjectRefs)
@@ -236,7 +247,7 @@ function StoryTree({
               {...item?.getProps()}
               key={id}
               type="button"
-              aria-label={`${badge.label} · ${story.title}${counts ? ` · 验收覆盖 ${counts.bound}/${counts.total}` : ''}${flowProgress?.get(id) ? ` · 已编译 ${flowProgress.get(id)?.compiledCount}/${flowProgress.get(id)?.totalCount}` : ''}`}
+              aria-label={`${badge.label} · ${story.title} · ${deliveryLabel}`}
               aria-selected={isSelected}
               aria-owns={isFolder && expanded ? branchGroupId : undefined}
               title={[story.title, summary].filter(Boolean).join(' · ')}
@@ -270,13 +281,18 @@ function StoryTree({
                 ) : (
                   <BookOpen className="size-3.5" />
                 )}
-                {flowProgress?.get(id) && (
+                {compiled && (
                   <span className="absolute -right-0.5 -bottom-0.5 flex rounded-full bg-surface">
-                    <FlowStatusDot progress={flowProgress.get(id)} />
+                    <FlowStatusDot progress={compiled} />
                   </span>
                 )}
               </span>
-              <span className="min-w-0 flex-1 truncate">{story.title}</span>
+              <span className="grid min-w-0 flex-1">
+                <span className="truncate">{story.title}</span>
+                <span className="text-[10px] leading-tight font-normal wrap-anywhere text-muted-foreground tabular-nums">
+                  {deliveryLabel}
+                </span>
+              </span>
               {!isFolder && (
                 <Badge
                   variant={badge.variant}

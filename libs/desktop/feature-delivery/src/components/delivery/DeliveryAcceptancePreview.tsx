@@ -331,9 +331,9 @@ export function DeliveryAcceptancePreview({
               {filterNotice}
             </p>
           )}
-          <dl className="grid gap-x-4 gap-y-2 rounded-md border border-border bg-muted/40 px-3 py-2 @lg/delivery-main:grid-cols-2">
+          <dl className="grid gap-x-4 gap-y-2 rounded-md border border-border bg-muted/40 px-3 py-2 @lg/delivery-main:grid-cols-3">
             <div>
-              <dt className="font-medium">验收准备</dt>
+              <dt className="font-medium">验收用例生成</dt>
               <dd className="text-muted-foreground">
                 {[
                   counts.businessSteps + ' 个业务步骤',
@@ -341,20 +341,27 @@ export function DeliveryAcceptancePreview({
                     compiledCount + ' 条已编译 HTTP 请求',
                   counts.negative + ' 个反例',
                   readiness &&
-                    '可执行前缀 ' + readiness.compiledPrefixLength + ' 步',
+                    '已编译前缀 ' + readiness.compiledPrefixLength + ' 步',
                 ]
                   .filter(Boolean)
                   .join(' · ')}
               </dd>
             </div>
             <div>
-              <dt className="font-medium">服务实测</dt>
+              <dt className="font-medium">内置模拟服务</dt>
+              <dd className="text-muted-foreground">
+                {receiptsBySource.stub
+                  ? `${receiptsBySource.stub} 条本地模拟回执`
+                  : '无当前模拟回执'}
+                {' · 不计入目标 HTTP 验收'}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-medium">目标 HTTP 验收</dt>
               <dd className="text-muted-foreground">
                 {receiptsBySource.backend
                   ? `${receiptsBySource.backend} 条服务实测回执`
                   : '无当前后端回执'}
-                {receiptsBySource.stub > 0 &&
-                  ` · ${receiptsBySource.stub} 条本地模拟回执`}
               </dd>
               {!receiptsBySource.backend && onDebugStep && (
                 <dd className="text-muted-foreground">
@@ -372,6 +379,21 @@ export function DeliveryAcceptancePreview({
                 {cases.map((item, index) => {
                   const selected = item === active;
                   const target = item.target;
+                  const typeLabel =
+                    item.type === 'negative'
+                      ? caseTypeLabel(item)
+                      : item.compiled
+                        ? '正向 HTTP 请求'
+                        : '正向业务步';
+                  const stepLabel =
+                    item.sequence === undefined
+                      ? undefined
+                      : `${item.type === 'negative' ? '源自第' : '第'} ${item.sequence} 步`;
+                  const expectedLabel =
+                    item.expectedStatus === undefined
+                      ? '预期未生成'
+                      : `预期 HTTP ${item.expectedStatus}`;
+                  const executionLabel = receiptLabel(item);
                   const flowId = item.selection.storyId;
                   const showFlow =
                     storyId === null &&
@@ -398,14 +420,12 @@ export function DeliveryAcceptancePreview({
                           aria-label={[
                             storyId === null &&
                               flowTitles.get(item.selection.storyId),
-                            caseTypeLabel(item),
-                            item.sequence !== undefined &&
-                              '第 ' + item.sequence + ' 步',
+                            typeLabel,
+                            stepLabel,
                             item.title,
                             routeLabel(item),
-                            item.expectedStatus !== undefined &&
-                              '预期 HTTP ' + item.expectedStatus,
-                            '执行回执 ' + receiptLabel(item),
+                            expectedLabel,
+                            '执行回执 ' + executionLabel,
                             item.unavailableReason,
                           ]
                             .filter(Boolean)
@@ -414,10 +434,9 @@ export function DeliveryAcceptancePreview({
                           onClick={select}
                         >
                           <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px]">
-                            {item.sequence !== undefined && (
+                            {stepLabel && (
                               <span className="font-medium tabular-nums">
-                                {item.type === 'negative' ? '源自第 ' : '第 '}
-                                {item.sequence} 步
+                                {stepLabel}
                               </span>
                             )}
                             <strong
@@ -430,19 +449,13 @@ export function DeliveryAcceptancePreview({
                               {item.title}
                             </strong>
                             <span className="text-muted-foreground">
-                              {item.type === 'positive'
-                                ? item.compiled
-                                  ? '正向 HTTP 请求'
-                                  : '业务步'
-                                : caseTypeLabel(item)}
+                              {typeLabel}
                             </span>
                             <span className="text-muted-foreground">
-                              {item.expectedStatus !== undefined
-                                ? '预期 HTTP ' + item.expectedStatus
-                                : '预期未生成'}
+                              {expectedLabel}
                             </span>
                             <span className="text-muted-foreground">
-                              {receiptLabel(item)}
+                              {executionLabel}
                             </span>
                           </span>
                           {item.route && (

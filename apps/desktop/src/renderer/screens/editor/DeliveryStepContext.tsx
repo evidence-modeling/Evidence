@@ -53,7 +53,7 @@ export function DeliveryStepContext({
         <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 wrap-anywhere text-muted-foreground">
           <dt>模型检查</dt>
           <dd>{current ? localStatus(findings) : '正在核对本步。'}</dd>
-          <dt>离线演练</dt>
+          <dt>示例数据</dt>
           <dd>
             {!current || hasExample === undefined
               ? '示例待检查'
@@ -68,12 +68,12 @@ export function DeliveryStepContext({
       <div className="flex flex-wrap items-center gap-2">
         {progress?.exampleReady !== undefined && (
           <span>
-            示例 {progress.exampleReady}/{progress.total}
+            示例数据齐备 {progress.exampleReady}/{progress.total} 步
           </span>
         )}
         {progress?.compiled !== undefined && (
           <span>
-            验收准备 · 可执行前缀 {progress.compiled} 步
+            验收准备 · 已编译前缀 {progress.compiled} 步
             {binding &&
               frontier !== undefined &&
               frontier < binding.sequence &&

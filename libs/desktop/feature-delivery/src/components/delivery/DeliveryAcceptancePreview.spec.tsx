@@ -316,7 +316,7 @@ it('opens a counterexample next to its own step without first selecting the row'
     .closest('li')!;
   const previous = rows[rows.indexOf(row) - 1]!;
   expect(
-    within(previous).getByRole('button', { name: /正向 · 第 3 步/ }),
+    within(previous).getByRole('button', { name: /正向 HTTP 请求 · 第 3 步/ }),
   ).toBeVisible();
   expect(debug).not.toHaveBeenCalled();
   fireEvent.click(within(row).getByRole('button', { name: /^打开联调/ }));
@@ -415,6 +415,8 @@ it('uses assertion outcomes for the current negative receipt and checks runtime 
   } as const;
   rerender(show(snapshot([derivedCase.id]), false, target));
   expect(result()).toHaveTextContent('服务实测回执 · 通过 · HTTP 403');
+  expect(screen.getByText('目标 HTTP 验收')).toBeVisible();
+  expect(screen.getByText('1 条服务实测回执')).toBeVisible();
   const contextId = analysis.reviewRoutes.find(
     ({ id }) => id === 'refund',
   )!.contextRef!;
@@ -425,6 +427,11 @@ it('uses assertion outcomes for the current negative receipt and checks runtime 
     }),
   );
   expect(result()).toHaveTextContent('本地模拟回执 · 通过 · HTTP 403');
+  expect(screen.queryByText(/条服务实测回执/)).toBeNull();
+  expect(
+    screen.getByText('1 条本地模拟回执 · 不计入目标 HTTP 验收'),
+  ).toBeVisible();
+  expect(screen.getByText('无当前后端回执')).toBeVisible();
   const upstream = snapshot([derivedCase.id]);
   upstream.caseReceipts[derivedCase.id] = {
     ...upstream.caseReceipts[derivedCase.id]!,

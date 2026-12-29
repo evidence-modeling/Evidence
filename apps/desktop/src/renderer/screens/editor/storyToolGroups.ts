@@ -142,7 +142,7 @@ export function buildStoryToolGroups({
       label: '交付',
       actions: [
         tool('story.diagnostics', {
-          hint: deliveryProgress && '示例 ' + deliveryProgress,
+          hint: deliveryProgress && '示例数据齐备 ' + deliveryProgress,
         }),
         tool('chain.debug', {
           hint: '工程视角',

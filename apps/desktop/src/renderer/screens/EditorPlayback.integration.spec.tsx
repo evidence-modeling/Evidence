@@ -769,7 +769,9 @@ describe('Editor playback', () => {
     expect(
       await stage.findByText(alternate.steps[0]!.narration!),
     ).toBeVisible();
-    expect(stage.getByText('正在分析示例就绪状态…')).toBeVisible();
+    expect(
+      stage.getByRole('progressbar', { name: '正在分析流程' }),
+    ).toBeVisible();
     fireEvent.click(stage.getByRole('button', { name: '下一步' }));
     expect(
       await stage.findByText(alternate.steps[1]!.narration!),
@@ -791,7 +793,7 @@ describe('Editor playback', () => {
         error: '交付分析失败',
       }),
     );
-    expect(await stage.findByText('示例就绪分析失败')).toBeVisible();
+    expect(await stage.findByText('流程分析失败')).toBeVisible();
     expect(stage.getByText(alternate.steps[1]!.narration!)).toBeVisible();
     const primaryName = / · 采购履约流(?: ·|$)/;
     const navigation = await selectCanvasFlow(primaryName);
