@@ -145724,6 +145724,2962 @@
               ]
             }
           ]
+        },
+        {
+          "type": "frame",
+          "id": "gtFS1",
+          "x": 43300,
+          "y": 10100,
+          "name": "06a · 业务首页 · 讲讲你的业务",
+          "width": 1440,
+          "height": 900,
+          "fill": "$ui:background",
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "type": "frame",
+              "id": "BI0kV",
+              "name": "项目与保存状态",
+              "width": "fill_container",
+              "height": 55,
+              "gap": 12,
+              "padding": [
+                0,
+                28
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "T3GUUD",
+                  "name": "layers",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "layers",
+                  "fill": "$ui:primary"
+                },
+                {
+                  "type": "text",
+                  "id": "NC9mY",
+                  "name": "Evidence",
+                  "fill": "$ui:foreground",
+                  "fontFamily": "Inter",
+                  "fontSize": 16,
+                  "fontWeight": "700",
+                  "lineHeight": 1.5,
+                  "content": "Evidence"
+                },
+                {
+                  "type": "frame",
+                  "id": "zsBVy",
+                  "name": "弹性间距",
+                  "width": "fill_container",
+                  "height": 1,
+                  "layout": "vertical"
+                },
+                {
+                  "type": "text",
+                  "id": "eqEbJ",
+                  "name": "打开项目",
+                  "fill": "$ui:foreground",
+                  "fontFamily": "Inter",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "lineHeight": 1.5,
+                  "content": "打开项目"
+                },
+                {
+                  "type": "icon",
+                  "id": "GaHzr",
+                  "name": "settings",
+                  "width": 17,
+                  "height": 17,
+                  "library": "lucide",
+                  "icon": "settings",
+                  "fill": "$ui:muted-foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "zAX7D",
+              "name": "分隔线",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$ui:border",
+              "layout": "vertical"
+            },
+            {
+              "type": "frame",
+              "id": "psVAU",
+              "name": "业务原文",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 18,
+              "padding": [
+                138,
+                310,
+                0,
+                310
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "Rzfj4",
+                  "name": "讲讲你的业务",
+                  "fill": "$ui:foreground",
+                  "fontFamily": "Inter",
+                  "fontSize": 31,
+                  "fontWeight": "600",
+                  "lineHeight": 1.5,
+                  "content": "讲讲你的业务"
+                },
+                {
+                  "type": "text",
+                  "id": "i5lKxT",
+                  "name": "从一笔真实的生意讲起。谁做了什么，后来发生了什么？",
+                  "fill": "$ui:muted-foreground",
+                  "fontFamily": "Inter",
+                  "fontSize": 16,
+                  "fontWeight": "400",
+                  "lineHeight": 1.5,
+                  "content": "从一笔真实的生意讲起。谁做了什么，后来发生了什么？"
+                },
+                {
+                  "type": "frame",
+                  "id": "c7xAXA",
+                  "name": "讲述输入",
+                  "width": "fill_container",
+                  "height": 218,
+                  "stroke": "$ui:border",
+                  "strokeWidth": 1,
+                  "cornerRadius": 10,
+                  "layout": "vertical",
+                  "gap": 16,
+                  "padding": 22,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "q6tjZ",
+                      "name": "我们是一家知识付费平台，叫溪桥课堂，主要销售技术专栏。",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 17,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "我们是一家知识付费平台，叫溪桥课堂，主要销售技术专栏。"
+                    },
+                    {
+                      "type": "text",
+                      "id": "rj9hV",
+                      "name": "比如最近上线了一门《系统设计入门》，售价 39 元。",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 17,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "比如最近上线了一门《系统设计入门》，售价 39 元。"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "SR7dL",
+                      "name": "弹性留白",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "N7vaSA",
+                      "name": "原文与发送",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "Ila3F",
+                          "name": "paperclip",
+                          "width": 17,
+                          "height": 17,
+                          "library": "lucide",
+                          "icon": "paperclip",
+                          "fill": "$ui:muted-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "P2iPCQ",
+                          "name": "添加资料",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "添加资料"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "ss8yz",
+                          "name": "弹性间距",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "jx19Z",
+                          "name": "帮我整理",
+                          "stroke": "$ui:border",
+                          "fill": "$ui:primary",
+                          "cornerRadius": 10,
+                          "gap": 7,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "R7dPRE",
+                              "name": "arrow-up",
+                              "width": 15,
+                              "height": 15,
+                              "library": "lucide",
+                              "icon": "arrow-up",
+                              "fill": "$ui:primary-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "m7eoz",
+                              "name": "帮我整理",
+                              "fill": "$ui:primary-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "lineHeight": 1.5,
+                              "content": "帮我整理"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "JNs2E",
+                  "name": "提示与替代入口",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "ozu00",
+                      "name": "原文会发送给 AI，整理成可以核对的故事。",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "原文会发送给 AI，整理成可以核对的故事。"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "JjXWO",
+                      "name": "弹性间距",
+                      "width": "fill_container",
+                      "height": 1,
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Veb30",
+                      "name": "看看例子",
+                      "fill": "$ui:primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "看看例子"
+                    },
+                    {
+                      "type": "text",
+                      "id": "XR5CQ",
+                      "name": "从模板开始",
+                      "fill": "$ui:primary",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "从模板开始"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "L0Ksq5",
+          "x": 44820,
+          "y": 10100,
+          "name": "06b · 业务故事 · 阅读与纠正",
+          "width": 1440,
+          "height": 900,
+          "fill": "$ui:background",
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "type": "frame",
+              "id": "GxdKA",
+              "name": "项目与保存状态",
+              "width": "fill_container",
+              "height": 55,
+              "gap": 12,
+              "padding": [
+                0,
+                28
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "JbNQk",
+                  "name": "layers",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "layers",
+                  "fill": "$ui:primary"
+                },
+                {
+                  "type": "text",
+                  "id": "uhotx",
+                  "name": "Evidence",
+                  "fill": "$ui:foreground",
+                  "fontFamily": "Inter",
+                  "fontSize": 16,
+                  "fontWeight": "700",
+                  "lineHeight": 1.5,
+                  "content": "Evidence"
+                },
+                {
+                  "type": "text",
+                  "id": "NKUbo",
+                  "name": "  /  溪桥课堂",
+                  "fill": "$ui:foreground",
+                  "fontFamily": "Inter",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "lineHeight": 1.5,
+                  "content": "  /  溪桥课堂"
+                },
+                {
+                  "type": "icon",
+                  "id": "lCjoS",
+                  "name": "chevron-down",
+                  "width": 17,
+                  "height": 17,
+                  "library": "lucide",
+                  "icon": "chevron-down",
+                  "fill": "$ui:muted-foreground"
+                },
+                {
+                  "type": "frame",
+                  "id": "a61bcc",
+                  "name": "弹性间距",
+                  "width": "fill_container",
+                  "height": 1,
+                  "layout": "vertical"
+                },
+                {
+                  "type": "icon",
+                  "id": "Yjvlj",
+                  "name": "check",
+                  "width": 17,
+                  "height": 17,
+                  "library": "lucide",
+                  "icon": "check",
+                  "fill": "$ui:success"
+                },
+                {
+                  "type": "text",
+                  "id": "b7VMRz",
+                  "name": "已保存",
+                  "fill": "$ui:muted-foreground",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "lineHeight": 1.5,
+                  "content": "已保存"
+                },
+                {
+                  "type": "icon",
+                  "id": "xM1ym",
+                  "name": "search",
+                  "width": 17,
+                  "height": 17,
+                  "library": "lucide",
+                  "icon": "search",
+                  "fill": "$ui:muted-foreground"
+                },
+                {
+                  "type": "icon",
+                  "id": "oYAvb",
+                  "name": "ellipsis",
+                  "width": 17,
+                  "height": 17,
+                  "library": "lucide",
+                  "icon": "ellipsis",
+                  "fill": "$ui:muted-foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "GIcxg",
+              "name": "分隔线",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$ui:border",
+              "layout": "vertical"
+            },
+            {
+              "type": "frame",
+              "id": "Ndtrp",
+              "name": "故事工作台",
+              "width": "fill_container",
+              "height": "fill_container",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "oYLXA",
+                  "name": "业务故事导航",
+                  "width": 270,
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": 18,
+                  "padding": [
+                    25,
+                    17
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "tNhVK",
+                      "name": "业务故事",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Js8Lf",
+                          "name": "业务故事",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 16,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "业务故事"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "fB5GS",
+                          "name": "弹性间距",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "icon",
+                          "id": "jmjEW",
+                          "name": "search",
+                          "width": 17,
+                          "height": 17,
+                          "library": "lucide",
+                          "icon": "search",
+                          "fill": "$ui:muted-foreground"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "UWMok",
+                      "name": "当前故事",
+                      "width": "fill_container",
+                      "fill": "$ui:muted",
+                      "cornerRadius": 8,
+                      "gap": 12,
+                      "padding": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "UunUO",
+                          "name": "chevron-down",
+                          "width": 17,
+                          "height": 17,
+                          "library": "lucide",
+                          "icon": "chevron-down",
+                          "fill": "$ui:primary"
+                        },
+                        {
+                          "type": "text",
+                          "id": "AcXjS",
+                          "name": "从试读到全文阅读",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "从试读到全文阅读"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rDD6n",
+                      "name": "了解并试读",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "padding": [
+                        0,
+                        17
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "JvOXO",
+                          "name": "01",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "01"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Tg1Z3",
+                          "name": "了解并试读",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "了解并试读"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "wgUY8",
+                      "name": "购买专栏",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "padding": [
+                        0,
+                        17
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "b95Hx7",
+                          "name": "02",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "02"
+                        },
+                        {
+                          "type": "text",
+                          "id": "qq4Cj",
+                          "name": "购买专栏",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "购买专栏"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "yaB1F",
+                      "name": "支付 39 元",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "padding": [
+                        0,
+                        17
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "XT1MC",
+                          "name": "03",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "03"
+                        },
+                        {
+                          "type": "text",
+                          "id": "F9RtV2",
+                          "name": "支付 39 元",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "支付 39 元"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "LNcct",
+                      "name": "开通阅读权限",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "padding": [
+                        0,
+                        17
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "VN4dt",
+                          "name": "04",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "04"
+                        },
+                        {
+                          "type": "text",
+                          "id": "RvhNH",
+                          "name": "开通阅读权限",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "开通阅读权限"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "N4F5z",
+                      "name": "阅读全文",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "padding": [
+                        0,
+                        17
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "e4OMwh",
+                          "name": "05",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 12,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "05"
+                        },
+                        {
+                          "type": "text",
+                          "id": "qWRsk",
+                          "name": "阅读全文",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "阅读全文"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "oHcpA",
+                      "name": "分隔线",
+                      "width": "fill_container",
+                      "height": 1,
+                      "fill": "$ui:border",
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "m3sVrf",
+                      "name": "统一事项入口",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "GsHeb",
+                          "name": "circle-help",
+                          "width": 17,
+                          "height": 17,
+                          "library": "lucide",
+                          "icon": "circle-help",
+                          "fill": "$ui:muted-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "XU2ID",
+                          "name": "需要我确认",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "lineHeight": 1.5,
+                          "content": "需要我确认"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "q6Zxa",
+                          "name": "弹性间距",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "text",
+                          "id": "jZCfu",
+                          "name": "1",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "1"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "GBE4H",
+                      "name": "还有 2 个问题可讨论",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "还有 2 个问题可讨论"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "YopAf",
+                      "name": "弹性留白",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "g9bf9D",
+                      "name": "查看全部资料  ›",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "查看全部资料  ›"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "vBjoi",
+                  "name": "侧栏边界",
+                  "width": 1,
+                  "height": "fill_container",
+                  "fill": "$ui:border",
+                  "layout": "vertical"
+                },
+                {
+                  "type": "frame",
+                  "id": "JlLsE",
+                  "name": "故事正文",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": 22,
+                  "padding": [
+                    48,
+                    156,
+                    26,
+                    156
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "p5Zk3y",
+                      "name": "故事标题",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "fM9YJ",
+                          "name": "我们是怎么卖专栏的？",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 26,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "我们是怎么卖专栏的？"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "zhrxh",
+                          "name": "弹性间距",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mspgs",
+                          "name": "从头讲一遍",
+                          "stroke": "$ui:border",
+                          "strokeWidth": 1,
+                          "cornerRadius": 10,
+                          "gap": 7,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "dPzSn",
+                              "name": "play",
+                              "width": 15,
+                              "height": 15,
+                              "library": "lucide",
+                              "icon": "play",
+                              "fill": "$ui:foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "pCZi1",
+                              "name": "从头讲一遍",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "lineHeight": 1.5,
+                              "content": "从头讲一遍"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "icon",
+                          "id": "RMh9Z",
+                          "name": "ellipsis",
+                          "width": 17,
+                          "height": 17,
+                          "library": "lucide",
+                          "icon": "ellipsis",
+                          "fill": "$ui:muted-foreground"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "MsQuN",
+                      "name": "按你的描述整理 · 小林是演练中的示例读者",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "按你的描述整理 · 小林是演练中的示例读者"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "M5tgQ",
+                      "name": "分隔线",
+                      "width": "fill_container",
+                      "height": 1,
+                      "fill": "$ui:border",
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "pnR2m",
+                      "name": "小林看到溪桥课堂的《系统设计入门》，售价 39 元。",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 17,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "小林看到溪桥课堂的《系统设计入门》，售价 39 元。"
+                    },
+                    {
+                      "type": "text",
+                      "id": "G06p9",
+                      "name": "他先看了介绍，又试读了几篇文章，觉得内容不错，决定购买。",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 17,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "他先看了介绍，又试读了几篇文章，觉得内容不错，决定购买。"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "O6qtq",
+                      "name": "选中正文 · 第 3 步",
+                      "width": "fill_container",
+                      "fill": "$ui:muted",
+                      "cornerRadius": 9,
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": 18,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "f3hb8",
+                          "name": "小林提交订单，平台开出 39 元的账单。小林付了 39 元。",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "小林提交订单，平台开出 39 元的账单。小林付了 39 元。"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "k6kc7j",
+                          "name": "在这里纠正或追问",
+                          "width": "fill_container",
+                          "gap": 24,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "F30BG",
+                              "name": "这里不对",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "lineHeight": 1.5,
+                              "content": "这里不对"
+                            },
+                            {
+                              "type": "text",
+                              "id": "IXfTf",
+                              "name": "还有其他情况",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "lineHeight": 1.5,
+                              "content": "还有其他情况"
+                            },
+                            {
+                              "type": "text",
+                              "id": "R7Gc0c",
+                              "name": "查看依据",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "lineHeight": 1.5,
+                              "content": "查看依据"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "gNx62",
+                      "name": "确认付款后，平台为小林开通了整门专栏的阅读权限。",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 17,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "确认付款后，平台为小林开通了整门专栏的阅读权限。"
+                    },
+                    {
+                      "type": "text",
+                      "id": "CtqYB",
+                      "name": "他打开一篇不能试读的文章，现在可以读到全文了。",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 17,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "他打开一篇不能试读的文章，现在可以读到全文了。"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "QJhsG",
+                      "name": "确认叙述",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "kng8w",
+                          "name": "故事说得对",
+                          "stroke": "$ui:border",
+                          "strokeWidth": 1,
+                          "cornerRadius": 10,
+                          "gap": 7,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "bK3BY",
+                              "name": "故事说得对",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "lineHeight": 1.5,
+                              "content": "故事说得对"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "rCYrC",
+                          "name": "只核对叙述，不代替规则审批。",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "只核对叙述，不代替规则审批。"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "wGZkO",
+                      "name": "弹性留白",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Z4Nr1Z",
+                      "name": "分隔线",
+                      "width": "fill_container",
+                      "height": 1,
+                      "fill": "$ui:border",
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "HQQMQ",
+                      "name": "一次只问一件事",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "uZ3yd",
+                          "name": "message-circle-question",
+                          "width": 17,
+                          "height": 17,
+                          "library": "lucide",
+                          "icon": "message-circle-question",
+                          "fill": "$ui:primary"
+                        },
+                        {
+                          "type": "text",
+                          "id": "BA0LH",
+                          "name": "购买后，阅读权限有期限吗？",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 16,
+                          "fontWeight": "500",
+                          "lineHeight": 1.5,
+                          "content": "购买后，阅读权限有期限吗？"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "AuQeh",
+                          "name": "弹性间距",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "text",
+                          "id": "xAZOX",
+                          "name": "稍后讨论",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "稍后讨论"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Vo7SJ",
+                      "name": "统一业务输入",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 22,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pS0Re",
+                          "name": "继续讲，或者告诉我哪里不对…",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 16,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "继续讲，或者告诉我哪里不对…"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "eWG7T",
+                          "name": "输入操作",
+                          "width": "fill_container",
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "uuxsM",
+                              "name": "paperclip",
+                              "width": 17,
+                              "height": 17,
+                              "library": "lucide",
+                              "icon": "paperclip",
+                              "fill": "$ui:muted-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "UzBkK",
+                              "name": "支付 39 元  ×",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.5,
+                              "content": "支付 39 元  ×"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "i3ouV",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "layout": "vertical"
+                            },
+                            {
+                              "type": "icon",
+                              "id": "zvmW3",
+                              "name": "history",
+                              "width": 17,
+                              "height": 17,
+                              "library": "lucide",
+                              "icon": "history",
+                              "fill": "$ui:muted-foreground"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "OBTWL",
+                              "name": "发送",
+                              "stroke": "$ui:border",
+                              "fill": "$ui:primary",
+                              "cornerRadius": 10,
+                              "gap": 7,
+                              "padding": [
+                                8,
+                                14
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "KnWEM",
+                                  "name": "arrow-up",
+                                  "width": 15,
+                                  "height": 15,
+                                  "library": "lucide",
+                                  "icon": "arrow-up",
+                                  "fill": "$ui:primary-foreground"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "d3s51y",
+                                  "name": "发送",
+                                  "fill": "$ui:primary-foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.5,
+                                  "content": "发送"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "u5hHw0",
+          "x": 46340,
+          "y": 10100,
+          "name": "06c · 查看依据 · 故事与关系按需展开",
+          "width": 1440,
+          "height": 900,
+          "fill": "$ui:background",
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "type": "frame",
+              "id": "WE8Cj",
+              "name": "项目与保存状态",
+              "width": "fill_container",
+              "height": 55,
+              "gap": 12,
+              "padding": [
+                0,
+                28
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "CEh7h",
+                  "name": "layers",
+                  "width": 24,
+                  "height": 24,
+                  "library": "lucide",
+                  "icon": "layers",
+                  "fill": "$ui:primary"
+                },
+                {
+                  "type": "text",
+                  "id": "c0DZo",
+                  "name": "Evidence",
+                  "fill": "$ui:foreground",
+                  "fontFamily": "Inter",
+                  "fontSize": 16,
+                  "fontWeight": "700",
+                  "lineHeight": 1.5,
+                  "content": "Evidence"
+                },
+                {
+                  "type": "text",
+                  "id": "Vz5XG",
+                  "name": "  /  溪桥课堂",
+                  "fill": "$ui:foreground",
+                  "fontFamily": "Inter",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "lineHeight": 1.5,
+                  "content": "  /  溪桥课堂"
+                },
+                {
+                  "type": "icon",
+                  "id": "vi744",
+                  "name": "chevron-down",
+                  "width": 17,
+                  "height": 17,
+                  "library": "lucide",
+                  "icon": "chevron-down",
+                  "fill": "$ui:muted-foreground"
+                },
+                {
+                  "type": "frame",
+                  "id": "b2r2V",
+                  "name": "弹性间距",
+                  "width": "fill_container",
+                  "height": 1,
+                  "layout": "vertical"
+                },
+                {
+                  "type": "icon",
+                  "id": "VRbzl",
+                  "name": "check",
+                  "width": 17,
+                  "height": 17,
+                  "library": "lucide",
+                  "icon": "check",
+                  "fill": "$ui:success"
+                },
+                {
+                  "type": "text",
+                  "id": "M19fb",
+                  "name": "已保存",
+                  "fill": "$ui:muted-foreground",
+                  "fontFamily": "Inter",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "lineHeight": 1.5,
+                  "content": "已保存"
+                },
+                {
+                  "type": "icon",
+                  "id": "hUOOt",
+                  "name": "search",
+                  "width": 17,
+                  "height": 17,
+                  "library": "lucide",
+                  "icon": "search",
+                  "fill": "$ui:muted-foreground"
+                },
+                {
+                  "type": "icon",
+                  "id": "RgXSO",
+                  "name": "ellipsis",
+                  "width": 17,
+                  "height": 17,
+                  "library": "lucide",
+                  "icon": "ellipsis",
+                  "fill": "$ui:muted-foreground"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Wv8yD",
+              "name": "分隔线",
+              "width": "fill_container",
+              "height": 1,
+              "fill": "$ui:border",
+              "layout": "vertical"
+            },
+            {
+              "type": "frame",
+              "id": "W80me",
+              "name": "正文与右侧资料",
+              "width": "fill_container",
+              "height": "fill_container",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "TFYfX",
+                  "name": "故事正文",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": 22,
+                  "padding": [
+                    50,
+                    68,
+                    26,
+                    68
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Vqf5H",
+                      "name": "故事标题",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "D3J08I",
+                          "name": "我们是怎么卖专栏的？",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 26,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "我们是怎么卖专栏的？"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "x3ruth",
+                          "name": "弹性间距",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "e6Dj69",
+                          "name": "从头讲一遍",
+                          "stroke": "$ui:border",
+                          "strokeWidth": 1,
+                          "cornerRadius": 10,
+                          "gap": 7,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "Ba2AJ",
+                              "name": "play",
+                              "width": 15,
+                              "height": 15,
+                              "library": "lucide",
+                              "icon": "play",
+                              "fill": "$ui:foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "s2ZXhR",
+                              "name": "从头讲一遍",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "lineHeight": 1.5,
+                              "content": "从头讲一遍"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "icon",
+                          "id": "h33Yl",
+                          "name": "ellipsis",
+                          "width": 17,
+                          "height": 17,
+                          "library": "lucide",
+                          "icon": "ellipsis",
+                          "fill": "$ui:muted-foreground"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "vBsTo",
+                      "name": "按你的描述整理 · 小林是演练中的示例读者",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "按你的描述整理 · 小林是演练中的示例读者"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ODtHs",
+                      "name": "分隔线",
+                      "width": "fill_container",
+                      "height": 1,
+                      "fill": "$ui:border",
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "text",
+                      "id": "SRR14",
+                      "name": "小林看到溪桥课堂的《系统设计入门》，售价 39 元。",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 17,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "小林看到溪桥课堂的《系统设计入门》，售价 39 元。"
+                    },
+                    {
+                      "type": "text",
+                      "id": "aIluR",
+                      "name": "他先看了介绍，又试读了几篇文章，觉得内容不错，决定购买。",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 17,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "他先看了介绍，又试读了几篇文章，觉得内容不错，决定购买。"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "D6GRds",
+                      "name": "选中正文 · 第 3 步",
+                      "width": "fill_container",
+                      "fill": "$ui:muted",
+                      "cornerRadius": 9,
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": 18,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "JgrsW",
+                          "name": "小林提交订单，平台开出 39 元的账单。小林付了 39 元。",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "小林提交订单，平台开出 39 元的账单。小林付了 39 元。"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "cDaFN",
+                          "name": "在这里纠正或追问",
+                          "width": "fill_container",
+                          "gap": 24,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "JkzgQ",
+                              "name": "这里不对",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "lineHeight": 1.5,
+                              "content": "这里不对"
+                            },
+                            {
+                              "type": "text",
+                              "id": "oXjB9",
+                              "name": "还有其他情况",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "lineHeight": 1.5,
+                              "content": "还有其他情况"
+                            },
+                            {
+                              "type": "text",
+                              "id": "k5zC49",
+                              "name": "查看依据",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "lineHeight": 1.5,
+                              "content": "查看依据"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "Q3lY2",
+                      "name": "确认付款后，平台为小林开通了整门专栏的阅读权限。",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 17,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "确认付款后，平台为小林开通了整门专栏的阅读权限。"
+                    },
+                    {
+                      "type": "text",
+                      "id": "NJlgR",
+                      "name": "他打开一篇不能试读的文章，现在可以读到全文了。",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 17,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "他打开一篇不能试读的文章，现在可以读到全文了。"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "QCL7p",
+                      "name": "确认叙述",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "Pz1K3",
+                          "name": "故事说得对",
+                          "stroke": "$ui:border",
+                          "strokeWidth": 1,
+                          "cornerRadius": 10,
+                          "gap": 7,
+                          "padding": [
+                            8,
+                            14
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Y8vRJG",
+                              "name": "故事说得对",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "500",
+                              "lineHeight": 1.5,
+                              "content": "故事说得对"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "AQqCU",
+                          "name": "只核对叙述，不代替规则审批。",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "只核对叙述，不代替规则审批。"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "aUbcT",
+                      "name": "弹性留白",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pnS2P",
+                      "name": "分隔线",
+                      "width": "fill_container",
+                      "height": 1,
+                      "fill": "$ui:border",
+                      "layout": "vertical"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "wtWDm",
+                      "name": "一次只问一件事",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "rIBT5",
+                          "name": "message-circle-question",
+                          "width": 17,
+                          "height": 17,
+                          "library": "lucide",
+                          "icon": "message-circle-question",
+                          "fill": "$ui:primary"
+                        },
+                        {
+                          "type": "text",
+                          "id": "AtjOD",
+                          "name": "购买后，阅读权限有期限吗？",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 16,
+                          "fontWeight": "500",
+                          "lineHeight": 1.5,
+                          "content": "购买后，阅读权限有期限吗？"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "BA5Ua",
+                          "name": "弹性间距",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "text",
+                          "id": "BprrB",
+                          "name": "稍后讨论",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "稍后讨论"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "yvlTD",
+                      "name": "统一业务输入",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 22,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "X8nfm",
+                          "name": "继续讲，或者告诉我哪里不对…",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 16,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "继续讲，或者告诉我哪里不对…"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Zgyuc",
+                          "name": "输入操作",
+                          "width": "fill_container",
+                          "gap": 12,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "kcPDU",
+                              "name": "paperclip",
+                              "width": 17,
+                              "height": 17,
+                              "library": "lucide",
+                              "icon": "paperclip",
+                              "fill": "$ui:muted-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "NeReo",
+                              "name": "支付 39 元  ×",
+                              "fill": "$ui:primary",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "400",
+                              "lineHeight": 1.5,
+                              "content": "支付 39 元  ×"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "inWg6",
+                              "name": "弹性间距",
+                              "width": "fill_container",
+                              "height": 1,
+                              "layout": "vertical"
+                            },
+                            {
+                              "type": "icon",
+                              "id": "idnHM",
+                              "name": "history",
+                              "width": 17,
+                              "height": 17,
+                              "library": "lucide",
+                              "icon": "history",
+                              "fill": "$ui:muted-foreground"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "r6uxAi",
+                              "name": "发送",
+                              "stroke": "$ui:border",
+                              "fill": "$ui:primary",
+                              "cornerRadius": 10,
+                              "gap": 7,
+                              "padding": [
+                                8,
+                                14
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "tf5zp",
+                                  "name": "arrow-up",
+                                  "width": 15,
+                                  "height": 15,
+                                  "library": "lucide",
+                                  "icon": "arrow-up",
+                                  "fill": "$ui:primary-foreground"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "bEo3g",
+                                  "name": "发送",
+                                  "fill": "$ui:primary-foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "500",
+                                  "lineHeight": 1.5,
+                                  "content": "发送"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "GFt0t",
+                  "name": "边界",
+                  "width": 1,
+                  "height": "fill_container",
+                  "fill": "$ui:border",
+                  "layout": "vertical"
+                },
+                {
+                  "type": "frame",
+                  "id": "Ltryd",
+                  "name": "查看依据",
+                  "width": 456,
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": 22,
+                  "padding": 30,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "V5l9J",
+                      "name": "查看依据",
+                      "width": "fill_container",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "iQzCt",
+                          "name": "查看依据",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 19,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "查看依据"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Iz766",
+                          "name": "弹性间距",
+                          "width": "fill_container",
+                          "height": 1,
+                          "layout": "vertical"
+                        },
+                        {
+                          "type": "icon",
+                          "id": "y3llv8",
+                          "name": "x",
+                          "width": 17,
+                          "height": 17,
+                          "library": "lucide",
+                          "icon": "x",
+                          "fill": "$ui:muted-foreground"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "mGmin",
+                      "name": "支付 39 元  /  第 3 步",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "支付 39 元  /  第 3 步"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "U18gXO",
+                      "name": "《系统设计入门》 · 售价",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": 18,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "W88Rk",
+                          "name": "《系统设计入门》 · 售价",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "《系统设计入门》 · 售价"
+                        },
+                        {
+                          "type": "text",
+                          "id": "X9Vcu7",
+                          "name": "39 元　模型设定",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "39 元　模型设定"
+                        },
+                        {
+                          "type": "text",
+                          "id": "G437yU",
+                          "name": "查看定价规则  ›",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "查看定价规则  ›"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "J7oTc",
+                      "name": "付款凭证 · 实付金额",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": 18,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "AlAZT",
+                          "name": "付款凭证 · 实付金额",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "付款凭证 · 实付金额"
+                        },
+                        {
+                          "type": "text",
+                          "id": "PY0Dd",
+                          "name": "39 元　模拟样例",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "39 元　模拟样例"
+                        },
+                        {
+                          "type": "text",
+                          "id": "vHE1g",
+                          "name": "查看凭证  ›",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "查看凭证  ›"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "OH1RD",
+                      "name": "开通阅读权限",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": 18,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "AU0Oy",
+                          "name": "开通阅读权限",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "开通阅读权限"
+                        },
+                        {
+                          "type": "text",
+                          "id": "E1WI4",
+                          "name": "核对实付金额是否满足开通条件。",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "核对实付金额是否满足开通条件。"
+                        },
+                        {
+                          "type": "text",
+                          "id": "k1SXS",
+                          "name": "查看关系图  ›",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "查看关系图  ›"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "r9I83",
+                      "name": "模拟付款不证明真实到账。",
+                      "fill": "$ui:muted-foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "lineHeight": 1.5,
+                      "content": "模拟付款不证明真实到账。"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pv8E1",
+                      "name": "如果没付款呢？",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "gap": 7,
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Dt5ku",
+                          "name": "如果没付款呢？",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500",
+                          "lineHeight": 1.5,
+                          "content": "如果没付款呢？"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "QpGm0",
+          "x": 47860,
+          "y": 10100,
+          "name": "06d · 业务工作台 · 情境与授权",
+          "width": 1440,
+          "height": 900,
+          "fill": "$ui:background",
+          "layout": "vertical",
+          "gap": 24,
+          "padding": 40,
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "VkDmy",
+              "name": "故事中的动作与授权",
+              "fill": "$ui:foreground",
+              "fontFamily": "Inter",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "lineHeight": 1.5,
+              "content": "故事中的动作与授权"
+            },
+            {
+              "type": "frame",
+              "id": "KKiiT",
+              "name": "状态矩阵",
+              "width": "fill_container",
+              "gap": 24,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "L7Mx6",
+                  "name": "01　统一输入",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dtxoV",
+                      "name": "01　统一输入",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "01　统一输入"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "FYSoE",
+                      "name": "继续讲，或者告诉我哪里不对…",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "CoVmK",
+                          "name": "继续讲，或者告诉我哪里不对…",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "继续讲，或者告诉我哪里不对…"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Fxcca",
+                          "name": "普通发送只讨论，不会自动改写故事。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "普通发送只讨论，不会自动改写故事。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "f7MKT",
+                          "name": "添加资料　　历史对话　　发送",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "添加资料　　历史对话　　发送",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "iMLDd",
+                      "name": "“企业客户可以月底再付。”",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "lUaZF",
+                          "name": "“企业客户可以月底再付。”",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "“企业客户可以月底再付。”"
+                        },
+                        {
+                          "type": "text",
+                          "id": "igkGa",
+                          "name": "从讨论转为修改需用户明确授权。仅对这次请求生效；受保护变更另行审批。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "从讨论转为修改需用户明确授权。仅对这次请求生效；受保护变更另行审批。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "FQKvj",
+                          "name": "按这条修改故事　　继续讨论",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "按这条修改故事　　继续讨论",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "GrYr6",
+                      "name": "核对这次修改",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "CbsNa",
+                          "name": "核对这次修改",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "核对这次修改"
+                        },
+                        {
+                          "type": "text",
+                          "id": "arq88",
+                          "name": "修改对象：企业客户付款。核对原话和当前故事后再发送。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "修改对象：企业客户付款。核对原话和当前故事后再发送。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "V1Mee",
+                          "name": "确认修改　　取消",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "确认修改　　取消",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "jgnH8",
+                      "name": "原故事或版本已变化",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "G3zeF",
+                          "name": "原故事或版本已变化",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "原故事或版本已变化"
+                        },
+                        {
+                          "type": "text",
+                          "id": "tWyjH",
+                          "name": "不要沿用上一次授权，已输入的原话不会丢失。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "不要沿用上一次授权，已输入的原话不会丢失。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "FYcHB",
+                          "name": "取回原请求",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "取回原请求",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "wzi2F",
+                      "name": "本次没有写入",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "xK8o7",
+                          "name": "本次没有写入",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "本次没有写入"
+                        },
+                        {
+                          "type": "text",
+                          "id": "PfR1J",
+                          "name": "推演和查询不会修改故事。保存、撤销、审批和查证仍以回执为准。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "推演和查询不会修改故事。保存、撤销、审批和查证仍以回执为准。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "s1jgjI",
+                          "name": "查看建模过程",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "查看建模过程",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "UNv1g",
+                  "name": "02　故事里的操作",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "kekza",
+                      "name": "02　故事里的操作",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "02　故事里的操作"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "CFkaU",
+                      "name": "这里不对",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "R57LM",
+                          "name": "这里不对",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "这里不对"
+                        },
+                        {
+                          "type": "text",
+                          "id": "ufFNl",
+                          "name": "直接纠正这句话，不要覆盖已有修改意见。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "直接纠正这句话，不要覆盖已有修改意见。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "cLj9p",
+                          "name": "保存修改意见　　交给 AI 修改",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "保存修改意见　　交给 AI 修改",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "d6eo7",
+                      "name": "还有其他情况",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ngCaP",
+                          "name": "还有其他情况",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "还有其他情况"
+                        },
+                        {
+                          "type": "text",
+                          "id": "g8LTVu",
+                          "name": "先带着这一步讨论，保留原来的故事。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "先带着这一步讨论，保留原来的故事。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "qZSPQ",
+                          "name": "继续讲另一种情况",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "继续讲另一种情况",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "tDTsk",
+                      "name": "故事操作",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "phrSq",
+                          "name": "故事操作",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "故事操作"
+                        },
+                        {
+                          "type": "text",
+                          "id": "K0eVU",
+                          "name": "顺序讲述、模型回放和假设推演是不同操作。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "顺序讲述、模型回放和假设推演是不同操作。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "qhGfr",
+                          "name": "从头讲一遍　　详细过程　　对比故事\n回放当前选区　　回放全流程　　假设推",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "从头讲一遍　　详细过程　　对比故事\n回放当前选区　　回放全流程　　假设推演",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "KNVHA",
+                      "name": "需要我确认 · 1",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "IxPwk",
+                          "name": "需要我确认 · 1",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "需要我确认 · 1"
+                        },
+                        {
+                          "type": "text",
+                          "id": "CUspP",
+                          "name": "优先显示影响当前故事的待决项。可选讨论独立计数；一次只展示一个问题。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "优先显示影响当前故事的待决项。可选讨论独立计数；一次只展示一个问题。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "hb62A",
+                          "name": "去核对　　稍后讨论　　全部问题",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "去核对　　稍后讨论　　全部问题",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qKQYG",
+                      "name": "待讨论 · 2",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "o2GbmU",
+                          "name": "待讨论 · 2",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "待讨论 · 2"
+                        },
+                        {
+                          "type": "text",
+                          "id": "HaV93",
+                          "name": "没有待确认事项时，不把讨论说成必须回答。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "没有待确认事项时，不把讨论说成必须回答。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "oBNnl",
+                          "name": "继续讨论　　已回答",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "继续讨论　　已回答",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "DkkTt",
+                  "name": "03　按需打开",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "kbfDQ",
+                      "name": "03　按需打开",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "03　按需打开"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "tTpkS",
+                      "name": "项目菜单",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Xl6LJ",
+                          "name": "项目菜单",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "项目菜单"
+                        },
+                        {
+                          "type": "text",
+                          "id": "eqo5W",
+                          "name": "日常只保留项目名、保存状态、搜索和更多。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "日常只保留项目名、保存状态、搜索和更多。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "cSy29",
+                          "name": "工程视角　　关系图　　版本与变更\n演练　　交付　　设置",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "工程视角　　关系图　　版本与变更\n演练　　交付　　设置",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "slrzr",
+                      "name": "查看全部资料",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "uFUos",
+                          "name": "查看全部资料",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "查看全部资料"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Enfgb",
+                          "name": "查阅故事、支撑域、业务凭证、概念词典。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "查阅故事、支撑域、业务凭证、概念词典。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "q050ND",
+                          "name": "查看依据　　为什么？",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "查看依据　　为什么？",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "W23m9t",
+                      "name": "影响和来源",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "UeM8D",
+                          "name": "影响和来源",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "影响和来源"
+                        },
+                        {
+                          "type": "text",
+                          "id": "BBgHS",
+                          "name": "按需查看规则、来源原值、修改影响和变更历史。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "按需查看规则、来源原值、修改影响和变更历史。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Dz4Ny",
+                          "name": "查看差异　　撤销本次修改",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "查看差异　　撤销本次修改",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fDc4P",
+                      "name": "工程视角",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "p7cfU",
+                          "name": "工程视角",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "工程视角"
+                        },
+                        {
+                          "type": "text",
+                          "id": "zdeRi",
+                          "name": "保留 EML、接口绑定、编译、诊断和交付验收。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "保留 EML、接口绑定、编译、诊断和交付验收。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "AIfQg",
+                          "name": "切换到业务视角",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "切换到业务视角",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "QLFnM",
+                      "name": "无 AI 或小窗口",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 9,
+                      "padding": 17,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "SiQqO",
+                          "name": "无 AI 或小窗口",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 15,
+                          "fontWeight": "600",
+                          "lineHeight": 1.5,
+                          "content": "无 AI 或小窗口"
+                        },
+                        {
+                          "type": "text",
+                          "id": "A1VuU",
+                          "name": "仍可看故事和验证模型；问题与正文不被遮挡。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "仍可看故事和验证模型；问题与正文不被遮挡。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "ULsHW",
+                          "name": "配置 AI　　展开故事导航",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.5,
+                          "content": "配置 AI　　展开故事导航",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ]
     }
