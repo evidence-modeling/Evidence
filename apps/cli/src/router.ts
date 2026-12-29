@@ -61,7 +61,7 @@ function createCli(context: CommandContext): CAC {
     )
     .option('--prompt <text>', 'Run a single prompt')
     .option('--edit', 'Allow modeling instead of read-only discussion')
-    .option('--flow <id>', 'Selected story or journey')
+    .option('--flow <id>', 'Selected story ID')
     .option('--step <ref>', 'Selected story occurrence')
     .option(
       '--json',
@@ -80,7 +80,7 @@ function createCli(context: CommandContext): CAC {
       'Check or apply EML, ask, replay, or verify a modeling operation',
     )
     .option('--input <file>', 'EML source for preview or apply')
-    .option('--flow <id>', 'Selected story or journey')
+    .option('--flow <id>', 'Selected story ID')
     .option('--step <ref>', 'Selected story occurrence')
     .option('--omit <ref>', 'Temporarily omit this occurrence in what-if')
     .option('--prompt <text>', 'Business question for ask')
@@ -100,10 +100,7 @@ function createCli(context: CommandContext): CAC {
     .command('mcp', 'Serve modeling tools on a workspace or authorized bridge')
     .option('--stdio', 'Use standard I/O')
     .option('--edit', 'Authorize workspace modeling; default is read-only')
-    .option(
-      '--flow <id>',
-      'Bind the workspace connection to a selected story or journey',
-    )
+    .option('--flow <id>', 'Bind the workspace connection to a selected story')
     .option(
       '--bridge',
       'Use EVIDENCE_MCP_HTTP_URL and EVIDENCE_MCP_BEARER_TOKEN instead of --workspace',
@@ -139,18 +136,6 @@ function createCli(context: CommandContext): CAC {
         ),
       );
   }
-  cli
-    .command('journey <action>', 'Run an authored journey (run)')
-    .option('--flow <id>', 'Journey ID')
-    .option('--json', 'Emit structured results and errors')
-    .action(async (action: string, options: CommandOptions) => {
-      if (action !== 'run') throw Error('Expected journey run');
-      return (await import('./commands/edit.js')).simulateCommand(
-        'journey',
-        options,
-        context,
-      );
-    });
   cli
     .command('init', 'Initialize .evidence in an existing directory')
     .option('--name <name>', 'Model name')
@@ -212,9 +197,22 @@ function createCli(context: CommandContext): CAC {
       (await import('./commands/check.js')).checkCommand(options, context),
     );
   cli
-    .command('story [action]', 'Project flows or simulate a what-if scenario')
-    .option('--flow <id>', 'Filter by exact story or journey ID')
-    .option('--step <ref>', 'Step reference for simulate')
+    .command(
+      'story [action]',
+      'Read business stories by act or simulate a what-if scenario',
+    )
+    .option(
+      '--system',
+      'Show domain and fulfillment stories with operation bindings',
+    )
+    .option(
+      '--flow <id>',
+      'Exact story ID in the selected view (required for simulate)',
+    )
+    .option(
+      '--step <ref>',
+      'For simulate: copy replay.steps[].ref from --format json',
+    )
     .option('--trigger <id>', 'What-if trigger ID (omit to list choices)')
     .option('--json', 'Emit structured simulation results and errors')
     .option('--format <type>', 'Output format: markdown | json | text', {

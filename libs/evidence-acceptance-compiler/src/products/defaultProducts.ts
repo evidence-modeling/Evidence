@@ -314,7 +314,7 @@ export const defaultProductInventory = freezeContractData({
       [
         file('.evidence/stories/stories.json'),
         file('.evidence/stories/story.md'),
-        file('.evidence/stories/journeys.md'),
+        file('.evidence/stories/system.md'),
       ],
     ),
     deliver(

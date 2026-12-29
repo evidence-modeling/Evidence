@@ -1,5 +1,8 @@
-import { simulateCommand } from './edit.js';
-import { renderStories } from '@evidence/runtime';
+import {
+  readWorkspaceSnapshot,
+  renderStories,
+  simulateSourceStory,
+} from '@evidence/runtime';
 import {
   stringOption,
   type CommandContext,
@@ -12,7 +15,28 @@ export async function storyCommand(
   context: CommandContext,
   action?: string,
 ): Promise<number> {
-  if (action === 'simulate') return simulateCommand('story', options, context);
+  const targetFlow = stringOption(options.flow);
+  const system = options.system === true;
+  if (action === 'simulate') {
+    if (!targetFlow) throw Error('--flow <id> is required');
+    const step = stringOption(options.step);
+    if (!step) throw Error('--step <ref> is required');
+    if (options.export || options.compact)
+      throw Error('--export and --compact are for story reports only');
+    const { root, document, sourceDigest } = await readWorkspaceSnapshot(
+      getWorkspace(context, options).root,
+    );
+    const result = simulateSourceStory(
+      root,
+      document,
+      targetFlow,
+      step,
+      stringOption(options.trigger),
+      system,
+    );
+    context.stdout(JSON.stringify({ sourceDigest, ...result }));
+    return 0;
+  }
   if (
     options.step !== undefined ||
     options.trigger !== undefined ||
@@ -23,23 +47,27 @@ export async function storyCommand(
   const format = stringOption(options.format) ?? 'markdown';
   if (!['text', 'markdown', 'json'].includes(format))
     throw new Error('--format must be text, markdown or json');
-  const targetFlow = stringOption(options.flow);
   const workspace = getWorkspace(context, options);
   const exportStory = options.export === true;
   const compact = options.compact === true;
   const result = await renderStories(workspace.root, {
     format,
     targetFlow,
+    system,
     exportStory,
     compact,
     color: context.color,
   });
   if (!result) {
-    context.stderr(`未找到 ID 为 '${targetFlow}' 的业务流。`);
+    context.stderr(
+      `未找到 ID 为 '${targetFlow}' 的${system ? '系统' : '业务'}故事。`,
+    );
     return 1;
   }
   context.stdout(
-    result.file ? '业务故事已成功导出至: ' + result.file : result.content,
+    result.file
+      ? `${system ? '系统' : '业务'}故事已成功导出至: ${result.file}`
+      : result.content,
   );
   return 0;
 }

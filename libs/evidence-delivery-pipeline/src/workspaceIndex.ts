@@ -83,7 +83,7 @@ function workspaceIndex(
               ? [`- Offline API reference: \`${documentationDir}/index.html\``]
               : []),
             `- Business topology: \`${indexPaths.topologyFile}\``,
-            `- Story and journey reports: \`${storiesDir}/story.md\` and \`${storiesDir}/journeys.md\``,
+            `- Business and system story reports: \`${storiesDir}/story.md\` and \`${storiesDir}/system.md\``,
           ]
         : []),
       ...(tests
@@ -116,7 +116,7 @@ ${hasDomainStories ? `Domain lifecycles are defined in \`${modelDir}/domain-stor
 | --- | --- | --- |
 | OpenAPI entry or business async seams and variation points | \`${indexPaths.openapiEntryFile}\` or \`${indexPaths.topologyFile}\` | Unrelated Path Items and schemas |
 ${documentation ? `| Browse the published API offline | \`${documentationDir}/index.html\` | Running a server |\n` : ''}| Role entry points, state-dependent HAL actions and problem categories | \`${indexPaths.releaseDir}/interaction-map.json\` | Inferring permissions from examples |
-| End-to-end journeys, handoffs and operation IDs | \`${storiesDir}/journeys.md\` → \`${storiesDir}/story.md\` | Unrelated stories and acceptance flows |
+| System stories, operation IDs and business scenarios | \`${storiesDir}/system.md\` → \`${storiesDir}/story.md\` | Unrelated stories and acceptance flows |
 | Assign work by role or batch | [Tasks](delivery/implementation/tasks.md) (\`${implementationDir}/tasks.md\`) and \`${implementationDir}/plan.json\` | Unrelated batches |
 | Implement a client | \`${implementationDir}/tasks.md\` → \`${implementationDir}/interactions.md\` → the linked capability card | Inferring display requirements from HTTP examples |
 | Client requests, service rules or acceptance obligations | \`${implementationDir}/manifest.json\` → one \`slices/<sliceKey>.json\` | All capability cards at once |

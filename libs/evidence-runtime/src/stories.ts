@@ -1,27 +1,27 @@
 import path from 'node:path';
-
-import { projectModelStories } from '@evidence/model-core';
 import { writeWorkspaceFile, openWorkspace } from '@evidence/model-io';
 import {
   compileWorkspaceStoryContext,
   projectStoryReports,
-  renderStoryReports,
-  renderStoryText,
+  renderStoryReport,
 } from '@evidence/delivery-pipeline';
 import { compactCanonicalJson, prettyCanonicalJson } from '@evidence/schema';
 import { withWorkspaceLease } from './lease.js';
 import { readCommandModel } from './queries.js';
+
 export function renderStories(
   root: string,
   {
     format,
     targetFlow,
+    system = false,
     exportStory,
     compact,
     color,
   }: {
     format: string;
     targetFlow?: string;
+    system?: boolean;
     exportStory: boolean;
     compact: boolean;
     color: boolean;
@@ -34,61 +34,32 @@ export function renderStories(
       workspace,
       model,
     );
-    const { projections } = projectModelStories(model, {
-      readiness,
-      targetFlowId: targetFlow,
-      strict: true,
-      allFlows: true,
+    const reports = projectStoryReports(model, delivery, readiness, {
+      system,
+      targetFlow,
     });
-    if (targetFlow !== undefined && projections.length === 0) {
-      return undefined;
-    }
-
-    const journeyId =
-      targetFlow && projections[0]?.journey ? targetFlow : undefined;
-    const markdownFile = journeyId ? 'journeys.md' : 'story.md';
-    const reports =
-      format === 'markdown'
-        ? renderStoryReports(
-            projectStoryReports(model, delivery, projections),
-            {
-              compact,
-              journeyId,
-            },
-          )
-        : undefined;
+    const stories = system ? reports.systemStories : reports.businessStories;
+    if (targetFlow !== undefined && !stories.length) return undefined;
     const content =
       format === 'json'
-        ? compact
-          ? compactCanonicalJson(projections)
-          : prettyCanonicalJson(projections)
-        : format === 'text'
-          ? renderStoryText(projections, {
-              compact,
-              color: color && !exportStory,
-            })
-          : reports![markdownFile];
-    if (exportStory) {
-      const extension =
-        format === 'markdown' ? 'md' : format === 'text' ? 'txt' : 'json';
-      const fullExportPath = path.join(
-        workspace.stories,
-        reports ? markdownFile : `story.${extension}`,
-      );
-      await writeWorkspaceFile(
-        workspace.root,
-        fullExportPath,
-        `${content.trimEnd()}\n`,
-      );
-      if (reports && !targetFlow)
-        await writeWorkspaceFile(
-          workspace.root,
-          path.join(workspace.stories, 'journeys.md'),
-          reports['journeys.md'],
-        );
-      return { file: fullExportPath, content };
-    }
-    return { content: content.trimEnd() };
+        ? (compact ? compactCanonicalJson : prettyCanonicalJson)(
+            stories,
+          ).trimEnd()
+        : renderStoryReport(stories, {
+            markdown: format === 'markdown',
+            system,
+            compact,
+            color: color && !exportStory,
+          });
+    if (!exportStory) return { content };
+    const extension =
+      format === 'markdown' ? 'md' : format === 'text' ? 'txt' : 'json';
+    const file = path.join(
+      workspace.stories,
+      `${system ? 'system' : 'story'}.${extension}`,
+    );
+    await writeWorkspaceFile(workspace.root, file, `${content}\n`);
+    return { file, content };
   };
   return exportStory ? withWorkspaceLease([root], render) : render();
 }

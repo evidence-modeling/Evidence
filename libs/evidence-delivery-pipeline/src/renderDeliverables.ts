@@ -4,10 +4,7 @@ import {
   type openWorkspace,
   type ResolvedWorkspaceConfig,
 } from '@evidence/model-io';
-import {
-  pendingAssumptionsOf,
-  projectModelStories,
-} from '@evidence/model-core';
+import { pendingAssumptionsOf } from '@evidence/model-core';
 import { publishStoryReports } from './storyReferences.js';
 import {
   createScalarDocumentationProjector,
@@ -389,14 +386,7 @@ export async function renderDeliverables(
     });
   }
   const storyFiles = options.openapi
-    ? registeredStoryReports(
-        model,
-        delivery,
-        projectModelStories(model, {
-          allFlows: true,
-          readiness: projection.storyReadiness,
-        }).projections,
-      )
+    ? registeredStoryReports(model, delivery, projection.storyReadiness)
     : undefined;
   return {
     files,

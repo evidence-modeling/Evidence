@@ -41,11 +41,7 @@ import {
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import { pointerTarget } from '@evidence/api/delivery';
-import {
-  applyStorySources,
-  projectModelStories,
-  storySources,
-} from '@evidence/model-core';
+import { applyStorySources, storySources } from '@evidence/model-core';
 import { publishStoryReports } from './storyReferences.js';
 import {
   projectDeliverables,
@@ -1004,7 +1000,7 @@ it('blocks the whole workflow publication if an unmanaged workflow appears after
   ]);
 });
 
-it('does not turn static prerequisites into implicit journeys', async () => {
+it('does not turn static prerequisites into business stories', async () => {
   const { document } = await readFixture();
   const story = document.stories[0]!;
   document.stories.push({
@@ -1017,10 +1013,9 @@ it('does not turn static prerequisites into implicit journeys', async () => {
     openapi: true,
     tests: false,
   });
-  expect(storyFiles?.['journeys.md']).toContain('当前模型没有显式旅程');
-  expect(storyFiles?.['journeys.md']).not.toContain('```mermaid');
-  expect(storyFiles?.['story.md']).toContain('id="story-follow-up"');
-  expect(storyFiles?.['story.md']).not.toContain('journeys.md#');
+  expect(storyFiles?.['story.md']).toContain('当前模型中尚无业务故事');
+  expect(storyFiles?.['story.md']).not.toContain('follow-up');
+  expect(storyFiles?.['system.md']).toContain('id="story-follow-up"');
 });
 
 it('resolves an escaped story link to POST on a Path Item shared with GET', async () => {
@@ -1052,16 +1047,12 @@ it('resolves an escaped story link to POST on a Path Item shared with GET', asyn
   const item = snapshot.openapi.paths['/agreements']!;
   delete snapshot.openapi.paths['/agreements'];
   snapshot.openapi.paths[escaped] = item;
-  const reports = publishStoryReports(
-    document,
-    {
-      ...snapshot,
-      routes: snapshot.routes.map((route) =>
-        route.path === '/agreements' ? { ...route, path: escaped } : route,
-      ),
-    },
-    projectModelStories(document, { allFlows: true }).projections,
-  );
+  const reports = publishStoryReports(document, {
+    ...snapshot,
+    routes: snapshot.routes.map((route) =>
+      route.path === '/agreements' ? { ...route, path: escaped } : route,
+    ),
+  });
   const output = Object.values(reports).join('\n');
   const pointer = '#/paths/~1archive~1~0orders%281%29/post';
   expect(item.get).toBeDefined();
@@ -1071,7 +1062,7 @@ it('resolves an escaped story link to POST on a Path Item shared with GET', asyn
   expect(pointerTarget(snapshot.openapi, pointer)).toBe(item.post);
 });
 
-it('publishes expanded journey and story links, verifies both reports and preserves source files', async () => {
+it('publishes business instances and system operation links without modifying source files', async () => {
   const example = workspacePaths(
     path.resolve(
       import.meta.dirname,
@@ -1082,7 +1073,7 @@ it('publishes expanded journey and story links, verifies both reports and preser
   await initializeWorkspace(workspace.root, document);
 
   const ids = await readdir(workspace.businessStories);
-  expect(ids).toHaveLength(document.journeys.length);
+  expect(ids).toHaveLength(storySources(document).businessStories.length);
   const source = path.join(workspace.businessStories, ids[0]!);
   const original = await readFile(source, 'utf8');
   const plan = await planWorkspaceDeliverables(workspace, document, {
@@ -1092,41 +1083,30 @@ it('publishes expanded journey and story links, verifies both reports and preser
   await commitWorkspaceDeliverables(workspace, plan);
   expect(await readFile(source, 'utf8')).toBe(original);
   const story = path.join(workspace.stories, 'story.md');
-  const journeys = path.join(workspace.stories, 'journeys.md');
+  const system = path.join(workspace.stories, 'system.md');
   const markdown = await readFile(story, 'utf8');
-  const report = await readFile(journeys, 'utf8');
-  expect(markdown).not.toContain('前置事实摘要');
+  const report = await readFile(system, 'utf8');
+  expect(markdown).toContain('第 1 幕 · 出版方建档、编排章节并发布专栏');
+  expect(markdown).toContain('第 2 幕 · 订阅、确认到账与开通');
+  expect(markdown).toContain('订阅收入与月度稿酬结算');
+  expect(markdown).toContain('作者违约与读者退款');
   expect(markdown).toContain(
-    'journeys.md#journey-journey-subscribe-third-party-step-3',
-  );
-  expect(markdown).toContain('旅程提供方');
-  expect(markdown).not.toContain('端到端分幕总览');
-  expect(markdown).not.toContain('id="story-journey-monthly-royalty"');
-  expect(report).toContain('端到端分幕总览');
-  expect(report).toContain(
-    '前置绑定 `sub2` · 第二位订阅读者 · 时钟偏移 `+P2D`',
-  );
-  const [normal, recovery] = report.split('## 异常与补救旅程');
-  expect(normal).toContain('## 正常端到端旅程');
-  expect(normal).toContain('### 订阅收入与月度稿酬结算');
-  expect(recovery).toContain('### 作者违约与读者退款');
-  expect(report.match(/^### /gmu)).toHaveLength(document.journeys.length);
-  expect(report).toContain('```mermaid');
-  expect(report).toContain(
     'subscribe-core/@payment-proof-slot/third-party-pay#transfer',
   );
+  expect(markdown).toContain('sub2#subscribe-1');
+  expect(markdown).not.toContain('openapi.json');
   expect(report).toContain('`signContractSubscription`');
   expect(report).toContain('`ev:sign-subscription`');
-  expect(report).toContain('sub2#subscribe-1');
-  for (const [, anchor] of markdown.matchAll(/journeys\.md#([^)]+)/g))
-    expect(report).toContain(`id="${anchor}"`);
+  expect(report).toContain('journey-subscribe-third-party/root#subscribe-1');
+  expect(report).toContain('领域故事');
+  expect(report).toContain('履约故事');
   await writeFile(path.join(workspace.stories, 'story.json'), 'separate');
   await writeFile(story, 'stale');
-  await rm(journeys);
+  await rm(system);
   expect(verifyWorkspaceDeliverables(workspace, plan)).toEqual(
     expect.arrayContaining([
       { kind: 'modified', path: '.evidence/stories/story.md' },
-      { kind: 'missing', path: '.evidence/stories/journeys.md' },
+      { kind: 'missing', path: '.evidence/stories/system.md' },
     ]),
   );
   await commitWorkspaceDeliverables(workspace, plan);

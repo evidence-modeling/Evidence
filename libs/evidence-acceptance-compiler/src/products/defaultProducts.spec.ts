@@ -114,7 +114,7 @@ it('freezes the independently maintained product inventory at its cutover bounda
   expect(byId.get('story.reports')?.resources.map(({ path }) => path)).toEqual([
     '.evidence/stories/stories.json',
     '.evidence/stories/story.md',
-    '.evidence/stories/journeys.md',
+    '.evidence/stories/system.md',
   ]);
   expect(
     byId.get('workspace.index')?.resources.map(({ path }) => path),

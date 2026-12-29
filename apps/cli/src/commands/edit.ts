@@ -2,13 +2,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { readRegularFile } from '@evidence/model-io';
 import { parseRequest } from '@evidence/protocol';
-import {
-  openEditor,
-  readWorkspaceSnapshot,
-  runJourney,
-  simulateStory,
-  type EditRequest,
-} from '@evidence/runtime';
+import { openEditor, type EditRequest } from '@evidence/runtime';
 import {
   stringOption,
   type CommandContext,
@@ -90,36 +84,4 @@ export async function editCommand(
   } finally {
     await editor.close(true);
   }
-}
-export async function simulateCommand(
-  kind: 'story' | 'journey',
-  options: CommandOptions,
-  context: CommandContext,
-) {
-  const flow = stringOption(options.flow);
-  if (!flow) throw Error('--flow <id> is required');
-  const { root, document, sourceDigest } = await readWorkspaceSnapshot(
-    getWorkspace(context, options).root,
-  );
-  if (kind === 'journey') {
-    context.stdout(
-      JSON.stringify({ sourceDigest, ...runJourney(root, document, flow) }),
-    );
-    return 0;
-  }
-  const step = stringOption(options.step);
-  if (!step) throw Error('--step <ref> is required');
-  context.stdout(
-    JSON.stringify({
-      sourceDigest,
-      ...simulateStory(
-        root,
-        document,
-        flow,
-        step,
-        stringOption(options.trigger),
-      ),
-    }),
-  );
-  return 0;
 }

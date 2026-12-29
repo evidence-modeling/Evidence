@@ -364,7 +364,7 @@ it('previews a candidate story without claiming a verified saved replay', () => 
   }
 });
 
-it('lists and evaluates triggers from a journey without persisting a speculative branch', () => {
+it('lists and evaluates business story triggers without persisting a speculative branch', () => {
   const root = mkdtempSync(resolve(tmpdir(), 'cli-simulate-'));
   try {
     cpSync(
@@ -376,10 +376,12 @@ it('lists and evaluates triggers from a journey without persisting a speculative
       { recursive: true },
     );
     const id = 'journey-subscribe-prepaid';
-    const result = JSON.parse(call(root, ['journey', 'run', '--flow', id]));
-    const step = result.flow.steps.find(
-      (s: { entityKind: string; asOf?: string }) =>
-        s.entityKind === 'fulfillment_request' && s.asOf,
+    const digest = call(root, ['inspect', '--digest']);
+    const [result] = JSON.parse(
+      call(root, ['story', '--flow', id, '--format', 'json']),
+    );
+    const step = result.replay.steps.find(
+      (s: { entityKind: string }) => s.entityKind === 'fulfillment_request',
     );
     const args = ['story', 'simulate', '--flow', id, '--step', step.ref];
     const trigger = JSON.parse(call(root, args)).triggers[0];
@@ -387,7 +389,7 @@ it('lists and evaluates triggers from a journey without persisting a speculative
       JSON.parse(call(root, [...args, '--trigger', trigger.id])).evaluation
         .trigger.id,
     ).toBe(trigger.id);
-    expect(call(root, ['inspect', '--digest'])).toBe(result.sourceDigest);
+    expect(call(root, ['inspect', '--digest'])).toBe(digest);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

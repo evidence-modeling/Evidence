@@ -37,7 +37,7 @@ export const defaultDeliveryAssets = {
   stories: [
     '.evidence/stories/stories.json',
     '.evidence/stories/story.md',
-    '.evidence/stories/journeys.md',
+    '.evidence/stories/system.md',
   ],
   capabilityCards: [
     `${implementation}/manifest.json`,
@@ -157,7 +157,7 @@ const navigation = [
   `${release}/topology.json`,
   `${release}/interaction-map.json`,
   '.evidence/stories/story.md',
-  '.evidence/stories/journeys.md',
+  '.evidence/stories/system.md',
   `${implementation}/tasks.md`,
   `${implementation}/interactions.md`,
   `${implementation}/plan.json`,

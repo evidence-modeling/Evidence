@@ -1,291 +1,289 @@
+import { posix } from 'node:path';
+import { openApiEntry } from '@evidence/api';
+import { describeStoryExpectation, storyRoleLabel } from '@evidence/model-core';
+import { WORKSPACE_RELATIVE_PATHS } from '@evidence/model-io';
 import {
-  buildForkTreeGroups,
-  describeStoryExpectation,
-  storyRoleLabel,
-  type BusinessStoryProjection,
-  type DocumentCardField,
-  type StoryActSummary,
-  type StoryScene,
-} from '@evidence/model-core';
-import { canonicalStepRef } from '@evidence/schema';
+  canonicalStepRef,
+  compactCanonicalJson,
+  groupDefinedBy,
+} from '@evidence/schema';
+import type { StoryReport } from './storyReferences.js';
 
-export interface StoryReferences {
-  steps: Map<number, string>;
-  journeys: Set<string>;
+const { storiesDir, releaseDir } = WORKSPACE_RELATIVE_PATHS;
+const release = posix.relative(storiesDir, releaseDir);
+const actions = {
+  create: '创建',
+  read: '查看',
+  list: '浏览',
+  issue: '签发',
+  update: '修改',
+  replace: '替换',
+  delete: '删除',
+};
+function sentence(
+  step: {
+    sourceStepId?: string;
+    actorLabel?: string;
+    entityLabel?: string;
+    activity?: string;
+    operation?: keyof typeof actions;
+  },
+  ref: string,
+) {
+  if (!step.operation) return ref;
+  const verb =
+    step.activity === step.sourceStepId
+      ? actions[step.operation]
+      : step.activity;
+  return `${step.actorLabel}${verb}《${step.entityLabel}》`;
 }
-
-const emptyMessage = '当前模型中尚无领域故事。';
-const inline = (value: string): string =>
+const inline = (value: string) =>
   value
     .replace(/\r\n?|\n/gu, ' / ')
-    // Strip control characters before adding our own terminal styling.
+    // Strip terminal controls before applying our own interactive styling.
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f-\u009f]/gu, '');
-const html = (value: string): string =>
+const markdownText = (value: string) =>
   inline(value)
     .replace(/&/gu, '&amp;')
     .replace(/</gu, '&lt;')
-    .replace(/>/gu, '&gt;');
-const markdown = (value: string): string =>
-  html(value)
-    .replace(/\\/gu, '\\\\')
-    .replace(/([`*_{}[\]()#+.!|~=-])/gu, '\\$1');
+    .replace(/>/gu, '&gt;')
+    .replace(/([\\`*_{}[\]()#+.!|~=-])/gu, '\\$1');
 
-const handoff = ({
-  activity: { actor, recipient },
-  timing,
-  provenance,
-}: StoryScene): string =>
-  `${timing.displayDate} · ${storyRoleLabel(actor)}${recipient ? ` → ${storyRoleLabel(recipient)}` : ''}${provenance === 'simulation' ? ' · 模拟样例' : ''}`;
-const documentTitle = ({ documentCard, activity }: StoryScene) => {
-  const roles = activity.workObject.playedRoles.map((role) => role.roleLabel);
-  return roles.length
-    ? `${documentCard.title}（扮演：${roles.join('、')}）`
-    : documentCard.title;
-};
-const receiptFields = ({
-  submittedFields,
-  systemFields,
-}: StoryScene['documentCard']) => [...submittedFields, ...systemFields];
-const detail = ({ label, value, explanation }: DocumentCardField) =>
-  `${label}：${value}${explanation ? `（${explanation}）` : ''}`;
-const paragraphs = (prose: string) => prose.trim().split(/\r?\n\s*\r?\n/u);
-const nextHeading = (scene: StoryScene) =>
-  scene.expectation?.isControlGap ? '协同闭环待补' : '协同待办';
-
-function renderForkList(
-  stories: readonly BusinessStoryProjection[],
-  format: (text: string) => string,
-): string[] {
-  const groups = buildForkTreeGroups(
-    stories.map((projection) => ({
-      id: projection.flowId,
-      forkedFrom: projection.forkedFrom,
-      projection,
-    })),
-  );
-  const render = (
-    { flowId, forkedFrom, storyTitle, provenance }: BusinessStoryProjection,
-    depth: number,
-  ) => {
-    const source = forkedFrom
-      ? ` ← ${canonicalStepRef(forkedFrom.storyId, forkedFrom.stepId)}`
-      : '';
-    const example = provenance === 'simulation' ? ' · 含模拟样例' : '';
-    return `${'  '.repeat(depth)}- ${format(`${storyTitle} (${flowId})${source}${example}`)}`;
+/** Text and Markdown follow the same source sections, not inferred graph acts. */
+export function renderStoryReport(
+  reports: readonly StoryReport[],
+  {
+    system,
+    markdown,
+    compact,
+    color,
+  }: {
+    system: boolean;
+    markdown: boolean;
+    compact?: boolean;
+    color?: boolean;
+  },
+) {
+  const text = markdown ? markdownText : inline;
+  const code = (value: string) =>
+    markdown ? `\`${inline(value).replaceAll('`', '&#96;')}\`` : inline(value);
+  const heading = (level: number, value: string) =>
+    markdown
+      ? `${'#'.repeat(level)} ${value}`
+      : color
+        ? `\u001b[${level === 2 ? '36' : '1'}m${value}\u001b[0m`
+        : value;
+  const title = system ? '系统故事' : '业务故事';
+  const lines = [heading(1, title), ''];
+  if (!reports.length) lines.push(`当前模型中尚无${title}。`);
+  const paragraph = (value: string) => {
+    for (const part of value.trim().split(/\r?\n\s*\r?\n/u))
+      lines.push(text(part), '');
   };
-  return groups.flatMap(({ root, descendants }) => [
-    render(root.projection, 0),
-    ...descendants.map(({ story, depth }) => render(story.projection, depth)),
-  ]);
-}
-
-function renderScene(
-  lines: string[],
-  scene: StoryScene,
-  ordinal: number,
-  compact?: boolean,
-  actSteps?: ReadonlyMap<number, string>,
-  references?: StoryReferences,
-) {
-  lines.push(
-    `#### ${ordinal}. ${markdown(scene.narrative.headline)}`,
-    '',
-    markdown(handoff(scene)),
-    '',
-  );
-  const operation = references?.steps.get(scene.stepIndex);
-  if (operation) lines.push(operation, '');
-  for (const {
-    businessSummary,
-    previousLocalIndex,
-    previousStepIndex,
-  } of scene.prerequisites) {
-    const reference =
-      actSteps?.get(previousStepIndex) ??
-      (previousLocalIndex === undefined
-        ? undefined
-        : `第 ${previousLocalIndex} 步`);
-    if (reference)
-      lines.push(`- **承接${reference}**：${markdown(businessSummary)}`);
-  }
-  if (scene.prerequisites.length) lines.push('');
-  if (!compact)
-    for (const paragraph of paragraphs(scene.narrative.prose))
-      lines.push(markdown(paragraph), '');
-  lines.push(`##### ${markdown(documentTitle(scene))}`, '');
-  const fields = receiptFields(scene.documentCard);
-  if (fields.length)
-    lines.push(...fields.map((field) => `- ${markdown(detail(field))}`), '');
-  if (scene.expectation)
+  for (const story of reports) {
+    const { replay, readiness } = story;
+    const business = story.type === 'business_story';
+    const category = business
+      ? ''
+      : story.type === 'domain_story'
+        ? '领域故事 · '
+        : '履约故事 · ';
+    const simulation =
+      replay?.provenance === 'simulation' ||
+      ('provenance' in story && story.provenance === 'simulation');
+    if (markdown) lines.push(`<a id="story-${story.id}"></a>`, '');
     lines.push(
-      `> **${nextHeading(scene)}**：${markdown(describeStoryExpectation(scene.expectation))}`,
+      heading(
+        2,
+        `${category}${text(story.title)}${simulation ? ' · 含模拟样例' : ''}`,
+      ),
+      '',
+      code(story.id),
       '',
     );
-}
-
-const actTitle = ({ storyTitle, alias, instanceLabel }: StoryActSummary) => {
-  const qualifiers = [alias, instanceLabel].filter(Boolean);
-  return qualifiers.length
-    ? `${storyTitle}（${qualifiers.join(' · ')}）`
-    : storyTitle;
-};
-
-export function renderJourneyActs(
-  lines: string[],
-  acts: readonly StoryActSummary[],
-  scenes: readonly StoryScene[],
-  compact?: boolean,
-  references?: StoryReferences,
-) {
-  const scenesByIndex = new Map(
-    scenes.map((scene) => [scene.stepIndex, scene]),
-  );
-  const actNumbers = new Map(
-    acts.map(({ actKey }, index) => [actKey, index + 1]),
-  );
-  const actSteps = new Map(
-    acts.flatMap(({ stepIndexes }, index) =>
-      stepIndexes.map(
-        (step, ordinal) =>
-          [step, `第 ${index + 1} 幕第 ${ordinal + 1} 步`] as const,
-      ),
-    ),
-  );
-  lines.push(
-    '#### 端到端分幕总览',
-    '',
-    '| 幕 | 短故事 | 上下文 | 步数 | 关键产出凭证 | 移交目标 |',
-    '| --- | --- | --- | --- | --- | --- |',
-  );
-  for (const [index, act] of acts.entries()) {
-    const receipts = act.keyReceipts.map(({ label, highlights }) =>
-      markdown(
-        highlights.length ? `${label}（${highlights.join('、')}）` : label,
-      ),
-    );
-    const targets = act.handoffTargets.map(
-      (key) => `第 ${actNumbers.get(key)} 幕`,
-    );
-    lines.push(
-      `| ${index + 1} | ${markdown(actTitle(act))} | ${markdown(act.contextLabel ?? act.contextRef ?? '—')} | ${act.stepIndexes.length} | ${receipts.join('、')} | ${targets.join('、') || '—'} |`,
-    );
-  }
-  lines.push('');
-  for (const [index, act] of acts.entries()) {
-    lines.push(
-      act.root ? '<details open>' : '<details>',
-      `<summary>第 ${index + 1} 幕 · ${html(actTitle(act))}</summary>`,
-      '',
-    );
-    for (const [ordinal, step] of act.stepIndexes.entries())
-      renderScene(
-        lines,
-        scenesByIndex.get(step)!,
-        ordinal + 1,
-        compact,
-        actSteps,
-        references,
-      );
-    lines.push('</details>', '');
-  }
-}
-
-export function renderStoryMarkdown(
-  stories: readonly BusinessStoryProjection[],
-  options: {
-    readonly compact?: boolean;
-    readonly references?: ReadonlyMap<string, StoryReferences>;
-  } = {},
-): string {
-  const lines = ['# 业务故事', '', '> 业务示例 · 非真实凭证', ''];
-  const groups = new Map<string, BusinessStoryProjection[]>();
-  for (const story of stories) {
-    if (story.journey) continue;
-    const key = story.primaryContextRef ?? '';
-    const group = groups.get(key) ?? [];
-    group.push(story);
-    groups.set(key, group);
-  }
-  if (!groups.size) return emptyMessage;
-  const sections = [...groups.values()].map((group) => ({
-    label: group[0]?.primaryContextLabel ?? group[0]?.primaryContextRef,
-    group,
-  }));
-  lines.push('## 故事列表与分支', '');
-  for (const { group, label } of sections) {
-    const forks = renderForkList(group, markdown);
-    if (label)
-      lines.push(
-        `- **${markdown(label)}**`,
-        ...forks.map((line) => `  ${line}`),
-      );
-    else lines.push(...forks);
-  }
-  lines.push('');
-  for (const { group, label } of sections) {
-    if (label) lines.push(`## ${markdown(label)}`, '');
-    for (const story of group) {
-      const heading = label ? '###' : '##';
-      const references = options.references?.get(story.flowId);
-      if (references) lines.push(`<a id="story-${story.flowId}"></a>`, '');
-      lines.push(`${heading} ${markdown(story.storyTitle)}`, '');
-      if (references?.journeys.size)
+    if (!compact && story.description) paragraph(story.description);
+    if (business && story.draft)
+      lines.push('叙事草稿 · 暂无可回放的操作。', '');
+    if (replay) {
+      lines.push(`离线回放：${replay.passed ? '通过' : '未通过'}`);
+      for (const gap of replay.gaps) {
+        const ref =
+          gap.sceneId && gap.stepId
+            ? canonicalStepRef(gap.sceneId, gap.stepId)
+            : undefined;
+        lines.push(`- ${ref ? `${code(ref)} · ` : ''}${text(gap.message)}`);
+      }
+      if (readiness)
         lines.push(
-          `**端到端旅程** ${[...references.journeys].join(' · ')}`,
+          `验收已编译：${readiness.compiledPrefixLength}/${readiness.steps.length} 步`,
+        );
+      lines.push('');
+    }
+    if (!business) {
+      lines.push(`上下文：${text(story.contextLabel)}`, '');
+      if (story.type === 'fulfillment_story' && story.forkedFrom) {
+        const { storyId, stepId } = story.forkedFrom;
+        lines.push(`分支起点：${code(canonicalStepRef(storyId, stepId))}`, '');
+      }
+      for (const [i, step] of story.steps.entries()) {
+        lines.push(
+          heading(3, `${i + 1}. ${text(sentence(step, step.id))}`),
           '',
+          `${code(canonicalStepRef(story.id, step.id))} · ${step.operation}`,
         );
-      if (!options.compact)
-        lines.push(`**业务目标**：${markdown(story.businessGoal)}`, '');
-      for (const [index, scene] of story.scenes.entries())
-        renderScene(
-          lines,
-          scene,
-          index + 1,
-          options.compact,
-          undefined,
-          references,
-        );
+        if (!step.bindings.some(({ use }) => use.origin === 'explicit'))
+          lines.push('尚未绑定操作');
+        for (const {
+          method,
+          path,
+          operationId,
+          pointer,
+          relations,
+          use,
+        } of step.bindings) {
+          const target = pointer.replaceAll('(', '%28').replaceAll(')', '%29');
+          const link = markdown
+            ? `[${code(operationId)}](${release}/${openApiEntry}${target})`
+            : code(operationId);
+          const detail = [
+            use.origin === 'required_dependency'
+              ? `必要读取：${use.dependency}`
+              : '操作',
+            code(`${method} ${path}`),
+            link,
+            ...relations.map(code),
+            use.businessStoryId &&
+              code(`${use.businessStoryId}/${use.sceneId}#${use.stepId}`),
+            use.targetRef && `目标 ${code(use.targetRef)}`,
+            use.expectedStatus && `预期 ${use.expectedStatus}`,
+          ].filter(Boolean);
+          lines.push(`- ${detail.join(' · ')}`);
+        }
+        lines.push('');
+      }
     }
-  }
-  return lines.join('\n').trimEnd();
-}
-
-/** Color is only enabled for interactive text, never Markdown/JSON or files. */
-export function renderStoryText(
-  stories: readonly BusinessStoryProjection[],
-  options: { readonly compact?: boolean; readonly color: boolean },
-): string {
-  if (stories.length === 0) return emptyMessage;
-  const paint = (code: number, value: string) =>
-    options.color ? `\u001b[${code}m${value}\u001b[0m` : value;
-  const lines = ['业务故事 · 业务示例', ''];
-  lines.push('故事列表与分支', ...renderForkList(stories, inline), '');
-  for (const story of stories) {
-    lines.push(paint(36, inline(story.storyTitle)));
-    if (!options.compact) lines.push(`业务目标：${inline(story.businessGoal)}`);
-    for (const [index, scene] of story.scenes.entries()) {
-      lines.push(
-        '',
-        paint(1, `${index + 1}. ${inline(scene.narrative.headline)}`),
-        inline(handoff(scene)),
-      );
-      for (const { businessSummary, previousLocalIndex } of scene.prerequisites)
-        if (previousLocalIndex !== undefined)
-          lines.push(
-            `承接第 ${previousLocalIndex} 步：${inline(businessSummary)}`,
-          );
-      if (!options.compact)
-        lines.push('', ...paragraphs(scene.narrative.prose).map(inline), '');
-      lines.push(`单据：${inline(documentTitle(scene))}`);
-      for (const field of receiptFields(scene.documentCard))
-        lines.push(`  · ${inline(detail(field))}`);
-      if (scene.expectation)
+    const steps = replay?.steps ?? [];
+    const occurrences = groupDefinedBy(steps, (step) => step.sceneId);
+    // Materialized query prerequisites precede their source invocation. Keep them
+    // with that invocation rather than appending them after the final act.
+    if (business) {
+      const sceneIds = new Set(story.scenes.map(({ id }) => id));
+      if (story.assembly) {
+        sceneIds.add(story.id);
+        for (const id of story.assembly.prerequisites ?? []) sceneIds.add(id);
+      }
+      let pending: typeof steps = [];
+      for (const [id, group] of occurrences) {
+        if (!sceneIds.has(id)) {
+          pending.push(...group);
+          occurrences.delete(id);
+        } else if (pending.length) {
+          occurrences.set(id, pending.concat(group));
+          pending = [];
+        }
+      }
+      if (pending.length) occurrences.set(story.id, pending);
+    }
+    const results = new Map(
+      replay?.results.map((item) => [
+        canonicalStepRef(item.sceneId, item.stepId),
+        item,
+      ]),
+    );
+    let ordinal = 0;
+    const renderSteps = (id: string) => {
+      const group = occurrences.get(id);
+      if (!group) return;
+      occurrences.delete(id);
+      for (const step of group) {
+        const { receipt, ref } = step;
+        const result = results.get(ref);
+        const headline = receipt?.narrative.headline ?? sentence(step, ref);
+        const origin =
+          step.sourceRef && step.sourceRef !== ref
+            ? ` ← ${code(step.sourceRef)}`
+            : '';
         lines.push(
-          `${nextHeading(scene)}：${inline(describeStoryExpectation(scene.expectation))}`,
+          heading(4, `${++ordinal}. ${text(headline)}`),
+          '',
+          code(ref) + origin,
         );
-    }
-    lines.push('');
+        if (receipt) {
+          const { actor, recipient, workObject } = receipt.activity;
+          const role = `${storyRoleLabel(actor)}${recipient ? ` → ${storyRoleLabel(recipient)}` : ''}`;
+          lines.push(
+            `${text(receipt.timing.displayDate)} · ${text(role)}${receipt.provenance === 'simulation' ? ' · 模拟样例' : ''}`,
+            '',
+          );
+          for (const parent of receipt.prerequisites)
+            lines.push(
+              `- 承接第 ${parent.previousStepIndex} 步：${text(parent.businessSummary)}`,
+            );
+          if (receipt.prerequisites.length) lines.push('');
+          if (!compact) paragraph(receipt.narrative.prose);
+          const roles = workObject.playedRoles.map(
+            ({ roleLabel }) => roleLabel,
+          );
+          const document = receipt.documentCard;
+          lines.push(
+            `单据：${text(document.title)}${roles.length ? `（扮演：${text(roles.join('、'))}）` : ''}`,
+          );
+          for (const fields of [
+            document.submittedFields,
+            document.systemFields,
+          ])
+            for (const { label, value, explanation } of fields)
+              lines.push(
+                `- ${text(label)}：${text(value)}${explanation ? `（${text(explanation)}）` : ''}`,
+              );
+          if (receipt.expectation)
+            lines.push(
+              '',
+              `${receipt.expectation.isControlGap ? '协同闭环待补' : '协同待办'}：${text(describeStoryExpectation(receipt.expectation))}`,
+            );
+        } else if (result) {
+          if (!compact && step.narration) paragraph(step.narration);
+          if (result.provenance === 'simulation') lines.push('模拟样例');
+          const value = result.result;
+          if (value && 'kind' in value) lines.push(`拒绝：${value.status}`);
+          else if (value) {
+            const items = 'id' in value ? [value] : value;
+            if (!items.length) lines.push('没有匹配的记录。');
+            for (const item of items) {
+              lines.push(`- ${text(item.id)}`);
+              if (!item.data) continue;
+              for (const field of Object.keys(item.data).sort()) {
+                const raw = item.data[field];
+                if (field === 'id' && raw === item.id) continue;
+                lines.push(
+                  `  - ${text(field)}：${text(typeof raw === 'string' ? raw : compactCanonicalJson(raw))}`,
+                );
+              }
+            }
+          }
+        }
+        lines.push('');
+      }
+    };
+    if (business) {
+      let sectionId: string | undefined;
+      let act = 0;
+      for (const scene of story.scenes) {
+        if (sectionId !== scene.sectionId) {
+          sectionId = scene.sectionId;
+          lines.push(heading(3, `第 ${++act} 幕 · ${text(scene.title)}`), '');
+        }
+        if (scene.kind === 'narrative') paragraph(scene.text);
+        else {
+          renderSteps(scene.id);
+          // Graph replay uses the assembly ID for the root and the template ID for prerequisites.
+          if (story.assembly)
+            renderSteps(scene.kind === 'domain' ? scene.storyRef : story.id);
+        }
+      }
+    } else if (steps.length) lines.push(heading(3, '回放实例'), '');
+    for (const id of occurrences.keys()) renderSteps(id);
   }
   return lines.join('\n').trimEnd();
 }

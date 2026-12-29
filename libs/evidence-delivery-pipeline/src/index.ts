@@ -38,5 +38,5 @@ export {
   renderWorkspaceIndex,
   renderAgentsEntryBlock,
 } from './workspaceIndex.js';
-export { renderStoryText } from './storyReporter.js';
+export { renderStoryReport } from './storyReporter.js';
 export { projectStoryReports, renderStoryReports } from './storyReferences.js';

@@ -118,7 +118,7 @@
           "when": "always"
         },
         {
-          "path": ".evidence/stories/journeys.md",
+          "path": ".evidence/stories/system.md",
           "when": "always"
         }
       ],
