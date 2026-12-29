@@ -662,6 +662,111 @@ describe('offline rehearsal', () => {
     expect(rehearseStory(model, options)).toEqual(run);
   });
 
+  it('stops at one occurrence and only omits the selected issuance in the repeated scene', () => {
+    const { model, first, second, intro } = createFixture();
+    const options = {
+      storyId: 'both',
+      inputs: { first, second },
+      seeds: [intro],
+      actors: { [admin]: 'alice' },
+      through: 'second-approve#read',
+    };
+    const firstOnly = rehearseStory(model, {
+      ...options,
+      inputs: { first },
+      through: 'first-review#read',
+    });
+    expect(firstOnly.gaps).toEqual([]);
+    expect(firstOnly.results.at(-1)).toMatchObject({
+      sceneId: 'first-review',
+      stepId: 'read',
+    });
+    const prefix = rehearseStory(model, options);
+    expect(prefix.gaps).toEqual([]);
+    expect(prefix.results.at(-1)).toMatchObject({
+      sceneId: 'second-approve',
+      stepId: 'read',
+    });
+    const variant = rehearseStory(model, {
+      ...options,
+      omit: ['second-approve#issue'],
+    });
+    expect(variant).toMatchObject({
+      passed: false,
+      provenance: 'simulation',
+      gaps: [
+        { sceneId: 'second-approve', stepId: 'read' },
+        {
+          code: 'missing_evidence',
+          sceneId: 'second-approve',
+          stepId: 'issue',
+        },
+      ],
+    });
+    expect(variant.results.at(-1)).toMatchObject({
+      sceneId: 'second-browse',
+      stepId: 'chapters',
+    });
+    expect(variant.results).toContainEqual(
+      expect.objectContaining({ sceneId: 'first-approve', stepId: 'issue' }),
+    );
+    for (const omit of [
+      ['first-approve#read'],
+      ['approve#issue'],
+      ['second-approve#issue'],
+    ]) {
+      expect(
+        rehearseStory(model, {
+          ...options,
+          through: 'first-review#read',
+          omit,
+        }),
+      ).toMatchObject({
+        passed: false,
+        gaps: [{ code: 'unsupported_what_if' }],
+      });
+    }
+    expect(rehearseStory(model, options)).toEqual(prefix);
+  });
+
+  it('executes an independent scene after omission, then blocks the exact consumer binding', () => {
+    const { model, first, second } = createFixture();
+    const set = storySources(model);
+    const approve = set.fulfillmentStories[0]!;
+    approve.steps = approve.steps.slice(0, 1);
+    const both = set.businessStories[0]!;
+    const approval = both.scenes[1]!;
+    const independent = both.scenes[3]!;
+    const review = both.scenes[2]!;
+    if (review.kind !== 'domain') throw Error('Expected review');
+    review.bindings.permit = `${approval.id}#issue`;
+    both.scenes = [
+      both.scenes[0]!,
+      approval,
+      independent,
+      {
+        ...review,
+        sectionId: 'review',
+      },
+    ];
+    applyStorySources(model, set);
+    const options = {
+      storyId: both.id,
+      inputs: { first, second },
+      actors: { [admin]: 'alice' },
+    };
+    expect(rehearseStory(model, options).gaps).toEqual([]);
+    const run = rehearseStory(model, {
+      ...options,
+      omit: [`${approval.id}#issue`],
+    });
+    expect(run.results.at(-1)).toMatchObject({
+      sceneId: independent.id,
+      stepId: 'chapters',
+    });
+    expect(run.gaps[0]).toMatchObject({ sceneId: review.id, stepId: 'review' });
+  });
+
   it('rehearses a fork’s inherited request before its authored suffix and later read', () => {
     const { model, handoff } = createFinanceReplayFixture('installments');
     const set = storySources(model);
@@ -734,6 +839,15 @@ describe('offline rehearsal', () => {
     applyStorySources(model, set);
     const run = rehearseStory(model, { storyId: accounting.id });
     expect(run.gaps).toEqual([]);
+    const selected = rehearseStory(model, {
+      storyId: accounting.id,
+      through: 'root#finance-slot',
+    });
+    expect(selected.gaps).toEqual([]);
+    expect(selected.results.at(-1)).toMatchObject({
+      sceneId: 'root',
+      stepId: 'finance-slot',
+    });
     expect(run.results.at(-1)).toMatchObject({
       sceneId: 'inspect',
       result: [

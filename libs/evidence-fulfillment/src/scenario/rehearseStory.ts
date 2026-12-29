@@ -26,6 +26,10 @@ export type StoryRehearsalKind = 'business' | 'domain' | 'fulfillment';
 export interface StoryRehearsalOptions extends OfflineStoryOptions {
   storyId: string;
   kind?: StoryRehearsalKind;
+  /** Inclusive scene#step boundary (story#step for standalone sources). */
+  through?: string;
+  /** Issuance occurrences to leave out of an isolated simulation. */
+  omit?: readonly string[];
   onPrepared?: (
     inputs: OfflineStoryOptions['inputs'],
     templateIds: ReadonlyMap<string, string>,
@@ -93,10 +97,19 @@ export function rehearseStory(
     });
     return result;
   }
+  const { through } = options;
+  const omit = options.omit?.length ? new Set(options.omit) : undefined;
   const cursor: { context?: BusinessStoryStepContext } = {};
+  let executing = false;
   try {
+    const graph = useGraphStoryReplay(model, source);
+    if (graph && (through !== undefined || omit))
+      throw new StoryExecutionGap(
+        'unsupported_selection',
+        '图路径需要用图实例引用选择和推演。',
+      );
     if (
-      useGraphStoryReplay(model, source) &&
+      graph &&
       !options.asOf &&
       !options.capabilities &&
       !options.inputs &&
@@ -110,8 +123,40 @@ export function rehearseStory(
       !options.actorForStep
     )
       return graphReplay(model, set, source, result);
-    const available = materializeOfflineStory(model, set, source, options);
+    // Later scenes must not demand external inputs or materialize a second
+    // instance of a shared template before the selected step is reached.
+    let selected = source;
+    if (through !== undefined && source.type === 'business_story') {
+      const boundary = source.scenes.findIndex((scene) =>
+        through.startsWith(`${scene.id}#`),
+      );
+      if (boundary < 0)
+        throw new StoryExecutionGap('step_unavailable', '所选步骤不在故事中。');
+      if (boundary < source.scenes.length - 1) {
+        const scenes = source.scenes.slice(0, boundary + 1);
+        const inputs: Record<string, string> = {};
+        for (const scene of scenes) {
+          if (scene.kind === 'narrative') continue;
+          for (const ref of Object.values(scene.bindings)) {
+            if (!ref.startsWith('input.')) continue;
+            const name = ref.slice(6);
+            inputs[name] = source.inputs[name]!;
+          }
+        }
+        selected = { ...source, scenes, inputs };
+      }
+    }
+    const available = materializeOfflineStory(model, set, selected, options);
     const { story } = available;
+    let reached = false;
+    let skipped = 0;
+    const plan = (sceneId: string, step: BusinessStoryStepContext['step']) => {
+      if (reached) return;
+      const ref = `${sceneId}#${step.id}`;
+      if (omit?.has(ref) && step.operation === 'issue') skipped++;
+      result.steps.push({ sceneId, stepId: step.id });
+      reached = through === ref;
+    };
     if (story.type === 'business_story') {
       for (const scene of story.scenes) {
         if (scene.kind === 'narrative') continue;
@@ -121,11 +166,21 @@ export function rehearseStory(
             : available.set.fulfillmentStories;
         for (const step of templates.find(({ id }) => id === scene.storyRef)
           ?.steps ?? [])
-          result.steps.push({ sceneId: scene.id, stepId: step.id });
+          plan(scene.id, step);
+        if (reached) break;
       }
     } else {
-      for (const step of story.steps)
-        result.steps.push({ sceneId: storyId, stepId: step.id });
+      for (const step of story.steps) plan(storyId, step);
+    }
+    if (through !== undefined && !reached)
+      throw new StoryExecutionGap('step_unavailable', '所选步骤不在故事中。');
+    if (omit) {
+      if (omit.size !== options.omit?.length || skipped !== omit.size)
+        throw new StoryExecutionGap(
+          'unsupported_what_if',
+          '只能省略所选范围内的签发步骤，且不能重复省略。',
+        );
+      result.provenance = 'simulation';
     }
     const simulated = available.simulatedSeeds;
     const session = createOfflineStorySession(
@@ -172,6 +227,7 @@ export function rehearseStory(
             ? [value]
             : value;
       const isSimulated =
+        !!omit ||
         simulatedStory ||
         (scene.story.type === 'fulfillment_story' &&
           scene.story.provenance === 'simulation') ||
@@ -204,8 +260,16 @@ export function rehearseStory(
       delete cursor.context;
       return value;
     };
+    const selection = { through, omit };
+    executing = true;
     if (story.type === 'business_story') {
-      executeBusinessStorySync(available.set, storyId, inputs, handle);
+      executeBusinessStorySync(
+        available.set,
+        storyId,
+        inputs,
+        handle,
+        selection,
+      );
     } else {
       const scene = {
         id: storyId,
@@ -218,22 +282,44 @@ export function rehearseStory(
         story.type === 'domain_story'
           ? { ...scene, kind: 'domain', story }
           : { ...scene, kind: 'fulfillment', story };
-      executeSystemStorySceneSync(compiled, inputs, handle);
+      executeSystemStorySceneSync(compiled, inputs, handle, selection);
     }
-    if (result.results.length === 0)
+    if (!omit && result.results.length === 0)
       result.gaps.push({
         code: 'no_steps',
         message: '故事只有叙述，没有可验证的系统步骤。',
       });
   } catch (error) {
     const current = cursor.context;
+    // A missing local output or scene binding fails in the planner before handle().
+    let blocked = current
+      ? { sceneId: current.scene.id, stepId: current.step.id }
+      : undefined;
+    if (!blocked && executing && omit) {
+      let completed = result.results.length;
+      for (const step of result.steps) {
+        if (omit.has(`${step.sceneId}#${step.stepId}`)) continue;
+        if (completed-- === 0) {
+          blocked = step;
+          break;
+        }
+      }
+    }
     result.gaps.push({
       code:
         error instanceof StoryExecutionGap ? error.code : 'execution_failed',
       message: error instanceof Error ? error.message : String(error),
-      ...(current && { sceneId: current.scene.id, stepId: current.step.id }),
+      ...blocked,
     });
   }
+  if (executing && omit)
+    for (const step of result.steps)
+      if (omit.has(`${step.sceneId}#${step.stepId}`))
+        result.gaps.push({
+          code: 'missing_evidence',
+          message: '此凭证在隔离推演中缺失。',
+          ...step,
+        });
   result.passed = result.results.length > 0 && result.gaps.length === 0;
   return result;
 }

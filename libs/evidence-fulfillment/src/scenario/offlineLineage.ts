@@ -174,10 +174,9 @@ export function materializeOfflineStory(
     for (const binding of source.type === 'business_story'
       ? (source.assembly?.roleBindings ?? [])
       : []) {
-      const [owner, slot] = binding.slotStepRef.includes('#')
-        ? binding.slotStepRef.split('#')
-        : [rootId, binding.slotStepRef];
-      if (owner !== rootId) continue;
+      const ref = binding.slotStepRef;
+      if (ref.includes('#') && !ref.startsWith(`${rootId}#`)) continue;
+      const slot = ref.slice(ref.indexOf('#') + 1);
       const returned = lineage.steps.find(
         (step) =>
           step.storyId === binding.providerStoryId &&
@@ -186,14 +185,19 @@ export function materializeOfflineStory(
           step.callStack[0].slotStepId === slot,
       );
       if (!returned) continue;
-      const resolved = refs.get(returned.ref)!;
-      returns.set(slot!, returned);
-      refs.set(slot!, resolved);
-      refs.set(`${rootId}#${slot}`, resolved);
+      // The provider's return is the authored scene slot. Keep the other
+      // provider steps private to this materialized instance.
+      returns.set(slot, returned);
+      refs.set(returned.ref, slot);
+      refs.set(slot, slot);
+      refs.set(`${rootId}#${slot}`, slot);
     }
     for (const step of template.steps) {
       if (!returns.has(step.id)) refs.set(`${rootId}#${step.id}`, step.id);
-      types.set(step.id, step.evidenceRef);
+      types.set(
+        step.id,
+        returns.get(step.id)?.workObjectRef ?? step.evidenceRef,
+      );
     }
     const local = (ref: string) =>
       refs.get(ref) ??
@@ -204,7 +208,9 @@ export function materializeOfflineStory(
       const id = refs.get(step.ref)!;
       const authored = template.steps.find(
         (sourceStep) =>
-          sourceStep.operation === 'issue' && sourceStep.id === id,
+          step.storyId === rootId &&
+          sourceStep.operation === 'issue' &&
+          sourceStep.id === id,
       );
       const reference = storyReferenceOrigin(step);
       const slots = ownerOf.get(step.storyId)?.inputs ?? [];
@@ -479,7 +485,7 @@ export function materializeOfflineStory(
 
   let story: SourceStory = source;
   if (source.type !== 'business_story' && hasQueryPrerequisites(source)) {
-    const id = 'offline-query';
+    const id = source.id;
     sceneIds.add(id);
     const query = queryAndProviders(
       {

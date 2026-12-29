@@ -264,16 +264,27 @@ function requireCell(
 
 type Steps<Result> = Generator<BusinessStoryStepContext, Result, StepResult>;
 
+/** A rehearsal can stop at one occurrence or leave its output unbound. */
+interface StepSelection {
+  through?: string;
+  omit?: ReadonlySet<string>;
+}
+
 function* sceneSteps(
   scene: CompiledSystemStoryScene,
   inputs: Cells,
   instances: Instances,
   results: BusinessStoryStepResult[],
+  selection?: StepSelection,
 ): Steps<Cells> {
   const outputs: Cells = new Map();
   const ownPrefix = `${scene.story.id}#`;
   for (const step of scene.story.steps) {
     const location = `${scene.id}#${step.id}`;
+    if (selection?.omit?.has(location)) {
+      if (selection.through === location) break;
+      continue;
+    }
     const type = 'entityRef' in step ? step.entityRef : step.evidenceRef;
     const resolve = (ref: string, expected?: string) => {
       const local = ref.startsWith(ownPrefix)
@@ -378,6 +389,7 @@ function* sceneSteps(
       );
     }
     results.push({ sceneId: scene.id, stepId: step.id, result });
+    if (selection?.through === location) break;
   }
   return outputs;
 }
@@ -385,6 +397,7 @@ function* sceneSteps(
 function* businessSteps(
   plan: BusinessStoryPlan,
   inputs: StoryInstances,
+  selection?: StepSelection,
 ): Steps<BusinessStoryExecution> {
   const instances = new Instances();
   const external = instances.seed(
@@ -413,8 +426,9 @@ function* businessSteps(
     }
     completed.set(
       scene.id,
-      yield* sceneSteps(scene, bound, instances, results),
+      yield* sceneSteps(scene, bound, instances, results, selection),
     );
+    if (selection?.through?.startsWith(`${scene.id}#`)) break;
   }
   return { plan, results };
 }
@@ -422,6 +436,7 @@ function* businessSteps(
 function* standaloneSteps(
   scene: CompiledSystemStoryScene,
   inputs: StoryInstances,
+  selection?: StepSelection,
 ): Steps<BusinessStoryStepResult[]> {
   requireMaterialized(scene.story);
   const instances = new Instances();
@@ -431,6 +446,7 @@ function* standaloneSteps(
     instances.seed(inputs, scene.story.inputs, scene.id),
     instances,
     results,
+    selection,
   );
   return results;
 }
@@ -470,9 +486,10 @@ export function executeBusinessStorySync(
   businessId: string,
   inputs: StoryInstances,
   handler: BusinessStorySyncHandler,
+  selection?: StepSelection,
 ): BusinessStoryExecution {
   return runSync(
-    businessSteps(compileBusinessStory(set, businessId), inputs),
+    businessSteps(compileBusinessStory(set, businessId), inputs, selection),
     handler,
   );
 }
@@ -489,6 +506,7 @@ export function executeSystemStorySceneSync(
   scene: CompiledSystemStoryScene,
   inputs: StoryInstances,
   handler: BusinessStorySyncHandler,
+  selection?: StepSelection,
 ): BusinessStoryStepResult[] {
-  return runSync(standaloneSteps(scene, inputs), handler);
+  return runSync(standaloneSteps(scene, inputs, selection), handler);
 }

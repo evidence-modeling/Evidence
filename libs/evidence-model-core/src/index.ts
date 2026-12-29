@@ -23,7 +23,11 @@ export {
   sliceDocumentByContext,
   summarizeDomainModel,
 } from './model/contextSlice.js';
-export { applyStorySources, storySources } from './story/storySources.js';
+export {
+  applyStorySources,
+  storySources,
+  StorySourceProjectionError,
+} from './story/storySources.js';
 export { projectRehearsalFacts } from './trace/rehearsalFacts.js';
 export {
   indexStoryBindings,

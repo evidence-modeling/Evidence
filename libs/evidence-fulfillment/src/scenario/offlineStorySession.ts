@@ -407,7 +407,7 @@ export function createOfflineStorySession(
       (scoped && created.has(addresses.get(scoped.id)?.[0] ?? '')
         ? 'actorSlot' in step && step.actorSlot
           ? step.actorSlot
-          : role
+          : 'primary'
         : undefined);
     const entity = graph.getEntity(type);
     const allowed = options.canRead
@@ -742,7 +742,7 @@ export function createOfflineStorySession(
       const explicitActor = actorOf(context, step.actorRef);
       const simulatedActor =
         !address.length || created.has(address[0]!)
-          ? (step.actorSlot ?? step.actorRef)
+          ? (step.actorSlot ?? 'primary')
           : undefined;
       const actor = explicitActor ?? simulatedActor;
       if (
