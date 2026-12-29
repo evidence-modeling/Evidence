@@ -9,8 +9,8 @@
   },
   "entities": [],
   "relationships": [],
-  "stories": [],
-  "readStories": [],
   "rules": [],
-  "journeys": []
+  "businessStories": [],
+  "domainStories": [],
+  "fulfillmentStories": []
 }

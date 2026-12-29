@@ -828,45 +828,299 @@
       ]
     }
   ],
-  "stories": [
+  "businessStories": [
     {
-      "type": "story",
-      "id": "design-bidding",
-      "title": "从房产发起招标并取得设计方案",
-      "kind": "primary",
-      "primaryContextRef": "af191b1d-6371-4e74-b6fd-0649dca435c8",
-      "steps": [
+      "type": "business_story",
+      "id": "house-renovation",
+      "title": "从房产建档到装修验收",
+      "provenance": "simulation",
+      "inputs": {},
+      "scenes": [
         {
-          "id": "open-brief",
-          "activity": "发布",
-          "workObjectRef": "31794ba9-f806-4d62-a5c6-cb542fdccc3b",
-          "actorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
-          "targetActorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
-          "asOf": "2026-08-10T10:00:00Z",
-          "basedOn": ["read-house"],
-          "values": {
-            "id": "home-renovation-open-brief",
-            "requirements": "改善玄关收纳并保留两间卧室"
-          },
-          "narration": "招标业主从已登记的房产发出装修设计需求，邀请设计师出具方案。",
-          "sequence": 1
+          "kind": "domain",
+          "id": "prerequisite-1",
+          "sectionId": "prerequisite-1",
+          "title": "登记房产并维护户型图和房间",
+          "storyRef": "house-lifecycle",
+          "bindings": {}
         },
         {
-          "id": "submit-plan",
-          "activity": "提交",
-          "workObjectRef": "57a1d9bf-668b-42c6-8b6f-38fc54a739dc",
-          "actorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
-          "targetActorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
-          "asOf": "2026-08-10T11:00:00Z",
-          "basedOn": ["open-brief"],
-          "values": {
-            "id": "home-renovation-submit-plan",
-            "design": "保留两间卧室，沿玄关布置通顶收纳柜"
-          },
-          "narration": "设计师提交玄关收纳设计并保留两间卧室。",
-          "sequence": 2
+          "kind": "fulfillment",
+          "id": "root",
+          "sectionId": "root",
+          "title": "签订装修合同并验收施工",
+          "storyRef": "renovation-delivery",
+          "bindings": {}
         }
       ],
+      "assembly": {
+        "rootStoryRef": "renovation-delivery",
+        "prerequisites": ["house-lifecycle"],
+        "roleBindings": [],
+        "prerequisiteBindings": []
+      }
+    }
+  ],
+  "domainStories": [
+    {
+      "type": "domain_story",
+      "id": "house-lifecycle",
+      "title": "登记房产并维护户型图和房间",
+      "contextRef": "8e1bcf9a-9615-4d8a-9249-19c9a0f59777",
+      "rootEntityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259",
+      "inputs": {},
+      "steps": [
+        {
+          "id": "register-house",
+          "actorRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
+          "activity": "登记房产",
+          "entityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259",
+          "asOf": "2026-08-10T09:00:00Z",
+          "operation": "create",
+          "values": {
+            "address": "梧桐路 18 号",
+            "area_sqm": 92
+          }
+        },
+        {
+          "id": "create-plan",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
+          "activity": "新增户型图",
+          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
+          "asOf": "2026-08-10T09:01:00Z",
+          "operation": "create",
+          "parentRef": "register-house",
+          "values": {
+            "drawing_code": "FP-WT18",
+            "layout": "两室一厅",
+            "notes": "玄关待复核"
+          }
+        },
+        {
+          "id": "read-plan",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
+          "activity": "查看户型图",
+          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
+          "asOf": "2026-08-10T09:02:00Z",
+          "scope": "authorized",
+          "operation": "read",
+          "targetRef": "create-plan"
+        },
+        {
+          "id": "update-plan",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
+          "activity": "修改户型图",
+          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
+          "asOf": "2026-08-10T09:03:00Z",
+          "operation": "update",
+          "targetRef": "create-plan",
+          "values": {
+            "layout": "两室一厅带玄关"
+          }
+        },
+        {
+          "id": "replace-plan",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
+          "activity": "替换户型图",
+          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
+          "asOf": "2026-08-10T09:04:00Z",
+          "operation": "replace",
+          "targetRef": "create-plan",
+          "values": {
+            "layout": "两室一厅带玄关"
+          }
+        },
+        {
+          "id": "delete-plan",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
+          "activity": "删除户型图",
+          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
+          "asOf": "2026-08-10T09:05:00Z",
+          "operation": "delete",
+          "targetRef": "create-plan"
+        },
+        {
+          "id": "restore-plan",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
+          "activity": "重新录入户型图",
+          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
+          "asOf": "2026-08-10T09:06:00Z",
+          "operation": "create",
+          "parentRef": "register-house",
+          "values": {
+            "drawing_code": "FP-WT18-R2",
+            "layout": "两室一厅带玄关"
+          }
+        },
+        {
+          "id": "add-room",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
+          "activity": "新增房间",
+          "entityRef": "bd73fed9-5d11-485a-a0e8-675b4a1ef00c",
+          "asOf": "2026-08-10T09:07:00Z",
+          "operation": "create",
+          "parentRef": "register-house",
+          "values": {
+            "name": "客厅",
+            "area_sqm": 24
+          }
+        },
+        {
+          "id": "update-room",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
+          "activity": "修改房间",
+          "entityRef": "bd73fed9-5d11-485a-a0e8-675b4a1ef00c",
+          "asOf": "2026-08-10T09:08:00Z",
+          "operation": "update",
+          "targetRef": "add-room",
+          "values": {
+            "area_sqm": 25
+          }
+        },
+        {
+          "id": "replace-room",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
+          "activity": "替换房间",
+          "entityRef": "bd73fed9-5d11-485a-a0e8-675b4a1ef00c",
+          "asOf": "2026-08-10T09:09:00Z",
+          "operation": "replace",
+          "targetRef": "add-room",
+          "values": {
+            "name": "起居室",
+            "area_sqm": 25
+          }
+        },
+        {
+          "id": "verify-room",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
+          "activity": "核对房间信息",
+          "entityRef": "bd73fed9-5d11-485a-a0e8-675b4a1ef00c",
+          "asOf": "2026-08-10T09:10:00Z",
+          "scope": "authorized",
+          "operation": "read",
+          "targetRef": "add-room"
+        },
+        {
+          "id": "add-temp-room",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
+          "activity": "新增临时房间",
+          "entityRef": "bd73fed9-5d11-485a-a0e8-675b4a1ef00c",
+          "asOf": "2026-08-10T09:11:00Z",
+          "operation": "create",
+          "parentRef": "register-house",
+          "values": {
+            "name": "临时隔间",
+            "area_sqm": 4
+          }
+        },
+        {
+          "id": "delete-room",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
+          "activity": "删除临时房间",
+          "entityRef": "bd73fed9-5d11-485a-a0e8-675b4a1ef00c",
+          "asOf": "2026-08-10T09:12:00Z",
+          "operation": "delete",
+          "targetRef": "add-temp-room"
+        },
+        {
+          "id": "verify-house",
+          "actorRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
+          "activity": "核对房产信息",
+          "entityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259",
+          "asOf": "2026-08-10T09:13:00Z",
+          "scope": "authorized",
+          "operation": "read",
+          "targetRef": "register-house"
+        },
+        {
+          "id": "verify-plan",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
+          "activity": "核对户型图",
+          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
+          "asOf": "2026-08-10T09:14:00Z",
+          "scope": "authorized",
+          "operation": "read",
+          "targetRef": "restore-plan"
+        }
+      ]
+    },
+    {
+      "type": "domain_story",
+      "id": "read.context-property-242ba6dcf275",
+      "title": "查阅登记房产并维护户型图和房间 · 房产档案",
+      "origin": "ai_derived",
+      "contextRef": "8e1bcf9a-9615-4d8a-9249-19c9a0f59777",
+      "rootEntityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259",
+      "inputs": {},
+      "prerequisites": [
+        {
+          "storyId": "house-lifecycle"
+        }
+      ],
+      "steps": [
+        {
+          "id": "get-1",
+          "activity": "查阅房间列表",
+          "actorRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
+          "scope": "authorized",
+          "sequence": 1,
+          "operation": "list",
+          "readKind": "contextual_collection",
+          "entityRef": "bd73fed9-5d11-485a-a0e8-675b4a1ef00c"
+        },
+        {
+          "id": "get-2",
+          "activity": "查看户型图",
+          "actorRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
+          "scope": "authorized",
+          "sequence": 2,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723"
+        }
+      ]
+    },
+    {
+      "type": "domain_story",
+      "id": "read.context-property-6bfc27a58807",
+      "title": "查阅从房产发起招标并取得设计方案 · 房产档案",
+      "origin": "ai_derived",
+      "contextRef": "8e1bcf9a-9615-4d8a-9249-19c9a0f59777",
+      "rootEntityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259",
+      "inputs": {},
+      "prerequisites": [
+        {
+          "storyId": "design-bidding"
+        }
+      ],
+      "steps": [
+        {
+          "id": "get-1",
+          "activity": "查阅房产列表",
+          "actorRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
+          "scope": "authorized",
+          "sequence": 1,
+          "operation": "list",
+          "readKind": "top_level_collection",
+          "entityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259"
+        },
+        {
+          "id": "get-2",
+          "activity": "查看房产",
+          "actorRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
+          "scope": "authorized",
+          "sequence": 2,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "entityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259"
+        }
+      ]
+    }
+  ],
+  "fulfillmentStories": [
+    {
+      "id": "design-bidding",
+      "title": "从房产发起招标并取得设计方案",
       "fixtures": [
         {
           "id": "read-house",
@@ -877,491 +1131,379 @@
             "area_sqm": 92
           }
         }
+      ],
+      "type": "fulfillment_story",
+      "contextRef": "af191b1d-6371-4e74-b6fd-0649dca435c8",
+      "inputs": {},
+      "kind": "primary",
+      "steps": [
+        {
+          "id": "open-brief",
+          "activity": "发布",
+          "actorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
+          "targetActorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
+          "asOf": "2026-08-10T10:00:00Z",
+          "narration": "招标业主从已登记的房产发出装修设计需求，邀请设计师出具方案。",
+          "operation": "issue",
+          "evidenceRef": "31794ba9-f806-4d62-a5c6-cb542fdccc3b",
+          "basedOn": ["read-house"],
+          "values": {
+            "id": "home-renovation-open-brief",
+            "requirements": "改善玄关收纳并保留两间卧室"
+          },
+          "sequence": 1
+        },
+        {
+          "id": "submit-plan",
+          "activity": "提交",
+          "actorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
+          "targetActorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
+          "asOf": "2026-08-10T11:00:00Z",
+          "narration": "设计师提交玄关收纳设计并保留两间卧室。",
+          "operation": "issue",
+          "evidenceRef": "57a1d9bf-668b-42c6-8b6f-38fc54a739dc",
+          "basedOn": ["open-brief"],
+          "values": {
+            "id": "home-renovation-submit-plan",
+            "design": "保留两间卧室，沿玄关布置通顶收纳柜"
+          },
+          "sequence": 2
+        }
       ]
     },
     {
-      "type": "story",
       "id": "renovation-delivery",
       "title": "签订装修合同并验收施工",
+      "prerequisites": [
+        {
+          "storyId": "design-bidding"
+        }
+      ],
+      "type": "fulfillment_story",
+      "contextRef": "4bcbf233-68a2-4c77-be14-558ea3cc48eb",
+      "inputs": {},
       "kind": "primary",
-      "primaryContextRef": "4bcbf233-68a2-4c77-be14-558ea3cc48eb",
       "steps": [
         {
           "id": "sign",
           "activity": "签署",
-          "workObjectRef": "f7f04439-9ec6-4a95-8120-56f15a759515",
           "actorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
           "targetActorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
           "asOf": "2026-08-10T12:00:00Z",
+          "narration": "招标业主接受中选设计方案，签署指定房产的施工合同。",
+          "operation": "issue",
+          "evidenceRef": "f7f04439-9ec6-4a95-8120-56f15a759515",
           "basedOn": ["design-bidding#submit-plan"],
           "values": {
             "id": "home-renovation-sign",
             "scope": "按中选方案改造玄关并保留卧室布局"
           },
-          "narration": "招标业主接受中选设计方案，签署指定房产的施工合同。",
           "sequence": 1
         },
         {
           "id": "request-delivery",
           "activity": "提交",
-          "workObjectRef": "ab7512b0-c848-4692-a1e1-c080dde5daa8",
           "actorRef": "106e200e-a81d-435f-a11a-3de9aed81901",
           "targetActorRef": "4206f960-9f47-4a48-a8e2-03e81b12106b",
           "asOf": "2026-08-24T10:00:00Z",
+          "narration": "施工方完成装修后提交交付申请，请委托方现场验收。",
+          "operation": "issue",
+          "evidenceRef": "ab7512b0-c848-4692-a1e1-c080dde5daa8",
           "basedOn": ["sign"],
           "values": {
             "id": "home-renovation-request-delivery",
             "checklist": "核对玄关柜尺寸与卧室通行宽度"
           },
-          "narration": "施工方完成装修后提交交付申请，请委托方现场验收。",
           "sequence": 2
         },
         {
           "id": "accept-work",
           "activity": "验收",
-          "workObjectRef": "b2429828-0481-4238-9a5d-c1cbee91d944",
           "actorRef": "4206f960-9f47-4a48-a8e2-03e81b12106b",
           "targetActorRef": "106e200e-a81d-435f-a11a-3de9aed81901",
           "asOf": "2026-08-24T15:00:00Z",
+          "narration": "委托方核对玄关和卧室改造，出具竣工验收确认。",
+          "operation": "issue",
+          "evidenceRef": "b2429828-0481-4238-9a5d-c1cbee91d944",
           "basedOn": ["request-delivery"],
           "values": {
             "id": "home-renovation-accept-work",
             "inspection_ref": "inspection-wt18-01"
           },
-          "narration": "委托方核对玄关和卧室改造，出具竣工验收确认。",
           "sequence": 3
         }
-      ],
-      "prerequisites": [
-        {
-          "storyId": "design-bidding"
-        }
       ]
-    }
-  ],
-  "readStories": [
+    },
     {
-      "type": "read_story",
       "id": "read.context-design-bidding-6bfc27a58807",
       "title": "查阅从房产发起招标并取得设计方案 · 装修设计招标",
-      "origin": "ai_derived",
-      "primaryContextRef": "af191b1d-6371-4e74-b6fd-0649dca435c8",
       "prerequisites": [
         {
           "storyId": "design-bidding"
         }
       ],
+      "type": "fulfillment_story",
+      "contextRef": "af191b1d-6371-4e74-b6fd-0649dca435c8",
+      "inputs": {},
+      "origin": "ai_derived",
       "steps": [
         {
           "id": "get-1",
-          "sequence": 1,
+          "activity": "查阅装修设计需求书列表",
           "actorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
-          "targetEntityRef": "31794ba9-f806-4d62-a5c6-cb542fdccc3b",
+          "scope": "authorized",
+          "sequence": 1,
+          "operation": "list",
           "readKind": "contextual_collection",
-          "sourceStepRef": "design-bidding#open-brief"
+          "evidenceRef": "31794ba9-f806-4d62-a5c6-cb542fdccc3b",
+          "parentRef": "design-bidding#read-house"
         },
         {
           "id": "get-2",
-          "sequence": 2,
+          "activity": "查阅装修设计需求书列表",
           "actorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
-          "targetEntityRef": "31794ba9-f806-4d62-a5c6-cb542fdccc3b",
+          "scope": "authorized",
+          "sequence": 2,
+          "operation": "list",
           "readKind": "contextual_collection",
-          "sourceStepRef": "design-bidding#open-brief"
+          "evidenceRef": "31794ba9-f806-4d62-a5c6-cb542fdccc3b",
+          "parentRef": "design-bidding#read-house"
         },
         {
           "id": "get-3",
-          "sequence": 3,
+          "activity": "从装修设计需求书查看装修设计方案",
           "actorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
-          "targetEntityRef": "57a1d9bf-668b-42c6-8b6f-38fc54a739dc",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "design-bidding#submit-plan"
+          "scope": "authorized",
+          "sequence": 3,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "57a1d9bf-668b-42c6-8b6f-38fc54a739dc",
+          "targetRef": "design-bidding#open-brief",
+          "halRel": "ev:proposals"
         },
         {
           "id": "get-4",
-          "sequence": 4,
+          "activity": "从装修设计需求书查看装修设计方案",
           "actorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
-          "targetEntityRef": "57a1d9bf-668b-42c6-8b6f-38fc54a739dc",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "design-bidding#submit-plan"
+          "scope": "authorized",
+          "sequence": 4,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "57a1d9bf-668b-42c6-8b6f-38fc54a739dc",
+          "targetRef": "design-bidding#open-brief",
+          "halRel": "ev:proposals"
         },
         {
           "id": "get-5",
-          "sequence": 5,
+          "activity": "查看装修设计方案",
           "actorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
-          "targetEntityRef": "57a1d9bf-668b-42c6-8b6f-38fc54a739dc",
+          "scope": "authorized",
+          "sequence": 5,
+          "operation": "read",
+          "targetRef": "design-bidding#submit-plan",
           "readKind": "canonical_detail",
-          "sourceStepRef": "design-bidding#submit-plan"
+          "evidenceRef": "57a1d9bf-668b-42c6-8b6f-38fc54a739dc"
         },
         {
           "id": "get-6",
-          "sequence": 6,
+          "activity": "查看装修设计方案",
           "actorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
-          "targetEntityRef": "57a1d9bf-668b-42c6-8b6f-38fc54a739dc",
+          "scope": "authorized",
+          "sequence": 6,
+          "operation": "read",
+          "targetRef": "design-bidding#submit-plan",
           "readKind": "canonical_detail",
-          "sourceStepRef": "design-bidding#submit-plan"
+          "evidenceRef": "57a1d9bf-668b-42c6-8b6f-38fc54a739dc"
         },
         {
           "id": "get-7",
-          "sequence": 7,
+          "activity": "查看装修设计需求书",
           "actorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
-          "targetEntityRef": "31794ba9-f806-4d62-a5c6-cb542fdccc3b",
+          "scope": "authorized",
+          "sequence": 7,
+          "operation": "read",
+          "targetRef": "design-bidding#open-brief",
           "readKind": "canonical_detail",
-          "sourceStepRef": "design-bidding#open-brief"
+          "evidenceRef": "31794ba9-f806-4d62-a5c6-cb542fdccc3b"
         },
         {
           "id": "get-8",
-          "sequence": 8,
+          "activity": "查看装修设计需求书",
           "actorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
-          "targetEntityRef": "31794ba9-f806-4d62-a5c6-cb542fdccc3b",
+          "scope": "authorized",
+          "sequence": 8,
+          "operation": "read",
+          "targetRef": "design-bidding#open-brief",
           "readKind": "canonical_detail",
-          "sourceStepRef": "design-bidding#open-brief"
+          "evidenceRef": "31794ba9-f806-4d62-a5c6-cb542fdccc3b"
         }
       ]
     },
     {
-      "type": "read_story",
       "id": "read.context-design-bidding-7e3583888db4",
       "title": "查阅从房产建档到装修验收 · 装修设计招标",
-      "origin": "ai_derived",
-      "primaryContextRef": "af191b1d-6371-4e74-b6fd-0649dca435c8",
       "prerequisites": [
         {
           "storyId": "house-renovation"
+        },
+        {
+          "storyId": "renovation-delivery"
         }
       ],
+      "type": "fulfillment_story",
+      "contextRef": "af191b1d-6371-4e74-b6fd-0649dca435c8",
+      "inputs": {},
+      "origin": "ai_derived",
       "steps": [
         {
           "id": "get-1",
-          "sequence": 1,
+          "activity": "从装修设计方案查看装修施工合同",
           "actorRef": "d212e3e5-c592-4240-a91d-c130f871fb8e",
-          "targetEntityRef": "f7f04439-9ec6-4a95-8120-56f15a759515",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 1,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "f7f04439-9ec6-4a95-8120-56f15a759515",
+          "targetRef": "design-bidding#submit-plan",
+          "halRel": "ev:contracts"
         },
         {
           "id": "get-2",
-          "sequence": 2,
+          "activity": "从装修设计方案查看装修施工合同",
           "actorRef": "b67a3d59-be60-4ad2-9d4f-91697845bb3a",
-          "targetEntityRef": "f7f04439-9ec6-4a95-8120-56f15a759515",
-          "readKind": "contextual_collection"
-        }
-      ]
-    },
-    {
-      "type": "read_story",
-      "id": "read.context-property-242ba6dcf275",
-      "title": "查阅登记房产并维护户型图和房间 · 房产档案",
-      "origin": "ai_derived",
-      "primaryContextRef": "8e1bcf9a-9615-4d8a-9249-19c9a0f59777",
-      "prerequisites": [
-        {
-          "storyId": "house-lifecycle"
-        }
-      ],
-      "steps": [
-        {
-          "id": "get-1",
-          "sequence": 1,
-          "actorRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
-          "targetEntityRef": "bd73fed9-5d11-485a-a0e8-675b4a1ef00c",
-          "readKind": "contextual_collection"
-        },
-        {
-          "id": "get-2",
+          "scope": "authorized",
           "sequence": 2,
-          "actorRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
-          "targetEntityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
-          "readKind": "canonical_detail"
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "f7f04439-9ec6-4a95-8120-56f15a759515",
+          "targetRef": "design-bidding#submit-plan",
+          "halRel": "ev:contracts"
         }
       ]
     },
     {
-      "type": "read_story",
-      "id": "read.context-property-6bfc27a58807",
-      "title": "查阅从房产发起招标并取得设计方案 · 房产档案",
-      "origin": "ai_derived",
-      "primaryContextRef": "8e1bcf9a-9615-4d8a-9249-19c9a0f59777",
-      "prerequisites": [
-        {
-          "storyId": "design-bidding"
-        }
-      ],
-      "steps": [
-        {
-          "id": "get-1",
-          "sequence": 1,
-          "actorRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
-          "targetEntityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259",
-          "readKind": "top_level_collection"
-        },
-        {
-          "id": "get-2",
-          "sequence": 2,
-          "actorRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
-          "targetEntityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259",
-          "readKind": "canonical_detail"
-        }
-      ]
-    },
-    {
-      "type": "read_story",
       "id": "read.context-renovation-7e3583888db4",
       "title": "查阅从房产建档到装修验收 · 房屋装修施工",
-      "origin": "ai_derived",
-      "primaryContextRef": "4bcbf233-68a2-4c77-be14-558ea3cc48eb",
       "prerequisites": [
         {
           "storyId": "house-renovation"
+        },
+        {
+          "storyId": "renovation-delivery"
         }
       ],
+      "type": "fulfillment_story",
+      "contextRef": "4bcbf233-68a2-4c77-be14-558ea3cc48eb",
+      "inputs": {},
+      "origin": "ai_derived",
       "steps": [
         {
           "id": "get-1",
-          "sequence": 1,
+          "activity": "从装修施工合同查看施工交付申请",
           "actorRef": "4206f960-9f47-4a48-a8e2-03e81b12106b",
-          "targetEntityRef": "ab7512b0-c848-4692-a1e1-c080dde5daa8",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 1,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ab7512b0-c848-4692-a1e1-c080dde5daa8",
+          "targetRef": "renovation-delivery#sign",
+          "halRel": "ev:child-construction-delivery"
         },
         {
           "id": "get-2",
-          "sequence": 2,
+          "activity": "从装修施工合同查看施工交付申请",
           "actorRef": "106e200e-a81d-435f-a11a-3de9aed81901",
-          "targetEntityRef": "ab7512b0-c848-4692-a1e1-c080dde5daa8",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 2,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ab7512b0-c848-4692-a1e1-c080dde5daa8",
+          "targetRef": "renovation-delivery#sign",
+          "halRel": "ev:child-construction-delivery"
         },
         {
           "id": "get-3",
-          "sequence": 3,
+          "activity": "从施工交付申请查看竣工验收确认",
           "actorRef": "4206f960-9f47-4a48-a8e2-03e81b12106b",
-          "targetEntityRef": "b2429828-0481-4238-9a5d-c1cbee91d944",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 3,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "b2429828-0481-4238-9a5d-c1cbee91d944",
+          "targetRef": "renovation-delivery#request-delivery",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-4",
-          "sequence": 4,
+          "activity": "从施工交付申请查看竣工验收确认",
           "actorRef": "106e200e-a81d-435f-a11a-3de9aed81901",
-          "targetEntityRef": "b2429828-0481-4238-9a5d-c1cbee91d944",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 4,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "b2429828-0481-4238-9a5d-c1cbee91d944",
+          "targetRef": "renovation-delivery#request-delivery",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-5",
-          "sequence": 5,
+          "activity": "查看竣工验收确认",
           "actorRef": "4206f960-9f47-4a48-a8e2-03e81b12106b",
-          "targetEntityRef": "b2429828-0481-4238-9a5d-c1cbee91d944",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 5,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "b2429828-0481-4238-9a5d-c1cbee91d944"
         },
         {
           "id": "get-6",
-          "sequence": 6,
+          "activity": "查看竣工验收确认",
           "actorRef": "106e200e-a81d-435f-a11a-3de9aed81901",
-          "targetEntityRef": "b2429828-0481-4238-9a5d-c1cbee91d944",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 6,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "b2429828-0481-4238-9a5d-c1cbee91d944"
         },
         {
           "id": "get-7",
-          "sequence": 7,
+          "activity": "查看装修施工合同",
           "actorRef": "4206f960-9f47-4a48-a8e2-03e81b12106b",
-          "targetEntityRef": "f7f04439-9ec6-4a95-8120-56f15a759515",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 7,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "f7f04439-9ec6-4a95-8120-56f15a759515"
         },
         {
           "id": "get-8",
-          "sequence": 8,
+          "activity": "查看装修施工合同",
           "actorRef": "106e200e-a81d-435f-a11a-3de9aed81901",
-          "targetEntityRef": "f7f04439-9ec6-4a95-8120-56f15a759515",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 8,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "f7f04439-9ec6-4a95-8120-56f15a759515"
         },
         {
           "id": "get-9",
-          "sequence": 9,
+          "activity": "查看施工交付申请",
           "actorRef": "4206f960-9f47-4a48-a8e2-03e81b12106b",
-          "targetEntityRef": "ab7512b0-c848-4692-a1e1-c080dde5daa8",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 9,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ab7512b0-c848-4692-a1e1-c080dde5daa8"
         },
         {
           "id": "get-10",
-          "sequence": 10,
+          "activity": "查看施工交付申请",
           "actorRef": "106e200e-a81d-435f-a11a-3de9aed81901",
-          "targetEntityRef": "ab7512b0-c848-4692-a1e1-c080dde5daa8",
-          "readKind": "canonical_detail"
-        }
-      ]
-    }
-  ],
-  "journeys": [
-    {
-      "type": "journey",
-      "id": "house-renovation",
-      "title": "从房产建档到装修验收",
-      "rootStoryId": "renovation-delivery",
-      "prerequisites": ["house-lifecycle"]
-    }
-  ],
-  "domainStories": [
-    {
-      "type": "domain_story",
-      "id": "house-lifecycle",
-      "title": "登记房产并维护户型图和房间",
-      "contextRef": "8e1bcf9a-9615-4d8a-9249-19c9a0f59777",
-      "rootEntityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259",
-      "steps": [
-        {
-          "id": "register-house",
-          "entityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259",
-          "operation": "create",
-          "actingRoleRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
-          "values": {
-            "address": "梧桐路 18 号",
-            "area_sqm": 92
-          },
-          "asOf": "2026-08-10T09:00:00Z"
-        },
-        {
-          "id": "create-plan",
-          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
-          "operation": "create",
-          "actingRoleRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
-          "parentStepRef": "register-house",
-          "values": {
-            "drawing_code": "FP-WT18",
-            "layout": "两室一厅",
-            "notes": "玄关待复核"
-          },
-          "asOf": "2026-08-10T09:01:00Z"
-        },
-        {
-          "id": "read-plan",
-          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
+          "scope": "authorized",
+          "sequence": 10,
           "operation": "read",
-          "actingRoleRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
-          "targetStepRef": "create-plan",
-          "values": {},
-          "asOf": "2026-08-10T09:02:00Z"
-        },
-        {
-          "id": "update-plan",
-          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
-          "operation": "update",
-          "actingRoleRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
-          "targetStepRef": "create-plan",
-          "values": {
-            "layout": "两室一厅带玄关"
-          },
-          "asOf": "2026-08-10T09:03:00Z"
-        },
-        {
-          "id": "replace-plan",
-          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
-          "operation": "replace",
-          "actingRoleRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
-          "targetStepRef": "create-plan",
-          "values": {
-            "layout": "两室一厅带玄关"
-          },
-          "asOf": "2026-08-10T09:04:00Z"
-        },
-        {
-          "id": "delete-plan",
-          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
-          "operation": "delete",
-          "actingRoleRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
-          "targetStepRef": "create-plan",
-          "values": {},
-          "asOf": "2026-08-10T09:05:00Z"
-        },
-        {
-          "id": "restore-plan",
-          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
-          "operation": "create",
-          "actingRoleRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
-          "parentStepRef": "register-house",
-          "values": {
-            "drawing_code": "FP-WT18-R2",
-            "layout": "两室一厅带玄关"
-          },
-          "asOf": "2026-08-10T09:06:00Z"
-        },
-        {
-          "id": "add-room",
-          "entityRef": "bd73fed9-5d11-485a-a0e8-675b4a1ef00c",
-          "operation": "create",
-          "actingRoleRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
-          "parentStepRef": "register-house",
-          "values": {
-            "name": "客厅",
-            "area_sqm": 24
-          },
-          "asOf": "2026-08-10T09:07:00Z"
-        },
-        {
-          "id": "update-room",
-          "entityRef": "bd73fed9-5d11-485a-a0e8-675b4a1ef00c",
-          "operation": "update",
-          "actingRoleRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
-          "targetStepRef": "add-room",
-          "values": {
-            "area_sqm": 25
-          },
-          "asOf": "2026-08-10T09:08:00Z"
-        },
-        {
-          "id": "replace-room",
-          "entityRef": "bd73fed9-5d11-485a-a0e8-675b4a1ef00c",
-          "operation": "replace",
-          "actingRoleRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
-          "targetStepRef": "add-room",
-          "values": {
-            "name": "起居室",
-            "area_sqm": 25
-          },
-          "asOf": "2026-08-10T09:09:00Z"
-        },
-        {
-          "id": "verify-room",
-          "entityRef": "bd73fed9-5d11-485a-a0e8-675b4a1ef00c",
-          "operation": "read",
-          "actingRoleRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
-          "targetStepRef": "add-room",
-          "values": {},
-          "asOf": "2026-08-10T09:10:00Z"
-        },
-        {
-          "id": "add-temp-room",
-          "entityRef": "bd73fed9-5d11-485a-a0e8-675b4a1ef00c",
-          "operation": "create",
-          "actingRoleRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
-          "parentStepRef": "register-house",
-          "values": {
-            "name": "临时隔间",
-            "area_sqm": 4
-          },
-          "asOf": "2026-08-10T09:11:00Z"
-        },
-        {
-          "id": "delete-room",
-          "entityRef": "bd73fed9-5d11-485a-a0e8-675b4a1ef00c",
-          "operation": "delete",
-          "actingRoleRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
-          "targetStepRef": "add-temp-room",
-          "values": {},
-          "asOf": "2026-08-10T09:12:00Z"
-        },
-        {
-          "id": "verify-house",
-          "entityRef": "e7f04c45-be4b-419a-b5a8-cbdae9807259",
-          "operation": "read",
-          "actingRoleRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
-          "targetStepRef": "register-house",
-          "values": {},
-          "asOf": "2026-08-10T09:13:00Z"
-        },
-        {
-          "id": "verify-plan",
-          "entityRef": "82c207a6-49af-4574-9152-2f6a66ecd723",
-          "operation": "read",
-          "actingRoleRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
-          "targetStepRef": "restore-plan",
-          "values": {},
-          "asOf": "2026-08-10T09:14:00Z"
+          "readKind": "canonical_detail",
+          "evidenceRef": "ab7512b0-c848-4692-a1e1-c080dde5daa8"
         }
       ]
     }

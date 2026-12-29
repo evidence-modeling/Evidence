@@ -1046,21 +1046,26 @@
       "resultType": "bool"
     }
   ],
-  "stories": [
+  "businessStories": [],
+  "domainStories": [],
+  "fulfillmentStories": [
     {
-      "type": "story",
       "id": "credit-quarter-and-year",
       "title": "一份大客户签约凭证同时核销季度与年度销售指标",
+      "type": "fulfillment_story",
+      "contextRef": "74f8c0ab-3650-5e30-9442-246de9b6f9d3",
+      "inputs": {},
       "kind": "primary",
       "steps": [
         {
           "id": "agree",
-          "sequence": 1,
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
           "activity": "签署",
-          "workObjectRef": "67bea59c-949a-5a85-bdf3-ec99da750795",
           "targetActorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
           "asOf": "2026-01-01T09:00:00Z",
+          "narration": "销售经理（销售管理组）与一线销售（大客户销售组）签署《年度销售绩效承诺书》，约定 2026 年的考核时间。季度考核分别截止于 3 月、6 月、9 月和 12 月的最后一天 23:59（UTC），年度考核截止于 12 月 31 日 23:59（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "67bea59c-949a-5a85-bdf3-ec99da750795",
           "basedOn": [],
           "values": {
             "id": "credit-quarter-and-year-agree",
@@ -1073,75 +1078,80 @@
               "2026-12-31T23:59:00Z"
             ]
           },
-          "narration": "销售经理（销售管理组）与一线销售（大客户销售组）签署《年度销售绩效承诺书》，约定 2026 年的考核时间。季度考核分别截止于 3 月、6 月、9 月和 12 月的最后一天 23:59（UTC），年度考核截止于 12 月 31 日 23:59（UTC）。"
+          "sequence": 1
         },
         {
           "id": "annual",
-          "sequence": 2,
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
           "activity": "提交",
-          "workObjectRef": "6d76d7fb-564c-5308-98fe-ebb78073a92a",
           "targetActorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
           "asOf": "2026-01-01T10:00:00Z",
+          "narration": "销售经理依据《年度销售绩效承诺书》向一线销售下达《年度指标申请》：年内至少完成并登记一笔大客户签约，截止时间为 12 月 31 日 23:59（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "6d76d7fb-564c-5308-98fe-ebb78073a92a",
           "basedOn": ["agree"],
           "values": {
             "id": "credit-quarter-and-year-annual",
             "required_count": 1
           },
-          "narration": "销售经理依据《年度销售绩效承诺书》向一线销售下达《年度指标申请》：年内至少完成并登记一笔大客户签约，截止时间为 12 月 31 日 23:59（UTC）。"
+          "sequence": 2
         },
         {
           "id": "quarter",
-          "sequence": 3,
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
           "activity": "提交",
-          "workObjectRef": "1b3d9a74-e6a5-5817-bc97-ea16691e706b",
           "targetActorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
           "asOf": "2026-01-01T10:00:00Z",
+          "narration": "销售经理向一线销售下达《季度指标申请》：首季至少完成并登记一笔大客户签约，截止时间为 3 月 31 日 23:59（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "1b3d9a74-e6a5-5817-bc97-ea16691e706b",
           "basedOn": ["agree"],
           "values": {
             "id": "credit-quarter-and-year-quarter",
             "quarter": 1,
             "required_count": 1
           },
-          "narration": "销售经理向一线销售下达《季度指标申请》：首季至少完成并登记一笔大客户签约，截止时间为 3 月 31 日 23:59（UTC）。"
+          "sequence": 3
         },
         {
           "id": "annual-confirmed",
-          "sequence": 4,
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
           "activity": "签发",
-          "workObjectRef": "fed64d3b-b48c-5e9c-8b95-7383e0981360",
           "targetActorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
           "asOf": "2026-01-02T09:00:00Z",
+          "narration": "一线销售签发《年度指标确认》，向销售经理确认领下全年签约目标，同时记下对应的申请编号。",
+          "operation": "issue",
+          "evidenceRef": "fed64d3b-b48c-5e9c-8b95-7383e0981360",
           "basedOn": ["annual"],
           "values": {
             "id": "credit-quarter-and-year-annual-confirmed"
           },
-          "narration": "一线销售签发《年度指标确认》，向销售经理确认领下全年签约目标，同时记下对应的申请编号。"
+          "sequence": 4
         },
         {
           "id": "quarter-confirmed",
-          "sequence": 5,
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
           "activity": "签发",
-          "workObjectRef": "60166131-ac92-54a2-a968-47d514c7fdd8",
           "targetActorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
           "asOf": "2026-01-02T09:00:00Z",
+          "narration": "一线销售签发《季度指标确认》，向销售经理确认领下首季签约目标，同时记下对应的申请编号。",
+          "operation": "issue",
+          "evidenceRef": "60166131-ac92-54a2-a968-47d514c7fdd8",
           "basedOn": ["quarter"],
           "values": {
             "id": "credit-quarter-and-year-quarter-confirmed"
           },
-          "narration": "一线销售签发《季度指标确认》，向销售经理确认领下首季签约目标，同时记下对应的申请编号。"
+          "sequence": 5
         },
         {
           "id": "achieved",
-          "sequence": 6,
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
           "activity": "登记",
-          "workObjectRef": "9c9ffc88-9178-535c-8a57-455e218ad34b",
           "targetActorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
           "asOf": "2026-03-25T09:00:00Z",
+          "narration": "一线销售跟进客户拜访中发现的商机，促成签约后向销售经理登记《大客户签约凭证》。凭证关联首季与年度两份指标申请，并归档对应的确认编号。",
+          "operation": "issue",
+          "evidenceRef": "9c9ffc88-9178-535c-8a57-455e218ad34b",
           "basedOn": ["quarter-confirmed", "annual-confirmed"],
           "values": {
             "id": "credit-quarter-and-year-achieved",
@@ -1151,343 +1161,453 @@
               "credit-quarter-and-year-annual"
             ]
           },
-          "narration": "一线销售跟进客户拜访中发现的商机，促成签约后向销售经理登记《大客户签约凭证》。凭证关联首季与年度两份指标申请，并归档对应的确认编号。"
+          "sequence": 6
         },
         {
           "id": "review",
-          "sequence": 7,
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
           "activity": "提交",
-          "workObjectRef": "29d20be9-ac57-5da7-a5e7-c76a4b1879fd",
           "targetActorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
           "asOf": "2026-03-28T09:00:00Z",
+          "narration": "一线销售向销售经理提交《季度复核申请》，附上首季《季度指标申请》和《大客户签约凭证》，请经理核对这笔签约能否计入首季。复核截止时间为 3 月 31 日 23:59（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "29d20be9-ac57-5da7-a5e7-c76a4b1879fd",
           "basedOn": ["quarter", "achieved"],
           "values": {
             "id": "credit-quarter-and-year-review",
             "quarter_id": "credit-quarter-and-year-quarter",
             "achievement_id": "credit-quarter-and-year-achieved"
           },
-          "narration": "一线销售向销售经理提交《季度复核申请》，附上首季《季度指标申请》和《大客户签约凭证》，请经理核对这笔签约能否计入首季。复核截止时间为 3 月 31 日 23:59（UTC）。"
+          "sequence": 7
         },
         {
           "id": "reviewed",
-          "sequence": 8,
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
           "activity": "签发",
-          "workObjectRef": "b0d1975e-f7b6-5b37-8029-887fda4d2ea3",
           "targetActorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
           "asOf": "2026-03-29T09:00:00Z",
+          "narration": "销售经理核验签约凭证的商机编号和季度归属，向一线销售签发《季度复核回执》。回执记载本次核验的签约凭证编号。",
+          "operation": "issue",
+          "evidenceRef": "b0d1975e-f7b6-5b37-8029-887fda4d2ea3",
           "basedOn": ["review"],
           "values": {
             "id": "credit-quarter-and-year-reviewed"
           },
-          "narration": "销售经理核验签约凭证的商机编号和季度归属，向一线销售签发《季度复核回执》。回执记载本次核验的签约凭证编号。"
+          "sequence": 8
         },
         {
           "id": "lock",
-          "sequence": 9,
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
           "activity": "签发",
-          "workObjectRef": "b1d8609e-b088-5f32-b71c-17d8cdb739bf",
           "targetActorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
           "asOf": "2026-03-30T09:00:00Z",
+          "narration": "一线销售凭首季《季度指标申请》和经理签发的《季度复核回执》确认锁账。《季度锁账回执》记载所依据的复核编号；年度指标仍可追溯这笔签约。",
+          "operation": "issue",
+          "evidenceRef": "b1d8609e-b088-5f32-b71c-17d8cdb739bf",
           "basedOn": ["quarter", "reviewed"],
           "values": {
             "id": "credit-quarter-and-year-lock"
           },
-          "narration": "一线销售凭首季《季度指标申请》和经理签发的《季度复核回执》确认锁账。《季度锁账回执》记载所依据的复核编号；年度指标仍可追溯这笔签约。"
+          "sequence": 9
         }
-      ],
-      "primaryContextRef": "74f8c0ab-3650-5e30-9442-246de9b6f9d3"
-    }
-  ],
-  "readStories": [
+      ]
+    },
     {
-      "type": "read_story",
       "id": "read.context-performance-contract-94682fe362f4",
       "title": "查阅一份大客户签约凭证同时核销季度与年度销售指标 · 年度与季度销售绩效协议",
-      "origin": "ai_derived",
-      "primaryContextRef": "74f8c0ab-3650-5e30-9442-246de9b6f9d3",
       "prerequisites": [
         {
           "storyId": "credit-quarter-and-year"
         }
       ],
+      "type": "fulfillment_story",
+      "contextRef": "74f8c0ab-3650-5e30-9442-246de9b6f9d3",
+      "inputs": {},
+      "origin": "ai_derived",
       "steps": [
         {
           "id": "get-1",
-          "sequence": 1,
+          "activity": "查阅季度复核申请列表",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "29d20be9-ac57-5da7-a5e7-c76a4b1879fd",
+          "scope": "authorized",
+          "sequence": 1,
+          "operation": "list",
           "readKind": "contextual_collection",
-          "sourceStepRef": "credit-quarter-and-year#review"
+          "evidenceRef": "29d20be9-ac57-5da7-a5e7-c76a4b1879fd",
+          "parentRef": "credit-quarter-and-year#agree"
         },
         {
           "id": "get-2",
-          "sequence": 2,
+          "activity": "查阅季度复核申请列表",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "29d20be9-ac57-5da7-a5e7-c76a4b1879fd",
+          "scope": "authorized",
+          "sequence": 2,
+          "operation": "list",
           "readKind": "contextual_collection",
-          "sourceStepRef": "credit-quarter-and-year#review"
+          "evidenceRef": "29d20be9-ac57-5da7-a5e7-c76a4b1879fd",
+          "parentRef": "credit-quarter-and-year#agree"
         },
         {
           "id": "get-3",
-          "sequence": 3,
+          "activity": "查阅季度指标申请列表",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "1b3d9a74-e6a5-5817-bc97-ea16691e706b",
+          "scope": "authorized",
+          "sequence": 3,
+          "operation": "list",
           "readKind": "contextual_collection",
-          "sourceStepRef": "credit-quarter-and-year#quarter"
+          "evidenceRef": "1b3d9a74-e6a5-5817-bc97-ea16691e706b",
+          "parentRef": "credit-quarter-and-year#agree"
         },
         {
           "id": "get-4",
-          "sequence": 4,
+          "activity": "查阅季度指标申请列表",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "1b3d9a74-e6a5-5817-bc97-ea16691e706b",
+          "scope": "authorized",
+          "sequence": 4,
+          "operation": "list",
           "readKind": "contextual_collection",
-          "sourceStepRef": "credit-quarter-and-year#quarter"
+          "evidenceRef": "1b3d9a74-e6a5-5817-bc97-ea16691e706b",
+          "parentRef": "credit-quarter-and-year#agree"
         },
         {
           "id": "get-5",
-          "sequence": 5,
+          "activity": "查阅年度销售绩效承诺书列表",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "67bea59c-949a-5a85-bdf3-ec99da750795",
+          "scope": "authorized",
+          "sequence": 5,
+          "operation": "list",
           "readKind": "top_level_collection",
-          "sourceStepRef": "credit-quarter-and-year#agree"
+          "evidenceRef": "67bea59c-949a-5a85-bdf3-ec99da750795"
         },
         {
           "id": "get-6",
-          "sequence": 6,
+          "activity": "查阅年度销售绩效承诺书列表",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "67bea59c-949a-5a85-bdf3-ec99da750795",
+          "scope": "authorized",
+          "sequence": 6,
+          "operation": "list",
           "readKind": "top_level_collection",
-          "sourceStepRef": "credit-quarter-and-year#agree"
+          "evidenceRef": "67bea59c-949a-5a85-bdf3-ec99da750795"
         },
         {
           "id": "get-7",
-          "sequence": 7,
+          "activity": "从年度销售绩效承诺书查看年度指标申请",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "6d76d7fb-564c-5308-98fe-ebb78073a92a",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "credit-quarter-and-year#annual"
+          "scope": "authorized",
+          "sequence": 7,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "6d76d7fb-564c-5308-98fe-ebb78073a92a",
+          "targetRef": "credit-quarter-and-year#agree",
+          "halRel": "ev:child-annual-target"
         },
         {
           "id": "get-8",
-          "sequence": 8,
+          "activity": "从年度销售绩效承诺书查看年度指标申请",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "6d76d7fb-564c-5308-98fe-ebb78073a92a",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "credit-quarter-and-year#annual"
+          "scope": "authorized",
+          "sequence": 8,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "6d76d7fb-564c-5308-98fe-ebb78073a92a",
+          "targetRef": "credit-quarter-and-year#agree",
+          "halRel": "ev:child-annual-target"
         },
         {
           "id": "get-9",
-          "sequence": 9,
+          "activity": "从年度指标申请查看年度指标确认",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "fed64d3b-b48c-5e9c-8b95-7383e0981360",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "credit-quarter-and-year#annual-confirmed"
+          "scope": "authorized",
+          "sequence": 9,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "fed64d3b-b48c-5e9c-8b95-7383e0981360",
+          "targetRef": "credit-quarter-and-year#annual",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-10",
-          "sequence": 10,
+          "activity": "从年度指标申请查看年度指标确认",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "fed64d3b-b48c-5e9c-8b95-7383e0981360",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "credit-quarter-and-year#annual-confirmed"
+          "scope": "authorized",
+          "sequence": 10,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "fed64d3b-b48c-5e9c-8b95-7383e0981360",
+          "targetRef": "credit-quarter-and-year#annual",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-11",
-          "sequence": 11,
+          "activity": "从季度复核申请查看季度复核回执",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "b0d1975e-f7b6-5b37-8029-887fda4d2ea3",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "credit-quarter-and-year#reviewed"
+          "scope": "authorized",
+          "sequence": 11,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "b0d1975e-f7b6-5b37-8029-887fda4d2ea3",
+          "targetRef": "credit-quarter-and-year#review",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-12",
-          "sequence": 12,
+          "activity": "从季度复核申请查看季度复核回执",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "b0d1975e-f7b6-5b37-8029-887fda4d2ea3",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "credit-quarter-and-year#reviewed"
+          "scope": "authorized",
+          "sequence": 12,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "b0d1975e-f7b6-5b37-8029-887fda4d2ea3",
+          "targetRef": "credit-quarter-and-year#review",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-13",
-          "sequence": 13,
+          "activity": "从季度指标申请查看季度锁账回执",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "b1d8609e-b088-5f32-b71c-17d8cdb739bf",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "credit-quarter-and-year#lock"
+          "scope": "authorized",
+          "sequence": 13,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "b1d8609e-b088-5f32-b71c-17d8cdb739bf",
+          "targetRef": "credit-quarter-and-year#quarter",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-14",
-          "sequence": 14,
+          "activity": "从季度指标申请查看季度锁账回执",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "b1d8609e-b088-5f32-b71c-17d8cdb739bf",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "credit-quarter-and-year#lock"
+          "scope": "authorized",
+          "sequence": 14,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "b1d8609e-b088-5f32-b71c-17d8cdb739bf",
+          "targetRef": "credit-quarter-and-year#quarter",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-15",
-          "sequence": 15,
+          "activity": "从季度指标申请查看季度指标确认",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "60166131-ac92-54a2-a968-47d514c7fdd8",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "credit-quarter-and-year#quarter-confirmed"
+          "scope": "authorized",
+          "sequence": 15,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "60166131-ac92-54a2-a968-47d514c7fdd8",
+          "targetRef": "credit-quarter-and-year#quarter",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-16",
-          "sequence": 16,
+          "activity": "从季度指标申请查看季度指标确认",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "60166131-ac92-54a2-a968-47d514c7fdd8",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "credit-quarter-and-year#quarter-confirmed"
+          "scope": "authorized",
+          "sequence": 16,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "60166131-ac92-54a2-a968-47d514c7fdd8",
+          "targetRef": "credit-quarter-and-year#quarter",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-17",
-          "sequence": 17,
+          "activity": "查看大客户签约凭证",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "9c9ffc88-9178-535c-8a57-455e218ad34b",
+          "scope": "authorized",
+          "sequence": 17,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#achieved",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#achieved"
+          "evidenceRef": "9c9ffc88-9178-535c-8a57-455e218ad34b"
         },
         {
           "id": "get-18",
-          "sequence": 18,
+          "activity": "查看大客户签约凭证",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "9c9ffc88-9178-535c-8a57-455e218ad34b",
+          "scope": "authorized",
+          "sequence": 18,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#achieved",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#achieved"
+          "evidenceRef": "9c9ffc88-9178-535c-8a57-455e218ad34b"
         },
         {
           "id": "get-19",
-          "sequence": 19,
+          "activity": "查看年度指标确认",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "fed64d3b-b48c-5e9c-8b95-7383e0981360",
+          "scope": "authorized",
+          "sequence": 19,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#annual-confirmed",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#annual-confirmed"
+          "evidenceRef": "fed64d3b-b48c-5e9c-8b95-7383e0981360"
         },
         {
           "id": "get-20",
-          "sequence": 20,
+          "activity": "查看年度指标确认",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "fed64d3b-b48c-5e9c-8b95-7383e0981360",
+          "scope": "authorized",
+          "sequence": 20,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#annual-confirmed",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#annual-confirmed"
+          "evidenceRef": "fed64d3b-b48c-5e9c-8b95-7383e0981360"
         },
         {
           "id": "get-21",
-          "sequence": 21,
+          "activity": "查看季度锁账回执",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "b1d8609e-b088-5f32-b71c-17d8cdb739bf",
+          "scope": "authorized",
+          "sequence": 21,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#lock",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#lock"
+          "evidenceRef": "b1d8609e-b088-5f32-b71c-17d8cdb739bf"
         },
         {
           "id": "get-22",
-          "sequence": 22,
+          "activity": "查看季度锁账回执",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "b1d8609e-b088-5f32-b71c-17d8cdb739bf",
+          "scope": "authorized",
+          "sequence": 22,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#lock",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#lock"
+          "evidenceRef": "b1d8609e-b088-5f32-b71c-17d8cdb739bf"
         },
         {
           "id": "get-23",
-          "sequence": 23,
+          "activity": "查看季度复核回执",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "b0d1975e-f7b6-5b37-8029-887fda4d2ea3",
+          "scope": "authorized",
+          "sequence": 23,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#reviewed",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#reviewed"
+          "evidenceRef": "b0d1975e-f7b6-5b37-8029-887fda4d2ea3"
         },
         {
           "id": "get-24",
-          "sequence": 24,
+          "activity": "查看季度复核回执",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "b0d1975e-f7b6-5b37-8029-887fda4d2ea3",
+          "scope": "authorized",
+          "sequence": 24,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#reviewed",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#reviewed"
+          "evidenceRef": "b0d1975e-f7b6-5b37-8029-887fda4d2ea3"
         },
         {
           "id": "get-25",
-          "sequence": 25,
+          "activity": "查看季度指标确认",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "60166131-ac92-54a2-a968-47d514c7fdd8",
+          "scope": "authorized",
+          "sequence": 25,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#quarter-confirmed",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#quarter-confirmed"
+          "evidenceRef": "60166131-ac92-54a2-a968-47d514c7fdd8"
         },
         {
           "id": "get-26",
-          "sequence": 26,
+          "activity": "查看季度指标确认",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "60166131-ac92-54a2-a968-47d514c7fdd8",
+          "scope": "authorized",
+          "sequence": 26,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#quarter-confirmed",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#quarter-confirmed"
+          "evidenceRef": "60166131-ac92-54a2-a968-47d514c7fdd8"
         },
         {
           "id": "get-27",
-          "sequence": 27,
+          "activity": "查看年度销售绩效承诺书",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "67bea59c-949a-5a85-bdf3-ec99da750795",
+          "scope": "authorized",
+          "sequence": 27,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#agree",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#agree"
+          "evidenceRef": "67bea59c-949a-5a85-bdf3-ec99da750795"
         },
         {
           "id": "get-28",
-          "sequence": 28,
+          "activity": "查看年度销售绩效承诺书",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "67bea59c-949a-5a85-bdf3-ec99da750795",
+          "scope": "authorized",
+          "sequence": 28,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#agree",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#agree"
+          "evidenceRef": "67bea59c-949a-5a85-bdf3-ec99da750795"
         },
         {
           "id": "get-29",
-          "sequence": 29,
+          "activity": "查看年度指标申请",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "6d76d7fb-564c-5308-98fe-ebb78073a92a",
+          "scope": "authorized",
+          "sequence": 29,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#annual",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#annual"
+          "evidenceRef": "6d76d7fb-564c-5308-98fe-ebb78073a92a"
         },
         {
           "id": "get-30",
-          "sequence": 30,
+          "activity": "查看年度指标申请",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "6d76d7fb-564c-5308-98fe-ebb78073a92a",
+          "scope": "authorized",
+          "sequence": 30,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#annual",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#annual"
+          "evidenceRef": "6d76d7fb-564c-5308-98fe-ebb78073a92a"
         },
         {
           "id": "get-31",
-          "sequence": 31,
+          "activity": "查看季度复核申请",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "29d20be9-ac57-5da7-a5e7-c76a4b1879fd",
+          "scope": "authorized",
+          "sequence": 31,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#review",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#review"
+          "evidenceRef": "29d20be9-ac57-5da7-a5e7-c76a4b1879fd"
         },
         {
           "id": "get-32",
-          "sequence": 32,
+          "activity": "查看季度复核申请",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "29d20be9-ac57-5da7-a5e7-c76a4b1879fd",
+          "scope": "authorized",
+          "sequence": 32,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#review",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#review"
+          "evidenceRef": "29d20be9-ac57-5da7-a5e7-c76a4b1879fd"
         },
         {
           "id": "get-33",
-          "sequence": 33,
+          "activity": "查看季度指标申请",
           "actorRef": "f5cc0474-23e9-582d-92ba-5c00167d61ef",
-          "targetEntityRef": "1b3d9a74-e6a5-5817-bc97-ea16691e706b",
+          "scope": "authorized",
+          "sequence": 33,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#quarter",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#quarter"
+          "evidenceRef": "1b3d9a74-e6a5-5817-bc97-ea16691e706b"
         },
         {
           "id": "get-34",
-          "sequence": 34,
+          "activity": "查看季度指标申请",
           "actorRef": "f3d051e1-89c9-5d27-929c-aa59a7d6b877",
-          "targetEntityRef": "1b3d9a74-e6a5-5817-bc97-ea16691e706b",
+          "scope": "authorized",
+          "sequence": 34,
+          "operation": "read",
+          "targetRef": "credit-quarter-and-year#quarter",
           "readKind": "canonical_detail",
-          "sourceStepRef": "credit-quarter-and-year#quarter"
+          "evidenceRef": "1b3d9a74-e6a5-5817-bc97-ea16691e706b"
         }
       ]
     }
-  ],
-  "journeys": []
+  ]
 }

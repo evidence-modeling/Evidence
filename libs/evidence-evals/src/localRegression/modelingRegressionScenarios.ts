@@ -1,6 +1,4 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { DomainModelDocumentSchema } from '@evidence/model-core';
+import { loadEvalDocument } from '../harness/evalFixtures.js';
 import type { ModelingBase, ModelingRef } from '@evidence/protocol/modeling';
 import type {
   DomainModelDocument,
@@ -12,14 +10,6 @@ import type {
   Replay,
   ReplayFinding,
 } from './modelingRegression.js';
-
-const fixtures = path.resolve(import.meta.dirname, '../../tests/fixtures');
-type FixtureName = 'agreement' | 'subscription' | 'catalog';
-async function fixture(name: FixtureName): Promise<DomainModelDocument> {
-  return DomainModelDocumentSchema.parse(
-    JSON.parse(await readFile(path.join(fixtures, `${name}.json`), 'utf8')),
-  );
-}
 
 const finding = (check: string, passed: boolean): ReplayFinding => ({
   check,
@@ -614,8 +604,8 @@ function cancelledWrite(document: DomainModelDocument): ModelingScenario {
 
 export async function modelingScenarios(): Promise<ModelingScenario[]> {
   const [catalog, subscription] = await Promise.all([
-    fixture('catalog'),
-    fixture('subscription'),
+    loadEvalDocument({ fixture: 'catalog' }),
+    loadEvalDocument({ fixture: 'subscription' }),
   ]);
   return [
     domainDrafting(catalog),

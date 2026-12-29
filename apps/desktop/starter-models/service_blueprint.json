@@ -462,8 +462,6 @@
       "label": "服务负责人扮演方案提供方"
     }
   ],
-  "stories": [],
-  "readStories": [],
   "rules": [
     {
       "type": "rule",
@@ -490,5 +488,7 @@
       "resultType": "bool"
     }
   ],
-  "journeys": []
+  "businessStories": [],
+  "domainStories": [],
+  "fulfillmentStories": []
 }

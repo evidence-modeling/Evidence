@@ -743,8 +743,6 @@
       "label": "卖方销售扮演报价方"
     }
   ],
-  "stories": [],
-  "readStories": [],
   "rules": [
     {
       "type": "rule",
@@ -819,5 +817,7 @@
       "resultType": "bool"
     }
   ],
-  "journeys": []
+  "businessStories": [],
+  "domainStories": [],
+  "fulfillmentStories": []
 }

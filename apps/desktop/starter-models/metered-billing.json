@@ -1306,123 +1306,133 @@
       }
     }
   ],
-  "stories": [
+  "businessStories": [],
+  "domainStories": [],
+  "fulfillmentStories": [
     {
-      "type": "story",
       "id": "delinquent-suspend-and-restore",
       "title": "欠费冻结，原账单补缴后恢复",
-      "kind": "breach_branch",
-      "primaryContextRef": "d66edb68-d7ae-58c3-aed4-59ffab2ceba1",
       "forkedFrom": {
         "storyId": "within-quota-and-overage-paid",
         "stepId": "charge"
       },
+      "type": "fulfillment_story",
+      "contextRef": "d66edb68-d7ae-58c3-aed4-59ffab2ceba1",
+      "inputs": {},
+      "kind": "breach_branch",
       "steps": [
         {
           "id": "freeze",
-          "sequence": 1,
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "targetActorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "activity": "发起",
-          "workObjectRef": "e8864ca3-4e1b-553e-ad4c-cffa96552eba",
           "asOf": "2026-10-01T12:00:00Z",
-          "basedOn": ["within-quota-and-overage-paid#charge"],
           "narration": "付款窗口已过且未到账，进入欠费冻结。",
+          "operation": "issue",
+          "evidenceRef": "e8864ca3-4e1b-553e-ad4c-cffa96552eba",
+          "basedOn": ["within-quota-and-overage-paid#charge"],
           "values": {
             "id": "delinquent-suspend-and-restore-freeze"
-          }
+          },
+          "sequence": 1
         },
         {
           "id": "suspended",
-          "sequence": 2,
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "targetActorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "activity": "确认",
-          "workObjectRef": "f312049b-acde-5e0a-a961-01993ab84857",
           "asOf": "2026-10-01T13:00:00Z",
-          "basedOn": ["freeze"],
           "narration": "登记冻结回执，此时拒绝新额度申请。",
+          "operation": "issue",
+          "evidenceRef": "f312049b-acde-5e0a-a961-01993ab84857",
+          "basedOn": ["freeze"],
           "values": {
             "id": "delinquent-suspend-and-restore-suspended"
-          }
+          },
+          "sequence": 2
         },
         {
           "id": "arrears",
-          "sequence": 3,
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "targetActorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "activity": "发起",
-          "workObjectRef": "ccd0af2c-cfdf-540c-a2f6-21411ac613f6",
           "asOf": "2026-10-02T09:00:00Z",
-          "basedOn": ["freeze"],
           "narration": "客户补缴原账单未付的 400 分。",
+          "operation": "issue",
+          "evidenceRef": "ccd0af2c-cfdf-540c-a2f6-21411ac613f6",
+          "basedOn": ["freeze"],
           "values": {
             "id": "delinquent-suspend-and-restore-arrears"
-          }
+          },
+          "sequence": 3
         },
         {
           "id": "collected",
-          "sequence": 4,
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "targetActorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "activity": "确认",
-          "workObjectRef": "dc99c48e-681c-5ffe-a0e1-d759217a63e5",
           "asOf": "2026-10-02T10:00:00Z",
-          "basedOn": ["arrears"],
           "narration": "计费服务确认补缴到账。",
+          "operation": "issue",
+          "evidenceRef": "dc99c48e-681c-5ffe-a0e1-d759217a63e5",
+          "basedOn": ["arrears"],
           "values": {
             "id": "delinquent-suspend-and-restore-collected"
-          }
+          },
+          "sequence": 4
         },
         {
           "id": "restore",
-          "sequence": 5,
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "targetActorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "activity": "确认",
-          "workObjectRef": "1abff0cb-95e9-5e09-a185-8eec38361063",
           "asOf": "2026-10-02T11:00:00Z",
-          "basedOn": ["collected"],
           "narration": "计费服务签发恢复回执。",
+          "operation": "issue",
+          "evidenceRef": "1abff0cb-95e9-5e09-a185-8eec38361063",
+          "basedOn": ["collected"],
           "values": {
             "id": "delinquent-suspend-and-restore-restore"
-          }
+          },
+          "sequence": 5
         },
         {
           "id": "resume-use",
-          "sequence": 6,
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "targetActorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "activity": "发起",
-          "workObjectRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5",
           "asOf": "2026-10-03T09:00:00Z",
-          "basedOn": ["restore"],
           "narration": "订阅恢复后，客户可以为下一个账期申请新额度。",
+          "operation": "issue",
+          "evidenceRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5",
+          "basedOn": ["restore"],
           "values": {
             "id": "delinquent-suspend-and-restore-resume-use",
             "cycle": "2026-10",
             "units": 40
-          }
+          },
+          "sequence": 6
         }
       ]
     },
     {
-      "type": "story",
       "id": "within-quota-and-overage-paid",
       "title": "聚合基础额度与两档超额费并完成缴费",
+      "type": "fulfillment_story",
+      "contextRef": "d66edb68-d7ae-58c3-aed4-59ffab2ceba1",
+      "inputs": {},
       "kind": "primary",
-      "primaryContextRef": "d66edb68-d7ae-58c3-aed4-59ffab2ceba1",
       "steps": [
         {
           "id": "subscribe",
-          "sequence": 1,
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "targetActorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "activity": "签署",
-          "workObjectRef": "c7596d5f-63ca-5493-ae49-26788960654d",
           "asOf": "2026-09-01T09:00:00Z",
-          "basedOn": [],
           "narration": "企业客户签订 API 套餐：每期含 100 单位，可按阶梯购买超额用量，硬上限为 500。",
+          "operation": "issue",
+          "evidenceRef": "c7596d5f-63ca-5493-ae49-26788960654d",
+          "basedOn": [],
           "values": {
             "id": "within-quota-and-overage-paid-subscribe",
             "plan": "api-standard",
@@ -1430,545 +1440,713 @@
             "limit": 500,
             "tier_one_rate": 2,
             "tier_two_rate": 4
-          }
+          },
+          "sequence": 1
         },
         {
           "id": "grant-base",
-          "sequence": 2,
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "targetActorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "activity": "发起",
-          "workObjectRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5",
           "asOf": "2026-09-02T09:00:00Z",
-          "basedOn": ["subscribe"],
           "narration": "申请 80 单位，仍在基础额度内。",
+          "operation": "issue",
+          "evidenceRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5",
+          "basedOn": ["subscribe"],
           "values": {
             "id": "within-quota-and-overage-paid-grant-base",
             "cycle": "2026-09",
             "units": 80
-          }
+          },
+          "sequence": 2
         },
         {
           "id": "used-base",
-          "sequence": 3,
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "targetActorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "activity": "确认",
-          "workObjectRef": "02aef249-c4dc-5ec5-aba3-29bb08c6c800",
           "asOf": "2026-09-02T10:00:00Z",
-          "basedOn": ["grant-base"],
           "narration": "登记第一笔 80 单位用量凭证。",
+          "operation": "issue",
+          "evidenceRef": "02aef249-c4dc-5ec5-aba3-29bb08c6c800",
+          "basedOn": ["grant-base"],
           "values": {
             "id": "within-quota-and-overage-paid-used-base",
             "cycle": "2026-09",
             "units": 80
-          }
+          },
+          "sequence": 3
         },
         {
           "id": "grant-extra",
-          "sequence": 4,
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "targetActorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "activity": "发起",
-          "workObjectRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5",
           "asOf": "2026-09-04T09:00:00Z",
-          "basedOn": ["subscribe", "used-base"],
           "narration": "同账期再申请 170 单位。",
+          "operation": "issue",
+          "evidenceRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5",
+          "basedOn": ["subscribe", "used-base"],
           "values": {
             "id": "within-quota-and-overage-paid-grant-extra",
             "cycle": "2026-09",
             "units": 170
-          }
+          },
+          "sequence": 4
         },
         {
           "id": "used-extra",
-          "sequence": 5,
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "targetActorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "activity": "确认",
-          "workObjectRef": "02aef249-c4dc-5ec5-aba3-29bb08c6c800",
           "asOf": "2026-09-04T10:00:00Z",
-          "basedOn": ["grant-extra"],
           "narration": "登记第二笔用量，累计 250。",
+          "operation": "issue",
+          "evidenceRef": "02aef249-c4dc-5ec5-aba3-29bb08c6c800",
+          "basedOn": ["grant-extra"],
           "values": {
             "id": "within-quota-and-overage-paid-used-extra",
             "cycle": "2026-09",
             "units": 170
-          }
+          },
+          "sequence": 5
         },
         {
           "id": "billing",
-          "sequence": 6,
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "targetActorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "activity": "发起",
-          "workObjectRef": "2d49a039-8655-52c2-ad87-200281de8db1",
           "asOf": "2026-09-30T09:00:00Z",
-          "basedOn": ["subscribe", "used-base", "used-extra"],
           "narration": "归集两份同账期凭证并申请出账。",
+          "operation": "issue",
+          "evidenceRef": "2d49a039-8655-52c2-ad87-200281de8db1",
+          "basedOn": ["subscribe", "used-base", "used-extra"],
           "values": {
             "id": "within-quota-and-overage-paid-billing",
             "cycle": "2026-09"
-          }
+          },
+          "sequence": 6
         },
         {
           "id": "statement",
-          "sequence": 7,
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "targetActorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "activity": "确认",
-          "workObjectRef": "e6239336-288f-59ed-a143-af258cb33303",
           "asOf": "2026-09-30T10:00:00Z",
-          "basedOn": ["billing"],
           "narration": "基础抵扣 100，超额 150；前 100 单位每单位 2 分，其余 50 单位每单位 4 分。",
+          "operation": "issue",
+          "evidenceRef": "e6239336-288f-59ed-a143-af258cb33303",
+          "basedOn": ["billing"],
           "values": {
             "id": "within-quota-and-overage-paid-statement"
-          }
+          },
+          "sequence": 7
         },
         {
           "id": "charge",
-          "sequence": 8,
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "targetActorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "activity": "发起",
-          "workObjectRef": "c65d40c2-240c-5a81-a194-c8274d64631a",
           "asOf": "2026-09-30T11:00:00Z",
-          "basedOn": ["statement"],
           "narration": "计费服务方请求在一天内缴清 400 分。",
+          "operation": "issue",
+          "evidenceRef": "c65d40c2-240c-5a81-a194-c8274d64631a",
+          "basedOn": ["statement"],
           "values": {
             "id": "within-quota-and-overage-paid-charge"
-          }
+          },
+          "sequence": 8
         },
         {
           "id": "paid",
-          "sequence": 9,
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
           "targetActorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
           "activity": "确认",
-          "workObjectRef": "e3a59f9d-6245-5fe8-a32d-b4fdc83b4b63",
           "asOf": "2026-09-30T12:00:00Z",
-          "basedOn": ["charge"],
           "narration": "客户在期限内缴清超额费用。",
+          "operation": "issue",
+          "evidenceRef": "e3a59f9d-6245-5fe8-a32d-b4fdc83b4b63",
+          "basedOn": ["charge"],
           "values": {
             "id": "within-quota-and-overage-paid-paid"
-          }
+          },
+          "sequence": 9
         }
       ]
-    }
-  ],
-  "readStories": [
+    },
     {
-      "type": "read_story",
       "id": "read.context-api-subscription-1c3d4c629cda",
       "title": "查阅聚合基础额度与两档超额费并完成缴费 · 企业用量订阅",
-      "origin": "ai_derived",
-      "primaryContextRef": "d66edb68-d7ae-58c3-aed4-59ffab2ceba1",
       "prerequisites": [
         {
           "storyId": "within-quota-and-overage-paid"
         }
       ],
+      "type": "fulfillment_story",
+      "contextRef": "d66edb68-d7ae-58c3-aed4-59ffab2ceba1",
+      "inputs": {},
+      "origin": "ai_derived",
       "steps": [
         {
           "id": "get-1",
-          "sequence": 1,
+          "activity": "查阅账期结算申请列表",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "2d49a039-8655-52c2-ad87-200281de8db1",
+          "scope": "authorized",
+          "sequence": 1,
+          "operation": "list",
           "readKind": "contextual_collection",
-          "sourceStepRef": "within-quota-and-overage-paid#billing"
+          "evidenceRef": "2d49a039-8655-52c2-ad87-200281de8db1",
+          "parentRef": "within-quota-and-overage-paid#subscribe"
         },
         {
           "id": "get-2",
-          "sequence": 2,
+          "activity": "查阅账期结算申请列表",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "2d49a039-8655-52c2-ad87-200281de8db1",
+          "scope": "authorized",
+          "sequence": 2,
+          "operation": "list",
           "readKind": "contextual_collection",
-          "sourceStepRef": "within-quota-and-overage-paid#billing"
+          "evidenceRef": "2d49a039-8655-52c2-ad87-200281de8db1",
+          "parentRef": "within-quota-and-overage-paid#subscribe"
         },
         {
           "id": "get-3",
-          "sequence": 3,
+          "activity": "查阅额度申请列表",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5",
+          "scope": "authorized",
+          "sequence": 3,
+          "operation": "list",
           "readKind": "contextual_collection",
-          "sourceStepRef": "within-quota-and-overage-paid#grant-base"
+          "evidenceRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5",
+          "parentRef": "within-quota-and-overage-paid#subscribe"
         },
         {
           "id": "get-4",
-          "sequence": 4,
+          "activity": "查阅额度申请列表",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5",
+          "scope": "authorized",
+          "sequence": 4,
+          "operation": "list",
           "readKind": "contextual_collection",
-          "sourceStepRef": "within-quota-and-overage-paid#grant-base"
+          "evidenceRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5",
+          "parentRef": "within-quota-and-overage-paid#subscribe"
         },
         {
           "id": "get-5",
-          "sequence": 5,
+          "activity": "查阅企业用量订阅列表",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "c7596d5f-63ca-5493-ae49-26788960654d",
+          "scope": "authorized",
+          "sequence": 5,
+          "operation": "list",
           "readKind": "top_level_collection",
-          "sourceStepRef": "within-quota-and-overage-paid#subscribe"
+          "evidenceRef": "c7596d5f-63ca-5493-ae49-26788960654d"
         },
         {
           "id": "get-6",
-          "sequence": 6,
+          "activity": "查阅企业用量订阅列表",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "c7596d5f-63ca-5493-ae49-26788960654d",
+          "scope": "authorized",
+          "sequence": 6,
+          "operation": "list",
           "readKind": "top_level_collection",
-          "sourceStepRef": "within-quota-and-overage-paid#subscribe"
+          "evidenceRef": "c7596d5f-63ca-5493-ae49-26788960654d"
         },
         {
           "id": "get-7",
-          "sequence": 7,
+          "activity": "从企业用量订阅查看账单付款申请",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "c65d40c2-240c-5a81-a194-c8274d64631a",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "within-quota-and-overage-paid#charge"
+          "scope": "authorized",
+          "sequence": 7,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "c65d40c2-240c-5a81-a194-c8274d64631a",
+          "targetRef": "within-quota-and-overage-paid#subscribe",
+          "halRel": "ev:child-usage-payment"
         },
         {
           "id": "get-8",
-          "sequence": 8,
+          "activity": "从企业用量订阅查看账单付款申请",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "c65d40c2-240c-5a81-a194-c8274d64631a",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "within-quota-and-overage-paid#charge"
+          "scope": "authorized",
+          "sequence": 8,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "c65d40c2-240c-5a81-a194-c8274d64631a",
+          "targetRef": "within-quota-and-overage-paid#subscribe",
+          "halRel": "ev:child-usage-payment"
         },
         {
           "id": "get-9",
-          "sequence": 9,
+          "activity": "从账期结算申请查看用量账单",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "e6239336-288f-59ed-a143-af258cb33303",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "within-quota-and-overage-paid#statement"
+          "scope": "authorized",
+          "sequence": 9,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "e6239336-288f-59ed-a143-af258cb33303",
+          "targetRef": "within-quota-and-overage-paid#billing",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-10",
-          "sequence": 10,
+          "activity": "从账期结算申请查看用量账单",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "e6239336-288f-59ed-a143-af258cb33303",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "within-quota-and-overage-paid#statement"
+          "scope": "authorized",
+          "sequence": 10,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "e6239336-288f-59ed-a143-af258cb33303",
+          "targetRef": "within-quota-and-overage-paid#billing",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-11",
-          "sequence": 11,
+          "activity": "从额度申请查看用量凭证",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "02aef249-c4dc-5ec5-aba3-29bb08c6c800",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "within-quota-and-overage-paid#used-base"
+          "scope": "authorized",
+          "sequence": 11,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "02aef249-c4dc-5ec5-aba3-29bb08c6c800",
+          "targetRef": "within-quota-and-overage-paid#grant-base",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-12",
-          "sequence": 12,
+          "activity": "从额度申请查看用量凭证",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "02aef249-c4dc-5ec5-aba3-29bb08c6c800",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "within-quota-and-overage-paid#used-base"
+          "scope": "authorized",
+          "sequence": 12,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "02aef249-c4dc-5ec5-aba3-29bb08c6c800",
+          "targetRef": "within-quota-and-overage-paid#grant-base",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-13",
-          "sequence": 13,
+          "activity": "从账单付款申请查看超额缴费回执",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "e3a59f9d-6245-5fe8-a32d-b4fdc83b4b63",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "within-quota-and-overage-paid#paid"
+          "scope": "authorized",
+          "sequence": 13,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "e3a59f9d-6245-5fe8-a32d-b4fdc83b4b63",
+          "targetRef": "within-quota-and-overage-paid#charge",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-14",
-          "sequence": 14,
+          "activity": "从账单付款申请查看超额缴费回执",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "e3a59f9d-6245-5fe8-a32d-b4fdc83b4b63",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "within-quota-and-overage-paid#paid"
+          "scope": "authorized",
+          "sequence": 14,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "e3a59f9d-6245-5fe8-a32d-b4fdc83b4b63",
+          "targetRef": "within-quota-and-overage-paid#charge",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-15",
-          "sequence": 15,
+          "activity": "查看用量账单",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "e6239336-288f-59ed-a143-af258cb33303",
+          "scope": "authorized",
+          "sequence": 15,
+          "operation": "read",
+          "targetRef": "within-quota-and-overage-paid#statement",
           "readKind": "canonical_detail",
-          "sourceStepRef": "within-quota-and-overage-paid#statement"
+          "evidenceRef": "e6239336-288f-59ed-a143-af258cb33303"
         },
         {
           "id": "get-16",
-          "sequence": 16,
+          "activity": "查看用量账单",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "e6239336-288f-59ed-a143-af258cb33303",
+          "scope": "authorized",
+          "sequence": 16,
+          "operation": "read",
+          "targetRef": "within-quota-and-overage-paid#statement",
           "readKind": "canonical_detail",
-          "sourceStepRef": "within-quota-and-overage-paid#statement"
+          "evidenceRef": "e6239336-288f-59ed-a143-af258cb33303"
         },
         {
           "id": "get-17",
-          "sequence": 17,
+          "activity": "查看用量凭证",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "02aef249-c4dc-5ec5-aba3-29bb08c6c800",
+          "scope": "authorized",
+          "sequence": 17,
+          "operation": "read",
+          "targetRef": "within-quota-and-overage-paid#used-base",
           "readKind": "canonical_detail",
-          "sourceStepRef": "within-quota-and-overage-paid#used-base"
+          "evidenceRef": "02aef249-c4dc-5ec5-aba3-29bb08c6c800"
         },
         {
           "id": "get-18",
-          "sequence": 18,
+          "activity": "查看用量凭证",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "02aef249-c4dc-5ec5-aba3-29bb08c6c800",
+          "scope": "authorized",
+          "sequence": 18,
+          "operation": "read",
+          "targetRef": "within-quota-and-overage-paid#used-base",
           "readKind": "canonical_detail",
-          "sourceStepRef": "within-quota-and-overage-paid#used-base"
+          "evidenceRef": "02aef249-c4dc-5ec5-aba3-29bb08c6c800"
         },
         {
           "id": "get-19",
-          "sequence": 19,
+          "activity": "查看超额缴费回执",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "e3a59f9d-6245-5fe8-a32d-b4fdc83b4b63",
+          "scope": "authorized",
+          "sequence": 19,
+          "operation": "read",
+          "targetRef": "within-quota-and-overage-paid#paid",
           "readKind": "canonical_detail",
-          "sourceStepRef": "within-quota-and-overage-paid#paid"
+          "evidenceRef": "e3a59f9d-6245-5fe8-a32d-b4fdc83b4b63"
         },
         {
           "id": "get-20",
-          "sequence": 20,
+          "activity": "查看超额缴费回执",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "e3a59f9d-6245-5fe8-a32d-b4fdc83b4b63",
+          "scope": "authorized",
+          "sequence": 20,
+          "operation": "read",
+          "targetRef": "within-quota-and-overage-paid#paid",
           "readKind": "canonical_detail",
-          "sourceStepRef": "within-quota-and-overage-paid#paid"
+          "evidenceRef": "e3a59f9d-6245-5fe8-a32d-b4fdc83b4b63"
         },
         {
           "id": "get-21",
-          "sequence": 21,
+          "activity": "查看企业用量订阅",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "c7596d5f-63ca-5493-ae49-26788960654d",
+          "scope": "authorized",
+          "sequence": 21,
+          "operation": "read",
+          "targetRef": "within-quota-and-overage-paid#subscribe",
           "readKind": "canonical_detail",
-          "sourceStepRef": "within-quota-and-overage-paid#subscribe"
+          "evidenceRef": "c7596d5f-63ca-5493-ae49-26788960654d"
         },
         {
           "id": "get-22",
-          "sequence": 22,
+          "activity": "查看企业用量订阅",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "c7596d5f-63ca-5493-ae49-26788960654d",
+          "scope": "authorized",
+          "sequence": 22,
+          "operation": "read",
+          "targetRef": "within-quota-and-overage-paid#subscribe",
           "readKind": "canonical_detail",
-          "sourceStepRef": "within-quota-and-overage-paid#subscribe"
+          "evidenceRef": "c7596d5f-63ca-5493-ae49-26788960654d"
         },
         {
           "id": "get-23",
-          "sequence": 23,
+          "activity": "查看账期结算申请",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "2d49a039-8655-52c2-ad87-200281de8db1",
+          "scope": "authorized",
+          "sequence": 23,
+          "operation": "read",
+          "targetRef": "within-quota-and-overage-paid#billing",
           "readKind": "canonical_detail",
-          "sourceStepRef": "within-quota-and-overage-paid#billing"
+          "evidenceRef": "2d49a039-8655-52c2-ad87-200281de8db1"
         },
         {
           "id": "get-24",
-          "sequence": 24,
+          "activity": "查看账期结算申请",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "2d49a039-8655-52c2-ad87-200281de8db1",
+          "scope": "authorized",
+          "sequence": 24,
+          "operation": "read",
+          "targetRef": "within-quota-and-overage-paid#billing",
           "readKind": "canonical_detail",
-          "sourceStepRef": "within-quota-and-overage-paid#billing"
+          "evidenceRef": "2d49a039-8655-52c2-ad87-200281de8db1"
         },
         {
           "id": "get-25",
-          "sequence": 25,
+          "activity": "查看额度申请",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5",
+          "scope": "authorized",
+          "sequence": 25,
+          "operation": "read",
+          "targetRef": "within-quota-and-overage-paid#grant-base",
           "readKind": "canonical_detail",
-          "sourceStepRef": "within-quota-and-overage-paid#grant-base"
+          "evidenceRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5"
         },
         {
           "id": "get-26",
-          "sequence": 26,
+          "activity": "查看额度申请",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5",
+          "scope": "authorized",
+          "sequence": 26,
+          "operation": "read",
+          "targetRef": "within-quota-and-overage-paid#grant-base",
           "readKind": "canonical_detail",
-          "sourceStepRef": "within-quota-and-overage-paid#grant-base"
+          "evidenceRef": "be7764ca-6a00-5394-ae30-a34b0b7927f5"
         },
         {
           "id": "get-27",
-          "sequence": 27,
+          "activity": "查看账单付款申请",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "c65d40c2-240c-5a81-a194-c8274d64631a",
+          "scope": "authorized",
+          "sequence": 27,
+          "operation": "read",
+          "targetRef": "within-quota-and-overage-paid#charge",
           "readKind": "canonical_detail",
-          "sourceStepRef": "within-quota-and-overage-paid#charge"
+          "evidenceRef": "c65d40c2-240c-5a81-a194-c8274d64631a"
         },
         {
           "id": "get-28",
-          "sequence": 28,
+          "activity": "查看账单付款申请",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "c65d40c2-240c-5a81-a194-c8274d64631a",
+          "scope": "authorized",
+          "sequence": 28,
+          "operation": "read",
+          "targetRef": "within-quota-and-overage-paid#charge",
           "readKind": "canonical_detail",
-          "sourceStepRef": "within-quota-and-overage-paid#charge"
+          "evidenceRef": "c65d40c2-240c-5a81-a194-c8274d64631a"
         }
       ]
     },
     {
-      "type": "read_story",
       "id": "read.context-api-subscription-a6caed745066",
       "title": "查阅欠费冻结，原账单补缴后恢复 · 企业用量订阅",
-      "origin": "ai_derived",
-      "primaryContextRef": "d66edb68-d7ae-58c3-aed4-59ffab2ceba1",
       "prerequisites": [
         {
           "storyId": "delinquent-suspend-and-restore"
         }
       ],
+      "type": "fulfillment_story",
+      "contextRef": "d66edb68-d7ae-58c3-aed4-59ffab2ceba1",
+      "inputs": {},
+      "origin": "ai_derived",
       "steps": [
         {
           "id": "get-1",
-          "sequence": 1,
+          "activity": "从企业用量订阅查看补缴申请",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "ccd0af2c-cfdf-540c-a2f6-21411ac613f6",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "delinquent-suspend-and-restore#arrears"
+          "scope": "authorized",
+          "sequence": 1,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ccd0af2c-cfdf-540c-a2f6-21411ac613f6",
+          "targetRef": "within-quota-and-overage-paid#subscribe",
+          "halRel": "ev:child-arrears"
         },
         {
           "id": "get-2",
-          "sequence": 2,
+          "activity": "从企业用量订阅查看补缴申请",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "ccd0af2c-cfdf-540c-a2f6-21411ac613f6",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "delinquent-suspend-and-restore#arrears"
+          "scope": "authorized",
+          "sequence": 2,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ccd0af2c-cfdf-540c-a2f6-21411ac613f6",
+          "targetRef": "within-quota-and-overage-paid#subscribe",
+          "halRel": "ev:child-arrears"
         },
         {
           "id": "get-3",
-          "sequence": 3,
+          "activity": "从补缴申请查看补缴到账回执",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "dc99c48e-681c-5ffe-a0e1-d759217a63e5",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "delinquent-suspend-and-restore#collected"
+          "scope": "authorized",
+          "sequence": 3,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "dc99c48e-681c-5ffe-a0e1-d759217a63e5",
+          "targetRef": "delinquent-suspend-and-restore#arrears",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-4",
-          "sequence": 4,
+          "activity": "从补缴申请查看补缴到账回执",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "dc99c48e-681c-5ffe-a0e1-d759217a63e5",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "delinquent-suspend-and-restore#collected"
+          "scope": "authorized",
+          "sequence": 4,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "dc99c48e-681c-5ffe-a0e1-d759217a63e5",
+          "targetRef": "delinquent-suspend-and-restore#arrears",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-5",
-          "sequence": 5,
+          "activity": "从补缴申请查看订阅恢复回执",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "1abff0cb-95e9-5e09-a185-8eec38361063",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "delinquent-suspend-and-restore#restore"
+          "scope": "authorized",
+          "sequence": 5,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "1abff0cb-95e9-5e09-a185-8eec38361063",
+          "targetRef": "delinquent-suspend-and-restore#arrears",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-6",
-          "sequence": 6,
+          "activity": "从补缴申请查看订阅恢复回执",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "1abff0cb-95e9-5e09-a185-8eec38361063",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "delinquent-suspend-and-restore#restore"
+          "scope": "authorized",
+          "sequence": 6,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "1abff0cb-95e9-5e09-a185-8eec38361063",
+          "targetRef": "delinquent-suspend-and-restore#arrears",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-7",
-          "sequence": 7,
+          "activity": "从欠费冻结通知查看订阅冻结回执",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "f312049b-acde-5e0a-a961-01993ab84857",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "delinquent-suspend-and-restore#suspended"
+          "scope": "authorized",
+          "sequence": 7,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "f312049b-acde-5e0a-a961-01993ab84857",
+          "targetRef": "delinquent-suspend-and-restore#freeze",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-8",
-          "sequence": 8,
+          "activity": "从欠费冻结通知查看订阅冻结回执",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "f312049b-acde-5e0a-a961-01993ab84857",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "delinquent-suspend-and-restore#suspended"
+          "scope": "authorized",
+          "sequence": 8,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "f312049b-acde-5e0a-a961-01993ab84857",
+          "targetRef": "delinquent-suspend-and-restore#freeze",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-9",
-          "sequence": 9,
+          "activity": "从账单付款申请查看欠费冻结通知",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "e8864ca3-4e1b-553e-ad4c-cffa96552eba",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "delinquent-suspend-and-restore#freeze"
+          "scope": "authorized",
+          "sequence": 9,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "e8864ca3-4e1b-553e-ad4c-cffa96552eba",
+          "targetRef": "within-quota-and-overage-paid#charge",
+          "halRel": "ev:child-compensations-suspension"
         },
         {
           "id": "get-10",
-          "sequence": 10,
+          "activity": "从账单付款申请查看欠费冻结通知",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "e8864ca3-4e1b-553e-ad4c-cffa96552eba",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "delinquent-suspend-and-restore#freeze"
+          "scope": "authorized",
+          "sequence": 10,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "e8864ca3-4e1b-553e-ad4c-cffa96552eba",
+          "targetRef": "within-quota-and-overage-paid#charge",
+          "halRel": "ev:child-compensations-suspension"
         },
         {
           "id": "get-11",
-          "sequence": 11,
+          "activity": "查看补缴到账回执",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "dc99c48e-681c-5ffe-a0e1-d759217a63e5",
+          "scope": "authorized",
+          "sequence": 11,
+          "operation": "read",
+          "targetRef": "delinquent-suspend-and-restore#collected",
           "readKind": "canonical_detail",
-          "sourceStepRef": "delinquent-suspend-and-restore#collected"
+          "evidenceRef": "dc99c48e-681c-5ffe-a0e1-d759217a63e5"
         },
         {
           "id": "get-12",
-          "sequence": 12,
+          "activity": "查看补缴到账回执",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "dc99c48e-681c-5ffe-a0e1-d759217a63e5",
+          "scope": "authorized",
+          "sequence": 12,
+          "operation": "read",
+          "targetRef": "delinquent-suspend-and-restore#collected",
           "readKind": "canonical_detail",
-          "sourceStepRef": "delinquent-suspend-and-restore#collected"
+          "evidenceRef": "dc99c48e-681c-5ffe-a0e1-d759217a63e5"
         },
         {
           "id": "get-13",
-          "sequence": 13,
+          "activity": "查看订阅恢复回执",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "1abff0cb-95e9-5e09-a185-8eec38361063",
+          "scope": "authorized",
+          "sequence": 13,
+          "operation": "read",
+          "targetRef": "delinquent-suspend-and-restore#restore",
           "readKind": "canonical_detail",
-          "sourceStepRef": "delinquent-suspend-and-restore#restore"
+          "evidenceRef": "1abff0cb-95e9-5e09-a185-8eec38361063"
         },
         {
           "id": "get-14",
-          "sequence": 14,
+          "activity": "查看订阅恢复回执",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "1abff0cb-95e9-5e09-a185-8eec38361063",
+          "scope": "authorized",
+          "sequence": 14,
+          "operation": "read",
+          "targetRef": "delinquent-suspend-and-restore#restore",
           "readKind": "canonical_detail",
-          "sourceStepRef": "delinquent-suspend-and-restore#restore"
+          "evidenceRef": "1abff0cb-95e9-5e09-a185-8eec38361063"
         },
         {
           "id": "get-15",
-          "sequence": 15,
+          "activity": "查看订阅冻结回执",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "f312049b-acde-5e0a-a961-01993ab84857",
+          "scope": "authorized",
+          "sequence": 15,
+          "operation": "read",
+          "targetRef": "delinquent-suspend-and-restore#suspended",
           "readKind": "canonical_detail",
-          "sourceStepRef": "delinquent-suspend-and-restore#suspended"
+          "evidenceRef": "f312049b-acde-5e0a-a961-01993ab84857"
         },
         {
           "id": "get-16",
-          "sequence": 16,
+          "activity": "查看订阅冻结回执",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "f312049b-acde-5e0a-a961-01993ab84857",
+          "scope": "authorized",
+          "sequence": 16,
+          "operation": "read",
+          "targetRef": "delinquent-suspend-and-restore#suspended",
           "readKind": "canonical_detail",
-          "sourceStepRef": "delinquent-suspend-and-restore#suspended"
+          "evidenceRef": "f312049b-acde-5e0a-a961-01993ab84857"
         },
         {
           "id": "get-17",
-          "sequence": 17,
+          "activity": "查看补缴申请",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "ccd0af2c-cfdf-540c-a2f6-21411ac613f6",
+          "scope": "authorized",
+          "sequence": 17,
+          "operation": "read",
+          "targetRef": "delinquent-suspend-and-restore#arrears",
           "readKind": "canonical_detail",
-          "sourceStepRef": "delinquent-suspend-and-restore#arrears"
+          "evidenceRef": "ccd0af2c-cfdf-540c-a2f6-21411ac613f6"
         },
         {
           "id": "get-18",
-          "sequence": 18,
+          "activity": "查看补缴申请",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "ccd0af2c-cfdf-540c-a2f6-21411ac613f6",
+          "scope": "authorized",
+          "sequence": 18,
+          "operation": "read",
+          "targetRef": "delinquent-suspend-and-restore#arrears",
           "readKind": "canonical_detail",
-          "sourceStepRef": "delinquent-suspend-and-restore#arrears"
+          "evidenceRef": "ccd0af2c-cfdf-540c-a2f6-21411ac613f6"
         },
         {
           "id": "get-19",
-          "sequence": 19,
+          "activity": "查看欠费冻结通知",
           "actorRef": "05982cea-6ecd-5ab6-aef2-0f989b6b4db8",
-          "targetEntityRef": "e8864ca3-4e1b-553e-ad4c-cffa96552eba",
+          "scope": "authorized",
+          "sequence": 19,
+          "operation": "read",
+          "targetRef": "delinquent-suspend-and-restore#freeze",
           "readKind": "canonical_detail",
-          "sourceStepRef": "delinquent-suspend-and-restore#freeze"
+          "evidenceRef": "e8864ca3-4e1b-553e-ad4c-cffa96552eba"
         },
         {
           "id": "get-20",
-          "sequence": 20,
+          "activity": "查看欠费冻结通知",
           "actorRef": "5fecb0f7-e2f7-54b9-af44-e58885d4a402",
-          "targetEntityRef": "e8864ca3-4e1b-553e-ad4c-cffa96552eba",
+          "scope": "authorized",
+          "sequence": 20,
+          "operation": "read",
+          "targetRef": "delinquent-suspend-and-restore#freeze",
           "readKind": "canonical_detail",
-          "sourceStepRef": "delinquent-suspend-and-restore#freeze"
+          "evidenceRef": "e8864ca3-4e1b-553e-ad4c-cffa96552eba"
         }
       ]
     }
-  ],
-  "journeys": []
+  ]
 }

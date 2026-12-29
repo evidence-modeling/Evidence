@@ -1701,27 +1701,54 @@
       }
     }
   ],
-  "stories": [
+  "businessStories": [
     {
-      "type": "story",
+      "type": "business_story",
+      "id": "journey-late-delivery-settlement",
+      "title": "延迟送达与运费结算",
+      "provenance": "simulation",
+      "inputs": {},
+      "scenes": [
+        {
+          "kind": "fulfillment",
+          "id": "root",
+          "sectionId": "root",
+          "title": "延迟送达后的运费结算与开票",
+          "storyRef": "late-settlement",
+          "bindings": {}
+        }
+      ],
+      "assembly": {
+        "rootStoryRef": "late-settlement",
+        "roleBindings": [],
+        "prerequisiteBindings": []
+      }
+    }
+  ],
+  "domainStories": [],
+  "fulfillmentStories": [
+    {
       "id": "late-settlement",
       "title": "延迟送达后的运费结算与开票",
-      "kind": "primary",
-      "primaryContextRef": "9f3d2feb-1bfc-565e-b476-fe3ab2c1ab0f",
       "prerequisites": [
         {
           "storyId": "late-waybill-fulfillment"
         }
       ],
+      "type": "fulfillment_story",
+      "contextRef": "9f3d2feb-1bfc-565e-b476-fe3ab2c1ab0f",
+      "inputs": {},
+      "kind": "primary",
       "steps": [
         {
           "id": "settle",
-          "sequence": 1,
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
           "activity": "签发",
-          "workObjectRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
           "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
           "asOf": "2026-08-04T13:00:00Z",
+          "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）签发《运费结算单》。本票逾期2天，扣款50元，应付运费800元。",
+          "operation": "issue",
+          "evidenceRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
           "basedOn": [
             "late-waybill-fulfillment#signed",
             "late-waybill-fulfillment#arrived"
@@ -1730,146 +1757,156 @@
             "id": "late-settlement-settle",
             "signoff_id": "late-settlement-signed"
           },
-          "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）签发《运费结算单》。本票逾期2天，扣款50元，应付运费800元。"
+          "sequence": 1
         },
         {
           "id": "bill",
-          "sequence": 2,
           "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
           "activity": "发出",
-          "workObjectRef": "107e3743-f9cc-5238-808b-121c32be78f7",
           "targetActorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
           "asOf": "2026-08-04T13:00:00Z",
+          "narration": "结算开票方按《运费结算单》向运费支付方发出《运费支付申请》，请付800元。付款申请有效至8月5日 13:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "107e3743-f9cc-5238-808b-121c32be78f7",
           "basedOn": ["settle"],
           "values": {
             "id": "late-settlement-bill"
           },
-          "narration": "结算开票方按《运费结算单》向运费支付方发出《运费支付申请》，请付800元。付款申请有效至8月5日 13:00（UTC）。"
+          "sequence": 2
         },
         {
           "id": "paid",
-          "sequence": 3,
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
           "activity": "出具",
-          "workObjectRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
           "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
           "asOf": "2026-08-04T14:00:00Z",
+          "narration": "运费支付方按《运费支付申请》向结算开票方付款，并出具《运费支付回执》。回执确认本次实付800元。",
+          "operation": "issue",
+          "evidenceRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
           "basedOn": ["bill"],
           "values": {
             "id": "late-settlement-paid"
           },
-          "narration": "运费支付方按《运费支付申请》向结算开票方付款，并出具《运费支付回执》。回执确认本次实付800元。"
+          "sequence": 3
         },
         {
           "id": "invoice",
-          "sequence": 4,
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
           "activity": "提交",
-          "workObjectRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
           "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
           "asOf": "2026-08-04T15:00:00Z",
+          "narration": "运费支付方凭《运费支付回执》向结算开票方提交《运费开票申请》，请按实付的800元开票。申请有效至8月6日 15:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
           "basedOn": ["paid"],
           "values": {
             "id": "late-settlement-invoice"
           },
-          "narration": "运费支付方凭《运费支付回执》向结算开票方提交《运费开票申请》，请按实付的800元开票。申请有效至8月6日 15:00（UTC）。"
+          "sequence": 4
         },
         {
           "id": "issued",
-          "sequence": 5,
           "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
           "activity": "开具",
-          "workObjectRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
           "targetActorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
           "asOf": "2026-08-04T16:00:00Z",
+          "narration": "结算开票方按《运费开票申请》向运费支付方开具《运费发票》。发票号码为 INV-882，票面金额为800元。",
+          "operation": "issue",
+          "evidenceRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
           "basedOn": ["invoice"],
           "values": {
             "id": "late-settlement-issued",
             "invoice_number": "INV-882"
           },
-          "narration": "结算开票方按《运费开票申请》向运费支付方开具《运费发票》。发票号码为 INV-882，票面金额为800元。"
+          "sequence": 5
         }
       ]
     },
     {
-      "type": "story",
       "id": "late-waybill-fulfillment",
       "title": "货物延迟送达与签收",
-      "kind": "breach_branch",
-      "primaryContextRef": "ecd39f3c-6a46-51da-b5b3-598899394175",
-      "steps": [
-        {
-          "id": "arrived",
-          "sequence": 1,
-          "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "activity": "出具",
-          "workObjectRef": "3197146f-effb-5209-9879-6e8e738f3236",
-          "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "asOf": "2026-08-04T11:00:00Z",
-          "basedOn": ["waybill-fulfillment#unload"],
-          "values": {
-            "id": "late-settlement-arrived",
-            "seal_id": "seal-381"
-          },
-          "narration": "承运方（承运司机）按《卸货送达申请》核对封签 seal-381，在8月4日 11:00（UTC）向托运方（托运货主）出具《卸货送达回执》。本次卸货比申请截止时间晚26小时，回执记为逾期2天。"
-        },
-        {
-          "id": "ask-signoff",
-          "sequence": 2,
-          "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "activity": "发出",
-          "workObjectRef": "f312814a-0c0f-5f33-ba5c-c46243a90158",
-          "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "asOf": "2026-08-04T11:00:00Z",
-          "basedOn": ["arrived"],
-          "values": {
-            "id": "late-settlement-ask-signoff"
-          },
-          "narration": "承运方凭《卸货送达回执》向托运方发出《货物签收申请》，请核对封签并签收。签收申请有效至8月5日 11:00（UTC）。"
-        },
-        {
-          "id": "signed",
-          "sequence": 3,
-          "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "activity": "签发",
-          "workObjectRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
-          "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "asOf": "2026-08-04T12:00:00Z",
-          "basedOn": ["ask-signoff"],
-          "values": {
-            "id": "late-settlement-signed",
-            "seal_id": "seal-381"
-          },
-          "narration": "托运方按《货物签收申请》核对封签 seal-381，向承运方签发《货主签收回执》。签收时间为8月4日 12:00（UTC）。"
-        }
-      ],
       "forkedFrom": {
         "storyId": "waybill-fulfillment",
         "stepId": "unload",
         "reason": "司机在约定送达时间之后卸货",
         "triggerRuleRef": "rule.late-arrival"
-      }
+      },
+      "type": "fulfillment_story",
+      "contextRef": "ecd39f3c-6a46-51da-b5b3-598899394175",
+      "inputs": {},
+      "kind": "breach_branch",
+      "steps": [
+        {
+          "id": "arrived",
+          "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
+          "activity": "出具",
+          "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
+          "asOf": "2026-08-04T11:00:00Z",
+          "narration": "承运方（承运司机）按《卸货送达申请》核对封签 seal-381，在8月4日 11:00（UTC）向托运方（托运货主）出具《卸货送达回执》。本次卸货比申请截止时间晚26小时，回执记为逾期2天。",
+          "operation": "issue",
+          "evidenceRef": "3197146f-effb-5209-9879-6e8e738f3236",
+          "basedOn": ["waybill-fulfillment#unload"],
+          "values": {
+            "id": "late-settlement-arrived",
+            "seal_id": "seal-381"
+          },
+          "sequence": 1
+        },
+        {
+          "id": "ask-signoff",
+          "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
+          "activity": "发出",
+          "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
+          "asOf": "2026-08-04T11:00:00Z",
+          "narration": "承运方凭《卸货送达回执》向托运方发出《货物签收申请》，请核对封签并签收。签收申请有效至8月5日 11:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "f312814a-0c0f-5f33-ba5c-c46243a90158",
+          "basedOn": ["arrived"],
+          "values": {
+            "id": "late-settlement-ask-signoff"
+          },
+          "sequence": 2
+        },
+        {
+          "id": "signed",
+          "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
+          "activity": "签发",
+          "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
+          "asOf": "2026-08-04T12:00:00Z",
+          "narration": "托运方按《货物签收申请》核对封签 seal-381，向承运方签发《货主签收回执》。签收时间为8月4日 12:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
+          "basedOn": ["ask-signoff"],
+          "values": {
+            "id": "late-settlement-signed",
+            "seal_id": "seal-381"
+          },
+          "sequence": 3
+        }
+      ]
     },
     {
-      "type": "story",
       "id": "on-time-settlement",
       "title": "按期送达后的运费结算与开票",
-      "kind": "primary",
-      "primaryContextRef": "9f3d2feb-1bfc-565e-b476-fe3ab2c1ab0f",
       "prerequisites": [
         {
           "storyId": "waybill-fulfillment"
         }
       ],
+      "type": "fulfillment_story",
+      "contextRef": "9f3d2feb-1bfc-565e-b476-fe3ab2c1ab0f",
+      "inputs": {},
+      "kind": "primary",
       "steps": [
         {
           "id": "settle",
-          "sequence": 1,
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
           "activity": "签发",
-          "workObjectRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
           "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
           "asOf": "2026-08-03T03:00:00Z",
+          "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）签发《运费结算单》。本票按时送达，逾期扣款为0元，应付运费850元。",
+          "operation": "issue",
+          "evidenceRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
           "basedOn": [
             "waybill-fulfillment#signed",
             "waybill-fulfillment#arrived"
@@ -1878,98 +1915,105 @@
             "id": "on-time-settlement-settle",
             "signoff_id": "on-time-settlement-signed"
           },
-          "narration": "运费支付方（托运货主）核对《货主签收回执》和《卸货送达回执》，向结算开票方（货运撮合平台）签发《运费结算单》。本票按时送达，逾期扣款为0元，应付运费850元。"
+          "sequence": 1
         },
         {
           "id": "bill",
-          "sequence": 2,
           "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
           "activity": "发出",
-          "workObjectRef": "107e3743-f9cc-5238-808b-121c32be78f7",
           "targetActorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
           "asOf": "2026-08-03T03:00:00Z",
+          "narration": "结算开票方按《运费结算单》向运费支付方发出《运费支付申请》，请付850元。付款申请有效至8月4日 03:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "107e3743-f9cc-5238-808b-121c32be78f7",
           "basedOn": ["settle"],
           "values": {
             "id": "on-time-settlement-bill"
           },
-          "narration": "结算开票方按《运费结算单》向运费支付方发出《运费支付申请》，请付850元。付款申请有效至8月4日 03:00（UTC）。"
+          "sequence": 2
         },
         {
           "id": "paid",
-          "sequence": 3,
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
           "activity": "出具",
-          "workObjectRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
           "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
           "asOf": "2026-08-03T04:00:00Z",
+          "narration": "运费支付方按《运费支付申请》向结算开票方付款，并出具《运费支付回执》。回执确认本次实付850元。",
+          "operation": "issue",
+          "evidenceRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
           "basedOn": ["bill"],
           "values": {
             "id": "on-time-settlement-paid"
           },
-          "narration": "运费支付方按《运费支付申请》向结算开票方付款，并出具《运费支付回执》。回执确认本次实付850元。"
+          "sequence": 3
         },
         {
           "id": "invoice",
-          "sequence": 4,
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
           "activity": "提交",
-          "workObjectRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
           "targetActorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
           "asOf": "2026-08-03T05:00:00Z",
+          "narration": "运费支付方凭《运费支付回执》向结算开票方提交《运费开票申请》，请按实付的850元开票。申请有效至8月5日 05:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
           "basedOn": ["paid"],
           "values": {
             "id": "on-time-settlement-invoice"
           },
-          "narration": "运费支付方凭《运费支付回执》向结算开票方提交《运费开票申请》，请按实付的850元开票。申请有效至8月5日 05:00（UTC）。"
+          "sequence": 4
         },
         {
           "id": "issued",
-          "sequence": 5,
           "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
           "activity": "开具",
-          "workObjectRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
           "targetActorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
           "asOf": "2026-08-03T06:00:00Z",
+          "narration": "结算开票方按《运费开票申请》向运费支付方开具《运费发票》。发票号码为 INV-881，票面金额为850元。",
+          "operation": "issue",
+          "evidenceRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
           "basedOn": ["invoice"],
           "values": {
             "id": "on-time-settlement-issued",
             "invoice_number": "INV-881"
           },
-          "narration": "结算开票方按《运费开票申请》向运费支付方开具《运费发票》。发票号码为 INV-881，票面金额为850元。"
+          "sequence": 5
         }
       ]
     },
     {
-      "type": "story",
       "id": "waybill-fulfillment-freight-matching",
       "title": "货物托运与按期签收：货源撮合询价",
+      "type": "fulfillment_story",
+      "contextRef": "b2b61a5c-8988-595a-8ce7-9a393eb19e48",
+      "inputs": {},
       "kind": "primary",
-      "primaryContextRef": "b2b61a5c-8988-595a-8ce7-9a393eb19e48",
       "steps": [
         {
           "id": "post-load",
-          "sequence": 1,
           "actorRef": "9bfdd829-3221-5ac9-9792-868e13a5c3c5",
           "activity": "发布",
-          "workObjectRef": "bfc51985-7014-55f1-bc0c-b0c7a40126b1",
           "targetActorRef": "f73c533f-d10a-5c68-a6f0-5ff04dbe1276",
           "asOf": "2026-08-01T09:00:00Z",
+          "narration": "托运需求方（托运货主）向承运报价方（承运司机）发布《货源询价单》，询问宁波到杭州的运价。询价有效至8月2日 09:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "bfc51985-7014-55f1-bc0c-b0c7a40126b1",
           "basedOn": [],
           "values": {
             "id": "on-time-settlement-post-load",
             "origin": "宁波",
             "destination": "杭州"
           },
-          "narration": "托运需求方（托运货主）向承运报价方（承运司机）发布《货源询价单》，询问宁波到杭州的运价。询价有效至8月2日 09:00（UTC）。"
+          "sequence": 1
         },
         {
           "id": "quote",
-          "sequence": 2,
           "actorRef": "f73c533f-d10a-5c68-a6f0-5ff04dbe1276",
           "activity": "提交",
-          "workObjectRef": "f8ad0bcf-e6c0-52c7-9ad6-be40f2e40d2b",
           "targetActorRef": "9bfdd829-3221-5ac9-9792-868e13a5c3c5",
           "asOf": "2026-08-01T10:00:00Z",
+          "narration": "承运报价方就《货源询价单》向托运需求方报价，基础运费800元，装卸附加费50元。承诺送达时间为8月3日 09:00（UTC），这份《司机运费报价》有效至8月1日 22:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "f8ad0bcf-e6c0-52c7-9ad6-be40f2e40d2b",
           "basedOn": ["post-load"],
           "values": {
             "id": "on-time-settlement-quote",
@@ -1977,25 +2021,32 @@
             "surcharge_minor": 5000,
             "deliver_by": "2026-08-03T09:00:00Z"
           },
-          "narration": "承运报价方就《货源询价单》向托运需求方报价，基础运费800元，装卸附加费50元。承诺送达时间为8月3日 09:00（UTC），这份《司机运费报价》有效至8月1日 22:00（UTC）。"
+          "sequence": 2
         }
       ]
     },
     {
-      "type": "story",
       "id": "waybill-fulfillment",
       "title": "货物托运与按期签收",
+      "prerequisites": [
+        {
+          "storyId": "waybill-fulfillment-freight-matching"
+        }
+      ],
+      "type": "fulfillment_story",
+      "contextRef": "ecd39f3c-6a46-51da-b5b3-598899394175",
+      "inputs": {},
       "kind": "primary",
-      "primaryContextRef": "ecd39f3c-6a46-51da-b5b3-598899394175",
       "steps": [
         {
           "id": "waybill",
-          "sequence": 1,
           "actorRef": "9bfdd829-3221-5ac9-9792-868e13a5c3c5",
           "activity": "签发",
-          "workObjectRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b",
           "targetActorRef": "f73c533f-d10a-5c68-a6f0-5ff04dbe1276",
           "asOf": "2026-08-01T11:00:00Z",
+          "narration": "托运需求方在货运撮合渠道接受承运报价方的《司机运费报价》，签发《货物运单》，运费合计850元。运单约定8月3日 09:00（UTC）前送达，每逾期一天扣25元。",
+          "operation": "issue",
+          "evidenceRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b",
           "basedOn": ["waybill-fulfillment-freight-matching#quote"],
           "values": {
             "id": "on-time-settlement-waybill",
@@ -2004,664 +2055,902 @@
             "deliver_by": "2026-08-03T09:00:00Z",
             "daily_penalty_minor": 2500
           },
-          "narration": "托运需求方在货运撮合渠道接受承运报价方的《司机运费报价》，签发《货物运单》，运费合计850元。运单约定8月3日 09:00（UTC）前送达，每逾期一天扣25元。"
+          "sequence": 1
         },
         {
           "id": "dispatch",
-          "sequence": 2,
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
           "activity": "提交",
-          "workObjectRef": "b825defb-c148-50ee-b88f-1ecc27c0f465",
           "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
           "asOf": "2026-08-01T12:00:00Z",
+          "narration": "托运方凭《货物运单》向承运方提交《撮合确认申请》，请核实司机接单情况。申请有效至8月2日 12:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "b825defb-c148-50ee-b88f-1ecc27c0f465",
           "basedOn": ["waybill"],
           "values": {
             "id": "on-time-settlement-dispatch"
           },
-          "narration": "托运方凭《货物运单》向承运方提交《撮合确认申请》，请核实司机接单情况。申请有效至8月2日 12:00（UTC）。"
+          "sequence": 2
         },
         {
           "id": "matched",
-          "sequence": 3,
           "actorRef": "aef1158a-db1d-5eee-baea-614152695b54",
           "activity": "出具",
-          "workObjectRef": "ad64a27d-3b6a-5a6a-97a3-d6b63a273792",
           "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
           "asOf": "2026-08-01T12:00:00Z",
+          "narration": "撮合服务商响应《撮合确认申请》，确认司机接单，并将《平台撮合回执》回传给托运方。回执载明本次派车流水号 dispatch-381。",
+          "operation": "issue",
+          "evidenceRef": "ad64a27d-3b6a-5a6a-97a3-d6b63a273792",
           "basedOn": ["dispatch"],
           "values": {
             "id": "on-time-settlement-matched",
             "dispatch_id": "dispatch-381"
           },
-          "narration": "撮合服务商响应《撮合确认申请》，确认司机接单，并将《平台撮合回执》回传给托运方。回执载明本次派车流水号 dispatch-381。"
+          "sequence": 3
         },
         {
           "id": "load",
-          "sequence": 4,
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
           "activity": "发出",
-          "workObjectRef": "ebfd2d23-a7e1-5b3b-a521-24583c363d83",
           "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
           "asOf": "2026-08-01T13:00:00Z",
+          "narration": "托运方凭《平台撮合回执》向承运方发出《装货申请》，安排司机装货。申请截止时间为8月2日 13:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "ebfd2d23-a7e1-5b3b-a521-24583c363d83",
           "basedOn": ["matched"],
           "values": {
             "id": "on-time-settlement-load"
           },
-          "narration": "托运方凭《平台撮合回执》向承运方发出《装货申请》，安排司机装货。申请截止时间为8月2日 13:00（UTC）。"
+          "sequence": 4
         },
         {
           "id": "loaded",
-          "sequence": 5,
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
           "activity": "出具",
-          "workObjectRef": "95cd5e52-866e-57cf-8a99-44af5f80a176",
           "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
           "asOf": "2026-08-01T14:00:00Z",
+          "narration": "承运方按《装货申请》装货，向托运方出具《装货打卡凭证》。凭证记录了封签 seal-381 和装货时间8月1日 14:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "95cd5e52-866e-57cf-8a99-44af5f80a176",
           "basedOn": ["load"],
           "values": {
             "id": "on-time-settlement-loaded",
             "seal_id": "seal-381"
           },
-          "narration": "承运方按《装货申请》装货，向托运方出具《装货打卡凭证》。凭证记录了封签 seal-381 和装货时间8月1日 14:00（UTC）。"
+          "sequence": 5
         },
         {
           "id": "unload",
-          "sequence": 6,
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
           "activity": "提交",
-          "workObjectRef": "00b1db17-3200-570d-b681-29c7953cbfb9",
           "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
           "asOf": "2026-08-01T15:00:00Z",
+          "narration": "托运方凭《装货打卡凭证》向承运方提交《卸货送达申请》。这票货物须在8月3日 09:00（UTC）前送达卸货。",
+          "operation": "issue",
+          "evidenceRef": "00b1db17-3200-570d-b681-29c7953cbfb9",
           "basedOn": ["loaded"],
           "values": {
             "id": "on-time-settlement-unload"
           },
-          "narration": "托运方凭《装货打卡凭证》向承运方提交《卸货送达申请》。这票货物须在8月3日 09:00（UTC）前送达卸货。"
+          "sequence": 6
         },
         {
           "id": "arrived",
-          "sequence": 7,
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
           "activity": "出具",
-          "workObjectRef": "3197146f-effb-5209-9879-6e8e738f3236",
           "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
           "asOf": "2026-08-03T01:00:00Z",
+          "narration": "承运方按《卸货送达申请》核对封签 seal-381，在8月3日 01:00（UTC）向托运方出具《卸货送达回执》。实际卸货时间早于申请截止时间，回执记为逾期0天。",
+          "operation": "issue",
+          "evidenceRef": "3197146f-effb-5209-9879-6e8e738f3236",
           "basedOn": ["unload"],
           "values": {
             "id": "on-time-settlement-arrived",
             "seal_id": "seal-381"
           },
-          "narration": "承运方按《卸货送达申请》核对封签 seal-381，在8月3日 01:00（UTC）向托运方出具《卸货送达回执》。实际卸货时间早于申请截止时间，回执记为逾期0天。"
+          "sequence": 7
         },
         {
           "id": "ask-signoff",
-          "sequence": 8,
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
           "activity": "发出",
-          "workObjectRef": "f312814a-0c0f-5f33-ba5c-c46243a90158",
           "targetActorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
           "asOf": "2026-08-03T01:00:00Z",
+          "narration": "承运方凭《卸货送达回执》向托运方发出《货物签收申请》，请核对封签并签收。签收申请有效至8月4日 01:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "f312814a-0c0f-5f33-ba5c-c46243a90158",
           "basedOn": ["arrived"],
           "values": {
             "id": "on-time-settlement-ask-signoff"
           },
-          "narration": "承运方凭《卸货送达回执》向托运方发出《货物签收申请》，请核对封签并签收。签收申请有效至8月4日 01:00（UTC）。"
+          "sequence": 8
         },
         {
           "id": "signed",
-          "sequence": 9,
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
           "activity": "签发",
-          "workObjectRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
           "targetActorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
           "asOf": "2026-08-03T02:00:00Z",
+          "narration": "托运方按《货物签收申请》核对封签 seal-381，向承运方签发《货主签收回执》。签收时间为8月3日 02:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
           "basedOn": ["ask-signoff"],
           "values": {
             "id": "on-time-settlement-signed",
             "seal_id": "seal-381"
           },
-          "narration": "托运方按《货物签收申请》核对封签 seal-381，向承运方签发《货主签收回执》。签收时间为8月3日 02:00（UTC）。"
-        }
-      ],
-      "prerequisites": [
-        {
-          "storyId": "waybill-fulfillment-freight-matching"
-        }
-      ]
-    }
-  ],
-  "readStories": [
-    {
-      "type": "read_story",
-      "id": "read.context-freight-matching-0fab5e287552",
-      "title": "查阅货物托运与按期签收：货源撮合询价 · 货源撮合询价",
-      "origin": "ai_derived",
-      "primaryContextRef": "b2b61a5c-8988-595a-8ce7-9a393eb19e48",
-      "prerequisites": [
-        {
-          "storyId": "waybill-fulfillment-freight-matching"
-        }
-      ],
-      "steps": [
-        {
-          "id": "get-1",
-          "sequence": 1,
-          "actorRef": "f73c533f-d10a-5c68-a6f0-5ff04dbe1276",
-          "targetEntityRef": "bfc51985-7014-55f1-bc0c-b0c7a40126b1",
-          "readKind": "top_level_collection",
-          "sourceStepRef": "waybill-fulfillment-freight-matching#post-load"
-        },
-        {
-          "id": "get-2",
-          "sequence": 2,
-          "actorRef": "9bfdd829-3221-5ac9-9792-868e13a5c3c5",
-          "targetEntityRef": "bfc51985-7014-55f1-bc0c-b0c7a40126b1",
-          "readKind": "top_level_collection",
-          "sourceStepRef": "waybill-fulfillment-freight-matching#post-load"
-        },
-        {
-          "id": "get-3",
-          "sequence": 3,
-          "actorRef": "f73c533f-d10a-5c68-a6f0-5ff04dbe1276",
-          "targetEntityRef": "f8ad0bcf-e6c0-52c7-9ad6-be40f2e40d2b",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "waybill-fulfillment-freight-matching#quote"
-        },
-        {
-          "id": "get-4",
-          "sequence": 4,
-          "actorRef": "9bfdd829-3221-5ac9-9792-868e13a5c3c5",
-          "targetEntityRef": "f8ad0bcf-e6c0-52c7-9ad6-be40f2e40d2b",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "waybill-fulfillment-freight-matching#quote"
-        },
-        {
-          "id": "get-5",
-          "sequence": 5,
-          "actorRef": "f73c533f-d10a-5c68-a6f0-5ff04dbe1276",
-          "targetEntityRef": "f8ad0bcf-e6c0-52c7-9ad6-be40f2e40d2b",
-          "readKind": "canonical_detail",
-          "sourceStepRef": "waybill-fulfillment-freight-matching#quote"
-        },
-        {
-          "id": "get-6",
-          "sequence": 6,
-          "actorRef": "9bfdd829-3221-5ac9-9792-868e13a5c3c5",
-          "targetEntityRef": "f8ad0bcf-e6c0-52c7-9ad6-be40f2e40d2b",
-          "readKind": "canonical_detail",
-          "sourceStepRef": "waybill-fulfillment-freight-matching#quote"
-        },
-        {
-          "id": "get-7",
-          "sequence": 7,
-          "actorRef": "f73c533f-d10a-5c68-a6f0-5ff04dbe1276",
-          "targetEntityRef": "bfc51985-7014-55f1-bc0c-b0c7a40126b1",
-          "readKind": "canonical_detail",
-          "sourceStepRef": "waybill-fulfillment-freight-matching#post-load"
-        },
-        {
-          "id": "get-8",
-          "sequence": 8,
-          "actorRef": "9bfdd829-3221-5ac9-9792-868e13a5c3c5",
-          "targetEntityRef": "bfc51985-7014-55f1-bc0c-b0c7a40126b1",
-          "readKind": "canonical_detail",
-          "sourceStepRef": "waybill-fulfillment-freight-matching#post-load"
+          "sequence": 9
         }
       ]
     },
     {
-      "type": "read_story",
+      "id": "read.context-freight-matching-0fab5e287552",
+      "title": "查阅货物托运与按期签收：货源撮合询价 · 货源撮合询价",
+      "prerequisites": [
+        {
+          "storyId": "waybill-fulfillment-freight-matching"
+        }
+      ],
+      "type": "fulfillment_story",
+      "contextRef": "b2b61a5c-8988-595a-8ce7-9a393eb19e48",
+      "inputs": {},
+      "origin": "ai_derived",
+      "steps": [
+        {
+          "id": "get-1",
+          "activity": "查阅货源询价单列表",
+          "actorRef": "f73c533f-d10a-5c68-a6f0-5ff04dbe1276",
+          "scope": "authorized",
+          "sequence": 1,
+          "operation": "list",
+          "readKind": "top_level_collection",
+          "evidenceRef": "bfc51985-7014-55f1-bc0c-b0c7a40126b1"
+        },
+        {
+          "id": "get-2",
+          "activity": "查阅货源询价单列表",
+          "actorRef": "9bfdd829-3221-5ac9-9792-868e13a5c3c5",
+          "scope": "authorized",
+          "sequence": 2,
+          "operation": "list",
+          "readKind": "top_level_collection",
+          "evidenceRef": "bfc51985-7014-55f1-bc0c-b0c7a40126b1"
+        },
+        {
+          "id": "get-3",
+          "activity": "从货源询价单查看司机运费报价",
+          "actorRef": "f73c533f-d10a-5c68-a6f0-5ff04dbe1276",
+          "scope": "authorized",
+          "sequence": 3,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "f8ad0bcf-e6c0-52c7-9ad6-be40f2e40d2b",
+          "targetRef": "waybill-fulfillment-freight-matching#post-load",
+          "halRel": "ev:proposals"
+        },
+        {
+          "id": "get-4",
+          "activity": "从货源询价单查看司机运费报价",
+          "actorRef": "9bfdd829-3221-5ac9-9792-868e13a5c3c5",
+          "scope": "authorized",
+          "sequence": 4,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "f8ad0bcf-e6c0-52c7-9ad6-be40f2e40d2b",
+          "targetRef": "waybill-fulfillment-freight-matching#post-load",
+          "halRel": "ev:proposals"
+        },
+        {
+          "id": "get-5",
+          "activity": "查看司机运费报价",
+          "actorRef": "f73c533f-d10a-5c68-a6f0-5ff04dbe1276",
+          "scope": "authorized",
+          "sequence": 5,
+          "operation": "read",
+          "targetRef": "waybill-fulfillment-freight-matching#quote",
+          "readKind": "canonical_detail",
+          "evidenceRef": "f8ad0bcf-e6c0-52c7-9ad6-be40f2e40d2b"
+        },
+        {
+          "id": "get-6",
+          "activity": "查看司机运费报价",
+          "actorRef": "9bfdd829-3221-5ac9-9792-868e13a5c3c5",
+          "scope": "authorized",
+          "sequence": 6,
+          "operation": "read",
+          "targetRef": "waybill-fulfillment-freight-matching#quote",
+          "readKind": "canonical_detail",
+          "evidenceRef": "f8ad0bcf-e6c0-52c7-9ad6-be40f2e40d2b"
+        },
+        {
+          "id": "get-7",
+          "activity": "查看货源询价单",
+          "actorRef": "f73c533f-d10a-5c68-a6f0-5ff04dbe1276",
+          "scope": "authorized",
+          "sequence": 7,
+          "operation": "read",
+          "targetRef": "waybill-fulfillment-freight-matching#post-load",
+          "readKind": "canonical_detail",
+          "evidenceRef": "bfc51985-7014-55f1-bc0c-b0c7a40126b1"
+        },
+        {
+          "id": "get-8",
+          "activity": "查看货源询价单",
+          "actorRef": "9bfdd829-3221-5ac9-9792-868e13a5c3c5",
+          "scope": "authorized",
+          "sequence": 8,
+          "operation": "read",
+          "targetRef": "waybill-fulfillment-freight-matching#post-load",
+          "readKind": "canonical_detail",
+          "evidenceRef": "bfc51985-7014-55f1-bc0c-b0c7a40126b1"
+        }
+      ]
+    },
+    {
       "id": "read.context-freight-matching-e798b29cf8b1",
       "title": "查阅货物延迟送达与签收 · 货源撮合询价",
-      "origin": "ai_derived",
-      "primaryContextRef": "b2b61a5c-8988-595a-8ce7-9a393eb19e48",
       "prerequisites": [
         {
           "storyId": "late-waybill-fulfillment"
         }
       ],
+      "type": "fulfillment_story",
+      "contextRef": "b2b61a5c-8988-595a-8ce7-9a393eb19e48",
+      "inputs": {},
+      "origin": "ai_derived",
       "steps": [
         {
           "id": "get-1",
-          "sequence": 1,
+          "activity": "从司机运费报价查看货物运单",
           "actorRef": "f73c533f-d10a-5c68-a6f0-5ff04dbe1276",
-          "targetEntityRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 1,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b",
+          "targetRef": "waybill-fulfillment-freight-matching#quote",
+          "halRel": "ev:contracts"
         },
         {
           "id": "get-2",
-          "sequence": 2,
+          "activity": "从司机运费报价查看货物运单",
           "actorRef": "9bfdd829-3221-5ac9-9792-868e13a5c3c5",
-          "targetEntityRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 2,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b",
+          "targetRef": "waybill-fulfillment-freight-matching#quote",
+          "halRel": "ev:contracts"
         }
       ]
     },
     {
-      "type": "read_story",
       "id": "read.context-freight-settlement-31cda1d92021",
       "title": "查阅延迟送达与运费结算 · 运费结算与开票",
-      "origin": "ai_derived",
-      "primaryContextRef": "9f3d2feb-1bfc-565e-b476-fe3ab2c1ab0f",
       "prerequisites": [
         {
           "storyId": "journey-late-delivery-settlement"
+        },
+        {
+          "storyId": "late-settlement"
         }
       ],
+      "type": "fulfillment_story",
+      "contextRef": "9f3d2feb-1bfc-565e-b476-fe3ab2c1ab0f",
+      "inputs": {},
+      "origin": "ai_derived",
       "steps": [
         {
           "id": "get-1",
-          "sequence": 1,
+          "activity": "查阅运费结算单列表",
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "targetEntityRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
-          "readKind": "top_level_collection"
+          "scope": "authorized",
+          "sequence": 1,
+          "operation": "list",
+          "readKind": "top_level_collection",
+          "evidenceRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8"
         },
         {
           "id": "get-2",
-          "sequence": 2,
+          "activity": "查阅运费结算单列表",
           "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "targetEntityRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
-          "readKind": "top_level_collection"
+          "scope": "authorized",
+          "sequence": 2,
+          "operation": "list",
+          "readKind": "top_level_collection",
+          "evidenceRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8"
         },
         {
           "id": "get-3",
-          "sequence": 3,
+          "activity": "从运费结算单查看运费支付申请",
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "targetEntityRef": "107e3743-f9cc-5238-808b-121c32be78f7",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 3,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "107e3743-f9cc-5238-808b-121c32be78f7",
+          "targetRef": "late-settlement#settle",
+          "halRel": "ev:child-freight-payment"
         },
         {
           "id": "get-4",
-          "sequence": 4,
+          "activity": "从运费结算单查看运费支付申请",
           "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "targetEntityRef": "107e3743-f9cc-5238-808b-121c32be78f7",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 4,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "107e3743-f9cc-5238-808b-121c32be78f7",
+          "targetRef": "late-settlement#settle",
+          "halRel": "ev:child-freight-payment"
         },
         {
           "id": "get-5",
-          "sequence": 5,
+          "activity": "从运费结算单查看运费开票申请",
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "targetEntityRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 5,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
+          "targetRef": "late-settlement#settle",
+          "halRel": "ev:child-invoice"
         },
         {
           "id": "get-6",
-          "sequence": 6,
+          "activity": "从运费结算单查看运费开票申请",
           "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "targetEntityRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 6,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
+          "targetRef": "late-settlement#settle",
+          "halRel": "ev:child-invoice"
         },
         {
           "id": "get-7",
-          "sequence": 7,
+          "activity": "从运费支付申请查看运费支付回执",
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "targetEntityRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 7,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
+          "targetRef": "late-settlement#bill",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-8",
-          "sequence": 8,
+          "activity": "从运费支付申请查看运费支付回执",
           "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "targetEntityRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 8,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
+          "targetRef": "late-settlement#bill",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-9",
-          "sequence": 9,
+          "activity": "从运费开票申请查看运费发票",
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "targetEntityRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 9,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
+          "targetRef": "late-settlement#invoice",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-10",
-          "sequence": 10,
+          "activity": "从运费开票申请查看运费发票",
           "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "targetEntityRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 10,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
+          "targetRef": "late-settlement#invoice",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-11",
-          "sequence": 11,
+          "activity": "查看运费支付回执",
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "targetEntityRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 11,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1"
         },
         {
           "id": "get-12",
-          "sequence": 12,
+          "activity": "查看运费支付回执",
           "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "targetEntityRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 12,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "e3b3cdc3-ec40-5c50-83d4-d102866addd1"
         },
         {
           "id": "get-13",
-          "sequence": 13,
+          "activity": "查看运费发票",
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "targetEntityRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 13,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858"
         },
         {
           "id": "get-14",
-          "sequence": 14,
+          "activity": "查看运费发票",
           "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "targetEntityRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 14,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "a8a02748-5b96-5a8c-a0c5-c486d7d9e858"
         },
         {
           "id": "get-15",
-          "sequence": 15,
+          "activity": "查看运费结算单",
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "targetEntityRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 15,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8"
         },
         {
           "id": "get-16",
-          "sequence": 16,
+          "activity": "查看运费结算单",
           "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "targetEntityRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 16,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ea172db3-7015-55ca-b76d-eddaadc8c3f8"
         },
         {
           "id": "get-17",
-          "sequence": 17,
+          "activity": "查看运费支付申请",
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "targetEntityRef": "107e3743-f9cc-5238-808b-121c32be78f7",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 17,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "107e3743-f9cc-5238-808b-121c32be78f7"
         },
         {
           "id": "get-18",
-          "sequence": 18,
+          "activity": "查看运费支付申请",
           "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "targetEntityRef": "107e3743-f9cc-5238-808b-121c32be78f7",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 18,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "107e3743-f9cc-5238-808b-121c32be78f7"
         },
         {
           "id": "get-19",
-          "sequence": 19,
+          "activity": "查看运费开票申请",
           "actorRef": "871c5a2c-b0c9-5f61-9078-4da07a1ee1f8",
-          "targetEntityRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 19,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf"
         },
         {
           "id": "get-20",
-          "sequence": 20,
+          "activity": "查看运费开票申请",
           "actorRef": "ef095a9a-2db3-590f-b86d-a379cc9b5b4a",
-          "targetEntityRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 20,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "14c3f1c8-2e53-5d96-8aa5-0ee6d42529bf"
         }
       ]
     },
     {
-      "type": "read_story",
       "id": "read.context-waybill-fulfillment-e798b29cf8b1",
       "title": "查阅货物延迟送达与签收 · 货物托运合同",
-      "origin": "ai_derived",
-      "primaryContextRef": "ecd39f3c-6a46-51da-b5b3-598899394175",
       "prerequisites": [
         {
           "storyId": "late-waybill-fulfillment"
         }
       ],
+      "type": "fulfillment_story",
+      "contextRef": "ecd39f3c-6a46-51da-b5b3-598899394175",
+      "inputs": {},
+      "origin": "ai_derived",
       "steps": [
         {
           "id": "get-1",
-          "sequence": 1,
+          "activity": "从货物运单查看货物签收申请",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "f312814a-0c0f-5f33-ba5c-c46243a90158",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "late-waybill-fulfillment#ask-signoff"
+          "scope": "authorized",
+          "sequence": 1,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "f312814a-0c0f-5f33-ba5c-c46243a90158",
+          "targetRef": "waybill-fulfillment#waybill",
+          "halRel": "ev:child-cargo-signoff"
         },
         {
           "id": "get-2",
-          "sequence": 2,
+          "activity": "从货物运单查看货物签收申请",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "f312814a-0c0f-5f33-ba5c-c46243a90158",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "late-waybill-fulfillment#ask-signoff"
+          "scope": "authorized",
+          "sequence": 2,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "f312814a-0c0f-5f33-ba5c-c46243a90158",
+          "targetRef": "waybill-fulfillment#waybill",
+          "halRel": "ev:child-cargo-signoff"
         },
         {
           "id": "get-3",
-          "sequence": 3,
+          "activity": "从货物运单查看撮合确认申请",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "b825defb-c148-50ee-b88f-1ecc27c0f465",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 3,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "b825defb-c148-50ee-b88f-1ecc27c0f465",
+          "targetRef": "waybill-fulfillment#waybill",
+          "halRel": "ev:child-dispatch"
         },
         {
           "id": "get-4",
-          "sequence": 4,
+          "activity": "从货物运单查看撮合确认申请",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "b825defb-c148-50ee-b88f-1ecc27c0f465",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 4,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "b825defb-c148-50ee-b88f-1ecc27c0f465",
+          "targetRef": "waybill-fulfillment#waybill",
+          "halRel": "ev:child-dispatch"
         },
         {
           "id": "get-5",
-          "sequence": 5,
+          "activity": "从货物运单查看装货申请",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "ebfd2d23-a7e1-5b3b-a521-24583c363d83",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 5,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ebfd2d23-a7e1-5b3b-a521-24583c363d83",
+          "targetRef": "waybill-fulfillment#waybill",
+          "halRel": "ev:child-loading"
         },
         {
           "id": "get-6",
-          "sequence": 6,
+          "activity": "从货物运单查看装货申请",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "ebfd2d23-a7e1-5b3b-a521-24583c363d83",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 6,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ebfd2d23-a7e1-5b3b-a521-24583c363d83",
+          "targetRef": "waybill-fulfillment#waybill",
+          "halRel": "ev:child-loading"
         },
         {
           "id": "get-7",
-          "sequence": 7,
+          "activity": "从货物运单查看卸货送达申请",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "00b1db17-3200-570d-b681-29c7953cbfb9",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 7,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "00b1db17-3200-570d-b681-29c7953cbfb9",
+          "targetRef": "waybill-fulfillment#waybill",
+          "halRel": "ev:child-unloading"
         },
         {
           "id": "get-8",
-          "sequence": 8,
+          "activity": "从货物运单查看卸货送达申请",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "00b1db17-3200-570d-b681-29c7953cbfb9",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 8,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "00b1db17-3200-570d-b681-29c7953cbfb9",
+          "targetRef": "waybill-fulfillment#waybill",
+          "halRel": "ev:child-unloading"
         },
         {
           "id": "get-9",
-          "sequence": 9,
+          "activity": "从货物签收申请查看货主签收回执",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "late-waybill-fulfillment#signed"
+          "scope": "authorized",
+          "sequence": 9,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
+          "targetRef": "late-waybill-fulfillment#ask-signoff",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-10",
-          "sequence": 10,
+          "activity": "从货物签收申请查看货主签收回执",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "late-waybill-fulfillment#signed"
+          "scope": "authorized",
+          "sequence": 10,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
+          "targetRef": "late-waybill-fulfillment#ask-signoff",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-11",
-          "sequence": 11,
+          "activity": "从撮合确认申请查看平台撮合回执",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "ad64a27d-3b6a-5a6a-97a3-d6b63a273792",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 11,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ad64a27d-3b6a-5a6a-97a3-d6b63a273792",
+          "targetRef": "waybill-fulfillment#dispatch",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-12",
-          "sequence": 12,
+          "activity": "从撮合确认申请查看平台撮合回执",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "ad64a27d-3b6a-5a6a-97a3-d6b63a273792",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 12,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ad64a27d-3b6a-5a6a-97a3-d6b63a273792",
+          "targetRef": "waybill-fulfillment#dispatch",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-13",
-          "sequence": 13,
+          "activity": "从装货申请查看装货打卡凭证",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "95cd5e52-866e-57cf-8a99-44af5f80a176",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 13,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "95cd5e52-866e-57cf-8a99-44af5f80a176",
+          "targetRef": "waybill-fulfillment#load",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-14",
-          "sequence": 14,
+          "activity": "从装货申请查看装货打卡凭证",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "95cd5e52-866e-57cf-8a99-44af5f80a176",
-          "readKind": "contextual_collection"
+          "scope": "authorized",
+          "sequence": 14,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "95cd5e52-866e-57cf-8a99-44af5f80a176",
+          "targetRef": "waybill-fulfillment#load",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-15",
-          "sequence": 15,
+          "activity": "从卸货送达申请查看卸货送达回执",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "3197146f-effb-5209-9879-6e8e738f3236",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "late-waybill-fulfillment#arrived"
+          "scope": "authorized",
+          "sequence": 15,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "3197146f-effb-5209-9879-6e8e738f3236",
+          "targetRef": "waybill-fulfillment#unload",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-16",
-          "sequence": 16,
+          "activity": "从卸货送达申请查看卸货送达回执",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "3197146f-effb-5209-9879-6e8e738f3236",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "late-waybill-fulfillment#arrived"
+          "scope": "authorized",
+          "sequence": 16,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "3197146f-effb-5209-9879-6e8e738f3236",
+          "targetRef": "waybill-fulfillment#unload",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-17",
-          "sequence": 17,
+          "activity": "查看货主签收回执",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
+          "scope": "authorized",
+          "sequence": 17,
+          "operation": "read",
+          "targetRef": "late-waybill-fulfillment#signed",
           "readKind": "canonical_detail",
-          "sourceStepRef": "late-waybill-fulfillment#signed"
+          "evidenceRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b"
         },
         {
           "id": "get-18",
-          "sequence": 18,
+          "activity": "查看货主签收回执",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b",
+          "scope": "authorized",
+          "sequence": 18,
+          "operation": "read",
+          "targetRef": "late-waybill-fulfillment#signed",
           "readKind": "canonical_detail",
-          "sourceStepRef": "late-waybill-fulfillment#signed"
+          "evidenceRef": "9e93b844-2d83-5013-92ab-08d5b1963d1b"
         },
         {
           "id": "get-19",
-          "sequence": 19,
+          "activity": "查看平台撮合回执",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "ad64a27d-3b6a-5a6a-97a3-d6b63a273792",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 19,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ad64a27d-3b6a-5a6a-97a3-d6b63a273792"
         },
         {
           "id": "get-20",
-          "sequence": 20,
+          "activity": "查看平台撮合回执",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "ad64a27d-3b6a-5a6a-97a3-d6b63a273792",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 20,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ad64a27d-3b6a-5a6a-97a3-d6b63a273792"
         },
         {
           "id": "get-21",
-          "sequence": 21,
+          "activity": "查看装货打卡凭证",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "95cd5e52-866e-57cf-8a99-44af5f80a176",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 21,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "95cd5e52-866e-57cf-8a99-44af5f80a176"
         },
         {
           "id": "get-22",
-          "sequence": 22,
+          "activity": "查看装货打卡凭证",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "95cd5e52-866e-57cf-8a99-44af5f80a176",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 22,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "95cd5e52-866e-57cf-8a99-44af5f80a176"
         },
         {
           "id": "get-23",
-          "sequence": 23,
+          "activity": "查看卸货送达回执",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "3197146f-effb-5209-9879-6e8e738f3236",
+          "scope": "authorized",
+          "sequence": 23,
+          "operation": "read",
+          "targetRef": "late-waybill-fulfillment#arrived",
           "readKind": "canonical_detail",
-          "sourceStepRef": "late-waybill-fulfillment#arrived"
+          "evidenceRef": "3197146f-effb-5209-9879-6e8e738f3236"
         },
         {
           "id": "get-24",
-          "sequence": 24,
+          "activity": "查看卸货送达回执",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "3197146f-effb-5209-9879-6e8e738f3236",
+          "scope": "authorized",
+          "sequence": 24,
+          "operation": "read",
+          "targetRef": "late-waybill-fulfillment#arrived",
           "readKind": "canonical_detail",
-          "sourceStepRef": "late-waybill-fulfillment#arrived"
+          "evidenceRef": "3197146f-effb-5209-9879-6e8e738f3236"
         },
         {
           "id": "get-25",
-          "sequence": 25,
+          "activity": "查看货物运单",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 25,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b"
         },
         {
           "id": "get-26",
-          "sequence": 26,
+          "activity": "查看货物运单",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 26,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "7d907933-1d49-5cf9-938b-3e695b1a4e7b"
         },
         {
           "id": "get-27",
-          "sequence": 27,
+          "activity": "查看货物签收申请",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "f312814a-0c0f-5f33-ba5c-c46243a90158",
+          "scope": "authorized",
+          "sequence": 27,
+          "operation": "read",
+          "targetRef": "late-waybill-fulfillment#ask-signoff",
           "readKind": "canonical_detail",
-          "sourceStepRef": "late-waybill-fulfillment#ask-signoff"
+          "evidenceRef": "f312814a-0c0f-5f33-ba5c-c46243a90158"
         },
         {
           "id": "get-28",
-          "sequence": 28,
+          "activity": "查看货物签收申请",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "f312814a-0c0f-5f33-ba5c-c46243a90158",
+          "scope": "authorized",
+          "sequence": 28,
+          "operation": "read",
+          "targetRef": "late-waybill-fulfillment#ask-signoff",
           "readKind": "canonical_detail",
-          "sourceStepRef": "late-waybill-fulfillment#ask-signoff"
+          "evidenceRef": "f312814a-0c0f-5f33-ba5c-c46243a90158"
         },
         {
           "id": "get-29",
-          "sequence": 29,
+          "activity": "查看撮合确认申请",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "b825defb-c148-50ee-b88f-1ecc27c0f465",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 29,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "b825defb-c148-50ee-b88f-1ecc27c0f465"
         },
         {
           "id": "get-30",
-          "sequence": 30,
+          "activity": "查看撮合确认申请",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "b825defb-c148-50ee-b88f-1ecc27c0f465",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 30,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "b825defb-c148-50ee-b88f-1ecc27c0f465"
         },
         {
           "id": "get-31",
-          "sequence": 31,
+          "activity": "查看装货申请",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "ebfd2d23-a7e1-5b3b-a521-24583c363d83",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 31,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ebfd2d23-a7e1-5b3b-a521-24583c363d83"
         },
         {
           "id": "get-32",
-          "sequence": 32,
+          "activity": "查看装货申请",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "ebfd2d23-a7e1-5b3b-a521-24583c363d83",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 32,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "ebfd2d23-a7e1-5b3b-a521-24583c363d83"
         },
         {
           "id": "get-33",
-          "sequence": 33,
+          "activity": "查看卸货送达申请",
           "actorRef": "27b2d78f-4da4-5893-b0d8-49f6d5aa7794",
-          "targetEntityRef": "00b1db17-3200-570d-b681-29c7953cbfb9",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 33,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "00b1db17-3200-570d-b681-29c7953cbfb9"
         },
         {
           "id": "get-34",
-          "sequence": 34,
+          "activity": "查看卸货送达申请",
           "actorRef": "1adcf302-bead-54f7-93cf-98115bcce8a3",
-          "targetEntityRef": "00b1db17-3200-570d-b681-29c7953cbfb9",
-          "readKind": "canonical_detail"
+          "scope": "authorized",
+          "sequence": 34,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "00b1db17-3200-570d-b681-29c7953cbfb9"
         }
       ]
-    }
-  ],
-  "journeys": [
-    {
-      "type": "journey",
-      "id": "journey-late-delivery-settlement",
-      "title": "延迟送达与运费结算",
-      "rootStoryId": "late-settlement"
     }
   ]
 }

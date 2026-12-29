@@ -695,8 +695,6 @@
       "label": "支付服务商运营经办支付服务商角色"
     }
   ],
-  "stories": [],
-  "readStories": [],
   "rules": [
     {
       "type": "rule",
@@ -795,5 +793,7 @@
       "resultType": "bool"
     }
   ],
-  "journeys": []
+  "businessStories": [],
+  "domainStories": [],
+  "fulfillmentStories": []
 }

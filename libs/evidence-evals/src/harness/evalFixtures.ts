@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   applyStorySources,
   DomainModelDocumentSchema,
+  parseSourceDocument,
   storySources,
 } from '@evidence/model-core';
 import { createSensorsEngine, type SensorOutcome } from '@evidence/sensors';
@@ -38,7 +39,7 @@ export async function loadEvalDocument({
   document,
   assumptions,
 }: FixtureDocumentOptions): Promise<DomainModelDocument> {
-  let source: unknown;
+  let initial: DomainModelDocument;
   let filename: string | undefined;
   if (fixture !== undefined) {
     if (typeof fixture !== 'string' || !Object.hasOwn(fixtureFiles, fixture))
@@ -47,24 +48,20 @@ export async function loadEvalDocument({
       throw new Error('Supply either an eval fixture or a document');
     filename = path.join(fixtures, fixtureFiles[fixture]);
     try {
-      source = JSON.parse(await readFile(filename, 'utf8'));
+      initial = parseSourceDocument(
+        JSON.parse(await readFile(filename, 'utf8')),
+      );
     } catch (error) {
       throw new Error(`Invalid eval fixture ${filename}: ${String(error)}`, {
         cause: error,
       });
     }
   } else {
-    source = document === undefined ? createEmptyDomainModel() : document;
+    initial =
+      document === undefined
+        ? createEmptyDomainModel()
+        : DomainModelDocumentSchema.parse(document);
   }
-  const parsed = DomainModelDocumentSchema.safeParse(source);
-  if (!parsed.success) {
-    if (!filename) throw parsed.error;
-    throw new Error(
-      `Invalid eval fixture ${filename}: ${parsed.error.message}`,
-      { cause: parsed.error },
-    );
-  }
-  const initial = parsed.data;
   if (
     filename &&
     (!initial.entities.length || !initial.manifest.entryContextRefs.length)

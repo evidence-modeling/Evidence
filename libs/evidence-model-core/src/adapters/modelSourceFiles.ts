@@ -3,16 +3,13 @@ import {
   EntityIdSchema,
   EntityKeySchema,
   createEmptyDomainModel,
+  isRecord,
   type BusinessStory,
   type DomainStory,
   type FulfillmentStory,
   type StorySet,
   type DomainModelDocument,
   type DomainModelManifest,
-  type DomainStoryAST,
-  type DomainJourneyAST,
-  type AggregateStory,
-  type ReadStoryAST,
   type Assumption,
   type DisputePlayback,
   type EntityAST,
@@ -21,7 +18,10 @@ import {
 } from '@evidence/schema';
 import { ZodError } from 'zod';
 import { applyStorySources, storySources } from '../story/storySources.js';
-import { strictValidateDomainModel } from '../validation/strictValidate.js';
+import {
+  DomainModelDocumentSchema,
+  strictValidateDomainModel,
+} from '../validation/strictValidate.js';
 
 export const MODEL_MANIFEST_PATH = 'model.json';
 
@@ -119,10 +119,6 @@ type ModelItem =
   | BusinessStory
   | DomainStory
   | FulfillmentStory
-  | DomainStoryAST
-  | DomainJourneyAST
-  | AggregateStory
-  | ReadStoryAST
   | Assumption
   | DisputePlayback;
 
@@ -138,11 +134,8 @@ const relativePathFor = (item: ModelItem): string => {
   }
 
   switch (item.type) {
-    case 'story':
-    case 'read_story':
     case 'fulfillment_story':
       return `${MODEL_STORY_SOURCE_TREES.fulfillment_story}/fulfillment-story--${slug}.json`;
-    case 'journey':
     case 'business_story':
       return `${MODEL_STORY_SOURCE_TREES.business_story}/business-story--${slug}.json`;
     case 'domain_story':
@@ -155,6 +148,39 @@ const relativePathFor = (item: ModelItem): string => {
 
   return `${MODEL_SOURCE_TREES[2]}/rule--${slug}.json`;
 };
+
+/** Single-file source bundles use the same three story collections as disk projects. */
+export function parseSourceDocument(input: unknown): DomainModelDocument {
+  if (!isRecord(input)) throw new Error('Expected a model source object');
+  const {
+    manifest,
+    entities,
+    relationships,
+    rules,
+    businessStories,
+    domainStories,
+    fulfillmentStories,
+    ...model
+  } = input;
+  for (const key of ['stories', 'readStories', 'journeys'])
+    if (Object.hasOwn(model, key))
+      throw new Error(`Execution index '${key}' is not a model source`);
+  const compiled = createEmptyDomainModel();
+  // applyStorySources validates the whole set, including cross-story references.
+  applyStorySources(compiled, {
+    businessStories,
+    domainStories,
+    fulfillmentStories,
+  } as StorySet);
+  return DomainModelDocumentSchema.parse({
+    ...compiled,
+    manifest,
+    entities,
+    relationships,
+    rules,
+    ...model,
+  });
+}
 
 interface NamedItem {
   id: string;

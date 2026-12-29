@@ -82,6 +82,7 @@ export {
   RETIRED_MODEL_STORY_TREES,
   modelSourcePaths,
   parseModelSourceFiles,
+  parseSourceDocument,
   serializeDomainModel,
   stringifyModelJson,
   type ModelSourceFile,

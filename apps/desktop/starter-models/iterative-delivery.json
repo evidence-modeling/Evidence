@@ -558,327 +558,413 @@
       }
     }
   ],
-  "stories": [
+  "businessStories": [],
+  "domainStories": [],
+  "fulfillmentStories": [
     {
-      "type": "story",
       "id": "complete-sprint-stories",
       "title": "一次认领清单，交付两个用户故事",
+      "type": "fulfillment_story",
+      "contextRef": "0e734d86-6623-589b-8f66-9e064000d5e0",
+      "inputs": {},
       "kind": "primary",
       "steps": [
         {
           "id": "plan",
-          "sequence": 1,
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
           "activity": "签署",
-          "workObjectRef": "add8c65a-297f-5e90-9c89-b9ee9a2df439",
           "targetActorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
           "asOf": "2026-05-04T09:00:00Z",
+          "narration": "产品负责人（产品经理）与研发团队（工程小组）在5月4日 09:00（UTC）签署《迭代计划》。双方将这轮迭代登记为 SPR-12。",
+          "operation": "issue",
+          "evidenceRef": "add8c65a-297f-5e90-9c89-b9ee9a2df439",
           "basedOn": [],
           "values": {
             "id": "complete-sprint-stories-plan",
             "sprint_code": "SPR-12"
           },
-          "narration": "产品负责人（产品经理）与研发团队（工程小组）在5月4日 09:00（UTC）签署《迭代计划》。双方将这轮迭代登记为 SPR-12。"
+          "sequence": 1
         },
         {
           "id": "backlog",
-          "sequence": 2,
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
           "activity": "提交",
-          "workObjectRef": "87334273-f3cc-5d16-98ea-a9010014d457",
           "targetActorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
           "asOf": "2026-05-04T10:00:00Z",
+          "narration": "产品负责人按《迭代计划》向研发团队提交《代办清单申请》。本轮要求交付两个用户故事，截止时间为5月18日 10:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "87334273-f3cc-5d16-98ea-a9010014d457",
           "basedOn": ["plan"],
           "values": {
             "id": "complete-sprint-stories-backlog",
             "required_count": 2
           },
-          "narration": "产品负责人按《迭代计划》向研发团队提交《代办清单申请》。本轮要求交付两个用户故事，截止时间为5月18日 10:00（UTC）。"
+          "sequence": 2
         },
         {
           "id": "committed",
-          "sequence": 3,
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
           "activity": "签发",
-          "workObjectRef": "6532d0a5-1f5c-5ff1-b883-99ae4fccd044",
           "targetActorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
           "asOf": "2026-05-04T11:00:00Z",
+          "narration": "研发团队向产品负责人签发《代办清单确认》，认领《代办清单申请》中列出的工作。团队本轮承接两个用户故事。",
+          "operation": "issue",
+          "evidenceRef": "6532d0a5-1f5c-5ff1-b883-99ae4fccd044",
           "basedOn": ["backlog"],
           "values": {
             "id": "complete-sprint-stories-committed"
           },
-          "narration": "研发团队向产品负责人签发《代办清单确认》，认领《代办清单申请》中列出的工作。团队本轮承接两个用户故事。"
+          "sequence": 3
         },
         {
           "id": "search",
-          "sequence": 4,
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
           "activity": "登记",
-          "workObjectRef": "4bd11717-b411-5def-9ecf-edaeb99ebafe",
           "targetActorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
           "asOf": "2026-05-09T12:00:00Z",
+          "narration": "研发团队向产品负责人登记《用户故事确认》，确认 SEARCH-12 已完成。这条完成记录归在团队已认领的《代办清单确认》下。",
+          "operation": "issue",
+          "evidenceRef": "4bd11717-b411-5def-9ecf-edaeb99ebafe",
           "basedOn": ["committed"],
           "values": {
             "id": "complete-sprint-stories-search",
             "story_key": "SEARCH-12"
           },
-          "narration": "研发团队向产品负责人登记《用户故事确认》，确认 SEARCH-12 已完成。这条完成记录归在团队已认领的《代办清单确认》下。"
+          "sequence": 4
         },
         {
           "id": "save",
-          "sequence": 5,
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
           "activity": "登记",
-          "workObjectRef": "4bd11717-b411-5def-9ecf-edaeb99ebafe",
           "targetActorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
           "asOf": "2026-05-13T12:00:00Z",
+          "narration": "研发团队向产品负责人登记《用户故事确认》，确认 SAVE-08 已完成。这条完成记录引用了团队认领的《代办清单确认》。",
+          "operation": "issue",
+          "evidenceRef": "4bd11717-b411-5def-9ecf-edaeb99ebafe",
           "basedOn": ["committed"],
           "values": {
             "id": "complete-sprint-stories-save",
             "story_key": "SAVE-08"
           },
-          "narration": "研发团队向产品负责人登记《用户故事确认》，确认 SAVE-08 已完成。这条完成记录引用了团队认领的《代办清单确认》。"
+          "sequence": 5
         },
         {
           "id": "review",
-          "sequence": 6,
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
           "activity": "提交",
-          "workObjectRef": "b62ac868-edc7-5dd9-a788-711fdf29b5b6",
           "targetActorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
           "asOf": "2026-05-14T10:00:00Z",
+          "narration": "研发团队凭 SEARCH-12 和 SAVE-08 的两份《用户故事确认》，向产品负责人提交《验收评审申请》。本次评审涵盖这两个故事，申请有效至5月15日 10:00（UTC）。",
+          "operation": "issue",
+          "evidenceRef": "b62ac868-edc7-5dd9-a788-711fdf29b5b6",
           "basedOn": ["search", "save"],
           "values": {
             "id": "complete-sprint-stories-review"
           },
-          "narration": "研发团队凭 SEARCH-12 和 SAVE-08 的两份《用户故事确认》，向产品负责人提交《验收评审申请》。本次评审涵盖这两个故事，申请有效至5月15日 10:00（UTC）。"
+          "sequence": 6
         },
         {
           "id": "accepted",
-          "sequence": 7,
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
           "activity": "出具",
-          "workObjectRef": "5e4ad518-150f-5d1b-a9d7-4b40b596b95f",
           "targetActorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
           "asOf": "2026-05-14T11:00:00Z",
+          "narration": "产品负责人按《验收评审申请》核对送审的用户故事，向研发团队出具《验收评审确认》。本次通过验收的故事共两个。",
+          "operation": "issue",
+          "evidenceRef": "5e4ad518-150f-5d1b-a9d7-4b40b596b95f",
           "basedOn": ["review"],
           "values": {
             "id": "complete-sprint-stories-accepted",
             "accepted_count": 2
           },
-          "narration": "产品负责人按《验收评审申请》核对送审的用户故事，向研发团队出具《验收评审确认》。本次通过验收的故事共两个。"
+          "sequence": 7
         }
-      ],
-      "primaryContextRef": "0e734d86-6623-589b-8f66-9e064000d5e0"
-    }
-  ],
-  "readStories": [
+      ]
+    },
     {
-      "type": "read_story",
       "id": "read.context-sprint-plan-803f22a58171",
       "title": "查阅一次认领清单，交付两个用户故事 · 研发迭代交付",
-      "origin": "ai_derived",
-      "primaryContextRef": "0e734d86-6623-589b-8f66-9e064000d5e0",
       "prerequisites": [
         {
           "storyId": "complete-sprint-stories"
         }
       ],
+      "type": "fulfillment_story",
+      "contextRef": "0e734d86-6623-589b-8f66-9e064000d5e0",
+      "inputs": {},
+      "origin": "ai_derived",
       "steps": [
         {
           "id": "get-1",
-          "sequence": 1,
+          "activity": "查阅用户故事确认列表",
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
-          "targetEntityRef": "4bd11717-b411-5def-9ecf-edaeb99ebafe",
+          "scope": "authorized",
+          "sequence": 1,
+          "operation": "list",
           "readKind": "contextual_collection",
-          "sourceStepRef": "complete-sprint-stories#search"
+          "evidenceRef": "4bd11717-b411-5def-9ecf-edaeb99ebafe",
+          "parentRef": "complete-sprint-stories#plan"
         },
         {
           "id": "get-2",
-          "sequence": 2,
+          "activity": "查阅用户故事确认列表",
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
-          "targetEntityRef": "4bd11717-b411-5def-9ecf-edaeb99ebafe",
+          "scope": "authorized",
+          "sequence": 2,
+          "operation": "list",
           "readKind": "contextual_collection",
-          "sourceStepRef": "complete-sprint-stories#search"
+          "evidenceRef": "4bd11717-b411-5def-9ecf-edaeb99ebafe",
+          "parentRef": "complete-sprint-stories#plan"
         },
         {
           "id": "get-3",
-          "sequence": 3,
+          "activity": "查阅迭代计划列表",
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
-          "targetEntityRef": "add8c65a-297f-5e90-9c89-b9ee9a2df439",
+          "scope": "authorized",
+          "sequence": 3,
+          "operation": "list",
           "readKind": "top_level_collection",
-          "sourceStepRef": "complete-sprint-stories#plan"
+          "evidenceRef": "add8c65a-297f-5e90-9c89-b9ee9a2df439"
         },
         {
           "id": "get-4",
-          "sequence": 4,
+          "activity": "查阅迭代计划列表",
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
-          "targetEntityRef": "add8c65a-297f-5e90-9c89-b9ee9a2df439",
+          "scope": "authorized",
+          "sequence": 4,
+          "operation": "list",
           "readKind": "top_level_collection",
-          "sourceStepRef": "complete-sprint-stories#plan"
+          "evidenceRef": "add8c65a-297f-5e90-9c89-b9ee9a2df439"
         },
         {
           "id": "get-5",
-          "sequence": 5,
+          "activity": "从迭代计划查看代办清单申请",
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
-          "targetEntityRef": "87334273-f3cc-5d16-98ea-a9010014d457",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "complete-sprint-stories#backlog"
+          "scope": "authorized",
+          "sequence": 5,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "87334273-f3cc-5d16-98ea-a9010014d457",
+          "targetRef": "complete-sprint-stories#plan",
+          "halRel": "ev:child-backlog"
         },
         {
           "id": "get-6",
-          "sequence": 6,
+          "activity": "从迭代计划查看代办清单申请",
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
-          "targetEntityRef": "87334273-f3cc-5d16-98ea-a9010014d457",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "complete-sprint-stories#backlog"
+          "scope": "authorized",
+          "sequence": 6,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "87334273-f3cc-5d16-98ea-a9010014d457",
+          "targetRef": "complete-sprint-stories#plan",
+          "halRel": "ev:child-backlog"
         },
         {
           "id": "get-7",
-          "sequence": 7,
+          "activity": "从迭代计划查看验收评审申请",
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
-          "targetEntityRef": "b62ac868-edc7-5dd9-a788-711fdf29b5b6",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "complete-sprint-stories#review"
+          "scope": "authorized",
+          "sequence": 7,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "b62ac868-edc7-5dd9-a788-711fdf29b5b6",
+          "targetRef": "complete-sprint-stories#plan",
+          "halRel": "ev:child-sprint-review"
         },
         {
           "id": "get-8",
-          "sequence": 8,
+          "activity": "从迭代计划查看验收评审申请",
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
-          "targetEntityRef": "b62ac868-edc7-5dd9-a788-711fdf29b5b6",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "complete-sprint-stories#review"
+          "scope": "authorized",
+          "sequence": 8,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "b62ac868-edc7-5dd9-a788-711fdf29b5b6",
+          "targetRef": "complete-sprint-stories#plan",
+          "halRel": "ev:child-sprint-review"
         },
         {
           "id": "get-9",
-          "sequence": 9,
+          "activity": "从代办清单申请查看代办清单确认",
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
-          "targetEntityRef": "6532d0a5-1f5c-5ff1-b883-99ae4fccd044",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "complete-sprint-stories#committed"
+          "scope": "authorized",
+          "sequence": 9,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "6532d0a5-1f5c-5ff1-b883-99ae4fccd044",
+          "targetRef": "complete-sprint-stories#backlog",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-10",
-          "sequence": 10,
+          "activity": "从代办清单申请查看代办清单确认",
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
-          "targetEntityRef": "6532d0a5-1f5c-5ff1-b883-99ae4fccd044",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "complete-sprint-stories#committed"
+          "scope": "authorized",
+          "sequence": 10,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "6532d0a5-1f5c-5ff1-b883-99ae4fccd044",
+          "targetRef": "complete-sprint-stories#backlog",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-11",
-          "sequence": 11,
+          "activity": "从验收评审申请查看验收评审确认",
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
-          "targetEntityRef": "5e4ad518-150f-5d1b-a9d7-4b40b596b95f",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "complete-sprint-stories#accepted"
+          "scope": "authorized",
+          "sequence": 11,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "5e4ad518-150f-5d1b-a9d7-4b40b596b95f",
+          "targetRef": "complete-sprint-stories#review",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-12",
-          "sequence": 12,
+          "activity": "从验收评审申请查看验收评审确认",
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
-          "targetEntityRef": "5e4ad518-150f-5d1b-a9d7-4b40b596b95f",
-          "readKind": "contextual_collection",
-          "sourceStepRef": "complete-sprint-stories#accepted"
+          "scope": "authorized",
+          "sequence": 12,
+          "operation": "read",
+          "readKind": "canonical_detail",
+          "evidenceRef": "5e4ad518-150f-5d1b-a9d7-4b40b596b95f",
+          "targetRef": "complete-sprint-stories#review",
+          "halRel": "ev:confirmations"
         },
         {
           "id": "get-13",
-          "sequence": 13,
+          "activity": "查看代办清单确认",
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
-          "targetEntityRef": "6532d0a5-1f5c-5ff1-b883-99ae4fccd044",
+          "scope": "authorized",
+          "sequence": 13,
+          "operation": "read",
+          "targetRef": "complete-sprint-stories#committed",
           "readKind": "canonical_detail",
-          "sourceStepRef": "complete-sprint-stories#committed"
+          "evidenceRef": "6532d0a5-1f5c-5ff1-b883-99ae4fccd044"
         },
         {
           "id": "get-14",
-          "sequence": 14,
+          "activity": "查看代办清单确认",
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
-          "targetEntityRef": "6532d0a5-1f5c-5ff1-b883-99ae4fccd044",
+          "scope": "authorized",
+          "sequence": 14,
+          "operation": "read",
+          "targetRef": "complete-sprint-stories#committed",
           "readKind": "canonical_detail",
-          "sourceStepRef": "complete-sprint-stories#committed"
+          "evidenceRef": "6532d0a5-1f5c-5ff1-b883-99ae4fccd044"
         },
         {
           "id": "get-15",
-          "sequence": 15,
+          "activity": "查看验收评审确认",
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
-          "targetEntityRef": "5e4ad518-150f-5d1b-a9d7-4b40b596b95f",
+          "scope": "authorized",
+          "sequence": 15,
+          "operation": "read",
+          "targetRef": "complete-sprint-stories#accepted",
           "readKind": "canonical_detail",
-          "sourceStepRef": "complete-sprint-stories#accepted"
+          "evidenceRef": "5e4ad518-150f-5d1b-a9d7-4b40b596b95f"
         },
         {
           "id": "get-16",
-          "sequence": 16,
+          "activity": "查看验收评审确认",
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
-          "targetEntityRef": "5e4ad518-150f-5d1b-a9d7-4b40b596b95f",
+          "scope": "authorized",
+          "sequence": 16,
+          "operation": "read",
+          "targetRef": "complete-sprint-stories#accepted",
           "readKind": "canonical_detail",
-          "sourceStepRef": "complete-sprint-stories#accepted"
+          "evidenceRef": "5e4ad518-150f-5d1b-a9d7-4b40b596b95f"
         },
         {
           "id": "get-17",
-          "sequence": 17,
+          "activity": "查看用户故事确认",
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
-          "targetEntityRef": "4bd11717-b411-5def-9ecf-edaeb99ebafe",
+          "scope": "authorized",
+          "sequence": 17,
+          "operation": "read",
+          "targetRef": "complete-sprint-stories#search",
           "readKind": "canonical_detail",
-          "sourceStepRef": "complete-sprint-stories#search"
+          "evidenceRef": "4bd11717-b411-5def-9ecf-edaeb99ebafe"
         },
         {
           "id": "get-18",
-          "sequence": 18,
+          "activity": "查看用户故事确认",
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
-          "targetEntityRef": "4bd11717-b411-5def-9ecf-edaeb99ebafe",
+          "scope": "authorized",
+          "sequence": 18,
+          "operation": "read",
+          "targetRef": "complete-sprint-stories#search",
           "readKind": "canonical_detail",
-          "sourceStepRef": "complete-sprint-stories#search"
+          "evidenceRef": "4bd11717-b411-5def-9ecf-edaeb99ebafe"
         },
         {
           "id": "get-19",
-          "sequence": 19,
+          "activity": "查看迭代计划",
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
-          "targetEntityRef": "add8c65a-297f-5e90-9c89-b9ee9a2df439",
+          "scope": "authorized",
+          "sequence": 19,
+          "operation": "read",
+          "targetRef": "complete-sprint-stories#plan",
           "readKind": "canonical_detail",
-          "sourceStepRef": "complete-sprint-stories#plan"
+          "evidenceRef": "add8c65a-297f-5e90-9c89-b9ee9a2df439"
         },
         {
           "id": "get-20",
-          "sequence": 20,
+          "activity": "查看迭代计划",
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
-          "targetEntityRef": "add8c65a-297f-5e90-9c89-b9ee9a2df439",
+          "scope": "authorized",
+          "sequence": 20,
+          "operation": "read",
+          "targetRef": "complete-sprint-stories#plan",
           "readKind": "canonical_detail",
-          "sourceStepRef": "complete-sprint-stories#plan"
+          "evidenceRef": "add8c65a-297f-5e90-9c89-b9ee9a2df439"
         },
         {
           "id": "get-21",
-          "sequence": 21,
+          "activity": "查看代办清单申请",
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
-          "targetEntityRef": "87334273-f3cc-5d16-98ea-a9010014d457",
+          "scope": "authorized",
+          "sequence": 21,
+          "operation": "read",
+          "targetRef": "complete-sprint-stories#backlog",
           "readKind": "canonical_detail",
-          "sourceStepRef": "complete-sprint-stories#backlog"
+          "evidenceRef": "87334273-f3cc-5d16-98ea-a9010014d457"
         },
         {
           "id": "get-22",
-          "sequence": 22,
+          "activity": "查看代办清单申请",
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
-          "targetEntityRef": "87334273-f3cc-5d16-98ea-a9010014d457",
+          "scope": "authorized",
+          "sequence": 22,
+          "operation": "read",
+          "targetRef": "complete-sprint-stories#backlog",
           "readKind": "canonical_detail",
-          "sourceStepRef": "complete-sprint-stories#backlog"
+          "evidenceRef": "87334273-f3cc-5d16-98ea-a9010014d457"
         },
         {
           "id": "get-23",
-          "sequence": 23,
+          "activity": "查看验收评审申请",
           "actorRef": "6d80047d-f18e-5648-8a0e-ed97af2a7ca5",
-          "targetEntityRef": "b62ac868-edc7-5dd9-a788-711fdf29b5b6",
+          "scope": "authorized",
+          "sequence": 23,
+          "operation": "read",
+          "targetRef": "complete-sprint-stories#review",
           "readKind": "canonical_detail",
-          "sourceStepRef": "complete-sprint-stories#review"
+          "evidenceRef": "b62ac868-edc7-5dd9-a788-711fdf29b5b6"
         },
         {
           "id": "get-24",
-          "sequence": 24,
+          "activity": "查看验收评审申请",
           "actorRef": "72f5ec6e-678d-5ec2-b2a5-74d1260cf7db",
-          "targetEntityRef": "b62ac868-edc7-5dd9-a788-711fdf29b5b6",
+          "scope": "authorized",
+          "sequence": 24,
+          "operation": "read",
+          "targetRef": "complete-sprint-stories#review",
           "readKind": "canonical_detail",
-          "sourceStepRef": "complete-sprint-stories#review"
+          "evidenceRef": "b62ac868-edc7-5dd9-a788-711fdf29b5b6"
         }
       ]
     }
-  ],
-  "journeys": []
+  ]
 }

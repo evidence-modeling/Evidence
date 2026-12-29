@@ -1,15 +1,13 @@
 import {
   isProjectTemplateId,
+  parseSourceDocument,
   starterModelTemplates,
   type ProjectTemplateId,
   type ProjectTemplateMeta,
 } from '@evidence/model-core';
 import { readRegularFile } from '@evidence/model-io';
 import { resolve } from 'node:path';
-import {
-  DomainModelDocumentSyntaxSchema,
-  type DomainModelDocument,
-} from '@evidence/schema';
+import type { DomainModelDocument } from '@evidence/schema';
 export type {
   ProjectTemplateId,
   ProjectTemplateMeta,
@@ -30,9 +28,7 @@ export function createStarterModels(templateDirectory: string) {
     if (cached) return cached;
     const source = readRegularFile(resolve(templateDirectory, id + '.json'));
     if (!source) throw new Error(`Missing starter model: ${id}`);
-    const document = DomainModelDocumentSyntaxSchema.parse(
-      JSON.parse(source.toString('utf8')),
-    );
+    const document = parseSourceDocument(JSON.parse(source.toString('utf8')));
     documents.set(id, document);
     return document;
   };
@@ -41,9 +37,9 @@ export function createStarterModels(templateDirectory: string) {
     templateId: ProjectTemplateId,
     context: StarterContext,
   ): DomainModelDocument => {
-    const document = structuredClone(
-      templateDocument(isProjectTemplateId(templateId) ? templateId : 'blank'),
-    );
+    if (!isProjectTemplateId(templateId))
+      throw new Error('TEMPLATE_UNAVAILABLE');
+    const document = structuredClone(templateDocument(templateId));
     document.manifest.id = context.modelId;
     document.manifest.name = context.name;
     return document;

@@ -6,6 +6,7 @@ import {
   applyStorySources,
   modelSourcePaths,
   parseModelSourceFiles,
+  parseSourceDocument,
   serializeDomainModel,
   storySources,
   stringifyModelJson,
@@ -27,6 +28,29 @@ const canonical = (document: ReturnType<typeof createProcurementModel>) => ({
   rules: [...document.rules].sort((left, right) =>
     left.id.localeCompare(right.id),
   ),
+});
+
+describe('bundled model sources', () => {
+  const model = createProcurementModel();
+  model.stories.push(createPaymentStory());
+  const { manifest, entities, relationships, rules } = model;
+  const source = {
+    manifest,
+    entities,
+    relationships,
+    rules,
+    ...storySources(model),
+  };
+
+  it('compiles the payment story from source and refuses a second authority', () => {
+    const loaded = parseSourceDocument(source);
+    expect(loaded.stories[0]?.steps).toEqual(model.stories[0]?.steps);
+    for (const key of ['stories', 'readStories', 'journeys'])
+      expect(() => parseSourceDocument({ ...source, [key]: [] })).toThrow(key);
+    expect(() =>
+      parseSourceDocument({ ...source, fulfillmentStories: undefined }),
+    ).toThrow();
+  });
 });
 
 describe('modelSourcePaths', () => {

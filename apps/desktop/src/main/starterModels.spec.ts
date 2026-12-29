@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildDeliveryRoutes, resolveEffectiveRoutes } from '@evidence/api';
 
 import {
   businessCatalog,
@@ -46,6 +47,11 @@ describe('starter models', () => {
 
     expect(result.issues).toEqual([]);
     expect(result.valid).toBe(true);
+    const { diagnostics } = resolveEffectiveRoutes(
+      document,
+      buildDeliveryRoutes(document),
+    );
+    expect(diagnostics).toEqual([]);
     expect(document.manifest.id).toBe(starterContext.modelId);
     expect(document.manifest.name).toBe(starterContext.name);
     expect(document.manifest.entryContextRefs.length).toBeGreaterThan(0);
