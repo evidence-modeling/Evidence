@@ -3,6 +3,9 @@ import {
   type DomainModelDocument,
   type DomainStoryAST,
   type DomainJourneyAST,
+  type BusinessStory,
+  type DomainStory,
+  type FulfillmentStory,
 } from '@evidence/schema';
 import {
   type AuthoringCommand,
@@ -11,6 +14,15 @@ import {
   MAX_PLAN_OPERATIONS,
 } from '../changePlan.js';
 import { reject } from './diagnostics.js';
+import { storySources } from '../story/storySources.js';
+import {
+  compileFulfillmentStory,
+  projectFulfillmentStory,
+} from '../story/storySourceFulfillment.js';
+
+type Source = BusinessStory | DomainStory | FulfillmentStory;
+type SourceKind = Source['type'];
+type SourceOf<K extends SourceKind> = Extract<Source, { type: K }>;
 
 type FlowKind = 'story' | 'journey';
 /** Keep the final edit of each flow, but remember the origin of every changed step. */
@@ -22,14 +34,119 @@ export class FlowDrafts {
     PlannedCommand<Extract<AuthoringCommand, { op: FlowKind }>>
   >();
   private readonly positions = new Map<string, Map<string, CommandOrigin>>();
-  private readonly reserved = new Map<string, FlowKind>();
+  private readonly reserved = new Map<string, string>();
+  private sources?: Map<string, Source>;
+  private readonly sourceEdits = new Map<string, CommandOrigin>();
   private readonly removed = new Set<string>();
   constructor(
-    model: DomainModelDocument,
+    private readonly model: DomainModelDocument,
     private readonly reads: Set<string>,
   ) {
     this.stories = new Map(model.stories.map((s) => [s.id, s]));
     this.journeys = new Map(model.journeys.map((j) => [j.id, j]));
+  }
+  private sourceIndex() {
+    if (!this.sources) {
+      const set = storySources(this.model);
+      this.sources = new Map<string, Source>();
+      for (const group of [
+        set.businessStories,
+        set.domainStories,
+        set.fulfillmentStories,
+      ])
+        for (const item of group) this.sources.set(item.id, item);
+    }
+    return this.sources;
+  }
+  source<K extends SourceKind>(kind: K, id: string): SourceOf<K> | undefined {
+    if (this.removed.has(id)) return;
+    const pending = this.writes.get(id)?.command;
+    if (kind === 'fulfillment_story' && pending?.op === 'story') {
+      const read = this.model.readStories.find(
+        (r) => r.fulfillmentStoryRef === id,
+      );
+      return projectFulfillmentStory(pending.story, read) as SourceOf<K>;
+    }
+    const item = this.sourceIndex().get(id);
+    if (item?.type !== kind) return;
+    if (!this.reserved.has(id)) this.reads.add(id);
+    return item as SourceOf<K>;
+  }
+  findSource<K extends SourceKind>(
+    at: CommandOrigin,
+    kind: K,
+    title: string,
+  ): SourceOf<K> {
+    const ids = new Set<string>();
+    for (const item of this.sourceIndex().values()) {
+      if (
+        item.type === kind &&
+        item.title === title &&
+        !this.removed.has(item.id) &&
+        !this.writes.has(item.id)
+      )
+        ids.add(item.id);
+    }
+    if (kind === 'fulfillment_story')
+      for (const item of this.stories.values())
+        if (item.title === title) ids.add(item.id);
+    if (ids.size !== 1)
+      reject(
+        at,
+        ids.size ? 'identity.ambiguous' : 'flow.notFound',
+        `无法唯一定位「${title}」。`,
+        [...ids],
+        ids.size > 1,
+      );
+    const [id] = ids;
+    this.reads.add(id);
+    return this.source(kind, id)!;
+  }
+  newSourceId(at: CommandOrigin, kind: SourceKind, title: string) {
+    for (const item of this.sourceIndex().values())
+      if (item.type === kind && item.title === title)
+        reject(
+          at,
+          'identity.ambiguous',
+          `「${title}」已存在，请引用已有对象或区分名称。`,
+          undefined,
+          true,
+        );
+    if (kind === 'fulfillment_story') return this.newId(at, 'story', title);
+    return this.allocate(
+      kind === 'business_story' ? 'business' : 'domain',
+      title,
+    );
+  }
+  private indexFulfillment(source: FulfillmentStory) {
+    const { owner } = compileFulfillmentStory(source, undefined);
+    // Query-only stories have no issue index yet. A later Perform can start one.
+    this.stories.set(
+      source.id,
+      owner ?? {
+        id: source.id,
+        title: source.title,
+        type: 'story',
+        kind: source.kind ?? 'primary',
+        primaryContextRef: source.contextRef,
+        steps: [],
+        ...(source.provenance && { provenance: source.provenance }),
+        inputs: Object.entries(source.inputs).map(([id, entityRef]) => ({
+          id,
+          entityRef,
+        })),
+      },
+    );
+  }
+  saveSource(at: CommandOrigin, source: Source) {
+    if (this.removed.has(source.id))
+      reject(at, 'change.conflict', '不能修改已移除的故事。');
+    if (source.type === 'fulfillment_story') {
+      this.indexFulfillment(source);
+      this.writes.delete(source.id);
+    }
+    this.sourceIndex().set(source.id, source);
+    this.sourceEdits.set(source.id, at);
   }
   story(id: string) {
     return this.stories.get(id);
@@ -41,6 +158,10 @@ export class FlowDrafts {
     return kind === 'story' ? this.stories : this.journeys;
   }
   resolve(at: CommandOrigin, kind: FlowKind, id: string) {
+    if (kind === 'story' && !this.stories.has(id)) {
+      const source = this.source('fulfillment_story', id);
+      if (source) this.indexFulfillment(source);
+    }
     const entry = this.entries(kind).get(id);
     if (!entry)
       reject(at, 'reference.invalid', '找不到此模型中的故事或旅程引用。');
@@ -48,6 +169,15 @@ export class FlowDrafts {
     return entry;
   }
   find(at: CommandOrigin, kind: FlowKind, title: string) {
+    if (
+      kind === 'story' &&
+      this.model.readStories.some(
+        (s) => !s.fulfillmentStoryRef && s.title === title,
+      )
+    ) {
+      const source = this.findSource(at, 'fulfillment_story', title);
+      if (!this.stories.has(source.id)) this.indexFulfillment(source);
+    }
     const entries = this.entries(kind).values();
     const matches: (DomainStoryAST | DomainJourneyAST)[] = [];
     for (const entry of entries) if (entry.title === title) matches.push(entry);
@@ -74,12 +204,19 @@ export class FlowDrafts {
           undefined,
           true,
         );
+    return this.allocate(kind, title);
+  }
+  private allocate(kind: string, title: string) {
     const prefix = `${kind}.${slugifyIdentifier(title).slice(0, 40).replace(/-$/u, '') || 'n'}`;
     let id = prefix;
     for (
       let suffix = 2;
       this.stories.has(id) ||
       this.journeys.has(id) ||
+      this.sources?.has(id) ||
+      this.model.businessStories?.some((s) => s.id === id) ||
+      this.model.domainStories?.some((s) => s.id === id) ||
+      this.model.readStories.some((s) => s.id === id) ||
       this.reserved.has(id) ||
       this.removed.has(id);
       suffix++
@@ -109,7 +246,7 @@ export class FlowDrafts {
     }
   }
   remove(at: CommandOrigin, kind: FlowKind, id: string) {
-    if (this.writes.has(id))
+    if (this.writes.has(id) || this.sourceEdits.has(id))
       reject(
         at,
         'change.conflict',
@@ -128,8 +265,33 @@ export class FlowDrafts {
   }
   saveStory(at: CommandOrigin, story: DomainStoryAST, step?: string) {
     this.assertWritable(at, 'story', story.id);
-    this.stories.set(story.id, story);
-    this.writes.set(story.id, { origin: at, command: { op: 'story', story } });
+    const previous = this.model.readStories.some(
+      (s) => s.fulfillmentStoryRef === story.id,
+    )
+      ? this.sourceIndex().get(story.id)
+      : this.sources?.get(story.id);
+    if (
+      previous?.type === 'fulfillment_story' &&
+      (this.sourceEdits.has(story.id) ||
+        previous.steps.some((s) => s.operation !== 'issue'))
+    ) {
+      const projected = projectFulfillmentStory(story);
+      const issues = new Map(projected.steps.map((s) => [s.id, s]));
+      const steps = previous.steps.flatMap((s) => {
+        if (s.operation !== 'issue') return [s];
+        const next = issues.get(s.id);
+        issues.delete(s.id);
+        return next ? [next] : [];
+      });
+      steps.push(...issues.values());
+      this.saveSource(at, { ...previous, ...projected, steps });
+    } else {
+      this.stories.set(story.id, story);
+      this.writes.set(story.id, {
+        origin: at,
+        command: { op: 'story', story },
+      });
+    }
     if (step) {
       let positions = this.positions.get(story.id);
       if (!positions) this.positions.set(story.id, (positions = new Map()));
@@ -162,6 +324,33 @@ export class FlowDrafts {
         ...(steps && { stepOrigins: Object.fromEntries(steps) }),
       });
       writes.add(id);
+    }
+    if (this.sourceEdits.size) {
+      const sources: Source[] = [];
+      for (const [id, origin] of this.sourceEdits) {
+        const source = this.sourceIndex().get(id)!;
+        if (
+          !(source.type === 'business_story' ? source.scenes : source.steps)
+            .length
+        )
+          reject(
+            origin,
+            'story.empty',
+            '业务故事至少需要一幕，系统故事至少需要一个操作。',
+          );
+        if (commands.length + sources.length >= MAX_PLAN_OPERATIONS)
+          reject(
+            origin,
+            'limit.operations',
+            `展开超过 ${MAX_PLAN_OPERATIONS} 个操作，请分段建模。`,
+          );
+        sources.push(source);
+        writes.add(id);
+      }
+      commands.push({
+        origin: this.sourceEdits.get(sources[0].id)!,
+        command: { op: 'author_sources', sources },
+      });
     }
   }
 }

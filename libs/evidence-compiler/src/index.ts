@@ -41,6 +41,7 @@ import {
   supportingEvidence,
 } from './fulfillment.js';
 import { Composition, compositionArity } from './composition.js';
+import { resource } from './resource.js';
 import {
   capabilities,
   capabilityOutput,
@@ -94,6 +95,7 @@ const arities = new Map<string, number>([
   ['Party', 2],
   ['Person', 2],
   ['Product', 2],
+  ['Resource', 2],
   ['Context', 2],
   ['Role', 3],
   ['CapabilityOutput', 3],
@@ -226,6 +228,8 @@ function builtin(
         }),
       );
     }
+    case 'Resource':
+      return ref(resource(plan, call, text(call, a), b));
     case 'Party':
     case 'Person':
     case 'Product': {

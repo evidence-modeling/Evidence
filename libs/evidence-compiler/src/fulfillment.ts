@@ -21,7 +21,7 @@ import {
   type Value,
 } from './values.js';
 
-function fields(
+export function fields(
   pos: Position,
   options: Options,
   reserved: readonly string[] = [],

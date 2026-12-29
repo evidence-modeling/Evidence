@@ -21,6 +21,7 @@ import {
   type EntityIdentity,
 } from '../mutations/entityMutations.js';
 import { fail, requireContext } from '../mutations/guards.js';
+import { createTypedRelationshipMutator } from '../mutations/relationshipMutations.js';
 import { resolveExistingEntityInDraft } from '../mutations/resolveRef.js';
 import type { CommandLocations } from './locations.js';
 
@@ -91,7 +92,7 @@ export class ExecutionContext {
       : field;
   };
 
-  create(raw: AuthoringEntityCreation) {
+  create(raw: AuthoringEntityCreation, parentRef?: string) {
     const {
       draft,
       scope,
@@ -137,12 +138,27 @@ export class ExecutionContext {
       ...identities[this.nextIdentity++],
       ...(parsed.category === 'role' && capabilities && { capabilities }),
     };
+    const parent =
+      parentRef === undefined ? undefined : this.resolve(parentRef);
+    if (
+      parent &&
+      (entity.category !== 'participant' || entity.kind !== 'thing')
+    )
+      fail('relationship.endpoint', '只有领域业务对象可指定聚合父级。');
     locations.positions.set(entity.id, locations.at);
     if (entity.category === 'evidence' && entity.kind === 'contract')
       createContractMutator(draft, entity);
     else createEntityMutator(draft, entity);
     if (entity.category === 'context') allowed?.add(entity.id);
-    if (entity.category === 'participant') {
+    if (parent) {
+      const { createdIds } = createTypedRelationshipMutator(draft, {
+        kind: 'references',
+        sourceRef: entity.id,
+        targetRef: parent.id,
+        label: '归属',
+      });
+      locations.positions.set(createdIds[0], locations.at);
+    } else if (entity.category === 'participant') {
       const roots = newRoots.get(entity.contextRef) ?? [];
       roots.push(entity.id);
       newRoots.set(entity.contextRef, roots);

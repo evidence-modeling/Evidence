@@ -10,11 +10,13 @@ import {
   AssumptionSchema,
   DisputePlaybackSchema,
   isJsonValue,
+  isRecord,
   type DomainModelDocument,
 } from '@evidence/schema';
 import { deleteRelationshipMutator } from '../mutations/relationshipMutations.js';
 import { deleteRuleMutator } from '../mutations/ruleMutations.js';
 import {
+  editStorySources,
   stageStoryChanges,
   UpsertStoriesInputSchema,
 } from '../mutations/batchStories.js';
@@ -110,7 +112,7 @@ export function executeCommands(
         locations.at = origin;
         switch (cmd.op) {
           case 'create':
-            ctx.create(cmd.entity);
+            ctx.create(cmd.entity, cmd.parentRef);
             break;
           case 'link':
           case 'represent':
@@ -168,6 +170,73 @@ export function executeCommands(
               );
             reviews.push({ at: locations.at, command: cmd });
             break;
+          case 'author_sources': {
+            if (allowed)
+              fail('transaction.invalidSource', '未授权修改跨上下文的故事。');
+            ctx.flushRoots();
+            locations.at = origin;
+            const upsert = cmd.sources.map((source) => {
+              if (!isRecord(source) || !isRecord(source.inputs))
+                fail('input.required', '缺少故事及其输入声明。');
+              const inputs = Object.fromEntries(
+                Object.entries(source.inputs).map(([key, ref]) => [
+                  key,
+                  ctx.id(ref),
+                ]),
+              );
+              if (source.type === 'business_story') {
+                const previous = draft.businessStories?.find(
+                  (s) => s.id === source.id,
+                );
+                if (
+                  source.provenance !== (previous?.provenance ?? 'simulation')
+                )
+                  fail(
+                    'transaction.invalidSource',
+                    '不能用模拟建模指令创建或转换真实记录。',
+                  );
+                return { ...source, inputs };
+              }
+              if (!Array.isArray(source.steps))
+                fail('input.required', '缺少系统故事步骤。');
+              // Only bind entity slots. A narrative, sample value or scene alias can equal a new entity key.
+              const steps = source.steps.map((step) => {
+                if (!isRecord(step))
+                  fail('input.required', '缺少系统故事步骤。');
+                return {
+                  ...step,
+                  actorRef: ctx.id(step.actorRef),
+                  ...('entityRef' in step && {
+                    entityRef: ctx.id(step.entityRef),
+                  }),
+                  ...('evidenceRef' in step && {
+                    evidenceRef: ctx.id(step.evidenceRef),
+                  }),
+                  ...('targetActorRef' in step &&
+                    step.targetActorRef !== undefined && {
+                      targetActorRef: ctx.id(step.targetActorRef),
+                    }),
+                  ...(Array.isArray(step.deniedActorRefs) && {
+                    deniedActorRefs: step.deniedActorRefs.map(ctx.id),
+                  }),
+                };
+              });
+              return {
+                ...source,
+                inputs,
+                steps,
+                contextRef: ctx.id(source.contextRef),
+                ...(source.type === 'domain_story' && {
+                  rootEntityRef: ctx.id(source.rootEntityRef),
+                }),
+              };
+            });
+            const result = editStorySources(draft, { upsert });
+            for (const source of upsert)
+              locations.positions.set(source.id, origin);
+            observer?.onResult(result);
+            break;
+          }
           case 'story': {
             if (allowed)
               fail('transaction.invalidSource', '未授权修改跨上下文的故事。');

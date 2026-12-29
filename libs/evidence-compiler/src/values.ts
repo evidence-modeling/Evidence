@@ -1,6 +1,10 @@
 import type { Expression, Position } from '@evidence/language';
 import {
   isAttributeName,
+  isStoryValueOfType,
+  isTimestampText,
+  StoryStepIdSchema,
+  type StoryStepAST,
   type AttributeAST,
   type AttributeSource,
   type EntityAST,
@@ -8,6 +12,7 @@ import {
 } from '@evidence/schema';
 import { reject } from './diagnostics.js';
 import type { CompositionValue } from './composition.js';
+import type { SourceValue } from './storySources.js';
 import type { RuleValue } from './rules.js';
 
 export type Call = Extract<Expression, { kind: 'call' }>;
@@ -30,6 +35,7 @@ export type Value =
   | { tag: 'rule' | 'relationship'; id: string }
   | { tag: 'effect' }
   | CompositionValue
+  | SourceValue
   | RuleValue;
 
 export function text(pos: Position, value: Value | undefined) {
@@ -76,6 +82,110 @@ export function record(
         reject(pos, 'field.unknown', `不支持参数 ${key}。`, [...allowed]);
   return value.fields;
 }
+export function list(at: Position, value: Value | undefined): Value[] {
+  if (typeof value !== 'object' || value.tag !== 'list')
+    reject(at, 'type.list', '需要显式的业务对象集合。');
+  return value.items;
+}
+
+export function factId(at: Position, value: Value | undefined) {
+  const id = text(at, value);
+  if (!StoryStepIdSchema.safeParse(id).success)
+    reject(
+      at,
+      'story.stepId',
+      '步骤或实例名称须为小写字母、数字、点、横线或下划线。',
+    );
+  return id;
+}
+
+export function clock(at: Position, value: Value | undefined) {
+  if (value === undefined) return;
+  if (
+    typeof value !== 'string' ||
+    !isTimestampText(value) ||
+    !/(?:Z|[+-]\d\d:\d\d)$/u.test(value)
+  )
+    reject(at, 'story.clock', '请使用明确包含时区偏移的 ISO 8601 时刻。');
+  return value;
+}
+
+type JsonObject = StoryStepAST['values'];
+type JsonValue = JsonObject[string];
+export function json(at: Position, value: Value): JsonValue {
+  if (typeof value !== 'object') return value;
+  switch (value.tag) {
+    case 'money':
+      return { currency: 'CNY', minorUnits: value.amount };
+    case 'list':
+      return value.items.map((item) => json(at, item));
+    case 'record':
+      return Object.fromEntries(
+        [...value.fields].map(([key, item]) => [key, json(at, item)]),
+      );
+    default:
+      return reject(
+        at,
+        'type.fact',
+        '实例字段只接受已知事实值，不接受定义或待计算的规则。',
+      );
+  }
+}
+
+export function values(
+  at: Position,
+  value: Value | undefined,
+  entity: EntityAST,
+): JsonObject {
+  if (value === undefined) return {};
+  const result = new Map<string, JsonValue>();
+  for (const [selector, sample] of record(at, value)) {
+    const name = fieldName(at, selector);
+    const attr = entity.attributes?.find(
+      (candidate) => candidate.name === name,
+    );
+    if (!attr)
+      reject(
+        at,
+        'field.unknown',
+        `「${entity.label}」没有字段 ${selector}。`,
+        entity.attributes?.map(({ name }) => name),
+      );
+    if (result.has(name)) reject(at, 'field.duplicate', `字段 ${name} 重复。`);
+    const raw = json(at, sample);
+    if (!isStoryValueOfType(raw, attr.valueType))
+      reject(
+        at,
+        'story.value',
+        `「${entity.label}」的 ${name} 需要 ${attr.valueType} 类型的事实。`,
+      );
+    result.set(name, raw);
+  }
+  return Object.fromEntries(result);
+}
+
+export function changeValues(
+  at: Position,
+  options: Options,
+  entity: EntityAST,
+  old: JsonObject | undefined,
+) {
+  const next = { ...old, ...values(at, options.get('values'), entity) };
+  if (options.has('remove'))
+    for (const key of list(at, options.get('remove'))) {
+      const name = fieldName(at, text(at, key));
+      if (!Object.hasOwn(next, name))
+        reject(
+          at,
+          'field.unknown',
+          `原步骤没有样本 ${name}。`,
+          Object.keys(next),
+        );
+      delete next[name];
+    }
+  return next;
+}
+
 export function normalizedFieldName(name: string) {
   const field = name.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
   if (

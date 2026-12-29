@@ -64,6 +64,7 @@ const endpoints = {
 const triple = (source: string, kind: string, target: string) =>
   `${source}:${kind}:${target}`;
 
+export type PlanningFlows = ReturnType<PlanBuilder['flows']>;
 export class PlanBuilder {
   private readonly entities = new Map<string, EntityAST>();
   private readonly created = new Set<string>();
@@ -119,6 +120,10 @@ export class PlanBuilder {
     | 'find'
     | 'newId'
     | 'saveStory'
+    | 'source'
+    | 'findSource'
+    | 'newSourceId'
+    | 'saveSource'
     | 'saveJourney'
     | 'rename'
   > {
@@ -172,6 +177,10 @@ export class PlanBuilder {
           affected.add(child);
         });
     }
+    // The dependency graph only indexes issuance. New sources and queries also affect their enclosing scenes.
+    for (const { command } of commands)
+      if (command.op === 'author_sources')
+        for (const source of command.sources) affected.add(source.id);
     for (const read of this.model.readStories)
       if (
         this.affected.has(read.primaryContextRef) ||
@@ -180,9 +189,16 @@ export class PlanBuilder {
             writes.has(step.actorRef) || writes.has(step.targetEntityRef),
         )
       )
-        affected.add(read.id);
+        affected.add(read.fulfillmentStoryRef ?? read.id);
     for (const story of domainStories ?? [])
-      if (this.affected.has(story.contextRef)) affected.add(story.id);
+      if (
+        this.affected.has(story.contextRef) ||
+        story.steps.some(
+          (step) =>
+            writes.has(step.entityRef) || writes.has(step.actingRoleRef),
+        )
+      )
+        affected.add(story.id);
     for (const j of journeyChanges?.values() ?? this.model.journeys)
       if (
         writes.has(j.id) ||
@@ -194,6 +210,13 @@ export class PlanBuilder {
         j.roleBindings.some((b) => affected.has(b.providerStoryId))
       )
         affected.add(j.id);
+    for (const story of this.model.businessStories ?? [])
+      if (
+        story.scenes.some(
+          (scene) => scene.kind !== 'narrative' && affected.has(scene.storyRef),
+        )
+      )
+        affected.add(story.id);
     return [...affected];
   }
   build(): AuthoringPlan {
@@ -381,11 +404,13 @@ export class PlanBuilder {
     pos: CommandOrigin,
     label: string,
     fields: CreationFields<AuthoringEntityCreation> & { category: C },
+    parentRef?: string,
   ): Extract<EntityAST, { category: C }>;
   create(
     pos: CommandOrigin,
     label: string,
     fields: CreationFields<AuthoringEntityCreation>,
+    parentRef?: string,
   ) {
     if (fields.category === 'context' && !this.scope.createContexts)
       reject(pos, 'scope.denied', '未授权创建上下文。');
@@ -434,6 +459,19 @@ export class PlanBuilder {
         }
       }
     }
+    if (parentRef !== undefined) {
+      const parent = this.resolve(pos, parentRef, 'participant');
+      if (
+        fields.category !== 'participant' ||
+        fields.kind !== 'thing' ||
+        fields.contextRef !== parent.contextRef
+      )
+        reject(
+          pos,
+          'resource.parent',
+          '领域资源只能归属同一领域的参与方或业务对象。',
+        );
+    }
     label = label.trim();
     if (!label) reject(pos, 'type.text', '需要非空文本。');
     this.unique(pos, fields, label);
@@ -451,15 +489,20 @@ export class PlanBuilder {
     const symbol: EntityAST = { ...entity, id: key };
     this.entities.set(key, symbol);
     this.created.add(key);
-    this.emit(
-      pos,
-      { op: 'create', entity },
-      key,
-      ...(fields.category === 'participant' ||
-      (fields.kind === 'contract' && fields.category === 'evidence')
-        ? [fields.contextRef]
-        : []),
-    );
+    if (parentRef !== undefined) {
+      this.links.add(triple(key, 'references', parentRef));
+      this.emit(pos, { op: 'create', entity, parentRef }, key, parentRef);
+    } else {
+      this.emit(
+        pos,
+        { op: 'create', entity },
+        key,
+        ...(fields.category === 'participant' ||
+        (fields.kind === 'contract' && fields.category === 'evidence')
+          ? [fields.contextRef]
+          : []),
+      );
+    }
     return symbol;
   }
   partyRole(pos: CommandOrigin, id: string, context: string) {

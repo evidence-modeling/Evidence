@@ -1,6 +1,9 @@
 import {
   equalJsonData,
   type Assumption,
+  type BusinessStory,
+  type DomainStory,
+  type FulfillmentStory,
   type AttributeAST,
   type CapabilityOperationAST,
   type DisputePlayback,
@@ -119,7 +122,12 @@ export type AuthoringEntityCreation =
 /** A reference is an existing UUID or an earlier creation's business key.
  * Only a model session can bind the latter to a permanent UUID. */
 export type AuthoringCommand =
-  | { op: 'create'; entity: AuthoringEntityCreation }
+  | {
+      op: 'create';
+      entity: AuthoringEntityCreation;
+      /** A nested domain Thing references its parent instead of becoming a root. */
+      parentRef?: string;
+    }
   | {
       op: 'link';
       kind: RelationshipAST['kind'];
@@ -150,6 +158,10 @@ export type AuthoringCommand =
   | { op: 'rename'; ref: string; label: string }
   | { op: 'declare_fields'; ref: string; fields: AttributeAST[] }
   | { op: 'story'; story: DomainStoryAST }
+  | {
+      op: 'author_sources';
+      sources: (BusinessStory | DomainStory | FulfillmentStory)[];
+    }
   | { op: 'journey'; journey: DomainJourneyAST }
   | {
       op: 'spawn_variation';

@@ -433,7 +433,7 @@ export function describePlan(
   for (const { command: c } of plan.commands) {
     const write = (label: string, detail: string): Item => ({
       ...row(label, detail, 'write'),
-      operator: c.op,
+      operator: c.op === 'author_sources' ? 'story' : c.op,
     });
     switch (c.op) {
       case 'create': {
@@ -475,6 +475,19 @@ export function describePlan(
             `${before.entities.find((e) => e.id === c.ref)?.label ?? '业务对象'} → ${c.label}`,
           ),
         );
+        break;
+      case 'author_sources':
+        for (const source of c.sources)
+          items.push(
+            write(
+              source.type === 'business_story'
+                ? '编排业务故事'
+                : source.type === 'domain_story'
+                  ? '编排领域操作'
+                  : '编排履约步骤',
+              source.title,
+            ),
+          );
         break;
       case 'story':
         items.push(

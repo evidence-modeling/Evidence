@@ -48,6 +48,12 @@ function readablePayload(cmd: ChangeCommand): boolean {
       return typeof cmd.assumption?.summary === 'string';
     case 'dispute':
       return typeof cmd.dispute?.title === 'string';
+    case 'author_sources':
+      return (
+        Array.isArray(cmd.sources) &&
+        cmd.sources.length > 0 &&
+        cmd.sources.length <= MAX_PLAN_OPERATIONS
+      );
     case 'story':
       return isRecord(cmd.story);
     case 'journey':

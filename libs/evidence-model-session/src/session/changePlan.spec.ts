@@ -38,6 +38,38 @@ function plan(s: ModelSession, ...commands: PlannedCommand[]): ChangePlan {
   };
 }
 
+it('does not allow portable authoring plans to claim that a narrative is a verified record', () => {
+  const s = session();
+  const request = plan(s, {
+    origin: ui,
+    command: {
+      op: 'author_sources',
+      sources: [
+        {
+          type: 'business_story',
+          id: 'claimed',
+          title: '已到账',
+          provenance: 'record',
+          inputs: {},
+          scenes: [
+            {
+              id: 'paid',
+              kind: 'narrative',
+              sectionId: 'paid',
+              title: '到账',
+              text: '已到账。',
+            },
+          ],
+        },
+      ],
+    },
+  });
+  expect(s.preparePlan(request, scope)).toMatchObject({
+    status: 'invalid',
+    diagnostics: [{ code: 'transaction.invalidSource' }],
+  });
+});
+
 it('replays a contract plan by business key only under host authority and rolls back a late conflict', () => {
   const before = createEmptyDomainModel();
   const s = createModelSession({ document: before });

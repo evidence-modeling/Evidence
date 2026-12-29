@@ -6,13 +6,9 @@ import {
   StoryInstanceOverridesSchema,
   StoryKindSchema,
   StoryProvenanceSchema,
-  StoryStepIdSchema,
   canonicalStepRef,
   equalJsonData,
-  isStoryValueOfType,
-  isTimestampText,
   type DomainStoryAST,
-  type EntityAST,
   type RuleCounterexample,
   type StoryStepAST,
 } from '@evidence/schema';
@@ -20,10 +16,27 @@ import { VariationKindSchema } from '@evidence/model-core/change-plan';
 import type { PlanBuilder } from '@evidence/model-core/planning';
 import { origin, reject } from './diagnostics.js';
 import {
+  changeSourceStep,
+  deniedActors,
+  inputEntity,
+  localBinding,
+  selectSourceStep,
+  sourceArities,
+  sourceCall,
+  storyInputs,
+  uses,
+} from './storySources.js';
+import {
+  changeValues,
+  clock,
   entityAt,
+  factId,
   fieldName,
+  json,
+  list,
   record,
   text,
+  values,
   type Call,
   type Value,
 } from './values.js';
@@ -50,11 +63,11 @@ export type CompositionValue =
   | Instance
   | Step
   | { tag: 'counterexample'; example: RuleCounterexample; subjectRef: string };
-type JsonObject = StoryStepAST['values'];
-type JsonValue = JsonObject[string];
 
 const arities = {
+  ...sourceArities,
   Story: 2,
+  FulfillmentStory: 2,
   FindStory: 1,
   Journey: 2,
   FindJourney: 1,
@@ -77,11 +90,6 @@ export const compositionArity = (name: string): number | undefined =>
     ? arities[name as keyof typeof arities]
     : undefined;
 
-function list(at: Position, value: Value | undefined): Value[] {
-  if (typeof value !== 'object' || value.tag !== 'list')
-    reject(at, 'type.list', '需要显式的业务对象集合。');
-  return value.items;
-}
 function tagged<T extends CompositionValue['tag']>(
   at: Position,
   value: Value | undefined,
@@ -91,16 +99,6 @@ function tagged<T extends CompositionValue['tag']>(
     reject(at, `type.${tag}`, `需要 ${tag} 引用。`);
   return value as Extract<CompositionValue, { tag: T }>;
 }
-function factId(at: Position, value: Value | undefined) {
-  const id = text(at, value);
-  if (!StoryStepIdSchema.safeParse(id).success)
-    reject(
-      at,
-      'story.stepId',
-      '步骤或实例名称须为小写字母、数字、点、横线或下划线。',
-    );
-  return id;
-}
 function provenance(at: Position, value: Value | undefined) {
   if (value === undefined) return;
   const result = StoryProvenanceSchema.safeParse(value);
@@ -109,68 +107,7 @@ function provenance(at: Position, value: Value | undefined) {
   return result.data;
 }
 
-function clock(at: Position, value: Value | undefined) {
-  if (value === undefined) return;
-  if (
-    typeof value !== 'string' ||
-    !isTimestampText(value) ||
-    !/(?:Z|[+-]\d\d:\d\d)$/u.test(value)
-  )
-    reject(at, 'story.clock', '请使用明确包含时区偏移的 ISO 8601 时刻。');
-  return value;
-}
-function json(at: Position, value: Value): JsonValue {
-  if (typeof value !== 'object') return value;
-  switch (value.tag) {
-    case 'money':
-      return { currency: 'CNY', minorUnits: value.amount };
-    case 'list':
-      return value.items.map((item) => json(at, item));
-    case 'record':
-      return Object.fromEntries(
-        [...value.fields].map(([key, item]) => [key, json(at, item)]),
-      );
-    default:
-      return reject(
-        at,
-        'type.fact',
-        '实例字段只接受已知事实值，不接受定义或待计算的规则。',
-      );
-  }
-}
-function values(
-  at: Position,
-  value: Value | undefined,
-  evidence: EntityAST,
-): JsonObject {
-  if (value === undefined) return {};
-  const result = new Map<string, JsonValue>();
-  for (const [selector, sample] of record(at, value)) {
-    const name = fieldName(at, selector);
-    const attr = evidence.attributes?.find(
-      (candidate) => candidate.name === name,
-    );
-    if (!attr)
-      reject(
-        at,
-        'field.unknown',
-        `「${evidence.label}」没有字段 ${selector}。`,
-        evidence.attributes?.map(({ name }) => name),
-      );
-    if (result.has(name)) reject(at, 'field.duplicate', `字段 ${name} 重复。`);
-    const raw = json(at, sample);
-    if (!isStoryValueOfType(raw, attr.valueType))
-      reject(
-        at,
-        'story.value',
-        `「${evidence.label}」的 ${name} 需要 ${attr.valueType} 类型的事实。`,
-      );
-    result.set(name, raw);
-  }
-  return Object.fromEntries(result);
-}
-
-/** Drafts use the authoritative story/journey shape; object refs are resolved by the model session. */
+/** Object references are resolved by the model session, not by the EML program. */
 export class Composition {
   private readonly flows;
   constructor(
@@ -179,11 +116,13 @@ export class Composition {
   ) {
     this.flows = plan.flows(origin(at));
   }
-  resolve(
-    at: Position,
-    kind: 'story' | 'journey',
-    id: string,
-  ): Story | Journey {
+  resolve(at: Position, kind: 'story' | 'journey', id: string): Value {
+    if (kind === 'story') {
+      if (this.flows.source('business_story', id))
+        return { tag: 'business-story', id };
+      if (this.flows.source('domain_story', id))
+        return { tag: 'domain-story', id };
+    }
     this.flows.resolve(origin(at), kind, id);
     return { tag: kind, id };
   }
@@ -211,8 +150,15 @@ export class Composition {
       );
     return step;
   }
-  private select(at: Position, ref: Story | Instance, id: string): Step {
+  private select(at: Position, ref: Story | Instance, id: string): Value {
     const story = ref.tag === 'story' ? ref.id : ref.provider;
+    if (
+      ref.tag === 'story' &&
+      this.flows
+        .source('fulfillment_story', story)
+        ?.steps.some((step) => step.id === id && step.operation !== 'issue')
+    )
+      return { tag: 'source-step', kind: 'fulfillment_story', story, id };
     const step: Step = {
       tag: 'step',
       story,
@@ -229,6 +175,21 @@ export class Composition {
     return step;
   }
   private reference(at: Position, story: DomainStoryAST, value: Value): string {
+    if (
+      typeof value === 'string' ||
+      (typeof value === 'object' && value.tag === 'source-step')
+    ) {
+      const source =
+        this.flows.source('fulfillment_story', story.id) ??
+        reject(at, 'flow.notFound', '找不到此履约故事。');
+      const alias = localBinding(at, source, value);
+      if (!alias.startsWith('input.')) return alias;
+      const name = alias.slice('input.'.length);
+      return (
+        story.inputs?.find((input) => (input.sourceId ?? input.id) === name)
+          ?.id ?? reject(at, 'story.binding', `找不到履约输入 ${name}。`)
+      );
+    }
     const ref = tagged(at, value, 'step');
     if (!ref.input) this.authored(at, ref);
     const instance = ref.instance;
@@ -271,6 +232,14 @@ export class Composition {
   }
   field(at: Position, value: Value, name: string): Value | undefined {
     if (typeof value !== 'object') return;
+    if (value.tag === 'domain-story')
+      return selectSourceStep(
+        this.flows,
+        at,
+        value.id,
+        'domain_story',
+        fieldName(at, name),
+      );
     if (value.tag === 'story' || value.tag === 'story-instance')
       return this.select(at, value, fieldName(at, name));
     if (value.tag === 'step') {
@@ -293,6 +262,8 @@ export class Composition {
   }
   call(at: Call, args: Value[]): Value {
     const [a, b, c] = args;
+    if (Object.hasOwn(sourceArities, at.name))
+      return sourceCall(this.flows, at, args);
     switch (at.name) {
       case 'Remove': {
         const flow = this.flow(at, a);
@@ -485,22 +456,35 @@ export class Composition {
           tag: 'journey',
           id: this.flows.find(origin(at), 'journey', text(at, a)).id,
         };
-      case 'Story': {
+      case 'Story':
+      case 'FulfillmentStory': {
         const title = text(at, a);
-        const id = this.flows.newId(origin(at), 'story', title);
+        const explicit = at.name === 'FulfillmentStory';
         const options = record(at, b, [
           'context',
           'kind',
           'fork',
           'asOf',
           'provenance',
+          ...(explicit ? ['inputs'] : []),
         ]);
         const sampleProvenance = provenance(at, options.get('provenance'));
-        const primaryContextRef = entityAt(
-          at,
-          options.get('context'),
-          'context',
-        ).id;
+        if (explicit && !sampleProvenance)
+          reject(
+            at,
+            'story.provenance',
+            '模拟故事请标注 provenance: "simulation"。',
+          );
+        const context = entityAt(at, options.get('context'), 'context');
+        if (
+          explicit &&
+          context.kind !== 'contract' &&
+          context.kind !== 'pre_contract'
+        )
+          reject(at, 'story.context', '履约故事需要合约或签约前上下文。');
+        const id = explicit
+          ? this.flows.newSourceId(origin(at), 'fulfillment_story', title)
+          : this.flows.newId(origin(at), 'story', title);
         const rawFork = options.get('fork');
         const kind = StoryKindSchema.safeParse(
           options.get('kind') ??
@@ -522,14 +506,11 @@ export class Composition {
         const source =
           rawFork === undefined ? undefined : tagged(at, rawFork, 'step');
         if (source) this.anchor(at, source, source.story);
-        this.update(at, {
-          type: 'story',
+        const fields = {
           id,
           title,
           kind: kind.data,
           ...(sampleProvenance && { provenance: sampleProvenance }),
-          primaryContextRef,
-          steps: [],
           ...(source && {
             forkedFrom: {
               storyId: source.story,
@@ -537,7 +518,22 @@ export class Composition {
               ...(asOf !== undefined && { asOf }),
             },
           }),
-        });
+        };
+        if (explicit)
+          this.flows.saveSource(origin(at), {
+            ...fields,
+            type: 'fulfillment_story',
+            contextRef: context.id,
+            inputs: storyInputs(at, options),
+            steps: [],
+          });
+        else
+          this.update(at, {
+            ...fields,
+            type: 'story',
+            primaryContextRef: context.id,
+            steps: [],
+          });
         return { tag: 'story', id };
       }
       case 'Journey': {
@@ -556,6 +552,14 @@ export class Composition {
         return { tag: 'journey', id };
       }
       case 'Step': {
+        if (typeof a === 'object' && a.tag === 'domain-story')
+          return selectSourceStep(
+            this.flows,
+            at,
+            a.id,
+            'domain_story',
+            factId(at, b),
+          );
         const ref =
           typeof a === 'object' && a.tag === 'story-instance'
             ? a
@@ -563,10 +567,15 @@ export class Composition {
         return this.select(at, ref, factId(at, b));
       }
       case 'Input': {
+        if (
+          typeof a === 'object' &&
+          (a.tag === 'domain-story' || a.tag === 'business-story')
+        )
+          return sourceCall(this.flows, at, args);
         const story = this.story(at, a);
         const id = factId(at, b);
         this.freshFact(at, story, id);
-        const entityRef = entityAt(at, c).id;
+        const entityRef = inputEntity(at, c);
         this.update(
           at,
           { ...story, inputs: [...(story.inputs ?? []), { id, entityRef }] },
@@ -591,6 +600,8 @@ export class Composition {
           'asOf',
           'basedOn',
           'values',
+          'uses',
+          'deniedActors',
           'provenance',
         ]);
         const sampleProvenance = provenance(at, options.get('provenance'));
@@ -603,6 +614,7 @@ export class Composition {
           : [];
         if (new Set(basedOn).size !== basedOn.length)
           reject(at, 'story.dependency', '不能重复绑定同一个步骤来源。');
+        const actorRef = entityAt(at, options.get('actor'), 'role').id;
         const step: StoryStepAST = {
           id,
           sequence:
@@ -610,8 +622,19 @@ export class Composition {
               (last, item) => Math.max(last, item.sequence),
               0,
             ) + 1,
-          actorRef: entityAt(at, options.get('actor'), 'role').id,
+          actorRef,
           activity: text(at, options.get('activity')),
+          ...(options.has('deniedActors') && {
+            deniedActorRefs: deniedActors(at, options, actorRef),
+          }),
+          ...(options.has('uses') && {
+            uses: uses(
+              at,
+              this.flows.source('fulfillment_story', story.id) ??
+                reject(at, 'flow.notFound', '找不到此履约故事。'),
+              options,
+            ),
+          }),
           ...(options.has('narration') && {
             narration: text(at, options.get('narration')),
           }),
@@ -710,6 +733,8 @@ export class Composition {
       }
       case 'ChangeStep':
       case 'RemoveStep': {
+        if (typeof a === 'object' && a.tag === 'source-step')
+          return changeSourceStep(this.flows, this.plan, at, a, b);
         const ref = tagged(at, a, 'step');
         const id = this.anchor(at, ref, ref.story);
         const story = this.requireStory(at, ref.story);
@@ -727,9 +752,14 @@ export class Composition {
             'remove',
             'activity',
             'narration',
+            'uses',
+            'deniedActors',
           ]);
           const next = {
             ...old,
+            ...(options.has('deniedActors') && {
+              deniedActorRefs: deniedActors(at, options, old.actorRef),
+            }),
             ...(options.has('activity') && {
               activity: text(at, options.get('activity')),
             }),
@@ -738,29 +768,26 @@ export class Composition {
             }),
             values:
               options.has('values') || options.has('remove')
-                ? {
-                    ...old.values,
-                    ...values(
-                      at,
-                      options.get('values'),
-                      this.plan.resolve(origin(at), old.workObjectRef),
-                    ),
-                  }
+                ? changeValues(
+                    at,
+                    options,
+                    this.plan.resolve(origin(at), old.workObjectRef),
+                    old.values,
+                  )
                 : old.values,
           };
           if (options.has('asOf')) next.asOf = clock(at, options.get('asOf'));
-          if (options.has('remove'))
-            for (const key of list(at, options.get('remove'))) {
-              const name = fieldName(at, text(at, key));
-              if (!Object.hasOwn(next.values, name))
-                reject(
-                  at,
-                  'field.unknown',
-                  `原步骤没有样本 ${name}。`,
-                  Object.keys(next.values),
-                );
-              delete next.values[name];
-            }
+          if (options.has('uses')) {
+            const source =
+              this.flows.source('fulfillment_story', story.id) ??
+              reject(at, 'flow.notFound', '找不到此履约故事。');
+            next.uses = uses(
+              at,
+              source,
+              options,
+              source.steps.findIndex((step) => step.id === id),
+            );
+          }
           if (!equalJsonData(old, next))
             this.update(
               at,
@@ -797,9 +824,13 @@ export class Composition {
   }
   private freshFact(at: Position, story: DomainStoryAST, id: string) {
     if (
+      id.startsWith('input.') ||
       [story.steps, story.inputs, story.fixtures].some((facts) =>
         facts?.some((fact) => fact.id === id),
-      )
+      ) ||
+      this.flows
+        .source('fulfillment_story', story.id)
+        ?.steps.some((step) => step.operation !== 'issue' && step.id === id)
     )
       reject(at, 'story.duplicate', `「${story.title}」已使用 ${id}。`);
   }
