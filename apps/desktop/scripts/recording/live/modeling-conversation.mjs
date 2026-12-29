@@ -158,6 +158,7 @@ const outcomes = [
   'unknown',
   'invalid_arguments',
   'duplicate_read',
+  'duplicate_write',
   'draft_required',
   'stopped',
   'cancelled',

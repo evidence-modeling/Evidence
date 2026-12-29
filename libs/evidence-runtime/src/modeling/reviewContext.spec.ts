@@ -1302,7 +1302,15 @@ it.each(['base', 'variant'] as const)(
       kind: 'task.blocked',
       ...(unplayable === 'base'
         ? { code: 'review.evolution_replay_failed' }
-        : { reason: 'facts' }),
+        : {
+            reason: 'invalid',
+            diagnostics: expect.arrayContaining([
+              expect.objectContaining({
+                code: 'rehearsal.missing_as_of',
+                message: expect.stringContaining('asOf'),
+              }),
+            ]),
+          }),
     });
     expect(editor.snapshot().document).toEqual(before.document);
   },

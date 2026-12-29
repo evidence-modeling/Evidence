@@ -5,13 +5,15 @@ export const playbookGuides = {
     title: '从材料到最小完整首稿',
     kind: 'guide',
     text: `先挑一笔能说明业务的主线：由何事触发、谁对谁负责、怎样交接、凭什么办完。用 draftingContext 缩小查找范围；模式匹配只是参考，没有匹配也继续。材料明确否定的做法不建，材料与模型冲突则保留现有已确认内容并指出冲突。不要凑角色种类、备选故事或将来可能的流程。
-在同一 EML 稿复用核对过的主体、标的及规则，补必要的角色绑定和凭证。用稳定步骤 ID、有时区的 asOf、必填 values 和 basedOn 串起同一笔业务；activity 写动作，narration 说明谁对谁做了什么。用模拟样本演练，样本服从明确的业务约定。只为有依据的守卫编写拒收反例；只登记影响权责、金额、期限或放行的未决口径。有具体字段争议才用实际步骤举证，不编额外事实。默认直接提交一次 apply；只有明确想先看才预览。`,
+在同一 EML 稿复用核对过的主体、标的及规则，补必要的角色绑定和凭证。标价写 Product 的 price；只有依赖业务字段的计算才用 Derive。用稳定步骤 ID、有时区的 asOf、必要输入和 basedOn 串起同一笔业务；activity 写动作，narration 说明谁对谁做了什么。新建的模拟步骤可用遵守已知约定、前后一致的示例时点和值；派生结果不手填，也不为补时间样本新增真实截止规则。
+只为有依据的守卫编写拒收反例；只登记影响权责、金额、期限或放行的未决口径。有具体字段争议才用实际步骤举证，不编额外事实。默认直接提交一次 apply；只有明确想先看才预览。`,
     related: [
       { path: 'patterns/repair-return', when: '需要完整的可执行模拟首稿' },
       { path: 'patterns/procurement', when: '采购、供货交接与验收' },
       { path: 'patterns/sales', when: '销售应付、付款和实收' },
       { path: 'patterns/service', when: '服务征询、签约与履约' },
       { path: 'eml/journey', when: '需要故事、时点和步骤签名' },
+      { path: 'eml/money', when: '需要标价、金额输入或派生计算' },
       { path: 'eml/fulfillment', when: '需要合同、请求和凭证签名' },
       { path: 'eml/review', when: '需要登记假设或争议' },
     ],

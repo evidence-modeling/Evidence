@@ -62,6 +62,98 @@ it.each(
   },
 );
 
+function prepareExample(program: string) {
+  const compiled = compileSource(program, { model, base, scope });
+  if (compiled.status !== 'ready') throw Error(JSON.stringify(compiled));
+  const prepared = createModelSession({ document: model }).preparePlan(
+    compiled.plan,
+    scope,
+  );
+  if (prepared.status !== 'prepared') throw Error(JSON.stringify(prepared));
+  return prepared.document;
+}
+
+it('recalculates the shipped order example when only its quantity changes', () => {
+  const program = openPage('eml/money').examples?.[1];
+  if (!program) throw Error('Missing order example.');
+  const document = prepareExample(program);
+  const story = document.stories[0]!;
+  const sign = story.steps[0]!;
+  const refs = new References();
+  const ref = { kind: 'story' as const, id: refs.issue('story', story.id).id };
+  const step = {
+    kind: 'step' as const,
+    id: refs.issue('step', `${story.id}#${sign.id}`).id,
+  };
+  const result = rehearse(
+    document,
+    {
+      mode: 'what_if',
+      ref,
+      base: { revision: 1, digest: digestCanonicalJson(document) },
+      changes: [{ kind: 'input', ref: step, field: 'quantity', value: 4 }],
+    },
+    refs,
+  );
+  expect(result).toMatchObject({
+    status: 'ok',
+    passed: true,
+    data: {
+      diff: expect.arrayContaining([
+        expect.objectContaining({
+          field: 'values.total',
+          before: { currency: 'CNY', minorUnits: 4500 },
+          after: { currency: 'CNY', minorUnits: 6000 },
+        }),
+      ]),
+    },
+  });
+  expect(sign.values).toEqual({
+    quantity: 3,
+    unit_price: { currency: 'CNY', minorUnits: 1500 },
+  });
+  expect(sign.expect).toBeUndefined();
+});
+
+it.each([
+  { path: 'eml/journey', title: '验证购课', kind: 'journey', count: 2 },
+  { path: 'eml/breach', title: '付款超期支线', kind: 'story', count: 3 },
+] as const)(
+  'rehearses the shipped $path example with a derived request deadline',
+  ({ path, title, kind, count }) => {
+    const [program] = openPage(path).examples ?? [];
+    if (!program) throw Error(`Missing ${path} guide example`);
+    const document = prepareExample(program);
+    const flow = (
+      kind === 'journey' ? document.journeys : document.stories
+    ).find((flow) => flow.title === title);
+    if (!flow) throw Error(`Missing guide flow ${title}`);
+    const refs = new References();
+    const replay = rehearse(
+      document,
+      {
+        mode: 'replay',
+        base: { revision: 1, digest: digestCanonicalJson(document) },
+        ref: { kind, id: refs.issue(kind, flow.id).id },
+      },
+      refs,
+    );
+    expect(replay).toMatchObject({
+      status: 'ok',
+      passed: true,
+      compiledCount: count,
+      totalCount: count,
+      sources: expect.arrayContaining([
+        expect.objectContaining({
+          field: 'values.expired_at',
+          provenance: 'simulation',
+          value: expect.stringMatching(/^2026-08-11T01:01:00(?:\.000)?Z$/),
+        }),
+      ]),
+    });
+  },
+);
+
 it('rehearses the shipped end-to-end draft and rejects its recorded short return at the same guard', () => {
   const firstDraft = openPage().related.find(
     ({ path }) => path === 'methods/first-draft',
@@ -74,20 +166,20 @@ it('rehearses the shipped end-to-end draft and rejects its recorded short return
     throw Error('The first-draft guide must link to a complete example.');
   const [program] = openPage(repairReturn.path).examples ?? [];
   if (!program) throw Error('The first-draft example must publish a program.');
-  const compiled = compileSource(program, { model, base, scope });
-  if (compiled.status !== 'ready') throw Error(JSON.stringify(compiled));
-  const prepared = createModelSession({ document: model }).preparePlan(
-    compiled.plan,
-    scope,
-  );
-  if (prepared.status !== 'prepared') throw Error(JSON.stringify(prepared));
-  const document = prepared.document;
+  const document = prepareExample(program);
   const [story] = document.stories;
-  const [rule] = document.rules;
+  const rule = document.rules.find(
+    (candidate) => candidate.counterexamples?.length,
+  );
   const [counterexample] = rule?.counterexamples ?? [];
   if (!story || !rule || !counterexample?.inputs)
     throw Error('Incomplete guide example.');
   const target = { storyId: story.id, stepId: 'returned' };
+  expect(
+    createModelSession({ document }).validate().warnings ?? [],
+  ).not.toContainEqual(
+    expect.objectContaining({ path: 'stories[0].steps[0].values' }),
+  );
   expect(story.provenance).toBe('simulation');
   expect(document.assumptions).toMatchObject([
     { status: 'ai_assumed', impact: 'high', targetRefs: [target] },
@@ -118,6 +210,13 @@ it('rehearses the shipped end-to-end draft and rejects its recorded short return
     positive.mode !== 'replay'
   )
     throw Error('No positive steps.');
+  const deadline = positive.sources.find(
+    (source) => source.field === 'values.expired_at',
+  );
+  expect(deadline?.provenance).toBe('simulation');
+  expect(Date.parse(String(deadline?.value))).toBe(
+    Date.parse('2026-08-12T09:10:00+08:00'),
+  );
   const { kind, id } = positive.data.steps[2]!.ref;
   const [[field, value] = []] = Object.entries(counterexample.inputs);
   if (kind !== 'step' || !field || typeof value !== 'number')
@@ -212,6 +311,9 @@ it.each([
   ['confirmation.intermediate', 'diagnostics/evidence'],
   ['channel.subject', 'diagnostics/evidence'],
   ['patch.matches', 'diagnostics/repair'],
+  ['rehearsal.missing_as_of', 'diagnostics/repair'],
+  ['rehearsal.missing', 'diagnostics/repair'],
+  ['rehearsal.missing-observation', 'diagnostics/repair'],
 ])('links %s to a bundled diagnostic document', (code, path) => {
   expect(diagnosticGuide(code)).toBe(path);
   expect(openPage(path).kind).toBe('diagnostic');

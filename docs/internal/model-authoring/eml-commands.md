@@ -100,7 +100,7 @@
 
 跨表重载：`Change(storyOrJourney, {label})` 比较同类标题，有变化写对应整对象 `story` / `journey`，同名无命令；不像实体分支，它可改本稿刚声明的故事／旅程。`Remove(storyOrJourney)` 仍发 `remove`，不能移除本稿已暂存改动的对象。规则和字段可嵌套在定义调用中；组合里的定义字段读取仍返回定义选择器，而不是实例运行值。[故事最终校验](../../../libs/evidence-model-core/src/validation/validateStory.ts)与[审阅 Schema](../../../libs/evidence-schema/src/model/storyReview.ts)另有限制。
 
-## 规则 builtin（22）
+## 规则 builtin（24）
 
 [规则编译器](../../../libs/evidence-compiler/src/rules.ts)将下面的类型化表达式降为选定的 CEL 函数和绑定。单值源与集合源分别绑定，集合用 `cardinality: 'many'`；参数中的字段名文本按归一后的声明名或原 label 唯一匹配。表达式 builtin 不执行 CEL、不写规则；把表达式传给 `Derive` / `Require` / `ChangeRule` 才会编译出规则命令。
 
@@ -119,6 +119,8 @@
 | `Or(a, b)`                                                                      | 无；布尔表达式          | 两侧 bool，降为 CEL `\|\|`。                                                                                                                                                                                                                                                                           |
 | `Not(a)`                                                                        | 无；布尔表达式          | 参数 bool。                                                                                                                                                                                                                                                                                            |
 | `MinorUnits(money)`                                                             | 无；整数表达式          | 金额输入，经 `cnyExact` 提取并转为整数分。                                                                                                                                                                                                                                                             |
+| `Multiply(a, b)`                                                                | 无；整数或金额表达式    | 整数 × 整数，或 CNY 金额 × 整数（金额可在任一侧）；不接受两个金额。                                                                                                                                                                                                                                    |
+| `Divide(a, b)`                                                                  | 无；整数或金额表达式    | 整数 ÷ 整数向零截断；CNY 金额 ÷ 整数必须精确到分，否则报错。两者都拒绝除以零。                                                                                                                                                                                                                         |
 | `AnyEqual(collection, field, expected)`                                         | 无；布尔表达式          | 唯一定位可判等字段；expected 表达式同类型，降为 `exists`。                                                                                                                                                                                                                                             |
 | `HasAny(collection)`                                                            | 无；布尔表达式          | 集合非空，降为 `size(...) > 0`。                                                                                                                                                                                                                                                                       |
 | `Sum(collection, field)`                                                        | 无；金额表达式          | money 字段，降为 `cnySum`。                                                                                                                                                                                                                                                                            |
@@ -131,7 +133,9 @@
 | `ChangeRule(rule, expressionOrOptions)`                                         | `change_rule`；`effect` | 需 `FindRule` 查得的已有规则。表达式按已有结果类型重编译，也可只更换反例。保留 ID、kind、目标、上下文及触发；既有领域写入规则仍可修改表达式。                                                                                                                                                          |
 | `Derive(targetField, expression)`                                               | `rule`；`effect`        | 已声明目标字段及同结果类型，不能读取自身，简单金额字段拷贝包 `cnyExact`；无任何 CEL 绑定的常量规则拒绝。目标归属、已绑派生及 CEL 合法性由写入阶段复核。                                                                                                                                                |
 
-`+` / `-` 不是额外 builtin：语法只接受变量、字段或调用作两侧操作数，每个表达式节点最多一个中缀操作。常量按同类型整数、CNY、时长做安全整数运算。规则可对金额使用 `cnyAdd` / `cnySubtract`，也可对时间表达式加减时长，例如 `LessOrEqual(receipt.receivedAt, request.startedAt + Hours(48))`；不支持普通数字字段加减。`Require`、`ChangeRule`、`Derive` 共用降级检查（至少一个绑定，可由 `Clock()` 提供）；`Product` 的常量价格、`Deadline` 和币种不变量由履约编译器专门构造，不经此检查。[规则 Schema](../../../libs/evidence-schema/src/model/rule.ts) · [触发语义](../../../libs/evidence-model-core/src/validation/validateRuleTrigger.ts)。
+`+` / `-` 不是额外 builtin：语法只接受变量、字段或调用作两侧操作数，每个表达式节点最多一个中缀操作。常量按同类型整数、CNY、时长做安全整数运算。规则可以对整数字段加减、对金额使用 `cnyAdd` / `cnySubtract`，也可对时间表达式加减时长，例如 `LessOrEqual(receipt.receivedAt, request.startedAt + Hours(48))`。需要组合运算时用 `const` 或嵌套调用，例如 `Derive(order.total, Multiply(order.quantity, order.unitPrice))`，其中单价和总额均为 CNY 金额字段。
+
+整数规则运算使用有符号 64 位整数，超出范围即报错。金额按整数分精确计算，乘除结果仍须在安全整数范围内；除法不自动舍入。`Require`、`ChangeRule`、`Derive` 共用降级检查（至少一个绑定，可由 `Clock()` 提供）；`Product` 的常量价格、`Deadline` 和币种不变量由履约编译器专门构造，不经此检查。[规则 Schema](../../../libs/evidence-schema/src/model/rule.ts) · [触发语义](../../../libs/evidence-model-core/src/validation/validateRuleTrigger.ts)。
 
 ## 15 种 AuthoringCommand 的执行落点
 

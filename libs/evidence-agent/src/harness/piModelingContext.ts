@@ -53,10 +53,18 @@ export function estimateModelingContext(
           }
         }
         break;
-      case 'toolResult':
-        parts[message.toolName === 'read_guide' ? 'guide' : 'model'] +=
-          estimate(message.content);
+      case 'toolResult': {
+        // Write receipts and diagnostics describe the generated candidate,
+        // not additional source material selected by a read.
+        const part =
+          message.toolName === 'execute'
+            ? 'generation'
+            : message.toolName === 'read_guide'
+              ? 'guide'
+              : 'model';
+        parts[part] += estimate(message.content);
         break;
+      }
     }
   }
   return parts;

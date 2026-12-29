@@ -23,7 +23,7 @@ const recoveryByCode: Record<string, Notice> = {
     recovery: 'read',
   },
   invalid_arguments: {
-    text: '查询格式有误，没能查到结果。',
+    text: '系统请求格式不符，操作中断了。',
     recovery: 'read',
   },
   repair_stalled: { text: '自动修正没能解决问题，请手动修改草稿。' },
@@ -42,7 +42,7 @@ const recoveryByCode: Record<string, Notice> = {
     text: '还不确定有没有保存。恢复连接后先查记录，别重复提交。',
   },
   context_overflow: {
-    text: '本次材料超出模型能一次处理的范围。请缩小选区，或只问其中一个问题。',
+    text: '本轮达到 AI 的信息处理上限，暂时无法继续。请缩小问题或任务范围，或分开处理。',
   },
   output_truncated: {
     text: '模型的输出被截断，没能完成本次请求。请缩小回答或修改的范围，或拆成几个请求。',

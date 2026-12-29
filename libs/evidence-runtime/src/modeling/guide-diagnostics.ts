@@ -74,13 +74,14 @@ Party("发货方", {domain: d})`,
     title: '修补原稿、补事实与查提交回执',
     kind: 'diagnostic',
     text: `invalid：按诊断的行列、提示和 guide 缩小改动。已有 editId/editVersion 时，以新 operationId 提交 edits:[{find,replace}]，find 必须匹配当前稿件中唯一片段。patch.version 要用宿主当前版本；收到 repairBlocked 或相同错误未推进时停止机械重试，不整稿重发。
-needs_facts：转达具体业务问题，核实原件后再修。needs_approval：核对提案和影响，等有权宿主裁决，聊天正文不授予权限。stale：拿到新基线再核对引用。unknown：用 inspect(view:operation) 查原操作的回执，不重发写入。
+新写且明确标注模拟的步骤缺样本时，按诊断补具体 asOf 或 values 字段；遵守已知约定，只填缺失的演练输入或观察，不填派生值。needs_facts：转达具体业务问题，核实原件后再修，不用模拟替代实际或已有记录。needs_approval：核对提案和影响，等有权宿主裁决，聊天正文不授予权限。stale：拿到新基线再核对引用。unknown：用 inspect(view:operation) 查原操作的回执，不重发写入。
 preview 和候选试跑不保存。用户确认要保存时，基线未变可用原程序和当前 base 申请 apply，不强制再预览；基线变更先重新核对。只有 committed 表示已保存。`,
     related: [
       { path: 'diagnostics/syntax', when: '错误指向字符、语句或函数' },
       { path: 'diagnostics/references', when: '错误指向目标、字段或引用' },
       { path: 'diagnostics/semantics', when: '错误指向类型、规则或结构' },
       { path: 'diagnostics/evidence', when: '错误指向签发或履约依据' },
+      { path: 'eml/journey', when: '明确模拟步骤所缺的输入或观察值' },
       { path: 'methods/rehearsal', when: '区分候选预览与正式回放' },
     ],
   },

@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChangeCommand } from '@evidence/model-core/change-plan';
 import { applyHostPlan as apply } from '../testing/applyHostPlan.js';
-import { createPlanBuilder } from '@evidence/model-core/planning';
+import {
+  createPlanBuilder,
+  createProduct,
+} from '@evidence/model-core/planning';
 import { createEmptyDomainModel } from '@evidence/schema';
 import {
   createCapabilityModel,
@@ -831,6 +834,69 @@ describe('host graph plans', () => {
         ({ name }) => name === 'quantity',
       ),
     ).not.toHaveProperty('source');
+  });
+
+  it('updates a complete fixed-price rule with its saved marker but rejects adding it back after conversion', () => {
+    const model = createEmptyDomainModel();
+    const session = createModelSession({ document: model });
+    const scope = { contexts: 'all', createContexts: true } as const;
+    const origin = { kind: 'ui', action: 'create prices' } as const;
+    const builder = createPlanBuilder({
+      model,
+      base: session.version(),
+      scope,
+    });
+    const domain = builder.createContext(origin, {
+      kind: 'domain',
+      label: '仓库',
+    });
+    for (const label of ['目录价', '参考价'])
+      createProduct(builder, origin, { domain, label, price: 3900 });
+    expect(session.applyPlan(builder.build(), scope).status).toBe('applied');
+    const [original, source] = session.getDocument().rules;
+    if (original?.kind !== 'derivation' || source?.kind !== 'derivation')
+      throw Error('Missing price rules');
+
+    const description = '核定目录价';
+    expect(
+      apply(session, { op: 'update_rule', rule: { ...original, description } })
+        .status,
+    ).toBe('applied');
+    const edited = session
+      .getDocument()
+      .rules.find(({ id }) => id === original.id);
+    expect(edited).toMatchObject({ description, declaredValue: true });
+    if (!edited) throw Error('Missing updated price rule');
+
+    expect(
+      apply(session, {
+        op: 'update_rule',
+        rule: {
+          ...edited,
+          expression: 'source.price',
+          bindings: { source: { ref: source.target.entityRef } },
+        },
+      }).status,
+    ).toBe('applied');
+    const after = session.getDocument();
+    const calculated = after.rules.find(({ id }) => id === original.id);
+    if (calculated?.kind !== 'derivation')
+      throw Error('Missing calculated price rule');
+    expect(calculated).not.toHaveProperty('declaredValue');
+    expect(
+      after.entities.find(({ id }) => id === original.target.entityRef)
+        ?.attributes,
+    ).toContainEqual(expect.objectContaining({ name: 'price', keyData: true }));
+    expect(
+      apply(session, {
+        op: 'update_rule',
+        rule: { ...calculated, declaredValue: true },
+      }),
+    ).toMatchObject({
+      status: 'invalid',
+      diagnostics: [{ code: 'rule.context' }],
+    });
+    expect(session.getDocument()).toBe(after);
   });
 
   it('replaces rule metadata, applies a narrow patch and unbinds a derivation only on cascade', () => {

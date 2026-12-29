@@ -81,6 +81,89 @@ const signed = Perform(flow,agreement,{id:"signed",actor:buyer,target:seller,act
 Assume(signed,{impact:"high",category:"pricing_and_derivation",summary:"暂按场次计费",rationale:"以单次签约为示例",currentChoice:"场次计费",alternatives:[{id:"membership",label:"会员制",businessEffect:"改为周期结算"}]})
 Dispute(signed,{title:"购课费用争议",challengerRole:"买方",claim:"核对应付费用",field:"amount",evidence:[{step:signed,evidenceLabel:"购课协议",field:"amount",explanation:"核对协议金额"}],verdict:"待核对"})`;
 
+it.each([undefined, 'new owner'])(
+  'blocks a generation when the grant subject changes to %s',
+  async (replacement) => {
+    const { root } = await workspace();
+    const editor = await openEditor(root, { readOnly: true });
+    cleanups.push(() => editor.close());
+    const taskId = randomUUID();
+    const events: ModelingWorkbenchEvent[] = [];
+    let subject: string | undefined = 'owner';
+    const workbench = await openModelingWorkbench(editor, {
+      taskId,
+      authorize: () =>
+        subject === undefined
+          ? undefined
+          : {
+              task: taskId,
+              client: 'desktop',
+              subject,
+              mode: 'R',
+              contexts: 'all',
+              createContexts: false,
+              expires: Number.MAX_SAFE_INTEGER,
+            },
+      notify: (event) => events.push(event),
+      prompt({ port }) {
+        const task = createModelingTask({
+          port,
+          taskId,
+          pi: {
+            async run({ beforeGeneration }) {
+              // Authorization can change after state and tools were read.
+              subject = replacement;
+              expect(
+                beforeGeneration({
+                  attempt: 1,
+                  modelId: 'fixture',
+                  provider: 'fixture',
+                  tools: [],
+                  contextWindow: 16_000,
+                  maxOutput: 512,
+                  minOutput: 1,
+                  input: {
+                    instructions: 20,
+                    tools: 10,
+                    user: 5,
+                    state: 5,
+                    generation: 0,
+                    model: 0,
+                    guide: 0,
+                  },
+                }),
+              ).toBe(0);
+              return { stopReason: 'blocked' };
+            },
+            dispose: vi.fn().mockResolvedValue(undefined),
+          },
+        });
+        return {
+          async run(input) {
+            const result = await task.run(input);
+            if (result.status === 'failed' && result.reason === 'permission')
+              return {
+                status: 'failed',
+                blocked: 'denied',
+                code: result.reason,
+              };
+            throw Error(result.status);
+          },
+        };
+      },
+    });
+    cleanups.push(() => workbench.close());
+    await workbench.run(randomUUID(), { kind: 'prompt', text: '核对业务模型' });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        kind: 'task.blocked',
+        reason: 'denied',
+        code: 'permission',
+      }),
+    );
+  },
+);
+
 it.each([
   'save',
   'save-replay-denied',
@@ -1040,14 +1123,19 @@ it.each(['invalid', 'facts'] as const)(
 );
 
 it.each([
-  { trusted: false, used: 0, manual: false, resume: false },
-  { trusted: true, used: 1, manual: false, resume: false },
-  { trusted: true, used: 2, manual: false, resume: false },
-  { trusted: true, used: 2, manual: true, resume: false },
-  { trusted: true, used: 2, manual: false, resume: true },
-])(
-  'resumes an agent draft only on a trusted follow-up (trusted: $trusted, earlier repairs: $used, manual: $manual, rejected patches: $resume)',
-  async ({ trusted, used, manual, resume }) => {
+  'untrusted',
+  'new diagnostic',
+  'corrected patch',
+  'manual patch',
+  'resumed patch',
+] as const)(
+  'resumes an agent draft only on a trusted follow-up: %s',
+  async (scenario) => {
+    const trusted = scenario !== 'untrusted';
+    const newDiagnostic = scenario === 'new diagnostic';
+    const manual = scenario === 'manual patch';
+    const resume = scenario === 'resumed patch';
+    const ambiguousPatch = scenario === 'corrected patch' || manual || resume;
     const { root } = await workspace();
     const person = 'Person("小林", {domain:domain})';
     const otherPerson = 'Person("小李", {domain:domain})';
@@ -1063,10 +1151,6 @@ it.each([
       },
     ];
     const invalidRole = 'Role(domain,"外部机构",{kind:"third_party"})\n';
-    const invalidLines = ['Assign(FindParty("溪桥课堂"))\n', invalidRole].slice(
-      0,
-      used,
-    );
     let autoRetry: object | undefined;
     const runtime = createRuntimeHost(vi.fn(), {
       modelingApprovals: trusted,
@@ -1104,7 +1188,7 @@ it.each([
               if (input.question === supplement) {
                 if (!draft) throw Error('Missing draft in Pi input');
                 const target = { editId: draft.id, editVersion: draft.version };
-                if (used === 2) {
+                if (ambiguousPatch) {
                   for (let attempt = 0; attempt < (resume ? 2 : 1); attempt++) {
                     expect(
                       await execute({
@@ -1121,19 +1205,18 @@ it.each([
                 }
                 const answer = (await execute({
                   ...target,
-                  edits:
-                    used === 1
-                      ? [
-                          ...edits,
-                          { find: rename, replace: invalidRole + rename },
-                        ]
-                      : edits,
+                  edits: newDiagnostic
+                    ? [
+                        ...edits,
+                        { find: rename, replace: invalidRole + rename },
+                      ]
+                    : edits,
                 })) as ModelingExecuteResponse;
-                if (used === 1)
-                  expect(answer).toMatchObject({
-                    status: 'invalid',
-                    editVersion: draft.version + 1,
-                  });
+                expect(answer).toMatchObject(
+                  newDiagnostic
+                    ? { status: 'invalid', editVersion: draft.version + 1 }
+                    : { status: 'needs_approval' },
+                );
               } else if (input.question === continueText) {
                 if (!draft) throw Error('Missing draft in resumed Pi input');
                 const target = { editId: draft.id, editVersion: draft.version };
@@ -1175,17 +1258,9 @@ it.each([
                   }),
                 ).toMatchObject({ status: 'needs_approval' });
               } else {
-                let result = (await execute({
-                  program: `const domain = FindContext("课程业务")\n${invalidLines.join('')}${ambiguity}\n${replacePlatform}`,
+                const result = (await execute({
+                  program: `const domain = FindContext("课程业务")\n${ambiguity}\n${replacePlatform}`,
                 })) as ModelingExecuteResponse;
-                for (const find of invalidLines) {
-                  if (result.status !== 'invalid') throw Error(result.status);
-                  result = (await execute({
-                    editId: result.editId,
-                    editVersion: result.editVersion,
-                    edits: [{ find, replace: '' }],
-                  })) as ModelingExecuteResponse;
-                }
                 if (result.status !== 'needs_facts') throw Error(result.status);
                 autoRetry = await execute({
                   editId: result.editId,
@@ -1273,7 +1348,7 @@ it.each([
     });
     let resumed = await start({ kind: 'prompt', text: supplement });
     if (manual) resumed = await start({ kind: 'repair', edits });
-    if (resume || used === 1) {
+    if (resume || newDiagnostic) {
       const failures = resumed.filter((event) => event.kind === 'task.blocked');
       if (resume)
         expect(failures.map((event) => event.diagnostics?.[0]?.code)).toEqual([
@@ -1300,7 +1375,7 @@ it.each([
     });
     let proposal = blocked?.proposal;
     if (!proposal) throw Error('Missing approval after the supplement');
-    if (used === 2) {
+    if (ambiguousPatch) {
       const rejected = proposal;
       await request('modeling.decide', {
         ...scope,
@@ -1651,6 +1726,33 @@ it('retains only the checked operation identity when a write is cancelled', asyn
   expect(events.at(-1)).toMatchObject({ operationId, outcome: 'cancelled' });
   expect(JSON.stringify(events)).not.toContain('unpublished details');
 });
+
+it.each([
+  ['read_guide', { path: 'private guide' }, 'guide.not_found'],
+  ['inspect', { view: 'search', cursor: 'private cursor' }, 'cursor.expired'],
+] as const)(
+  'projects %s rejection without exposing tool inputs',
+  async (tool, args, reason) => {
+    const events: unknown[] = [];
+    await withToolActivity(
+      (event) => events.push(event),
+      tool,
+      args,
+      'call',
+      undefined,
+      async () => ({ status: 'invalid_arguments', reason }),
+    );
+    expect(events.at(-1)).toMatchObject({
+      status: 'failed',
+      outcome: 'invalid_arguments',
+      detail: '系统请求格式不符',
+    });
+    expect(JSON.stringify(events)).not.toMatch(
+      /private|guide\.not_found|cursor\.expired|已保存|未保存/,
+    );
+  },
+);
+
 it('coalesces long answers without losing tool results, citations or contiguous recovery', async () => {
   const { root } = await workspace();
   const editor = await openEditor(root, { readOnly: true });
@@ -1729,6 +1831,34 @@ it('coalesces long answers without losing tool results, citations or contiguous 
     kind: 'task.finished',
     answer: '已找到相关订单。',
   });
+});
+
+it('completes a duplicate write activity without republishing the checked result', async () => {
+  const events: unknown[] = [];
+  await withToolActivity(
+    (event) => events.push(event),
+    'execute',
+    { intent: 'preview', program: 'private program' },
+    'call',
+    undefined,
+    async () => {
+      recordActivity(() => ({
+        label: '候选修改',
+        detail: '预检通过，未保存',
+        items: [{ label: 'private candidate', category: 'write' }],
+        operationId: randomUUID(),
+      }));
+      return { status: 'duplicate_write' };
+    },
+  );
+  expect(events.at(-1)).toMatchObject({
+    status: 'completed',
+    outcome: 'duplicate_write',
+    label: '预检模型修改',
+    detail: '已有相同的检查结果',
+  });
+  expect(events.at(-1)).not.toHaveProperty('operationId');
+  expect(JSON.stringify(events)).not.toMatch(/private|已保存|未保存/);
 });
 
 it.each([

@@ -499,6 +499,10 @@
             "attribute"
           ],
           "additionalProperties": false
+        },
+        "declaredValue": {
+          "type": "boolean",
+          "const": true
         }
       },
       "required": [
@@ -517,6 +521,20 @@
     }
   ],
   "allOf": [
+    {
+      "if": {
+        "required": [
+          "declaredValue"
+        ]
+      },
+      "then": {
+        "properties": {
+          "bindings": {
+            "maxProperties": 0
+          }
+        }
+      }
+    },
     {
       "if": {
         "required": [

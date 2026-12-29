@@ -36,6 +36,8 @@ covers:
 
 还可按需读取关系和接口候选：`relationships` 的 `ref` 指向上下文（查看其内部和可见的跨域关系），或指向实体（查看相连关系）。拥有完整模型权限时，`topology` 可接受模型或上下文引用，分页显示候选边界和跨域连接；`next_hops` 接受角色引用，不传 `routeId` 时先查入口，传入上次返回的 `routeId` 时查可达链接和动作。这些是模型投影，不是实际接口授权，也不执行 HTTP 验收。
 
+客户端不应依赖 `get_state.data.budget`。是否需要补充事实、修订或批准，以当前操作回执为准。
+
 ## 按路径读取指南
 
 先调用 `read_guide({})`（等同于 `{"path": "index"}`），从 `related` 里选择当前任务需要的条目。也可直接用已知路径，例如 `eml/language`、`methods/first-draft` 或 `diagnostics/repair`。从索引打开 `methods/first-draft`，再沿链接查看可运行的 `patterns/repair-return` 示例。返回的 `version` 标识内置指南内容。

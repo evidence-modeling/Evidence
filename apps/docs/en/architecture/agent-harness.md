@@ -33,7 +33,7 @@ Pi is Evidence's built-in modeling assistant. It interprets business language, f
 
 Business facts live in `.evidence/model/`. A follow-up such as “What if only one payment arrived?” can reuse the task's goal and still-valid references, but not the previous turn's reasoning. Old sessions, tool histories, drafts and grants are not resumable execution state.
 
-Evidence does not impose task quotas. A run can still stop when the model cannot fit the input (`context_overflow`) or its output is truncated (`output_truncated`). Narrow the selection or split the request, and verify any already-submitted operation before retrying. You can stop a running task in the editor.
+The assistant continues while checks or revisions make progress. The runtime tracks usage without imposing task quotas. Missing facts, required approvals or repeated failures can pause a task. If the model cannot fit the input (`context_overflow`) or its output is truncated (`output_truncated`), narrow the selection or split the request, and verify any already-submitted operation before retrying. You can stop a running task in the editor.
 
 ## Write and verification boundaries
 

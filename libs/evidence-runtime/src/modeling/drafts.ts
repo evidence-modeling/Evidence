@@ -281,7 +281,7 @@ export class Drafts {
   ): { ok: true; draft: Draft } | Rejected {
     const now = this.now();
     const active = this.#at(now);
-    let prior: Entry | undefined;
+    let prior: Draft | undefined;
     if ('editId' in args) {
       if (!active || active.draft.editId !== args.editId)
         return stale(args, '工作稿不存在或已过期，请重新读取模型。');
@@ -301,7 +301,7 @@ export class Drafts {
           '工作稿版本已更新。',
           ['editVersion'],
         );
-      prior = active;
+      prior = draft;
     }
 
     // A fresh program can answer a manual draft's question without patching
@@ -337,17 +337,16 @@ export class Drafts {
     if (sameFailureContext && failure.repeated)
       return denied(args, '相同诊断再次出现；请补充新证据或重新查证模型基线。');
 
-    const program =
-      'program' in args ? args.program : patched(args, prior!.draft);
+    const program = 'program' in args ? args.program : patched(args, prior!);
     if (typeof program !== 'string') return program;
     if (!withinLimit(program))
       return denied(args, '工作稿不得超过 UTF-8 64 KiB。');
 
     const draft: Draft = Object.freeze({
-      editId: prior?.draft.editId ?? randomUUID(),
-      editVersion: (prior?.draft.editVersion ?? 0) + 1,
+      editId: prior?.editId ?? randomUUID(),
+      editVersion: (prior?.editVersion ?? 0) + 1,
       program,
-      base: prior?.draft.base ?? Object.freeze({ ...args.base }),
+      base: prior?.base ?? Object.freeze({ ...args.base }),
     });
     if (!sameFailureContext) this.#failure = undefined;
     // Only an accepted submission consumes the supplement. Keep its evidence epoch,

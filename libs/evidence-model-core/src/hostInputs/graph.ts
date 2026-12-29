@@ -79,7 +79,9 @@ const DecisionRuleDraftSchema = DecisionRuleSchema.extend({
   ...draftRefs,
   trigger: RuleTriggerDraftSchema,
 });
-export const DerivationRuleDraftSchema = DerivationRuleSchema.extend({
+export const DerivationRuleDraftSchema = DerivationRuleSchema.omit({
+  declaredValue: true,
+}).extend({
   ...draftRefs,
   target: DerivationRuleSchema.shape.target.extend({
     entityRef: EntityRefSchema,

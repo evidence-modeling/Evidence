@@ -126,7 +126,7 @@ export interface PiModelingTurn {
   ): Promise<{ status: string; reason?: string }>;
   toolAttempt(name: string, callId: string): void;
   /** An offered tool was rejected before the custom call could execute. */
-  toolRejected?(name: string, callId: string): void;
+  toolRejected?(name: string, args: unknown, callId: string): void;
   call(
     name: string,
     args: unknown,
@@ -194,6 +194,14 @@ export function createPiModelingRunner({
             : signal;
           callSignal.throwIfAborted();
           const result = await turn.call(tool.name, input, callId, callSignal);
+          // Pending approval permits an explanation, not another tool call.
+          if (
+            tool.name === 'execute' &&
+            'status' in result &&
+            result.status === 'needs_approval'
+          ) {
+            session.setActiveToolsByName([]);
+          }
           return {
             content: [{ type: 'text', text: JSON.stringify(result) }],
             details: result,
@@ -264,6 +272,7 @@ export function createPiModelingRunner({
           let preflightStop: 'blocked' | 'context_overflow' | undefined;
           let activeContextWindow = model.contextWindow;
           let final: AssistantMessage | undefined;
+          let activeToolArguments: unknown;
           const projection = new ModelingContextProjection(
             new Set(
               turn.tools
@@ -303,6 +312,9 @@ export function createPiModelingRunner({
                 verified: false,
               });
             } else if (event.type === 'tool_execution_start') {
+              // Modeling tools run sequentially, so track this occurrence
+              // rather than looking up potentially reused IDs in the response.
+              activeToolArguments = event.args;
               span?.startTool(event.toolName, event.toolCallId, event.args);
               turn.onStream?.({
                 kind: 'tool_started',
@@ -321,8 +333,13 @@ export function createPiModelingRunner({
                   final.stopReason === 'toolUse') &&
                 !isModelingContextOverflow(final, activeContextWindow)
               ) {
-                turn.toolRejected(event.toolName, event.toolCallId);
+                turn.toolRejected(
+                  event.toolName,
+                  activeToolArguments,
+                  event.toolCallId,
+                );
               }
+              activeToolArguments = undefined;
               span?.endTool(
                 event.toolName,
                 event.toolCallId,
@@ -435,7 +452,13 @@ export function createPiModelingRunner({
               finished(aborted ? 'aborted' : 'error');
             };
             try {
-              const events = await stream(current, context, {
+              // Some adapters use the model's maxTokens in addition to the
+              // request ceiling, so enforce the authorized limit on both.
+              const bounded =
+                maxTokens < current.maxTokens
+                  ? { ...current, maxTokens }
+                  : current;
+              const events = await stream(bounded, context, {
                 ...options,
                 ...modelingOutputOptions(current, maxTokens, options),
                 ...(projection.changed && { disableContinuation: true }),

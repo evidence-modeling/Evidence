@@ -1,11 +1,15 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { buffer } from 'node:stream/consumers';
 import {
   createAssistantMessageEventStream,
   createFauxCore,
   fauxAssistantMessage,
   fauxToolCall,
+  getCurrentTools,
   normalizeContext,
   type AssistantMessage,
   type TranscriptContext,
@@ -29,6 +33,119 @@ import {
   type PiModelingTurn,
 } from './piModelingRunner.js';
 
+it('honors provider output floors without raising the host cap', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'evidence-pi-cap-'));
+  const payloads: unknown[] = [];
+  const server = createServer(async (req, res) => {
+    payloads.push(JSON.parse((await buffer(req)).toString()));
+    // Only the outgoing provider payload is under test.
+    res.writeHead(400, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: { message: 'Local fixture stopped' } }));
+  });
+  const listening = Promise.withResolvers<void>();
+  server.listen(0, '127.0.0.1', listening.resolve);
+  await listening.promise;
+  vi.stubEnv('AWS_BEDROCK_FORCE_HTTP1', '1');
+  try {
+    const { port } = server.address() as AddressInfo;
+    const model = {
+      id: 'local',
+      reasoning: true,
+      contextWindow: 128_000,
+      maxTokens: 16_384,
+    };
+    const endpoint = {
+      baseUrl: `http://127.0.0.1:${port}/v1`,
+      models: [model],
+    };
+    const bedrockModel = 'anthropic.claude-sonnet-4-5-v1:0';
+    await writeFile(
+      join(dir, 'models.json'),
+      JSON.stringify({
+        providers: {
+          manual: { ...endpoint, api: 'anthropic-messages' },
+          responses: { ...endpoint, api: 'openai-responses' },
+          bedrock: {
+            api: 'bedrock-converse-stream',
+            baseUrl: `http://127.0.0.1:${port}`,
+            models: [{ ...model, id: bedrockModel }],
+          },
+        },
+      }),
+    );
+    for (const [providerId, limit] of [
+      ['manual', 1500],
+      ['responses', 15],
+      ['bedrock', 1500],
+    ] as const) {
+      const pi = createPiModelingRunner({
+        cwd: dir,
+        config: {
+          agentDir: dir,
+          providerId,
+          modelId: providerId === 'bedrock' ? bedrockModel : 'local',
+          apiKey: 'fixture-key',
+          thinkingLevel: 'low',
+        },
+      });
+      try {
+        const generationFinished = vi.fn();
+        const toolAttempt = vi.fn();
+        const result = await pi.run({
+          taskId: 'provider-floor',
+          turnId: providerId,
+          instructions: 'Reply briefly.',
+          input: { question: 'Hello' },
+          signal: new AbortController().signal,
+          tools: [],
+          beforeGeneration: () => limit,
+          generationFinished,
+          toolAttempt,
+          async call() {
+            throw Error('No tools offered');
+          },
+        });
+        expect(result.stopReason).toBe(
+          providerId === 'responses' ? 'blocked' : 'provider_error',
+        );
+        if (providerId !== 'responses')
+          expect(generationFinished).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ outputLimit: limit }),
+          );
+        else expect(generationFinished).not.toHaveBeenCalled();
+        expect(toolAttempt).not.toHaveBeenCalled();
+      } finally {
+        await pi.dispose();
+      }
+    }
+    expect(payloads).toEqual([
+      expect.objectContaining({
+        max_tokens: 1500,
+        thinking: expect.objectContaining({
+          type: 'enabled',
+          budget_tokens: 1024,
+        }),
+      }),
+      expect.objectContaining({
+        inferenceConfig: { maxTokens: 1500 },
+        additionalModelRequestFields: expect.objectContaining({
+          thinking: expect.objectContaining({
+            type: 'enabled',
+            budget_tokens: 1024,
+          }),
+        }),
+      }),
+    ]);
+  } finally {
+    vi.unstubAllEnvs();
+    server.closeAllConnections();
+    const closed = Promise.withResolvers<void>();
+    server.close(() => closed.resolve());
+    await closed.promise;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 it('exports real Pi generations and tool spans to a local collector without business content even when capture is enabled', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'evidence-m4-trace-'));
   const exporter = new InMemorySpanExporter();
@@ -40,10 +157,11 @@ it('exports real Pi generations and tool spans to a local collector without busi
     openai: 'local-fixture-key',
   });
   const provider = createFauxCore({});
-  vi.spyOn(models, 'streamSimple').mockImplementation(
-    (model, context, options) =>
+  const streamModel = vi
+    .spyOn(models, 'streamSimple')
+    .mockImplementation((model, context, options) =>
       provider.streamSimple(model, normalizeContext(context), options),
-  );
+    );
   provider.setResponses([
     fauxAssistantMessage(fauxToolCall('read_guide', { path: 'private-query' })),
     fauxAssistantMessage('private-model-answer'),
@@ -93,6 +211,10 @@ it('exports real Pi generations and tool spans to a local collector without busi
       stopReason: 'end_turn',
       text: 'private-model-answer',
     });
+    for (const [model, , options] of streamModel.mock.calls) {
+      expect(model.maxTokens).toBe(128);
+      expect(options?.maxTokens).toBe(128);
+    }
     const toolStarted = stream.find(({ kind }) => kind === 'tool_started');
     if (!toolStarted || !('callId' in toolStarted))
       throw Error('missing tool start');
@@ -709,7 +831,7 @@ it.each(['schema', 'json'] as const)(
             'bad-guide',
           );
           expect(toolRejected.mock.calls).toEqual([
-            ['read_guide', 'bad-guide'],
+            ['read_guide', { cursor: 'not-allowed' }, 'bad-guide'],
           ]);
           expect(call).not.toHaveBeenCalled();
           expect(provider.state.callCount).toBe(1);
@@ -720,6 +842,52 @@ it.each(['schema', 'json'] as const)(
     );
   },
 );
+
+it('removes active tools when the next generation may only explain a pending approval', async () => {
+  await runFixture(
+    { providerId: 'openai', modelId: 'gpt-4o' },
+    async (config, models, turn, telemetry) => {
+      const provider = createFauxCore({});
+      provider.setResponses([
+        fauxAssistantMessage(fauxToolCall('execute', {})),
+        (context) => {
+          expect(getCurrentTools(context.messages)).toEqual([]);
+          return fauxAssistantMessage('Approval is pending.');
+        },
+      ]);
+      vi.spyOn(models, 'streamSimple').mockImplementation(
+        (model, context, options) =>
+          provider.streamSimple(model, normalizeContext(context), options),
+      );
+      const pi = createPiModelingRunner({
+        cwd: config.agentDir,
+        config,
+        modelRuntime: models,
+        telemetry,
+      });
+      try {
+        expect(
+          await pi.run({
+            ...turn,
+            tools: [
+              {
+                name: 'execute',
+                description: 'Request approval for a modeling change',
+                inputSchema: { type: 'object' },
+                annotations: { readOnlyHint: false },
+              },
+            ],
+            async call() {
+              return { status: 'needs_approval' };
+            },
+          }),
+        ).toEqual({ stopReason: 'end_turn', text: 'Approval is pending.' });
+      } finally {
+        await pi.dispose();
+      }
+    },
+  );
+});
 
 it('stops on truncated output without executing partial tools or silently regenerating', async () => {
   await runFixture(

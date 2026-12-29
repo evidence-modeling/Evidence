@@ -425,9 +425,11 @@ export function createModelingTask({
       let denied = false;
       let lastBase = state.base;
       let obstacle: ReadObstacle | undefined;
+      let batchProgress = false;
+      let batchObstacle: ReadObstacle | undefined;
+      let stalled = false;
       let rehearsed = false;
       let rehearsedSimulation = false;
-      const obstacles = new Set<ReadObstacle>();
       // Keep the fingerprints of evicted results, but let Pi fetch their content again.
       const reads = new Map<string, string | undefined>();
       const readCalls = new Map<string, string>();
@@ -443,15 +445,32 @@ export function createModelingTask({
       const relatedResults: object[] = [];
       let nextSlice: object | undefined;
       const noteObstacle = (reason: ReadObstacle) => {
-        obstacle = reason;
-        if (obstacles.has(reason)) pause = reason;
-        else obstacles.add(reason);
+        obstacle = batchObstacle = reason;
       };
       const madeProgress = () => {
         obstacle = undefined;
-        obstacles.clear();
+        batchProgress = true;
         restoredReads.clear();
         notifyProgress();
+      };
+      const invalidArguments = (
+        name: string,
+        args: unknown,
+        callId: string,
+        started: number,
+      ) => {
+        if (
+          name === 'execute' &&
+          (stagedInTurn || pending?.status === 'unknown') &&
+          (!args ||
+            typeof args !== 'object' ||
+            !('intent' in args) ||
+            args.intent !== 'preview')
+        )
+          writeCollision = true;
+        if (name === 'read_guide') recoverGuideIndex = true;
+        noteObstacle('invalid_arguments');
+        toolEvent(name, callId, started, 'invalid_arguments', false);
       };
       const carriedSources: IssuedModelingSource[] = [];
       for (const citation of preparation.previousCitations) {
@@ -655,12 +674,25 @@ export function createModelingTask({
             denied = true;
             return 0;
           }
+          // Evaluate completed tool batches so a rejected sibling cannot mask genuine progress.
+          if (batchProgress) {
+            stalled = false;
+            obstacle = undefined;
+          } else if (batchObstacle) {
+            if (stalled) {
+              pause = batchObstacle;
+              return 0;
+            }
+            stalled = true;
+          }
           // Pi has already applied the model context and provider limits.
           if (request.maxOutput <= 0 || request.maxOutput < request.minOutput) {
             if (!approval) pause = 'context_overflow';
             return 0;
           }
           if (approval) approvalExplanation = 'answering';
+          batchProgress = false;
+          batchObstacle = undefined;
           return request.maxOutput;
         },
         generationFinished(generation) {
@@ -727,24 +759,15 @@ export function createModelingTask({
             );
           }
         },
-        toolRejected(name, callId) {
-          if (!toolWindowOpen || signal.aborted || !offered.has(name)) return;
+        toolRejected(name, args, callId) {
           if (
-            name === 'execute' &&
-            (stagedInTurn || pending?.status === 'unknown')
+            toolWindowOpen &&
+            !signal.aborted &&
+            !denied &&
+            !pause &&
+            offered.has(name)
           )
-            writeCollision = true;
-          if (!denied && !pause) {
-            if (name === 'read_guide') recoverGuideIndex = true;
-            noteObstacle('invalid_arguments');
-          }
-          toolEvent(
-            name,
-            callId,
-            performance.now(),
-            'invalid_arguments',
-            false,
-          );
+            invalidArguments(name, args, callId, performance.now());
         },
         async call(name, args, callId, toolSignal) {
           if (!toolWindowOpen) return { status: 'stopped' };
@@ -767,23 +790,12 @@ export function createModelingTask({
           }
           const parsed = modelingProtocol.parseRequest(mode, name, args);
           if (!parsed.ok) {
-            if (
-              name === 'execute' &&
-              (stagedInTurn || pending?.status === 'unknown') &&
-              (!args ||
-                typeof args !== 'object' ||
-                !('intent' in args) ||
-                args.intent !== 'preview')
-            )
-              writeCollision = true;
             if ('denied' in parsed) {
               denied = true;
               toolEvent(name, callId, started, 'denied', false);
               return parsed.denied;
             }
-            noteObstacle('invalid_arguments');
-            if (name === 'read_guide') recoverGuideIndex = true;
-            toolEvent(name, callId, started, 'invalid_arguments', false);
+            invalidArguments(name, args, callId, started);
             return {
               status: 'invalid_arguments',
               issues: parsed.error.issues?.slice(0, 8),
@@ -938,7 +950,23 @@ export function createModelingTask({
                 pending = undefined;
               const { operationId, ...result } = operation;
               const receipt = digestCanonicalJson(result);
-              if (operationReceipts.get(operationId) === receipt) {
+              const source =
+                operation.status === 'previewed' ||
+                operation.status === 'unchanged'
+                  ? digestCanonicalJson([
+                      write.intent,
+                      write.base,
+                      'program' in write
+                        ? write.program
+                        : [write.editId, write.editVersion, write.edits],
+                    ])
+                  : undefined;
+              const readOnlyReceipt = source && `${write.intent}:${receipt}`;
+              if (
+                operationReceipts.get(operationId) === receipt ||
+                (source && readOnlyWrites.has(source)) ||
+                (readOnlyReceipt && readOnlyWrites.has(readOnlyReceipt))
+              ) {
                 noteObstacle(
                   rejectedPatch ? 'invalid_arguments' : 'no_new_evidence',
                 );
@@ -953,33 +981,23 @@ export function createModelingTask({
                 return {
                   status: 'duplicate_write',
                   operationId,
-                  next: '这项操作已返回相同回执；不要再送同一请求。按已有结果继续或说明剩下的问题。',
+                  next: stagedInTurn
+                    ? '候选已就绪，尚未保存。结束回答，等宿主在本轮结束后发布；不要再次提交 apply。'
+                    : operation.status === 'unchanged'
+                      ? '没有改动，不需要再次提交。说明模型已经符合本次要求。'
+                      : operation.status === 'previewed'
+                        ? '已预览相同候选。使用已有结果；如果用户要求保存，提交 apply，不重复预览。'
+                        : '这项操作已返回相同回执；按已有结果继续，不要再送同一请求。',
                 };
               }
               operationReceipts.set(operationId, receipt);
+              if (source && readOnlyReceipt) {
+                readOnlyWrites.add(source);
+                readOnlyWrites.add(readOnlyReceipt);
+              }
               progress.push(operation);
               if (rejectedPatch) noteObstacle('invalid_arguments');
-              else if (
-                operation.status === 'unchanged' ||
-                (operation.status === 'previewed' && write.intent === 'preview')
-              ) {
-                const source =
-                  operation.status === 'previewed'
-                    ? digestCanonicalJson([
-                        write.base,
-                        'program' in write
-                          ? write.program
-                          : [write.editId, write.editVersion, write.edits],
-                      ])
-                    : undefined;
-                const repeated =
-                  readOnlyWrites.has(receipt) ||
-                  (source && readOnlyWrites.has(source));
-                readOnlyWrites.add(receipt);
-                if (source) readOnlyWrites.add(source);
-                if (repeated) noteObstacle('no_new_evidence');
-                else madeProgress();
-              } else madeProgress();
+              else madeProgress();
               if (
                 'edits' in write &&
                 automaticRepair &&
@@ -1236,14 +1254,20 @@ export function createModelingTask({
       async function complete(result: PiModelingTurnResult): Promise<Result> {
         if (signal.aborted || result.stopReason === 'cancelled')
           return { status: 'cancelled' };
-        if (!isAuthorized()) return { status: 'failed', reason: 'permission' };
+        if (!isAuthorized() || denied)
+          return { status: 'failed', reason: 'permission' };
         if (writeCollision) return { status: 'paused', reason: 'incomplete' };
         const approval = input.review && pause === 'needs_approval';
         if (approval) {
-          const explanation = denied ? undefined : await completeAnswer(result);
+          const explanation =
+            approvalExplanation === 'attempted_tool'
+              ? undefined
+              : await completeAnswer(result);
           if (
-            explanation?.status === 'paused' &&
-            explanation.reason === 'stale'
+            (explanation?.status === 'paused' &&
+              explanation.reason === 'stale') ||
+            (explanation?.status === 'failed' &&
+              explanation.reason === 'permission')
           )
             return explanation;
           return {
@@ -1254,7 +1278,6 @@ export function createModelingTask({
             }),
           };
         }
-        if (denied) return { status: 'failed', reason: 'permission' };
         if (pause) return { status: 'paused', reason: pause };
         return completeAnswer(result);
       }

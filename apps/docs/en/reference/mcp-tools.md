@@ -36,6 +36,8 @@ The host binds the workspace, model, caller and permissions. A tool request cann
 
 You can also inspect relationships and API candidates. For `relationships`, use a context `ref` for internal and visible cross-context links, or an entity `ref` for its adjacent links. With full-model access, `topology` takes a model or context reference and pages through candidate boundaries and cross-context connections; `next_hops` takes a role reference and lists entry points when `routeId` is omitted. Pass a `routeId` from that result to inspect reachable links and actions. These are model projections, not authorization at a live endpoint or HTTP acceptance results.
 
+Clients should not rely on `get_state.data.budget`. Use the current operation result to determine whether the next step needs more facts, a correction or approval.
+
 ## Read guidance by path
 
 Start with `read_guide({})` (equivalent to `{"path": "index"}`), then follow the `related` links that suit the current task. You can also open a known path directly, such as `eml/language`, `methods/first-draft`, or `diagnostics/repair`. For example, follow the index to `methods/first-draft`, then open the runnable `patterns/repair-return` example. The returned `version` identifies the guide content.

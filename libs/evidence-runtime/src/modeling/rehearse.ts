@@ -35,6 +35,7 @@ import {
   type StoryFixtureAST,
   type StoryStepAST,
 } from '@evidence/schema';
+import type { StoryInputField } from '@evidence/model-core/change-plan';
 import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
 
 export interface RehearsalRefs {
@@ -48,6 +49,7 @@ type RehearsalGap = Replay['gaps'][number] & {
   ruleRef?: string;
   dispatchKey?: string;
   dispatchRejection?: true;
+  input?: StoryInputField;
 };
 export type SnapshotReplayResult = Omit<Replay, 'gaps'> & {
   gaps: RehearsalGap[];
@@ -596,7 +598,7 @@ function runRehearsal(
       message: string,
       details?: Pick<
         RehearsalGap,
-        'ruleRef' | 'dispatchKey' | 'dispatchRejection' | 'ref'
+        'ruleRef' | 'dispatchKey' | 'dispatchRejection' | 'ref' | 'input'
       >,
     ) =>
       gaps.push({
@@ -618,7 +620,17 @@ function runRehearsal(
         step.values,
         storyStepObservations(entity, graph.rules(), graph),
       ))
-        addGap(issue.kind, issue.message);
+        addGap(
+          issue.kind,
+          issue.message,
+          visibility === 'snapshot' && issue.kind !== 'invalid'
+            ? {
+                input: entity.attributes?.find(
+                  ({ name }) => name === issue.name,
+                ) ?? { name: issue.name },
+              }
+            : undefined,
+        );
       const dependencies = traces[i]!.basedOn.filter(
         (parent) => !detached.get(step.ref)?.has(parent),
       );

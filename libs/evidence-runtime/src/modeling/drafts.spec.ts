@@ -207,6 +207,31 @@ it('rejects renamed and relocated repeats across request IDs and full-text submi
   ).toBe(false);
 });
 
+it('continues successive repairs that each resolve part of the diagnostic batch', () => {
+  const drafts = new Drafts(() => 0);
+  const names = ['作者', '编者', '审校', '校对'];
+  const first = begin(drafts, {
+    ...common,
+    program: `const local = FindContext("课程")\n${names.map((name) => `FindRole(local, "${name}")`).join('\n')}`,
+  });
+  const issues = names.map((_, index) => ({ ...invalid, line: index + 2 }));
+  let draft = first;
+  for (const [index, name] of names.entries()) {
+    expect(drafts.failure(draft, issues.slice(index), 'invalid')).toBe(false);
+    draft = begin(
+      drafts,
+      patch(draft, [
+        {
+          find: `FindRole(local, "${name}")`,
+          replace: `Role(local, "${name}", {kind:"party"})`,
+        },
+      ]),
+    );
+  }
+  expect(draft.program).not.toContain('FindRole');
+  expect(draft.editId).toBe(first.editId);
+});
+
 it('allows partial progress with unresolved diagnostics but stops a return to the same failures', () => {
   const drafts = new Drafts(() => 0);
   const alternate = { ...invalid, path: ['alternateRole'] };

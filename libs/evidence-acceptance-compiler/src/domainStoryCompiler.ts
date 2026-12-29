@@ -1,4 +1,8 @@
-import { rehearseAggregate } from '@evidence/fulfillment';
+import {
+  parseResponsePath,
+  readResponseField,
+  rehearseAggregate,
+} from '@evidence/fulfillment';
 import {
   equalJsonData,
   type AggregateStory,
@@ -16,6 +20,46 @@ import type {
   AcceptanceStep,
   CompiledExample,
 } from './types.js';
+
+function domainAssertions(
+  ref: string,
+  values: Readonly<Record<string, unknown>>,
+  expected: AggregateStory['steps'][number]['expect'],
+) {
+  const assertions: Record<string, unknown> = {};
+  const fields = Object.entries(values);
+  for (const [key, value] of fields)
+    assertions[`$[${JSON.stringify(key)}]`] = value;
+  for (const [path, value] of Object.entries(expected ?? {})) {
+    let segments: (string | number)[];
+    try {
+      segments = parseResponsePath(path);
+    } catch (error) {
+      return compilerFail(ref, (error as Error).message);
+    }
+    const [key] = segments;
+    // HAL metadata is not part of the rehearsal. Validate any path into
+    // computed data, including the modeled fields of a whole-body assertion.
+    const conflicts =
+      key === undefined
+        ? fields.some(
+            ([name, actual]) =>
+              !equalJsonData(readResponseField(value, name), actual),
+          )
+        : (key !== '_links' || Object.hasOwn(values, key)) &&
+          !equalJsonData(
+            segments.reduce<unknown>(readResponseField, values),
+            value,
+          );
+    if (conflicts)
+      return compilerFail(
+        ref,
+        `runtime response disagrees with assertion '${path}'`,
+      );
+    if (!Object.hasOwn(assertions, path)) assertions[path] = value;
+  }
+  return assertions;
+}
 
 export function compileDomainStory(
   model: DomainModelDocument,
@@ -51,11 +95,10 @@ export function compileDomainStory(
       }
       const create = step.operation === 'create';
       const represented = result.status !== 204;
-      const assertions = Object.fromEntries(
-        Object.entries(result.values).map(([key, value]) => [
-          `$[${JSON.stringify(key)}]`,
-          value,
-        ]),
+      const assertions = domainAssertions(
+        ref(step.id),
+        result.values,
+        step.expect,
       );
       const refs = [
         step.parentStepRef,
@@ -75,12 +118,14 @@ export function compileDomainStory(
         actorSlot: step.actorSlot,
         ...(route.requiresAuth === false &&
           step.operation === 'read' && { omitAuth: true }),
+        // A clock-free rehearsal is already complete; this only supplies the
+        // required transport timestamp and cannot drive a derivation.
         asOf:
           step.asOf ??
           new Date(Date.UTC(2000, 0, 1, 0, 0, index)).toISOString(),
         status: result.status,
         inputs: step.values ?? {},
-        assertions: { ...assertions, ...step.expect },
+        assertions,
         captures: create ? { [variable(step.id)]: '$.id' } : {},
         ...(create &&
           route.shape === 'singleton' && { singletonLocation: true }),
@@ -108,6 +153,7 @@ export type CompiledDomainStory = ReturnType<typeof compileDomainStory>;
 /** In a journey the created IDs replace matching fixture identities. Keep the
  * original concrete URI so a scoped business run can use its own seed data. */
 export function prependDomainStories(
+  model: DomainModelDocument,
   flow: AcceptanceFlow,
   prerequisites: CompiledDomainStory[],
   examples: Map<string, CompiledExample>,
@@ -146,11 +192,14 @@ export function prependDomainStories(
           latest: ref(lastWriteByRoot.get(event.root)!),
           ancestors: event.ancestors.map(ref),
           storyId: story.id,
+          stepId: event.step.id,
         },
       ];
     });
   });
   const matched = new Map<string, (typeof created)[number]>();
+  const remapped = new Map<string, Map<string, string>>();
+  const roots = new Map<string, string>();
   for (const seed of flow.domainSeeds) {
     const parents = seed.dependsOn.flatMap(
       (ref) => matched.get(ref)?.step.ref ?? [],
@@ -175,20 +224,61 @@ export function prependDomainStories(
     const selected = options[0]!;
     matched.set(seed.ref, selected);
     if (typeof seed.values.id === 'string') {
-      const old = selected.step.generatedId!;
-      for (const step of prefix)
-        if (
-          step.ref.startsWith(`${selected.storyId}#`) &&
-          step.assertions['$["id"]'] === old
-        ) {
-          step.assertions['$["id"]'] = seed.values.id;
-          if (step.exampleRef)
-            bindCompiledExample(examples, step, {
-              ...examples.get(step.exampleRef)!.value,
-              id: seed.values.id,
-            });
-        }
-      selected.step.generatedId = seed.values.id;
+      if (!selected.ancestors.length) {
+        const key = JSON.stringify([seed.entityRef, seed.values.id]);
+        const owner = roots.get(key);
+        if (owner && owner !== selected.step.ref)
+          return compilerFail(seed.ref, 'Duplicate domain root identity');
+        roots.set(key, selected.step.ref);
+      }
+      const ids = remapped.get(selected.storyId) ?? new Map<string, string>();
+      if (
+        ids.has(selected.stepId) &&
+        ids.get(selected.stepId) !== seed.values.id
+      )
+        return compilerFail(seed.ref, 'Conflicting domain fixture identities');
+      ids.set(selected.stepId, seed.values.id);
+      remapped.set(selected.storyId, ids);
+    }
+  }
+  // Independent rehearsals each start their ID sequence at one. Reserve all
+  // fixture identities before allocating IDs in the combined HTTP session.
+  const reserved = new Set<string>();
+  for (const seed of flow.domainSeeds)
+    if (typeof seed.values.id === 'string') reserved.add(seed.values.id);
+  for (const step of flow.steps)
+    if (step.generatedId !== undefined) reserved.add(step.generatedId);
+  let suffix = 0;
+  for (const { story, trace } of prerequisites) {
+    let ids = remapped.get(story.id);
+    let changed = false;
+    for (const { step, result } of trace) {
+      if (step.operation !== 'create') continue;
+      const fixture = ids?.get(step.id);
+      if (fixture !== undefined) {
+        changed ||= fixture !== result.id;
+        continue;
+      }
+      let id = result.id;
+      while (reserved.has(id)) id = `${result.id}-${++suffix}`;
+      reserved.add(id);
+      if (id !== result.id) {
+        (ids ??= new Map()).set(step.id, id);
+        changed = true;
+      }
+    }
+    if (!changed) continue;
+    const replayed = rehearseAggregate(model, story, ids);
+    for (const { step, result } of replayed) {
+      const compiled = prefixByRef.get(`${story.id}#${step.id}`)!;
+      compiled.assertions = domainAssertions(
+        compiled.ref,
+        result.values,
+        step.expect,
+      );
+      if (step.operation === 'create') compiled.generatedId = result.id;
+      if (compiled.exampleRef)
+        bindCompiledExample(examples, compiled, result.values);
     }
   }
   for (const read of flow.steps) {

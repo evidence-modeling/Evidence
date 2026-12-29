@@ -91,7 +91,7 @@ export function reviewIssues(
     if (!condition) issues.push(failure);
   };
   const last = events.at(-1);
-  const commits = events.filter(({ kind }) => kind === 'model.committed');
+  const commits = events.filter((event) => event.kind === 'model.committed');
   const writes = id !== 'A19' && id !== 'A20';
   check(
     commits.length === Number(writes),
@@ -401,6 +401,21 @@ export function reviewIssues(
               edge.targetRef === existingRole.id,
           ),
         'Cloudbridge receipt must reuse the existing subscription proof role',
+      );
+      // Workbench refs are opaque. Correlate the proposal with publication by
+      // operation, not by comparing its ref to the stored relationship ID.
+      const commit = commits[0];
+      check(
+        commit &&
+          events.some(
+            (e) =>
+              e.kind === 'task.blocked' &&
+              e.reason === 'approval' &&
+              e.turnId === commit.turnId &&
+              e.sequence < commit.sequence &&
+              e.proposal?.operationId === commit.operationId,
+          ),
+        'Cloudbridge receipt must be approved by the host before publication',
       );
       check(
         provider?.provenance === 'simulation' &&

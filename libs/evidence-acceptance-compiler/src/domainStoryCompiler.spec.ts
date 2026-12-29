@@ -186,6 +186,115 @@ it('replays each declared domain counterexample even without automatic probes', 
   expect(project).toThrow('runtime accepted the counterexample');
 });
 
+it('projects computed aggregate examples and checks independent assertions against them', () => {
+  const model = createCatalogModel();
+  const { chapter, context, publisher } = catalogIds;
+  const entity = model.entities.find(({ id }) => id === chapter)!;
+  entity.attributes!.push({
+    name: 'summary',
+    label: 'Summary',
+    meaning: 'Chapter heading qualified by publisher status',
+    valueType: 'map',
+    required: true,
+    derivedByRuleRef: 'rule.summary',
+  });
+  model.rules.push({
+    type: 'rule',
+    id: 'rule.summary',
+    contextRef: context,
+    kind: 'derivation',
+    label: 'Summary',
+    description: 'Derive a structured heading from the written branch.',
+    resultType: 'map',
+    target: { entityRef: chapter, attribute: 'summary' },
+    bindings: { publisher: { ref: publisher }, chapter: { ref: chapter } },
+    expression: '{"heading": publisher.status + ":" + chapter.title}',
+  });
+  const story = model.domainStories![0]!;
+  const add = story.steps[1]!;
+  const { routes, openapi } = buildDelivery(model);
+  const compile = () =>
+    compileDomainStory(model, story, routes, () => undefined);
+  const route = routes.find(
+    ({ entityRef, purpose }) => entityRef === chapter && purpose === 'create',
+  );
+  expect(route?.fields.map(({ name }) => name)).toEqual(['title']);
+  expect(route?.derived.map(({ name }) => name)).toEqual(['summary']);
+  expect(route?.examples[0]).toMatchObject({
+    inputs: { title: 'Intro' },
+    value: { summary: { heading: 'draft:Intro' } },
+  });
+  expect(compile().flow.steps[1]?.assertions['$["summary"]']).toEqual({
+    heading: 'draft:Intro',
+  });
+  const suite = projectAcceptanceTests(model, routes, undefined, openapi);
+  expect(
+    suite.flows
+      .find(({ derivation }) => derivation?.distinguishingKey === 'summary')
+      ?.steps.at(-1),
+  ).toMatchObject({
+    inputs: { title: 'Intro', summary: 'forbidden' },
+    assertions: { '$.code': 'input.forbiddenField' },
+  });
+  for (const path of ['$.summary', '$["summary"]', "$['summary']"]) {
+    add.expect = { [path]: { heading: 'draft:Intro' } };
+    expect(compile().flow.steps[1]?.assertions['$["summary"]']).toEqual({
+      heading: 'draft:Intro',
+    });
+    add.expect = { [path]: { heading: 'published:Intro' } };
+    expect(compile).toThrow(
+      `runtime response disagrees with assertion '${path}'`,
+    );
+  }
+  add.expect = { '$.summary.heading': 'published:Intro' };
+  expect(compile).toThrow(
+    "runtime response disagrees with assertion '$.summary.heading'",
+  );
+  delete add.expect;
+  add.values.summary = { heading: 'draft:Intro' };
+  expect(compile).toThrow('publish#add: 422 input.forbiddenField summary');
+});
+
+it('requires an authored clock for time-dependent writes, including rehearsal', () => {
+  const model = createCatalogModel();
+  const { chapter, context } = catalogIds;
+  model.entities
+    .find(({ id }) => id === chapter)!
+    .attributes!.push({
+      name: 'computed_at',
+      label: 'Computed at',
+      meaning: 'Clock when written',
+      required: true,
+      valueType: 'timestamp',
+      derivedByRuleRef: 'rule.computed-at',
+    });
+  model.rules.push({
+    type: 'rule',
+    id: 'rule.computed-at',
+    contextRef: context,
+    kind: 'derivation',
+    label: 'Computed at',
+    description: 'Preserve the time of the modeled write.',
+    resultType: 'timestamp',
+    target: { entityRef: chapter, attribute: 'computed_at' },
+    bindings: { now: { type: 'timestamp' } },
+    expression: 'now',
+  });
+  const story = model.domainStories![0]!;
+  const add = story.steps[1]!;
+  const asOf = '2026-12-25T09:00:00Z';
+  add.asOf = asOf;
+  const { routes } = buildDelivery(model);
+  const compile = () =>
+    compileDomainStory(model, story, routes, () => undefined);
+  expect(compile().flow.steps[1]).toMatchObject({
+    asOf,
+    assertions: { '$["computed_at"]': asOf },
+  });
+  delete add.asOf;
+  expect(compile).toThrow(/publish#add: 422 derivation.failed.*explicit asOf/u);
+});
+
 it('sets immutable caller fields on create and probes their rejection on replacement', () => {
   const model = createCatalogModel();
   const { chapter, admin } = catalogIds;
@@ -229,11 +338,88 @@ it('sets immutable caller fields on create and probes their rejection on replace
   });
 });
 
+it('recalculates ID-dependent values across independent prerequisites sharing one HTTP session', () => {
+  const model = createCatalogModel();
+  const { publisher, context } = catalogIds;
+  model.entities
+    .find(({ id }) => id === publisher)!
+    .attributes!.push({
+      name: 'code',
+      label: 'Code',
+      meaning: 'Publisher code',
+      required: true,
+      valueType: 'string',
+      derivedByRuleRef: 'rule.publisher-code',
+    });
+  model.rules.push({
+    type: 'rule',
+    id: 'rule.publisher-code',
+    kind: 'derivation',
+    contextRef: context,
+    label: 'Code',
+    description: 'Code based on generated ID.',
+    resultType: 'string',
+    target: { entityRef: publisher, attribute: 'code' },
+    bindings: { publisher: { ref: publisher } },
+    expression: '"pub:" + publisher.id',
+  });
+  const { routes } = buildDelivery(model);
+  const story = model.domainStories![0]!;
+  const prerequisites = ['first', 'second'].map((id) =>
+    compileDomainStory(model, { ...story, id }, routes, () => undefined),
+  );
+  const flow: (typeof prerequisites)[number]['flow'] = {
+    ...prerequisites[0]!.flow,
+    id: 'combined',
+    steps: [],
+  };
+  prependDomainStories(model, flow, prerequisites, new Map());
+  const [first, second] = flow.steps.filter(
+    ({ route, generatedId }) => route.entityRef === publisher && generatedId,
+  );
+  expect(first!.generatedId).not.toEqual(second!.generatedId);
+  for (const created of [first!, second!]) {
+    const id = created.generatedId;
+    expect(created.assertions).toMatchObject({
+      '$["id"]': id,
+      '$["code"]': `pub:${id}`,
+    });
+    const update = flow.steps.find(
+      (step) =>
+        step.ifMatchFrom &&
+        step.ref === created.ref.replace('#new', '#release'),
+    );
+    expect(update!.assertions['$["code"]']).toBe(`pub:${id}`);
+  }
+});
+
 it.each(['root', 'chapter', 'unrelated'] as const)(
   'only binds journey fixtures to live instances after deleting the %s',
   (deleted) => {
-    const { publisher, chapter, admin } = catalogIds;
+    const { publisher, chapter, context, admin } = catalogIds;
     const model = createCatalogModel();
+    model.entities
+      .find(({ id }) => id === chapter)!
+      .attributes!.push({
+        name: 'chapter_code',
+        label: 'Chapter code',
+        meaning: 'Code tied to the generated identity',
+        required: true,
+        valueType: 'string',
+        derivedByRuleRef: 'rule.chapter-code',
+      });
+    model.rules.push({
+      type: 'rule',
+      id: 'rule.chapter-code',
+      contextRef: context,
+      kind: 'derivation',
+      label: 'Chapter code',
+      description: 'Derive the chapter code from its identity.',
+      resultType: 'string',
+      target: { entityRef: chapter, attribute: 'chapter_code' },
+      bindings: { chapter: { ref: chapter } },
+      expression: '"book:" + chapter.id',
+    });
     const story = model.domainStories![0]!;
     const [create, add] = story.steps;
     story.steps = [
@@ -289,11 +475,17 @@ it.each(['root', 'chapter', 'unrelated'] as const)(
       steps: [read],
       domainSeeds: [seed],
     };
-    prependDomainStories(flow, [prerequisite], new Map());
+    prependDomainStories(model, flow, [prerequisite], new Map());
     if (deleted === 'unrelated') {
       expect(read.navigation.path).toBe(read.route.path);
       expect(read.dependencies).toEqual(['publish#add']);
-      expect(flow.steps[1]?.generatedId).toBe('chapter-fixture');
+      expect(flow.steps[1]).toMatchObject({
+        generatedId: 'chapter-fixture',
+        assertions: { '$["chapter_code"]': 'book:chapter-fixture' },
+      });
+      expect(flow.steps[2]?.assertions['$["chapter_code"]']).toBe(
+        'book:chapter-fixture',
+      );
     } else {
       expect(read.navigation.path).toBe(path);
       expect(read.dependencies).toEqual([]);

@@ -42,7 +42,10 @@ export async function bindWorkspaceMcp(
     standalone ? options.now : undefined,
     { editor, requireRehearsal: true },
   );
-  if (!standalone) return { port, close };
+  if (!standalone) {
+    const { isAuthorized, listTools, call } = port;
+    return { port: { isAuthorized, listTools, call }, close };
+  }
 
   let closed = false;
   return {

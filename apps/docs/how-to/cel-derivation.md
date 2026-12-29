@@ -51,6 +51,14 @@ covers:
 - `expression` 使用高精度整数运算（分单位 `int`）计算 `order.quantity * order.unit_price_minor`；
 - `target` 指明将结果写回订单的 `total_amount_minor` 属性。
 
+### 故事里只填输入，不填计算结果
+
+例如，订单的 `quantity` 是整数，`unitPrice` 和 `total` 都是人民币金额。用 EML 声明 `Derive(order.total, Multiply(order.unitPrice, order.quantity))`，在 `Perform` 中只写 `values: {quantity: 3, unitPrice: CNY(1500)}`。回放算出 4500 分。把数量改成 4 后，回放和验收会改用 6000 分。不要把 `total` 写进 `values`，也不用让 AI 另算一次。
+
+- 整数和金额都支持同类型的加减。`Multiply` 可将整数或金额乘以整数。`Divide` 的除数必须是非零整数，整数商向零截断，金额商必须精确到分。若分摊后有余款，应先明确分配规则。
+- `expect` 只用来核对独立预期，例如已核实的历史账单。原输入改为派生字段或上游引用时，标有 `provenance: "simulation"` 的故事或步骤会移除旧输入，不把它固定成预期。未标注的旧样本会保留为断言，已有显式断言不会被覆盖。
+- 领域聚合在创建、部分更新和整条替换时，按本次写入的字段和所属上级记录重算目标记录的派生值。修改上级记录不会改写已保存的子记录。依赖业务时钟的故事步骤要提供 `asOf`。
+
 ### 分次回款：按截止时刻累计
 
 如果同一请款允许分次支付，单笔确认不必等于应收总额。在履约完成规则中，将同币种金额表示为最小货币单位的整数，筛选截至约定时刻（含）已到账的确认，再判断合计是否足额：

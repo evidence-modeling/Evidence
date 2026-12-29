@@ -16,7 +16,7 @@ const signed = `${payable}
 Assign(Person("小林", {domain: d}), b)
 Assign(Party("平台", {domain: d}), s)
 Deadline(bill, {after: bill.startedAt, within: Hours(24)})
-const flow = Story("购课", {context: c})
+const flow = Story("购课", {context: c, provenance: "simulation"})
 const signed = Perform(flow, contract, {id: "signed", actor: b, target: s, activity: "签购", asOf: "2026-08-10T09:00:00+08:00"})`;
 const settlement = `${payable}
 const receipt = Confirmation(payment, "平台实收", {issuer: s, amount: MoneyType("CNY"), transaction: Text()})
@@ -122,8 +122,9 @@ Reference(review, post)`,
   'eml/money': {
     title: '人民币最小单位与结算取数',
     kind: 'guide',
-    text: `MoneyType("CNY") 声明金额字段，CNY(整数分) 构造金额，MinorUnits(金额) 取整数分。Collection(凭证定义) 取一个凭证集合；Sum(集合, 金额字段名)、Percentage(金额, 基点)、Min(金额, 金额) 组合结算。3000 基点是 30%。Unique(集合, 字段)、SameCourse(集合, 课程字段) 和 AllConfirmed(确认集合) 可核对唯一性、归属和到齐。
-分别记录实收、应付、已确认实付和结转，沿派生规则找到可查原件，按真实交易去重。少一张应付、预付或打款原件不能按零填补。`,
+    text: `MoneyType("CNY") 声明金额字段，CNY(整数分) 构造金额，MinorUnits(金额) 取整数分。整数和金额可分别同型加减；Multiply(整数或金额, 整数) 与 Divide(整数或金额, 整数) 保留被运算值的类型。除数不可为零；整数除法向零截断，金额必须除尽到分。分摊有余款时先核对约定，不自行取整或改填结果。
+标价写 Product 的 price；Perform 的 values 只写确属输入的金额，不手填派生总额。Derive 读取业务字段，不用常数公式代替记录。分别核对实收、应付、实付和结转，缺原件不能按零填补。
+Collection(凭证定义) 取凭证集合；用 Sum(集合, 金额字段名)、Percentage(金额, 基点) 和 Min(金额, 金额) 组合结算。3000 基点是 30%。Unique(集合, 字段)、SameCourse(集合, 课程字段) 和 AllConfirmed(确认集合) 核对唯一性、归属和到齐，沿派生结果追查原件并按交易去重。`,
     related: [
       { path: 'eml/rules', when: '把结算式绑定到目标字段' },
       { path: 'patterns/sales', when: '区分应付、付款与实收原件' },
@@ -131,6 +132,16 @@ Reference(review, post)`,
     ],
     eml: [
       { program: settlement },
+      {
+        program: `${roles}
+Assign(Person("小林", {domain: d}), b)
+Assign(Party("平台", {domain: d}), s)
+const course = Product("入门课", {domain: d})
+const order = Contract(c, "购课协议", {buyer: b, seller: s, subject: course, quantity: Integer(), unitPrice: MoneyType("CNY"), total: MoneyType("CNY")})
+Derive(order.total, Multiply(order.unitPrice, order.quantity))
+const flow = Story("按份购课", {context: c, provenance: "simulation"})
+Perform(flow, order, {id: "sign", actor: b, target: s, activity: "签购", asOf: "2026-08-10T09:00:00+08:00", values: {quantity: 3, unitPrice: CNY(1500)}})`,
+      },
       {
         program: 'MoneyType("EUR")',
         rejection: { status: 'invalid', code: 'money.currency' },
@@ -141,7 +152,7 @@ Reference(review, post)`,
     title: '时点、时长与截止规则',
     kind: 'guide',
     text: `Timestamp() 声明时间字段；Hours(整数)、Minutes(整数) 构造时长；Deadline(target, {after: source.field, within: duration}) 从原件时点推截止。不要从截止字段循环推导截止。Clock() 取有明确时点的当前步骤或推演时钟，不读系统时间；LessThan、LessOrEqual、GreaterThan、GreaterOrEqual 比较同型时点、时长或整数。
-演练使用带时区的 ISO 8601 时点；业务资料只有日期时不能猜实际时分。分别核对出账、付出和到账时间。`,
+演练使用带时区的 ISO 8601 时点；业务资料只有日期时不能猜实际时分。分别核对出账、付出和到账时间。若 Request 没有派生截止，新模拟步骤的 Perform 用 values.expiredAt 提供晚于开始时点的样本；有 Deadline 等派生规则就省略该值。不为补样本编造业务期限或新增 Deadline。`,
     related: [
       { path: 'eml/breach', when: '以明确截止比较逾期或断更' },
       { path: 'eml/journey', when: '为具体步骤设置演练时点' },
@@ -163,16 +174,18 @@ Require("期限内付款", {kind:"precondition", event:"before_emit", subject:pa
     title: '故事、步骤与组合旅程',
     kind: 'guide',
     text: `Story(title, {context: context, provenance?})；FindStory(title)；Perform(story, evidence, {id: id, actor: actor, activity: activity, narration?, asOf?, values?, basedOn?, target?, provenance?})；Step(story, stableId)；Journey(title, rootStory)；Use(story, provider, {as?, through?})。basedOn 指向同笔交接中实际用到的上游步骤。
-虚拟首稿在 Story 标注 provenance:"simulation"；向未标注的故事加虚拟步骤，则在 Perform 标注。模板不是旅程里的实例；定位已选步骤靠核对过的 storyTitle、stepId 与实例路径，显示序号不是实例标识。只改一个实例时不要改共享模板。`,
+虚拟首稿在 Story 标注 provenance:"simulation"；向未标注的故事加虚拟步骤，则在 Perform 标注。新模拟步骤可选遵守约定、前后一致的样本时点。values 只填必要输入和外部观察值（例如能力输出）；无输入则省略。引用、系统时标和派生值由回放补全：下例账单有 Deadline，不填 expiredAt；改数量或单价也不手填总额。
+模板不是旅程里的实例；用已核对的 storyTitle、stepId 与实例路径定位，不用显示序号当标识。只改一个实例时不要改共享模板。`,
     related: [
       { path: 'eml/edit', when: '定向修改这一步的样本或时点' },
+      { path: 'eml/time', when: '分辨需要输入与由规则派生的截止' },
       { path: 'methods/rehearsal', when: '用流程 ref 正式回放或只读推演' },
       { path: 'patterns/repair-return', when: '需要一份模拟故事和完整凭证链' },
     ],
     eml: [
       {
         program: `${signed}
-const fulfillment = Story("登记账单", {context: c})
+const fulfillment = Story("登记账单", {context: c, provenance: "simulation"})
 const order = Use(fulfillment, flow, {as: "ordering", through: Step(flow, "signed")})
 Perform(fulfillment, bill, {id: "bill", actor: s, activity: "开票", asOf: "2026-08-10T09:01:00+08:00", values: {amount: CNY(3900)}, basedOn: [Step(order, "signed")]})
 Journey("验证购课", fulfillment)`,
@@ -204,7 +217,7 @@ Counterexample(step, {id: "short-return", title: "只返还一件不能结单", 
       {
         program: `${signed}
 const issued = Perform(flow, bill, {id: "bill", actor: s, activity: "开票", asOf: "2026-08-10T09:01:00+08:00", values: {amount: CNY(3900)}, basedOn: [signed]})
-const branch = Story("付款超期支线", {context: c, fork: issued, asOf: "2026-08-11T09:02:00+08:00"})
+const branch = Story("付款超期支线", {context: c, provenance: "simulation", fork: issued, asOf: "2026-08-11T09:02:00+08:00"})
 Perform(branch, payment, {id: "late", actor: b, activity: "逾期付款", asOf: "2026-08-11T09:03:00+08:00", basedOn: [issued]})`,
       },
     ],

@@ -14,6 +14,7 @@ import {
   fragmentCoverage,
 } from './fragmentCoverage.js';
 import { findOccurrence } from './inspectEvidence.js';
+import { describeMissingStoryInput } from './storyInputs.js';
 import {
   createSnapshotReplay,
   type SnapshotReplay,
@@ -57,14 +58,6 @@ function sameGap(a: Gap, b: Gap): boolean {
     a.ruleRef === b.ruleRef &&
     a.dispatchKey === b.dispatchKey &&
     (a.dispatchKey !== undefined || a.message === b.message)
-  );
-}
-
-function question(code: string) {
-  return (
-    code === 'missing_as_of' ||
-    code === 'missing' ||
-    code === 'missing-observation'
   );
 }
 
@@ -314,9 +307,43 @@ export function rehearseCandidate(
           : undefined;
       const step = fact && 'stepId' in fact ? fact : undefined;
       const introduced = !prior.some((g) => sameGap(gap, g));
+      const missingKind =
+        code === 'missing_as_of'
+          ? 'clock'
+          : code === 'missing'
+            ? 'input'
+            : code === 'missing-observation'
+              ? 'observation'
+              : undefined;
+      const story =
+        missingKind && step
+          ? candidate.stories.find(({ id }) => id === step.storyId)
+          : undefined;
+      const authoredStep = story?.steps.find(({ id }) => id === step?.stepId);
+      const missing =
+        missingKind &&
+        describeMissingStoryInput(
+          before,
+          missingKind,
+          story &&
+            authoredStep && {
+              storyId: story.id,
+              stepId: authoredStep.id,
+              title: story.title,
+              activity: authoredStep.activity,
+              simulation:
+                story.provenance === 'simulation' ||
+                authoredStep.provenance === 'simulation',
+            },
+          gap.input,
+        );
       report.gaps.push({
         code,
-        message,
+        message: !missing
+          ? message
+          : missing.sample
+            ? '缺少演练样本。'
+            : missing.message,
         introduced,
         ...(step && { stepId: step.stepId }),
       });
@@ -339,17 +366,11 @@ export function rehearseCandidate(
         flow?.origin ??
         plan.commands[0].origin;
       if (origin.kind !== 'eml') throw Error('EML 计划缺少源码位置。');
-      const missing = question(code);
-      const detail =
-        code === 'missing_as_of' ? '这一步的演练时点是什么？' : message;
-      const subject =
-        missing && step
-          ? (candidate.stories.find((s) => s.id === step.storyId)?.title ??
-            title)
-          : title;
-      (missing ? questions : diagnostics).push({
+      (missing && !missing.sample ? questions : diagnostics).push({
         code: `rehearsal.${code}`,
-        message: `「${subject}」${step ? `步骤 ${step.stepId}` : ''}：${detail}`,
+        message: missing
+          ? missing.message
+          : `「${title}」${step ? `步骤 ${step.stepId}` : ''}：${message}`,
         line: origin.line,
         column: origin.column,
       });

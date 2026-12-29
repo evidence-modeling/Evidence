@@ -122,6 +122,13 @@ export function diagnosticGuide(code: string): string | undefined {
   ) {
     return 'diagnostics/references';
   }
+  if (
+    code === 'rehearsal.missing_as_of' ||
+    code === 'rehearsal.missing' ||
+    code === 'rehearsal.missing-observation'
+  ) {
+    return 'diagnostics/repair';
+  }
   const dot = code.indexOf('.');
   if (dot < 0) return undefined;
   const family = code.slice(0, dot);
