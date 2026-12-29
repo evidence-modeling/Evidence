@@ -7,7 +7,6 @@ import {
   shortcutLabel,
   cn,
 } from '@evidence/desktop-ui-kit';
-import { AiModelStatusPill } from '../settings/AiModelStatusPill';
 import { SettingsButton } from '../settings/SettingsButton';
 
 export function DashboardNavbar({
@@ -47,7 +46,6 @@ export function DashboardNavbar({
         </span>
       </div>
       <div className="evidence-no-drag flex flex-wrap items-center gap-2.5">
-        <AiModelStatusPill compact />
         <SettingsButton />
         <Button
           aria-keyshortcuts={ariaShortcuts(commandKeys.openProject)}

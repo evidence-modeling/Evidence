@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CircleAlert } from 'lucide-react';
 import type {
   EvidenceProjectSummary,
   ProjectTemplateId,
@@ -12,8 +11,8 @@ import type {
 import {
   activeCommandLayer,
   Button,
-  cn,
   useCommandHotkeys,
+  WorkbenchDialog,
 } from '@evidence/desktop-ui-kit';
 import { commandDefinitions } from '../state/commandRegistry';
 import { CreateProjectModal } from '../components/dashboard/CreateProjectModal';
@@ -57,21 +56,26 @@ export function DashboardScreen() {
   const [createRequest, setCreateRequest] = useState<{
     template: ProjectTemplateId;
     open: boolean;
+    hasUnsentSource: boolean;
   }>();
-  const createTemplate = createRequest?.open
-    ? createRequest.template
-    : undefined;
-  const setCreateTemplate = useCallback(
-    (template: ProjectTemplateId) => setCreateRequest({ template, open: true }),
-    [],
-  );
+  const [openRequest, setOpenRequest] = useState<{
+    rootPath: string;
+    open: boolean;
+  }>();
+  const modalOpen = createRequest?.open || openRequest?.open;
+  const setCreateTemplate = (template: ProjectTemplateId) =>
+    setCreateRequest({
+      template,
+      open: true,
+      hasUnsentSource: composer.current?.hasSource() === true,
+    });
   const [composerBusy, setComposerBusy] = useState(false);
-  const [ignoreAi, setIgnoreAi] = useState(false);
   const returning = projects.length > 0;
   const busy = openingPath !== undefined || composerBusy;
   const catalog = useMemo(() => businessStarters(templates ?? []), [templates]);
   const { suggested } = catalog;
   const defaultProjectsDir = local?.preferences.defaultProjectsDir;
+  const closesOnOpen = local?.preferences.closeDashboardOnOpen !== false;
 
   useEffect(() => {
     let active = true;
@@ -135,7 +139,7 @@ export function DashboardScreen() {
   }, []);
 
   const openProject = useCallback(
-    async (rootPath?: string) => {
+    async (rootPath?: string, confirmed = false) => {
       if (opening.current) return;
       opening.current = true;
       setError(undefined);
@@ -151,6 +155,10 @@ export function DashboardScreen() {
           rootPath = picked.rootPath;
           setOpeningPath(rootPath);
         }
+        if (!confirmed && closesOnOpen && composer.current?.hasSource()) {
+          setOpenRequest({ rootPath, open: true });
+          return;
+        }
         const result = await api.open(rootPath);
         if (!result.success) throw new Error(result.error);
         await api.openEditorWindow(result.project.rootPath);
@@ -162,7 +170,7 @@ export function DashboardScreen() {
         setOpeningPath(undefined);
       }
     },
-    [rememberProject],
+    [closesOnOpen, rememberProject],
   );
 
   const removeProject = async (rootPath: string) => {
@@ -219,7 +227,7 @@ export function DashboardScreen() {
     ['dashboard.recent-open', 0],
   ] as const;
   const available = (event: KeyboardEvent) =>
-    !createTemplate &&
+    !modalOpen &&
     !activeCommandLayer(event.target instanceof Element ? event.target : null);
   useCommandHotkeys([
     ...dashboardCommands.flatMap(([id, action]) =>
@@ -262,7 +270,7 @@ export function DashboardScreen() {
       <div
         className="flex h-full flex-col bg-background"
         data-dashboard
-        inert={createTemplate !== undefined || undefined}
+        inert={modalOpen || undefined}
       >
         <DashboardNavbar
           isMac={isMac}
@@ -270,14 +278,15 @@ export function DashboardScreen() {
           onOpen={() => void openProject()}
         />
         <main className="min-h-0 flex-1 overflow-y-auto">
-          <div
-            className={cn(
-              'mx-auto flex w-full flex-col px-6 pb-5 md:px-9',
-              returning
-                ? 'max-w-[1192px] gap-5 pt-8'
-                : 'max-w-[1112px] gap-3 pt-3 [@media(min-height:720px)]:gap-5 [@media(min-height:720px)]:pt-[clamp(1rem,calc(20dvh-8rem),4rem)]',
-            )}
-          >
+          <div className="mx-auto flex w-full max-w-[840px] flex-col gap-3 px-6 pt-5 pb-5 md:px-9 [@media(min-height:760px)]:gap-4 [@media(min-height:760px)]:pt-8">
+            <div className="flex flex-col gap-1.5">
+              <h1 className="text-3xl font-semibold tracking-tight">
+                讲讲你的业务
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                从一笔真实的生意讲起。谁做了什么，后来发生了什么？
+              </p>
+            </div>
             {error && (
               <p
                 role="alert"
@@ -286,82 +295,30 @@ export function DashboardScreen() {
                 {error}
               </p>
             )}
-            {recentsError && (
-              <p
-                role="alert"
-                className="text-xs wrap-anywhere text-destructive"
-              >
-                {recentsError}
-              </p>
-            )}
-            {recentsLoading ? (
-              <p role="status" className="text-xs text-muted-foreground">
-                正在读取最近项目…
-              </p>
-            ) : (
-              <>
-                {!returning ? (
-                  <div className="flex flex-col gap-1.5 text-center [@media(max-height:639px)]:sr-only">
-                    <h1 className="text-2xl font-semibold">
-                      从业务原文开始构建你的履约模型
-                    </h1>
-                    <p className="text-[13px] text-muted-foreground">
-                      粘贴需求或拖入合同，在本机匹配业务模式。也可以选择下方模板直接建模。
-                    </p>
-                  </div>
-                ) : (
-                  <h1 className="sr-only">Evidence Studio 首页</h1>
-                )}
-                {ai?.status && !ai.aiConfigured && !ignoreAi && (
-                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs">
-                    <CircleAlert
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-primary"
-                    />
-                    <p className="mr-auto">
-                      <strong>AI 尚未配置。</strong> 配置后可让 AI
-                      起草，也可以先带着原文进入画布。
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      onClick={ai.openSettings}
-                    >
-                      立即配置
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => setIgnoreAi(true)}
-                    >
-                      忽略
-                    </Button>
-                  </div>
-                )}
-                <DashboardAiComposer
-                  ref={composer}
-                  canCollapse={returning}
-                  disabled={openingPath !== undefined}
-                  aiConfigured={ai?.aiConfigured === true}
-                  shortcut={shortcut}
-                  onCreated={rememberProject}
-                  onBusyChange={setComposerBusy}
-                />
-                {returning && (
-                  <RecentProjectsSection
-                    ref={recentList}
-                    projects={projects}
-                    openingPath={openingPath}
-                    disabled={busy}
-                    homeDirectory={local?.homeDirectory}
-                    shortcut={shortcut}
-                    onOpen={(rootPath) => void openProject(rootPath)}
-                    onRemove={(rootPath) => void removeProject(rootPath)}
-                    onReveal={(rootPath) => void revealProject(rootPath)}
-                  />
-                )}
+            <DashboardAiComposer
+              ref={composer}
+              disabled={openingPath !== undefined}
+              aiConfigured={ai?.aiConfigured === true}
+              configureAi={
+                ai?.status && !ai.aiConfigured
+                  ? {
+                      notice:
+                        ai.status.error || ai.status.notice
+                          ? 'AI 配置不可用。'
+                          : 'AI 尚未配置。',
+                      open: ai.openSettings,
+                    }
+                  : undefined
+              }
+              shortcut={shortcut}
+              onCreated={rememberProject}
+              onBusyChange={setComposerBusy}
+            />
+            <details>
+              <summary className="cursor-pointer rounded-sm text-sm font-medium text-secondary-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                从模板开始
+              </summary>
+              <div className="pt-2">
                 <BusinessStarters
                   catalog={catalog}
                   disabled={busy}
@@ -372,30 +329,57 @@ export function DashboardScreen() {
                 {templatesError && (
                   <p
                     role="alert"
-                    className="text-xs wrap-anywhere text-destructive"
+                    className="mt-2 text-xs wrap-anywhere text-destructive"
                   >
                     {templatesError}
                   </p>
                 )}
                 {!templates && !templatesError && (
-                  <p role="status" className="text-xs text-muted-foreground">
+                  <p
+                    role="status"
+                    className="mt-2 text-xs text-muted-foreground"
+                  >
                     正在读取起点模板…
                   </p>
                 )}
-              </>
+              </div>
+            </details>
+            {recentsError && (
+              <p
+                role="alert"
+                className="text-xs wrap-anywhere text-destructive"
+              >
+                {recentsError}
+              </p>
+            )}
+            {recentsLoading && (
+              <p role="status" className="text-xs text-muted-foreground">
+                正在读取最近项目…
+              </p>
+            )}
+            {returning && (
+              <RecentProjectsSection
+                ref={recentList}
+                projects={projects}
+                openingPath={openingPath}
+                disabled={busy}
+                homeDirectory={local?.homeDirectory}
+                shortcut={shortcut}
+                onOpen={(rootPath) => void openProject(rootPath)}
+                onRemove={(rootPath) => void removeProject(rootPath)}
+                onReveal={(rootPath) => void revealProject(rootPath)}
+              />
             )}
           </div>
         </main>
         <DashboardFooter
           preferences={local?.preferences}
           disabled={savingPreferences || busy}
-          shortcut={shortcut}
-          hasRecents={returning}
           onChange={(patch) => void updatePreferences(patch)}
         />
       </div>
       <DashboardDropOverlay
-        disabled={busy || recentsLoading || createTemplate !== undefined}
+        disabled={busy || Boolean(modalOpen)}
         onFolder={dropFolder}
         onFiles={dropFiles}
         onError={setError}
@@ -408,6 +392,7 @@ export function DashboardScreen() {
           templates={templates}
           baseDirectory={defaultProjectsDir}
           homeDirectory={local?.homeDirectory}
+          warnUnsentSource={closesOnOpen && createRequest.hasUnsentSource}
           onCreated={rememberProject}
           onClose={() =>
             setCreateRequest(
@@ -418,6 +403,39 @@ export function DashboardScreen() {
             setCreateRequest((request) => (request?.open ? request : undefined))
           }
         />
+      )}
+      {openRequest && (
+        <WorkbenchDialog
+          size="md"
+          open={openRequest.open}
+          busy={false}
+          title="尚有未发送的原文"
+          description="打开项目后首页将关闭，这段原文不会保存或发送。"
+          onClose={() => setOpenRequest({ ...openRequest, open: false })}
+          onExited={() =>
+            setOpenRequest((request) => (request?.open ? request : undefined))
+          }
+        >
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              data-dialog-autofocus=""
+              onClick={() => setOpenRequest({ ...openRequest, open: false })}
+            >
+              返回原文
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                setOpenRequest({ ...openRequest, open: false });
+                void openProject(openRequest.rootPath, true);
+              }}
+            >
+              继续打开
+            </Button>
+          </div>
+        </WorkbenchDialog>
       )}
     </>
   );

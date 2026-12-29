@@ -71,7 +71,7 @@ export function RecentProjectsSection({
         target !== search.current &&
         !row &&
         target.closest(
-          'input, textarea, select, button, a[href], [contenteditable], [role="menu"], [role="menuitem"]',
+          'input, textarea, select, button, summary, a[href], [contenteditable], [role="menu"], [role="menuitem"]',
         )
       )
         return;

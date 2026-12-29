@@ -26,6 +26,7 @@ export interface CreateProjectModalProps {
   initialTemplateId: ProjectTemplateId;
   homeDirectory?: string;
   baseDirectory?: string;
+  warnUnsentSource?: boolean;
   onCreated: (project: EvidenceProjectSummary) => void;
   onClose: () => void;
   open?: boolean;
@@ -38,6 +39,7 @@ export const CreateProjectModal = ({
   initialTemplateId,
   homeDirectory,
   baseDirectory,
+  warnUnsentSource,
   onCreated,
   onClose,
   open,
@@ -154,6 +156,11 @@ export const CreateProjectModal = ({
             {error}
           </p>
         )}
+        {warnUnsentSource && (
+          <p className="text-xs text-muted-foreground">
+            打开工作台后首页将关闭，未发送的原文不会保存或发送。
+          </p>
+        )}
         <div className="flex justify-end gap-2">
           <Button type="button" disabled={blocked} onClick={onClose}>
             取消
@@ -165,7 +172,13 @@ export const CreateProjectModal = ({
             disabled={blocked || (!created && !location.destination)}
             loading={busy}
           >
-            {created ? '重试打开工作台' : '创建并打开工作台'}
+            {warnUnsentSource
+              ? created
+                ? '放弃原文并重试打开'
+                : '放弃原文并创建'
+              : created
+                ? '重试打开工作台'
+                : '创建并打开工作台'}
           </Button>
         </div>
       </form>

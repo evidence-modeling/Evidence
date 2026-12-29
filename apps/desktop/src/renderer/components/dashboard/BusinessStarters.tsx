@@ -57,7 +57,7 @@ export function BusinessStarters({
           id="business-starters-title"
           className="mr-auto text-sm font-semibold"
         >
-          从业务模式开始
+          业务模板
         </h2>
         {standalone.map(({ id, name }) => (
           <Button

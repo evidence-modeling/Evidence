@@ -99,7 +99,7 @@ export function DashboardDropOverlay({
         <Upload aria-hidden="true" className="size-8 text-primary" />
         <p className="text-lg font-semibold">放下业务文档或项目目录</p>
         <p className="text-sm text-muted-foreground">
-          文档将载入起草区；包含 .evidence/model 的项目将直接打开。
+          文档会添加到原文，项目目录可在工作台中打开。
         </p>
       </div>
     </div>

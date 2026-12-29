@@ -1,44 +1,21 @@
 import { History, Square, SquareCheck } from 'lucide-react';
-import { Button, Kbd } from '@evidence/desktop-ui-kit';
+import { Button } from '@evidence/desktop-ui-kit';
 import type { AppPreferences } from '@evidence/desktop-contracts/settings';
 import { version } from '../../../../package.json';
 
 export function DashboardFooter({
   preferences,
   disabled,
-  shortcut,
-  hasRecents,
   onChange,
 }: {
   preferences?: AppPreferences;
   disabled: boolean;
-  shortcut: string;
-  hasRecents: boolean;
   onChange: (patch: Partial<AppPreferences>) => void;
 }) {
   const CloseIcon = preferences?.closeDashboardOnOpen ? SquareCheck : Square;
   return (
     <footer className="flex min-h-dashboard-footer-height shrink-0 flex-wrap items-center gap-x-3 border-t border-border bg-surface px-4 text-[11px] text-muted-foreground">
-      <span className="mr-auto">v{version} · 履约建模法</span>
-      <div
-        className="flex flex-wrap items-center gap-3"
-        aria-label="快捷键提示"
-      >
-        <span>
-          <Kbd>{shortcut}O</Kbd> 打开
-        </span>
-        <span>
-          <Kbd>{shortcut}I</Kbd> AI 建模
-        </span>
-        {hasRecents && (
-          <span>
-            <Kbd>{shortcut}F</Kbd> 过滤
-          </span>
-        )}
-        <span>
-          <Kbd>{shortcut},</Kbd> 设置
-        </span>
-      </div>
+      <span className="mr-auto">v{version}</span>
       {preferences && (
         <div className="flex items-center gap-1">
           <Button
