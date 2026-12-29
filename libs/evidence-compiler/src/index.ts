@@ -36,6 +36,7 @@ import {
   contract,
   deadline,
   declareFields,
+  deliveryOf,
   fulfillment,
   product,
   supportingEvidence,
@@ -280,14 +281,33 @@ function builtin(
     }
     case 'CapabilityOutput':
       return capabilityOutput(plan, call, a, b, c);
-    case 'Change':
+    case 'Change': {
+      const entity = entityAt(call, a);
+      const options = record(call, b, ['label', 'access', 'delivery']);
+      if (options.size !== 1)
+        reject(
+          call,
+          'change.field',
+          '每条 Change 只修改一项：label、access 或 delivery。',
+        );
+      const access = options.get('access');
+      if (access !== undefined)
+        return ref(
+          plan.changePolicy(origin(call), entity.id, {
+            access: access === false ? null : resourceAccess(call, access)!,
+          }),
+        );
+      const delivery = options.get('delivery');
+      if (delivery !== undefined)
+        return ref(
+          plan.changePolicy(origin(call), entity.id, {
+            delivery: delivery === false ? null : deliveryOf(call, delivery),
+          }),
+        );
       return ref(
-        plan.rename(
-          origin(call),
-          entityAt(call, a),
-          text(call, record(call, b, ['label']).get('label')),
-        ),
+        plan.rename(origin(call), entity, text(call, options.get('label'))),
       );
+    }
     case 'Assign':
     case 'Reference':
     case 'Sign': {

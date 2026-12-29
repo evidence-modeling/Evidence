@@ -384,6 +384,8 @@ export function differences(
             'sourceRef',
             'targetRef',
             'representativeRefs',
+            'access',
+            'delivery',
             'expression',
             'title',
             'provenance',
@@ -417,6 +419,7 @@ export function differences(
       const a = Reflect.get(previous, field),
         b = Reflect.get(value, field);
       if (equalJsonData(a, b)) continue;
+      if (field === 'access' || field === 'delivery') approvals.add(item);
       if (
         kind === 'story' &&
         (field === 'steps' || field === 'scenes' || field === 'queries') &&

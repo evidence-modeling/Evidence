@@ -26,6 +26,8 @@ import {
   RuleASTSchema,
   type RuleAST,
   type AttributeAST,
+  type ParticipantAccess,
+  type Delivery,
   type DomainModelDocument,
   type EntityAST,
   type RelationshipAST,
@@ -438,17 +440,7 @@ export class PlanBuilder {
           );
       }
       if (fields.category === 'participant') {
-        for (const grant of fields.access ?? []) {
-          if (grant.scope === 'public') continue;
-          for (const ref of grant.roleRefs) {
-            if (grant.operation === 'read' || grant.operation === 'list') {
-              if (!isPartyRole(this.resolve(pos, ref, 'role')))
-                reject(pos, 'type.entity', '读取操作需要当事方角色。');
-            } else this.partyRole(pos, ref, context.id);
-          }
-          if ('entitlementTypeRef' in grant)
-            this.resolve(pos, grant.entitlementTypeRef, 'participant');
-        }
+        this.checkAccess(pos, context.id, fields.access);
       } else if (fields.category === 'evidence') {
         for (const id of fields.roleRefs ?? [])
           this.partyRole(pos, id, context.id);
@@ -533,6 +525,55 @@ export class PlanBuilder {
         '请选本上下文的当事方角色。同一主体可复用原 Party，按实际职责绑定本地角色；合同身份不授予领域写权限。',
       );
     return role.id;
+  }
+  private checkAccess(
+    pos: CommandOrigin,
+    contextId: string,
+    access?: ParticipantAccess[],
+  ) {
+    for (const grant of access ?? []) {
+      if (grant.scope === 'public') continue;
+      for (const ref of grant.roleRefs) {
+        if (grant.operation === 'read' || grant.operation === 'list') {
+          if (!isPartyRole(this.resolve(pos, ref, 'role')))
+            reject(pos, 'type.entity', '读取操作需要当事方角色。');
+        } else this.partyRole(pos, ref, contextId);
+      }
+      if ('entitlementTypeRef' in grant)
+        this.resolve(pos, grant.entitlementTypeRef, 'participant');
+    }
+  }
+  changePolicy(
+    pos: CommandOrigin,
+    id: string,
+    policy:
+      | { access: ParticipantAccess[] | null }
+      | { delivery: Delivery | null },
+  ) {
+    const entity = this.resolve(pos, id);
+    if (this.created.has(id)) reject(pos, 'change.new', '请直接修改创建语句。');
+    if ('access' in policy) {
+      if (entity.category !== 'participant')
+        reject(pos, 'type.entity', '只有领域资源可声明操作授权。');
+      const access = policy.access ?? undefined;
+      this.checkAccess(pos, entity.contextRef, access);
+      this.entities.set(id, { ...entity, access });
+      this.emit(pos, { op: 'change_access', ref: id, ...policy }, id);
+    } else {
+      if (
+        entity.category !== 'evidence' ||
+        entity.kind !== 'fulfillment_confirmation'
+      )
+        reject(pos, 'type.entity', '只有履约确认可声明交付关联。');
+      const delivery = policy.delivery ?? undefined;
+      if (delivery) {
+        this.resolve(pos, delivery.requestRef, 'evidence');
+        this.resolve(pos, delivery.resourceRef, 'participant');
+      }
+      this.entities.set(id, { ...entity, delivery });
+      this.emit(pos, { op: 'change_delivery', ref: id, ...policy }, id);
+    }
+    return this.resolve(pos, id);
   }
   rename(pos: CommandOrigin, entity: EntityAST, label: string) {
     entity = this.resolve(pos, entity.id);

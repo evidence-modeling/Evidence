@@ -187,6 +187,8 @@ const operatorGroups: Record<NonNullable<Item['operator']>, string> = {
   represent: '业务关系与授权',
   revoke_representation: '业务关系与授权',
   declare_fields: '业务字段与名称',
+  change_access: '业务关系与授权',
+  change_delivery: '业务关系与授权',
   rename: '业务字段与名称',
   author_sources: '故事编排',
   story: '故事编排',

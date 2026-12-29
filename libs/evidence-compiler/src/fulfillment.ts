@@ -146,6 +146,39 @@ export function declareFields(
 ) {
   return planFields(plan, origin(pos), entity, fields(pos, options));
 }
+export function deliveryOf(
+  pos: Position,
+  value: Value | undefined,
+  parent?: EvidenceEntityAST,
+) {
+  const delivery = record(pos, value, [
+    ...(parent ? [] : ['request']),
+    'resource',
+    'requestUse',
+    'resultUse',
+    'sharedUses',
+    'invariantRefs',
+  ]);
+  const request = parent ?? entityAt(pos, delivery.get('request'), 'evidence');
+  if (request.kind !== 'fulfillment_request')
+    reject(pos, 'confirmation.delivery', '交付确认须直接引用开通请求。');
+  return {
+    requestRef: request.id,
+    resourceRef: entityAt(pos, delivery.get('resource'), 'participant').id,
+    requestUse: factId(pos, delivery.get('requestUse')),
+    resultUse: factId(pos, delivery.get('resultUse')),
+    ...(delivery.has('sharedUses') && {
+      sharedUses: list(pos, delivery.get('sharedUses')).map((item) =>
+        factId(pos, item),
+      ),
+    }),
+    ...(delivery.has('invariantRefs') && {
+      invariantRefs: list(pos, delivery.get('invariantRefs')).map((item) =>
+        text(pos, item),
+      ),
+    }),
+  };
+}
 export function fulfillment(
   plan: PlanBuilder,
   pos: Position,
@@ -157,16 +190,8 @@ export function fulfillment(
   const issuer = partyRole(pos, options.get('issuer'));
   if (!request) {
     const delivery = options.has('delivery')
-      ? record(pos, options.get('delivery'), [
-          'resource',
-          'requestUse',
-          'resultUse',
-          'sharedUses',
-          'invariantRefs',
-        ])
+      ? deliveryOf(pos, options.get('delivery'), parent)
       : undefined;
-    if (delivery && parent.kind !== 'fulfillment_request')
-      reject(pos, 'confirmation.delivery', '交付确认须直接引用开通请求。');
     const option = options.get('callbacks');
     const callbacks =
       typeof option === 'object' && option.tag === 'list'
@@ -183,25 +208,7 @@ export function fulfillment(
       parent,
       label,
       issuer,
-      ...(delivery && {
-        delivery: {
-          requestRef: parent.id,
-          resourceRef: entityAt(pos, delivery.get('resource'), 'participant')
-            .id,
-          requestUse: factId(pos, delivery.get('requestUse')),
-          resultUse: factId(pos, delivery.get('resultUse')),
-          ...(delivery.has('sharedUses') && {
-            sharedUses: list(pos, delivery.get('sharedUses')).map((item) =>
-              factId(pos, item),
-            ),
-          }),
-          ...(delivery.has('invariantRefs') && {
-            invariantRefs: list(pos, delivery.get('invariantRefs')).map(
-              (item) => text(pos, item),
-            ),
-          }),
-        },
-      }),
+      ...(delivery && { delivery }),
       callbacks: callbacks?.map((role) =>
         entityAt(pos, role, 'role', 'third_party'),
       ),

@@ -487,6 +487,26 @@ export function describePlan(
           ),
         );
         break;
+      case 'change_access':
+        items.push(
+          write(
+            `修改《${name(c.ref)}》操作授权`,
+            c.access
+              ?.map((grant) => `${grant.operation} · ${grant.scope}`)
+              .join('、') ?? '移除全部授权',
+          ),
+        );
+        break;
+      case 'change_delivery':
+        items.push(
+          write(
+            `修改《${name(c.ref)}》交付关联`,
+            c.delivery
+              ? `${name(c.delivery.requestRef)} → ${name(c.delivery.resourceRef)}`
+              : '移除交付关联',
+          ),
+        );
+        break;
       case 'rename':
         items.push(
           write(

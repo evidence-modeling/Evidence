@@ -5,6 +5,8 @@ import {
   type DomainStory,
   type FulfillmentStory,
   type AttributeAST,
+  type ParticipantAccess,
+  type Delivery,
   type CapabilityOperationAST,
   type DisputePlayback,
   type DomainJourneyAST,
@@ -156,6 +158,8 @@ export type AuthoringCommand =
   | { op: 'assumption'; assumption: Omit<Assumption, 'id' | 'status'> }
   | { op: 'dispute'; dispute: Omit<DisputePlayback, 'id' | 'status'> }
   | { op: 'rename'; ref: string; label: string }
+  | { op: 'change_access'; ref: string; access: ParticipantAccess[] | null }
+  | { op: 'change_delivery'; ref: string; delivery: Delivery | null }
   | { op: 'declare_fields'; ref: string; fields: AttributeAST[] }
   | { op: 'story'; story: DomainStoryAST }
   | {

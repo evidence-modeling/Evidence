@@ -4,7 +4,10 @@ import {
   type AuthoringCommand,
 } from '@evidence/model-core/change-plan';
 import { addAttributeMutator } from '../mutations/attributeMutations.js';
-import { renameEntityMutator } from '../mutations/entityMutations.js';
+import {
+  renameEntityMutator,
+  updateEntityMutator,
+} from '../mutations/entityMutations.js';
 import { createTypedRelationshipMutator } from '../mutations/relationshipMutations.js';
 import { fail } from '../mutations/guards.js';
 import type { ExecutionContext } from './context.js';
@@ -19,6 +22,8 @@ export function applyGraphEdit(
         | 'represent'
         | 'revoke_representation'
         | 'declare_fields'
+        | 'change_access'
+        | 'change_delivery'
         | 'rename';
     }
   >,
@@ -96,6 +101,29 @@ export function applyGraphEdit(
           AttributeASTSchema.parse(ctx.bindFieldSource(field)),
         );
       positions.set(evidence.id, at);
+      break;
+    }
+    case 'change_access':
+    case 'change_delivery': {
+      const entity = ctx.resolve(cmd.ref);
+      if (cmd.op === 'change_access') {
+        if (entity.category !== 'participant')
+          fail('entity.shape', '只有领域资源可声明操作授权。');
+        updateEntityMutator(draft, entity.id, {
+          access: cmd.access === null ? undefined : ctx.bindAccess(cmd.access),
+        });
+      } else {
+        if (
+          entity.category !== 'evidence' ||
+          entity.kind !== 'fulfillment_confirmation'
+        )
+          fail('entity.shape', '只有履约确认可声明交付关联。');
+        updateEntityMutator(draft, entity.id, {
+          delivery:
+            cmd.delivery === null ? undefined : ctx.bindDelivery(cmd.delivery),
+        });
+      }
+      positions.set(entity.id, at);
       break;
     }
     case 'rename': {

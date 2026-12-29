@@ -96,6 +96,18 @@ export class ExecutionContext {
       : field;
   };
 
+  bindAccess(raw: unknown) {
+    return bindParticipantAccess(accessInput.parse(raw), this.id);
+  }
+  bindDelivery(raw: unknown) {
+    const delivery = deliveryInput.parse(raw);
+    return {
+      ...delivery,
+      requestRef: this.id(delivery.requestRef),
+      resourceRef: this.id(delivery.resourceRef),
+    };
+  }
+
   create(raw: AuthoringEntityCreation, parentRef?: string) {
     const {
       draft,
@@ -117,10 +129,6 @@ export class ExecutionContext {
       fields = role;
       capabilities = InitialCapabilitiesSchema.parse(declared);
     }
-    const delivery =
-      raw.category === 'evidence' && raw.delivery !== undefined
-        ? deliveryInput.parse(raw.delivery)
-        : undefined;
     const parsed = EntityCreationSchema.parse({
       ...fields,
       ...(Array.isArray(raw.attributes) &&
@@ -132,15 +140,12 @@ export class ExecutionContext {
       }),
       ...(raw.category === 'participant' &&
         raw.access !== undefined && {
-          access: bindParticipantAccess(accessInput.parse(raw.access), id),
+          access: this.bindAccess(raw.access),
         }),
-      ...(delivery && {
-        delivery: {
-          ...delivery,
-          requestRef: id(delivery.requestRef),
-          resourceRef: id(delivery.resourceRef),
-        },
-      }),
+      ...(raw.category === 'evidence' &&
+        raw.delivery !== undefined && {
+          delivery: this.bindDelivery(raw.delivery),
+        }),
       ...(raw.category === 'evidence' &&
         Array.isArray(raw.roleRefs) && { roleRefs: raw.roleRefs.map(id) }),
       ...(raw.category === 'evidence' &&

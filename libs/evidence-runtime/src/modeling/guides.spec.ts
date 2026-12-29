@@ -8,6 +8,7 @@ import {
 } from '@evidence/protocol/modeling';
 import { createEmptyDomainModel, digestCanonicalJson } from '@evidence/schema';
 import { expect, it } from 'vitest';
+import { differences } from './changes.js';
 import { References } from './inspect.js';
 import { rehearse } from './rehearse.js';
 import {
@@ -148,6 +149,65 @@ it('replays public browsing, a trial, payment, domain access and a receipt witho
   expect(result.results.at(-2)?.result).toMatchObject({
     data: { account: 'lin' },
   });
+});
+
+it('updates the saved subscription grant and restores its receipt against the same request', () => {
+  const initial = prepareExample(
+    openPage('patterns/subscription').examples![0]!,
+  );
+  const receipt = initial.entities.find((e) => e.label === '开通回执')!;
+  if (receipt.category !== 'evidence' || !receipt.delivery)
+    throw Error('Missing delivery');
+  const expected = receipt.delivery;
+  const session = createModelSession({ document: initial });
+  const remove = compileSource(
+    'Change(FindEvidence(FindContext("订阅"),"开通回执"),{delivery:false})',
+    { model: initial, base: session.version(), scope },
+  );
+  if (remove.status !== 'ready') throw Error(JSON.stringify(remove));
+  const removed = session.applyPlan(remove.plan, scope);
+  if (removed.status !== 'applied') throw Error(JSON.stringify(removed));
+  const { document } = removed;
+  expect(document.entities.find((e) => e.id === receipt.id)).not.toHaveProperty(
+    'delivery',
+  );
+  const compiled = compileSource(
+    `const d = FindContext("溪桥课堂")
+const c = FindContext("订阅")
+const right = FindProduct("阅读权益")
+Change(right,{access:[{operation:"create",scope:"global",roles:[FindRole(d,"权益管理员")]},{operation:"read",scope:"own",roles:[FindRole(d,"读者")]}]})
+Change(FindEvidence(c,"开通回执"),{delivery:{request:FindEvidence(c,"开通申请"),resource:right,requestUse:"request",resultUse:"access"}})`,
+    { model: document, base: session.version(), scope },
+  );
+  if (compiled.status !== 'ready') throw Error(JSON.stringify(compiled));
+  const saved = session.applyPlan(compiled.plan, scope);
+  if (saved.status !== 'applied') throw Error(JSON.stringify(saved));
+  expect(
+    saved.document.entities.find((e) => e.id === expected.resourceRef),
+  ).toMatchObject({
+    access: [{ operation: 'create' }, { operation: 'read', scope: 'own' }],
+  });
+  expect(
+    differences(document, saved.document, [], new References())
+      .requiredApprovals.map(({ summary }) => summary)
+      .sort(),
+  ).toEqual(['修改 · 开通回执', '修改 · 阅读权益']);
+  expect(
+    saved.document.entities.find((e) => e.id === receipt.id),
+  ).toMatchObject({ delivery: expected });
+  const [story] = storySources(saved.document).businessStories;
+  expect(
+    rehearseStory(saved.document, {
+      storyId: story.id,
+      inputs: {
+        article: {
+          id: 'article-1',
+          type: story.inputs.article,
+          data: { content: '免费节选' },
+        },
+      },
+    }).gaps,
+  ).toEqual([]);
 });
 
 it('keeps explicit order queries in position when a later turn changes an issuance', () => {

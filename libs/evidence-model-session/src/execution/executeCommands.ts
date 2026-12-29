@@ -136,6 +136,8 @@ export function executeCommands(
           case 'represent':
           case 'revoke_representation':
           case 'declare_fields':
+          case 'change_access':
+          case 'change_delivery':
           case 'rename':
             applyGraphEdit(ctx, cmd);
             break;

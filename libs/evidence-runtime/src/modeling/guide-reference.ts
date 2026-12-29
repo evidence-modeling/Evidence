@@ -310,9 +310,11 @@ Variation(baseStory, secondStory, {}) 关联独立第二例；kind 可为 "pre_c
     title: '改动已有对象、规则或单个步骤',
     kind: 'guide',
     text: `Change(target, {label: label}) 改显示名，Remove(target) 只移除明确对象、不级联。目标用已核对的确切名称或本轮句柄定位。用 Ref("id") 定位已有领域，id 替换成实际领域句柄；确需新领域才用 Context(label, {kind:"domain"})。
+修改既有操作授权或交付关联先 inspect detail，核对完整现值和作用范围，再预览并请求批准。每条 Change 只改一项，整项替换，保留其他仍需的操作。复用 patterns/subscription 的示例：用 FindProduct("阅读权益") 定位已有资源，Change(right,{access:[{operation:"create",scope:"global",roles:[operator]},{operation:"read",scope:"own",roles:[reader]}]})；Change(receipt,{delivery:{request:access,resource:right,requestUse:"request",resultUse:"access"}})。更新回执须显式给出原申请，其他选项同 Confirmation。仅在明确要求撤销整项时用 access:false 或 delivery:false。不能用修改授权来掩盖演练缺少主体或权益事实。
 ChangeStep(Step(FindFulfillmentStory("故事标题"), "稳定步骤 ID"), {values?, asOf?, remove?, activity?, narration?}) 只修改指定步骤；例如 {values:{returnedUnits: 2}} 只改返还数量，不重写其他值。规则先按归属与名称用 FindRule 定位，再 ChangeRule；公式修订不是改样本。execute 的源码补丁是修退回的稿件，不是更改已保存模型的 JSON 补丁。`,
     related: [
       { path: 'methods/local-edit', when: '核对选区、实例或原件字段' },
+      { path: 'patterns/subscription', when: '复用原申请、权益写入和开通回执' },
       { path: 'eml/rules', when: '需要 ChangeRule 或 Derive 签名' },
       { path: 'diagnostics/repair', when: '修补尚未通过检查的程序' },
     ],
