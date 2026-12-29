@@ -8,7 +8,7 @@ import { StoryReader } from './storyService.js';
 import { expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { readWorkspaceSnapshot } from './workspaces.js';
-import { projectFlow, runJourney, simulateStory } from './simulation.js';
+import { projectFlow, simulateStory } from './simulation.js';
 const root = resolve(
   import.meta.dirname,
   '../../evidence-model-core/tests/fixtures/regression/column-subscription',
@@ -17,7 +17,7 @@ it('replays the selected journey, preserving its authored business clock and fac
   const { document } = await readWorkspaceSnapshot(root);
   const original = structuredClone(document);
   const id = 'journey-subscribe-prepaid';
-  const { flow } = runJourney(root, document, id);
+  const { flow } = projectFlow(root, document, id);
   expect(flow.journey).toBe(true);
   expect(flow.flowId).toBe(id);
   const request = flow.steps.find(
@@ -29,12 +29,11 @@ it('replays the selected journey, preserving its authored business clock and fac
   const result = simulateStory(root, document, id, request.ref, triggers[0].id);
   expect(result.evaluation?.trigger.id).toBe(triggers[0].id);
   expect(document).toEqual(original);
-  expect(projectFlow(root, document, id).flow.steps).toEqual(flow.steps);
+  expect(
+    new StoryReader(document).read(id).flow.steps.map(({ ref }) => ref),
+  ).toEqual(flow.steps.map(({ ref }) => ref));
   expect(() => projectFlow(root, document, 'not-a-flow')).toThrow(
     'FLOW_NOT_FOUND',
-  );
-  expect(() => runJourney(root, document, 'subscribe-core')).toThrow(
-    'NOT_A_JOURNEY',
   );
 }, 15000);
 

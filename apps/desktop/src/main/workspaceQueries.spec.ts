@@ -556,7 +556,7 @@ it('keeps counterexample persistence and replay on the selected workspace revisi
   };
   invoke.mockResolvedValueOnce({ revision: 7, data: { results: [result] } });
   await expect(story.runCounterexamples(scope)).resolves.toEqual([result]);
-  expect(invoke.mock.calls.slice(1)).toEqual([
+  expect(invoke.mock.calls).toEqual([
     [
       'workspace:invoke',
       'workspace',
@@ -605,7 +605,7 @@ it('forwards only story locators and discards a receipt from a different revisio
     checkpointId: 'checkpoint',
   });
   await story.read({ ...input, ...extra });
-  expect(invoke.mock.calls.slice(1)).toEqual([
+  expect(invoke.mock.calls).toEqual([
     [
       'workspace:invoke',
       'old-handle',

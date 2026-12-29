@@ -98,45 +98,55 @@ try {
       rmSync(file);
     }
     const stories = json('story', '--format', 'json');
-    const expected = stories.find(
-      ({ source, scenes }) => source === 'authored' && scenes.length > 0,
+    const systems = json('story', '--system', '--format', 'json');
+    assert(stories.every(({ type }) => type === 'business_story'));
+    assert(
+      systems.every(({ type }) =>
+        ['domain_story', 'fulfillment_story'].includes(type),
+      ),
     );
-    assert(expected, `Missing authored story projections for ${name}`);
-    const { flowId } = expected;
+    const expected =
+      name === 'column-subscription'
+        ? stories.find(({ id }) => id === 'journey-subscribe-prepaid')
+        : systems.find(({ replay }) =>
+            replay.steps.some(({ receipt }) => receipt?.stepRef),
+          );
+    assert(expected, `Missing replay with receipts for ${name}`);
+    const { id: flowId } = expected;
     const story = await data('story.read', { flowId });
     assert.deepEqual(Object.keys(story).sort(), ['flow', 'projection']);
     assert.equal(story.flow.flowId, flowId);
-    const facts = ({ flowId, storyTitle, scenes }) => ({
-      flowId,
-      storyTitle,
-      scenes: scenes.map(({ stepRef, activity, timing }) => ({
-        stepRef,
-        activity,
-        timing,
-      })),
-    });
-    assert.deepEqual(facts(story.projection), facts(expected));
+    assert.equal(story.projection.storyTitle, expected.title);
     assert.equal(story.projection.prefixProgress, undefined);
     const delivery = await data('delivery.preview');
-    const analysis = delivery.storyAnalysis?.find(
+    const analysis = delivery.storyAnalysis.find(
       (item) => item.flowId === flowId,
     );
     assert(analysis, `Missing analysis for ${flowId} in ${name}`);
     const enriched = applyStoryAnalysis(story.projection, analysis);
-    assert.deepEqual(enriched.prefixProgress, expected.prefixProgress);
-    assert.deepEqual(enriched.gapSlots, expected.gapSlots);
-    assert.deepEqual(
-      enriched.scenes.map(({ acceptanceStatus }) => acceptanceStatus),
-      expected.scenes.map(({ acceptanceStatus }) => acceptanceStatus),
+    assert.deepEqual(enriched.prefixProgress, analysis.prefixProgress);
+    assert.deepEqual(enriched.gapSlots, analysis.gapSlots);
+    const receipts = new Map(
+      expected.replay.steps.flatMap(({ receipt }) =>
+        receipt?.stepRef ? [[receipt.stepRef, receipt]] : [],
+      ),
     );
+    const facts = ({
+      stepRef,
+      activity,
+      timing,
+      acceptanceStatus,
+      gapSlots,
+    }) => ({ stepRef, activity, timing, acceptanceStatus, gapSlots });
+    const scenes = enriched.scenes.filter(({ stepRef }) => stepRef);
+    assert(scenes.length, `Missing executed steps in ${flowId}`);
+    for (const scene of scenes) {
+      const receipt = receipts.get(scene.stepRef);
+      assert(receipt, `Missing CLI receipt ${scene.stepRef}`);
+      assert.deepEqual(facts(scene), facts(receipt));
+    }
     if (name === 'column-subscription') {
-      const flowId = 'journey-subscribe-prepaid';
-      const journey = await data('journey.run', { flowId });
-      assert.deepEqual(
-        { sourceDigest, ...journey },
-        json('journey', 'run', '--flow', flowId),
-      );
-      const request = journey.flow.steps.find(
+      const request = story.flow.steps.find(
         (s) => s.entityKind === 'fulfillment_request' && s.asOf,
       );
       assert(request, `Missing request with an authored time in ${flowId}`);
@@ -158,6 +168,11 @@ try {
     });
     const tree = hashes(a);
     assert.deepEqual(tree, hashes(b));
+    const published = JSON.parse(
+      readFileSync(join(b, '.evidence/stories/stories.json'), 'utf8'),
+    );
+    assert.deepEqual(published.businessStories, stories);
+    assert.deepEqual(published.systemStories, systems);
     assert.deepEqual(
       await data('delivery.diff'),
       json('diff', '--review-removals', '--format', 'json'),

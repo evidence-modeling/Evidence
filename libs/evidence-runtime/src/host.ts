@@ -64,7 +64,6 @@ export const capabilities: Method[] = [
   'story.counterexamples',
   'story.saveCounterexample',
   'story.runCounterexamples',
-  'journey.run',
   'delivery.preview',
   'delivery.context',
   'delivery.verify',

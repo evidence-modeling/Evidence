@@ -5,7 +5,7 @@ import {
   runBusinessCounterexamples,
   saveBusinessCounterexample,
 } from '../../businessCounterexamples.js';
-import { runJourney, simulateStory } from '../../simulation.js';
+import { simulateStory } from '../../simulation.js';
 import { reviewStoryChanges } from '../../storyChangeReview.js';
 import type { SessionHandlers } from '../request.js';
 
@@ -88,6 +88,4 @@ export const storyHandlers = {
     call.view({
       results: runBusinessCounterexamples(call.root, call.stories(), params.id),
     }),
-  'journey.run': (call, { params }) =>
-    call.view(runJourney(call.root, call.snapshot.document, params.flowId)),
 } satisfies Partial<SessionHandlers>;

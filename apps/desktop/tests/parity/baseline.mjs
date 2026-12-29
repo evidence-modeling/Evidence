@@ -96,7 +96,6 @@ try {
     'lineage',
     'model',
     'assumption',
-    'journey',
     'agent',
     'mcp',
     'app-server',
@@ -115,8 +114,12 @@ try {
     ).passed,
     false,
   );
-  const story = JSON.parse(runCli(project, 'story', '--format', 'json').stdout);
-  assert(story.some(({ flowId }) => flowId === 'payment'));
+  const stories = JSON.parse(
+    runCli(project, 'story', '--system', '--format', 'json').stdout,
+  );
+  const payment = stories.find(({ id }) => id === 'payment');
+  assert.equal(payment.type, 'fulfillment_story');
+  assert(payment.steps.some(({ operation }) => operation === 'issue'));
   runCli(project, 'export', '--verify', '--strict');
   assert.deepEqual(tree(project), manifest.source);
   const contract = join(project, '.evidence/delivery/release/openapi.json');
@@ -169,7 +172,7 @@ try {
   );
   for (const receipt of [
     'Pi model turn and MCP read passed',
-    'MCP bridge and model reads passed',
+    'Read-only bridge, offline guide and old-tool rejections passed',
     'confirmation undone',
     'signing story undone and published routes protected',
     'signing story redone and delivery synced',

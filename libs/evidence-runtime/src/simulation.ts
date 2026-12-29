@@ -25,15 +25,6 @@ export function projectFlow(
     throw Error('FLOW_NOT_FOUND');
   return selected;
 }
-export function runJourney(
-  root: string,
-  model: DomainModelDocument,
-  flowId: string,
-) {
-  const selected = projectFlow(root, model, flowId);
-  if (!selected.flow.journey) throw Error('NOT_A_JOURNEY');
-  return selected;
-}
 export function simulateStory(
   root: string,
   model: DomainModelDocument,

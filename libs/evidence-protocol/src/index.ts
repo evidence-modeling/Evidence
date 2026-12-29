@@ -200,7 +200,6 @@ export const parameters = {
     ...query,
     id: z.uuid().optional(),
   }),
-  'journey.run': z.strictObject(flow),
   'delivery.preview': z.strictObject(query),
   'delivery.context': z.strictObject({
     ...query,
