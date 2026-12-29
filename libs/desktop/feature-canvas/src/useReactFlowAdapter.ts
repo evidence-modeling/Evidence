@@ -382,6 +382,8 @@ export const convertLayoutToReactFlow = ({
     if (!placed.has(edge.sourceRef) || !placed.has(edge.targetRef)) continue;
 
     const relationship = graph.getRelationship(edge.relationshipId);
+    const target =
+      edge.kind === 'references' && graph.getEntity(edge.targetRef);
     const selected = selectedEdgeIdOf(selection) === edge.relationshipId;
     const severity = diagnostics?.get(edge.relationshipId)?.severity ?? null;
     const reviewChange =
@@ -450,7 +452,11 @@ export const convertLayoutToReactFlow = ({
         label:
           edge.kind === 'signs' && relationship
             ? `《${graph.getEntity(edge.sourceRef)?.label}》→ 签约创建 →《${graph.getEntity(edge.targetRef)?.label}》`
-            : (relationship?.label ?? edge.label),
+            : target &&
+                target.category === 'role' &&
+                (target.kind === 'domain' || target.kind === 'third_party')
+              ? `能力依赖 · ${target.label} · ${relationship?.label ?? edge.label}`
+              : (relationship?.label ?? edge.label),
         hiddenLabels: hiddenLabels?.get(edge.relationshipId),
         hoverRole,
         cardinality: {

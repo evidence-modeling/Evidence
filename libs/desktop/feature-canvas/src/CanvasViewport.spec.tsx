@@ -340,6 +340,9 @@ describe('CanvasViewport', () => {
     expect(card.closest('.react-flow__node')).not.toContainElement(panel);
     expect(within(panel).getByText(id)).toBeVisible();
     expect(within(panel).getByText('凭证 · 履约请求')).toBeVisible();
+    expect(
+      within(panel).getByRole('list', { name: '模型关联' }),
+    ).toHaveTextContent('业务引用 · 采购协议');
     const derivedField = within(panel).getByText('extra_5').closest('li')!;
     expect(derivedField).toHaveTextContent('int');
     expect(
@@ -402,6 +405,19 @@ describe('CanvasViewport', () => {
       <CanvasViewport {...props} viewMode="simplified" selection={selection} />,
     );
     expect(preview()).toBeNull();
+    rerender(
+      <CanvasViewport
+        {...props}
+        viewMode="simplified"
+        selection={selection}
+        flowHighlight={flowHighlight}
+        companionFlowControls
+        companionSchema
+      />,
+    );
+    expect(
+      within(preview()!).getByRole('list', { name: '模型关联' }),
+    ).toHaveTextContent('业务引用 · 采购协议');
   });
 
   it('prioritizes the derived-field intent within the two-chip limit', () => {

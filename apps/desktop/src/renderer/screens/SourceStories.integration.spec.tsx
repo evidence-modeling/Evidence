@@ -204,6 +204,89 @@ describe('source story reading', () => {
     expect(api.calls.persistence).toHaveLength(0);
   });
 
+  it('follows the bound occurrence rather than another write of the same type and never treats a 403 example as an observation', async () => {
+    const { publisher, chapter, ops, context } = catalogIds;
+    const doc = createCatalogModel({
+      chapter: [
+        {
+          operation: 'read',
+          scope: 'authorized',
+          roleRefs: [ops],
+          entitlementTypeRef: publisher,
+          condition: 'entitlement.id == actor',
+        },
+      ],
+    });
+    const set = storySources(doc);
+    set.domainStories.push({
+      type: 'domain_story',
+      id: 'read',
+      title: '查看章节',
+      contextRef: context,
+      rootEntityRef: publisher,
+      inputs: { text: chapter, right: publisher },
+      steps: [
+        {
+          id: 'view',
+          operation: 'read',
+          entityRef: chapter,
+          actorRef: ops,
+          scope: 'authorized',
+          targetRef: 'input.text',
+          entitlementRef: 'input.right',
+          activity: '试读正文',
+          expect: { '$.status': 403 },
+        },
+      ],
+    });
+    set.businessStories.push({
+      type: 'business_story',
+      id: 'checkout',
+      title: '两次出版',
+      provenance: 'simulation',
+      inputs: {},
+      scenes: [
+        ...['first', 'repeat'].map((id) => ({
+          kind: 'domain' as const,
+          id,
+          sectionId: id,
+          title: id,
+          storyRef: 'publish',
+          bindings: {},
+        })),
+        {
+          kind: 'domain',
+          id: 'access',
+          sectionId: 'access',
+          title: '试读',
+          storyRef: 'read',
+          bindings: { text: 'repeat#add', right: 'repeat#new' },
+        },
+      ],
+    });
+    applyStorySources(doc, set);
+    readyProject(doc);
+    render(<EditorScreen rootPath="/models/catalog" />);
+    const reading = within(
+      await screen.findByRole('region', { name: '业务故事复述' }),
+    );
+    expect(reading.queryByText('entitlement.id == actor')).toBeNull();
+    await showEngineering();
+    const engineering = within(
+      screen.getByRole('region', { name: '业务故事复述' }),
+    );
+    fireEvent.click(engineering.getByRole('button', { name: /试读正文/ }));
+    const details = within(
+      engineering.getByRole('region', { name: '操作依据' }),
+    );
+    expect(details.getByText('entitlement.id == actor')).toBeVisible();
+    expect(details.getByText('预期拒绝 403')).toBeVisible();
+    expect(details.queryByText(/允许读取|回放通过/)).toBeNull();
+    expect(details.queryByText('first#new')).toBeNull();
+    fireEvent.click(details.getAllByRole('button', { name: /repeat#new/ })[0]!);
+    expect(engineering.getByText('repeat#new')).toBeVisible();
+  });
+
   it('uses the activated domain binding and drops the technical selection on return to business', async () => {
     const doc = createCatalogModel();
     const api = readyProject(doc);

@@ -48,6 +48,15 @@ Check the object, role, HTTP method and path bound to each step, including the c
 - For in-flight delegation, put a local `role.evidence` slot in the caller and declare the provider's evidence in `inputs`. In `assembly.roleBindings`, bind each slot to `providerStoryId`, `returnStepId`, and `inputBindings`. The returned record must play the slot's role via `plays_role`. To switch channels, set `targetRef` and `providerStoryId` in `assembly.prerequisiteBindings`.
 - The current acceptance layer still derives HTTP rejections. Declare CEL eligibility or numeric boundary cases in the relevant rule's `counterexamples`. See the [DSL reference](../reference/dsl-schema) for the full source fields.
 
+### Trace a read back to delivery
+
+Open the [video VIP example](https://github.com/evidence-modeling/example-video-vip-membership) repository root in the matching desktop app. Choose **购买并开通 VIP，到期拒绝播放**. Read the business story, then press `Shift+D` and select **到期时拒绝播放**.
+
+- **操作依据** shows the actor input, role, video, membership and business time. Follow a `scene#step` link to the exact occurrence. Playing a role does not establish an active subscription.
+- Trace the membership write to its request, calculator outputs and receipt. `uses` selects facts; `basedOn` identifies the request being fulfilled. Activation completes the promise. Playback needs no new receipt. In the engineering companion graph, hover over or select an object to inspect players, references, capability dependencies and delivery links in its schema preview.
+- **预期拒绝 403** is an expectation. Choose **工具 → 回放当前选区** and expand **读取核验** to see observed reads. A denial can pass a negative example. A list reports only the returned count. `primary` is a simulation slot, not a verified identity.
+- Compare **续费后关闭代扣仍能播放**: replay stops before playback without a host simulation grant. To check the allowed example, follow the example repository instructions and run `node scripts/simulate.mjs story --workspace . --flow renew-membership`. The grant covers only that workspace, story, actor, video and entitlement snapshot. It grants no live access.
+
 ## Replay a saved example
 
 Select a business story or standalone system story and choose **回放当前选区** (Replay selection). Selecting a system step replays through that occurrence, including the step itself. Choose **回放全流程** (Replay whole flow) to check later steps too. Return to the original scene and step from the result to check coverage and gaps. A narration-only story has no executable steps and cannot count as a pass.

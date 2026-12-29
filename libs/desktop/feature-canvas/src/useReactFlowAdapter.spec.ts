@@ -67,8 +67,8 @@ describe('convertLayoutToReactFlow', () => {
         id: [...projection.collapsedPlaceholderIds][0],
         type: 'virtual.collapsed_context',
         selectable: false,
-        initialWidth: 220,
-        initialHeight: 104,
+        initialWidth: layout.nodes[0]!.box.width,
+        initialHeight: layout.nodes[0]!.box.height,
       },
     ]);
   });

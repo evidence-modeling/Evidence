@@ -140,6 +140,7 @@ interface CanvasViewportProps {
   scopeGroups?: readonly CanvasContext[];
   suspendFlowShortcuts?: boolean;
   companionFlowControls?: boolean;
+  companionSchema?: boolean;
   selectStoryOnActivate?: boolean;
   storyRange?: 'step' | 'story';
   storySummaries?: ConvertLayoutInput['storySummaries'];
@@ -264,6 +265,7 @@ const CanvasSurface = ({
   onScopeChange,
   suspendFlowShortcuts = false,
   companionFlowControls = false,
+  companionSchema = false,
   selectStoryOnActivate = companionFlowControls,
   storyRange = 'story',
   storySummaries,
@@ -323,7 +325,7 @@ const CanvasSurface = ({
     scope,
     summaries,
     primaryId,
-    xrayEnabled: viewMode === 'standard' && !flowHighlight,
+    xrayEnabled: companionSchema || (viewMode === 'standard' && !flowHighlight),
     onClearSelection,
   });
   const { hoveredEdgeId, setHoveredEdgeId, xray } = inspection;
@@ -495,7 +497,14 @@ const CanvasSurface = ({
                 />
               </ViewportPortal>
             )}
-            {xray && <NodeXRayPopover key={xray.entity.id} {...xray} />}
+            {xray && (
+              <NodeXRayPopover
+                key={xray.entity.id}
+                {...xray}
+                graph={graph}
+                companion={companionSchema}
+              />
+            )}
             <CanvasViewportAnnotations
               graph={graph}
               layout={layout}

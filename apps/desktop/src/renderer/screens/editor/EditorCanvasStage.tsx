@@ -226,6 +226,7 @@ export const EditorCanvasStage = ({
           viewMode="simplified"
           suspendFlowShortcuts
           companionFlowControls
+          companionSchema={engineering}
           selectStoryOnActivate={
             !engineering && navigation.flowHighlight?.source !== 'structural'
           }

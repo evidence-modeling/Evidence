@@ -21,6 +21,14 @@ export function businessCanvasGraph(graph: DomainGraph) {
   const visible = new Set<string>();
   for (const { sourceRef, targetRef } of graph.relationships())
     if (!forest.has(sourceRef)) visible.add(targetRef);
+  for (const entity of graph.entities()) {
+    if (entity.category === 'evidence' && entity.delivery)
+      visible.add(entity.delivery.resourceRef);
+    if (entity.category === 'participant')
+      for (const grant of entity.access ?? [])
+        if ('entitlementTypeRef' in grant)
+          visible.add(grant.entitlementTypeRef);
+  }
   for (const story of graph.document.stories)
     for (const fixture of story.fixtures ?? [])
       visible.add(fixture.workObjectRef);

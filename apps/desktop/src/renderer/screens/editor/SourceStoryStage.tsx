@@ -11,6 +11,7 @@ import {
   type StorySentenceFocus,
 } from '@evidence/desktop-feature-story';
 import { digestCanonicalJson } from '@evidence/schema';
+import { SourceOperationDetails } from './SourceOperationDetails';
 import { deliverySourceRefs } from '@evidence/desktop-feature-delivery';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorSurfaces } from './useEditorSurfaces';
@@ -34,7 +35,7 @@ const operations = {
 const scopes = {
   public: '公开',
   own: '本人',
-  authorized: '已授权',
+  authorized: '需授权',
   actor: '操作角色',
 };
 const dependencies = {
@@ -327,7 +328,9 @@ export function SourceStoryStage({
                             ? `${primary.route.method} ${primary.route.path}`
                             : analysis
                               ? '未绑定接口'
-                              : '等待契约分析'}
+                              : hub.delivery.error
+                                ? '契约分析未完成'
+                                : '等待契约分析'}
                         </code>
                       </span>
                     ) : (
@@ -408,23 +411,14 @@ export function SourceStoryStage({
                             {operations[op.step.operation]} · {op.story.title} ·{' '}
                             <code>{op.ref}</code>
                           </p>
-                          {source.type !== 'business_story' &&
-                            primary?.use.businessStoryId && (
-                              <>
-                                {'targetRef' in op.step &&
-                                  op.step.targetRef && (
-                                    <span>目标 {op.step.targetRef}</span>
-                                  )}
-                                {'parentRef' in op.step &&
-                                  op.step.parentRef && (
-                                    <span>上级 {op.step.parentRef}</span>
-                                  )}
-                                {'entitlementRef' in op.step &&
-                                  op.step.entitlementRef && (
-                                    <span>权益 {op.step.entitlementRef}</span>
-                                  )}
-                              </>
-                            )}
+                          <SourceOperationDetails
+                            operation={op}
+                            steps={sources.steps}
+                            graph={state.graph}
+                            onFollow={(ref) =>
+                              sources.open(source.id, undefined, ref)
+                            }
+                          />
                           {links?.map(({ route, use }) => (
                             <div
                               key={route.id + use.origin}
@@ -452,18 +446,9 @@ export function SourceStoryStage({
                               >
                                 {route.method} {route.path}
                               </Button>
-                              {use.expectedStatus && (
-                                <span>预期拒绝 {use.expectedStatus}</span>
-                              )}
-                              {(source.type === 'business_story' ||
-                                !use.businessStoryId) &&
-                                use.targetRef && (
-                                  <span>目标 {use.targetRef}</span>
-                                )}
-                              {(source.type === 'business_story' ||
-                                !use.businessStoryId) &&
-                                use.entitlementRef && (
-                                  <span>权益 {use.entitlementRef}</span>
+                              {use.origin !== 'explicit' &&
+                                use.expectedStatus && (
+                                  <span>预期拒绝 {use.expectedStatus}</span>
                                 )}
                             </div>
                           ))}
@@ -480,7 +465,7 @@ export function SourceStoryStage({
                             <span className="text-xs text-muted-foreground">
                               {analysis
                                 ? '尚无此步的验收用例'
-                                : '正在读取验收结果'}
+                                : (hub.delivery.error ?? '正在读取验收用例')}
                             </span>
                           )}
                         </>

@@ -27,6 +27,7 @@ export interface SourceLine {
     ref: string;
     sequence: number;
     sceneId: string;
+    bindings?: Readonly<Record<string, string>>;
     story: SystemStory;
     step: Step;
     actor: string;
@@ -59,6 +60,7 @@ function sourceLines(
     sceneId: string,
     sectionId: string,
     group: string,
+    bindings?: Readonly<Record<string, string>>,
   ) {
     for (const step of story.steps) {
       const entityId = 'entityRef' in step ? step.entityRef : step.evidenceRef;
@@ -67,7 +69,11 @@ function sourceLines(
       const ref = `${sceneId}#${step.id}`;
       const text =
         (step.operation === 'issue' && step.narration) ||
-        `${step.activity.startsWith(actor) ? '' : actor}${step.activity}${step.activity.includes(label) ? '' : label}`;
+        (/^(签署|签订|发起|申请|提交|确认|受理|签发|出具|创建|更新|替换|删除|查询|查阅|读取|列出)$/u.test(
+          step.activity,
+        )
+          ? `${actor}${step.activity}${label}`
+          : step.activity);
       lines.push({
         key: ref,
         text,
@@ -77,6 +83,7 @@ function sourceLines(
           ref,
           sequence: ++sequence,
           sceneId,
+          bindings,
           story,
           step,
           actor,
@@ -96,7 +103,7 @@ function sourceLines(
       else {
         const story = byId.get(scene.storyRef);
         if (story && story.type !== 'business_story')
-          append(story, id, sectionId, group);
+          append(story, id, sectionId, group, scene.bindings);
         else
           lines.push({
             key: id,

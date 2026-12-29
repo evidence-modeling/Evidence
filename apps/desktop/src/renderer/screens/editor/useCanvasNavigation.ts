@@ -66,6 +66,7 @@ export const useCanvasNavigation = (
   simulation: FlowSimulationSnapshot,
   localFlows: readonly FlowScenarioTrace[],
   currentFlows: readonly FlowScenarioTrace[],
+  source?: { nodeId?: string },
 ) => {
   const {
     selectedScope,
@@ -154,7 +155,7 @@ export const useCanvasNavigation = (
   const flowHighlight = useFlowHighlight({
     graph: state.graph,
     canvas: state.canvas,
-    selectedFlowId,
+    selectedFlowId: source ? null : selectedFlowId,
     localFlows,
     currentFlows,
     simulation,
@@ -223,6 +224,12 @@ export const useCanvasNavigation = (
       setSelectedScope(null);
   }, [selectedScope, membership, state.selection, setSelectedScope]);
   const tokenRef = useRef(0);
+  // Following a source occurrence moves the camera, never the editing selection.
+  const sourceNodeId = source?.nodeId;
+  useEffect(() => {
+    if (sourceNodeId)
+      setFocusRequest({ nodeIds: [sourceNodeId], token: ++tokenRef.current });
+  }, [sourceNodeId]);
   const [overviewActive, setOverviewActive] = useState(false);
   const [focusOrigin, setFocusOrigin] = useState<{
     viewport: CanvasViewTransform;

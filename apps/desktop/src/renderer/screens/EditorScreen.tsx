@@ -213,6 +213,7 @@ const EditorWorkspace = ({
     playback,
   });
   const canvas = useWorkbenchCanvas({
+    sources,
     projection,
     surfaces,
     state,

@@ -7,7 +7,7 @@ import { createModelSession } from '@evidence/model-session';
 import { isContractContext, isFulfillmentRequest } from '@evidence/schema';
 import { useCanvasNavigation } from './useCanvasNavigation';
 
-const setupNavigation = () => {
+const setupNavigation = (followSource = false) => {
   const document = createDesktopFixture();
   const session = createModelSession({ document });
   const graph = session.getGraph();
@@ -68,6 +68,7 @@ const setupNavigation = () => {
       },
       [],
       [],
+      followSource ? { nodeId: request.id } : undefined,
     );
     return { navigation, collapsedContextIds, canvas };
   });
@@ -81,6 +82,14 @@ const setupNavigation = () => {
     openCompanionGraph,
   };
 };
+
+it('frames a source operation without changing the model editing selection', () => {
+  const { result, session, request } = setupNavigation(true);
+  expect(result.current.navigation.focusRequest).toMatchObject({
+    nodeIds: [request.id],
+  });
+  expect(session.getSelection()).toEqual({ kind: 'none' });
+});
 
 it('folds every context, reveals one object and returns from contract focus to the saved board', () => {
   const { result, session, graph, core, request } = setupNavigation();

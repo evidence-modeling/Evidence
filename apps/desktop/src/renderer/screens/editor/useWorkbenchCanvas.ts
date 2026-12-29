@@ -12,8 +12,10 @@ import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorModeling } from './useEditorModeling';
 import type { WorkbenchReading } from './useWorkbenchReading';
 import type { EditorPlayback } from './useEditorPlayback';
+import type { SourceStories } from './useSourceStories';
 
 export function useWorkbenchCanvas({
+  sources,
   projection,
   surfaces,
   state,
@@ -22,6 +24,7 @@ export function useWorkbenchCanvas({
   playback,
 }: {
   projection: ReturnType<typeof remoteProjection>;
+  sources: SourceStories;
   surfaces: EditorSurfaces;
   state: EditorSessionState;
   modeling: EditorModeling;
@@ -47,6 +50,14 @@ export function useWorkbenchCanvas({
     playback.simulation,
     playback.localFlows,
     playback.analyzedFlows,
+    sources.current || sources.empty
+      ? {
+          nodeId:
+            surfaces.cameraFollowMode === 'auto'
+              ? sources.focused?.operation?.entityId
+              : undefined,
+        }
+      : undefined,
   );
   const entityStoryTargets = useMemo(
     () => indexEntityStoryTargets(searchRecords),
@@ -89,6 +100,7 @@ export function useWorkbenchCanvas({
 
   return {
     storyScenes,
+    readingSource: !!sources.current || sources.empty,
     searchRecords,
     navigation,
     entityStoryTargets,

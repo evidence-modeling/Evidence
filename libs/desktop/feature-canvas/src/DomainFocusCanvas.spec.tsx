@@ -30,10 +30,13 @@ it('reveals the child, owner and rules, and updates operation badges when a stor
   view.rerender(
     <DomainFocusCanvas
       {...props}
+      engineering
       routes={[{ ...route, activatedByStories: ['catalog'] }]}
     />,
   );
   expect(screen.getByText('POST · 1 个故事')).toBeVisible();
+  expect(screen.getByText('list · public')).toBeVisible();
+  expect(screen.getAllByText('read · authorized')).toHaveLength(2);
   fireEvent.click(screen.getByText('全局画布'));
   expect(props.onExit).toHaveBeenCalledOnce();
 });

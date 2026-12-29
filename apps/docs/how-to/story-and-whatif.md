@@ -48,6 +48,15 @@ import DemoFilm from '../.vitepress/theme/DemoFilm.vue'
 - 中途委托在调用方写本地 `role.evidence` 槽位，提供方在 `inputs` 声明收到的凭证。在 `assembly.roleBindings` 中为槽位绑定 `providerStoryId`、`returnStepId` 和 `inputBindings`；返回凭证须通过 `plays_role` 扮演槽位。切换渠道时，在 `assembly.prerequisiteBindings` 指定 `targetRef` 和 `providerStoryId`。
 - HTTP 拒收仍由现行验收层派生。CEL 资格、数值门槛等反例在相应规则的 `counterexamples` 中声明。完整源字段见 [DSL 参考](../reference/dsl-schema)。
 
+### 从一次读取追到交付
+
+用配套桌面端打开[在线视频会员示例](https://github.com/evidence-modeling/example-video-vip-membership)的仓库根目录，选择「购买并开通 VIP，到期拒绝播放」。在业务视角读完经过，再按 `Shift+D`，选中「到期时拒绝播放」。
+
+- 在「操作依据」中核对主体输入、当事方角色、目标影片、VIP 资格和业务时点。点 `幕#步骤` 可回到那一次操作。扮演角色并不能证明会员资格有效。
+- 顺着资格写入查开通申请、计算器输出和开通回执。`uses` 取本次引用的事实，`basedOn` 表明回执履行哪笔申请。回执确认开通，后续播放不再签发凭证。在工程视角的伴随四色图中，悬停或选中对象可在 Schema 预览核对角色扮演、业务引用、能力依赖和交付关联。
+- 「预期拒绝 403」是反例设计。点「工具 → 回放当前选区」，展开「读取核验」看实际结果。符合预期的拒绝也能让回放通过，列表只报告返回项数。模拟故事里的 `primary` 是演练槽位，不是真实身份。
+- 比较「续费后关闭代扣仍能播放」：缺少宿主提供的模拟授权时，回放会停在播放前。要核对允许读取的样例，可按示例仓库说明运行 `node scripts/simulate.mjs story --workspace . --flow renew-membership`。授权只对应指定工作区、故事、主体、影片和资格快照，不授予线上权限。
+
 ## 回放已保存的示例
 
 选中业务故事或独立的系统故事，点「回放当前选区」。选中系统步骤时，回放到该实例为止，包含这一步；要检查后续影响，选「回放全流程」。从结果回到原幕、原步骤，核对执行范围和缺口。纯叙述可供阅读，没有可执行步骤，不能记为通过。

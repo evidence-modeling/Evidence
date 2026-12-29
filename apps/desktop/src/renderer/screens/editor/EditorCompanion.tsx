@@ -66,7 +66,8 @@ export function EditorCompanion({
   const { retryLayout, refreshProjection } = session;
   const { liveModel } = modeling;
   const { story } = playback;
-  const { graphFlow, graphDebugStep } = stepInfo;
+  const { graphDebugStep } = stepInfo;
+  const graphFlow = canvas.readingSource ? undefined : stepInfo.graphFlow;
   // Avoid constructing the canvas in the default business layout, but keep
   // its viewport and selection mounted after the user has opened it once.
   const [canvasVisited, setCanvasVisited] = useState(layout.companionGraphOpen);
@@ -194,11 +195,13 @@ export function EditorCompanion({
             onRetryLayout={retryLayout}
             onGraphStep={stepInfo.selectGraphStep}
             readingRouteLabel={stepInfo.readingRouteLabel}
-            storyScenes={canvas.storyScenes}
+            storyScenes={canvas.readingSource ? undefined : canvas.storyScenes}
             activeField={annotations.activeField}
             traceHop={annotations.traceHop}
             readingScene={
-              !story.stale && story.scene?.stepIndex === surfaces.activeFlowStep
+              !canvas.readingSource &&
+              !story.stale &&
+              story.scene?.stepIndex === surfaces.activeFlowStep
                 ? story.scene
                 : undefined
             }

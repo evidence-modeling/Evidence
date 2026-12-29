@@ -48,7 +48,7 @@ export function DomainFocusCanvas({
           parent && 'ml-6 mt-3 border-l border-border-strong pl-6',
         )}
       >
-        {entries.map(({ entity, ownerRoleRefs }) => {
+        {entries.map(({ entity }) => {
           const writes =
             routes?.filter(
               (route) =>
@@ -97,21 +97,51 @@ export function DomainFocusCanvas({
                       {` · ${route.activatedByStories.length} 个故事`}
                     </Badge>
                   ))}
-                  {!writes.length && <Badge variant="outline">只读</Badge>}
+                  {!writes.length && (
+                    <Badge variant="outline">暂无故事启用写入</Badge>
+                  )}
                   {rules.map((rule) => (
                     <Badge key={rule.id} variant="outline">
                       {rule.label}
                     </Badge>
                   ))}
                 </span>
-                {!!entity.roleRefs?.length && (
+                {engineering ? (
+                  (entity.access?.map((grant, index) => (
+                    <span
+                      key={index}
+                      className="mt-2 block wrap-anywhere text-xs text-muted-foreground"
+                    >
+                      <code>
+                        {grant.operation} · {grant.scope}
+                      </code>
+                      {'roleRefs' in grant &&
+                        ` · ${grant.roleRefs.map((id) => graph.getEntity(id)?.label ?? id).join('、')}`}
+                      {'entitlementTypeRef' in grant &&
+                        ` · 凭${graph.getEntity(grant.entitlementTypeRef)?.label ?? grant.entitlementTypeRef}`}
+                      {'condition' in grant && grant.condition && (
+                        <code className="block">{grant.condition}</code>
+                      )}
+                    </span>
+                  )) ?? (
+                    <span className="mt-2 block text-xs text-muted-foreground">
+                      未声明操作授权
+                    </span>
+                  ))
+                ) : (
                   <span className="mt-2 block text-xs text-muted-foreground">
-                    {entity.roleRefs
-                      .map(
-                        (id) =>
-                          `${graph.getEntity(id)?.label ?? id}（${ownerRoleRefs.includes(id) ? '所属方' : '全局'}）`,
-                      )
-                      .join(' · ')}
+                    {[
+                      ...new Set(
+                        entity.access?.flatMap((grant) =>
+                          'roleRefs' in grant
+                            ? grant.roleRefs.map(
+                                (id) =>
+                                  `${graph.getEntity(id)?.label ?? id}（${{ own: '所属方', global: '全局', authorized: '须授权' }[grant.scope]}）`,
+                              )
+                            : ['公开查阅'],
+                        ),
+                      ),
+                    ].join(' · ')}
                   </span>
                 )}
               </button>
