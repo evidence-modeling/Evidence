@@ -95,6 +95,15 @@ export function assembleFulfillmentCommand(
       );
   const missing = parentInstanceIds.find((id) => !facts.has(id));
   if (missing) return failFixed('input.invalid', `缺少前置用例 ${missing}。`);
+  if (
+    command.basedOn?.some((id) => !parentInstanceIds.includes(id)) ||
+    (command.uses &&
+      Object.values(command.uses).some((id) => !parentInstanceIds.includes(id)))
+  )
+    return failFixed(
+      'input.invalid',
+      'A named fact or causal basis is not a direct parent.',
+    );
   const subjectIds: string[] = [];
   for (const { name, targetRef, cardinality } of route?.subjectInputs ?? []) {
     const value = callerInputs[name];

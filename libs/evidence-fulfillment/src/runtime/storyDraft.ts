@@ -67,7 +67,7 @@ export function storyDraft(
     const entity = graph.getEntity(command.entityRef);
     if (!result.ok || entity?.category !== 'evidence') continue;
     const id = `fact-${index + 1}`;
-    const dependencies = command.parentInstanceIds
+    const dependencies = (command.basedOn ?? command.parentInstanceIds)
       .map((parent) => refs.get(parent))
       .filter((ref): ref is string => !!ref);
     const actorRef = command.actingRoleRef;
@@ -105,6 +105,18 @@ export function storyDraft(
       activity: '提交',
       sequence: story.steps.length + 1,
       basedOn: dependencies,
+      ...(command.uses && {
+        uses: Object.fromEntries(
+          Object.entries(command.uses).map(([name, id]) => {
+            const ref = refs.get(id);
+            if (!ref)
+              throw new Error(
+                `Missing recorded input '${name}' for the story draft.`,
+              );
+            return [name, ref];
+          }),
+        ),
+      }),
     });
     refs.set(result.instance.instanceId, id);
   }

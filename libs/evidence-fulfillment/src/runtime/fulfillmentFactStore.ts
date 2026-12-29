@@ -217,6 +217,8 @@ export function seedFulfillmentEvidenceFact(
   validateSeedValues(graph, entityRef, values, entity.label);
   const fact = {
     ...structuredClone(seed),
+    basedOn: undefined,
+    uses: undefined,
     entityKey: entity.key,
     contextRef: entity.contextRef,
   };

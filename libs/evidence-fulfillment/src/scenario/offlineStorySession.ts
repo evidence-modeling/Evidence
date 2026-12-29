@@ -166,6 +166,19 @@ export function createOfflineStorySession(
   const addresses = new Map<string, readonly string[]>();
   const owners = new Map<string, string>();
   const created = new Set<string>();
+  // Planner cells follow updates. A delivery receipt additionally needs the
+  // specific write occurrence named by the scene, not a refreshed older alias.
+  const currentWrite = new Map<string, string>();
+  const readOrigin = new Map<string, string>();
+  function origin({ scene }: BusinessStoryStepContext, ref: string) {
+    const local = ref.startsWith(`${scene.story.id}#`)
+      ? ref.slice(scene.story.id.length + 1)
+      : ref;
+    const key = local.startsWith('input.')
+      ? scene.bindings[local.slice(6)]
+      : `${scene.id}#${local}`;
+    return key && (readOrigin.get(key) ?? key);
+  }
   const available = new Map<string, BusinessStoryInstance>();
   const inProgress = new Set<string>();
   const lineageActors = new Map<string, Set<string>>();
@@ -628,6 +641,23 @@ export function createOfflineStorySession(
     if (step.operation !== 'issue')
       return fail('unsupported_issue', '未知签发操作。');
     const type = step.evidenceRef;
+    const entity = graph.getEntity(type);
+    if (entity?.category === 'evidence' && entity.delivery) {
+      const name = entity.delivery.resultUse;
+      const binding = step.uses?.[name];
+      const result = uses?.[name];
+      if (
+        !binding ||
+        !result ||
+        !currentWrite.has(result.id) ||
+        currentWrite.get(result.id) !== origin(context, binding)
+      )
+        return rejection(step, {
+          status: 422,
+          code: 'input.invalid',
+          message: `交付结果 '${name}' 必须绑定当前成功写入的实例。`,
+        });
+    }
     const { values } = inputsForWrite(step, type, asOf, uses);
     const used = Object.values(uses ?? {});
     for (const value of used) publishDomain(value);
@@ -646,7 +676,8 @@ export function createOfflineStorySession(
       publishDomain(live);
       boundParents.add(live.id);
     }
-    const parents = (basedOn ?? []).map(({ id }) => id);
+    const causal = (basedOn ?? []).map(({ id }) => id);
+    const parents = [...causal];
     for (const id of parents) boundParents.delete(id);
     for (const id of boundParents) parents.push(id);
     const preceding = new Map<string, string>();
@@ -715,11 +746,17 @@ export function createOfflineStorySession(
       injectedInstanceId,
       expectedBreachRuleRef: source?.breachRuleRef,
       parentInstanceIds: parents,
+      basedOn: causal,
+      ...(uses && {
+        uses: Object.fromEntries(
+          Object.entries(uses).map(([name, value]) => [name, value.id]),
+        ),
+      }),
       asOf,
     };
     effects.command = command;
     options.beforeIssue?.(context, command, fulfillment);
-    const result = fulfillment.dispatch(command);
+    const result = fulfillment.dispatch(command, aggregate);
     effects.status = result.status;
     if (!result.ok) return rejection(step, result);
     effects.dispatchedTransitions = result.transitionedRequests;
@@ -761,6 +798,10 @@ export function createOfflineStorySession(
       const observed = query(context, type, asOf, effects);
       if ('kind' in observed) return observed;
       result = observed;
+      if (step.operation === 'read' && step.targetRef) {
+        const source = origin(context, step.targetRef);
+        if (source) readOrigin.set(`${scene.id}#${step.id}`, source);
+      }
     } else if (step.operation === 'issue') {
       const issued = issue(context, asOf, effects, source);
       if ('kind' in issued) return issued;
@@ -783,6 +824,7 @@ export function createOfflineStorySession(
           `缺少角色 '${step.actorRef}' 的具体执行者。`,
         );
       const { values, facts } = inputsForWrite(step, type, asOf, uses);
+      for (const input of Object.values(uses ?? {})) publishDomain(input);
       const applied = aggregate.execute({
         operation: step.operation,
         address,
@@ -802,6 +844,7 @@ export function createOfflineStorySession(
           if (!address.length) created.add(applied.id);
           addresses.set(applied.id, [...address, applied.id]);
         }
+        currentWrite.set(applied.id, `${scene.id}#${step.id}`);
         result = instance(type, applied.id, applied.values);
       }
     }

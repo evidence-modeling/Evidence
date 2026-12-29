@@ -100,9 +100,9 @@ export function prepareFulfillmentRuntime(
         ),
       seedEvidenceFact: (seed) =>
         structuredClone(seedFulfillmentEvidenceFact(graph, facts, seed)),
-      dispatch(command) {
+      dispatch(command, source) {
         const asOf = command.asOf ?? clock();
-        const result = run(command, asOf);
+        const result = run(command, asOf, source);
         history.push({ command: structuredClone(command), asOf, result });
         return structuredClone(result);
       },

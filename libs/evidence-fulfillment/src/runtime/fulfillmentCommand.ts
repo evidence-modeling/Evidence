@@ -17,12 +17,14 @@ import {
 } from '@evidence/delivery-contracts';
 import { capabilityRequirements } from '../delivery/capabilities.js';
 import { invokeCapabilities } from './capabilities.js';
+import { deliveryExecutionIssue } from './deliveryExecution.js';
 import { assembleFulfillmentCommand } from './fulfillmentCommandInputs.js';
 import { checkFulfillmentCommandEligibility } from './fulfillmentCommandEligibility.js';
 import type { FulfillmentFactStore } from './fulfillmentFactStore.js';
 import type { FulfillmentModelIndexes } from './fulfillmentModelIndexes.js';
 import type { FulfillmentRequestTransitions } from './fulfillmentRequestTransitions.js';
 import type {
+  DeliverySource,
   DispatchCommand,
   DispatchResult,
   EvidenceFactInstance,
@@ -69,7 +71,11 @@ export function createFulfillmentCommandProcessor(
   ports: RuntimePorts,
   affordancesOf: FulfillmentRuntime['affordancesOf'],
 ) {
-  return function run(command: DispatchCommand, asOf: string): DispatchResult {
+  return function run(
+    command: DispatchCommand,
+    asOf: string,
+    source?: DeliverySource,
+  ): DispatchResult {
     const { entityRef, actingRoleRef } = command;
     const outcomes: RuleExecutionOutcome[] = [];
     const fail = (
@@ -110,8 +116,22 @@ export function createFulfillmentCommandProcessor(
     );
     if (!eligible.ok) return eligible;
     const { owners } = eligible;
+    const checkDelivery = () =>
+      entity.delivery &&
+      deliveryExecutionIssue(
+        graph,
+        facts,
+        entity.delivery,
+        command,
+        asOf,
+        owners,
+        source,
+      );
+    const deliveryFailure = checkDelivery();
+    if (deliveryFailure) return failFixed('input.invalid', deliveryFailure);
+    const capabilities = capabilityRequirements(graph, attributes);
     const capabilityFailure = invokeCapabilities(
-      capabilityRequirements(graph, attributes),
+      capabilities,
       ports,
       command,
       values,
@@ -122,6 +142,19 @@ export function createFulfillmentCommandProcessor(
     // A synchronous capability may have dispatched another command in this session.
     if (facts.has(id))
       return failFixed('state.conflict', `Unavailable instance ID '${id}'.`);
+    if (entity.delivery && capabilities.length) {
+      if (
+        owners.some(
+          (owner) => facts.get(owner.instanceId)?.requestState !== 'open',
+        )
+      )
+        return failFixed(
+          'state.conflict',
+          'Delivery request is already closed.',
+        );
+      const changed = checkDelivery();
+      if (changed) return failFixed('input.invalid', changed);
+    }
     const candidate: EvidenceFactInstance = {
       instanceId: id,
       entityRef,
@@ -131,6 +164,8 @@ export function createFulfillmentCommandProcessor(
       emittedAt: asOf,
       ...(routeId !== undefined && { creationRouteId: routeId }),
       parentRefs: parents,
+      basedOn: command.basedOn ? [...command.basedOn] : [],
+      ...(command.uses && { uses: { ...command.uses } }),
       values,
       ...(isFulfillmentRequest(entity) && { requestState: 'open' }),
     };

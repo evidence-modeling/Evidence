@@ -9,6 +9,7 @@ import type {
   ProblemResponse,
 } from '@evidence/delivery-contracts';
 import type { DeliveryRoutePurpose } from '../delivery/routeAddressing.js';
+import type { DeliveryWrite } from './aggregateRuntime.js';
 
 export interface CapabilityInvocation {
   readonly roleRef: string;
@@ -63,6 +64,9 @@ export interface DomainFactInstance extends FactIdentity {
 }
 export interface EvidenceFactInstance extends FactIdentity {
   readonly creationRouteId?: string;
+  /** Causal parents are distinct from named fact inputs on issued records. */
+  readonly basedOn?: readonly string[];
+  readonly uses?: Readonly<Record<string, string>>;
   readonly actingRoleRef?: string;
   readonly emittedAt: string;
   readonly requestState?: RequestLifecycleState;
@@ -72,7 +76,7 @@ export interface EvidenceFactInstance extends FactIdentity {
 export type FactInstance = DomainFactInstance | EvidenceFactInstance;
 export type EvidenceFactSeed = Omit<
   EvidenceFactInstance,
-  'entityKey' | 'contextRef'
+  'entityKey' | 'contextRef' | 'basedOn' | 'uses'
 >;
 
 export interface DispatchCommand {
@@ -82,6 +86,9 @@ export interface DispatchCommand {
   readonly actingRoleRef?: string;
   readonly callerInputs: Readonly<Record<string, unknown>>;
   readonly parentInstanceIds: readonly string[];
+  /** Explicit selections, always resolved against direct stored parents. */
+  readonly basedOn?: readonly string[];
+  readonly uses?: Readonly<Record<string, string>>;
   readonly asOf?: string;
   readonly injectedCapabilityResults?: Readonly<
     Record<string, CapabilityCallResult>
@@ -137,6 +144,13 @@ export type DispatchResult =
       transitionedRequests: RequestTransition[];
     }
   | DispatchFailure;
+/** Trusted live aggregate port. Not serializable as part of a dispatch command. */
+export interface DeliverySource {
+  deliveryWrite(
+    entityRef: string,
+    address: readonly string[],
+  ): DeliveryWrite | undefined;
+}
 export interface FulfillmentRuntime {
   /** Load a read-only domain fact and its already seeded parents. */
   seedDomainFact(
@@ -145,7 +159,7 @@ export interface FulfillmentRuntime {
   ): DomainFactInstance;
   /** Load a supplied snapshot; this does not issue evidence or run transitions. */
   seedEvidenceFact(seed: EvidenceFactSeed): EvidenceFactInstance;
-  dispatch(command: DispatchCommand): DispatchResult;
+  dispatch(command: DispatchCommand, source?: DeliverySource): DispatchResult;
   advanceClock(asOf: string): RequestTransition[];
   clock(): string;
   get(instanceId: string): FactInstance | undefined;

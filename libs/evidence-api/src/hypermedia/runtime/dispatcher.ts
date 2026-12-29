@@ -969,16 +969,19 @@ function bindHttpDispatcher({
       return failFixed('input.invalid', {
         detail: 'Cannot resolve the canonical resource parents.',
       });
-    const result = runtime.dispatch({
-      entityRef: route.entityRef,
-      routeId: route.id,
-      actingRoleRef: role,
-      callerInputs: inputs,
-      parentInstanceIds: [...ids],
-      asOf,
-      injectedCapabilityResults: request.injectedCapabilityResults,
-      injectedInstanceId: request.injectedInstanceId,
-    });
+    const result = runtime.dispatch(
+      {
+        entityRef: route.entityRef,
+        routeId: route.id,
+        actingRoleRef: role,
+        callerInputs: inputs,
+        parentInstanceIds: [...ids],
+        asOf,
+        injectedCapabilityResults: request.injectedCapabilityResults,
+        injectedInstanceId: request.injectedInstanceId,
+      },
+      aggregates,
+    );
     if (!result.ok)
       return fail(result, {
         detail: result.message,
