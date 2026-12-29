@@ -11,6 +11,7 @@ import {
 } from '@evidence/fulfillment';
 import { canonicalStepRef, type DomainModelDocument } from '@evidence/schema';
 import { storyReadinessFor } from './storyService.js';
+import { simulationReadPolicy } from '@evidence/delivery-pipeline';
 
 export function projectFlow(
   root: string,
@@ -77,11 +78,13 @@ export function simulateSourceStory(
   }
   const trigger = { id: 'missing_evidence', label: '缺少这份凭证', stepRef };
   const triggers: (typeof trigger)[] = [];
+  const authorizeEntitlement = simulationReadPolicy(root);
   const baseline = rehearseStory(
     model,
     {
       storyId: flowId,
       through: stepRef,
+      authorizeEntitlement,
       onStep({ scene, step }, result) {
         if (
           canonicalStepRef(scene.id, step.id) === stepRef &&
@@ -105,7 +108,7 @@ export function simulateSourceStory(
     throw Error('TRIGGER_NOT_FOUND');
   const replay = rehearseStory(
     model,
-    { storyId: flowId, omit: [stepRef] },
+    { storyId: flowId, omit: [stepRef], authorizeEntitlement },
     set,
   );
   return { triggers, evaluation: { trigger, ...replay } };

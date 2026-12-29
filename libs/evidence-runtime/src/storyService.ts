@@ -5,6 +5,7 @@ import {
 } from '@evidence/model-core';
 import { buildDeterministicWhatIfTriggers } from '@evidence/fulfillment';
 import { buildDelivery } from '@evidence/api';
+import { simulationReadPolicy } from '@evidence/delivery-pipeline';
 import { projectAcceptanceTests } from '@evidence/acceptance-compiler';
 import {
   readWorkspaceConfig,
@@ -29,6 +30,7 @@ export function storyReadinessFor(
     {
       delivery,
       execution: { auth: config.delivery.auth, acceptance: config.acceptance },
+      authorizeEntitlement: simulationReadPolicy(rootPath),
       readinessOnly: true,
     },
   ).storyReadiness;

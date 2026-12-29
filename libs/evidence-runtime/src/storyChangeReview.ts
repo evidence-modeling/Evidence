@@ -51,11 +51,16 @@ function unavailable(error: unknown): Unavailable {
 }
 
 function replay(
+  root: string,
   document: DomainModelDocument,
   policy: ResolvedWorkspaceConfig,
 ) {
   try {
-    const { candidate, compiled } = projectDraftStoryInputs(document, policy);
+    const { candidate, compiled } = projectDraftStoryInputs(
+      document,
+      policy,
+      root,
+    );
     const readiness: ReviewReadiness = {
       kind: 'ready',
       flows: compiled.storyReadiness,
@@ -111,7 +116,7 @@ export async function reviewStoryChanges(
       const release = readPublishedOpenApi(root, current.manifest.id);
       if (!release)
         return { contract: unavailable('此工作区没有已发布的 OpenAPI 契约。') };
-      const replayed = replay(current, policy);
+      const replayed = replay(root, current, policy);
       const target = buildDelivery(
         current,
         policy.delivery,
@@ -142,8 +147,8 @@ export async function reviewStoryChanges(
       return { contract: unavailable(error) };
     }
   }
-  const before = replay(baseline, policy);
-  const after = baseline === current ? before : replay(current, policy);
+  const before = replay(root, baseline, policy);
+  const after = baseline === current ? before : replay(root, current, policy);
   let contract: ReviewContract;
   try {
     // Compare matching projections so changing examples cannot mask structural changes.

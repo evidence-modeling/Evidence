@@ -3,7 +3,10 @@ import { buildDelivery, createHttpDispatcher } from '@evidence/api';
 import { createFulfillmentRuntime } from '@evidence/fulfillment';
 import { applyStorySources, storySources } from '@evidence/model-core';
 import type { StoryExecutionInputs } from '@evidence/acceptance-compiler';
-import { projectDeliverables } from '../../src/renderDeliverables.js';
+import {
+  projectDeliverables,
+  renderDeliverables,
+} from '../../src/renderDeliverables.js';
 import { ref, xiqiaoModel } from '../support/xiqiao.js';
 
 const reader = { type: ref('reader'), id: 'lin', data: {} };
@@ -140,6 +143,22 @@ it('publishes only Xiqiao actions and necessary reads with their business scene 
     allowedPartyRoleRefs: [ref('admin')],
     operationUses: [{ system: 'domain', deniedActorRefs: [ref('buyer')] }],
   });
+});
+
+it('replays published stories using the same input instances and grant policy as acceptance', async () => {
+  const { storyFiles } = await renderDeliverables(xiqiaoModel(), {
+    openapi: true,
+    tests: true,
+    storyInputs: { 'subscribe-and-read': { reader, column, trial, paid } },
+    authorizeEntitlement,
+  });
+  const reports = JSON.parse(storyFiles!['stories.json']);
+  expect(reports.businessStories).toContainEqual(
+    expect.objectContaining({
+      id: 'subscribe-and-read',
+      replay: expect.objectContaining({ passed: true, gaps: [] }),
+    }),
+  );
 });
 
 it('protects the issued subscription from another reader and denies self-grants', () => {

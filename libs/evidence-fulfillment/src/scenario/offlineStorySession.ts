@@ -81,6 +81,7 @@ export interface OfflineStoryOptions {
   capabilities?: RuntimePorts['capabilities'];
   /** Supply the domain's authorization policy when a read requires a specific entitlement. */
   authorizeEntitlement?: (request: {
+    simulation?: { modelId: string; storyId: string };
     actorRef: string;
     actor: string;
     target: BusinessStoryInstance;
@@ -122,6 +123,7 @@ export function createOfflineStorySession(
   options: OfflineStoryOptions,
   sceneIssues: ReadonlyMap<string, OfflineIssue>,
   simulated: ReadonlySet<string>,
+  simulatedBusinessId?: string,
 ) {
   const graph = createDomainGraph(model);
   const routes = buildRouteAddresses(model, graph);
@@ -366,6 +368,12 @@ export function createOfflineStorySession(
         );
       return (
         options.authorizeEntitlement({
+          ...(simulatedBusinessId && {
+            simulation: {
+              modelId: model.manifest.id,
+              storyId: simulatedBusinessId,
+            },
+          }),
           actorRef: step.actorRef,
           actor,
           target: value,

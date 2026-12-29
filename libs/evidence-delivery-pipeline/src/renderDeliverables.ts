@@ -6,6 +6,7 @@ import {
 } from '@evidence/model-io';
 import { pendingAssumptionsOf } from '@evidence/model-core';
 import { publishStoryReports } from './storyReferences.js';
+import { simulationReadPolicy } from './simulationReadPolicy.js';
 import {
   createScalarDocumentationProjector,
   documentationDigests,
@@ -106,6 +107,7 @@ function validatedDelivery(delivery: EvidenceApiSnapshot) {
 export function compileWorkspaceStoryContext(
   workspace: ReturnType<typeof openWorkspace>,
   model: DomainModelDocument,
+  execution?: StoryExecutionInputs,
 ) {
   const {
     effectiveConfig: { delivery, acceptance },
@@ -117,6 +119,7 @@ export function compileWorkspaceStoryContext(
     undefined,
     snapshot.openapi,
     {
+      ...execution,
       delivery: snapshot,
       execution: { auth: delivery.auth, acceptance },
       readinessOnly: true,
@@ -260,6 +263,7 @@ export async function queryWorkspaceImplementation(
   const request = implementationQuerySchema.parse(query);
   const projected = await projectWorkspaceImplementation(model, {
     effectiveConfig: resolveWorkspaceConfig(readWorkspaceConfig(rootPath)),
+    authorizeEntitlement: simulationReadPolicy(rootPath),
     sourcePaths,
   });
   if (projected.kind !== 'live')
@@ -386,7 +390,12 @@ export async function renderDeliverables(
     });
   }
   const storyFiles = options.openapi
-    ? registeredStoryReports(model, delivery, projection.storyReadiness)
+    ? registeredStoryReports(
+        model,
+        delivery,
+        projection.storyReadiness,
+        options,
+      )
     : undefined;
   return {
     files,

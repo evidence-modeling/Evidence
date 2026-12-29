@@ -5,6 +5,7 @@ import { parseSuite, suiteManifest } from '@evidence/acceptance';
 import {
   createWorkspaceRevisionGuard,
   projectDeliverables,
+  simulationReadPolicy,
   resolveEffectiveWorkspaceConfig,
 } from '@evidence/delivery-pipeline';
 import {
@@ -138,6 +139,7 @@ async function bindPlan(source: Sample, diskPlan?: AcceptancePlan) {
       : { kind: 'workspace' };
   const { compiledAcceptance, delivery, contract, operationBindings } =
     await projectDeliverables(document, {
+      authorizeEntitlement: simulationReadPolicy(source.workspace.root),
       effectiveConfig,
       openapi: !!published,
       tests: true,

@@ -4,6 +4,7 @@ import {
   compileWorkspaceStoryContext,
   projectStoryReports,
   renderStoryReport,
+  simulationReadPolicy,
 } from '@evidence/delivery-pipeline';
 import { compactCanonicalJson, prettyCanonicalJson } from '@evidence/schema';
 import { withWorkspaceLease } from './lease.js';
@@ -30,14 +31,22 @@ export function renderStories(
   const render = async () => {
     const workspace = openWorkspace(root);
     const model = await readCommandModel(root);
+    const execution = { authorizeEntitlement: simulationReadPolicy(root) };
     const { readiness, delivery } = compileWorkspaceStoryContext(
       workspace,
       model,
+      execution,
     );
-    const reports = projectStoryReports(model, delivery, readiness, {
-      system,
-      targetFlow,
-    });
+    const reports = projectStoryReports(
+      model,
+      delivery,
+      readiness,
+      {
+        system,
+        targetFlow,
+      },
+      execution,
+    );
     const stories = system ? reports.systemStories : reports.businessStories;
     if (targetFlow !== undefined && !stories.length) return undefined;
     const content =

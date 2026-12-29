@@ -36,6 +36,7 @@ import {
 import type { WorkspaceEditor } from '../editor.js';
 import { openModelingWorkspace, type ModelingGrant } from './index.js';
 import type { EntitlementPolicy } from './rehearse.js';
+import { simulationReadPolicy } from '@evidence/delivery-pipeline';
 import {
   createModelingTask,
   type ModelingTask,
@@ -496,7 +497,8 @@ export async function openModelingWorkbench(
   }
   const host = await openModelingWorkspace(editor.root, authorizeTask, now, {
     editor: editor.modeling,
-    authorizeEntitlement: options.authorizeEntitlement,
+    authorizeEntitlement:
+      options.authorizeEntitlement ?? simulationReadPolicy(editor.root),
     observe(stage) {
       trace?.observe(stage);
     },

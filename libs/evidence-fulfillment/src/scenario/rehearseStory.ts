@@ -188,6 +188,9 @@ export function rehearseStory(
       available.options,
       available.issues,
       simulated,
+      source.type === 'business_story' && source.provenance === 'simulation'
+        ? source.id
+        : undefined,
     );
     const inputs = session.inputInstances(story.inputs);
     const simulatedStory =

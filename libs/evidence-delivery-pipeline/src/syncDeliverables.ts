@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { simulationReadPolicy } from './simulationReadPolicy.js';
 import {
   assertAcceptanceDelivery,
   checkPublishedImplementationAssets,
@@ -273,6 +274,7 @@ export async function planWorkspaceDeliverables(
   const rendered =
     openapi || tests
       ? await render(document, {
+          authorizeEntitlement: simulationReadPolicy(workspace.root),
           openapi,
           tests,
           effectiveConfig,

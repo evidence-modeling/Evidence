@@ -80,6 +80,7 @@ export async function launchCli(options: CliOptions) {
     'LANG',
     'LC_ALL',
     'NODE_EXTRA_CA_CERTS',
+    'EVIDENCE_SIMULATION_READ_GRANT',
   ])
     if (process.env[key]) env[key] = process.env[key];
   const child = spawn(

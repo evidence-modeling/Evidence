@@ -310,6 +310,8 @@ Preview replays affected stories on the unsaved candidate. New gaps are distingu
 
 The main process authorizes the project and privately supplies the selected model to the bundled CLI. The runtime verifies revisions and permissions and owns model writes. It emits structured events for validated sources, previews, commits, pauses and rehearsal results. The editor can reread a snapshot after a missed event without resubmitting edits. Saving can leave unresolved business gaps. Formal replay and target-service HTTP acceptance remain independent. In **查看建模过程**, proposed story changes are not saves. A confirmed save receipt can show counts of changed business, domain and fulfillment stories and system operations (including queries). Scenes and repeated uses do not add operations. Do not infer missing counts when the receipt or grant omits them.
 
+For isolated simulations only, the host can point `EVIDENCE_SIMULATION_READ_GRANT` at an absolute JSON file outside the project. The recording host pins the canonical `workspace` path, `modelId`, `storyId`, `actorRef`, actor slot (`actor`), and exact observed `target` and `entitlement` records. The grant is not saved in the model. It cannot authorize a real record, an HTTP request, a different reader or a changed resource. Without a matching grant or host policy, the protected read stays blocked. The `xiqiao` recording checks the payment, receipt and grant before allowing the final simulated read.
+
 ## Key data, CEL and fulfillment editing
 
 - Key data in a request step's **工程契约 X 光** can be locked as caller input.

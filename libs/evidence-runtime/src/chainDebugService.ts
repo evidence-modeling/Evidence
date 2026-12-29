@@ -1,4 +1,5 @@
 import { buildDelivery } from '@evidence/api';
+import { simulationReadPolicy } from '@evidence/delivery-pipeline';
 import { projectAcceptanceTests } from '@evidence/acceptance-compiler';
 import {
   startChainSession,
@@ -36,6 +37,7 @@ export async function startChainDebug(
     {
       delivery: snapshot,
       execution: { auth: delivery.auth, acceptance },
+      authorizeEntitlement: simulationReadPolicy(rootPath),
     },
   );
   return startChainSession(

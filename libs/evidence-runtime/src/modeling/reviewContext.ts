@@ -680,6 +680,7 @@ export function resolveReviewContext(
       const { compiled } = projectDraftStoryInputs(
         document,
         resolveWorkspaceConfig(readWorkspaceConfig(root)),
+        root,
       );
       const [flowAnalysis] = analyzeStoryFlows(
         document,

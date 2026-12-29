@@ -1,3 +1,4 @@
+import type { StoryExecutionInputs } from '@evidence/acceptance-compiler';
 import { operationRelsOf, type DeliveryBundle } from '@evidence/api';
 import {
   openApiOperationPointer,
@@ -106,6 +107,7 @@ export function projectStoryReports(
   delivery: DeliveryBundle,
   readiness: readonly FlowReadinessInput[] = [],
   selection?: { system: boolean; targetFlow?: string },
+  execution?: StoryExecutionInputs,
 ): StoryReports {
   const set = storySources(model);
   const systems = [...set.domainStories, ...set.fulfillmentStories];
@@ -118,6 +120,17 @@ export function projectStoryReports(
   const business = set.businessStories.filter(selected);
   const engineering = systems.filter(selected);
   const bindings = engineering.length ? operationBindings(delivery) : undefined;
+  const readRoles = new Map<string, readonly string[]>();
+  for (const route of delivery.routes) {
+    if (route.method !== 'GET') continue;
+    for (const use of route.operationUses ?? []) {
+      if (use.origin === 'explicit')
+        readRoles.set(
+          canonicalStepRef(use.storyId, use.stepId),
+          route.allowedPartyRoleRefs,
+        );
+    }
+  }
   const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
   const label = (id: string) => entities.get(id)?.label ?? id;
   const describe = (storyId: string, step: Step) => {
@@ -159,10 +172,33 @@ export function projectStoryReports(
     }
     // A provider or fork prefix can author a different step from the scene template.
     const observed = new Map<string, StepDetail>();
+    let templates: ReadonlyMap<string, string>;
     const run = rehearseStory(
       model,
       {
         storyId: source.id,
+        inputs: execution?.storyInputs?.[source.id],
+        authorizeEntitlement: execution?.authorizeEntitlement,
+        onPrepared: graph
+          ? undefined
+          : (_, ids) => {
+              templates = ids;
+            },
+        canRead: graph
+          ? undefined
+          : ({ scene, step }) => {
+              const id = templates.get(scene.story.id) ?? scene.story.id;
+              const roles = readRoles.get(canonicalStepRef(id, step.id));
+              return (
+                !!roles && (!roles.length || roles.includes(step.actorRef))
+              );
+            },
+        actorForStep: graph
+          ? undefined
+          : ({ step }) =>
+              'actorSlot' in step && step.actorSlot
+                ? step.actorSlot
+                : 'primary',
         onStep: graph
           ? undefined
           : ({ scene, step }, _result, { issue, storyId }) => {
@@ -241,8 +277,15 @@ export function publishStoryReports(
   model: DomainModelDocument,
   delivery: DeliveryBundle,
   readiness?: readonly FlowReadinessInput[],
+  execution?: StoryExecutionInputs,
 ) {
-  const reports = projectStoryReports(model, delivery, readiness);
+  const reports = projectStoryReports(
+    model,
+    delivery,
+    readiness,
+    undefined,
+    execution,
+  );
   return {
     'stories.json': compactCanonicalJson(reports) + '\n',
     ...renderStoryReports(reports),

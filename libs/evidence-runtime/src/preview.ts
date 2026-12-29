@@ -1,4 +1,5 @@
 import { setImmediate } from 'node:timers/promises';
+import { simulationReadPolicy } from '@evidence/delivery-pipeline';
 import { analyzeStoryFlows, type StoryIndex } from '@evidence/model-core';
 import { bindReadStories } from '@evidence/api/delivery';
 import { checkNativeApiSensor } from '@evidence/sensors';
@@ -59,6 +60,7 @@ export function projectDraftStoryInputs(
     delivery,
     acceptance,
   }: Pick<ResolvedWorkspaceConfig, 'delivery' | 'acceptance'>,
+  root: string,
 ) {
   const candidate = buildDelivery(document, delivery, () => false);
   const compiled = projectAcceptanceTests(
@@ -69,6 +71,7 @@ export function projectDraftStoryInputs(
     {
       delivery: candidate,
       execution: { auth: delivery.auth, acceptance },
+      authorizeEntitlement: simulationReadPolicy(root),
       readinessOnly: true,
       isolatePrefixes: true,
       includeStoryStateChanges: true,
@@ -87,6 +90,7 @@ export async function previewDelivery(
   const { candidate, compiled } = projectDraftStoryInputs(
     input.document,
     sources,
+    input.rootPath,
   );
   if (signal) await setImmediate(undefined, { signal });
   let { publishedContract, baselineError } = sources;

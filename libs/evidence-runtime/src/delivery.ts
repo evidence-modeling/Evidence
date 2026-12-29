@@ -8,6 +8,7 @@ import {
   commitWorkspaceDeliverables,
   planWorkspaceDeliverables,
   projectWorkspaceImplementation,
+  simulationReadPolicy,
   verifyWorkspaceDeliverables,
   verifyWorkspaceImplementation,
   createWorkspaceRevisionGuard,
@@ -41,6 +42,7 @@ async function implementationManifestFromSource(root: string) {
   const { workspace, document, sourcePaths } = await deliverySource(root);
   const { effectiveConfig } = readWorkspaceDeliverableInputs(workspace);
   const projection = await projectWorkspaceImplementation(document, {
+    authorizeEntitlement: simulationReadPolicy(root),
     effectiveConfig,
     sourcePaths,
     publication: true,
