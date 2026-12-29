@@ -340,7 +340,7 @@ changed, missing or untracked schemas. Each affected project runs the shared gen
 `apps/desktop/src/renderer/screens/editor` coordinates the flow navigator,
 central story stage, and companion graph. The stage shows the selected story,
 a support domain's aggregate lifecycle, or two aligned examples. The navigator
-and companion graph have independent widths and collapse controls. At 1440 px the
+and companion graph have independent widths and collapse controls. The business view starts with the graph closed. With the graph open at 1440 px, the
 initial widths are 274 px for navigation, 606 px for the story and 560 px for the
 graph. Double-click a divider or press Home on it to restore its default. Below
 1180 px the graph opens as an overlay. Navigation uses an overlay below 920 px
@@ -354,7 +354,7 @@ movement. **重新跟随** resumes it.
 
 The navigator owns the cross-story pending
 review inbox, and the central story links directly to its next pending card.
-The top-right controls are Delivery, Companion Graph, Search, and Settings.
+The business header keeps project and save status visible. Search and the overflow menu provide access to the graph, engineering view, delivery and settings.
 
 `Shift+D` adds **工程契约 X 光** to each step and contract badges to the graph.
 Expand the step and then a field to see exposure, roles, field provenance, source

@@ -101,10 +101,10 @@ pnpm install
 pnpm desktop
 ```
 
-1. From the home screen, create a project from the **Procurement** template or use **Open Local Project** (`Cmd/Ctrl+O`) to open a folder containing `.evidence/`.
+1. From the home screen, expand **从模板开始** (Start from a Template) and create a project from the **Procurement** template or use **Open Local Project** (`Cmd/Ctrl+O`) to open a folder containing `.evidence/`.
 2. Press `Cmd/Ctrl+3` to open **Business Flows**, select a story and play its simulation.
 3. Read a step’s inputs, computed fields and supporting evidence. Open the Delivery Center to review the projected contract and acceptance plan.
-4. Paste your business text on the home screen and select **开始建模** (Start Modeling). The workbench opens the story or journey after saving the first draft. Review pending decisions in context, choose an alternative or describe what actually happens. You can restore a checkpoint before saving the draft to a local project.
+4. Paste your business text on the home screen and select **帮我整理** (Organize My Story). The workbench opens the story or journey after saving the first draft. Review pending decisions in context, choose an alternative or describe what actually happens. You can restore a checkpoint before saving the draft to a local project.
 5. To record an earlier event, select the original document and tell the assistant which story to update, which dates are known, and which times it may simulate. After saving, open that story to check the new steps and replay result.
 
 | Assistant                   | How to Connect                                                                                                                                   |

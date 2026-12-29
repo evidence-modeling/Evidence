@@ -33,7 +33,7 @@ covers:
      - **Model ID**: exact pulled local model ID
    - Local endpoints may leave the API key blank.
 4. Click **Test Connection** to exercise the draft configuration with a live streaming tool call. Once verified, select your default model and click **Save & Apply**.
-5. Select a story or step and ask in **业务场景** (Business Scenario) in the bottom **AI 指令** (AI Instructions). To draft changes, switch to **编辑模型** (Edit Model) before sending.
+5. Select a story or step and ask a question below it. To revise the story, describe what actually happens and confirm the scope of this change.
 
 ::: info Credential & Config Storage
 Pi configuration lives under `pi-agent/` in the Electron `userData` directory. The app encrypts API keys and subscription credentials with Electron `safeStorage`. Without an OS keyring, credentials stay in memory only until the app exits.

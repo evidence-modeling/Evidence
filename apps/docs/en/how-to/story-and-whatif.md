@@ -34,9 +34,9 @@ Domain stories turn a static model into a step-by-step timeline. Inside the desk
 
 Download or clone the relevant model from the [example index](../guide/examples). Open the folder containing `.evidence/`.
 
-1. Open a workspace like `column-subscription` and press `Cmd/Ctrl+3` to open **Business Flows**. The canvas flow menu prefixes assembled flows with Journey.
-2. Select a journey in the left navigation. The central story groups steps into acts and uses aliases to distinguish repeated instances. In a single story, expand **Previously completed steps** to review prerequisite documents.
-3. Select a step to expand its narration, document, and computed or carried-over fields in place. Use **Previous** and **Next** in the companion diagram to move between steps, and use its breadcrumbs to return to the origin of a delegated call. After dragging the diagram, click **Resume Follow**.
+1. Open a workspace such as `column-subscription` and select a story or journey in **业务故事**. Read the narrative or choose **从头讲一遍** to go through it sentence by sentence.
+2. Select a sentence. Choose **这里不对** to correct it, **还有其他情况** to describe an exception or **查看依据** to check the supporting record. Confirming the wording does not approve changes or resolve every assumption.
+3. Open **详细过程** to inspect the steps by act. Aliases distinguish repeated instances. Select a step to see its document and computed or carried-over fields. Use `Cmd/Ctrl+I` to inspect prerequisites or cross-contract delegation in the companion graph.
 
 ::: info Offline CLI Inspection
 From the freight workspace root, run `evidence story --flow late-settlement` with the installed CLI (supporting `--format markdown|json|text` and `--export` to refresh `.evidence/stories/story.*`).
@@ -46,7 +46,7 @@ From the freight workspace root, run `evidence story --flow late-settlement` wit
 
 Open `freight-dispatch` and select step 8 (**Unloading Request**) in `on-time-settlement`.
 
-Expand **What if this step breaches the agreement or times out?** at the bottom of the step. The choices come from the fulfillment conditions in the current model.
+In **详细过程**, expand **What if this step breaches the agreement or times out?** at the bottom of the step. The choices come from the fulfillment conditions in the current model.
 
 | Hypothesis                      | Modeled Condition                                                 |
 | ------------------------------- | ----------------------------------------------------------------- |
@@ -58,7 +58,7 @@ Expand **What if this step breaches the agreement or times out?** at the bottom 
 
 1. **Spot Frozen Downstream Steps**: Selecting **Late Confirmation** highlights which downstream steps lose their causal basis and freeze.
 2. **View modeled remedies**: Click **View Branch** on a recorded remedy to jump straight into `late-settlement` — comparing 8 hours early (`85,000` invoice, `0` penalty) against 26 hours late (`5,000` deducted across two 24-hour intervals, `80,000` invoice).
-3. **Record an agreed remedy separately**: Select the relevant request and switch to **编辑模型** (Edit Model) in the bottom **AI 指令** (AI Instructions). Specify who takes over, which receipt confirms the new obligation and which downstream steps stop. Check the actual draft and any high-impact proposal in the conversation. After a confirmed save, replay the new branch; the hypothesis itself is still read-only.
+3. **Record an agreed remedy separately**: Select the relevant request and describe the agreed change below the story. Confirm only after checking its scope. Specify who takes over, which receipt confirms the new obligation and which downstream steps stop. Check the actual draft and any high-impact proposal in the conversation. After a confirmed save, replay the new branch; the hypothesis itself is still read-only.
 4. **Return to Normal Flow**: Click the active hypothesis again or click **Resume Normal Flow**.
 
 ### Three Guardrails for What-If Breach Discovery

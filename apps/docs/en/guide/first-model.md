@@ -32,7 +32,7 @@ Create a blank project to draft from your own material. To follow along without 
 
 > A buyer orders three items at ¥15 each. The system calculates the total. After payment, the buyer requests delivery. The supplier must deliver all items within 72 hours of that request and provide a dispatch note. Invoicing requires both payment and delivery receipts.
 
-In **AI 指令** (AI Instructions) at the bottom of the editor, start in **仅讨论** (Discussion Only). Ask which records prove payment and delivery and which event starts the deadline. To draft, switch to **编辑模型** (Edit Model) and send the confirmed terms and the scope you want. Review the actual differences and gaps in **画布 AI 对话** (Canvas AI Conversation); approve only the specific high-impact proposal you verified. See [Model in the canvas AI conversation](../how-to/ingestion-and-progressive-modeling).
+Ask below the story: “Which records prove payment and delivery? When does the deadline start?” Questions do not edit the story. To request a change, describe the agreed terms and check the wording and scope before confirming. Protected changes still need separate approval. See [Tell and revise a story](../how-to/ingestion-and-progressive-modeling).
 
 ## Step 2: Verify the derivation and the example
 

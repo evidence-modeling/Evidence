@@ -56,4 +56,4 @@ covers:
 | 点击关系基数                         | 在工程透视下循环调整关系基数。                             |
 | `Delete` / `Backspace`               | 在引用允许时删除选中的关系。                               |
 
-在底部「AI 指令」选择「仅讨论」或「编辑模型」，在对话中核对提案和定位原件。确定性演练与手写 EML 从底部「工具」进入。详见[用画布 AI 对话建模](../how-to/ingestion-and-progressive-modeling)。
+在故事下方提问，不必先选模式。回放与假设推演从故事中打开；要手写 EML，按 `Shift+D` 切换到工程视角。详见[讲述与修订故事](../how-to/ingestion-and-progressive-modeling)。

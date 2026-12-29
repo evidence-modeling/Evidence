@@ -56,4 +56,4 @@ At the bottom of the editor, focus **业务场景** (Business Scenario) or selec
 | Click a cardinality label                | Cycle relationship cardinality under Engineering Lens.                                   |
 | `Delete` / `Backspace`                   | Delete a selected relationship when references allow it.                                 |
 
-Choose **仅讨论** (Discussion Only) or **编辑模型** (Edit Model) in **AI 指令**, then review proposals and follow sources in the conversation. Use the bottom **工具** (Tools) menu for deterministic rehearsal and manual EML. See [Model in the canvas AI conversation](../how-to/ingestion-and-progressive-modeling).
+Ask below the story without choosing a mode first. Open replay and what-if actions from the story. For manual EML, use `Shift+D` to enter engineering view. See [Tell and revise a story](../how-to/ingestion-and-progressive-modeling).

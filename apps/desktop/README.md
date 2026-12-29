@@ -31,7 +31,7 @@ the local installer, version preview and GitHub release commands.
 
 ## Editor navigation
 
-- Search for a story, step, role, field or money amount (such as `39.00`) in the left rail or with **Cmd/Ctrl+K**. Open a result to jump to its step, then use the star to save the story for this session. **待确认收件箱** lists assumptions and disputes. **下一项** moves to the next item.
+- Search for a story, step, role, field or money amount (such as `39.00`) in the left rail or with **Cmd/Ctrl+K**. Open a result to jump to its step, then use the star to save the story for this session. **需要我确认** separates pending decisions from questions you can discuss later. **下一项** moves to the next item.
 - In a journey, choose an act to expand its steps. **专注演练** narrows the navigator to the current flow while keeping the companion graph available. Select **全部流程** to restore the full navigator.
 - Select **沿用当前口径** for local confirmation. To change a pending assumption, choose an alternative on its card or select **继续讨论**, describe the correction and select **按此修订**. Asking a question does not change the decision. A successful revision saves the model changes and the decision together. Use **重新审阅** to reopen a decision.
 - **Shift+D** switches between **业务视角** and **工程视角** in the same step, keeping the selected field, scroll position and camera. **Cmd/Ctrl+B** toggles the navigator and **Cmd/Ctrl+I** toggles the companion graph. The graph opens as an overlay below 1180 px and the navigator below 920 px. Opening chain debugging below 1360 px closes the navigator until you reopen it.
@@ -40,7 +40,7 @@ the local installer, version preview and GitHub release commands.
 - In **字段审阅**, use **询问此字段** to ask without editing, or **发起争议质询** to open or start a dispute review on that step and field. Use **报告缺口 → 补充凭证 → 授权 AI 补证** to supplement a reported gap with verifiable evidence. Check the pending dispute again before choosing **确认举证**.
 - Use **待讨论** to answer or defer business questions. **记录回答** saves the local answer; **向 AI 核对** only reads. Neither an answer nor a deferral changes the model or clears delivery blockers.
 - In **双例同屏对照**, use **只看差异** to compare roles, receipts and field values. Follow a source and return to resume in the same position. Use **补写第二例** to draft an independent example, then discuss the change point before deciding whether to reuse fulfillment. See the [story-first modeling guide](../docs/en/how-to/ingestion-and-progressive-modeling.md) for review and comparison choices.
-- In the bottom **AI 指令**, focus **业务场景** or select **展开对话** to open **画布 AI 对话**. Existing projects default to **仅讨论**; select **编辑模型** to request changes. Sending after switching the story, step or permission starts a new task without carrying over prior approvals. **新对话** clears the current conversation and EML draft without changing permission. Legacy sessions are read-only.
+- In the bottom **AI 指令**, focus **业务场景** or select **展开对话** to open **画布 AI 对话**. Ordinary messages are read-only. Review the original request and target before confirming a single change. Sending after switching the story, step or permission starts a new task without carrying over prior approvals. **新对话** clears the current conversation and EML draft without changing permission. Legacy sessions are read-only.
 - **变更与回归** compares the current model with the opening version or a turn checkpoint. A published OpenAPI baseline is available for contract comparison. In **如果违约或超时**, choose **保存业务反例** and specify an expected outcome. Run one or all saved cases against the current version in **业务回归集**.
 - Step diagnostics show missing examples and rule errors where they occur, with repair or retry actions. In **工程视角**, **工程契约 X 光** also shows the route, exposure, roles, field sources and CEL rules. Delivery distinguishes static coverage, rehearsal, stub responses and backend HTTP receipts. Returning from debugging restores the selected acceptance case.
 - **概念词典** in the graph toolbar or **Cmd/Ctrl+1** opens the Business Glossary. Search by name or key and press Enter to read the first result. Follow links between objects, fields and rules. **辨析概念** compares two objects. **列表** filters objects by business boundary and route binding. **导出 CSV** includes every matching object, including rows outside the viewport. Direct canvas edits offer **撤回** for four seconds.
@@ -60,7 +60,7 @@ the local installer, version preview and GitHub release commands.
   when the related request is available, plus any branches anchored to that step.
   The flow list shows acceptance coverage and groups rejected scenarios under **负面验收用例**.
 - Hypotheses are read-only. To record a remedy after confirming the applicable condition and obligations, start a separate edit task scoped to the corresponding story. Review the saved change and replay it; an unrelated successful replay is not acceptance of the remedy.
-- In **待确认收件箱**, inspect business assumptions and disputes. Confirming a business fact is separate from selecting **批准本次修改** on a specific high-impact proposal. A revision change invalidates an open proposal.
+- In **需要我确认**, inspect assumptions and disputes separately from optional questions. Confirming the story's wording is not a decision on an assumption or approval of a protected change. A revision change invalidates an open proposal.
 - Open **链式联调** from **故事工具**, **联调此步** from the central contract,
   or **在工程视角原位联调** from a step in delivery. Inspect the example before sending any requests. Use **运行至此** or press **Cmd/Ctrl+Enter** in the positive run panel to run
   just the unpassed prerequisites and stop after that node. If a prerequisite
@@ -286,11 +286,11 @@ lifecycle order. Command search is available from the header or **Cmd/Ctrl+K**.
 Paste material into the dashboard composer, or drop a Markdown, plain text or
 Word (.docx) document. On a return visit, press **Cmd/Ctrl+I** to expand the
 composer. Local matching suggests business patterns; you do not have to pick one.
-**开始建模** opens a temporary draft and submits the material. The workbench
+**帮我整理** opens a temporary draft and submits the material. The workbench
 opens the new story or journey after the first save. Without AI, the same button
 brings the material into the workbench without sending it.
 
-Browse **从业务模式开始** to open a complete offline model with **使用模板** or
+Browse **从模板开始** to open a complete offline model with **使用模板** or
 prepare an editable outline with **填入主线**. Expand the catalog to filter by
 one or more fulfillment patterns. **按所选模式起草** works even when no single
 archetype covers the whole combination. **查看案例** opens the reference in the
@@ -300,9 +300,9 @@ The dashboard closes when the workbench opens by default. Reopen it from
 **文件 → 打开首页** (**Cmd/Ctrl+Shift+H**). The **工作台与通用** settings include
 the default project directory and whether to reopen the last project on launch.
 
-Use the bottom **工具** menu to choose **回放当前选区**, **回放全流程** (when a step is selected), or **假设推演**. These tools and manual EML do not need an AI model service.
+Use the story actions to choose **回放当前选区**, **回放全流程** (when a step is selected), or **假设推演**. These tools and manual EML do not need an AI model service.
 
-To work with EML, select **编辑模型**, then **工具 → EML 工作稿**. Enter the draft in the conversation and choose **预检（未保存）**. **申请提交** requests a write and collapses the tool; switching tools or collapsing the conversation keeps the draft for the same selection. Review the exact changes in the conversation before approving or rejecting a high-impact proposal. Check the receipt for the saved version and use **撤销本次修改** when its checkpoint is still current.
+To work with EML, enter **工程视角** (`Shift+D`), select **编辑模型**, then **工具 → EML 工作稿**. Enter the draft in the conversation and choose **预检（未保存）**. **申请提交** requests a write and collapses the tool; switching tools or collapsing the conversation keeps the draft for the same selection. Review the exact changes in the conversation before approving or rejecting a high-impact proposal. Check the receipt for the saved version and use **撤销本次修改** when its checkpoint is still current.
 
 Preview replays affected stories and journeys on the unsaved candidate. New gaps are distinguished from existing ones. If the assistant asks for a missing fact, such as the time a contract was signed, answer in the same conversation without changing the selection or edit mode. The assistant can then revise the draft and rehearse it again before requesting approval. A candidate replay is not a formal replay of the saved model.
 
