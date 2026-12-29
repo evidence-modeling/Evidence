@@ -1,4 +1,5 @@
 import { API_NETWORK_DIAGNOSTIC_CODES } from '@evidence/api';
+import type { StoryExecutionInputs } from '@evidence/acceptance';
 import type { DomainModelDocument } from '@evidence/schema';
 import {
   stageGateSummaryOf,
@@ -23,7 +24,7 @@ export interface SensorsEngineOptions {
   now?: () => Date;
 }
 
-export interface RunSensorsInput {
+export interface RunSensorsInput extends StoryExecutionInputs {
   document?: DomainModelDocument;
   baseDocument?: DomainModelDocument;
   /** Absolute path of `.evidence/model`. */
@@ -40,7 +41,7 @@ export interface SensorOutcome {
   keyData?: KeyDataAuditReport;
 }
 
-export interface StageGateInput {
+export interface StageGateInput extends StoryExecutionInputs {
   document?: DomainModelDocument;
   /** Optional published contract baseline; never inferred from the latest edit. */
   baseDocument?: DomainModelDocument;
@@ -80,6 +81,8 @@ export const createSensorsEngine = ({
       now,
       modelRoot: input.modelRoot,
       document: input.document,
+      storyInputs: input.storyInputs,
+      authorizeEntitlement: input.authorizeEntitlement,
       ...(input.baseDocument === undefined
         ? {}
         : { baseDocument: input.baseDocument }),

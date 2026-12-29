@@ -3,6 +3,7 @@ import { buildDelivery } from '@evidence/api';
 import {
   projectAcceptanceTests,
   projectCompiledExample,
+  type StoryExecutionInputs,
 } from '@evidence/acceptance';
 import type { DomainModelDocument } from '@evidence/schema';
 import { checkNativeApiSensor } from './nativeApiSensor.js';
@@ -33,7 +34,7 @@ import { runNativeNegativeCoverage } from './nativeNegativeCoverage.js';
  * with a saved one.
  */
 
-export interface NativeSensorsInput {
+export interface NativeSensorsInput extends StoryExecutionInputs {
   document?: DomainModelDocument;
   baseDocument?: DomainModelDocument;
   /** Absolute path of `.evidence/model`. */
@@ -105,6 +106,8 @@ export const runNativeSensors = async (
         {
           delivery: snapshot,
           execution: { auth: delivery.auth, acceptance },
+          storyInputs: input.storyInputs,
+          authorizeEntitlement: input.authorizeEntitlement,
           readinessOnly: true,
           isolatePrefixes: true,
         },

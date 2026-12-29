@@ -120,7 +120,10 @@ it('replays a gateway receipt on its confirmation without a standalone supportin
   expect(projection.storyReadiness.filter((s) => !s.fullyReady)).toEqual([]);
   const step = projection.flows
     .find((f) => f.id === 'late-refund')
-    ?.steps.at(-1);
+    ?.steps.find(
+      ({ provenance }) =>
+        provenance?.stepRef === 'refunded' && !provenance.purpose,
+    );
   expect(step?.inputs).toEqual({});
   expect(step?.assertions).toMatchObject({
     '$["paid_yuan"]': 2,

@@ -117,6 +117,7 @@ export async function previewDelivery(
     snapshot.openapi,
     snapshot,
     { auth: delivery.auth, acceptance },
+    { authorizeEntitlement: simulationReadPolicy(input.rootPath) },
   );
   // An incomplete draft can still expose the valid prefixes of its business stories.
   const previews = review.flows.length ? review.flows : compiled.flows;

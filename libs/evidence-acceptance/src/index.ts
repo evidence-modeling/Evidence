@@ -1,6 +1,7 @@
 export {
   projectAcceptanceTests,
   projectCompiledExample,
+  type StoryExecutionInputs,
 } from '@evidence/acceptance-compiler';
 export {
   renderAcceptancePlan,

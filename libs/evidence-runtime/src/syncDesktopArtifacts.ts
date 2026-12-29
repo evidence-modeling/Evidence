@@ -5,6 +5,7 @@ import type { workspacePaths } from '@evidence/model-io';
 import type { DevelopmentStatus } from '@evidence/protocol';
 import {
   readDevelopmentSummary,
+  simulationReadPolicy,
   type WorkspaceModelFingerprint,
   type WorkspacePipelineTools,
 } from '@evidence/delivery-pipeline';
@@ -79,6 +80,7 @@ export async function syncDesktopArtifacts({
         try {
           const { report } = await runSensors({
             modelRoot: workspace.model,
+            authorizeEntitlement: simulationReadPolicy(workspace.root),
             document,
           });
           if (await current()) update({ sensors: { kind: 'checked', report } });

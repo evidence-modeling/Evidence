@@ -62,6 +62,12 @@ export class PreviewLane {
           !equalJsonData(current.acceptance, acceptance)
         )
           throw Error('REVISION_CONFLICT');
+        // A host can revoke a simulation grant without changing the model revision.
+        if (
+          process.env.EVIDENCE_SIMULATION_READ_GRANT &&
+          this.current?.controller === controller
+        )
+          this.current = undefined;
         resolve(preview);
       } catch (error) {
         if (this.current?.controller === controller) this.current = undefined;

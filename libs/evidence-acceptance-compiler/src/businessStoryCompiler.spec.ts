@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import type { StoryExecutionInputs } from './businessStoryCompiler.js';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import { buildDelivery } from '@evidence/api';
 import { applyStorySources, storySources } from '@evidence/model-core';
@@ -13,6 +14,7 @@ import {
   validateAcceptancePlan,
 } from './acceptancePlan.js';
 import { projectAcceptanceTests } from './projectSuite.js';
+import { acceptanceReviewOf } from './negativeDefenses.js';
 
 const { publisher, admin, ops, context } = catalogIds;
 const story: BusinessStory = {
@@ -238,18 +240,29 @@ it('authorizes against the observed grant, not the expected state or an unrelate
     /授权规则/,
   );
   const delivery = buildDelivery(model);
+  const inputs: StoryExecutionInputs = {
+    authorizeEntitlement: ({ entitlement, target }) =>
+      entitlement.data?.status === 'published' &&
+      target.data?.title === 'Intro',
+  };
+  const review = acceptanceReviewOf(
+    model,
+    delivery.routes,
+    delivery.openapi,
+    delivery,
+    undefined,
+    inputs,
+  );
+  expect(review.state).toBe('compiled');
+  expect(
+    review.flows.find(({ id }) => id === story.id)?.steps.at(-1)?.status,
+  ).toBe(200);
   const suite = projectAcceptanceTests(
     model,
     delivery.routes,
     story.id,
     delivery.openapi,
-    {
-      delivery,
-      includeDerivedNegative: true,
-      authorizeEntitlement: ({ entitlement, target }) =>
-        entitlement.data?.status === 'published' &&
-        target.data?.title === 'Intro',
-    },
+    { delivery, includeDerivedNegative: true, ...inputs },
   );
   validateAcceptancePlan(buildAcceptancePlan(model, suite));
   const steps = suite.flows[0]!.steps;

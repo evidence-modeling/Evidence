@@ -11,6 +11,7 @@ import {
 } from '@evidence/delivery-contracts';
 import type { DomainModelDocument } from '@evidence/schema';
 import { projectAcceptanceTests } from './projectSuite.js';
+import type { StoryExecutionInputs } from './businessStoryCompiler.js';
 import { acceptanceOccurrenceOf } from './acceptancePlan.js';
 import type { AcceptanceOccurrence } from './acceptancePlanSchema.js';
 import { fieldProblem, problemBody } from '@evidence/api/delivery';
@@ -140,6 +141,7 @@ export function acceptanceReviewOf(
   openapi: DeliveryContract,
   delivery?: { network: ApiNetwork; hypermedia: readonly HypermediaLink[] },
   execution?: AcceptanceExecutionPolicy,
+  inputs?: StoryExecutionInputs,
 ): {
   flows: readonly AcceptanceFlow[];
   state: 'empty' | 'compiled' | 'compilation-gap';
@@ -162,6 +164,7 @@ export function acceptanceReviewOf(
       undefined,
       openapi,
       {
+        ...inputs,
         includeDerivedNegative: true,
         delivery,
         execution,

@@ -4,6 +4,7 @@ import type { ModelingPort } from '@evidence/mcp/modeling';
 import { EntityIdSchema, type DomainModelDocument } from '@evidence/schema';
 import { workspacePaths } from '@evidence/model-io';
 import { createSensorsEngine } from '@evidence/sensors';
+import { simulationReadPolicy } from '@evidence/delivery-pipeline';
 import { AcceptanceInputError } from '../acceptanceInputs.js';
 import type { WorkspaceAutomation } from '../automation.js';
 import type { WorkspaceEditor } from '../editor.js';
@@ -88,6 +89,7 @@ export class WorkspaceSession {
   ) {
     const { report } = await sensors.runFullSensors({
       modelRoot: workspacePaths(this.editor.root).model,
+      authorizeEntitlement: simulationReadPolicy(this.editor.root),
       document: snapshot.document,
       baseDocument: this.baseline,
       scopeRefs: scope?.map((ref) => EntityIdSchema.parse(ref)),
