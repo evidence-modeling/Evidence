@@ -8,14 +8,15 @@ import { buffer } from 'node:stream/consumers';
 import {
   createHarnessTelemetry,
   createPiModelingRunner,
-  type PiModelingGeneration,
   type PiModelingStreamEvent,
+  type PiModelingTurn,
 } from '@evidence/agent';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import {
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
+  ModelingReadGuideResponseSchema,
   type ModelingBase,
 } from '@evidence/protocol/modeling';
 import {
@@ -41,7 +42,6 @@ import {
   type ModelingTaskObservation,
 } from './index.js';
 
-import { ModelingBudget } from './agentBudget.js';
 import { renderModelingAnswer } from './citations.js';
 
 it('keeps the recorded currency and its minor unit scale for verified values', () => {
@@ -106,16 +106,16 @@ interface ModelRequest {
   max_tokens?: number;
   max_completion_tokens?: number;
 }
+type TokenUsage = [input: number, output: number, cached: number];
 type Output =
   | { name: string; args: object }[]
   | string
   | { disconnectAfter: Promise<void> };
-type Usage = [input: number, output: number, cached: number];
 
 function send(
   res: ServerResponse,
   output: Output,
-  [input, generated, cached]: Usage = [80, 15, 20],
+  [input, generated, cached]: TokenUsage = [80, 15, 20],
 ) {
   res.writeHead(200, { 'content-type': 'text/event-stream' });
   const event = (delta: object, finish_reason: string | null) =>
@@ -149,7 +149,6 @@ function send(
 it('recovers a cancelled approval and accepts a new modeling request', async () => {
   const { host, state, root } = await setup(
     'W',
-    undefined,
     `${seed}\nContext("闲置目录",{kind:"pre_contract"})`,
   );
   const before = await workspaceFingerprint(root);
@@ -257,9 +256,8 @@ afterEach(async () => {
 });
 async function setup(
   mode: ModelingGrant['mode'] = 'R',
-  budget?: ModelingGrant['budget'],
   initial: string | DomainModelDocument = seed,
-  usage?: (generation: number) => Usage,
+  usage?: (generation: number) => TokenUsage,
 ) {
   const dir = await mkdtemp(join(tmpdir(), 'evidence-m4-'));
   const root = join(dir, 'workspace');
@@ -281,7 +279,7 @@ async function setup(
     createContexts: true,
     approver: 'editor',
   };
-  const host = await openModelingWorkspace(root, 2, () => grant);
+  const host = await openModelingWorkspace(root, () => grant);
   const state = async () => {
     const result = ModelingGetStateResponseSchema.parse(
       await host.port.call('get_state', {}),
@@ -312,7 +310,6 @@ async function setup(
   }
   if (typeof initial === 'string' && initial) await commit(initial);
   grant.mode = mode;
-  grant.budget = budget;
   const requests: ModelRequest[] = [];
   const providerErrors: unknown[] = [];
   const responses: ((request: ModelRequest) => Output | Promise<Output>)[] = [];
@@ -398,7 +395,6 @@ async function setup(
 it('C08 answers the three recorded questions from saved originals through fresh read-only Pi turns', async () => {
   const { root, commit, grant, host, pi, requests, responses } = await setup(
     'W',
-    undefined,
     '',
   );
   const { inputs } = column;
@@ -426,7 +422,7 @@ it('C08 answers the three recorded questions from saved originals through fresh 
     await commit(program);
   const last = await commit(column.refundProgram);
   host.close();
-  const readonly = await openModelingWorkspace(root, 2, () => ({
+  const readonly = await openModelingWorkspace(root, () => ({
     ...grant,
     mode: 'R',
   }));
@@ -660,7 +656,7 @@ it('C08 answers the three recorded questions from saved originals through fresh 
   expect(await workspaceFingerprint(root)).toEqual(fingerprint);
 
   const revised = new Date(saleClock + 60_000).toISOString();
-  const editor = await openModelingWorkspace(root, 2, () => grant);
+  const editor = await openModelingWorkspace(root, () => grant);
   const editorState = ModelingGetStateResponseSchema.parse(
     await editor.port.call('get_state', {}),
   );
@@ -824,94 +820,6 @@ it('uses the real Pi wire to read and recheck multiple fields without replaying 
   });
 });
 
-it('starts a Pi guide read at cursor zero and preserves opaque pagination', async () => {
-  const { host, root, responses, run } = await setup();
-  const before = await workspaceFingerprint(root);
-  const topics = ['language', 'patterns', 'roles'];
-  let nextCursor: string;
-  await expect(
-    host.port.call('read_guide', { topics, cursor: '0' }),
-  ).resolves.toMatchObject({ status: 'stale', reason: 'cursor.expired' });
-
-  responses.push(
-    () => [{ name: 'read_guide', args: { topics, cursor: '0' } }],
-    (request) => {
-      const page = lastTool(request);
-      expect(page).toMatchObject({
-        status: 'ok',
-        data: {
-          sections: [{ topic: 'language' }, { topic: 'patterns' }],
-          nextCursor: expect.any(String),
-        },
-      });
-      nextCursor = page.data.nextCursor;
-      return [
-        { name: 'read_guide', args: { topics: ['roles'], cursor: nextCursor } },
-      ];
-    },
-    (request) => {
-      expect(lastTool(request)).toMatchObject({
-        status: 'invalid_arguments',
-        reason: 'cursor.expired',
-      });
-      return [{ name: 'read_guide', args: { topics, cursor: nextCursor } }];
-    },
-    (request) => {
-      const page = lastTool(request);
-      expect(page).toMatchObject({
-        status: 'ok',
-        data: { sections: [{ topic: 'roles' }] },
-      });
-      expect(page.data.nextCursor).toBeUndefined();
-      const question = '接下来要核对哪条角色规则？';
-      return finish(
-        `已查阅建模语法、典型写法与角色规则。${question}`,
-        [],
-        [question],
-      );
-    },
-  );
-  await expect(run('查阅建模语法、典型写法与角色规则')).resolves.toMatchObject({
-    status: 'completed',
-  });
-  expect(await workspaceFingerprint(root)).toBe(before);
-});
-
-it('recovers from one Pi schema rejection but stops two consecutive rejections', async () => {
-  const { requests, responses, observations, run } = await setup();
-  const badCall = () => [{ name: 'read_guide', args: { topic: 'language' } }];
-  responses.push(
-    () => [...badCall(), ...badCall()],
-    () => [{ name: 'read_guide', args: { topics: ['language'] } }],
-    (request) => {
-      expect(lastTool(request)).toMatchObject({ status: 'ok' });
-      const question = '要核对哪个签名？';
-      return finish(question, [], [question]);
-    },
-  );
-  await expect(run('查阅语言指南')).resolves.toMatchObject({
-    status: 'completed',
-  });
-  responses.push(badCall, badCall);
-  await expect(run('再查语言指南')).resolves.toMatchObject({
-    status: 'paused',
-    reason: 'invalid_arguments',
-  });
-  expect(requests).toHaveLength(5);
-  expect(
-    observations.filter(
-      (event) =>
-        event.kind === 'tool' &&
-        event.name === 'read_guide' &&
-        event.status === 'invalid_arguments',
-    ),
-  ).toEqual(
-    Array.from({ length: 4 }, () =>
-      expect.objectContaining({ executed: false }),
-    ),
-  );
-});
-
 it.each(['get_domain_model', 'update_model_manifest'])(
   'rejects deliberately emitted old Pi tool %s before any write',
   async (name) => {
@@ -994,6 +902,11 @@ it('detects an unoffered write attempt, pauses a broken stream, and rejects an i
       (event) => event.turnId === 'interrupted' && event.kind === 'generation',
     ),
   ).toMatchObject({ usage: undefined });
+  expect(
+    observations.find(
+      (event) => event.turnId === 'interrupted' && event.kind === 'turn',
+    ),
+  ).not.toHaveProperty('usage');
   expect(stream).toContainEqual(
     expect.objectContaining({
       kind: 'answer_delta',
@@ -1193,7 +1106,6 @@ it('resumes a facts-blocked draft only after trusted evidence and leaves approva
   const { root, host, grant, state, task, responses, requests, observations } =
     await setup(
       'W',
-      undefined,
       `${seed}
 Person("小林", {domain: domain})
 const writing = Context("课程创作", {kind:"pre_contract"})
@@ -1315,350 +1227,162 @@ it('stops a provider loop on repeated read results even when query arguments var
   expect(requests).toHaveLength(3);
 });
 
-it('follows guide pages and saves a first draft after more than eight productive generations', async () => {
-  // Match the observed scale of full prompt usage, including cached prefixes.
-  const usage: Usage[] = [
-    [9_473, 72, 0],
-    [12_026, 30, 9_470],
-    [13_413, 53, 12_023],
-    [14_550, 1_068, 13_410],
-    [17_000, 180, 14_500],
-    [18_000, 140, 16_000],
-    [19_000, 180, 17_000],
-    [20_000, 140, 18_000],
-    [21_000, 140, 19_000],
-  ];
-  const { root, state, responses, run, observations } = await setup(
-    'W',
-    undefined,
-    '',
-    (generation) => usage[generation]!,
-  );
-  const { base } = await state();
-  const topics = ['fulfillment', 'money', 'journey'];
-  const missingDomains = ['不存在的维修域', '不存在的检测域', '不存在的交接域'];
-  const execute = (args: object) => ({
-    name: 'execute',
-    args: {
-      base,
-      operationId: randomUUID(),
-      description: '建立维修服务',
-      intent: 'apply',
-      ...args,
-    },
-  });
+it('continues after partial failure in one tool batch and stops consecutive unproductive batches', async () => {
+  const { requests, responses, run } = await setup();
+  const malformedGuide = {
+    name: 'read_guide',
+    args: { path: { unsupported: true } },
+  };
   responses.push(
-    () => [{ name: 'read_guide', args: { topics: ['patterns', 'language'] } }],
+    () => [malformedGuide, malformedGuide],
+    () => [{ name: 'read_guide', args: {} }, malformedGuide],
     (request) => {
-      expect(lastTool(request)).toMatchObject({
-        status: 'ok',
-        data: { sections: [{ topic: 'patterns' }, { topic: 'language' }] },
-      });
-      return [{ name: 'read_guide', args: { topics } }];
-    },
-    (request) => {
-      const page = lastTool(request);
-      expect(page).toMatchObject({
-        status: 'ok',
-        data: { nextCursor: expect.any(String) },
-      });
-      return [
-        { name: 'read_guide', args: { topics, cursor: page.data.nextCursor } },
-      ];
-    },
-    (request) => {
-      expect(lastTool(request)).toMatchObject({
-        status: 'ok',
-        data: { sections: [{ topic: 'journey' }] },
-      });
-      return [{ name: 'read_guide', args: { topics: ['roles'] } }];
-    },
-    (request) => {
-      expect(
-        request.max_tokens ?? request.max_completion_tokens,
-      ).toBeGreaterThan(2_000);
-      expect(taskInput(request).state).not.toHaveProperty('budget');
-      return [
-        execute({
-          program: [
-            'const domain = Context("设备维修", {kind:"domain"})',
-            ...missingDomains.map(
-              (name, index) =>
-                `Product("检测服务${index + 1}", {domain:FindContext("${name}")})`,
-            ),
-          ].join('\n'),
-        }),
-      ];
-    },
-    ...missingDomains.map((name) => (request: ModelRequest) => {
-      const receipt = lastTool(request);
-      expect(receipt).toMatchObject({ status: 'invalid' });
-      return [
-        execute({
-          editId: receipt.editId,
-          editVersion: receipt.editVersion,
-          edits: [{ find: `FindContext("${name}")`, replace: 'domain' }],
-        }),
-      ];
-    }),
-    async (request) => {
-      expect(lastTool(request)).toMatchObject({
-        status: 'previewed',
-        committed: false,
-      });
-      expect((await state()).base).toEqual(base);
-      return finish('已建好设备维修领域和检测服务。');
+      const results = request.messages.filter(({ role }) => role === 'tool');
+      expect(JSON.stringify(results)).toContain('Evidence 建模指南');
+      return finish('要核对哪个签名？', [], ['尚未指定签名']);
     },
   );
-  await expect(
-    run('我们准备提供设备维修业务，先建一个设备维修领域和检测服务。'),
-  ).resolves.toMatchObject({
-    status: 'completed',
-    progress: [
-      { status: 'invalid' },
-      { status: 'invalid' },
-      { status: 'invalid' },
-      { status: 'previewed' },
-      { status: 'committed' },
-    ],
+  expect(await run('查阅语言指南')).toMatchObject({ status: 'completed' });
+  responses.push(
+    () => [malformedGuide],
+    () => [malformedGuide],
+  );
+  expect(await run('再查语言指南')).toMatchObject({
+    status: 'paused',
+    reason: 'invalid_arguments',
   });
-  const { document } = await readWorkspaceSnapshot(root);
-  expect(document.entities.map(({ label }) => label)).toEqual(
-    expect.arrayContaining(['检测服务1', '检测服务2', '检测服务3']),
-  );
-  expect(observations).toContainEqual(
-    expect.objectContaining({
-      kind: 'turn',
-      repairs: 3,
-      usage: { generations: 9, inputTokens: 144_462, outputTokens: 2_003 },
-    }),
-  );
+  expect(requests).toHaveLength(5);
 });
 
-it('admits large evidence by default but respects the provider context window', () => {
-  const budget = new ModelingBudget();
-  const generation: PiModelingGeneration = {
-    attempt: 2,
-    provider: 'fixture',
-    modelId: 'local',
-    tools: ['read_guide', 'inspect'],
-    contextWindow: 16_000,
-    maxOutput: 4_000,
-    input: {
-      instructions: 3_500,
-      tools: 3_500,
-      state: 500,
-      user: 300,
-      generation: 1_500,
-      guide: 6_400,
-      model: 100,
-    },
-  };
-  const largeSlice = { ...generation.input, model: 22_000 };
-  expect(
-    budget.turn().before({
-      ...generation,
-      input: largeSlice,
-      contextWindow: 128_000,
-    }),
-  ).toEqual({ output: generation.maxOutput });
-  expect(budget.turn().before({ ...generation, input: largeSlice })).toEqual({
-    output: 0,
-    pause: 'context_budget',
+it('stops malformed provider tool calls rejected before execution', async () => {
+  const { observations, requests, responses, run } = await setup();
+  responses.push(
+    () => [{ name: 'inspect', args: { view: 'unknown-view' } }],
+    () => [{ name: 'read_guide', args: { path: { invalid: true } } }],
+  );
+  expect(await run('查阅可用资料')).toMatchObject({
+    status: 'paused',
+    reason: 'invalid_arguments',
   });
-  expect(budget.turn().before(generation)).toEqual({ output: 200 });
-  expect(
-    budget
-      .turn({ inputTokens: 32_000, outputTokens: 15, generations: 2 })
-      .before({
-        ...generation,
-        minOutput: 16,
+  expect(requests).toHaveLength(2);
+  for (const name of ['inspect', 'read_guide']) {
+    expect(observations).toContainEqual(
+      expect.objectContaining({
+        kind: 'tool',
+        name,
+        status: 'invalid_arguments',
+        executed: false,
       }),
-  ).toEqual({ output: 0, pause: 'turn_budget' });
+    );
+  }
 });
 
-it('enforces explicit accounting after missing usage without reporting estimated costs as actual', () => {
-  const budget = new ModelingBudget();
-  const turn = budget.turn({
-    inputTokens: 16_000,
-    outputTokens: 100,
-    generations: 4,
-  });
-  const request: PiModelingGeneration = {
-    attempt: 1,
-    provider: 'fixture',
-    modelId: 'local',
-    tools: [],
-    contextWindow: 16_000,
-    maxOutput: 4_000,
-    input: {
-      instructions: 500,
-      tools: 100,
-      user: 100,
-      state: 0,
-      model: 0,
-      generation: 0,
-      guide: 0,
-    },
-  };
-  expect(turn.before(request)).toEqual({ output: 100 });
-  turn.finish({ ...request, durationMs: 1, outputLimit: 100, status: 'error' });
-  expect(turn.usage()).toEqual({ generations: 1 });
-  expect(turn.before({ ...request, attempt: 2 })).toEqual({
-    output: 0,
-    pause: 'turn_budget',
-  });
-});
-
-it('does not start Pi if the grant expires after state was read', async () => {
-  const { host, grant, pi } = await setup();
-  let started = false;
-  const task = createModelingTask({
-    taskId: 'revoked-before-pi',
-    port: {
-      ...host.port,
-      async call(name, args, signal) {
-        const result = await host.port.call(name, args, signal);
-        if (name === 'get_state') grant.expires = 0;
-        return result;
-      },
-    },
-    pi: {
-      async run() {
-        started = true;
-        return { stopReason: 'end_turn', text: finish('不可达') };
-      },
-      dispose: pi.dispose,
-    },
-  });
-  await expect(
-    task.run({ turnId: 'revoked', text: '查平台' }),
-  ).resolves.toEqual({
-    status: 'failed',
-    reason: 'permission',
-    progress: [],
-  });
-  expect(started).toBe(false);
-});
-
-it('does not send another provider request after the grant expires during Pi execution', async () => {
-  const { grant, host, pi, responses, requests } = await setup();
-  responses.push(() => [
-    { name: 'read_guide', args: { topics: ['language'] } },
-  ]);
-  const task = createModelingTask({
-    taskId: 'revoked-in-pi',
-    port: host.port,
-    pi: {
-      ...pi,
-      run: (turn) =>
-        pi.run({
-          ...turn,
-          async call(...args) {
-            const result = await turn.call(...args);
-            grant.expires = 0;
-            return result;
-          },
-        }),
-    },
-  });
-  await expect(
-    task.run({ turnId: 'revoked', text: '查指南' }),
-  ).resolves.toMatchObject({
-    status: 'failed',
-    reason: 'permission',
-  });
-  expect(requests).toHaveLength(1);
-});
-
-it('returns permission rather than requesting approval after revocation during review', async () => {
-  const { grant, host, pi, root, state, responses, requests } =
-    await setup('W');
+it('keeps approval pending when the explanation attempts a rejected tool', async () => {
+  const { grant, host, requests, responses, state, task } = await setup('W');
   grant.approveEach = true;
   const { base } = await state();
-  const unchanged = await workspaceFingerprint(root);
-  responses.push((request) => [
-    {
-      name: 'execute',
-      args: {
-        operationId: taskInput(request).operationId,
-        base,
-        intent: 'apply',
-        description: '登记维修站',
-        program: 'Party("维修站", {domain:FindContext("课程业务")})',
-      },
-    },
-  ]);
-  const task = createModelingTask({
-    taskId: 'revoked-approval',
-    port: host.port,
-    pi: {
-      ...pi,
-      run: (turn) =>
-        pi.run({
-          ...turn,
-          async call(...args) {
-            const receipt = await turn.call(...args);
-            expect(receipt).toMatchObject({ status: 'needs_approval' });
-            grant.expires = 0;
-            return receipt;
-          },
-        }),
-    },
-  });
-  await expect(
-    task.run({
-      turnId: 'revoked-approval',
-      text: '登记维修站',
-      review: {
-        base,
-        context: {
-          revision: base.revision,
-          intent: 'draft',
-          review: { kind: 'assumption' },
+  responses.push(
+    () => [
+      {
+        name: 'execute',
+        args: {
+          operationId: randomUUID(),
+          base,
+          intent: 'apply',
+          description: '登记业务主体',
+          program: 'Party("青禾物流",{domain:FindContext("课程业务")})',
         },
       },
-    }),
-  ).resolves.toMatchObject({ status: 'failed', reason: 'permission' });
-  expect(requests).toHaveLength(1);
-  expect(host.proposal()).toBeUndefined();
-  expect(await workspaceFingerprint(root)).toBe(unchanged);
-});
-
-it('stops before the provider when explicit host or task limits are reached', async () => {
-  const { run, responses, requests, pi, host } = await setup('R', {
-    inputTokens: 64_000,
-    outputTokens: 50,
-    generations: 1,
+    ],
+    (request) => {
+      expect(lastTool(request)).toMatchObject({ status: 'needs_approval' });
+      expect(request.tools ?? []).toEqual([]);
+      return [{ name: 'inspect', args: { view: 'unknown-view' } }];
+    },
+  );
+  const result = await task.run({
+    turnId: 'approval-explanation',
+    text: '登记青禾物流',
+    review: {
+      base,
+      context: {
+        revision: base.revision,
+        intent: 'draft',
+        review: { kind: 'assumption' },
+      },
+    },
   });
-  responses.push((request) => {
-    expect(request.max_tokens ?? request.max_completion_tokens).toBe(50);
-    expect(taskInput(request).state).not.toHaveProperty('budget');
-    return [{ name: 'inspect', args: { view: 'search', query: '溪桥' } }];
-  });
-  expect(await run('查平台')).toMatchObject({
-    status: 'paused',
-    reason: 'turn_budget',
-  });
-  expect(requests).toHaveLength(1);
-  const bounded = createModelingTask({
-    pi,
-    port: host.port,
-    taskId: 'bounded',
-    taskBudget: { inputTokens: 64000, outputTokens: 100, generations: 1 },
-  });
-  responses.push(() => finish('缺原件。', [], ['原件尚未提供']));
-  expect(await bounded.run({ turnId: '1', text: '第一题' })).toMatchObject({
-    status: 'completed',
-  });
-  expect(await bounded.run({ turnId: '2', text: '第二题' })).toMatchObject({
-    status: 'paused',
-    reason: 'task_budget',
-  });
+  expect(result).toMatchObject({ status: 'paused', reason: 'needs_approval' });
+  expect(result).not.toHaveProperty('answer');
+  expect(host.proposal()).toBeDefined();
   expect(requests).toHaveLength(2);
 });
 
-it('stops alternating preview and schema failures after two unproductive batches', async () => {
+it.each(['read_guide', 'execute'] as const)(
+  'does not send another provider request if the grant expires after %s',
+  async (name) => {
+    const { grant, host, pi, root, state, responses, requests } =
+      await setup('W');
+    grant.approveEach = true;
+    const { base } = await state();
+    const unchanged = await workspaceFingerprint(root);
+    responses.push((request) => [
+      {
+        name,
+        args:
+          name === 'read_guide'
+            ? {}
+            : {
+                operationId: taskInput(request).operationId,
+                base,
+                intent: 'apply',
+                description: '登记维修站',
+                program: 'Party("维修站", {domain:FindContext("课程业务")})',
+              },
+      },
+    ]);
+    const task = createModelingTask({
+      taskId: 'revoked-in-pi',
+      port: host.port,
+      pi: {
+        ...pi,
+        run: (turn) =>
+          pi.run({
+            ...turn,
+            async call(...args) {
+              const result = await turn.call(...args);
+              expect(result).toMatchObject({
+                status: name === 'execute' ? 'needs_approval' : 'ok',
+              });
+              grant.expires = 0;
+              return result;
+            },
+          }),
+      },
+    });
+    expect(
+      await task.run({
+        turnId: 'revoked-in-pi',
+        text: '核对维修站',
+        ...(name === 'execute' && {
+          review: {
+            base,
+            context: {
+              revision: base.revision,
+              intent: 'draft',
+              review: { kind: 'assumption' },
+            },
+          },
+        }),
+      }),
+    ).toMatchObject({ status: 'failed', reason: 'permission' });
+    expect(requests).toHaveLength(1);
+    expect(host.proposal()).toBeUndefined();
+    expect(await workspaceFingerprint(root)).toBe(unchanged);
+  },
+);
+
+it('stops alternating replayed previews and schema errors without new evidence', async () => {
   const { state, responses, requests, run } = await setup('W');
   const preview = {
     name: 'execute',
@@ -1675,67 +1399,29 @@ it('stops alternating preview and schema failures after two unproductive batches
     () => [preview],
     (request) => {
       expect(lastTool(request)).toMatchObject({ status: 'duplicate_write' });
-      return [{ name: 'read_guide', args: { topic: 'language' } }];
+      return [{ name: 'read_guide', args: { path: { unsupported: true } } }];
     },
   );
-  await expect(run('只看维修站会怎么登记')).resolves.toMatchObject({
+  expect(await run('只看维修站会怎么登记')).toMatchObject({
     status: 'paused',
     reason: 'invalid_arguments',
   });
   expect(requests).toHaveLength(3);
 });
 
-it('stops a preview loop through both a cached receipt and a fresh operation ID', async () => {
-  const { root, state, responses, run } = await setup('W');
-  const { base } = await state();
-  const args = {
-    base,
-    intent: 'preview',
-    operationId: randomUUID(),
-    program: 'Party("维修站", {domain:FindContext("课程业务")})',
-    description: '预览维修站',
-  };
-  responses.push(
-    () => [{ name: 'execute', args }],
-    (request) => {
-      expect(lastTool(request)).toMatchObject({ status: 'previewed' });
-      return [{ name: 'execute', args }];
-    },
-    (request) => {
-      expect(lastTool(request)).toMatchObject({ status: 'duplicate_write' });
-      return [
-        {
-          name: 'execute',
-          args: { ...args, operationId: randomUUID(), description: '再看一次' },
-        },
-      ];
-    },
-  );
-  await expect(run('只看维修站会怎么登记')).resolves.toMatchObject({
-    status: 'paused',
-    reason: 'no_new_evidence',
-    progress: [{ status: 'previewed' }],
-  });
-  expect(
-    (await readWorkspaceSnapshot(root)).document.entities.map(
-      ({ label }) => label,
-    ),
-  ).not.toContain('维修站');
-});
-
 it.each(['preview', 'apply'] as const)(
-  'applies a previewed candidate despite replaying its cached %s receipt',
+  'publishes a requested candidate despite a duplicate %s receipt',
   async (replayed) => {
     const { root, state, responses, run } = await setup('W');
     const { base } = await state();
-    const args = {
+    const preview = {
       base,
+      intent: 'preview',
       operationId: randomUUID(),
       program: 'Party("维修站", {domain:FindContext("课程业务")})',
       description: '登记维修站',
     };
-    const preview = { ...args, intent: 'preview' };
-    const apply = { ...args, intent: 'apply', operationId: randomUUID() };
+    const apply = { ...preview, intent: 'apply', operationId: randomUUID() };
     responses.push(
       () => [{ name: 'execute', args: preview }],
       (request) => {
@@ -1762,16 +1448,14 @@ it.each(['preview', 'apply'] as const)(
         ];
       },
       (request) => {
-        const duplicate = lastTool(request);
-        expect(duplicate).toMatchObject({
+        expect(lastTool(request)).toMatchObject({
           status: 'duplicate_write',
           next: expect.stringContaining('不要再次提交 apply'),
         });
-        expect(duplicate.next).not.toContain('如果用户要求保存，提交 apply');
         return finish('维修站已进入保存检查。');
       },
     );
-    await expect(run('核对后保存维修站')).resolves.toMatchObject({
+    expect(await run('核对后保存维修站')).toMatchObject({
       status: 'completed',
       progress: [
         { status: 'previewed' },
@@ -1779,11 +1463,335 @@ it.each(['preview', 'apply'] as const)(
         { status: 'committed' },
       ],
     });
+    const saved = await readWorkspaceSnapshot(root);
+    expect(saved.document.entities).toContainEqual(
+      expect.objectContaining({ label: '维修站' }),
+    );
+  },
+);
+
+it.each(['same', 'fresh'] as const)(
+  'stops A/B preview replays using %s operation IDs',
+  async (ids) => {
+    const { requests, responses, root, run } = await setup('W');
+    const before = await workspaceFingerprint(root);
+    const firstId = randomUUID();
+    const secondId = randomUUID();
+    for (const [name, id] of [
+      ['青禾物流', firstId],
+      ['山林物流', secondId],
+      ['青禾物流', firstId],
+      ['山林物流', secondId],
+    ] as const) {
+      responses.push((request) => [
+        {
+          name: 'execute',
+          args: {
+            operationId: ids === 'same' ? id : randomUUID(),
+            base: taskInput(request).state.base,
+            intent: 'preview',
+            description: `登记${name}`,
+            program: `Party("${name}",{domain:FindContext("课程业务")})`,
+          },
+        },
+      ]);
+    }
+    expect(await run('预览新增业务主体')).toMatchObject({
+      status: 'paused',
+      reason: 'no_new_evidence',
+    });
+    expect(requests).toHaveLength(4);
+    expect(await workspaceFingerprint(root)).toBe(before);
+  },
+);
+
+it.each(['replayed_apply', 'not_executed_rehearsal'] as const)(
+  'discards a staged candidate when each later tool is a %s',
+  async (scenario) => {
+    const { root, responses, requests, run } = await setup('W');
+    const before = await workspaceFingerprint(root);
+    const operationId = randomUUID();
+    const write = (request: ModelRequest) => ({
+      name: 'execute',
+      args: {
+        operationId,
+        base: taskInput(request).state.base,
+        intent: 'apply',
+        description: '登记青禾物流',
+        program: 'Party("青禾物流",{domain:FindContext("课程业务")})',
+      },
+    });
+    responses.push((request) => [write(request)]);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      responses.push((request) => {
+        const applied = scenario === 'replayed_apply';
+        expect(lastTool(request)).toMatchObject({
+          status:
+            attempt === 0
+              ? 'previewed'
+              : applied
+                ? 'duplicate_write'
+                : 'not_executed',
+        });
+        return applied
+          ? [write(request)]
+          : [
+              {
+                name: 'rehearse',
+                args: {
+                  base: taskInput(request).state.base,
+                  ref: { kind: 'story', id: randomUUID() },
+                  mode: 'replay',
+                },
+              },
+            ];
+      });
+    }
+    expect(await run('登记青禾物流')).toMatchObject({
+      status: 'paused',
+      reason: 'no_new_evidence',
+      progress: [{ status: 'previewed' }],
+    });
+    expect(requests).toHaveLength(3);
+    expect(await workspaceFingerprint(root)).toBe(before);
+  },
+);
+
+it('restores evicted guide pages without treating A/B refetches as new evidence', async () => {
+  const { host } = await setup();
+  const task = createModelingTask({
+    taskId: 'evicted-guides',
+    port: host.port,
+    pi: {
+      async run(turn) {
+        const first = ModelingReadGuideResponseSchema.parse(
+          await turn.call('read_guide', {}, 'index-0', turn.signal),
+        );
+        if (first.status !== 'ok') throw Error(first.status);
+        const related = first.data.related[0]!.path;
+        const readPage = (path: string, id: string) =>
+          turn.call('read_guide', { path }, id, turn.signal);
+        expect(await readPage(related, 'related-0')).toMatchObject({
+          status: 'ok',
+        });
+        let evicted = ['index-0', 'related-0'];
+        for (const attempt of [1, 2, 3]) {
+          const request = generation(turn, attempt + 1);
+          expect(turn.beforeGeneration(request)).toBe(request.maxOutput);
+          turn.forgetReadResults?.(evicted);
+          evicted = [`index-${attempt}`, `related-${attempt}`];
+          expect(await readPage('index', evicted[0]!)).toMatchObject({
+            status: 'ok',
+            data: first.data,
+          });
+          expect(await readPage(related, evicted[1]!)).toMatchObject({
+            status: 'ok',
+            data: { path: related },
+          });
+        }
+        expect(turn.beforeGeneration(generation(turn, 5))).toBe(0);
+        return { stopReason: 'blocked' };
+      },
+      dispose: async () => undefined,
+    },
+  });
+  expect(
+    await task.run({ turnId: 'guides', text: '核对建模指南' }),
+  ).toMatchObject({ status: 'paused', reason: 'no_new_evidence' });
+});
+
+function generation(turn: PiModelingTurn, attempt = 1) {
+  return {
+    attempt,
+    modelId: 'fixture',
+    provider: 'fixture',
+    tools: turn.tools.map(({ name }) => name),
+    input: {
+      instructions: 5_000,
+      tools: 4_000,
+      state: 1_000,
+      user: 12_000,
+      model: 10_000,
+      guide: 4_000,
+      generation: 2_000,
+    },
+    contextWindow: 256_000,
+    maxOutput: 20_000,
+    minOutput: 512,
+  };
+}
+
+it('keeps generating while searches make progress, regardless of provider usage', async () => {
+  const { host } = await setup();
+  const observations: ModelingTaskObservation[] = [];
+  const task = createModelingTask({
+    port: host.port,
+    taskId: 'long-turn',
+    observe: (event) => observations.push(event),
+    pi: {
+      async run(turn) {
+        for (let attempt = 1; attempt <= 36; attempt++) {
+          const request = generation(turn, attempt);
+          expect(turn.beforeGeneration(request)).toBe(request.maxOutput);
+          expect(
+            await turn.call(
+              'inspect',
+              { view: 'search', query: `独立的收款记录 ${attempt}` },
+              `query-${attempt}`,
+              turn.signal,
+            ),
+          ).toMatchObject({ status: 'ok', data: { items: [] } });
+          turn.generationFinished({
+            ...request,
+            durationMs: 1,
+            outputLimit: request.maxOutput,
+            status: 'toolUse',
+            usage:
+              attempt === 1 || attempt === 36
+                ? {
+                    input: 128_000,
+                    cacheRead: 5_000,
+                    cacheWrite: 1_000,
+                    output: 20_000,
+                  }
+                : attempt === 2
+                  ? { input: 500, cacheRead: -10, cacheWrite: 0, output: 2 }
+                  : undefined,
+          });
+        }
+        const answer = generation(turn, 37);
+        expect(turn.beforeGeneration(answer)).toBe(answer.maxOutput);
+        turn.generationFinished({
+          ...answer,
+          durationMs: 1,
+          outputLimit: answer.maxOutput,
+          status: 'stop',
+        });
+        return {
+          stopReason: 'end_turn',
+          text: finish('未找到收款记录。', [], ['请提供收款原件']),
+        };
+      },
+      dispose: async () => undefined,
+    },
+  });
+  expect(
+    await task.run({ turnId: 'find-records', text: '逐项核对收款记录' }),
+  ).toMatchObject({
+    status: 'completed',
+    answer: { unresolved: ['请提供收款原件'] },
+  });
+  expect(observations.at(-1)).toMatchObject({
+    kind: 'turn',
+    usage: {
+      inputTokens: 268_000,
+      outputTokens: 40_000,
+      reportedGenerations: 2,
+    },
+  });
+  expect(observations).toContainEqual(
+    expect.objectContaining({
+      kind: 'generation',
+      attempt: 2,
+      usage: undefined,
+    }),
+  );
+});
+
+it.each([
+  { stopReason: 'blocked', maxOutput: 511, reason: 'context_overflow' },
+  {
+    stopReason: 'context_overflow',
+    maxOutput: 512,
+    reason: 'context_overflow',
+  },
+  { stopReason: 'max_tokens', maxOutput: 512, reason: 'output_truncated' },
+] as const)(
+  'does not publish incomplete output: $stopReason',
+  async ({ stopReason, maxOutput, reason }) => {
+    const { host, root, state } = await setup('W');
+    const before = await workspaceFingerprint(root);
+    const { base } = await state();
+    const task = createModelingTask({
+      port: host.port,
+      taskId: 'capacity',
+      pi: {
+        async run(turn) {
+          const request = generation(turn);
+          expect(turn.beforeGeneration(request)).toBe(request.maxOutput);
+          expect(
+            await turn.call(
+              'execute',
+              {
+                operationId: turn.input.operationId,
+                base,
+                intent: 'apply',
+                description: '登记业务主体',
+                program: 'Party("青禾物流",{domain:FindContext("课程业务")})',
+              },
+              'stage',
+              turn.signal,
+            ),
+          ).toMatchObject({ status: 'previewed', committed: false });
+          expect(
+            turn.beforeGeneration({ ...request, attempt: 2, maxOutput }),
+          ).toBe(maxOutput < request.minOutput ? 0 : maxOutput);
+          return { stopReason };
+        },
+        dispose: async () => undefined,
+      },
+    });
+    const result = await task.run({ turnId: 'stage', text: '登记青禾物流' });
+    expect(result).toMatchObject({
+      status: 'paused',
+      reason,
+      progress: [{ status: 'previewed' }],
+    });
+    expect(result).not.toHaveProperty('answer');
+    expect(await workspaceFingerprint(root)).toBe(before);
+  },
+);
+
+it.each(['entry', 'preparation', 'generation'] as const)(
+  'rechecks a read-only grant at %s',
+  async (phase) => {
+    const { host, grant } = await setup();
+    let stateRead = false;
+    let invoked = false;
+    function revoke() {
+      grant.expires = 0;
+    }
+    const task = createModelingTask({
+      taskId: 'revoked',
+      port: {
+        ...host.port,
+        async call(name, args, signal) {
+          const response = await host.port.call(name, args, signal);
+          if (name === 'get_state') {
+            stateRead = true;
+            if (phase === 'preparation') revoke();
+          }
+          return response;
+        },
+      },
+      pi: {
+        async run(turn) {
+          invoked = true;
+          const request = generation(turn);
+          expect(turn.beforeGeneration(request)).toBe(request.maxOutput);
+          revoke();
+          expect(turn.beforeGeneration({ ...request, attempt: 2 })).toBe(0);
+          return { stopReason: 'blocked' };
+        },
+        dispose: async () => undefined,
+      },
+    });
+    if (phase === 'entry') revoke();
     expect(
-      (await readWorkspaceSnapshot(root)).document.entities.map(
-        ({ label }) => label,
-      ),
-    ).toContain('维修站');
+      await task.run({ turnId: 'revoked', text: '查看收款记录' }),
+    ).toMatchObject({ status: 'failed', reason: 'permission' });
+    expect(stateRead).toBe(phase !== 'entry');
+    expect(invoked).toBe(phase === 'generation');
   },
 );
 
@@ -1838,8 +1846,8 @@ it('stops an equivalent compile failure despite renaming a variable in a version
   expect(await workspaceFingerprint(root)).toEqual(before);
 });
 
-it('stops repeated rejected patches without counting them as repairs', async () => {
-  const { responses, requests, task, observations } = await setup('W');
+it('stops repeated rejected patches that never change the draft', async () => {
+  const { observations, responses, requests, task } = await setup('W');
   const write = (base: ModelingBase, edit: object) => ({
     name: 'execute',
     args: {
@@ -1882,15 +1890,227 @@ it('stops repeated rejected patches without counting them as repairs', async () 
     progress: [{ status: 'invalid', editVersion: 1 }, rejected, rejected],
   });
   expect(requests).toHaveLength(3);
-  expect(observations).toContainEqual(
-    expect.objectContaining({ kind: 'turn', repairs: 0 }),
+  expect(observations.at(-1)).toMatchObject({ kind: 'turn', repairs: 0 });
+});
+
+it('reads progressive guides and saves a first draft after nine productive provider requests', async () => {
+  const usage: TokenUsage[] = [
+    [9_473, 72, 0],
+    [12_026, 30, 9_470],
+    [13_413, 53, 12_023],
+    [14_550, 1_068, 13_410],
+    [17_000, 180, 14_500],
+    [18_000, 140, 16_000],
+    [19_000, 180, 17_000],
+    [20_000, 140, 18_000],
+    [21_000, 140, 19_000],
+  ];
+  const { root, state, requests, responses, run, observations } = await setup(
+    'W',
+    '',
+    (generation) => usage[generation]!,
   );
+  const { base } = await state();
+  const missingDomains = ['不存在的维修域', '不存在的检测域', '不存在的交接域'];
+  const execute = (args: object) => ({
+    name: 'execute',
+    args: {
+      base,
+      operationId: randomUUID(),
+      description: '建立维修服务',
+      intent: 'apply',
+      ...args,
+    },
+  });
+  const paths = ['methods/first-draft', 'concepts/context', 'eml/language'];
+  responses.push(() => [{ name: 'read_guide', args: {} }]);
+  for (const [index, path] of paths.entries()) {
+    responses.push((request) => {
+      expect(lastTool(request)).toMatchObject({
+        status: 'ok',
+        data: { path: paths[index - 1] ?? 'index' },
+      });
+      return [{ name: 'read_guide', args: { path } }];
+    });
+  }
+  responses.push(
+    (request) => {
+      expect(lastTool(request)).toMatchObject({
+        status: 'ok',
+        data: { path: 'eml/language' },
+      });
+      expect(
+        request.max_tokens ?? request.max_completion_tokens,
+      ).toBeGreaterThan(2_000);
+      return [
+        execute({
+          program: [
+            'const domain = Context("设备维修", {kind:"domain"})',
+            ...missingDomains.map(
+              (name, index) =>
+                `Product("检测服务${index + 1}", {domain:FindContext("${name}")})`,
+            ),
+          ].join('\n'),
+        }),
+      ];
+    },
+    ...missingDomains.map((name) => (request: ModelRequest) => {
+      const receipt = lastTool(request);
+      expect(receipt).toMatchObject({ status: 'invalid' });
+      return [
+        execute({
+          editId: receipt.editId,
+          editVersion: receipt.editVersion,
+          edits: [{ find: `FindContext("${name}")`, replace: 'domain' }],
+        }),
+      ];
+    }),
+    async (request) => {
+      expect(lastTool(request)).toMatchObject({
+        status: 'previewed',
+        committed: false,
+      });
+      expect((await state()).base).toEqual(base);
+      return finish('已建好设备维修领域和检测服务。');
+    },
+  );
+  expect(
+    await run('我们准备提供设备维修业务，先建一个设备维修领域和检测服务。'),
+  ).toMatchObject({
+    status: 'completed',
+    progress: [
+      { status: 'invalid' },
+      { status: 'invalid' },
+      { status: 'invalid' },
+      { status: 'previewed' },
+      { status: 'committed' },
+    ],
+  });
+  expect(requests).toHaveLength(9);
+  const { document } = await readWorkspaceSnapshot(root);
+  expect(document.entities.map(({ label }) => label)).toEqual(
+    expect.arrayContaining(['检测服务1', '检测服务2', '检测服务3']),
+  );
+  expect(observations.at(-1)).toMatchObject({
+    kind: 'turn',
+    repairs: 3,
+    usage: {
+      reportedGenerations: 9,
+      inputTokens: 144_462,
+      outputTokens: 2_003,
+    },
+  });
+});
+
+it('commits after four successive versioned repairs resolve different failures', async () => {
+  const { root, responses, run } = await setup('W');
+  const missing = ['春', '夏', '秋', '冬'].map(
+    (name) => `FindParty("缺失主体${name}")\n`,
+  );
+  const write = (request: ModelRequest, edit: object) => [
+    {
+      name: 'execute',
+      args: {
+        ...edit,
+        intent: 'apply',
+        description: '登记青禾物流',
+        operationId: randomUUID(),
+        base: taskInput(request).state.base,
+      },
+    },
+  ];
+  responses.push((request) =>
+    write(request, {
+      program: `${missing.join('')}Party("青禾物流",{domain:FindContext("课程业务")})`,
+    }),
+  );
+  for (const find of missing) {
+    responses.push((request) => {
+      const failed = lastTool(request);
+      expect(failed).toMatchObject({ status: 'invalid' });
+      expect(failed.diagnostics).toContainEqual(
+        expect.objectContaining({ code: 'participant.notFound' }),
+      );
+      expect(failed).not.toHaveProperty('repairBlocked');
+      return write(request, {
+        editId: failed.editId,
+        editVersion: failed.editVersion,
+        edits: [{ find, replace: '' }],
+      });
+    });
+  }
+  responses.push((request) => {
+    expect(lastTool(request)).toMatchObject({
+      status: 'previewed',
+      committed: false,
+    });
+    return finish('青禾物流已准备保存。');
+  });
+  expect(await run('登记青禾物流')).toMatchObject({
+    status: 'completed',
+    progress: [
+      { status: 'invalid' },
+      { status: 'invalid' },
+      { status: 'invalid' },
+      { status: 'invalid' },
+      { status: 'previewed' },
+      { status: 'committed' },
+    ],
+  });
+  const saved = await readWorkspaceSnapshot(root);
+  expect(saved.document.entities).toContainEqual(
+    expect.objectContaining({ label: '青禾物流' }),
+  );
+});
+
+it('stops an A/B diagnostic cycle even when the edit versions advance', async () => {
+  const { root, responses, requests, run } = await setup('W');
+  const before = await workspaceFingerprint(root);
+  const write = (request: ModelRequest, change: object) => [
+    {
+      name: 'execute',
+      args: {
+        ...change,
+        base: taskInput(request).state.base,
+        intent: 'apply',
+        operationId: randomUUID(),
+        description: '核对参与方',
+      },
+    },
+  ];
+  responses.push((request) =>
+    write(request, { program: 'FindParty("甲方缺失")' }),
+  );
+  for (const [find, replace] of [
+    ['甲方缺失', '乙方缺失'],
+    ['乙方缺失', '甲方缺失'],
+  ]) {
+    responses.push((request) => {
+      const { editId, editVersion } = lastTool(request);
+      return write(request, {
+        editId,
+        editVersion,
+        edits: [{ find, replace }],
+      });
+    });
+  }
+  expect(await run('核对参与方')).toMatchObject({
+    status: 'paused',
+    reason: 'repair_stalled',
+    progress: [
+      { status: 'invalid', editVersion: 1 },
+      { status: 'invalid', editVersion: 2 },
+      { status: 'invalid', editVersion: 3, repairBlocked: true },
+    ],
+  });
+  expect(requests).toHaveLength(3);
+  expect(await workspaceFingerprint(root)).toBe(before);
 });
 
 it('previews a replay regression but blocks both agent apply and its equivalent repair before approval', async () => {
   const document = createRehearsablePaymentModel();
   document.stories[0]!.steps[0]!.expect = { '$.total_minor_units': 200 };
-  const { root, host, responses, run } = await setup('W', undefined, document);
+  const { root, host, responses, run } = await setup('W', document);
   const before = await workspaceFingerprint(root);
   const program = `const sample = Step(FindStory("正常付款"), "sign")
 ChangeStep(sample, {values:{quantity:3}})`;
@@ -1969,7 +2189,7 @@ ChangeStep(sample, {values:{quantity:3}})`;
 it('warns on a simulated replay even when the answer has no citations', async () => {
   const model = createRehearsablePaymentModel();
   model.stories[0]!.steps.at(-1)!.provenance = 'simulation';
-  const { host, responses, task } = await setup('R', undefined, model);
+  const { host, responses, task } = await setup('R', model);
   const focus = await host.focus({
     flowId: 'payment',
     stepRef: 'payment#confirm',
@@ -2013,7 +2233,7 @@ it('traces a selected procurement step, saves a one-field sample edit, and repla
       '../../../evidence-model-core/tests/fixtures/acceptance/procurement',
     ),
   );
-  const { host, responses, root, task } = await setup('W', undefined, document);
+  const { host, responses, root, task } = await setup('W', document);
   const focusOn = async (stepRef: string) => {
     const focus = await host.focus({ flowId: 'payment', stepRef });
     if (!focus) throw Error(`Missing fixture: ${stepRef}`);
@@ -2260,36 +2480,32 @@ it('corrects a bad tool parameter, accepts distinct empty searches, and register
       async run(turn) {
         const inspect = (args: object) =>
           turn.call('inspect', args, randomUUID(), turn.signal);
-        const guide = { topics: ['language'] };
-        const invalidGuide = await turn.call(
-          'read_guide',
-          { topic: 'language' },
-          randomUUID(),
-          turn.signal,
-        );
-        expect(invalidGuide).toMatchObject({
+        const guide = (args: object) =>
+          turn.call('read_guide', args, randomUUID(), turn.signal);
+        expect(await guide({ path: 'index', cursor: 'EML-1' })).toMatchObject({
           status: 'invalid_arguments',
-          retryWith: guide,
+          next: { path: 'index' },
         });
-        expect(
-          await turn.call('read_guide', guide, randomUUID(), turn.signal),
-        ).toMatchObject({ status: 'ok' });
-        const roles = { topics: ['roles'] };
-        expect(
-          await turn.call(
-            'read_guide',
-            { ...roles, cursor: 'EML-1' },
-            randomUUID(),
-            turn.signal,
-          ),
-        ).toMatchObject({
+        const index = ModelingReadGuideResponseSchema.parse(await guide({}));
+        if (index.status !== 'ok') throw Error(index.status);
+        expect(index.data).toMatchObject({ path: 'index', kind: 'index' });
+        expect(await guide({ path: 'index' })).toMatchObject({
+          status: 'duplicate_read',
+        });
+        expect(await guide({ path: 'missing-page' })).toEqual({
           status: 'invalid_arguments',
-          reason: 'cursor.expired',
-          retryWith: roles,
+          reason: 'guide.not_found',
+          next: { path: 'index' },
         });
-        expect(
-          await turn.call('read_guide', roles, randomUUID(), turn.signal),
-        ).toMatchObject({ status: 'ok' });
+        expect(await guide({ path: 'index' })).toMatchObject({
+          status: 'ok',
+          data: index.data,
+        });
+        const { path } = index.data.related[0]!;
+        expect(await guide({ path })).toMatchObject({
+          status: 'ok',
+          data: { path },
+        });
         expect(
           await inspect({ view: 'search', query: '青禾物流', limit: 0 }),
         ).toMatchObject({
@@ -2303,8 +2519,16 @@ it('corrects a bad tool parameter, accepts distinct empty searches, and register
             data: { items: [] },
           });
         }
+        const domainSearch = { view: 'search', query: '课程业务' };
+        expect(
+          await inspect({ ...domainSearch, cursor: randomUUID() }),
+        ).toMatchObject({
+          status: 'invalid_arguments',
+          reason: 'cursor.expired',
+          next: expect.stringContaining('删除 cursor'),
+        });
         const result = ModelingInspectResponseSchema.parse(
-          await inspect({ view: 'search', query: '课程业务' }),
+          await inspect(domainSearch),
         );
         if (result.status !== 'ok' || result.data.view !== 'search')
           throw Error('Missing authorized domain');

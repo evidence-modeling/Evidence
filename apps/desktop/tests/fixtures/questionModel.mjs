@@ -16,6 +16,8 @@ export function answerQuestion(prompt, toolResults, tools, requests) {
   const hypothetical = input.question === '如果买 5 件，总价是多少？';
   assert(hypothetical || input.question === '这些字段来自哪里？');
   assert.equal(input.state.mode, 'R');
+  assert.equal(Object.hasOwn(input.state, 'budget'), false);
+  assert.equal(typeof input.state.guideVersion, 'string');
   assert.deepEqual(tools.toSorted(), readTools);
   assert(input.state.selection);
   if (!toolResults.length) {

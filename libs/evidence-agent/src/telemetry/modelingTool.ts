@@ -40,11 +40,11 @@ export function modelingResult(
   write: boolean,
   output?: unknown,
   details?: unknown,
-  modelingProtocol?: 2,
+  modeling?: true,
 ) {
   const structured = record(details);
   const page = record(structured?.data);
-  if (modelingProtocol === 2) {
+  if (modeling) {
     const source = record(page?.receipt) ?? structured;
     const status = oneOf(
       source?.status,

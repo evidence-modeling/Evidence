@@ -152,7 +152,7 @@ async function smokeInstalledCli() {
   checkAppServer(process.execPath, [cli], { cwd: project, env, buildId });
   await checkInstalledModeling(cli, project, env);
   console.log(
-    'Installed v2 MCP, offline guide, original evidence and unchanged model passed',
+    'Installed modeling MCP, offline guide, original evidence and unchanged model passed',
   );
   console.log(
     'Installed CLI app-server handshake and protocol mismatch passed',

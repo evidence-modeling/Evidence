@@ -10,7 +10,6 @@ import {
 import type { ModelingPort } from '@evidence/mcp/modeling';
 import { createStoryIndex, type StoryIndex } from '@evidence/model-core';
 import {
-  MODELING_PROTOCOL_VERSION,
   MODELING_WORKBENCH_VERSION,
   ModelingGetStateResponseSchema,
   ModelingWorkbenchDurableEventSchema,
@@ -133,10 +132,8 @@ const pauseKind: Record<ModelingTaskPause, Blocked> = {
   repair_stalled: 'invalid',
   read_failed: 'failed',
   read_denied: 'denied',
-  turn_budget: 'budget',
-  task_budget: 'budget',
-  context_budget: 'budget',
-  generation_budget: 'budget',
+  context_overflow: 'failed',
+  output_truncated: 'failed',
 };
 
 /** Resolve provider credentials in the trusted host, only for an actual prompt. */
@@ -324,60 +321,48 @@ export async function openModelingWorkbench(
     )
       trace?.approvalStart(payload.operationId);
   }
-  const host = await openModelingWorkspace(
-    editor.root,
-    MODELING_PROTOCOL_VERSION,
-    authorizeTask,
-    now,
-    {
-      editor: editor.modeling,
-      observe(stage) {
-        trace?.observe(stage);
-      },
-      read(request, result, document, refs) {
-        recordActivity(() =>
-          describeRead(request, result, document, refs, validating),
-        );
-      },
-      checked(at, checked, plan, document) {
-        if (plan && document)
-          recordActivity(() => ({
-            ...describePlan(plan, editor.snapshot().document, document),
-            operationId: checked.operationId,
-          }));
-        const {
+  const host = await openModelingWorkspace(editor.root, authorizeTask, now, {
+    editor: editor.modeling,
+    observe(stage) {
+      trace?.observe(stage);
+    },
+    read(request, result, document, refs) {
+      recordActivity(() =>
+        describeRead(request, result, document, refs, validating),
+      );
+    },
+    checked(at, checked, plan, document) {
+      if (plan && document)
+        recordActivity(() => ({
+          ...describePlan(plan, editor.snapshot().document, document),
+          operationId: checked.operationId,
+        }));
+      const { operationId, diff, impact, gaps, requiredApprovals, rehearsals } =
+        checked;
+      emit(
+        {
+          kind: 'draft.checked',
           operationId,
           diff,
           impact,
-          gaps,
+          ...(rehearsals && { rehearsals }),
+          gaps: rehearsals
+            ? [
+                ...gaps,
+                ...rehearsals.flatMap(({ title, gaps }) =>
+                  gaps.map(({ code, message, stepId, introduced }) => ({
+                    code: `rehearsal.${code}`,
+                    message: `候选演练${introduced ? '新增' : '已有'} · ${title}${stepId ? ` · ${stepId}` : ''}：${message}`,
+                  })),
+                ),
+              ]
+            : gaps,
           requiredApprovals,
-          rehearsals,
-        } = checked;
-        emit(
-          {
-            kind: 'draft.checked',
-            operationId,
-            diff,
-            impact,
-            ...(rehearsals && { rehearsals }),
-            gaps: rehearsals
-              ? [
-                  ...gaps,
-                  ...rehearsals.flatMap(({ title, gaps }) =>
-                    gaps.map(({ code, message, stepId, introduced }) => ({
-                      code: `rehearsal.${code}`,
-                      message: `候选演练${introduced ? '新增' : '已有'} · ${title}${stepId ? ` · ${stepId}` : ''}：${message}`,
-                    })),
-                  ),
-                ]
-              : gaps,
-            requiredApprovals,
-          },
-          at,
-        );
-      },
+        },
+        at,
+      );
     },
-  );
+  });
   if (!authorizeTask()) {
     host.close();
     throw Error('grant.revoked');
@@ -602,6 +587,7 @@ export async function openModelingWorkbench(
     }
   }
   const port = {
+    isAuthorized: host.port.isAuthorized,
     listTools: host.port.listTools,
     async call(name, args, requestSignal) {
       const signal =
@@ -680,8 +666,9 @@ export async function openModelingWorkbench(
     onActivity: emit,
     port: {
       ...port,
+      bindAuthority: host.port.bindAuthority,
+      bindDraftAuthority: host.port.bindDraftAuthority,
       readDraftContext: host.port.readDraftContext,
-      readGenerationLimits: host.port.readGenerationLimits,
       async call(name, args, signal) {
         if (!promptWriteTurn) throw Error('modeling.turn_inactive');
         if (name !== 'rehearse' || !saved) return port.call(name, args, signal);
@@ -753,8 +740,7 @@ export async function openModelingWorkbench(
   return {
     port,
     run(nextTurnId, action, { trustedUserInput } = {}) {
-      if (turns.has(nextTurnId) || turns.size >= 128)
-        throw Error('TURN_ID_REUSED');
+      if (turns.has(nextTurnId)) throw Error('TURN_ID_REUSED');
       if (host.proposal()) throw Error('PROPOSAL_PENDING');
       const next = new AbortController();
       const work = track(async () => {

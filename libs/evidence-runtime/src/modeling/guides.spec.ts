@@ -1,7 +1,7 @@
 import { compileSource } from '@evidence/compiler';
 import { createModelSession } from '@evidence/model-session';
 import {
-  ModelingGuideTopicSchema,
+  ModelingReadGuideRequestSchema,
   ModelingReadGuideResponseSchema,
 } from '@evidence/protocol/modeling';
 import { createEmptyDomainModel, digestCanonicalJson } from '@evidence/schema';
@@ -9,37 +9,41 @@ import { expect, it } from 'vitest';
 import { References } from './inspect.js';
 import { rehearse } from './rehearse.js';
 import {
-  GuidePages,
   MODELING_GUIDE_VERSION,
+  diagnosticGuide,
+  guideTitle,
   modelingGuides,
+  readGuide,
 } from './guides.js';
 
 const model = createEmptyDomainModel();
 const base = { revision: 0, digest: digestCanonicalJson(model) };
 const scope = { contexts: 'all', createContexts: true } as const;
-const guidePrograms = new Map(
-  Object.entries(modelingGuides).map(([topic, guide]) => [
-    topic,
-    [
-      ...(guide.eml ?? []),
-      ...(guide.entries ?? []).flatMap(({ eml }) => eml ?? []),
-    ],
-  ]),
-);
+
+function openPage(path?: string) {
+  const args = ModelingReadGuideRequestSchema.parse(
+    path === undefined ? {} : { path },
+  );
+  const response = ModelingReadGuideResponseSchema.parse(readGuide(args, base));
+  if (response.status !== 'ok') throw Error(response.status);
+  return response.data;
+}
 
 it.each(
-  [...guidePrograms].flatMap(([topic, examples]) =>
-    examples.map((example, index) => ({
-      topic,
+  Object.entries(modelingGuides).flatMap(([path, page]) =>
+    (page.eml ?? []).map((example, index) => ({
+      path,
       ...example,
       index: index + 1,
     })),
   ),
 )(
-  'prepares or rejects the shipped $topic example $index without extra authority',
-  ({ program, rejection }) => {
+  'prepares or rejects the shipped $path example $index without extra authority',
+  ({ path, program, rejection }) => {
+    const examples = openPage(path).examples ?? [];
     const result = compileSource(program, { model, base, scope });
     if (rejection) {
+      expect(examples).not.toContain(program);
       if (result.status === 'ready') throw Error('A counterexample compiled.');
       expect(result.status).toBe(rejection.status);
       const issues =
@@ -49,6 +53,7 @@ it.each(
       );
       return;
     }
+    expect(examples).toContain(program);
     if (result.status !== 'ready') throw Error(JSON.stringify(result));
     const session = createModelSession({ document: model });
     const prepared = session.preparePlan(result.plan, scope);
@@ -57,10 +62,21 @@ it.each(
   },
 );
 
-it('recalculates the illustrated order when only the quantity changes', () => {
-  const example = modelingGuides.money.eml?.[1];
-  if (!example) throw Error('Missing order example.');
-  const document = prepareExample(example.program);
+function prepareExample(program: string) {
+  const compiled = compileSource(program, { model, base, scope });
+  if (compiled.status !== 'ready') throw Error(JSON.stringify(compiled));
+  const prepared = createModelSession({ document: model }).preparePlan(
+    compiled.plan,
+    scope,
+  );
+  if (prepared.status !== 'prepared') throw Error(JSON.stringify(prepared));
+  return prepared.document;
+}
+
+it('recalculates the shipped order example when only its quantity changes', () => {
+  const program = openPage('eml/money').examples?.[1];
+  if (!program) throw Error('Missing order example.');
+  const document = prepareExample(program);
   const story = document.stories[0]!;
   const sign = story.steps[0]!;
   const refs = new References();
@@ -99,37 +115,14 @@ it('recalculates the illustrated order when only the quantity changes', () => {
   expect(sign.expect).toBeUndefined();
 });
 
-function prepareExample(program: string) {
-  const compiled = compileSource(program, { model, base, scope });
-  if (compiled.status !== 'ready') throw Error(JSON.stringify(compiled));
-  const prepared = createModelSession({ document: model }).preparePlan(
-    compiled.plan,
-    scope,
-  );
-  if (prepared.status !== 'prepared') throw Error(JSON.stringify(prepared));
-  return prepared.document;
-}
-
 it.each([
-  {
-    topic: 'journey',
-    example: 1,
-    title: '验证购课',
-    kind: 'journey',
-    count: 2,
-  },
-  {
-    topic: 'breach',
-    example: 0,
-    title: '付款超期支线',
-    kind: 'story',
-    count: 3,
-  },
+  { path: 'eml/journey', title: '验证购课', kind: 'journey', count: 2 },
+  { path: 'eml/breach', title: '付款超期支线', kind: 'story', count: 3 },
 ] as const)(
-  'rehearses the shipped $topic example with a derived request deadline',
-  ({ topic, example, title, kind, count }) => {
-    const program = modelingGuides[topic].eml?.[example]?.program;
-    if (!program) throw Error(`Missing ${topic} guide example`);
+  'rehearses the shipped $path example with a derived request deadline',
+  ({ path, title, kind, count }) => {
+    const [program] = openPage(path).examples ?? [];
+    if (!program) throw Error(`Missing ${path} guide example`);
     const document = prepareExample(program);
     const flow = (
       kind === 'journey' ? document.journeys : document.stories
@@ -162,12 +155,18 @@ it.each([
 );
 
 it('rehearses the shipped end-to-end draft and rejects its recorded short return at the same guard', () => {
-  const example = modelingGuides.patterns.entries?.find(({ title }) =>
-    title.startsWith('首稿：'),
-  )?.eml?.[0];
-  if (!example)
-    throw Error('The shipped guide must have a complete first draft.');
-  const document = prepareExample(example.program);
+  const firstDraft = openPage().related.find(
+    ({ path }) => path === 'methods/first-draft',
+  );
+  if (!firstDraft) throw Error('The index must lead to the first-draft guide.');
+  const repairReturn = openPage(firstDraft.path).related.find(
+    ({ path }) => path === 'patterns/repair-return',
+  );
+  if (!repairReturn)
+    throw Error('The first-draft guide must link to a complete example.');
+  const [program] = openPage(repairReturn.path).examples ?? [];
+  if (!program) throw Error('The first-draft example must publish a program.');
+  const document = prepareExample(program);
   const [story] = document.stories;
   const rule = document.rules.find(
     (candidate) => candidate.counterexamples?.length,
@@ -245,44 +244,82 @@ it('rehearses the shipped end-to-end draft and rejects its recorded short return
   });
 });
 
-it('pages bundled guides in request order, serves runnable examples, and binds cursors to the read', () => {
-  const guide = new GuidePages();
-  const topics = [...ModelingGuideTopicSchema.options];
-  const visited = [];
-  let cursor: string | undefined;
-  do {
-    const response = ModelingReadGuideResponseSchema.parse(
-      guide.read({ topics, cursor }, base, 'grant'),
-    );
-    if (response.status !== 'ok') throw Error(response.status);
-    expect(response.data.version).toBe(MODELING_GUIDE_VERSION);
-    expect(response.data.sections.length).toBeLessThanOrEqual(2);
-    visited.push(
-      ...response.data.sections.map(({ topic, examples, text }) => {
-        expect(examples.length).toBeGreaterThan(0);
-        expect(text).toContain('反例：');
-        for (const { program, rejection } of guidePrograms.get(topic) ?? []) {
-          if (rejection) expect(examples).not.toContain(program);
-          else expect(examples).toContain(program);
-        }
-        return topic;
-      }),
-    );
-    cursor = response.data.nextCursor;
-    if (cursor) {
-      expect(
-        guide.read({ topics, cursor }, base, 'different-grant'),
-      ).toMatchObject({ status: 'stale' });
-      expect(
-        guide.read({ topics: ['repair'], cursor }, base, 'grant'),
-      ).toMatchObject({ status: 'stale' });
-      expect(
-        guide.read({ topics, cursor }, { ...base, revision: 2 }, 'grant'),
-      ).toMatchObject({ status: 'stale' });
-      expect(
-        new GuidePages().read({ topics, cursor }, base, 'grant'),
-      ).toMatchObject({ status: 'stale' });
+it('reaches every bundled page from the default index using accurate, actionable links', () => {
+  const index = openPage();
+  expect(index).toMatchObject({
+    path: 'index',
+    kind: 'index',
+    version: MODELING_GUIDE_VERSION,
+  });
+  expect(index.examples).toBeUndefined();
+  const visited = new Set<string>();
+  const pending = [index];
+  for (const page of pending) {
+    if (visited.has(page.path)) continue;
+    visited.add(page.path);
+    expect(page.text.trim()).not.toBe('');
+    const links = new Set<string>();
+    for (const { path, title, when } of page.related) {
+      expect(path).not.toBe(page.path);
+      expect(links.has(path)).toBe(false);
+      expect(when.trim()).not.toBe('');
+      links.add(path);
+      const linked = openPage(path);
+      expect(linked).toMatchObject({ path, title, version: index.version });
+      expect(guideTitle(path)).toBe(title);
+      if (!visited.has(path)) pending.push(linked);
     }
-  } while (cursor);
-  expect(visited).toEqual(topics);
+  }
+  expect(visited).toEqual(new Set(Object.keys(modelingGuides)));
+});
+
+it.each([
+  '',
+  'unshipped/page',
+  '../eml/journey',
+  'eml/../index',
+  'eml/%2e%2e/index',
+  '/eml/journey',
+  'eml\\journey',
+  'eml//journey',
+  'constructor',
+  '__proto__',
+])(
+  'recovers from unknown or non-exact guide path %j without resolving it',
+  (path) => {
+    const response = ModelingReadGuideResponseSchema.parse(
+      readGuide({ path }, base),
+    );
+    expect(response).toEqual({
+      status: 'invalid_arguments',
+      reason: 'guide.not_found',
+      next: { path: 'index' },
+    });
+    if (response.status !== 'invalid_arguments') throw Error(response.status);
+    expect(openPage(response.next.path).kind).toBe('index');
+    expect(guideTitle(path)).toBeUndefined();
+  },
+);
+
+it.each([
+  ['syntax.character', 'diagnostics/syntax'],
+  ['syntax.statement', 'diagnostics/syntax'],
+  ['reference.invalid', 'diagnostics/references'],
+  ['role.notFound', 'diagnostics/references'],
+  ['rule.cycle', 'diagnostics/semantics'],
+  ['evidence.issuer', 'diagnostics/evidence'],
+  ['confirmation.intermediate', 'diagnostics/evidence'],
+  ['channel.subject', 'diagnostics/evidence'],
+  ['patch.matches', 'diagnostics/repair'],
+  ['rehearsal.missing_as_of', 'diagnostics/repair'],
+  ['rehearsal.missing', 'diagnostics/repair'],
+  ['rehearsal.missing-observation', 'diagnostics/repair'],
+])('links %s to a bundled diagnostic document', (code, path) => {
+  expect(diagnosticGuide(code)).toBe(path);
+  expect(openPage(path).kind).toBe('diagnostic');
+});
+
+it('omits guide suggestions for unrecognized diagnostic families', () => {
+  expect(diagnosticGuide('unrecognized.issue')).toBeUndefined();
+  expect(diagnosticGuide('constructor.issue')).toBeUndefined();
 });

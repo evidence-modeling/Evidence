@@ -54,6 +54,7 @@ export function gradeSensors(
     finalDocument,
     sensorOutcome,
   } = metadata;
+  const historicalQuotas = !metadata.modeling && metadata.protocolVersion !== 3;
   const calls = events.filter((e) => e.sessionUpdate === 'tool_call');
   const writes = new Set(writeTools);
   const isWrite = (call: ToolCall) => writes.has(call.name ?? call.title);
@@ -118,12 +119,14 @@ export function gradeSensors(
   );
   gradeFulfillment(finalDocument, checks, evidence);
   gradeEntityNotes(finalDocument, checks, evidence);
-  gradeTurnBudgets(metadata.draftMetrics, checks, evidence);
+  if (historicalQuotas)
+    gradeTurnBudgets(metadata.draftMetrics, checks, evidence);
   gradeToolHealth(events, checks, evidence);
   const recovery = gradeReceiptRecovery(metadata, checks, evidence);
   gradeGrowthTools(metadata, calls, checks, evidence);
   gradeEvidenceTrace(metadata, calls, isWrite, checks, recovery, evidence);
-  gradeRunBudgets(calls.length, uncachedTokens, checks, evidence);
+  if (historicalQuotas)
+    gradeRunBudgets(calls.length, uncachedTokens, checks, evidence);
 
   return {
     pass: failures.length === 0,
@@ -138,6 +141,8 @@ export function gradeSensors(
     },
     reason:
       failures.join('; ') ||
-      'Native sensors, tool trajectory and budgets passed',
+      (historicalQuotas
+        ? 'Native sensors, tool trajectory and budgets passed'
+        : 'Native sensors and tool trajectory passed'),
   };
 }

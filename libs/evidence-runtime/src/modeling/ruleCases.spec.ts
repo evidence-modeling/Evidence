@@ -135,7 +135,7 @@ it('persists and replays early delivery, the inclusive boundary and a rule rejec
     });
     const execute = async (program: string, requireRehearsal = true) => {
       const task = randomUUID();
-      const host = await openModelingWorkspace(root, 2, () => ({
+      const host = await openModelingWorkspace(root, () => ({
         subject: 'owner',
         task,
         client: 'test',
@@ -264,7 +264,7 @@ async function reviewFixture(
   await createWorkspace(root, createEmptyDomainModel(), {
     githubWorkflows: false,
   });
-  const host = await openModelingWorkspace(root, 2, () => ({
+  const host = await openModelingWorkspace(root, () => ({
     subject: 'owner',
     task: 'review-delivery',
     client: 'test',

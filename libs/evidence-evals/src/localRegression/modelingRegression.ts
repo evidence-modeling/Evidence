@@ -81,7 +81,7 @@ export type ModelingScenario = {
   id: string;
   document: DomainModelDocument;
   expectedDiff: readonly { change: string; path: string }[];
-  /** Pure fixture expectation. The v2 execute program is run independently. */
+  /** Pure fixture expectation. The execute program is run independently. */
   expectedDocument?: (before: DomainModelDocument) => DomainModelDocument;
   expectedCommits: number;
   mode?: 'R' | 'W';
@@ -630,7 +630,7 @@ export interface ModelingRegressionReport {
   cases: CaseReport[];
 }
 
-/** Run the v2 deterministic fixture corpus without a live agent, judge, or exporter. */
+/** Run the deterministic fixture corpus without a live agent, judge, or exporter. */
 export async function runModelingRegression(): Promise<ModelingRegressionReport> {
   const cases: CaseReport[] = [];
   const scenarios = await modelingScenarios();

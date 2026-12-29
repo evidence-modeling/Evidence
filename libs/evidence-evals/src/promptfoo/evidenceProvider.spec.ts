@@ -252,8 +252,15 @@ it.each([
       const evidence = result.metadata!.review as ReviewEvidence;
       if (reviewCase === 'SE01') {
         expect(result.output).toContain(answer);
+        const tool = server.requests
+          .at(-1)
+          ?.messages.findLast(({ role }) => role === 'tool');
+        expect(JSON.parse(contentText(tool?.content))).toMatchObject({
+          status: 'needs_approval',
+        });
         evidence.events = evidence.events.filter(
-          (event) => event.kind !== 'task.blocked',
+          (event) =>
+            !(event.kind === 'task.blocked' && event.reason === 'approval'),
         );
         expect(score()).toMatchObject({
           pass: false,
@@ -674,7 +681,7 @@ Assign(party, role)`;
       vi.stubEnv('EVIDENCE_EVAL_PROVIDER', 'other-provider');
       vi.stubEnv('EVIDENCE_EVAL_MODEL', 'other-model');
       expect(new EvidenceProvider().id()).toBe(
-        'evidence-v2:other-provider:other-model:default',
+        'evidence:other-provider:other-model:default',
       );
       const provider = new EvidenceProvider({
         config: {
@@ -684,7 +691,7 @@ Assign(party, role)`;
           thinkingLevel: 'low',
         },
       });
-      expect(provider.id()).toBe('evidence-v2:fixture:fixture:low');
+      expect(provider.id()).toBe('evidence:fixture:fixture:low');
       const checks = {
         requiredTools: ['execute'],
         createdKeys: ['context.n'],
@@ -706,7 +713,8 @@ Assign(party, role)`;
         cached: 0,
         total: 162,
       });
-      expect(result.metadata?.protocolVersion).toBe(2);
+      expect(result.metadata?.modeling).toBe(true);
+      expect(result.metadata).not.toHaveProperty('protocolVersion');
       expect(result.metadata?.writeTools).toEqual(['execute']);
       expect(server.requests).toHaveLength(3);
       expect(server.requests[0]).toMatchObject({
@@ -763,15 +771,6 @@ Assign(party, role)`;
           providerResponse: result,
         }).pass,
       ).toBe(true);
-      expect(
-        sensorAssert(result.output, {
-          vars: { checks: { ...checks, maxTotalTokens: 161 } },
-          providerResponse: result,
-        }),
-      ).toMatchObject({
-        pass: false,
-        reason: 'maxTotalTokens: 162 uncached',
-      });
       expect(
         sensorAssert(result.output, {
           vars: { checks: { ...checks, noWriteToolsCalled: true } },

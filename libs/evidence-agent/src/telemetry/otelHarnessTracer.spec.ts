@@ -394,6 +394,56 @@ it('correlates retries, recovery and receipts without exporting arguments or pri
   }
 });
 
+it('classifies duplicate modeling calls without exporting content even when capture is enabled', async () => {
+  const exporter = new InMemorySpanExporter();
+  const telemetry = await createHarnessTelemetry(
+    { EVIDENCE_OTEL_CAPTURE_CONTENT: '1' },
+    new SimpleSpanProcessor({ exporter }),
+  );
+  try {
+    const duplicates = [
+      ['inspect', 'duplicate_read'],
+      ['execute', 'duplicate_write'],
+    ] as const;
+    await telemetry.withTurnSpan(
+      {
+        ...turn,
+        modeling: true,
+        userText: 'private-modeling-question',
+        writeTools: new Set(['execute']),
+      },
+      async (span) => {
+        assert(span);
+        span.recordResponse?.('private-modeling-answer');
+        for (const [name, status] of duplicates) {
+          span.startTool(name, name, { program: 'private-modeling-source' });
+          span.endTool(name, name, false, 'private-modeling-result', {
+            status,
+            operationId: 'private-modeling-operation',
+          });
+        }
+        return { stopReason: 'end_turn' };
+      },
+    );
+    const spans = exporter.getFinishedSpans();
+    for (const [name, status] of duplicates) {
+      expect(
+        spans.find((span) => span.name === `execute_tool ${name}`)?.attributes,
+      ).toMatchObject({
+        'evidence.operation.status': status,
+        'evidence.tool.result_kind': 'business_rejected',
+        'evidence.tool.result_code': status,
+      });
+    }
+    expect(spans.at(-1)?.attributes['evidence.task.rejected_calls']).toBe(2);
+    expect(
+      JSON.stringify(spans.map(({ attributes }) => attributes)),
+    ).not.toContain('private-modeling-');
+  } finally {
+    await telemetry.shutdown();
+  }
+});
+
 it('finishes failed and interrupted spans without exporting exception messages or mixing sensor runs', async () => {
   const exporter = new InMemorySpanExporter();
   const processor = new SimpleSpanProcessor({ exporter });

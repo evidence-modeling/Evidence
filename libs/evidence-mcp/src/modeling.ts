@@ -23,18 +23,10 @@ import {
 export const MCP_HTTP_URL_ENV = 'EVIDENCE_MCP_HTTP_URL';
 export const MCP_BEARER_TOKEN_ENV = 'EVIDENCE_MCP_BEARER_TOKEN';
 
-export const MODELING_MCP_VERSION_HEADER = 'Evidence-Modeling-Version';
-export const MODELING_MCP_CAPABILITIES = {
-  experimental: { 'evidence/modeling': { version: 2 } },
-};
-const serverInfo = { name: 'evidence-modeling', version: '2.0.0' };
-const capabilities = { ...MODELING_MCP_CAPABILITIES, tools: {} };
-const versionError = () =>
-  new McpError(
-    ErrorCode.InvalidParams,
-    'Evidence modeling protocol version 2 is required. Upgrade the client and reconnect.',
-    { code: 'unsupported_modeling_version', supportedVersions: [2] },
-  );
+const serverInfo = { name: 'evidence-modeling', version: '0.0.0' };
+const capabilities = { tools: {} };
+const notInitialized = () =>
+  new McpError(ErrorCode.InvalidRequest, 'Session not initialized.');
 
 export interface ModelingToolDefinition {
   name: string;
@@ -46,6 +38,7 @@ export interface ModelingToolDefinition {
 
 /** The host binds this port to a grant and owns modeling validation and authorization. */
 export interface ModelingPort {
+  isAuthorized?(): boolean;
   listTools(): ModelingToolDefinition[];
   call(name: string, args: unknown, signal?: AbortSignal): Promise<unknown>;
 }
@@ -121,7 +114,6 @@ async function callHttpTool(
 function createServerForPort(
   openPort: () => ModelingPort,
   activeHttpCalls?: Map<RequestId, AbortController>,
-  versionHeader?: string,
 ): Server {
   const mcp = new Server(serverInfo, { capabilities });
   let port: ModelingPort | undefined;
@@ -131,14 +123,6 @@ function createServerForPort(
         ErrorCode.InvalidRequest,
         'Session already initialized.',
       );
-    const requested = params.capabilities.experimental?.['evidence/modeling'];
-    if (
-      (versionHeader !== undefined && versionHeader !== '2') ||
-      (requested === undefined
-        ? versionHeader !== '2'
-        : !('version' in requested) || requested.version !== 2)
-    )
-      throw versionError();
     try {
       port = openPort();
     } catch {
@@ -158,16 +142,16 @@ function createServerForPort(
     };
   });
   mcp.setRequestHandler(ListToolsRequestSchema, () => {
-    if (!port) throw versionError();
+    if (!port) throw notInitialized();
     try {
-      // The port supplies MCP object schemas generated from its negotiated contract.
+      // The port supplies MCP object schemas generated from the modeling contract.
       return { tools: port.listTools() as Tool[] };
     } catch {
       throw internalError();
     }
   });
   mcp.setRequestHandler(CallToolRequestSchema, async ({ params }, extra) => {
-    if (!port) throw versionError();
+    if (!port) throw notInitialized();
     try {
       extra.signal.throwIfAborted();
       const args = params.arguments ?? {};
@@ -275,23 +259,17 @@ export async function startModelingHttp(
         const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: randomUUID,
         });
-        const rawVersion =
-          req.headers[MODELING_MCP_VERSION_HEADER.toLowerCase()];
         let release: (() => void) | undefined;
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const mcp = createServerForPort(
-          () => {
-            const lease = typeof source === 'function' ? source() : undefined;
-            release = lease && (() => lease.close());
-            accepted = true;
-            opening.delete(session);
-            sessions.set(transport.sessionId!, session);
-            timer = setTimeout(() => void session.close(), 15 * 60_000).unref();
-            return lease ?? (source as ModelingPort);
-          },
-          active,
-          typeof rawVersion === 'string' ? rawVersion : undefined,
-        );
+        const mcp = createServerForPort(() => {
+          const lease = typeof source === 'function' ? source() : undefined;
+          release = lease && (() => lease.close());
+          accepted = true;
+          opening.delete(session);
+          sessions.set(transport.sessionId!, session);
+          timer = setTimeout(() => void session.close(), 15 * 60_000).unref();
+          return lease ?? (source as ModelingPort);
+        }, active);
         const session: Session = {
           transport,
           close: () => mcp.close().catch(() => undefined),
@@ -417,28 +395,9 @@ export async function runModelingBridgeStdio({
   };
   let initializing: RequestId | undefined;
   local.onmessage = (message) => {
-    const initializingRequest =
-      isJSONRPCRequest(message) && isInitializeRequest(message);
-    if (initializingRequest) initializing = message.id;
-    const request =
-      initializingRequest &&
-      message.params.capabilities.experimental?.['evidence/modeling'] ===
-        undefined
-        ? {
-            ...message,
-            params: {
-              ...message.params,
-              capabilities: {
-                ...message.params.capabilities,
-                experimental: {
-                  ...message.params.capabilities.experimental,
-                  ...MODELING_MCP_CAPABILITIES.experimental,
-                },
-              },
-            },
-          }
-        : message;
-    void remote.send(request).catch(() => {
+    if (isJSONRPCRequest(message) && isInitializeRequest(message))
+      initializing = message.id;
+    void remote.send(message).catch(() => {
       if (isJSONRPCRequest(message)) {
         void local
           .send({

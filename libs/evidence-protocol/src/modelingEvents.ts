@@ -178,7 +178,6 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
         'stale',
         'unknown',
         'denied',
-        'budget',
         'failed',
       ]),
       questions: z.array(text).optional(),

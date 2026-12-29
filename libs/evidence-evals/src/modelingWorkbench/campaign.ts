@@ -88,7 +88,6 @@ async function runColumnOnce(
       const expires = Date.now() + 86_400_000;
       const host = await workspace.mount(
         root,
-        workspace.codec.version,
         () => ({
           subject: 'column-editor',
           client: mode === 'R' ? 'read-only-reopen' : 'column-agent',
@@ -211,6 +210,7 @@ async function runColumnOnce(
           citations: [],
           generations: [],
           attemptedTools: [],
+          drafting: [],
           approvedWrites: [],
           approvalWaitMs: 0,
           redactedApplicationSpans: false,

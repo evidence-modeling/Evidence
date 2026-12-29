@@ -4,11 +4,7 @@ import { stat, lstat, mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { readRegularFile, writeFileAtomically } from '@evidence/model-io';
-import {
-  MCP_HTTP_URL_ENV,
-  MCP_BEARER_TOKEN_ENV,
-  MODELING_MCP_VERSION_HEADER,
-} from '@evidence/mcp/modeling';
+import { MCP_HTTP_URL_ENV, MCP_BEARER_TOKEN_ENV } from '@evidence/mcp/modeling';
 
 export interface McpClientConfig {
   client: string;
@@ -70,10 +66,7 @@ export const evidenceMcpServerEntry = ({
   transport === 'http'
     ? {
         url: endpoint,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          [MODELING_MCP_VERSION_HEADER]: '2',
-        },
+        headers: { Authorization: `Bearer ${token}` },
       }
     : {
         command: executablePath,
@@ -130,7 +123,7 @@ function identify(
   if (entry === undefined) return 'create';
   const config = entry as {
     url?: string;
-    headers?: { Authorization?: string };
+    headers?: { Authorization?: string; 'Evidence-Modeling-Version'?: string };
     env?: Record<string, string>;
   };
   const endpoint =
@@ -156,11 +149,17 @@ function identify(
     });
     if (isDeepStrictEqual(entry, template))
       return endpoint.endsWith('/modeling') ? 'rotate' : 'upgrade';
+    // Only an exact match to a previously managed entry can be migrated.
+    const legacyHeader = config.headers?.['Evidence-Modeling-Version'];
     if (
       transport === 'http' &&
+      (legacyHeader === '2' || legacyHeader === '3') &&
       isDeepStrictEqual(entry, {
         url: endpoint,
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Evidence-Modeling-Version': legacyHeader,
+        },
       })
     )
       return 'upgrade';

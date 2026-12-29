@@ -15,7 +15,7 @@ cp .env.example .env.local
 
 如需使用内部或本地 collector，在同一启动环境设置 `EVIDENCE_OTEL_ENDPOINT` 为完整的 OTLP traces URL，例如 `http://127.0.0.1:4318/v1/traces`。显式端点优先；用 `EVIDENCE_OTEL_HEADERS` 提供认证。多个请求头以逗号分隔，值中的逗号和百分号须百分号编码。
 
-**v2 建模始终不导出正文。** 即使设置 `EVIDENCE_OTEL_CAPTURE_CONTENT=1`，仍不会从建模轮次导出用户输入、系统提示原文、模型回复或推理、EML、工具参数、回执原文、业务引用与凭证值。工具结果只保留允许的状态、修订、操作号摘要、回放结果等元数据；生成跨度记录模型、提供商、结束原因和可用的用量。缺失用量不当作实际用量为零，费用估算不等于网关账单。评测报告采用单独的允许字段，不复制原始网关记录或应用轨迹。
+**建模轨迹始终不导出正文。** 即使设置 `EVIDENCE_OTEL_CAPTURE_CONTENT=1`，仍不会从建模轮次导出用户输入、系统提示原文、模型回复或推理、EML、工具参数、回执原文、业务引用与凭证值。工具结果只保留允许的状态、修订、操作号摘要、回放结果等元数据；生成跨度记录模型、提供商、结束原因和可用的用量。缺失用量不当作实际用量为零，费用估算不等于网关账单。评测报告采用单独的允许字段，不复制原始网关记录或应用轨迹。
 
 ## 追踪一次任务
 
@@ -24,7 +24,7 @@ cp .env.example .env.local
 | 一个工作台任务   | 用 `gen_ai.conversation.id` 找编辑器会话，按 `evidence.task.id` 关联任务的多轮操作，再按 `evidence.turn.id` 分开看各轮。下一轮不继承旧推理消息或工具全文。                                                                                                                  |
 | 工具实际结果     | 看 `evidence.tool.result_kind`、`evidence.operation.status` 和 `evidence.tool.attempt`，分开统计成功返回、业务拒绝、未知及失败。工具成功返回不代表保存或回放成功。结果未知只用 `inspect` 的 `operation` 视图查证，不重新发送写请求；用 `evidence.operation.id` 的摘要关联。 |
 | 编译、写入与演练 | `compile`、`preflight`、`commit`、`inspect`、`rehearse` 和 `approval_wait` 记录实际运行阶段。批准等待与提交分开，演练另有实际通过状态和步数。`what_if` 是隔离推演，不是原模型提交，也不是交付验收。                                                                         |
-| 停止原因         | `evidence.task.status` 与可用的 `evidence.task.pause_reason` 区分已完成、暂停、取消和失败。历史轨迹的 `sensor_loop`、`write_without_sensors` 属于旧工具链，不用于判断 v2 写入是否合格。                                                                                     |
+| 停止原因         | `evidence.task.status` 与可用的 `evidence.task.pause_reason` 区分已完成、暂停、取消和失败。历史轨迹的 `sensor_loop`、`write_without_sensors` 属于旧工具链，不用于判断当前工作台写入是否合格。                                                                               |
 
 `evidence.workbench.first_visible_ms` 是从本轮开始到运行时发出首条非开始结构事件的间隔，**不是**节点首次进入视口的实测等待时间。`evidence.workbench.first_write_ms` 对应首条确认提交事件，不代表 HTTP 验收通过。`longest_no_progress_ms`、`approval_wait_ms` 与 `fix_attempts` 分别帮助区分事件间隔、用户裁决等待和草稿修补；不能从这些字段推断网关响应时间。
 

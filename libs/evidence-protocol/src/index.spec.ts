@@ -65,6 +65,19 @@ describe('app server protocol', () => {
     expect(() => configure({ mock: ['http', 'http'] })).toThrow();
     expect(() => configure({ types: ['msw'] })).toThrow();
   });
+  it('accepts the current external modeling call and rejects a legacy version field', () => {
+    const method = 'modeling.external';
+    const client = {
+      sessionId: 'session',
+      clientId: '1d23675c-0790-4d8f-9431-f84c7bdd4142',
+    };
+    const call = { name: 'read_guide', arguments: { path: 'eml/journey' } };
+    const params = { ...client, call };
+    expect(parseRequest(method, roundTrip(params))).toEqual({ method, params });
+    expect(() =>
+      parseRequest(method, { ...client, call: { ...call, version: 3 } }),
+    ).toThrow();
+  });
   it('requires method-specific parameters', () => {
     for (const name of methods)
       if (name !== 'shutdown')

@@ -94,7 +94,6 @@ async function workspace() {
     open: (overrides?: Partial<ModelingGrant>) =>
       openModelingWorkspace(
         root,
-        2,
         () => ({ ...grant, ...overrides }),
         () => now,
       ),

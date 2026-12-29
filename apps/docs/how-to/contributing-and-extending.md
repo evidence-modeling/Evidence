@@ -48,7 +48,7 @@ pnpm exec nx sync
 
 ## 2. 修改建模契约
 
-六个工具定义在 `@evidence/protocol/modeling`，内部领域算子不会自动成为 Agent 工具。新查询优先扩展 `inspect` 的有界视图，不为每项能力另发工具。编辑通过 EML 编译器和 `execute`，领域规则仍归已有领域库。运行时绑定工作区、主体与授权，MCP 负责传输。请求与响应检验、生成 Schema 和双语工具参考一起更新。测试读取范围、拒绝、旧版本以及持久化回执，不对 Agent 暴露内部算子 Schema。
+`@evidence/protocol/modeling` 导出的 `modelingProtocol` 定义六个工具。客户端和宿主直接使用当前请求与响应 Schema，内部领域算子不是 Agent 工具。新查询优先扩展 `inspect` 的有界视图，不为每项能力另发工具。编辑通过 EML 编译器和 `execute`，领域规则仍归已有领域库。运行时绑定工作区、主体与授权，MCP 负责传输。请求与响应检验、生成 Schema 和双语工具参考一起更新。测试读取范围、拒绝、过期的模型修订以及持久化回执，不对 Agent 暴露内部算子 Schema。
 
 ## 3. 验证建模行为
 

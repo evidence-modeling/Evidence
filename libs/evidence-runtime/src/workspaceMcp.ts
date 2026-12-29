@@ -10,11 +10,11 @@ export interface StandaloneMcpOptions {
 }
 
 export interface StandaloneMcp {
-  readonly port: ModelingPort;
+  readonly port: Required<ModelingPort>;
   close(): Promise<void>;
 }
 
-/** Own a workspace lease for a direct CLI v2 stdio session. */
+/** Own a workspace lease for a direct CLI modeling session. */
 export async function openStandaloneMcp(
   root: string,
   options: StandaloneMcpOptions = {},

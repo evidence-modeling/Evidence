@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelingPort } from '@evidence/mcp/modeling';
-import { MODELING_PROTOCOL_VERSION } from '@evidence/protocol/modeling';
 import { openModelingWorkspace, type ModelingGrant } from './index.js';
 import type { ActiveModelingEditor } from './workspace.js';
 
@@ -13,7 +12,6 @@ type BindingOptions = { clientId: string } & (
     }
   | {
       kind: 'external';
-      version: unknown;
       expires: number;
       isCurrent: () => boolean;
     }
@@ -24,7 +22,7 @@ export async function bindWorkspaceMcp(
   root: string,
   editor: ActiveModelingEditor,
   options: BindingOptions,
-): Promise<{ readonly port: ModelingPort; close(): void }> {
+): Promise<{ readonly port: Required<ModelingPort>; close(): void }> {
   const standalone = options.kind === 'standalone';
   const mode = standalone && options.mode === 'W' ? 'W' : 'R';
   const grant: ModelingGrant = {
@@ -40,17 +38,19 @@ export async function bindWorkspaceMcp(
   };
   const { port, close } = await openModelingWorkspace(
     root,
-    standalone ? MODELING_PROTOCOL_VERSION : options.version,
     () => (standalone || options.isCurrent() ? grant : undefined),
     standalone ? options.now : undefined,
     { editor, requireRehearsal: true },
   );
-  if (!standalone)
-    return { port: { listTools: port.listTools, call: port.call }, close };
+  if (!standalone) {
+    const { isAuthorized, listTools, call } = port;
+    return { port: { isAuthorized, listTools, call }, close };
+  }
 
   let closed = false;
   return {
     port: {
+      isAuthorized: port.isAuthorized,
       listTools: () => port.listTools(),
       async call(name, args, signal) {
         if (closed) throw Error('SESSION_CLOSED');

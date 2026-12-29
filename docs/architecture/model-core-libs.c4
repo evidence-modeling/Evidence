@@ -3,7 +3,7 @@ model {
     evidence-protocol = component 'evidence-protocol' {
       #layer-contract
       technology 'TypeScript / Zod / JSON-RPC'
-      summary 'Versioned editor JSON-RPC, six modeling tools and structured workbench events'
+      summary 'Editor JSON-RPC, six modeling tools and structured workbench events'
       metadata {
         nxProject 'evidence-protocol'
         surface 'protocol'
@@ -358,7 +358,7 @@ model {
 
   // Repository workbench acceptance composes these library boundaries.
   evidence.eval-harness -[inproc]-> evidence.libs.evidence-runtime 'Repository entry point mounts real hosts in isolated workspaces'
-  evidence.eval-harness -[inproc]-> evidence.libs.evidence-protocol 'Repository entry point injects the shipped v2 validators'
+  evidence.eval-harness -[inproc]-> evidence.libs.evidence-protocol 'Repository entry point supplies the shipped modeling validators'
   evidence.eval-harness -[inproc]-> evidence.libs.evidence-agent 'Repository entry point runs the same Pi short-task runner for gateway trials'
   evidence.eval-harness -[inproc]-> evidence.libs.evidence-evals 'Runs local and gateway checks with the supplied host and codec'
   evidence.eval-harness -[inproc]-> evidence.libs.evidence-model-io 'Resolves fixture workspace paths'

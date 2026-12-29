@@ -76,7 +76,7 @@ it('closes HTTP if the initial status cannot be delivered', async () => {
   expect(close).toHaveBeenCalledOnce();
 });
 
-it('serves the v2 modeling endpoint and disposes listener and IPC once', async () => {
+it('serves the modeling endpoint and disposes listener and IPC once', async () => {
   const bridge = await start();
   const [_openPort, hooks] = vi.mocked(startModelingHttp).mock.calls[0]!;
   hooks?.onConnectionChange?.(1);

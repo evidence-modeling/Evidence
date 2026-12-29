@@ -264,7 +264,6 @@ it('provides the selected assumption and its rule to Pi, then strips the submitt
         async run(turn) {
           contexts.push(turn.input);
           tools.push(turn.tools.map(({ name }) => name));
-          expect(turn.instructions).toContain('真正修改受影响的规则');
           return {
             stopReason: 'end_turn',
             text: JSON.stringify({
@@ -1303,7 +1302,15 @@ it.each(['base', 'variant'] as const)(
       kind: 'task.blocked',
       ...(unplayable === 'base'
         ? { code: 'review.evolution_replay_failed' }
-        : { reason: 'facts' }),
+        : {
+            reason: 'invalid',
+            diagnostics: expect.arrayContaining([
+              expect.objectContaining({
+                code: 'rehearsal.missing_as_of',
+                message: expect.stringContaining('asOf'),
+              }),
+            ]),
+          }),
     });
     expect(editor.snapshot().document).toEqual(before.document);
   },

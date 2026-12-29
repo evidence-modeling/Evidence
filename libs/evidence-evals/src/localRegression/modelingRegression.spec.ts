@@ -27,7 +27,7 @@ afterAll(() => {
   vi.unstubAllEnvs();
 });
 
-it('replays all eight v2 scenarios with independently checked model differences', () => {
+it('replays the scenarios with independently checked model differences', () => {
   expect(
     report.cases
       .filter(({ sample }) => sample === 'baseline')
@@ -64,7 +64,7 @@ it('replays all eight v2 scenarios with independently checked model differences'
   });
 });
 
-it('uses only the six v2 tools and records real operation receipts', () => {
+it('records real operation receipts', () => {
   const drafting = report.cases.find(
     ({ scenario }) => scenario === 'domain-drafting',
   )!;

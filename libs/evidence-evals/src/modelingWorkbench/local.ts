@@ -4,10 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import {
-  MODELING_MCP_CAPABILITIES,
-  startModelingHttp,
-} from '@evidence/mcp/modeling';
+import { startModelingHttp } from '@evidence/mcp/modeling';
 import { evaluateRuleOnExample } from '@evidence/cel';
 import { checkRepresentation } from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
@@ -89,7 +86,6 @@ export async function localColumn(
     const open = (g: WorkbookGrant) =>
       adapter.mount(
         root,
-        adapter.codec.version,
         () => g,
         () => now,
       );
@@ -132,21 +128,98 @@ export async function localColumn(
           blank.document.journeys.length === 0,
       );
       check('C09', 'legacy_request_rejected', await rejectedLegacyTool(client));
-      let oldVersionRejected = false;
-      try {
-        await (
-          await adapter.mount(
-            root,
-            1,
-            () => grant,
-            () => now,
-          )
-        ).close();
-      } catch {
-        oldVersionRejected = true;
-      }
-      check('C09', 'legacy_version_rejected', oldVersionRejected);
       check('C09', 'write_protocol_discovery', await discover(client, 'W'));
+      check(
+        'C09',
+        'state_without_task_quota',
+        !Object.hasOwn(initial.data, 'budget'),
+      );
+      const guide = async (args: { path?: string } = {}) =>
+        adapter.codec.guide(await client.call('read_guide', args));
+      const index = await guide();
+      const missing = await guide({ path: 'methods/unknown-entry' });
+      const recovered =
+        missing?.status === 'invalid_arguments'
+          ? await guide(missing.next)
+          : undefined;
+      const firstDraft =
+        index?.status === 'ok'
+          ? index.data.related.find(
+              ({ path }) => path === 'methods/first-draft',
+            )
+          : undefined;
+      const method = firstDraft && (await guide({ path: firstDraft.path }));
+      const repairPattern =
+        method?.status === 'ok'
+          ? method.data.related.find(
+              ({ path }) => path === 'patterns/repair-return',
+            )
+          : undefined;
+      const example =
+        repairPattern && (await guide({ path: repairPattern.path }));
+      check(
+        'C09',
+        'progressive_guide_navigation',
+        index?.status === 'ok' &&
+          index.data.kind === 'index' &&
+          index.data.path === 'index' &&
+          index.data.version === initial.data.guideVersion &&
+          !index.data.examples?.length &&
+          recovered?.status === 'ok' &&
+          recovered.data.path === index.data.path &&
+          Boolean(
+            firstDraft &&
+              method?.status === 'ok' &&
+              method.data.kind === 'guide' &&
+              method.data.path === firstDraft.path &&
+              method.data.title === firstDraft.title &&
+              repairPattern &&
+              example?.status === 'ok' &&
+              example.data.path === repairPattern.path &&
+              example.data.title === repairPattern.title &&
+              example.data.kind === 'example',
+          ),
+      );
+      const exampleProgram =
+        example?.status === 'ok' ? example.data.examples?.[0] : undefined;
+      const examplePreview = exampleProgram
+        ? await execute(client, {
+            ...program(initial.base, exampleProgram),
+            intent: 'preview',
+          })
+        : undefined;
+      check(
+        'C09',
+        'guide_example_previews_without_writing',
+        examplePreview?.status === 'previewed' &&
+          sameWorkbook(
+            blank,
+            await adapter.snapshot(root),
+            initial.base,
+            (await state(client)).base,
+          ),
+      );
+      const malformed = await execute(
+        client,
+        program(initial.base, 'const domain = @'),
+      );
+      const recoveryPath =
+        malformed.status === 'invalid'
+          ? malformed.diagnostics.find(
+              ({ code }) => code === 'syntax.character',
+            )?.guide
+          : undefined;
+      const diagnostic = recoveryPath
+        ? await guide({ path: recoveryPath })
+        : undefined;
+      check(
+        'C09',
+        'execute_diagnostic_links_to_recovery_guide',
+        recoveryPath === 'diagnostics/syntax' &&
+          diagnostic?.status === 'ok' &&
+          diagnostic.data.path === recoveryPath &&
+          diagnostic.data.kind === 'diagnostic',
+      );
       const invalid = await execute(
         client,
         program(
@@ -458,10 +531,10 @@ Confirmation(access,"课程开通记录",{issuer:seller,account:Text(),openedAt:
               i.deadlines.accessMinutesAfterReceipt * 60_000,
       );
       const listener = await startModelingHttp(reader.host.port);
-      const http = new Client(
-        { name: 'evidence-column-http', version: '2' },
-        { capabilities: MODELING_MCP_CAPABILITIES },
-      );
+      const http = new Client({
+        name: 'evidence-column-http',
+        version: '1.0.0',
+      });
       try {
         const endpoint = new URL(listener.endpoint);
         const unauthorized = await fetch(endpoint, { method: 'POST' });
@@ -475,12 +548,24 @@ Confirmation(access,"课程开通记录",{issuer:seller,account:Text(),openedAt:
         );
         const raw = await http.callTool({ name: 'get_state' });
         const response = adapter.codec.state(raw.structuredContent);
+        const bundled = adapter.codec.guide(
+          (await http.callTool({ name: 'read_guide', arguments: {} }))
+            .structuredContent,
+        );
         check(
           'C09',
           'loopback_mcp_http_authorization',
           unauthorized.status === 401 &&
             response.status === 'ok' &&
             response.data.mode === 'R',
+        );
+        check(
+          'C09',
+          'loopback_mcp_http_bundled_guide',
+          response.status === 'ok' &&
+            bundled?.status === 'ok' &&
+            bundled.data.path === 'index' &&
+            bundled.data.version === response.data.guideVersion,
         );
       } finally {
         try {

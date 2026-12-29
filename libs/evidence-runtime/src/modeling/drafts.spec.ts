@@ -202,8 +202,9 @@ it('rejects renamed and relocated repeats across request IDs and full-text submi
     reason: expect.stringContaining('相同诊断'),
   });
   const refreshed = begin(drafts, renamed, 'facts-2');
-  drafts.failure(refreshed, [{ ...invalid, line: 3, column: 3 }], 'invalid');
-  expect(begin(drafts, renamed, 'facts-2').editId).not.toBe(refreshed.editId);
+  expect(
+    drafts.failure(refreshed, [{ ...invalid, line: 3, column: 3 }], 'invalid'),
+  ).toBe(false);
 });
 
 it('continues successive repairs that each resolve part of the diagnostic batch', () => {
@@ -231,6 +232,56 @@ it('continues successive repairs that each resolve part of the diagnostic batch'
   expect(draft.editId).toBe(first.editId);
 });
 
+it('allows partial progress with unresolved diagnostics but stops a return to the same failures', () => {
+  const drafts = new Drafts(() => 0);
+  const alternate = { ...invalid, path: ['alternateRole'] };
+  const first = begin(drafts, { ...common, program: example });
+  expect(drafts.failure(first, [invalid, alternate], 'invalid')).toBe(false);
+  const second = begin(drafts, { ...common, program: example });
+  expect(drafts.failure(second, [invalid], 'invalid')).toBe(false);
+  const third = begin(
+    drafts,
+    patch(second, [{ find: '课程', replace: '工作坊' }]),
+  );
+  expect(drafts.failure(third, [invalid], 'invalid')).toBe(false);
+  const fourth = begin(drafts, { ...common, program: example });
+  expect(drafts.failure(fourth, [alternate], 'invalid')).toBe(false);
+  const repeated = begin(drafts, { ...common, program: example });
+  expect(drafts.failure(repeated, [alternate, invalid], 'invalid')).toBe(true);
+  expect(reject(drafts, { ...common, program: example })).toMatchObject({
+    status: 'denied',
+    reason: expect.stringContaining('相同诊断'),
+  });
+});
+
+it('stops added copies of an unresolved diagnostic but accepts removing copies', () => {
+  const drafts = new Drafts(() => 0);
+  const program = 'FindParty("未登记")';
+  const duplicate = `${program}\n${program}`;
+  const missing: ModelingDiagnostic = {
+    code: 'name.unknown',
+    line: 1,
+    column: 1,
+  };
+  const copies = [missing, { ...missing, line: 2 }];
+  const first = begin(drafts, { ...common, program: duplicate });
+  expect(drafts.failure(first, copies, 'invalid')).toBe(false);
+  const reduced = begin(drafts, { ...common, program });
+  expect(drafts.failure(reduced, [missing], 'invalid')).toBe(false);
+  const changed = begin(drafts, {
+    ...common,
+    program: 'FindParty("另一方")',
+  });
+  expect(drafts.failure(changed, [missing], 'invalid')).toBe(false);
+  const worsened = begin(drafts, {
+    ...common,
+    program: `${duplicate}\n${program}`,
+  });
+  expect(
+    drafts.failure(worsened, [...copies, { ...missing, line: 3 }], 'invalid'),
+  ).toBe(true);
+});
+
 it('detects an older fingerprint after a different failure in between, but accepts a new baseline', () => {
   const drafts = new Drafts(() => 0);
   const first = begin(drafts, { ...common, program: example });
@@ -239,12 +290,12 @@ it('detects an older fingerprint after a different failure in between, but accep
     drafts,
     patch(first, [{ find: '作者', replace: '讲师' }]),
   );
-  drafts.failure(second, [invalid], 'invalid');
+  expect(drafts.failure(second, [invalid], 'invalid')).toBe(false);
   const third = begin(
     drafts,
     patch(second, [{ find: '讲师', replace: '作者' }]),
   );
-  drafts.failure(third, [invalid], 'invalid');
+  expect(drafts.failure(third, [invalid], 'invalid')).toBe(true);
   expect(reject(drafts, { ...common, program: example })).toMatchObject({
     status: 'denied',
     reason: expect.stringContaining('相同诊断'),

@@ -179,8 +179,8 @@ export function ModelingTimeline({
 }) {
   const business: Rows = [];
   let systemCount = 0;
-  let active = false;
   let current: Activity | undefined;
+  let currentSystem: Activity | undefined;
   const attention: string[] = [];
   const systemAttention: string[] = [];
   for (const row of rows) {
@@ -188,8 +188,8 @@ export function ModelingTimeline({
     if (system) systemCount++;
     else business.push(row);
     if (running && row.status === 'started') {
-      active = true;
-      if (!system) current = row;
+      if (system) currentSystem = row;
+      else current = row;
     }
     const status = toolStatus(row, running);
     if (status === 'warn' || status === 'error') {
@@ -198,10 +198,12 @@ export function ModelingTimeline({
       if (system) systemAttention.push(key);
     }
   }
+  const currentActivity = current ?? currentSystem;
+  const active = !!currentActivity;
   const disclosure = useActivityDisclosure(active, attention);
   const systemDisclosure = useActivityDisclosure(false, systemAttention);
   const [systemList, setSystemList] = useState<HTMLOListElement | null>(null);
-  const currentId = current?.activityId;
+  const currentId = currentActivity?.activityId;
   const context = useMemo(
     () => ({ currentId, systemList }),
     [currentId, systemList],
@@ -211,8 +213,7 @@ export function ModelingTimeline({
   const [only] = business;
   let label: string;
   if (cancelled) label = '建模过程 · 已停止';
-  else if (current) label = activityTitle(current, true);
-  else if (active) label = '正在核对…';
+  else if (currentActivity) label = activityTitle(currentActivity, true);
   else if (
     only &&
     business.length === 1 &&

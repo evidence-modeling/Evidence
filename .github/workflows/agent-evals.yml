@@ -59,7 +59,7 @@ jobs:
           --projects=cli,evidence-schema,evidence-delivery-contracts,evidence-cel,evidence-model-core,evidence-model-session,evidence-fulfillment,evidence-api,evidence-acceptance-compiler,evidence-sensors,evidence-language,evidence-protocol,evidence-mcp,evidence-agent,evidence-runtime,evidence-evals,evidence-delivery-pipeline
       - name: Verify historical grader and report readers without model access
         run: pnpm nx run evidence-evals:replay-check
-      - name: Evaluate modeling v2 offline
+      - name: Evaluate modeling offline
         run: |
           report="$RUNNER_TEMP/modeling-workbench-local.json"
           node --import tsx --conditions=@evidence/source .github/scripts/modeling-workbench.mjs --local > "$report"

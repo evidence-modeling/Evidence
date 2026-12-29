@@ -34,7 +34,7 @@ async function setup(access: Partial<ModelingGrant> = {}) {
     expires: Date.now() + 60_000,
     ...access,
   };
-  const host = await openModelingWorkspace(root, 2, () => grant);
+  const host = await openModelingWorkspace(root, () => grant);
   onTestFinished(host.close);
   const readDraftContext = vi.fn(host.port.readDraftContext);
   const call = vi.fn(host.port.call);

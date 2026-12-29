@@ -3,7 +3,6 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import {
   createModelingMcpServer,
-  MODELING_MCP_CAPABILITIES,
   type ModelingPort,
 } from '@evidence/mcp/modeling';
 import { equalJsonData, type DomainModelDocument } from '@evidence/schema';
@@ -15,7 +14,7 @@ import type {
 } from './measurements.js';
 
 // Narrow observation shapes, not MCP schemas. The composition root owns
-// negotiation and validation with the exact shipped protocol definitions.
+// validation with the shipped modeling schemas.
 export interface WorkbookBase {
   revision: number;
   digest: string;
@@ -31,19 +30,42 @@ export type ExecuteOutcome =
       base: WorkbookBase;
       checkpoint: WorkbookRef;
     }
+  | { status: 'invalid'; diagnostics: { code: string; guide?: string }[] }
   | {
       status:
         | 'previewed'
         | 'denied'
         | 'stale'
-        | 'invalid'
         | 'needs_facts'
         | 'needs_approval'
         | 'unknown'
         | 'unchanged';
     };
 export type WorkbookState =
-  | { status: 'ok'; base: WorkbookBase; data: { mode: WorkbookGrant['mode'] } }
+  | {
+      status: 'ok';
+      base: WorkbookBase;
+      data: { mode: WorkbookGrant['mode']; guideVersion: string };
+    }
+  | { status: 'denied' | 'stale' };
+type WorkbookGuide =
+  | {
+      status: 'ok';
+      data: {
+        version: string;
+        path: string;
+        title: string;
+        kind: 'index' | 'guide' | 'example' | 'diagnostic';
+        text: string;
+        examples?: string[];
+        related: { path: string; title: string; when: string }[];
+      };
+    }
+  | {
+      status: 'invalid_arguments';
+      reason: 'guide.not_found';
+      next: { path: string };
+    }
   | { status: 'denied' | 'stale' };
 export type WorkbookInspect =
   | { view: 'search'; items: { ref: WorkbookRef; title: string }[] }
@@ -75,8 +97,8 @@ export type Replay = {
     }
 );
 export interface WorkbookCodec {
-  version: number;
   state(value: unknown): WorkbookState;
+  guide(value: unknown): WorkbookGuide | undefined;
   execute(value: unknown): ExecuteOutcome;
   inspect(value: unknown): WorkbookInspect | undefined;
   rehearsalRequest(value: unknown): RehearsalRequest | undefined;
@@ -129,7 +151,6 @@ export interface WorkspaceAdapter {
   snapshot(root: string): Promise<WorkbookSnapshot>;
   mount(
     root: string,
-    version: number,
     authorize: () => WorkbookGrant | undefined,
     now: () => number,
   ): Promise<WorkbookHost>;
@@ -147,6 +168,10 @@ export interface ClickedCitation {
     valueSource: { kind: string };
   };
 }
+export type DraftingObservation = { generation: number } & (
+  | { kind: 'draft' }
+  | { kind: 'guide'; path: string }
+);
 export interface AgentTurnResult {
   status: 'completed' | 'blocked' | 'cancelled' | 'failed';
   answer?: string;
@@ -154,6 +179,7 @@ export interface AgentTurnResult {
   citations: readonly ClickedCitation[];
   generations: readonly ObservedGeneration[];
   attemptedTools: readonly string[];
+  drafting: readonly DraftingObservation[];
   approvedWrites: readonly string[];
   approvalWaitMs: number;
   redactedApplicationSpans: boolean;
@@ -194,13 +220,10 @@ export async function connectWorkbook(
   codec: WorkbookCodec,
 ): Promise<WorkbookClient> {
   const server = createModelingMcpServer(port);
-  const client = new Client(
-    {
-      name: 'evidence-workbook-acceptance',
-      version: String(codec.version),
-    },
-    { capabilities: MODELING_MCP_CAPABILITIES },
-  );
+  const client = new Client({
+    name: 'evidence-workbook-acceptance',
+    version: '1.0.0',
+  });
   try {
     const [remote, local] = InMemoryTransport.createLinkedPair();
     await server.connect(local);

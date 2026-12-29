@@ -97,10 +97,7 @@ function createCli(context: CommandContext): CAC {
       workbenchCommand(action, options, context),
     );
   cli
-    .command(
-      'mcp',
-      'Serve modeling v2 tools on a workspace or authorized bridge',
-    )
+    .command('mcp', 'Serve modeling tools on a workspace or authorized bridge')
     .option('--stdio', 'Use standard I/O')
     .option('--edit', 'Authorize workspace modeling; default is read-only')
     .option(

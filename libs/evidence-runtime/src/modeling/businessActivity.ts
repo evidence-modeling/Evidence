@@ -163,12 +163,8 @@ export function describeRead(
       category: validating ? 'check' : 'read',
       detail: `${clean(doc.manifest.name)} · 版本 ${result.base.revision} · ${data.mode === 'R' ? '仅讨论' : '编辑模型'}`,
     };
-  if ('sections' in data)
-    return batch(
-      '查阅建模规则',
-      data.sections.map((s) => row(s.title)),
-      '节',
-    );
+  if ('path' in data && 'text' in data)
+    return { label: `查阅${clean(data.title)}`, category: 'read' };
   if (!('view' in data)) return { label: '核对业务来源' };
   switch (data.view) {
     case 'sources': {

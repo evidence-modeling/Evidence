@@ -187,7 +187,7 @@ the entire input array.
 
 ## Local services
 
-- `evidence mcp --stdio --workspace .` serves an independent workspace read-only by default. The client must advertise the `evidence/modeling` v2 capability during MCP initialization. Use `--flow <id>` to select a saved story or journey, or add `--edit` for a trusted write client after closing the project's other writers. `evidence mcp --stdio --bridge` uses desktop registration credentials for a read-only connection. After connecting, check `tools/list` and `get_state`. Modeling v2 replaces earlier tools and payloads; see [Connect and upgrade MCP clients](https://evidence-modeling.github.io/Evidence/en/how-to/ai-and-mcp#upgrade-to-modeling-v2).
+- `evidence mcp --stdio --workspace .` serves an independent workspace read-only by default. Use `--flow <id>` to select a saved story or journey, or add `--edit` for a trusted write client after closing the project's other writers. `evidence mcp --stdio --bridge` uses desktop registration credentials for a read-only connection. After standard MCP initialization, check `tools/list` and `get_state`, then call `read_guide` with `{}` for the bundled index or `{"path": "eml/language"}` for a guide. See [MCP configuration](https://evidence-modeling.github.io/Evidence/en/how-to/ai-and-mcp#connect-mcp-clients).
 - `evidence app-server --stdio` is the paired Desktop–CLI JSON-RPC channel, not the public MCP interface. It uses Content-Length framing and a 5.0 handshake. Use the CLI shipped with the desktop build rather than mixing versions. See the [CLI reference](https://evidence-modeling.github.io/Evidence/en/reference/cli#modeling-workbench) for task commands and flags.
 
 See the [Evidence documentation](https://evidence-modeling.github.io/Evidence/) and

@@ -3,17 +3,16 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import {
-  MODELING_MCP_CAPABILITIES,
-  startModelingHttp,
-} from '@evidence/mcp/modeling';
+import { startModelingHttp } from '@evidence/mcp/modeling';
 import * as io from '@evidence/model-io';
 import { createEmptyDomainModel } from '@evidence/schema';
 import {
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
+  ModelingReadGuideResponseSchema,
   type ModelingBase,
+  type ModelingExecuteResponse,
 } from '@evidence/protocol/modeling';
 import {
   createWorkspace,
@@ -21,7 +20,12 @@ import {
   workspaceFingerprint,
   saveWorkspace,
 } from '../workspaces.js';
-import { openModelingWorkspace, type ModelingGrant } from './index.js';
+import {
+  createModelingTask,
+  openModelingWorkspace,
+  type ModelingGrant,
+} from './index.js';
+import { withToolActivity } from './workbenchActivity.js';
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -101,7 +105,6 @@ async function setup(fixture = false) {
   const open = (access = grant) =>
     openModelingWorkspace(
       root,
-      2,
       () => access,
       () => time,
     );
@@ -146,6 +149,7 @@ it('repairs a missing role atomically, deduplicates one operation and undoes bot
   expect(invalid.diagnostics[0]).toMatchObject({
     code: 'role.notFound',
     line: 7,
+    guide: 'diagnostics/references',
   });
   const patch = {
     base,
@@ -165,7 +169,7 @@ it('repairs a missing role atomically, deduplicates one operation and undoes bot
   ).toMatchObject({
     status: 'invalid',
     editVersion: 1,
-    diagnostics: [{ matches: 2 }],
+    diagnostics: [{ matches: 2, guide: 'diagnostics/repair' }],
   });
   expect(await workspaceFingerprint(root)).toBe(before);
   expect((await state(host)).base).toEqual(base);
@@ -305,6 +309,7 @@ it.each(['preview', 'expired'] as const)(
     } else {
       expect(candidate).toMatchObject({ status: 'previewed' });
     }
+    expect(host.repairTarget(base)).toBeUndefined();
     expect(await repair(first, '乙', '溪桥课堂')).toMatchObject({
       status: 'stale',
     });
@@ -312,6 +317,228 @@ it.each(['preview', 'expired'] as const)(
       status: 'needs_approval',
     });
     expect(await workspaceFingerprint(root)).toBe(before);
+  },
+);
+
+it('accepts successive repairs on new diagnostics, but stops a cycle on an unchanged baseline', async () => {
+  const { host, base, root, open } = await seeded();
+  const before = await workspaceFingerprint(root);
+  type Invalid = Extract<ModelingExecuteResponse, { status: 'invalid' }>;
+  const edit = (owner: Host, draft: Invalid, find: string, replace: string) =>
+    execute(owner, {
+      base,
+      intent: 'preview',
+      operationId: randomUUID(),
+      description: '修正平台名称',
+      editId: draft.editId,
+      editVersion: draft.editVersion,
+      edits: [{ find, replace }],
+    });
+  const program = rename.replace('溪桥课堂', '甲');
+  let draft = await execute(host, request(base, program));
+  let prior = '甲';
+  for (const next of ['乙', '丙', '丁', '溪桥课堂']) {
+    if (draft.status !== 'invalid') throw Error(draft.status);
+    expect(draft.repairBlocked).toBeUndefined();
+    draft = await edit(host, draft, prior, next);
+    prior = next;
+  }
+  expect(draft).toMatchObject({ status: 'previewed', committed: false });
+
+  const other = await open();
+  const first = await execute(other, request(base, program));
+  if (first.status !== 'invalid') throw Error(first.status);
+  const second = await edit(other, first, '甲', '乙');
+  if (second.status !== 'invalid') throw Error(second.status);
+  expect(second.repairBlocked).toBeUndefined();
+  const stalled = await edit(other, second, '乙', '甲');
+  expect(stalled).toMatchObject({ status: 'invalid', repairBlocked: true });
+  if (stalled.status !== 'invalid') throw Error(stalled.status);
+  expect(await edit(other, stalled, '甲', '溪桥课堂')).toMatchObject({
+    status: 'denied',
+  });
+  other.supplementDraft(base, 'user-name-confirmation', '平台是溪桥课堂。');
+  expect(await edit(other, stalled, '甲', '溪桥课堂')).toMatchObject({
+    status: 'previewed',
+  });
+  expect(await workspaceFingerprint(root)).toBe(before);
+});
+
+it('reads independent guide pages without changing the model or disturbing the active draft', async () => {
+  const { host, base, root, grant, open } = await seeded();
+  const before = await workspaceFingerprint(root);
+  const draft = await execute(
+    host,
+    request(base, rename.replace('溪桥课堂', '甲')),
+  );
+  if (draft.status !== 'invalid') throw Error(draft.status);
+  const reader = await open({
+    ...grant,
+    client: 'guide-reader',
+    mode: 'R',
+    contexts: [],
+  });
+  const activity = vi.fn();
+  const path = { path: 'diagnostics/references' };
+  const [index, page] = await Promise.all([
+    reader.port.call('read_guide', {}),
+    withToolActivity(
+      activity,
+      'read_guide',
+      path,
+      'guide-call',
+      undefined,
+      async () =>
+        ModelingReadGuideResponseSchema.parse(
+          await host.port.call('read_guide', path),
+        ),
+    ),
+  ]);
+  expect(index).toMatchObject({
+    status: 'ok',
+    base,
+    data: { path: 'index', kind: 'index', related: expect.any(Array) },
+  });
+  expect(page).toMatchObject({
+    status: 'ok',
+    base,
+    data: {
+      path: 'diagnostics/references',
+      kind: 'diagnostic',
+      title: expect.any(String),
+      text: expect.any(String),
+    },
+  });
+  if (page.status !== 'ok') throw Error('Expected an authorized guide page');
+  expect(activity).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({
+      status: 'started',
+      label: `查阅${page.data.title}`,
+    }),
+  );
+  await expect(
+    reader.port.call('read_guide', { path: 'not/a/guide' }),
+  ).resolves.toMatchObject({
+    status: 'invalid_arguments',
+    reason: 'guide.not_found',
+    next: { path: expect.any(String) },
+  });
+  for (const args of [
+    { topics: ['roles'] },
+    { path: 'index', cursor: 'old' },
+  ]) {
+    await expect(reader.port.call('read_guide', args)).rejects.toMatchObject({
+      code: 'invalid_arguments',
+    });
+  }
+  expect(host.repairTarget(base)).toMatchObject({
+    editId: draft.editId,
+    editVersion: draft.editVersion,
+  });
+  expect(reader.repairTarget(base)).toBeUndefined();
+  expect((await state(host)).base).toEqual(base);
+  expect(await workspaceFingerprint(root)).toBe(before);
+});
+
+it('checks current authorization even for a read-only port and revokes an expired binding', async () => {
+  const { host, grant, advance } = await setup();
+  expect(host.port.isAuthorized()).toBe(true);
+  grant.mode = 'R';
+  expect(host.port.isAuthorized()).toBe(true);
+  expect((await state(host)).data.mode).toBe('R');
+  advance(48 * 60 * 60_000);
+  expect(host.port.isAuthorized()).toBe(false);
+  await expect(host.port.call('read_guide', {})).rejects.toThrow(
+    'grant.invalid',
+  );
+  grant.expires += 60_000;
+  expect(host.port.isAuthorized()).toBe(false);
+});
+
+it.each(['contexts', 'targets'] as const)(
+  'blocks subsequent provider requests after changing grant %s without changing mode',
+  async (scope) => {
+    const { host, root, grant } = await seeded();
+    const target = (await readWorkspaceSnapshot(root)).document.entities.find(
+      ({ label }) => label === '溪桥课堂',
+    )!;
+    grant.mode = 'A';
+    grant.targets = [{ id: target.id, fields: ['label'] }];
+    const task = createModelingTask({
+      port: host.port,
+      taskId: grant.task,
+      pi: {
+        async run(turn) {
+          const generation = {
+            attempt: 1,
+            modelId: 'test',
+            provider: 'test',
+            tools: turn.tools.map(({ name }) => name),
+            input: {
+              instructions: 0,
+              tools: 0,
+              user: 0,
+              state: 0,
+              generation: 0,
+              model: 0,
+              guide: 0,
+            },
+            contextWindow: 16_384,
+            minOutput: 512,
+            maxOutput: 4096,
+          };
+          expect(turn.beforeGeneration(generation)).toBe(generation.maxOutput);
+          const response = await turn.call(
+            'inspect',
+            { view: 'search', query: '溪桥课堂' },
+            'lookup',
+            turn.signal,
+          );
+          expect(response).toMatchObject({
+            status: 'ok',
+            data: {
+              items:
+                turn.turnId === 'after-scope-change' && scope === 'contexts'
+                  ? []
+                  : [expect.objectContaining({ title: '溪桥课堂' })],
+            },
+          });
+          if (turn.turnId === 'after-scope-change') {
+            return {
+              stopReason: 'end_turn',
+              text: JSON.stringify({
+                answer: '请提供下一项核对内容。',
+                citations: [],
+                unresolved: ['尚未提供具体核对事项。'],
+              }),
+            };
+          }
+          if (scope === 'contexts') grant.contexts = [];
+          else grant.targets = [];
+          expect(host.port.isAuthorized()).toBe(true);
+          // Both a continuation and a provider-overflow retry use this gate.
+          expect(turn.beforeGeneration({ ...generation, attempt: 2 })).toBe(0);
+          expect(turn.beforeGeneration({ ...generation, attempt: 3 })).toBe(0);
+          return { stopReason: 'blocked' };
+        },
+        dispose: async () => undefined,
+      },
+    });
+    expect(
+      await task.run({
+        turnId: 'scope-changes',
+        text: '查看平台记录',
+        discussionOnly: true,
+      }),
+    ).toMatchObject({ status: 'failed', reason: 'permission' });
+    expect(
+      await task.run({
+        turnId: 'after-scope-change',
+        text: '重新核对平台记录',
+        discussionOnly: true,
+      }),
+    ).toMatchObject({ status: 'completed' });
   },
 );
 
@@ -362,9 +589,6 @@ it('serializes racing approvals and refuses altered, expired, rejected and revok
 
 it('binds references and cursors to the authorized version, and restricts A by actual changed fields', async () => {
   const { root, host, open, base, grant } = await seeded();
-  await expect(openModelingWorkspace(root, 1, () => grant)).rejects.toThrow(
-    'unsupported_version',
-  );
   await expect(host.port.call('upsert_entities', {})).rejects.toThrow();
   await expect(
     host.port.call('execute', { ...request(base, seed), approved: true }),
@@ -582,6 +806,7 @@ const flow = Story("购课",{context:sales${provenance === 'story' || provenance
       code: 'story.input.required',
       line: program.split('\n').length,
       column: 3,
+      guide: 'diagnostics/semantics',
       message: expect.stringMatching(
         /values\.expiredAt.*带时区.*晚于该凭证开始时点.*仅用于模拟演练/,
       ),
@@ -1052,12 +1277,8 @@ it('exposes relationship endpoints only if both are in scope, never a partial de
   await host.close();
 });
 
-it('uses v2 validation and real transactions over authenticated MCP HTTP without exposing generation limits', async () => {
+it('validates tool calls and executes real transactions over authenticated MCP HTTP', async () => {
   const { host, base, grant } = await setup();
-  expect(host.port.readGenerationLimits()).toBeUndefined();
-  const budget = { inputTokens: 10_000, outputTokens: 1_000, generations: 3 };
-  grant.budget = budget;
-  expect(host.port.readGenerationLimits()).toEqual(budget);
   const server = await startModelingHttp(host.port);
   let session: string | undefined;
   try {
@@ -1077,15 +1298,15 @@ it('uses v2 validation and real transactions over authenticated MCP HTTP without
       const body = await response.text();
       return JSON.parse(body.startsWith('{') ? body : body.split('data: ')[1]);
     };
-    expect(
-      (
-        await call('initialize', {
-          protocolVersion: '2025-03-26',
-          clientInfo: { name: 'runtime-test', version: '1' },
-          capabilities: MODELING_MCP_CAPABILITIES,
-        })
-      ).result.capabilities,
-    ).toMatchObject(MODELING_MCP_CAPABILITIES);
+    const initialized = await call('initialize', {
+      protocolVersion: '2025-03-26',
+      clientInfo: { name: 'runtime-test', version: '1' },
+      capabilities: {},
+    });
+    expect(initialized.result).toMatchObject({
+      protocolVersion: '2025-03-26',
+      capabilities: { tools: expect.any(Object) },
+    });
     expect(session).toBeTruthy();
     const listed = await call('tools/list', {});
     expect(
@@ -1111,16 +1332,25 @@ it('uses v2 validation and real transactions over authenticated MCP HTTP without
       base,
     });
     expect(state.result.structuredContent.data).not.toHaveProperty('budget');
+    const args = request(base, seed);
+    expect(
+      await call('tools/call', {
+        name: 'execute',
+        arguments: { ...args, approved: true },
+      }),
+    ).toMatchObject({ error: { data: { code: 'invalid_arguments' } } });
     const result = await call('tools/call', {
       name: 'execute',
-      arguments: request(base, seed),
+      arguments: args,
     });
     expect(result.result.structuredContent).toMatchObject({
       status: 'committed',
       base: { revision: 1 },
     });
     grant.client = 'new client';
-    expect(host.port.readGenerationLimits()).toBeNull();
+    expect(
+      await call('tools/call', { name: 'get_state', arguments: {} }),
+    ).toMatchObject({ error: { message: expect.any(String) } });
   } finally {
     await server.close();
   }

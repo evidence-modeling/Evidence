@@ -86,7 +86,9 @@ async function beginPauseTest(
 }
 
 describe('modeling conversation', () => {
-  afterEach(() => sessionStorage.removeItem('modeling-task:editor'));
+  afterEach(() => {
+    sessionStorage.removeItem('modeling-task:editor');
+  });
   it('keeps the literal composer tokens and sends the current story selection through modeling.start', async () => {
     const { modeling, modelDocument } = await openEditor();
     const story = modelDocument.stories[0]!;
@@ -135,6 +137,19 @@ describe('modeling conversation', () => {
     const start = modeling.starts[0]!;
     const live = api.agentMock.liveModel()!;
     const base = { revision: live.revision, digest: 'a'.repeat(64) };
+    const activityId = crypto.randomUUID();
+    const guideRead = {
+      version: 1,
+      taskId: start.taskId,
+      turnId: start.turnId,
+      base,
+      kind: 'task.activity',
+      activityId,
+      phase: 'tool',
+      label: '查阅《修理与返还》指南',
+      toolName: 'read_guide',
+      callId: 'guide-1',
+    } as const;
     const events: ModelingWorkbenchEvent[] = [
       {
         version: 1,
@@ -145,11 +160,13 @@ describe('modeling conversation', () => {
         kind: 'task.started',
         mode: 'R',
       },
+      { ...guideRead, sequence: 2, status: 'started' },
+      { ...guideRead, sequence: 3, status: 'completed', outcome: 'ok' },
       {
         version: 1,
         taskId: start.taskId,
         turnId: start.turnId,
-        sequence: 2,
+        sequence: 4,
         base,
         kind: 'task.activity',
         activityId: crypto.randomUUID(),
@@ -163,7 +180,7 @@ describe('modeling conversation', () => {
         version: 1,
         taskId: start.taskId,
         turnId: start.turnId,
-        sequence: 2,
+        sequence: 4,
         base,
         kind: 'assistant.draft',
         update: 1,
@@ -173,7 +190,7 @@ describe('modeling conversation', () => {
         version: 1,
         taskId: start.taskId,
         turnId: start.turnId,
-        sequence: 3,
+        sequence: 5,
         base,
         kind: 'task.finished',
         status: 'completed',
@@ -182,14 +199,14 @@ describe('modeling conversation', () => {
         verified: false,
       },
     ];
-    act(() => {
-      for (const event of events.slice(0, -1))
-        emit({
-          type: 'modeling',
-          sessionId: live.editorId,
-          data: { event },
-        });
-    });
+    const emitEvents = (events: ModelingWorkbenchEvent[]) =>
+      act(() => {
+        for (const event of events)
+          emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
+      });
+    emitEvents(events.slice(0, 2));
+    expect(await region.findByText(/正在查阅《修理与返还》指南/)).toBeVisible();
+    emitEvents(events.slice(2, -1));
     expect(await region.findByText(/正在核对业务来源/)).toBeVisible();
     expect(await region.findByText(/回答草稿/)).toBeVisible();
     expect(await region.findByText('正在核对付款状态……')).toBeVisible();
@@ -203,6 +220,65 @@ describe('modeling conversation', () => {
     expect(await region.findByText('已核实付款申请。')).toBeVisible();
     expect(region.queryByText(/回答草稿|正在核对付款状态/)).toBeNull();
   });
+
+  it.each([
+    ['context_overflow', /请缩小问题或任务范围/],
+    ['output_truncated', /请缩小回答或修改的范围/],
+  ] as const)(
+    'shows recovery guidance for %s without repeating the request',
+    async (code, guidance) => {
+      const api = readyProject(createDesktopStoryFixture());
+      const emit = captureRuntimeEvents(api);
+      const modeling = spyModelingRequests(api);
+      render(<EditorScreen rootPath="/models/procurement" />);
+      await readyCanvas();
+      const region = composer();
+      const input = region.getByRole('textbox', { name: '业务场景' });
+      fireEvent.change(input, { target: { value: '核对这笔订单' } });
+      fireEvent.click(region.getByRole('button', { name: '发送' }));
+      await waitFor(() => expect(modeling.starts).toHaveLength(1));
+      const { taskId, turnId } = modeling.starts[0]!;
+      const live = api.agentMock.liveModel()!;
+      const common = {
+        version: 1,
+        taskId,
+        turnId,
+        base: { revision: live.revision, digest: 'a'.repeat(64) },
+      } as const;
+      const events: ModelingWorkbenchEvent[] = [
+        {
+          ...common,
+          sequence: 1,
+          kind: 'task.blocked',
+          reason: 'failed',
+          code,
+        },
+        {
+          ...common,
+          sequence: 2,
+          kind: 'task.finished',
+          status: 'blocked',
+          saved: false,
+          verified: false,
+        },
+      ];
+      act(() => {
+        for (const event of events)
+          emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
+      });
+      expect(await region.findByText(guidance)).toBeVisible();
+      expect(region.queryByText(code)).toBeNull();
+      expect(region.queryByRole('button', { name: '停止任务' })).toBeNull();
+      expect(modeling.starts).toHaveLength(1);
+      fireEvent.change(input, { target: { value: '只核对付款' } });
+      fireEvent.click(region.getByRole('button', { name: '发送' }));
+      await waitFor(() => expect(modeling.starts).toHaveLength(2));
+      expect(modeling.starts[1]?.action).toEqual({
+        kind: 'prompt',
+        text: '只核对付款',
+      });
+    },
+  );
 
   it('groups actual operations, expands findings and keeps tool codes out of business view', async () => {
     const api = readyProject(createDesktopStoryFixture());
@@ -334,89 +410,62 @@ describe('modeling conversation', () => {
     expect(region.queryByText(/inspect|topology|execute/)).toBeNull();
   });
 
-  it.each([
-    ['guide_cursor_expired', '建模指南的翻页位置已失效', '需要从头查阅'],
-    ['invalid_arguments', '系统请求格式不符', '操作中断了'],
-  ])(
-    'explains a %s pause using the last tool result without changing save status',
-    async (outcome, detail, next) => {
-      const { region, common, mode, publish } =
-        await beginPauseTest('请检查付款后如何开通权限');
-      const guide = {
+  it('explains an invalid tool request without obscuring a completed save', async () => {
+    const { region, common, mode, publish } =
+      await beginPauseTest('请检查付款后如何开通权限');
+    publish([
+      { ...common, sequence: 1, kind: 'task.started', mode },
+      {
         ...common,
-        kind: 'task.activity' as const,
+        sequence: 2,
+        kind: 'model.committed',
+        operationId: crypto.randomUUID(),
+        checkpoint: { kind: 'checkpoint', id: 'checked-save' },
+        changes: [{ kind: 'entity', id: 'subject' }],
+        checks: [],
+      },
+      {
+        ...common,
+        sequence: 3,
+        kind: 'task.activity',
         activityId: crypto.randomUUID(),
-        phase: 'tool' as const,
+        phase: 'tool',
         toolName: 'read_guide',
         label: '查阅建模语法',
-      };
-      const laterResult = { ...guide, activityId: crypto.randomUUID() };
-      const saved = outcome === 'invalid_arguments';
-      let sequence = 1;
-      const events: ModelingWorkbenchEvent[] = [
-        { ...common, sequence: sequence++, kind: 'task.started', mode },
-      ];
-      if (saved)
-        events.push({
-          ...common,
-          sequence: sequence++,
-          kind: 'model.committed',
-          operationId: crypto.randomUUID(),
-          checkpoint: { kind: 'checkpoint', id: 'checked-save' },
-          changes: [{ kind: 'entity', id: 'subject' }],
-          checks: [],
-        });
-      events.push(
-        { ...laterResult, sequence: sequence++, status: 'started' },
-        { ...guide, sequence: sequence++, status: 'started' },
-        {
-          ...guide,
-          sequence: sequence++,
-          status: 'failed',
-          outcome: 'guide_cursor_expired',
-          detail: '建模指南的翻页位置已失效',
-        },
-        {
-          ...laterResult,
-          sequence: sequence++,
-          status: 'failed',
-          outcome,
-          detail,
-        },
-        {
-          ...common,
-          sequence: sequence++,
-          kind: 'task.blocked',
-          reason: 'failed',
-          code: 'invalid_arguments',
-        },
-        {
-          ...common,
-          sequence,
-          kind: 'task.finished',
-          status: 'blocked',
-          saved,
-          verified: false,
-        },
-      );
-      publish(events);
-      const notice = await region.findByRole('region', { name: '待处理' });
-      expect(notice).toHaveTextContent(`${detail}，${next}。`);
-      expect(
-        await region.findAllByText(`查阅建模语法 · ${detail}`),
-      ).toHaveLength(saved ? 1 : 2);
-      expect(
-        region.queryByText(
-          /查询格式有误|未保存|cursor\.expired|guide_cursor_expired/,
-        ),
-      ).toBeNull();
-      const receipt = region.queryByRole('region', {
+        status: 'failed',
+        outcome: 'invalid_arguments',
+        detail: '系统请求格式不符',
+      },
+      {
+        ...common,
+        sequence: 4,
+        kind: 'task.blocked',
+        reason: 'failed',
+        code: 'invalid_arguments',
+      },
+      {
+        ...common,
+        sequence: 5,
+        kind: 'task.finished',
+        status: 'blocked',
+        saved: true,
+        verified: false,
+      },
+    ]);
+    const notice = await region.findByRole('region', { name: '待处理' });
+    expect(notice).toHaveTextContent('系统请求格式不符，操作中断了。');
+    expect(
+      await region.findByText('查阅建模语法 · 系统请求格式不符'),
+    ).toBeVisible();
+    expect(
+      region.queryByText(/查询格式有误|未保存|invalid_arguments/),
+    ).toBeNull();
+    expect(
+      region.getByRole('region', {
         name: `已保存版本 ${common.base.revision}`,
-      });
-      if (saved) expect(receipt).toBeVisible();
-      else expect(receipt).toBeNull();
-    },
-  );
+      }),
+    ).toBeVisible();
+  });
 
   it.each(['blank draft', 'selected flow'] as const)(
     'explains the AI processing limit for a %s without asking for evidence or a retry',
@@ -434,8 +483,8 @@ describe('modeling conversation', () => {
           ...common,
           sequence: 2,
           kind: 'task.blocked',
-          reason: 'budget',
-          code: 'context_budget',
+          reason: 'failed',
+          code: 'context_overflow',
         },
         {
           ...common,
@@ -450,6 +499,7 @@ describe('modeling conversation', () => {
       expect(notice).toHaveTextContent(
         '本轮达到 AI 的信息处理上限，暂时无法继续。',
       );
+      expect(notice).not.toHaveTextContent(/选择|选区|凭证|重新/);
       expect(within(notice).queryByRole('button')).toBeNull();
     },
   );
@@ -639,13 +689,17 @@ describe('modeling conversation', () => {
     ).toBe(false);
   });
 
-  it('shows old session history read-only and never sends it as model context', async () => {
-    const expired = crypto.randomUUID();
+  it('ignores an invalid stored task and keeps old session history read-only', async () => {
+    const invalid = crypto.randomUUID();
     sessionStorage.setItem(
       'modeling-task:editor',
-      JSON.stringify({ id: expired, mode: 'W' }),
+      JSON.stringify({
+        id: invalid,
+        mode: 'W',
+        selection: { stepRef: 'stray' },
+      }),
     );
-    const { modeling } = await openEditor({
+    const { api, modeling } = await openEditor({
       history: [
         {
           id: 'legacy-session',
@@ -664,6 +718,7 @@ describe('modeling conversation', () => {
     expect(screen.getByText(/旧会话仅供查阅/)).toBeVisible();
     expect(screen.queryByRole('button', { name: '重新生成' })).toBeNull();
     expect(screen.queryByRole('button', { name: '编辑' })).toBeNull();
+    expect(requestCall(api, 'modeling.snapshot')).toBeUndefined();
 
     const input = region.getByRole('textbox', { name: '业务场景' });
     fireEvent.change(input, { target: { value: '只发送新的业务问题' } });
@@ -674,7 +729,7 @@ describe('modeling conversation', () => {
       text: '只发送新的业务问题',
     });
     expect(modeling.starts[0]?.mode).toBe('R');
-    expect(modeling.starts[0]?.taskId).not.toBe(expired);
+    expect(modeling.starts[0]?.taskId).not.toBe(invalid);
     expect(JSON.stringify(modeling.starts[0])).not.toContain('旧会话');
   });
 

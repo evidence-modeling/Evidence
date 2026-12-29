@@ -160,6 +160,18 @@ test('the event receipt preserves the failure stage but never serializes raw evi
   assert.ok(!report.includes('citationMarks'));
 });
 
+test('capacity pauses remain distinguishable in sanitized task receipts', () => {
+  for (const code of ['context_overflow', 'output_truncated']) {
+    const receipt = projectEvent({
+      kind: 'task.blocked',
+      reason: 'failed',
+      code,
+    });
+    assert.equal(receipt.reason, 'failed');
+    assert.equal(receipt.code, code);
+  }
+});
+
 test('the recorded answer requires exact citation numbers at verified UTF-16 positions', () => {
   const finished = {
     answer: '🧾确认金额 500 元，单价 50 元，见单号 [7]。',

@@ -57,7 +57,7 @@ export async function beginWorkbenchTrace(
         taskId,
         turnId,
         requestAttempt: 1,
-        modelingProtocol: 2,
+        modeling: true,
         systemPrompt: '',
         userText: '',
         writeTools: new Set(['execute']),

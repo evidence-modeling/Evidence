@@ -207,8 +207,8 @@ it('promotes only managed drafts, reuses receipts, detects replay gaps and rejec
   }
 }, 45000);
 
-it('supports an offline v2 Pi task and resumes its same terminal event without replaying work', async () => {
-  const root = mkdtempSync(resolve(tmpdir(), 'v2-offline-task-'));
+it('supports an offline Pi task and resumes its same terminal event without replaying work', async () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'offline-task-'));
   const model = await startOfflineModel(root);
   const { call, events, close } = start(undefined, model.env);
   try {

@@ -81,23 +81,15 @@ const signed = Perform(flow,agreement,{id:"signed",actor:buyer,target:seller,act
 Assume(signed,{impact:"high",category:"pricing_and_derivation",summary:"暂按场次计费",rationale:"以单次签约为示例",currentChoice:"场次计费",alternatives:[{id:"membership",label:"会员制",businessEffect:"改为周期结算"}]})
 Dispute(signed,{title:"购课费用争议",challengerRole:"买方",claim:"核对应付费用",field:"amount",evidence:[{step:signed,evidenceLabel:"购课协议",field:"amount",explanation:"核对协议金额"}],verdict:"待核对"})`;
 
-it.each([
-  ['explicit generation limits', 'turn_budget'],
-  ['a revoked grant', 'permission'],
-  ['a different grant owner', 'permission'],
-] as const)(
-  'blocks generation with %s without adding policy to the model state',
-  async (scenario, code) => {
+it.each([undefined, 'new owner'])(
+  'blocks a generation when the grant subject changes to %s',
+  async (replacement) => {
     const { root } = await workspace();
     const editor = await openEditor(root, { readOnly: true });
     cleanups.push(() => editor.close());
     const taskId = randomUUID();
     const events: ModelingWorkbenchEvent[] = [];
     let subject: string | undefined = 'owner';
-    const budget =
-      code === 'turn_budget'
-        ? { inputTokens: 10, outputTokens: 256, generations: 3 }
-        : undefined;
     const workbench = await openModelingWorkbench(editor, {
       taskId,
       authorize: () =>
@@ -111,7 +103,6 @@ it.each([
               contexts: 'all',
               createContexts: false,
               expires: Number.MAX_SAFE_INTEGER,
-              budget,
             },
       notify: (event) => events.push(event),
       prompt({ port }) {
@@ -119,11 +110,9 @@ it.each([
           port,
           taskId,
           pi: {
-            async run({ input, beforeGeneration }) {
-              expect(input.state).not.toHaveProperty('budget');
+            async run({ beforeGeneration }) {
               // Authorization can change after state and tools were read.
-              if (scenario === 'a revoked grant') subject = undefined;
-              if (scenario === 'a different grant owner') subject = 'new owner';
+              subject = replacement;
               expect(
                 beforeGeneration({
                   attempt: 1,
@@ -132,6 +121,7 @@ it.each([
                   tools: [],
                   contextWindow: 16_000,
                   maxOutput: 512,
+                  minOutput: 1,
                   input: {
                     instructions: 20,
                     tools: 10,
@@ -151,12 +141,6 @@ it.each([
         return {
           async run(input) {
             const result = await task.run(input);
-            if (result.status === 'paused')
-              return {
-                status: 'blocked',
-                blocked: 'budget',
-                code: result.reason,
-              };
             if (result.status === 'failed' && result.reason === 'permission')
               return {
                 status: 'failed',
@@ -171,7 +155,11 @@ it.each([
     cleanups.push(() => workbench.close());
     await workbench.run(randomUUID(), { kind: 'prompt', text: '核对业务模型' });
     expect(events).toContainEqual(
-      expect.objectContaining({ kind: 'task.blocked', code }),
+      expect.objectContaining({
+        kind: 'task.blocked',
+        reason: 'denied',
+        code: 'permission',
+      }),
     );
   },
 );
@@ -1558,10 +1546,53 @@ it('does not upgrade a discussion task when its writable editor switches to edit
     createContexts: false,
     expires: Number.MAX_SAFE_INTEGER,
   };
+  let result: ModelingTaskResult | undefined;
   const task = await openModelingWorkbench(editor, {
     taskId,
     authorize: () => grant,
     notify: () => undefined,
+    prompt({ taskId, port }) {
+      const model = createModelingTask({
+        taskId,
+        port,
+        pi: {
+          async run(turn) {
+            const request = {
+              attempt: 1,
+              provider: 'fixture',
+              modelId: 'fixture',
+              tools: turn.tools.map(({ name }) => name),
+              input: {
+                instructions: 1,
+                tools: 1,
+                user: 1,
+                state: 1,
+                generation: 1,
+                model: 1,
+                guide: 0,
+              },
+              contextWindow: 64_000,
+              maxOutput: 4_096,
+              minOutput: 512,
+            };
+            expect(turn.beforeGeneration(request)).toBe(request.maxOutput);
+            grant.mode = 'W';
+            grant.createContexts = true;
+            expect(turn.beforeGeneration({ ...request, attempt: 2 })).toBe(0);
+            return { stopReason: 'blocked' };
+          },
+          dispose: async () => undefined,
+        },
+      });
+      return {
+        async run(input) {
+          result = await model.run(input);
+          return result.status === 'failed'
+            ? { status: 'failed', blocked: 'denied', code: result.reason }
+            : { status: 'completed' };
+        },
+      };
+    },
   });
   cleanups.push(() => task.close());
   const before = editor.snapshot();
@@ -1569,8 +1600,8 @@ it('does not upgrade a discussion task when its writable editor switches to edit
     await task.port.call('get_state', {}),
   );
   if (state.status !== 'ok') throw Error(state.status);
-  grant.mode = 'W';
-  grant.createContexts = true;
+  await task.run(randomUUID(), { kind: 'prompt', text: '核对现有课程业务' });
+  expect(result).toMatchObject({ status: 'failed', reason: 'permission' });
   await expect(
     task.port.call('execute', {
       base: state.base,
@@ -1583,6 +1614,45 @@ it('does not upgrade a discussion task when its writable editor switches to edit
   expect(task.port.listTools()).toEqual([]);
   expect(editor.snapshot()).toEqual(before);
   expect(await workspaceFingerprint(root)).toBe(before.sourceDigest);
+});
+
+it('accepts more than 128 fresh turns while rejecting both old and recent duplicate IDs', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root, { readOnly: true });
+  cleanups.push(() => editor.close());
+  const taskId = randomUUID();
+  const finished: string[] = [];
+  const task = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: taskId,
+      subject: 'desktop-modeler',
+      mode: 'R',
+      contexts: 'all',
+      createContexts: false,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify(event) {
+      if (event.kind === 'task.finished' && event.status === 'completed')
+        finished.push(event.turnId);
+    },
+    prompt: () => ({
+      async run() {
+        return { status: 'completed' };
+      },
+    }),
+  });
+  cleanups.push(() => task.close());
+  const ids = Array.from(
+    { length: 129 },
+    (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+  );
+  const action = { kind: 'prompt', text: '核对业务资料' } as const;
+  for (const id of ids) await task.run(id, action);
+  expect(() => task.run(ids[0]!, action)).toThrow('TURN_ID_REUSED');
+  expect(() => task.run(ids.at(-1)!, action)).toThrow('TURN_ID_REUSED');
+  expect(finished).toEqual(ids);
 });
 
 it('aborts an in-flight turn without turning cancellation into a failed operation', async () => {
@@ -1658,29 +1728,27 @@ it('retains only the checked operation identity when a write is cancelled', asyn
 });
 
 it.each([
-  [
-    'read_guide',
-    'cursor.expired',
-    'guide_cursor_expired',
-    '建模指南的翻页位置已失效',
-  ],
-  ['read_guide', 'private rejection', 'invalid_arguments', '系统请求格式不符'],
-  ['inspect', 'cursor.expired', 'invalid_arguments', '系统请求格式不符'],
-])(
-  'projects %s rejection %s without exposing tool inputs',
-  async (tool, reason, outcome, detail) => {
+  ['read_guide', { path: 'private guide' }, 'guide.not_found'],
+  ['inspect', { view: 'search', cursor: 'private cursor' }, 'cursor.expired'],
+] as const)(
+  'projects %s rejection without exposing tool inputs',
+  async (tool, args, reason) => {
     const events: unknown[] = [];
     await withToolActivity(
       (event) => events.push(event),
       tool,
-      { topics: ['language', 'private topic'], cursor: 'private cursor' },
+      args,
       'call',
       undefined,
       async () => ({ status: 'invalid_arguments', reason }),
     );
-    expect(events.at(-1)).toMatchObject({ status: 'failed', outcome, detail });
+    expect(events.at(-1)).toMatchObject({
+      status: 'failed',
+      outcome: 'invalid_arguments',
+      detail: '系统请求格式不符',
+    });
     expect(JSON.stringify(events)).not.toMatch(
-      /private|cursor\.expired|已保存|未保存/,
+      /private|guide\.not_found|cursor\.expired|已保存|未保存/,
     );
   },
 );

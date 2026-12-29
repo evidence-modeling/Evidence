@@ -93,6 +93,8 @@ evidence export --verify --strict
 
 任务操作加 `--json` 输出版本化 JSON Lines，从 `task.finished` 读取状态、`saved` 和 `verified`；预检完成不代表已保存或回放通过。JSON 模式不做交互批准。`workbench verify` 输出原回执查询结果而非进度流。这些结果不代替交付验收。外部连接见[配置 AI 与 MCP](../how-to/ai-and-mcp)。
 
+若 `task.blocked` 的 `code` 为 `context_overflow`，请缩小选区或减少本次材料；若为 `output_truncated`，请拆分请求。先看 `task.finished.saved` 和已有提交回执，再决定如何继续，勿重发结果不明的写入。
+
 ## App-server 协议
 
 `app-server` 是桌面与随包 CLI 的配套通道，不是公开 MCP 端点。它使用 Content-Length 帧的 JSON-RPC 和 5.0 握手。使用桌面发行包内的 CLI，不要混用版本。

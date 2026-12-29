@@ -41,10 +41,12 @@ const recoveryByCode: Record<string, Notice> = {
   'workspace.uncertain': {
     text: '还不确定有没有保存。恢复连接后先查记录，别重复提交。',
   },
-  generation_budget: { text: '回答太长，没能写完。请分开问。' },
-  turn_budget: { text: '这轮已到处理上限。接着问还没弄清的部分就行。' },
-  task_budget: { text: '这段对话已到上限，请新建对话。' },
-  context_budget: { text: '本轮达到 AI 的信息处理上限，暂时无法继续。' },
+  context_overflow: {
+    text: '本轮达到 AI 的信息处理上限，暂时无法继续。请缩小问题或任务范围，或分开处理。',
+  },
+  output_truncated: {
+    text: '模型的输出被截断，没能完成本次请求。请缩小回答或修改的范围，或拆成几个请求。',
+  },
 };
 const recoveryByReason: Record<Blocked['reason'], Notice> = {
   facts: { text: '还缺信息，暂时办不了。' },
@@ -56,37 +58,8 @@ const recoveryByReason: Record<Blocked['reason'], Notice> = {
   },
   unknown: { text: '还不确定有没有保存。请先查证，别重复提交。' },
   denied: { text: '这项操作没获批准。' },
-  budget: { text: '这次已到处理上限，请分开问。' },
   failed: { text: '操作中断了。' },
 };
-
-function noticeForBlock(blocked: Blocked, history: Turn['history']): Notice {
-  const { code, reason, sequence } = blocked;
-  if (reason === 'failed' && code === 'invalid_arguments') {
-    // Timeline rows are shown in start order, not result order.
-    let lastTool: Turn['history'][number] | undefined;
-    for (const activity of history) {
-      if (
-        activity.phase === 'tool' &&
-        activity.status !== 'started' &&
-        activity.outcome !== 'stopped' &&
-        activity.sequence < sequence &&
-        (!lastTool || activity.sequence > lastTool.sequence)
-      )
-        lastTool = activity;
-    }
-    if (lastTool?.outcome === 'guide_cursor_expired')
-      return {
-        text: '建模指南的翻页位置已失效，需要从头查阅。',
-        recovery: 'read',
-      };
-  }
-  return (
-    (reason !== 'unknown' && code && Object.hasOwn(recoveryByCode, code)
-      ? recoveryByCode[code]
-      : undefined) ?? recoveryByReason[reason]
-  );
-}
 
 function comparableLine(text: string) {
   return text
@@ -258,7 +231,10 @@ function BlockedNotice({
   latest: boolean;
 }) {
   const { proposal, code, diagnostics, reason } = blocked;
-  const notice = noticeForBlock(blocked, turn.history);
+  const notice =
+    (reason !== 'unknown' && code && Object.hasOwn(recoveryByCode, code)
+      ? recoveryByCode[code]
+      : undefined) ?? recoveryByReason[reason];
   const needsFacts = reason === 'facts' && (!code || code === 'needs_facts');
   const canRepair =
     latest &&
@@ -351,7 +327,7 @@ function BlockedNotice({
           latest={latest}
         />
       ) : (
-        <p>{notice.text}</p>
+        <p role={latest ? 'status' : undefined}>{notice.text}</p>
       )}
       {latest && blocked.operationRef ? (
         <Button

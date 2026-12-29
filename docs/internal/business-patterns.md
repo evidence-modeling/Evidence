@@ -1,6 +1,8 @@
 # 内置业务模式 v2 与匹配响应 v2
 
-[发布记录](../../CHANGELOG.md) · [MCP 工具](../../apps/docs/reference/mcp-tools.md) · [私有目录决策](private-pattern-catalogs.md) · [#63](https://github.com/evidence-modeling/Evidence/issues/63)
+[发布记录](../../CHANGELOG.md) · [当前 MCP 工具](../../apps/docs/reference/mcp-tools.md) · [私有目录决策](private-pattern-catalogs.md) · [#63](https://github.com/evidence-modeling/Evidence/issues/63)
+
+本文记录旧匹配工具的响应字段和排序实验。`matchVersion` 和 `catalogVersion` 标识匹配响应与目录内容，不是当前建模工具的连接要求。下文迁移步骤仅供解读历史记录。
 
 ## 迁移范围
 

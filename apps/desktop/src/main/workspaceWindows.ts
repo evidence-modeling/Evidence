@@ -11,10 +11,9 @@ import {
 import { createActor, fromPromise, setup } from 'xstate';
 import type { Method } from '@evidence/protocol';
 import {
-  MODELING_PROTOCOL_VERSION,
   ModelingWorkbenchDecisionSchema,
   ModelingWorkbenchSnapshotSchema,
-  negotiateModelingProtocol,
+  modelingProtocol,
 } from '@evidence/protocol/modeling';
 import {
   ModelingMcpRequestError,
@@ -735,9 +734,6 @@ export function createWorkspaceWindows(
       const clients = (binding.externalClients ??= new Set());
       if (clients.has(clientId) || clients.size >= 64)
         throw Error('MODELING_CLIENT_LIMIT');
-      const negotiated = negotiateModelingProtocol(MODELING_PROTOCOL_VERSION);
-      if (!negotiated.ok) throw Error(negotiated.error.code);
-      const { protocol } = negotiated;
       const expires = Date.now() + 15 * 60_000;
       const authorized = () => {
         if (
@@ -751,11 +747,11 @@ export function createWorkspaceWindows(
       return {
         listTools() {
           authorized();
-          return protocol.listTools('R');
+          return modelingProtocol.listTools('R');
         },
         async call(name, args, signal) {
           authorized();
-          const parsed = protocol.parseRequest('R', name, args);
+          const parsed = modelingProtocol.parseRequest('R', name, args);
           if (!parsed.ok) {
             if ('denied' in parsed) return parsed.denied;
             throw new ModelingMcpRequestError(
@@ -771,7 +767,7 @@ export function createWorkspaceWindows(
             'modeling.external',
             {
               clientId,
-              call: { version: MODELING_PROTOCOL_VERSION, ...parsed.request },
+              call: parsed.request,
             },
             signal,
           );

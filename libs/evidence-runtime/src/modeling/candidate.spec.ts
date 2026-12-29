@@ -39,7 +39,7 @@ async function openPaymentWorkspace(document: DomainModelDocument) {
     createContexts: false,
     expires: Date.now() + 60_000,
   };
-  const host = await openModelingWorkspace(root, 2, () => grant);
+  const host = await openModelingWorkspace(root, () => grant);
   onTestFinished(() => host.close());
   const state = ModelingGetStateResponseSchema.parse(
     await host.port.call('get_state', {}),

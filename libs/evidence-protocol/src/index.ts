@@ -103,9 +103,7 @@ export const parameters = {
   'modeling.history': z.strictObject(session),
   'modeling.external': z.strictObject({
     ...workbenchClient,
-    call: z
-      .strictObject({ version: z.literal(2), name: id, arguments: jsonObject })
-      .optional(),
+    call: z.strictObject({ name: id, arguments: jsonObject }).optional(),
   }),
   'workspace.open': z.strictObject({
     root: path,

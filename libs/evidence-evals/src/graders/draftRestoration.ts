@@ -5,7 +5,6 @@ import {
   type FlowStepTrace as Step,
 } from '@evidence/model-core';
 import {
-  MODELING_PROTOCOL_VERSION,
   ModelingBaseSchema,
   ModelingExecuteResponseSchema,
   sameModelingBase,
@@ -59,7 +58,9 @@ export function gradeDirectSave(
   }
   const [commit] = commits;
   if (
-    metadata.protocolVersion !== MODELING_PROTOCOL_VERSION ||
+    (!metadata.modeling &&
+      metadata.protocolVersion !== 2 &&
+      metadata.protocolVersion !== 3) ||
     forbiddenOutcome ||
     commits.length !== 1 ||
     !before.success ||

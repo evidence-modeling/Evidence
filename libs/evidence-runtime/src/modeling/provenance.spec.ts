@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import {
-  MODELING_PROTOCOL_VERSION,
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
   type ModelingRef,
@@ -50,11 +49,7 @@ it('preserves simulated samples on disk and through source references, rule outp
   let host: Awaited<ReturnType<typeof openModelingWorkspace>> | undefined;
   try {
     await createWorkspace(root, document);
-    host = await openModelingWorkspace(
-      root,
-      MODELING_PROTOCOL_VERSION,
-      () => grant,
-    );
+    host = await openModelingWorkspace(root, () => grant);
     const state = ModelingGetStateResponseSchema.parse(
       await host.port.call('get_state', {}),
     );
@@ -110,10 +105,7 @@ Perform(follow, contract, {id:"other", actor:buyer, target:seller, activity:"签
     });
     expect(reader.read(payment.id).projection).not.toHaveProperty('provenance');
 
-    host = await openModelingWorkspace(root, MODELING_PROTOCOL_VERSION, () => ({
-      ...grant,
-      mode: 'R',
-    }));
+    host = await openModelingWorkspace(root, () => ({ ...grant, mode: 'R' }));
     const { port } = host;
     const outline = ModelingInspectResponseSchema.parse(
       await port.call('inspect', { view: 'outline', limit: 30 }),

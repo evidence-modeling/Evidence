@@ -1,7 +1,6 @@
 import { z } from 'zod';
 export * from './modelingEvents.js';
 import {
-  MODELING_PROTOCOL_VERSION,
   ModelingExecuteRequestSchema,
   ModelingGetStateRequestSchema,
   ModelingInspectRequestSchema,
@@ -23,11 +22,9 @@ import {
 export {
   MODELING_INSPECT_DEFAULT_LIMIT,
   MODELING_INSPECT_MAX_LIMIT,
-  MODELING_PROTOCOL_VERSION,
   ModelingBaseSchema,
   ModelingExecuteRequestSchema,
   ModelingGetStateRequestSchema,
-  ModelingGuideTopicSchema,
   ModelingInspectRequestSchema,
   ModelingModeSchema,
   ModelingReadGuideRequestSchema,
@@ -79,7 +76,7 @@ const writeModes = ['W', 'A'] as const;
 const tools = [
   tool(
     'get_state',
-    'Read the bound model, selection, target and pending items.',
+    'Read the bound model, selection, target, goal, pending items and guide version.',
     allModes,
     ModelingGetStateRequestSchema,
     ModelingGetStateResponseSchema,
@@ -87,7 +84,7 @@ const tools = [
   ),
   tool(
     'read_guide',
-    'Bundled modeling knowledge: concepts, methods, patterns (procurement, sales, services), diagnostics. For EML syntax start with {topics:["language"]}; also roles, fulfillment, money, time, journey, breach, review, repair. Omit cursor on the first page; only use nextCursor returned for identical topics.',
+    'Read one bundled modeling guide. Omit path to start at the index; follow a related path when its description matches the task, or read the guide path supplied by a diagnostic. An unknown path returns a suggested next path.',
     allModes,
     ModelingReadGuideRequestSchema,
     ModelingReadGuideResponseSchema,
@@ -132,12 +129,7 @@ export type ModelingRequest = z.infer<Tool['request']>;
 export type ModelingResponse = z.infer<Tool['response']>;
 
 export const ModelingProtocolErrorSchema = z.strictObject({
-  code: z.enum([
-    'unsupported_version',
-    'unknown_tool',
-    'invalid_arguments',
-    'invalid_response',
-  ]),
+  code: z.enum(['unknown_tool', 'invalid_arguments', 'invalid_response']),
   message: z.string(),
   issues: z
     .array(
@@ -399,27 +391,27 @@ function serializeResponse(
     }
     return { ok: true, result };
   }
-  const schema =
-    request.name === 'get_state'
-      ? ModelingGetStateResponseSchema
-      : ModelingReadGuideResponseSchema;
-  const parsed = schema.safeParse(response);
+  if (request.name === 'read_guide') {
+    const parsed = ModelingReadGuideResponseSchema.safeParse(response);
+    if (!parsed.success)
+      return validationError('invalid_response', parsed.error);
+    const result = parsed.data;
+    if (
+      result.status === 'ok' &&
+      result.data.path !== (request.arguments.path ?? 'index')
+    )
+      return invalidResponse(['data', 'path'], 'Guide path does not match');
+    return { ok: true, result };
+  }
+  const parsed = ModelingGetStateResponseSchema.safeParse(response);
   return parsed.success
     ? { ok: true, result: parsed.data }
     : validationError('invalid_response', parsed.error);
 }
 
-const protocol = Object.freeze({ listTools, parseRequest, serializeResponse });
-
-/** Negotiation precedes listing and parsing. Scope, freshness and field access are host decisions. */
-export function negotiateModelingProtocol(
-  version: unknown,
-): { ok: true; protocol: typeof protocol } | ProtocolError {
-  if (version !== MODELING_PROTOCOL_VERSION) {
-    return protocolError(
-      'unsupported_version',
-      `Modeling protocol version ${MODELING_PROTOCOL_VERSION} is required`,
-    );
-  }
-  return { ok: true, protocol };
-}
+/** Scope, freshness, and field access are host decisions. */
+export const modelingProtocol = Object.freeze({
+  listTools,
+  parseRequest,
+  serializeResponse,
+});

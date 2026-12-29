@@ -45,7 +45,7 @@ Use the table to find the owner of a rule. The LikeC4 component and sequence vie
 | Delivery       | `api` projects contracts. `delivery-pipeline` selects outputs, checks ownership and publishes while the revision remains current.                                                                                                                           |
 | Verification   | `sensors` aggregates diagnostics, `acceptance-compiler` compiles plans and `acceptance` runs HTTP checks. Runtime decides the outcome for each command and stage.                                                                                           |
 | Workspace      | Runtime owns the writer lease and coordinates saving and publication. `model-io` determines source membership, hashes the bytes and manages file access.                                                                                                    |
-| Assistant      | Pi runs bounded modeling tasks. MCP exposes the same modeling v2 contract to external clients. The runtime verifies grants, revisions and durable receipts.                                                                                                 |
+| Assistant      | Pi runs modeling tasks bound to the target, revision and grant. MCP exposes the same modeling tools to external clients. The runtime verifies grants, revisions and durable receipts.                                                                       |
 
 The desktop workbench, CLI and protocol expose those decisions to callers. When a user opens a step for debugging, the workbench locates the flow and step by reference. The delivery feature then checks which occurrence of the call produced the case.
 

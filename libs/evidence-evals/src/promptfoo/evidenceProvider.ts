@@ -62,7 +62,9 @@ type ToolUpdate = { toolCallId: string; name?: string } & (
 );
 
 export interface EvidenceMetadata {
-  protocolVersion?: 2;
+  modeling?: true;
+  /** Read only when replaying archived evaluation results. */
+  protocolVersion?: 2 | 3;
   directSave?: {
     before: ModelingBase;
     after: ModelingBase;
@@ -104,7 +106,7 @@ interface ProviderConfig {
   providerId?: string;
   modelId?: string;
   thinkingLevel?: ModelThinkingLevel;
-  /** Legacy prompt ablation is not available on the v2 modeling runtime. */
+  /** Legacy prompt ablation is not available on the current modeling runtime. */
   omitPromptSections?: unknown;
 }
 
@@ -112,7 +114,7 @@ interface ProviderConfig {
 export default class RetiredSuiteProvider {
   constructor() {
     throw new Error(
-      'This historical evaluation suite is read-only. Use pnpm evals:workbench for modeling v2.',
+      'This historical evaluation suite is read-only. Use pnpm evals:workbench for the current modeling campaign.',
     );
   }
 }
@@ -128,7 +130,7 @@ export class EvidenceProvider implements ApiProvider {
   constructor({ config = {} }: { config?: ProviderConfig } = {}) {
     if (config.omitPromptSections !== undefined)
       throw new Error(
-        'omitPromptSections is unavailable: the v2 modeling runtime owns one shipped instruction set.',
+        'omitPromptSections is unavailable: the modeling runtime owns one shipped instruction set.',
       );
     this.provider =
       config.providerId ?? process.env.EVIDENCE_EVAL_PROVIDER ?? 'openai';
@@ -141,7 +143,7 @@ export class EvidenceProvider implements ApiProvider {
   }
 
   id() {
-    return `evidence-v2:${this.provider}:${this.modelId}:${this.thinkingLevel ?? 'default'}`;
+    return `evidence:${this.provider}:${this.modelId}:${this.thinkingLevel ?? 'default'}`;
   }
 
   private launchConfig(directory: string) {
@@ -494,7 +496,7 @@ export class EvidenceProvider implements ApiProvider {
         };
       }
       const metadata: EvidenceMetadata = {
-        protocolVersion: 2,
+        modeling: true,
         ...(directSave && { directSave }),
         toolCalls,
         turnEnds,

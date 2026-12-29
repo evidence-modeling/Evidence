@@ -30,8 +30,12 @@ export async function withModelingCli(executable, args, options, check) {
       const reply = JSON.parse(value);
       if (reply.id !== id) continue;
       if (expectedError) {
-        assert.equal(reply.error?.code, -32602);
-        assert.equal(reply.error.data?.code, expectedError);
+        if (typeof expectedError === 'number') {
+          assert.equal(reply.error?.code, expectedError);
+        } else {
+          assert.equal(reply.error?.code, -32602);
+          assert.equal(reply.error.data?.code, expectedError);
+        }
         return;
       }
       assert(!reply.error, JSON.stringify(reply.error));
@@ -39,22 +43,18 @@ export async function withModelingCli(executable, args, options, check) {
     }
   }
   try {
-    const init = (version) => ({
-      protocolVersion: '2025-03-26',
-      capabilities: { experimental: { 'evidence/modeling': { version } } },
-      clientInfo: { name: 'smoke', version: String(version) },
-    });
     if (!args.includes('--bridge')) {
-      await request('initialize', init(1), 'unsupported_modeling_version');
-      await request('tools/list', {}, 'unsupported_modeling_version');
+      await request('tools/list', {}, -32600);
+      await request('tools/call', { name: 'get_state' }, -32600);
     }
-    const info = await request('initialize', init(2));
-    assert.equal(
-      info.capabilities.experimental?.['evidence/modeling']?.version,
-      2,
-    );
+    const info = await request('initialize', {
+      protocolVersion: '2025-03-26',
+      capabilities: {},
+      clientInfo: { name: 'smoke', version: '1.0.0' },
+    });
+    assert.equal(info.protocolVersion, '2025-03-26');
     assert.equal(info.serverInfo.name, 'evidence-modeling');
-    assert.match(info.serverInfo.version, /^2\./);
+    assert(info.serverInfo.version);
     send({ method: 'notifications/initialized' });
     const { tools } = await request('tools/list', {});
     for (const name of [
@@ -64,6 +64,11 @@ export async function withModelingCli(executable, args, options, check) {
     ]) {
       await request('tools/call', { name, arguments: {} }, 'unknown_tool');
     }
+    await request(
+      'tools/call',
+      { name: 'read_guide', arguments: { topics: ['journey'] } },
+      'invalid_arguments',
+    );
     const call = async (name, input = {}) => {
       const result = await request('tools/call', { name, arguments: input });
       assert.deepEqual(
@@ -74,9 +79,30 @@ export async function withModelingCli(executable, args, options, check) {
       return result.structuredContent;
     };
     const state = await call('get_state');
-    const guide = await call('read_guide', { topics: ['journey'] });
-    assert.equal(guide.data.version, state.data.guideVersion);
-    assert(guide.data.sections[0].examples.length);
+    assert(!Object.hasOwn(state.data, 'budget'));
+    const { data: index } = await call('read_guide');
+    assert.equal(index.path, 'index');
+    assert.equal(index.kind, 'index');
+    assert.equal(index.version, state.data.guideVersion);
+    const [related] = index.related;
+    assert(related?.path && related.when);
+    const { data: linked } = await call('read_guide', { path: related.path });
+    assert.equal(linked.path, related.path);
+    assert.equal(linked.title, related.title);
+    const { data: journey } = await call('read_guide', {
+      path: 'eml/journey',
+    });
+    assert.equal(journey.path, 'eml/journey');
+    assert(journey.text.length && journey.examples?.length);
+    const { structuredContent: missing } = await request('tools/call', {
+      name: 'read_guide',
+      arguments: { path: 'unknown-guide-path' },
+    });
+    assert.deepEqual(missing, {
+      status: 'invalid_arguments',
+      reason: 'guide.not_found',
+      next: { path: 'index' },
+    });
     await check(call, state, tools.map(({ name }) => name).sort());
   } finally {
     child.stdin.end();
