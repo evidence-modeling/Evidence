@@ -13,6 +13,7 @@ import type {
 import { executeChangePlan, type PlanResult } from './changePlan.js';
 import {
   type ValidationResult,
+  assertValidDomainModel,
   strictValidateDomainModel,
   createDomainGraph,
   type DomainGraph,
@@ -124,6 +125,7 @@ export interface ModelSession {
     transactions: readonly CommittedOperatorTransaction[],
     turn: ModelTurn,
   ): void;
+  /** Replace derived companions only; authored stories are edited via dispatch. */
   syncReads(readStories: DomainModelDocument['readStories']): void;
   captureCheckpoint(turnId: string): void;
   getCheckpoints(): readonly TurnCheckpoint[];
@@ -266,11 +268,19 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
           '仅可回放已提交的外部事务。',
         );
       if (!transaction.patches.length) continue;
+      const baselineDigest =
+        next === document ? version().digest : digestCanonicalJson(next);
+      if (transaction.baselineDigest !== baselineDigest)
+        throw new ModelMutationError(
+          'transaction.stale',
+          '外部事务的模型基线已过期，请重新读取模型后重试。',
+        );
       next = applyModelPatches(next, transaction.patches);
       edits.push(freeze(structuredClone(transaction), true));
     }
     const last = edits.at(-1);
     if (!last) return;
+    assertValidDomainModel(next);
     if (turn) {
       const latest = checkpoints.at(-1);
       const previous =
@@ -406,12 +416,27 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
   return {
     syncReads(readStories) {
       assertWritable();
-      if (!equalJsonData(document.readStories, readStories))
-        commit({
-          before: document,
-          after: freeze({ ...document, readStories }, true),
-          transactions: [],
-        });
+      const authored: DomainModelDocument['readStories'] = [];
+      const derived: DomainModelDocument['readStories'] = [];
+      const authoredIds = new Set<string>();
+      for (const read of document.readStories) {
+        if (read.origin === 'ai_derived' && !read.fulfillmentStoryRef)
+          derived.push(read);
+        else {
+          authored.push(read);
+          authoredIds.add(read.id);
+        }
+      }
+      const projected = readStories.filter(
+        (read) =>
+          read.origin === 'ai_derived' &&
+          !read.fulfillmentStoryRef &&
+          !authoredIds.has(read.id),
+      );
+      if (equalJsonData(derived, projected)) return;
+      const next = { ...document, readStories: [...authored, ...projected] };
+      assertValidDomainModel(next);
+      commit({ before: document, after: freeze(next, true), transactions: [] });
     },
     getDocument: () => document,
     version,

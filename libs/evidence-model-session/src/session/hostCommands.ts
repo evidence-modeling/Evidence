@@ -4,6 +4,7 @@ import type { DomainModelDocument } from '@evidence/schema';
 import {
   deleteStories,
   DeleteStoriesInputSchema,
+  editStorySources,
   stageStoryChanges,
   UpsertStoriesInputSchema,
 } from '../mutations/batchStories.js';
@@ -54,6 +55,13 @@ export function applyHostCommand(
     case 'rename_ubiquitous_term':
     case 'roleify_and_invert_dependency':
       return applyAdministrativeCommand(draft, command, before);
+    case 'edit_story_sources': {
+      const { op: _, ...input } = command;
+      const result = editStorySources(draft, input);
+      for (const { id } of input.upsert ?? []) record(id);
+      for (const { id } of input.remove ?? []) record(id);
+      return result;
+    }
     case 'delete_flows':
     case 'domain_story':
     case 'read_story':

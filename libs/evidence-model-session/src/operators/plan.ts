@@ -183,6 +183,11 @@ export function planStories(
   input.journeys?.forEach((journey, i) =>
     plan.add({ op: 'journey', journey }, `journeys.${i}`),
   );
+  if (input.storySources)
+    plan.add(
+      { op: 'edit_story_sources', ...input.storySources },
+      'storySources',
+    );
   input.descriptions?.forEach((item, i) =>
     plan.add({ op: 'describe_flow', ...item }, `descriptions.${i}`),
   );

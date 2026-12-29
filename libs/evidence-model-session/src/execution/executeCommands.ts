@@ -20,7 +20,7 @@ import {
 } from '../mutations/batchStories.js';
 import { invertDependency, spawnVariation } from '../mutations/evolution.js';
 import { fail, modelIds } from '../mutations/guards.js';
-import { requireStory } from '../mutations/storyMutations.js';
+import { deleteJourney, requireStory } from '../mutations/storyMutations.js';
 import { uniqueId } from '../mutations/uniqueId.js';
 import {
   recordAssumptions,
@@ -59,7 +59,18 @@ function readPolicy(commands: readonly PlannedCommand[]): ReadPolicy {
     ({ command }) =>
       command.op === 'rename_flow' ||
       command.op === 'delete_flows' ||
-      command.op === 'describe_flow',
+      command.op === 'describe_flow' ||
+      (command.op === 'edit_story_sources' &&
+        (command.upsert === undefined ||
+          (Array.isArray(command.upsert) &&
+            command.upsert.every(
+              (story) => story?.type === 'business_story',
+            ))) &&
+        (command.remove === undefined ||
+          (Array.isArray(command.remove) &&
+            command.remove.every(
+              (story) => story?.type === 'business_story',
+            )))),
   )
     ? 'preserve'
     : 'refresh';
@@ -77,6 +88,14 @@ function explicitReadEdits(
       existing ??= new Set(before.readStories.map(({ id }) => id));
       for (const id of command.storyIds)
         if (existing.has(id)) (edits ??= new Map()).set(id, 'replace');
+    } else if (command.op === 'edit_story_sources') {
+      // A system story can compile to a read record as well as its write steps.
+      // Do not let companion projection replace or reintroduce an explicit edit.
+      for (const items of [command.upsert, command.remove])
+        if (Array.isArray(items))
+          for (const item of items)
+            if (item?.type !== 'business_story' && typeof item?.id === 'string')
+              (edits ??= new Map()).set(item.id, 'replace');
     } else if (
       command.op === 'read_story' &&
       typeof command.story?.id === 'string'
@@ -85,7 +104,10 @@ function explicitReadEdits(
     } else if (
       command.op === 'describe_flow' &&
       command.type === 'read_story' &&
-      !edits?.has(command.id)
+      !edits?.has(command.id) &&
+      !before.readStories.some(
+        (read) => read.id === command.id && read.fulfillmentStoryRef,
+      )
     ) {
       (edits ??= new Map()).set(command.id, 'description');
     }
@@ -207,13 +229,17 @@ export function executeCommands(
                 draft.stories = draft.stories.filter(
                   ({ id }) => id !== cmd.ref,
                 );
+                if (
+                  draft.readStories.some(
+                    (read) => read.fulfillmentStoryRef === cmd.ref,
+                  )
+                )
+                  draft.readStories = draft.readStories.filter(
+                    (read) => read.fulfillmentStoryRef !== cmd.ref,
+                  );
                 break;
               case 'journey':
-                if (!draft.journeys.some(({ id }) => id === cmd.ref))
-                  fail('journey.notFound', '找不到此旅程。');
-                draft.journeys = draft.journeys.filter(
-                  ({ id }) => id !== cmd.ref,
-                );
+                deleteJourney(draft, cmd.ref);
                 break;
             }
             break;

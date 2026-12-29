@@ -148,7 +148,9 @@ it('rejects a new conflict between authored readers before adding history or que
         },
       }),
     });
-  expect(() => addReader([reader.actorRef])).toThrow('API_READ_ROLE_CONFLICT');
+  expect(() => addReader([reader.actorRef])).toThrow(
+    'story.permissionConflict',
+  );
   await editor.flush();
   expect(editor.snapshot()).toEqual(before);
   expect(saved).toEqual([]);

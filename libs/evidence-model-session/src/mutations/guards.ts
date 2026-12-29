@@ -91,6 +91,7 @@ export const modelIds = (document: DomainModelDocument): Set<string> =>
       document.stories,
       document.readStories,
       document.domainStories ?? [],
+      document.businessStories ?? [],
       document.journeys,
       document.assumptions ?? [],
       document.disputes ?? [],

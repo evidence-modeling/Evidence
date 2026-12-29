@@ -50,8 +50,18 @@ function implicitUsers(
     if (list) list.push(dependent);
     else dependents.set(dependency, [dependent]);
   }
-  for (const story of document.stories) {
-    if (story.forkedFrom) link(story.forkedFrom.storyId, story.id);
+  const systems = journey
+    ? document.stories
+    : [
+        ...document.stories,
+        ...(document.domainStories ?? []),
+        ...document.readStories.filter(
+          ({ fulfillmentStoryRef }) => !fulfillmentStoryRef,
+        ),
+      ];
+  for (const story of systems) {
+    if ('forkedFrom' in story && story.forkedFrom)
+      link(story.forkedFrom.storyId, story.id);
     for (const { storyId, alias } of story.prerequisites ?? []) {
       if (alias) continue; // An explicit alias owns an independent namespace.
       const provider = overrides.get(canonicalStepRef(story.id, storyId));
@@ -82,10 +92,15 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
       [],
       { kind: 'flow', reference: id, path: ['rename', 'source', 'id'] },
     );
-  if (source.type === 'read_story' && source.origin === 'ai_derived')
+  if (
+    source.type === 'read_story' &&
+    (source.origin === 'ai_derived' || source.fulfillmentStoryRef)
+  )
     throw new ModelMutationError(
       'flowRename.generatedSource',
-      '自动生成的查阅故事由模型维护，不能直接重命名。',
+      source.fulfillmentStoryRef
+        ? '这是履约故事中的查阅步骤，请重命名所属履约故事。'
+        : '自动生成的查阅故事由模型维护，不能直接重命名。',
     );
   const newValue = rename.mode === 'id' ? rename.newId : rename.newTitle;
   const field = rename.mode === 'id' ? 'id' : 'title';
@@ -111,6 +126,16 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     });
   }
   change(source, field, [collection, index], newValue);
+  if (kind === 'journey') {
+    for (const [i, story] of (draft.businessStories ?? []).entries())
+      if (story.id === id)
+        change(story, field, ['businessStories', i], newValue);
+  }
+  if (kind === 'story') {
+    for (const [i, read] of draft.readStories.entries())
+      if (read.fulfillmentStoryRef === id)
+        change(read, field, ['readStories', i], newValue);
+  }
   if (rename.mode === 'title') {
     for (const write of apply) write();
     return changes;
@@ -124,6 +149,7 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     draft.stories,
     draft.journeys,
     draft.domainStories,
+    draft.businessStories,
     draft.readStories,
     draft.assumptions,
     draft.disputes,
@@ -158,7 +184,20 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     for (const [i] of (list ?? []).entries()) qualified(list!, i, path);
   }
 
-  const storyUsers = kind === 'story' ? implicitUsers(draft, id) : undefined;
+  if (kind !== 'journey') {
+    const sceneKind =
+      kind === 'domain_story' ||
+      (source.type === 'read_story' && source.rootEntityRef)
+        ? 'domain'
+        : 'fulfillment';
+    for (const [i, business] of (draft.businessStories ?? []).entries())
+      for (const [j, scene] of business.scenes.entries())
+        if (scene.kind === sceneKind)
+          direct(scene, 'storyRef', ['businessStories', i, 'scenes', j]);
+  }
+
+  const referenceUsers = implicitUsers(draft, id);
+  const storyUsers = kind === 'story' ? referenceUsers : undefined;
   const storyById = new Map(draft.stories.map((story) => [story.id, story]));
   const journeyById = new Map(
     draft.journeys.map((journey) => [journey.id, journey]),
@@ -172,33 +211,40 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     }
     return users;
   }
-  if (storyUsers) {
-    for (const [i, story] of draft.stories.entries()) {
-      for (const [j, prerequisite] of (story.prerequisites ?? []).entries())
-        direct(prerequisite, 'storyId', ['stories', i, 'prerequisites', j]);
-      if (story.forkedFrom)
-        direct(story.forkedFrom, 'storyId', ['stories', i, 'forkedFrom']);
+  for (const [i, story] of draft.stories.entries()) {
+    const path = ['stories', i];
+    for (const [j, prerequisite] of (story.prerequisites ?? []).entries())
+      direct(prerequisite, 'storyId', [...path, 'prerequisites', j]);
+    if (story.forkedFrom)
+      direct(story.forkedFrom, 'storyId', [...path, 'forkedFrom']);
+    if (storyUsers)
       for (const [j, tag] of (story.tags ?? []).entries())
         if (tag === `variation:${id}`)
-          change(story.tags!, j, ['stories', i, 'tags'], `variation:${newId}`);
-      if (!storyUsers.has(story.id)) continue;
-      for (const [j, step] of story.steps.entries()) {
-        const path = ['stories', i, 'steps', j];
-        dependencyList(step.basedOn, [...path, 'basedOn']);
-        for (const [key, parameter] of Object.entries(
-          step.pathParameters ?? {},
-        ))
-          qualified(parameter, 'stepRef', [...path, 'pathParameters', key]);
-      }
-      for (const [j, fixture] of (story.fixtures ?? []).entries()) {
-        const path = ['stories', i, 'fixtures', j];
-        dependencyList(fixture.dependsOn, [...path, 'dependsOn']);
-        for (const [key, parameter] of Object.entries(
-          fixture.pathParameters ?? {},
-        ))
-          qualified(parameter, 'stepRef', [...path, 'pathParameters', key]);
-      }
+          change(story.tags!, j, [...path, 'tags', j], `variation:${newId}`);
+    if (!referenceUsers.has(story.id)) continue;
+    for (const [j, step] of story.steps.entries()) {
+      const stepPath = [...path, 'steps', j];
+      dependencyList(step.basedOn, [...stepPath, 'basedOn']);
+      for (const key of Object.keys(step.uses ?? {}))
+        qualified(step.uses!, key, [...stepPath, 'uses']);
+      for (const [key, parameter] of Object.entries(step.pathParameters ?? {}))
+        qualified(parameter, 'stepRef', [...stepPath, 'pathParameters', key]);
     }
+    for (const [j, fixture] of (story.fixtures ?? []).entries()) {
+      const fixturePath = [...path, 'fixtures', j];
+      dependencyList(fixture.dependsOn, [...fixturePath, 'dependsOn']);
+      for (const [key, parameter] of Object.entries(
+        fixture.pathParameters ?? {},
+      ))
+        qualified(parameter, 'stepRef', [
+          ...fixturePath,
+          'pathParameters',
+          key,
+        ]);
+    }
+  }
+
+  if (storyUsers) {
     for (const [i, { targetRefs }] of (draft.assumptions ?? []).entries())
       for (const [j, target] of targetRefs.entries())
         direct(target, 'storyId', ['assumptions', i, 'targetRefs', j]);
@@ -270,17 +316,47 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
     }
   }
 
-  if (kind !== 'read_story')
-    for (const [i, story] of draft.readStories.entries()) {
-      let implicit = false;
-      for (const [j, prerequisite] of (story.prerequisites ?? []).entries()) {
-        if (prerequisite.storyId === id && !prerequisite.alias) implicit = true;
-        direct(prerequisite, 'storyId', ['readStories', i, 'prerequisites', j]);
-      }
-      if (implicit)
-        for (const [j, step] of story.steps.entries())
-          qualified(step, 'sourceStepRef', ['readStories', i, 'steps', j]);
+  for (const [i, story] of (draft.domainStories ?? []).entries()) {
+    const path = ['domainStories', i];
+    for (const [j, prerequisite] of (story.prerequisites ?? []).entries())
+      direct(prerequisite, 'storyId', [...path, 'prerequisites', j]);
+    if (!referenceUsers.has(story.id)) continue;
+    for (const [j, step] of story.steps.entries()) {
+      const stepPath = [...path, 'steps', j];
+      qualified(step, 'parentStepRef', stepPath);
+      qualified(step, 'targetStepRef', stepPath);
+      qualified(step, 'entitlementRef', stepPath);
+      for (const key of Object.keys(step.uses ?? {}))
+        qualified(step.uses!, key, [...stepPath, 'uses']);
     }
+  }
+
+  for (const [i, story] of draft.readStories.entries()) {
+    const path = ['readStories', i];
+    if (kind === 'story') direct(story, 'fulfillmentStoryRef', path);
+    for (const [j, prerequisite] of (story.prerequisites ?? []).entries())
+      direct(prerequisite, 'storyId', [...path, 'prerequisites', j]);
+    if (story.forkedFrom)
+      direct(story.forkedFrom, 'storyId', [...path, 'forkedFrom']);
+    if (!referenceUsers.has(story.fulfillmentStoryRef ?? story.id)) continue;
+    for (const [j, step] of story.steps.entries()) {
+      const stepPath = [...path, 'steps', j];
+      qualified(step, 'sourceStepRef', stepPath);
+      qualified(step, 'entitlementRef', stepPath);
+    }
+    for (const [j, fixture] of (story.fixtures ?? []).entries()) {
+      const fixturePath = [...path, 'fixtures', j];
+      dependencyList(fixture.dependsOn, [...fixturePath, 'dependsOn']);
+      for (const [key, parameter] of Object.entries(
+        fixture.pathParameters ?? {},
+      ))
+        qualified(parameter, 'stepRef', [
+          ...fixturePath,
+          'pathParameters',
+          key,
+        ]);
+    }
+  }
 
   for (const [i, rule] of draft.rules.entries()) {
     for (const [j, example] of (rule.counterexamples ?? []).entries()) {

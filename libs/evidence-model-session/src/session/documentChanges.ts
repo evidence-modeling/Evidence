@@ -22,20 +22,29 @@ export interface DocumentChanges {
   modifiedJourneyIds: string[];
 }
 
-const objectsById = (document: DomainModelDocument) =>
-  new Map(
-    [
-      ...document.entities,
-      ...document.relationships,
-      ...document.rules,
-      ...document.stories,
-      ...document.readStories,
-      ...(document.domainStories ?? []),
-      ...document.journeys,
-      ...(document.assumptions ?? []),
-      ...(document.disputes ?? []),
-    ].map((item) => [item.id, item]),
-  );
+function objectsById(document: DomainModelDocument) {
+  const objects = [
+    ...document.entities,
+    ...document.relationships,
+    ...document.rules,
+    ...document.stories,
+    ...document.readStories,
+    ...(document.domainStories ?? []),
+    ...(document.businessStories ?? []),
+    ...document.journeys,
+    ...(document.assumptions ?? []),
+    ...(document.disputes ?? []),
+  ];
+  type ModelObject = (typeof objects)[number];
+  const index = new Map<string, ModelObject | ModelObject[]>();
+  for (const item of objects) {
+    // A source may compile to multiple execution records under the same ID.
+    const previous = index.get(item.id);
+    if (Array.isArray(previous)) previous.push(item);
+    else index.set(item.id, previous ? [previous, item] : item);
+  }
+  return index;
+}
 
 /** Array shifts and IPC copies preserve object identity by ID and JSON value. */
 export function documentChanges(
@@ -63,10 +72,12 @@ export function documentChanges(
     if (equalJsonData(left, right)) continue;
     affectedIds.add(id);
     if (!left) createdIds.push(id);
-    for (const item of [left, right]) {
-      if (item?.type === 'relationship') {
-        affectedIds.add(item.sourceRef);
-        affectedIds.add(item.targetRef);
+    for (const items of [left, right]) {
+      for (const item of Array.isArray(items) ? items : [items]) {
+        if (item?.type === 'relationship') {
+          affectedIds.add(item.sourceRef);
+          affectedIds.add(item.targetRef);
+        }
       }
     }
   }

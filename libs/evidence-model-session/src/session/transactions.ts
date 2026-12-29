@@ -34,7 +34,10 @@ export interface ModelTransaction<
 }
 
 export type CommittedOperatorTransaction =
-  ModelTransaction<ExternalOperatorSource>;
+  ModelTransaction<ExternalOperatorSource> & {
+    /** Digest of the document before this transaction, not the turn's first revision. */
+    readonly baselineDigest: string;
+  };
 
 export interface ModelPatchRequest {
   readonly operator: ModelOperatorName;
@@ -75,17 +78,16 @@ export function prepareCommittedTransaction(
     );
 
   // Prepare replay data in an isolated session. Never publish to the live history here.
+  const session = createModelSession({ document, maintainReads });
+  const baselineDigest = session.version().digest;
   const {
     document: next,
     result,
     transaction,
-  } = createModelSession({
-    document,
-    maintainReads,
-  }).dispatch(command as OperatorCommand);
+  } = session.dispatch(command as OperatorCommand);
   return {
     document: next,
     operatorResult: result,
-    transaction: transaction && { ...transaction, source },
+    transaction: transaction && { ...transaction, source, baselineDigest },
   };
 }

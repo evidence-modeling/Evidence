@@ -1,13 +1,17 @@
 import { z } from 'zod';
+import { applyStorySources, storySources } from '@evidence/model-core';
 import {
   AggregateStorySchema,
   AssumptionSchema,
+  BusinessStorySchema,
   DisputePlaybackSchema,
   DomainIdSchema,
   DomainJourneyASTSchema,
   DomainStoryASTSchema,
   DomainStoryASTSyntaxSchema,
+  DomainStorySchema,
   DomainStoryStepSchema,
+  FulfillmentStorySchema,
   JourneyPrerequisiteBindingSchema,
   ReadStorySchema,
   ReadStoryStepSchema,
@@ -25,7 +29,12 @@ import {
 } from '@evidence/schema';
 import { entityIdOf } from './resolveRef.js';
 import { fail } from './guards.js';
-import { deleteStory, deleteJourney, requireStory } from './storyMutations.js';
+import {
+  deleteStory,
+  deleteJourney,
+  removeBusinessStory,
+  requireStory,
+} from './storyMutations.js';
 import { deleteDomainStory } from './domainStoryMutations.js';
 import {
   recordAssumptions,
@@ -167,9 +176,33 @@ const JourneyDraftSchema = DomainJourneyASTSchema.extend({
     .default([]),
 });
 
+const StorySourceSchema = z.discriminatedUnion('type', [
+  BusinessStorySchema,
+  DomainStorySchema,
+  FulfillmentStorySchema,
+]);
+const EditStorySourcesInputSchema = z
+  .strictObject({
+    upsert: StorySourceSchema.array().optional(),
+    remove: z
+      .strictObject({
+        type: z.enum(['business_story', 'domain_story', 'fulfillment_story']),
+        id: DomainIdSchema,
+      })
+      .array()
+      .optional(),
+  })
+  .refine(
+    ({ upsert, remove }) => Boolean(upsert?.length || remove?.length),
+    '请提交待保存或删除的故事来源。',
+  );
+
 export const UpsertStoriesInputSchema = z
   .strictObject({
     stories: z.array(StoryItemSchema).optional(),
+    storySources: EditStorySourcesInputSchema.optional().describe(
+      '用 type 和 id 整份保存或删除三类故事来源；引用模型对象使用 UUID。同一批次可同时迁移跨幕绑定与其目标。',
+    ),
     journeys: z.array(JourneyDraftSchema).optional(),
     descriptions: z
       .array(
@@ -185,7 +218,9 @@ export const UpsertStoriesInputSchema = z
     disputePlaybacks: DisputePlaybackSchema.array().optional(),
   })
   .refine(
-    (input) => Object.values(input).some((items) => items?.length),
+    ({ storySources, ...input }) =>
+      Boolean(storySources) ||
+      Object.values(input).some((items) => items?.length),
     '请提交待保存的故事、旅程、假设或争议。',
   );
 export const DeleteStoriesInputSchema = z
@@ -323,9 +358,50 @@ function stageById<T extends { id: string }>(
   createdIds.push(next.id);
 }
 
+/** Compile once after every edit so scene targets and their users can change together. */
+export function editStorySources(draft: DomainModelDocument, input: unknown) {
+  const { upsert = [], remove = [] } = EditStorySourcesInputSchema.parse(input);
+  const set = storySources(draft);
+  const edits = new Set<string>();
+  for (const { id, type } of [...remove, ...upsert]) {
+    const key = `${type}:${id}`;
+    if (edits.has(key))
+      fail('operator.rejected', `同一批次不能多次修改 ${type}「${id}」。`);
+    edits.add(key);
+  }
+
+  for (const { id, type } of remove) {
+    const list =
+      type === 'business_story'
+        ? set.businessStories
+        : type === 'domain_story'
+          ? set.domainStories
+          : set.fulfillmentStories;
+    const index = list.findIndex((story) => story.id === id);
+    if (index === -1) fail('story.notFound', `找不到 ${type}「${id}」。`);
+    list.splice(index, 1);
+  }
+  const createdIds: string[] = [];
+  for (const story of upsert) {
+    switch (story.type) {
+      case 'business_story':
+        stageById(set.businessStories, story, createdIds);
+        break;
+      case 'domain_story':
+        stageById(set.domainStories, story, createdIds);
+        break;
+      case 'fulfillment_story':
+        stageById(set.fulfillmentStories, story, createdIds);
+        break;
+    }
+  }
+  applyStorySources(draft, set);
+  return { createdIds };
+}
+
 export function stageStoryChanges(
   draft: DomainModelDocument,
-  input: z.output<typeof UpsertStoriesInputSchema>,
+  input: Omit<z.output<typeof UpsertStoriesInputSchema>, 'storySources'>,
 ) {
   const createdIds: string[] = [];
   for (const item of input.stories ?? []) {
@@ -394,8 +470,15 @@ export function stageStoryChanges(
       );
     } else {
       const source = item.story;
+      const owner = draft.readStories.find(
+        ({ id }) => id === source.id,
+      )?.fulfillmentStoryRef;
       const next = {
         ...source,
+        ...(owner && {
+          fulfillmentStoryRef: owner,
+          origin: 'authored' as const,
+        }),
         primaryContextRef: entityIdOf(draft, source.primaryContextRef),
         steps: source.steps.map((step) => ({
           ...step,
@@ -448,8 +531,12 @@ export function stageStoryChanges(
     const current = items?.find((item) => item.id === id);
     if (!current)
       fail('operator.rejected', `找不到 ${type} ${id}，请核对目标类型和 ID。`);
-    if (description === null) delete current.description;
-    else current.description = description;
+    const owner =
+      current.type === 'read_story' && current.fulfillmentStoryRef
+        ? requireStory(draft, current.fulfillmentStoryRef)
+        : current;
+    if (description === null) delete owner.description;
+    else owner.description = description;
   }
   if (input.assumptions?.length)
     createdIds.push(...recordAssumptions(draft, input.assumptions).createdIds);
@@ -472,11 +559,18 @@ export function deleteStories(
   for (const id of new Set(journeyIds)) deleteJourney(draft, id);
   const refs = recycleDomainRefs?.map((ref) => entityIdOf(draft, ref));
   for (const id of new Set(storyIds)) {
+    if (removeBusinessStory(draft, id)) continue;
     if (draft.domainStories?.some((story) => story.id === id))
       deleteDomainStory(draft, id);
+    else if (draft.stories.some((story) => story.id === id))
+      deleteStory(draft, id, { ...options, recycleDomainRefs: refs });
     else if (draft.readStories.some((story) => story.id === id))
       draft.readStories = draft.readStories.filter((story) => story.id !== id);
-    else deleteStory(draft, id, { ...options, recycleDomainRefs: refs });
+    else
+      fail('story.notFound', `Unknown story '${id}'`, [], {
+        kind: 'story',
+        reference: id,
+      });
   }
   return { createdIds: [] };
 }

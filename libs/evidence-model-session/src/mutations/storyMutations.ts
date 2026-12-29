@@ -11,14 +11,23 @@ import {
   type StoryForkAnchor,
 } from '@evidence/schema';
 
+/** A business story and its optional journey are two views of one source. */
+export function removeBusinessStory(draft: DomainModelDocument, id: string) {
+  const business = draft.businessStories;
+  if (!business?.some((story) => story.id === id)) return false;
+  draft.businessStories = business.filter((story) => story.id !== id);
+  draft.journeys = draft.journeys.filter((journey) => journey.id !== id);
+  return true;
+}
+
 export function deleteJourney(draft: DomainModelDocument, id: string): void {
-  const journeys = draft.journeys.filter((journey) => journey.id !== id);
-  if (journeys.length === draft.journeys.length)
+  if (!draft.journeys.some((journey) => journey.id === id))
     fail('journey.notFound', `Unknown journey '${id}'`, [], {
       kind: 'journey',
       reference: id,
     });
-  draft.journeys = journeys;
+  if (!removeBusinessStory(draft, id))
+    draft.journeys = draft.journeys.filter((journey) => journey.id !== id);
 }
 
 export function requireStory(

@@ -65,7 +65,15 @@ function storyOf(doc: Document, id: string) {
 }
 
 function stepOf(doc: Document, { storyId, stepId }: ReviewTarget) {
-  return storyOf(doc, storyId)?.steps.find(({ id }) => id === stepId);
+  return (
+    storyOf(doc, storyId)?.steps.find(({ id }) => id === stepId) ??
+    doc.readStories
+      .find((story) => story.fulfillmentStoryRef === storyId)
+      ?.steps.find(({ id }) => id === stepId) ??
+    doc.businessStories
+      ?.find((story) => story.id === storyId)
+      ?.scenes.find(({ id }) => id === stepId)
+  );
 }
 
 function reviewedFieldProjection(doc: Document, readGraph: () => DomainGraph) {
@@ -349,7 +357,7 @@ export function differences(
       if (equalJsonData(a, b)) continue;
       if (
         kind === 'story' &&
-        field === 'steps' &&
+        (field === 'steps' || field === 'scenes' || field === 'queries') &&
         Array.isArray(a) &&
         Array.isArray(b)
       ) {
@@ -481,14 +489,23 @@ export function differences(
         // The model diff reports changed steps that survive in the target only.
         storyChanges.businessSteps += s.changedStepIds.length;
         const { base: prior, target } = s;
-        if (prior?.type === 'story' || prior?.type === 'domain_story') {
-          if (!target) storyChanges.businessSteps += prior.steps.length;
-          else if (
-            'steps' in target &&
-            (s.fields.includes('steps') || s.fields.includes('type'))
-          ) {
-            const retained = new Set(target.steps.map(({ id }) => id));
-            for (const { id } of prior.steps)
+        if (prior) {
+          for (const field of ['steps', 'scenes', 'queries']) {
+            if (
+              target &&
+              !s.fields.includes(field) &&
+              !s.fields.includes('type')
+            )
+              continue;
+            const previous = Reflect.get(prior, field) as
+              | { id: string }[]
+              | undefined;
+            if (!previous) continue;
+            const next =
+              target &&
+              (Reflect.get(target, field) as { id: string }[] | undefined);
+            const retained = new Set(next?.map(({ id }) => id));
+            for (const { id } of previous)
               if (!retained.has(id)) storyChanges.businessSteps++;
           }
         }
@@ -503,7 +520,11 @@ export function differences(
           !flow || (flow.type === 'read_story' && flow.origin === 'ai_derived'),
       );
     add(
-      [s.target, s.base].some((flow) => flow && 'rootStoryId' in flow)
+      [s.target, s.base].some(
+        (flow) =>
+          flow &&
+          ('rootStoryId' in flow || ('assembly' in flow && flow.assembly)),
+      )
         ? 'journey'
         : 'story',
       s.id,
@@ -560,12 +581,9 @@ export function differences(
     )
       continue;
     for (const target of assumption.targetRefs) {
-      const prior = target.stepId
-        ? stepOf(before, target)
-        : storyOf(before, target.storyId);
-      const next = target.stepId
-        ? stepOf(after, target)
-        : storyOf(after, target.storyId);
+      const storyDiff = model.stories.find(({ id }) => id === target.storyId);
+      const prior = target.stepId ? stepOf(before, target) : storyDiff?.base;
+      const next = target.stepId ? stepOf(after, target) : storyDiff?.target;
       for (const id of target.ruleIds ?? []) {
         const item = changedRuleTerms.get(id);
         if (item) approvals.add(item);
@@ -684,7 +702,8 @@ export function differences(
       journey ??
       before.stories.find((s) => s.id === id) ??
       before.readStories.find((s) => s.id === id) ??
-      before.domainStories?.find((s) => s.id === id);
+      before.domainStories?.find((s) => s.id === id) ??
+      before.businessStories?.find((s) => s.id === id);
     if (!flow) continue;
     const item = {
       ref: refs.issue(journey ? 'journey' : 'story', id),

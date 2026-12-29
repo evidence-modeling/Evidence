@@ -149,8 +149,16 @@ function simulate(
   if (draft.domainStories)
     draft.domainStories = draft.domainStories.filter((s) => !removed.has(s.id));
   const rebind: string[] = [];
+  const authoredBusinessIds = new Set(
+    draft.businessStories?.map(({ id }) => id),
+  );
+  const protectedAssemblies: string[] = [];
   draft.journeys = draft.journeys.filter((j) => {
     if (removed.has(j.rootStoryId)) {
+      if (authoredBusinessIds.has(j.id)) {
+        protectedAssemblies.push(j.id);
+        return true;
+      }
       removed.add(j.id);
       return false;
     }
@@ -171,6 +179,10 @@ function simulate(
         !lost(b.targetRef),
     );
     if (!equalJsonData(previous, j)) {
+      if (authoredBusinessIds.has(j.id)) {
+        protectedAssemblies.push(j.id);
+        return true;
+      }
       if (options.deleteJourneys) {
         removed.add(j.id);
         return false;
@@ -275,12 +287,17 @@ function simulate(
       return true;
     });
   let validationError: string | undefined;
-  try {
-    deleteEntitiesMutator(draft, [...entities], { cascade: true });
-    if (validateModel) assertValidDomainModel(draft);
-  } catch (error) {
-    validationError = error instanceof Error ? error.message : String(error);
+  if (protectedAssemblies.length) {
+    validationError = `请先修改业务故事的装配：${protectedAssemblies.join('、')}`;
     blockers.add(validationError);
+  } else {
+    try {
+      deleteEntitiesMutator(draft, [...entities], { cascade: true });
+      if (validateModel) assertValidDomainModel(draft);
+    } catch (error) {
+      validationError = error instanceof Error ? error.message : String(error);
+      blockers.add(validationError);
+    }
   }
   return {
     draft,

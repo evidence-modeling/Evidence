@@ -310,6 +310,8 @@ export const entityReferences = (
   for (const read of document.readStories)
     if (
       read.primaryContextRef === entityId ||
+      read.rootEntityRef === entityId ||
+      read.inputs?.some(({ entityRef }) => entityRef === entityId) ||
       read.steps.some(
         (s) =>
           s.actorRef === entityId ||
@@ -351,13 +353,23 @@ export const entityReferences = (
         removable: false,
       });
   }
+  for (const story of document.businessStories ?? [])
+    if (Object.values(story.inputs).includes(entityId))
+      references.push({
+        id: story.id,
+        description: `business story '${story.id}' inputs`,
+        removable: false,
+      });
   for (const story of document.domainStories ?? [])
     if (
       story.contextRef === entityId ||
       story.rootEntityRef === entityId ||
+      story.inputs?.some(({ entityRef }) => entityRef === entityId) ||
       story.steps.some(
         (step) =>
-          step.entityRef === entityId || step.actingRoleRef === entityId,
+          step.entityRef === entityId ||
+          step.actingRoleRef === entityId ||
+          step.deniedActorRefs?.includes(entityId),
       )
     )
       references.push({
@@ -406,7 +418,8 @@ export const entityReferences = (
       if (
         [step.actorRef, step.targetActorRef, step.workObjectRef].includes(
           entityId,
-        )
+        ) ||
+        step.deniedActorRefs?.includes(entityId)
       )
         references.push({
           id: story.id,

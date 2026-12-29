@@ -100,10 +100,19 @@ const definitions = [
   defineModelOperator({
     ...operatorContracts.upsert_stories,
     plan: planStories,
-    summarize: ({ stories = [], journeys = [] }) => {
-      const count = stories.length + journeys.length;
+    summarize: ({ stories = [], journeys = [], storySources }) => {
+      const count =
+        stories.length + journeys.length + (storySources?.upsert?.length ?? 0);
+      const removed = storySources?.remove?.length ?? 0;
+      if (removed)
+        return count
+          ? `保存 ${count} 个、删除 ${removed} 个故事或旅程`
+          : `删除 ${removed} 个故事来源`;
       if (count > 1) return `保存 ${count} 个故事或旅程`;
-      const title = stories[0]?.story?.title ?? journeys[0]?.title;
+      const title =
+        stories[0]?.story?.title ??
+        journeys[0]?.title ??
+        storySources?.upsert?.[0]?.title;
       return title ? `保存演练「${title}」` : '保存故事演练';
     },
   }),

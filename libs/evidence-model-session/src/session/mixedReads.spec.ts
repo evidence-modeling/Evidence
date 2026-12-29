@@ -67,6 +67,37 @@ function paymentWithReads() {
   return { document, story, session };
 }
 
+it('synchronizes derived reads without accepting an authored replacement', () => {
+  const { document, story } = paymentWithReads();
+  const [derived, old] = document.readStories;
+  const authored: ReadStoryAST = {
+    ...old!,
+    origin: 'authored',
+    steps: [{ ...old!.steps[0]!, deniedActorRefs: [story.steps[0]!.actorRef] }],
+  };
+  const before = { ...document, readStories: [derived!, authored] };
+  const session = createModelSession({ document: before });
+  const replacement: ReadStoryAST = { ...derived!, title: '重新生成的查阅' };
+  const spoofed: ReadStoryAST = {
+    ...authored,
+    origin: 'ai_derived',
+    title: '覆盖已有授权',
+    steps: [{ ...authored.steps[0]!, deniedActorRefs: [] }],
+  };
+  session.syncReads([replacement, spoofed]);
+  const after = session.getDocument();
+  expect(after.readStories.find(({ id }) => id === authored.id)).toBe(authored);
+  expect(after.readStories).toContainEqual(replacement);
+  const version = session.version();
+  session.syncReads([replacement]);
+  expect(session.getDocument()).toBe(after);
+  expect(session.version()).toEqual(version);
+  expect(session.undo()).toBe(true);
+  expect(session.getDocument()).toBe(before);
+  expect(session.redo()).toBe(true);
+  expect(session.getDocument()).toBe(after);
+});
+
 it.each(['manifest', 'story'] as const)(
   'keeps an explicitly deleted companion read absent when a %s change refreshes other reads',
   (edit) => {
