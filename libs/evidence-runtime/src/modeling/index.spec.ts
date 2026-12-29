@@ -4,8 +4,16 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { startModelingHttp } from '@evidence/mcp/modeling';
+import { applyStorySources, storySources } from '@evidence/model-core';
+import {
+  createCatalogModel,
+  createFinanceReplayFixture,
+} from '@evidence/model-core/testing';
 import * as io from '@evidence/model-io';
-import { createEmptyDomainModel } from '@evidence/schema';
+import {
+  createEmptyDomainModel,
+  type DomainModelDocument,
+} from '@evidence/schema';
 import {
   ModelingExecuteResponseSchema,
   ModelingGetStateResponseSchema,
@@ -77,19 +85,22 @@ const lookup = (host: Host, id: string) =>
 function approve(host: Host) {
   return { ...host.proposal()!, approver: 'user', approved: true };
 }
-async function setup(fixture = false) {
+async function setup(fixture: boolean | DomainModelDocument = false) {
   const root = await mkdtemp(join(tmpdir(), 'eml-m2-'));
   roots.push(root);
-  const document = fixture
-    ? (
-        await readWorkspaceSnapshot(
-          resolve(
-            import.meta.dirname,
-            '../../../evidence-model-core/tests/fixtures/acceptance/procurement',
-          ),
-        )
-      ).document
-    : createEmptyDomainModel({ name: '专栏' });
+  const document =
+    typeof fixture !== 'boolean'
+      ? fixture
+      : fixture
+        ? (
+            await readWorkspaceSnapshot(
+              resolve(
+                import.meta.dirname,
+                '../../../evidence-model-core/tests/fixtures/acceptance/procurement',
+              ),
+            )
+          ).document
+        : createEmptyDomainModel({ name: '专栏' });
   await createWorkspace(root, document);
   let time = Date.now();
   const grant: ModelingGrant = {
@@ -168,6 +179,29 @@ Narrate(b,{id:"think",text:"小林考虑是否购买。"})`;
   });
   const found = await inspect(next, { view: 'search', query: '小林选课' });
   if (found.view !== 'search') throw Error('Missing story');
+  const opening = (await readWorkspaceSnapshot(root)).document
+    .businessStories![0]!;
+  const selected = (await next.focus({ flowId: opening.id }))!;
+  expect(selected.ref).toEqual(found.items[0]!.ref);
+  const narrative = await inspect(next, { view: 'sources', ref: selected.ref });
+  expect(narrative).toMatchObject({
+    items: [
+      {
+        ref: selected.ref,
+        field: 'scenes.browse.text',
+        value: '小林浏览专栏。',
+      },
+      {
+        ref: selected.ref,
+        field: 'scenes.think.text',
+        value: '小林考虑是否购买。',
+      },
+    ],
+  });
+  expect(await next.locate(selected.ref, selected.base)).toMatchObject({
+    kind: 'flow',
+    flowId: opening.id,
+  });
   const ref = found.items[0]!.ref;
   expect(
     await inspect(next, { view: 'detail', ref, fields: ['scene'] }),
@@ -800,9 +834,10 @@ it.each(['execute', 'approval', 'undo'] as const)(
       `ChangeStep(Step(FindStory(${JSON.stringify(story.title)}), "requested"), {narration:"卖方提出付款申请。"})`,
     );
     const storyChanges = {
-      businessStories: 1,
-      readStories: 0,
-      businessSteps: 1,
+      businessStories: 0,
+      domainStories: 0,
+      fulfillmentStories: 1,
+      operations: 1,
     };
     const original = path === 'undo' ? await execute(host, args) : undefined;
     if (path === 'approval') {
@@ -904,6 +939,7 @@ it('reconciles a lost acknowledgement from the expected source digest without ex
   const uncertain = await execute(host, args);
   expect(uncertain.status).toBe('unknown');
   expect(uncertain).not.toHaveProperty('committed');
+  expect(uncertain).not.toHaveProperty('storyChanges');
   const next = await open();
   const recovered = await lookup(next, args.operationId);
   expect(recovered).toMatchObject({
@@ -1377,6 +1413,119 @@ Perform(flow,agreement,{id:"agreed",actor:renter,target:owner,activity:"签约",
     ]),
   });
   await reopened.close();
+});
+
+it('maps a graph root slot to the exact bound return and preserves original graph navigation', async () => {
+  const { model } = createFinanceReplayFixture('shared');
+  const { host } = await setup(model);
+  const flowId = 'accounting';
+  const selected = (await host.focus({
+    flowId,
+    stepRef: 'root#finance-slot',
+  }))!;
+  const location = await host.locate(selected.ref, selected.base);
+  if (location?.kind !== 'step') throw Error('Expected a bound return');
+  expect(location.flowId).toBe(flowId);
+  expect(location.stepRef).toMatch(/#return$/);
+  expect(await host.focus(location)).toEqual(selected);
+  expect(await host.focus({ flowId, stepRef: 'root#return' })).toBeUndefined();
+});
+
+it('distinguishes repeated source scenes, standalone domain steps and stale or unauthorized handles', async () => {
+  const doc = createCatalogModel();
+  const set = storySources(doc);
+  const story = set.domainStories[0]!;
+  const flowId = 'publish-twice';
+  set.businessStories.push({
+    type: 'business_story',
+    id: flowId,
+    title: story.title,
+    provenance: 'record',
+    inputs: {},
+    scenes: ['first', 'second'].map((id) => ({
+      kind: 'domain',
+      sectionId: 'edition',
+      title: story.title,
+      storyRef: story.id,
+      bindings: {},
+      id,
+    })),
+  });
+  applyStorySources(doc, set);
+  const { grant, host } = await setup(doc);
+  grant.mode = 'R';
+  const target = { flowId, stepRef: 'second#new' };
+  const focus = (await host.focus(target))!;
+  const other = (await host.focus({ flowId, stepRef: 'first#new' }))!;
+  expect(focus.ref).not.toEqual(other.ref);
+  expect(await host.focus({ flowId, stepRef: 'publish#new' })).toBeUndefined();
+  const flow = (await host.focus({ flowId }))!;
+  const outline = await inspect(host, { view: 'outline', ref: flow.ref });
+  expect(outline).toMatchObject({
+    items: expect.arrayContaining([
+      expect.objectContaining({
+        title: target.stepRef,
+        ref: focus.ref,
+        parentRef: flow.ref,
+      }),
+    ]),
+  });
+  const sources = await inspect(host, {
+    view: 'sources',
+    ref: focus.ref,
+    fields: ['values.status'],
+  });
+  if (sources.view !== 'sources') throw Error(sources.view);
+  expect(sources).toMatchObject({
+    focus: { instancePath: ['second'], ref: focus.ref },
+    items: [
+      {
+        field: 'values.status',
+        value: 'draft',
+        origin: { step: focus.ref, instancePath: ['second'] },
+      },
+    ],
+  });
+  expect(await host.locate(sources.items[0]!.ref, focus.base)).toMatchObject(
+    target,
+  );
+  expect(
+    await host.port.call('rehearse', {
+      mode: 'replay',
+      ref: focus.ref,
+      base: focus.base,
+    }),
+  ).toMatchObject({
+    passed: true,
+    compiledCount: 4,
+    totalCount: 4,
+  });
+  const standalone = (await host.focus({
+    flowId: story.id,
+    stepRef: 'publish#new',
+  }))!;
+  expect(
+    await host.port.call('rehearse', {
+      mode: 'replay',
+      ref: standalone.ref,
+      base: standalone.base,
+    }),
+  ).toMatchObject({
+    passed: true,
+    compiledCount: 1,
+    totalCount: 1,
+  });
+  expect(
+    await host.port.call('rehearse', {
+      mode: 'what_if',
+      ref: focus.ref,
+      base: focus.base,
+      changes: [{ kind: 'missing_evidence', ref: other.ref }],
+    }),
+  ).toMatchObject({ status: 'denied' });
+  grant.contexts = [story.contextRef];
+  expect(await host.focus(target)).toBeUndefined();
+  expect(await host.locate(focus.ref, focus.base)).toBeUndefined();
 });
 
 it('runs the persisted procurement story, inspects a step and simulates missing evidence without saving', async () => {

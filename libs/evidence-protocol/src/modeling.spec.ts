@@ -39,9 +39,14 @@ function accepted(
   return parsed.request;
 }
 
-it('accepts story change counts on saved receipts and still accepts earlier events', () => {
+it('accepts optional source counts only on confirmed saves', () => {
   const checkpoint = { kind: 'checkpoint', id: operationId };
-  const storyChanges = { businessStories: 2, readStories: 2, businessSteps: 5 };
+  const storyChanges = {
+    businessStories: 1,
+    domainStories: 2,
+    fulfillmentStories: 1,
+    operations: 5,
+  };
   const changes = ['first', 'second', 'detail', 'collection'].map((id) => ({
     kind: 'story',
     id,
@@ -77,6 +82,21 @@ it('accepts story change counts on saved receipts and still accepts earlier even
   expect(
     ModelingWorkbenchEventSchema.parse({ ...earlierEvent, storyChanges }),
   ).toMatchObject({ storyChanges });
+  expect(
+    ModelingExecuteResponseSchema.safeParse({
+      status: 'unknown',
+      operationId,
+      operationRef: operation,
+      verification: { tool: 'inspect', view: 'operation' },
+      storyChanges,
+    }).success,
+  ).toBe(false);
+  expect(
+    ModelingWorkbenchEventSchema.safeParse({
+      ...earlierEvent,
+      storyChanges: { ...storyChanges, operations: -1 },
+    }).success,
+  ).toBe(false);
 });
 
 it('carries an optional Business prompt and a literal story suggestion in the existing protocol', () => {

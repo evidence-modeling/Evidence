@@ -3,6 +3,7 @@ import {
   diffDomainModels,
   projectRehearsalFacts,
   resolveStory,
+  storySources,
   type DomainGraph,
 } from '@evidence/model-core';
 import type {
@@ -17,6 +18,7 @@ import {
   isFulfillmentConfirmation,
   type DomainModelDocument as Document,
   type RelationshipAST,
+  type StorySet,
 } from '@evidence/schema';
 import { entityKind, type References } from './inspect.js';
 import {
@@ -221,6 +223,68 @@ function widensReceiptAcceptance(
     }
   }
   return false;
+}
+
+type Source = StorySet[keyof StorySet][number];
+type Operations = Exclude<Source, { type: 'business_story' }>['steps'];
+
+function changedOperations(before: Operations, after: Operations) {
+  const retained = new Set(after.map(({ id }) => id));
+  const previous = new Map<string, Operations[number]>();
+  for (const step of before)
+    if (retained.has(step.id)) previous.set(step.id, step);
+  // Compare relative order only among survivors. An insertion should not
+  // also count every operation that follows it as a move.
+  let changes = before.length - previous.size;
+  const order = previous.keys();
+  for (const step of after) {
+    const prior = previous.get(step.id);
+    if (!prior) {
+      changes++;
+      continue;
+    }
+    if (order.next().value !== step.id || !equalJsonData(prior, step))
+      changes++;
+  }
+  return changes;
+}
+
+function sourceChanges(before: Document, after: Document): StoryChanges {
+  const base = storySources(before);
+  const target = storySources(after);
+  const counts = {
+    businessStories: 0,
+    domainStories: 0,
+    fulfillmentStories: 0,
+    operations: 0,
+  };
+  for (const kind of [
+    'businessStories',
+    'domainStories',
+    'fulfillmentStories',
+  ] as const) {
+    const previous = new Map<string, Source>();
+    for (const story of base[kind]) previous.set(story.id, story);
+    for (const story of target[kind]) {
+      const prior = previous.get(story.id);
+      previous.delete(story.id);
+      if (equalJsonData(prior, story)) continue;
+      counts[kind]++;
+      if ('steps' in story)
+        counts.operations +=
+          prior && 'steps' in prior
+            ? changedOperations(prior.steps, story.steps)
+            : story.steps.length;
+    }
+    counts[kind] += previous.size;
+    for (const story of previous.values())
+      if ('steps' in story) counts.operations += story.steps.length;
+  }
+  return counts.businessStories ||
+    counts.domainStories ||
+    counts.fulfillmentStories
+    ? counts
+    : undefined;
 }
 
 export function differences(
@@ -475,7 +539,11 @@ export function differences(
     )
       approvals.add(changedRows.get(r.id)!);
   }
-  let storyChanges: StoryChanges;
+  // Keep the execution diff for review and authorization. Only the projected
+  // sources own counts, including standalone queries classified by context.
+  const storyChanges = model.stories.length
+    ? sourceChanges(before, after)
+    : undefined;
   const recordedScenes = new Set(
     before.businessStories?.flatMap((story) =>
       story.provenance === 'record'
@@ -487,37 +555,6 @@ export function differences(
   );
   for (const s of model.stories) {
     if (s.changeType === 'unchanged') continue;
-    const type = (s.target ?? s.base)?.type;
-    if (type && type !== 'journey') {
-      storyChanges ??= { businessStories: 0, readStories: 0, businessSteps: 0 };
-      if (type === 'read_story') storyChanges.readStories++;
-      else {
-        storyChanges.businessStories++;
-        // The model diff reports changed steps that survive in the target only.
-        storyChanges.businessSteps += s.changedStepIds.length;
-        const { base: prior, target } = s;
-        if (prior) {
-          for (const field of ['steps', 'scenes', 'queries']) {
-            if (
-              target &&
-              !s.fields.includes(field) &&
-              !s.fields.includes('type')
-            )
-              continue;
-            const previous = Reflect.get(prior, field) as
-              | { id: string }[]
-              | undefined;
-            if (!previous) continue;
-            const next =
-              target &&
-              (Reflect.get(target, field) as { id: string }[] | undefined);
-            const retained = new Set(next?.map(({ id }) => id));
-            for (const { id } of previous)
-              if (!retained.has(id)) storyChanges.businessSteps++;
-          }
-        }
-      }
-    }
     const recorded = [s.target, s.base].some(
       (flow) => flow && 'provenance' in flow && flow.provenance === 'record',
     );

@@ -16,7 +16,6 @@ import {
   createStoryIndex,
   indexStoryReview,
   pendingAssumptionsOf,
-  storySources,
   type StoryIndex,
 } from '@evidence/model-core';
 import type { PlanScope } from '@evidence/model-core/change-plan';
@@ -37,9 +36,11 @@ import {
   inspectRelatedDeclarations,
   inspectRuleScope,
   inspectSourceFocus,
+  inspectStorySources,
   inspectSources,
   occurrenceKey,
 } from './inspectEvidence.js';
+import { SourceStories } from './sourceStories.js';
 
 type Query = Exclude<
   Extract<ModelingRequest, { name: 'inspect' }>['arguments'],
@@ -58,6 +59,12 @@ export class References {
   private issued = new Map<string, { kind: Ref['kind']; key: string }>();
   private cursors = new Map<string, { query: string; offset: number }>();
   private traces?: { digest: string; index: StoryIndex };
+  private sources?: { digest: string; index: SourceStories };
+  sourceStories(doc: Document, base: ModelingBase) {
+    if (this.sources?.digest !== base.digest)
+      this.sources = { digest: base.digest, index: new SourceStories(doc) };
+    return this.sources.index;
+  }
   storyIndex(doc: Document, base: ModelingBase): StoryIndex {
     if (this.traces?.digest !== base.digest)
       this.traces = { digest: base.digest, index: createStoryIndex(doc) };
@@ -119,7 +126,7 @@ export function entityKind(category: string) {
       ? 'role'
       : 'entity';
 }
-function catalog(doc: Document, scope: PlanScope) {
+function catalog(doc: Document, scope: PlanScope, sources?: SourceStories) {
   const all = scope.contexts === 'all';
   const rows = new Map<string, Item>();
   const add = (item: Item) => rows.set(item.key, item);
@@ -153,7 +160,7 @@ function catalog(doc: Document, scope: PlanScope) {
         value: all ? r : { kind: r.kind, label: r.label },
         parent: r.sourceRef,
       });
-  if (all) {
+  if (sources) {
     for (const r of doc.rules)
       add({
         key: r.id,
@@ -170,19 +177,19 @@ function catalog(doc: Document, scope: PlanScope) {
         value: s,
         provenance: s.provenance,
       });
-    for (const story of [...(doc.domainStories ?? []), ...doc.readStories]) {
-      if (story.type === 'read_story' && story.fulfillmentStoryRef) continue;
-      add({ key: story.id, kind: 'story', title: story.title, value: story });
-    }
-    for (const story of doc.businessStories ?? [])
+    for (const story of sources.stories.values()) {
+      if (rows.has(story.id)) continue;
       add({
         key: story.id,
         kind: 'story',
         title: story.title,
         value: story,
         provenance:
-          story.provenance === 'simulation' ? 'simulation' : undefined,
+          'provenance' in story && story.provenance === 'simulation'
+            ? 'simulation'
+            : undefined,
       });
+    }
     for (const j of doc.journeys)
       add({ key: j.id, kind: 'journey', title: j.title, value: j });
     for (const a of doc.assumptions ?? [])
@@ -205,17 +212,29 @@ export async function inspect(
   args: Query,
   sourcePaths: ReadonlyMap<string, string>,
 ) {
-  const rows = catalog(doc, scope);
+  const sources =
+    scope.contexts === 'all' ? refs.sourceStories(doc, base) : undefined;
+  const rows = catalog(doc, scope, sources);
   const key = args.ref ? refs.resolve(args.ref) : doc.manifest.id;
   const stale = { status: 'stale', base, reason: 'reference.expired' };
   const denied = { status: 'denied', reason: 'view.unavailable' };
   if (!key) return stale;
   const all = scope.contexts === 'all';
   const storyIndex = () => refs.storyIndex(doc, base);
+  const isFact =
+    all && args.ref && ['step', 'example', 'source'].includes(args.ref.kind);
+  const source = isFact ? sources?.occurrence(key) : undefined;
   const occurrence =
-    all && args.ref && ['step', 'example', 'source'].includes(args.ref.kind)
-      ? findOccurrence(storyIndex().flows, key)
-      : undefined;
+    isFact && !source ? findOccurrence(storyIndex().flows, key) : undefined;
+  if (source && args.ref)
+    rows.set(key, {
+      key,
+      kind: args.ref.kind,
+      title: source.item.ref,
+      value: source.item.step,
+      parent: source.path.flow.id,
+      provenance: source.item.provenance,
+    });
   if (occurrence && args.ref)
     rows.set(key, {
       key,
@@ -227,6 +246,11 @@ export async function inspect(
     });
   const focus = rows.get(key);
   if (!focus || (args.ref && args.ref.kind !== focus.kind)) return stale;
+  const path =
+    source?.path ??
+    (focus.kind === 'story' || focus.kind === 'journey'
+      ? sources?.path(key)
+      : undefined);
   const ref = (row: Item) => refs.issue(row.kind, row.key);
   const page = (items: unknown[]) => refs.page(args, base, items);
   if (args.view === 'relationships') {
@@ -316,9 +340,22 @@ export async function inspect(
   if (args.view === 'outline' || args.view === 'search') {
     const depth = args.depth ?? 2;
     if (all && (focus.kind === 'story' || focus.kind === 'journey')) {
-      const flow = storyIndex().flows.find(
-        (f) => f.flowId === key && f.source === 'authored',
-      );
+      const flow =
+        !path &&
+        storyIndex().flows.find(
+          (f) => f.flowId === key && f.source === 'authored',
+        );
+      if (path)
+        for (const item of path.steps.values()) {
+          rows.set(item.key, {
+            key: item.key,
+            kind: 'step',
+            title: item.ref,
+            parent: key,
+            value: item.step,
+            provenance: item.provenance,
+          });
+        }
       if (flow)
         for (const step of flow.steps) {
           const id = occurrenceKey(flow, step.ref);
@@ -378,6 +415,28 @@ export async function inspect(
         type: Array.isArray(value) ? 'array' : typeof value,
         value,
       }));
+  if (path && args.view === 'sources') {
+    if (
+      path.flow.type === 'business_story' &&
+      path.flow.assembly?.status === 'NEEDS_REBIND'
+    )
+      return stale;
+    const evidence = inspectStorySources(
+      storyIndex().graph,
+      path,
+      source?.item,
+      focus.kind !== 'source' && args.depth !== 0,
+      refs,
+      include,
+    );
+    const result = page(evidence.items);
+    return result.data &&
+      focus.kind === 'step' &&
+      !args.cursor &&
+      evidence.focus
+      ? { ...result, data: { ...result.data, focus: evidence.focus } }
+      : result;
+  }
   if (
     args.view === 'sources' &&
     (occurrence || focus.kind === 'story' || focus.kind === 'journey')
@@ -423,12 +482,12 @@ export async function inspect(
         !['steps', 'fixtures'].includes(name) &&
         JSON.stringify(value).length <= 4096,
     );
-    if (all && focus.kind === 'story' && args.view === 'detail') {
-      const sources = storySources(doc);
-      const story =
-        sources.businessStories.find((s) => s.id === key) ??
-        sources.domainStories.find((s) => s.id === key) ??
-        sources.fulfillmentStories.find((s) => s.id === key);
+    if (
+      all &&
+      (focus.kind === 'story' || focus.kind === 'journey') &&
+      args.view === 'detail'
+    ) {
+      const story = sources?.stories.get(key);
       if (story) {
         if (include('sourceType'))
           data.push({ name: 'sourceType', type: 'string', value: story.type });

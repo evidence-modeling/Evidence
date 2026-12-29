@@ -7,7 +7,12 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createStoryIndex } from '@evidence/model-core';
+import {
+  applyStorySources,
+  createStoryIndex,
+  storySources,
+} from '@evidence/model-core';
+import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import { ModelTransactionUnknownError } from '@evidence/model-io';
 import { createHarnessTelemetry } from '@evidence/agent';
 import { createEmptyDomainModel, digestCanonicalJson } from '@evidence/schema';
@@ -504,7 +509,12 @@ it.each([
       {
         operationId,
         base: { revision: 1 },
-        storyChanges: { businessStories: 1, businessSteps: 1 },
+        storyChanges: {
+          businessStories: 0,
+          domainStories: 0,
+          fulfillmentStories: 1,
+          operations: 1,
+        },
       },
     ]);
     expect(events.at(-1)).toMatchObject({
@@ -785,6 +795,71 @@ it('attributes a direct overlapping editor overwrite and saved checkpoint undo t
     { kind: 'undo_ai_write', turnId: untouched },
   ]);
 });
+
+it('counts a source operation once even when a scene is repeated', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root);
+  cleanups.push(() => editor.close(true));
+  const taskId = randomUUID();
+  const events: ModelingWorkbenchEvent[] = [];
+  const task = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: taskId,
+      subject: 'desktop-modeler',
+      mode: 'W',
+      contexts: 'all',
+      approver: taskId,
+      createContexts: true,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify: (event) => events.push(event),
+  });
+  cleanups.push(() => task.close());
+  await task.run(randomUUID(), {
+    kind: 'eml',
+    intent: 'apply',
+    program: `${firstDraft}
+const visitor = Role(domain, "访客", {kind:"party"})
+const course = Resource("课程", {domain:domain, fields:{name:Text()}})
+const browse = DomainStory("选课", {context:domain, root:course})
+List(browse, course, {id:"list", actor:visitor, activity:"浏览课程", scope:"public"})
+const purchase = BusinessStory("小林购课", {provenance:"simulation"})
+Scene(purchase, browse, {id:"visit"})
+Narrate(purchase, {id:"pause", text:"小林想再考虑一天。"})
+Scene(purchase, browse, {id:"return"})
+Scene(purchase, flow, {id:"buy"})`,
+  });
+  expect(
+    events.find((event) => event.kind === 'model.committed'),
+  ).toMatchObject({
+    storyChanges: {
+      businessStories: 1,
+      domainStories: 1,
+      fulfillmentStories: 1,
+      operations: 2,
+    },
+  });
+  expect(
+    events.find((e) => e.kind === 'task.activity' && e.status === 'completed'),
+  ).toMatchObject({
+    items: expect.arrayContaining([
+      expect.objectContaining({
+        operator: 'author_sources',
+        label: '编排业务故事',
+        detail: '小林购课',
+      }),
+      expect.objectContaining({
+        operator: 'author_sources',
+        label: '编排领域故事',
+        detail: '选课',
+      }),
+      expect.objectContaining({ label: '编排履约故事', detail: '签约' }),
+    ]),
+  });
+});
+
 it('previews separately, repairs an actual invalid working draft and shares hand-edit history and durable undo', async () => {
   const { root } = await workspace();
   const editor = await openEditor(root);
@@ -1831,6 +1906,104 @@ it('isolates host tasks by owner, replays a real story and rejects expired sourc
   expect(await request('modeling.locate', locator)).toMatchObject({
     data: { location: null },
   });
+});
+
+it('returns to the selected source scene and locates the actual missing-evidence block without saving', async () => {
+  const model = createRehearsablePaymentModel();
+  const set = storySources(model);
+  const payment = set.fulfillmentStories[0]!;
+  const [sign, request] = payment.steps;
+  const flowId = 'recorded';
+  set.businessStories.push({
+    type: 'business_story',
+    id: flowId,
+    title: payment.title,
+    provenance: 'record',
+    inputs: {},
+    scenes: [
+      {
+        kind: 'fulfillment',
+        id: 'sale',
+        sectionId: 'sale',
+        title: payment.title,
+        storyRef: payment.id,
+        bindings: {},
+      },
+    ],
+  });
+  applyStorySources(model, set);
+  const root = await mkdtemp(join(tmpdir(), 'evidence-scenes-'));
+  roots.add(root);
+  await createWorkspace(root, model, { githubWorkflows: false });
+  const before = await workspaceFingerprint(root);
+  const editor = await openEditor(root);
+  cleanups.push(() => editor.close(true));
+  const taskId = randomUUID();
+  const selection = { flowId, stepRef: `sale#${request!.id}` };
+  const grant = {
+    task: taskId,
+    client: editor.state().sessionId,
+    subject: 'reader',
+    mode: 'R' as const,
+    contexts: 'all' as 'all' | string[],
+    createContexts: false,
+    expires: Number.MAX_SAFE_INTEGER,
+  };
+  const task = await openModelingWorkbench(editor, {
+    taskId,
+    selection,
+    authorize: () => grant,
+    notify: () => undefined,
+  });
+  cleanups.push(() => task.close());
+  await task.run(randomUUID(), { kind: 'replay' });
+  const { events } = ModelingWorkbenchSnapshotSchema.parse(task.snapshot());
+  expect(
+    events.find((event) => event.kind === 'rehearsal.finished'),
+  ).toMatchObject({
+    passed: true,
+    totalCount: 2,
+    compiledCount: 2,
+  });
+  const output = events.find((event) => event.kind === 'source.resolved')!;
+  const source = output.sources.at(-1)!;
+  expect(
+    await task.locate(output.base, source.ref, source.field),
+  ).toMatchObject(selection);
+  const omitted = `sale#${sign!.id}`;
+  await task.run(randomUUID(), { kind: 'what_if', omit: [omitted] });
+  const simulation = task
+    .snapshot()
+    .events.findLast((event) => event.kind === 'rehearsal.finished')!;
+  expect(simulation).toMatchObject({
+    mode: 'what_if',
+    passed: false,
+    provenance: 'simulation',
+  });
+  expect(
+    await task.locate(simulation.base, simulation.firstFailure!, 'rehearsal'),
+  ).toMatchObject(selection);
+  const diff = simulation.differences!.find(
+    (item) => item.field === 'evidence',
+  )!;
+  expect(
+    await task.locate(simulation.base, diff.ref, 'rehearsal'),
+  ).toMatchObject({ flowId, stepRef: omitted });
+  await task.run(randomUUID(), { kind: 'replay', wholeFlow: true });
+  expect(
+    task
+      .snapshot()
+      .events.findLast((event) => event.kind === 'rehearsal.finished'),
+  ).toMatchObject({
+    passed: true,
+    totalCount: 3,
+    compiledCount: 3,
+  });
+  expect(await workspaceFingerprint(root)).toBe(before);
+  grant.contexts = [payment.contextRef];
+  expect(
+    await task.locate(output.base, source.ref, source.field),
+  ).toBeUndefined();
 });
 
 it('does not upgrade a discussion task when its writable editor switches to editing', async () => {

@@ -1510,7 +1510,11 @@ export async function openModelingWorkbench(
             (event.kind === 'rehearsal.finished' &&
               field === 'rehearsal' &&
               ref.kind === 'step' &&
-              event.firstFailure?.id === ref.id &&
+              (event.firstFailure?.id === ref.id ||
+                event.differences?.some(
+                  (change) =>
+                    change.ref.kind === 'step' && change.ref.id === ref.id,
+                )) &&
               !!event.stepLocations?.[ref.id]) ||
             (event.kind === 'source.resolved' &&
               event.sources.some(

@@ -127,6 +127,7 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
                 'revoke_representation',
                 'declare_fields',
                 'rename',
+                'author_sources',
                 'story',
                 'journey',
                 'spawn_variation',

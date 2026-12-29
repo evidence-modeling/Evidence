@@ -23,6 +23,7 @@ import {
   type RuleAST,
 } from '@evidence/schema';
 import type { References } from './inspect.js';
+import type { SourcePath, SourceStep } from './sourceStories.js';
 
 type Inspection = Extract<
   output<typeof ModelingInspectResponseSchema>,
@@ -164,6 +165,103 @@ export function inspectRelatedDeclarations(
 }
 
 type SourceFocus = Extract<Page, { view: 'sources' }>['focus'];
+
+export function inspectStorySources(
+  graph: DomainGraph,
+  { flow, steps }: SourcePath,
+  selected: SourceStep | undefined,
+  upstream: boolean,
+  refs: References,
+  include: (name: string) => boolean,
+) {
+  const journey = flow.type === 'business_story' && flow.assembly;
+  const flowRef = refs.issue(journey ? 'journey' : 'story', flow.id);
+  const items: Items<'sources'> = [];
+  const scope = selected && new Set([selected.ref]);
+  if (scope && upstream)
+    for (const key of scope)
+      for (const parent of steps.get(key)!.dependencies) scope.add(parent);
+  if (!selected && flow.type === 'business_story')
+    for (const scene of flow.scenes) {
+      const field = `scenes.${scene.id}.text`;
+      if (scene.kind === 'narrative' && include(field))
+        items.push({
+          ref: flowRef,
+          field,
+          fieldLabel: scene.title,
+          value: scene.text,
+          ...(flow.provenance === 'simulation' && { provenance: 'simulation' }),
+        });
+    }
+  for (const item of steps.values()) {
+    if (scope && !scope.has(item.ref)) continue;
+    const { key, step, story, entityId, sceneId, provenance } = item;
+    const ref = refs.issue('source', key);
+    const origin = {
+      flow: flowRef,
+      story: refs.issue('story', story.id),
+      step: refs.issue('step', key),
+      evidence: refs.issue(
+        graph.getEntity(entityId)?.category === 'role' ? 'role' : 'entity',
+        entityId,
+      ),
+      instancePath: [sceneId],
+      valueSource: { kind: 'authored' as const },
+    };
+    const add = (field: string, value: unknown, name?: string) => {
+      if ((!include(field) && !(name && include(name))) || !isJsonValue(value))
+        return;
+      const attribute = name ? graph.attribute(entityId, name) : undefined;
+      items.push({
+        ref,
+        field,
+        value: value as Items<'sources'>[number]['value'],
+        origin,
+        provenance,
+        fieldLabel: attribute?.label,
+        valueType: field === 'asOf' ? 'timestamp' : attribute?.valueType,
+      });
+    };
+    add('activity', step.activity);
+    add('operation', step.operation);
+    if (step.asOf) add('asOf', step.asOf);
+    if ('values' in step)
+      for (const [name, value] of Object.entries(step.values ?? {}))
+        add(`values.${name}`, value, name);
+    for (const [name, value] of Object.entries(step.expect ?? {}))
+      add(`expect.${name}`, value);
+  }
+  let focus: SourceFocus;
+  if (selected) {
+    const describe = (item: SourceStep) => ({
+      ref: refs.issue('step', item.key),
+      evidence: graph.getEntity(item.entityId)?.label ?? item.entityId,
+      activity: item.step.activity,
+      provenance: item.provenance,
+    });
+    const previous = [],
+      next = [];
+    for (const item of steps.values()) {
+      if (previous.length < 4 && selected.dependencies.has(item.ref))
+        previous.push(describe(item));
+      if (next.length < 4 && item.dependencies.has(selected.ref))
+        next.push(describe(item));
+    }
+    focus = {
+      ...describe(selected),
+      flow: flowRef,
+      flowTitle: flow.title,
+      story: refs.issue('story', selected.story.id),
+      storyTitle: selected.story.title,
+      stepId: selected.step.id,
+      actor: graph.getEntity(selected.step.actorRef)?.label,
+      instancePath: [selected.sceneId],
+      previous,
+      next,
+    };
+  }
+  return { items, focus };
+}
 export function inspectSourceFocus(
   graph: DomainGraph,
   { flow, fact }: Occurrence,

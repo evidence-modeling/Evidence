@@ -192,12 +192,13 @@ export const ModelingCommitSchema = z.strictObject({
   committed: z.literal(true),
   base: ModelingBaseSchema,
   changes: z.array(ModelingRefSchema).min(1),
-  // Includes additions, updates and removals, not all steps in the affected stories.
+  // Source additions, edits and removals. Operations include reads, never scenes.
   storyChanges: z
     .strictObject({
       businessStories: count,
-      readStories: count,
-      businessSteps: count,
+      domainStories: count,
+      fulfillmentStories: count,
+      operations: count,
     })
     .optional(),
   checkpoint: ModelingCheckpointRefSchema,

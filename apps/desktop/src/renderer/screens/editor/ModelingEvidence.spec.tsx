@@ -170,14 +170,15 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
   current.changes.push(
     { kind: 'story', id: 'story-handle' },
     { kind: 'story', id: 'another-business-story' },
-    { kind: 'story', id: 'detail-read-story' },
-    { kind: 'story', id: 'collection-read-story' },
+    { kind: 'story', id: 'domain-story' },
+    { kind: 'story', id: 'fulfillment-story' },
     { kind: 'relationship', id: 'relation-handle' },
   );
   current.storyChanges = {
     businessStories: 2,
-    readStories: 2,
-    businessSteps: 6,
+    domainStories: 1,
+    fulfillmentStories: 1,
+    operations: 6,
   };
   const failure: Turn['rehearsals'][number] = {
     ...envelope(6, 11),
@@ -246,7 +247,7 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
   const latest = within(screen.getByRole('region', { name: '已保存版本 11' }));
   expect(older.getByText('模型回放通过 · 4/4 步')).toBeVisible();
   expect(older.getByText('模型有新版本，待重新核算。')).toBeVisible();
-  expect(older.queryByText(/业务故事|业务步骤/u)).not.toBeInTheDocument();
+  expect(older.queryByText(/业务故事|领域故事|履约故事|个操作/u)).toBeNull();
   expect(latest.getByText('模型回放未通过 · 3/4 步')).toBeVisible();
   expect(
     latest.getByText(
@@ -254,15 +255,18 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
     ),
   ).toBeVisible();
   expect(latest.getByText('开通阅读时还没有到账凭证。')).toBeVisible();
-  expect(latest.getByText('变更 2 个业务故事 · 6 个业务步骤')).toBeVisible();
-  expect(latest.getByText('另有 2 个查阅故事')).toBeVisible();
+  expect(
+    latest.getByText(
+      '变更 2 个业务故事 · 1 个领域故事 · 1 个履约故事 · 6 个操作',
+    ),
+  ).toBeVisible();
   expect(latest.getByText('6 个模型对象变更')).not.toBeVisible();
   expect(latest.queryByText('另一基线缺少签收记录。')).not.toBeInTheDocument();
   expect(screen.getByText('另一基线缺少签收记录。')).toBeVisible();
   fireEvent.click(older.getByText('查看差异', { exact: true }));
   fireEvent.click(latest.getByText('查看差异', { exact: true }));
   expect(latest.getByText('6 个模型对象变更')).toBeVisible();
-  expect(latest.getByText('1 个步骤、4 条故事记录、1 条关系')).toBeVisible();
+  expect(latest.getByText('其中：1 个步骤、1 条关系')).toBeVisible();
   expect(older.getByText('银行转账', { exact: true })).toBeVisible();
   expect(latest.getByText('扫码支付', { exact: true })).toBeVisible();
   expect(
@@ -300,7 +304,12 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
 
 it('shows a saved check failure without turning a check into a replay result', () => {
   const saved = commit(2, 11, 'save-with-checks');
-  saved.storyChanges = { businessStories: 1, readStories: 0, businessSteps: 0 };
+  saved.storyChanges = {
+    businessStories: 1,
+    domainStories: 0,
+    fulfillmentStories: 0,
+    operations: 0,
+  };
   saved.checks = [
     { code: 'persistence.reread', passed: true },
     { code: 'rehearsal.replay', passed: false },
@@ -308,7 +317,7 @@ it('shows a saved check failure without turning a check into a replay result', (
   setup({ commits: [saved] });
   expect(screen.getByText('已保存版本 11')).toBeVisible();
   expect(screen.getByText('变更 1 个业务故事')).toBeVisible();
-  expect(screen.queryByText(/业务步骤|模型回放/u)).not.toBeInTheDocument();
+  expect(screen.queryByText(/个操作|领域故事|履约故事|模型回放/u)).toBeNull();
   expect(screen.getByRole('alert')).toHaveTextContent(
     '已保存，但保存后检查未通过',
   );
@@ -517,6 +526,40 @@ it('shows archived source evidence read-only even at the current revision', () =
   expect(sourceAttribute).not.toHaveBeenCalled();
 });
 
+it('keeps a source plan provisional while publication is unknown', () => {
+  render(
+    <ol>
+      <ModelingActivity
+        running={false}
+        engineering
+        activity={{
+          ...envelope(3, 11),
+          kind: 'task.activity',
+          activityId: 'write',
+          phase: 'tool',
+          status: 'completed',
+          label: '核对 1 项建模调整',
+          toolName: 'execute',
+          outcome: 'unknown',
+          items: [
+            {
+              category: 'write',
+              operator: 'author_sources',
+              label: '编排领域故事',
+              detail: '开通权益',
+            },
+          ],
+        }}
+      />
+    </ol>,
+  );
+  expect(screen.getByText(/写入结果待查证/u)).toBeVisible();
+  const group = screen.getByRole('list', { name: '故事编排' });
+  expect(group).toHaveTextContent('拟编排领域故事 · 开通权益');
+  expect(group).toHaveTextContent('author_sources');
+  expect(screen.queryByText(/已保存/u)).not.toBeInTheDocument();
+});
+
 it('groups evolution activity under business relationships and stories', () => {
   render(
     <ol>
@@ -553,7 +596,7 @@ it('groups evolution activity under business relationships and stories', () => {
   expect(screen.getByText('业务关系与授权').parentElement).toHaveTextContent(
     '《验收确认》接收《复测回执》',
   );
-  expect(screen.getByText('故事与旅程').parentElement).toHaveTextContent(
+  expect(screen.getByText('故事编排').parentElement).toHaveTextContent(
     '《验收》与《复测》',
   );
   expect(

@@ -1633,6 +1633,21 @@ export async function openModelingWorkspace(
           ['source', 'step', 'example'].includes(ref.kind) &&
           live?.contexts === 'all'
         ) {
+          const source = refs.sourceStories(doc, base).occurrence(key);
+          if (source) {
+            const { path, item } = source;
+            if (
+              path.flow.type === 'business_story' &&
+              path.flow.assembly?.status === 'NEEDS_REBIND'
+            )
+              return;
+            return {
+              kind: 'step',
+              flowId: path.flow.id,
+              stepRef: item.ref,
+              title: item.step.activity,
+            };
+          }
           const occurrence = findOccurrence(
             refs.storyIndex(doc, base).flows,
             key,
@@ -1669,10 +1684,7 @@ export async function openModelingWorkspace(
           ref.kind === 'journey'
             ? doc.journeys.find((j) => j.id === key)
             : ref.kind === 'story'
-              ? (doc.stories.find((s) => s.id === key) ??
-                doc.businessStories?.find((s) => s.id === key) ??
-                doc.domainStories?.find((s) => s.id === key) ??
-                doc.readStories.find((s) => s.id === key))
+              ? refs.sourceStories(doc, base).stories.get(key)
               : undefined;
         if (flow) return { kind: 'flow', flowId: key, title: flow.title };
         if (ref.kind === 'rule') {
@@ -1716,21 +1728,64 @@ export async function openModelingWorkspace(
     async locate(ref: ModelingRef, base: ModelingBase) {
       return (await locateMany([ref], base))?.[0];
     },
-    async focus(selection: { flowId: string; stepRef?: string }) {
+    async focus({ flowId, stepRef }: { flowId: string; stepRef?: string }) {
       const g = grant();
       if (!g || g.contexts !== 'all') return;
       return workspace.run(async (current) => {
-        update(current, g);
+        const live = grant();
+        if (!live || digest(live) !== digest(g)) return;
+        update(current, live);
+        const doc = current.snapshot.document;
+        const sources = refs.sourceStories(doc, current.base);
+        const path = sources.path(flowId);
+        if (path) {
+          const item =
+            stepRef === undefined ? undefined : path.steps.get(stepRef);
+          if (stepRef !== undefined && !item) return;
+          const journey =
+            path.flow.type === 'business_story' && path.flow.assembly;
+          return {
+            base: current.base,
+            ref: item
+              ? refs.issue('step', item.key)
+              : refs.issue(journey ? 'journey' : 'story', flowId),
+            title: path.flow.title,
+          };
+        }
         const flow = refs
-          .storyIndex(current.snapshot.document, current.base)
-          .flows.find(
-            (f) => f.flowId === selection.flowId && f.source === 'authored',
-          );
+          .storyIndex(doc, current.base)
+          .flows.find((f) => f.flowId === flowId && f.source === 'authored');
         if (!flow) return;
-        const step =
-          selection.stepRef &&
-          flow.steps.find((s) => s.ref === selection.stepRef);
-        if (selection.stepRef && !step) return;
+        let step = flow.steps.find((s) => s.ref === stepRef);
+        if (!step && flow.journey && stepRef?.startsWith('root#')) {
+          const business = sources.stories.get(flowId);
+          if (business?.type !== 'business_story') return;
+          const root = business.assembly?.rootStoryRef;
+          if (
+            !business.scenes.some(
+              (scene) =>
+                scene.kind === 'fulfillment' &&
+                scene.id === 'root' &&
+                scene.storyRef === root,
+            )
+          )
+            return;
+          const slot = stepRef.slice(5);
+          const binding = business.assembly?.roleBindings?.find(
+            ({ slotStepRef }) =>
+              slotStepRef === slot || slotStepRef === `${root}#${slot}`,
+          );
+          step = flow.steps.find((s) =>
+            binding
+              ? s.storyId === binding.providerStoryId &&
+                s.stepId === binding.returnStepId &&
+                s.callStack?.length === 1 &&
+                s.callStack[0]?.parentStoryId === root &&
+                s.callStack[0]?.slotStepId === slot
+              : s.origin === 'local' && s.storyId === root && s.stepId === slot,
+          );
+        }
+        if (stepRef !== undefined && !step) return;
         return {
           base: current.base,
           ref: step

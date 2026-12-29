@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
+import { applyStorySources, storySources } from '@evidence/model-core';
 import {
   createEmptyDomainModel,
   type DomainStoryAST,
-  type ReadStoryAST,
+  type StorySet,
 } from '@evidence/schema';
 import { differences } from './changes.js';
 import { References } from './inspect.js';
@@ -22,26 +23,6 @@ const workStory = (id: string, ...steps: string[]): DomainStoryAST => ({
     basedOn: [],
     values: {},
   })),
-});
-
-const readStory = (
-  id: string,
-  origin: ReadStoryAST['origin'],
-): ReadStoryAST => ({
-  type: 'read_story',
-  id,
-  title: id,
-  origin,
-  primaryContextRef: 'context',
-  steps: [
-    {
-      id: 'consult',
-      sequence: 1,
-      actorRef: 'buyer',
-      readKind: 'canonical_detail',
-      targetEntityRef: 'contract',
-    },
-  ],
 });
 
 it.each(['record', 'simulation'] as const)(
@@ -80,13 +61,19 @@ it.each(['record', 'simulation'] as const)(
     after.stories[0]!.steps[0]!.activity = '代签';
     after.businessStories![0]!.scenes[0]!.title = '同意';
     const result = differences(before, after, [], new References());
+    expect(result.storyChanges).toEqual({
+      businessStories: 1,
+      domainStories: 0,
+      fulfillmentStories: 1,
+      operations: 1,
+    });
     expect(result.requiredApprovals.map((row) => row.summary).sort()).toEqual(
       provenance === 'record' ? ['修改 · purchase', '修改 · 订单'] : [],
     );
   },
 );
 
-it('separates business steps from explicit query edits regardless of origin', () => {
+it('counts an assembled business story and both sides of fulfillment removals', () => {
   const initial = createEmptyDomainModel({ name: '合同' });
   const amended = workStory('amended', 'sign', 'confirm', 'archive');
   const removed = workStory('removed', 'sign', 'archive');
@@ -94,7 +81,6 @@ it('separates business steps from explicit query edits regardless of origin', ()
   const before = {
     ...initial,
     stories: [amended, removed, unchanged],
-    readStories: [readStory('historic', 'authored')],
   };
   const after = {
     ...initial,
@@ -109,7 +95,6 @@ it('separates business steps from explicit query edits regardless of origin', ()
       },
       unchanged,
     ],
-    readStories: [readStory('projection', 'ai_derived')],
     journeys: [
       {
         type: 'journey' as const,
@@ -123,9 +108,95 @@ it('separates business steps from explicit query edits regardless of origin', ()
   };
   expect(differences(before, after, [], new References()).storyChanges).toEqual(
     {
-      businessStories: 2,
-      readStories: 2,
-      businessSteps: 4, // replaced step (one added, one removed), plus two deleted with the story
+      businessStories: 1,
+      domainStories: 0,
+      fulfillmentStories: 2,
+      operations: 4, // replacement (add and remove), plus two deleted with the story
     },
   );
+});
+
+function modelWith(sources: StorySet) {
+  const model = createEmptyDomainModel();
+  applyStorySources(model, sources);
+  return model;
+}
+
+it('counts queries by source, not by their shared execution index', () => {
+  const list = {
+    id: 'list',
+    operation: 'list',
+    scope: 'own',
+    actorRef: 'buyer',
+    activity: '查看列表',
+  } as const;
+  const before = modelWith({
+    businessStories: [],
+    domainStories: [
+      {
+        type: 'domain_story',
+        id: 'catalog',
+        title: '浏览商品',
+        contextRef: 'shop',
+        origin: 'ai_derived',
+        inputs: {},
+        rootEntityRef: 'product',
+        steps: [{ ...list, entityRef: 'product' }],
+      },
+    ],
+    fulfillmentStories: [
+      {
+        type: 'fulfillment_story',
+        id: 'contracts',
+        title: '查看合同',
+        contextRef: 'sales',
+        inputs: {},
+        steps: [{ ...list, evidenceRef: 'contract' }],
+      },
+    ],
+  });
+  const sources = storySources(before);
+  sources.domainStories[0]!.steps[0]!.activity = '查看在售商品';
+  sources.fulfillmentStories[0]!.steps.unshift({
+    id: 'sign',
+    operation: 'issue',
+    evidenceRef: 'contract',
+    actorRef: 'buyer',
+    activity: '签约',
+  });
+  const mixed = modelWith(sources);
+  const counts = {
+    businessStories: 0,
+    domainStories: 1,
+    fulfillmentStories: 1,
+    operations: 2,
+  };
+  expect(differences(before, mixed, [], new References()).storyChanges).toEqual(
+    counts,
+  );
+  expect(differences(mixed, before, [], new References()).storyChanges).toEqual(
+    counts,
+  );
+  const queryEdit = storySources(mixed);
+  queryEdit.fulfillmentStories[0]!.steps[1]!.activity = '查看我的合同';
+  expect(
+    differences(mixed, modelWith(queryEdit), [], new References()).storyChanges,
+  ).toEqual({ ...counts, domainStories: 0, operations: 1 });
+  const reordered = storySources(mixed);
+  reordered.fulfillmentStories[0]!.steps.reverse();
+  const after = modelWith(reordered);
+  expect(differences(mixed, after, [], new References()).storyChanges).toEqual({
+    ...counts,
+    domainStories: 0,
+  });
+  const renamed = storySources(after);
+  renamed.fulfillmentStories[0]!.title = '签约与查询';
+  expect(
+    differences(after, modelWith(renamed), [], new References()).storyChanges,
+  ).toEqual({ ...counts, domainStories: 0, operations: 0 });
+  // A mixed story has only one source title, even if the query index changes.
+  after.readStories.find((s) => s.fulfillmentStoryRef)!.title = '查询索引';
+  expect(
+    differences(modelWith(reordered), after, [], new References()).storyChanges,
+  ).toBeUndefined();
 });

@@ -188,4 +188,31 @@ it('marks a request read after a simulated confirmation changes its state', () =
     id: 'request-17',
     requestState: 'completed',
   });
+  const through = replay.data.steps.at(-1)!.ref;
+  const issued = replay.data.steps[2]!.ref;
+  if (through.kind !== 'step' || issued.kind !== 'step')
+    throw Error('Expected story steps');
+  const variant = rehearse(
+    model,
+    {
+      base,
+      mode: 'what_if',
+      ref: { ...through, kind: 'step' },
+      changes: [{ kind: 'missing_evidence', ref: { ...issued, kind: 'step' } }],
+    },
+    refs,
+  );
+  expect(variant).toMatchObject({
+    mode: 'what_if',
+    passed: false,
+    provenance: 'simulation',
+    compiledCount: 2,
+    totalCount: 4,
+    data: { blockingRef: through },
+    gaps: [
+      { code: 'assertion_failed', ref: through },
+      { code: 'missing_evidence', ref: issued },
+    ],
+  });
+  expect(rehearse(model, { base, mode: 'replay', ref }, refs)).toEqual(replay);
 });

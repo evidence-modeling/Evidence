@@ -62,6 +62,9 @@ const fieldText: Record<string, string> = {
   title: '标题',
   asOf: '业务时点',
   steps: '步骤',
+  scenes: '业务故事分幕',
+  queries: '查询操作',
+  operation: '操作',
   sequence: '步骤顺序',
   activity: '动作',
   narration: '步骤叙述',
@@ -83,7 +86,7 @@ const refText: Partial<Record<ModelingRef['kind'], string>> = {
   role: '角色',
   rule: '规则',
   story: '故事',
-  journey: '业务旅程',
+  journey: '业务故事',
   step: '步骤',
   example: '案例',
   assumption: '假设',
@@ -95,8 +98,6 @@ const changeCategory: Partial<Record<ModelingRef['kind'], string>> = {
   relationship: '条关系',
   role: '个角色',
   rule: '条规则',
-  story: '条故事记录',
-  journey: '个业务旅程',
   step: '个步骤',
   example: '个案例',
   assumption: '条假设',
@@ -827,11 +828,16 @@ function Saved({
   const undoable = canUndo && !stale && checkpoint.kind === 'checkpoint';
   const failedCheck = commit.checks.some(({ passed }) => !passed);
   const stepAttribute = stale ? undefined : scope.stepAttribute;
-  const { businessStories, readStories, businessSteps } =
+  const { businessStories, domainStories, fulfillmentStories, operations } =
     commit.storyChanges ?? {};
-  const businessSummary = businessStories
-    ? `${businessStories} 个业务故事${businessSteps ? ` · ${businessSteps} 个业务步骤` : ''}`
-    : undefined;
+  const storySummary = [
+    businessStories && `${businessStories} 个业务故事`,
+    domainStories && `${domainStories} 个领域故事`,
+    fulfillmentStories && `${fulfillmentStories} 个履约故事`,
+    operations && `${operations} 个操作`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const categories = new Map<string, number>();
   let categorized = 0;
   for (const { kind } of commit.changes) {
@@ -855,19 +861,11 @@ function Saved({
           <CircleCheck aria-hidden className="size-3.5" />
           已保存版本 {base.revision}
         </span>
-        {!commit.storyChanges && firstTitle && <span>{firstTitle}</span>}
+        {!storySummary && firstTitle && <span>{firstTitle}</span>}
         {stale && <span className="text-muted-foreground">历史版本</span>}
       </p>
-      {(businessSummary || !!readStories) && (
-        <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-          {businessSummary && <span>变更 {businessSummary}</span>}
-          {!!readStories && (
-            <span>
-              {businessSummary ? '另有 ' : '变更 '}
-              {readStories} 个查阅故事
-            </span>
-          )}
-        </p>
+      {storySummary && (
+        <p className="text-xs text-muted-foreground">变更 {storySummary}</p>
       )}
       {(primaryLocation || undoable) && (
         <div className="flex flex-wrap items-center gap-2">
