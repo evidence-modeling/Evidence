@@ -28,6 +28,7 @@ import {
   narrativeLines,
   type Correction,
   type RetellingReview,
+  type StorySentenceFocus,
 } from './StoryRetelling';
 import { AssumptionCard, type LocalAssumptionAction } from './AssumptionCard';
 import type { ObserveStoryTraceHop } from './StoryAmountTrace';
@@ -53,6 +54,7 @@ export function StoryScriptView({
   onCorrect,
   retellingReview,
   storyMenuItems,
+  onSentenceFocus,
   detailsVisible,
   activeStep,
   stepFocusVersion,
@@ -103,6 +105,7 @@ export function StoryScriptView({
   onCorrect?: (value: Correction) => Promise<boolean>;
   retellingReview?: RetellingReview;
   storyMenuItems?: ReactNode;
+  onSentenceFocus?: (focus?: StorySentenceFocus) => void;
   /** Explicit technical detail mode; persisted storytelling granularity is not a user choice. */
   detailsVisible?: boolean;
   activeStep?: number;
@@ -417,6 +420,7 @@ export function StoryScriptView({
           preview={projection.source === 'structural'}
           review={retellingReview}
           storyMenuItems={storyMenuItems}
+          onSentenceFocus={onSentenceFocus}
           lines={lines}
           overview={overview}
           onOverview={setOverview}

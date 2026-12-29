@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { z } from 'zod';
 import type { ThreadMessageLike } from '@evidence/desktop-ui-chat';
 import type { AttributeAST } from '@evidence/schema';
@@ -42,6 +49,7 @@ export type ConversationScope = {
   connected: boolean;
   revision: number;
   selection?: ModelingWorkbenchSelection;
+  readingSelection?: ModelingWorkbenchSelection;
   stepNumber?: number;
   steps: readonly {
     ref: string;
@@ -72,9 +80,11 @@ const savedTask = z.strictObject({
   id: z.uuid(),
   mode: z.enum(['R', 'W']),
   selection: ModelingWorkbenchSelectionSchema.optional(),
+  unscoped: z.boolean().optional(),
 });
 type Task = z.infer<typeof savedTask> & {
   viewSelection?: ModelingWorkbenchSelection;
+  unscoped?: boolean;
   graphKey?: string;
   context?: ReviewPromptScope;
   reviewKey?: string;
@@ -84,13 +94,28 @@ type LocalTurn = {
   mode: Task['mode'];
   onResult?: ReviewPromptRequest['onResult'];
   committed?: boolean;
+  readAfterSave?: boolean;
+};
+
+type BusinessInquiry = {
+  turnId: string;
+  taskId: string;
+  text: string;
+  scopeKey: string;
+  selection: ModelingWorkbenchSelection;
+  revision: number;
+  startedAt?: TurnEvent<'task.started'>['base'];
+};
+
+type BusinessEdit = Omit<BusinessInquiry, 'startedAt'> & {
+  base: TurnEvent<'task.started'>['base'];
 };
 
 function continuationScope(
   context?: ReviewPromptRequest,
 ): ReviewPromptScope | undefined {
   if (!context) return;
-  const { label, review, selection, batchId } = context;
+  const { label, review, selection, batchId, sentenceDiscussion } = context;
   let readOnly = context.readOnly;
   let target = review?.target;
   // A button authorizes one turn, not future edits typed into the conversation.
@@ -112,12 +137,18 @@ function continuationScope(
     selection,
     batchId,
     readOnly,
+    sentenceDiscussion,
     review: review && target && { revision: review.revision, target },
   };
 }
 
 type Action = ModelingWorkbenchAction;
-type Request = { id: string; kind: Action['kind']; label: string };
+type Request = {
+  id: string;
+  kind: Action['kind'];
+  label: string;
+  business?: boolean;
+};
 function describe(action: Action, steps: ConversationScope['steps']) {
   switch (action.kind) {
     case 'prompt':
@@ -296,12 +327,14 @@ export function useModelingConversation(
   scope: ConversationScope,
   initialMode: Task['mode'],
   open: () => void,
+  engineering = true,
 ) {
   const {
     handle,
     connected,
     revision,
     selection,
+    readingSelection,
     projects,
     onLocate,
     storyFiltered,
@@ -340,6 +373,25 @@ export function useModelingConversation(
   const starting = useRef(false);
   const [discardedReview, setDiscardedReview] = useState<string>();
   const localTurn = useRef<LocalTurn | undefined>(undefined);
+  const businessScopeKey = JSON.stringify([
+    handle,
+    connected,
+    engineering,
+    revision,
+    selection?.flowId,
+    selection?.stepRef,
+    viewedReview,
+    graphKey,
+  ]);
+  const businessInquiry = useRef<BusinessInquiry>(undefined);
+  const businessEditRef = useRef<BusinessEdit>(undefined);
+  const [businessEditState, setBusinessEdit] = useState<BusinessEdit>();
+  const discardBusinessEdit = useCallback(() => {
+    businessInquiry.current = undefined;
+    businessEditRef.current = undefined;
+    setBusinessEdit(undefined);
+  }, []);
+  useLayoutEffect(discardBusinessEdit, [businessScopeKey, discardBusinessEdit]);
   const submittedEml = useRef<{
     taskId: string;
     turnId: string;
@@ -408,6 +460,37 @@ export function useModelingConversation(
     let refreshing = false;
     const pending = new Map<number, ModelingEventStream['events'][number]>();
     let disconnected = !connected;
+    const noteLiveBusinessEvent = (event: ModelingWorkbenchEvent) => {
+      const inquiry = businessInquiry.current;
+      if (
+        !inquiry ||
+        inquiry.taskId !== event.taskId ||
+        inquiry.turnId !== event.turnId
+      )
+        return;
+      if (event.kind === 'task.started') {
+        if (
+          event.mode === 'R' &&
+          event.base.revision === inquiry.revision &&
+          sameReviewSelection(event.selection, inquiry.selection)
+        )
+          inquiry.startedAt = event.base;
+        return;
+      }
+      if (event.kind !== 'task.finished') return;
+      businessInquiry.current = undefined;
+      if (
+        event.intent !== 'modify_story' ||
+        event.status !== 'completed' ||
+        !inquiry.startedAt ||
+        !sameModelingBase(inquiry.startedAt, event.base)
+      )
+        return;
+      const { startedAt: base, ...candidate } = inquiry;
+      const edit = { ...candidate, base };
+      businessEditRef.current = edit;
+      setBusinessEdit(edit);
+    };
     const noteLocalEvent = (event: ModelingWorkbenchEvent) => {
       const eml = submittedEml.current;
       if (
@@ -502,6 +585,7 @@ export function useModelingConversation(
       if (envelope.sessionId !== handle || !taskRef.current) return;
       if (envelope.type === 'disconnected') {
         disconnected = true;
+        discardBusinessEdit();
         settleLocalTurn();
         clearDraft();
         setSupplement(undefined);
@@ -519,6 +603,7 @@ export function useModelingConversation(
         starting.current = false;
         setBusy(false);
         clearDraft();
+        discardBusinessEdit();
         settleLocalTurn();
         setError('运行时未接受本次任务。请核对选区与版本。');
         return;
@@ -531,6 +616,8 @@ export function useModelingConversation(
       const event = parsed.data;
       const next = receiveModelingEvent(streamRef.current, event);
       if (next.gap) {
+        // A snapshot can recover receipts, not an offer to start a new write.
+        discardBusinessEdit();
         if (pending.size >= 96) pending.delete(pending.keys().next().value!);
         if (event.kind !== 'assistant.draft')
           pending.set(event.sequence, event);
@@ -542,6 +629,7 @@ export function useModelingConversation(
         streamRef.current = next.state;
         setStream(next.state);
         noteLocalEvent(event);
+        noteLiveBusinessEvent(event);
         if (event.kind === 'task.started') setBusy(true);
         if (event.kind === 'task.finished') {
           starting.current = false;
@@ -555,7 +643,7 @@ export function useModelingConversation(
       refreshTask.current = undefined;
       remove();
     };
-  }, [connected, handle, projects, storage]);
+  }, [connected, handle, projects, storage, discardBusinessEdit]);
 
   const hasDraft = !!stream.draft;
   const { messages, turns, latest } = useMemo(
@@ -619,8 +707,8 @@ export function useModelingConversation(
       deciding
     )
       return;
-    if (!turn.committed && proposal && active.presentation.task !== 'cancelled')
-      return;
+    if (proposal && active.presentation.task !== 'cancelled') return;
+    if (turn.readAfterSave && turn.committed) setMode('R');
     settleLocalTurn();
   }, [
     active,
@@ -640,7 +728,7 @@ export function useModelingConversation(
     unknown ||
     missingReceipt;
   const sameSelection = sameReviewSelection(
-    task?.context ? task.viewSelection : task?.selection,
+    task?.context || task?.unscoped ? task.viewSelection : task?.selection,
     selection,
   );
   const continuation =
@@ -660,8 +748,16 @@ export function useModelingConversation(
     (!task.context?.review || !!continuation) &&
     (!viewedReview || viewedReview === task.reviewKey);
   const canContinue = bound && !unknown && !missingReceipt;
+  const approvalScopeCurrent =
+    canContinue &&
+    (!readingSelection ||
+      sameReviewSelection(task?.selection, readingSelection));
   const approvalCurrent =
-    !!proposal && canContinue && !busy && !deciding && !awaitingDecision;
+    !!proposal &&
+    approvalScopeCurrent &&
+    !busy &&
+    !deciding &&
+    !awaitingDecision;
   const canRecover =
     !unavailable &&
     !!active?.finished &&
@@ -723,6 +819,10 @@ export function useModelingConversation(
     supplementDraft?.revision === revision &&
     supplementDraft.turnId === latest &&
     supplementDraft.mode === mode;
+  const sentenceSupplement =
+    validSupplement && task?.context?.sentenceDiscussion
+      ? task.context
+      : undefined;
   const draft =
     bound &&
     busy &&
@@ -764,6 +864,9 @@ export function useModelingConversation(
     action: Action,
     requestedMode = mode,
     context?: ReviewPromptRequest,
+    unscoped = false,
+    readAfterSave = !engineering &&
+      (requestedMode === 'W' || action.kind === 'undo'),
   ) {
     const recheckEml =
       action.kind === 'eml' && emlFactsOwner?.factsRevision !== undefined;
@@ -793,6 +896,10 @@ export function useModelingConversation(
       resolving.current ||
       (supplementDraft && !validSupplement) ||
       (recoveryDraft && !validRecoveryDraft) ||
+      (context?.sentenceDiscussion &&
+        (requestedMode !== 'R' ||
+          action.kind !== 'prompt' ||
+          !action.business)) ||
       (action.kind === 'prompt' &&
         action.review &&
         (action.review.revision !== revision ||
@@ -803,7 +910,12 @@ export function useModelingConversation(
     setRecoveryDraft(undefined);
     setUnconfirmed(undefined);
     setDecision(undefined);
-    const requestedSelection = context ? context.selection : selection;
+    discardBusinessEdit();
+    const requestedSelection = context
+      ? context.selection
+      : unscoped
+        ? undefined
+        : selection;
     const nextContext = continuationScope(context);
     const reviewKey = reviewScopeKey(nextContext);
     const nextTask =
@@ -815,7 +927,11 @@ export function useModelingConversation(
       !unverifiedWorkspace &&
       sameSelection &&
       task.mode === requestedMode &&
+      !!task.unscoped === unscoped &&
       task.reviewKey === reviewKey &&
+      (task.context?.sentenceDiscussion || context?.sentenceDiscussion
+        ? task.context === context
+        : true) &&
       sameReviewSelection(task.selection, requestedSelection) &&
       discardedReview !== task.id
         ? task
@@ -824,12 +940,34 @@ export function useModelingConversation(
             mode: requestedMode,
             selection: requestedSelection,
             viewSelection: selection,
+            unscoped,
             graphKey,
             context: nextContext,
             reviewKey,
           });
     starting.current = true;
     const turnId = crypto.randomUUID();
+    // Never reuse quoted story prose or review context as a write request.
+    if (
+      !engineering &&
+      requestedMode === 'R' &&
+      action.kind === 'prompt' &&
+      action.business &&
+      !action.review &&
+      !context &&
+      !viewedReview &&
+      !graphKey &&
+      requestedSelection
+    ) {
+      businessInquiry.current = {
+        taskId: nextTask.id,
+        turnId,
+        text: action.text,
+        selection: requestedSelection,
+        revision,
+        scopeKey: businessScopeKey,
+      };
+    }
     if (action.kind === 'eml') {
       submittedEml.current = {
         taskId: nextTask.id,
@@ -847,6 +985,7 @@ export function useModelingConversation(
       id: turnId,
       mode: nextTask.mode,
       onResult: context?.onResult,
+      readAfterSave,
     };
     const mayWrite =
       nextTask.mode === 'W' &&
@@ -859,6 +998,8 @@ export function useModelingConversation(
       kind: action.kind,
       label: describe(action, steps),
       mayWrite,
+      ...(action.kind === 'prompt' &&
+        action.business === true && { business: true }),
     };
     setRequests((previous) => [...previous.slice(-95), request]);
     if (nextTask !== task) {
@@ -873,10 +1014,10 @@ export function useModelingConversation(
       try {
         if (nextTask.context?.review) sessionStorage.removeItem(storage);
         else {
-          const { id, mode, selection } = nextTask;
+          const { id, mode, selection, unscoped } = nextTask;
           sessionStorage.setItem(
             storage,
-            JSON.stringify({ id, mode, selection }),
+            JSON.stringify({ id, mode, selection, unscoped }),
           );
         }
       } catch {
@@ -905,6 +1046,7 @@ export function useModelingConversation(
           return;
         starting.current = false;
         setBusy(false);
+        discardBusinessEdit();
         if (
           cause instanceof Error &&
           cause.message.includes('RESULT_UNKNOWN')
@@ -918,6 +1060,28 @@ export function useModelingConversation(
         setError('无法确认运行时已接收本次任务。');
       });
     return true;
+  }
+  const businessEdit =
+    businessEditState &&
+    !unavailable &&
+    !unverifiedWorkspace &&
+    businessEditState.scopeKey === businessScopeKey &&
+    businessEditState.taskId === task?.id &&
+    businessEditState.turnId === latest
+      ? businessEditState
+      : undefined;
+  function confirmBusinessEdit(edit: BusinessEdit) {
+    if (
+      edit !== businessEdit ||
+      edit !== businessEditRef.current ||
+      !sameReviewSelection(edit.selection, selection)
+    )
+      return false;
+    // begin invalidates the suggestion synchronously before sending one fresh W.
+    return begin(
+      { kind: 'prompt', text: edit.text, expectedBase: edit.base },
+      'W',
+    );
   }
   function recover() {
     if (
@@ -934,10 +1098,12 @@ export function useModelingConversation(
         {
           kind: 'prompt',
           text: request.label,
+          ...(request.business && { business: true }),
           ...(context?.review && { review: context.review }),
         },
         'R',
         context,
+        task?.unscoped,
       );
       return;
     }
@@ -951,7 +1117,8 @@ export function useModelingConversation(
     });
   }
   function reset() {
-    if (unavailable) return;
+    if (unavailable || starting.current || resolving.current) return;
+    discardBusinessEdit();
     taskRef.current = undefined;
     setTask(undefined);
     streamRef.current = { taskId: '', sequence: 0, events: [] };
@@ -966,6 +1133,7 @@ export function useModelingConversation(
     sessionStorage.removeItem(storage);
   }
   function cancel() {
+    discardBusinessEdit();
     cancelledTurn.current = latest;
     clearDraft();
     if (task)
@@ -1115,6 +1283,10 @@ export function useModelingConversation(
     canContinue,
     unknown: unknown || missingReceipt,
     begin,
+    businessEdit,
+    confirmBusinessEdit,
+    discardBusinessEdit,
+    rehearsalUnavailable: unavailable || unverifiedWorkspace,
     recovery,
     recover,
     emlNeedsFacts,
@@ -1134,6 +1306,8 @@ export function useModelingConversation(
     activity: active?.presentation.stage,
     supplement,
     supplementDraft: validSupplement ? supplementDraft : undefined,
+    sentenceSupplement,
+    approvalScopeCurrent,
     sameSelection,
     continuation,
     dismissReview: () => setDiscardedReview(task?.id),

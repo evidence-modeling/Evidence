@@ -1,5 +1,9 @@
-import { useState, type ReactNode } from 'react';
-import type { StoryScene, StoryActSummary } from '@evidence/model-core';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  storyProjectionStepKey,
+  type StoryScene,
+  type StoryActSummary,
+} from '@evidence/model-core';
 import {
   digestCanonicalJson,
   type StoryActivity,
@@ -23,6 +27,12 @@ export interface StorySentence {
 }
 
 type Sentence = StorySentence;
+
+export interface StorySentenceFocus {
+  flowId: string;
+  stepRef: string;
+  text: string;
+}
 
 function narrativeIndex(scope: Storytelling, prefix: string) {
   const after = new Map<string | undefined, Sentence[]>();
@@ -162,10 +172,10 @@ function CorrectionForm({
 
 function Overview({
   lines,
-  onLocate,
+  onSelect,
 }: {
   lines: Sentence[];
-  onLocate: (line: Sentence) => void;
+  onSelect: (line: Sentence) => void;
 }) {
   const groups: { name?: string; rows: Sentence[] }[] = [];
   for (const line of lines) {
@@ -181,7 +191,7 @@ function Overview({
             key={line.key}
             type="button"
             className="block w-full rounded px-2 py-1.5 text-start hover:bg-accent focus-visible:outline-primary"
-            onClick={() => onLocate(line)}
+            onClick={() => onSelect(line)}
           >
             {line.text}
             {line.annotation && (
@@ -321,6 +331,7 @@ export function StoryRetelling({
   onCorrect,
   onLocate,
   onInteraction,
+  onSentenceFocus,
   overview,
   onOverview,
   storyMenuItems,
@@ -333,6 +344,7 @@ export function StoryRetelling({
   onCorrect?: (value: Correction) => Promise<boolean>;
   onLocate: (line: Sentence) => void;
   onInteraction?: () => void;
+  onSentenceFocus?: (focus?: StorySentenceFocus) => void;
   overview: boolean;
   onOverview: (active: boolean) => void;
   /** Secondary replay and story actions supplied by the workbench. */
@@ -340,8 +352,25 @@ export function StoryRetelling({
 }) {
   const [current, setCurrent] = useState<string>();
   const [editing, setEditing] = useState(false);
+  if (!overview && current !== undefined) {
+    setCurrent(undefined);
+    setEditing(false);
+  }
   const index = lines.findIndex((line) => line.key === current);
-  const line = lines[index];
+  const line = overview ? lines[index] : undefined;
+  const anchor = line?.scene ?? line?.anchorScene;
+  const stepRef = anchor && storyProjectionStepKey(anchor);
+  const sentence = line?.text;
+  useLayoutEffect(() => {
+    if (!stepRef || !sentence || !onSentenceFocus) return undefined;
+    onSentenceFocus({ flowId, stepRef, text: sentence });
+    return () => onSentenceFocus(undefined);
+  }, [flowId, onSentenceFocus, sentence, stepRef]);
+  const reading = !!line;
+  const sentenceText = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (reading) sentenceText.current?.focus();
+  }, [reading]);
   const go = (next?: Sentence) => {
     onInteraction?.();
     setEditing(false);
@@ -440,7 +469,12 @@ export function StoryRetelling({
             />
           ) : (
             <>
-              <p aria-live="polite" className="text-base font-medium">
+              <p
+                ref={sentenceText}
+                tabIndex={-1}
+                aria-live="polite"
+                className="text-base font-medium"
+              >
                 {line.text}
               </p>
               {line.annotation && (
@@ -448,7 +482,7 @@ export function StoryRetelling({
                   {line.annotation}
                 </p>
               )}
-              <div className="flex gap-1">
+              <div className="flex flex-wrap gap-1">
                 {onCorrect &&
                   (line.activity || line.scene?.origin === 'local') && (
                     <Button
@@ -513,7 +547,7 @@ export function StoryRetelling({
           )}
         </div>
       ) : (
-        overview && <Overview lines={lines} onLocate={onLocate} />
+        overview && <Overview lines={lines} onSelect={go} />
       )}
     </section>
   );

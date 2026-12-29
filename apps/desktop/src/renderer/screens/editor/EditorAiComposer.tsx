@@ -1,6 +1,7 @@
 import {
   History,
   MessageSquare,
+  MoreHorizontal,
   Sparkles,
   Square,
   SquarePen,
@@ -17,12 +18,17 @@ import {
 } from 'react';
 import {
   Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   ToggleGroup,
   ToggleGroupItem,
   cn,
   toast,
 } from '@evidence/desktop-ui-kit';
 import { CanvasConversationDock } from '@evidence/desktop-feature-canvas';
+import type { StorySentenceFocus } from '@evidence/desktop-feature-story';
 import {
   ExternalThreadProvider,
   MessageNotSentError,
@@ -43,15 +49,33 @@ import type {
   RequestModelingPrompt,
 } from './useEditorModeling';
 import type { EditorReview } from './useEditorReview';
-import { reviewScopeKey, type ReviewPromptScope } from './reviewRouting';
+import {
+  reviewScopeKey,
+  sameReviewSelection,
+  type ReviewPromptScope,
+} from './reviewRouting';
 
 import {
   useModelingConversation,
   type ConversationScope,
 } from './useModelingConversation';
-import { modelingRenderers } from './ModelingConversation';
+import {
+  BusinessEditSuggestion,
+  modelingRenderers,
+} from './ModelingConversation';
 import { modelingDataNames } from './modelingParts';
-import { ModelingTools, ToolEditor, type Tool } from './ModelingTools';
+import {
+  ModelingTools,
+  StoryRehearsalMenuItems,
+  StoryWhatIfEditor,
+  ToolEditor,
+  type Tool,
+} from './ModelingTools';
+import {
+  ingestionFileAccept,
+  readIngestionFile,
+} from '../../components/dashboard/readIngestionFile';
+import type { ChangeEvent, ReactNode } from 'react';
 
 type Mode = 'R' | 'W';
 
@@ -204,6 +228,26 @@ function DraftSync({
   return null;
 }
 
+type ComposerStageSlots = {
+  composer: ReactNode;
+  storyMenuItems: ReactNode;
+  storyToolEditor: ReactNode;
+};
+type ComposerStageProps = Omit<ComposerStageSlots, 'composer'> & {
+  renderStage?: (slots: ComposerStageSlots) => ReactNode;
+};
+
+function ComposerStage({
+  renderStage,
+  storyMenuItems,
+  storyToolEditor,
+  children,
+}: ComposerStageProps & { children: ReactNode }) {
+  return renderStage
+    ? renderStage({ composer: children, storyMenuItems, storyToolEditor })
+    : children;
+}
+
 export const EditorAiComposer = ({
   focused,
   setFocused,
@@ -213,9 +257,11 @@ export const EditorAiComposer = ({
   review,
   sendRef,
   scope,
+  sentenceFocus,
   initialPrompt,
   startAiDraft = true,
   initialMode = 'R',
+  renderStage,
 }: {
   focused: boolean;
   setFocused: (focused: boolean) => void;
@@ -225,20 +271,29 @@ export const EditorAiComposer = ({
   review: EditorReview;
   sendRef: RefObject<RequestModelingPrompt | null>;
   scope: ConversationScope;
+  sentenceFocus?: StorySentenceFocus;
   initialPrompt?: string;
   startAiDraft?: boolean;
   initialMode?: Mode;
+  renderStage?: (slots: ComposerStageSlots) => ReactNode;
 }) => {
   const ai = useAiConfiguration();
+  const showEngineeringControls = surfaces.canvasLens === 'engineering';
   const panelId = useId();
   const dockRef = useRef<HTMLElement>(null);
   const { threadOpen } = modeling;
+  const [hasOpenedThread, setHasOpenedThread] = useState(threadOpen);
+  // Defer the first mount, then keep the same thread through close and reopen.
+  if (threadOpen && !hasOpenedThread) setHasOpenedThread(true);
   const history = useModelingHistory(
     state.persistenceId,
     state.runtimeConnected,
   );
-  const [tool, setTool] = useState<Tool>();
+  const [engineeringTool, setTool] = useState<Tool>();
+  const tool = showEngineeringControls ? engineeringTool : undefined;
   const [program, setProgram] = useState('');
+  const [storyToolOpen, setStoryToolOpen] = useState(false);
+  const [storyFocusCleared, setStoryFocusCleared] = useState(false);
   const draft = modeling.composerDraft;
   const explicitContext = draft ? draft.context : review.prompt;
   const explicitKey = reviewScopeKey(explicitContext);
@@ -265,17 +320,26 @@ export const EditorAiComposer = ({
     setDraftScope(selectionKey);
     setTool(undefined);
     setProgram('');
+    setStoryToolOpen(false);
+    setStoryFocusCleared(false);
   }
   const [showHistory, setShowHistory] = useState(false);
   const graphKey = target && `${target.kind}:${target.id}`;
   const chat = useModelingConversation(
-    { ...scope, graphKey, reviewKey: explicitKey },
+    {
+      ...scope,
+      graphKey,
+      reviewKey: explicitKey,
+      readingSelection: sentenceFocus,
+    },
     initialMode,
     () => {
       closeTool();
+      setStoryToolOpen(false);
       setShowHistory(false);
       modeling.openCanvasAi();
     },
+    showEngineeringControls,
   );
   const { mode, setMode } = chat;
   const continuation = chat.continuation;
@@ -329,15 +393,27 @@ export const EditorAiComposer = ({
       };
     }
     const envelope = context?.review;
+    const unscoped = storyFocusCleared && !context && permission === 'R';
+    const business =
+      !unscoped &&
+      permission === 'R' &&
+      (context?.sentenceDiscussion ||
+        (!showEngineeringControls && !context && !review.subject && !graphKey));
     if (
       sendDisabled ||
       !prompt ||
       prompt.length > 65536 ||
       (envelope && envelope.revision !== state.session.revision()) ||
       !chat.begin(
-        { kind: 'prompt', text: prompt, ...(envelope && { review: envelope }) },
+        {
+          kind: 'prompt',
+          text: prompt,
+          ...(business ? { business: true } : {}),
+          ...(envelope && { review: envelope }),
+        },
         permission,
         context,
+        unscoped,
       )
     )
       return false;
@@ -349,11 +425,39 @@ export const EditorAiComposer = ({
     return true;
   };
   useImperativeHandle(sendRef, () => requestModelingPrompt);
+  // Sentence focus is a read-only hint for a new ordinary question. It must
+  // not change the composer scope, current task, recovery or any write grant.
+  const readingStep =
+    sentenceFocus &&
+    !showEngineeringControls &&
+    !storyFocusCleared &&
+    !draft &&
+    !context &&
+    !review.subject &&
+    !chat.recoveryDraft &&
+    !chat.supplementDraft &&
+    scope.steps.find(({ ref }) => ref === sentenceFocus.stepRef);
+  const readingDiscussion =
+    sentenceFocus && readingStep
+      ? {
+          label: `${readingStep.label} · 第 ${readingStep.sequence} 步`,
+          selection: {
+            flowId: sentenceFocus.flowId,
+            stepRef: sentenceFocus.stepRef,
+          },
+          text: sentenceFocus.text,
+          readOnly: true as const,
+          sentenceDiscussion: true as const,
+        }
+      : undefined;
   const adapterState = {
+    readingDiscussion,
+    sentenceSupplement: chat.sentenceSupplement,
     mode,
     modeling,
     context,
     discussion,
+    showEngineeringControls,
     requestModelingPrompt,
     session: state.session,
   };
@@ -364,8 +468,15 @@ export const EditorAiComposer = ({
     setShowHistory(false);
     setTool(next);
   }
+  function openStoryWhatIf() {
+    modeling.openCanvasAi();
+    setShowHistory(false);
+    setTool(undefined);
+    setStoryToolOpen(true);
+  }
   function closeTool() {
     setTool(undefined);
+    setStoryToolOpen(false);
   }
   function changeMode(value: Mode) {
     setMode(value);
@@ -434,13 +545,28 @@ export const EditorAiComposer = ({
           });
           if (!started)
             throw new MessageNotSentError('当前无法发送这些修改意见。');
+        } else if (send.sentenceSupplement) {
+          if (!send.requestModelingPrompt(text, 'R', send.sentenceSupplement))
+            throw new MessageNotSentError('当前无法补充这句故事的讨论。');
+        } else if (send.readingDiscussion) {
+          const { text: sentence, ...scope } = send.readingDiscussion;
+          if (
+            !send.requestModelingPrompt(
+              `当前选中的故事原文（仅作上下文）：${JSON.stringify(sentence)}\n\n${text}`,
+              'R',
+              scope,
+            )
+          )
+            throw new MessageNotSentError('当前无法讨论这句故事。');
         } else if (
           !send.requestModelingPrompt(
             text,
             send.discussion ||
               send.context?.review?.target.kind === 'assumption'
               ? 'R'
-              : send.mode,
+              : send.showEngineeringControls
+                ? send.mode
+                : 'R',
             send.context,
           )
         )
@@ -476,6 +602,19 @@ export const EditorAiComposer = ({
       ({ id }) => id === surfaces.selectedFlowId,
     )?.title;
   })();
+  const shownFocusLabel = storyFocusCleared
+    ? undefined
+    : (chat.sentenceSupplement?.label ??
+      readingDiscussion?.label ??
+      focusLabel);
+  const canDismissStoryFocus =
+    !storyFocusCleared &&
+    !chat.sentenceSupplement &&
+    !context &&
+    !graphKey &&
+    !review.subject &&
+    !!scope.selection &&
+    !showEngineeringControls;
 
   return (
     <ExternalThreadProvider
@@ -499,321 +638,412 @@ export const EditorAiComposer = ({
         onMode={setMode}
         scopeKey={composerScope}
       />
-      <div
-        role="region"
-        aria-label="AI 指令"
-        data-region="editor-ai-composer"
-        ref={surfaces.commandBarRef}
-        className={cn(
-          '@container/composer relative mx-auto flex w-full min-w-0 flex-col',
-          threadOpen && 'h-full min-h-0',
-        )}
-      >
-        {threadOpen && (
-          <div className="flex min-h-36 min-w-0 flex-1 flex-col">
-            <CanvasConversationDock
-              id={panelId}
-              inline
-              ref={dockRef}
-              session={{
-                hasMessages: messages.length > 0,
-                onClose: () => {
-                  closeTool();
-                  scope.onSourceFilter();
-                  modeling.closeCanvasAi();
-                },
-                content: tool ? (
-                  <ToolEditor
-                    key={tool}
-                    chat={chat}
-                    tool={tool}
-                    program={program}
-                    setProgram={setProgram}
-                    close={closeTool}
-                  />
-                ) : (
-                  <Thread
-                    scrollToBottomOnRunStart
-                    components={{
-                      canReloadMessage: () => false,
-                      canShowAssistantActions: (id) =>
-                        historyVisible || !!chat.turns.get(id)?.answer,
-                      renderUserMessageAction: () => null,
-                      Welcome: blankModel
-                        ? BlankModelWelcome
-                        : ConversationWelcome,
-                      ...(!historyVisible &&
-                        modelingRenderers(
-                          chat,
-                          surfaces.canvasLens === 'engineering',
-                          program && chat.mode === 'W' && chat.sameSelection
-                            ? () => openTool('eml')
-                            : undefined,
-                        )),
-                      renderThreadFooter: () => (
-                        <>
-                          {historyVisible && history.loading && (
-                            <p className="text-xs text-muted-foreground">
-                              正在读取历史会话…
-                            </p>
-                          )}
-                          {historyVisible && history.error && (
-                            <p
-                              role="alert"
-                              className="text-sm text-destructive"
-                            >
-                              {history.error}
-                            </p>
-                          )}
-                          {historyVisible && archive.length > 0 && (
-                            <p
-                              role="note"
-                              className="px-2 py-2 text-xs text-muted-foreground"
-                            >
-                              旧会话仅供查阅，不会作为新任务上下文
-                              {historyTruncated ? '（部分内容已截断）' : ''}。
-                            </p>
-                          )}
-                          {!scope.connected && (
-                            <p role="alert">运行时不可用；不会重发原请求。</p>
-                          )}
-                          {chat.error && (
-                            <p
-                              role="alert"
-                              className="text-sm text-destructive"
-                            >
-                              {chat.error}
-                            </p>
-                          )}
-                        </>
-                      ),
-                    }}
-                  />
-                ),
-              }}
-              headerActions={
-                <>
-                  {scope.onReturn && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => {
-                        setFocused(false);
-                        scope.onReturn?.();
-                      }}
-                    >
-                      返回原选区
-                    </Button>
-                  )}
-                  {(chat.busy || chat.proposal) && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={!online || chat.deciding}
-                      onClick={chat.cancel}
-                    >
-                      {chat.busy && <Square aria-hidden />}
-                      {chat.busy ? '停止任务' : '取消任务'}
-                    </Button>
-                  )}
-                  {chat.task && archive.length > 0 && (
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      disabled={chat.busy || !!chat.proposal}
-                      aria-label={showHistory ? '返回当前对话' : '历史会话'}
-                      title={showHistory ? '返回当前对话' : '历史会话'}
-                      onClick={() => {
-                        closeTool();
-                        setShowHistory(!showHistory);
-                      }}
-                    >
-                      <History aria-hidden />
-                    </Button>
-                  )}
-                  {chat.task && (
-                    <Button
-                      aria-label="新对话"
-                      title="新对话"
-                      variant="ghost"
-                      size="xs"
-                      disabled={chat.unavailable}
-                      onClick={reset}
-                    >
-                      <SquarePen aria-hidden />
-                      <span className="@max-lg/dock:sr-only">新对话</span>
-                    </Button>
-                  )}
-                </>
-              }
-              focusLabel={focusLabel}
-              whatIf={chat.active?.rehearsals.at(-1)?.mode === 'what_if'}
-              busy={chat.busy}
-              activity={chat.activity ? '执行中' : '正在准备核对…'}
-              focused={focused}
-              onToggleFocus={() => setFocused(!focused)}
+      <ComposerStage
+        renderStage={renderStage}
+        storyMenuItems={
+          !showEngineeringControls && (
+            <StoryRehearsalMenuItems chat={chat} openWhatIf={openStoryWhatIf} />
+          )
+        }
+        storyToolEditor={
+          !showEngineeringControls && storyToolOpen ? (
+            <StoryWhatIfEditor
+              chat={chat}
+              close={() => setStoryToolOpen(false)}
             />
-          </div>
-        )}
+          ) : null
+        }
+      >
         <div
+          role="region"
+          aria-label="AI 指令"
+          data-region="editor-ai-composer"
+          ref={surfaces.commandBarRef}
           className={cn(
-            'w-full min-w-0 shrink-0 rounded-2xl border border-input bg-surface focus-within:border-primary focus-within:ring-1 focus-within:ring-ring',
-            surfaces.canvasLens === 'engineering' && 'border-dev-border',
+            '@container/composer relative mx-auto flex w-full min-w-0 flex-col',
+            threadOpen && 'h-full min-h-0',
           )}
         >
-          {!threadOpen && (chat.busy || chat.proposal) && (
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={modeling.expandConversation}
-            >
-              {chat.proposal
-                ? '有修改待确认'
-                : (chat.activity ?? '正在准备核对…')}
-            </Button>
-          )}
           <div
-            data-slot="editor-ai-input-row"
-            className="flex min-h-11 min-w-0 items-center gap-1.5 py-1.5 pr-1.5 pl-3"
+            className={cn(
+              'flex min-w-0 flex-col',
+              threadOpen ? 'min-h-36 flex-1' : 'shrink-0',
+            )}
           >
-            {!threadOpen && (
-              <Sparkles aria-hidden className="size-4 shrink-0 text-primary" />
-            )}
-            <ThreadComposer
-              compact
-              expanded={threadOpen}
-              formLabel="AI 指令"
-              aria-label="业务场景"
-              sendLabel={discussion ? '仅发送问题' : '发送'}
-              characterLimit={65536}
-              sendDisabled={sendDisabled || !!tool}
-              data-canvas-composer=""
-              placeholder={
-                assumption
-                  ? '提问，或写下确定的新口径后选择「按此修订」'
-                  : blankModel
-                    ? '谁和谁做了什么？'
-                    : discussion || chat.mode === 'R'
-                      ? '想问点什么？'
-                      : '想加什么，或改哪里？'
-              }
-              disabled={blocked}
-              onFocus={() => {
-                closeTool();
-                modeling.openCanvasAi();
-              }}
-              beforeSend={
-                <Button
-                  hidden={threadOpen}
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label="展开对话"
-                  title="展开对话"
-                  aria-controls={panelId}
-                  aria-expanded={threadOpen}
-                  data-canvas-thread-toggle=""
-                  onClick={modeling.expandConversation}
-                >
-                  <MessageSquare size={14} aria-hidden="true" />
-                </Button>
-              }
-            />
-          </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-2 pb-1.5">
-            {!explicitContext && !continuation && (
-              <ModelingTools chat={chat} openTool={openTool} />
-            )}
-            {focusLabel && (
-              <span
-                className="max-w-full rounded-full bg-accent px-2 py-0.5 text-xs font-medium break-words text-primary"
-                role={context ? 'status' : undefined}
-              >
-                {focusLabel}
-              </span>
-            )}
-            {(discussion || draft || continuation === context) && context && (
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                disabled={chat.busy || chat.deciding || !!chat.proposal}
-                onClick={() => clearReview(true)}
-              >
-                退出审阅
-              </Button>
-            )}
-            <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-              {assumption && review.subject && (
-                <ApplyAssumptionCorrection
-                  key={composerScope}
-                  currentChoice={assumption.currentChoice}
-                  disabled={sendDisabled}
-                  apply={(choice) =>
-                    review.subject
-                      ? review.applyAssumption(
-                          review.subject,
-                          assumption,
-                          choice,
-                        )
-                      : Promise.resolve(false)
+            <div
+              id={panelId}
+              data-surface-motion="dock"
+              data-persistent-surface=""
+              data-state={threadOpen ? 'open' : 'closed'}
+              inert={!threadOpen}
+              aria-hidden={!threadOpen || undefined}
+              className={cn(
+                'flex min-h-0 flex-1 origin-bottom flex-col overflow-hidden bg-surface',
+                !threadOpen &&
+                  'pointer-events-none absolute inset-x-0 bottom-full h-0',
+              )}
+            >
+              {hasOpenedThread && (
+                <CanvasConversationDock
+                  id={`${panelId}-body`}
+                  inline
+                  ref={dockRef}
+                  session={{
+                    hasMessages: messages.length > 0,
+                    onClose: () => {
+                      closeTool();
+                      scope.onSourceFilter();
+                      modeling.closeCanvasAi();
+                    },
+                    content: tool ? (
+                      <ToolEditor
+                        key={tool}
+                        chat={chat}
+                        tool={tool}
+                        program={program}
+                        setProgram={setProgram}
+                        close={closeTool}
+                      />
+                    ) : (
+                      <Thread
+                        scrollToBottomOnRunStart
+                        components={{
+                          canReloadMessage: () => false,
+                          canShowAssistantActions: (id) =>
+                            historyVisible || !!chat.turns.get(id)?.answer,
+                          renderUserMessageAction: () => null,
+                          Welcome: blankModel
+                            ? BlankModelWelcome
+                            : ConversationWelcome,
+                          ...(!historyVisible &&
+                            modelingRenderers(
+                              chat,
+                              surfaces.canvasLens === 'engineering',
+                              program && chat.mode === 'W' && chat.sameSelection
+                                ? () => openTool('eml')
+                                : undefined,
+                            )),
+                          renderThreadFooter: () => (
+                            <>
+                              {!historyVisible && chat.businessEdit && (
+                                <BusinessEditSuggestion
+                                  key={chat.businessEdit.turnId}
+                                  chat={chat}
+                                  focusLabel={focusLabel}
+                                  disabled={
+                                    sendDisabled ||
+                                    storyFocusCleared ||
+                                    (!!readingDiscussion &&
+                                      !sameReviewSelection(
+                                        readingDiscussion.selection,
+                                        chat.businessEdit.selection,
+                                      ))
+                                  }
+                                />
+                              )}
+                              {historyVisible && history.loading && (
+                                <p className="text-xs text-muted-foreground">
+                                  正在读取历史会话…
+                                </p>
+                              )}
+                              {historyVisible && history.error && (
+                                <p
+                                  role="alert"
+                                  className="text-sm text-destructive"
+                                >
+                                  {history.error}
+                                </p>
+                              )}
+                              {historyVisible && archive.length > 0 && (
+                                <p
+                                  role="note"
+                                  className="px-2 py-2 text-xs text-muted-foreground"
+                                >
+                                  旧会话仅供查阅，不会作为新任务上下文
+                                  {historyTruncated ? '（部分内容已截断）' : ''}
+                                  。
+                                </p>
+                              )}
+                              {!scope.connected && (
+                                <p role="alert">
+                                  运行时不可用；不会重发原请求。
+                                </p>
+                              )}
+                              {chat.error && (
+                                <p
+                                  role="alert"
+                                  className="text-sm text-destructive"
+                                >
+                                  {chat.error}
+                                </p>
+                              )}
+                            </>
+                          ),
+                        }}
+                      />
+                    ),
+                  }}
+                  headerActions={
+                    <>
+                      {scope.onReturn && (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          onClick={() => {
+                            setFocused(false);
+                            scope.onReturn?.();
+                          }}
+                        >
+                          返回原选区
+                        </Button>
+                      )}
+                      {(chat.busy || chat.proposal) && (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          disabled={!online || chat.deciding}
+                          onClick={chat.cancel}
+                        >
+                          {chat.busy && <Square aria-hidden />}
+                          {chat.busy ? '停止任务' : '取消任务'}
+                        </Button>
+                      )}
+                      {chat.task && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label="会话菜单"
+                              title="会话菜单"
+                            >
+                              <MoreHorizontal aria-hidden />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {archive.length > 0 && (
+                              <DropdownMenuItem
+                                disabled={chat.busy || !!chat.proposal}
+                                onSelect={() => {
+                                  closeTool();
+                                  setShowHistory(!showHistory);
+                                }}
+                              >
+                                <History aria-hidden />
+                                {showHistory ? '返回当前对话' : '历史会话'}
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem
+                              disabled={chat.unavailable}
+                              onSelect={reset}
+                            >
+                              <SquarePen aria-hidden />
+                              新对话
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </>
                   }
+                  focusLabel={
+                    showEngineeringControls ? shownFocusLabel : undefined
+                  }
+                  whatIf={chat.active?.rehearsals.at(-1)?.mode === 'what_if'}
+                  busy={chat.busy}
+                  activity={chat.activity ? '执行中' : '正在准备核对…'}
+                  focused={focused}
+                  onToggleFocus={() => setFocused(!focused)}
                 />
               )}
-              {discussion || context?.review?.target.kind === 'assumption' ? (
-                <span className="text-xs text-muted-foreground">
-                  仅讨论，不修改模型
-                </span>
-              ) : context?.batchId ? (
-                <span className="text-xs text-muted-foreground">
-                  发送后按原始意见修订
-                </span>
-              ) : (
-                <ToggleGroup
-                  className="shrink-0"
-                  aria-label="对话模式"
-                  role="radiogroup"
-                  type="single"
-                  disabled={chat.busy || chat.deciding || !!chat.proposal}
-                  value={mode}
-                  onValueChange={(value) => {
-                    if (value === 'R' || value === 'W') changeMode(value);
-                  }}
-                >
-                  <ToggleGroupItem
-                    type="button"
-                    value="R"
-                    title="仅讨论，不修改模型"
-                  >
-                    仅讨论
-                  </ToggleGroupItem>
-                  <ToggleGroupItem
-                    type="button"
-                    value="W"
-                    title="允许提出模型修改"
-                  >
-                    编辑模型
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              )}
-              {ai && <AiModelStatusPill size="xs" />}
             </div>
           </div>
-          {!aiConfigured && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
-              <span>配置 AI 模型后即可提问，工具仍可使用。</span>
+          <div
+            className={cn(
+              'w-full min-w-0 shrink-0 rounded-2xl border border-input bg-surface focus-within:border-primary focus-within:ring-1 focus-within:ring-ring',
+              surfaces.canvasLens === 'engineering' && 'border-dev-border',
+            )}
+          >
+            {!threadOpen && (chat.busy || chat.proposal) && (
               <Button
-                type="button"
-                variant="outline"
                 size="xs"
-                onClick={() => ai?.openSettings()}
+                variant="ghost"
+                onClick={modeling.expandConversation}
               >
-                配置 AI 模型
+                {chat.proposal
+                  ? '有修改待确认'
+                  : (chat.activity ?? '正在准备核对…')}
               </Button>
+            )}
+            <div
+              data-slot="editor-ai-input-row"
+              className="flex min-h-11 min-w-0 items-center gap-1.5 py-1.5 pr-1.5 pl-3"
+            >
+              {!threadOpen && (
+                <Sparkles
+                  aria-hidden
+                  className="size-4 shrink-0 text-primary"
+                />
+              )}
+              <MaterialPicker />
+              {!showEngineeringControls &&
+                blankModel &&
+                !context &&
+                !draft &&
+                (!initialPrompt || !startAiDraft) && (
+                  <StartBusinessDraft
+                    disabled={sendDisabled}
+                    request={(text) => requestModelingPrompt(text, 'W')}
+                  />
+                )}
+              <ThreadComposer
+                compact
+                expanded={threadOpen}
+                formLabel="AI 指令"
+                aria-label="业务场景"
+                sendLabel={discussion ? '仅发送问题' : '发送'}
+                characterLimit={65536}
+                sendDisabled={sendDisabled || !!tool}
+                data-canvas-composer=""
+                placeholder={
+                  assumption
+                    ? '提问，或写下确定的新口径后选择「按此修订」'
+                    : '继续讲，或者告诉我哪里不对…'
+                }
+                disabled={blocked}
+                onFocus={() => {
+                  closeTool();
+                  modeling.openCanvasAi();
+                }}
+                beforeSend={
+                  <Button
+                    hidden={threadOpen}
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label="展开对话"
+                    title="展开对话"
+                    aria-controls={panelId}
+                    aria-expanded={threadOpen}
+                    data-canvas-thread-toggle=""
+                    onClick={modeling.expandConversation}
+                  >
+                    <MessageSquare size={14} aria-hidden="true" />
+                  </Button>
+                }
+              />
             </div>
-          )}
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-2 pb-1.5">
+              {showEngineeringControls && (
+                <ModelingTools chat={chat} openTool={openTool} />
+              )}
+              {shownFocusLabel && (!threadOpen || !showEngineeringControls) && (
+                <span
+                  className="max-w-full rounded-full bg-accent px-2 py-0.5 text-xs font-medium break-words text-primary"
+                  role={context ? 'status' : undefined}
+                >
+                  {shownFocusLabel}
+                </span>
+              )}
+              {canDismissStoryFocus && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  disabled={chat.busy || chat.deciding || !!chat.proposal}
+                  onClick={() => {
+                    chat.discardBusinessEdit();
+                    setStoryFocusCleared(true);
+                  }}
+                >
+                  退出故事焦点
+                </Button>
+              )}
+              {(discussion || draft || continuation === context) && context && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  disabled={chat.busy || chat.deciding || !!chat.proposal}
+                  onClick={() => clearReview(true)}
+                >
+                  退出审阅
+                </Button>
+              )}
+              <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+                {assumption && review.subject && (
+                  <ApplyAssumptionCorrection
+                    key={composerScope}
+                    currentChoice={assumption.currentChoice}
+                    disabled={sendDisabled}
+                    apply={(choice) =>
+                      review.subject
+                        ? review.applyAssumption(
+                            review.subject,
+                            assumption,
+                            choice,
+                          )
+                        : Promise.resolve(false)
+                    }
+                  />
+                )}
+                {discussion || context?.review?.target.kind === 'assumption' ? (
+                  <span className="text-xs text-muted-foreground">
+                    仅讨论，不修改模型
+                  </span>
+                ) : context?.batchId ? (
+                  <span className="text-xs text-muted-foreground">
+                    发送后按原始意见修订
+                  </span>
+                ) : showEngineeringControls ? (
+                  <ToggleGroup
+                    className="shrink-0"
+                    aria-label="对话模式"
+                    role="radiogroup"
+                    type="single"
+                    disabled={chat.busy || chat.deciding || !!chat.proposal}
+                    value={mode}
+                    onValueChange={(value) => {
+                      if (value === 'R' || value === 'W') changeMode(value);
+                    }}
+                  >
+                    <ToggleGroupItem
+                      type="button"
+                      value="R"
+                      title="仅讨论，不修改模型"
+                    >
+                      仅讨论
+                    </ToggleGroupItem>
+                    <ToggleGroupItem
+                      type="button"
+                      value="W"
+                      title="允许提出模型修改"
+                    >
+                      编辑模型
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                ) : null}
+                {ai && showEngineeringControls && (
+                  <AiModelStatusPill size="xs" />
+                )}
+              </div>
+            </div>
+            {!aiConfigured && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
+                <span>配置 AI 模型后即可提问，工具仍可使用。</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => ai?.openSettings()}
+                >
+                  配置 AI 模型
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      </ComposerStage>
     </ExternalThreadProvider>
   );
 };
@@ -876,12 +1106,88 @@ function ApplyAssumptionCorrection({
   );
 }
 
+function MaterialPicker() {
+  const aui = useAui();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
+  async function choose(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = '';
+    if (!files.length || reading) return;
+    setReading(true);
+    try {
+      const material = await readIngestionFile(files);
+      const current = aui.composer().getState().text;
+      const addition = `\n\n[资料：${material.name}]\n${material.content}`;
+      if (current.length + addition.length > 65536) {
+        toast.error('资料过长，未加入输入框。');
+        return;
+      }
+      aui.composer().setText(`${current}${addition}`);
+    } catch {
+      toast.error('无法读取资料。请确认格式和大小。');
+    } finally {
+      setReading(false);
+    }
+  }
+  return (
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        accept={ingestionFileAccept}
+        className="sr-only"
+        onChange={(event) => void choose(event)}
+      />
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        disabled={reading}
+        onClick={() => inputRef.current?.click()}
+      >
+        添加资料
+      </Button>
+    </>
+  );
+}
+
+function StartBusinessDraft({
+  disabled,
+  request,
+}: {
+  disabled: boolean;
+  request: (text: string) => boolean;
+}) {
+  const aui = useAui();
+  return (
+    <Button
+      type="button"
+      size="xs"
+      variant="outline"
+      disabled={disabled}
+      onClick={() => {
+        const composer = aui.composer();
+        const text = composer.getState().text;
+        if (!text.trim()) {
+          toast.info('请先写下业务经过，再生成第一版故事。');
+          return;
+        }
+        if (request(text) && composer.getState().text === text)
+          composer.setText('');
+      }}
+    >
+      帮我整理
+    </Button>
+  );
+}
+
 function BlankModelWelcome() {
   return (
     <div className="space-y-1 px-2 text-sm">
       <p className="font-medium">先聊一笔实际的业务吧</p>
       <p className="text-xs text-muted-foreground">
-        可以先聊聊经过，想存下来时再切到「编辑模型」。
+        可以先聊聊经过。用「帮我整理」按输入的原话生成第一版故事。
       </p>
     </div>
   );

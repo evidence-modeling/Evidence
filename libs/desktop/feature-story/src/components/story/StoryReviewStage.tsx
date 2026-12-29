@@ -139,6 +139,7 @@ export const StoryReviewStage = ({
   deliveryProgress,
   onFieldDraft,
   onCompareStories,
+  onSentenceFocus,
   engineeringReadOnly,
   engineeringIssues,
 }: {
@@ -255,6 +256,7 @@ export const StoryReviewStage = ({
   deliveryProgress?: ComponentProps<typeof StoryDrawer>['deliveryProgress'];
   onFieldDraft?: (intent: FieldRevisionDraftIntent) => void;
   onCompareStories?: (line?: StorySentence) => void;
+  onSentenceFocus?: ComponentProps<typeof StoryDrawer>['onSentenceFocus'];
   engineeringReadOnly?: boolean;
   engineeringIssues?: readonly SensorIssue[];
 }) => {
@@ -419,6 +421,7 @@ export const StoryReviewStage = ({
   };
   return (
     <StoryDrawer
+      onSentenceFocus={onSentenceFocus}
       retellingReview={
         story.projection?.source === 'authored' &&
         !story.stale &&

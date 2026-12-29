@@ -284,8 +284,9 @@ export function projectModelingTurn(
     append(kind, index, anchor(slot || block.sequence));
   });
   if (
-    finished?.status === 'completed' &&
-    finished.unresolved?.length &&
+    (finished?.status === 'completed' ||
+      (finished?.status === 'failed' && blocked?.code === 'invalid_answer')) &&
+    (finished.unresolved?.length || finished.candidates?.length) &&
     !blockers.some((block) => block.reason === 'facts')
   )
     append('questions', blockers.length);

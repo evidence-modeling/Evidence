@@ -303,9 +303,10 @@ describe('StoryDrawer', () => {
       fireEvent.click(prose.getByText('故事操作'));
       fireEvent.click(prose.getByRole('button', { name: '详细过程' }));
       expect(screen.getByRole('article', { name: '业务单据' })).toBeVisible();
-      fireEvent.click(prose.getByRole('button', { name: '从头讲一遍' }));
+      fireEvent.click(prose.getByRole('button', { name: '返回故事正文' }));
+      const rows = within(prose.getByRole('list', { name: '故事概览' }));
+      fireEvent.click(rows.getAllByRole('button')[1]!);
       expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
-      fireEvent.click(prose.getByRole('button', { name: '下一句' }));
       fireEvent.click(prose.getByRole('button', { name: '查看依据' }));
       await act(async () => vi.advanceTimersByTimeAsync(20));
       expect(

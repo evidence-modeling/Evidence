@@ -117,6 +117,41 @@ it('opens the default business prose with correction and receipt evidence action
   ).toBeVisible();
 });
 
+it('selects the second sentence directly and opens only its receipt on request', () => {
+  const [first, second] = projection.scenes;
+  const onActiveStep = vi.fn();
+  const onCompare = vi.fn();
+  const onCorrect = vi.fn(async () => true);
+  render(
+    view({
+      projection: { ...projection, scenes: [first, second] },
+      detailsVisible: false,
+      activeStep: first.stepIndex,
+      onActiveStep,
+      onCorrect,
+      retellingReview: { workspace: '/review', modelId: 'direct', onCompare },
+    }),
+  );
+  const prose = within(screen.getByRole('region', { name: '业务故事复述' }));
+  fireEvent.click(
+    prose.getByRole('button', {
+      name: second.narrative.prose.replace(/\s+/g, ' '),
+    }),
+  );
+  expect(
+    prose.getByText(second.narrative.prose.replace(/\s+/g, ' ')),
+  ).toHaveFocus();
+  expect(prose.getByRole('button', { name: '这里不对' })).toBeVisible();
+  expect(onActiveStep).not.toHaveBeenCalled();
+  expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
+  fireEvent.click(prose.getByRole('button', { name: '还有其他情况' }));
+  expect(onCompare).toHaveBeenCalledWith(
+    expect.objectContaining({ scene: second }),
+  );
+  fireEvent.click(prose.getByRole('button', { name: '查看依据' }));
+  expect(onActiveStep).toHaveBeenCalledExactlyOnceWith(second.stepIndex);
+});
+
 it('keeps the story order, edits a trial reading, and reveals the actual document from its group', async () => {
   const onCorrect = vi.fn(async () => true);
   const onActiveStep = vi.fn();
@@ -155,6 +190,7 @@ it('keeps the story order, edits a trial reading, and reveals the actual documen
     fireEvent.click(panel.getByRole('button', { name }));
   click('从头讲一遍');
   expect(panel.getByText('小林试读第一章')).toBeVisible();
+  expect(panel.queryByRole('button', { name: '查看依据' })).toBeNull();
   click('这里不对');
   fireEvent.change(panel.getByLabelText('工作对象'), {
     target: { value: '第一节' },
@@ -173,7 +209,9 @@ it('keeps the story order, edits a trial reading, and reveals the actual documen
   click('返回故事正文');
   fireEvent.click(panel.getByText('订阅 · 1 句'));
   fireEvent.click(panel.getByText('按当时成交价'));
-  expect(onActiveStep).toHaveBeenCalledWith(first.stepIndex);
+  expect(onActiveStep).not.toHaveBeenCalled();
+  click('查看依据');
+  expect(onActiveStep).toHaveBeenCalledExactlyOnceWith(first.stepIndex);
   expect(
     screen.getByRole('button', { name: first.narrative.headline }),
   ).toBeVisible();
@@ -181,6 +219,7 @@ it('keeps the story order, edits a trial reading, and reveals the actual documen
 
 it('keeps repeated journey activities with their own cast and step occurrence', () => {
   const onCompare = vi.fn();
+  const onSentenceFocus = vi.fn();
   const step = (stepIndex: number) => ({
     ...scene,
     origin: 'prerequisite' as const,
@@ -219,6 +258,7 @@ it('keeps repeated journey activities with their own cast and step occurrence', 
         acts,
       },
       retellingReview: { workspace: 'journey', modelId: 'journey', onCompare },
+      onSentenceFocus,
     }),
   );
   const panel = within(screen.getByRole('region', { name: '业务故事复述' }));
@@ -226,6 +266,11 @@ it('keeps repeated journey activities with their own cast and step occurrence', 
   expect(panel.getByText('小林试读第一节')).toBeVisible();
   for (let i = 0; i < 3; i++) fireEvent.click(panel.getByText('下一句'));
   expect(panel.getByText('小周试读第一节')).toBeVisible();
+  expect(onSentenceFocus).toHaveBeenLastCalledWith({
+    flowId: projection.flowId,
+    stepRef: step(2).stepRef,
+    text: '小周试读第一节',
+  });
   fireEvent.click(panel.getByRole('button', { name: '还有其他情况' }));
   expect(onCompare).toHaveBeenLastCalledWith(
     expect.objectContaining({

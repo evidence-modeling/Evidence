@@ -10,6 +10,66 @@ import {
 import type { ModelingConversationState } from './useModelingConversation';
 
 export type Tool = 'eml' | 'what_if';
+
+export function StoryRehearsalMenuItems({
+  chat,
+  openWhatIf,
+}: {
+  chat: ModelingConversationState;
+  openWhatIf: () => void;
+}) {
+  const {
+    scope: { selection, steps },
+    rehearsalUnavailable,
+    begin,
+  } = chat;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        disabled={rehearsalUnavailable || !selection}
+        onClick={() => begin({ kind: 'replay' }, 'R')}
+      >
+        <Play aria-hidden />
+        回放当前选区
+      </Button>
+      {selection?.stepRef && (
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          disabled={rehearsalUnavailable}
+          onClick={() => begin({ kind: 'replay', wholeFlow: true }, 'R')}
+        >
+          <ListChecks aria-hidden />
+          回放全流程
+        </Button>
+      )}
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        disabled={
+          rehearsalUnavailable ||
+          !selection ||
+          !steps.some((step) => step.canOmit)
+        }
+        onClick={openWhatIf}
+      >
+        <FlaskConical aria-hidden />
+        假设推演
+      </Button>
+      {!selection && (
+        <p className="px-2 py-1 text-xs text-muted-foreground">
+          请先选择有正式示例的故事或组合旅程。
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function ModelingTools({
   chat,
   openTool,
@@ -18,9 +78,10 @@ export function ModelingTools({
   openTool: (tool: Tool) => void;
 }) {
   const {
-    scope: { selection, steps },
     unavailable,
     mode,
+    rehearsalUnavailable,
+    scope: { selection, steps },
     begin,
   } = chat;
   return (
@@ -38,7 +99,7 @@ export function ModelingTools({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="w-60">
         <DropdownMenuItem
-          disabled={!selection}
+          disabled={rehearsalUnavailable || !selection}
           onSelect={() => begin({ kind: 'replay' })}
         >
           <Play aria-hidden />
@@ -46,6 +107,7 @@ export function ModelingTools({
         </DropdownMenuItem>
         {selection?.stepRef && (
           <DropdownMenuItem
+            disabled={rehearsalUnavailable}
             onSelect={() => begin({ kind: 'replay', wholeFlow: true })}
           >
             <ListChecks aria-hidden />
@@ -53,17 +115,16 @@ export function ModelingTools({
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
-          disabled={!selection || !steps.some((step) => step.canOmit)}
+          disabled={
+            rehearsalUnavailable ||
+            !selection ||
+            !steps.some((step) => step.canOmit)
+          }
           onSelect={() => openTool('what_if')}
         >
           <FlaskConical aria-hidden />
           假设推演
         </DropdownMenuItem>
-        {!selection && (
-          <p className="px-2 py-1 text-xs text-muted-foreground">
-            请先选择有正式示例的故事或组合旅程。
-          </p>
-        )}
         <DropdownMenuItem
           disabled={mode !== 'W'}
           onSelect={() => openTool('eml')}
@@ -81,18 +142,39 @@ export function ModelingTools({
   );
 }
 
+export function StoryWhatIfEditor({
+  chat,
+  close,
+}: {
+  chat: ModelingConversationState;
+  close: () => void;
+}) {
+  return (
+    <ToolEditor
+      chat={chat}
+      tool="what_if"
+      program=""
+      setProgram={() => undefined}
+      close={close}
+      readOnly
+    />
+  );
+}
+
 export function ToolEditor({
   chat,
   tool,
   program,
   setProgram,
   close,
+  readOnly = false,
 }: {
   chat: ModelingConversationState;
   tool: Tool;
   program: string;
   setProgram: (value: string) => void;
   close: () => void;
+  readOnly?: boolean;
 }) {
   const id = useId();
   const [omitted, setOmitted] = useState<string[]>([]);
@@ -113,6 +195,7 @@ export function ToolEditor({
       eml
         ? { kind: 'eml', program, intent }
         : { kind: 'what_if', omit: omitted },
+      readOnly ? 'R' : mode,
     );
   }
   return (

@@ -18,6 +18,7 @@ export type ReviewPromptScope = {
   label: string;
   batchId?: string;
   readOnly?: true;
+  sentenceDiscussion?: true;
 };
 export type ReviewPromptRequest = ReviewPromptScope & {
   onResult?: (committed: boolean) => void;

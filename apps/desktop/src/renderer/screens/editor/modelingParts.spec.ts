@@ -187,6 +187,38 @@ it('drops only the abandoned staged apply when cancelling after an independent p
   expect(projected.saved).toBe(false);
 });
 
+it('keeps failed invalid answers actionable without turning them into success', () => {
+  const blocked = {
+    ...common,
+    kind: 'task.blocked' as const,
+    sequence: 1,
+    reason: 'failed' as const,
+    code: 'invalid_answer',
+  };
+  const projected = project([
+    blocked,
+    {
+      ...common,
+      kind: 'task.finished' as const,
+      sequence: 2,
+      status: 'failed' as const,
+      saved: false,
+      verified: false,
+      answer: '请补充交付期限。',
+      unresolved: ['交付期限'],
+      candidates: ['2026-12-31', '待确认'],
+    },
+  ]);
+  expect(projected.finished?.status).toBe('failed');
+  expect(projected.presentation.task).toBe('interrupted');
+  expect(projected.blocked).toEqual(blocked);
+  expect(projected.content).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ type: 'data-questions' }),
+    ]),
+  );
+});
+
 it('keeps a legacy unlinked invalid record without claiming another operation repaired it', () => {
   const invalid = {
     ...common,

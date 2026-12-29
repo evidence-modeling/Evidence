@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, assert, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import type { ModelingWorkbenchEvent } from '@evidence/protocol/modeling';
 import { previewDelivery as livePreviewOf } from '@evidence/runtime';
@@ -318,15 +318,33 @@ it.each(['W', 'R'] as const)(
     );
     const requests = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
-    await readyCanvas();
-    chooseWorkbenchAction('工程视角');
-    const reading = within(screen.getByRole('region', { name: '业务故事' }));
-    fireEvent.click(await reading.findByRole('button', { name: '下一步' }));
-    fireEvent.mouseDown(await reading.findByRole('tab', { name: '字段来源' }), {
+    await showEngineering();
+    const reading = await screen.findByRole('region', { name: '业务故事' });
+    const stepRef = canonicalStepRef(story.id, request.id);
+    const step = () =>
+      reading.querySelector<HTMLElement>(`[data-story-step-key="${stepRef}"]`);
+    const stepToggle = await waitFor(() => {
+      const toggle = step()?.querySelector<HTMLButtonElement>(
+        '[data-story-step-toggle]',
+      );
+      assert(toggle, 'Expected the delivery-request step to be rendered');
+      return toggle;
+    });
+    fireEvent.click(stepToggle);
+    const activeStep = await waitFor(() => {
+      const current = step();
+      assert(current, 'Expected the delivery-request step to remain rendered');
+      expect(current).toHaveAttribute('aria-current', 'step');
+      return current;
+    });
+    const contract = within(
+      await within(activeStep).findByRole('region', { name: '工程契约 X 光' }),
+    );
+    fireEvent.mouseDown(contract.getByRole('tab', { name: '字段来源' }), {
       button: 0,
     });
     const fields = within(
-      await reading.findByRole('region', { name: '字段契约与来源锁' }),
+      await contract.findByRole('region', { name: '字段契约与来源锁' }),
     );
     fireEvent.click(await fields.findByRole('button', { name: '交付数量' }));
     const derive = await fields.findByRole('button', { name: 'AI 设为派生' });
@@ -341,7 +359,7 @@ it.each(['W', 'R'] as const)(
       mode,
       selection: {
         flowId: story.id,
-        stepRef: canonicalStepRef(story.id, request.id),
+        stepRef,
       },
       action: {
         kind: 'prompt',

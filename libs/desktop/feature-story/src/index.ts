@@ -41,6 +41,7 @@ export {
   type StoryReviewComments,
 } from './state/useStoryReviewComments';
 export { StoryToolsMenu } from './components/story/StoryToolsMenu';
+export type { StorySentenceFocus } from './components/story/StoryRetelling';
 export { BusinessRegressionSet } from './components/story/BusinessRegressionSet';
 export {
   supportingStorySources,

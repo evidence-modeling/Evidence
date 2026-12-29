@@ -18,6 +18,7 @@ import {
   BusinessRegressionSet,
   StoryToolsMenu,
   StoryReviewStage,
+  type StorySentenceFocus,
   type useStoryReviewComments,
 } from '@evidence/desktop-feature-story';
 import { Button, toast } from '@evidence/desktop-ui-kit';
@@ -82,6 +83,7 @@ export function EditorReadingStage({
   storyMenuItems,
   storyToolEditor,
   nextQuestion,
+  onSentenceFocus,
 }: {
   projection: ReturnType<typeof remoteProjection>;
   ai: ReturnType<typeof useAiConfiguration>;
@@ -116,6 +118,7 @@ export function EditorReadingStage({
   storyMenuItems?: ReactNode;
   storyToolEditor?: ReactNode;
   nextQuestion?: ReactNode;
+  onSentenceFocus?: (focus?: StorySentenceFocus) => void;
 }) {
   const {
     glossaryOpen,
@@ -188,6 +191,7 @@ export function EditorReadingStage({
         storyMenuItems={storyMenuItems}
         storyToolEditor={storyToolEditor}
         nextQuestion={nextQuestion}
+        onSentenceFocus={onSentenceFocus}
         sourceStepRefs={sourceStepRefs}
         onCompareStories={(line) => {
           if (!line) return;

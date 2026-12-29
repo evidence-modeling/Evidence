@@ -86,6 +86,7 @@ export function useStoryDrawerViewState() {
 interface StoryDrawerProps {
   onCorrect?: ComponentProps<typeof StoryScriptView>['onCorrect'];
   retellingReview?: ComponentProps<typeof StoryScriptView>['retellingReview'];
+  onSentenceFocus?: ComponentProps<typeof StoryScriptView>['onSentenceFocus'];
   storyMenuItems?: ReactNode;
   storyToolEditor?: ReactNode;
   nextQuestion?: ReactNode;
@@ -208,6 +209,7 @@ interface StoryDrawerProps {
 export const StoryDrawer = ({
   onCorrect,
   retellingReview,
+  onSentenceFocus,
   storyMenuItems,
   storyToolEditor,
   nextQuestion,
@@ -770,6 +772,7 @@ export const StoryDrawer = ({
               sourceStepRefs={sourceStepRefs}
               onCorrect={onCorrect}
               retellingReview={retellingReview}
+              onSentenceFocus={onSentenceFocus}
               storyMenuItems={compactStoryActions}
               detailsVisible={engineering || detailsVisible}
               activeStep={activeStep}

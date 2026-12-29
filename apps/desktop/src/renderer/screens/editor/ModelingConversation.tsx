@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
 import { CircleDot, ShieldCheck } from 'lucide-react';
-import type { ThreadComponents } from '@evidence/desktop-ui-chat';
+import { useAui, type ThreadComponents } from '@evidence/desktop-ui-chat';
 import { ModelingTimeline, ModelingActivity } from './ModelingTimeline';
 import { annotatedAnswer } from './modelingParts';
-import { Button, cn } from '@evidence/desktop-ui-kit';
+import { Button, cn, toast } from '@evidence/desktop-ui-kit';
 import type { ModelingWorkbenchEvent } from '@evidence/protocol/modeling';
 import { ModelingEvidence, Changes } from './ModelingEvidence';
 import type { ModelingConversationState } from './useModelingConversation';
@@ -348,7 +348,7 @@ function BlockedNotice({
           )}
           {liveProposal && (
             <>
-              {!chat.canContinue ? (
+              {!chat.approvalScopeCurrent ? (
                 <p>请回到原来的审阅范围，或拒绝这项修改。</p>
               ) : null}
               <div className="flex flex-wrap justify-end gap-2">
@@ -419,6 +419,76 @@ function BlockedNotice({
             </p>
           ))}
         </details>
+      )}
+    </section>
+  );
+}
+
+export function BusinessEditSuggestion({
+  chat,
+  focusLabel,
+  disabled,
+}: {
+  chat: ModelingConversationState;
+  focusLabel?: string;
+  disabled: boolean;
+}) {
+  const aui = useAui();
+  const id = useId();
+  const [reviewed, setReviewed] = useState(false);
+  const edit = chat.businessEdit;
+  if (!edit) return null;
+  return (
+    <section
+      aria-label="故事修改建议"
+      className="mx-2 my-2 rounded-lg border border-primary/30 bg-accent/30 p-2 text-sm"
+    >
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        aria-controls={id}
+        aria-expanded={reviewed}
+        disabled={disabled}
+        onClick={() => setReviewed(!reviewed)}
+      >
+        按这条修改故事
+      </Button>
+      {reviewed && (
+        <div id={id} className="mt-2 space-y-2 text-xs">
+          <p className="text-muted-foreground">请核对原话和范围。</p>
+          <blockquote className="whitespace-pre-wrap wrap-anywhere border-s-2 border-border ps-2">
+            {edit.text}
+          </blockquote>
+          <p className="text-muted-foreground">
+            范围：{focusLabel ?? '当前故事'} · 版本 {edit.revision}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              type="button"
+              size="xs"
+              disabled={disabled}
+              onClick={() => {
+                if (aui.composer().getState().text) {
+                  toast.error('请先处理未发送草稿。');
+                  return;
+                }
+                if (!chat.confirmBusinessEdit(edit))
+                  toast.error('建议已失效，请重新发送。');
+              }}
+            >
+              确认修改
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={chat.discardBusinessEdit}
+            >
+              取消修改
+            </Button>
+          </div>
+        </div>
       )}
     </section>
   );

@@ -10,6 +10,7 @@ import {
   useStoryComparisonRetention,
   useStoryQueryScope,
   useStoryReviewComments,
+  type StorySentenceFocus,
 } from '@evidence/desktop-feature-story';
 import { Toaster } from '@evidence/desktop-ui-kit';
 import { useAiConfiguration } from '../state/AiConfiguration';
@@ -52,6 +53,7 @@ import { useWorkbenchDelivery } from './editor/useWorkbenchDelivery';
 import { EditorNavigator } from './editor/EditorNavigator';
 import { EditorStoryOverlays } from './editor/EditorStoryOverlays';
 import { EditorReadingStage } from './editor/EditorReadingStage';
+import { EditorNextQuestion } from './editor/EditorNextQuestion';
 import { EditorCompanion } from './editor/EditorCompanion';
 import { EditorChainDrawer } from './editor/EditorChainDrawer';
 import { EditorDelivery } from './editor/EditorDelivery';
@@ -327,6 +329,7 @@ const EditorWorkspace = ({
   const { stepRouteId } = stepInfo;
   const { openNextTriage } = reviews;
   const { step } = story;
+  const [sentenceFocus, setSentenceFocus] = useState<StorySentenceFocus>();
   const [sourceReturn, setSourceReturn] = useState<{
     flowId: string;
     stepKey?: string;
@@ -489,6 +492,7 @@ const EditorWorkspace = ({
     <div
       ref={workspaceRef}
       tabIndex={-1}
+      data-workbench-lens={surfaces.canvasLens}
       className="@container/workspace flex h-full min-w-0 flex-col overflow-hidden bg-background focus:outline-none"
     >
       <WorkbenchTopBar
@@ -509,6 +513,7 @@ const EditorWorkspace = ({
         saveStatus={
           <WorkbenchSaveStatus
             persistence={checks.persistence}
+            draft={state.project.draft}
             runtimeConnected={state.runtimeConnected}
             reloadError={state.reloadError}
             key={state.persistenceId}
@@ -552,165 +557,185 @@ const EditorWorkspace = ({
             onReset={() => layout.setNavigatorWidth(undefined)}
           />
         )}
-        <StoryFirstStage
-          inert={overlay.activeOverlay !== null}
-          threadOpen={modeling.threadOpen}
+        <EditorAiComposer
           focused={conversationFocused}
-          composer={
-            <EditorAiComposer
-              focused={conversationFocused}
-              setFocused={setConversationFocused}
-              key={state.persistenceId}
-              state={state}
-              surfaces={surfaces}
-              modeling={modeling}
-              review={review}
-              scope={{
-                handle: state.persistenceId,
-                revision: state.persistenceRevision,
-                connected: modelingConnected,
-                selection: workbenchSelection,
-                onModelCommitted,
-                stepNumber:
-                  playback.story.step?.ref === target
-                    ? playback.story.stepNumber
-                    : undefined,
-                stepAttribute: (entityId, name) =>
-                  state.graph.attribute(entityId, name),
-                sourceAttribute: (location, field) => {
-                  if (
-                    !field.startsWith('values.') &&
-                    !field.startsWith('input.')
-                  )
-                    return undefined;
-                  const name = field.slice(field.indexOf('.') + 1);
-                  const entityId =
-                    location.kind === 'step'
-                      ? playback.localFlows
-                          .find((flow) => flow.flowId === location.flowId)
-                          ?.steps.find((step) => step.ref === location.stepRef)
-                          ?.entityId
-                      : 'entityId' in location
-                        ? location.entityId
-                        : undefined;
-                  return entityId
-                    ? state.graph.attribute(entityId, name)
-                    : undefined;
-                },
-                steps:
-                  currentFlow?.steps.map(
-                    ({ ref, sequence, entityId, entityLabel }) => ({
-                      ref,
-                      sequence,
-                      label: entityLabel,
-                      canOmit:
-                        (!dependencies || dependencies.has(ref)) &&
-                        isEvidenceEntity(state.graph.getEntity(entityId)),
-                    }),
-                  ) ?? [],
-                projects: window.evidenceAPI.projects,
-                storyFiltered: !!sourceStepRefs,
-                onSourceFilter: (refs) => {
-                  if (refs?.size && selectedFlowId)
-                    setSourceFilter({
-                      flowId: selectedFlowId,
-                      revision: state.persistenceRevision,
-                      refs,
-                    });
-                  else setSourceFilter(undefined);
-                },
-                onLocate: (location, field) => {
-                  if (workbenchSelection)
-                    setSourceReturn(
-                      (previous) =>
-                        previous ?? {
-                          flowId: workbenchSelection.flowId,
-                          stepKey: workbenchSelection.stepRef,
-                        },
-                    );
-                  if (location.kind === 'step' || location.kind === 'flow') {
-                    playback.locate({
-                      flowId: location.flowId,
-                      stepKey:
-                        location.kind === 'step' ? location.stepRef : undefined,
-                      fieldName: field.startsWith('values.')
-                        ? field.slice(7)
-                        : field,
-                      source: 'receipt',
-                    });
-                  } else if (
-                    location.kind === 'entity' ||
-                    location.kind === 'fixture'
-                  )
-                    glossaryNav.glossary.view(location.entityId);
-                  else {
-                    const rule = state.session
-                      .getDocument()
-                      .rules.find((item) => item.id === location.ruleId);
-                    if (rule) glossaryNav.glossary.view(rule.contextRef);
-                  }
-                },
-                onReturn:
-                  sourceReturn &&
-                  (() => {
-                    playback.locate({ ...sourceReturn, source: 'receipt' });
-                    setSourceReturn(undefined);
-                  }),
-              }}
-              sendRef={sendRef}
-              initialPrompt={initialPrompt}
-              startAiDraft={startAiDraft}
-              initialMode={initialPrompt ? 'W' : 'R'}
-            />
+          setFocused={setConversationFocused}
+          key={state.persistenceId}
+          state={state}
+          surfaces={surfaces}
+          modeling={modeling}
+          review={review}
+          sentenceFocus={
+            sentenceFocus &&
+            sentenceFocus.flowId === workbenchSelection?.flowId &&
+            surfaces.stageView.kind === 'story' &&
+            !story.loading &&
+            !story.stale &&
+            !sourceStepRefs
+              ? sentenceFocus
+              : undefined
           }
-        >
-          <EditorStoryOverlays
-            surfaces={surfaces}
-            state={state}
-            modeling={modeling}
-            review={review}
-            triage={triage}
-            hub={hub}
-            playback={playback}
-            checks={checks}
-            stage={stage}
-            debug={debug}
-            glossaryNav={glossaryNav}
-            comparisonNav={comparisonNav}
-          />
-          <EditorReadingStage
-            storyQuestionCount={inquiries.storyQuestionCount}
-            projection={projection}
-            ai={ai}
-            surfaces={surfaces}
-            state={state}
-            storyHandle={storyHandle}
-            sourceStepRefs={sourceStepRefs}
-            reviewComments={reviewComments}
-            modeling={modeling}
-            review={review}
-            annotations={annotations}
-            hub={hub}
-            stage={stage}
-            triage={triage}
-            search={search}
-            reviews={reviews}
-            playback={playback}
-            canvas={canvas}
-            checks={checks}
-            debug={debug}
-            health={health}
-            overlay={overlay}
-            glossaryNav={glossaryNav}
-            comparisonNav={comparisonNav}
-            stepInfo={stepInfo}
-            storyActions={storyActions}
-            commandsUI={commandsUI}
-            menu={menu}
-            returnPath={returnPath}
-            repairs={repairs}
-          />
-        </StoryFirstStage>
+          scope={{
+            handle: state.persistenceId,
+            revision: state.persistenceRevision,
+            connected: modelingConnected,
+            selection: workbenchSelection,
+            onModelCommitted,
+            stepNumber:
+              playback.story.step?.ref === target
+                ? playback.story.stepNumber
+                : undefined,
+            stepAttribute: (entityId, name) =>
+              state.graph.attribute(entityId, name),
+            sourceAttribute: (location, field) => {
+              if (!field.startsWith('values.') && !field.startsWith('input.'))
+                return undefined;
+              const name = field.slice(field.indexOf('.') + 1);
+              const entityId =
+                location.kind === 'step'
+                  ? playback.localFlows
+                      .find((flow) => flow.flowId === location.flowId)
+                      ?.steps.find((step) => step.ref === location.stepRef)
+                      ?.entityId
+                  : 'entityId' in location
+                    ? location.entityId
+                    : undefined;
+              return entityId
+                ? state.graph.attribute(entityId, name)
+                : undefined;
+            },
+            steps:
+              currentFlow?.steps.map(
+                ({ ref, sequence, entityId, entityLabel }) => ({
+                  ref,
+                  sequence,
+                  label: entityLabel,
+                  canOmit:
+                    (!dependencies || dependencies.has(ref)) &&
+                    isEvidenceEntity(state.graph.getEntity(entityId)),
+                }),
+              ) ?? [],
+            projects: window.evidenceAPI.projects,
+            storyFiltered: !!sourceStepRefs,
+            onSourceFilter: (refs) => {
+              if (refs?.size && selectedFlowId)
+                setSourceFilter({
+                  flowId: selectedFlowId,
+                  revision: state.persistenceRevision,
+                  refs,
+                });
+              else setSourceFilter(undefined);
+            },
+            onLocate: (location, field) => {
+              if (workbenchSelection)
+                setSourceReturn(
+                  (previous) =>
+                    previous ?? {
+                      flowId: workbenchSelection.flowId,
+                      stepKey: workbenchSelection.stepRef,
+                    },
+                );
+              if (location.kind === 'step' || location.kind === 'flow') {
+                playback.locate({
+                  flowId: location.flowId,
+                  stepKey:
+                    location.kind === 'step' ? location.stepRef : undefined,
+                  fieldName: field.startsWith('values.')
+                    ? field.slice(7)
+                    : field,
+                  source: 'receipt',
+                });
+              } else if (
+                location.kind === 'entity' ||
+                location.kind === 'fixture'
+              )
+                glossaryNav.glossary.view(location.entityId);
+              else {
+                const rule = state.session
+                  .getDocument()
+                  .rules.find((item) => item.id === location.ruleId);
+                if (rule) glossaryNav.glossary.view(rule.contextRef);
+              }
+            },
+            onReturn:
+              sourceReturn &&
+              (() => {
+                playback.locate({ ...sourceReturn, source: 'receipt' });
+                setSourceReturn(undefined);
+              }),
+          }}
+          sendRef={sendRef}
+          initialPrompt={initialPrompt}
+          startAiDraft={startAiDraft}
+          initialMode={initialPrompt ? 'W' : 'R'}
+          renderStage={({ composer, storyMenuItems, storyToolEditor }) => (
+            <StoryFirstStage
+              inert={overlay.activeOverlay !== null}
+              threadOpen={modeling.threadOpen}
+              focused={conversationFocused}
+              composer={composer}
+            >
+              <EditorStoryOverlays
+                surfaces={surfaces}
+                state={state}
+                modeling={modeling}
+                review={review}
+                triage={triage}
+                hub={hub}
+                playback={playback}
+                checks={checks}
+                stage={stage}
+                debug={debug}
+                glossaryNav={glossaryNav}
+                comparisonNav={comparisonNav}
+              />
+              <EditorReadingStage
+                onSentenceFocus={setSentenceFocus}
+                storyMenuItems={storyMenuItems}
+                storyToolEditor={storyToolEditor}
+                nextQuestion={
+                  <EditorNextQuestion
+                    surfaces={surfaces}
+                    stage={stage}
+                    triage={triage}
+                    reviews={reviews}
+                    inquiries={inquiries}
+                  />
+                }
+                storyQuestionCount={inquiries.storyQuestionCount}
+                projection={projection}
+                ai={ai}
+                surfaces={surfaces}
+                state={state}
+                storyHandle={storyHandle}
+                sourceStepRefs={sourceStepRefs}
+                reviewComments={reviewComments}
+                modeling={modeling}
+                review={review}
+                annotations={annotations}
+                hub={hub}
+                stage={stage}
+                triage={triage}
+                search={search}
+                reviews={reviews}
+                playback={playback}
+                canvas={canvas}
+                checks={checks}
+                debug={debug}
+                health={health}
+                overlay={overlay}
+                glossaryNav={glossaryNav}
+                comparisonNav={comparisonNav}
+                stepInfo={stepInfo}
+                storyActions={storyActions}
+                commandsUI={commandsUI}
+                menu={menu}
+                returnPath={returnPath}
+                repairs={repairs}
+              />
+            </StoryFirstStage>
+          )}
+        />
         {layout.companionDocked && (
           <WorkbenchSplitter
             side="companion"
