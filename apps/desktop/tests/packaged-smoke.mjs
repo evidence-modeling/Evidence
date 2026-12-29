@@ -23,12 +23,13 @@ import { answerQuestion } from './fixtures/questionModel.mjs';
 import {
   checkQuestions,
   checkBreakpoints,
-  checkControl,
   checkDraft,
   checkDirectOrder,
   checkTouchTargets,
   openChainCommand,
   resizeWorkbench,
+  enterEngineering,
+  enterBusiness,
 } from './workbench-layout.mjs';
 import {
   checkDeliveryFocus,
@@ -138,6 +139,7 @@ async function until(promise, ms, label) {
 }
 
 async function checkMotion(editor) {
+  await enterBusiness(editor);
   const panes = [
     '#flow-navigator',
     '#workbench-story',
@@ -182,15 +184,16 @@ async function checkMotion(editor) {
     const reduced = reducedMotion === 'reduce';
     await checkStoryMotion(editor, reduced);
     await expectTiming(stage, reduced ? 0 : 200);
-    const lens = editor.getByRole('radiogroup', { name: '工作台视角' });
-    const thumb = lens.locator('[data-slot="segment-indicator"]');
-    await expectTiming(thumb, reduced ? 0 : 100);
     const camera = await stableCamera(editor);
     const geometry = await bounds();
     assert(geometry.every(Boolean));
     for (const checked of [true, false]) {
       await editor.keyboard.press('Shift+D');
-      await editor.getByRole('radio', { name: '工程视角', checked }).waitFor();
+      await editor
+        .locator(
+          `[data-workbench-lens="${checked ? 'engineering' : 'business'}"]`,
+        )
+        .waitFor();
       assert.deepEqual(await bounds(), geometry);
       assert.equal(await stableCamera(editor), camera);
     }
@@ -297,21 +300,35 @@ async function checkAssumptionMotion(editor, context) {
       project,
     ),
   ]);
+  await resizeWorkbench(page, 1440, 900);
   const inbox = page.getByRole('region', { name: '待确认收件箱' });
   const review = page.getByRole('region', { name: '业务故事', exact: true });
+  const assumption = review.getByRole('article', { name: '现付不计折扣' });
   const topBar = page.getByRole('banner', { name: '工作台顶栏' });
-  const pending = topBar.getByRole('button', { name: '待确认 1' });
-  const blockedDelivery = topBar.getByRole('button', {
+  const more = topBar.getByRole('button', {
+    name: '更多工作台操作',
+    exact: true,
+  });
+  const pending = page.getByRole('menuitem', { name: '待确认 1', exact: true });
+  const blockedDelivery = page.getByRole('menuitem', {
     name: /^交付 · [1-9]\d* 项阻断$/,
   });
-  const disclosure = inbox.locator('[data-exit]');
+  const disclosure = inbox
+    .locator('[data-exit]')
+    .filter({ has: page.locator('[data-triage-id="assumption.motion"]') });
   for (const reducedMotion of ['no-preference', 'reduce']) {
     await page.emulateMedia({ reducedMotion });
-    await pending.waitFor();
-    await checkControl(pending, 'xs');
-    await checkControl(blockedDelivery, 'md');
+    await enterEngineering(page);
+    await more.click();
+    await blockedDelivery.waitFor();
     await pending.click();
-    const confirm = review.getByRole('button', { name: '沿用当前口径' });
+    // Locating an assumption routes to business after the menu closes.
+    // Wait for that navigation before returning to the engineering inbox.
+    await page.locator('[data-workbench-lens="business"]').waitFor();
+    const confirm = assumption.getByRole('button', { name: '沿用当前口径' });
+    await confirm.waitFor();
+    await enterEngineering(page);
+    await disclosure.waitFor();
     if (reducedMotion === 'reduce') {
       await checkTouchTargets(
         page,
@@ -341,6 +358,7 @@ async function checkAssumptionMotion(editor, context) {
       });
     }
     await confirm.click();
+    await assumption.getByText('已拍板 · 不计折扣', { exact: true }).waitFor();
     if (reducedMotion === 'no-preference')
       assert.deepEqual(
         await until(
@@ -351,7 +369,9 @@ async function checkAssumptionMotion(editor, context) {
         { state: 'closed', duration: '0.16s, 0.16s' },
       );
     await inbox.getByText('暂无待确认项').waitFor();
-    await pending.waitFor({ state: 'detached' });
+    await more.click();
+    assert.equal(await pending.count(), 0);
+    await page.keyboard.press('Escape');
     const confirmed = review.getByRole('button', { name: /已审阅 1\/1/ });
     await confirmed.waitFor();
     if (reducedMotion === 'reduce') {
@@ -363,7 +383,9 @@ async function checkAssumptionMotion(editor, context) {
       );
     }
     if (reducedMotion === 'reduce') {
-      await review.getByRole('button', { name: '故事工具' }).click();
+      await review
+        .getByRole('button', { name: '故事工具', exact: true })
+        .click();
       await page.getByRole('menuitem', { name: '审阅记录' }).click();
     } else await confirmed.click();
     const records = page.getByRole('dialog', { name: '本故事审阅清单' });
@@ -375,8 +397,11 @@ async function checkAssumptionMotion(editor, context) {
     await card.locator(':scope:focus').waitFor();
     await card.getByText(/已拍板.*不计折扣/).waitFor();
     await card.getByRole('button', { name: '重新审阅' }).click();
+    await enterEngineering(page);
+    await more.click();
     await pending.waitFor();
     await blockedDelivery.waitFor();
+    await page.keyboard.press('Escape');
   }
   // Reopening updates the inbox before the write finishes. The editor guards
   // beforeunload until the save status clears.
@@ -413,6 +438,7 @@ async function checkDesktopDefaults(context, editor) {
         root,
       ),
     ]);
+    await enterEngineering(page);
     await page.locator('[data-node-id]').first().waitFor();
     // Wait for the authored flow, not the empty workspace created by init.
     const deadline = AbortSignal.timeout(30000);
@@ -573,7 +599,7 @@ async function run() {
   );
   const dashboard = context.pages()[0] ?? (await context.waitForEvent('page'));
   await dashboard.waitForURL('evidence://app/index.html#/dashboard');
-  const versionLabel = dashboard.getByText(`v${pkg.version} · 履约建模法`);
+  const versionLabel = dashboard.getByText(`v${pkg.version}`, { exact: true });
   await versionLabel.waitFor();
   // Reload after the initial WASM stream finishes to capture a full navigation.
   await dashboard.reload();
@@ -585,7 +611,8 @@ async function run() {
     ai.availableModels.length > 0,
     ai.error || 'Bundled Pi model catalog is empty',
   );
-  const templates = dashboard.getByRole('region', { name: '从业务模式开始' });
+  const templates = dashboard.getByRole('region', { name: '业务模板' });
+  await dashboard.getByText('从模板开始', { exact: true }).click();
   await templates.getByRole('button', { name: /服务蓝图起点/ }).waitFor();
   await templates.getByRole('button', { name: /全部 .* 个范式/ }).click();
   await templates
@@ -627,8 +654,20 @@ async function run() {
       .getByRole('button', { name: '打开工作台：Smoke procurement' })
       .click(),
   ]);
-  // The following assertions exercise the docked layout even on small CI displays.
+  // Start with the business defaults, then opt into the docked companion graph.
   await resizeWorkbench(editor, 1440, 900);
+  await editor.locator('[data-workbench-lens="business"]').waitFor();
+  const companion = editor.locator('#workbench-canvas');
+  await companion
+    .and(editor.locator('[data-state="closed"]'))
+    .waitFor({ state: 'attached' });
+  const toggleCompanion = async (name) => {
+    await editor
+      .getByRole('button', { name: '更多工作台操作', exact: true })
+      .click();
+    await editor.getByRole('menuitem', { name, exact: true }).click();
+  };
+  await toggleCompanion('展开伴随图');
   await editor.locator('[data-node-id]').first().waitFor();
   await editor.locator('svg path[d]').first().waitFor({ state: 'attached' });
   console.log(
@@ -663,18 +702,21 @@ async function run() {
     0,
   );
   const graph = editor.getByRole('complementary', { name: '伴随四色图' });
+  await graph.evaluate(async (element) => {
+    await document.fonts.ready;
+    let width = element.getBoundingClientRect().width;
+    for (let stable = 0; stable < 3; ) {
+      await new Promise(requestAnimationFrame);
+      const next = element.getBoundingClientRect().width;
+      stable = next === width ? stable + 1 : 0;
+      width = next;
+    }
+  });
   const canvasBounds = await canvas.boundingBox();
   const graphBounds = await graph.boundingBox();
   const stageBounds = await stage.boundingBox();
-  const composerBounds = await composer.boundingBox();
   const inputRowBounds = await inputRow.boundingBox();
-  assert(
-    canvasBounds &&
-      graphBounds &&
-      stageBounds &&
-      composerBounds &&
-      inputRowBounds,
-  );
+  assert(canvasBounds && graphBounds && stageBounds && inputRowBounds);
   assert.equal(stageBounds.x + stageBounds.width, graphBounds.x);
   assert.equal(graphBounds.y, (await topBar.boundingBox()).height);
   assert(
@@ -682,9 +724,16 @@ async function run() {
     'The concept glossary toolbar belongs above the graph',
   );
   assert.equal(inputRowBounds.height, 44);
-  assert.equal(
-    composerBounds.x + composerBounds.width / 2,
-    stageBounds.x + stageBounds.width / 2,
+  const centerOffset = await composer.evaluate((element) => {
+    const bar = element.getBoundingClientRect();
+    const stage = element
+      .closest('[data-region="story-first-stage"]')
+      .getBoundingClientRect();
+    return bar.x + bar.width / 2 - (stage.x + stage.width / 2);
+  });
+  assert(
+    Math.abs(centerOffset) < 0.5,
+    `The composer must be centered in the story stage (offset: ${centerOffset}px)`,
   );
   const contract = document.entities.find(
     ({ category, kind }) => category === 'evidence' && kind === 'contract',
@@ -705,9 +754,7 @@ async function run() {
   const camera = await stableCamera(editor);
 
   await editor.keyboard.press('Shift+D');
-  await topBar
-    .getByRole('radio', { name: '工程视角', checked: true })
-    .waitFor();
+  await editor.locator('[data-workbench-lens="engineering"]').waitFor();
   await canvasTools.waitFor();
   await review.waitFor();
   await review.getByRole('region', { name: '工程契约 X 光' }).first().waitFor();
@@ -794,22 +841,31 @@ async function run() {
   await deliveryView.getByRole('tab', { name: 'Bruno 黑盒验收' }).click();
   await editor.keyboard.press('ControlOrMeta+E');
   await deliveryView.waitFor({ state: 'hidden' });
-  await topBar.getByRole('radio', { name: '业务视角' }).click();
+  await enterBusiness(editor);
   await review.waitFor();
+  await canvasTools.waitFor();
   assert.deepEqual(await canvas.boundingBox(), canvasBounds);
-  assert.equal(
-    await world.evaluate((element) => element.style.transform),
-    camera,
-  );
+  assert.equal(await stableCamera(editor), camera);
   assert.equal(await selection.getAttribute('aria-pressed'), 'true');
+  await toggleCompanion('收起伴随图');
+  await companion
+    .and(editor.locator('[data-state="closed"]'))
+    .waitFor({ state: 'attached' });
 
   const thread = editor.getByRole('region', { name: '画布 AI 对话' });
   await editor.keyboard.press('ControlOrMeta+L');
   await thread.waitFor();
   assert(
     await composer
-      .getByRole('textbox', { name: '业务场景' })
+      .getByPlaceholder('继续讲，或者告诉我哪里不对…')
       .evaluate((element) => document.activeElement === element),
+  );
+  await enterEngineering(editor);
+  await canvasTools.waitFor();
+  assert.equal(await selection.getAttribute('aria-pressed'), 'true');
+  assert.equal(
+    await world.evaluate((element) => element.style.transform),
+    camera,
   );
   await selection.focus();
   await editor.keyboard.press('Enter');
@@ -824,6 +880,8 @@ async function run() {
   if (motionOnly || questionsOnly) {
     if (questionsOnly) await checkQuestions(editor, context, temp, questions);
     else {
+      await enterBusiness(editor);
+      await toggleCompanion('展开伴随图');
       try {
         await checkMotion(editor);
       } catch (error) {
@@ -873,6 +931,7 @@ async function run() {
         rootPath,
       ),
     ]);
+    await enterEngineering(page);
     await page.locator('[data-node-id]').first().waitFor();
     const receipt = await page.evaluate(
       async ({ rootPath, flowId }) => {
@@ -1001,6 +1060,7 @@ async function run() {
   );
 
   // Edits belong to the trusted workbench, never the external read-only bridge.
+  await enterEngineering(editor);
   await composer.getByRole('button', { name: '展开对话', exact: true }).click();
   await thread.waitFor();
   await composer.getByRole('radio', { name: '编辑模型', exact: true }).click();
@@ -1010,7 +1070,14 @@ async function run() {
     checked: true,
   });
   const tools = composer.getByRole('button', { name: '工具', exact: true });
-  const newChat = thread.getByRole('button', { name: '新对话', exact: true });
+  const sessionMenu = thread.getByRole('button', {
+    name: '会话菜单',
+    exact: true,
+  });
+  const newChat = async () => {
+    await sessionMenu.click();
+    await editor.getByRole('menuitem', { name: '新对话', exact: true }).click();
+  };
   const program = thread.getByRole('textbox', {
     name: 'EML 工作稿',
     exact: true,
@@ -1035,7 +1102,7 @@ async function run() {
     await program.waitFor({ state: 'hidden' });
   };
   const edit = async (source, preview = false) => {
-    await newChat.click();
+    await newChat();
     await savedVersion.waitFor({ state: 'hidden' });
     await submitDraft(source, preview);
   };
@@ -1119,19 +1186,32 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   );
 
   // Renderer and delivery waits are independent of the stdio session timeout.
-  const navigation = editor.getByRole('complementary', { name: '业务流' });
-  if (!(await navigation.isVisible()))
-    await topBar.getByRole('button', { name: '展开流程导航' }).click();
-  const story = navigation.getByRole('treeitem', { name: /签署采购协议/ });
+  await enterBusiness(editor);
+  const navigation = editor.getByRole('navigation', { name: '业务故事' });
+  const story = navigation.getByRole('treeitem', {
+    name: '签署采购协议',
+    exact: true,
+  });
   await story.waitFor();
   checkpoint('editor synchronized the signing story');
-  const inbox = navigation.getByRole('region', { name: '待确认收件箱' });
-  const pending = inbox.getByRole('button', { name: /现付不计折扣/ });
-  const empty = inbox.getByText('暂无待确认项');
-  const count = review.getByText('本故事待确认 1 项');
-  await pending.click();
-  await count.waitFor();
-  await review.getByRole('heading', { name: '现付不计折扣' }).waitFor();
+  const inbox = editor.getByRole('dialog', { name: '审阅收件箱' });
+  const openInbox = () =>
+    navigation.getByRole('button', { name: /^需要我确认/ }).click();
+  const closeInbox = () =>
+    inbox.getByRole('button', { name: '关闭', exact: true }).click();
+  const assumptionRow = (group) =>
+    inbox
+      .getByRole('region', { name: group, exact: true })
+      .getByRole('listitem')
+      .filter({ has: editor.getByText('现付不计折扣', { exact: true }) });
+  const pending = assumptionRow('待确认');
+  const card = review.getByRole('article', {
+    name: '现付不计折扣',
+    exact: true,
+  });
+  await openInbox();
+  await pending.getByRole('button', { name: '定位', exact: true }).click();
+  await card.getByText('待确认（发版卡口）', { exact: true }).waitFor();
   checkpoint('pending assumption visible in the story');
 
   const delivery = path.join(workspace, '.evidence', 'delivery', 'release');
@@ -1185,21 +1265,33 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   const changed = await waitForPending();
   assert.notEqual(changed.modelDigest, preview.analysis.modelDigest);
   checkpoint('pending assumption persisted in delivery');
-  await review.getByRole('button', { name: '沿用当前口径' }).click();
-  await review.getByRole('button', { name: /已审阅 1\/1/ }).waitFor();
-  await empty.waitFor();
+  await card.getByRole('button', { name: '沿用当前口径' }).click();
+  await card.getByText('已拍板 · 不计折扣', { exact: true }).waitFor();
+  await openInbox();
+  await assumptionRow('审阅记录')
+    .getByText('决议 · 已确认', { exact: true })
+    .waitFor();
+  assert.equal(await pending.count(), 0);
+  await closeInbox();
   checkpoint('assumption confirmed');
   await editor.keyboard.press('ControlOrMeta+Z');
+  await card.getByText('待确认（发版卡口）', { exact: true }).waitFor();
+  await openInbox();
   await pending.waitFor();
-  await count.waitFor();
+  await closeInbox();
   checkpoint('confirmation undone');
   const [saved] = await Promise.all([
     nextDelivery('synced'),
     editor.keyboard.press('ControlOrMeta+Z'),
-    pending.waitFor({ state: 'detached' }),
-    empty.waitFor(),
-    count.waitFor({ state: 'hidden' }),
+    card.waitFor({ state: 'detached' }),
   ]);
+  await openInbox();
+  await inbox.waitFor();
+  assert.equal(
+    await inbox.getByText('现付不计折扣', { exact: true }).count(),
+    0,
+  );
+  await closeInbox();
   checkpoint('assumption undone');
   const signed = await readStatus();
   assert.deepEqual(signed.pendingAssumptions, []);

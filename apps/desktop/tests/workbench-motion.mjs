@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { resizeWorkbench, switchLensByShortcut } from './workbench-layout.mjs';
+import { showStoryDetails } from '../scripts/recording/runtime/desktop.mjs';
 
 // Arm before dispatch: the whole exit can fit between two CDP round trips.
 // Seek all related transitions on the same timeline, not successive frames.
@@ -107,7 +108,9 @@ export async function checkPaneMotion(page, stage, reduced) {
         el.querySelector(selector).getBoundingClientRect();
       const rail = box('#flow-navigator');
       const graph = box('#workbench-canvas');
-      const nav = box('[aria-label="业务流"]');
+      const nav = box(
+        '#flow-navigator [aria-label="业务流"], #flow-navigator [aria-label="业务故事"]',
+      );
       const canvas = box('[data-region="canvas-viewport"]');
       const tools = box('[aria-label="画布工具"]');
       return {
@@ -147,7 +150,11 @@ export async function checkPaneMotion(page, stage, reduced) {
     if (custom) {
       for (const checked of [true, false]) {
         await switchLensByShortcut(page);
-        await page.getByRole('radio', { name: '工程视角', checked }).waitFor();
+        await page
+          .locator(
+            `[data-workbench-lens="${checked ? 'engineering' : 'business'}"]`,
+          )
+          .waitFor();
         assert.deepEqual((await measure(0)).tracks, start.tracks);
         assert.equal(await stableCamera(page), start.camera);
       }
@@ -237,7 +244,7 @@ export async function checkPaneMotion(page, stage, reduced) {
   await page.keyboard.press('ControlOrMeta+I');
   await settle(stage);
   const limited = await measure(1);
-  assert.equal(limited.tracks[0], 254);
+  assert.equal(limited.tracks[0], 220);
   assert.equal(limited.tracks[1], 1180 - limited.tracks[0] - 360);
   assert.equal(limited.content[3], limited.tracks[1] - 1);
   await resizeWorkbench(page, viewport.width, viewport.height);
@@ -330,7 +337,10 @@ export async function checkDeliveryFocus(page, sheet, reduced) {
   }
   await page.keyboard.press('Escape');
   await sheet.waitFor({ state: 'detached' });
-  const origin = page.locator('[data-workbench-trigger="delivery"]');
+  const origin = page.getByRole('button', {
+    name: '更多工作台操作',
+    exact: true,
+  });
   await origin.focus();
   for (let i = 0; i < 5; i++) await toggle();
   await sheet.waitFor();
@@ -348,7 +358,7 @@ export async function checkDeliveryFocus(page, sheet, reduced) {
 
 export async function checkDockExit(page, dock, reduced) {
   const body = dock.locator('[data-canvas-ai="dock"]');
-  const input = page.getByRole('textbox', { name: '业务场景' });
+  const input = page.getByPlaceholder('继续讲，或者告诉我哪里不对…');
   const toggle = page.locator('[data-canvas-thread-toggle]');
   const draft = await input.inputValue();
   const story = page.getByRole('region', { name: '业务故事', exact: true });
@@ -433,11 +443,9 @@ export async function checkDockExit(page, dock, reduced) {
 }
 
 export async function checkStoryMotion(page, reduced) {
-  const rows = page
-    .getByRole('region', { name: '业务故事' })
-    .locator('[data-story-step]');
-  const toggle = (i) =>
-    rows.nth(i).locator('[aria-expanded][aria-controls]').first();
+  const story = await showStoryDetails(page);
+  const rows = story.locator('[data-story-step]');
+  const toggle = (i) => rows.nth(i).locator('[data-story-step-toggle]');
   const initial = await rows.evaluateAll((items) =>
     items.findIndex((el) => el.matches('[aria-current=step]')),
   );

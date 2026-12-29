@@ -5,6 +5,15 @@ import {
   copyFixture,
   treeDigest,
 } from '../scripts/recording/runtime/workspace.mjs';
+import {
+  enterBusiness,
+  enterEngineering,
+  showStoryDetails,
+  workbenchAction,
+  workbenchMenu,
+} from '../scripts/recording/runtime/desktop.mjs';
+
+export { enterBusiness, enterEngineering };
 
 // Check rendered geometry against the active theme, not the default pixel
 // values: sm and md happen to coincide in the first reskin experiment.
@@ -135,7 +144,8 @@ async function snapshot(page, name) {
 }
 
 async function checkSettings(page, workspace, width, height) {
-  await page.getByRole('button', { name: '打开设置' }).click();
+  if (workspace) await (await workbenchAction(page, '打开设置')).click();
+  else await page.getByRole('button', { name: '打开设置' }).click();
   const dialog = page.getByRole('dialog', { name: '设置' });
   const tabs = dialog.getByRole('tablist', { name: '设置分类' });
   await tabs
@@ -159,19 +169,20 @@ async function checkSettings(page, workspace, width, height) {
 
 export async function checkDraft(dashboard, context) {
   await dashboard.emulateMedia({ reducedMotion: 'reduce' });
+  await dashboard.getByText('看看例子', { exact: true }).click();
   for (const [width, height] of [
     [900, 600],
     [1024, 680],
   ]) {
     await dashboard.setViewportSize({ width, height });
     const project = dashboard.getByRole('button', { name: '打开本地项目' });
-    const draft = dashboard.getByRole('button', { name: '开始建模' });
+    const draft = dashboard.getByRole('button', { name: '帮我整理' });
     assert(await project.getAttribute('aria-keyshortcuts'));
     assert(await draft.isDisabled());
     const medium = await checkControl(project, 'md');
     await checkControl(draft, 'md');
     const small = await checkControl(
-      dashboard.getByRole('button', { name: '选择或拖入文件' }),
+      dashboard.getByRole('button', { name: '添加资料' }),
       'sm',
     );
     const compact = await checkControl(
@@ -199,7 +210,7 @@ export async function checkDraft(dashboard, context) {
     pressed: false,
   });
   await keepOpen.waitFor();
-  const open = dashboard.getByRole('button', { name: '开始建模' });
+  const open = dashboard.getByRole('button', { name: '帮我整理' });
   await open.waitFor();
   assert(await open.isDisabled());
   await dashboard.getByRole('button', { name: '软件采购开通' }).click();
@@ -212,8 +223,11 @@ export async function checkDraft(dashboard, context) {
     context.waitForEvent('page'),
     open.click(),
   ]);
-  await draft.getByRole('button', { name: '保存到本地项目…' }).waitFor();
-  await draft.getByText('暂无业务流', { exact: true }).waitFor();
+  await draft.locator('[data-workbench-trigger="project"]').click();
+  await draft.getByRole('menuitem', { name: '保存到本地项目…' }).waitFor();
+  await draft.keyboard.press('Escape');
+  await draft.locator('[data-workbench-lens="business"]').waitFor();
+  await draft.getByText('暂无业务故事', { exact: true }).waitFor();
   await draft.waitForFunction(
     (text) => document.querySelector('[data-canvas-composer]')?.value === text,
     original,
@@ -256,9 +270,32 @@ async function lensGeometry(review) {
   });
 }
 
-// Splitters, the lens radio group and the story tree ignore Shift+D.
+function assertLensGeometry(before, after, engineering, context) {
+  const relative = ({ top: _portTop, headings, ...rest }) => ({
+    ...rest,
+    headings: headings.map(({ top, ...heading }, i) => ({
+      ...heading,
+      // The active receipt can have a taller business-only footer at narrow
+      // widths. Every other spacing must match across the two lenses.
+      gap:
+        i > 0 && headings[i - 1].open === 'false'
+          ? top - headings[i - 1].top
+          : undefined,
+    })),
+  });
+  // The business retelling controls and engineering header have different
+  // heights. Retain scroll and selection across layouts, and demand exact
+  // geometry when returning to the business layout.
+  assert.deepEqual(
+    engineering ? relative(after) : after,
+    engineering ? relative(before) : before,
+    JSON.stringify({ ...context, before, after }),
+  );
+}
+
+// Switch from a persistent control rather than a tree, splitter, or transient menu.
 export async function switchLensByShortcut(page) {
-  await page.locator('[data-workbench-trigger="delivery"]').press('Shift+D');
+  await workbenchMenu(page).press('Shift+D');
 }
 
 async function checkStoryLenses(page, review, width) {
@@ -291,12 +328,12 @@ async function checkStoryLenses(page, review, width) {
     if (i === 0) assert.equal(before.field, 'total_amount_minor');
     for (const via of ['button', 'shortcut']) {
       for (const engineering of [true, false]) {
-        const toggle = page.getByRole('radio', {
-          name: engineering ? '工程视角' : '业务视角',
-        });
-        if (via === 'button') await toggle.click();
-        else await switchLensByShortcut(page);
+        if (via === 'button') {
+          if (engineering) await enterEngineering(page);
+          else await enterBusiness(page);
+        } else await switchLensByShortcut(page);
         const activeLens = engineering ? 'engineering' : 'business';
+        await page.locator(`[data-workbench-lens="${activeLens}"]`).waitFor();
         await review
           .locator(`[data-story-lens="${activeLens}"]:not([inert])`)
           .waitFor();
@@ -305,11 +342,12 @@ async function checkStoryLenses(page, review, width) {
           0,
         );
         const after = await lensGeometry(review);
-        assert.deepEqual(
-          after,
-          before,
-          JSON.stringify({ width, i, via, activeLens, before, after }),
-        );
+        assertLensGeometry(before, after, engineering, {
+          width,
+          i,
+          via,
+          activeLens,
+        });
         if (engineering && i === 0 && via === 'button')
           await snapshot(page, `contract-${width}`);
       }
@@ -353,13 +391,13 @@ async function checkGlossaryGeometry(page, glossary, width, height) {
 function referenceColumns(width) {
   switch (width) {
     case 1180:
-      return [254, 596, 330];
+      return [220, 640, 320];
     case 1279:
-      return [254, 680, 345];
+      return [220, 739, 320];
     case 1280:
-      return [254, 680, 346];
+      return [220, 740, 320];
     case 1440:
-      return [274, 777, 389];
+      return [240, 840, 360];
     default:
       throw new Error(`Missing reference dimensions at ${width}px`);
   }
@@ -371,14 +409,35 @@ async function checkInitialReceipt(review) {
   const steps = scroller.locator('[data-story-step]');
   const first = await steps.first().boundingBox();
   const next = await steps.nth(1).boundingBox();
-  assert.equal(first.width, 687);
-  assert.equal(first.y - port.y, 16);
-  assert.equal(next.y - (first.y + first.height), 12);
-  // Selecting a field adds a source row, so measure the initial receipt first.
+  const evidence = JSON.stringify({ port, first, next });
   assert(
-    Math.abs(port.y + port.height - next.y - 30) < 1,
-    JSON.stringify({ port, next }),
+    first.x >= port.x && first.x + first.width <= port.x + port.width,
+    evidence,
   );
+  assert(
+    first.y >= port.y && first.y + first.height <= port.y + port.height,
+    evidence,
+  );
+  assert.equal(next.y - (first.y + first.height), 12, evidence);
+  assert(
+    await scroller.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    evidence,
+  );
+  // The retelling toolbar uses part of the initial viewport. The next step
+  // must still be keyboard-focusable and scroll fully into the reading area.
+  const toggle = steps.nth(1).locator('[data-story-step-toggle]');
+  const scroll = await scroller.evaluate((el) => el.scrollTop);
+  await toggle.focus();
+  await toggle.and(review.locator(':focus')).waitFor();
+  const heading = await toggle.boundingBox();
+  assert(
+    heading.y >= port.y &&
+      heading.y + heading.height <= port.y + port.height + 1,
+  );
+  assert((await scroller.evaluate((el) => el.scrollTop)) > scroll);
+  await scroller.evaluate((el, offset) => {
+    el.scrollTop = offset;
+  }, scroll);
   const calculation = steps.first().locator('details').filter({
     hasText: '查看核算依据',
   });
@@ -387,6 +446,7 @@ async function checkInitialReceipt(review) {
 }
 
 export async function checkDirectOrder(editor, context, temp) {
+  await enterEngineering(editor);
   const sample = await copyFixture(temp, 'commodity-rfp');
   const modelFile = path.join(
     sample,
@@ -414,6 +474,14 @@ export async function checkDirectOrder(editor, context, temp) {
   ]);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1440, height: 900 });
+  await enterBusiness(page);
+  const graphPane = page.locator('#workbench-canvas');
+  await graphPane
+    .and(page.locator('[data-state="closed"]'))
+    .waitFor({ state: 'attached' });
+  assert.equal((await graphPane.boundingBox()).width, 0);
+  await (await workbenchAction(page, '展开伴随图')).click();
+  await enterEngineering(page);
   const story = page.getByRole('treeitem', { name: /^主线 · 直接签约/ });
   const rail = page.getByRole('complementary', { name: '业务流' });
   const search = rail.getByRole('searchbox', { name: '搜索流程或步骤' });
@@ -456,10 +524,11 @@ export async function checkDirectOrder(editor, context, temp) {
     .getByRole('region', { name: '待确认收件箱' })
     .getByText('暂无待确认项')
     .waitFor();
-  const delivery = page
-    .getByRole('banner', { name: '工作台顶栏' })
-    .getByRole('button', { name: '交付 · 模型检查通过', exact: true });
-  await checkControl(delivery, 'md');
+  const openDelivery = async () =>
+    (await workbenchAction(page, '交付 · 模型检查通过')).click();
+  await checkControl(workbenchMenu(page), 'sm', true);
+  await enterBusiness(page);
+  await showStoryDetails(page);
   await review.getByRole('button', { name: '订单总价 ¥45.00' }).waitFor();
   await checkInitialReceipt(review);
   await checkStoryDisclosure(page, review);
@@ -469,7 +538,12 @@ export async function checkDirectOrder(editor, context, temp) {
     [390, 760],
   ]) {
     await resizeWorkbench(page, width, height);
-    const trigger = review.getByRole('button', { name: '故事工具' });
+    const operations = review.getByText('故事操作', { exact: true });
+    const trigger = review.getByRole('button', {
+      name: '故事工具',
+      exact: true,
+    });
+    if (!(await trigger.isVisible())) await operations.click();
     await trigger.click();
     const menu = page.getByRole('menu');
     await menu.getByRole('menuitem', { name: '双例同屏对照' }).waitFor();
@@ -484,20 +558,25 @@ export async function checkDirectOrder(editor, context, temp) {
     await snapshot(page, 'tools-' + width);
     await menu.getByRole('menuitem', { name: '双例同屏对照' }).click();
     const comparison = page.getByRole('region', { name: '双例同屏对照' });
-    await comparison
-      .getByRole('button', { name: '直接签约 · 每件单价 · 查看字段' })
-      .waitFor();
+    const originalPrice = comparison.getByRole('button', {
+      name: '直接签约 · 每件单价 · 查看字段',
+    });
+    await originalPrice.waitFor();
     const price = comparison.getByRole('button', {
       name: '经询价报价签约 · 每件单价 · 查看字段',
     });
     assert.match(await price.innerText(), /12\.50/);
-    const first = await comparison.getByRole('article').nth(0).boundingBox();
-    const second = await comparison.getByRole('article').nth(1).boundingBox();
+    const first = await originalPrice.boundingBox();
+    const second = await price.boundingBox();
+    const alignment = JSON.stringify({ width, first, second });
     if (width >= 1180) {
-      assert.equal(first.y, second.y);
-      assert(first.x + first.width <= second.x);
+      assert(
+        first.y < second.y + second.height && second.y < first.y + first.height,
+        alignment,
+      );
+      assert(first.x + first.width <= second.x, alignment);
     } else {
-      assert(first.y + first.height <= second.y);
+      assert(first.y + first.height <= second.y, alignment);
     }
     await snapshot(page, 'comparison-initial-' + width);
     assert(
@@ -506,7 +585,8 @@ export async function checkDirectOrder(editor, context, temp) {
     await price.scrollIntoViewIfNeeded();
     await snapshot(page, 'comparison-' + width);
     await comparison.getByRole('button', { name: '返回全景履约故事' }).click();
-    await trigger.waitFor();
+    await operations.waitFor();
+    await showStoryDetails(page);
   }
   for (const width of [1279, 1280, 1359, 1360, 1121, 920, 820, 768, 390, 320]) {
     await resizeWorkbench(page, width, 760);
@@ -555,14 +635,14 @@ export async function checkDirectOrder(editor, context, temp) {
         .evaluate((el) => el.style.transform);
     const initialCamera = await camera();
     await snapshot(page, `direct-${width}`);
-    await page.getByRole('radio', { name: '工程视角' }).click();
+    await enterEngineering(page);
     await review
       .locator('[data-story-lens="engineering"]:not([inert])')
       .waitFor();
-    assert.deepEqual(await lensGeometry(review), initial);
+    assertLensGeometry(initial, await lensGeometry(review), true, { width });
     assert.equal(await camera(), initialCamera);
     await snapshot(page, `engineering-${width}`);
-    await page.getByRole('radio', { name: '业务视角' }).click();
+    await enterBusiness(page);
     await review.locator('[data-story-lens="business"]:not([inert])').waitFor();
     assert.deepEqual(await lensGeometry(review), initial);
     assert.equal(await camera(), initialCamera);
@@ -634,7 +714,7 @@ export async function checkDirectOrder(editor, context, temp) {
     await trigger.and(graph.locator(':focus')).waitFor();
     assert.deepEqual(await bounds(), before);
   }
-  await delivery.click();
+  await openDelivery();
   const sheet = page.getByRole('dialog', { name: '交付' });
   await sheet.waitFor();
   await sheet
@@ -674,7 +754,12 @@ export async function checkDirectOrder(editor, context, temp) {
   await sheet.getByRole('tab', { name: 'Bruno 黑盒验收' }).click();
   await sheet.getByRole('list', { name: '验收用例' }).waitFor();
   await snapshot(page, 'delivery-bruno-1440');
-  assert.equal(await sheet.getByLabel('验收流程').innerText(), '直接签约');
+  assert.equal(
+    await sheet
+      .getByRole('combobox', { name: '验收流程', exact: true })
+      .innerText(),
+    '直接签约',
+  );
   const generate = sheet.getByRole('button', { name: 'AI 生成验收场景' });
   assert(
     await generate.evaluate((button) => {
@@ -704,17 +789,17 @@ export async function checkDirectOrder(editor, context, temp) {
   await routes.click();
   await focus.click();
   await sheet.waitFor({ state: 'detached' });
+  await enterEngineering(page);
   await story.click();
-  await switchLensByShortcut(page);
+  await enterEngineering(page);
   await review.getByRole('region', { name: '工程契约 X 光' }).first().waitFor();
-  await review.getByRole('button', { name: '故事工具' }).click();
+  await review.getByRole('button', { name: '故事工具', exact: true }).click();
   await page.getByRole('menuitem', { name: '链式联调' }).click();
   const chain = page.getByRole('dialog', { name: '链式联调' });
   await chain.getByRole('tab', { name: '正向联调', selected: true }).waitFor();
   await chain.getByRole('button', { name: '关闭', exact: true }).click();
   await chain.waitFor({ state: 'detached' });
-  await page.getByRole('radio', { name: '业务视角' }).click();
-  await checkEngineeringJourney(page, review, rail, delivery);
+  await checkEngineeringJourney(page, review, rail, openDelivery);
   // A shorter viewport keeps the final row outside TanStack's overscan range.
   await resizeWorkbench(page, 1180, 650);
   await page.keyboard.press('ControlOrMeta+1');
@@ -811,13 +896,16 @@ async function checkChainSplit(page, chain) {
   }
 }
 
-async function checkEngineeringJourney(page, review, rail, delivery) {
+async function checkEngineeringJourney(page, review, rail, openDelivery) {
+  await enterEngineering(page);
   const search = rail.getByRole('searchbox', { name: '搜索流程或步骤' });
   await search.fill('total_amount_minor');
   await rail
     .getByRole('region', { name: '直接签约', exact: true })
     .getByRole('button', { name: /^订单总价 total_amount_minor/ })
     .click();
+  await enterBusiness(page);
+  await showStoryDetails(page);
   const total = review.locator(
     '[data-story-field="total_amount_minor"][aria-current="true"]',
   );
@@ -900,7 +988,7 @@ async function checkEngineeringJourney(page, review, rail, delivery) {
     .waitFor();
   await chain.getByRole('button', { name: '关闭', exact: true }).click();
   await chain.waitFor({ state: 'detached' });
-  await delivery.click();
+  await openDelivery();
   const hub = page.getByRole('dialog', { name: '交付' });
   await hub.getByRole('region', { name: '交付前检查' }).waitFor();
   await hub.getByRole('tab', { name: 'Bruno 黑盒验收' }).click();
@@ -976,7 +1064,11 @@ export async function openChainCommand(editor) {
 }
 
 export async function checkBreakpoints(editor) {
+  await enterBusiness(editor);
   await editor.emulateMedia({ reducedMotion: 'reduce' });
+  const graph = editor.locator('#workbench-canvas');
+  if ((await graph.getAttribute('data-state')) === 'closed')
+    await (await workbenchAction(editor, '展开伴随图')).click();
   const panes = ['#flow-navigator', '#workbench-story', '#workbench-canvas'];
   const bounds = () =>
     Promise.all(panes.map((id) => editor.locator(id).boundingBox()));
@@ -994,13 +1086,16 @@ export async function checkBreakpoints(editor) {
       referenceColumns(width),
     );
     for (const checked of [true, false]) {
-      await editor.keyboard.press('Shift+D');
-      await editor.getByRole('radio', { name: '工程视角', checked }).waitFor();
+      await switchLensByShortcut(editor);
+      await editor
+        .locator(
+          `[data-workbench-lens="${checked ? 'engineering' : 'business'}"]`,
+        )
+        .waitFor();
       assert.deepEqual(await bounds(), before);
     }
-    const trigger = editor.locator('[data-workbench-trigger="delivery"]');
-    await trigger.focus();
-    await editor.keyboard.press('ControlOrMeta+E');
+    const trigger = workbenchMenu(editor);
+    await (await workbenchAction(editor, /^交付/)).click();
     await sheet.waitFor();
     await sheet
       .getByRole('button', { name: '交付前检查', expanded: true })
@@ -1029,9 +1124,7 @@ export async function checkBreakpoints(editor) {
     assert(detail.height <= height - 32);
     await editor.keyboard.press('Escape');
     await sheet.waitFor({ state: 'detached' });
-    await editor.waitForFunction(() =>
-      document.activeElement?.matches('[data-workbench-trigger="delivery"]'),
-    );
+    await trigger.and(editor.locator(':focus')).waitFor();
     if (width === 1180 || width === 1440) {
       const glossary = editor.getByRole('dialog', { name: '业务概念词典' });
       const glossaryTrigger = editor.getByRole('button', {
@@ -1051,31 +1144,27 @@ export async function checkBreakpoints(editor) {
   const button = (name) => editor.getByRole('button', { name, exact: true });
   for (const width of [1179, 1121, 1024, 920, 820, 768, 390, 320]) {
     await resizeWorkbench(editor, width, 760);
-    await button('展开伴随图').waitFor();
+    const trigger = workbenchMenu(editor);
     if (width < 920) {
-      await button('展开流程导航').click();
+      await (await workbenchAction(editor, '展开流程导航')).click();
       await button('关闭临时导航').waitFor();
       await editor.keyboard.press('Escape');
-      await button('展开流程导航').waitFor();
+      await trigger.and(editor.locator(':focus')).waitFor();
     }
-    await button('展开伴随图').click();
+    await (await workbenchAction(editor, '展开伴随图')).click();
     await button('关闭临时伴随图').waitFor();
     await editor.keyboard.press('Escape');
-    await button('展开伴随图').waitFor();
-    const railWidth = width < 920 ? 0 : 254;
+    await trigger.and(editor.locator(':focus')).waitFor();
+    const railWidth = width < 920 ? 0 : 220;
     assert.deepEqual(
       (await bounds()).map((box) => box.width),
       [railWidth, width - railWidth, 0],
     );
-    const lens = await editor
-      .getByRole('radiogroup', { name: '工作台视角' })
-      .boundingBox();
-    const delivery = await editor
-      .locator('[data-workbench-trigger="delivery"]')
-      .boundingBox();
+    const search = await button('打开快速命令').boundingBox();
+    const more = await trigger.boundingBox();
     assert(
-      lens.x + lens.width <= delivery.x,
-      JSON.stringify({ width, lens, delivery }),
+      search.x + search.width <= more.x,
+      JSON.stringify({ width, search, more }),
     );
     const obscured = await editor
       .getByRole('banner', { name: '工作台顶栏' })
@@ -1097,8 +1186,9 @@ export async function checkBreakpoints(editor) {
     await snapshot(editor, `compact-${width}`);
   }
   await resizeWorkbench(editor, 1360, 760);
-  await editor.getByRole('button', { name: '收起流程导航' }).waitFor();
-  await editor.keyboard.press('Shift+D');
+  await (await workbenchAction(editor, '收起流程导航')).waitFor();
+  await editor.keyboard.press('Escape');
+  await enterEngineering(editor);
   const chain = editor.locator('[data-workbench-chain-debug]');
   for (const width of [1360, 1359]) {
     await resizeWorkbench(editor, width, 760);
@@ -1107,7 +1197,7 @@ export async function checkBreakpoints(editor) {
     const rect = await chain.boundingBox();
     assert.equal(rect.y, 56);
     assert.equal(rect.width, 760);
-    const expectedRail = width === 1359 ? 0 : 258;
+    const expectedRail = width === 1359 ? 0 : 227;
     await editor.waitForFunction(
       (w) =>
         document.querySelector('#flow-navigator').getBoundingClientRect()
@@ -1118,11 +1208,13 @@ export async function checkBreakpoints(editor) {
     await chain.waitFor({ state: 'detached' });
     assert.equal((await bounds())[0].width, expectedRail);
   }
-  await editor.getByRole('button', { name: '展开流程导航' }).click();
-  await editor.getByRole('button', { name: '收起流程导航' }).waitFor();
+  await (await workbenchAction(editor, '展开流程导航')).click();
+  await (await workbenchAction(editor, '收起流程导航')).waitFor();
+  await editor.keyboard.press('Escape');
 }
 
 export async function checkQuestions(editor, context, temp, requests) {
+  await enterBusiness(editor);
   const sample = await copyFixture(temp, 'commodity-rfp');
   const [page] = await Promise.all([
     context.waitForEvent('page'),
@@ -1134,31 +1226,27 @@ export async function checkQuestions(editor, context, temp, requests) {
   page.setDefaultTimeout(8000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await resizeWorkbench(page, 1440, 900);
-  await page
-    .getByRole('treeitem', { name: /^主线 · 直接签约/ })
-    .first()
+  const businessNavigation = page.getByRole('navigation', { name: '业务故事' });
+  await businessNavigation
+    .getByRole('treeitem', { name: '直接签约', exact: true })
     .click();
-  const review = page.getByRole('region', { name: '业务故事', exact: true });
+  const review = await showStoryDetails(page);
   await review.getByRole('button', { name: '订单总价 ¥45.00' }).waitFor();
   const composer = page.getByRole('region', { name: 'AI 指令', exact: true });
   const thread = page.getByRole('region', {
     name: '画布 AI 对话',
     exact: true,
   });
-  const input = composer.getByRole('textbox', {
-    name: '业务场景',
-    exact: true,
-  });
+  const input = composer.getByPlaceholder('继续讲，或者告诉我哪里不对…');
   const send = composer.getByRole('button', { name: '发送', exact: true });
   await composer.getByRole('button', { name: '展开对话', exact: true }).click();
   await thread.waitFor();
-  await composer
-    .getByRole('radio', { name: '仅讨论', exact: true, checked: true })
-    .waitFor();
   assert.equal(
-    await page
-      .getByRole('textbox', { name: /^(业务场景|问题或补充事实)$/ })
-      .count(),
+    await composer.getByRole('radio', { name: /仅讨论|编辑模型/ }).count(),
+    0,
+  );
+  assert.equal(
+    await page.getByPlaceholder('继续讲，或者告诉我哪里不对…').count(),
     1,
   );
   assert.equal(
@@ -1254,6 +1342,7 @@ export async function checkQuestions(editor, context, temp, requests) {
   await rehearsal.getByText('¥75.00', { exact: true }).waitFor();
   await snapshot(page, 'chat-what-if');
 
+  await enterEngineering(page);
   await composer.getByRole('button', { name: '工具', exact: true }).click();
   assert(
     await page
