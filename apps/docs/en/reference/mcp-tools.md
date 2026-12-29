@@ -77,6 +77,8 @@ EML is a bounded language for one edit, not JavaScript or a model source file. A
 
 To record an assumption or dispute, read `eml/review` and use `Assume` or `Dispute` to describe an item supported by business evidence. Saving a review item does not confirm the assumption or settle the dispute. EML cannot preapprove it or invent a source value.
 
+In `inspect` results for `sources`, `valueType` is optional. For `timestamp` values, you can display the time with its recorded offset. Keep the original `value` for verification. Don't infer that an ID is a timestamp from its shape or merge a declared price and a simulated payment just because the amounts match.
+
 ## Follow the actual receipt
 
 | Status                                   | Next action                                                                                                                                                                                                                                                             |
@@ -87,5 +89,7 @@ To record an assumption or dispute, read `eml/review` and use `Assume` or `Dispu
 | `committed` / `unchanged`                | `committed` gives the new `base`, checkpoint and checks; the change was saved. `unchanged` creates no revision. Saving does not prove replay or HTTP acceptance passed.                                                                                                 |
 | `stale` / `denied`                       | Reread current state after `stale`. Stop on `denied`; do not switch tools to bypass the grant.                                                                                                                                                                          |
 | `unknown` or disconnect after submission | Keep the original operation ID and do not resubmit the write. Use `inspect` with `view: "operation"` and `{ "kind": "operation", "id": "original operation UUID" }` in `ref` under the same authorization identity. If still unknown, do not report success or failure. |
+
+A `committed` receipt may include `storyChanges`. Its `businessStories`, `readStories` and `businessSteps` count business stories, read stories and business steps added, changed or removed by this operation. These are not project totals or acceptance results. Reopening the workspace or narrowing the grant can leave the summary unavailable. Don't treat missing counts as zero or infer the split from story references in `changes`. Clients that reject unknown fields need an updated receipt schema.
 
 Transport and parameter errors are not business receipts. On a connection error, check MCP initialization and credentials. If a tool is unavailable, check `tools/list` and the connection's grant. Prefer `structuredContent` for a tool's business result; don't infer a commit from chat text.

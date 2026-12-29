@@ -39,6 +39,7 @@ The assistant continues while checks or revisions make progress. The runtime tra
 
 - `execute` accepts bounded EML. The compiler resolves business references and creates a change plan for the captured model revision; it does not run arbitrary code, overwrite files directly or save a second model source. A preview or local draft repair does not commit the model.
 - The runtime checks permissions, revision and digest, writes to the owning workspace and verifies persistence. Only a trusted host can approve or reject the exact proposal. A revision change invalidates the old proposal. After a disconnect, check the original operation ID instead of resubmitting. Eligible committed changes can be undone in the current session.
+- Task completion, persistence and replay are independent results. The assistant explains the business change. Check the save receipt for each operation and the replay result for the revision it tested. A successful write cannot settle another write with an unknown outcome. A failed check in the history need not describe the final revision.
 - A saved model can still have business gaps. Deterministic engines run formal replay and isolated What-If rehearsal. A hypothesis does not write to the model or mark its formal replay as passed. Delivery still has [three independent gates](../concepts/three-gates): static checks, contract export and compatibility, and HTTP acceptance against an authorized service.
 
 ## Engineering guardrails and evidence

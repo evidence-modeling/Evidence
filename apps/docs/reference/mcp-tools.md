@@ -77,6 +77,8 @@ EML 是一次编辑的受限语言，不是 JavaScript，也不是模型数据�
 
 需要登记假设或争议时，从 `read_guide` 读取 `eml/review`，使用 `Assume` 或 `Dispute` 描述有业务依据的待审项。把记录写入模型不等于确认假设或接受争议结论；不能用 EML 设为已批准，也不能伪造来源值。
 
+`inspect` 的 `sources` 结果中，`valueType` 可选。类型为 `timestamp` 时可按原时区展示时间；查证时仍使用原始 `value`。不要仅凭字符串形状把编号当作时间，也不要把同值的标价和模拟付款合并成一条依据。
+
 ## 根据实际回执继续
 
 | 状态                       | 下一步                                                                                                                                                            |
@@ -87,5 +89,7 @@ EML 是一次编辑的受限语言，不是 JavaScript，也不是模型数据�
 | `committed` / `unchanged`  | 前者返回新 `base`、检查点和检查，说明已保存；后者没有新版本。保存不等于回放或 HTTP 验收通过。                                                                     |
 | `stale` / `denied`         | `stale` 要重新读取当前状态；`denied` 要停止，不得换工具绕过权限。                                                                                                 |
 | `unknown` 或提交后连接中断 | 保留原操作号，不重发写入。用 `inspect` 的 `operation` 查询 `{ "kind": "operation", "id": "原操作 UUID" }`，在同一授权主体下查证。结果仍不明时不能断言成功或失败。 |
+
+`committed` 回执可包含 `storyChanges`。`businessStories`、`readStories` 和 `businessSteps` 分别统计本次新增、修改或删除的业务故事、查阅故事和业务步骤，不是项目总数或验收通过数。重开工作区或授权受限时，回执可能不带这组统计；不要按零处理，也不要从 `changes` 里的故事引用推算分类。严格拒绝陌生字段的客户端需同步更新回执定义。
 
 传输或参数失败不等于业务回执。连接失败时核对 MCP 初始化和凭据；工具不可用时核对 `tools/list` 和连接权限。优先从 `structuredContent` 读取业务结果，不从聊天文字推断是否提交。
