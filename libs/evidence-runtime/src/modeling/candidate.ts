@@ -22,6 +22,7 @@ import { describeMissingStoryInput } from './storyInputs.js';
 import {
   createSnapshotReplay,
   replayFlowsFor,
+  type EntitlementPolicy,
   type SnapshotReplay,
   type SnapshotReplayResult,
 } from './rehearse.js';
@@ -176,6 +177,7 @@ export function rehearseCandidate(
   operationId: string,
   observe?: ObserveModelingStage,
   requiredReplays?: RequiredReplays,
+  authorizeEntitlement?: EntitlementPolicy,
 ) {
   const rehearsals: Reports = [];
   const diagnostics: ModelingDiagnostic[] = [];
@@ -192,20 +194,22 @@ export function rehearseCandidate(
         requiredReplaysPassed: requiredIds.size === 0,
       }),
     };
-  const snapshot = createSnapshotReplay(candidate, base);
+  const snapshot = createSnapshotReplay(candidate, base, authorizeEntitlement);
   const traces = snapshot.index?.flows ?? [];
   const examples = fragmentCoverage(snapshot.index);
   const lostExamples = new Map<string, string>();
   let baseline: SnapshotReplay | undefined;
+  const priorSnapshot = () =>
+    (baseline ??= createSnapshotReplay(before, base, authorizeEntitlement));
   let fragmentBaselineId: string | undefined;
   let retainedCoverage: Set<string> | undefined;
   let baselineWitnesses: Set<string> | undefined;
   let replayedJourneys: Set<string> | undefined;
   const authorizedBaseline = requiredReplays?.inversionBaselineId;
   if (authorizedBaseline) {
-    baseline = createSnapshotReplay(before, base);
+    const original = priorSnapshot();
     if (
-      baseline.index?.flows.some(
+      original.index?.flows.some(
         ({ flowId, fragment }) => flowId === authorizedBaseline && fragment,
       )
     ) {
@@ -215,7 +219,7 @@ export function rehearseCandidate(
       );
       retainedCoverage = new Set();
       for (const id of coveringAuthoredJourneys(
-        baseline.index,
+        original.index,
         fragmentBaselineId,
       )) {
         // Report regressions on every original example, not just the first witness.
@@ -229,9 +233,7 @@ export function rehearseCandidate(
   if (before.journeys.some((j) => j.status !== 'NEEDS_REBIND')) {
     for (const { id } of before.stories) {
       if (!examples.has(id) || examples.get(id)) continue;
-      priorExamples ??= fragmentCoverage(
-        (baseline ??= createSnapshotReplay(before, base)).index,
-      );
+      priorExamples ??= fragmentCoverage(priorSnapshot().index);
       const lost = priorExamples.get(id);
       if (!lost) continue;
       affected.add(id);
@@ -281,7 +283,7 @@ export function rehearseCandidate(
         : [before.journeys]
       ).some((group) => group?.some((flow) => flow.id === id));
     const priorReplay = comparePrior
-      ? (baseline ??= createSnapshotReplay(before, base)).replay(kind, id)
+      ? priorSnapshot().replay(kind, id)
       : undefined;
     if (
       authorizedBaseline &&

@@ -29,7 +29,11 @@ import {
   type Entry,
   type Receipts,
 } from './receipts.js';
-import { createSnapshotReplay, replayFlowsFor } from './rehearse.js';
+import {
+  createSnapshotReplay,
+  replayFlowsFor,
+  type EntitlementPolicy,
+} from './rehearse.js';
 import {
   measureStage,
   stageEnd,
@@ -91,6 +95,7 @@ export class Workspace {
     readonly root: string,
     readonly now: () => number,
     private readonly editor?: ActiveModelingEditor,
+    private readonly authorizeEntitlement?: EntitlementPolicy,
   ) {
     this.identity = digest(workspaceIdentities(root));
     this.model = workspacePaths(root).model;
@@ -252,6 +257,7 @@ export class Workspace {
         op.replayFlows ?? op.affected,
         observe,
         operationId,
+        this.authorizeEntitlement,
       );
       book.record({ ...entry, pending: false });
       return result;
@@ -313,12 +319,13 @@ function checks(
   replayFlows: string[],
   observe?: ObserveModelingStage,
   operationId?: string,
+  authorizeEntitlement?: EntitlementPolicy,
 ) {
   const results: Extract<Result, { status: 'committed' }>['checks'] = [
     { code: 'persistence.reread', passed: true },
   ];
   try {
-    const snapshot = createSnapshotReplay(document, base);
+    const snapshot = createSnapshotReplay(document, base, authorizeEntitlement);
     results.push({ code: 'model.strict', passed: snapshot.valid });
     for (const { id, kind } of replayFlowsFor(document, new Set(replayFlows))) {
       const replay = measureStage(

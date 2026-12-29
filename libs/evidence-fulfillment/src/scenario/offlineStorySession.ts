@@ -7,6 +7,7 @@ import {
 } from '@evidence/model-core';
 import {
   equalJsonData,
+  isPartyRole,
   isStoryNavigationRead,
   isTimestampText,
   type DomainModelDocument,
@@ -363,15 +364,17 @@ export function createOfflineStorySession(
           'entitlement_policy_missing',
           `没有可核验 '${entitlement.type}' 的授权规则。`,
         );
-      return options.authorizeEntitlement({
-        actorRef: step.actorRef,
-        actor,
-        target: value,
-        entitlement: get(entitlement),
-        inputs: Object.fromEntries(
-          Object.entries(inputs).map(([name, item]) => [name, get(item)]),
-        ),
-      });
+      return (
+        options.authorizeEntitlement({
+          actorRef: step.actorRef,
+          actor,
+          target: value,
+          entitlement: get(entitlement),
+          inputs: Object.fromEntries(
+            Object.entries(inputs).map(([name, item]) => [name, get(item)]),
+          ),
+        }) === true
+      );
     }
     return true; // The non-public query is already gated by the modeled role below.
   }
@@ -413,6 +416,13 @@ export function createOfflineStorySession(
     const allowed = options.canRead
       ? options.canRead(context)
       : step.scope === 'public' ||
+        // Domain resource roleRefs authorize writes. A reader need not be a writer
+        // when the host independently checks this actor and grant in permitted().
+        (step.scope === 'authorized' &&
+          !!entitlement &&
+          !!options.authorizeEntitlement &&
+          entity?.category === 'participant' &&
+          isPartyRole(graph.getEntity(role))) ||
         ((entity?.category === 'participant' ||
           entity?.category === 'evidence') &&
           entity.roleRefs?.includes(role));

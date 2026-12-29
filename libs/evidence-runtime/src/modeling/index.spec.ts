@@ -255,6 +255,61 @@ Scene(Ref("${ref.id}"),view,{id:"browse"})`;
   expect(document.entities.some((e) => e.category === 'evidence')).toBe(false);
 });
 
+it('rechecks entitlement on the observed grant for a non-writer at preview, save and replay', async () => {
+  const { root, grant, base, host } = await setup();
+  const program = `const d = Context("发布",{kind:"domain"})
+const writer = Role(d,"编辑",{kind:"party"})
+const operator = Role(d,"管理员",{kind:"party"})
+const reader = Role(d,"读者",{kind:"party"})
+const text = Resource("正文",{domain:d,roles:[writer],fields:{title:Text()}})
+const right = Resource("阅读权益",{domain:d,roles:[operator],fields:{status:Text()}})
+const publish = DomainStory("发布正文",{context:d,root:text})
+Create(publish,text,{id:"post",actor:writer,activity:"发布正文",values:{title:"设计"}})
+const enable = DomainStory("开通权益",{context:d,root:right})
+Create(enable,right,{id:"grant",actor:operator,activity:"开通权益",values:{status:"有效"}})
+const read = DomainStory("打开正文",{context:d,root:text,inputs:{article:text,access:right}})
+Read(read,text,{id:"full",actor:reader,activity:"阅读正文",scope:"authorized",target:"input.article",entitlement:"input.access"})
+const business = BusinessStory("获准访问",{provenance:"simulation"})
+Scene(business,publish,{id:"publish"})
+Scene(business,enable,{id:"enable"})
+Scene(business,read,{id:"read",bindings:{article:"publish#post",access:"enable#grant"}})`;
+  const apply = () => ({ ...request(base, program), requireRehearsal: true });
+  expect(await execute(host, apply())).toMatchObject({
+    status: 'invalid',
+    committed: false,
+  });
+  expect((await state(host)).base).toEqual(base);
+  let active = true;
+  const trusted = await openModelingWorkspace(root, () => grant, Date.now, {
+    authorizeEntitlement: ({ entitlement, target }) =>
+      active &&
+      entitlement.data?.status === '有效' &&
+      target.data?.title === '设计',
+  });
+  const saved = await execute(trusted, apply());
+  if (saved.status !== 'committed') throw Error(JSON.stringify(saved));
+  expect(saved.checks).toContainEqual({
+    code: 'rehearsal.replay',
+    passed: true,
+  });
+  expect(saved.checks.every((check) => check.passed)).toBe(true);
+  const found = await inspect(trusted, { view: 'search', query: '获准访问' });
+  if (found.view !== 'search') throw Error('Missing saved story');
+  const replay = () =>
+    trusted.port.call('rehearse', {
+      mode: 'replay',
+      base: saved.base,
+      ref: found.items[0]!.ref,
+    });
+  expect(await replay()).toMatchObject({ passed: true, compiledCount: 3 });
+  active = false;
+  expect(await replay()).toMatchObject({
+    passed: false,
+    gaps: [{ code: 'role.forbidden' }],
+  });
+  await trusted.close();
+});
+
 it('repairs a missing role atomically, deduplicates one operation and undoes both assignments in one checkpoint', async () => {
   const { root, host, base, grant, open } = await seeded();
   const before = await workspaceFingerprint(root);

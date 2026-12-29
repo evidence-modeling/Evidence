@@ -3,6 +3,7 @@ import {
   rehearseAggregate,
   rehearseStory,
   type ScenarioEvaluation,
+  type StoryRehearsalOptions,
   type StoryRehearsalResult,
 } from '@evidence/fulfillment';
 import {
@@ -40,6 +41,9 @@ import {
 import type { StoryInputField } from '@evidence/model-core/change-plan';
 import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
 import { SourceStories, sourceStepKey } from './sourceStories.js';
+
+/** Only a trusted host can supply a policy. This is not part of a model or tool request. */
+export type EntitlementPolicy = StoryRehearsalOptions['authorizeEntitlement'];
 
 export interface RehearsalRefs {
   sourceStories?(doc: DomainModelDocument, base: ModelingBase): SourceStories;
@@ -285,6 +289,7 @@ const denied = (reason: string) => ({ status: 'denied' as const, reason });
 export function createSnapshotReplay(
   doc: DomainModelDocument,
   base: ModelingBase,
+  authorizeEntitlement?: EntitlementPolicy,
 ): SnapshotReplay {
   const { valid } = strictValidateDomainModel(doc);
   let index: StoryIndex | undefined;
@@ -308,6 +313,7 @@ export function createSnapshotReplay(
         refs,
         getIndex,
         'snapshot',
+        authorizeEntitlement,
       );
       if (!('mode' in result) || result.mode !== 'replay') return;
       return result;
@@ -321,6 +327,7 @@ export function rehearse(
   args: Request,
   refs: RehearsalRefs,
   readIndex: () => StoryIndex = () => createStoryIndex(doc),
+  authorizeEntitlement?: EntitlementPolicy,
 ): ModelingResponse {
   return runRehearsal(
     doc,
@@ -328,6 +335,7 @@ export function rehearse(
     refs,
     () => (strictValidateDomainModel(doc).valid ? readIndex() : undefined),
     'live',
+    authorizeEntitlement,
   );
 }
 
@@ -337,6 +345,7 @@ function runRehearsal(
   refs: RehearsalRefs,
   readIndex: () => StoryIndex | undefined,
   visibility: 'snapshot' | 'live',
+  authorizeEntitlement?: EntitlementPolicy,
 ): RehearsalResponse {
   const collectSources = visibility === 'live';
   const key = refs.resolve(args.ref);
@@ -425,6 +434,7 @@ function runRehearsal(
       storyId: flow.id,
       kind,
       through: occurrence?.item.ref,
+      authorizeEntitlement,
     } as const;
     const replay = rehearseStory(doc, { ...options, omit }, sourcesIndex.set);
     includesSimulation ||=

@@ -35,6 +35,7 @@ import {
 } from '@evidence/schema';
 import type { WorkspaceEditor } from '../editor.js';
 import { openModelingWorkspace, type ModelingGrant } from './index.js';
+import type { EntitlementPolicy } from './rehearse.js';
 import {
   createModelingTask,
   type ModelingTask,
@@ -228,6 +229,7 @@ export function createWorkbenchPromptFactory(
 
 export interface ModelingWorkbenchOptions {
   taskId: string;
+  authorizeEntitlement?: EntitlementPolicy;
   selection?: ModelingWorkbenchSelection;
   authorize(): ModelingGrant | undefined;
   notify(event: ModelingWorkbenchEvent): void;
@@ -494,6 +496,7 @@ export async function openModelingWorkbench(
   }
   const host = await openModelingWorkspace(editor.root, authorizeTask, now, {
     editor: editor.modeling,
+    authorizeEntitlement: options.authorizeEntitlement,
     observe(stage) {
       trace?.observe(stage);
     },

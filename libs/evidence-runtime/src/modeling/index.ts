@@ -46,7 +46,11 @@ import {
 import { inspect, entityKind, pending, References } from './inspect.js';
 import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
 import { differences, type Targets } from './changes.js';
-import { rehearse, replayFlowsFor } from './rehearse.js';
+import {
+  rehearse,
+  replayFlowsFor,
+  type EntitlementPolicy,
+} from './rehearse.js';
 import { describeMissingStoryInput } from './storyInputs.js';
 import {
   rehearseCandidate,
@@ -168,6 +172,7 @@ export async function openModelingWorkspace(
   now: () => number = Date.now,
   host?: {
     editor?: ActiveModelingEditor;
+    authorizeEntitlement?: EntitlementPolicy;
     requireRehearsal?: boolean;
     checked?: (
       base: ModelingBase,
@@ -193,7 +198,12 @@ export async function openModelingWorkspace(
     initial.expires <= now()
   )
     throw Error('grant.invalid');
-  const workspace = new Workspace(root, now, host?.editor);
+  const workspace = new Workspace(
+    root,
+    now,
+    host?.editor,
+    host?.authorizeEntitlement,
+  );
   const owner = digest(initial.subject);
   const binding = digest([initial.subject, initial.client, initial.task]);
   const drafts = new Drafts(now);
@@ -784,6 +794,7 @@ export async function openModelingWorkspace(
             operationId,
             host?.observe,
             requiredReplays,
+            host?.authorizeEntitlement,
           )
         : undefined;
     if (args.intent === 'apply' && (guarded || evolution) && candidate) {
@@ -1386,8 +1397,12 @@ export async function openModelingWorkspace(
                     'rehearse',
                     undefined,
                     () =>
-                      rehearse(doc, args, refs, () =>
-                        refs.storyIndex(doc, base),
+                      rehearse(
+                        doc,
+                        args,
+                        refs,
+                        () => refs.storyIndex(doc, base),
+                        host?.authorizeEntitlement,
                       ),
                   );
                 }
