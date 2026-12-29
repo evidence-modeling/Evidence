@@ -7,10 +7,13 @@ import {
 } from '@testing-library/react';
 import { createDesktopFixture } from '@evidence/desktop-testing';
 import {
+  applyStorySources,
   createDomainGraph,
   createWorkspaceSearchRecords,
   indexGlossaryRoutes,
+  storySources,
 } from '@evidence/model-core';
+import { catalogIds, createCatalogModel } from '@evidence/model-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConceptGlossaryDialog, type TermRef } from './index';
 
@@ -24,12 +27,11 @@ const signedAt: TermRef = {
 };
 
 function props(workspaceId: string) {
+  const document = createDesktopFixture();
   return {
     open: true,
-    records: createWorkspaceSearchRecords(
-      createDomainGraph(createDesktopFixture()),
-      [],
-    ),
+    records: createWorkspaceSearchRecords(createDomainGraph(document), []),
+    storySet: storySources(document),
     diagnostics: null,
     projectName: '采购',
     workspaceId,
@@ -62,6 +64,66 @@ function search(name: '词典' | '列表') {
 
 describe('业务概念词典', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('opens the exact permission source for a read among domain mutations', () => {
+    const model = createCatalogModel();
+    const { context, publisher, admin } = catalogIds;
+    const storySet = storySources(model);
+    storySet.domainStories.push({
+      type: 'domain_story',
+      id: 'publisher-access',
+      title: '出版方登记',
+      contextRef: context,
+      rootEntityRef: publisher,
+      inputs: {},
+      steps: [
+        {
+          operation: 'create',
+          id: 'register',
+          activity: '登记',
+          actorRef: admin,
+          entityRef: publisher,
+        },
+        {
+          operation: 'read',
+          id: 'inspect',
+          activity: '复核登记结果',
+          actorRef: admin,
+          entityRef: publisher,
+          targetRef: 'register',
+          scope: 'authorized',
+        },
+      ],
+    });
+    applyStorySources(model, storySet);
+    const locate = vi.fn();
+    render(
+      <ConceptGlossaryDialog
+        {...props('domain-read')}
+        records={createWorkspaceSearchRecords(createDomainGraph(model), [])}
+        storySet={storySet}
+        canViewContract={({ stepKey }) =>
+          stepKey === 'publisher-access#inspect'
+        }
+        onLocateStory={locate}
+        target={{ kind: 'object', entityId: publisher }}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /查看权限 · 领域故事 · 出版方登记 · 第 2 步.*读操作.*复核登记结果/,
+      }),
+    );
+    expect(locate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        read: true,
+        flowId: 'publisher-access',
+        stepKey: 'publisher-access#inspect',
+        entityId: publisher,
+      }),
+    );
+  });
+
   it('opens with a named dialog and search focus, and ignores Enter while composing', () => {
     const active = props('glossary-search');
     render(<ConceptGlossaryDialog {...active} />);

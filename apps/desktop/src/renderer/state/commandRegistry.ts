@@ -2,7 +2,6 @@ import {
   Activity,
   ArrowLeftRight,
   BookOpen,
-  Eye,
   FileText,
   GitBranch,
   History,
@@ -282,7 +281,6 @@ export const commandDefinitions = {
   'story.review-step': { title: '核对本步', icon: MessageSquare },
   'story.review-history': { title: '审阅记录', icon: History },
   'story.review-fields': { title: '字段审阅', icon: FileText },
-  'story.access': { title: '查阅权限', icon: Eye },
   'story.diagnostics': { title: '交付诊断', icon: ListChecks },
   'dashboard.open': {
     title: '打开项目',

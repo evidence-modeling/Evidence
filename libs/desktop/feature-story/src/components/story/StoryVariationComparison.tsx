@@ -127,12 +127,7 @@ export function StoryVariationComparison({
   }, [base, variant, baseFlow, variantFlow, source.document, currentAnalysis]);
   const baseTitle = base?.storyTitle ?? baseFlow?.flowTitle ?? baseStoryId;
   const variantTitle = variant?.storyTitle ?? selectedExample?.title;
-  const baseRootId =
-    source.document.journeys.find(({ id }) => id === baseStoryId)
-      ?.rootStoryId ?? baseStoryId;
-  const evolutionUnavailable =
-    source.document.stories.find(({ id }) => id === baseRootId)?.kind ===
-    'breach_branch';
+  const evolutionUnavailable = baseFlow?.kind === 'breach_branch';
   const error =
     comparison.error ??
     (comparison.data && (!base || !variant)

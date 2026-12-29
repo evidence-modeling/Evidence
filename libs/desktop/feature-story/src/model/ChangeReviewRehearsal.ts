@@ -16,14 +16,13 @@ import {
   equalJsonData,
   type DomainModelDocument,
 } from '@evidence/schema';
-import type { ChangeImpact } from './ChangeReviewModel';
+import {
+  reviewStorySources,
+  type ChangeImpact,
+  type ReviewStory,
+} from './ChangeReviewModel';
 
 type Readiness = NonNullable<StoryChangeReviewResult['readiness']>;
-type Flow =
-  | DomainModelDocument['stories'][number]
-  | DomainModelDocument['journeys'][number]
-  | DomainModelDocument['readStories'][number]
-  | NonNullable<DomainModelDocument['domainStories']>[number];
 type Fields = Readonly<Record<string, unknown>>;
 
 export interface RehearsalFieldChange {
@@ -48,6 +47,7 @@ export interface RehearsalFailure {
 
 export interface RehearsalFlowChange {
   id: string;
+  kind?: ReviewStory['type'];
   title: string;
   fields: readonly RehearsalStepChange[];
   failures: readonly RehearsalFailure[];
@@ -62,29 +62,82 @@ interface ReplayReceipt {
   fields: Fields;
 }
 
-function receiptIndex(graph: DomainGraph, flow: Flow | undefined) {
+function receiptIndex(
+  graph: DomainGraph,
+  flow: ReviewStory | undefined,
+  sources: ReadonlyMap<string, ReviewStory>,
+) {
   const receipts = new Map<string, ReplayReceipt>();
   if (!flow) return receipts;
-  if (flow.type === 'read_story') {
-    for (const step of flow.steps)
-      receipts.set(canonicalStepRef(flow.id, step.id), {
-        label: `第 ${step.sequence} 步 · 访问断言`,
-        entityRef: step.targetEntityRef,
-        fields: { ...step.queryParams, ...step.expect },
+  const flowId = flow.id;
+  let position = 0;
+  let expandIssues = false;
+  function recordSource(
+    system: Exclude<ReviewStory, { type: 'business_story' }>,
+    scene?: { id: string; title: string },
+  ) {
+    const prefix = scene ? `${flowId}/${scene.id}` : system.id;
+    for (const step of system.steps) {
+      position++;
+      if (step.operation === 'issue' && !scene) {
+        expandIssues = true;
+        continue;
+      }
+      const query = step.operation === 'read' || step.operation === 'list';
+      const operation = query
+        ? step.operation === 'list'
+          ? '读操作（列表）'
+          : '读操作（详情）'
+        : step.operation === 'issue'
+          ? '出具凭证'
+          : '领域样本';
+      receipts.set(canonicalStepRef(prefix, step.id), {
+        label: `${scene ? `${scene.title} · ` : ''}第 ${position} 步 · ${operation} · ${step.activity}`,
+        entityRef: 'entityRef' in step ? step.entityRef : step.evidenceRef,
+        fields: {
+          ...('values' in step && step.values),
+          ...step.expect,
+          '@asOf': step.asOf,
+          ...(query && {
+            '@query': step.queryParams,
+            '@scope': step.scope,
+            '@actor': step.actorRef,
+            '@denied': step.deniedActorRefs,
+            '@source':
+              step.operation === 'read' ? step.targetRef : step.parentRef,
+            '@link': step.halRel,
+            '@kind': step.readKind,
+            '@entitlement':
+              step.operation === 'read' ? step.entitlementRef : undefined,
+          }),
+        },
       });
-    return receipts;
+    }
   }
-  if (flow.type === 'domain_story') {
-    for (const [index, step] of flow.steps.entries())
-      receipts.set(canonicalStepRef(flow.id, step.id), {
-        label: `第 ${index + 1} 步 · 领域样本`,
-        entityRef: step.entityRef,
-        fields: { ...step.values, ...step.expect, '@asOf': step.asOf },
-      });
-    return receipts;
+  if (flow.type === 'business_story') {
+    // Scene replay and graph expansion have different occurrence identities.
+    const model = graph.document;
+    if (
+      !flow.assembly ||
+      model.businessStories?.some(({ id }) => id === flow.id) ||
+      model.readStories.some(
+        (read) => read.fulfillmentStoryRef === flow.assembly?.rootStoryRef,
+      )
+    ) {
+      for (const scene of flow.scenes) {
+        if (scene.kind === 'narrative') continue;
+        const source = sources.get(scene.storyRef);
+        if (source && source.type !== 'business_story')
+          recordSource(source, scene);
+      }
+      return receipts;
+    }
+  } else {
+    recordSource(flow);
+    if (!expandIssues) return receipts;
   }
   const expanded =
-    flow.type === 'journey'
+    flow.type === 'business_story'
       ? resolveJourney(graph.document, flow.id)
       : resolveStory(graph.document, flow.id);
   const facts = projectRehearsalFacts(graph, expanded);
@@ -94,9 +147,13 @@ function receiptIndex(graph: DomainGraph, flow: Flow | undefined) {
       entityRef: fixture.workObjectRef,
       fields: fixture.values,
     });
-  for (const step of expanded.steps)
+  for (const step of expanded.steps) {
+    const ordinal =
+      step.origin === 'local' && flow.type === 'fulfillment_story'
+        ? (step.sourcePosition ?? step.sequence)
+        : step.sequence;
     receipts.set(step.ref, {
-      label: `第 ${step.sequence} 步 · ${step.activity}`,
+      label: `第 ${ordinal} 步 · ${step.activity}`,
       entityRef: step.workObjectRef,
       fields: {
         ...facts.get(step.ref)!.values,
@@ -104,8 +161,21 @@ function receiptIndex(graph: DomainGraph, flow: Flow | undefined) {
         '@asOf': step.asOf,
       },
     });
+  }
   return receipts;
 }
+
+const fieldLabels: Record<string, string> = {
+  '@asOf': '演练时点',
+  '@query': '查询参数',
+  '@scope': '查询范围',
+  '@actor': '查询角色',
+  '@denied': '禁止访问的角色',
+  '@source': '查询来源',
+  '@link': '关联关系',
+  '@kind': '查询方式',
+  '@entitlement': '授权来源',
+};
 
 function receiptChanges(
   before: Map<string, ReplayReceipt>,
@@ -135,7 +205,7 @@ function receiptChanges(
       if (equalJsonData(a, b)) continue;
       fields.push({
         field,
-        label: field === '@asOf' ? '演练时点' : (labels.get(field) ?? field),
+        label: fieldLabels[field] ?? labels.get(field) ?? field,
         before: a,
         after: b,
       });
@@ -227,20 +297,12 @@ function failureChanges(
   return result;
 }
 
-function flowIndex(model: DomainModelDocument) {
-  const flows = new Map<string, Flow>();
-  for (const flow of model.stories) flows.set(flow.id, flow);
-  for (const flow of model.readStories) flows.set(flow.id, flow);
-  for (const flow of model.domainStories ?? []) flows.set(flow.id, flow);
-  for (const flow of model.journeys) flows.set(flow.id, flow);
-  return flows;
-}
-
 export function reviewRehearsals(
   baseline: DomainModelDocument,
   current: DomainModelDocument,
   impact: readonly ChangeImpact[],
   review: StoryChangeReviewResult | undefined,
+  sources = reviewStorySources(baseline, current),
 ): RehearsalFlowChange[] {
   const readiness = review?.readiness;
   const compiled = new Map<
@@ -252,8 +314,7 @@ export function reviewRehearsals(
     if (group) group.push(receipt);
     else compiled.set(receipt.flowId, [receipt]);
   }
-  const beforeFlows = flowIndex(baseline);
-  const afterFlows = flowIndex(current);
+  const { before: beforeFlows, after: afterFlows } = sources;
   const beforeReports = new Map(
     readiness?.before.kind === 'ready'
       ? readiness.before.flows.map((flow) => [flow.storyId, flow])
@@ -265,7 +326,7 @@ export function reviewRehearsals(
       : [],
   );
   const impactedFlows = impact.filter(
-    ({ kind }) => kind === 'story' || kind === 'journey',
+    ({ kind }) => kind !== 'object' && kind !== 'rule',
   );
   const ids = new Set([
     ...impactedFlows.map(({ id }) => id),
@@ -301,6 +362,7 @@ export function reviewRehearsals(
       continue;
     const report: RehearsalFlowChange = {
       id,
+      kind: right?.type ?? left?.type,
       title: right?.title ?? left?.title ?? id,
       fields: [],
       failures,
@@ -312,8 +374,8 @@ export function reviewRehearsals(
         before: createDomainGraph(baseline),
         after: createDomainGraph(current),
       };
-      const a = receiptIndex(graphs.before, left);
-      const b = receiptIndex(graphs.after, right);
+      const a = receiptIndex(graphs.before, left, beforeFlows);
+      const b = receiptIndex(graphs.after, right, afterFlows);
       const computed = new Map(
         compiledReceipts?.map((receipt) => [receipt.stepRef, receipt]),
       );

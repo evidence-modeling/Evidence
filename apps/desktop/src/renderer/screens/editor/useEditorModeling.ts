@@ -52,6 +52,7 @@ export const useEditorModeling = (
   surfaces: EditorSurfaces,
   reviewComments: StoryReviewComments,
   requestModelingPrompt: RequestModelingPrompt,
+  sourceSelection?: ReviewPromptScope['selection'] | null,
 ) => {
   const { session, persistenceId, persistence } = state;
   const {
@@ -143,7 +144,11 @@ export const useEditorModeling = (
   const { dismiss: dismissStoryComments, stage: prepareStoryComments } =
     reviewComments;
   const { selectedFlowId, activeFlowStep } = surfaces;
-  const selection = flowSelection(state.flows, selectedFlowId, activeFlowStep);
+  const selection =
+    sourceSelection === null
+      ? undefined
+      : (sourceSelection ??
+        flowSelection(state.flows, selectedFlowId, activeFlowStep));
   const composerDraft =
     stagedDraft?.workspace === persistenceId &&
     stagedDraft.revision === state.persistenceRevision &&
@@ -230,11 +235,7 @@ export const useEditorModeling = (
     (
       intent: CanvasAiIntent | FieldRevisionDraftIntent,
       context = scopeForIntent(intent),
-      viewSelection = flowSelection(
-        state.flows,
-        selectedFlowId,
-        activeFlowStep,
-      ),
+      viewSelection = selection,
     ): StoryCommentStageResult => {
       const text = intent.prompt?.trim();
       if (!text) return { accepted: false, reason: '草稿内容为空。' };
@@ -288,9 +289,7 @@ export const useEditorModeling = (
       modelActionsBlocked,
       persistenceId,
       scopeForIntent,
-      selectedFlowId,
-      activeFlowStep,
-      state.flows,
+      selection,
       session,
     ],
   );

@@ -13,6 +13,7 @@ import {
   readyProject,
 } from '../../../tests/editorScreenFixture';
 import { spyModelingRequests } from '../../../tests/modelingFixture';
+import { openProcurementReview } from '../../../tests/fulfillmentReview';
 import { EditorScreen } from './EditorScreen';
 
 const workspace = '/models/procurement';
@@ -34,6 +35,7 @@ it('defers and records a business answer locally, then checks it in a separate r
   const api = readyProject(fixture);
   const requests = spyModelingRequests(api);
   render(<EditorScreen rootPath={workspace} />);
+  await openProcurementReview();
   await screen.findByRole('navigation', { name: '业务故事' });
   fireEvent.click(screen.getByRole('button', { name: /需要我确认/ }));
   const questionText = '如何确认「交付请求」已履行？谁能出示完成的依据？';
@@ -104,10 +106,11 @@ it('opens a real step gap from a story with no decisions and keeps its exact rev
   );
   const requests = spyModelingRequests(api);
   render(<EditorScreen rootPath={workspace} />);
+  await openProcurementReview();
   const navigation = within(
     await screen.findByRole('navigation', { name: '业务故事' }),
   );
-  fireEvent.click(navigation.getByRole('treeitem', { name: story.title }));
+  expect(navigation.queryByRole('treeitem', { name: /采购履约流/ })).toBeNull();
   fireEvent.click(
     await navigation.findByRole('button', { name: /需要我确认/ }),
   );

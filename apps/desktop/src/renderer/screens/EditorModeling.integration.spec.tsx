@@ -15,6 +15,7 @@ import {
   type DesktopApiMock,
 } from '@evidence/desktop-testing/desktopApi';
 import type { ModelingWorkbenchEvent } from '@evidence/protocol/modeling';
+import { openProcurementReview } from '../../../tests/fulfillmentReview';
 import { EditorScreen } from './EditorScreen';
 import {
   commandPatch,
@@ -30,6 +31,15 @@ import {
 } from '../../../tests/modelingFixture';
 
 const composer = () => within(screen.getByRole('region', { name: 'AI 指令' }));
+
+async function openProcurementOverview() {
+  const prose = await openProcurementReview();
+  const menu = prose.getByText('故事操作', { selector: 'summary' });
+  fireEvent.click(menu);
+  fireEvent.click(prose.getByRole('button', { name: '返回故事正文' }));
+  fireEvent.click(menu);
+  return prose;
+}
 
 function requestCall(api: DesktopApiMock, method: string) {
   const calls = vi.mocked(api.projects.request).mock.calls;
@@ -135,10 +145,7 @@ describe('modeling conversation', () => {
     const emit = captureRuntimeEvents(api);
     const modeling = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
-    await readyCanvas();
-    const prose = within(
-      await screen.findByRole('region', { name: '业务故事复述' }),
-    );
+    const prose = await openProcurementOverview();
     const lines = within(
       prose.getByRole('list', { name: '故事概览' }),
     ).getAllByRole('button');
@@ -146,20 +153,26 @@ describe('modeling conversation', () => {
     const region = composer();
     const input = region.getByRole('textbox', { name: '业务场景' });
     fireEvent.change(input, { target: { value: '这一句呢？' } });
-    const originalCursor = screen
-      .getByRole('navigation', { name: '业务故事' })
-      .querySelector('[data-navigator-step][aria-current="step"]');
-    expect(originalCursor).toBeVisible();
+    const expectFirstPlaybackStep = () => {
+      const menu = prose.getByText('故事操作', { selector: 'summary' });
+      fireEvent.click(menu);
+      const transport = prose.getByRole('group', { name: '故事演练' });
+      expect(transport).toBeVisible();
+      expect(transport).toHaveTextContent('01 / 03');
+      fireEvent.click(menu);
+    };
+    expectFirstPlaybackStep();
     expect(region.getByText(/采购协议 · 第 1 步/)).toBeVisible();
 
     fireEvent.click(lines[1]!);
     expect(region.getByText(/交付请求 · 第 2 步/)).toBeVisible();
     expect(input).toHaveValue('这一句呢？');
-    expect(originalCursor).toHaveAttribute('aria-current', 'step');
+    expect(prose.getByText('2 / 3')).toBeVisible();
     expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
     expect(modeling.starts).toHaveLength(0);
 
     fireEvent.click(prose.getByRole('button', { name: '结束复述' }));
+    expectFirstPlaybackStep();
     expect(region.getByText(/采购协议 · 第 1 步/)).toBeVisible();
     fireEvent.click(prose.getByRole('button', { name: '从头讲一遍' }));
     fireEvent.click(prose.getByRole('button', { name: '下一句' }));
@@ -216,16 +229,17 @@ describe('modeling conversation', () => {
       .spyOn(api.projects, 'decideModeling')
       .mockResolvedValue(undefined as never);
     render(<EditorScreen rootPath="/models/procurement" />);
-    await readyCanvas();
-    const prose = within(
-      await screen.findByRole('region', { name: '业务故事复述' }),
-    );
+    const prose = await openProcurementOverview();
     const region = composer();
     fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
       target: { value: '把采购协议改成当面签署。' },
     });
     fireEvent.click(region.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(modeling.starts).toHaveLength(1));
+    expect(modeling.starts[0]).toMatchObject({
+      mode: 'R',
+      selection: { flowId: 'procurement', stepRef: 'procurement#step-1' },
+    });
     const { taskId, turnId, selection } = modeling.starts[0]!;
     const live = api.agentMock.liveModel()!;
     const scope = {
@@ -345,10 +359,7 @@ describe('modeling conversation', () => {
       const emit = captureRuntimeEvents(api);
       const modeling = spyModelingRequests(api);
       render(<EditorScreen rootPath="/models/procurement" />);
-      await readyCanvas();
-      const prose = within(
-        await screen.findByRole('region', { name: '业务故事复述' }),
-      );
+      const prose = await openProcurementOverview();
       fireEvent.click(
         within(prose.getByRole('list', { name: '故事概览' })).getAllByRole(
           'button',
@@ -359,6 +370,10 @@ describe('modeling conversation', () => {
       fireEvent.change(input, { target: { value: '这句的交付时间怎么算？' } });
       fireEvent.click(region.getByRole('button', { name: '发送' }));
       await waitFor(() => expect(modeling.starts).toHaveLength(1));
+      expect(modeling.starts[0]).toMatchObject({
+        mode: 'R',
+        selection: { flowId: 'procurement', stepRef: 'procurement#step-2' },
+      });
       const { taskId, turnId, selection } = modeling.starts[0]!;
       const live = api.agentMock.liveModel()!;
       const scope = {
@@ -411,10 +426,7 @@ describe('modeling conversation', () => {
     const api = readyProject(createDesktopStoryFixture());
     const modeling = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
-    await readyCanvas();
-    const prose = within(
-      await screen.findByRole('region', { name: '业务故事复述' }),
-    );
+    const prose = await openProcurementReview();
     fireEvent.click(prose.getByRole('button', { name: '从头讲一遍' }));
     fireEvent.click(prose.getByRole('button', { name: '下一句' }));
     const region = composer();

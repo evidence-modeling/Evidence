@@ -5,19 +5,23 @@ import {
   type FlowPrefixProgress,
   type WorkspaceSearchRecords,
 } from '@evidence/model-core';
-import { indexDeliveryOccurrences } from '@evidence/acceptance-compiler';
+import {
+  indexDeliveryOccurrences,
+  type DeliveryOccurrenceIndex,
+} from '@evidence/acceptance-compiler';
 import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
-import { canonicalStepRef } from '@evidence/schema';
+import type { StorySet } from '@evidence/schema';
+import { appendSourceStories } from './storySearchSources';
 import type { StoryLocation } from './storyLocation';
 import type { TriageItem } from './triageItems';
 import type { SupportingService } from './supportingStorySources';
 
 export type StorySearchFilter =
   | 'all'
-  | 'journeys'
-  | 'stories'
-  | 'breach'
-  | 'reads';
+  | 'business'
+  | 'domain'
+  | 'fulfillment'
+  | 'breach';
 
 export interface StorySearchResult {
   id: string;
@@ -25,7 +29,6 @@ export interface StorySearchResult {
   groupId: string;
   label: string;
   detail?: string;
-  businessDetail?: string;
   type: StorySearchFilter;
   breach?: boolean;
   unready?: boolean;
@@ -40,21 +43,15 @@ export interface StorySearchResult {
   };
   destination:
     | { kind: 'flow'; location: Omit<StoryLocation, 'source'> }
-    | { kind: 'read'; id: string; routeId?: string }
+    | { kind: 'source'; id: string; sectionId?: string; stepRef?: string }
+    | { kind: 'route'; id: string; routeId: string; stepRef: string }
     | { kind: 'support'; serviceId: string; credentialId: string }
     | { kind: 'domain'; id: string; storyId?: string };
 }
 
-export function buildStorySearchIndex({
-  records,
-  progress,
-  analysis,
-  diagnostics,
-  inbox,
-  contexts,
-  supporting,
-  supportingServices = [],
-}: {
+type SearchOptions = {
+  sources?: StorySet;
+  engineering?: boolean;
   records: WorkspaceSearchRecords;
   progress: ReadonlyMap<string, FlowPrefixProgress>;
   analysis?: LiveDeliveryPreview | null;
@@ -74,14 +71,41 @@ export function buildStorySearchIndex({
   contexts: ReadonlyMap<string, string>;
   supporting?: readonly { id: string; contextRef: string; title: string }[];
   supportingServices?: readonly SupportingService[];
-}) {
+};
+
+export function buildStorySearchIndex(options: SearchOptions) {
+  const { sources, records, engineering = true, analysis } = options;
   const rows: StorySearchResult[] = [];
+  const delivery =
+    engineering && analysis ? indexDeliveryOccurrences(analysis) : undefined;
+  if (sources)
+    appendSourceStories(rows, sources, records, engineering, delivery);
+  if (engineering) appendDetails(rows, options, delivery);
+  for (const row of rows) {
+    row.terms = row.terms.map((term) => term.toLowerCase());
+    row.fieldTerms = row.fieldTerms?.map((term) => term.toLowerCase());
+  }
+  return rows;
+}
+
+function appendDetails(
+  rows: StorySearchResult[],
+  {
+    records,
+    progress,
+    diagnostics,
+    inbox,
+    contexts,
+    supporting,
+    supportingServices = [],
+  }: SearchOptions,
+  delivery?: DeliveryOccurrenceIndex,
+) {
   const stepsByLocation = new Map<string, StorySearchResult>();
-  const delivery = analysis ? indexDeliveryOccurrences(analysis) : undefined;
   for (const flow of records.flows) {
     const { flowId, flowTitle } = flow;
     const structure = flow.source === 'structural';
-    const type = flow.journey ? 'journeys' : structure ? 'all' : 'stories';
+    const type = structure ? 'all' : 'fulfillment';
     const breach = flow.kind === 'breach_branch' || !!flow.exception;
     const group = flowTitle;
     const context = flow.primaryContextRef ?? '';
@@ -101,7 +125,7 @@ export function buildStorySearchIndex({
       group,
       groupId: flowId,
       label: flowTitle,
-      detail: structure ? '自动推导 · 仅预览' : undefined,
+      detail: structure ? '自动推导 · 仅预览' : '履约详情',
       terms,
       destination: { kind: 'flow', location: { flowId } },
     });
@@ -173,7 +197,6 @@ export function buildStorySearchIndex({
         groupId: flowId,
         label,
         detail,
-        businessDetail: step.instanceLabel,
         step: stepInfo,
         unready: !structure && !!reason,
         terms: [
@@ -236,7 +259,6 @@ export function buildStorySearchIndex({
           ]
             .filter(Boolean)
             .join(' · '),
-          businessDetail: [amount, stepInfo.label].filter(Boolean).join(' · '),
           terms: amount
             ? [label, name, amount, amount.replaceAll(',', '')]
             : [label, name],
@@ -310,7 +332,6 @@ export function buildStorySearchIndex({
         type: 'all',
         label: viaLabel,
         detail: '凭证来源 · 只读',
-        businessDetail: '凭证来源 · 只读',
         terms,
         destination: {
           kind: 'support',
@@ -330,7 +351,6 @@ export function buildStorySearchIndex({
           breach: step.breach,
           label,
           detail: viaLabel + (candidate ? ' · 候选字段' : ''),
-          businessDetail: viaLabel,
           terms: [label, fieldLabel, fieldName, ...terms],
           fieldTerms: [fieldLabel, fieldName],
           destination: {
@@ -341,59 +361,6 @@ export function buildStorySearchIndex({
       }
     }
   }
-  const readRoutes = new Map(
-    delivery
-      ?.readCalls()
-      .map(({ route, location }) => [location.stepKey, route]),
-  );
-  for (const { id, title, steps } of records.readStories) {
-    const story: StorySearchResult = {
-      id: JSON.stringify(['read', id]),
-      type: 'reads',
-      group: '查阅故事',
-      groupId: 'read',
-      label: title,
-      detail: '只读',
-      businessDetail: '只读',
-      terms: [
-        title,
-        id,
-        ...steps.flatMap(
-          ({ actorRef, targetEntityRef, halRel, sourceStepRef }) => [
-            actorRef,
-            records.entity(actorRef)?.label ?? '',
-            targetEntityRef,
-            records.entity(targetEntityRef)?.label ?? '',
-            halRel ?? '',
-            sourceStepRef ?? '',
-          ],
-        ),
-      ],
-      destination: { kind: 'read', id },
-    };
-    rows.push(story);
-    if (readRoutes.size === 0) continue;
-    const seen = new Set<string>();
-    for (const step of steps) {
-      const route = readRoutes.get(canonicalStepRef(id, step.id));
-      if (!route || seen.has(route.id)) continue;
-      seen.add(route.id);
-      const label = 'GET ' + route.path;
-      rows.push({
-        ...story,
-        id: JSON.stringify(['read', id, route.id]),
-        label,
-        detail: title + ' · 只读',
-        terms: [label, route.id, route.path, route.operationId, route.summary],
-        destination: { kind: 'read', id, routeId: route.id },
-      });
-    }
-  }
-  for (const row of rows) {
-    row.terms = row.terms.map((term) => term.toLowerCase());
-    row.fieldTerms = row.fieldTerms?.map((term) => term.toLowerCase());
-  }
-  return rows;
 }
 
 export function searchStories(
@@ -405,6 +372,7 @@ export function searchStories(
   const text = query.trim().toLowerCase();
   if (!text && !onlyUnready) return [];
   const fields: StorySearchResult[] = [];
+  const sourceFields: StorySearchResult[] = [];
   const other: StorySearchResult[] = [];
   for (const row of index) {
     if (
@@ -421,7 +389,12 @@ export function searchStories(
       row.destination.location.engineering
     )
       continue;
-    (row.fieldTerms?.includes(text) ? fields : other).push(row);
+    if (!row.fieldTerms?.includes(text)) other.push(row);
+    else if (row.destination.kind === 'source') sourceFields.push(row);
+    else fields.push(row);
   }
-  return fields.length ? fields.concat(other) : other;
+  // Exact graph field matches open the field itself rather than just its source step.
+  return fields.length || sourceFields.length
+    ? fields.concat(sourceFields, other)
+    : other;
 }

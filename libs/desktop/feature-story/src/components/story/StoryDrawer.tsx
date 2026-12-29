@@ -334,16 +334,19 @@ export const StoryDrawer = ({
   };
   const [localWhatIfStep, setLocalWhatIfStep] = useState<string>();
   const title = flowTitle ?? projection?.storyTitle;
-  const kind = storyBadge ? STORY_ROLE_BADGES[storyBadge] : undefined;
+  const kind =
+    storyBadge && storyBadge !== 'journey'
+      ? STORY_ROLE_BADGES[storyBadge]
+      : undefined;
   const act = playback.activeAct;
   const contextCrumb = (
     <>
       <BookOpen aria-hidden="true" className="size-3.5 shrink-0" />
       <span className="truncate">
-        {projection?.journey
-          ? FLOW_SECTION_LABELS.journeys
-          : projection?.source === 'structural'
-            ? FLOW_SECTION_LABELS.structural
+        {projection?.source === 'structural'
+          ? FLOW_SECTION_LABELS.structural
+          : projection?.journey || storyBadge === 'journey'
+            ? FLOW_SECTION_LABELS.journeys
             : FLOW_SECTION_LABELS.stories}
       </span>
       {(act?.contextLabel ?? projection?.primaryContextLabel) && (

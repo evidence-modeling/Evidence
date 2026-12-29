@@ -12,6 +12,7 @@ import {
   ContextMenuSub,
   ContextMenuSubTrigger,
   ContextMenuSubContent,
+  FLOW_SECTION_LABELS,
   Popover,
   PopoverAnchor,
   PopoverContent,
@@ -286,7 +287,7 @@ export function EntityNodeShell({
       role={interactiveRole ? 'button' : 'group'}
       tabIndex={interactive ? 0 : -1}
       aria-disabled={outOfScope || undefined}
-      aria-label={`${displayLabel}（${entityKindLabel(entity)}）${canJump ? `，${storyCount} 个关联故事或旅程` : ''}`}
+      aria-label={`${displayLabel}（${entityKindLabel(entity)}）${canJump ? `，${storyCount} 个关联故事` : ''}`}
       aria-current={
         storyStep !== undefined && storyStep === activeFlowStep
           ? 'step'
@@ -524,7 +525,7 @@ export function EntityNodeShell({
         <Popover open={jumpOpen} onOpenChange={setJumpOpen}>
           <PopoverAnchor asChild>{card}</PopoverAnchor>
           <PopoverContent
-            aria-label="在业务故事中走查"
+            aria-label="在关联故事中走查"
             data-canvas-control=""
             className="max-h-64 overflow-auto"
             onCloseAutoFocus={(event) => {
@@ -532,7 +533,7 @@ export function EntityNodeShell({
               cardRef.current?.focus();
             }}
           >
-            <p className="mb-1 text-xs font-semibold">在业务故事中走查</p>
+            <p className="mb-1 text-xs font-semibold">在关联故事中走查</p>
             {storyRefs.map(
               ({ flowId, sequence, stepNumber, title, journey }) => (
                 <Button
@@ -545,7 +546,7 @@ export function EntityNodeShell({
                     onNavigateStory?.(flowId, sequence, entity.label);
                   }}
                 >
-                  {journey ? '旅程 · ' : ''}
+                  {FLOW_SECTION_LABELS[journey ? 'journeys' : 'stories']} ·{' '}
                   {title} · 第 {stepNumber} 步
                 </Button>
               ),
@@ -704,18 +705,21 @@ export function EntityNodeShell({
         </ContextMenuGroup>
         {!explicitStoryNavigation && storyRefs.length > 0 && (
           <ContextMenuSub>
-            <ContextMenuSubTrigger>在业务故事中走查 ▸</ContextMenuSubTrigger>
+            <ContextMenuSubTrigger>在关联故事中走查 ▸</ContextMenuSubTrigger>
             <ContextMenuSubContent>
-              {storyRefs.map(({ flowId, sequence, stepNumber, title }) => (
-                <ContextMenuItem
-                  key={`${flowId}:${sequence}`}
-                  onSelect={() =>
-                    onNavigateStory?.(flowId, sequence, entity.label)
-                  }
-                >
-                  {title} · 第 {stepNumber} 步
-                </ContextMenuItem>
-              ))}
+              {storyRefs.map(
+                ({ flowId, sequence, stepNumber, title, journey }) => (
+                  <ContextMenuItem
+                    key={`${flowId}:${sequence}`}
+                    onSelect={() =>
+                      onNavigateStory?.(flowId, sequence, entity.label)
+                    }
+                  >
+                    {FLOW_SECTION_LABELS[journey ? 'journeys' : 'stories']} ·{' '}
+                    {title} · 第 {stepNumber} 步
+                  </ContextMenuItem>
+                ),
+              )}
             </ContextMenuSubContent>
           </ContextMenuSub>
         )}

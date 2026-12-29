@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  applyStorySources,
   createDomainGraph,
   createWorkspaceSearchRecords,
   parseModelSourceFiles,
@@ -7,6 +8,7 @@ import {
   semanticQueryOf,
   semanticTermEntityIds,
   storyStepLocationSchema,
+  storySources,
   resolveStoryTraces,
   type DomainGraph,
   indexGlossaryDiagnostics,
@@ -18,6 +20,7 @@ import {
   type GlossaryProjection,
   type SemanticTerm as TermRef,
 } from '@evidence/model-core';
+import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import { canonicalStepRef, type ReadStoryAST } from '@evidence/schema';
 import Papa from 'papaparse';
 
@@ -27,7 +30,7 @@ import {
   filterEntityLedger,
   projectObjectRows,
 } from './entityLedgerProjection';
-import { searchGlossary } from './glossaryProjection';
+import { glossaryStorySources, searchGlossary } from './glossaryProjection';
 
 const files = import.meta.glob<string>(
   '../../../evidence-model-core/tests/fixtures/regression/commodity-rfp/.evidence/model/**/*.json',
@@ -77,6 +80,47 @@ const quotation = 'proposal.quotation';
 const invoice = 'evidence.electronic-invoice';
 
 describe('procurement business glossary', () => {
+  it('finds a mixed fulfillment query once and keeps its exact indexed location', () => {
+    const model = createRehearsablePaymentModel();
+    const set = storySources(model);
+    const payment = set.fulfillmentStories[0]!;
+    const sign = payment.steps[0]!;
+    payment.steps.splice(1, 0, {
+      operation: 'list',
+      id: 'inspect',
+      activity: '检索本批采购协议',
+      actorRef: sign.actorRef,
+      evidenceRef: sign.evidenceRef,
+      scope: 'authorized',
+    });
+    applyStorySources(model, set);
+    const records = createWorkspaceSearchRecords(
+      createDomainGraph(model),
+      resolveStoryTraces(model),
+    );
+    const index = glossaryStorySources(records, set);
+    const target = { kind: 'object' as const, entityId: sign.evidenceRef };
+    expect(
+      searchGlossary(records.projection, '本批采购', index).map(
+        (term) => term.ref,
+      ),
+    ).toEqual([target]);
+    expect(
+      index.byTerm.get(termKey(target))?.filter(({ read }) => read),
+    ).toMatchObject([
+      {
+        flowId: 'payment',
+        stepKey: 'payment#inspect',
+        ordinal: 2,
+        snapshot: { modelId: model.manifest.id },
+        query: { domain: false, operation: 'list' },
+      },
+    ]);
+    expect(index.byEntity.get(payment.steps[2]!.evidenceRef)).toContainEqual(
+      expect.objectContaining({ stepKey: 'payment#request', ordinal: 3 }),
+    );
+  });
+
   it('projects modeled categories and keeps contexts out of the object list and CSV', () => {
     const counts: Record<string, number> = {};
     for (const { entity } of glossary.objects) {

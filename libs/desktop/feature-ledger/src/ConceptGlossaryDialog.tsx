@@ -46,7 +46,8 @@ import {
   type LedgerGate,
   type SearchableLedgerRow,
 } from './entityLedgerProjection';
-import { searchGlossary } from './glossaryProjection';
+import type { StorySet } from '@evidence/schema';
+import { glossaryStorySources, searchGlossary } from './glossaryProjection';
 import type {
   GlossaryOccurrence,
   GlossaryQuestion,
@@ -66,6 +67,7 @@ interface ConceptGlossaryDialogProps {
   onClose: () => void;
   onCloseAutoFocus: (event: Event) => void;
   records: WorkspaceSearchRecords;
+  storySet: StorySet;
   diagnostics: DiagnosticIndex | null;
   diagnosticsComplete?: boolean;
   diagnosticsNotice?: string | null;
@@ -108,8 +110,18 @@ const ALL_GATES = 'all-gates';
 type FocusDestination = 'search' | 'reader' | 'restore-reader';
 
 export function ConceptGlossaryDialog(props: ConceptGlossaryDialogProps) {
-  const { workspaceId, records, diagnostics, diagnosticsComplete, routes } =
-    props;
+  const {
+    workspaceId,
+    records,
+    storySet,
+    diagnostics,
+    diagnosticsComplete,
+    routes,
+  } = props;
+  const getStories = useMemo(() => {
+    let stories: WorkspaceSearchRecords['stories'] | undefined;
+    return () => (stories ??= glossaryStorySources(records, storySet));
+  }, [records, storySet]);
   const getListRows = useMemo(() => {
     let rows: SearchableLedgerRow[] | undefined;
     return (
@@ -121,7 +133,7 @@ export function ConceptGlossaryDialog(props: ConceptGlossaryDialogProps) {
       rows ??= projectObjectRows(
         diagnostics,
         records.projection.objects,
-        records.stories,
+        getStories(),
         routes,
         diagnosticsComplete,
       );
@@ -133,7 +145,7 @@ export function ConceptGlossaryDialog(props: ConceptGlossaryDialogProps) {
         gate,
       );
     };
-  }, [diagnostics, diagnosticsComplete, records, routes]);
+  }, [diagnostics, diagnosticsComplete, records, routes, getStories]);
   const workspaceHistory = useMemo<WorkspaceHistory>(
     () => ({ requests: new Map(), recent: [] }),
     [workspaceId],
@@ -149,6 +161,7 @@ export function ConceptGlossaryDialog(props: ConceptGlossaryDialogProps) {
       key={sessionKey}
       {...props}
       workspaceHistory={workspaceHistory}
+      getStories={getStories}
       getListRows={getListRows}
       onCloseAutoFocus={(event) => {
         if (activeSession.current === sessionKey) props.onCloseAutoFocus(event);
@@ -168,6 +181,7 @@ function GlossaryDialogSession({
   projectName,
   records,
   routes: routeIndex,
+  getStories,
   getListRows,
   initiallyTechnical = false,
   workspaceHistory,
@@ -188,6 +202,7 @@ function GlossaryDialogSession({
   returnLabel,
 }: ConceptGlossaryDialogProps & {
   workspaceHistory: WorkspaceHistory;
+  getStories: () => WorkspaceSearchRecords['stories'];
   getListRows: (
     category: ListCategory,
     query: string,
@@ -217,7 +232,7 @@ function GlossaryDialogSession({
   const inList = view === 'list';
   const query = inList ? session.listQuery : session.dictionaryQuery;
   const projection = open ? records.projection : undefined;
-  const stories = open && !inList ? records.stories : undefined;
+  const stories = open && !inList ? getStories() : undefined;
   const contextChoices = useMemo(
     () =>
       projection?.objects.filter(

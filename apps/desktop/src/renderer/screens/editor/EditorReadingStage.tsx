@@ -439,7 +439,6 @@ export function EditorReadingStage({
           !!stage.domain ||
           !!stage.comparison ||
           !!triage.reviewList ||
-          !!search.readStory ||
           !!search.supportCredential ||
           annotations.commentListOpen ||
           !!overlay.activeOverlay ||

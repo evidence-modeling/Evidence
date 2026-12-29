@@ -19,7 +19,7 @@ export function StoryRehearsalMenuItems({
   openWhatIf: () => void;
 }) {
   const {
-    scope: { selection, steps },
+    scope: { selection, steps, readingSelection, sourceTitle },
     rehearsalUnavailable,
     begin,
   } = chat;
@@ -29,13 +29,13 @@ export function StoryRehearsalMenuItems({
         type="button"
         size="xs"
         variant="ghost"
-        disabled={rehearsalUnavailable || !selection}
+        disabled={rehearsalUnavailable || !selection || !steps.length}
         onClick={() => begin({ kind: 'replay' }, 'R')}
       >
         <Play aria-hidden />
         回放当前选区
       </Button>
-      {selection?.stepRef && (
+      {(selection?.stepRef || (sourceTitle && readingSelection?.stepRef)) && (
         <Button
           type="button"
           size="xs"
@@ -63,7 +63,7 @@ export function StoryRehearsalMenuItems({
       </Button>
       {!selection && (
         <p className="px-2 py-1 text-xs text-muted-foreground">
-          请先选择有正式示例的故事或组合旅程。
+          请先选择有可执行操作的故事。
         </p>
       )}
     </div>
@@ -81,7 +81,7 @@ export function ModelingTools({
     unavailable,
     mode,
     rehearsalUnavailable,
-    scope: { selection, steps },
+    scope: { selection, steps, readingSelection, sourceTitle },
     begin,
   } = chat;
   return (
@@ -99,13 +99,13 @@ export function ModelingTools({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="w-60">
         <DropdownMenuItem
-          disabled={rehearsalUnavailable || !selection}
+          disabled={rehearsalUnavailable || !selection || !steps.length}
           onSelect={() => begin({ kind: 'replay' })}
         >
           <Play aria-hidden />
           回放当前选区
         </DropdownMenuItem>
-        {selection?.stepRef && (
+        {(selection?.stepRef || (sourceTitle && readingSelection?.stepRef)) && (
           <DropdownMenuItem
             disabled={rehearsalUnavailable}
             onSelect={() => begin({ kind: 'replay', wholeFlow: true })}

@@ -30,7 +30,7 @@ type Sentence = StorySentence;
 
 export interface StorySentenceFocus {
   flowId: string;
-  stepRef: string;
+  stepRef?: string;
   text: string;
 }
 
@@ -230,17 +230,19 @@ export interface RetellingReview {
 }
 
 // This local reading mark never changes an assumption, a dispute or a model file.
-function StoryVerdict({
+export function StoryVerdict({
   review,
   flowId,
   lines,
   scope,
+  fingerprint,
   onChoose,
 }: {
   review: RetellingReview;
   flowId: string;
   lines: Sentence[];
-  scope: Storytelling;
+  scope?: Storytelling;
+  fingerprint?: string;
   onChoose: (line: Sentence) => void;
 }) {
   const storageKey = `evidence.retelling.v1:${JSON.stringify([review.workspace, review.modelId, flowId])}`;
@@ -253,6 +255,7 @@ function StoryVerdict({
   });
   const [choosing, setChoosing] = useState(false);
   const version = () =>
+    fingerprint ??
     digestCanonicalJson({
       scope,
       lines: lines.map(({ key, text, annotation, group, activity, scene }) => ({

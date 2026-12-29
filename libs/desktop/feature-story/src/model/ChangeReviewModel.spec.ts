@@ -1,4 +1,5 @@
 import type { StoryReadinessReport } from '@evidence/acceptance-compiler';
+import { applyStorySources, storySources } from '@evidence/model-core';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import { describe, expect, it } from 'vitest';
 import { reviewModelChanges } from './ChangeReviewModel';
@@ -43,7 +44,7 @@ describe('change review across model snapshots', () => {
     before.journeys.push({
       type: 'journey',
       id: 'payment-journey',
-      title: '完整付款旅程',
+      title: '完整付款',
       rootStoryId: 'payment',
       prerequisiteBindings: [],
       roleBindings: [],
@@ -55,12 +56,87 @@ describe('change review across model snapshots', () => {
       'removed',
     );
     const journey = impact.find(({ id }) => id === 'payment-journey');
-    expect(journey).toMatchObject({ kind: 'journey', change: 'affected' });
+    expect(journey).toMatchObject({
+      kind: 'business_story',
+      change: 'affected',
+    });
     expect(journey?.reason?.map(({ id }) => id)).toEqual([
       'rule.contract-total',
       before.stories[0]!.steps[0]!.workObjectRef,
       'payment',
     ]);
+  });
+
+  it('keeps issued facts and reads together and propagates changes to linked scenes', () => {
+    const before = createRehearsablePaymentModel();
+    const sources = storySources(before);
+    const payment = sources.fulfillmentStories[0]!;
+    const sign = payment.steps[0]!;
+    payment.steps.push({
+      id: 'lookup',
+      operation: 'read',
+      activity: '核对签约',
+      evidenceRef: sign.evidenceRef,
+      actorRef: sign.actorRef,
+      scope: 'authorized',
+      targetRef: sign.id,
+      queryParams: { detail: false },
+    });
+    sources.businessStories.push({
+      type: 'business_story',
+      id: 'purchase',
+      title: '采购结算',
+      provenance: 'simulation',
+      inputs: {},
+      scenes: [
+        {
+          kind: 'fulfillment',
+          id: 'settle',
+          title: '付款',
+          sectionId: 'closing',
+          storyRef: payment.id,
+          bindings: {},
+        },
+      ],
+    });
+    applyStorySources(before, sources);
+    const after = structuredClone(before);
+    after.stories[0]!.steps[0]!.values.quantity = 3;
+    after.readStories[0]!.steps[0]!.queryParams = { detail: true };
+    const impact = reviewModelChanges(before, after);
+    expect(impact).toMatchObject([
+      { kind: 'fulfillment_story', id: 'payment', change: 'modified' },
+      { kind: 'business_story', id: 'purchase', change: 'affected' },
+    ]);
+    const [review, business] = reviewRehearsals(
+      before,
+      after,
+      impact,
+      undefined,
+    );
+    expect(business?.fields).toContainEqual(
+      expect.objectContaining({
+        ref: 'purchase/settle#lookup',
+        label: expect.stringContaining('付款 · 第 4 步 · 读操作'),
+      }),
+    );
+    expect(
+      review?.fields.find(({ ref }) => ref === 'payment#sign')?.fields,
+    ).toContainEqual(
+      expect.objectContaining({ field: 'quantity', before: 2, after: 3 }),
+    );
+    expect(
+      review?.fields.find(({ ref }) => ref === 'payment#lookup'),
+    ).toMatchObject({
+      label: expect.stringContaining('第 4 步 · 读操作（详情）'),
+      fields: [
+        {
+          label: '查询参数',
+          before: { detail: false },
+          after: { detail: true },
+        },
+      ],
+    });
   });
 
   it.each([

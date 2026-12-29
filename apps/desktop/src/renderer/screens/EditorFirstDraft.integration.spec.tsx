@@ -23,6 +23,7 @@ import { EditorScreen } from './EditorScreen';
 import {
   chooseWorkbenchAction,
   commandPatch,
+  openCanvasFlowReview,
   readyCanvas,
   showBusiness,
   showEngineering,
@@ -191,7 +192,7 @@ async function openFlowTree() {
   await showEngineering();
   if (!screen.queryByRole('complementary', { name: '业务流' }))
     chooseWorkbenchAction('展开流程导航');
-  return within(await screen.findByRole('complementary', { name: '业务流' }));
+  return within(await screen.findByRole('region', { name: '履约详情导航' }));
 }
 
 describe('first saved draft story', () => {
@@ -277,6 +278,14 @@ describe('first saved draft story', () => {
       'true',
     );
 
+    const acts = within(await tree.findByRole('list', { name: '装配分幕' }));
+    expect(acts.getByRole('button', { name: /^2\..*again/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    expect(
+      acts.getByRole('button', { name: /^1\..*prior/ }),
+    ).not.toHaveAttribute('aria-current');
     const manual = await tree.findByRole('treeitem', { name: /采购履约流/ });
     fireEvent.click(manual);
     record(start, commit, finished);
@@ -301,7 +310,7 @@ describe('first saved draft story', () => {
     const stepRef = `${main.id}#${main.steps[0]!.id}`;
     const { started, commit, finished } = receipt(start, main, stepRef);
     save(commit.checkpoint.id, [main]);
-    await screen.findByRole('region', { name: '业务故事复述' });
+    await openCanvasFlowReview();
     const story = await showStoryDetails();
     const stage = screen.getByRole('region', { name: '业务故事' });
     const next = await story.findByRole('button', { name: '下一步' });

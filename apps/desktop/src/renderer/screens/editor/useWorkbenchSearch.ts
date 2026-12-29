@@ -14,8 +14,10 @@ import type { WorkbenchCanvas } from './useWorkbenchCanvas';
 import type { WorkbenchStage } from './useWorkbenchStage';
 import type { WorkbenchChain } from './useWorkbenchChain';
 import type { WorkbenchHealth } from './useWorkbenchHealth';
+import type { SourceStories } from './useSourceStories';
 
 export function useWorkbenchSearch({
+  sources,
   surfaces,
   state,
   hub,
@@ -27,6 +29,7 @@ export function useWorkbenchSearch({
   debug,
   health,
 }: {
+  sources: SourceStories;
   surfaces: EditorSurfaces;
   state: EditorSessionState;
   hub: WorkbenchDelivery;
@@ -45,11 +48,7 @@ export function useWorkbenchSearch({
   const { setAnnouncement } = stage;
   const { flowProgress } = debug;
   const { findingsByStep } = health;
-  const [readToolsId, setReadToolsId] = useState<string>();
-  const [readStoryId, setReadStoryId] = useState<string>();
-  const readStory = state.document.readStories.find(
-    (item) => item.id === readStoryId,
-  );
+  const engineering = surfaces.canvasLens === 'engineering';
   const [supportSource, setSupportSource] = useState<{
     serviceId: string;
     credentialId: string;
@@ -74,6 +73,8 @@ export function useWorkbenchSearch({
   const storySearchIndex = useMemo(
     () =>
       buildStorySearchIndex({
+        sources: sources.set,
+        engineering,
         records: searchRecords,
         progress: flowProgress,
         analysis: currentAnalysis,
@@ -86,6 +87,8 @@ export function useWorkbenchSearch({
         supportingServices,
       }),
     [
+      sources.set,
+      engineering,
       searchRecords,
       flowProgress,
       currentAnalysis,
@@ -97,20 +100,34 @@ export function useWorkbenchSearch({
       state.document.domainStories,
     ],
   );
-  const openReadStory = (id: string, routeId?: string) => {
-    setDeliveryTarget({ storyId: id, routeId });
-    setDeliveryTab('openapi');
-    surfaces.showDeliveryWorkspace();
+  const openSource = (id: string, sectionId?: string, stepRef?: string) => {
+    if (!sources.open(id, sectionId, stepRef)) return false;
+    showLocatedStory();
+    return true;
   };
   const openSearchResult = (
     { destination }: StorySearchResult,
     source: 'search' | 'command',
   ) => {
+    if (destination.kind === 'source') {
+      return openSource(
+        destination.id,
+        destination.sectionId,
+        destination.stepRef,
+      );
+    }
     if (destination.kind === 'flow') {
       if (!playback.locate({ ...destination.location, source })) return false;
       showLocatedStory();
-    } else if (destination.kind === 'read') {
-      openReadStory(destination.id, destination.routeId);
+    } else if (destination.kind === 'route') {
+      setDeliveryTarget({
+        requestId: ++hub.deliveryRequest.current,
+        storyId: destination.id,
+        routeId: destination.routeId,
+        stepRef: destination.stepRef,
+      });
+      setDeliveryTab('openapi');
+      surfaces.showDeliveryWorkspace();
     } else if (destination.kind === 'support') {
       setSupportSource({
         serviceId: destination.serviceId,
@@ -124,16 +141,12 @@ export function useWorkbenchSearch({
   };
 
   return {
-    readToolsId,
-    setReadToolsId,
-    setReadStoryId,
-    readStory,
     setSupportSource,
     supportingServices,
     supportService,
     supportCredential,
     storySearchIndex,
-    openReadStory,
+    openSource,
     openSearchResult,
   };
 }

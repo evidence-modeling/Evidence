@@ -1,4 +1,5 @@
 import { ConceptGlossaryDialog } from '@evidence/desktop-feature-ledger';
+import type { StorySet } from '@evidence/schema';
 import { EntityStoryLocation } from './EntityStoryLocation';
 import type { remoteProjection } from '../../state/remoteProjection';
 import type { EditorSurfaces } from './useEditorSurfaces';
@@ -11,6 +12,7 @@ import type { WorkbenchHandoff } from './useWorkbenchHandoff';
 import type { WorkbenchReturn } from './useWorkbenchReturn';
 
 export function EditorGlossary({
+  storySet,
   projection,
   surfaces,
   state,
@@ -22,6 +24,7 @@ export function EditorGlossary({
   returnPath,
 }: {
   projection: ReturnType<typeof remoteProjection>;
+  storySet: StorySet;
   surfaces: EditorSurfaces;
   state: EditorSessionState;
   modeling: EditorModeling;
@@ -35,6 +38,7 @@ export function EditorGlossary({
   const { modelActionsBlocked } = modeling;
   return (
     <ConceptGlossaryDialog
+      storySet={storySet}
       {...glossaryNav.glossary.reading}
       workspaceId={projection.handle}
       records={canvas.searchRecords}

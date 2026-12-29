@@ -14,6 +14,7 @@ import type { DeliveryTab } from '@evidence/desktop-feature-delivery';
 import type { EditorPlayback } from './useEditorPlayback';
 
 interface WorkspaceCommandPorts {
+  graphReading: boolean;
   actions: CommandActions;
   interruptRehearsal: () => void;
   checkAgain: () => void;
@@ -72,7 +73,8 @@ export const useWorkspaceCommands = (
         (!surfaces.glossaryOpen && !surfaces.deliveryOpen
           ? () => state.session.clearSelection()
           : undefined));
-  const readingStory = surfaces.stageView.kind === 'story';
+  const readingStory =
+    surfaces.stageView.kind === 'story' && ports.graphReading;
   const commands = buildCommands({
     ...ports.actions,
     'model.flush':
@@ -132,8 +134,12 @@ export const useWorkspaceCommands = (
         : undefined,
     'story.next-step':
       readingStory && playback.story.canNext ? playback.story.next : undefined,
-    'story.back': playback.controls.navigation?.back,
-    'story.forward': playback.controls.navigation?.forward,
+    'story.back': ports.graphReading
+      ? playback.controls.navigation?.back
+      : undefined,
+    'story.forward': ports.graphReading
+      ? playback.controls.navigation?.forward
+      : undefined,
   });
   useEditorShortcuts(commands, {
     handoffModal: surfaces.tool.handoffModal,

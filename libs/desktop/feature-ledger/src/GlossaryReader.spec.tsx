@@ -348,7 +348,7 @@ describe('GlossaryReader', () => {
     const journey: GlossaryOccurrence = {
       ...base,
       flowId: 'journey',
-      flowTitle: '正向履约旅程',
+      flowTitle: '采购履约',
       journey: true,
       actTitle: '签约幕',
     };
@@ -376,7 +376,8 @@ describe('GlossaryReader', () => {
       occurrence: second,
       onViewStory,
       onViewContract,
-      canViewContract: (occurrence) => occurrence.stepKey === second.stepKey,
+      canViewContract: (occurrence) =>
+        occurrence.read || occurrence.stepKey === second.stepKey,
       onChainDebug,
       canDebug: ({ flowId, stepKey }) =>
         (flowId !== 'journey' && stepKey !== base.stepKey) ||
@@ -384,23 +385,27 @@ describe('GlossaryReader', () => {
         flowId === 'read',
     });
     expect(
-      screen.getByRole('heading', { name: '故事实例 · 2 处' }),
+      screen.getByRole('heading', { name: '故事实例 · 3 处' }),
     ).toBeVisible();
     const story = screen
-      .getByRole('heading', { name: '重复签约 · 补充订单 · 第 2 步' })
+      .getByRole('heading', {
+        name: '履约故事 · 重复签约 · 补充订单 · 第 2 步',
+      })
       .closest('li')!;
     expect(within(story).getByText('当前来源')).toBeVisible();
     expect(within(story).getByText('false')).toBeVisible();
     const first = screen
-      .getByRole('heading', { name: '重复签约 · 首份订单 · 第 1 步' })
+      .getByRole('heading', {
+        name: '履约故事 · 重复签约 · 首份订单 · 第 1 步',
+      })
       .closest('li')!;
     expect(within(first).getByText('0')).toBeVisible();
     expect(screen.getByText('""')).toBeVisible();
     expect(
-      screen.getByRole('heading', { name: /正向履约旅程 · 签约幕/ }),
+      screen.getByRole('heading', { name: /业务故事 · 采购履约 · 签约幕/ }),
     ).toBeVisible();
     expect(
-      screen.getByRole('heading', { name: /查询订单.*查阅/ }),
+      screen.getByRole('button', { name: /查看权限 · 查询订单.*读操作/ }),
     ).toBeVisible();
     fireEvent.click(within(story).getByRole('button', { name: /查看故事/ }));
     fireEvent.click(within(story).getByRole('button', { name: /查看契约/ }));

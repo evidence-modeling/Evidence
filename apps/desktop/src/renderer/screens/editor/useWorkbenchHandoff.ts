@@ -10,7 +10,6 @@ import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorModeling } from './useEditorModeling';
 import type { WorkbenchDelivery } from './useWorkbenchDelivery';
-import type { WorkbenchSearch } from './useWorkbenchSearch';
 import type { EditorPlayback } from './useEditorPlayback';
 import type { WorkbenchCanvas } from './useWorkbenchCanvas';
 import type { WorkbenchChecks } from './useWorkbenchChecks';
@@ -22,7 +21,6 @@ export function useWorkbenchHandoff({
   state,
   modeling,
   hub,
-  search,
   playback,
   canvas,
   checks,
@@ -33,7 +31,6 @@ export function useWorkbenchHandoff({
   state: EditorSessionState;
   modeling: EditorModeling;
   hub: WorkbenchDelivery;
-  search: WorkbenchSearch;
   playback: EditorPlayback;
   canvas: WorkbenchCanvas;
   checks: WorkbenchChecks;
@@ -44,7 +41,6 @@ export function useWorkbenchHandoff({
   const { liveModel, modelActionsBlocked } = modeling;
   const { deliveryTab, setDeliveryTab, setDeliveryTarget, deliveryRequest } =
     hub;
-  const { setReadStoryId } = search;
   const { locateGraphStory } = canvas;
   const { deliveryDebugAnalysis, latestDeliveryDebugAnalysis } = checks;
   const { setAnnouncement } = stage;
@@ -127,7 +123,16 @@ export function useWorkbenchHandoff({
               ref === item.stepKey &&
               ref === canonicalStepRef(storyId, stepId),
           );
-          return matches?.length === 1 ? matches[0]?.routeId : undefined;
+          if (matches?.length === 1) return matches[0]?.routeId;
+          const routes = deliveryDebugAnalysis.reviewRoutes.filter((route) =>
+            route.operationUses?.some(
+              (use) =>
+                use.origin === 'explicit' &&
+                use.storyId === item.flowId &&
+                canonicalStepRef(use.storyId, use.stepId) === item.stepKey,
+            ),
+          );
+          return routes.length === 1 ? routes[0]?.id : undefined;
         })()
       : glossary.binding(item)?.routeId;
   const openGlossaryContract = (
@@ -189,20 +194,10 @@ export function useWorkbenchHandoff({
   const locateGlossaryStory = (item: GlossaryOccurrence) => {
     const { flowId, stepKey, attribute } = item;
     if (item.read) {
-      handoffTool('glossary', { kind: 'read', flowId, stepKey }, () => {
-        if (
-          !state.document.readStories.some(
-            (read) =>
-              read.id === flowId &&
-              read.steps.some(
-                (step) => canonicalStepRef(read.id, step.id) === stepKey,
-              ),
-          )
-        )
-          return false;
-        setReadStoryId(flowId);
-        return true;
-      });
+      const routeId = glossaryRoute(item);
+      if (routeId)
+        openGlossaryContract(routeId, item.entityId, item.attribute, item);
+      else setAnnouncement('未找到此操作的当前契约，请检查接口绑定。');
       return;
     }
     handoffTool(

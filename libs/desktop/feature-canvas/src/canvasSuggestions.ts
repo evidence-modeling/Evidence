@@ -264,12 +264,20 @@ function scopedActionsFor(
       ];
     return spatial.slice(0, 2);
   }
-  if (graph.document.entities.length > 0 && !graph.document.stories.length)
+  const model = graph.document;
+  if (
+    model.entities.length > 0 &&
+    !model.stories.length &&
+    !model.readStories.length &&
+    !model.domainStories?.length &&
+    !model.businessStories?.length &&
+    !model.journeys.length
+  )
     return [
       {
-        title: '把当前骨架固化为首条业务流',
+        title: '根据当前骨架起草履约故事',
         prompt:
-          '请按现有主线凭证及已知角色顺序，为故事步骤拟定自洽的模拟时点、实例值和旁白，供我审阅。',
+          '请按现有主线凭证及已知角色顺序，为履约故事的步骤拟定自洽的模拟时点、实例值和旁白，供我审阅。',
       },
       {
         title: '按自动推导流程逐项填平缺口',
@@ -320,7 +328,7 @@ function scopedActionsFor(
         {
           title: '导入业务文档自动成图与故事',
           prompt:
-            '请引导我提供业务资料，根据原文起草可审阅的故事或旅程，配上模拟演练数据。',
+            '请引导我提供业务资料，根据原文起草业务故事，按需关联领域故事和履约故事，配上模拟演练数据。',
         },
       ]
     : [

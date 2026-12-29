@@ -1,9 +1,11 @@
+import { useMemo } from 'react';
 import { DeliveryStepContext, stepFindings } from './DeliveryStepContext';
 import { Sparkles } from 'lucide-react';
 import { digestBytes, prettyCanonicalJson } from '@evidence/schema';
 import {
   acceptanceReceipts,
   DeliverySheet,
+  deliverySourceRefs,
 } from '@evidence/desktop-feature-delivery';
 import { Button } from '@evidence/desktop-ui-kit';
 import type { EditorSurfaces } from './useEditorSurfaces';
@@ -20,8 +22,10 @@ import type { WorkbenchHealth } from './useWorkbenchHealth';
 import type { WorkbenchStep } from './useWorkbenchStep';
 import type { WorkbenchReturn } from './useWorkbenchReturn';
 import type { WorkbenchRepairs } from './createWorkbenchRepairs';
+import type { SourceStories } from './useSourceStories';
 
 export function EditorDelivery({
+  sources,
   surfaces,
   state,
   modeling,
@@ -37,6 +41,7 @@ export function EditorDelivery({
   returnPath,
   repairs,
 }: {
+  sources: SourceStories;
   surfaces: EditorSurfaces;
   state: EditorSessionState;
   modeling: EditorModeling;
@@ -60,6 +65,14 @@ export function EditorDelivery({
   } = surfaces;
   const { modelActionsBlocked } = modeling;
   const { currentAnalysis } = hub;
+  const sourceId = sources.current?.id;
+  const sourceRefs = useMemo(
+    () =>
+      isDeliveryOpen && sourceId && currentAnalysis
+        ? deliverySourceRefs(currentAnalysis, state.document, sourceId)
+        : undefined,
+    [isDeliveryOpen, sourceId, currentAnalysis, state.document],
+  );
   const { diagnosticFocus, frontierBinding, focusedDebugIntent } = stepInfo;
   const { persistenceId } = state;
   return (
@@ -93,13 +106,19 @@ export function EditorDelivery({
               closeDeliveryForAction();
               void modeling.dispatchIntent({
                 focus: { kind: 'entities', nodeIds: [entityId] },
-                prompt: `请为「${capability}」补充一条可执行的故事。查阅操作请与写操作分别按业务或领域故事组织，复用已有前置步骤，并核对相关验收检查。`,
+                prompt: `请为「${capability}」补充可执行的故事。读取操作归入对应的领域或履约故事，复用已有前置步骤，核对业务分幕和验收条件。`,
                 sketch: false,
               });
             }
       }
-      initialStoryId={selectedFlowId}
-      initialStepRef={returnPath.currentRef}
+      initialStoryId={sources.current?.id ?? selectedFlowId}
+      initialStepRef={
+        sourceId
+          ? sources.stepRef
+            ? sourceRefs?.get(sources.stepRef)
+            : undefined
+          : returnPath.currentRef
+      }
       preserveSelectionOnOpen={surfaces.returningToDelivery}
       openDocumentation={
         state.runtimeConnected &&
@@ -267,15 +286,29 @@ export function EditorDelivery({
       onFocusEntity={(entityRef, lens) =>
         repairs.visitEntity(hub.deliveryTab, entityRef, lens)
       }
-      onLocateStory={(flowId, stepRef, fieldName) =>
-        repairs.visitStory(hub.deliveryTab, {
+      onLocateStory={(flowId, stepRef, fieldName) => {
+        if (!fieldName) {
+          if (!stepRef && sources.open(flowId, undefined, undefined, true))
+            return true;
+          if (stepRef && currentAnalysis) {
+            const refs =
+              flowId === sourceId
+                ? sourceRefs
+                : deliverySourceRefs(currentAnalysis, state.document, flowId);
+            for (const [key, ref] of refs ?? []) {
+              if (ref === stepRef && sources.open(flowId, undefined, key, true))
+                return true;
+            }
+          }
+        }
+        return repairs.visitStory(hub.deliveryTab, {
           flowId,
           stepKey: stepRef,
           fieldName,
           source: 'receipt',
           engineering: true,
-        })
-      }
+        });
+      }}
       acceptanceReceipts={
         checks.deliveryDebugAnalysis &&
         debug.chain.revision === state.persistenceRevision &&

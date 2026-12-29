@@ -1,6 +1,14 @@
 import type { Ref } from 'react';
-import { Badge, Button, cn, Empty, EmptyTitle } from '@evidence/desktop-ui-kit';
+import {
+  Badge,
+  Button,
+  cn,
+  Empty,
+  EmptyTitle,
+  FLOW_SECTION_LABELS,
+} from '@evidence/desktop-ui-kit';
 import type { GlossaryOccurrence } from '@evidence/model-core';
+import type { StoryOccurrence } from './glossaryProjection';
 
 export const occurrenceKey = ({
   flowId,
@@ -14,9 +22,19 @@ export const occurrenceKey = ({
 export const sameStoryStep = (a: GlossaryOccurrence, b: GlossaryOccurrence) =>
   a.flowId === b.flowId && a.stepKey === b.stepKey && a.entityId === b.entityId;
 
-export function occurrenceTitle(occurrence: GlossaryOccurrence): string {
+export function occurrenceTitle(occurrence: StoryOccurrence): string {
+  const { query } = occurrence;
   return [
-    occurrence.flowTitle ?? '故事',
+    occurrence.preview
+      ? FLOW_SECTION_LABELS.structural
+      : occurrence.journey
+        ? FLOW_SECTION_LABELS.journeys
+        : occurrence.read && !query
+          ? undefined
+          : query?.domain
+            ? FLOW_SECTION_LABELS.domains
+            : FLOW_SECTION_LABELS.stories,
+    occurrence.flowTitle,
     occurrence.actTitle,
     occurrence.instanceLabel,
     occurrence.prerequisiteAlias &&
@@ -28,8 +46,14 @@ export function occurrenceTitle(occurrence: GlossaryOccurrence): string {
       : [`第 ${occurrence.ordinal} 步`, occurrence.entityLabel]
           .filter(Boolean)
           .join(' '),
-    occurrence.read ? '查阅' : undefined,
-    occurrence.journey ? '旅程引用' : undefined,
+    query
+      ? query.operation === 'list'
+        ? '读操作（列表）'
+        : '读操作（详情）'
+      : occurrence.read
+        ? '读操作'
+        : undefined,
+    query?.activity,
     occurrence.preview ? '仅预览' : undefined,
   ]
     .filter(Boolean)
@@ -41,7 +65,7 @@ export function storyOccurrenceCount(
 ): number {
   const steps = new Set<string>();
   for (const occurrence of occurrences) {
-    if (!occurrence.journey && !occurrence.preview && !occurrence.read) {
+    if (!occurrence.journey && !occurrence.preview) {
       steps.add(
         JSON.stringify([
           occurrence.storyId ?? occurrence.flowId,
@@ -88,6 +112,8 @@ function StoryCard({
   selected: boolean;
 }) {
   const title = occurrenceTitle(occurrence);
+  const action = occurrence.read ? '查看权限' : '查看故事';
+  const bound = canViewContract?.(occurrence);
   const key = occurrenceKey(occurrence);
   const reason = occurrence.reason && occurrenceReasons[occurrence.reason];
   const sample = occurrence.sample && JSON.stringify(occurrence.sample.value);
@@ -118,18 +144,18 @@ function StoryCard({
         </dl>
       ) : null}
       <div className="flex min-w-0 flex-wrap gap-1.5">
-        {onViewStory ? (
+        {onViewStory && (!occurrence.read || bound) ? (
           <Button
             type="button"
             size="xs"
-            aria-label={`查看故事 · ${title}`}
+            aria-label={`${action} · ${title}`}
             data-glossary-focus={`story:${key}`}
             onClick={() => onViewStory(occurrence)}
           >
-            查看故事
+            {action}
           </Button>
         ) : null}
-        {onViewContract && canViewContract?.(occurrence) ? (
+        {onViewContract && bound ? (
           <Button
             type="button"
             size="xs"
@@ -172,19 +198,9 @@ export function GlossaryStories({
   headingRef: Ref<HTMLHeadingElement>;
 }) {
   const stories: GlossaryOccurrence[] = [];
-  const journeys: GlossaryOccurrence[] = [];
   const previews: GlossaryOccurrence[] = [];
-  const reads: GlossaryOccurrence[] = [];
-  for (const occurrence of occurrences) {
-    (occurrence.preview
-      ? previews
-      : occurrence.journey
-        ? journeys
-        : occurrence.read
-          ? reads
-          : stories
-    ).push(occurrence);
-  }
+  for (const occurrence of occurrences)
+    (occurrence.preview ? previews : stories).push(occurrence);
   const cards = (entries: readonly GlossaryOccurrence[]) => (
     <ul role="list" className="flex min-w-0 flex-col gap-2">
       {entries.map((entry) => (
@@ -213,28 +229,12 @@ export function GlossaryStories({
       {occurrences.length ? (
         <>
           {stories.length ? cards(stories) : null}
-          {journeys.length ? (
-            <div className="flex flex-col gap-1.5">
-              <p className="text-control font-medium text-foreground">
-                旅程引用
-              </p>
-              {cards(journeys)}
-            </div>
-          ) : null}
           {previews.length ? (
             <div className="flex flex-col gap-1.5">
               <p className="text-control font-medium text-foreground">
                 结构预览
               </p>
               {cards(previews)}
-            </div>
-          ) : null}
-          {reads.length ? (
-            <div className="flex flex-col gap-1.5">
-              <p className="text-control font-medium text-foreground">
-                查阅故事
-              </p>
-              {cards(reads)}
             </div>
           ) : null}
         </>

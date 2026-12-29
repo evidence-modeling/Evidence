@@ -33,7 +33,18 @@ import {
 } from '../../../tests/editorScreenFixture';
 import { spyModelingRequests } from '../../../tests/modelingFixture';
 
+async function openGraphReview() {
+  await showEngineering();
+  const rail = within(
+    await screen.findByRole('region', { name: '履约详情导航' }),
+  );
+  const selected = await rail.findByRole('treeitem', { selected: true });
+  fireEvent.click(selected);
+  showBusiness();
+}
+
 async function openStoryOperations() {
+  await openGraphReview();
   const story = within(await screen.findByRole('region', { name: '业务故事' }));
   const retelling = within(
     await story.findByRole('region', { name: '业务故事复述' }),
@@ -100,26 +111,24 @@ describe('EditorScreen stage navigation', () => {
     );
     const invoke = vi.spyOn(api.chainDebug, 'invoke');
     render(<EditorScreen rootPath="/models/procurement" />);
+    await screen.findByRole('heading', { name: '还没有业务故事' });
+    expect(
+      screen.queryByRole('heading', { name: model.stories[0]!.title }),
+    ).toBeNull();
+    await showEngineering();
     const reads = within(
-      await screen.findByRole('region', { name: '查阅故事' }),
+      await screen.findByRole('region', { name: '履约故事' }),
     );
     const title = model.readStories[0]!.title;
-    fireEvent.keyDown(
-      reads.getByRole('button', { name: title + ' · 故事工具' }),
-      { key: 'Enter' },
-    );
-    const menu = within(await screen.findByRole('menu'));
-    expect(menu.getAllByRole('menuitem')).toHaveLength(1);
-    fireEvent.click(menu.getByRole('menuitem', { name: '查阅权限' }));
+    fireEvent.click(reads.getByRole('button', { name: title }));
     const panel = within(
-      await screen.findByRole('dialog', { name: '查阅权限' }),
+      await screen.findByRole('region', { name: '履约故事详情' }),
     );
-    expect(panel.getByRole('heading', { name: title })).toBeVisible();
-    expect(panel.queryByRole('checkbox')).toBeNull();
-    const edit = await panel.findAllByRole('button', {
-      name: '在交付中心编辑权限',
-    });
-    fireEvent.click(edit[0]!);
+    expect(panel.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    fireEvent.click(await panel.findByRole('button', { name: /GET \// }));
+    const basis = within(panel.getByRole('group', { name: '本句依据' }));
+    expect(basis.getByText('明确需求')).toBeVisible();
+    fireEvent.click(basis.getByRole('button', { name: /GET \// }));
     const delivery = within(
       await screen.findByRole('dialog', { name: '交付中心' }),
     );
@@ -278,7 +287,7 @@ describe('EditorScreen stage navigation', () => {
     async (query, command, region) => {
       readyProject(createDesktopStoryFixture());
       render(<EditorScreen rootPath="/models/procurement" />);
-      await readyCanvas();
+      await openGraphReview();
       const trigger = screen.getByRole('button', { name: '打开快速命令' });
       trigger.focus();
       fireEvent.click(trigger);
@@ -642,7 +651,6 @@ describe('EditorScreen stage navigation', () => {
       review
         .getByLabelText('故事阅读区')
         .querySelector('[aria-current="step"]');
-    expect(step()).toBeNull();
     await showStoryDetails();
     await waitFor(() => expect(step()).toHaveAttribute('data-story-step', '1'));
     await selectStoryTool('字段审阅');
@@ -706,10 +714,10 @@ describe('EditorScreen stage navigation', () => {
       );
       const invoke = vi.spyOn(api.chainDebug, 'invoke');
       render(<EditorScreen rootPath="/models/procurement" />);
+      await showEngineering();
       const story = within(
         await screen.findByRole('region', { name: '业务故事' }),
       );
-      await showEngineering();
       for (const [activity, stepRef] of [
         ['首次发起', 'late#1'],
         ['再次发起', 'late#3'],
@@ -816,7 +824,7 @@ describe('EditorScreen stage navigation', () => {
         name: '已付货款',
       }),
     ).toBeVisible();
-    const name = /^查看契约 · 经询价报价签约/;
+    const name = /^查看契约 · 履约故事 · 经询价报价签约/;
     const nested = await within(await findGlossary()).findByRole('button', {
       name,
     });
@@ -869,12 +877,10 @@ describe('EditorScreen stage navigation', () => {
     const { document } = await loadStoryLensScenario('normal');
     const api = readyProject(document);
     render(<EditorScreen rootPath="/models/procurement" />);
+    await showEngineering();
     await screen.findByRole('heading', { name: '直接签约' });
-    const rail = within(screen.getByRole('navigation', { name: '业务故事' }));
-    fireEvent.click(rail.getByText('查看全部资料', { selector: 'summary' }));
-    const supporting = within(
-      rail.getByRole('region', { name: '相关业务资料' }),
-    );
+    const rail = within(screen.getByRole('complementary', { name: '业务流' }));
+    const supporting = within(rail.getByRole('region', { name: '支撑域' }));
     const expectField = async (name: string, sequence: string) => {
       const review = await screen.findByRole('region', { name: '业务故事' });
       expect(
@@ -882,7 +888,7 @@ describe('EditorScreen stage navigation', () => {
       ).toBeVisible();
       const field = () =>
         review.querySelector(
-          '[data-story-field="' + name + '"][aria-current="true"]',
+          'tr[data-story-field="' + name + '"][aria-current="true"]',
         );
       await waitFor(() => expect(field()).toHaveFocus());
       expect(field()?.closest('[data-story-step]')).toHaveAttribute(
@@ -954,8 +960,9 @@ describe('EditorScreen stage navigation', () => {
     }
     const api = readyProject(document);
     render(<EditorScreen rootPath="/models/procurement" />);
+    await showEngineering();
     await screen.findByRole('heading', { name: '直接签约' });
-    const rail = within(screen.getByRole('navigation', { name: '业务故事' }));
+    const rail = within(screen.getByRole('complementary', { name: '业务流' }));
     fireEvent.change(rail.getByRole('searchbox'), {
       target: { value: '支付凭证' },
     });
@@ -1027,7 +1034,7 @@ describe('EditorScreen stage navigation', () => {
     const disputeTitle = model.disputes[0]!.title;
     readyProject(model);
     render(<EditorScreen rootPath="/models/procurement" />);
-    await readyCanvas();
+    await openGraphReview();
     const top = within(screen.getByRole('banner', { name: '工作台顶栏' }));
     const businessNav = within(
       screen.getByRole('navigation', { name: '业务故事' }),
@@ -1189,6 +1196,7 @@ describe('EditorScreen stage navigation', () => {
         return read(input);
       });
     render(<EditorScreen rootPath="/models/procurement" />);
+    await openGraphReview();
     const review = within(
       await screen.findByRole('region', { name: '业务故事' }),
     );
@@ -1833,12 +1841,10 @@ describe('EditorScreen stage navigation', () => {
     fireEvent.click(
       options.getByRole('menuitem', { name: /第二条采购故事.*第 2 步/ }),
     );
-    const story = within(
-      await screen.findByRole('region', { name: '业务故事' }),
-    );
     expect(
-      await story.findByRole('heading', { name: '第二条采购故事' }),
+      await screen.findByRole('heading', { name: '第二条采购故事' }),
     ).toBeVisible();
+    const story = within(screen.getByRole('region', { name: '业务故事' }));
     await waitFor(() =>
       expect(
         story

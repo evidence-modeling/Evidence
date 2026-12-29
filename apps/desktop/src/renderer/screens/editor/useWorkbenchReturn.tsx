@@ -6,7 +6,6 @@ import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { WorkbenchReading } from './useWorkbenchReading';
 import type { WorkbenchTriage } from './useWorkbenchTriage';
-import type { WorkbenchSearch } from './useWorkbenchSearch';
 import type { EditorPlayback } from './useEditorPlayback';
 import type { WorkbenchStage } from './useWorkbenchStage';
 import type { WorkbenchChain } from './useWorkbenchChain';
@@ -20,7 +19,6 @@ export function useWorkbenchReturn({
   state,
   annotations,
   triage,
-  search,
   playback,
   stage,
   debug,
@@ -33,7 +31,6 @@ export function useWorkbenchReturn({
   state: EditorSessionState;
   annotations: WorkbenchReading;
   triage: WorkbenchTriage;
-  search: WorkbenchSearch;
   playback: EditorPlayback;
   stage: WorkbenchStage;
   debug: WorkbenchChain;
@@ -51,7 +48,6 @@ export function useWorkbenchReturn({
   const { commentListOpen, setCommentListOpen, requestFieldReview } =
     annotations;
   const { reviewList, setReviewList, reviewAnchor } = triage;
-  const { readStory } = search;
   const { setAnnouncement, activeStory } = stage;
   const { chainFlowId } = debug;
   const { glossary } = glossaryNav;
@@ -114,25 +110,22 @@ export function useWorkbenchReturn({
       ? !glossaryOpen
       : target.kind === 'delivery'
         ? !isDeliveryOpen
-        : target.kind === 'read'
-          ? readStory?.id !== target.flowId
-          : target.kind === 'conversation' || target.kind === 'sample'
-            ? glossaryOpen || isDeliveryOpen
-            : glossaryOpen ||
-              isDeliveryOpen ||
-              !!reviewList ||
-              commentListOpen ||
-              !!readStory ||
-              paletteOpen ||
-              storyToolsOpen ||
-              (target.kind === 'debug'
-                ? !surfaces.chainDebugOpen || chainFlowId !== target.flowId
-                : surfaces.chainDebugOpen ||
-                  !inStoryStage ||
-                  (target.kind === 'entity'
-                    ? primaryNodeIdOf(state.selection) !== target.entityId
-                    : target.flowId !== selectedFlowId ||
-                      (!!target.stepRef && target.stepRef !== currentRef))));
+        : target.kind === 'conversation' || target.kind === 'sample'
+          ? glossaryOpen || isDeliveryOpen
+          : glossaryOpen ||
+            isDeliveryOpen ||
+            !!reviewList ||
+            commentListOpen ||
+            paletteOpen ||
+            storyToolsOpen ||
+            (target.kind === 'debug'
+              ? !surfaces.chainDebugOpen || chainFlowId !== target.flowId
+              : surfaces.chainDebugOpen ||
+                !inStoryStage ||
+                (target.kind === 'entity'
+                  ? primaryNodeIdOf(state.selection) !== target.entityId
+                  : target.flowId !== selectedFlowId ||
+                    (!!target.stepRef && target.stepRef !== currentRef))));
   const clearVisit = tool.clear;
   useLayoutEffect(() => {
     if (leftDestination) clearVisit();

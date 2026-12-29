@@ -73,7 +73,6 @@ type Destination =
   | { kind: 'entity'; entityId: string }
   | { kind: 'glossary'; origin: GlossaryOrigin }
   | { kind: 'delivery'; routeId: string }
-  | { kind: 'read'; flowId: string; stepKey: string }
   | {
       kind: 'sample';
       preview: NonNullable<

@@ -12,7 +12,6 @@ import {
   cn,
   Empty,
   EmptyTitle,
-  FLOW_SECTION_LABELS,
   Input,
   SelectField,
   SelectItem,
@@ -23,10 +22,10 @@ import { headingClass } from './flowNavigatorRailStyles';
 
 const filters = {
   all: '全部类型',
-  journeys: STORY_ROLE_BADGES.journey.label,
-  stories: FLOW_SECTION_LABELS.stories,
+  business: '业务故事',
+  domain: '领域故事',
+  fulfillment: '履约故事',
   breach: STORY_ROLE_BADGES.breach.label,
-  reads: '查阅故事',
 } as const;
 type Filter = keyof typeof filters;
 
@@ -65,23 +64,18 @@ export function useFlowNavigatorSearch({
   onOpenSearchResult?: (result: StorySearchResult) => boolean | void;
 }) {
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
+  const [engineeringFilter, setFilter] = useState<Filter>('all');
   const [browseFilter, setBrowseFilter] = useState<Filter>('all');
+  const filter = engineering ? engineeringFilter : 'all';
   const [unreadyFilter, setOnlyUnready] = useState(false);
   const onlyUnready = engineering && unreadyFilter;
   const resultsId = useId();
   const [activeResultId, setActiveResultId] = useState<string>();
   const showingResults = !!query.trim() || onlyUnready;
-  const results = useMemo(() => {
-    const matches = searchStories(searchIndex, query, filter, onlyUnready);
-    return engineering
-      ? matches
-      : matches.filter(({ destination }) =>
-          destination.kind === 'flow'
-            ? !destination.location.engineering
-            : destination.kind !== 'read' || !destination.routeId,
-        );
-  }, [searchIndex, query, filter, onlyUnready, engineering]);
+  const results = useMemo(
+    () => searchStories(searchIndex, query, filter, onlyUnready),
+    [searchIndex, query, filter, onlyUnready],
+  );
   const resultGroups = new Map<string, StorySearchResult[]>();
   for (const row of results) {
     const group = resultGroups.get(row.groupId) ?? [];
@@ -187,7 +181,7 @@ export function useFlowNavigatorSearch({
     controls,
     searchResults,
     clearFilters,
-    browseFilter,
+    browseFilter: engineering ? browseFilter : ('all' as const),
     filtered,
     showingResults,
   };
@@ -209,10 +203,8 @@ export function FlowNavigatorSearchControls({
   searchRef?: Ref<HTMLInputElement>;
   engineering: boolean;
 }) {
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const filterId = useId();
   return (
-    <div
+    <search
       data-no-motion=""
       className="grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] gap-2 border-b border-border px-4 pb-3"
     >
@@ -241,32 +233,9 @@ export function FlowNavigatorSearchControls({
             onChange={(event) => onQuery(event.target.value)}
           />
         </div>
-        {!engineering && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="筛选故事"
-            title="筛选故事"
-            aria-expanded={filtersOpen}
-            aria-controls={filterId}
-            className={cn(
-              'shrink-0',
-              filter !== 'all' && 'bg-accent text-primary',
-            )}
-            onClick={() => setFiltersOpen((open) => !open)}
-          >
-            <ListFilter size={14} aria-hidden="true" />
-          </Button>
-        )}
       </div>
-      <div id={filterId} hidden={!engineering && !filtersOpen}>
-        <div
-          className={cn(
-            'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2',
-            engineering && 'grid-cols-2',
-          )}
-        >
+      {engineering && (
+        <div className="grid min-w-0 grid-cols-2 gap-2">
           <SelectField
             aria-label="流程类型"
             value={filter}
@@ -276,26 +245,24 @@ export function FlowNavigatorSearchControls({
           >
             {(Object.keys(filters) as Filter[]).map((key) => (
               <SelectItem key={key} value={key}>
-                {!engineering && key === 'stories' ? '业务故事' : filters[key]}
+                {filters[key]}
               </SelectItem>
             ))}
           </SelectField>
-          {engineering && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-auto min-h-[30px] min-w-0 whitespace-normal aria-pressed:bg-accent aria-pressed:text-primary"
-              aria-pressed={onlyUnready}
-              onClick={onToggleUnready}
-            >
-              <ListFilter size={14} aria-hidden="true" />
-              仅未就绪
-            </Button>
-          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-auto min-h-[30px] min-w-0 whitespace-normal aria-pressed:bg-accent aria-pressed:text-primary"
+            aria-pressed={onlyUnready}
+            onClick={onToggleUnready}
+          >
+            <ListFilter size={14} aria-hidden="true" />
+            仅未就绪
+          </Button>
         </div>
-      </div>
-    </div>
+      )}
+    </search>
   );
 }
 
@@ -321,7 +288,7 @@ export function FlowNavigatorSearchResults({
           <h3 className={headingClass}>{rows[0]?.group}</h3>
           {rows.map((row) => {
             const index = resultIndexes.get(row.id)!;
-            const detail = engineering ? row.detail : row.businessDetail;
+            const { detail } = row;
             return (
               <Button
                 key={row.id}
@@ -352,7 +319,7 @@ export function FlowNavigatorSearchResults({
             {hasFlows
               ? engineering
                 ? '没有匹配的业务流'
-                : '没有匹配的故事或资料'
+                : '没有匹配的业务故事'
               : engineering
                 ? '暂无业务流'
                 : '暂无业务故事'}

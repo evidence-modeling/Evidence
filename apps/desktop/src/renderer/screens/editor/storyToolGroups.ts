@@ -23,24 +23,6 @@ const debugReasons = {
   unbound: '当前步骤没有可联调的契约。',
 } as const;
 
-export function readStoryTools(access: () => void): StoryToolGroups {
-  return [
-    {
-      id: 'understand',
-      label: '理解故事',
-      actions: [
-        {
-          id: 'story.access',
-          label: commandDefinitions['story.access'].title,
-          icon: commandDefinitions['story.access'].icon,
-          hint: '只读',
-          run: access,
-        },
-      ],
-    },
-  ];
-}
-
 export function buildStoryToolGroups({
   source,
   hasStep,

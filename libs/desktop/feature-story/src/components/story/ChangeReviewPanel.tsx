@@ -6,6 +6,7 @@ import {
   AlertDescription,
   Badge,
   Button,
+  FLOW_SECTION_LABELS,
   SelectField,
   SelectItem,
   Sheet,
@@ -20,6 +21,7 @@ import type {
   EvidenceStoryApi,
   StoryChangeReviewResult,
 } from '@evidence/desktop-contracts/story';
+import { StorySourceProjectionError } from '@evidence/model-core';
 import type { TurnCheckpoint } from '@evidence/model-session/view';
 import type { DomainModelDocument } from '@evidence/schema';
 import {
@@ -31,6 +33,7 @@ import {
 import {
   changeReviewBaselines,
   reviewModelChanges,
+  reviewStorySources,
   type ChangeImpact,
   type ChangeReviewBaselineOption,
 } from '../../model/ChangeReviewModel';
@@ -55,12 +58,13 @@ interface ChangeReviewProps extends ChangeReviewSources {
   onOpen: () => void;
 }
 
-const impactGroups = [
-  ['object', '对象'],
-  ['rule', '规则'],
-  ['story', '故事'],
-  ['journey', '旅程'],
-] as const;
+const impactGroups = {
+  object: '对象',
+  rule: '规则',
+  business_story: FLOW_SECTION_LABELS.journeys,
+  domain_story: FLOW_SECTION_LABELS.domains,
+  fulfillment_story: FLOW_SECTION_LABELS.stories,
+} satisfies Record<ChangeImpact['kind'], string>;
 const changeLabels = {
   added: '新增',
   removed: '删除',
@@ -95,13 +99,11 @@ function ReviewGroup({
 function ImpactList({ impact }: { impact: readonly ChangeImpact[] }) {
   if (!impact.length)
     return (
-      <p className="text-muted-foreground">
-        两版的对象、规则、故事和旅程没有变化。
-      </p>
+      <p className="text-muted-foreground">两版的对象、规则和故事没有变化。</p>
     );
   return (
     <div className="grid gap-1.5">
-      {impactGroups.map(([kind, label]) => {
+      {Object.entries(impactGroups).map(([kind, label]) => {
         const items = impact.filter((entry) => entry.kind === kind);
         if (!items.length) return null;
         return (
@@ -241,6 +243,7 @@ function RehearsalReports({
           className="rounded-md border border-border px-2.5 py-1.5"
         >
           <summary className="cursor-pointer text-foreground wrap-anywhere">
+            {report.kind && `${impactGroups[report.kind]} · `}
             {report.title}
             {!!report.fields.length && (
               <span className="ml-2 text-muted-foreground">
@@ -420,20 +423,35 @@ function ChangeReviewBody({
     refetchOnMount: true,
   });
   const baselineDocument = baseline.document;
+  const { sources, sourceError } = useMemo(() => {
+    if (!baselineDocument) return {};
+    try {
+      return { sources: reviewStorySources(baselineDocument, document) };
+    } catch (cause) {
+      if (!(cause instanceof StorySourceProjectionError)) throw cause;
+      return { sourceError: cause.message };
+    }
+  }, [baselineDocument, document]);
   const impact = useMemo(
     () =>
-      baselineDocument
-        ? reviewModelChanges(baselineDocument, document)
+      baselineDocument && sources
+        ? reviewModelChanges(baselineDocument, document, sources)
         : emptyImpact,
-    [baselineDocument, document],
+    [baselineDocument, document, sources],
   );
   const readiness = query.data?.readiness;
   const reports = useMemo(
     () =>
-      baselineDocument
-        ? reviewRehearsals(baselineDocument, document, impact, query.data)
+      baselineDocument && sources
+        ? reviewRehearsals(
+            baselineDocument,
+            document,
+            impact,
+            query.data,
+            sources,
+          )
         : [],
-    [baselineDocument, document, impact, query.data],
+    [baselineDocument, document, impact, query.data, sources],
   );
   let addedFailures = 0;
   let baselineFailures = 0;
@@ -471,9 +489,13 @@ function ChangeReviewBody({
         </SelectField>
         <p className="text-muted-foreground">比较至当前工作区版本 {revision}</p>
       </div>
-      {baselineDocument ? (
+      {sourceError ? (
+        <Alert variant="warning">
+          <AlertDescription>故事来源无法比较 · {sourceError}</AlertDescription>
+        </Alert>
+      ) : baselineDocument ? (
         <>
-          <ReviewGroup title="受影响的对象、规则与旅程">
+          <ReviewGroup title="受影响的对象、规则与故事">
             <ImpactList impact={impact} />
           </ReviewGroup>
           <ReviewGroup title="演练回归">

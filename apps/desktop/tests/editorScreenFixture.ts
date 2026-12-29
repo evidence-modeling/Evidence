@@ -87,6 +87,19 @@ export async function readyEngineeringCanvas() {
   return screen.findByRole('group', { name: '画布工具' });
 }
 
+export async function drillIntoCanvasFlow(name = /采购履约流/) {
+  await showEngineering();
+  // The initial highlight is not an explicit drill-down into the graph.
+  const current = screen.queryByRole('treeitem', { name, selected: true });
+  if (current) fireEvent.click(current);
+  else await selectCanvasFlow(name);
+}
+
+export async function openCanvasFlowReview(name?: RegExp) {
+  await drillIntoCanvasFlow(name);
+  showBusiness();
+}
+
 // Requires a selected story. Use readyCanvas when testing an empty workbench.
 export async function showStoryDetails() {
   const region = await screen.findByRole('region', { name: '业务故事' });

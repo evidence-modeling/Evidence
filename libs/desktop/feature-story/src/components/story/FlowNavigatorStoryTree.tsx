@@ -14,18 +14,11 @@ import type {
 } from '@evidence/model-core';
 import { hotkeysCoreFeature, syncDataLoaderFeature } from '@headless-tree/core';
 import { useTree } from '@headless-tree/react';
-import {
-  BookOpen,
-  ChevronRight,
-  Folder,
-  GitBranch,
-  ListTree,
-} from 'lucide-react';
+import { BookOpen, ChevronRight, Folder, GitBranch } from 'lucide-react';
 import {
   Badge,
   cn,
   DisclosureContent,
-  FLOW_SECTION_LABELS,
   STORY_ROLE_BADGES,
   storyRoleOf,
 } from '@evidence/desktop-ui-kit';
@@ -33,7 +26,6 @@ import {
   rowClass,
   chevronClass,
   selectionClass,
-  headingClass,
 } from './flowNavigatorRailStyles';
 
 type FlowNavigatorSelection = {
@@ -52,12 +44,9 @@ type TreeRow = FlowNavigatorTreeRow;
 type Disclosure = FlowNavigatorDisclosure;
 type Coverage = FlowNavigatorCoverage;
 
-function branchSummary(
-  { branch, draft, story }: TreeRow,
-  engineering: boolean,
-) {
+function branchSummary({ branch, draft, story }: TreeRow) {
   if (!branch) {
-    return draft && engineering
+    return draft
       ? [
           '异常草稿',
           draft,
@@ -72,8 +61,6 @@ function branchSummary(
     branch.depth === 1 && branch.forkSequence !== undefined
       ? `自第 ${branch.forkSequence} 步转入`
       : `接续《${branch.parentStoryTitle}》${branch.forkSequence === undefined ? '' : `第 ${branch.forkSequence} 步`}`;
-  if (!engineering)
-    return [anchor, branch.forkReason].filter(Boolean).join(' · ');
   return [
     anchor,
     `L${branch.depth}`,
@@ -107,7 +94,6 @@ function FlowStatusDot({ progress }: { progress?: FlowPrefixProgress }) {
 
 function StoryTree({
   rows,
-  engineering,
   coverage,
   flowProgress,
   contextKind,
@@ -119,7 +105,6 @@ function StoryTree({
   ...controls
 }: FlowNavigatorSelection & {
   rows: readonly TreeRow[];
-  engineering: boolean;
   flowProgress?: ReadonlyMap<string, FlowPrefixProgress>;
   coverage: ReadonlyMap<string, Coverage>;
   contextKind?: ContextKind;
@@ -215,9 +200,7 @@ function StoryTree({
       : null;
   return (
     <div
-      {...tree.getContainerProps(
-        engineering ? `${FLOW_SECTION_LABELS.stories}列表` : '业务故事列表',
-      )}
+      {...tree.getContainerProps('履约详情列表')}
       onKeyDownCapture={(event) => {
         if (event.key.startsWith('Arrow')) setKeyboardChange(true);
       }}
@@ -234,9 +217,9 @@ function StoryTree({
           const isFolder = Boolean(children.get(id)?.length);
           const isSelected = id === selectedStoryId;
           const { story } = row;
-          const summary = branchSummary(row, engineering);
-          const counts = engineering ? coverage.get(id) : undefined;
-          const progress = engineering ? flowProgress?.get(id) : undefined;
+          const summary = branchSummary(row);
+          const counts = coverage.get(id);
+          const progress = flowProgress?.get(id);
           const compiled =
             progress?.modelingReadyPrefixLength === undefined
               ? undefined
@@ -247,21 +230,16 @@ function StoryTree({
           const deliveryLabel = counts
             ? `HTTP 绑定 ${counts.bound}/${counts.total} · ${compilationLabel}`
             : compilationLabel;
-          const badge = engineering
-            ? STORY_ROLE_BADGES[
-                storyRoleOf(story, contextKind, terminalWorkObjectRefs)
-              ]
-            : undefined;
+          const badge =
+            STORY_ROLE_BADGES[
+              storyRoleOf(story, contextKind, terminalWorkObjectRefs)
+            ];
           return (
             <button
               {...item?.getProps()}
               key={id}
               type="button"
-              aria-label={
-                badge
-                  ? `${badge.label} · ${story.title} · ${deliveryLabel}`
-                  : story.title
-              }
+              aria-label={`${badge.label} · ${story.title} · ${deliveryLabel}`}
               aria-selected={isSelected}
               aria-owns={isFolder && expanded ? branchGroupId : undefined}
               title={[story.title, summary].filter(Boolean).join(' · ')}
@@ -303,13 +281,11 @@ function StoryTree({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{story.title}</span>
-                {engineering && (
-                  <span className="block text-[10px] leading-tight font-normal wrap-anywhere text-muted-foreground tabular-nums">
-                    {deliveryLabel}
-                  </span>
-                )}
+                <span className="block text-[10px] leading-tight font-normal wrap-anywhere text-muted-foreground tabular-nums">
+                  {deliveryLabel}
+                </span>
               </span>
-              {!isFolder && badge && (
+              {!isFolder && (
                 <Badge
                   variant={badge.variant}
                   className="shrink-0 rounded bg-muted px-1 text-[10px] group-aria-selected:bg-surface"
@@ -364,8 +340,6 @@ function StoryTree({
 
 export function FlowNavigatorStoryTree({
   byContext,
-  engineering,
-  heading,
   contextLabels,
   contextKinds,
   contextOverrides,
@@ -382,8 +356,6 @@ export function FlowNavigatorStoryTree({
   filtered,
 }: FlowNavigatorSelection & {
   byContext: ReadonlyMap<string, readonly TreeRow[]>;
-  engineering: boolean;
-  heading?: string;
   contextLabels?: ReadonlyMap<string, string>;
   contextKinds?: ReadonlyMap<string, ContextKind>;
   contextOverrides: ReadonlyMap<string, boolean>;
@@ -399,27 +371,8 @@ export function FlowNavigatorStoryTree({
 }) {
   const contextId = useId();
   if (!byContext.size) return null;
-  const sectionName =
-    heading ?? (engineering ? FLOW_SECTION_LABELS.stories : '故事章节');
   return (
-    <section
-      data-no-motion={filtered || undefined}
-      aria-label={engineering ? `${sectionName}导航` : sectionName}
-    >
-      {(engineering || heading) && (
-        <h3 className={cn(headingClass, 'flex items-center gap-2')}>
-          <ListTree aria-hidden="true" className="size-3" />
-          <span className="flex-1">{sectionName}</span>
-          {engineering && (
-            <span className="tabular-nums">
-              {[...byContext.values()].reduce(
-                (sum, rows) => sum + rows.length,
-                0,
-              )}
-            </span>
-          )}
-        </h3>
-      )}
+    <div data-no-motion={filtered || undefined}>
       {[...byContext].map(([id, rows], index) => {
         const label = contextLabels?.get(id) ?? id;
         const selected = rows.some(({ story }) => story.id === selectedStoryId);
@@ -450,9 +403,7 @@ export function FlowNavigatorStoryTree({
                 className="size-3.5 shrink-0 text-muted-foreground"
               />
               <span className="min-w-0 flex-1 truncate">{label}</span>
-              {engineering && (
-                <span className="shrink-0 tabular-nums">{rows.length}</span>
-              )}
+              <span className="shrink-0 tabular-nums">{rows.length}</span>
             </button>
             <DisclosureContent
               id={contentId}
@@ -461,7 +412,6 @@ export function FlowNavigatorStoryTree({
               className="ms-6 border-s border-border ps-1.5"
             >
               <StoryTree
-                engineering={engineering}
                 selectedStoryId={selectedStoryId}
                 onSelectFlow={onSelectFlow}
                 rows={rows}
@@ -478,6 +428,6 @@ export function FlowNavigatorStoryTree({
           </div>
         );
       })}
-    </section>
+    </div>
   );
 }

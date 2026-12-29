@@ -50,11 +50,12 @@ import {
   FlowNavigatorJourneyActs,
   FlowNavigatorJourneyRows,
 } from './FlowNavigatorJourneyRows';
+import { FlowNavigatorSupportingRows } from './FlowNavigatorSupportingRows';
 import {
-  FlowNavigatorMaterials,
-  FlowNavigatorReadRows,
-  FlowNavigatorSupportingRows,
-} from './FlowNavigatorSupportingRows';
+  FlowNavigatorSections,
+  FlowNavigatorSourceRows,
+  type NavigatorSources,
+} from './FlowNavigatorSourceRows';
 import {
   rowClass,
   chevronClass,
@@ -63,6 +64,7 @@ import {
 
 type FlowNavigatorRailProps = {
   engineering?: boolean;
+  sources?: NavigatorSources;
   searchIndex?: readonly StorySearchResult[];
   detailsLoading?: boolean;
   onOpenSearchResult?: (result: StorySearchResult) => boolean | void;
@@ -86,12 +88,8 @@ type FlowNavigatorRailProps = {
     serviceId: string,
     credentialId: string,
   ) => void;
-  readStories?: readonly { id: string; title: string }[];
   onOpenWhatIf?: () => void;
   onAskStep?: () => void;
-  onOpenReadStory?: (id: string) => void;
-  activeReadStoryId?: string;
-  renderReadTools?: (id: string, title: string) => React.ReactNode;
   activeDomainRef?: string;
   activeDomainStoryId?: string;
   onOpenDomain?: (contextRef: string, domainStoryId?: string) => void;
@@ -117,6 +115,7 @@ const navigationScrollClass =
 
 export function FlowNavigatorRail({
   engineering = false,
+  sources,
   searchIndex = noResults,
   detailsLoading,
   onOpenSearchResult,
@@ -135,10 +134,6 @@ export function FlowNavigatorRail({
   contextLabels,
   contextKinds,
   domainStories = [],
-  readStories = [],
-  activeReadStoryId,
-  onOpenReadStory,
-  renderReadTools,
   onOpenWhatIf,
   onAskStep,
   activeDomainRef,
@@ -180,8 +175,6 @@ export function FlowNavigatorRail({
     previousFavorites.current = favorites;
   }, [favorites]);
   const listRef = useRef<HTMLDivElement>(null);
-  const materialsRef = useRef<HTMLDetailsElement>(null);
-  const previouslyRevealedMaterials = useRef(false);
   const search = useFlowNavigatorSearch({
     searchIndex,
     engineering,
@@ -211,14 +204,25 @@ export function FlowNavigatorRail({
       (browseFilter === 'all' ||
         (browseFilter === 'breach' ? breach : type === browseFilter)),
   );
-  const visibleReads = onOpenReadStory
-    ? browseFilter === 'all' || browseFilter === 'reads'
-      ? readStories
-      : readStories.filter(({ id }) => !engineering && id === activeReadStoryId)
-    : [];
+  const showAll = engineering && browseFilter === 'all';
+  const business =
+    browseFilter === 'all' || browseFilter === 'business'
+      ? (sources?.set.businessStories ?? [])
+      : [];
+  const domains =
+    showAll || browseFilter === 'domain'
+      ? (sources?.set.domainStories ?? [])
+      : [];
+  const fulfillments =
+    showAll || browseFilter === 'fulfillment'
+      ? (sources?.set.fulfillmentStories ?? [])
+      : browseFilter === 'breach'
+        ? (sources?.set.fulfillmentStories.filter(
+            (story) => story.kind === 'breach_branch',
+          ) ?? [])
+        : [];
   const supportingDomains = [...(contextKinds ?? [])].flatMap(([id, kind]) =>
-    kind === 'domain' &&
-    (browseFilter === 'all' || (!engineering && id === activeDomainRef))
+    kind === 'domain' && showAll
       ? [
           {
             id,
@@ -229,10 +233,11 @@ export function FlowNavigatorRail({
       : [],
   );
   const visibleServices =
-    browseFilter === 'all' && onOpenSupportingCredential
-      ? supportingServices
-      : [];
-  const groups = useMemo(() => buildStoryFlowGroups(stories), [stories]);
+    showAll && onOpenSupportingCredential ? supportingServices : [];
+  const groups = useMemo(
+    () => (engineering ? buildStoryFlowGroups(stories) : []),
+    [engineering, stories],
+  );
   const countsByFlow = useMemo(() => {
     const counts = new Map<string, FlowNavigatorCoverage>();
     if (!engineering) return counts;
@@ -244,36 +249,16 @@ export function FlowNavigatorRail({
     return counts;
   }, [coverage, engineering]);
   const selectedStoryId = controls.selectedStoryId;
-  const storiesInJourneys = useMemo(() => {
-    const ids = new Set<string>();
-    if (!engineering && browseFilter === 'all')
-      for (const journey of journeys)
-        for (const { storyId } of journey.steps) ids.add(storyId);
-    return ids;
-  }, [engineering, browseFilter, journeys]);
-  const { byContext, referenceStories } = useMemo(() => {
+  const byContext = useMemo(() => {
     const byContext = new Map<string, FlowNavigatorTreeRow[]>();
-    const referenceStories = new Map<string, FlowNavigatorTreeRow[]>();
+    if (browseFilter === 'business' || browseFilter === 'domain')
+      return byContext;
     const addStory = (row: FlowNavigatorTreeRow) => {
       const { story } = row;
-      const selected = !engineering && story.id === selectedStoryId;
-      if (
-        !selected &&
-        (browseFilter === 'journeys' ||
-          browseFilter === 'reads' ||
-          (browseFilter === 'breach' && story.kind !== 'breach_branch'))
-      )
-        return;
-      const destination =
-        !engineering &&
-        browseFilter === 'all' &&
-        ((!selected && storiesInJourneys.has(story.id)) ||
-          contextKinds?.get(story.primaryContextRef) === 'domain')
-          ? referenceStories
-          : byContext;
-      const rows = destination.get(story.primaryContextRef);
+      if (browseFilter === 'breach' && story.kind !== 'breach_branch') return;
+      const rows = byContext.get(story.primaryContextRef);
       if (rows) rows.push(row);
-      else destination.set(story.primaryContextRef, [row]);
+      else byContext.set(story.primaryContextRef, [row]);
     };
     for (const { root, branches, isOrphanDraft, lineageStatus } of groups) {
       addStory({
@@ -282,96 +267,31 @@ export function FlowNavigatorRail({
       });
       for (const branch of branches) addStory({ story: branch.story, branch });
     }
-    return { byContext, referenceStories };
-  }, [
-    browseFilter,
-    groups,
-    engineering,
-    storiesInJourneys,
-    contextKinds,
-    selectedStoryId,
-  ]);
-  const selectedContext = stories.find(
-    ({ id }) => id === selectedStoryId,
-  )?.primaryContextRef;
-  const selectedReference =
-    selectedContext !== undefined &&
-    referenceStories
-      .get(selectedContext)
-      ?.some(({ story }) => story.id === selectedStoryId);
-  useLayoutEffect(() => {
-    const details = materialsRef.current;
-    const reveal = !!(
-      activeDomainRef ||
-      activeReadStoryId ||
-      selectedReference ||
-      browseFilter === 'reads'
-    );
-    if (details && (reveal || previouslyRevealedMaterials.current))
-      details.open = reveal;
-    previouslyRevealedMaterials.current = reveal;
-  }, [
-    engineering,
-    activeDomainRef,
-    activeDomainStoryId,
-    activeReadStoryId,
-    selectedReference,
-    browseFilter,
-    focusedReading,
-  ]);
-  const selectionSource = location?.source;
-  const selectionNonce = location?.nonce;
-  useLayoutEffect(() => {
-    if (
-      engineering ||
-      !selectedStoryId ||
-      !selectionSource ||
-      selectionSource === 'tree'
-    )
-      return;
-    if (selectedContext)
-      setContextOverrides((current) =>
-        current.get(selectedContext) === true
-          ? current
-          : new Map(current).set(selectedContext, true),
-      );
-    else
-      setJourneyOverrides((current) =>
-        current.get(selectedStoryId) === true
-          ? current
-          : new Map(current).set(selectedStoryId, true),
-      );
-  }, [
-    engineering,
-    selectedStoryId,
-    selectedContext,
-    selectionSource,
-    selectionNonce,
-  ]);
-  const visibleJourneys = journeys.filter(
-    ({ kind, exception, flowId }) =>
-      (!engineering && flowId === selectedStoryId) ||
-      (browseFilter !== 'stories' &&
-        browseFilter !== 'reads' &&
-        (browseFilter !== 'breach' || kind === 'breach_branch' || exception)),
-  );
-  const visibleStructural = engineering
-    ? browseFilter === 'all'
-      ? structuralFlows
-      : []
-    : structuralFlows.filter(({ flowId }) => flowId === selectedStoryId);
+    return byContext;
+  }, [browseFilter, groups]);
+  const visibleJourneys = engineering
+    ? journeys.filter(
+        ({ kind, exception }) =>
+          showAll ||
+          browseFilter === 'fulfillment' ||
+          (browseFilter === 'breach' &&
+            (kind === 'breach_branch' || exception)),
+      )
+    : [];
+  const visibleStructural = showAll ? structuralFlows : [];
   const hasFlows = !!(
-    stories.length ||
-    journeys.length ||
-    structuralFlows.length ||
-    readStories.length ||
-    [...(contextKinds?.values() ?? [])].includes('domain')
+    sources?.set.businessStories.length ||
+    (engineering &&
+      (stories.length ||
+        journeys.length ||
+        structuralFlows.length ||
+        sources?.set.domainStories.length ||
+        sources?.set.fulfillmentStories.length ||
+        supportingServices.length ||
+        [...(contextKinds?.values() ?? [])].includes('domain')))
   );
   const followSelection =
-    !engineering ||
-    !location ||
-    location.source === 'initial' ||
-    location.source === 'tree';
+    !location || location.source === 'initial' || location.source === 'tree';
   const currentJourney = journeys.find(
     ({ flowId }) => flowId === controls.selectedStoryId,
   );
@@ -380,62 +300,52 @@ export function FlowNavigatorRail({
       ? currentJourney?.steps[0]
       : currentJourney?.steps.find(({ sequence }) => sequence === activeStep);
   const currentAct = currentStep && storyActKeyOf(currentStep);
-  const selectedSteps = steps.length > 0 && (
+  const selectedSteps = engineering && steps.length > 0 && (
     <section
-      aria-label={engineering ? '当前流程步骤' : '当前故事步骤'}
+      aria-label="当前流程步骤"
       className="ms-3 mt-1 mb-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-px border-s border-border ps-1.5"
     >
-      {steps.map(
-        (
-          { id, label, detail, businessDetail, step, unready, destination },
-          index,
-        ) => {
-          if (
-            !step ||
-            destination.kind !== 'flow' ||
-            (currentAct && storyActKeyOf({ ref: step.key }) !== currentAct)
-          )
-            return null;
-          return (
-            <button
-              key={id}
-              type="button"
-              className={cn(
-                rowClass,
-                'flex min-h-7 min-w-0 items-center gap-2 py-1 text-muted-foreground aria-[current=step]:bg-primary/8 aria-[current=step]:font-semibold aria-[current=step]:text-primary',
-              )}
-              data-navigator-step=""
-              aria-current={step.sequence === activeStep ? 'step' : undefined}
-              title={[label, engineering ? detail : businessDetail]
-                .filter(Boolean)
-                .join(' · ')}
-              aria-label={engineering ? undefined : label}
-              onClick={() =>
-                onLocate?.({ ...destination.location, source: 'tree' })
-              }
+      {steps.map(({ id, label, detail, step, unready, destination }, index) => {
+        if (
+          !step ||
+          destination.kind !== 'flow' ||
+          (currentAct && storyActKeyOf({ ref: step.key }) !== currentAct)
+        )
+          return null;
+        return (
+          <button
+            key={id}
+            type="button"
+            className={cn(
+              rowClass,
+              'flex min-h-7 min-w-0 items-center gap-2 py-1 text-muted-foreground aria-[current=step]:bg-primary/8 aria-[current=step]:font-semibold aria-[current=step]:text-primary',
+            )}
+            data-navigator-step=""
+            aria-current={step.sequence === activeStep ? 'step' : undefined}
+            title={[label, detail].filter(Boolean).join(' · ')}
+            onClick={() =>
+              onLocate?.({ ...destination.location, source: 'tree' })
+            }
+          >
+            <span
+              aria-hidden="true"
+              className="shrink-0 text-[10px] font-normal tabular-nums"
             >
+              {String(index + 1).padStart(2, '0')}
+            </span>
+            <span className="min-w-0 truncate">
+              {step.entityLabel ?? label}
+              {detail && <span className="sr-only"> · {detail}</span>}
+            </span>
+            {unready && (
               <span
                 aria-hidden="true"
-                className="shrink-0 text-[10px] font-normal tabular-nums"
-              >
-                {String(index + 1).padStart(2, '0')}
-              </span>
-              <span className="min-w-0 truncate">
-                {step.entityLabel ?? label}
-                {engineering && detail && (
-                  <span className="sr-only"> · {detail}</span>
-                )}
-              </span>
-              {engineering && unready && (
-                <span
-                  aria-hidden="true"
-                  className="ms-auto size-1.5 shrink-0 rounded-full bg-warning"
-                />
-              )}
-            </button>
-          );
-        },
-      )}
+                className="ms-auto size-1.5 shrink-0 rounded-full bg-warning"
+              />
+            )}
+          </button>
+        );
+      })}
       {onOpenWhatIf && activeStep != null && (
         <Button
           variant="ghost"
@@ -454,7 +364,6 @@ export function FlowNavigatorRail({
       <FlowNavigatorJourneyActs
         trace={trace}
         storyTitles={storyTitles}
-        engineering={engineering}
         activeActKey={selected ? currentAct : undefined}
         activeSteps={selected ? selectedSteps : undefined}
         onOpenAct={(stepKey) =>
@@ -475,7 +384,6 @@ export function FlowNavigatorRail({
     setJourneyOverrides(new Map());
     setReopened(undefined);
     setFavoritesClosed(!expanded);
-    if (materialsRef.current) materialsRef.current.open = expanded;
     if (!expanded && engineering) setInboxCollapseCount((count) => count + 1);
     controls.onPreviewStep(null);
   };
@@ -497,12 +405,17 @@ export function FlowNavigatorRail({
   }, [
     activeStep,
     selectedStoryId,
+    sources?.current?.id,
+    sources?.sectionId,
+    sources?.stepRef,
     focusedReading,
     showingResults,
     contextOverrides,
     journeyOverrides,
   ]);
-  const currentTitle = currentJourney?.flowTitle ?? steps[0]?.group;
+  const currentTitle =
+    sources?.current?.title ??
+    (engineering ? (currentJourney?.flowTitle ?? steps[0]?.group) : undefined);
   const Rail = engineering ? 'aside' : 'nav';
   const railLabel = engineering ? '业务流' : '业务故事';
   if (focusedReading && currentTitle) {
@@ -526,7 +439,13 @@ export function FlowNavigatorRail({
           <h2 className="px-2 py-3 text-sm font-semibold wrap-anywhere">
             {currentTitle}
           </h2>
-          {currentJourney ? renderActs(currentJourney) : selectedSteps}
+          {sources?.current ? (
+            <FlowNavigatorSections story={sources.current} sources={sources} />
+          ) : currentJourney ? (
+            renderActs(currentJourney)
+          ) : (
+            selectedSteps
+          )}
         </div>
       </Rail>
     );
@@ -647,51 +566,62 @@ export function FlowNavigatorRail({
           />
         )}
         <div hidden={showingResults}>
+          {sources && (
+            <FlowNavigatorSourceRows
+              sources={sources}
+              business={business}
+              domains={domains}
+              fulfillments={fulfillments}
+              engineering={engineering}
+              disclosure={disclosure}
+            />
+          )}
           {engineering && favoritesSection}
-          <FlowNavigatorJourneyRows
-            journeys={visibleJourneys}
-            engineering={engineering}
-            selectedStoryId={controls.selectedStoryId}
-            onSelectFlow={(id) => {
-              setReopened(id);
-              controls.onSelectFlow(id);
-            }}
-            disclosure={disclosure}
-            journeyOverrides={journeyOverrides}
-            setJourneyOpen={(id, open) =>
-              setJourneyOverrides((current) => new Map(current).set(id, open))
-            }
-            filtered={filtered}
-            renderActs={renderActs}
-          />
-          <FlowNavigatorStoryTree
-            byContext={byContext}
-            engineering={engineering}
-            contextLabels={contextLabels}
-            contextKinds={contextKinds}
-            contextOverrides={contextOverrides}
-            onContextToggle={onContextToggle}
-            disclosure={disclosure}
-            selectedStoryId={controls.selectedStoryId}
-            onSelectFlow={controls.onSelectFlow}
-            selectedSteps={selectedSteps}
-            coverage={countsByFlow}
-            flowProgress={flowProgress}
-            terminalWorkObjectRefs={terminalWorkObjectRefs}
-            followSelection={followSelection}
-            filterActive={search.controls.filter !== 'all'}
-            filtered={filtered}
-          />
+          {(visibleJourneys.length > 0 || byContext.size > 0) && (
+            <section aria-label="履约详情导航">
+              <h3 className={headingClass}>履约详情</h3>
+              <FlowNavigatorJourneyRows
+                journeys={visibleJourneys}
+                selectedStoryId={controls.selectedStoryId}
+                onSelectFlow={(id) => {
+                  setReopened(id);
+                  controls.onSelectFlow(id);
+                }}
+                disclosure={disclosure}
+                journeyOverrides={journeyOverrides}
+                setJourneyOpen={(id, open) =>
+                  setJourneyOverrides((current) =>
+                    new Map(current).set(id, open),
+                  )
+                }
+                filtered={filtered}
+                renderActs={renderActs}
+              />
+              <FlowNavigatorStoryTree
+                byContext={byContext}
+                contextLabels={contextLabels}
+                contextKinds={contextKinds}
+                contextOverrides={contextOverrides}
+                onContextToggle={onContextToggle}
+                disclosure={disclosure}
+                selectedStoryId={controls.selectedStoryId}
+                onSelectFlow={controls.onSelectFlow}
+                selectedSteps={selectedSteps}
+                coverage={countsByFlow}
+                flowProgress={flowProgress}
+                terminalWorkObjectRefs={terminalWorkObjectRefs}
+                followSelection={followSelection}
+                filterActive={search.controls.filter !== 'all'}
+                filtered={filtered}
+              />
+            </section>
+          )}
           {visibleStructural.length > 0 && (
             <section
               data-no-motion={filtered || undefined}
-              aria-label={
-                engineering ? FLOW_SECTION_LABELS.structural : '预览故事'
-              }
+              aria-label={FLOW_SECTION_LABELS.structural}
             >
-              <h3 className={headingClass}>
-                {engineering ? FLOW_SECTION_LABELS.structural : '预览故事'}
-              </h3>
+              <h3 className={headingClass}>{FLOW_SECTION_LABELS.structural}</h3>
               {visibleStructural.map((trace) => (
                 <div key={trace.flowId}>
                   <button
@@ -718,66 +648,26 @@ export function FlowNavigatorRail({
               ))}
             </section>
           )}
-          <FlowNavigatorMaterials
-            engineering={engineering}
-            materialsRef={materialsRef}
-            available={
-              !!(
-                referenceStories.size ||
-                visibleReads.length ||
-                supportingDomains.length ||
-                visibleServices.length ||
-                favoriteRows.length
-              )
-            }
-          >
-            {!engineering && favoritesSection}
-            {!engineering && (
-              <FlowNavigatorStoryTree
-                byContext={referenceStories}
-                engineering={false}
-                heading="可单独阅读的故事"
-                contextLabels={contextLabels}
-                contextOverrides={contextOverrides}
-                onContextToggle={onContextToggle}
-                disclosure={disclosure}
-                selectedStoryId={selectedStoryId}
-                onSelectFlow={controls.onSelectFlow}
-                selectedSteps={selectedSteps}
-                coverage={countsByFlow}
-                followSelection
-                filterActive={false}
-                filtered={filtered}
-              />
-            )}
-            <FlowNavigatorSupportingRows
-              engineering={engineering}
-              supportingDomains={supportingDomains}
-              visibleServices={visibleServices}
-              activeDomainRef={activeDomainRef}
-              activeDomainStoryId={activeDomainStoryId}
-              onOpenDomain={onOpenDomain}
-              onOpenSupportingCredential={onOpenSupportingCredential}
-              disclosure={disclosure}
-              contextOverrides={contextOverrides}
-              onContextToggle={onContextToggle}
-              reopened={reopened}
-              onReopen={setReopened}
-              filtered={filtered}
-            />
-            <FlowNavigatorReadRows
-              visibleReads={visibleReads}
-              activeReadStoryId={activeReadStoryId}
-              onOpenReadStory={onOpenReadStory}
-              renderReadTools={renderReadTools}
-              filtered={filtered}
-            />
-          </FlowNavigatorMaterials>
-          {!byContext.size &&
+          <FlowNavigatorSupportingRows
+            supportingDomains={supportingDomains}
+            visibleServices={visibleServices}
+            activeDomainRef={activeDomainRef}
+            activeDomainStoryId={activeDomainStoryId}
+            onOpenDomain={onOpenDomain}
+            onOpenSupportingCredential={onOpenSupportingCredential}
+            disclosure={disclosure}
+            contextOverrides={contextOverrides}
+            onContextToggle={onContextToggle}
+            reopened={reopened}
+            onReopen={setReopened}
+            filtered={filtered}
+          />
+          {!business.length &&
+            !domains.length &&
+            !fulfillments.length &&
+            !byContext.size &&
             !visibleJourneys.length &&
             !visibleStructural.length &&
-            !visibleReads.length &&
-            !referenceStories.size &&
             !supportingDomains.length &&
             !visibleServices.length && (
               <Empty>
@@ -785,7 +675,7 @@ export function FlowNavigatorRail({
                   {hasFlows
                     ? engineering
                       ? '没有匹配的业务流'
-                      : '没有匹配的故事或资料'
+                      : '没有匹配的业务故事'
                     : engineering
                       ? '暂无业务流'
                       : '暂无业务故事'}

@@ -1,6 +1,7 @@
 import {
   createDomainGraph,
   createWorkspaceSearchRecords,
+  storySources,
 } from '@evidence/model-core';
 import { createDesktopFixture } from '@evidence/desktop-testing';
 import {
@@ -8,7 +9,7 @@ import {
   reviewRoute,
 } from '@evidence/desktop-testing/liveDelivery';
 import { storyFlow } from '@evidence/desktop-testing/story';
-import { canonicalStepRef } from '@evidence/schema';
+import { canonicalStepRef, type StorySet } from '@evidence/schema';
 import { expect, it } from 'vitest';
 import { buildStorySearchIndex, searchStories } from './storySearch';
 
@@ -58,7 +59,7 @@ it('ranks exact field names ahead of instance matches and keeps repeated journey
     },
   });
   expect(
-    searchStories(index, '签署时间', 'journeys').map(
+    searchStories(index, '签署时间', 'fulfillment').map(
       ({ destination }) => destination,
     ),
   ).toEqual([
@@ -72,7 +73,7 @@ it('ranks exact field names ahead of instance matches and keeps repeated journey
   expect(
     searchStories(index, 'ACT-TWO#SIGN').map(({ destination }) => destination),
   ).toEqual([destination('act-two#sign')]);
-  expect(searchStories(index, '签署时间', 'reads')).toEqual([]);
+  expect(searchStories(index, '签署时间', 'domain')).toEqual([]);
   const edited = {
     ...doc,
     entities: doc.entities.map((entity) =>
@@ -135,6 +136,132 @@ it('locates the matching receipt by major currency units without indexing arbitr
   expect(searchStories(index, 'unlisted-content')).toEqual([]);
 });
 
+it('scopes repeated mixed scenes by alias without exposing independent sources in business search', () => {
+  const doc = createDesktopFixture();
+  const flow = storyFlow();
+  const sources: StorySet = {
+    businessStories: [
+      {
+        type: 'business_story',
+        id: 'orders',
+        title: '多次订购',
+        inputs: {},
+        provenance: 'simulation',
+        scenes: [
+          {
+            kind: 'narrative',
+            id: 'intro',
+            sectionId: 'first',
+            title: '首单',
+            text: '双方达成协议',
+          },
+          {
+            kind: 'fulfillment',
+            id: 'trial',
+            sectionId: 'first',
+            title: '首单',
+            storyRef: 'purchase',
+            bindings: {},
+          },
+          {
+            kind: 'fulfillment',
+            id: 'again',
+            sectionId: 'next',
+            title: '复购',
+            storyRef: 'purchase',
+            bindings: {},
+          },
+        ],
+      },
+    ],
+    domainStories: [
+      {
+        type: 'domain_story',
+        id: 'profile',
+        title: '客户档案',
+        inputs: {},
+        contextRef: 'customer-service',
+        rootEntityRef: 'customer',
+        steps: [
+          {
+            id: 'lookup',
+            operation: 'list',
+            scope: 'public',
+            activity: '列出客户',
+            actorRef: 'worker',
+            entityRef: 'customer',
+          },
+        ],
+      },
+    ],
+    fulfillmentStories: [
+      {
+        type: 'fulfillment_story',
+        id: 'purchase',
+        title: '签约与查询',
+        inputs: {},
+        contextRef: 'purchasing',
+        steps: [
+          {
+            id: 'sign',
+            operation: 'issue',
+            activity: '订立合同',
+            actorRef: 'buyer',
+            evidenceRef: 'contract',
+          },
+          {
+            id: 'lookup',
+            operation: 'read',
+            scope: 'authorized',
+            activity: '查看合同',
+            actorRef: 'buyer',
+            evidenceRef: 'contract',
+            targetRef: 'sign',
+          },
+        ],
+      },
+    ],
+  };
+  const options = {
+    ...searchOptions,
+    sources,
+    records: createWorkspaceSearchRecords(createDomainGraph(doc), [flow]),
+  };
+  const business = buildStorySearchIndex({ ...options, engineering: false });
+  expect(
+    searchStories(business, '查看合同').map((row) => row.destination),
+  ).toEqual([
+    {
+      kind: 'source',
+      id: 'orders',
+      sectionId: 'first',
+      stepRef: 'trial#lookup',
+    },
+    {
+      kind: 'source',
+      id: 'orders',
+      sectionId: 'next',
+      stepRef: 'again#lookup',
+    },
+  ]);
+  expect(searchStories(business, '首单').map((row) => row.destination)).toEqual(
+    [{ kind: 'source', id: 'orders', sectionId: 'first' }],
+  );
+  expect(searchStories(business, '列出客户')).toEqual([]);
+  expect(searchStories(business, flow.flowTitle)).toEqual([]);
+  const engineering = buildStorySearchIndex({ ...options, engineering: true });
+  expect(
+    searchStories(engineering, '列出客户', 'domain').map(
+      (row) => row.destination,
+    ),
+  ).toEqual([{ kind: 'source', id: 'profile', stepRef: 'profile#lookup' }]);
+  expect(
+    searchStories(engineering, '查看合同', 'fulfillment').map(
+      (row) => row.destination,
+    ),
+  ).toEqual([{ kind: 'source', id: 'purchase', stepRef: 'purchase#lookup' }]);
+});
+
 it('allows draft read story search and exposes only uniquely bound GET destinations', () => {
   const doc = createDesktopFixture();
   const {
@@ -178,32 +305,25 @@ it('allows draft read story search and exposes only uniquely bound GET destinati
     reviewRoutes: [route],
     readBindings: [binding],
   };
-  const draft = buildStorySearchIndex({ ...searchOptions, records });
+  const options = { ...searchOptions, sources: storySources(doc), records };
+  const draft = buildStorySearchIndex(options);
   expect(
-    searchStories(draft, '查阅签署', 'reads').map(
-      ({ destination }) => destination,
-    ),
-  ).toEqual([{ kind: 'read', id }]);
-  expect(searchStories(draft, '/signatures', 'reads')).toEqual([]);
+    searchStories(draft, '查阅签署').map((row) => row.destination),
+  ).toEqual([{ kind: 'source', id }]);
+  expect(searchStories(draft, '/signatures')).toEqual([]);
+  const bound = buildStorySearchIndex({ ...options, analysis });
   expect(
-    searchStories(
-      buildStorySearchIndex({ ...searchOptions, records, analysis }),
-      ' get /signatures ',
-      'reads',
-    ).map(({ destination }) => destination),
-  ).toEqual([{ kind: 'read', id, routeId: route.id }]);
+    searchStories(bound, ' get /signatures ').map((row) => row.destination),
+  ).toEqual([{ kind: 'route', id, routeId: route.id, stepRef: ref }]);
   const ambiguous = buildStorySearchIndex({
-    ...searchOptions,
-    records,
+    ...options,
     analysis: {
       ...analysis,
       readBindings: [binding, { ...binding, routeId: 'other' }],
     },
   });
-  expect(searchStories(ambiguous, '/signatures', 'reads')).toEqual([]);
+  expect(searchStories(ambiguous, '/signatures')).toEqual([]);
   expect(
-    searchStories(ambiguous, '查阅签署', 'reads').map(
-      ({ destination }) => destination,
-    ),
-  ).toEqual([{ kind: 'read', id }]);
+    searchStories(ambiguous, '查阅签署').map((row) => row.destination),
+  ).toEqual([{ kind: 'source', id }]);
 });

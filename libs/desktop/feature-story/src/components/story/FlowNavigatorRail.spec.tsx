@@ -19,7 +19,7 @@ import {
 } from '@evidence/model-core';
 import { buildStorySearchIndex } from '../../model/storySearch';
 import { flowReviewPreview } from '@evidence/desktop-testing/liveDelivery';
-import type { DomainStoryAST } from '@evidence/schema';
+import type { DomainStoryAST, StorySet } from '@evidence/schema';
 import { FlowNavigatorRail } from './FlowNavigatorRail';
 
 describe('FlowNavigatorRail', () => {
@@ -210,7 +210,10 @@ describe('FlowNavigatorRail', () => {
     expect(screen.queryByRole('treeitem')).toBeNull();
     expect(screen.getByRole('button', { name: /办理重试/ })).toBeVisible();
     expect(screen.getByRole('button', { name: '折叠全部' })).toBeDisabled();
-    chooseOption(screen.getByRole('combobox', { name: '流程类型' }), '旅程');
+    chooseOption(
+      screen.getByRole('combobox', { name: '流程类型' }),
+      '领域故事',
+    );
     expect(screen.getByRole('status')).toHaveTextContent('没有匹配的业务流');
     chooseOption(screen.getByRole('combobox', { name: '流程类型' }), '违约');
     fireEvent.keyDown(search, { key: 'Enter' });
@@ -352,6 +355,7 @@ describe('FlowNavigatorRail', () => {
     const onLocate = vi.fn();
     render(
       <FlowNavigatorRail
+        engineering
         stories={[main, sibling]}
         searchIndex={buildStorySearchIndex({
           records: createWorkspaceSearchRecords(createDomainGraph(doc), [
@@ -371,9 +375,9 @@ describe('FlowNavigatorRail', () => {
     );
     const selected = screen.getByRole('treeitem', {
       selected: true,
-      name: main.title,
+      name: new RegExp(main.title),
     });
-    const steps = screen.getByRole('region', { name: '当前故事步骤' });
+    const steps = screen.getByRole('region', { name: '当前流程步骤' });
     expect(selected.nextElementSibling).toBe(steps);
     const [first, second] = within(steps).getAllByRole('button');
     expect(first).toHaveAttribute('aria-current', 'step');
@@ -456,6 +460,7 @@ describe('FlowNavigatorRail', () => {
     const onOpenSearchResult = vi.fn();
     render(
       <FlowNavigatorRail
+        engineering
         stories={[]}
         journeys={[flow]}
         searchIndex={buildStorySearchIndex({
@@ -489,131 +494,193 @@ describe('FlowNavigatorRail', () => {
     );
   });
 
-  it('opens an independently selected journey chapter in the main tree without exposing the materials', () => {
-    const doc = createDesktopStoryFixture();
-    const main = doc.stories[0]!;
-    const standalone = { ...main, id: 'later', title: '后续业务故事' };
-    const trace = storyFlow(main.id);
-    const journey = {
-      ...trace,
-      journey: true as const,
-      flowId: 'purchase',
-      flowTitle: '从采购到交付',
-    };
-    const onLocate = vi.fn();
-    const props = {
-      stories: [main, standalone],
-      journeys: [journey],
-      readStories: [{ id: 'stock', title: '查阅库存' }],
-      onOpenReadStory: vi.fn(),
-      contextKinds: new Map([
-        [main.primaryContextRef, 'pre_contract' as const],
-      ]),
-      searchIndex: buildStorySearchIndex({
-        records: createWorkspaceSearchRecords(createDomainGraph(doc), [
-          journey,
-          trace,
-        ]),
-        progress: new Map(),
-        diagnostics: new Map(),
-        inbox: [],
-        contexts: new Map(),
-      }),
-      activeStep: journey.steps[0]!.sequence,
-      onSelectFlow: vi.fn(),
-      onLocate,
-      onPreviewStep: vi.fn(),
-    };
-    const { rerender } = render(
-      <FlowNavigatorRail {...props} selectedStoryId={journey.flowId} />,
-    );
-    const rail = screen.getByRole('navigation', { name: '业务故事' });
-    const stories = within(rail).getByRole('region', { name: '故事章节' });
-    expect(
-      within(stories).getByRole('treeitem', { name: standalone.title }),
-    ).toBeVisible();
-    expect(
-      within(stories).queryByRole('treeitem', { name: main.title }),
-    ).toBeNull();
-    const chapter = within(rail).getByRole('region', { name: '业务旅程' });
-    expect(
-      within(chapter).getByRole('button', { name: new RegExp(main.title) }),
-    ).toBeVisible();
-    expect(rail).not.toHaveTextContent(/签约前|主线|HTTP|编译/);
-    const materials = screen
-      .getByText('查看全部资料', { exact: true })
-      .closest('details');
-    expect(materials).not.toHaveAttribute('open');
-    rerender(<FlowNavigatorRail {...props} selectedStoryId={main.id} />);
-    expect(materials).not.toHaveAttribute('open');
-    expect(
-      within(rail).getAllByRole('treeitem', { name: main.title }),
-    ).toHaveLength(1);
-    expect(
-      within(stories).getByRole('treeitem', {
-        name: main.title,
-        selected: true,
-      }),
-    ).toBeVisible();
-    const step = within(stories).getByRole('button', { current: 'step' });
-    fireEvent.click(step);
-    expect(onLocate).toHaveBeenCalledWith({
-      flowId: main.id,
-      stepKey: trace.steps[0]!.ref,
-      source: 'tree',
-    });
-  });
-
-  it('opens the selected read story from search without exposing its engineering route', () => {
-    const read = { id: 'stock', title: '查阅库存' };
-    const target = { kind: 'read' as const, id: read.id };
-    const result = {
-      ...read,
-      label: read.title,
-      detail: '只读',
-      group: '查阅故事',
-      groupId: 'read',
-      type: 'reads' as const,
-      destination: target,
-      terms: [read.title],
-    };
-    const onOpenSearchResult = vi.fn(() => true);
-    const props = {
-      stories: [],
-      readStories: [read],
-      searchIndex: [
-        result,
+  it('groups consecutive scenes into numbered sections and keeps narrative-only sections reachable', () => {
+    const graph = createDesktopStoryFixture().stories[0]!;
+    const set: StorySet = {
+      businessStories: [
         {
-          ...result,
-          id: 'route',
-          label: 'GET /stock',
-          destination: { ...target, routeId: 'route' },
+          id: 'sale',
+          type: 'business_story',
+          title: '销售',
+          provenance: 'record',
+          inputs: {},
+          scenes: [
+            {
+              id: 'intent',
+              sectionId: 'confirm',
+              title: '确认购买',
+              kind: 'narrative',
+              text: '顾客决定下单',
+            },
+            {
+              id: 'place',
+              sectionId: 'confirm',
+              title: '确认购买',
+              kind: 'fulfillment',
+              storyRef: graph.id,
+              bindings: {},
+            },
+            {
+              id: 'finish',
+              sectionId: 'after',
+              title: '后续回访',
+              kind: 'narrative',
+              text: '顾客很满意',
+            },
+          ],
         },
       ],
+      domainStories: [
+        {
+          type: 'domain_story',
+          id: 'customer',
+          title: '顾客档案',
+          contextRef: 'profile',
+          rootEntityRef: 'customer',
+          inputs: {},
+          steps: [
+            {
+              operation: 'list',
+              id: 'find',
+              actorRef: 'staff',
+              activity: '查询顾客',
+              entityRef: 'customer',
+              scope: 'authorized',
+            },
+          ],
+        },
+      ],
+      fulfillmentStories: [
+        {
+          type: 'fulfillment_story',
+          id: graph.id,
+          title: graph.title,
+          contextRef: graph.primaryContextRef,
+          inputs: {},
+          steps: [
+            {
+              operation: 'issue',
+              id: 'sign',
+              actorRef: 'buyer',
+              activity: '下单',
+              evidenceRef: 'contract',
+            },
+          ],
+        },
+      ],
+    };
+    const open = vi.fn(() => true);
+    const sources = {
+      set,
+      current: set.businessStories[0],
+      sectionId: 'after',
+      open,
+    };
+    const props = {
+      stories: [graph],
+      sources,
+      journeys: [{ ...storyFlow(), journey: true as const }],
       selectedStoryId: null,
       onSelectFlow: vi.fn(),
       onPreviewStep: vi.fn(),
-      onOpenReadStory: vi.fn(),
-      onOpenSearchResult,
     };
     const { rerender } = render(<FlowNavigatorRail {...props} />);
-    const search = screen.getByRole('searchbox');
-    fireEvent.change(search, { target: { value: read.title } });
-    const resultRegion = screen.getByRole('region', { name: '查阅故事' });
-    expect(within(resultRegion).queryByText('GET /stock')).toBeNull();
-    fireEvent.keyDown(search, { key: 'Enter' });
-    expect(onOpenSearchResult).toHaveBeenCalledWith(result);
-    rerender(<FlowNavigatorRail {...props} activeReadStoryId={read.id} />);
-    expect(search).toHaveValue('');
+    const rail = within(screen.getByRole('navigation', { name: '业务故事' }));
     expect(
-      screen.getByRole('button', { name: read.title, pressed: true }),
+      rail.getByRole('button', { name: '销售', expanded: true }),
     ).toBeVisible();
-    const materials = screen
-      .getByText('查看全部资料', { exact: true })
-      .closest('details');
-    expect(materials).toHaveAttribute('open');
-    rerender(<FlowNavigatorRail {...props} selectedStoryId="purchase" />);
-    expect(materials).not.toHaveAttribute('open');
+    const sections = within(rail.getByRole('list', { name: '故事分幕' }));
+    expect(sections.getAllByRole('button')).toHaveLength(2);
+    expect(
+      sections.getByRole('button', { current: 'step' }),
+    ).toHaveAccessibleName('02 后续回访');
+    fireEvent.click(sections.getByRole('button', { name: '01 确认购买' }));
+    expect(open).toHaveBeenCalledWith('sale', 'confirm');
+    expect(rail.queryByRole('tree')).toBeNull();
+    expect(rail.queryByText('顾客档案')).toBeNull();
+    expect(rail.queryByText(graph.title)).toBeNull();
+    rerender(<FlowNavigatorRail {...props} focusedReading />);
+    fireEvent.click(rail.getByRole('button', { name: '02 后续回访' }));
+    expect(open).toHaveBeenCalledWith('sale', 'after');
+    rerender(<FlowNavigatorRail {...props} engineering />);
+    const engineering = within(
+      screen.getByRole('complementary', { name: '业务流' }),
+    );
+    fireEvent.click(engineering.getByRole('button', { name: '顾客档案' }));
+    expect(open).toHaveBeenCalledWith('customer');
+    fireEvent.click(engineering.getByRole('button', { name: graph.title }));
+    expect(open).toHaveBeenCalledWith(graph.id);
+    const details = within(
+      engineering.getByRole('region', { name: '履约详情导航' }),
+    );
+    fireEvent.click(
+      details.getByRole('treeitem', { name: new RegExp(graph.title) }),
+    );
+    expect(props.onSelectFlow).toHaveBeenCalledWith(graph.id);
+    expect(engineering.queryByText(/查阅故事|端到端旅程/)).toBeNull();
+  });
+
+  it('navigates from a narrative match and clears the search only after opening', () => {
+    const set: StorySet = {
+      businessStories: [
+        {
+          id: 'sale',
+          type: 'business_story',
+          title: '销售',
+          provenance: 'record',
+          inputs: {},
+          scenes: [
+            {
+              id: 'visit',
+              kind: 'narrative',
+              sectionId: 'after',
+              title: '回访',
+              text: '客户满意',
+            },
+          ],
+        },
+      ],
+      domainStories: [],
+      fulfillmentStories: [],
+    };
+    const index = buildStorySearchIndex({
+      sources: set,
+      engineering: false,
+      records: createWorkspaceSearchRecords(
+        createDomainGraph(createDesktopStoryFixture()),
+        [],
+      ),
+      progress: new Map(),
+      diagnostics: new Map(),
+      inbox: [],
+      contexts: new Map(),
+    });
+    const onOpenSearchResult = vi
+      .fn()
+      .mockReturnValueOnce(false)
+      .mockReturnValue(true);
+    render(
+      <FlowNavigatorRail
+        stories={[]}
+        sources={{ set, open: vi.fn() }}
+        selectedStoryId={null}
+        searchIndex={index}
+        onOpenSearchResult={onOpenSearchResult}
+        onSelectFlow={vi.fn()}
+        onPreviewStep={vi.fn()}
+      />,
+    );
+    const input = screen.getByRole('searchbox');
+    fireEvent.change(input, { target: { value: '满意' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input).toHaveValue('满意');
+    expect(onOpenSearchResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destination: { kind: 'source', id: 'sale', sectionId: 'after' },
+      }),
+    );
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input).toHaveValue('');
   });
 
   it('uses business search semantics and keeps engineering search semantics', () => {
@@ -627,12 +694,6 @@ describe('FlowNavigatorRail', () => {
     expect(
       screen.getByRole('searchbox', { name: '搜索故事、人物或凭证' }),
     ).toBeVisible();
-    const filter = screen.getByRole('button', { name: '筛选故事' });
-    expect(filter).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('combobox', { name: '流程类型' })).toBeNull();
-    fireEvent.click(filter);
-    expect(screen.getByRole('combobox', { name: '流程类型' })).toBeVisible();
-    fireEvent.click(filter);
     expect(screen.queryByRole('combobox', { name: '流程类型' })).toBeNull();
     rerender(<FlowNavigatorRail {...props} engineering />);
     expect(
@@ -653,6 +714,7 @@ describe('FlowNavigatorRail', () => {
       ),
     };
     const props = {
+      engineering: true,
       stories: [story],
       selectedStoryId: story.id,
       onSelectFlow: vi.fn(),
@@ -668,7 +730,7 @@ describe('FlowNavigatorRail', () => {
     const { rerender } = render(
       <FlowNavigatorRail {...props} activeStep={1} />,
     );
-    const steps = screen.getByRole('region', { name: '当前故事步骤' });
+    const steps = screen.getByRole('region', { name: '当前流程步骤' });
     const longStep = within(steps).getByRole('button', {
       name: new RegExp(label),
     });

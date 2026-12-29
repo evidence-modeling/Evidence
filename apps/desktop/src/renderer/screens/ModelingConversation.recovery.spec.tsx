@@ -34,6 +34,7 @@ import {
   captureRuntimeEvents,
   spyModelingRequests,
 } from '../../../tests/modelingFixture';
+import { openProcurementReview } from '../../../tests/fulfillmentReview';
 import { EditorScreen } from './EditorScreen';
 import {
   useModelingConversation,
@@ -52,9 +53,7 @@ it('replays the selected business story read-only from its operations menu', asy
   const api = readyProject(model);
   const modeling = spyModelingRequests(api);
   render(<EditorScreen rootPath="/models/procurement" />);
-  const prose = within(
-    await screen.findByRole('region', { name: '业务故事复述' }),
-  );
+  const prose = await openProcurementReview();
   expect(screen.queryByRole('button', { name: '返回业务视角' })).toBeNull();
   fireEvent.click(prose.getByText('故事操作', { selector: 'summary' }));
   fireEvent.click(prose.getByRole('button', { name: '回放当前选区' }));

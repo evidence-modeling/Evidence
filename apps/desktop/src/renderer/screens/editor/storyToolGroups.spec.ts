@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildCommands } from '../../state/commandRegistry';
-import { buildStoryToolGroups, readStoryTools } from './storyToolGroups';
+import { buildStoryToolGroups } from './storyToolGroups';
 
 const actions = {
   'story.review-step': vi.fn(),
@@ -10,7 +10,6 @@ const actions = {
   'view.compare': vi.fn(),
   'view.lifecycle': vi.fn(),
   'story.what-if': vi.fn(),
-  'story.access': vi.fn(),
   'story.diagnostics': vi.fn(),
   'chain.debug': vi.fn(),
   'delivery.contract': vi.fn(),
@@ -51,16 +50,6 @@ describe('buildStoryToolGroups', () => {
     expect(action('view.concept-glossary')?.shortcut).toContain('1');
     action('view.concept-glossary')?.run();
     expect(actions['view.concept-glossary']).toHaveBeenCalledOnce();
-  });
-
-  it('keeps read-only access separate from story commands', () => {
-    const access = vi.fn();
-    expect(
-      readStoryTools(access).flatMap(({ actions: groupActions }) =>
-        groupActions.map(({ id }) => id),
-      ),
-    ).toEqual(['story.access']);
-    expect(access).not.toHaveBeenCalled();
   });
 
   it('explains unavailable story and debug commands', () => {

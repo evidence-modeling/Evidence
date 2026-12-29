@@ -61,6 +61,7 @@ export const useEditorPlayback = (
     setCanvasLens,
     storyLocation,
     clearStoryLocation,
+    setSourceCursor,
     selectedFlowId,
     activeFlowStep: surfaceStep,
     selectFlow: setFlow,
@@ -225,9 +226,10 @@ export const useEditorPlayback = (
           located = true;
         },
       });
+      if (located && location.source !== 'initial') setSourceCursor(null);
       return located;
     },
-    [apply, currentActor, model],
+    [apply, currentActor, model, setSourceCursor],
   );
   const commitStep = useCallback(
     (

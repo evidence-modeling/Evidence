@@ -33,7 +33,9 @@ import {
   chooseWorkbenchAction,
   createReadyChainStoryFixture,
   deferred,
+  drillIntoCanvasFlow,
   findGlossary,
+  openCanvasFlowReview,
   readyCanvas,
   readyEngineeringCanvas,
   openChainWorkbench,
@@ -87,8 +89,21 @@ describe('Editor playback', () => {
     const { container } = render(
       <EditorScreen rootPath="/models/procurement" />,
     );
-    await screen.findByRole('region', { name: '业务故事复述' });
+    expect(
+      await screen.findByRole('heading', { name: '还没有业务故事' }),
+    ).toBeVisible();
+    expect(screen.queryByRole('region', { name: '业务故事复述' })).toBeNull();
+    await openCanvasFlowReview();
+    const retelling = within(
+      await screen.findByRole('region', { name: '业务故事复述' }),
+    );
+    fireEvent.click(retelling.getByText('故事操作', { selector: 'summary' }));
+    fireEvent.click(retelling.getByRole('button', { name: '返回故事正文' }));
     expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
+    expect(container.querySelector('#workbench-canvas')).toHaveAttribute(
+      'data-state',
+      'closed',
+    );
 
     const story = await showStoryDetails();
 
@@ -118,6 +133,7 @@ describe('Editor playback', () => {
         <EditorScreen rootPath="/models/procurement" />
       </AiConfigurationProvider>,
     );
+    await openCanvasFlowReview();
     await screen.findByRole('region', { name: '业务故事复述' });
     expect(
       screen.queryByRole('button', { name: '澄清第 1 步规范缺口' }),
@@ -158,8 +174,7 @@ describe('Editor playback', () => {
       const api = readyProject(doc);
       const read = vi.spyOn(api.story, 'read');
       render(<EditorScreen rootPath="/models/procurement" />);
-      await selectCanvasFlow(/逾期交付/);
-      showBusiness();
+      await openCanvasFlowReview(/逾期交付/);
       await screen.findByRole('region', { name: '业务故事复述' });
       const drawer = await showStoryDetails();
       expect(drawer.getByRole('heading', { name: '逾期交付' })).toBeVisible();
@@ -256,10 +271,13 @@ describe('Editor playback', () => {
     const { container } = render(
       <EditorScreen rootPath="/models/procurement" />,
     );
-    const drawer = await selectCanvasFlow();
+    await showEngineering();
+    const drawer = within(
+      screen.getByRole('complementary', { name: '业务流' }),
+    );
     expect(drawer.queryByText('流程步骤')).toBeNull();
     expect(drawer.queryByRole('button', { name: '播放模拟' })).toBeNull();
-    showBusiness();
+    await openCanvasFlowReview();
     await screen.findByRole('region', { name: '业务故事复述' });
     await showStoryDetails();
     expect(
@@ -383,15 +401,18 @@ describe('Editor playback', () => {
     await showEngineering();
     const drawer = await screen.findByRole('complementary', { name: '业务流' });
     const left = within(drawer);
-    expect(
-      left
-        .getAllByRole('region')
-        .map((group) => group.getAttribute('aria-label'))
-        .filter((label) => label === '端到端旅程' || label === '业务故事导航'),
-    ).toEqual(['端到端旅程', '业务故事导航']);
-    const journey = left.getByRole('button', { name: /采购结算旅程.*3 幕/ });
+    const details = within(left.getByRole('region', { name: '履约详情导航' }));
+    const sources = within(left.getByRole('region', { name: '业务故事导航' }));
+    expect(sources.queryByRole('tree')).toBeNull();
+    expect(sources.getByRole('button', { name: '采购结算旅程' })).toBeVisible();
+    expect(left.getByRole('region', { name: '履约故事' })).toBeVisible();
+    const journey = details.getByRole('button', { name: /采购结算旅程.*3 幕/ });
+    const tree = details.getByRole('tree', { name: '履约详情列表' });
+    expect(journey.compareDocumentPosition(tree)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     fireEvent.click(journey);
-    const acts = within(await left.findByRole('list', { name: '旅程分幕' }));
+    const acts = within(await details.findByRole('list', { name: '装配分幕' }));
     const first = acts.getByRole('button', { name: /^1\..*sub1/ });
     const second = acts.getByRole('button', { name: /^2\..*sub2/ });
     const last = acts.getByRole('button', { name: /^3\..*结算/ });
@@ -444,8 +465,10 @@ describe('Editor playback', () => {
     expect(second).toHaveAttribute('aria-current', 'true');
     expect(left.queryByRole('treeitem')).toBeNull();
     chooseOption(left.getByRole('combobox', { name: '流程类型' }), '业务故事');
-    expect(left.queryByRole('region', { name: '端到端旅程' })).toBeNull();
+    expect(left.queryByRole('region', { name: '履约详情导航' })).toBeNull();
+    expect(left.queryByRole('region', { name: '履约故事' })).toBeNull();
     expect(left.getByRole('region', { name: '业务故事导航' })).toBeVisible();
+    expect(sources.getByRole('button', { name: '采购结算旅程' })).toBeVisible();
     expect(transport.getByText('04 / 07')).toBeVisible();
 
     chooseWorkbenchAction('收起流程导航');
@@ -715,7 +738,7 @@ describe('Editor playback', () => {
     );
     render(<EditorScreen rootPath="/models/procurement" />);
     await readyEngineeringCanvas();
-    await selectCanvasFlow();
+    await drillIntoCanvasFlow();
     await screen.findByRole('region', { name: '工程契约 X 光' });
     fireEvent.click(screen.getByRole('button', { name: '下一步' }));
     await showEntireStory();
@@ -799,7 +822,8 @@ describe('Editor playback', () => {
     const step = vi.spyOn(api.story, 'step');
     const invoke = vi.spyOn(api.chainDebug, 'invoke');
     render(<EditorScreen rootPath="/models/procurement" />);
-    await screen.findByRole('region', { name: '业务故事复述' });
+    const primaryName = / · 采购履约流(?: ·|$)/;
+    await openCanvasFlowReview(primaryName);
     const stage = await showStoryDetails();
     expect(
       await stage.findByRole('article', { name: '业务单据' }),
@@ -836,7 +860,6 @@ describe('Editor playback', () => {
     );
     expect(await stage.findByText('流程分析失败')).toBeVisible();
     expect(stage.getByText(alternate.steps[1]!.narration!)).toBeVisible();
-    const primaryName = / · 采购履约流(?: ·|$)/;
     const navigation = await selectCanvasFlow(primaryName);
     expect(
       navigation.getByRole('treeitem', { name: primaryName }),
@@ -988,7 +1011,7 @@ describe('Editor playback', () => {
         <EditorScreen rootPath="/models/procurement" />
       </AiConfigurationProvider>,
     );
-    await screen.findByRole('region', { name: '业务故事复述' });
+    await openCanvasFlowReview();
     const sandbox = await showStoryDetails();
     await sandbox.findByRole('article', { name: '业务单据' });
     chooseWorkbenchAction('展开伴随图');
@@ -1067,7 +1090,7 @@ describe('Editor playback', () => {
     const api = readyProject(document);
     const modeling = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
-    await screen.findByRole('region', { name: '业务故事复述' });
+    await openCanvasFlowReview();
     const story = await showStoryDetails();
     await story.findByRole('article', { name: '业务单据' });
     chooseWorkbenchAction('展开伴随图');
@@ -1122,6 +1145,7 @@ describe('Editor playback', () => {
       <EditorScreen rootPath="/models/procurement" />,
     );
     await readyEngineeringCanvas();
+    await drillIntoCanvasFlow();
     const node = container.querySelector(
       '[data-node-id="35f8cb1d-50ea-5a11-a3d0-20b967bfd12a"]',
     )!;
@@ -1163,7 +1187,7 @@ describe('Editor playback', () => {
   it('reopens the collapsed current step and focuses it on a fresh command', async () => {
     const api = readyProject(createDesktopStoryFixture());
     render(<EditorScreen rootPath="/models/procurement" />);
-    await readyCanvas();
+    await selectCanvasFlow();
     const reading = await screen.findByLabelText('故事阅读区');
     const jump = async () => {
       fireEvent.keyDown(window, { key: 'k', metaKey: true });
@@ -1260,9 +1284,9 @@ describe('Editor playback', () => {
     const cases = within(
       await delivery.findByRole('list', { name: '验收用例' }),
     );
-    fireEvent.click(
-      cases.getByRole('button', { name: /第 2 步 · thing.chapter/ }),
-    );
+    const chapter =
+      /正向 HTTP 请求 · 第 2 步 · add《thing\.chapter》 · POST \/publishers\/\{publisherId\}\/chapters · publish#add · 预期 HTTP 201/;
+    fireEvent.click(cases.getByRole('button', { name: chapter }));
     fireEvent.click(delivery.getByRole('button', { name: '打开联调' }));
     const drawer = within(
       await screen.findByRole('dialog', { name: '链式联调' }),
@@ -1273,7 +1297,7 @@ describe('Editor playback', () => {
     fireEvent.click(drawer.getByRole('button', { name: '返回 Bruno 验收' }));
     expect(
       await screen.findByRole('button', {
-        name: /第 2 步 · thing.chapter/,
+        name: chapter,
         pressed: true,
       }),
     ).toBeVisible();
@@ -1416,7 +1440,7 @@ describe('Editor playback', () => {
       .fn(read)
       .mockRejectedValueOnce(new Error('故事正文暂不可用'));
     render(<EditorScreen rootPath="/models/procurement" />);
-    await readyCanvas();
+    await openCanvasFlowReview();
     const banner = within(screen.getByRole('region', { name: '业务故事' }));
     expect(await banner.findByRole('alert')).toHaveTextContent(
       '故事正文暂不可用',
@@ -1457,7 +1481,7 @@ describe('Editor playback', () => {
       const { container } = render(
         <EditorScreen rootPath="/models/procurement" />,
       );
-      await screen.findByRole('region', { name: '业务故事复述' });
+      await openCanvasFlowReview();
       const story = await showStoryDetails();
       expect(
         await story.findByRole('article', { name: '业务单据' }),
@@ -1481,7 +1505,8 @@ describe('Editor playback', () => {
       const reading = group.closest<HTMLElement>(
         '[data-workbench-story-reading]',
       )!;
-      const canvas = container.querySelector('[data-region="canvas-stage"]');
+      const canvas = container.querySelector('#workbench-canvas');
+      expect(canvas).toHaveAttribute('data-state', 'closed');
       const originalStepRequests = step.mock.calls.length;
       const expectedRef = storySnapshot().flow.steps[expectedStep - 1]!.ref;
       const alreadyRead = step.mock.calls.some(
@@ -1514,7 +1539,11 @@ describe('Editor playback', () => {
         expect(transport.getByText(`0${expectedStep} / 03`)).toBeVisible();
         expect(transport.getByRole('button', { name: '开始演练' })).toBe(play);
         if (key === '{Escape}') {
-          expect(canvas).toBeNull();
+          expect(canvas).toHaveAttribute('data-state', 'closed');
+          expect(canvas).toHaveAttribute('inert');
+          expect(
+            screen.queryByRole('complementary', { name: '伴随四色图' }),
+          ).toBeNull();
           expect(play).toHaveFocus();
         } else if (focus === 'playback button') expect(play).toHaveFocus();
 
@@ -1557,6 +1586,7 @@ describe('Editor playback', () => {
       return step(input);
     });
     render(<EditorScreen rootPath="/models/procurement" />);
+    await openCanvasFlowReview();
     const prose = within(
       await screen.findByRole('region', { name: '业务故事复述' }),
     );
@@ -1612,7 +1642,7 @@ describe('Editor playback', () => {
       storySnapshot(undefined, flowId),
     );
     render(<EditorScreen rootPath="/models/procurement" />);
-    await screen.findByRole('region', { name: '业务故事复述' });
+    await openCanvasFlowReview();
     const story = await showStoryDetails();
     await story.findByRole('article', { name: '业务单据' });
     fireEvent.click(story.getByRole('button', { name: '下一步' }));

@@ -330,7 +330,10 @@ export const EditorAiComposer = ({
       ...scope,
       graphKey,
       reviewKey: explicitKey,
-      readingSelection: sentenceFocus,
+      readingSelection: sentenceFocus && {
+        flowId: sentenceFocus.flowId,
+        stepRef: sentenceFocus.stepRef,
+      },
     },
     initialMode,
     () => {
@@ -359,7 +362,9 @@ export const EditorAiComposer = ({
       reviewScopeKey(context),
     ]);
   const blankModel =
-    state.document.entities.length === 0 && state.document.stories.length === 0;
+    !scope.sourceTitle &&
+    state.document.entities.length === 0 &&
+    state.document.stories.length === 0;
   const historyVisible =
     !chat.task || showHistory || (!chat.busy && !chat.messages.length);
   const archive = useMemo(
@@ -436,11 +441,15 @@ export const EditorAiComposer = ({
     !review.subject &&
     !chat.recoveryDraft &&
     !chat.supplementDraft &&
-    scope.steps.find(({ ref }) => ref === sentenceFocus.stepRef);
+    (sentenceFocus.stepRef
+      ? scope.steps.find(({ ref }) => ref === sentenceFocus.stepRef)
+      : scope.sourceTitle && { label: scope.sourceTitle, sequence: undefined });
   const readingDiscussion =
     sentenceFocus && readingStep
       ? {
-          label: `${readingStep.label} · 第 ${readingStep.sequence} 步`,
+          label: readingStep.sequence
+            ? `${readingStep.label} · 第 ${readingStep.sequence} 步`
+            : readingStep.label,
           selection: {
             flowId: sentenceFocus.flowId,
             stepRef: sentenceFocus.stepRef,
@@ -587,6 +596,7 @@ export const EditorAiComposer = ({
       scope.steps.find((item) => item.ref === scope.selection?.stepRef);
     if (step)
       return `${step.label} · 第 ${scope.stepNumber || step.sequence} 步`;
+    if (scope.sourceTitle) return scope.sourceTitle;
     const entityId =
       state.selection.kind === 'entities'
         ? state.selection.nodeIds[0]

@@ -49,6 +49,7 @@ export type ConversationScope = {
   connected: boolean;
   revision: number;
   selection?: ModelingWorkbenchSelection;
+  sourceTitle?: string;
   readingSelection?: ModelingWorkbenchSelection;
   stepNumber?: number;
   steps: readonly {
@@ -911,11 +912,14 @@ export function useModelingConversation(
     setUnconfirmed(undefined);
     setDecision(undefined);
     discardBusinessEdit();
+    const rehearsal = action.kind === 'replay' || action.kind === 'what_if';
     const requestedSelection = context
       ? context.selection
       : unscoped
         ? undefined
-        : selection;
+        : rehearsal && scope.sourceTitle && readingSelection?.stepRef
+          ? readingSelection
+          : selection;
     const nextContext = continuationScope(context);
     const reviewKey = reviewScopeKey(nextContext);
     const nextTask =

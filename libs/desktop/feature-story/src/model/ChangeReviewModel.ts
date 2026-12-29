@@ -1,7 +1,13 @@
 import type { StoryReviewBaseline } from '@evidence/desktop-contracts/story';
-import { diffDomainModels } from '@evidence/model-core';
+import { diffDomainModels, storySources } from '@evidence/model-core';
 import type { TurnCheckpoint } from '@evidence/model-session/view';
-import { equalJsonData, type DomainModelDocument } from '@evidence/schema';
+import {
+  equalJsonData,
+  type BusinessStory,
+  type DomainModelDocument,
+  type DomainStory,
+  type FulfillmentStory,
+} from '@evidence/schema';
 
 export interface ChangeReviewBaselineOption {
   key: string;
@@ -65,7 +71,31 @@ type NodeType =
   | 'flow'
   | 'assumption'
   | 'dispute';
-export type ChangeImpactKind = 'object' | 'rule' | 'story' | 'journey';
+export type ReviewStory = BusinessStory | DomainStory | FulfillmentStory;
+export type ChangeImpactKind = 'object' | 'rule' | ReviewStory['type'];
+
+function indexSources(document: DomainModelDocument) {
+  const sources = storySources(document);
+  const index = new Map<string, ReviewStory>();
+  for (const stories of [
+    sources.businessStories,
+    sources.domainStories,
+    sources.fulfillmentStories,
+  ])
+    for (const story of stories) index.set(story.id, story);
+  return index;
+}
+
+export function reviewStorySources(
+  baseline: DomainModelDocument,
+  current: DomainModelDocument,
+) {
+  const before = indexSources(baseline);
+  return {
+    before,
+    after: baseline === current ? before : indexSources(current),
+  };
+}
 
 interface ImpactSubject {
   key: string;
@@ -81,9 +111,22 @@ export interface ChangeImpact extends ImpactSubject {
   reason?: readonly ImpactSubject[];
 }
 
+const storyFieldLabels: Record<string, string> = {
+  queries: '读操作',
+  steps: '步骤',
+  scenes: '场景',
+  assembly: '故事编排',
+  rootStoryId: '履约故事',
+  title: '标题',
+  description: '说明',
+  type: '故事类型',
+};
 const nodeKey = (type: NodeType, id: string) => `${type}:${id}`;
 
-function dependencyIndex(model: DomainModelDocument) {
+function dependencyIndex(
+  model: DomainModelDocument,
+  stories: ReadonlyMap<string, ReviewStory>,
+) {
   const subjects = new Map<string, ImpactSubject>();
   const consumers = new Map<string, Set<string>>();
   const entity = (id: string | undefined) => id && nodeKey('entity', id);
@@ -154,22 +197,64 @@ function dependencyIndex(model: DomainModelDocument) {
       depend(request, key);
     }
   }
-  for (const story of model.stories) {
-    const key = add('flow', story.id, story.title, 'story');
+  for (const story of stories.values()) {
+    const key = add('flow', story.id, story.title, story.type);
+    for (const input of Object.values(story.inputs)) depend(key, entity(input));
+    if (story.type === 'business_story') {
+      for (const scene of story.scenes)
+        if (scene.kind !== 'narrative') depend(key, flow(scene.storyRef));
+      const assembly = story.assembly;
+      if (!assembly) continue;
+      depend(
+        key,
+        flow(assembly.rootStoryRef),
+        ...(assembly.prerequisites?.map(flow) ?? []),
+      );
+      for (const binding of assembly.prerequisiteBindings ?? [])
+        depend(key, owner(binding.targetRef), flow(binding.providerStoryId));
+      for (const binding of assembly.roleBindings ?? [])
+        depend(
+          key,
+          owner(binding.slotStepRef),
+          flow(binding.providerStoryId),
+          ...Object.values(binding.inputBindings).map(owner),
+        );
+      continue;
+    }
     depend(
       key,
-      entity(story.primaryContextRef),
+      entity(story.contextRef),
+      ...(story.prerequisites?.map(({ storyId }) => flow(storyId)) ?? []),
+    );
+    for (const step of story.steps) {
+      depend(
+        key,
+        entity('entityRef' in step ? step.entityRef : step.evidenceRef),
+        entity(step.actorRef),
+        ...(step.deniedActorRefs?.map(entity) ?? []),
+      );
+      if ('targetRef' in step) depend(key, owner(step.targetRef));
+      if ('parentRef' in step) depend(key, owner(step.parentRef));
+      if (step.operation !== 'issue') continue;
+      depend(
+        key,
+        entity(step.targetActorRef),
+        ...(step.basedOn?.map(owner) ?? []),
+      );
+      for (const { stepRef } of Object.values(step.pathParameters ?? {}))
+        depend(key, owner(stepRef));
+    }
+    if (story.type === 'domain_story') {
+      depend(key, entity(story.rootEntityRef));
+      continue;
+    }
+    depend(
+      key,
       flow(story.forkedFrom?.storyId),
       rule(story.forkedFrom?.triggerRuleRef),
     );
-    depend(
-      key,
-      ...(story.prerequisites?.map(({ storyId }) => flow(storyId)) ?? []),
-    );
     for (const activity of story.storytelling?.activities ?? [])
       depend(key, entity(activity.objectRef));
-    for (const input of story.inputs ?? [])
-      depend(key, entity(input.entityRef));
     for (const fixture of story.fixtures ?? []) {
       depend(
         key,
@@ -179,58 +264,8 @@ function dependencyIndex(model: DomainModelDocument) {
       for (const { stepRef } of Object.values(fixture.pathParameters ?? {}))
         depend(key, owner(stepRef));
     }
-    for (const step of story.steps) {
-      depend(
-        key,
-        entity(step.workObjectRef),
-        entity(step.actorRef),
-        entity(step.targetActorRef),
-        ...step.basedOn.map(owner),
-      );
-      for (const { stepRef } of Object.values(step.pathParameters ?? {}))
-        depend(key, owner(stepRef));
-    }
     for (const ref of story.assumptionRefs ?? [])
       depend(key, nodeKey('assumption', ref));
-  }
-  for (const story of model.readStories) {
-    const key = add('flow', story.id, story.title, 'story');
-    depend(
-      key,
-      entity(story.primaryContextRef),
-      ...(story.prerequisites?.map(({ storyId }) => flow(storyId)) ?? []),
-    );
-    for (const step of story.steps)
-      depend(
-        key,
-        entity(step.targetEntityRef),
-        entity(step.actorRef),
-        owner(step.sourceStepRef),
-        ...(step.deniedActorRefs?.map(entity) ?? []),
-      );
-  }
-  for (const story of model.domainStories ?? []) {
-    const key = add('flow', story.id, story.title, 'story');
-    depend(key, entity(story.contextRef), entity(story.rootEntityRef));
-    for (const step of story.steps)
-      depend(key, entity(step.entityRef), entity(step.actingRoleRef));
-  }
-  for (const journey of model.journeys) {
-    const key = add('flow', journey.id, journey.title, 'journey');
-    depend(
-      key,
-      flow(journey.rootStoryId),
-      ...(journey.prerequisites?.map(flow) ?? []),
-    );
-    for (const binding of journey.prerequisiteBindings)
-      depend(key, owner(binding.targetRef), flow(binding.providerStoryId));
-    for (const binding of journey.roleBindings)
-      depend(
-        key,
-        owner(binding.slotStepRef),
-        flow(binding.providerStoryId),
-        ...Object.values(binding.inputBindings).map(owner),
-      );
   }
   for (const assumption of model.assumptions ?? []) {
     const key = add('assumption', assumption.id, assumption.summary, 'object');
@@ -253,11 +288,12 @@ function dependencyIndex(model: DomainModelDocument) {
 export function reviewModelChanges(
   baseline: DomainModelDocument,
   current: DomainModelDocument,
+  sources = reviewStorySources(baseline, current),
 ): ChangeImpact[] {
   if (baseline === current) return [];
   const diff = diffDomainModels(baseline, current);
-  const before = dependencyIndex(baseline);
-  const after = dependencyIndex(current);
+  const before = dependencyIndex(baseline, sources.before);
+  const after = dependencyIndex(current, sources.after);
   const direct = new Map<string, ChangeImpact>();
   const impacted = new Map<string, ChangeImpact>();
   const record = (
@@ -283,7 +319,12 @@ export function reviewModelChanges(
   for (const change of diff.rules)
     record('rule', change.id, change.changeType, change.fields);
   for (const change of diff.stories)
-    record('flow', change.id, change.changeType, change.fields);
+    record(
+      'flow',
+      change.id,
+      change.changeType,
+      change.fields.map((field) => storyFieldLabels[field] ?? field),
+    );
   for (const type of ['assumption', 'dispute'] as const) {
     const items = (document: DomainModelDocument) =>
       new Map(

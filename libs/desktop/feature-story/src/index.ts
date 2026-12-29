@@ -6,7 +6,7 @@ export { useStoryComparisonRetention } from './state/useStoryComparison';
 export { useStoryQueryScope } from './state/storyQueries';
 export { disputeStepIn } from './state/disputeStepIn';
 export { DomainBoundaryZoomView } from './components/story/DomainBoundaryZoomView';
-export { ReadStoryPermissionsView } from './components/story/ReadStoryPermissionsView';
+export { StoryVerdict } from './components/story/StoryRetelling';
 export type { DomainStorySource } from './components/story/StorySourceList';
 export { SupportingSourceDialog } from './components/story/SupportingSourceDialog';
 export { FlowNavigatorRail } from './components/story/FlowNavigatorRail';

@@ -13,11 +13,10 @@ import { chooseOption } from '@evidence/desktop-testing/select';
 import {
   chooseWorkbenchAction,
   findGlossary,
+  openCanvasFlowReview,
   readyCanvas,
   readyEngineeringCanvas,
   readyProject,
-  selectCanvasFlow,
-  showBusiness,
   showStoryDetails,
 } from '../../../tests/editorScreenFixture';
 import { EditorScreen } from './EditorScreen';
@@ -192,8 +191,7 @@ describe('direct manipulation in the desktop editor', () => {
   it('jumps from the selection bar to a participating story without leaving engineering', async () => {
     readyProject(createDesktopStoryFixture());
     render(editor);
-    await selectCanvasFlow();
-    showBusiness();
+    await openCanvasFlowReview();
     const story = await showStoryDetails();
     expect(
       await story.findByRole('article', { name: '业务单据' }),

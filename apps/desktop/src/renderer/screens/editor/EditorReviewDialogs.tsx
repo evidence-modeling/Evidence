@@ -1,21 +1,17 @@
 import { useEffect } from 'react';
 import {
-  ReadStoryPermissionsView,
   SupportingSourceDialog,
   StoryReviewList,
 } from '@evidence/desktop-feature-story';
-import { Button, WorkbenchDialog } from '@evidence/desktop-ui-kit';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorModeling } from './useEditorModeling';
 import type { EditorReview } from './useEditorReview';
-import type { WorkbenchDelivery } from './useWorkbenchDelivery';
 import type { WorkbenchReading } from './useWorkbenchReading';
 import type { WorkbenchTriage } from './useWorkbenchTriage';
 import type { WorkbenchSearch } from './useWorkbenchSearch';
 import type { EditorPlayback } from './useEditorPlayback';
 import type { ReviewNavigation } from './useReviewNavigation';
-import type { WorkbenchReturn } from './useWorkbenchReturn';
 import type { WorkbenchDiscussions } from './useWorkbenchDiscussions';
 import { BusinessQuestionDialog } from './BusinessQuestionDialog';
 
@@ -24,29 +20,25 @@ export function EditorReviewDialogs({
   state,
   modeling,
   review,
-  hub,
   annotations,
   triage,
   search,
   playback,
   reviews,
-  returnPath,
   inquiries,
 }: {
   surfaces: EditorSurfaces;
   state: EditorSessionState;
   modeling: EditorModeling;
   review: EditorReview;
-  hub: WorkbenchDelivery;
   annotations: WorkbenchReading;
   triage: WorkbenchTriage;
   search: WorkbenchSearch;
   playback: EditorPlayback;
   reviews: ReviewNavigation;
-  returnPath: WorkbenchReturn;
   inquiries: WorkbenchDiscussions;
 }) {
-  const { selectedFlowId, tool, showDeliveryWorkspace } = surfaces;
+  const { selectedFlowId, tool } = surfaces;
   const { modelActionsBlocked } = modeling;
   const { supportService, supportCredential } = search;
   const { reviewList, questionReturn } = triage;
@@ -75,49 +67,6 @@ export function EditorReviewDialogs({
             return located;
           }}
         />
-      )}
-      {search.readStory && (
-        <WorkbenchDialog
-          size="lg"
-          open
-          busy={false}
-          title="查阅权限"
-          description={search.readStory.title}
-          onClose={() => {
-            search.setReadStoryId(undefined);
-            if (returnPath.target?.kind === 'read') returnPath.returnToTool();
-          }}
-        >
-          {returnPath.target?.kind === 'read' && (
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() => {
-                search.setReadStoryId(undefined);
-                returnPath.returnToTool();
-              }}
-            >
-              {tool.label}
-            </Button>
-          )}
-          <ReadStoryPermissionsView
-            story={search.readStory}
-            selectedStepRef={
-              returnPath.target?.kind === 'read'
-                ? returnPath.target.stepKey
-                : undefined
-            }
-            graph={state.graph}
-            routes={hub.currentAnalysis?.reviewRoutes}
-            readBindings={hub.currentAnalysis?.readBindings}
-            onEditPermissions={(target) => {
-              search.setReadStoryId(undefined);
-              hub.setDeliveryTarget(target);
-              hub.setDeliveryTab('openapi');
-              showDeliveryWorkspace();
-            }}
-          />
-        </WorkbenchDialog>
       )}
       {reviewList && (
         <StoryReviewList

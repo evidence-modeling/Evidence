@@ -17,6 +17,8 @@ import { useAiConfiguration } from '../state/AiConfiguration';
 import { useEditorSession } from '../state/useEditorSession';
 import { WorkbenchTopBar } from './editor/WorkbenchTopBar';
 import { StoryFirstStage } from './editor/StoryFirstStage';
+import { useSourceStories } from './editor/useSourceStories';
+import { SourceStoryStage } from './editor/SourceStoryStage';
 import { EditorAiComposer } from './editor/EditorAiComposer';
 import { useEditorReview } from './editor/useEditorReview';
 import { WorkbenchSplitter } from './editor/WorkbenchSplitters';
@@ -128,6 +130,9 @@ const EditorWorkspace = ({
     surfaces.collapsedContextIds,
   );
   const { state, flush, reloadFromDisk } = session;
+  const sources = useSourceStories(state, surfaces);
+  const source = sources.current;
+  const graphReading = !source && !sources.empty;
   const storyHandle =
     state.runtimeConnected && state.persistence.kind !== 'conflict'
       ? state.persistenceId
@@ -144,6 +149,7 @@ const EditorWorkspace = ({
     surfaces,
     reviewComments,
     requestModelingPrompt,
+    sources.selection,
   );
   const { modelActionsBlocked } = modeling;
   const [conversationFocused, setConversationFocused] = useState(false);
@@ -227,6 +233,7 @@ const EditorWorkspace = ({
   const onModelCommitted = useFirstDraftStory({
     enabled:
       project.draft === true &&
+      !snapshot.document.businessStories?.length &&
       snapshot.document.stories.length === 0 &&
       snapshot.document.journeys.length === 0,
     initialRevision: snapshot.revision,
@@ -273,6 +280,7 @@ const EditorWorkspace = ({
     health,
   });
   const search = useWorkbenchSearch({
+    sources,
     surfaces,
     state,
     hub,
@@ -290,7 +298,6 @@ const EditorWorkspace = ({
     state,
     modeling,
     hub,
-    search,
     playback,
     canvas,
     checks,
@@ -339,16 +346,18 @@ const EditorWorkspace = ({
     revision: number;
     refs: ReadonlySet<string>;
   }>();
+  const readingId = sources.empty ? null : (source?.id ?? selectedFlowId);
   const sourceStepRefs =
-    sourceFilter?.flowId === selectedFlowId &&
+    sourceFilter?.flowId === readingId &&
     sourceFilter.revision === state.persistenceRevision
       ? sourceFilter.refs
       : undefined;
-  const currentFlow = playback.localFlows.find(
-    (flow) => flow.flowId === selectedFlowId,
-  );
-  const workbenchSelection =
-    currentFlow?.source === 'authored'
+  const currentFlow = sources.empty
+    ? undefined
+    : playback.localFlows.find((flow) => flow.flowId === selectedFlowId);
+  const workbenchSelection = sources.selection
+    ? sources.selection
+    : currentFlow?.source === 'authored'
       ? {
           flowId: currentFlow.flowId,
           stepRef: currentFlow.steps.find(
@@ -358,7 +367,7 @@ const EditorWorkspace = ({
       : undefined;
   const target = workbenchSelection?.stepRef;
   const dependencies = target ? new Set([target]) : undefined;
-  if (dependencies && currentFlow) {
+  if (!source && dependencies && currentFlow) {
     // Story steps are ordered; only the selected evidence and its causes can be omitted.
     for (let i = currentFlow.steps.length - 1; i >= 0; i--) {
       const step = currentFlow.steps[i]!;
@@ -373,6 +382,7 @@ const EditorWorkspace = ({
     canvas.navigation.requestZoom,
     playback,
     {
+      graphReading,
       checkAgain: health.checkAgain,
       checking: health.checking,
       interruptRehearsal: annotations.interruptRehearsal,
@@ -389,9 +399,9 @@ const EditorWorkspace = ({
       },
       actions: {
         'triage.inbox': triage.openTriageInbox,
-        'story.comments': storyActions.openComments,
-        'story.what-if': storyActions.openWhatIf,
-        'story.tools': storyActions.openStoryTools,
+        'story.comments': graphReading ? storyActions.openComments : undefined,
+        'story.what-if': graphReading ? storyActions.openWhatIf : undefined,
+        'story.tools': graphReading ? storyActions.openStoryTools : undefined,
         'triage.next': openNextTriage
           ? () => {
               void openNextTriage();
@@ -399,7 +409,8 @@ const EditorWorkspace = ({
           : undefined,
         'chain.debug': checks.externalConflict
           ? undefined
-          : comparisonNav.readingStory &&
+          : graphReading &&
+              comparisonNav.readingStory &&
               step &&
               selectedFlowId &&
               stepRouteId &&
@@ -417,14 +428,18 @@ const EditorWorkspace = ({
           layout.openSidebar();
           overlay.setSearchRequest((request) => request + 1);
         },
-        'view.compare': comparisonNav.openComparison,
-        'view.lifecycle': comparisonNav.openLifecycle,
-        'story.review-step': stepInfo.liveStoryProjection
-          ? reviews.openStepDiscussion
+        'view.compare': graphReading ? comparisonNav.openComparison : undefined,
+        'view.lifecycle': graphReading
+          ? comparisonNav.openLifecycle
           : undefined,
+        'story.review-step':
+          graphReading && stepInfo.liveStoryProjection
+            ? reviews.openStepDiscussion
+            : undefined,
         'story.review-history': () =>
-          triage.setReviewList({ flowId: selectedFlowId ?? undefined }),
+          triage.setReviewList({ flowId: readingId ?? undefined }),
         'story.review-fields':
+          graphReading &&
           stepInfo.liveStoryProjection &&
           story.scene &&
           (story.scene.documentCard.submittedFields.length ||
@@ -432,7 +447,9 @@ const EditorWorkspace = ({
             story.scene.timing.rawIso)
             ? () => annotations.requestFieldReview((count) => count + 1)
             : undefined,
-        'story.diagnostics': stepInfo.openStepDiagnostics,
+        'story.diagnostics': graphReading
+          ? stepInfo.openStepDiagnostics
+          : undefined,
       },
     },
   );
@@ -463,7 +480,6 @@ const EditorWorkspace = ({
     state,
     annotations,
     triage,
-    search,
     playback,
     stage,
     debug,
@@ -535,6 +551,7 @@ const EditorWorkspace = ({
         }}
       >
         <EditorNavigator
+          sources={sources}
           surfaces={surfaces}
           state={state}
           annotations={annotations}
@@ -569,8 +586,7 @@ const EditorWorkspace = ({
             sentenceFocus &&
             sentenceFocus.flowId === workbenchSelection?.flowId &&
             surfaces.stageView.kind === 'story' &&
-            !story.loading &&
-            !story.stale &&
+            (source || (!story.loading && !story.stale)) &&
             !sourceStepRefs
               ? sentenceFocus
               : undefined
@@ -580,9 +596,11 @@ const EditorWorkspace = ({
             revision: state.persistenceRevision,
             connected: modelingConnected,
             selection: workbenchSelection,
+            sourceTitle: source?.title,
             onModelCommitted,
-            stepNumber:
-              playback.story.step?.ref === target
+            stepNumber: source
+              ? sources.selected?.operation?.sequence
+              : playback.story.step?.ref === target
                 ? playback.story.stepNumber
                 : undefined,
             stepAttribute: (entityId, name) =>
@@ -593,10 +611,15 @@ const EditorWorkspace = ({
               const name = field.slice(field.indexOf('.') + 1);
               const entityId =
                 location.kind === 'step'
-                  ? playback.localFlows
+                  ? ((location.flowId === source?.id
+                      ? sources.steps.find(
+                          (step) => step.ref === location.stepRef,
+                        )?.entityId
+                      : undefined) ??
+                    playback.localFlows
                       .find((flow) => flow.flowId === location.flowId)
                       ?.steps.find((step) => step.ref === location.stepRef)
-                      ?.entityId
+                      ?.entityId)
                   : 'entityId' in location
                     ? location.entityId
                     : undefined;
@@ -604,23 +627,24 @@ const EditorWorkspace = ({
                 ? state.graph.attribute(entityId, name)
                 : undefined;
             },
-            steps:
-              currentFlow?.steps.map(
-                ({ ref, sequence, entityId, entityLabel }) => ({
-                  ref,
-                  sequence,
-                  label: entityLabel,
-                  canOmit:
-                    (!dependencies || dependencies.has(ref)) &&
-                    isEvidenceEntity(state.graph.getEntity(entityId)),
-                }),
-              ) ?? [],
+            steps: source
+              ? sources.rehearsalSteps
+              : (currentFlow?.steps.map(
+                  ({ ref, sequence, entityId, entityLabel }) => ({
+                    ref,
+                    sequence,
+                    label: entityLabel,
+                    canOmit:
+                      (!dependencies || dependencies.has(ref)) &&
+                      isEvidenceEntity(state.graph.getEntity(entityId)),
+                  }),
+                ) ?? []),
             projects: window.evidenceAPI.projects,
             storyFiltered: !!sourceStepRefs,
             onSourceFilter: (refs) => {
-              if (refs?.size && selectedFlowId)
+              if (refs?.size && readingId)
                 setSourceFilter({
-                  flowId: selectedFlowId,
+                  flowId: readingId,
                   revision: state.persistenceRevision,
                   refs,
                 });
@@ -636,6 +660,14 @@ const EditorWorkspace = ({
                     },
                 );
               if (location.kind === 'step' || location.kind === 'flow') {
+                if (
+                  sources.open(
+                    location.flowId,
+                    undefined,
+                    location.kind === 'step' ? location.stepRef : undefined,
+                  )
+                )
+                  return;
                 playback.locate({
                   flowId: location.flowId,
                   stepKey:
@@ -660,7 +692,14 @@ const EditorWorkspace = ({
             onReturn:
               sourceReturn &&
               (() => {
-                playback.locate({ ...sourceReturn, source: 'receipt' });
+                if (
+                  !sources.open(
+                    sourceReturn.flowId,
+                    undefined,
+                    sourceReturn.stepKey,
+                  )
+                )
+                  playback.locate({ ...sourceReturn, source: 'receipt' });
                 setSourceReturn(undefined);
               }),
           }}
@@ -689,50 +728,112 @@ const EditorWorkspace = ({
                 glossaryNav={glossaryNav}
                 comparisonNav={comparisonNav}
               />
-              <EditorReadingStage
-                onSentenceFocus={setSentenceFocus}
-                storyMenuItems={storyMenuItems}
-                storyToolEditor={storyToolEditor}
-                nextQuestion={
-                  <EditorNextQuestion
-                    surfaces={surfaces}
-                    stage={stage}
-                    triage={triage}
-                    reviews={reviews}
-                    inquiries={inquiries}
-                  />
-                }
-                storyQuestionCount={inquiries.storyQuestionCount}
-                projection={projection}
-                ai={ai}
-                surfaces={surfaces}
-                state={state}
-                storyHandle={storyHandle}
-                sourceStepRefs={sourceStepRefs}
-                reviewComments={reviewComments}
-                modeling={modeling}
-                review={review}
-                annotations={annotations}
-                hub={hub}
-                stage={stage}
-                triage={triage}
-                search={search}
-                reviews={reviews}
-                playback={playback}
-                canvas={canvas}
-                checks={checks}
-                debug={debug}
-                health={health}
-                overlay={overlay}
-                glossaryNav={glossaryNav}
-                comparisonNav={comparisonNav}
-                stepInfo={stepInfo}
-                storyActions={storyActions}
-                commandsUI={commandsUI}
-                menu={menu}
-                returnPath={returnPath}
-                repairs={repairs}
-              />
+              {sources.empty ? (
+                <section
+                  aria-label="业务故事"
+                  data-workbench-story-reading=""
+                  tabIndex={-1}
+                  inert={surfaces.deliveryOpen || surfaces.glossaryOpen}
+                  className="mx-auto grid h-full max-w-xl content-center gap-2 px-6 text-center"
+                >
+                  <h1 className="text-lg font-semibold">
+                    {sources.error ? '故事来源需要核对' : '还没有业务故事'}
+                  </h1>
+                  <p className="text-sm text-muted-foreground">
+                    {sources.error ??
+                      '从一次具体的经历讲起。谁遇到了什么事，后来发生了什么？'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={surfaces.showEngineering}
+                    className="justify-self-center rounded px-3 py-2 text-sm text-primary hover:bg-accent"
+                  >
+                    在工程视角查看操作
+                  </button>
+                </section>
+              ) : source ? (
+                <SourceStoryStage
+                  key={JSON.stringify([
+                    source.id,
+                    state.persistenceRevision,
+                    surfaces.canvasLens,
+                  ])}
+                  sources={sources}
+                  surfaces={surfaces}
+                  state={state}
+                  hub={hub}
+                  modeling={modeling}
+                  onViewConcept={glossaryNav.glossary.view}
+                  onGraph={(id) =>
+                    playback.locate({ flowId: id, source: 'tree' })
+                  }
+                  onSentenceFocus={setSentenceFocus}
+                  sourceStepRefs={sourceStepRefs}
+                  storyMenuItems={storyMenuItems}
+                  storyToolEditor={storyToolEditor}
+                  nextQuestion={
+                    source.type === 'business_story' &&
+                    source.scenes.some(
+                      (scene) =>
+                        scene.kind !== 'narrative' &&
+                        scene.storyRef === currentFlow?.flowId,
+                    ) && (
+                      <EditorNextQuestion
+                        surfaces={surfaces}
+                        stage={stage}
+                        triage={triage}
+                        reviews={reviews}
+                        inquiries={inquiries}
+                      />
+                    )
+                  }
+                />
+              ) : (
+                <EditorReadingStage
+                  onSentenceFocus={setSentenceFocus}
+                  storyMenuItems={storyMenuItems}
+                  storyToolEditor={storyToolEditor}
+                  nextQuestion={
+                    <EditorNextQuestion
+                      surfaces={surfaces}
+                      stage={stage}
+                      triage={triage}
+                      reviews={reviews}
+                      inquiries={inquiries}
+                    />
+                  }
+                  storyQuestionCount={inquiries.storyQuestionCount}
+                  projection={projection}
+                  ai={ai}
+                  surfaces={surfaces}
+                  state={state}
+                  storyHandle={storyHandle}
+                  sourceStepRefs={sourceStepRefs}
+                  reviewComments={reviewComments}
+                  modeling={modeling}
+                  review={review}
+                  annotations={annotations}
+                  hub={hub}
+                  stage={stage}
+                  triage={triage}
+                  search={search}
+                  reviews={reviews}
+                  playback={playback}
+                  canvas={canvas}
+                  checks={checks}
+                  debug={debug}
+                  health={health}
+                  overlay={overlay}
+                  glossaryNav={glossaryNav}
+                  comparisonNav={comparisonNav}
+                  stepInfo={stepInfo}
+                  storyActions={storyActions}
+                  commandsUI={commandsUI}
+                  menu={menu}
+                  returnPath={returnPath}
+                  repairs={repairs}
+                />
+              )}
             </StoryFirstStage>
           )}
         />
@@ -789,6 +890,7 @@ const EditorWorkspace = ({
         repairs={repairs}
       />
       <EditorDelivery
+        sources={sources}
         surfaces={surfaces}
         state={state}
         modeling={modeling}
@@ -805,6 +907,7 @@ const EditorWorkspace = ({
         repairs={repairs}
       />{' '}
       <EditorGlossary
+        storySet={sources.set}
         projection={projection}
         surfaces={surfaces}
         state={state}
@@ -852,13 +955,11 @@ const EditorWorkspace = ({
         state={state}
         modeling={modeling}
         review={review}
-        hub={hub}
         annotations={annotations}
         triage={triage}
         search={search}
         playback={playback}
         reviews={reviews}
-        returnPath={returnPath}
       />
     </div>
   );

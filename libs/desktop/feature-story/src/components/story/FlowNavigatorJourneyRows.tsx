@@ -1,31 +1,23 @@
-import { ChevronRight, ListTree, Route } from 'lucide-react';
-import {
-  Button,
-  cn,
-  DisclosureContent,
-  FLOW_SECTION_LABELS,
-} from '@evidence/desktop-ui-kit';
+import { ChevronRight, Route } from 'lucide-react';
+import { Button, cn, DisclosureContent } from '@evidence/desktop-ui-kit';
 import { storyActKeyOf, type FlowScenarioTrace } from '@evidence/model-core';
 import type { ReactNode } from 'react';
 import {
   rowClass,
   chevronClass,
   selectionClass,
-  headingClass,
 } from './flowNavigatorRailStyles';
 import type { FlowNavigatorDisclosure } from './FlowNavigatorStoryTree';
 
 export function FlowNavigatorJourneyActs({
   trace,
   storyTitles,
-  engineering,
   activeActKey,
   activeSteps,
   onOpenAct,
 }: {
   trace: FlowScenarioTrace;
   storyTitles: ReadonlyMap<string, string>;
-  engineering: boolean;
   activeActKey?: string;
   activeSteps?: ReactNode;
   onOpenAct: (stepKey: string) => void;
@@ -37,35 +29,15 @@ export function FlowNavigatorJourneyActs({
     steps.push(step);
     acts.set(actKey, steps);
   }
-  if (!engineering && acts.size === 1) {
-    const first = trace.steps[0]!;
-    if (storyTitles.get(first.storyId) === trace.flowTitle)
-      return (
-        activeSteps ?? (
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => onOpenAct(first.ref)}
-          >
-            查看步骤
-          </Button>
-        )
-      );
-  }
   return (
     <ol
-      aria-label={engineering ? '旅程分幕' : '旅程章节'}
+      aria-label="装配分幕"
       className="mt-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5"
     >
       {[...acts].map(([actKey, steps], index) => {
         const first = steps[0]!;
-        const title =
-          storyTitles.get(first.storyId) ??
-          (engineering ? first.storyId : first.entityLabel);
-        const subtitle = [
-          engineering ? first.prerequisiteAlias : undefined,
-          first.instanceLabel,
-        ]
+        const title = storyTitles.get(first.storyId) ?? first.storyId;
+        const subtitle = [first.prerequisiteAlias, first.instanceLabel]
           .filter(Boolean)
           .join(' · ');
         return (
@@ -109,7 +81,6 @@ export function FlowNavigatorJourneyActs({
 
 export function FlowNavigatorJourneyRows({
   journeys: visibleJourneys,
-  engineering,
   selectedStoryId,
   onSelectFlow,
   disclosure,
@@ -121,7 +92,6 @@ export function FlowNavigatorJourneyRows({
   selectedStoryId: string | null;
   onSelectFlow: (flowId: string) => void;
   journeys: readonly FlowScenarioTrace[];
-  engineering: boolean;
   disclosure?: FlowNavigatorDisclosure;
   journeyOverrides: ReadonlyMap<string, boolean>;
   setJourneyOpen: (flowId: string, open: boolean) => void;
@@ -129,25 +99,11 @@ export function FlowNavigatorJourneyRows({
   renderActs: (trace: FlowScenarioTrace) => ReactNode;
 }) {
   if (!visibleJourneys.length) return null;
-  const sectionName = engineering ? FLOW_SECTION_LABELS.journeys : '业务旅程';
   return (
-    <section
-      data-no-motion={filtered || undefined}
-      aria-label={sectionName}
-      className="mb-2"
-    >
-      <h3 className={cn(headingClass, 'flex items-center gap-2')}>
-        <ListTree aria-hidden="true" className="size-3" />
-        <span className="flex-1">{sectionName}</span>
-        {engineering && (
-          <span className="tabular-nums">{visibleJourneys.length}</span>
-        )}
-      </h3>
+    <div data-no-motion={filtered || undefined} className="mb-2">
       {visibleJourneys.map((trace) => {
         const selected = selectedStoryId === trace.flowId;
-        const actCount = engineering
-          ? new Set(trace.steps.map(storyActKeyOf)).size
-          : 0;
+        const actCount = new Set(trace.steps.map(storyActKeyOf)).size;
         const open =
           journeyOverrides.get(trace.flowId) ??
           disclosure?.expanded ??
@@ -176,16 +132,14 @@ export function FlowNavigatorJourneyRows({
                 <span className="min-w-0 flex-1 truncate">
                   {trace.flowTitle}
                 </span>
-                {engineering && (
-                  <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">
-                    {actCount} 幕
-                  </span>
-                )}
+                <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">
+                  {actCount} 幕
+                </span>
               </button>
               <Button
                 variant="ghost"
                 size="icon-xs"
-                aria-label={`${trace.flowTitle} · ${open ? '收起' : '展开'}${engineering ? '分幕' : '章节'}`}
+                aria-label={`${trace.flowTitle} · ${open ? '收起' : '展开'}分幕`}
                 aria-expanded={open}
                 onClick={() => setJourneyOpen(trace.flowId, !open)}
               >
@@ -201,6 +155,6 @@ export function FlowNavigatorJourneyRows({
           </div>
         );
       })}
-    </section>
+    </div>
   );
 }

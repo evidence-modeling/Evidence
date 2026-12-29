@@ -321,6 +321,12 @@ export const useEditorSurfaces = (
   const [selectedScope, setSelectedScope] = useState<string | null>(null);
   const [activeFlowStep, setActiveFlowStep] = useState<number | null>(null);
   const [storyLocation, setStoryLocation] = useState<StoryLocationRequest>();
+  // A graph drill-down (null) is distinct from the initial source selection.
+  const [sourceCursor, setSourceCursor] = useState<{
+    id: string;
+    sectionId?: string;
+    stepRef?: string;
+  } | null>();
   const clearStoryLocation = useCallback(() => setStoryLocation(undefined), []);
   const [stepFocusVersion, setStepFocusVersion] = useState(0);
   const modal = lens.deliveryOpen
@@ -378,6 +384,7 @@ export const useEditorSurfaces = (
       location?: StoryLocationRequest,
     ) => {
       setStoryLocation(location);
+      if (id !== null && location?.source !== 'initial') setSourceCursor(null);
       setFocusWhatIf(false);
       setStageView({ kind: 'story', flowId: id });
       setActiveFlowStep(step);
@@ -399,7 +406,9 @@ export const useEditorSurfaces = (
   );
   const escapeFlow = useCallback(() => {
     restoreStepReceipt();
-    canvasStageRef.current?.focus({ preventScroll: true });
+    const canvas = canvasStageRef.current;
+    if (canvas && !canvas.closest('[inert], [hidden]'))
+      canvas.focus({ preventScroll: true });
   }, [restoreStepReceipt]);
   const returnToCanvas = useCallback(() => {
     const canvas = canvasStageRef.current;
@@ -483,6 +492,8 @@ export const useEditorSurfaces = (
     stepFocusVersion,
     selectFlowStep,
     storyLocation,
+    sourceCursor,
+    setSourceCursor,
     clearStoryLocation,
     previewFlowStep,
     setPreviewFlowStep,

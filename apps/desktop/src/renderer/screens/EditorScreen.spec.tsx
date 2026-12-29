@@ -24,6 +24,7 @@ import type {
   ChainSnapshot,
 } from '@evidence/desktop-contracts/chainDebug';
 import { previewDelivery as livePreviewOf } from '@evidence/runtime';
+import { openProcurementReview } from '../../../tests/fulfillmentReview';
 import { EditorScreen } from './EditorScreen';
 import { AiConfigurationProvider } from '../state/AiConfiguration';
 import {
@@ -2153,7 +2154,7 @@ describe('EditorScreen', () => {
       }),
     );
     render(<EditorScreen rootPath="/models/procurement" />);
-    await readyCanvas();
+    await openProcurementReview();
     act(() =>
       api.emitArtifactStatus({
         persistenceId: 'editor',
@@ -3095,7 +3096,7 @@ describe('EditorScreen sensors', () => {
   it('opens the current story comments from quick commands and returns focus on close', async () => {
     readyProject(createDesktopStoryFixture());
     render(<EditorScreen rootPath="/models/procurement" />);
-    await readyCanvas();
+    await openProcurementReview();
     await screen.findByRole('heading', { name: '采购履约流', level: 1 });
     const trigger = screen.getByRole('button', { name: '打开快速命令' });
     trigger.focus();

@@ -1,8 +1,5 @@
-import { readStoryTools } from './storyToolGroups';
-import {
-  StoryToolsMenu,
-  FlowNavigatorRail,
-} from '@evidence/desktop-feature-story';
+import { FlowNavigatorRail } from '@evidence/desktop-feature-story';
+import type { SourceStories } from './useSourceStories';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { WorkbenchReading } from './useWorkbenchReading';
@@ -18,6 +15,7 @@ import type { WorkbenchOverlay } from './useWorkbenchOverlay';
 import type { WorkbenchStoryActions } from './useWorkbenchStoryActions';
 
 export function EditorNavigator({
+  sources,
   surfaces,
   state,
   annotations,
@@ -32,6 +30,7 @@ export function EditorNavigator({
   overlay,
   storyActions,
 }: {
+  sources: SourceStories;
   surfaces: EditorSurfaces;
   state: EditorSessionState;
   annotations: WorkbenchReading;
@@ -67,6 +66,13 @@ export function EditorNavigator({
       >
         <FlowNavigatorRail
           engineering={surfaces.canvasLens === 'engineering'}
+          sources={{
+            set: sources.set,
+            current: sources.current,
+            sectionId: sources.sectionId,
+            stepRef: sources.stepRef,
+            open: search.openSource,
+          }}
           searchRef={overlay.searchRef}
           focusedReading={layout.focusedReading}
           onExitFocus={layout.toggleFocusedReading}
@@ -85,28 +91,6 @@ export function EditorNavigator({
           onOpenSupportingCredential={(serviceId, credentialId) =>
             search.setSupportSource({ serviceId, credentialId })
           }
-          readStories={state.document.readStories}
-          activeReadStoryId={
-            surfaces.deliveryOpen
-              ? hub.deliveryTarget?.storyId
-              : search.readStory?.id
-          }
-          onOpenReadStory={search.openReadStory}
-          renderReadTools={(id, title) => (
-            <StoryToolsMenu
-              compact
-              ownerKey={id}
-              flowTitle={title}
-              groups={readStoryTools(() => search.setReadStoryId(id))}
-              open={search.readToolsId === id}
-              disabled={false}
-              onOpenChange={(open) => {
-                search.setReadToolsId(open ? id : undefined);
-                if (open) annotations.interruptRehearsal();
-              }}
-              restoreFocus={storyActions.focusCommandTrigger}
-            />
-          )}
           onOpenWhatIf={storyActions.openWhatIf}
           searchIndex={search.storySearchIndex}
           detailsLoading={hub.delivery.loading || hub.delivery.stale}
@@ -156,7 +140,7 @@ export function EditorNavigator({
               : undefined
           }
           onSelectTriageItem={reviews.openTriageItem}
-          selectedStoryId={selectedFlowId}
+          selectedStoryId={sources.current ? null : selectedFlowId}
           onSelectFlow={playback.selectFlow}
           onPreviewStep={surfaces.setPreviewFlowStep}
         />
