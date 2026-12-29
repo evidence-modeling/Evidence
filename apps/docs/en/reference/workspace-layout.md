@@ -30,10 +30,9 @@ my-business-project/
 │   │   ├── entities/*.json             # Contexts, participants, roles, and evidence
 │   │   ├── relationships/*.json        # `references` and `plays_role` links
 │   │   ├── rules/*.json                # CEL derivation, invariant, completion & breach rules
-│   │   ├── stories/*.json              # Primary flows, breach branches & negative steps
-│   │   ├── read-stories/*.json         # Read scenarios, roles and prerequisites
-│   │   ├── domain-stories/*.json       # Create, read, modify and delete domain participants
-│   │   └── journeys/*.json             # Journey roots, overrides and role bindings
+│   │   ├── business-stories/business-story--<slug>.json       # Scenes, instance bindings, replay assembly
+│   │   ├── domain-stories/domain-story--<slug>.json           # Domain aggregate queries and writes
+│   │   └── fulfillment-stories/fulfillment-story--<slug>.json # Evidence issuance, queries and breach branches
 │   ├── delivery/
 │   │   ├── release/                    # openapi.json, topology.json, interaction-map.json, delivery-status.json
 │   │   ├── docs/                       # index.html and bundled Scalar assets
@@ -57,10 +56,12 @@ my-business-project/
     └── evidence-contract-fuzz.yml      # Managed OpenAPI contract fuzz workflow
 ```
 
+Only the three directories above hold story sources; the file name patterns are what the tooling generates. Legacy JSON in `.evidence/model/stories/`, `.evidence/model/read-stories/`, or `.evidence/model/journeys/` is diagnosed, not migrated automatically. The separate `.evidence/stories/` directory still holds generated reports; its `journeys.md` is not a model source.
+
 ## Migrate an existing workspace
 
 1. Stop `export --watch` and close the desktop workspace. Back up the model, configuration, publication, workflows, handwritten bindings and historical reports. Record the running CLI and desktop versions. Keep credentials in secure storage.
-2. Update consumers, templates and tests together against the [current delivery contracts](./stability-and-versioning). Run `evidence check` at the workspace root and review source corrections with the model owner. On `WORKFLOW_NOT_MANAGED`, local edits or unclear ownership, preserve the originals and resolve conflicts first. Clean up only unchanged managed files with verifiable ownership.
+2. Work with the model owner to migrate story sources using the [DSL reference](./dsl-schema). Preserve breach branches, acting roles, issuance grounds, query permissions, and assembly bindings. Once the new files capture those semantics, move the retired files out of the model tree and run `evidence check` at the workspace root. Update consumers, templates and tests together against the [current delivery contracts](./stability-and-versioning). On `WORKFLOW_NOT_MANAGED`, local edits or unclear ownership, preserve the originals and resolve conflicts first. Clean up only unchanged managed files with verifiable ownership.
 3. Run a full `evidence export` and `evidence export --verify`. Review the changes and use [`render`](./cli#render) in a copy containing only JSON from this publication. Check `data.examples` and `step.exampleRef` against the [acceptance reader guide](../libraries/evidence-acceptance). Keep files from different publications separate.
 4. Run [HTTP acceptance](../how-to/ci-gates) in an authorized, isolated environment and check execution counts and verdicts. If interrupted, stop writes and retain diagnostics. Correct the current consumer or model, then export and verify again.
 

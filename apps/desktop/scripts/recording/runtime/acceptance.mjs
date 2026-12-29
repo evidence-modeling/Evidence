@@ -251,7 +251,7 @@ async function splitPaymentWorkspace(temp) {
     JSON.parse(await readFile(path.join(model, file), 'utf8'));
   const write = (file, data) =>
     writeFile(path.join(model, file), JSON.stringify(data));
-  const paymentFile = 'stories/story--payment.json';
+  const paymentFile = 'fulfillment-stories/fulfillment-story--payment.json';
   const relationFile =
     'relationships/relation--proposal-quotation-rfp-inquiry.json';
   const [payment, relation, sourcing, inquirer, quoter] = await Promise.all([
@@ -267,19 +267,20 @@ async function splitPaymentWorkspace(temp) {
     {
       id: 'opened',
       actorRef: inquirer.id,
-      workObjectRef: relation.targetRef,
+      evidenceRef: relation.targetRef,
       basedOn: [],
       sequence: 1,
     },
     {
       id: 'offered',
       actorRef: quoter.id,
-      workObjectRef: relation.sourceRef,
+      evidenceRef: relation.sourceRef,
       basedOn: ['opened'],
       sequence: 2,
     },
   ].map((step) => ({
     ...step,
+    operation: 'issue',
     activity: step.id,
     asOf: signed.asOf,
     values: { id: step.id, expired_at: expiry },
@@ -293,12 +294,13 @@ async function splitPaymentWorkspace(temp) {
   await Promise.all([
     write(paymentFile, payment),
     write(relationFile, relation),
-    write('stories/story--negotiation.json', {
-      type: 'story',
+    write('fulfillment-stories/fulfillment-story--negotiation.json', {
+      type: 'fulfillment_story',
       id: 'negotiation',
       kind: 'primary',
       title: 'negotiation',
-      primaryContextRef: sourcing.id,
+      inputs: {},
+      contextRef: sourcing.id,
       steps,
     }),
     configurePayment(workspace),
@@ -306,7 +308,7 @@ async function splitPaymentWorkspace(temp) {
   return {
     workspace,
     sourcingContext: sourcing.id,
-    procurementContext: payment.primaryContextRef,
+    procurementContext: payment.contextRef,
   };
 }
 

@@ -21,7 +21,7 @@ import {
   treeDigest,
   fileDigest,
 } from '../runtime/workspace.mjs';
-import { normalizedFacts } from './boundary.mjs';
+import { isQueryStory, normalizedFacts } from './boundary.mjs';
 import { facts } from './review.mjs';
 import { button } from './settings.mjs';
 import { cues, opening } from './channel-film-cues.mjs';
@@ -39,7 +39,7 @@ export function channel(before, after) {
   const original = normalizedFacts(before),
     current = normalizedFacts(after);
   for (const [file, item] of Object.entries(original)) {
-    if (item.type === 'read_story' && item.origin === 'ai_derived') continue;
+    if (item.origin === 'ai_derived' && isQueryStory(item)) continue;
     assert.deepEqual(current[file], item, 'Original model changed: ' + file);
   }
   const items = Object.values(current);
@@ -49,7 +49,9 @@ export function channel(before, after) {
     return hits[0];
   };
   const routes = items.filter(
-    (item) => item.type === 'journey' && item.rootStoryId === 'subscribe-core',
+    (item) =>
+      item.type === 'business_story' &&
+      item.assembly?.rootStoryRef === 'subscribe-core',
   );
   assert.equal(routes.length, 3);
   const journeys = [
@@ -57,17 +59,18 @@ export function channel(before, after) {
     routes.find((item) => !old.includes(item.id)),
   ];
   const journey = journeys[2];
-  const binding = journey.roleBindings.find(
+  const binding = journey.assembly.roleBindings.find(
     (b) => b.slotStepRef === 'subscribe-core#payment-proof-slot',
   );
   const provider = byId(binding.providerStoryId);
+  assert.equal(provider.type, 'fulfillment_story');
   assert(!Object.values(original).some((item) => item.id === provider.id));
-  assert.notEqual(
-    provider.primaryContextRef,
-    byId('subscribe-core').primaryContextRef,
-  );
+  const core = byId('subscribe-core');
+  assert.equal(core.type, 'fulfillment_story');
+  assert.notEqual(provider.contextRef, core.contextRef);
   const proof = provider.steps.find((s) => s.id === binding.returnStepId);
-  const receipt = byId(proof.workObjectRef);
+  assert.equal(proof?.operation, 'issue');
+  const receipt = byId(proof.evidenceRef);
   assert.equal(receipt.kind, 'fulfillment_confirmation');
   assert.match(journey.title + provider.title + receipt.label, /云桥/);
   const role = Object.values(original).find(
@@ -82,29 +85,33 @@ export function channel(before, after) {
     ),
   );
   const mandate = provider.steps.find(
-    (s) => byId(s.workObjectRef).kind === 'contract',
+    (s) => s.operation === 'issue' && byId(s.evidenceRef).kind === 'contract',
   );
   const order = provider.steps.find(
     (s) =>
-      byId(s.workObjectRef).kind === 'fulfillment_request' &&
-      proof.basedOn.includes(s.id),
+      s.operation === 'issue' &&
+      byId(s.evidenceRef).kind === 'fulfillment_request' &&
+      proof.basedOn?.some(
+        (ref) => ref === s.id || ref === `${provider.id}#${s.id}`,
+      ),
   );
+  const sequence = (s) => s.sequence ?? provider.steps.indexOf(s) + 1;
   assert(
     mandate &&
       order &&
-      mandate.sequence < order.sequence &&
-      order.sequence < proof.sequence,
+      sequence(mandate) < sequence(order) &&
+      sequence(order) < sequence(proof),
   );
   assert.equal(proof.values.paid_minor, 3900);
   assert.equal(
     proof.values.bill_id,
-    byId('subscribe-core').steps.find((s) => s.id === 'bill-1').values.id,
+    core.steps.find((s) => s.id === 'bill-1').values.id,
   );
   const title = (s) =>
     byId(s.actorRef).label +
     s.activity +
     '《' +
-    byId(s.workObjectRef).label +
+    byId(s.evidenceRef).label +
     '》';
   return {
     journeys,
@@ -112,8 +119,7 @@ export function channel(before, after) {
     order: title(order),
     proof: title(proof),
     receipt,
-    proofRef:
-      'subscribe-core/@payment-proof-slot/' + provider.id + '#' + proof.id,
+    proofRef: `subscribe-core/@${binding.alias ?? 'payment-proof-slot'}/${provider.id}#${proof.id}`,
   };
 }
 

@@ -126,7 +126,7 @@ Instead, invert the dependency: declare a `role.evidence` slot inside the core c
 
 Both `Party → role.party` and `Evidence → role.evidence` are **structural bindings**, never standalone business actions. The current fulfillment workflow represents them as follows:
 
-- **No fabricated steps**: Story steps always name the concrete document in `workObjectRef` (e.g., `自动代扣确认`), never a separate step for role assignment.
+- **No fabricated steps**: An actual issuance step names a concrete record in `evidenceRef` (e.g., `自动代扣确认`). A local `role.evidence` slot binds the returned evidence; it is not an issuance action.
 - **Full party projection on every step**: Both initiator and recipient surface their contextual role alongside their underlying party (e.g., `个人会员（订阅用户） → 会员服务商（视频服务商）`), highlighting both `party_link` edges on the canvas.
 - **Causal expectation & multi-period closure**: In `video-vip-membership`, step 5 (`充值申请`) expects `充值确认` (fulfilled by `自动代扣确认`) with its exact deadline; steps 7 and 12 annotate `扮演：充值确认` and link back via `viaRole` to close first-period and renewal requests independently—highlighting each period's exact `roleify_link` edge without cross-cycle bleed.
 
@@ -151,7 +151,7 @@ In day-to-day practice, Domain Storytelling and Fulfillment Modeling work as a s
 4. **Trace evidence & lock key-data provenance**: Connect supporting documents. Use `fact` for facts established by the evidence itself, `reference` for upstream fields, and `capability-output` for boundary operations. Define calculations and completion criteria with CEL `derivation` and `completion` rules.
 5. **Extract participants & domain boundaries**: Move shared `Party` and `Thing` entities into `domain` contexts.
 6. **Introduce roles to isolate variation points**: Bind all five `Role` kinds, using `role.evidence` + `plays_role` to invert cross-contract dependencies where providers may vary.
-7. **Use stories to verify fulfillment**: Trace the first cross-role evidence through confirmation or remedy. Check that missing evidence, unauthorized requests, and facts from the wrong cycle are rejected. Current files in `.evidence/model/stories/` can declare `fixtures` for existing domain resources. Use the exported acceptance plan to check HTTP behavior. See [Design Contract and Current Tools](./domain-storytelling-and-fm#design-contract-and-current-tools) for commands and scope.
+7. **Use stories to verify fulfillment**: Trace the first cross-role evidence through confirmation or remedy. Check that missing evidence, unauthorized requests, and facts from the wrong cycle are rejected. Fulfillment stories in `.evidence/model/fulfillment-stories/` can declare `fixtures` for existing domain resources needed in a replay. Use the exported acceptance plan to check HTTP behavior. See [Design Contract and Current Tools](./domain-storytelling-and-fm#design-contract-and-current-tools) for commands and scope.
 
 ### Path C: Inductive Fallback (When No Written Contract Exists Yet)
 

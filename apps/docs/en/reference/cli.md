@@ -129,7 +129,7 @@ evidence story --export
 
 ### Read scenarios and removal review
 
-Run `evidence story sync-reads` to refresh generated scenarios and preserve `authored` stories in `.evidence/model/read-stories/`.
+Run `evidence story sync-reads` to refresh generated standalone queries. It manages only sources with `origin: "ai_derived"` and exclusively `read` or `list` steps. Queries about domain resources go in `.evidence/model/domain-stories/`; queries about fulfillment evidence go in `.evidence/model/fulfillment-stories/`. The command removes obsolete managed files and preserves handwritten stories (including `origin: "authored"`) and stories with writes or issuance. It does not edit business-story assembly or migrate the retired `read-stories/` directory. See the [sync implementation](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-runtime/src/stories.ts) and [query step reference](./dsl-schema#query-steps-in-either-system-story).
 
 If `API_CONTRACT_STORY_REMOVED` blocks export, run `evidence diff --review-removals` in the workspace. Review each method and path, then use `evidence export --confirm-removal <digest>` to retire them or `evidence export --deprecate-removed <ISO-date>` to retain deprecated operations with `Deprecation` and `Sunset` headers. HAL omits those actions.
 

@@ -25,11 +25,11 @@ covers:
 
 ## 1. 输入与输出边界
 
-| 维度       | 说明                                                                                                                                               |
-| :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **输入**   | 工作区 `.evidence/model/`（`model.json`、`entities/*.json`、`relationships/*.json`、`rules/*.json`、`stories/*.json`）及 `.evidence/config.json`。 |
-| **输出**   | 经过 Zod 语法与跨对象语义校验的 `DomainModelDocument`（`ruleLanguage: "CEL"`）、路径级诊断列表、以及排序后 bytes 计算得到的 `SHA-256` 模型摘要。   |
-| **不变量** | 底层 Schema 层绝对不反向依赖域计算、API 投影或验收执行（`onlyDependOnLibsWithTags: []`）；所有受管路径禁止通过符号链接逃逸工作区根目录。           |
+| 维度       | 说明                                                                                                                                             |
+| :--------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **输入**   | 工作区 `.evidence/model/` 中的清单、实体、关系、规则、[三类故事源](../reference/workspace-layout)等文件，以及 `.evidence/config.json`。          |
+| **输出**   | 经过 Zod 语法与跨对象语义校验的 `DomainModelDocument`（`ruleLanguage: "CEL"`）、路径级诊断列表、以及排序后 bytes 计算得到的 `SHA-256` 模型摘要。 |
+| **不变量** | 底层 Schema 层绝对不反向依赖域计算、API 投影或验收执行（`onlyDependOnLibsWithTags: []`）；所有受管路径禁止通过符号链接逃逸工作区根目录。         |
 
 ---
 
@@ -43,7 +43,7 @@ covers:
    - `prettyCanonicalJson` 和 `compactCanonicalJson` 提供规范化序列化。JSON Patch 请求由 `@evidence/model-session/contracts` 的 `JsonPatchSchema`（RFC 6902）校验。
 2. **L1 模型 AST（`model/`）**
    - `DomainModelManifestSchema`：校验模型标识、名称、`ruleLanguage: "CEL"` 与 `entryContextRefs`。
-   - 四类核心 AST：`EntityASTSchema`（`context` / `participant` / `role` / `evidence`）、`RelationshipASTSchema`（`references` / `plays_role`）、`RuleASTSchema`（6 类规则）与 `DomainStoryASTSchema`（`primary` / `breach_branch`）。
+   - 实体、关系和规则分别由 `EntityASTSchema`、`RelationshipASTSchema` 和 `RuleASTSchema` 定义。故事源由 [`BusinessStorySchema`、`DomainStorySchema` 和 `FulfillmentStorySchema`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/src/model/storySources.ts) 定义；主流程和违约分支属于履约系统故事。
 3. **领域查询与两段校验（`@evidence/model-core`）**
    - `@evidence/schema` 的 `DomainModelDocumentSyntaxSchema` 先完成结构合法性（`.strict()` 拒绝未知字段）；
    - `strictValidateDomainModel` 再执行跨对象语义校验（例如引用目标是否存在、`timeRole` 属性是否满足 `timestamp + required + keyData`、`source` 与 `derivedByRuleRef` 互斥、跨分支 `forkedFrom` 是否合法），产出稳定的诊断错误码供工具与 UI 消费。

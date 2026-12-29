@@ -25,11 +25,11 @@ This module forms the foundational `layer:schema` and `layer:io` boundary of Evi
 
 ## 1. Input & Output Contract
 
-| Boundary       | Details                                                                                                                                                                     |
-| :------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Inputs**     | Workspace `.evidence/model/` (`model.json`, `entities/*.json`, `relationships/*.json`, `rules/*.json`, `stories/*.json`), `.evidence/config.json`.                          |
-| **Outputs**    | Syntax- and semantics-validated `DomainModelDocument` (`ruleLanguage: "CEL"`), structured path-level FM diagnostics, and deterministic path-sorted `SHA-256` model digests. |
-| **Invariants** | `evidence-schema` cannot import any upper ring (`onlyDependOnLibsWithTags: []`); `evidence-model-io` blocks symlinks escaping the workspace root.                           |
+| Boundary       | Details                                                                                                                                                                                |
+| :------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Inputs**     | Workspace `.evidence/model/` (manifest, entities, relationships, rules, [three story source types](../reference/workspace-layout), and other model files) and `.evidence/config.json`. |
+| **Outputs**    | Syntax- and semantics-validated `DomainModelDocument` (`ruleLanguage: "CEL"`), structured path-level FM diagnostics, and deterministic path-sorted `SHA-256` model digests.            |
+| **Invariants** | `evidence-schema` cannot import any upper ring (`onlyDependOnLibsWithTags: []`); `evidence-model-io` blocks symlinks escaping the workspace root.                                      |
 
 ---
 
@@ -43,7 +43,7 @@ This module forms the foundational `layer:schema` and `layer:io` boundary of Evi
    - Canonical JSON uses `prettyCanonicalJson` and `compactCanonicalJson`. Import `JsonPatchSchema` (RFC 6902) from `@evidence/model-session/contracts`.
 2. **L1 Model AST (`model/`)**
    - `DomainModelManifestSchema`: checks the model ID, name, `ruleLanguage: "CEL"`, and `entryContextRefs`.
-   - Core collections: `EntityASTSchema` (`context`, `participant`, `role`, `evidence`), `RelationshipASTSchema` (`references`, `plays_role`), `RuleASTSchema`, and `DomainStoryASTSchema` (`primary`, `breach_branch`).
+   - `EntityASTSchema`, `RelationshipASTSchema`, and `RuleASTSchema` define entities, relationships, and rules. [`BusinessStorySchema`, `DomainStorySchema`, and `FulfillmentStorySchema`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/src/model/storySources.ts) define story sources. Primary and breach branches are fulfillment system stories.
 3. **Queries and two-stage validation (`@evidence/model-core`)**
    - `DomainModelDocumentSyntaxSchema` from `@evidence/schema` rejects unknown keys (`.strict()`);
    - `strictValidateDomainModel` enforces cross-object invariants—validating reference targets, `timeRole` requirements (`timestamp`, `required`, `keyData`), mutual exclusion of `source` vs `derivedByRuleRef`, and `breach_branch` `forkedFrom` links.

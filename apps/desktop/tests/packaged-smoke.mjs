@@ -920,9 +920,15 @@ async function run() {
     const rootPath = path.join(temp, 'chain-' + instanceId);
     const model = path.join(rootPath, '.evidence', 'model');
     await cp(fixture, model, { recursive: true });
-    const file = path.join(model, 'stories/story--payment.json');
-    const story = JSON.parse(await readFile(file, 'utf8'));
-    story.steps[0].values.id = instanceId;
+    const file = path.join(
+      model,
+      'fulfillment-stories/fulfillment-story--payment.json',
+    );
+    const story = await readJson(file);
+    assert.equal(story.type, 'fulfillment_story');
+    const signed = story.steps.find(({ id }) => id === 'signed');
+    assert.equal(signed?.operation, 'issue');
+    signed.values.id = instanceId;
     await writeFile(file, JSON.stringify(story, null, 2));
     const [page] = await Promise.all([
       context.waitForEvent('page'),

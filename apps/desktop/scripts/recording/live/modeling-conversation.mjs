@@ -21,7 +21,9 @@ const model = 'auto/gpt-6.3-astra';
 const flow = 'payment';
 const requested = `${flow}#requested`;
 const confirmed = `${flow}#confirmed`;
-const storyFile = 'stories/story--payment.json';
+const storyFile = 'fulfillment-stories/fulfillment-story--payment.json';
+const queryFile =
+  'fulfillment-stories/fulfillment-story--context-procurement-040ffd5925d4.json';
 const orgFile = 'entities/context-domain--organization.json';
 const partyLabel = '青禾物流';
 const domainLabel = '样本检测';
@@ -439,7 +441,7 @@ async function preparePurchaseExample(workspace) {
   for (const file of [
     'model.json',
     storyFile,
-    'read-stories/read-story--context-procurement-040ffd5925d4.json',
+    queryFile,
     'rules/rule--total-amount.json',
     'entities/evidence-contract--agreement.json',
     'entities/evidence-fulfillment-request--payment.json',
@@ -448,8 +450,8 @@ async function preparePurchaseExample(workspace) {
     const target = path.join(workspace, '.evidence/model', file);
     const item = JSON.parse(await readFile(target, 'utf8'));
     if (item.type === 'fm_model') item.name = '采购付款';
-    if (item.type === 'story') item.title = title;
-    if (item.type === 'read_story') item.title = `查阅${title} · 采购`;
+    if (file === storyFile) item.title = title;
+    if (file === queryFile) item.title = `查阅${title} · 采购`;
     if (item.type === 'rule') {
       item.label = '货款总额';
       item.description = '按申请单上的数量和单价计算货款。';
@@ -499,7 +501,7 @@ function withUpdatedQuantity(steps) {
   const index = steps?.findIndex(({ id }) => id === 'requested');
   const step = steps?.[index];
   if (
-    step?.sequence !== 2 ||
+    (step?.sequence ?? index + 1) !== 2 ||
     step.values?.quantity !== 10 ||
     step.values.unit_price !== 50
   )
@@ -637,7 +639,11 @@ function verifyLease(disk) {
   const facts = [...disk.files.values()].map((entry) => entry.value);
   const entities = facts.filter((f) => f?.type === 'entity');
   const edges = facts.filter((f) => f?.type === 'relationship');
-  const stories = facts.filter((f) => f?.type === 'story');
+  const stories = facts.filter(
+    (f) =>
+      f?.type === 'fulfillment_story' &&
+      f.steps.some((s) => s.operation === 'issue'),
+  );
   const find = (category, label) =>
     entities.find((e) => e.category === category && e.label === label);
   const domain = find('context', '天文观测'),
@@ -671,10 +677,12 @@ function verifyLease(disk) {
     edge('references', agreement, scope) &&
     stories.length === 1 &&
     story.title === '社团租用望远镜' &&
+    story.contextRef === context.id &&
     story.steps.length === 1 &&
+    step.operation === 'issue' &&
     step.actorRef === buyer.id &&
     step.targetActorRef === seller.id &&
-    step.workObjectRef === agreement.id &&
+    step.evidenceRef === agreement.id &&
     step.activity.includes('签') &&
     Date.parse(step.asOf) === Date.parse('2026-12-01T09:00:00+08:00')
   );
@@ -965,13 +973,27 @@ async function perform({ page, workspace, report, config, signal, journal }) {
           !block.proposal.facts?.length,
           '需要人工核对经办授权事实；脚本未确认。',
         );
-        requireResult(
+        // Proposal diffs use the runtime projection; saved changes are checked
+        // separately against the fulfillment source file.
+        const matches =
           write === 'quantity'
             ? isQuantityProposal(
                 block.proposal,
-                before.files.get(storyFile)?.value,
+                await page.evaluate(
+                  async ({ root, id }) => {
+                    const result =
+                      await window.evidenceAPI.projects.inspectDisk(root);
+                    if (!result.success) throw Error(result.error);
+                    return result.document.stories.find(
+                      (story) => story.id === id,
+                    );
+                  },
+                  { root: workspace, id: flow },
+                ),
               )
-            : isPartyProposal(block.proposal, before),
+            : isPartyProposal(block.proposal, before);
+        requireResult(
+          matches,
           '提案差异未证明只包含本场景允许的夹具变更；未打开批准框。',
         );
         receipt.proposalMatches = true;
@@ -1119,7 +1141,11 @@ async function perform({ page, workspace, report, config, signal, journal }) {
         );
         const facts = [...initial.files.values()].map((f) => f.value);
         const step = facts
-          .find((f) => f?.type === 'story' && f.id === started.selection.flowId)
+          .find(
+            (f) =>
+              f?.type === 'fulfillment_story' &&
+              f.id === started.selection.flowId,
+          )
           ?.steps.find(
             (s) =>
               `${started.selection.flowId}#${s.id}` ===
@@ -1127,7 +1153,7 @@ async function perform({ page, workspace, report, config, signal, journal }) {
               s.values?.work_scope === source?.value,
           );
         const entity = facts.find(
-          (f) => f?.type === 'entity' && f.id === step?.workObjectRef,
+          (f) => f?.type === 'entity' && f.id === step?.evidenceRef,
         );
         const label = entity?.attributes?.find(
           (a) => a.name === 'work_scope',

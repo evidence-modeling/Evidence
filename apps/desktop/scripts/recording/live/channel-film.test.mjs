@@ -5,18 +5,19 @@ import { channel, cues } from './channel-film.mjs';
 const before = {
   third: {
     id: 'journey-subscribe-third-party',
-    type: 'journey',
-    rootStoryId: 'subscribe-core',
+    type: 'business_story',
+    assembly: { rootStoryRef: 'subscribe-core' },
   },
   prepaid: {
     id: 'journey-subscribe-prepaid',
-    type: 'journey',
-    rootStoryId: 'subscribe-core',
+    type: 'business_story',
+    assembly: { rootStoryRef: 'subscribe-core' },
   },
   core: {
     id: 'subscribe-core',
-    primaryContextRef: 'origin',
-    steps: [{ id: 'bill-1', values: { id: 'bill' } }],
+    type: 'fulfillment_story',
+    contextRef: 'origin',
+    steps: [{ id: 'bill-1', operation: 'issue', values: { id: 'bill' } }],
   },
   proof: { id: 'proof', key: 'role.payment-proof' },
   rule: { id: 'rule', type: 'rule', condition: 'same bill' },
@@ -26,26 +27,31 @@ const after = {
   new: {
     id: 'another-id',
     title: '云桥',
-    type: 'journey',
-    rootStoryId: 'subscribe-core',
-    roleBindings: [
-      {
-        slotStepRef: 'subscribe-core#payment-proof-slot',
-        providerStoryId: 'provider',
-        returnStepId: 'issued',
-      },
-    ],
+    type: 'business_story',
+    assembly: {
+      rootStoryRef: 'subscribe-core',
+      roleBindings: [
+        {
+          slotStepRef: 'subscribe-core#payment-proof-slot',
+          providerStoryId: 'provider',
+          returnStepId: 'issued',
+          inputBindings: {},
+        },
+      ],
+    },
   },
   provider: {
     id: 'provider',
-    primaryContextRef: 'other',
+    type: 'fulfillment_story',
+    contextRef: 'other',
     steps: ['mandate', 'order', 'issued'].map((id, i) => ({
       id,
       sequence: i + 1,
-      workObjectRef: id,
+      operation: 'issue',
+      evidenceRef: id,
       actorRef: 'actor',
       activity: '登记',
-      basedOn: ['order'],
+      basedOn: i ? [i === 1 ? 'mandate' : 'order'] : [],
       values: { bill_id: 'bill', paid_minor: 3900 },
     })),
   },
@@ -60,10 +66,19 @@ test('read generated identifiers from the saved provider and require the origina
     channel(before, after).proofRef,
     'subscribe-core/@payment-proof-slot/provider#issued',
   );
+  const aliased = structuredClone(after);
+  aliased.new.assembly.roleBindings[0].alias = 'yunqiao';
+  assert.equal(
+    channel(before, aliased).proofRef,
+    'subscribe-core/@yunqiao/provider#issued',
+  );
   for (const mutate of [
     (x) => delete x.third,
+    (x) =>
+      (x.new.assembly.roleBindings[0].slotStepRef = 'subscribe-core#bill-1'),
     (x) => (x.rule.condition = 'same amount'),
-    (x) => (x.provider.primaryContextRef = 'origin'),
+    (x) => (x.provider.contextRef = 'origin'),
+    (x) => (x.provider.steps[2].operation = 'read'),
     (x) => (x.provider.steps[2].values.bill_id = 'other'),
     (x) => (x.provider.steps[2].values.paid_minor = 3800),
     (x) => (x.binding.targetRef = 'another-role'),

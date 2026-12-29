@@ -10,6 +10,8 @@ A business rule says, “Don't close the quarter until the manager issues a revi
 
 ## Candidates, Activation, and Required Dependencies
 
+These are the target rules for API review. The three story source types are in use, but publication still uses the [current projection](#current-publication-and-verification).
+
 | Category                | Basis                                                                                                                                                                                                                                                                                                                  |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Candidate operation** | The model defines resource ownership, the aggregate boundary, valid operations, and addressing. A candidate is a possible contract shape, not an exposed endpoint.                                                                                                                                                     |
@@ -32,7 +34,9 @@ When a source is removed or revised, review both exposure and permissions. If va
 
 ## Current Publication and Verification
 
-Current tooling reads the model and stories in `.evidence/model/` and deterministically projects OpenAPI 3.1, HAL representations, and an acceptance plan. The [current projection](../architecture/api-projection) documents aggregate-root URIs, HAL links, and field provenance. For example, `POST` requests take caller-owned fields, not server timestamps or derived amounts. This production process does not read the design tests or use their inventory in place of its publication rules.
+Phase two switches the [three story source formats](../reference/workspace-layout), not the API activation rules. The [current delivery pipeline](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-delivery-pipeline/src/renderDeliverables.ts) still generates OpenAPI 3.1, HAL, and acceptance plans from the existing model index. It does not read the design tests or substitute their inventory for its publication rules. A business scene or a new `read` or `list` declaration is not by itself proof that an operation was published or passed HTTP acceptance. Phase three will separate required technical reads from business queries and rework projection around story activation. This source change does not redesign the workbench.
+
+The [current projection](../architecture/api-projection) explains aggregate-root URIs, HAL links, and field provenance. For example, `POST` requests take caller-owned fields, not server timestamps or derived amounts.
 
 Review the model alongside the [managed deliverables](../reference/workspace-layout). Use `evidence export` to generate them, `evidence export --verify` to check that they are current offline, and `evidence diff` to review contract changes. Use `evidence test --target "$TEST_URL"` against a running service to verify HTTP behavior, not just file consistency.
 

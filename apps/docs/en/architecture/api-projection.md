@@ -22,13 +22,15 @@ This module occupies `layer:projection` (`scope:api`), deterministically project
 
 ## 1. Input & Output Contract
 
-| Boundary       | Details                                                                                                                                                                                           |
-| :------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Inputs**     | Loaded `ModelIndex` (`loadModel` / `loadModelFromDocument`), including primary stories, breach branches, domain lifecycles and read stories.                                                      |
-| **Outputs**    | `EvidenceApiSnapshot` (`routes`, `topology`, `hypermedia`, `openapi`, `limitations`, sorted `diagnostics`) and publishable files via `releaseFilesOf`.                                            |
-| **Invariants** | Draft projections still surface diagnostics when issues exist, while `renderDeliverables` blocks formal release output on errors; `POST` schemas exclude all `derived` and `service-time` fields. |
+| Boundary       | Details                                                                                                                                                                                                            |
+| :------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Inputs**     | Runtime `ModelIndex` (`loadModel` / `loadModelFromDocument`). The [three story source types](../reference/dsl-schema) still feed the current main flows, breach branches, domain lifecycles, and query projection. |
+| **Outputs**    | `EvidenceApiSnapshot` (`routes`, `topology`, `hypermedia`, `openapi`, `limitations`, sorted `diagnostics`) and publishable files via `releaseFilesOf`.                                                             |
+| **Invariants** | Draft projections still surface diagnostics when issues exist, while `renderDeliverables` blocks formal release output on errors; `POST` schemas exclude all `derived` and `service-time` fields.                  |
 
 ---
+
+Phase two changes the model source contract, not the rules for publishing operations and permissions. The redesign of technical reads and story-based API activation belongs to phase three. See [API binding design and current behavior](../concepts/model-to-api-binding).
 
 ## 2. Aggregate-Root Addressing & Context Topology
 

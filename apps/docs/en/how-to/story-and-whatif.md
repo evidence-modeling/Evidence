@@ -19,16 +19,15 @@ covers:
 import DemoFilm from '../../.vitepress/theme/DemoFilm.vue'
 </script>
 
-Domain stories turn a static model into a step-by-step timeline. Inside the desktop workbench, you can author FM-compliant stories, review primary flows offline, inspect cross-contract `plays_role` collaborations, and trigger **What-If breach simulations** at any fulfillment request.
+Stories turn a static model into a step-by-step timeline. The workbench walkthrough covers existing fulfillment replays, cross-contract `plays_role` collaborations, and **What-If breach simulations**. Phase two changes the [story source files](../reference/workspace-layout), not the workbench. “Journey” below refers to the existing replay view, not a separate model source directory.
 
 ## Story Authoring Rules Under FM
 
-- Set `primaryContextRef` to the story’s single contract or pre-contract context. Start with the first cross-role document and declare existing domain resources in `fixtures`. Use `pathParameters` to reference fixture IDs.
-- Give each step a concise verb in `activity`. Set `workObjectRef` to its document or local `role.evidence` slot. Base `narration` on `values` and `basedOn`, and use neutral wording for steps that can be replayed with different aliases.
-- Use `prerequisites` for completed work and give repeated instances distinct aliases, such as `sub1#paid-1`. In-contract exceptions start at `forkedFrom`; cross-contract recovery uses a separate story referencing the upstream evidence.
-- Add one `prerequisiteBindings` entry per instance in the journey. In the monthly royalty example, `targetRef: "sub2"` selects the second reader. Inside `instanceOverrides`, set `label` to name the reader and `timeShift: "+P2D"` to move the subscription and delegated debit two days later. Key `steps` by provider step ID to set an absolute `asOf` or free input `values`. Keep effective times consistent with dependencies and fork boundaries. Acceptance recomputes CEL-derived fields for the rehearsal.
-- For in-flight delegation, put a local `role.evidence` slot in the caller. In the provider story, declare its `inputs`. In `journeys/*.json`, set `rootStoryId` and use `roleBindings` to bind each slot to `providerStoryId`, `returnStepId`, and `inputBindings`. The return document must `plays_role` the slot. To switch channels, specify `targetRef` and `providerStoryId` in `prerequisiteBindings`.
-- Acceptance derives HTTP rejections. Declare CEL eligibility or numeric boundary cases in the relevant rule’s `counterexamples`.
+- Set a fulfillment system story's `contextRef` to its contract or pre-contract context. Start this fulfillment segment with its first cross-role document. Declare existing domain resources in `fixtures` and use `pathParameters` to reference their IDs. In an `issue` step, set `actorRef` to the acting role and `evidenceRef` to its document or local `role.evidence` slot. Give `activity` a concise verb. Ground narration in `values` and `basedOn`; avoid wording such as “the first reader” on reusable steps.
+- Use `prerequisites` for completed work and give repeated instances distinct aliases, such as `sub1#paid-1`. In-contract exceptions start at `forkedFrom`; cross-contract recovery uses a separate fulfillment system story that references upstream evidence.
+- Name the replay entry point in the business story's `assembly.rootStoryRef`. Bind instances that need provider changes or overrides in `assembly.prerequisiteBindings`. For example, `targetRef: "sub2"` selects the second reader; `instanceOverrides.label` names the reader and `timeShift: "+P2D"` moves the subscription and delegated debit two days later. Key `steps` by provider step ID to override `asOf` or input `values`. Keep effective times consistent with evidence dependencies and fork boundaries. The acceptance compiler recomputes CEL-derived fields for the replay.
+- For in-flight delegation, put a local `role.evidence` slot in the caller and declare the provider's evidence in `inputs`. In `assembly.roleBindings`, bind each slot to `providerStoryId`, `returnStepId`, and `inputBindings`. The returned record must play the slot's role via `plays_role`. To switch channels, set `targetRef` and `providerStoryId` in `assembly.prerequisiteBindings`.
+- The current acceptance layer still derives HTTP rejections. Declare CEL eligibility or numeric boundary cases in the relevant rule's `counterexamples`. See the [DSL reference](../reference/dsl-schema) for the full source fields.
 
 ## Review a story or journey
 
@@ -71,7 +70,7 @@ In **详细过程**, expand **What if this step breaches the agreement or times 
 
 Press `Cmd/Ctrl+E` to open the **Delivery Center** and jump from the story browser into **Flow Review** to inspect how each story step maps to its OpenAPI route, stripped derived inputs, and `403` / `409` / `422` / `502` / `503` acceptance examples.
 
-Choose a read story and a GET to review its readers. Removing a reader adds a 403 test and saves the story as `authored`. Keep at least one reader. Open the Bruno preview to inspect the copied prerequisites. The gap list shows operations on active entities. Select an operation there to ask AI for a story.
+Choose a GET in the existing read-story view to review its readers. Removing a reader adds a 403 case and saves the query as `authored`; keep at least one reader. Open the Bruno preview to inspect prerequisites. The gap list shows uncovered operations on active entities. Query sources are saved as domain or fulfillment system stories, and [query synchronization](../reference/cli#read-scenarios-and-removal-review) preserves `authored` queries. Check the published contract and acceptance results to determine whether a GET is available and behaves as expected.
 
 ## Compare late payments and late deliveries
 

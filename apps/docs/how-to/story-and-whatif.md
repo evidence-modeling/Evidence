@@ -19,16 +19,15 @@ covers:
 import DemoFilm from '../.vitepress/theme/DemoFilm.vue'
 </script>
 
-领域故事把静态模型变成可逐步核对的时间线。在桌面端工作台，你可以编写符合履约建模约束的故事、离线审阅主流程、观察跨合同 `plays_role` 角色协作，并在任意履约请求上发起 **What-If 异常假设推演**。
+故事把静态模型变成可逐步核对的时间线。本文的工作台操作用于审阅已有的履约演练、跨合同 `plays_role` 角色协作和 **What-If 异常假设推演**。阶段二改变的是[故事源文件](../reference/workspace-layout)，没有重做工作台；下文的「旅程」是现有演练视图，不再对应独立的模型源目录。
 
 ## 编写领域故事的实践规范
 
-- 用 `primaryContextRef` 锚定单个合同或签约前上下文。故事从该段的首份跨角色凭证起步。用 `fixtures` 声明既有领域资源，可通过 `pathParameters` 引用资源 ID。
-- `activity` 写简短动词，`workObjectRef` 引用具体凭证或本地 `role.evidence` 槽位。旁白以实际 `values` 和 `basedOn` 为依据，可复用步骤避免「首位」「首笔」等单次序数词。
-- 用 `prerequisites` 引用已完成的前置工作，重复实例使用不同 `alias`，例如 `sub1#paid-1`。本合同异常从 `forkedFrom` 接续，跨合同补救独立建故事并引用上游违约凭证。
-- 在旅程的 `prerequisiteBindings` 中为每个实例写一项。例如月度稿酬旅程用 `targetRef: "sub2"` 选中第二位读者，在 `instanceOverrides` 中用 `label` 标明称呼，`timeShift: "+P2D"` 将订阅和委托扣款平移两天。`steps` 以提供方的步骤 ID 为键，可为单步指定绝对 `asOf` 或自由输入 `values`。覆写后的时点须满足凭证依赖和分叉顺序，验收编译会重新计算 CEL 派生字段。
-- 中途委托在调用方写本地 `role.evidence` 槽位步，支撑故事用 `inputs` 声明收到的凭证。在 `journeys/*.json` 设置 `rootStoryId`，在 `roleBindings` 为槽位绑定 `providerStoryId`、`returnStepId` 和 `inputBindings`。返回凭证通过 `plays_role` 扮演槽位。切换渠道时，在 `prerequisiteBindings` 里指定 `targetRef` 和 `providerStoryId`。
-- HTTP 拒收由验收层自动派生。CEL 资格、数值门槛等反例在相应规则的 `counterexamples` 中声明。
+- 用履约系统故事的 `contextRef` 锚定单个合同或签约前上下文。履约段从首份跨角色凭证起步，用 `fixtures` 声明既有领域资源，可通过 `pathParameters` 引用资源 ID。`issue` 步骤用 `actorRef` 写明执行角色，`evidenceRef` 指向具体凭证或本地 `role.evidence` 槽位。`activity` 用简短动词，旁白以实际 `values` 和 `basedOn` 为据，复用步骤不要写死「首位」「首笔」。
+- 用 `prerequisites` 引用已完成的前置工作，重复实例使用不同 `alias`，例如 `sub1#paid-1`。本合同异常从 `forkedFrom` 接续，跨合同补救另写履约系统故事并引用上游违约凭证。
+- 在业务故事的 `assembly.rootStoryRef` 指定演练起点，在 `assembly.prerequisiteBindings` 绑定需要替换或覆写的实例。例如用 `targetRef: "sub2"` 选中第二位读者；在 `instanceOverrides` 中用 `label` 标明称呼，`timeShift: "+P2D"` 将订阅和委托扣款平移两天。`steps` 以提供方步骤 ID 为键，可指定绝对 `asOf` 或输入 `values`。覆写后的时点须满足凭证依赖和分叉顺序，验收编译会重新计算 CEL 派生字段。
+- 中途委托在调用方写本地 `role.evidence` 槽位，提供方在 `inputs` 声明收到的凭证。在 `assembly.roleBindings` 中为槽位绑定 `providerStoryId`、`returnStepId` 和 `inputBindings`；返回凭证须通过 `plays_role` 扮演槽位。切换渠道时，在 `assembly.prerequisiteBindings` 指定 `targetRef` 和 `providerStoryId`。
+- HTTP 拒收仍由现行验收层派生。CEL 资格、数值门槛等反例在相应规则的 `counterexamples` 中声明。完整源字段见 [DSL 参考](../reference/dsl-schema)。
 
 ## 审阅故事与旅程
 
@@ -81,7 +80,7 @@ import DemoFilm from '../.vitepress/theme/DemoFilm.vue'
 
 按 `Cmd/Ctrl+E` 打开交付中心后，可以从「故事与接口」切入 **「审核业务流」**，沿每条故事逐幕检查绑定的 OpenAPI 端点、请求入参剥离与 `403` / `409` / `422` / `502` / `503` 断言样例。
 
-在「查阅故事」中选中一个 GET，可以直接调整允许查阅的角色。至少保留一名读者。移除角色会生成 403 验收用例，故事随即转为手写，后续自动同步会保留修改。点「查看 Bruno 验收步骤」核对前置流。缺口雷达只列出活跃实体尚未覆盖的操作，可点「AI 生成故事」补齐。
+在现有「查阅故事」视图选中 GET 可核对读者。移除读者会生成 403 用例并将该查阅保存为 `authored`，至少保留一名读者。点「查看 Bruno 验收步骤」核对前置流；缺口雷达列出活跃实体尚未覆盖的操作。查阅源按目标保存为领域或履约系统故事，[查阅同步](../reference/cli#查阅故事同步与接口下线)不会覆盖 `authored`。判断 GET 是否已发布或是否通过验收，仍要看已发布契约和运行结果。
 
 ## 推演付款超时与货运晚到
 

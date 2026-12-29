@@ -30,10 +30,9 @@ my-business-project/
 │   │   ├── entities/*.json             # 上下文、参与方、角色与业务凭证
 │   │   ├── relationships/*.json        # references 与 plays_role 关系
 │   │   ├── rules/*.json                # CEL 派生、前置、完成与违约规则
-│   │   ├── stories/*.json              # 主流程、违约分支与负向场景
-│   │   ├── read-stories/*.json         # 查阅故事、角色和前置步骤
-│   │   ├── domain-stories/*.json       # 领域聚合的建档、读写和删除步骤
-│   │   └── journeys/*.json             # 旅程起点、前置替换与角色绑定
+│   │   ├── business-stories/business-story--<slug>.json       # 幕、实例绑定与演练装配
+│   │   ├── domain-stories/domain-story--<slug>.json           # 领域聚合的读写步骤
+│   │   └── fulfillment-stories/fulfillment-story--<slug>.json # 凭证签发、查阅与违约分支
 │   ├── delivery/
 │   │   ├── release/                    # openapi.json、topology.json、interaction-map.json、delivery-status.json
 │   │   ├── docs/                       # index.html 与本地 Scalar 资源
@@ -57,10 +56,12 @@ my-business-project/
     └── evidence-contract-fuzz.yml      # 受管 OpenAPI 契约模糊测试工作流
 ```
 
+故事源只存于上述三类目录；目录树展示了工具生成的标准文件名。`.evidence/model/stories/`、`.evidence/model/read-stories/` 和 `.evidence/model/journeys/` 不再是源目录，其中的旧 JSON 会报诊断，不会自动迁移。不要与 `.evidence/stories/` 混淆：后者仍是报告输出目录，其中的 `journeys.md` 不是模型源。
+
 ## 迁移已有工作区
 
 1. 停止 `export --watch`，关闭桌面工作区。备份模型、配置、发布目录、工作流、手写绑定和历史报告，记录实际运行的 CLI 和桌面端版本。凭据保留在安全存储中。
-2. 按[当前交付协议](./stability-and-versioning)同步更新消费者、模板和测试。在工作区根运行 `evidence check`，与模型维护者核对需要修正的源文件。遇到 `WORKFLOW_NOT_MANAGED`、本地修改或归属不明的文件时，先保留原件并解决冲突。仅清理归属可核验且未被修改的受管文件。
+2. 按 [DSL 参考](./dsl-schema)与模型维护者迁移故事源：保留履约分支、参与角色、签发依据、查阅权限和装配绑定。确认新文件承接原意后，再将旧源文件移出模型目录。在工作区根运行 `evidence check`。按[当前交付协议](./stability-and-versioning)同步更新消费者、模板和测试。遇到 `WORKFLOW_NOT_MANAGED`、本地修改或归属不明的文件时，先保留原件并解决冲突。仅清理归属可核验且未被修改的受管文件。
 3. 运行完整的 `evidence export` 和 `evidence export --verify`。审阅差异，用 [`render`](./cli#render) 在只含本次发布 JSON 的副本中重建文档。按[验收计划读取说明](../libraries/evidence-acceptance)核对 `data.examples` 与 `step.exampleRef`。不要拼接不同发布的文件。
 4. 在获授权的隔离环境运行 [HTTP 验收](../how-to/ci-gates)，核对执行数和结论。中途失败时停止写入，保留诊断并修复当前消费者或模型，再重新导出和验收。
 

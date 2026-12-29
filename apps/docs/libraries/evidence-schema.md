@@ -150,7 +150,7 @@ FM 的静态校验直接编码了履约建模法的业务不变量。下面 6 �
 
 旧工作区如果保存过资料原文或摘录，请先备份，再从 `.evidence/model/model.json` 移除 `sourceDocument`、从实体 JSON 移除 `sourceSnippet`。严格校验会拒绝这些已移除的字段。业务字段的取值来源和派生规则不受影响。
 
-- **随包发布的 8 份 JSON Schema**（`libs/evidence-schema/schemas/`）：`model.schema.json`、`entity.schema.json`、`relationship.schema.json`、`rule.schema.json`、`assumption.schema.json`、`dispute-playback.schema.json`、`domain-story.schema.json`、`read-story.schema.json`、`story.schema.json`、`journey.schema.json`、`compiled-model.schema.json`、`traceability.schema.json`。发布文件由 Zod v4 的 `z.toJSONSchema()` 生成，不手工编辑；修改契约后运行 `pnpm schemas:generate` 并提交生成文件。跨文档引用等图语义仍由 `strictValidateDomainModel()` 检查。
+- **随包发布的 JSON Schema**（`libs/evidence-schema/schemas/`）：模型清单、实体、关系、规则、假设、争议回放、编译模型和属性追溯，以及 `business-story.schema.json`、`domain-story.schema.json`、`fulfillment-story.schema.json`、`story-set.schema.json`。运行时投影所用的故事结构包含在 `compiled-model.schema.json` 中，不作为工作区源契约。发布文件由 Zod v4 的 `z.toJSONSchema()` 生成；修改契约后运行 `pnpm schemas:generate`，不手工编辑。跨文档引用等图语义仍由 `strictValidateDomainModel()` 检查。
 
 ## 4. 高频 `ValidationCode` 排查表
 

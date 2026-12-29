@@ -1,6 +1,6 @@
 import { normalizedFacts, verifyBoundary } from './boundary.mjs';
 import assert from 'node:assert/strict';
-import { cp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   openEditor,
@@ -28,7 +28,7 @@ const change =
   '读者还可以委托云桥支付代付。云桥按委托划款后出具回执。只认可同一账单、实付 39 元且没有超过原申请期限的付款。已有的第三方代付和预付账户要继续使用，原来的开通条件不变。';
 const prompts = {
   E05: change,
-  E06: '在现有模型保存独立查阅故事 read.subscription-payment-boundary：取 subscribe-core#paid-1 的《订阅款到账确认》，订阅方 role.subscriber 可以按该凭证的 canonical detail 读取。第三方代付合同的支付执行方 role.payment-agent 不是本合同当事方，须列入同一步的 deniedActorRefs。不要修改其他故事、凭证或授权。保存后执行 API 阶段门禁（target: api），如实报告结果。',
+  E06: '在现有模型保存独立的查阅履约故事（fulfillment_story），ID 为 read.subscription-payment-boundary，标记为 authored。订阅方 role.subscriber 可读取 subscribe-core#paid-1 签发的《订阅款到账确认》（read 的 targetRef，canonical detail）。第三方代付合同的支付执行方 role.payment-agent 不是本合同当事方，须列入同一步的 deniedActorRefs。不要修改其他故事、凭证或授权。保存后执行 API 阶段门禁（target: api），如实报告结果。',
   E12: change,
 };
 const scene = process.argv[2];
@@ -63,11 +63,11 @@ try {
     const d = director({ page, workspace, temp, runDir, manifest: m, signal });
     m.before = await treeDigest(source);
     const baseline = await facts(source);
-    const priorJourneys = new Set(
-      Object.values(baseline)
-        .filter((item) => item.type === 'journey')
-        .map((item) => item.id),
-    );
+    const assembled = (files) =>
+      Object.values(files).filter(
+        (item) => item.type === 'business_story' && item.assembly,
+      );
+    const priorJourneys = new Set(assembled(baseline).map((item) => item.id));
     m.receipts = {};
     const saved = async () => {
       await page
@@ -188,8 +188,8 @@ try {
       await save();
     }
     assert.notEqual(m.before, m.after, 'No saved change');
+    const after = await facts(source);
     if (scene === 'E06') {
-      const after = await facts(source);
       m.boundary = verifyBoundary(baseline, after);
       const tools = m.receipts[scene].tools;
       assert(
@@ -198,15 +198,7 @@ try {
       );
       return;
     }
-    const dir = path.join(source, 'journeys');
-    const journeys = await Promise.all(
-      (await readdir(dir))
-        .filter((f) => f.endsWith('.json'))
-        .map(async (f) =>
-          JSON.parse(await readFile(path.join(dir, f), 'utf8')),
-        ),
-    );
-    const selected = journeys.filter(
+    const selected = assembled(after).filter(
       (j) =>
         !priorJourneys.has(j.id) ||
         ['journey-subscribe-prepaid', 'journey-subscribe-third-party'].includes(

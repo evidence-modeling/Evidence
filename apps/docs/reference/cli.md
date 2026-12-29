@@ -129,7 +129,7 @@ evidence story --export
 
 ### 查阅故事同步与接口下线
 
-用 `evidence story sync-reads` 刷新 `.evidence/model/read-stories/` 下的自动生成故事，手写的 `authored` 故事会保留。
+用 `evidence story sync-reads` 刷新自动生成的独立查阅故事。命令只管理 `origin: "ai_derived"` 且所有步骤都是 `read` 或 `list` 的源文件：领域资源写入 `.evidence/model/domain-stories/`，履约凭证写入 `.evidence/model/fulfillment-stories/`。同步会清理不再生成的受管文件，保留手写故事（包括 `origin: "authored"`）和包含写入或签发的故事。它不改业务故事装配，也不迁移旧 `read-stories/`。见[同步实现](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-runtime/src/stories.ts)和[查询步骤参考](./dsl-schema#两类系统故事的查阅步骤)。
 
 若导出遇到 `API_CONTRACT_STORY_REMOVED`，先在工作区运行 `evidence diff --review-removals`，逐项核对方法和路径。执行 `evidence export --confirm-removal <digest>` 可确认本次下线。需要过渡期时，用 `evidence export --deprecate-removed <ISO日期>` 保留标记为废弃的操作及 `Deprecation`、`Sunset` 响应头，HAL 不再提供对应动作。
 
