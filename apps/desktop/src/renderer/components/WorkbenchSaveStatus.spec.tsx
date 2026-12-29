@@ -20,17 +20,25 @@ const callbacks = () => ({
 });
 
 describe('WorkbenchSaveStatus', () => {
-  it('keeps successful saves quiet', () => {
-    render(
-      <WorkbenchSaveStatus
-        {...callbacks()}
-        runtimeConnected
-        persistence={{ kind: 'persisted' }}
-        reloadError={null}
-      />,
-    );
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
-  });
+  it.each([
+    [false, '已保存'],
+    [true, '草稿已暂存'],
+  ])(
+    'labels the persisted project (draft: %s) without an alert',
+    (draft, text) => {
+      render(
+        <WorkbenchSaveStatus
+          {...callbacks()}
+          draft={draft}
+          runtimeConnected
+          persistence={{ kind: 'persisted' }}
+          reloadError={null}
+        />,
+      );
+      expect(screen.getByText(text)).toBeVisible();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    },
+  );
 
   it('names out-of-scope changes alongside the structural counts before discard', async () => {
     const actions = callbacks();

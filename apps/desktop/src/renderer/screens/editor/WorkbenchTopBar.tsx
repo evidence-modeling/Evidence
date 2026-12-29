@@ -1,37 +1,32 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   BookOpen,
+  ChevronDown,
   CircleHelp,
   CodeXml,
   Ellipsis,
-  Presentation,
-  PanelLeft,
-  PanelRight,
+  FolderOpen,
+  Network,
   Package,
+  PanelLeft,
+  Presentation,
   Search,
+  Settings2,
 } from 'lucide-react';
 import {
+  ariaShortcuts,
   Button,
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Separator,
-  cn,
-  ToggleGroup,
-  ToggleGroupItem,
   toast,
-  ariaShortcuts,
-  commandKeys,
-  shortcutLabel,
 } from '@evidence/desktop-ui-kit';
 import type { CommandItem } from '../../state/commandRegistry';
 import type { EditorSessionState } from '../../state/useEditorSession';
-import { SettingsButton } from '../../components/settings/SettingsButton';
 import type { EditorSurfaces } from './useEditorSurfaces';
-
-const lensTabClass =
-  'h-control-md gap-1.5 px-2 @min-[480px]/workspace:px-4 data-[state=on]:font-semibold data-[state=on]:text-primary';
 
 export const WorkbenchTopBar = ({
   state,
@@ -58,10 +53,13 @@ export const WorkbenchTopBar = ({
   modelActionsBlocked: boolean;
   commands: readonly CommandItem[];
 }) => {
+  const save = commands.find(({ id }) => id === 'model.flush');
   const palette = commands.find(({ id }) => id === 'view.palette');
   const help = commands.find(({ id }) => id === 'view.shortcuts');
+  const lens = commands.find(({ id }) => id === 'view.canvas-lens');
   const recheck = commands.find(({ id }) => id === 'diagnostics.rerun');
   const delivery = commands.find(({ id }) => id === 'delivery.contract');
+  const settings = commands.find(({ id }) => id === 'view.settings');
   const modelChecksPassed = deliveryReady && !checking && healthBlocks === 0;
   const deliveryStatus = healthBlocks
     ? `${healthBlocks} 项阻断`
@@ -70,12 +68,21 @@ export const WorkbenchTopBar = ({
       : undefined;
   const deliveryLabel = deliveryStatus ? `交付 · ${deliveryStatus}` : '交付';
   const [saving, setSaving] = useState(false);
+  const moreTrigger = useRef<HTMLButtonElement>(null);
+  const menuAction = useRef<() => void>(undefined);
+
+  // Start the action after the menu has relinquished focus. Dialogs and
+  // temporary panes can then capture the persistent button as their origin.
+  const afterMenuClose = (action: (() => void) | undefined) => () => {
+    menuAction.current = action;
+  };
   const saveDraft = async () => {
     if (!state.persistenceId || saving || state.session.isDocumentLocked())
       return;
-    const unlock = await state.pauseEdits();
     setSaving(true);
+    let unlock: (() => void) | undefined;
     try {
+      unlock = await state.pauseEdits();
       const result = await window.evidenceAPI.projects.saveDraft({
         rootPath: state.rootPath,
         persistenceId: state.persistenceId,
@@ -86,12 +93,12 @@ export const WorkbenchTopBar = ({
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '无法保存草稿。');
     } finally {
-      unlock();
+      unlock?.();
       setSaving(false);
     }
   };
   const { layout } = surfaces;
-  const { companionGraphOpen } = layout;
+  const engineering = surfaces.canvasLens === 'engineering';
   const isMac = window.evidenceAPI.system.platform === 'darwin';
   return (
     <header
@@ -101,272 +108,226 @@ export const WorkbenchTopBar = ({
         const target = event.target;
         if (
           target instanceof Element &&
-          target.closest('button, a, input, textarea, select, [role="button"]')
+          target.closest(
+            'button, a, input, textarea, select, [role="button"], [role="menuitem"]',
+          )
         )
           return;
         void window.evidenceAPI.system.toggleWindowMaximize();
       }}
-      className="evidence-drag-region grid shrink-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 border-b border-border bg-surface px-2 @min-[760px]/workspace:h-topbar-height @min-[760px]/workspace:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @min-[760px]/workspace:px-[18px]"
+      className="evidence-drag-region flex min-h-topbar-height shrink-0 items-center gap-x-3 border-b border-border bg-surface px-2 @min-[760px]/workspace:px-[18px]"
     >
       <div
         className={cn(
-          'col-span-2 flex min-w-0 items-center gap-1 @max-[480px]/workspace:col-start-1 @max-[480px]/workspace:row-start-1 @max-[480px]/workspace:pr-24 @max-[760px]/workspace:min-h-topbar-height @min-[760px]/workspace:col-span-1',
+          'flex min-w-0 flex-1 items-center gap-2',
           isMac &&
             'pl-[calc(var(--evidence-traffic-light-space)-8px)] @min-[760px]/workspace:pl-[calc(var(--evidence-traffic-light-space)-18px)]',
         )}
       >
-        <span className="flex shrink-0 items-center gap-2 text-[17px] font-bold tracking-tight">
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 28 28"
-            fill="currentColor"
-            className="size-7 text-primary"
-          >
-            <path d="M2 7 14 1l12 6-12 6zM2 11l12 6 12-6v5l-12 6L2 16zM2 20l12 6 12-6v2L14 28 2 22z" />
-          </svg>
-          <span className="hidden @min-[390px]/workspace:inline">Evidence</span>
-        </span>
-        <Separator
-          orientation="vertical"
-          className="mx-3 hidden data-[orientation=vertical]:h-5 @min-[920px]/workspace:block"
-        />
-        <span
-          className="min-w-0 truncate text-[13px] font-semibold"
-          title={state.project.name}
-        >
-          {state.project.name}
-        </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={layout.sidebarOpen ? '收起流程导航' : '展开流程导航'}
-          aria-controls="flow-navigator"
-          aria-expanded={layout.sidebarOpen}
-          data-workbench-trigger="navigator"
-          onClick={layout.toggleSidebar}
-        >
-          <PanelLeft size={14} aria-hidden="true" />
-        </Button>
-        {saveStatus}
-        {state.project.draft && (
-          <Button
-            type="button"
-            size="xs"
-            loading={saving}
-            disabled={modelActionsBlocked || !state.persistenceId}
-            className="hidden @min-[1180px]/workspace:inline-flex"
-            onClick={() => void saveDraft()}
-          >
-            保存到本地项目…
-          </Button>
-        )}
-      </div>
-      <ToggleGroup
-        type="single"
-        segmented
-        aria-label="工作台视角"
-        aria-keyshortcuts={ariaShortcuts(commandKeys.canvasLens)}
-        value={surfaces.canvasLens}
-        className="evidence-no-drag rounded-card border-2 border-muted @min-[920px]/workspace:w-[220px]"
-        title={`切换工作台视角（${shortcutLabel(commandKeys.canvasLens[0])}）`}
-        onValueChange={(value) => {
-          if (value === 'business' || value === 'engineering')
-            surfaces.setCanvasLens(value);
-        }}
-      >
-        <ToggleGroupItem
-          value="business"
-          aria-label="业务视角"
-          className={lensTabClass}
-        >
-          <BookOpen size={14} aria-hidden="true" />
-          <span>
-            业务<span className="@max-[390px]/workspace:hidden">视角</span>
-          </span>
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="engineering"
-          aria-label="工程视角"
-          className={cn(lensTabClass, 'data-[state=on]:text-dev-accent')}
-        >
-          <CodeXml size={14} aria-hidden="true" />
-          <span>
-            工程<span className="@max-[390px]/workspace:hidden">视角</span>
-          </span>
-        </ToggleGroupItem>
-      </ToggleGroup>
-      <div className="flex min-w-0 items-center justify-end gap-0.5 @max-[480px]/workspace:contents @min-[920px]/workspace:gap-1.5">
-        {(surfaces.selectedFlowId || layout.focusedReading) && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label="专注演练"
-            aria-pressed={layout.focusedReading}
-            title={
-              layout.focusedReading ? '恢复完整导航' : '只显示当前流程和分幕'
-            }
-            className="evidence-no-drag @max-[480px]/workspace:col-start-2 @max-[480px]/workspace:row-start-1 @max-[480px]/workspace:me-14 @max-[480px]/workspace:justify-self-end"
-            onClick={layout.toggleFocusedReading}
-          >
-            <Presentation aria-hidden="true" />
-            <span className="hidden @min-[1280px]/workspace:inline">
-              专注演练
-            </span>
-          </Button>
-        )}
-        {pendingAssumptionCount > 0 && (
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            onClick={onNextAssumption}
-            title="定位下一条待确认假设"
-            className="hidden shrink-0 tabular-nums @min-[920px]/workspace:inline-flex"
-          >
-            待确认 {pendingAssumptionCount}
-          </Button>
-        )}
-        <div className="contents @max-[480px]/workspace:col-span-2 @max-[480px]/workspace:col-start-1 @max-[480px]/workspace:row-start-1 @max-[480px]/workspace:flex @max-[480px]/workspace:justify-self-end">
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            onClick={palette?.perform}
-            aria-label="打开快速命令"
-            aria-keyshortcuts={palette?.keys && ariaShortcuts(palette.keys)}
-            data-workbench-trigger="commands"
-            title="搜索命令与业务对象"
-          >
-            <Search size={14} aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            aria-haspopup="dialog"
-            aria-label="工作台快捷键"
-            title="工作台快捷键"
-            onClick={help?.perform}
-          >
-            <CircleHelp size={14} aria-hidden="true" />
-          </Button>
-        </div>
-        <div className="contents @max-[480px]/workspace:flex @max-[480px]/workspace:items-center @max-[480px]/workspace:justify-end @max-[480px]/workspace:gap-0.5">
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            aria-label={companionGraphOpen ? '收起伴随图' : '展开伴随图'}
-            aria-controls="workbench-canvas"
-            aria-expanded={companionGraphOpen}
-            data-workbench-trigger="companion"
-            onClick={layout.toggleCompanionGraph}
-          >
-            <PanelRight size={14} aria-hidden="true" />
-          </Button>
-          <SettingsButton />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="更多工作台操作"
-                className="evidence-no-drag"
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`项目文件：${state.project.name}`}
+              title={state.project.name}
+              data-workbench-trigger="project"
+              className="evidence-no-drag min-w-0 shrink gap-1.5 px-2 font-semibold data-[state=open]:bg-muted"
+            >
+              <FolderOpen
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground"
+              />
+              <span className="truncate">{state.project.name}</span>
+              <ChevronDown
+                aria-hidden="true"
+                className="size-3 shrink-0 text-muted-foreground"
+              />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {state.project.draft ? (
+              <DropdownMenuItem
+                disabled={modelActionsBlocked || !state.persistenceId || saving}
+                onSelect={() => void saveDraft()}
               >
-                <Ellipsis size={14} aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+                保存到本地项目…
+              </DropdownMenuItem>
+            ) : (
               <DropdownMenuItem
                 onSelect={() =>
                   void window.evidenceAPI.projects
-                    .openSecondEditor(state.rootPath)
-                    .catch(() => toast.error('无法打开第二个编辑窗口。'))
+                    .revealInFinder(state.rootPath)
+                    .catch(() => toast.error('无法显示项目目录。'))
                 }
               >
-                在新窗口打开当前项目
+                显示项目目录
               </DropdownMenuItem>
-              {state.project.draft && (
-                <DropdownMenuItem
-                  disabled={
-                    modelActionsBlocked || !state.persistenceId || saving
-                  }
-                  onSelect={() => void saveDraft()}
-                >
-                  保存到本地项目…
-                </DropdownMenuItem>
-              )}
-              {pendingAssumptionCount > 0 && (
-                <DropdownMenuItem
-                  disabled={!onNextAssumption}
-                  onSelect={onNextAssumption}
-                >
-                  待确认 {pendingAssumptionCount}
-                </DropdownMenuItem>
-              )}
+            )}
+            {save && (
               <DropdownMenuItem
-                disabled={!recheck || recheck.disabled}
-                onSelect={() => void recheck?.perform()}
+                disabled={save.disabled}
+                aria-keyshortcuts={save.keys && ariaShortcuts(save.keys)}
+                onSelect={() => void save.perform?.()}
               >
-                {recheck?.title}
+                {save.title}
               </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Separator
-            orientation="vertical"
-            className="mx-1 hidden data-[orientation=vertical]:h-5 @min-[920px]/workspace:block"
-          />
+            )}
+            <DropdownMenuItem
+              onSelect={() =>
+                void window.evidenceAPI.projects
+                  .openSecondEditor(state.rootPath)
+                  .catch(() => toast.error('无法打开第二个编辑窗口。'))
+              }
+            >
+              在新窗口打开当前项目
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {saveStatus}
+      </div>
+      <div className="flex shrink-0 items-center justify-end gap-1">
+        {engineering && (
           <Button
             type="button"
-            size="md"
-            variant="delivery"
-            aria-haspopup="dialog"
-            aria-label={deliveryLabel}
-            title={
-              deliveryProgress
-                ? `${deliveryLabel} · 当前流程示例数据齐备 ${deliveryProgress} 步`
-                : deliveryStatus
-                  ? deliveryLabel
-                  : '打开交付中心'
-            }
-            aria-expanded={surfaces.deliveryOpen}
-            data-workbench-trigger="delivery"
-            aria-keyshortcuts={delivery?.keys && ariaShortcuts(delivery.keys)}
-            onClick={delivery?.perform}
+            size="sm"
+            variant="outline"
+            className="evidence-no-drag"
+            aria-label="返回业务视角"
+            aria-keyshortcuts={lens?.keys && ariaShortcuts(lens.keys)}
+            onClick={() => {
+              surfaces.toggleCanvasLens();
+              moreTrigger.current?.focus({ preventScroll: true });
+            }}
           >
-            <Package size={14} aria-hidden="true" data-icon="inline-start" />
-            <span className="hidden @min-[480px]/workspace:inline">
-              交付
-              {deliveryStatus && (
-                <span className="hidden tabular-nums @min-[1180px]/workspace:inline">
-                  {' · '}
-                  {deliveryStatus}
-                </span>
-              )}
+            <BookOpen aria-hidden="true" className="size-4" />
+            <span className="hidden @min-[620px]/workspace:inline">
+              返回业务视角
             </span>
-            {healthBlocks > 0 && (
-              <span
-                aria-hidden="true"
-                className="tabular-nums @min-[1180px]/workspace:hidden"
-              >
-                {healthBlocks}
-              </span>
-            )}
-            <span
-              aria-hidden="true"
-              className={cn(
-                'size-1.5 rounded-full',
-                healthBlocks
-                  ? 'bg-destructive'
-                  : modelChecksPassed
-                    ? 'bg-success'
-                    : 'bg-warning',
-              )}
-            />
           </Button>
-        </div>
+        )}
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          onClick={palette?.perform}
+          aria-label="打开快速命令"
+          aria-keyshortcuts={palette?.keys && ariaShortcuts(palette.keys)}
+          data-workbench-trigger="commands"
+          title="搜索命令与业务对象"
+        >
+          <Search size={16} aria-hidden="true" />
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              ref={moreTrigger}
+              variant="ghost"
+              size="icon"
+              aria-label="更多工作台操作"
+              title="更多工作台操作"
+              data-workbench-trigger="more"
+              className="evidence-no-drag data-[state=open]:bg-muted"
+            >
+              <Ellipsis size={16} aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            onCloseAutoFocus={(event) => {
+              const action = menuAction.current;
+              if (!action) return;
+              menuAction.current = undefined;
+              event.preventDefault();
+              moreTrigger.current?.focus({ preventScroll: true });
+              action();
+            }}
+          >
+            {!engineering && (
+              <DropdownMenuItem
+                aria-keyshortcuts={lens?.keys && ariaShortcuts(lens.keys)}
+                onSelect={afterMenuClose(surfaces.toggleCanvasLens)}
+              >
+                <CodeXml aria-hidden="true" />
+                工程视角
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem
+              data-workbench-trigger="companion"
+              aria-controls="workbench-canvas"
+              onSelect={afterMenuClose(layout.toggleCompanionGraph)}
+            >
+              <Network aria-hidden="true" />
+              {layout.companionGraphOpen ? '收起伴随图' : '展开伴随图'}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              data-workbench-trigger="navigator"
+              aria-controls="flow-navigator"
+              onSelect={afterMenuClose(layout.toggleSidebar)}
+            >
+              <PanelLeft aria-hidden="true" />
+              {layout.sidebarOpen ? '收起流程导航' : '展开流程导航'}
+            </DropdownMenuItem>
+            {(surfaces.selectedFlowId || layout.focusedReading) && (
+              <DropdownMenuItem
+                onSelect={afterMenuClose(layout.toggleFocusedReading)}
+              >
+                <Presentation aria-hidden="true" />
+                {layout.focusedReading ? '退出专注演练' : '专注演练'}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={!delivery || delivery.disabled}
+              aria-haspopup="dialog"
+              data-workbench-trigger="delivery"
+              aria-keyshortcuts={delivery?.keys && ariaShortcuts(delivery.keys)}
+              title={
+                deliveryProgress
+                  ? `${deliveryLabel} · 当前流程示例数据齐备 ${deliveryProgress} 步`
+                  : deliveryLabel
+              }
+              onSelect={afterMenuClose(delivery?.perform)}
+            >
+              <Package aria-hidden="true" />
+              {deliveryLabel}
+            </DropdownMenuItem>
+            {pendingAssumptionCount > 0 && (
+              <DropdownMenuItem
+                disabled={!onNextAssumption}
+                onSelect={afterMenuClose(onNextAssumption)}
+              >
+                待确认 {pendingAssumptionCount}
+              </DropdownMenuItem>
+            )}
+            {recheck && (
+              <DropdownMenuItem
+                disabled={recheck.disabled}
+                onSelect={afterMenuClose(recheck.perform)}
+              >
+                {recheck.title}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={!settings || settings.disabled}
+              aria-haspopup="dialog"
+              aria-keyshortcuts={settings?.keys && ariaShortcuts(settings.keys)}
+              onSelect={afterMenuClose(settings?.perform)}
+            >
+              <Settings2 aria-hidden="true" />
+              打开设置
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!help || help.disabled}
+              aria-haspopup="dialog"
+              onSelect={afterMenuClose(help?.perform)}
+            >
+              <CircleHelp aria-hidden="true" />
+              工作台快捷键
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </header>
   );

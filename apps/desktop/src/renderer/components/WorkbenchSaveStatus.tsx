@@ -12,13 +12,16 @@ import {
 } from '@evidence/desktop-ui-kit';
 
 import { useState } from 'react';
+import type { PersistenceState } from '@evidence/desktop-contracts/projects';
+import { CircleCheck } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { diffDomainModels } from '@evidence/model-core';
 import { equalJsonData, isDomainModelDocumentShape } from '@evidence/schema';
 import type { EditorSessionState } from '../state/useEditorSession';
 
 interface WorkbenchSaveStatusProps {
-  persistence: import('@evidence/desktop-contracts/projects').PersistenceState;
+  persistence: PersistenceState;
+  draft?: boolean;
   runtimeConnected: boolean;
   reloadError: string | null;
   workspace: Pick<
@@ -133,15 +136,19 @@ function DiskComparison({
 
 export const WorkbenchSaveStatus = ({
   persistence,
+  draft,
   runtimeConnected,
   reloadError,
   workspace,
   onReload,
   onRetryPersistence,
 }: WorkbenchSaveStatusProps) =>
-  runtimeConnected &&
-  persistence.kind === 'persisted' &&
-  !reloadError ? null : (
+  runtimeConnected && persistence.kind === 'persisted' && !reloadError ? (
+    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground">
+      <CircleCheck size={13} aria-hidden="true" className="text-success" />
+      {draft ? '草稿已暂存' : '已保存'}
+    </span>
+  ) : (
     <div className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
       <span
         role="status"

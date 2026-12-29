@@ -108,7 +108,7 @@ export function useWorkbenchHandoff({
       { kind: 'debug', flowId, intent },
       () =>
         latestDeliveryDebugAnalysis.current === deliveryDebugAnalysis &&
-        openStepDebug(flowId, intent, '[data-workbench-trigger="delivery"]'),
+        openStepDebug(flowId, intent, '[data-workbench-trigger="more"]'),
     );
   };
 

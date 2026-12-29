@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { DomainFocusCanvas } from '@evidence/desktop-feature-canvas';
 import { primaryNodeIdOf } from '@evidence/model-session/view';
 import { Button } from '@evidence/desktop-ui-kit';
@@ -66,6 +67,10 @@ export function EditorCompanion({
   const { liveModel } = modeling;
   const { story } = playback;
   const { graphFlow, graphDebugStep } = stepInfo;
+  // Avoid constructing the canvas in the default business layout, but keep
+  // its viewport and selection mounted after the user has opened it once.
+  const [canvasVisited, setCanvasVisited] = useState(layout.companionGraphOpen);
+  if (layout.companionGraphOpen && !canvasVisited) setCanvasVisited(true);
   return (
     <CompanionGraphPane
       contentRef={layout.companionPane.ref}
@@ -79,7 +84,7 @@ export function EditorCompanion({
       onClose={() => {
         layout.toggleCompanionGraph();
         workspaceRef.current
-          ?.querySelector<HTMLElement>('[data-workbench-trigger="companion"]')
+          ?.querySelector<HTMLElement>('[data-workbench-trigger="more"]')
           ?.focus({ preventScroll: true });
       }}
       range={
@@ -134,102 +139,104 @@ export function EditorCompanion({
             正在计算诊断…
           </p>
         )}
-      <div className="h-full min-h-0">
-        <EditorCanvasStage
-          onViewConcept={glossaryNav.glossary.view}
-          chain={{
-            enabled: debug.chain.enabled,
-            busy: debug.chain.busy,
-            snapshot: debug.chain.snapshot,
-            network: hub.currentAnalysis?.preview.network,
-            focusedStep:
-              debug.chain.focusedStep ?? debug.chainTarget?.ref ?? null,
-            activeTarget: debug.chainTarget,
-            focusStep: debug.chain.focusStep,
-            openStep:
-              checks.deliveryDebugAnalysis && graphFlow
-                ? (step) =>
+      {canvasVisited && (
+        <div className="h-full min-h-0">
+          <EditorCanvasStage
+            onViewConcept={glossaryNav.glossary.view}
+            chain={{
+              enabled: debug.chain.enabled,
+              busy: debug.chain.busy,
+              snapshot: debug.chain.snapshot,
+              network: hub.currentAnalysis?.preview.network,
+              focusedStep:
+                debug.chain.focusedStep ?? debug.chainTarget?.ref ?? null,
+              activeTarget: debug.chainTarget,
+              focusStep: debug.chain.focusStep,
+              openStep:
+                checks.deliveryDebugAnalysis && graphFlow
+                  ? (step) =>
+                      debug.openStepDebug(
+                        graphFlow.storyId,
+                        {
+                          mode: 'positive',
+                          stepRef: step.ref,
+                          routeId: step.routeId,
+                        },
+                        '[data-workbench-trigger="more"]',
+                      )
+                  : undefined,
+            }}
+            domainFocus={
+              stage.domain && (
+                <DomainFocusCanvas
+                  graph={state.graph}
+                  contextRef={stage.domain.contextRef}
+                  selection={primaryNodeIdOf(state.selection)}
+                  routes={hub.delivery.analysis?.candidateRoutes}
+                  onExit={surfaces.exitDomain}
+                  onSelect={state.session.select}
+                  onDelivery={showDelivery}
+                  engineering={checks.engineering}
+                  onToggleLens={surfaces.toggleCanvasLens}
+                />
+              )
+            }
+            state={state}
+            surfaces={surfaces}
+            navigation={canvas.navigation}
+            modeling={modeling}
+            playback={playback}
+            diagnostics={checks.diagnostics}
+            onOpenIssues={repairs.openCanvasIssues}
+            quickMutate={canvas.quickMutate}
+            routeLabels={health.routeLabels}
+            diagnosticsAvailable={checks.sensors.report !== null}
+            onRetryLayout={retryLayout}
+            onGraphStep={stepInfo.selectGraphStep}
+            readingRouteLabel={stepInfo.readingRouteLabel}
+            storyScenes={canvas.storyScenes}
+            activeField={annotations.activeField}
+            traceHop={annotations.traceHop}
+            readingScene={
+              !story.stale && story.scene?.stepIndex === surfaces.activeFlowStep
+                ? story.scene
+                : undefined
+            }
+            onOpenStepDebug={
+              graphFlow && graphDebugStep
+                ? () =>
                     debug.openStepDebug(
                       graphFlow.storyId,
-                      {
-                        mode: 'positive',
-                        stepRef: step.ref,
-                        routeId: step.routeId,
-                      },
-                      '[data-workbench-trigger="companion"]',
+                      graphDebugStep,
+                      '[data-workbench-trigger="more"]',
                     )
-                : undefined,
-          }}
-          domainFocus={
-            stage.domain && (
-              <DomainFocusCanvas
-                graph={state.graph}
-                contextRef={stage.domain.contextRef}
-                selection={primaryNodeIdOf(state.selection)}
-                routes={hub.delivery.analysis?.candidateRoutes}
-                onExit={surfaces.exitDomain}
-                onSelect={state.session.select}
-                onDelivery={showDelivery}
-                engineering={checks.engineering}
-                onToggleLens={surfaces.toggleCanvasLens}
-              />
-            )
-          }
-          state={state}
-          surfaces={surfaces}
-          navigation={canvas.navigation}
-          modeling={modeling}
-          playback={playback}
-          diagnostics={checks.diagnostics}
-          onOpenIssues={repairs.openCanvasIssues}
-          quickMutate={canvas.quickMutate}
-          routeLabels={health.routeLabels}
-          diagnosticsAvailable={checks.sensors.report !== null}
-          onRetryLayout={retryLayout}
-          onGraphStep={stepInfo.selectGraphStep}
-          readingRouteLabel={stepInfo.readingRouteLabel}
-          storyScenes={canvas.storyScenes}
-          activeField={annotations.activeField}
-          traceHop={annotations.traceHop}
-          readingScene={
-            !story.stale && story.scene?.stepIndex === surfaces.activeFlowStep
-              ? story.scene
-              : undefined
-          }
-          onOpenStepDebug={
-            graphFlow && graphDebugStep
-              ? () =>
-                  debug.openStepDebug(
-                    graphFlow.storyId,
-                    graphDebugStep,
-                    '[data-workbench-trigger="companion"]',
+                : undefined
+            }
+            onNavigateGraphStory={(flowId, sequence, label) => {
+              const step = playback.localFlows
+                .find((flow) => flow.flowId === flowId)
+                ?.steps.find((step) => step.sequence === sequence);
+              if (step)
+                canvas.locateGraphStory({ flowId, stepKey: step.ref }, label);
+            }}
+            storyLocationAction={
+              tool.visit?.target.kind === 'entity'
+                ? returnPath.toolReturnButton
+                : state.selection.kind === 'entities' &&
+                  state.selection.nodeIds.length === 1 && (
+                    <EntityStoryLocation
+                      key={state.selection.primaryId}
+                      label="定位关联故事"
+                      targets={canvas.entityStoryTargets.get(
+                        state.selection.primaryId,
+                      )}
+                      onLocate={(target) => canvas.locateGraphStory(target)}
+                    />
                   )
-              : undefined
-          }
-          onNavigateGraphStory={(flowId, sequence, label) => {
-            const step = playback.localFlows
-              .find((flow) => flow.flowId === flowId)
-              ?.steps.find((step) => step.sequence === sequence);
-            if (step)
-              canvas.locateGraphStory({ flowId, stepKey: step.ref }, label);
-          }}
-          storyLocationAction={
-            tool.visit?.target.kind === 'entity'
-              ? returnPath.toolReturnButton
-              : state.selection.kind === 'entities' &&
-                state.selection.nodeIds.length === 1 && (
-                  <EntityStoryLocation
-                    key={state.selection.primaryId}
-                    label="定位关联故事"
-                    targets={canvas.entityStoryTargets.get(
-                      state.selection.primaryId,
-                    )}
-                    onLocate={(target) => canvas.locateGraphStory(target)}
-                  />
-                )
-          }
-        />
-      </div>
+            }
+          />
+        </div>
+      )}
     </CompanionGraphPane>
   );
 }

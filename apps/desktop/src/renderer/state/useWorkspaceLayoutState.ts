@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import type { WorkbenchLens } from './useWorkbenchLens';
 import {
   MAX_COMPANION_PERCENT,
   MIN_COMPANION_WIDTH,
@@ -43,11 +44,15 @@ function usePaneWidth(open: boolean, target: string) {
 
 type Side = 'navigator' | 'companion';
 
-export const useWorkspaceLayoutState = (chainDebugOpen = false) => {
+export const useWorkspaceLayoutState = (
+  lens: WorkbenchLens = 'business',
+  chainDebugOpen = false,
+) => {
   const { width, workspaceRef } = useWorkspaceWidth();
   const navigatorTemporary = width < NAVIGATOR_BREAKPOINT;
   const companionTemporary = width < COMPANION_BREAKPOINT;
-  const narrowWithChain = width < CHAIN_BREAKPOINT && chainDebugOpen;
+  const narrowWithChain =
+    width < CHAIN_BREAKPOINT && chainDebugOpen && lens === 'engineering';
   const [overlay, setOverlay] = useState<Side | null>(null);
   const [navigatorOverride, setNavigatorWidth] = useState<number>();
   const [companionOverride, setCompanionWidth] = useState<number>();
@@ -57,19 +62,29 @@ export const useWorkspaceLayoutState = (chainDebugOpen = false) => {
     ? 208
     : (navigatorOverride ?? defaults.navigator);
   const companionWidth = companionOverride ?? defaults.companion;
-  const [navigatorPinned, setNavigatorPinned] = useState(true);
-  const [companionPinned, setCompanionPinned] = useState(true);
+  const [navigatorPins, setNavigatorPins] = useState<
+    Partial<Record<WorkbenchLens, boolean>>
+  >({});
+  const [companionPins, setCompanionPins] = useState<
+    Partial<Record<WorkbenchLens, boolean>>
+  >({});
+  const navigatorPinned = navigatorPins[lens] ?? true;
+  const companionPinned = companionPins[lens] ?? lens === 'engineering';
 
   useLayoutEffect(() => {
-    setOverlay(null);
+    setOverlay((current) => {
+      if (current === 'navigator' && !navigatorTemporary) return null;
+      if (current === 'companion' && !companionTemporary) return null;
+      return current;
+    });
   }, [navigatorTemporary, companionTemporary]);
   useLayoutEffect(() => {
     if (narrowWithChain) {
       setFocusedReading(false);
-      setNavigatorPinned(false);
+      setNavigatorPins((pins) => ({ ...pins, [lens]: false }));
       setOverlay(null);
     }
-  }, [narrowWithChain]);
+  }, [lens, narrowWithChain]);
 
   const sidebarDocked =
     !navigatorTemporary && (focusedReading || navigatorPinned);
@@ -83,31 +98,42 @@ export const useWorkspaceLayoutState = (chainDebugOpen = false) => {
     if (navigatorTemporary) setOverlay('navigator');
     else {
       setOverlay(null);
-      setNavigatorPinned(true);
+      setNavigatorPins((pins) =>
+        pins[lens] === false ? { ...pins, [lens]: true } : pins,
+      );
     }
-  }, [navigatorTemporary]);
+  }, [lens, navigatorTemporary]);
   const toggleSidebar = useCallback(() => {
     if (focusedReading && !navigatorTemporary) {
       setFocusedReading(false);
-      setNavigatorPinned(false);
+      setNavigatorPins((pins) => ({ ...pins, [lens]: false }));
       return;
     }
     if (navigatorTemporary)
       setOverlay((current) => (current === 'navigator' ? null : 'navigator'));
     else {
       if (!sidebarOpen) setOverlay(null);
-      setNavigatorPinned((open) => !open);
+      setNavigatorPins((pins) => ({ ...pins, [lens]: !(pins[lens] ?? true) }));
     }
-  }, [focusedReading, navigatorTemporary, sidebarOpen]);
+  }, [focusedReading, lens, navigatorTemporary, sidebarOpen]);
   const openCompanionGraph = useCallback(() => {
     if (companionTemporary) setOverlay('companion');
-    else setCompanionPinned(true);
-  }, [companionTemporary]);
+    else
+      setCompanionPins((pins) =>
+        (pins[lens] ?? lens === 'engineering')
+          ? pins
+          : { ...pins, [lens]: true },
+      );
+  }, [companionTemporary, lens]);
   const toggleCompanionGraph = useCallback(() => {
     if (companionTemporary)
       setOverlay((current) => (current === 'companion' ? null : 'companion'));
-    else setCompanionPinned((open) => !open);
-  }, [companionTemporary]);
+    else
+      setCompanionPins((pins) => ({
+        ...pins,
+        [lens]: !(pins[lens] ?? lens === 'engineering'),
+      }));
+  }, [companionTemporary, lens]);
   const closeOverlay = useCallback(() => setOverlay(null), []);
 
   const navigatorReserve =

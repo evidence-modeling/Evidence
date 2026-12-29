@@ -22,9 +22,19 @@ export function useWorkbenchOverlay({
       ? 'companion'
       : null;
   const previousOverlay = useRef(activeOverlay);
+  const overlayOrigin = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    if (activeOverlay) closePaneRef.current?.focus({ preventScroll: true });
-    else if (navigatorHandoff.current) {
+    if (activeOverlay) {
+      if (!previousOverlay.current) {
+        const origin = document.activeElement;
+        overlayOrigin.current =
+          origin instanceof HTMLElement &&
+          workspaceRef.current?.contains(origin)
+            ? origin
+            : null;
+      }
+      closePaneRef.current?.focus({ preventScroll: true });
+    } else if (navigatorHandoff.current) {
       if (
         !workspaceRef.current
           ?.querySelector('[data-workbench-story-reading]')
@@ -36,12 +46,19 @@ export function useWorkbenchOverlay({
           )
           ?.focus({ preventScroll: true });
       navigatorHandoff.current = false;
-    } else if (previousOverlay.current)
-      workspaceRef.current
-        ?.querySelector<HTMLElement>(
-          `[data-workbench-trigger="${previousOverlay.current}"]`,
-        )
-        ?.focus({ preventScroll: true });
+    } else if (previousOverlay.current) {
+      const origin = overlayOrigin.current;
+      if (
+        origin?.isConnected &&
+        !origin.closest('[hidden], [inert], :disabled')
+      )
+        origin.focus({ preventScroll: true });
+      if (!origin || document.activeElement !== origin)
+        workspaceRef.current
+          ?.querySelector<HTMLElement>('[data-workbench-trigger="more"]')
+          ?.focus({ preventScroll: true });
+    }
+    if (!activeOverlay) overlayOrigin.current = null;
     previousOverlay.current = activeOverlay;
   }, [activeOverlay, workspaceRef, navigatorHandoff]);
   useLayoutEffect(() => {
