@@ -16,6 +16,64 @@ import { rehearse } from './rehearse.js';
 const base = { revision: 1, digest: 'a'.repeat(64) };
 const scope = { contexts: 'all', createContexts: false } as const;
 
+it('discovers a narrative draft only with full visibility and never reports it as verified', async () => {
+  const model = createRehearsablePaymentModel();
+  model.businessStories = [
+    {
+      type: 'business_story',
+      id: 'consider',
+      title: '小林考虑购买',
+      provenance: 'simulation',
+      inputs: {},
+      scenes: [
+        {
+          id: 'think',
+          kind: 'narrative',
+          sectionId: 'think',
+          title: '决定',
+          text: '小林想再考虑一下。',
+        },
+      ],
+    },
+  ];
+  const refs = new References();
+  const query = { view: 'search', query: '小林考虑购买', limit: 10 } as const;
+  const result = ModelingInspectResponseSchema.parse(
+    await inspect('', model, base, scope, refs, query, new Map()),
+  );
+  if (result.status !== 'ok' || result.data.view !== 'search')
+    throw Error('Missing story catalog');
+  expect(result.data.items).toMatchObject([
+    { title: '小林考虑购买', provenance: 'simulation' },
+  ]);
+  const ref = result.data.items[0]!.ref;
+  if (ref.kind !== 'story') throw Error('Missing story handle');
+  expect(
+    ModelingRehearseResponseSchema.parse(
+      rehearse(
+        model,
+        { ref: { kind: 'story', id: ref.id }, base, mode: 'replay' },
+        refs,
+      ),
+    ),
+  ).toMatchObject({
+    status: 'ok',
+    passed: false,
+    compiledCount: 0,
+    totalCount: 0,
+  });
+  expect(
+    await inspect(
+      '',
+      model,
+      base,
+      { ...scope, contexts: [] },
+      refs,
+      query,
+      new Map(),
+    ),
+  ).toMatchObject({ data: { items: [] } });
+});
 function installmentFixture() {
   const fixture = createFinanceReplayFixture('installments');
   const { model } = fixture;

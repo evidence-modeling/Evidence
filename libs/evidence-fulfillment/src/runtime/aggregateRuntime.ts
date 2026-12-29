@@ -4,6 +4,8 @@ import {
   aggregateTree,
   createDomainGraph,
   deriveValues,
+  matchesRuleBinding,
+  type DomainGraph,
   type RuleFact,
 } from '@evidence/model-core';
 import {
@@ -25,14 +27,23 @@ import { childShape } from '../delivery/routeAddressing.js';
 import { fieldFor } from '../delivery/fieldOrigin.js';
 
 type Values = Record<string, unknown>;
+const addressedOperations: readonly string[] = [
+  'create',
+  'read',
+  'update',
+  'replace',
+  'delete',
+];
 export interface AggregateCommand {
-  operation: DomainOperation;
+  operation: Exclude<DomainOperation, 'list'>;
   entityRef: string;
   /** IDs from root to parent for creation, or root to target otherwise. */
   address: readonly string[];
   actingRoleRef: string;
   actor: string;
   values?: Values;
+  /** Explicit trusted rehearsal bindings for named guard inputs. */
+  facts?: Readonly<Record<string, RuleFact>>;
   ifMatch?: string;
   /** Required when a derivation binds the business clock. */
   asOf?: string;
@@ -47,7 +58,7 @@ interface Instance {
 }
 interface Aggregate {
   root: Instance;
-  owner: string;
+  owner?: string;
   version: number;
   etag: string;
 }
@@ -79,11 +90,13 @@ export function prepareAggregateRuntime(
   model: DomainModelDocument,
   {
     ownershipRejectionStatus = fixedProblem('role.forbidden').status,
+    graph = createDomainGraph(model),
   }: {
     ownershipRejectionStatus?: OwnershipRejectionStatus;
+    graph?: DomainGraph;
   } = {},
 ) {
-  const index = indexAggregateModel(model);
+  const index = indexAggregateModel(model, graph);
   const ownershipRejection = ownershipRejectionContract(
     ownershipRejectionStatus,
   );
@@ -91,8 +104,7 @@ export function prepareAggregateRuntime(
     bindAggregateRuntime(index, generateId, ownershipRejection);
 }
 
-function indexAggregateModel(model: DomainModelDocument) {
-  const graph = createDomainGraph(model);
+function indexAggregateModel(model: DomainModelDocument, graph: DomainGraph) {
   const nodes = aggregateTree(model, undefined, graph.domainHierarchyOf);
   const childrenByParent = Map.groupBy(
     nodes.values(),
@@ -103,7 +115,7 @@ function indexAggregateModel(model: DomainModelDocument) {
     (rule) => rule.target.entityRef,
   );
   const integerFields = new Map<string, [string, 'int' | 'uint'][]>();
-  for (const { entity } of nodes.values()) {
+  for (const entity of model.entities) {
     let fields: [string, 'int' | 'uint'][] | undefined;
     for (const { name, valueType } of entity.attributes ?? [])
       if (valueType === 'int' || valueType === 'uint')
@@ -238,6 +250,8 @@ function bindAggregateRuntime(
   function apply(command: AggregateCommand, commit: boolean): AggregateResult {
     const { operation, entityRef, address, actingRoleRef, actor, ifMatch } =
       command;
+    if (!addressedOperations.includes(operation))
+      return fail(fixedProblem('input.invalid'));
     const node = nodes.get(entityRef);
     const create = operation === 'create';
     const reading = operation === 'read';
@@ -416,6 +430,14 @@ function bindAggregateRuntime(
       };
       for (const [alias, binding] of Object.entries(rule.bindings)) {
         if (Object.hasOwn(activation, alias) || !('ref' in binding)) continue;
+        const selected = command.facts?.[alias];
+        if (selected) {
+          if (!matchesRuleBinding(graph, selected.entityRef, binding.ref))
+            return false;
+          const value = guardValues(selected.entityRef, { ...selected.values });
+          activation[alias] = binding.cardinality === 'many' ? [value] : value;
+          continue;
+        }
         if (binding.cardinality === 'many') {
           const matches: Values[] = [];
           for (const [record, value] of all)
@@ -485,7 +507,12 @@ function bindAggregateRuntime(
       const key = keyOf(node.rootRef, root.id);
       if (removeRoot) store.delete(key);
       else
-        store.set(key, { root, owner: current?.owner ?? actor, version, etag });
+        store.set(key, {
+          root,
+          owner: current ? current.owner : actor,
+          version,
+          etag,
+        });
       if (create) serial++;
     }
     return {
@@ -517,6 +544,74 @@ function bindAggregateRuntime(
       .filter((child) => child.entityRef === entityRef)
       .map(copy);
   }
+  /** Load an already existing resource without replaying its historical writes. */
+  function seed(
+    entityRef: string,
+    address: readonly string[],
+    data: Readonly<Values>,
+    owner?: string,
+  ): void {
+    const node = nodes.get(entityRef);
+    const id = address.at(-1);
+    if (!node || address.length !== node.path.length || !id)
+      throw new Error(`Invalid resource fixture address for '${entityRef}'.`);
+    const key = keyOf(node.rootRef, address[0]!);
+    const aggregate = store.get(key);
+    const parent =
+      node.parentRef &&
+      findInstance(aggregate?.root, node.path, address.slice(0, -1));
+    if (node.parentRef && !parent)
+      throw new Error(`Missing resource fixture parent for '${id}'.`);
+    if (aggregate && owner !== undefined && owner !== aggregate.owner)
+      throw new Error(`Fixture '${id}' cannot change its aggregate owner.`);
+    if (
+      parent
+        ? parent.children.some(
+            (item) =>
+              item.entityRef === entityRef &&
+              (item.id === id || singleton.has(entityRef)),
+          )
+        : aggregate
+    )
+      throw new Error(`Duplicate resource fixture '${id}'.`);
+    if (Object.hasOwn(data, 'id') && data.id !== id)
+      throw new Error(`Conflicting fixture identity '${id}'.`);
+    const attributes = node.entity.attributes ?? [];
+    for (const name of Object.keys(data))
+      if (
+        name !== 'id' &&
+        !attributes.some((attribute) => attribute.name === name)
+      )
+        throw new Error(`Unknown fixture field '${name}' on '${id}'.`);
+    for (const attribute of attributes) {
+      const value = attribute.name === 'id' ? id : data[attribute.name];
+      if (
+        value === undefined
+          ? attribute.required
+          : !HTTP_VALUE_SCHEMAS[attribute.valueType ?? 'string'].safeParse(
+              value,
+            ).success
+      )
+        throw new Error(
+          `Invalid or missing fixture field '${attribute.name}' on '${id}'.`,
+        );
+    }
+    const instance: Instance = {
+      id,
+      entityRef,
+      values: structuredClone({ ...data, id }),
+      children: [],
+    };
+    if (parent) parent.children.push(instance);
+    const root = aggregate?.root ?? instance;
+    const version = aggregate?.version ?? 1;
+    store.set(key, {
+      root,
+      owner: aggregate ? aggregate.owner : owner,
+      version,
+      etag: tag(root, version),
+    });
+  }
   // A singleton's URI names its slot. Commands still address the concrete
   // instance, including implicit parents of deeper collection resources.
   function resolveAddress(
@@ -545,6 +640,14 @@ function bindAggregateRuntime(
         : invariantRoots.has(nodes.get(entityRef)?.rootRef ?? '');
     },
     list,
+    seed,
+    nodeOf: (entityRef: string) => nodes.get(entityRef),
+    ownerOf(entityRef: string, address: readonly string[]) {
+      const node = nodes.get(entityRef);
+      return (
+        node && address[0] && store.get(keyOf(node.rootRef, address[0]))?.owner
+      );
+    },
     resolveAddress,
   };
 }

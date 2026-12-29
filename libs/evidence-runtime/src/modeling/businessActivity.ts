@@ -116,7 +116,13 @@ export function describeRead(
     const key = refs.resolve(r);
     if (!key) return;
     if (r.kind === 'model') return doc.manifest.name;
-    if (r.kind === 'story') return doc.stories.find((s) => s.id === key)?.title;
+    if (r.kind === 'story')
+      return (
+        doc.stories.find((s) => s.id === key)?.title ??
+        doc.businessStories?.find((s) => s.id === key)?.title ??
+        doc.domainStories?.find((s) => s.id === key)?.title ??
+        doc.readStories.find((s) => s.id === key)?.title
+      );
     if (r.kind === 'journey')
       return doc.journeys.find((j) => j.id === key)?.title;
     if (r.kind === 'rule')
@@ -409,7 +415,14 @@ export function describePlan(
       names.set(e.id, e.label);
       names.set(e.key, e.label);
     }
-    for (const s of [...doc.stories, ...doc.journeys]) names.set(s.id, s.title);
+    for (const stories of [
+      doc.stories,
+      doc.journeys,
+      doc.businessStories,
+      doc.domainStories,
+      doc.readStories,
+    ])
+      for (const story of stories ?? []) names.set(story.id, story.title);
     for (const r of [...doc.rules, ...doc.relationships])
       names.set(r.id, r.label);
   }

@@ -1,13 +1,17 @@
 import {
   evaluateScenario,
   rehearseAggregate,
+  rehearseStory,
+  useGraphStoryReplay,
   type ScenarioEvaluation,
+  type StoryRehearsalKind,
 } from '@evidence/fulfillment';
 import {
   createStoryIndex,
   deriveStoryStepInputs,
   matchesRuleBinding,
   storyReplaySource,
+  storySources,
   storyStepInstanceId,
   storyStepObservations,
   strictValidateDomainModel,
@@ -332,6 +336,89 @@ function runRehearsal(
 
   const index = readIndex();
   if (!index) return blocked('invalid_model', '模型未通过校验，无法执行演练。');
+  if (
+    args.ref.kind === 'story' ||
+    args.ref.kind === 'journey' ||
+    args.ref.kind === 'example'
+  ) {
+    const set = storySources(doc);
+    const business = set.businessStories.find(({ id }) => id === key);
+    const domain = set.domainStories.find(({ id }) => id === key);
+    const fulfillment = set.fulfillmentStories.find(({ id }) => id === key);
+    const selected =
+      args.ref.kind === 'journey'
+        ? business
+        : args.ref.kind === 'story'
+          ? (fulfillment ?? domain ?? business)
+          : (business ?? fulfillment ?? domain);
+    if (selected && !useGraphStoryReplay(doc, selected)) {
+      if (args.mode !== 'replay')
+        return blocked(
+          'unsupported_what_if',
+          '此演练只能重放已绑定的故事源，不能套用图路径的变更。',
+        );
+      const kind: StoryRehearsalKind =
+        selected.type === 'business_story'
+          ? 'business'
+          : selected.type === 'domain_story'
+            ? 'domain'
+            : 'fulfillment';
+      includesSimulation ||=
+        'provenance' in selected && selected.provenance === 'simulation';
+      const replay = rehearseStory(doc, { storyId: key, kind }, set);
+      includesSimulation ||= replay.provenance === 'simulation';
+      const refOf = (sceneId: string, stepId: string) =>
+        refs.issue('step', `${key}/${sceneId}#${stepId}`);
+      const complete = new Set(
+        replay.results.map(({ sceneId, stepId }) => refOf(sceneId, stepId).id),
+      );
+      const gaps = replay.gaps.map(({ code, message, sceneId, stepId }) => ({
+        code,
+        message,
+        ref: sceneId && stepId ? refOf(sceneId, stepId) : args.ref,
+      }));
+      const steps = replay.steps.map(({ sceneId, stepId }) => {
+        const ref = refOf(sceneId, stepId);
+        return { ref, passed: complete.has(ref.id) };
+      });
+      const sources: Source[] = [];
+      if (collectSources)
+        for (const {
+          sceneId,
+          stepId,
+          result: output,
+          provenance,
+        } of replay.results) {
+          if (output === undefined) continue;
+          const value =
+            'kind' in output
+              ? { ...output.data, status: output.status }
+              : 'id' in output
+                ? { ...output.data, id: output.id }
+                : output.map(({ data, id }) => ({ ...data, id }));
+          if (isJsonValue(value))
+            sources.push({
+              ref: refOf(sceneId, stepId),
+              field: 'result',
+              value,
+              provenance,
+            });
+        }
+      return result(
+        {
+          passed: replay.passed,
+          compiledCount: replay.results.length,
+          totalCount: steps.length,
+          gaps,
+          sources,
+        },
+        {
+          steps,
+          ...(!replay.passed && { blockingRef: gaps[0]?.ref ?? args.ref }),
+        },
+      );
+    }
+  }
   const { flows, graph } = index;
   const authored = flows.filter(({ source }) => source === 'authored');
   let flow =

@@ -17,6 +17,10 @@ export function rehearseAggregate(
   >();
   const latest = new Map<string, { etag: string; stepId: string }>();
   return story.steps.map((step) => {
+    if (step.operation === 'list')
+      throw new Error(
+        `${story.id}#${step.id}: list requires offline story rehearsal.`,
+      );
     const ref = step.parentStepRef ?? step.targetStepRef;
     const from = ref ? prior.get(ref) : undefined;
     const root = from?.root ?? step.id;

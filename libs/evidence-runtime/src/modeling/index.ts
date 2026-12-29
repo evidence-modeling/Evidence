@@ -1677,7 +1677,12 @@ export async function openModelingWorkspace(
           ref.kind === 'journey'
             ? doc.journeys.find((j) => j.id === key)
             : ref.kind === 'story'
-              ? doc.stories.find((s) => s.id === key)
+              ? (doc.stories.find((s) => s.id === key) ??
+                doc.businessStories?.find((s) => s.id === key) ??
+                doc.domainStories?.find((s) => s.id === key) ??
+                doc.readStories.find(
+                  (s) => s.id === key && s.origin === 'authored',
+                ))
               : undefined;
         if (flow) return { kind: 'flow', flowId: key, title: flow.title };
         if (ref.kind === 'rule') {

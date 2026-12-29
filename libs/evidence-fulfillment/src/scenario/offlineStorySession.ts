@@ -1,0 +1,775 @@
+import {
+  createDomainGraph,
+  type BusinessStoryInstance,
+  type BusinessStoryRejection,
+  type BusinessStoryStepContext,
+  type RuleFact,
+} from '@evidence/model-core';
+import {
+  equalJsonData,
+  isStoryNavigationRead,
+  isTimestampText,
+  type DomainModelDocument,
+} from '@evidence/schema';
+import { fieldFor } from '../delivery/fieldOrigin.js';
+import { buildRouteAddresses } from '../delivery/routeAddressing.js';
+import {
+  indexStoryRoutes,
+  selectStepRoute,
+} from '../delivery/storyRouteSelection.js';
+import { prepareAggregateRuntime } from '../runtime/aggregateRuntime.js';
+import { prepareFulfillmentRuntime } from '../runtime/fulfillmentRuntime.js';
+import type {
+  EvidenceFactInstance,
+  EvidenceFactSeed,
+  RequestTransition,
+  RuntimePorts,
+} from '../runtime/types.js';
+import { readResponsePath } from './responsePath.js';
+import { exampleInputs } from './storyReplay.js';
+import type { OfflineIssue } from './offlineLineage.js';
+
+type Values = Readonly<Record<string, unknown>>;
+type Step = BusinessStoryStepContext['step'];
+export interface OfflineStepEffects {
+  clockTransitions?: readonly RequestTransition[];
+  dispatchedTransitions?: readonly RequestTransition[];
+}
+export interface RehearsalSeed extends BusinessStoryInstance {
+  /** Direct parent for a nested domain resource. */
+  parentId?: string;
+  /** Existing owner identity, not a role ID. */
+  owner?: string;
+  /** Explicit recorded evidence metadata; never inferred from the story's assertions. */
+  evidence?: Pick<
+    EvidenceFactSeed,
+    | 'emittedAt'
+    | 'actingRoleRef'
+    | 'parentRefs'
+    | 'requestState'
+    | 'matchedRuleRefs'
+  >;
+}
+
+export interface OfflineStoryOptions {
+  inputs?: Readonly<Record<string, RehearsalSeed>>;
+  /** Additional existing records, including parents and candidates for list queries. */
+  seeds?: readonly RehearsalSeed[];
+  actors?: Readonly<Record<string, string>>;
+  sceneActors?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  asOf?: string;
+  capabilities?: RuntimePorts['capabilities'];
+  /** Supply the domain's authorization policy when a read requires a specific entitlement. */
+  authorizeEntitlement?: (request: {
+    actorRef: string;
+    actor: string;
+    target: BusinessStoryInstance;
+    entitlement: BusinessStoryInstance;
+    inputs: Readonly<Record<string, BusinessStoryInstance>>;
+  }) => boolean;
+}
+
+export class StoryExecutionGap extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const fail = (code: string, message: string): never => {
+  throw new StoryExecutionGap(code, message);
+};
+
+const fixtureClock = '2000-01-01T00:00:00Z';
+const instance = (
+  type: string,
+  id: string,
+  data: Values,
+): BusinessStoryInstance => ({ type, id, data });
+const evidenceInstance = (fact: EvidenceFactInstance) =>
+  instance(
+    fact.entityRef,
+    fact.instanceId,
+    fact.requestState === undefined
+      ? fact.values
+      : { ...fact.values, requestState: fact.requestState },
+  );
+
+export function createOfflineStorySession(
+  model: DomainModelDocument,
+  options: OfflineStoryOptions,
+  sceneIssues: ReadonlyMap<string, OfflineIssue>,
+  simulated: ReadonlySet<string>,
+) {
+  const graph = createDomainGraph(model);
+  const routes = buildRouteAddresses(model, graph);
+  const { commands } = indexStoryRoutes(model, routes);
+  const seeds = new Map<string, RehearsalSeed>();
+  let clock = fixtureClock;
+  for (const seed of [
+    ...(options.seeds ?? []),
+    ...Object.values(options.inputs ?? {}),
+  ]) {
+    const prior = seeds.get(seed.id);
+    if (!seed.id || (prior && !equalJsonData(prior, seed)))
+      fail('fixture_conflict', `故事前提的实例 ID 重复或无效：${seed.id}。`);
+    seeds.set(seed.id, seed);
+    const recordedAt = seed.evidence?.emittedAt;
+    if (recordedAt && Date.parse(recordedAt) > Date.parse(clock))
+      clock = recordedAt;
+  }
+  const occupied = new Set(seeds.keys());
+  let serial = 0;
+  const generateId = (key: string) => {
+    let id: string;
+    do id = `${key}-${++serial}`;
+    while (occupied.has(id));
+    occupied.add(id);
+    return id;
+  };
+  const aggregate = prepareAggregateRuntime(model, { graph })(generateId);
+  const fulfillment = prepareFulfillmentRuntime(
+    model,
+    graph,
+    routes,
+  )({
+    clock: () => options.asOf ?? clock,
+    idGenerator: generateId,
+    capabilities: options.capabilities,
+    isSimulatedFact: (id) => simulated.has(id),
+  });
+  const addresses = new Map<string, readonly string[]>();
+  const owners = new Map<string, string>();
+  const created = new Set<string>();
+  const available = new Map<string, BusinessStoryInstance>();
+  const inProgress = new Set<string>();
+  const lineageActors = new Map<string, Set<string>>();
+  for (const [key, { step }] of sceneIssues) {
+    const scene = key.slice(0, key.indexOf('#'));
+    for (const [role, actor] of [
+      [step.actorRef, step.actorInstanceName],
+      [step.targetActorRef, step.recipientInstanceName],
+    ]) {
+      if (!role || !actor) continue;
+      const actorKey = `${scene}#${role}`;
+      const candidates = lineageActors.get(actorKey) ?? new Set<string>();
+      candidates.add(actor);
+      lineageActors.set(actorKey, candidates);
+    }
+  }
+  function actorOf(
+    { scene, inputs }: BusinessStoryStepContext,
+    roleRef: string,
+  ) {
+    const explicit =
+      options.sceneActors?.[scene.id]?.[roleRef] ?? options.actors?.[roleRef];
+    if (explicit) return explicit;
+    const cast = lineageActors.get(`${scene.id}#${roleRef}`);
+    if (cast?.size === 1) return cast.values().next().value;
+    const candidates = new Set(
+      Object.values(inputs)
+        .filter((input) =>
+          graph
+            .outgoing(input.type)
+            .some(
+              (edge) =>
+                edge.kind === 'plays_role' && edge.targetRef === roleRef,
+            ),
+        )
+        .map(({ id }) => id),
+    );
+    return candidates.size === 1 ? candidates.values().next().value : undefined;
+  }
+
+  function readAggregate(
+    entityRef: string,
+    address: readonly string[],
+    actorRef = '',
+  ) {
+    return aggregate.execute({
+      operation: 'read',
+      entityRef,
+      address,
+      actingRoleRef: actorRef,
+      actor: '',
+    });
+  }
+
+  function get(ref: BusinessStoryInstance): BusinessStoryInstance {
+    const address = addresses.get(ref.id);
+    if (address) {
+      const value = readAggregate(ref.type, address);
+      if (!value.ok) return fail(value.code, `领域资源 '${ref.id}' 不可用。`);
+      return instance(ref.type, ref.id, value.values);
+    }
+    const fact = fulfillment.get(ref.id);
+    if (fact && fact.entityRef === ref.type)
+      return fact.emittedAt === undefined
+        ? instance(ref.type, ref.id, fact.values)
+        : evidenceInstance(fact);
+    return fail('instance_missing', `找不到 '${ref.type}' 实例 '${ref.id}'。`);
+  }
+
+  function publishDomain(ref: BusinessStoryInstance): void {
+    const current = get(ref);
+    const address = addresses.get(ref.id);
+    if (!address) return; // A participant already stored as a domain fact, or immutable evidence.
+    const parentId = address.at(-2);
+    if (parentId) {
+      const parentType = aggregate.nodeOf(ref.type)!.parentRef!;
+      publishDomain(instance(parentType, parentId, {}));
+    }
+    const data = current.data!;
+    const attributes = graph.attributesOf(ref.type);
+    const values = attributes.some(({ name }) => name === 'id')
+      ? data
+      : Object.fromEntries(
+          Object.entries(data).filter(([name]) => name !== 'id'),
+        );
+    fulfillment.seedDomainFact(
+      {
+        instanceId: ref.id,
+        entityRef: ref.type,
+        parentRefs: parentId ? [parentId] : [],
+        values,
+      },
+      { refresh: true },
+    );
+  }
+
+  function load(id: string): BusinessStoryInstance {
+    const loaded = available.get(id);
+    if (loaded) return loaded;
+    const seed = seeds.get(id);
+    if (!seed) return fail('fixture_missing', `缺少现有实例 '${id}'。`);
+    if (inProgress.has(id))
+      return fail('fixture_cycle', `故事前提 '${id}' 的父实例存在循环。`);
+    inProgress.add(id);
+    if (!seed.data)
+      return fail('fixture_data_missing', `缺少 '${id}' 的现有数据。`);
+    const entity = graph.getEntity(seed.type);
+    if (entity?.category === 'evidence') {
+      if (!seed.evidence)
+        return fail(
+          'evidence_snapshot_missing',
+          `缺少凭证 '${id}' 的签发快照。`,
+        );
+      for (const parentId of seed.evidence.parentRefs)
+        publishDomain(load(parentId));
+      fulfillment.seedEvidenceFact({
+        ...seed.evidence,
+        instanceId: id,
+        entityRef: seed.type,
+        values: seed.data,
+      });
+    } else if (aggregate.nodeOf(seed.type)) {
+      if (seed.parentId) load(seed.parentId);
+      const parent = seed.parentId && addresses.get(seed.parentId);
+      if (
+        seed.parentId &&
+        (!parent ||
+          seeds.get(seed.parentId)?.type !==
+            aggregate.nodeOf(seed.type)?.parentRef)
+      )
+        return fail(
+          'fixture_parent_missing',
+          `领域资源 '${id}' 的父实例类型不匹配。`,
+        );
+      const address = [...(parent || []), id];
+      aggregate.seed(seed.type, address, seed.data, seed.owner);
+      addresses.set(id, address);
+    } else {
+      if (seed.parentId) publishDomain(load(seed.parentId));
+      fulfillment.seedDomainFact({
+        entityRef: seed.type,
+        instanceId: id,
+        parentRefs: seed.parentId ? [seed.parentId] : [],
+        values: seed.data,
+      });
+    }
+    if (seed.owner) owners.set(id, seed.owner);
+    const value = get(seed);
+    available.set(id, value);
+    inProgress.delete(id);
+    return value;
+  }
+
+  function inputInstances(declarations: Readonly<Record<string, string>>) {
+    return Object.fromEntries(
+      Object.entries(declarations).map(([key, type]) => {
+        const input = options.inputs?.[key];
+        if (!input)
+          return fail('input_missing', `缺少故事输入 '${key}'（${type}）。`);
+        if (input.type !== type)
+          return fail(
+            'input_type',
+            `故事输入 '${key}' 类型为 '${input.type}'，预期 '${type}'。`,
+          );
+        return [key, load(input.id)];
+      }),
+    );
+  }
+
+  function permitted(
+    context: BusinessStoryStepContext,
+    value: BusinessStoryInstance,
+    actor: string,
+  ) {
+    const { step, entitlement, inputs } = context;
+    if (!('scope' in step) || step.scope === 'public') return true;
+    if (step.scope === 'own') {
+      const address = addresses.get(value.id);
+      if (address) return aggregate.ownerOf(value.type, address) === actor;
+      const owner = owners.get(value.id);
+      if (owner) return owner === actor;
+      return fulfillment
+        .ancestors(value.id)
+        .some(
+          (ancestor) =>
+            ancestor.instanceId === actor &&
+            graph
+              .outgoing(ancestor.entityRef)
+              .some(
+                (edge) =>
+                  edge.kind === 'plays_role' &&
+                  edge.targetRef === step.actorRef,
+              ),
+        );
+    }
+    if (entitlement) {
+      if (!options.authorizeEntitlement)
+        return fail(
+          'entitlement_policy_missing',
+          `没有可核验 '${entitlement.type}' 的授权规则。`,
+        );
+      return options.authorizeEntitlement({
+        actorRef: step.actorRef,
+        actor,
+        target: value,
+        entitlement: get(entitlement),
+        inputs: Object.fromEntries(
+          Object.entries(inputs).map(([name, item]) => [name, get(item)]),
+        ),
+      });
+    }
+    return true; // The non-public query is already gated by the modeled role below.
+  }
+
+  function query(
+    context: BusinessStoryStepContext,
+    type: string,
+    asOf: string,
+    effects: OfflineStepEffects,
+  ) {
+    const { step, parent, target, entitlement } = context;
+    if (step.operation !== 'read' && step.operation !== 'list')
+      return fail('unsupported_query', '未知查询操作。');
+    if (isStoryNavigationRead(step))
+      return fail(
+        'query_navigation_unavailable',
+        `查询步骤 '${step.id}' 只有导航入口，未绑定可离线核验的目标实例。`,
+      );
+    if (
+      (step.operation === 'read' && (!target || target.type !== type)) ||
+      ((step.halRel || step.readKind === 'contextual_collection') &&
+        step.operation === 'list' &&
+        !parent)
+    )
+      return fail(
+        'query_target_unbound',
+        `查询步骤 '${step.id}' 缺少可离线核验的实例或父实例。`,
+      );
+    const role = step.actorRef;
+    const scoped = target ?? parent;
+    const actor =
+      actorOf(context, role) ??
+      (scoped && created.has(addresses.get(scoped.id)?.[0] ?? '')
+        ? 'actorSlot' in step && step.actorSlot
+          ? step.actorSlot
+          : role
+        : undefined);
+    const entity = graph.getEntity(type);
+    if (
+      step.scope !== 'public' &&
+      ((entity?.category !== 'participant' &&
+        entity?.category !== 'evidence') ||
+        !entity.roleRefs?.includes(role))
+    )
+      return fail('role.forbidden', `角色 '${role}' 无权查询 '${type}'。`);
+    if ((step.scope === 'own' || entitlement) && !actor)
+      return fail('actor_missing', `缺少角色 '${role}' 的具体执行者。`);
+    const filters = Object.entries(step.queryParams ?? {});
+    for (const [name] of filters)
+      if (name !== 'id' && !graph.attribute(type, name))
+        return fail(
+          'query_field_unknown',
+          `无法离线查询未建模字段 '${name}'。`,
+        );
+    const businessTime = Date.parse(asOf);
+    if (entity?.category === 'evidence')
+      effects.clockTransitions = fulfillment.advanceClock(asOf);
+    const matches = (value: BusinessStoryInstance) =>
+      filters.every(([name, expected]) =>
+        equalJsonData(name === 'id' ? value.id : value.data?.[name], expected),
+      );
+    if (step.operation === 'read') {
+      if (!target)
+        return fail(
+          'instance_missing',
+          `步骤 '${step.id}' 未绑定要查询的实例。`,
+        );
+      const value = get(target);
+      const emittedAt =
+        entity?.category === 'evidence'
+          ? fulfillment.get(target.id)?.emittedAt
+          : undefined;
+      if (emittedAt !== undefined && Date.parse(emittedAt) > businessTime)
+        return fail('causal_clock', `凭证 '${target.id}' 在查询时点尚未签发。`);
+      if (!permitted(context, value, actor ?? ''))
+        return fail('role.forbidden', `角色 '${role}' 无权读取该实例。`);
+      if (!matches(value))
+        return fail('resource.missing', `实例 '${value.id}' 不满足查询条件。`);
+      return value;
+    }
+    const parentInstance = parent && get(parent);
+    if (entity?.category === 'evidence') {
+      const candidates = parentInstance
+        ? fulfillment.descendants!(parentInstance.id, type)
+        : fulfillment.instances(type);
+      return candidates.flatMap((fact) => {
+        if (
+          fact.emittedAt === undefined ||
+          Date.parse(fact.emittedAt) > businessTime
+        )
+          return [];
+        const value = evidenceInstance(fact);
+        return matches(value) && permitted(context, value, actor ?? '')
+          ? [value]
+          : [];
+      });
+    }
+    const address = parentInstance ? addresses.get(parentInstance.id) : [];
+    const items =
+      address &&
+      (!parentInstance ||
+        aggregate.nodeOf(type)?.parentRef === parentInstance.type)
+        ? aggregate.list(type, address)
+        : undefined;
+    if (!items)
+      return fail('resource.missing', `缺少列表 '${type}' 所属的父实例。`);
+    return items.flatMap(({ instanceId, values }) => {
+      const value = instance(type, instanceId, values);
+      return matches(value) && permitted(context, value, actor ?? '')
+        ? [value]
+        : [];
+    });
+  }
+
+  function inputsForWrite(
+    step: Step,
+    type: string,
+    asOf: string,
+    uses?: Readonly<Record<string, BusinessStoryInstance>>,
+  ) {
+    const operation =
+      'scope' in step || step.operation === 'issue'
+        ? undefined
+        : step.operation;
+    const values = {
+      ...(operation && 'values' in step ? step.values : undefined),
+    };
+    const facts: Record<string, RuleFact> = Object.create(null);
+    for (const [name, ref] of Object.entries(uses ?? {})) {
+      const live = get(ref);
+      const emittedAt = fulfillment.get(live.id)?.emittedAt;
+      if (emittedAt !== undefined && Date.parse(emittedAt) > Date.parse(asOf))
+        return fail('causal_clock', `凭证 '${live.id}' 在写入时点尚未签发。`);
+      facts[name] = {
+        entityRef: live.type,
+        instanceId: live.id,
+        values: live.data!,
+      };
+      const attribute = graph.attribute(type, name);
+      if (
+        step.operation === 'delete' ||
+        !attribute ||
+        name === 'id' ||
+        fieldFor(
+          attribute,
+          graph,
+          type,
+          operation ? { purpose: operation } : undefined,
+        ).reason !== 'caller'
+      )
+        continue;
+      assign(values, name, live.id);
+    }
+    return { facts, values };
+  }
+
+  function assign(
+    values: Record<string, unknown>,
+    name: string,
+    value: unknown,
+  ) {
+    if (Object.hasOwn(values, name) && !equalJsonData(values[name], value))
+      fail('binding_conflict', `实例绑定与已填写字段 '${name}' 不一致。`);
+    values[name] = value;
+  }
+
+  function rejection(
+    step: Step,
+    failure: {
+      status: number;
+      code: string;
+      message?: string;
+      failedRuleRef?: string;
+      field?: string;
+    },
+  ): BusinessStoryRejection {
+    if (step.expect?.['$.status'] !== failure.status)
+      return fail(
+        failure.code,
+        failure.message ??
+          failure.failedRuleRef ??
+          failure.field ??
+          failure.code,
+      );
+    const { code, status, message, failedRuleRef, field } = failure;
+    const data = {
+      code,
+      status,
+      ...(message && { message }),
+      ...(failedRuleRef && { failedRuleRef }),
+      ...(field && { field }),
+    };
+    for (const [path, expected] of Object.entries(step.expect)) {
+      const actual = path.startsWith('$')
+        ? readResponsePath(data, path)
+        : Reflect.get(data, path);
+      if (!equalJsonData(actual, expected))
+        return fail(
+          'assertion_failed',
+          `步骤 '${step.id}' 的拒绝结果 '${path}' 与预期不一致。`,
+        );
+    }
+    return { kind: 'rejection', status, data };
+  }
+
+  function issue(
+    context: BusinessStoryStepContext,
+    asOf: string,
+    effects: OfflineStepEffects,
+    source?: OfflineIssue,
+  ) {
+    const { step, uses, basedOn, pathParameters } = context;
+    if (step.operation !== 'issue')
+      return fail('unsupported_issue', '未知签发操作。');
+    const type = step.evidenceRef;
+    const { values } = inputsForWrite(step, type, asOf, uses);
+    const used = Object.values(uses ?? {});
+    for (const value of used) publishDomain(value);
+    for (const value of basedOn ?? []) {
+      if (graph.getEntity(get(value).type)?.category !== 'evidence')
+        return fail('input.invalid', `签发依据 '${value.id}' 不是凭证。`);
+    }
+    const boundParents = new Set(used.map(({ id }) => id));
+    for (const { instance, jsonpath } of Object.values(pathParameters ?? {})) {
+      const live = get(instance);
+      if (readResponsePath(live.data, jsonpath) !== live.id)
+        return fail(
+          'invalid_path_capture',
+          `引用 '${jsonpath}' 未捕获实例 '${live.id}'。`,
+        );
+      publishDomain(live);
+      boundParents.add(live.id);
+    }
+    const parents = (basedOn ?? []).map(({ id }) => id);
+    for (const id of parents) boundParents.delete(id);
+    for (const id of boundParents) parents.push(id);
+    const preceding = new Map<string, string>();
+    for (const id of parents) {
+      preceding.set(id, fulfillment.get(id)!.entityRef);
+      for (const ancestor of fulfillment.ancestors(id))
+        preceding.set(ancestor.instanceId, ancestor.entityRef);
+    }
+    const candidates = selectStepRoute(
+      { basedOn: parents },
+      commands.get(type) ?? [],
+      preceding,
+      (id) => fulfillment.get(id)?.parentRefs ?? [],
+    );
+    const route = candidates.length === 1 ? candidates[0] : undefined;
+    for (const input of route?.subjectInputs ?? []) {
+      const named = uses?.[input.name];
+      const subjects = named
+        ? [named]
+        : used.filter(({ type }) => type === input.targetRef);
+      if (!subjects.length) continue;
+      if (input.cardinality.max === 1 && subjects.length !== 1)
+        return fail('input.invalid', `参与者绑定 '${input.name}' 有多个候选。`);
+      assign(
+        values,
+        input.name,
+        input.cardinality.max === 1
+          ? subjects[0]!.id
+          : subjects.map(({ id }) => id),
+      );
+    }
+    effects.clockTransitions = fulfillment.advanceClock(asOf);
+    if (graph.isAutomaticExpiryRecord(type)) {
+      const matches = fulfillment
+        .instances(type)
+        .filter(
+          (fact): fact is EvidenceFactInstance =>
+            fact.emittedAt !== undefined &&
+            fact.parentRefs.some((id) => parents.includes(id)),
+        );
+      if (matches.length !== 1)
+        return fail(
+          'state.conflict',
+          '未找到由业务时钟为所选请求产生的唯一到期凭证。',
+        );
+      return evidenceInstance(matches[0]!);
+    }
+    const observed = source?.step.values ?? step.values ?? {};
+    const supplied = exampleInputs(graph, type, observed, route);
+    for (const [name, value] of Object.entries(supplied.callerInputs))
+      assign(values, name, value);
+    const selectedId =
+      source?.instanceId ??
+      (typeof observed.id === 'string' ? observed.id : undefined);
+    const injectedInstanceId =
+      selectedId && !occupied.has(selectedId) ? selectedId : undefined;
+    if (injectedInstanceId) occupied.add(injectedInstanceId);
+    const result = fulfillment.dispatch({
+      routeId: route?.id,
+      entityRef: type,
+      actingRoleRef: step.actorRef,
+      callerInputs: values,
+      injectedCapabilityResults: options.capabilities
+        ? undefined
+        : supplied.injectedCapabilityResults,
+      injectedInstanceId,
+      expectedBreachRuleRef: source?.breachRuleRef,
+      parentInstanceIds: parents,
+      asOf,
+    });
+    if (!result.ok) return rejection(step, result);
+    effects.dispatchedTransitions = result.transitionedRequests;
+    for (const [field, expected] of Object.entries(observed))
+      if (
+        field !== 'id' &&
+        !equalJsonData(result.instance.values[field], expected)
+      )
+        return fail(
+          'assertion_failed',
+          `步骤 '${step.id}' 的 '${field}' 与已存观测值不一致。`,
+        );
+    const recipientRole = step.targetActorRef ?? source?.step.targetActorRef;
+    const actor = recipientRole
+      ? (source?.step.recipientInstanceName ?? actorOf(context, recipientRole))
+      : (source?.step.actorInstanceName ?? actorOf(context, step.actorRef));
+    if (actor) owners.set(result.instance.instanceId, actor);
+    return evidenceInstance(result.instance);
+  }
+
+  function handle(
+    context: BusinessStoryStepContext,
+    effects: OfflineStepEffects,
+  ) {
+    const { scene, step, parent, target, uses } = context;
+    const source = sceneIssues.get(`${scene.id}#${step.id}`);
+    const type = 'entityRef' in step ? step.entityRef : step.evidenceRef;
+    if (source && !step.asOf && !options.asOf)
+      return fail('missing_as_of', `尚未设定步骤 '${step.id}' 的演练时点。`);
+    const asOf = step.asOf ?? options.asOf ?? fulfillment.clock();
+    if (!isTimestampText(asOf))
+      return fail('clock_invalid', '演练时点必须包含秒和时区。');
+    let result:
+      | BusinessStoryInstance
+      | readonly BusinessStoryInstance[]
+      | undefined;
+    if (step.operation === 'read' || step.operation === 'list')
+      result = query(context, type, asOf, effects);
+    else if (step.operation === 'issue') {
+      const issued = issue(context, asOf, effects, source);
+      if ('kind' in issued) return issued;
+      result = issued;
+    } else {
+      const ref = step.operation === 'create' ? parent : target;
+      const address = ref ? addresses.get(get(ref).id) : [];
+      if (!address)
+        return fail('resource.missing', `缺少领域地址 '${ref?.id}'。`);
+      const previous = ref && readAggregate(ref.type, address, step.actorRef);
+      const explicitActor = actorOf(context, step.actorRef);
+      const simulatedActor =
+        !address.length || created.has(address[0]!)
+          ? (step.actorSlot ?? step.actorRef)
+          : undefined;
+      const actor = explicitActor ?? simulatedActor;
+      if (
+        aggregate.nodeOf(type)?.ownerRoleRefs.includes(step.actorRef) &&
+        !actor
+      )
+        return fail(
+          'actor_missing',
+          `缺少所有者角色 '${step.actorRef}' 的具体执行者。`,
+        );
+      const { values, facts } = inputsForWrite(step, type, asOf, uses);
+      const applied = aggregate.execute({
+        operation: step.operation,
+        address,
+        entityRef: type,
+        actingRoleRef: step.actorRef,
+        actor: actor ?? step.actorRef,
+        asOf,
+        ifMatch: previous?.ok ? previous.etag : undefined,
+        values,
+        facts,
+      });
+      if (!applied.ok) return rejection(step, applied);
+      if (step.operation !== 'delete') {
+        if (step.operation === 'create') {
+          if (!address.length) created.add(applied.id);
+          addresses.set(applied.id, [...address, applied.id]);
+        }
+        result = instance(type, applied.id, applied.values);
+      }
+    }
+    const payload =
+      result === undefined
+        ? undefined
+        : 'id' in result
+          ? { ...result.data, id: result.id }
+          : {
+              items: result.map(({ id, data }) => ({ ...data, id })),
+              count: result.length,
+            };
+    for (const [path, expected] of Object.entries(step.expect ?? {})) {
+      const actual = path.startsWith('$')
+        ? readResponsePath(payload, path)
+        : payload && Object.hasOwn(payload, path)
+          ? (payload as Values)[path]
+          : undefined;
+      if (!equalJsonData(actual, expected))
+        fail(
+          'assertion_failed',
+          `步骤 '${step.id}' 的 '${path}' 与预期不一致。`,
+        );
+    }
+    return result;
+  }
+
+  return {
+    graph,
+    fulfillment,
+    inputInstances,
+    handle,
+    loadSeeds: () => {
+      for (const id of seeds.keys()) load(id);
+    },
+  };
+}

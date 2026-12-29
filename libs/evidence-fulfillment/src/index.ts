@@ -1,5 +1,15 @@
 export { rehearseAggregate } from './scenario/aggregateScenario.js';
 export {
+  rehearseStory,
+  useGraphStoryReplay,
+  type StoryRehearsal,
+  type StoryRehearsalGap,
+  type StoryRehearsalKind,
+  type StoryRehearsalOptions,
+  type StoryRehearsalResult,
+} from './scenario/rehearseStory.js';
+export type { RehearsalSeed } from './scenario/offlineStorySession.js';
+export {
   createAggregateRuntime,
   prepareAggregateRuntime,
   type AggregateCommand,

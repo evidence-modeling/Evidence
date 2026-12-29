@@ -169,6 +169,23 @@ function catalog(doc: Document, scope: PlanScope) {
         value: s,
         provenance: s.provenance,
       });
+    for (const story of [...(doc.domainStories ?? []), ...doc.readStories]) {
+      if (
+        story.type === 'read_story' &&
+        (story.origin === 'ai_derived' || story.fulfillmentStoryRef)
+      )
+        continue;
+      add({ key: story.id, kind: 'story', title: story.title, value: story });
+    }
+    for (const story of doc.businessStories ?? [])
+      add({
+        key: story.id,
+        kind: 'story',
+        title: story.title,
+        value: story,
+        provenance:
+          story.provenance === 'simulation' ? 'simulation' : undefined,
+      });
     for (const j of doc.journeys)
       add({ key: j.id, kind: 'journey', title: j.title, value: j });
     for (const a of doc.assumptions ?? [])

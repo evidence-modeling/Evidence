@@ -70,6 +70,10 @@ export interface EvidenceFactInstance extends FactIdentity {
   readonly matchedRuleRefs?: readonly string[];
 }
 export type FactInstance = DomainFactInstance | EvidenceFactInstance;
+export type EvidenceFactSeed = Omit<
+  EvidenceFactInstance,
+  'entityKey' | 'contextRef'
+>;
 
 export interface DispatchCommand {
   readonly entityRef: string;
@@ -135,7 +139,12 @@ export type DispatchResult =
   | DispatchFailure;
 export interface FulfillmentRuntime {
   /** Load a read-only domain fact and its already seeded parents. */
-  seedDomainFact(seed: DomainFactSeed): DomainFactInstance;
+  seedDomainFact(
+    seed: DomainFactSeed,
+    options?: { refresh: true },
+  ): DomainFactInstance;
+  /** Load a supplied snapshot; this does not issue evidence or run transitions. */
+  seedEvidenceFact(seed: EvidenceFactSeed): EvidenceFactInstance;
   dispatch(command: DispatchCommand): DispatchResult;
   advanceClock(asOf: string): RequestTransition[];
   clock(): string;

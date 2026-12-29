@@ -12,6 +12,7 @@ import { createFulfillmentCommandProcessor } from './fulfillmentCommand.js';
 import {
   createFulfillmentFactStore,
   seedFulfillmentDomainFact,
+  seedFulfillmentEvidenceFact,
 } from './fulfillmentFactStore.js';
 import { indexFulfillmentModel } from './fulfillmentModelIndexes.js';
 import { createFulfillmentRequestTransitions } from './fulfillmentRequestTransitions.js';
@@ -87,8 +88,18 @@ export function prepareFulfillmentRuntime(
       ancestors: (id) => structuredClone(facts.ancestors(id)),
       descendants: (id, entityRef) =>
         structuredClone(facts.descendants(id, entityRef)),
-      seedDomainFact: (seed) =>
-        structuredClone(seedFulfillmentDomainFact(graph, model, facts, seed)),
+      seedDomainFact: (seed, options) =>
+        structuredClone(
+          seedFulfillmentDomainFact(
+            graph,
+            model,
+            facts,
+            seed,
+            options?.refresh,
+          ),
+        ),
+      seedEvidenceFact: (seed) =>
+        structuredClone(seedFulfillmentEvidenceFact(graph, facts, seed)),
       dispatch(command) {
         const asOf = command.asOf ?? clock();
         const result = run(command, asOf);

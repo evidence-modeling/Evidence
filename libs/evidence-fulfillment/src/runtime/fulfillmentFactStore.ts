@@ -1,10 +1,12 @@
 import { validateTypedValue } from '@evidence/cel';
 import { isDomainParticipant, type DomainGraph } from '@evidence/model-core';
+import { isFulfillmentRequest, isTimestampText } from '@evidence/schema';
 import type { FulfillmentModelIndexes } from './fulfillmentModelIndexes.js';
 import type {
   DomainFactInstance,
   DomainFactSeed,
   EvidenceFactInstance,
+  EvidenceFactSeed,
   FactInstance,
   RequestTransition,
 } from './types.js';
@@ -121,6 +123,8 @@ export function createFulfillmentFactStore(
     alreadyEmitted,
     isAvailableId,
     add,
+    replaceDomainFact: (fact: DomainFactInstance) =>
+      instances.set(fact.instanceId, fact),
     closeRequest,
     get emittedCount() {
       return emittedCount;
@@ -142,14 +146,23 @@ export function seedFulfillmentDomainFact(
   }: Pick<FulfillmentModelIndexes, 'entities' | 'domainParents'>,
   facts: Pick<
     FulfillmentFactStore,
-    'get' | 'lineage' | 'isAvailableId' | 'add'
+    'get' | 'lineage' | 'isAvailableId' | 'add' | 'replaceDomainFact'
   >,
   { instanceId, entityRef, parentRefs, values }: DomainFactSeed,
+  refresh?: true,
 ): DomainFactInstance {
   const entity = entities.get(entityRef);
   if (!isDomainParticipant(entity, entities))
     throw new Error(`Unknown domain participant '${entityRef}'.`);
-  if (!facts.isAvailableId(instanceId))
+  const previous = refresh ? facts.get(instanceId) : undefined;
+  if (
+    previous
+      ? previous.emittedAt !== undefined ||
+        previous.entityRef !== entityRef ||
+        previous.parentRefs.length !== parentRefs.length ||
+        previous.parentRefs.some((id, index) => id !== parentRefs[index])
+      : !facts.isAvailableId(instanceId)
+  )
     throw new Error(`Unavailable instance ID '${instanceId}'.`);
   for (const id of parentRefs) {
     const parent = facts.get(id);
@@ -160,6 +173,63 @@ export function seedFulfillmentDomainFact(
   for (const parent of domainParents.get(entityRef) ?? [])
     if (!ancestors.some((fact) => fact.entityRef === parent))
       throw new Error(`Missing domain parent '${parent}'.`);
+  validateSeedValues(graph, entityRef, values, entity.label);
+  const fact = {
+    instanceId,
+    entityRef,
+    values: structuredClone(values),
+    entityKey: entity.key,
+    contextRef: entity.contextRef,
+    parentRefs: [...new Set(parentRefs)],
+  };
+  if (previous) facts.replaceDomainFact(fact);
+  else facts.add(fact);
+  return fact;
+}
+
+export function seedFulfillmentEvidenceFact(
+  graph: DomainGraph,
+  facts: Pick<FulfillmentFactStore, 'get' | 'isAvailableId' | 'add'>,
+  seed: EvidenceFactSeed,
+): EvidenceFactInstance {
+  const { entityRef, instanceId, values, parentRefs, emittedAt, requestState } =
+    seed;
+  const entity = graph.getEntity(entityRef);
+  if (entity?.category !== 'evidence')
+    throw new Error(`Unknown evidence type '${entityRef}'.`);
+  if (
+    !facts.isAvailableId(instanceId) ||
+    !isTimestampText(emittedAt) ||
+    Boolean(requestState) !== isFulfillmentRequest(entity)
+  )
+    throw new Error(`Invalid evidence snapshot '${instanceId}'.`);
+  for (const id of parentRefs) {
+    const parent = facts.get(id);
+    if (
+      !parent ||
+      (parent.emittedAt !== undefined &&
+        Date.parse(parent.emittedAt) > Date.parse(emittedAt))
+    )
+      throw new Error(`Missing or later evidence snapshot parent '${id}'.`);
+  }
+  if (Object.hasOwn(values, 'id') && values.id !== instanceId)
+    throw new Error(`Conflicting snapshot identity '${instanceId}'.`);
+  validateSeedValues(graph, entityRef, values, entity.label);
+  const fact = {
+    ...structuredClone(seed),
+    entityKey: entity.key,
+    contextRef: entity.contextRef,
+  };
+  facts.add(fact);
+  return fact;
+}
+
+function validateSeedValues(
+  graph: DomainGraph,
+  entityRef: string,
+  values: Readonly<Record<string, unknown>>,
+  entityLabel: string,
+): void {
   const attributes = graph.attributesOf(entityRef);
   for (const name of Object.keys(values))
     if (!attributes.some((field) => field.name === name))
@@ -170,20 +240,10 @@ export function seedFulfillmentDomainFact(
       : undefined;
     if (value === undefined) {
       if (field.required)
-        throw new Error(`尚未输入【${entity.label}.${field.label}】。`);
+        throw new Error(`尚未输入【${entityLabel}.${field.label}】。`);
       continue;
     }
     const problem = validateTypedValue(value, field.valueType ?? 'dynamic');
     if (problem) throw new Error(`【${field.label}】：${problem}`);
   }
-  const fact = {
-    instanceId,
-    entityRef,
-    values: structuredClone(values),
-    entityKey: entity.key,
-    contextRef: entity.contextRef,
-    parentRefs: [...new Set(parentRefs)],
-  };
-  facts.add(fact);
-  return fact;
 }
