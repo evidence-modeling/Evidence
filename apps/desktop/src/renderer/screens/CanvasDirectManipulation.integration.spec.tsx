@@ -11,10 +11,14 @@ import { createDesktopFixture } from '@evidence/desktop-testing';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { chooseOption } from '@evidence/desktop-testing/select';
 import {
+  chooseWorkbenchAction,
   findGlossary,
   readyCanvas,
+  readyEngineeringCanvas,
   readyProject,
   selectCanvasFlow,
+  showBusiness,
+  showStoryDetails,
 } from '../../../tests/editorScreenFixture';
 import { EditorScreen } from './EditorScreen';
 
@@ -38,8 +42,7 @@ describe('direct manipulation in the desktop editor', () => {
   it('selects a node from its context menu without opening a drawer or deleting it by keyboard', async () => {
     const api = readyProject();
     render(editor);
-    await readyCanvas();
-    fireEvent.click(screen.getByRole('radio', { name: '工程视角' }));
+    await readyEngineeringCanvas();
     const node = screen.getByRole('button', { name: '交付确认（履约确认）' });
     fireEvent.contextMenu(node);
     const menu = within(
@@ -68,8 +71,7 @@ describe('direct manipulation in the desktop editor', () => {
     document.relationships.push(modelEdge);
     const api = readyProject(document);
     const { container } = render(editor);
-    await readyCanvas();
-    fireEvent.click(screen.getByRole('radio', { name: '工程视角' }));
+    await readyEngineeringCanvas();
     const edge = () =>
       container.querySelector(`[data-edge-id="${modelEdge.id}"]`);
     const hit = () =>
@@ -140,12 +142,28 @@ describe('direct manipulation in the desktop editor', () => {
     const api = readyProject(fixture);
     render(editor);
     await readyCanvas();
-    const canvas = within(screen.getByLabelText('履约模型画布'));
-    const requestNode = canvas.getByRole('button', {
-      name: '交付请求（履约请求）',
+    expect(screen.queryByRole('group', { name: '画布工具' })).toBeNull();
+    chooseWorkbenchAction('展开伴随图');
+    const businessCanvas = within(
+      await screen.findByRole('complementary', { name: '伴随四色图' }),
+    );
+    const requestName = '交付请求（履约请求）';
+    const businessNode = businessCanvas.getByRole('button', {
+      name: requestName,
     });
-    fireEvent.click(requestNode);
-    fireEvent.click(screen.getByRole('radio', { name: '工程视角' }));
+    expect(businessNode).toBeVisible();
+    fireEvent.click(businessNode);
+    expect(businessNode).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      businessCanvas.queryByRole('button', { name: '重命名对象名称' }),
+    ).toBeNull();
+    expect(api.calls.persistence).toHaveLength(0);
+
+    await readyEngineeringCanvas();
+    const canvas = within(screen.getByLabelText('履约模型画布'));
+    const requestNode = canvas.getByRole('button', { name: requestName });
+    expect(requestNode).toBeVisible();
+    expect(requestNode).toHaveAttribute('aria-pressed', 'true');
     const badge = within(requestNode).getByLabelText('责任角色：供应方');
     expect(badge).toHaveTextContent('供应方');
     expect(badge).not.toHaveAttribute('tabindex');
@@ -174,10 +192,14 @@ describe('direct manipulation in the desktop editor', () => {
   it('jumps from the selection bar to a participating story without leaving engineering', async () => {
     readyProject(createDesktopStoryFixture());
     render(editor);
-    await readyCanvas();
     await selectCanvasFlow();
-    await screen.findByRole('article', { name: '业务单据' });
-    fireEvent.click(screen.getByRole('radio', { name: '工程视角' }));
+    showBusiness();
+    const story = await showStoryDetails();
+    expect(
+      await story.findByRole('article', { name: '业务单据' }),
+    ).toBeVisible();
+
+    await readyEngineeringCanvas();
     fireEvent.click(
       screen.getByRole('button', { name: /^交付请求（履约请求）/ }),
     );
@@ -186,13 +208,14 @@ describe('direct manipulation in the desktop editor', () => {
         .getByRole('region', { name: '业务故事' })
         .querySelector('[aria-current="step"]'),
     ).toHaveAttribute('data-story-step', '1');
-    fireEvent.keyDown(screen.getByRole('button', { name: '定位关联故事' }), {
-      key: 'Enter',
-    });
+    fireEvent.keyDown(
+      entityActions().getByRole('button', { name: '定位关联故事' }),
+      { key: 'Enter' },
+    );
     fireEvent.click(
       await screen.findByRole('menuitem', { name: /采购履约流 · 第 2 步/ }),
     );
-    expect(screen.getByRole('radio', { name: '工程视角' })).toBeChecked();
+    expect(screen.getByRole('button', { name: '返回业务视角' })).toBeVisible();
     expect(
       screen
         .getByRole('region', { name: '业务故事' })
@@ -216,8 +239,7 @@ describe('direct manipulation in the desktop editor', () => {
     doc.entities.push(party);
     const api = readyProject(doc);
     const { container } = render(editor);
-    await readyCanvas();
-    fireEvent.click(screen.getByRole('radio', { name: '工程视角' }));
+    await readyEngineeringCanvas();
     fireEvent.click(container.querySelector(`[data-node-id="${party.id}"]`)!);
     const trigger = entityActions().getByRole('button', {
       name: '查看概念词典',
@@ -260,8 +282,7 @@ describe('direct manipulation in the desktop editor', () => {
     )!;
     const api = readyProject(model);
     const { container } = render(editor);
-    await readyCanvas();
-    fireEvent.click(screen.getByRole('radio', { name: '工程视角' }));
+    await readyEngineeringCanvas();
     const agreement = screen.getByRole('button', { name: /^采购协议（/ });
     fireEvent.click(agreement);
     const group = container.querySelector(

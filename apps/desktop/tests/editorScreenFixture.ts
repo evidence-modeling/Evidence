@@ -38,8 +38,56 @@ export const createReadyChainStoryFixture = () => {
   return document;
 };
 
-export const readyCanvas = () =>
-  screen.findByRole('group', { name: '画布工具' });
+export const openWorkbenchMenu = () => {
+  fireEvent.keyDown(screen.getByRole('button', { name: '更多工作台操作' }), {
+    key: 'Enter',
+  });
+  return within(screen.getByRole('menu'));
+};
+
+export const chooseWorkbenchAction = (name: string | RegExp) =>
+  fireEvent.click(openWorkbenchMenu().getByRole('menuitem', { name }));
+
+export async function showEngineering() {
+  if (!screen.queryByRole('button', { name: '返回业务视角' })) {
+    await screen.findByRole('button', { name: '更多工作台操作' });
+    chooseWorkbenchAction('工程视角');
+  }
+  return screen.findByRole('button', { name: '返回业务视角' });
+}
+
+export const showBusiness = () =>
+  fireEvent.click(screen.getByRole('button', { name: '返回业务视角' }));
+
+export async function readyCanvas() {
+  const story = await screen.findByRole('region', {
+    name: '业务故事',
+  });
+  return screen.queryByRole('group', { name: '画布工具' }) ?? story;
+}
+
+export async function readyEngineeringCanvas() {
+  await showEngineering();
+  return screen.findByRole('group', { name: '画布工具' });
+}
+
+// Requires a selected story. Use readyCanvas when testing an empty workbench.
+export async function showStoryDetails() {
+  const region = await screen.findByRole('region', { name: '业务故事' });
+  const story = within(region);
+  if (region.closest('[data-workbench-lens="engineering"]')) return story;
+  const reading = within(
+    await story.findByRole('region', { name: '业务故事复述' }),
+  );
+  const endRetelling = reading.queryByRole('button', { name: '结束复述' });
+  if (endRetelling) fireEvent.click(endRetelling);
+  const operations = await reading.findByText('故事操作', {
+    selector: 'summary',
+  });
+  if (!operations.closest('details')?.open) fireEvent.click(operations);
+  fireEvent.click(reading.getByRole('button', { name: '详细过程' }));
+  return story;
+}
 
 export const selectWorkbenchTab = (
   name: 'OpenAPI 3.1 契约' | 'Bruno 黑盒验收',
@@ -48,7 +96,9 @@ export const selectWorkbenchTab = (
 };
 
 export async function selectStoryTool(name: string) {
-  const trigger = await screen.findByRole('button', { name: '故事工具' });
+  const trigger = await screen.findByRole('button', {
+    name: '故事工具',
+  });
   fireEvent.keyDown(trigger, { key: 'Enter' });
   const menu = await screen.findByRole('menu');
   fireEvent.click(within(menu).getByRole('menuitem', { name }));
@@ -83,8 +133,9 @@ export const closeWorkbenchDialog = (name: '交付中心' | '业务概念词典'
   );
 
 export const selectCanvasFlow = async (name = /采购履约流/) => {
+  await showEngineering();
   if (!screen.queryByRole('complementary', { name: '业务流' }))
-    fireEvent.click(screen.getByRole('button', { name: '展开流程导航' }));
+    chooseWorkbenchAction('展开流程导航');
   const drawer = within(screen.getByRole('complementary', { name: '业务流' }));
   const row = await drawer.findByRole('treeitem', { name });
   if (row.getAttribute('aria-selected') !== 'true') fireEvent.click(row);

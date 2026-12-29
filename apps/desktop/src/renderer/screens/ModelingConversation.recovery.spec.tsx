@@ -25,9 +25,10 @@ import type {
 } from '@evidence/protocol/modeling';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import {
-  readyCanvas,
   readyProject,
   selectCanvasFlow,
+  showBusiness,
+  showEngineering,
 } from '../../../tests/editorScreenFixture';
 import {
   captureRuntimeEvents,
@@ -44,6 +45,27 @@ type LocalEvent = ModelingWorkbenchEvent extends infer Event
     ? Omit<Event, 'version' | 'taskId' | 'turnId' | 'base' | 'sequence'>
     : never
   : never;
+
+it('replays the selected business story read-only from its operations menu', async () => {
+  const model = createDesktopStoryFixture();
+  const story = model.stories[0]!;
+  const api = readyProject(model);
+  const modeling = spyModelingRequests(api);
+  render(<EditorScreen rootPath="/models/procurement" />);
+  const prose = within(
+    await screen.findByRole('region', { name: '业务故事复述' }),
+  );
+  expect(screen.queryByRole('button', { name: '返回业务视角' })).toBeNull();
+  fireEvent.click(prose.getByText('故事操作', { selector: 'summary' }));
+  fireEvent.click(prose.getByRole('button', { name: '回放当前选区' }));
+  await waitFor(() => expect(modeling.starts).toHaveLength(1));
+  expect(modeling.starts[0]).toMatchObject({
+    mode: 'R',
+    selection: { flowId: story.id },
+    action: { kind: 'replay' },
+  });
+  expect(api.calls.persistence).toHaveLength(0);
+});
 
 async function setup(
   mode: 'R' | 'W',
@@ -121,17 +143,21 @@ async function setup(
     };
   }
   render(<EditorScreen rootPath="/models/procurement" />);
-  await readyCanvas();
+  if (mode === 'W' || options.program || options.selectFlow)
+    await showEngineering();
+  else await screen.findByRole('region', { name: '业务故事' });
   if (options.selectFlow) await selectCanvasFlow();
   const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
-  const input = composer.getByRole('textbox', { name: '业务场景' });
+  const input =
+    mode === 'R'
+      ? screen.getByPlaceholderText('继续讲，或者告诉我哪里不对…')
+      : composer.getByRole('textbox', { name: '业务场景' });
   const send = () =>
     fireEvent.click(composer.getByRole('button', { name: '发送' }));
   const type = (value: string) =>
     fireEvent.change(input, { target: { value } });
-  fireEvent.click(
-    composer.getByRole('radio', { name: mode === 'W' ? '编辑模型' : '仅讨论' }),
-  );
+  if (mode === 'W')
+    fireEvent.click(composer.getByRole('radio', { name: '编辑模型' }));
   if (options.program) {
     fireEvent.keyDown(composer.getByRole('button', { name: '工具' }), {
       key: 'Enter',
@@ -229,7 +255,12 @@ it('keeps a write blocked when the runtime cannot provide an operation reference
   ).toBeVisible();
   expect(notice.getByText(/没有可查证的操作号.*不要直接重交/)).toBeVisible();
   expect(notice.queryByRole('button')).not.toBeInTheDocument();
-  expect(composer.getByRole('button', { name: '新对话' })).toBeDisabled();
+  fireEvent.keyDown(composer.getByRole('button', { name: '会话菜单' }), {
+    key: 'Enter',
+  });
+  expect(
+    within(screen.getByRole('menu')).getByRole('menuitem', { name: '新对话' }),
+  ).toHaveAttribute('aria-disabled', 'true');
   expect(starts).toHaveLength(1);
 });
 
@@ -312,7 +343,9 @@ Assign(editor,writer)`;
           composer.queryByRole('button', { name: '自己填写' }),
         ).not.toBeInTheDocument();
         if (path !== 'directly') {
-          const tools = composer.getByRole('button', { name: '工具' });
+          const tools = composer.getByRole('button', {
+            name: '工具',
+          });
           fireEvent.keyDown(tools, { key: 'Enter' });
           const replay = path === 'after replay';
           fireEvent.click(
@@ -625,6 +658,26 @@ it('takes back an interrupted write rather than automatically querying again', a
   expect(starts).toHaveLength(1);
 });
 
+it('offers the actionable gap and keeps retry available for an invalid read answer', async () => {
+  const { composer, input, publish, starts } = await setup('R');
+  publish(
+    { kind: 'task.blocked', reason: 'failed', code: 'invalid_answer' },
+    {
+      ...blocked,
+      status: 'failed',
+      answer: '需要核实哪一天交付？',
+      unresolved: ['需要核实哪一天交付？'],
+      candidates: ['月底交付'],
+    },
+  );
+  expect(
+    await composer.findByRole('button', { name: '重新查询' }),
+  ).toBeVisible();
+  fireEvent.click(await composer.findByRole('button', { name: '月底交付' }));
+  expect(input).toHaveValue('月底交付');
+  expect(starts).toHaveLength(1);
+});
+
 it('does not suggest retrying denied access', async () => {
   const { composer, publish } = await setup('R');
   publish(
@@ -704,4 +757,195 @@ it('keeps a confirmed save distinct from cancellation without offering a resubmi
   expect(
     composer.queryByRole('button', { name: '重新查询' }),
   ).not.toBeInTheDocument();
+});
+
+it('preserves business intent through a failed read recovery and never reuses an old candidate', async () => {
+  const handle = `business-recovery-${crypto.randomUUID()}`;
+  const starts: ModelingWorkbenchStart[] = [];
+  const listeners = new Set<(event: unknown) => void>();
+  const projects: ConversationScope['projects'] = {
+    async request(_handle, method, params) {
+      if (method === 'modeling.start')
+        starts.push(params as ModelingWorkbenchStart);
+      return {};
+    },
+    onRuntimeEvent(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    decideModeling: vi.fn(),
+  };
+  const selection = { flowId: 'story-1' };
+  const scope = {
+    handle,
+    connected: true,
+    revision: 1,
+    selection,
+    steps: [],
+    projects,
+    stepAttribute: () => undefined,
+    sourceAttribute: () => undefined,
+    storyFiltered: false,
+    onSourceFilter: vi.fn(),
+    onLocate: vi.fn(),
+  } satisfies ConversationScope;
+  const open = vi.fn();
+  const { result } = renderHook(() =>
+    useModelingConversation(scope, 'R', open, false),
+  );
+  act(() => {
+    expect(
+      result.current.begin(
+        { kind: 'prompt', text: '核对采购交付条件', business: true },
+        'R',
+      ),
+    ).toBe(true);
+  });
+  const first = starts[0]!;
+  const base = { revision: 1, digest: 'a'.repeat(64) };
+  const emit = (event: ModelingWorkbenchEvent) => {
+    act(() => {
+      for (const listener of listeners)
+        listener({ sessionId: handle, type: 'modeling', data: { event } });
+    });
+  };
+  emit({
+    version: 1,
+    taskId: first.taskId,
+    turnId: first.turnId,
+    sequence: 1,
+    kind: 'task.started',
+    mode: 'R',
+    base,
+    selection,
+  });
+  emit({
+    version: 1,
+    taskId: first.taskId,
+    turnId: first.turnId,
+    sequence: 2,
+    kind: 'task.blocked',
+    reason: 'failed',
+    code: 'provider_error',
+    base,
+  });
+  emit({
+    version: 1,
+    taskId: first.taskId,
+    turnId: first.turnId,
+    sequence: 3,
+    kind: 'task.finished',
+    status: 'failed',
+    saved: false,
+    verified: false,
+    base,
+  });
+  expect(result.current.recovery).toBe('read');
+  act(() => result.current.recover());
+  expect(starts).toHaveLength(2);
+  expect(result.current.businessEdit).toBeUndefined();
+  expect(starts[1]?.action).toMatchObject({
+    kind: 'prompt',
+    text: '核对采购交付条件',
+    business: true,
+  });
+  const second = starts[1]!;
+  emit({
+    version: 1,
+    taskId: second.taskId,
+    turnId: second.turnId,
+    sequence: 4,
+    kind: 'task.started',
+    mode: 'R',
+    base,
+    selection,
+  });
+  emit({
+    version: 1,
+    taskId: second.taskId,
+    turnId: second.turnId,
+    sequence: 5,
+    kind: 'task.finished',
+    status: 'completed',
+    saved: false,
+    verified: true,
+    answer: '可以按原话调整故事。',
+    intent: 'modify_story',
+    base,
+  });
+  expect(result.current.businessEdit?.text).toBe('核对采购交付条件');
+  act(() => {
+    const edit = result.current.businessEdit;
+    expect(edit && result.current.confirmBusinessEdit(edit)).toBe(true);
+  });
+  expect(starts).toHaveLength(3);
+  const write = starts[2]!;
+  expect(write.mode).toBe('W');
+  expect(write.taskId).not.toBe(second.taskId);
+  expect(write.selection).toEqual(selection);
+  expect(write.action).toEqual({
+    kind: 'prompt',
+    text: '核对采购交付条件',
+    expectedBase: base,
+  });
+  expect(result.current.businessEdit).toBeUndefined();
+  expect(result.current.mode).toBe('W');
+  const receipt = {
+    version: 1,
+    taskId: write.taskId,
+    turnId: write.turnId,
+  } as const;
+  const savedBase = { revision: 2, digest: 'b'.repeat(64) };
+  emit({
+    ...receipt,
+    base,
+    sequence: 1,
+    kind: 'task.started',
+    mode: 'W',
+    selection,
+  });
+  emit({
+    ...receipt,
+    base: savedBase,
+    sequence: 2,
+    kind: 'model.committed',
+    operationId: crypto.randomUUID(),
+    checkpoint: { kind: 'checkpoint', id: 'saved-version' },
+    changes: [],
+    checks: [],
+  });
+  expect(result.current.mode).toBe('W');
+  emit({
+    ...receipt,
+    base: savedBase,
+    sequence: 3,
+    kind: 'task.finished',
+    status: 'completed',
+    saved: true,
+    verified: false,
+  });
+  expect(result.current.mode).toBe('R');
+  expect(result.current.businessEdit).toBeUndefined();
+  sessionStorage.removeItem(`modeling-task:${handle}`);
+});
+
+it('sends a normal business message read-only after an engineering write', async () => {
+  const { publish, starts, originalStart } = await setup('W');
+  expect(originalStart.mode).toBe('W');
+  publish({ ...blocked, status: 'completed' });
+  showBusiness();
+
+  const input =
+    await screen.findByPlaceholderText('继续讲，或者告诉我哪里不对…');
+  const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+  const text = '再核对采购协议的交付条件';
+  fireEvent.change(input, { target: { value: text } });
+  fireEvent.click(composer.getByRole('button', { name: '发送' }));
+
+  await waitFor(() => expect(starts).toHaveLength(2));
+  expect(starts[1]?.taskId).not.toBe(originalStart.taskId);
+  expect(starts[1]).toMatchObject({
+    mode: 'R',
+    action: { kind: 'prompt', text, business: true },
+  });
 });

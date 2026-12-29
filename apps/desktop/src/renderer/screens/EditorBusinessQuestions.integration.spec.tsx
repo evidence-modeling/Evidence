@@ -10,9 +10,7 @@ import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { previewDelivery } from '@evidence/runtime';
 import {
   createReadyChainStoryFixture,
-  readyCanvas,
   readyProject,
-  selectCanvasFlow,
 } from '../../../tests/editorScreenFixture';
 import { spyModelingRequests } from '../../../tests/modelingFixture';
 import { EditorScreen } from './EditorScreen';
@@ -36,20 +34,25 @@ it('defers and records a business answer locally, then checks it in a separate r
   const api = readyProject(fixture);
   const requests = spyModelingRequests(api);
   render(<EditorScreen rootPath={workspace} />);
-  await readyCanvas();
-  const inbox = within(await screen.findByRole('region', { name: '待讨论' }));
-  fireEvent.click(inbox.getByRole('button', { name: /^待讨论/ }));
+  await screen.findByRole('navigation', { name: '业务故事' });
+  fireEvent.click(screen.getByRole('button', { name: /需要我确认/ }));
   const questionText = '如何确认「交付请求」已履行？谁能出示完成的依据？';
-  const row = async () =>
-    within((await inbox.findByText(questionText)).closest('li')!);
-
-  fireEvent.click((await row()).getByRole('button', { name: /^稍后讨论/ }));
-  expect(inbox.queryByText(questionText)).not.toBeInTheDocument();
-  fireEvent.click(inbox.getByText(/^稍后讨论 \d+$/));
-  fireEvent.click((await row()).getByRole('button', { name: /^继续回答/ }));
-  const answer = '由采购方核对签署的验收回单。';
+  const row = async () => {
+    const inbox = within(
+      await screen.findByRole('dialog', { name: '审阅收件箱' }),
+    );
+    return within((await inbox.findByText(questionText)).closest('li')!);
+  };
   const dialog = () =>
     screen.findByRole('dialog', { name: '业务问题 · 履约完成依据' });
+  fireEvent.click((await row()).getByRole('button', { name: /^回答/ }));
+  fireEvent.click(
+    within(await dialog()).getByRole('button', { name: '稍后讨论' }),
+  );
+  expect((await row()).getByText(/稍后讨论$/)).toBeVisible();
+  expect(requests.starts).toHaveLength(0);
+  fireEvent.click((await row()).getByRole('button', { name: /^继续回答/ }));
+  const answer = '由采购方核对签署的验收回单。';
   const pending = within(await dialog());
   fireEvent.change(pending.getByRole('textbox', { name: /^回答/ }), {
     target: { value: answer },
@@ -63,7 +66,7 @@ it('defers and records a business answer locally, then checks it in a separate r
   expect(api.calls.persistence).toHaveLength(0);
   expect(requests.starts).toHaveLength(0);
 
-  fireEvent.click(inbox.getByText(/^已回答 \d+$/));
+  expect((await row()).getByText(/已回答$/)).toBeVisible();
   fireEvent.click((await row()).getByRole('button', { name: /^查看回答/ }));
   const saved = within(await dialog());
   expect(saved.getByRole('textbox', { name: /^回答/ })).toHaveValue(answer);
@@ -101,14 +104,16 @@ it('opens a real step gap from a story with no decisions and keeps its exact rev
   );
   const requests = spyModelingRequests(api);
   render(<EditorScreen rootPath={workspace} />);
-  await readyCanvas();
-  await selectCanvasFlow();
+  const navigation = within(
+    await screen.findByRole('navigation', { name: '业务故事' }),
+  );
+  fireEvent.click(navigation.getByRole('treeitem', { name: story.title }));
   fireEvent.click(
-    await screen.findByRole('button', { name: /^业务问题 \d+ 项$/ }),
+    await navigation.findByRole('button', { name: /需要我确认/ }),
   );
   const openAnswer = async () => {
     const list = within(
-      await screen.findByRole('dialog', { name: '本故事审阅清单' }),
+      await screen.findByRole('dialog', { name: '审阅收件箱' }),
     );
     const gap = await list.findByText(/^演练还缺少「截止时间」/);
     return within(gap.closest('li')!).getByRole('button', { name: /^回答/ });

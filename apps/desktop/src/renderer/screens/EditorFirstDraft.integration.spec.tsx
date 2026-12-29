@@ -20,7 +20,14 @@ import {
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import type { DomainModelDocument, DomainStoryAST } from '@evidence/schema';
 import { EditorScreen } from './EditorScreen';
-import { commandPatch, readyCanvas } from '../../../tests/editorScreenFixture';
+import {
+  chooseWorkbenchAction,
+  commandPatch,
+  readyCanvas,
+  showBusiness,
+  showEngineering,
+  showStoryDetails,
+} from '../../../tests/editorScreenFixture';
 import {
   captureRuntimeEvents,
   spyModelingRequests,
@@ -80,14 +87,22 @@ async function openDraft(
   await readyCanvas();
   const send = async (text: string) => {
     const expected = modeling.starts.length + 1;
+    const inBusiness = !screen.queryByRole('button', { name: '返回业务视角' });
+    await showEngineering();
     const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
     fireEvent.click(composer.getByRole('radio', { name: '编辑模型' }));
-    fireEvent.change(composer.getByRole('textbox', { name: '业务场景' }), {
-      target: { value: text },
-    });
+    fireEvent.change(
+      composer.getByPlaceholderText('继续讲，或者告诉我哪里不对…'),
+      {
+        target: { value: text },
+      },
+    );
     fireEvent.click(composer.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(modeling.starts).toHaveLength(expected));
-    return modeling.starts[expected - 1]!;
+    const start = modeling.starts[expected - 1]!;
+    expect(start.mode).toBe('W');
+    if (inBusiness) showBusiness();
+    return start;
   };
   const record = (start: TestStart, ...events: ModelingWorkbenchEvent[]) => {
     act(() => {
@@ -173,8 +188,9 @@ function receipt(
 }
 
 async function openFlowTree() {
+  await showEngineering();
   if (!screen.queryByRole('complementary', { name: '业务流' }))
-    fireEvent.click(screen.getByRole('button', { name: '展开流程导航' }));
+    chooseWorkbenchAction('展开流程导航');
   return within(await screen.findByRole('complementary', { name: '业务流' }));
 }
 
@@ -191,7 +207,7 @@ describe('first saved draft story', () => {
       expect.objectContaining({ flowId: main.id }),
     );
     const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
-    const input = composer.getByRole('textbox', { name: '业务场景' });
+    const input = composer.getByPlaceholderText('继续讲，或者告诉我哪里不对…');
     act(() => input.focus());
     fireEvent.change(input, { target: { value: '接下来核对付款' } });
 
@@ -202,14 +218,14 @@ describe('first saved draft story', () => {
         expect.objectContaining({ flowId: main.id, stepRef }),
       ),
     );
-    const tree = await openFlowTree();
-    expect(
-      await tree.findByRole('treeitem', { name: /采购履约流/ }),
-    ).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('按采购结算场景创建首稿')).toBeVisible();
     expect(screen.getByText('首稿已保存。')).toBeVisible();
     expect(input).toHaveValue('接下来核对付款');
     expect(input).toHaveFocus();
+    const tree = await openFlowTree();
+    expect(
+      await tree.findByRole('treeitem', { name: /采购履约流/ }),
+    ).toHaveAttribute('aria-selected', 'true');
     const snapshot = (await api.projects.request(
       start.handle,
       'workspace.snapshot',
@@ -285,8 +301,10 @@ describe('first saved draft story', () => {
     const stepRef = `${main.id}#${main.steps[0]!.id}`;
     const { started, commit, finished } = receipt(start, main, stepRef);
     save(commit.checkpoint.id, [main]);
-    const stage = await screen.findByRole('region', { name: '业务故事' });
-    const next = await within(stage).findByRole('button', { name: '下一步' });
+    await screen.findByRole('region', { name: '业务故事复述' });
+    const story = await showStoryDetails();
+    const stage = screen.getByRole('region', { name: '业务故事' });
+    const next = await story.findByRole('button', { name: '下一步' });
     await waitFor(() => expect(next).toBeEnabled());
     fireEvent.click(next);
     await waitFor(() =>

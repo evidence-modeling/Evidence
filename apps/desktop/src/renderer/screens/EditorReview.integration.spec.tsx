@@ -18,10 +18,12 @@ import {
   type ModelingRequestSpy,
 } from '../../../tests/modelingFixture';
 import {
+  chooseWorkbenchAction,
   createReadyChainStoryFixture,
   readyCanvas,
   readyProject,
   selectStoryTool,
+  showEngineering,
 } from '../../../tests/editorScreenFixture';
 import { EditorScreen } from './EditorScreen';
 import { useModelingConversation } from './editor/useModelingConversation';
@@ -93,6 +95,7 @@ async function setup(model = createDesktopStoryFixture()) {
   const requests = spyModelingRequests(api);
   render(<EditorScreen rootPath="/models/procurement" />);
   await readyCanvas();
+  chooseWorkbenchAction('工程视角');
   const card = async (name: string) =>
     within(await screen.findByRole('article', { name }));
   const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
@@ -135,9 +138,7 @@ it('sends questions read-only and applies an explicit natural-language correctio
     await setup();
   const assumption = await card(firstName);
   fireEvent.click(assumption.getByRole('button', { name: '继续讨论' }));
-  expect(composer.getAllByText(`待确认 · ${firstName}`).length).toBeGreaterThan(
-    0,
-  );
+  expect(composer.getByTitle(`待确认 · ${firstName}`)).toBeVisible();
   const question = '周五之后交付会触发什么条件？';
   fireEvent.change(input, { target: { value: question } });
   fireEvent.click(composer.getByRole('button', { name: '仅发送问题' }));
@@ -217,11 +218,15 @@ it('defers an item without removing its release block or making a model edit', a
   fireEvent.click(
     (await card(firstName)).getByRole('button', { name: '稍后处理' }),
   );
-  expect(screen.getByRole('button', { name: '待确认 2' })).toBeVisible();
-  const inbox = within(screen.getByRole('region', { name: '待确认收件箱' }));
-  expect(
-    inbox.getByRole('button', { name: new RegExp(firstName) }),
-  ).toBeVisible();
+  const reviewTrigger = screen.getByRole('button', { name: /需要我确认/ });
+  expect(reviewTrigger).toHaveTextContent('2 项需决定');
+  fireEvent.click(reviewTrigger);
+  const inbox = within(
+    await screen.findByRole('dialog', { name: '审阅收件箱' }),
+  );
+  const pending = within(inbox.getByRole('region', { name: '待确认' }));
+  const row = pending.getByText(firstName).closest('li')!;
+  expect(within(row).getByRole('button', { name: '定位' })).toBeVisible();
   expect(api.calls.persistence).toHaveLength(0);
   expect(requests.starts).toHaveLength(0);
 });
@@ -235,9 +240,10 @@ it.each(['询问此字段', '发起争议质询'])(
     const api = readyProject(model);
     const requests = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
-    await readyCanvas();
+    await showEngineering();
     const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
-    fireEvent.click(composer.getByRole('radio', { name: '编辑模型' }));
+    fireEvent.click(composer.getByRole('button', { name: '展开对话' }));
+    fireEvent.click(await composer.findByRole('radio', { name: '编辑模型' }));
     await selectStoryTool('字段审阅');
     const fields = within(
       await screen.findByRole('dialog', { name: '字段审阅' }),
@@ -313,7 +319,7 @@ it.each(['W', 'R'] as const)(
     const requests = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
     await readyCanvas();
-    fireEvent.click(screen.getByRole('radio', { name: '工程视角' }));
+    chooseWorkbenchAction('工程视角');
     const reading = within(screen.getByRole('region', { name: '业务故事' }));
     fireEvent.click(await reading.findByRole('button', { name: '下一步' }));
     fireEvent.mouseDown(await reading.findByRole('tab', { name: '字段来源' }), {
