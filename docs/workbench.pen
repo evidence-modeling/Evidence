@@ -144583,7 +144583,7 @@
           "y": 8950,
           "name": "05s · 状态规范 · 任务恢复与交付边界",
           "width": 1440,
-          "height": 810,
+          "height": 1050,
           "fill": "$ui:background",
           "layout": "vertical",
           "gap": 24,
@@ -144849,7 +144849,7 @@
                     {
                       "type": "frame",
                       "id": "fkuyV",
-                      "name": "付款方式由谁确认？",
+                      "name": "小林这次请谁代付？",
                       "width": "fill_container",
                       "stroke": "$ui:border",
                       "strokeWidth": 1,
@@ -144896,6 +144896,101 @@
                           "fontWeight": "500",
                           "lineHeight": 1.45,
                           "content": "同事代付　　自己填写",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "YBZZe",
+                      "name": "已停止，保存结果待查证",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": 16,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "a6HCdm",
+                          "name": "已停止，保存结果待查证",
+                          "width": "fill_container",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "已停止，保存结果待查证",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "hl1Oi",
+                          "name": "请查证原操作，不要重复提交。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "请查证原操作，不要重复提交。",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "p9Mel3",
+                      "name": "工作稿需要补充事实",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": 16,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "O20E5",
+                          "name": "工作稿需要补充事实",
+                          "width": "fill_container",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "工作稿需要补充事实",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "Z6axx",
+                          "name": "请补齐工作稿中的业务依据，再重新预检。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "请补齐工作稿中的业务依据，再重新预检。",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "y6Z5O",
+                          "name": "继续编辑工作稿",
+                          "width": "fill_container",
+                          "fill": "$ui:primary",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500",
+                          "lineHeight": 1.45,
+                          "content": "继续编辑工作稿",
                           "textGrowth": "fixed-width"
                         }
                       ]
@@ -145179,6 +145274,88 @@
                           "textGrowth": "fixed-width"
                         }
                       ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "DbOcp",
+                      "name": "输入框里有未发送的内容",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": 16,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "adt4x",
+                          "name": "输入框里有未发送的内容",
+                          "width": "fill_container",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "输入框里有未发送的内容",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "fQ3KX",
+                          "name": "请先处理现有草稿，再取回原请求。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "请先处理现有草稿，再取回原请求。",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "hpwBp",
+                      "name": "补充问题的范围已变化",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": 16,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Liy0c",
+                          "name": "补充问题的范围已变化",
+                          "width": "fill_container",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "补充问题的范围已变化",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "iwbkD",
+                          "name": "请先恢复原选区和模式。版本已变化时，请核对原请求后再发送。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "请先恢复原选区和模式。版本已变化时，请核对原请求后再发送。",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
                     }
                   ]
                 },
@@ -145456,6 +145633,88 @@
                           "fontWeight": "500",
                           "lineHeight": 1.45,
                           "content": "查看验收场景",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "o6epcC",
+                      "name": "模型回放未执行",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": 16,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "AEWAD",
+                          "name": "模型回放未执行",
+                          "width": "fill_container",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "模型回放未执行",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "t8Vor",
+                          "name": "当前权限不允许回放。已有的保存回执仍然有效。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "当前权限不允许回放。已有的保存回执仍然有效。",
+                          "textGrowth": "fixed-width"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "w2fR8",
+                      "name": "暂时无法核实工作区状态",
+                      "width": "fill_container",
+                      "stroke": "$ui:border",
+                      "strokeWidth": 1,
+                      "fill": "$ui:surface",
+                      "cornerRadius": 10,
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": 16,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "u1jXt",
+                          "name": "暂时无法核实工作区状态",
+                          "width": "fill_container",
+                          "fill": "$ui:foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "600",
+                          "lineHeight": 1.45,
+                          "content": "暂时无法核实工作区状态",
+                          "textGrowth": "fixed-width"
+                        },
+                        {
+                          "type": "text",
+                          "id": "GL7mE",
+                          "name": "没有可查证的操作号。请重新打开项目，核对当前版本和原修改，不要直接重交。",
+                          "width": "fill_container",
+                          "fill": "$ui:muted-foreground",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "400",
+                          "lineHeight": 1.45,
+                          "content": "没有可查证的操作号。请重新打开项目，核对当前版本和原修改，不要直接重交。",
                           "textGrowth": "fixed-width"
                         }
                       ]
