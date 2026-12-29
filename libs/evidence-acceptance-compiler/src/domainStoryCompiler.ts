@@ -2,8 +2,10 @@ import {
   parseResponsePath,
   readResponseField,
   rehearseAggregate,
+  type AggregateRehearsalEvent,
 } from '@evidence/fulfillment';
 import {
+  canonicalStepRef,
   equalJsonData,
   type AggregateStory,
   type DomainModelDocument,
@@ -12,8 +14,14 @@ import {
   requirementsOf,
   type createHypermediaNavigation,
 } from './hypermediaRequirements.js';
-import { rootEntries, type DeliveryRoute } from '@evidence/api/delivery';
+import {
+  bindDomainOperation,
+  problemBody,
+  rootEntries,
+  type DeliveryRoute,
+} from '@evidence/api/delivery';
 import { compilerFail } from './storyCompiler.js';
+import { problemAssertions } from './problemAssertions.js';
 import { bindCompiledExample } from './compiledExamples.js';
 import type {
   AcceptanceFlow,
@@ -23,21 +31,55 @@ import type {
 
 function domainAssertions(
   ref: string,
-  values: Readonly<Record<string, unknown>>,
-  expected: AggregateStory['steps'][number]['expect'],
+  route: DeliveryRoute,
+  { result, step }: AggregateRehearsalEvent,
 ) {
-  const assertions: Record<string, unknown> = {};
+  const collection = result.ok && result.id === undefined;
+  const values: Record<string, unknown> = result.ok
+    ? result.values
+    : problemBody(result.status, result.code, route.path, {
+        failedRuleRef: result.failedRuleRef,
+        detail: result.message,
+      });
+  const assertions: Record<string, unknown> = result.ok
+    ? {}
+    : problemAssertions(result);
   const fields = Object.entries(values);
-  for (const [key, value] of fields)
-    assertions[`$[${JSON.stringify(key)}]`] = value;
-  for (const [path, value] of Object.entries(expected ?? {})) {
+  if (result.ok && !collection)
+    for (const [key, value] of fields)
+      assertions[`$[${JSON.stringify(key)}]`] = value;
+  for (const [keyPath, value] of Object.entries(step.expect ?? {})) {
+    let path = keyPath.startsWith('$')
+      ? keyPath
+      : `$[${JSON.stringify(keyPath)}]`;
     let segments: (string | number)[];
     try {
       segments = parseResponsePath(path);
     } catch (error) {
       return compilerFail(ref, (error as Error).message);
     }
+    if (!result.ok && segments[0] === 'message') {
+      segments[0] = 'detail';
+      path = '$.detail';
+    }
     const [key] = segments;
+    if (collection) {
+      // The story describes a collection; HTTP carries HAL summaries, not
+      // the full records or the offline runner's {items, count} envelope.
+      if (key === 'count' || key === 'total') {
+        if (route.pagination?.style === 'cursor')
+          return compilerFail(ref, 'Cursor collections do not publish a total');
+        path = '$.total';
+        segments[0] = 'count';
+      } else if (key === 'items') {
+        path = `$._embedded[${JSON.stringify(route.collectionRel)}]`;
+        for (const part of segments.slice(1))
+          path += `[${JSON.stringify(part)}]`;
+      } else {
+        assertions[path] = value;
+        continue;
+      }
+    }
     // HAL metadata is not part of the rehearsal. Validate any path into
     // computed data, including the modeled fields of a whole-body assertion.
     const conflicts =
@@ -61,30 +103,74 @@ function domainAssertions(
   return assertions;
 }
 
+/** Public and role-scoped reads can share a route with an owner's write
+ * preflight, but must not be used as its strong validator. */
+export function hasStrongDomainETag(
+  route: DeliveryRoute,
+  actingRoleRef: string,
+  owns: boolean,
+) {
+  if (route.domainWrite) return true;
+  if (route.responseShape === 'collection') return false;
+  let restricted = false;
+  for (const use of route.operationUses ?? []) {
+    if (
+      use.origin !== 'required_dependency' ||
+      use.dependency !== 'strong-etag'
+    )
+      continue;
+    restricted = true;
+    if (owns && route.requiresAuth !== false && use.actorRef === actingRoleRef)
+      return true;
+  }
+  return !restricted;
+}
+
 export function compileDomainStory(
   model: DomainModelDocument,
   story: AggregateStory,
   routes: readonly DeliveryRoute[],
   schemaOf: (key: string) => string | undefined,
 ) {
-  const trace = rehearseAggregate(model, story);
-  const routesById = new Map<string, DeliveryRoute>();
-  for (const route of routes)
-    if (!routesById.has(route.id)) routesById.set(route.id, route);
-  const entitiesByStep = new Map(
-    story.steps.map(({ id, entityRef }) => [id, entityRef]),
+  const selected = new Map(
+    story.steps.map((step) => [
+      step.id,
+      bindDomainOperation(model, routes, story, step) ??
+        compilerFail(
+          `${story.id}#${step.id}`,
+          'Missing selected domain operation',
+        ),
+    ]),
   );
+  const canRead = (step: AggregateStory['steps'][number]) => {
+    const route = selected.get(step.id)!;
+    return (
+      !route.allowedPartyRoleRefs.length ||
+      route.allowedPartyRoleRefs.includes(step.actingRoleRef)
+    );
+  };
+  const trace = rehearseAggregate(model, story, undefined, canRead);
+  const byStep = new Map(story.steps.map((step) => [step.id, step]));
   const ref = (id: string) => `${story.id}#${id}`;
   const variable = (id: string) => `domain_${ref(id)}`;
+  const strongVersion = new Map<string, string>();
   const steps = trace.map(
-    ({ step, ancestors, result, ifMatchStepId }, index): AcceptanceStep => {
-      const route =
-        routesById.get(`route.${step.operation}.${step.entityRef}`) ??
-        compilerFail(ref(step.id), 'Missing selected domain operation');
+    ({ step, ancestors, result, root, command }, index): AcceptanceStep => {
+      const route = selected.get(step.id)!;
+      const version = strongVersion.get(root);
+      const ifMatchStepId = command?.ifMatch && version;
+      const strong = hasStrongDomainETag(
+        route,
+        step.actingRoleRef,
+        (byStep.get(root)?.actorSlot ?? 'primary') ===
+          (step.actorSlot ?? 'primary'),
+      );
+      if (result.ok && strong) strongVersion.set(root, step.id);
       const parameters: Record<string, string> = {};
       for (const [, name] of route.path.matchAll(/\{([^{}]+)\}/g)) {
         const source = ancestors.find(
-          (id) => entitiesByStep.get(id) === route.parameterEntityRefs[name!],
+          (id) =>
+            byStep.get(id)?.entityRef === route.parameterEntityRefs[name!],
         );
         if (!source)
           return compilerFail(
@@ -93,45 +179,70 @@ export function compileDomainStory(
           );
         parameters[name!] = variable(source);
       }
-      const create = step.operation === 'create';
-      const represented = result.status !== 204;
-      const assertions = domainAssertions(
-        ref(step.id),
-        result.values,
-        step.expect,
-      );
+      const create = step.operation === 'create' && result.ok;
+      const represented = result.ok && result.status !== 204;
+      const assertions = domainAssertions(ref(step.id), route, trace[index]!);
+      const query = new URLSearchParams(
+        Object.entries(step.queryParams ?? {}).map(
+          ([key, value]): [string, string] => [key, String(value)],
+        ),
+      ).toString();
+      const entryPath = query ? `${route.path}?${query}` : route.path;
+      const source = step.parentStepRef ?? step.targetStepRef;
+      const factBindings =
+        step.uses &&
+        Object.fromEntries(
+          Object.entries(step.uses).map(([name, id]) => [
+            name,
+            canonicalStepRef(story.id, id),
+          ]),
+        );
       const refs = [
-        step.parentStepRef,
-        step.targetStepRef,
-        trace[index]!.previousStepId,
-      ].flatMap((id) => (id ? [ref(id)] : []));
+        source,
+        ...Object.values(factBindings ?? {}),
+        version,
+      ].flatMap((id) => (id ? [canonicalStepRef(story.id, id)] : []));
       return {
         ref: ref(step.id),
-        provenance: { kind: 'aggregate', storyId: story.id, stepRef: step.id },
-        stepKind: step.operation === 'read' ? 'aggregate_read' : 'domain_write',
+        provenance: {
+          kind: step.operation === 'list' ? 'read' : 'aggregate',
+          storyId: story.id,
+          stepRef: step.id,
+        },
+        ...(factBindings && { factBindings }),
+        ...(strong && {
+          stepKind:
+            step.operation === 'read' ? 'aggregate_read' : 'domain_write',
+        }),
         contextRef: story.contextRef,
         route,
-        navigation: { kind: 'entry', path: route.path },
+        navigation:
+          source && step.halRel && !query
+            ? { kind: 'follow-hal', fromStepRef: refs[0]!, rel: step.halRel }
+            : { kind: 'entry', path: entryPath },
         dependencies: [...new Set(refs)],
         parameters,
         actingRoleRef: step.actingRoleRef,
         actorSlot: step.actorSlot,
         ...(route.requiresAuth === false &&
-          step.operation === 'read' && { omitAuth: true }),
+          route.method === 'GET' && { omitAuth: true }),
         // A clock-free rehearsal is already complete; this only supplies the
         // required transport timestamp and cannot drive a derivation.
         asOf:
           step.asOf ??
           new Date(Date.UTC(2000, 0, 1, 0, 0, index)).toISOString(),
         status: result.status,
-        inputs: step.values ?? {},
+        inputs: command?.values ?? step.values ?? {},
         assertions,
         captures: create ? { [variable(step.id)]: '$.id' } : {},
         ...(create &&
           route.shape === 'singleton' && { singletonLocation: true }),
         ...(create && { requiresLocation: true, generatedId: result.id }),
         ...(ifMatchStepId && { ifMatchFrom: ref(ifMatchStepId) }),
-        ...(represented && { responseSchemaRef: schemaOf(route.entityKey) }),
+        ...(represented &&
+          route.responseShape === 'item' && {
+            responseSchemaRef: schemaOf(route.entityKey),
+          }),
         requiredLinkRels: represented ? ['self'] : [],
       };
     },
@@ -146,9 +257,14 @@ export function compileDomainStory(
     domainSeeds: [],
     steps,
   };
-  return { story, flow, trace };
+  return { story, flow, trace, canRead };
 }
-export type CompiledDomainStory = ReturnType<typeof compileDomainStory>;
+export interface CompiledDomainStory {
+  story: AggregateStory;
+  flow: AcceptanceFlow;
+  trace: AggregateRehearsalEvent[];
+  canRead: (step: AggregateStory['steps'][number]) => boolean;
+}
 
 /** In a journey the created IDs replace matching fixture identities. Keep the
  * original concrete URI so a scoped business run can use its own seed data. */
@@ -169,6 +285,7 @@ export function prependDomainStories(
     const lastWriteByRoot = new Map<string, string>();
     const deleted = new Set<string>();
     for (const event of trace) {
+      if (!event.result.ok || event.step.operation === 'list') continue;
       const { operation, id } = event.step;
       const instance = operation === 'create' ? id : event.ancestors.at(-1);
       if (instance !== undefined) {
@@ -178,7 +295,7 @@ export function prependDomainStories(
       if (operation !== 'read') lastWriteByRoot.set(event.root, id);
     }
     return trace.flatMap((event) => {
-      if (event.step.operation !== 'create') return [];
+      if (!event.result.ok || event.step.operation !== 'create') return [];
       const ref = (id: string) => `${story.id}#${id}`;
       if (
         deleted.has(event.step.id) ||
@@ -216,7 +333,8 @@ export function prependDomainStories(
         : candidates.filter((item) =>
             Object.entries(seed.values).every(
               ([key, value]) =>
-                key === 'id' || equalJsonData(value, item.values[key]),
+                key === 'id' ||
+                equalJsonData(value, readResponseField(item.values, key)),
             ),
           );
     if (options.length !== 1)
@@ -249,11 +367,11 @@ export function prependDomainStories(
   for (const step of flow.steps)
     if (step.generatedId !== undefined) reserved.add(step.generatedId);
   let suffix = 0;
-  for (const { story, trace } of prerequisites) {
+  for (const { story, trace, canRead } of prerequisites) {
     let ids = remapped.get(story.id);
     let changed = false;
     for (const { step, result } of trace) {
-      if (step.operation !== 'create') continue;
+      if (step.operation !== 'create' || result.id === undefined) continue;
       const fixture = ids?.get(step.id);
       if (fixture !== undefined) {
         changed ||= fixture !== result.id;
@@ -268,15 +386,18 @@ export function prependDomainStories(
       }
     }
     if (!changed) continue;
-    const replayed = rehearseAggregate(model, story, ids);
-    for (const { step, result } of replayed) {
+    const replayed = rehearseAggregate(model, story, ids, canRead);
+    for (const event of replayed) {
+      const { step, result, command } = event;
       const compiled = prefixByRef.get(`${story.id}#${step.id}`)!;
       compiled.assertions = domainAssertions(
         compiled.ref,
-        result.values,
-        step.expect,
+        compiled.route,
+        event,
       );
-      if (step.operation === 'create') compiled.generatedId = result.id;
+      if (step.uses && command?.values) compiled.inputs = command.values;
+      if (step.operation === 'create' && result.ok)
+        compiled.generatedId = result.id;
       if (compiled.exampleRef)
         bindCompiledExample(examples, compiled, result.values);
     }
@@ -311,39 +432,53 @@ export function followDomainActions(
 ) {
   const entries = rootEntries(routes);
   const output: AcceptanceStep[] = [];
+  const sources = new Map<string, DeliveryRoute>();
+  for (const route of routes) {
+    if (route.method !== 'GET' || route.responseShape !== 'item') continue;
+    for (const action of navigationOf(route.id).affordances)
+      sources.set(action.targetRouteId, route);
+  }
   const byRef = new Map(flow.steps.map((s) => [s.ref, s]));
   const rejectsAccess =
     flow.derivation?.rule === 'auth.foreign_instance' ||
     flow.derivation?.rule === 'auth.forbidden_role';
   for (const step of flow.steps) {
     const target = step.route;
-    const denied = step.status >= 400 && rejectsAccess;
-    if (!target.domainWrite || (step.status >= 400 && !denied)) {
+    const denied =
+      step.assertions['$.code'] === 'role.forbidden' ||
+      (rejectsAccess && step === flow.steps.at(-1));
+    const needsVersion =
+      target.domainWrite?.requiresIfMatch &&
+      !step.ifMatchFrom &&
+      (step.status === 409 || step.status === 422);
+    if (
+      !target.domainWrite ||
+      (step.status >= 400 && !denied && !needsVersion)
+    ) {
       output.push(step);
       continue;
     }
     const root = !target.domainWrite.requiresIfMatch;
-    const parent = root
-      ? undefined
-      : step.dependencies
-          .map((ref) => byRef.get(ref))
-          .find(
-            (s) =>
-              s &&
-              (target.method === 'POST'
-                ? s.route.entityRef !== target.entityRef
-                : s.route.entityRef === target.entityRef) &&
-              navigationOf(s.route.id).affordances.some(
-                (a) => a.targetRouteId === target.id,
-              ),
-          );
-    const source = root
-      ? undefined
-      : routes.find(
-          (r) =>
-            r.id ===
-            `route.read.${parent?.route.entityRef ?? target.entityRef}`,
-        );
+    const source = root ? undefined : sources.get(target.id);
+    // The write can be refused even when the actor cannot discover it. In
+    // that case replay the preceding successful version, never a denied GET.
+    if (
+      denied &&
+      source &&
+      (step.actorSlot === 'foreign' ||
+        (source.allowedPartyRoleRefs.length &&
+          !source.allowedPartyRoleRefs.includes(step.actingRoleRef)) ||
+        (source.operationUses &&
+          !source.operationUses.some(
+            (use) =>
+              use.origin === 'required_dependency' &&
+              use.dependency === 'strong-etag' &&
+              use.actorRef === step.actingRoleRef,
+          )))
+    ) {
+      output.push(step);
+      continue;
+    }
     const action = source
       ? navigationOf(source.id).affordances.find(
           (a) => a.targetRouteId === target.id,
@@ -353,6 +488,12 @@ export function followDomainActions(
       ? entries.find((e) => e.route.id === target.id)?.rel
       : action?.rel;
     if (!rel || (root && target.hypermedia?.exposeApiRoot === false)) {
+      if (
+        target.domainWrite.requiresIfMatch &&
+        !step.ifMatchFrom &&
+        (step.status < 300 || needsVersion)
+      )
+        compilerFail(step.ref, 'Missing strong aggregate validator');
       output.push(step);
       continue;
     }
@@ -378,9 +519,30 @@ export function followDomainActions(
       ),
     );
     const requirements = requirementsOf(
-      { links: [], affordances: !denied && action ? [action] : [] },
-      action ? [action] : [],
+      {
+        links: [],
+        affordances: !denied && !needsVersion && action ? [action] : [],
+      },
+      !needsVersion && action ? [action] : [],
     );
+    // An explicit detail already supplied both the selected action and its
+    // strong validator. A list, another actor or another item cannot do so.
+    const previous = step.ifMatchFrom && byRef.get(step.ifMatchFrom);
+    if (
+      previous &&
+      source &&
+      !denied &&
+      previous.route.id === source.id &&
+      previous.actingRoleRef === step.actingRoleRef &&
+      previous.actorSlot === step.actorSlot &&
+      !previous.omitAuth &&
+      equalJsonData(previous.parameters, parameters)
+    ) {
+      // Following the rel checks it without changing the shared read prefix.
+      step.navigation = { kind: 'follow-hal', fromStepRef: previous.ref, rel };
+      output.push(step);
+      continue;
+    }
     output.push({
       ref,
       ...(step.provenance && {
@@ -405,7 +567,7 @@ export function followDomainActions(
         ...(denied && { forbiddenLinkRels: [rel] }),
       }),
     });
-    if (!denied)
+    if (!denied && !needsVersion)
       step.navigation = { kind: 'follow-hal', fromStepRef: ref, rel };
     step.dependencies = [...step.dependencies, ref];
     if (!root) step.ifMatchFrom = ref;

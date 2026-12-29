@@ -172,12 +172,15 @@ export function deriveNegativeFlows(
     const ids = new Map<string, string>();
     for (const seed of flow.domainSeeds) {
       const id = domainSeedResourceId(seed.ref, seed.values);
-      runtime.seedDomainFact({
+      const fact = {
         entityRef: seed.entityRef,
         instanceId: id,
         parentRefs: seed.dependsOn.map((ref) => ids.get(ref)!),
         values: seed.values,
-      });
+      };
+      if (seed.evidence)
+        runtime.seedEvidenceFact({ ...seed.evidence, ...fact });
+      else runtime.seedDomainFact(fact);
       ids.set(seed.ref, id);
     }
     // Delivery adds a discovery GET alongside its producer. Both edges can
@@ -198,6 +201,7 @@ export function deriveNegativeFlows(
       if (checkpoints.has(index)) snapshots.set(index, runtime.fork());
       runtime.advanceClock(source.asOf);
       const route = source.route;
+      if (source.status >= 400) continue;
       if (route.method !== 'POST') {
         const id = parents(source).find(
           (id) => runtime.get(id)?.entityRef === route.entityRef,
@@ -352,6 +356,7 @@ export function deriveNegativeFlows(
           route: step.route,
           navigation: { kind: 'entry', path: step.route.path },
           dependencies: [...step.dependencies],
+          ...(step.factBindings && { factBindings: step.factBindings }),
           asOf: step.asOf,
           actingRoleRef: step.actingRoleRef,
           status,

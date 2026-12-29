@@ -24,7 +24,8 @@ type Payload = AcceptanceStep['inputs'];
 function firstDistinctPayloads(flows: readonly AcceptanceFlow[]) {
   const byRoute = new Map<string, [first: Payload, second?: Payload]>();
   for (const { steps } of flows) {
-    for (const { route, inputs } of steps) {
+    for (const { route, inputs, status } of steps) {
+      if (status >= 400) continue;
       const pair = byRoute.get(route.id);
       if (!pair) byRoute.set(route.id, [inputs]);
       else if (!pair[1] && !equalJsonData(pair[0], inputs)) pair[1] = inputs;
@@ -89,6 +90,7 @@ export function deriveHttpFlows(
   for (const flow of authored) {
     const seeds = new Set(flow.domainSeeds.map(({ ref }) => ref));
     for (const [index, source] of flow.steps.entries()) {
+      if (source.status >= 400) continue;
       function add(
         rule: DerivedRule,
         step: AcceptanceStep,
@@ -203,7 +205,9 @@ export function deriveHttpFlows(
         readChecks(
           source,
           index,
-          owned && source.stepKind !== 'aggregate_read',
+          owned &&
+            source.stepKind !== 'aggregate_read' &&
+            route.responseShape === 'item',
         );
         if (
           (source.stepKind === 'domain_read' ||
@@ -284,6 +288,7 @@ export function deriveHttpFlows(
             inputs: {},
             parameters: {},
             dependencies: [source.ref],
+            factBindings: undefined,
             navigation: { kind: 'follow-location', fromStepRef: source.ref },
           },
           index + 1,

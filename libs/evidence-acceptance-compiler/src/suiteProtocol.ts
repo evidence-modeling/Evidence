@@ -71,6 +71,7 @@ export const suiteStepSchema = z.strictObject({
 
   navigation,
   dependencies: z.array(name),
+  factBindings: bindings.optional(),
   route: z.strictObject({
     method: z.enum(['GET', 'POST', 'PATCH', 'PUT', 'DELETE']),
     path: entryPath,
@@ -170,6 +171,17 @@ export const suiteFlowSchema = z.strictObject({
       entityRef: name,
       path: entryPath.refine((path) => !/[{}]/.test(path)).nullable(),
       dependsOn: z.array(name),
+      owner: name.optional(),
+      aggregate: z.literal(true).optional(),
+      evidence: z
+        .strictObject({
+          emittedAt: z.iso.datetime({ offset: true }),
+          actingRoleRef: name.optional(),
+          parentRefs: z.array(name),
+          requestState: z.enum(['open', 'completed', 'breached']).optional(),
+          matchedRuleRefs: z.array(name).optional(),
+        })
+        .optional(),
       values: data,
       captures: bindings,
     }),
@@ -282,13 +294,28 @@ export function validateSuiteReferences(projection: SuiteProjection): void {
     previousTier = rank;
     const seen = new Set<string>();
     const captures = new Map<string, number>();
-    for (const { ref, dependsOn, captures: bindings } of domainSeeds) {
+    const seedIds = new Map<string, unknown>();
+    for (const {
+      ref,
+      dependsOn,
+      captures: bindings,
+      values,
+      evidence,
+      aggregate,
+    } of domainSeeds) {
       if (
         seen.has(ref) ||
-        dependsOn.some((dependency) => !seen.has(dependency))
+        dependsOn.some((dependency) => !seen.has(dependency)) ||
+        (evidence &&
+          (aggregate ||
+            evidence.parentRefs.length !== dependsOn.length ||
+            evidence.parentRefs.some(
+              (id, i) => seedIds.get(dependsOn[i]!) !== id,
+            )))
       )
         throw new Error(`Invalid domain seed reference in ${ref}`);
       seen.add(ref);
+      seedIds.set(ref, values.id);
       for (const [capture, path] of Object.entries(bindings)) {
         if (captures.has(capture))
           throw new Error(`Duplicate capture in ${ref}: ${capture}`);
@@ -332,6 +359,12 @@ export function validateSuiteReferences(projection: SuiteProjection): void {
       if (seen.has(step.ref) || dependencies.some((ref) => !seen.has(ref)))
         throw new Error(`Invalid step reference in ${step.ref}`);
       seen.add(step.ref);
+      if (
+        Object.values(step.factBindings ?? {}).some(
+          (ref) => !step.dependencies.includes(ref),
+        )
+      )
+        throw new Error(`Invalid causal fact binding in ${step.ref}`);
       if (!validBindings(step.parameters, index))
         throw new Error(`Invalid capture binding in ${step.ref}`);
       const modes = [
@@ -367,6 +400,11 @@ export function validateSuiteReferences(projection: SuiteProjection): void {
             step.stepKind !== 'domain_write')) ||
         (step.staleIfMatch && (!step.ifMatchFrom || step.status !== 412)) ||
         (step.actorSlot === 'foreign' &&
+          !(
+            step.route.method === 'GET' &&
+            step.route.operationId !== 'getApiRoot' &&
+            step.status === 200
+          ) &&
           step.stepKind !== 'domain_write' &&
           step.stepKind !== 'aggregate_read' &&
           !rootDiscovery &&

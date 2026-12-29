@@ -7,7 +7,10 @@ import {
 import { interactionSchema, checkInteractions } from './interactionSpec.js';
 import { z } from 'zod';
 import { digestOf } from '@evidence/model-core';
-import { excerptOpenApiOperation } from '@evidence/api/delivery';
+import {
+  excerptOpenApiOperation,
+  operationUseSchema,
+} from '@evidence/api/delivery';
 import { acceptanceObligationId } from '../acceptancePlan.js';
 import {
   acceptancePlanSchema,
@@ -119,6 +122,7 @@ const route = z.strictObject({
   }),
   canonicalReadRouteId: name.optional(),
   activatedByStories: names,
+  operationUses: z.array(operationUseSchema).min(1).optional(),
   status: z.enum(['exercised', 'unexercised']),
 });
 const implementationCaseSchema = implementationOccurrenceSchema.extend({

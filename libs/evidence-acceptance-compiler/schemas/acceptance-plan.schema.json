@@ -489,6 +489,51 @@
                         "$ref": "#/$defs/__schema0"
                       }
                     },
+                    "owner": {
+                      "$ref": "#/$defs/__schema0"
+                    },
+                    "aggregate": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "evidence": {
+                      "type": "object",
+                      "properties": {
+                        "emittedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "actingRoleRef": {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        "parentRefs": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/__schema0"
+                          }
+                        },
+                        "requestState": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "completed",
+                            "breached"
+                          ]
+                        },
+                        "matchedRuleRefs": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/__schema0"
+                          }
+                        }
+                      },
+                      "required": [
+                        "emittedAt",
+                        "parentRefs"
+                      ],
+                      "additionalProperties": false
+                    },
                     "values": {
                       "$ref": "#/$defs/__schema3"
                     },
@@ -657,9 +702,6 @@
                   "type": "string",
                   "pattern": "^[^{}\\s]+\\{rel\\}[^{}\\s]*$"
                 },
-                "exposeTopLevelCollections": {
-                  "type": "boolean"
-                },
                 "exposeApiRoot": {
                   "type": "boolean"
                 },
@@ -682,7 +724,6 @@
               },
               "required": [
                 "curieHrefTemplate",
-                "exposeTopLevelCollections",
                 "exposeApiRoot"
               ],
               "additionalProperties": false
@@ -1254,6 +1295,9 @@
           "items": {
             "$ref": "#/$defs/__schema0"
           }
+        },
+        "factBindings": {
+          "$ref": "#/$defs/__schema12"
         },
         "route": {
           "type": "object",

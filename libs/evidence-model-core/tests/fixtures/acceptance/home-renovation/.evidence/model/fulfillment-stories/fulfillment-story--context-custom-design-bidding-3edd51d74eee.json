@@ -18,7 +18,7 @@
       "scope": "authorized",
       "sequence": 1,
       "operation": "list",
-      "parentRef": "custom-design-custom-design-bidding#brief",
+      "parentRef": "custom-design-custom-design-bidding#register-house",
       "readKind": "contextual_collection",
       "evidenceRef": "cac2a808-316a-5b13-a943-8b414b06b0f9"
     },
@@ -29,7 +29,7 @@
       "scope": "authorized",
       "sequence": 2,
       "operation": "list",
-      "parentRef": "custom-design-custom-design-bidding#brief",
+      "parentRef": "custom-design-custom-design-bidding#register-house",
       "readKind": "contextual_collection",
       "evidenceRef": "cac2a808-316a-5b13-a943-8b414b06b0f9"
     },
@@ -40,7 +40,7 @@
       "scope": "authorized",
       "sequence": 3,
       "operation": "list",
-      "parentRef": "custom-design-custom-design-bidding#first-design",
+      "parentRef": "custom-design-custom-design-bidding#brief",
       "readKind": "contextual_collection",
       "evidenceRef": "60761307-7ffd-5309-b368-86b574eaf818"
     },
@@ -51,7 +51,7 @@
       "scope": "authorized",
       "sequence": 4,
       "operation": "list",
-      "parentRef": "custom-design-custom-design-bidding#first-design",
+      "parentRef": "custom-design-custom-design-bidding#brief",
       "readKind": "contextual_collection",
       "evidenceRef": "60761307-7ffd-5309-b368-86b574eaf818"
     },

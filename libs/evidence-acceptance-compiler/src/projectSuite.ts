@@ -4,6 +4,7 @@ import {
   buildStoryDependencyGraph,
   createDomainGraph,
   digestOf,
+  storySources,
 } from '@evidence/model-core';
 import { DEFAULT_WORKSPACE_CONFIG } from '@evidence/delivery-contracts';
 import {
@@ -15,6 +16,7 @@ import {
   type DomainStoryAST,
 } from '@evidence/schema';
 import {
+  bindReadStories,
   bindStoryFlowsToRoutes,
   buildApiNetwork,
   buildDeliveryContract,
@@ -37,6 +39,10 @@ import {
   followDomainActions,
   prependDomainStories,
 } from './domainStoryCompiler.js';
+import {
+  compileSceneFlow,
+  type StoryExecutionInputs,
+} from './businessStoryCompiler.js';
 import { compileReadStories } from './readStoryCompiler.js';
 import { deriveDomainNegativeFlows } from './deriveDomainNegativeFlows.js';
 import { networkCoverageOf } from './networkCoverage.js';
@@ -56,6 +62,7 @@ import {
   type SkippedDerivation,
   type AcceptanceProjection,
 } from './types.js';
+import type { StoryReadinessReport } from './storyReadiness.js';
 
 type FlowDependencies = (flow: AcceptanceFlow) => readonly string[];
 
@@ -151,6 +158,8 @@ export function projectAcceptanceTests(
     readinessOnly = false,
     isolatePrefixes = false,
     includeStoryStateChanges = false,
+    storyInputs,
+    authorizeEntitlement,
     delivery,
     execution = {
       auth: DEFAULT_WORKSPACE_CONFIG.delivery.auth,
@@ -163,7 +172,7 @@ export function projectAcceptanceTests(
     includeStoryStateChanges?: boolean;
     execution?: AcceptanceExecutionPolicy;
     delivery?: { network: ApiNetwork; hypermedia: readonly HypermediaLink[] };
-  } = {},
+  } & StoryExecutionInputs = {},
 ): AcceptanceProjection {
   const validation = strictValidateDomainModel(model);
   if (!validation.valid && !isolatePrefixes)
@@ -222,11 +231,43 @@ export function projectAcceptanceTests(
         readRoutes.get(route.entityRef) ?? route,
       ]),
   );
-  const reading = model.readStories.some((s) => s.id === storyId);
-  const selected =
-    storyId === undefined || reading
-      ? bound
-      : bound.filter((flow) => flow.storyId === storyId);
+  const set = storySources(model);
+  const explicit = new Set(model.businessStories?.map((s) => s.id));
+  const domainsWithPrerequisites = new Set(
+    model.domainStories
+      ?.filter((s) => s.prerequisites?.length)
+      .map((s) => s.id),
+  );
+  const mixed = new Set(
+    model.readStories.flatMap((s) => s.fulfillmentStoryRef ?? []),
+  );
+  const sceneSources = [
+    ...set.businessStories.filter(
+      (s) => explicit.has(s.id) || mixed.has(s.assembly?.rootStoryRef ?? ''),
+    ),
+    ...set.domainStories.filter(
+      (s) => domainsWithPrerequisites.has(s.id) || Object.keys(s.inputs).length,
+    ),
+    ...set.fulfillmentStories.filter(
+      (s) =>
+        mixed.has(s.id) ||
+        Object.keys(s.inputs).length ||
+        s.steps.some(
+          (step) =>
+            step.operation === 'issue' &&
+            (step.uses || Number(step.expect?.['$.status']) >= 400),
+        ),
+    ),
+  ];
+  const sceneIds = new Set(sceneSources.map((s) => s.id));
+  const reading = model.readStories.some(
+    (s) => !s.fulfillmentStoryRef && s.id === storyId && !sceneIds.has(s.id),
+  );
+  const selected = bound.filter(
+    (flow) =>
+      !sceneIds.has(flow.storyId) &&
+      (storyId === undefined || reading || flow.storyId === storyId),
+  );
   const domainStories = model.domainStories ?? [];
   const required = new Set(
     model.journeys.find((journey) => journey.id === storyId)?.prerequisites,
@@ -234,6 +275,7 @@ export function projectAcceptanceTests(
   if (
     storyId !== undefined &&
     !reading &&
+    !sceneIds.has(storyId) &&
     !selected.length &&
     !domainStories.some((story) => story.id === storyId)
   )
@@ -261,6 +303,7 @@ export function projectAcceptanceTests(
     return schemas.get(entityKey) === undefined ? undefined : entityKey;
   };
   const domains = domainStories
+    .filter((story) => !sceneIds.has(story.id))
     .filter(
       (story) =>
         !storyId || reading || story.id === storyId || required.has(story.id),
@@ -339,6 +382,37 @@ export function projectAcceptanceTests(
     ({ story }) => !storyId || reading || story.id === storyId,
   );
   flows.push(...standalone.map((entry) => entry.flow));
+  const examples = new Map<string, CompiledExample>();
+  const businessReadiness: StoryReadinessReport[] = [];
+  const scenes: AcceptanceFlow[] = [];
+  const denials: AcceptanceFlow[] = [];
+  if (sceneSources.length && validation.valid) {
+    const { bindings: queries } = bindReadStories(model, routes);
+    for (const story of sceneSources) {
+      if (storyId !== undefined && !reading && storyId !== story.id) continue;
+      const entry = compileSceneFlow(
+        story,
+        {
+          model,
+          set,
+          routes,
+          readRoutes,
+          queries,
+          navigationOf,
+          responseSchemaOf,
+          asyncPoll: execution.acceptance.asyncPoll,
+          examples,
+          negative: includeDerivedNegative && !readinessOnly,
+        },
+        storyInputs?.[story.id],
+        authorizeEntitlement,
+      );
+      if (entry.flow) scenes.push(entry.flow);
+      if (entry.denials) denials.push(...entry.denials);
+      if (entry.readiness) businessReadiness.push(entry.readiness);
+    }
+  }
+  flows.push(...scenes);
   const executable = new Set(flows.map(({ id }) => id));
 
   for (const flow of flows) {
@@ -356,20 +430,24 @@ export function projectAcceptanceTests(
     if (parentJourney) flow.parentFlowId = parentJourney.id;
     else delete flow.parentFlowId;
   }
-  const examples = new Map<string, CompiledExample>();
   for (const entry of compiled)
     if (entry.examples)
       for (const [ref, fact] of entry.examples) examples.set(ref, fact);
   // Bind before inserting discovery steps or copying prerequisites and negatives.
   for (const { flow, trace } of domains)
     for (const [index, { result }] of trace.entries())
-      if (result.status !== 204)
+      if (result.ok && result.id !== undefined && result.status !== 204)
         bindCompiledExample(examples, flow.steps[index]!, result.values);
-  const storyReadiness = compiled.map(({ readiness }) => readiness);
+  const storyReadiness = [
+    ...compiled.map(({ readiness }) => readiness),
+    ...businessReadiness,
+  ];
   const storyGraph = buildStoryDependencyGraph(model.stories);
   const dependenciesOf: FlowDependencies = (flow) => {
     if (flow.origin === 'authored') {
-      const read = model.readStories.find((s) => s.id === flow.id);
+      const read = model.readStories.find(
+        (s) => !s.fulfillmentStoryRef && s.id === flow.id,
+      );
       if (read) return read.prerequisites?.map((p) => p.storyId) ?? [];
       if (storyGraph.hasNode(flow.id)) return storyGraph.inNeighbors(flow.id);
       const journey = selected.find(({ storyId }) => storyId === flow.id);
@@ -401,13 +479,16 @@ export function projectAcceptanceTests(
   sortFlows();
   const skippedDerivations: SkippedDerivation[] = [];
   const business = flows.filter(
-    (flow) => !standalone.some((entry) => entry.flow === flow),
+    (flow) =>
+      !sceneIds.has(flow.id) &&
+      !standalone.some((entry) => entry.flow === flow),
   );
   if (!readinessOnly && validation.valid)
     flows.push(
+      ...denials,
       ...deriveNegativeFlows(
         model,
-        business,
+        [...business, ...scenes.filter((flow) => mixed.has(flow.id))],
         routes,
         includeDerivedNegative,
         execution.acceptance,
@@ -421,7 +502,7 @@ export function projectAcceptanceTests(
       ),
       ...(includeDerivedNegative
         ? deriveHttpFlows(
-            [...business, ...standalone.map((entry) => entry.flow)],
+            [...business, ...standalone.map((entry) => entry.flow), ...scenes],
             routes,
             readRoutes,
             execution.acceptance,
@@ -460,6 +541,8 @@ export function projectAcceptanceTests(
     );
     const readyReads = model.readStories.filter(
       (s) =>
+        !sceneIds.has(s.id) &&
+        !s.fulfillmentStoryRef &&
         !s.prerequisites?.some((p) => incomplete.has(p.storyId) && !p.stepId),
     );
     const reads = compileReadStories(

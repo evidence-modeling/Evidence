@@ -8,9 +8,213 @@ import { buildDelivery } from '@evidence/api';
 import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { projectAcceptanceTests } from './projectSuite.js';
 import {
+  buildAcceptancePlan,
+  validateAcceptancePlan,
+} from './acceptancePlan.js';
+import {
   compileDomainStory,
   prependDomainStories,
 } from './domainStoryCompiler.js';
+it('binds a standalone collection to its sole GET, without a body, detail schema or aggregate validator', () => {
+  const model = createCatalogModel();
+  const story = model.domainStories![0]!;
+  story.steps = [
+    {
+      id: 'browse',
+      operation: 'list',
+      entityRef: catalogIds.publisher,
+      actingRoleRef: catalogIds.ops,
+      scope: 'public',
+      queryParams: { status: 'a & b', limit: 5 },
+      values: {},
+      expect: { count: 0 },
+    },
+  ];
+  const { routes, openapi } = buildDelivery(model);
+  expect(
+    routes.map(({ method, responseShape }) => [method, responseShape]),
+  ).toEqual([['GET', 'collection']]);
+  const suite = projectAcceptanceTests(model, routes, undefined, openapi);
+  const plan = validateAcceptancePlan(buildAcceptancePlan(model, suite));
+  const [browse] = plan.data.flows.find(({ id }) => id === story.id)!.steps;
+  expect(browse).toMatchObject({
+    route: { method: 'GET' },
+    inputs: {},
+    navigation: {
+      kind: 'entry',
+      path: `${routes[0]!.path}?status=a+%26+b&limit=5`,
+    },
+    assertions: { '$.total': 0 },
+    captures: {},
+  });
+  expect(browse!.stepKind).toBeUndefined();
+  expect(browse!.responseSchemaRef).toBeUndefined();
+});
+
+it('keeps the last strong version across a list, rejected writes and a denied detail', () => {
+  const model = createCatalogModel();
+  const { chapter, ops, admin } = catalogIds;
+  const story = model.domainStories![0]!;
+  const [create, add, publish] = story.steps;
+  story.steps = [
+    create!,
+    {
+      ...publish!,
+      id: 'too-soon',
+      expect: { '$.status': 409, '$.failedRuleRef': 'has-content' },
+    },
+    {
+      ...add!,
+      id: 'bad',
+      values: {},
+      expect: { '$.status': 422, '$.code': 'input.invalid' },
+    },
+    {
+      ...add!,
+      id: 'unauthorized',
+      actingRoleRef: ops,
+      expect: { '$.status': 403 },
+    },
+    add!,
+    {
+      id: 'check',
+      operation: 'read',
+      entityRef: chapter,
+      actingRoleRef: admin,
+      values: {},
+      targetStepRef: 'publish#add',
+      expect: { title: 'Intro' },
+    },
+    {
+      id: 'list',
+      operation: 'list',
+      entityRef: chapter,
+      actingRoleRef: admin,
+      values: {},
+      parentStepRef: 'new',
+      queryParams: { title: 'Intro' },
+      deniedActorRefs: [ops],
+      expect: { count: 1, '$.items[0].id': 'thing.chapter-2' },
+    },
+    {
+      id: 'denied',
+      operation: 'read',
+      entityRef: chapter,
+      actingRoleRef: ops,
+      values: {},
+      targetStepRef: 'check',
+      expect: { '$.status': 403 },
+    },
+    publish!,
+  ];
+  const { routes, openapi } = buildDelivery(model);
+  const compile = () => compileDomainStory(model, story, routes, (key) => key);
+  const { steps } = compile().flow;
+  for (const index of [1, 2, 3, 7]) {
+    const rejected = steps[index]!;
+    expect(rejected).toMatchObject({ captures: {}, requiredLinkRels: [] });
+    expect(rejected.generatedId).toBeUndefined();
+    expect(rejected.responseSchemaRef).toBeUndefined();
+    expect(rejected.assertions['$.status']).toEqual(rejected.status);
+  }
+  expect(steps[4]!.ifMatchFrom).toBe('publish#new');
+  expect(steps[5]!.dependencies).toEqual(['publish#add']);
+  expect(steps[6]!.assertions).toEqual({
+    '$.total': 1,
+    [`$._embedded[${JSON.stringify(steps[6]!.route.collectionRel)}][0]["id"]`]:
+      steps[4]!.generatedId,
+  });
+  expect(steps[8]!.ifMatchFrom).toBe('publish#check');
+  const suite = projectAcceptanceTests(model, routes, undefined, openapi);
+  const { flows: negatives } = validateAcceptancePlan(
+    buildAcceptancePlan(model, suite),
+  ).data;
+  expect(
+    negatives
+      .find((flow) => flow.derivation?.sourceStepRef === 'publish#list')
+      ?.steps.at(-1),
+  ).toMatchObject({
+    actingRoleRef: ops,
+    status: 403,
+    assertions: { '$.code': 'role.forbidden' },
+  });
+  expect(
+    negatives
+      .find((flow) => flow.derivation?.sourceStepRef === 'publish#release')
+      ?.steps.at(-1)?.status,
+  ).toBeGreaterThanOrEqual(400);
+  story.steps[2]!.values = { title: 'now valid' };
+  expect(compile).toThrow('runtime accepted the operation, expected 422');
+});
+
+it('reuses an authenticated explicit detail for a matching write and keeps caller-bound instance IDs', () => {
+  const model = createCatalogModel();
+  const { publisher, chapter, admin } = catalogIds;
+  const story = model.domainStories![0]!;
+  model.entities
+    .find((entity) => entity.id === chapter)!
+    .attributes!.push({
+      name: 'publisher_id',
+      label: 'Publisher ID',
+      meaning: 'Publisher identity',
+      valueType: 'id',
+      required: true,
+    });
+  story.steps[1]!.uses = { publisher_id: 'new' };
+  story.steps.splice(2, 0, {
+    id: 'inspect',
+    operation: 'read',
+    entityRef: publisher,
+    actingRoleRef: admin,
+    values: {},
+    targetStepRef: 'new',
+  });
+  const { routes, openapi } = buildDelivery(model);
+  const suite = projectAcceptanceTests(model, routes, undefined, openapi);
+  const { steps } = suite.flows.find((flow) => flow.id === story.id)!;
+  const create = steps.find(({ ref }) => ref === 'publish#new')!;
+  const add = steps.find(({ ref }) => ref === 'publish#add')!;
+  expect(add.inputs.publisher_id).toBe(create.generatedId);
+  expect(add.factBindings).toEqual({ publisher_id: 'publish#new' });
+  expect(steps.at(-1)).toMatchObject({
+    ifMatchFrom: 'publish#inspect',
+    navigation: { kind: 'follow-hal', fromStepRef: 'publish#inspect' },
+  });
+  const plan = validateAcceptancePlan(buildAcceptancePlan(model, suite));
+  expect(
+    plan.data.flows.find(({ id }) => id === story.id)?.steps.at(-1)?.navigation,
+  ).toMatchObject({ rel: 'ev:update-publisher' });
+});
+
+it('does not use an anonymous detail or its validator for a protected write', () => {
+  const model = createCatalogModel();
+  const story = model.domainStories![0]!;
+  story.steps.splice(2, 0, {
+    id: 'preview',
+    operation: 'read',
+    entityRef: catalogIds.publisher,
+    actingRoleRef: catalogIds.ops,
+    scope: 'public',
+    targetStepRef: 'new',
+    values: {},
+  });
+  const { routes, openapi } = buildDelivery(model);
+  const suite = projectAcceptanceTests(model, routes, undefined, openapi);
+  const plan = validateAcceptancePlan(buildAcceptancePlan(model, suite));
+  const { steps } = plan.data.flows.find(({ id }) => id === story.id)!;
+  const preview = steps.find(
+    ({ occurrenceId }) => occurrenceId === 'publish#preview',
+  )!;
+  expect(preview.omitAuth).toBe(true);
+  expect(preview.stepKind).toBeUndefined();
+  expect(steps.at(-2)).toMatchObject({
+    occurrenceId: 'publish#release-discover',
+    actingRoleRef: catalogIds.admin,
+    stepKind: 'aggregate_read',
+  });
+  expect(steps.at(-1)?.ifMatchFrom).toBe('publish#release-discover');
+});
+
 it('captures ancestor identities, uses the latest root version and covers domain defenses', () => {
   const model = createCatalogModel();
   const { routes, openapi } = buildDelivery(model);
@@ -72,12 +276,11 @@ it.each([
         '$.type': `https://evidence.local/problems/${code}`,
       },
     });
-    expect(flow.steps.at(-2)).toMatchObject({
-      ref: `${flow.steps.at(-1)!.ref}-discover`,
-      actorSlot: 'foreign',
-      status: 200,
-      forbiddenLinkRels: [expect.stringMatching(/^ev:/)],
-    });
+    const rejection = flow.steps.at(-1)!;
+    expect(rejection.navigation.kind).toBe('entry');
+    expect(
+      flow.steps.find(({ ref }) => ref === rejection.ifMatchFrom),
+    ).toMatchObject({ stepKind: 'domain_write', status: 201 });
   }
 });
 
@@ -124,7 +327,7 @@ it.each([0, 1, 4])(
     ).toHaveLength(count + 2);
     expect(invariant?.steps.at(-1)).toMatchObject({
       ifMatchFrom: 'publish#new',
-      dependencies: ['publish#new', 'publish#new'],
+      dependencies: ['publish#new'],
       assertions: {
         '$.status': 409,
         '$.code': 'invariant.violated',

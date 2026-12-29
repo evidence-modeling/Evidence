@@ -562,6 +562,9 @@ export function buildImplementationContext({
           status: exercise.has(routeId) ? 'exercised' : 'unexercised',
           allowedRoles: unique(allowedCallerRoleRefs(route)),
           activatedByStories: unique(route.activatedByStories ?? []),
+          ...(route.operationUses && {
+            operationUses: [...route.operationUses],
+          }),
           ...(method !== 'GET' &&
             read?.entityRef === entityRef && { canonicalReadRouteId: read.id }),
           contract: {

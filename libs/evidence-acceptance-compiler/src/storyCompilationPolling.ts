@@ -41,10 +41,9 @@ export function compileStoryPolling(
           );
         if (!confirmation || name === undefined) return [];
         const detail = readRoutes.get(confirmation.route.entityRef)!;
-        const reader =
-          [step.actingRoleRef, confirmation.actingRoleRef].find((role) =>
-            detail.allowedPartyRoleRefs.includes(role),
-          ) ?? detail.allowedPartyRoleRefs[0];
+        const reader = [step.actingRoleRef, confirmation.actingRoleRef].find(
+          (role) => detail.allowedPartyRoleRefs.includes(role),
+        );
         if (!reader && detail.requiresAuth !== false)
           return compilerFail(
             step.ref,

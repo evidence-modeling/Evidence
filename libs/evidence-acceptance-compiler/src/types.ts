@@ -1,4 +1,7 @@
-import type { CapabilityCallResult } from '@evidence/fulfillment';
+import type {
+  CapabilityCallResult,
+  RequestLifecycleState,
+} from '@evidence/fulfillment';
 import type { StoryKind } from '@evidence/schema';
 import type {
   WorkspaceAcceptanceConfig,
@@ -64,6 +67,8 @@ export interface AcceptanceStep extends HypermediaRequirements {
   route: DeliveryRoute;
   navigation: StepNavigation;
   dependencies: readonly string[];
+  /** Modeled rule alias -> causal occurrence, not a caller-owned HTTP field. */
+  factBindings?: Record<string, string>;
   asOf: string;
   actingRoleRef: string;
   status: number;
@@ -95,6 +100,15 @@ export interface DomainSeed {
   /** Concrete detail URI when the domain model exposes one. */
   readonly path: string | null;
   readonly dependsOn: readonly string[];
+  readonly owner?: string;
+  readonly aggregate?: true;
+  readonly evidence?: {
+    emittedAt: string;
+    actingRoleRef?: string;
+    parentRefs: string[];
+    requestState?: RequestLifecycleState;
+    matchedRuleRefs?: string[];
+  };
   readonly values: Record<string, unknown>;
   /** Captured variable -> JSONPath in the seeded representation. */
   readonly captures: Record<string, string>;

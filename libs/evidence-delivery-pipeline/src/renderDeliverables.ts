@@ -48,6 +48,7 @@ import {
   projectCompiledExample,
   readCompiledAcceptancePlan,
   type AcceptanceSnapshot,
+  type StoryExecutionInputs,
 } from '@evidence/acceptance-compiler';
 import {
   buildImplementationContext,
@@ -127,7 +128,7 @@ export function compileWorkspaceStoryContext(
   return { readiness, delivery: snapshot };
 }
 
-interface ProjectionOptions {
+interface ProjectionOptions extends StoryExecutionInputs {
   openapi: boolean;
   tests: boolean;
   effectiveConfig?: ResolvedWorkspaceConfig;
@@ -171,6 +172,8 @@ export async function projectDeliverables(
         candidate.openapi,
         {
           delivery: candidate,
+          storyInputs: options.storyInputs,
+          authorizeEntitlement: options.authorizeEntitlement,
           readinessOnly: !options.tests || previewsOnly,
           isolatePrefixes: previewsOnly,
           ...(options.effectiveConfig && {
@@ -222,7 +225,10 @@ export async function projectWorkspaceImplementation(
   model: DomainModelDocument,
   options: Pick<
     ProjectionOptions,
-    'effectiveConfig' | 'acceptanceSource' | 'sourcePaths'
+    | 'effectiveConfig'
+    | 'acceptanceSource'
+    | 'sourcePaths'
+    | keyof StoryExecutionInputs
   > & {
     publication?: boolean;
   } = {},

@@ -4,10 +4,7 @@ import { workspaceConfigSchema } from '@evidence/delivery-contracts';
 import { buildDelivery } from '@evidence/api';
 import { projectAcceptanceTests } from './projectSuite.js';
 import { buildAcceptancePlan } from './acceptancePlan.js';
-import {
-  synthesizeReadStories,
-  buildDeliveryRoutes,
-} from '@evidence/api/delivery';
+import { buildDeliveryRoutes } from '@evidence/api/delivery';
 import { createAcceptanceModel, EXAMPLE_AS_OF } from '@evidence/api/testing';
 import {
   createCapabilityModel,
@@ -519,8 +516,13 @@ describe('native story acceptance projection', () => {
       },
     });
     getStep(model, '186b3e07-8be8-5cea-ad93-f899c416d066').actorRef = roleRef;
+    expect(() => projectAcceptanceTests(model)).toThrow('authorized to issue');
     expect(
-      JSON.stringify(projectAcceptanceTests(model).partialStories),
+      JSON.stringify(
+        projectAcceptanceTests(model, undefined, undefined, undefined, {
+          isolatePrefixes: true,
+        }).partialStories,
+      ),
     ).toContain(
       'cannot call route.request.186b3e07-8be8-5cea-ad93-f899c416d066',
     );
@@ -574,7 +576,6 @@ describe('native story acceptance projection', () => {
         },
       }).document,
     );
-    model.readStories = synthesizeReadStories(model);
     const branch = model.stories[1]!;
     const projection = projectAcceptanceTests(model, undefined, branch.id);
     const { steps } = projection.flows[0]!;
@@ -791,7 +792,7 @@ describe('native story acceptance projection', () => {
         Object.assign(getStep(model), {
           actorRef: '49cf3b57-b5d5-5982-a5a6-dda759fc3da4',
         }),
-      'cannot call',
+      'authorized to issue',
     ],
     [
       'obsolete status override',
@@ -841,6 +842,7 @@ describe('native story acceptance projection', () => {
     if (
       [
         'cycle',
+        'wrong role',
         'obsolete status override',
         'time travel',
         'stamp override',
@@ -963,7 +965,6 @@ it('selects proposal signing from example causality and captures business-named 
     basedOn: ['negotiation#offered'],
     actorRef: '2a8d52bd-3a76-5cfc-add2-03ddf66ada86',
   });
-  model.readStories = synthesizeReadStories(model);
   const projection = projectAcceptanceTests(model);
   const flow = projection.flows.find(({ id }) => id === payment.id)!;
   const steps = flow.steps.filter(({ route }) => route.method === 'POST');

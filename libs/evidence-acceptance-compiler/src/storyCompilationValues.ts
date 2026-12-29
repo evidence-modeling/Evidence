@@ -14,7 +14,7 @@ import {
   type StoryStepValueIssue,
   type DomainGraph,
 } from '@evidence/model-core';
-import { deriveExampleValues } from '@evidence/fulfillment';
+import { deriveExampleValues, parseResponsePath } from '@evidence/fulfillment';
 import type { BoundStoryStep, DeliveryRoute } from '@evidence/api/delivery';
 import {
   AcceptanceCompileError,
@@ -113,6 +113,34 @@ export function resolveDerivationRule(
 }
 
 export const fieldPath = (name: string): string => `$[${JSON.stringify(name)}]`;
+
+/** The story's list envelope is {items, count}; HTTP exposes HAL summaries. */
+export function applyStoryExpectations(
+  ref: string,
+  route: DeliveryRoute,
+  status: number,
+  expected: Readonly<Record<string, unknown>> | undefined,
+  assertions: Record<string, unknown>,
+) {
+  for (const [key, value] of Object.entries(expected ?? {})) {
+    let path = key.startsWith('$') ? key : fieldPath(key);
+    const [name, ...tail] = parseResponsePath(path);
+    if (status >= 400) {
+      if (name === 'message') path = '$.detail';
+    } else if (route.responseShape === 'collection') {
+      if (name === 'count' || name === 'total') {
+        if (route.pagination?.style === 'cursor')
+          return compilerFail(ref, 'Cursor collections do not publish a total');
+        path = '$.total';
+      } else if (name === 'items') {
+        path = `$._embedded[${JSON.stringify(route.collectionRel)}]`;
+        for (const part of tail) path += `[${JSON.stringify(part)}]`;
+      }
+    }
+    assertions[path] = value;
+  }
+  return assertions;
+}
 
 export const hasRepresentation = (status: number): boolean =>
   [200, 201, 202].includes(status);

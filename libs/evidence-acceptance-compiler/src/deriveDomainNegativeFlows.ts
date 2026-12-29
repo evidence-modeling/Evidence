@@ -31,6 +31,30 @@ type DomainNegativeRule =
   | 'domain.before_write'
   | 'domain.on_write';
 
+function rejectionStep(
+  source: AcceptanceStep,
+  id: string,
+  status: number,
+  assertions: AcceptanceStep['assertions'],
+): AcceptanceStep {
+  return {
+    ...structuredClone(source),
+    ref: `${id}#reject`,
+    ...(source.provenance && {
+      provenance: { ...source.provenance, purpose: 'negative' },
+    }),
+    status,
+    assertions,
+    exampleRef: undefined,
+    generatedId: undefined,
+    requiresLocation: undefined,
+    singletonLocation: undefined,
+    responseSchemaRef: undefined,
+    captures: {},
+    requiredLinkRels: [],
+  };
+}
+
 /** Replay only successful prefixes. Moving a proven write earlier can break an
  * invariant, repeating it later can violate a state transition. Only emit
  * counterexamples that the actual domain rules reject. */
@@ -62,8 +86,10 @@ export function deriveDomainNegativeFlows(
         advance(target: number) {
           while (length < target) {
             const entry = trace[length]!;
-            if (!runtime.execute(entry.command).ok) return false;
-            latest.set(entry.root, entry);
+            if (entry.command && entry.result.ok) {
+              if (!runtime.execute(entry.command).ok) return false;
+              if (flow.steps[length]!.stepKind) latest.set(entry.root, entry);
+            }
             length++;
           }
           return true;
@@ -80,7 +106,40 @@ export function deriveDomainNegativeFlows(
     for (const [i, entry] of trace.entries()) {
       const source = flow.steps[i]!;
       const declared = examples.get(source.ref) ?? [];
-      if (!source.route.domainWrite) {
+      if (includeDerived && auth && entry.result.ok) {
+        for (const actor of entry.step.deniedActorRefs ?? []) {
+          if (source.route.allowedPartyRoleRefs.includes(actor))
+            compilerFail(
+              source.ref,
+              `Denied actor '${actor}' can execute this operation`,
+            );
+          const id = `${story.id}__domain__${entry.step.id}__forbidden-${actor}`;
+          const rejection = derivedNegativeContract('auth.forbidden_role');
+          const denied = rejectionStep(
+            source,
+            id,
+            rejection.status,
+            problemAssertions(rejection),
+          );
+          denied.actingRoleRef = actor;
+          cases.push({
+            ...flow,
+            id,
+            origin: 'derived',
+            tier: 'derived_negative',
+            parentFlowId: story.id,
+            derivation: {
+              rule: 'auth.forbidden_role',
+              sourceFlowId: story.id,
+              sourceStepRef: source.ref,
+              distinguishingKey: actor,
+            },
+            steps: [...structuredClone(flow.steps.slice(0, i)), denied],
+          });
+          seen.add(`${source.route.id}.auth.forbidden_role`);
+        }
+      }
+      if (!entry.command || !entry.result.ok || !source.route.domainWrite) {
         if (declared.length)
           compilerFail(source.ref, 'counterexamples require a domain write');
         continue;
@@ -151,9 +210,11 @@ export function deriveDomainNegativeFlows(
             : checked!.id;
         const ifMatchFrom =
           ifMatch && latest ? `${story.id}#${latest.step.id}` : undefined;
-        const dependencies = source.dependencies.filter(
-          (ref) => ref !== source.ifMatchFrom,
-        );
+        const dependencies = [
+          step.parentStepRef,
+          step.targetStepRef,
+          ...Object.values(step.uses ?? {}),
+        ].flatMap((ref) => (ref ? [canonicalStepRef(story.id, ref)] : []));
         if (ifMatchFrom) dependencies.push(ifMatchFrom);
         cases.push({
           ...flow,
@@ -177,22 +238,14 @@ export function deriveDomainNegativeFlows(
           steps: [
             ...structuredClone(flow.steps.slice(0, length)),
             {
-              ...structuredClone(source),
-              exampleRef: undefined,
-              ref: `${id}#reject`,
-              ...(source.provenance && {
-                provenance: { ...source.provenance, purpose: 'negative' },
-              }),
-              status: rejection.status,
-              dependencies,
+              ...rejectionStep(
+                source,
+                id,
+                rejection.status,
+                checked?.assertions ?? problemAssertions(rejection),
+              ),
+              dependencies: [...new Set(dependencies)],
               ifMatchFrom,
-              generatedId: undefined,
-              requiresLocation: undefined,
-              singletonLocation: undefined,
-              responseSchemaRef: undefined,
-              captures: {},
-              requiredLinkRels: [],
-              assertions: checked?.assertions ?? problemAssertions(rejection),
               ...wire,
             },
           ],
@@ -286,8 +339,16 @@ export function deriveDomainNegativeFlows(
       );
       if (!events.length) continue;
       const earliest =
-        (stepPositions.get(step.parentStepRef ?? step.targetStepRef ?? '') ??
-          -1) + 1;
+        Math.max(
+          -1,
+          ...[
+            step.parentStepRef,
+            step.targetStepRef,
+            ...Object.values(step.uses ?? {}),
+          ].flatMap((ref) =>
+            ref ? [stepPositions.get(ref.split('#').at(-1)!) ?? -1] : [],
+          ),
+        ) + 1;
       for (const event of events) {
         const rule = `domain.${event}` as const;
         const key = `${source.route.id}.${rule}`;

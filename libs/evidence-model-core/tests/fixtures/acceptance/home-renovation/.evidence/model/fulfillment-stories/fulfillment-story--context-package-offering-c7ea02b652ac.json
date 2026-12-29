@@ -12,14 +12,37 @@
   "origin": "ai_derived",
   "steps": [
     {
+      "id": "offer-get-1",
+      "activity": "查阅套餐",
+      "actorRef": "cf60c19d-5a45-51c6-a2e7-3138c97d09d8",
+      "scope": "authorized",
+      "sequence": 1,
+      "operation": "read",
+      "targetRef": "standard-package-package-offering#offer",
+      "readKind": "canonical_detail",
+      "evidenceRef": "5fd76559-f3e6-5cb9-9d31-ed518c95296e"
+    },
+    {
+      "id": "offer-get-2",
+      "activity": "查阅套餐",
+      "actorRef": "f315701f-6c79-5701-aeaa-88e1ce972e56",
+      "scope": "authorized",
+      "sequence": 2,
+      "operation": "read",
+      "targetRef": "standard-package-package-offering#offer",
+      "readKind": "canonical_detail",
+      "evidenceRef": "5fd76559-f3e6-5cb9-9d31-ed518c95296e"
+    },
+    {
       "id": "get-1",
       "activity": "get-1",
       "actorRef": "cf60c19d-5a45-51c6-a2e7-3138c97d09d8",
       "scope": "authorized",
-      "sequence": 1,
-      "operation": "list",
-      "parentRef": "standard-package#sign",
-      "readKind": "contextual_collection",
+      "sequence": 3,
+      "operation": "read",
+      "targetRef": "offer-get-1",
+      "halRel": "ev:contracts",
+      "readKind": "canonical_detail",
       "evidenceRef": "e6be410d-cc32-5ea6-9173-bde42eec7935"
     },
     {
@@ -27,10 +50,11 @@
       "activity": "get-2",
       "actorRef": "f315701f-6c79-5701-aeaa-88e1ce972e56",
       "scope": "authorized",
-      "sequence": 2,
-      "operation": "list",
-      "parentRef": "standard-package#sign",
-      "readKind": "contextual_collection",
+      "sequence": 4,
+      "operation": "read",
+      "targetRef": "offer-get-2",
+      "halRel": "ev:contracts",
+      "readKind": "canonical_detail",
       "evidenceRef": "e6be410d-cc32-5ea6-9173-bde42eec7935"
     }
   ]

@@ -18,7 +18,7 @@
       "scope": "authorized",
       "sequence": 1,
       "operation": "list",
-      "parentRef": "custom-design#sign",
+      "parentRef": "custom-design-custom-design-bidding#revised-design",
       "readKind": "contextual_collection",
       "evidenceRef": "e6be410d-cc32-5ea6-9173-bde42eec7935"
     },
@@ -29,7 +29,7 @@
       "scope": "authorized",
       "sequence": 2,
       "operation": "list",
-      "parentRef": "custom-design#sign",
+      "parentRef": "custom-design-custom-design-bidding#revised-design",
       "readKind": "contextual_collection",
       "evidenceRef": "e6be410d-cc32-5ea6-9173-bde42eec7935"
     }

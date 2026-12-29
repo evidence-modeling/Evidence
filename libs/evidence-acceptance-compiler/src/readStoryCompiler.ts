@@ -1,6 +1,11 @@
 import { problemAssertions } from './problemAssertions.js';
 import { bindReadStories, type DeliveryRoute } from '@evidence/api/delivery';
-import { type DomainModelDocument, type ReadStoryAST } from '@evidence/schema';
+import {
+  expectedStoryRejectionStatus,
+  type DomainModelDocument,
+  type ReadStoryAST,
+} from '@evidence/schema';
+import { applyStoryExpectations } from './storyCompilationValues.js';
 import { copyAcceptancePrefix } from './acceptancePrefix.js';
 import { derivedNegativeContract } from './negativeContracts.js';
 import { compilerFail } from './storyCompiler.js';
@@ -56,6 +61,8 @@ function prefixOf(
         continue;
       }
       const origin = item.provenance!;
+      if (!p.alias && (!origin.purpose || origin.purpose === 'preflight'))
+        sources.set(ref, item);
       if (
         origin.storyId === p.storyId &&
         (!origin.purpose || origin.purpose === 'preflight')
@@ -66,6 +73,9 @@ function prefixOf(
       }
       item.ref = ref;
       item.dependencies = item.dependencies.map(rename);
+      if (item.factBindings)
+        for (const [alias, ref] of Object.entries(item.factBindings))
+          item.factBindings[alias] = rename(ref);
       if (item.navigation.kind !== 'entry')
         item.navigation.fromStepRef = rename(item.navigation.fromStepRef);
       if (item.ifMatchFrom) item.ifMatchFrom = rename(item.ifMatchFrom);
@@ -105,6 +115,7 @@ export function compileReadStories(
   const byId = new Map(providers.map((flow) => [flow.id, flow]));
   const output: AcceptanceFlow[] = [];
   for (const story of model.readStories) {
+    if (story.fulfillmentStoryRef || story.inputs?.length) continue;
     if (storyId && storyId !== story.id) continue;
     const { sources, ...prefix } = prefixOf(story, byId);
     const flow: AcceptanceFlow = {
@@ -117,7 +128,8 @@ export function compileReadStories(
     };
     const { steps } = flow;
     for (const step of [...story.steps].sort(
-      (a, b) => a.sequence - b.sequence,
+      (a, b) =>
+        (a.sourcePosition ?? a.sequence) - (b.sourcePosition ?? b.sequence),
     )) {
       const ref = `${story.id}#${step.id}`;
       const route = bindings.get(ref) ?? compilerFail(ref, 'Unbound GET');
@@ -174,31 +186,36 @@ export function compileReadStories(
         ),
       ).toString();
       const path = route.path + (query ? `?${query}` : '');
+      const status = expectedStoryRejectionStatus(step) ?? 200;
       const get: AcceptanceStep = {
         ref,
         provenance: { kind: 'read', storyId: story.id, stepRef: step.id },
         route,
         contextRef: route.contextRef,
         actingRoleRef: step.actorRef,
-        asOf: steps.at(-1)?.asOf ?? '2000-01-01T00:00:00Z',
-        status: 200,
+        ...(step.actorSlot && { actorSlot: step.actorSlot }),
+        asOf: step.asOf ?? steps.at(-1)?.asOf ?? '2000-01-01T00:00:00Z',
+        status,
         inputs: {},
         captures: {},
         parameters,
         dependencies: [...dependencies],
-        assertions: step.expect ?? {},
-        requiredLinkRels: ['self'],
+        assertions: applyStoryExpectations(ref, route, status, step.expect, {}),
+        requiredLinkRels: status < 400 ? ['self'] : [],
         navigation:
-          source && step.halRel
+          source && step.halRel && status < 400 && !query
             ? { kind: 'follow-hal', fromStepRef: source.ref, rel: step.halRel }
             : { kind: 'entry', path },
-        ...(route.responseShape === 'item' &&
+        ...(status < 400 &&
+          route.responseShape === 'item' &&
           !route.id.startsWith('route.read-from-') && {
             responseSchemaRef: schemaOf(route.entityKey),
           }),
-        ...(route.requiresAuth === false && { omitAuth: true }),
+        ...((status === 401 || route.requiresAuth === false) && {
+          omitAuth: true,
+        }),
       };
-      if (negative) {
+      if (negative && status < 400) {
         const denied = derivedNegativeContract('auth.forbidden_role');
         for (const actor of step.deniedActorRefs ?? []) {
           const id = `${story.id}__${step.id}__forbidden-${actor}`;
@@ -232,6 +249,7 @@ export function compileReadStories(
         }
       }
       sources.set(step.id, get);
+      sources.set(ref, get);
       steps.push(get);
     }
     output.push(flow);
