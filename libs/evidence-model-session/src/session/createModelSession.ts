@@ -30,10 +30,7 @@ import type {
   OperatorResultFor,
 } from '../operators/registry.js';
 import { documentChanges, type DocumentChanges } from './documentChanges.js';
-import type {
-  PreparedChange,
-  MaintainReads,
-} from '../execution/executeDraft.js';
+import type { PreparedChange } from '../execution/executeDraft.js';
 import { applyModelPatches } from './jsonPatches.js';
 import { modelOperatorLabel } from '../operatorLabels.js';
 import type {
@@ -52,7 +49,6 @@ const operatorScope = {
 export interface ModelSessionOptions {
   document: DomainModelDocument;
   historyLimit?: number;
-  maintainReads?: MaintainReads;
 }
 
 export interface OperatorDispatchResult<TName extends ModelOperatorName> {
@@ -125,8 +121,6 @@ export interface ModelSession {
     transactions: readonly CommittedOperatorTransaction[],
     turn: ModelTurn,
   ): void;
-  /** Replace derived companions only; authored stories are edited via dispatch. */
-  syncReads(readStories: DomainModelDocument['readStories']): void;
   captureCheckpoint(turnId: string): void;
   getCheckpoints(): readonly TurnCheckpoint[];
   restoreCheckpoint(turnId: string, position?: 'before' | 'after'): boolean;
@@ -144,7 +138,6 @@ export interface ModelSession {
 }
 
 export function createModelSession(options: ModelSessionOptions): ModelSession {
-  const { maintainReads } = options;
   const requestedLimit = options.historyLimit ?? 100;
   const historyLimit = Number.isFinite(requestedLimit)
     ? Math.max(1, Math.floor(requestedLimit))
@@ -317,7 +310,6 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
       document,
       plan,
       scope,
-      maintainReads,
       observer,
       pendingAssumptionChoice,
     );
@@ -414,30 +406,6 @@ export function createModelSession(options: ModelSessionOptions): ModelSession {
     return true;
   };
   return {
-    syncReads(readStories) {
-      assertWritable();
-      const authored: DomainModelDocument['readStories'] = [];
-      const derived: DomainModelDocument['readStories'] = [];
-      const authoredIds = new Set<string>();
-      for (const read of document.readStories) {
-        if (read.origin === 'ai_derived' && !read.fulfillmentStoryRef)
-          derived.push(read);
-        else {
-          authored.push(read);
-          authoredIds.add(read.id);
-        }
-      }
-      const projected = readStories.filter(
-        (read) =>
-          read.origin === 'ai_derived' &&
-          !read.fulfillmentStoryRef &&
-          !authoredIds.has(read.id),
-      );
-      if (equalJsonData(derived, projected)) return;
-      const next = { ...document, readStories: [...authored, ...projected] };
-      assertValidDomainModel(next);
-      commit({ before: document, after: freeze(next, true), transactions: [] });
-    },
     getDocument: () => document,
     version,
     applyPlan(plan, scope) {

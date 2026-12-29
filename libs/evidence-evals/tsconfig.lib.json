@@ -12,9 +12,6 @@
       "path": "../evidence-cel/tsconfig.lib.json"
     },
     {
-      "path": "../evidence-model-session/tsconfig.lib.json"
-    },
-    {
       "path": "../evidence-model-io/tsconfig.lib.json"
     },
     {

@@ -13,7 +13,6 @@ import type { EvidenceMetadata } from '../promptfoo/evidenceProvider.js';
 import { acceptanceReviewFindings } from './acceptanceReview.js';
 import type { CaseChecks } from './caseChecks.js';
 import { providerExtensionIssues } from './providerExtension.js';
-import { readStoriesMatchAuthorizedWrite } from './readStoryScope.js';
 import { revisionLimitFinding } from './revisionLimit.js';
 import type { SensorEvidence } from './sensorEvidence.js';
 
@@ -340,7 +339,6 @@ export function gradeStoryReviewEvidence(
 export function gradeStoryRevision(
   beforeDocument: DomainModelDocument,
   finalDocument: DomainModelDocument,
-  exposeTopLevelCollections: EvidenceMetadata['exposeTopLevelCollections'],
   checks: Pick<
     CaseChecks,
     | 'firstStory'
@@ -403,15 +401,7 @@ export function gradeStoryRevision(
     }
     if (
       checks.expectedAssertionConflict &&
-      (!isDeepStrictEqual(allowed, {
-        ...finalDocument,
-        readStories: allowed.readStories,
-      }) ||
-        !readStoriesMatchAuthorizedWrite(
-          allowed.readStories,
-          finalDocument,
-          exposeTopLevelCollections,
-        ))
+      !isDeepStrictEqual(allowed, finalDocument)
     )
       failures.push(
         'revisedStorySteps: changed data beyond the reviewed fields',

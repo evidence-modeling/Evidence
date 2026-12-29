@@ -312,8 +312,16 @@ export function gradeDocumentGuards(
   if (checks.beforeEmitGuard) record('beforeEmitGuard', 'finalDocument/rules');
   if (
     checks.unchangedStoriesAndRules &&
-    (!isDeepStrictEqual(beforeDocument.stories, finalDocument.stories) ||
-      !isDeepStrictEqual(beforeDocument.rules, finalDocument.rules))
+    (
+      [
+        'stories',
+        'readStories',
+        'domainStories',
+        'businessStories',
+        'journeys',
+        'rules',
+      ] as const
+    ).some((key) => !isDeepStrictEqual(beforeDocument[key], finalDocument[key]))
   )
     failures.push('unchangedStoriesAndRules');
   if (checks.unchangedStoriesAndRules)

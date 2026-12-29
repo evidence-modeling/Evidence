@@ -1,8 +1,4 @@
-import {
-  createAuthoringSession,
-  newReadRoleConflict,
-  synchronizeReads,
-} from './authoring.js';
+import { newReadRoleConflict } from './authoring.js';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   commitModelDirectory,
@@ -12,10 +8,11 @@ import {
   recoverModelTransaction,
   resolveModelDirectorySnapshot,
 } from '@evidence/model-io';
-import type {
-  ModelSessionEvent,
-  OperatorCommand,
-  TurnCheckpoint,
+import {
+  createModelSession,
+  type ModelSessionEvent,
+  type OperatorCommand,
+  type TurnCheckpoint,
 } from '@evidence/model-session';
 import type { EditorFeedback } from './modeling/feedback.js';
 import type { Request } from '@evidence/protocol';
@@ -40,7 +37,6 @@ export type EditRequest = Extract<
   Request,
   {
     method:
-      | 'story.syncReads'
       | 'model.apply'
       | 'model.undo'
       | 'model.redo'
@@ -140,7 +136,7 @@ export async function openEditor(
         options.expectedDigest !== initial.sourceDigest)
     )
       throw new EditorError('SOURCE_CHANGED', 0);
-    const model = createAuthoringSession(workspace.model, initial.document);
+    const model = createModelSession({ document: initial.document });
     const sessionId = randomUUID();
     let savedSourcePaths = initial.sourcePaths;
     const layouts = new WeakMap<
@@ -422,10 +418,6 @@ export async function openEditor(
             );
             if (transaction)
               receipt.data = { createdIds: transaction.createdIds };
-            break;
-          }
-          case 'story.syncReads': {
-            model.syncReads(synchronizeReads(workspace.model, before));
             break;
           }
           case 'model.undo':

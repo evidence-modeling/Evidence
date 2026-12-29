@@ -2,7 +2,6 @@ import {
   createPaymentStory,
   createProcurementModel,
 } from '@evidence/model-core/testing';
-import { createReadStorySynthesizer } from '../operators/readStorySynthesizer.js';
 import { previewFlowRename } from '../operators/renameFlow.js';
 import type { OperatorCommand } from '../operators/registry.js';
 import { applyModelPatches } from './jsonPatches.js';
@@ -133,7 +132,7 @@ it('retells work around a payment without changing the evidence or losing correc
   expect(session.getDocument()).toEqual(before);
 });
 
-it('clears only the requested description and keeps derived read records intact on undo', () => {
+it('clears only the requested description and keeps explicit read records intact on undo', () => {
   const document = createProcurementModel();
   const story = { ...createPaymentStory(), description: '原说明' };
   const [step] = story.steps;
@@ -142,7 +141,7 @@ it('clears only the requested description and keeps derived read records intact 
     type: 'read_story',
     id: 'payment-read',
     title: '付款查阅',
-    origin: 'ai_derived',
+    origin: 'authored',
     primaryContextRef: story.primaryContextRef,
     steps: [
       {
@@ -156,7 +155,6 @@ it('clears only the requested description and keeps derived read records intact 
   });
   const { document: changed, transaction } = createModelSession({
     document,
-    maintainReads: () => [],
   }).dispatch({
     operator: 'upsert_stories',
     input: {
@@ -171,52 +169,46 @@ it('clears only the requested description and keeps derived read records intact 
   );
 });
 
-it('refreshes companion reads for rule edits and preserves explicit rename and deletion behavior', () => {
+it('preserves explicit queries on rule edits and migrates dependencies on rename', () => {
   const document = createProcurementModel();
   const story = createPaymentStory();
   document.stories.push(story);
-  const session = createModelSession({
-    document,
-    maintainReads: createReadStorySynthesizer(({ rules, stories }) => {
-      const payment = stories[0]!;
-      const step = payment.steps[0]!;
-      return [
-        {
-          type: 'read_story',
-          id: `${payment.id}-read`,
-          title: rules.find(({ id }) => id === 'rule.contract-total')!.label,
-          origin: 'ai_derived',
-          primaryContextRef: payment.primaryContextRef,
-          prerequisites: [{ storyId: payment.id }],
-          steps: [
-            {
-              id: 'read',
-              sequence: 1,
-              readKind: 'canonical_detail',
-              actorRef: step.actorRef,
-              targetEntityRef: step.workObjectRef,
-              sourceStepRef: `${payment.id}#${step.id}`,
-            },
-          ],
-        },
-      ];
-    }),
+  const step = story.steps[0]!;
+  document.readStories.push({
+    type: 'read_story',
+    id: 'payment-read',
+    title: '核对签署记录',
+    origin: 'authored',
+    primaryContextRef: story.primaryContextRef,
+    prerequisites: [{ storyId: story.id }],
+    steps: [
+      {
+        id: 'read',
+        sequence: 1,
+        readKind: 'canonical_detail',
+        actorRef: step.actorRef,
+        targetEntityRef: step.workObjectRef,
+        sourceStepRef: `${story.id}#${step.id}`,
+      },
+    ],
   });
-  const label = '汇总采购协议总额';
+  const session = createModelSession({ document });
   session.dispatch({
     operator: 'mutate_rules',
-    input: { upsert: [{ ruleId: 'rule.contract-total', patch: { label } }] },
+    input: {
+      upsert: [
+        { ruleId: 'rule.contract-total', patch: { label: '汇总采购协议总额' } },
+      ],
+    },
   });
-  const maintained = session.getDocument();
-  expect(maintained.readStories).toMatchObject([
-    { id: 'payment-read', title: label },
-  ]);
+  const edited = session.getDocument();
+  expect(edited.readStories).toEqual(document.readStories);
   const rename = {
     source: { kind: 'story', id: story.id },
     mode: 'id',
     newId: 'procurement-payment',
   } as const;
-  const { previewRevision } = previewFlowRename(maintained, rename);
+  const { previewRevision } = previewFlowRename(edited, rename);
   session.dispatch({
     operator: 'rename_flow',
     input: { rename, previewRevision },
@@ -235,7 +227,7 @@ it('refreshes companion reads for rule edits and preserves explicit rename and d
   });
   expect(session.getDocument().readStories).toEqual([]);
   expect(session.undo()).toBe(true);
-  expect(session.getDocument()).toEqual(renamed);
+  expect(session.getDocument()).toBe(renamed);
 });
 
 it.each([false, true])(

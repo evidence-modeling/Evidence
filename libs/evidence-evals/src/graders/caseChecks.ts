@@ -24,7 +24,7 @@ const fulfillmentTopology = object({
   singleContract: flag,
   minPreContractRounds: positive,
   terminalProposalKey: text,
-  minReadStoriesWithDenial: positive,
+  minQueriesWithDenial: positive,
   requireSubjectMatterSnapshot: flag,
 }).partial();
 const decisionReview = object({
@@ -82,6 +82,7 @@ const staged = object({
   }),
   readDenial: object({
     storyId: text,
+    targetRef: text,
     readerKey: text,
     deniedKey: text,
     targetKey: text,

@@ -109,13 +109,12 @@ it('rejects a new conflict between authored readers before adding history or que
   const [base] = document.readStories;
   const reader = base.steps.find((s) => s.readKind === 'canonical_detail');
   assert.isDefined(reader);
-  const other = base.steps.find(
-    (s) =>
-      s.readKind === reader.readKind &&
-      s.targetEntityRef === reader.targetEntityRef &&
-      s.actorRef !== reader.actorRef,
-  );
-  assert.isDefined(other);
+  const other = {
+    ...reader,
+    id: 'second',
+    actorRef: document.stories[0]!.steps[1]!.actorRef,
+    sequence: 2,
+  };
   document.readStories = [
     {
       ...base,
@@ -140,8 +139,10 @@ it('rejects a new conflict between authored readers before adding history or que
               kind: 'read',
               story: {
                 ...document.readStories[0],
-                id: 'read.second',
-                steps: [{ ...other, sequence: 1, deniedActorRefs }],
+                steps: [
+                  document.readStories[0]!.steps[0]!,
+                  { ...other, deniedActorRefs },
+                ],
               },
             },
           ],
@@ -156,14 +157,17 @@ it('rejects a new conflict between authored readers before adding history or que
   expect(saved).toEqual([]);
 
   const receipt = addReader([]);
-  expect(receipt.data?.createdIds).toContain('read.second');
+  expect(receipt.data?.createdIds).toEqual([]);
   await editor.flush();
   expect(saved).toEqual([before.revision + 1]);
   const reopened = await readWorkspaceSnapshot(editor.root);
   expect(reopened.document.readStories).toContainEqual(
     expect.objectContaining({
-      id: 'read.second',
-      steps: [expect.objectContaining({ actorRef: other.actorRef })],
+      id: 'read.first',
+      steps: [
+        expect.objectContaining({ actorRef: reader.actorRef }),
+        expect.objectContaining({ actorRef: other.actorRef }),
+      ],
     }),
   );
 });

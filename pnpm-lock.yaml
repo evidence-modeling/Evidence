@@ -1309,9 +1309,6 @@ importers:
       '@evidence/model-io':
         specifier: workspace:*
         version: link:../evidence-model-io
-      '@evidence/model-session':
-        specifier: workspace:*
-        version: link:../evidence-model-session
       '@evidence/protocol':
         specifier: workspace:*
         version: link:../evidence-protocol

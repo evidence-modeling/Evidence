@@ -470,15 +470,22 @@ export function stageStoryChanges(
       );
     } else {
       const source = item.story;
-      const owner = draft.readStories.find(
-        ({ id }) => id === source.id,
-      )?.fulfillmentStoryRef;
-      const next = {
+      const index = draft.readStories.findIndex(({ id }) => id === source.id);
+      const current = draft.readStories[index];
+      if (!current)
+        fail(
+          'story.notFound',
+          `找不到故事「${source.id}」的查询步骤。请在领域故事或履约故事中新增查询。`,
+          [],
+          { kind: 'story', reference: source.id },
+        );
+      if (
+        source.fulfillmentStoryRef !== current.fulfillmentStoryRef ||
+        source.rootEntityRef !== current.rootEntityRef
+      )
+        fail('operator.rejected', '请在所属故事中修改查询的归属。');
+      draft.readStories[index] = {
         ...source,
-        ...(owner && {
-          fulfillmentStoryRef: owner,
-          origin: 'authored' as const,
-        }),
         primaryContextRef: entityIdOf(draft, source.primaryContextRef),
         steps: source.steps.map((step) => ({
           ...step,
@@ -491,7 +498,6 @@ export function stageStoryChanges(
           }),
         })),
       };
-      stageById(draft.readStories, next, createdIds);
     }
   }
   for (const journey of input.journeys ?? []) {

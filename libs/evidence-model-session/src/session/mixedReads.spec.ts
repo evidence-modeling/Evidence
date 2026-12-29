@@ -4,13 +4,9 @@ import {
   createPaymentStory,
   createProcurementModel,
 } from '@evidence/model-core/testing';
-import type {
-  Assumption,
-  DomainJourneyAST,
-  DomainModelDocument,
-  ReadStoryAST,
-} from '@evidence/schema';
-import { createReadStorySynthesizer } from '../operators/readStorySynthesizer.js';
+import type { Assumption, DomainJourneyAST } from '@evidence/schema';
+import { applyStorySources, storySources } from '@evidence/model-core';
+import { previewFlowRename } from '../operators/renameFlow.js';
 import { createModelSession, type ModelSession } from './createModelSession.js';
 
 const host = {
@@ -34,146 +30,84 @@ function apply(session: ModelSession, ...commands: ChangeCommand[]) {
   );
 }
 
-function paymentWithReads() {
+function paymentWithQuery() {
   const document = createProcurementModel();
-  const story = createPaymentStory();
-  document.stories.push(story);
-  const project = ({ manifest, stories }: DomainModelDocument) => {
-    const payment = stories[0]!;
-    return payment.steps.slice(0, 2).map<ReadStoryAST>((step) => ({
-      type: 'read_story',
-      id: `read-${step.id}`,
-      title: `${manifest.name} · ${payment.title}`,
-      origin: 'ai_derived',
-      primaryContextRef: payment.primaryContextRef,
-      prerequisites: [{ storyId: payment.id }],
-      steps: [
-        {
-          id: 'read',
-          sequence: 1,
-          readKind: 'canonical_detail',
-          actorRef: step.actorRef,
-          targetEntityRef: step.workObjectRef,
-          sourceStepRef: `${payment.id}#${step.id}`,
-        },
-      ],
-    }));
-  };
-  document.readStories = project(document);
-  const session = createModelSession({
-    document,
-    maintainReads: createReadStorySynthesizer(project),
+  const payment = createPaymentStory();
+  document.stories.push(payment);
+  const set = storySources(document);
+  const story = set.fulfillmentStories[0]!;
+  const contract = payment.steps[0]!;
+  story.steps.push({
+    id: 'verify',
+    operation: 'read',
+    actorRef: contract.actorRef,
+    activity: '核对协议',
+    evidenceRef: contract.workObjectRef,
+    scope: 'authorized',
+    targetRef: contract.id,
   });
-  return { document, story, session };
+  applyStorySources(document, set);
+  return { document, story, session: createModelSession({ document }) };
 }
 
-it('synchronizes derived reads without accepting an authored replacement', () => {
-  const { document, story } = paymentWithReads();
-  const [derived, old] = document.readStories;
-  const authored: ReadStoryAST = {
-    ...old!,
-    origin: 'authored',
-    steps: [{ ...old!.steps[0]!, deniedActorRefs: [story.steps[0]!.actorRef] }],
-  };
-  const before = { ...document, readStories: [derived!, authored] };
-  const session = createModelSession({ document: before });
-  const replacement: ReadStoryAST = { ...derived!, title: '重新生成的查阅' };
-  const spoofed: ReadStoryAST = {
-    ...authored,
-    origin: 'ai_derived',
-    title: '覆盖已有授权',
-    steps: [{ ...authored.steps[0]!, deniedActorRefs: [] }],
-  };
-  session.syncReads([replacement, spoofed]);
-  const after = session.getDocument();
-  expect(after.readStories.find(({ id }) => id === authored.id)).toBe(authored);
-  expect(after.readStories).toContainEqual(replacement);
-  const version = session.version();
-  session.syncReads([replacement]);
-  expect(session.getDocument()).toBe(after);
-  expect(session.version()).toEqual(version);
-  expect(session.undo()).toBe(true);
-  expect(session.getDocument()).toBe(before);
-  expect(session.redo()).toBe(true);
-  expect(session.getDocument()).toBe(after);
-});
-
-it.each(['manifest', 'story'] as const)(
-  'keeps an explicitly deleted companion read absent when a %s change refreshes other reads',
-  (edit) => {
-    const { document, story, session } = paymentWithReads();
-    const [removed, remaining] = document.readStories;
-    const newName = '修订采购模型';
-    const newTitle = '修订付款故事';
-    const other: ChangeCommand =
-      edit === 'manifest'
-        ? { op: 'update_model_manifest', name: newName }
-        : { op: 'story', story: { ...story, title: newTitle } };
-    const result = apply(session, other, {
-      op: 'delete_flows',
-      storyIds: [removed!.id],
+it('edits a mixed query in its source and prevents independent creation, reassignment or rename', () => {
+  const { document, story, session } = paymentWithQuery();
+  const read = document.readStories[0]!;
+  expect(() =>
+    previewFlowRename(document, {
+      source: { kind: 'read_story', id: read.id },
+      mode: 'title',
+      newTitle: '只修改查询',
+    }),
+  ).toThrow(/所属履约故事/);
+  for (const invalid of [
+    { ...read, id: 'another-read' },
+    { ...read, fulfillmentStoryRef: 'another-story' },
+  ]) {
+    expect(apply(session, { op: 'read_story', story: invalid })).toMatchObject({
+      status: 'invalid',
     });
-    expect(result.status).toBe('applied');
-    const saved = session.getDocument();
-    const name = edit === 'manifest' ? newName : document.manifest.name;
-    const title = edit === 'story' ? newTitle : story.title;
-    expect(saved.manifest.name).toBe(name);
-    expect(saved.stories[0]!.title).toBe(title);
-    expect(saved.readStories).toEqual([
-      { ...remaining, title: `${name} · ${title}` },
-    ]);
-    expect(session.undo()).toBe(true);
-    expect(session.getDocument()).toEqual(document);
-  },
-);
-
-it('keeps explicitly edited and newly recorded reads when their source is refreshed', () => {
-  const { document, story, session } = paymentWithReads();
-  const [existing, remaining] = document.readStories;
-  const title = '修改付款故事';
-  const description = '核对签署记录';
-  const added = { ...existing!, id: 'read-sign-review', title: '复核协议' };
+    expect(session.getDocument()).toBe(document);
+  }
+  const description = '核对原始协议';
+  const activity = '复核签约记录';
   const result = apply(
     session,
-    { op: 'story', story: { ...story, title } },
-    { op: 'describe_flow', type: 'read_story', id: existing!.id, description },
-    { op: 'read_story', story: added },
+    { op: 'describe_flow', type: 'read_story', id: read.id, description },
+    {
+      op: 'read_story',
+      story: { ...read, steps: [{ ...read.steps[0]!, activity }] },
+    },
   );
   expect(result.status).toBe('applied');
-  expect(session.getDocument().readStories).toEqual([
-    { ...existing, description, title: `${document.manifest.name} · ${title}` },
-    { ...remaining, title: `${document.manifest.name} · ${title}` },
-    added,
+  expect(storySources(session.getDocument()).fulfillmentStories).toEqual([
+    {
+      ...story,
+      description,
+      steps: [...story.steps.slice(0, -1), { ...story.steps.at(-1), activity }],
+    },
   ]);
+  expect(session.undo()).toBe(true);
+  expect(session.getDocument()).toBe(document);
 });
 
-it('keeps baseline order and unrelated descriptions when mixed source edits cancel', () => {
-  const { document, story, session } = paymentWithReads();
-  const [first, second] = document.readStories;
-  const describe = (id: string, description: string | null) =>
-    ({
-      op: 'describe_flow',
-      type: 'read_story',
-      id,
-      description,
-    }) as const;
-  expect(apply(session, describe(first!.id, '核对签署记录')).status).toBe(
-    'applied',
-  );
-  const before = session.getDocument();
-  expect(
-    apply(session, { op: 'update_model_manifest', name: '临时名称' }).status,
-  ).toBe('applied');
+it('keeps edits to the issue and query indexes together on owner rename', () => {
+  const { document, story, session } = paymentWithQuery();
+  const rename = {
+    source: { kind: 'story', id: story.id },
+    mode: 'id',
+    newId: 'renamed-payment',
+  } as const;
+  const { previewRevision } = previewFlowRename(document, rename);
+  session.dispatch({
+    operator: 'rename_flow',
+    input: { rename, previewRevision },
+  });
+  expect(storySources(session.getDocument()).fulfillmentStories).toEqual([
+    { ...story, id: rename.newId },
+  ]);
   expect(session.undo()).toBe(true);
-  const result = apply(
-    session,
-    { op: 'story', story: { ...story, title: '临时付款' } },
-    { op: 'story', story },
-    describe(second!.id, null),
-  );
-  expect(result.status).toBe('unchanged');
-  expect(session.getDocument()).toBe(before);
-  expect(session.canRedo()).toBe(true);
+  expect(session.getDocument()).toBe(document);
 });
 
 it.each(['journey', 'story'] as const)(

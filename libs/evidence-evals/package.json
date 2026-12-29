@@ -70,7 +70,6 @@
     "@evidence/mcp": "workspace:*",
     "@evidence/model-core": "workspace:*",
     "@evidence/model-io": "workspace:*",
-    "@evidence/model-session": "workspace:*",
     "@evidence/protocol": "workspace:*",
     "@evidence/runtime": "workspace:*",
     "@evidence/schema": "workspace:*",

@@ -11,8 +11,7 @@ import { expect, it, vi } from 'vitest';
 import restoredDraftCases from '../../promptfoo/restoredDraftCases.mjs';
 import { restorationPrograms } from '../../tests/fixtures/draftRestorationPrograms.js';
 import {
-  evalMaintainReads,
-  exposesEvalTopLevelCollections,
+  addOrderInquiry,
   loadEvalDocument,
   runEvalSensors,
 } from '../harness/evalFixtures.js';
@@ -534,10 +533,7 @@ it('R11 preserves the delivery pair through manual operators and keeps story rea
   )!.vars;
   const beforeDocument = await loadEvalDocument(fixture);
   const id = beforeDocument.entities[0]!.id;
-  const paired = createModelSession({
-    document: beforeDocument,
-    maintainReads: evalMaintainReads,
-  }).dispatch({
+  const paired = createModelSession({ document: beforeDocument }).dispatch({
     operator: 'upsert_entities',
     input: {
       entities: [
@@ -567,7 +563,6 @@ it('R11 preserves the delivery pair through manual operators and keeps story rea
         writeTools: [],
         turnEnds: [0],
         turnSnapshots: [],
-        exposeTopLevelCollections: exposesEvalTopLevelCollections(),
       },
       { completedFulfillmentPair: fixture.checks.completedFulfillmentPair },
       1,
@@ -575,10 +570,7 @@ it('R11 preserves the delivery pair through manual operators and keeps story rea
   expect(paired.stories).toHaveLength(0);
   expect(await checkPair(paired)).toMatchObject({ pass: true });
 
-  const saved = createModelSession({
-    document: paired,
-    maintainReads: evalMaintainReads,
-  }).dispatch({
+  const saved = createModelSession({ document: paired }).dispatch({
     operator: 'upsert_stories',
     input: {
       stories: [
@@ -996,7 +988,6 @@ it('C10 applies both field review comments in one manual operator patch without 
   );
   const finalDocument = createModelSession({
     document: beforeDocument,
-    maintainReads: evalMaintainReads,
   }).dispatch({
     operator: 'upsert_stories',
     input: {
@@ -1070,7 +1061,6 @@ it('C10 applies both field review comments in one manual operator patch without 
     turnEnds: [toolCalls.length],
     turnSnapshots: [],
     sensorOutcome,
-    exposeTopLevelCollections: exposesEvalTopLevelCollections(),
   };
   const result = gradeSensors(metadata, fixture.checks, 1000);
   expect(result.pass, result.reason).toBe(true);
@@ -1092,7 +1082,7 @@ it('C10 applies both field review comments in one manual operator patch without 
     'zeroSensorBlocks',
   );
   const changedRead = structuredClone(metadata);
-  changedRead.finalDocument.readStories[0]!.origin = 'authored';
+  addOrderInquiry(changedRead.finalDocument, 'direct-order');
   expect(gradeSensors(changedRead, fixture.checks, 1000).reason).toContain(
     'changed data beyond',
   );

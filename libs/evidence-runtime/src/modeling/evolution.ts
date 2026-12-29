@@ -729,10 +729,7 @@ export function validateEvolutionWrite(
     !equalJsonData(before.manifest, after.manifest) ||
     before.readme !== after.readme ||
     !equalJsonData(before.domainStories, after.domainStories) ||
-    !equalJsonData(
-      before.readStories.filter(({ origin }) => origin === 'authored'),
-      after.readStories.filter(({ origin }) => origin === 'authored'),
-    ) ||
+    !equalJsonData(before.readStories, after.readStories) ||
     !preservesRows(before.stories, after.stories) ||
     !preservesRows(before.journeys, after.journeys) ||
     !preservesEntities(before.entities, after.entities) ||

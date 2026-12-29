@@ -1,5 +1,5 @@
 import { simulateCommand } from './edit.js';
-import { renderStories, syncReads } from '@evidence/runtime';
+import { renderStories } from '@evidence/runtime';
 import {
   stringOption,
   type CommandContext,
@@ -19,14 +19,7 @@ export async function storyCommand(
     options.json
   )
     throw Error('--step, --trigger and --json require story simulate');
-  if (action && action !== 'sync-reads')
-    throw new Error(`Unknown story action ${action}`);
-  if (action === 'sync-reads') {
-    const workspace = getWorkspace(context, options);
-    const count = await syncReads(workspace.root);
-    context.stdout(`已同步 ${count} 个查阅故事`);
-    return 0;
-  }
+  if (action) throw new Error(`Unknown story action ${action}`);
   const format = stringOption(options.format) ?? 'markdown';
   if (!['text', 'markdown', 'json'].includes(format))
     throw new Error('--format must be text, markdown or json');

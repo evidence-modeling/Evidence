@@ -24,16 +24,6 @@ it('shows the selected signing instance across the four CLI audiences', async ()
   );
   expect(issues).toEqual([]);
   await initializeWorkspace(cwd, document, readWorkspaceConfig(fixture));
-  const errors: string[] = [];
-  expect(
-    await dispatch(['story', 'sync-reads'], {
-      cwd,
-      color: false,
-      stdout: () => undefined,
-      stderr: (value) => errors.push(value),
-    }),
-    errors.join('\n'),
-  ).toBe(0);
   const target = {
     flowId: 'order-from-quotation',
     occurrenceId: 'order-from-quotation#sign',

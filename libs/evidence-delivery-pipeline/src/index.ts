@@ -40,5 +40,3 @@ export {
 } from './workspaceIndex.js';
 export { renderStoryText } from './storyReporter.js';
 export { projectStoryReports, renderStoryReports } from './storyReferences.js';
-
-export { synthesizeReadStories } from '@evidence/api';

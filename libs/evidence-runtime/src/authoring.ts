@@ -1,47 +1,19 @@
 import {
   buildDeliveryRoutes,
-  createReadStoryProjection,
   resolveEffectiveRoutes,
 } from '@evidence/api/delivery';
-import { assertValidDomainModel } from '@evidence/model-core';
-import { configForModelDirectory } from '@evidence/model-io';
-import {
-  createModelSession,
-  createReadStorySynthesizer,
-} from '@evidence/model-session';
 import type { DomainModelDocument } from '@evidence/schema';
-
-function projection(directory: string) {
-  return createReadStoryProjection(
-    () => configForModelDirectory(directory).delivery,
-  );
-}
-
-/** Editor-backed and headless hosts resolve the same live delivery policy. */
-export function createAuthoringSession(
-  directory: string,
-  document: DomainModelDocument,
-) {
-  return createModelSession({
-    document,
-    maintainReads: createReadStorySynthesizer(projection(directory)),
-  });
-}
-
-/** Explicit read synchronization is maintenance, not a new authored story. */
-export function synchronizeReads(
-  directory: string,
-  document: DomainModelDocument,
-) {
-  const readStories = projection(directory)(document);
-  assertValidDomainModel({ ...document, readStories });
-  return readStories;
-}
 
 function readDiagnostics(document: DomainModelDocument, knownDenials = false) {
   if (
     !knownDenials &&
     !document.readStories.some((story) =>
+      story.steps.some((step) => step.deniedActorRefs?.length),
+    ) &&
+    !document.domainStories?.some((story) =>
+      story.steps.some((step) => step.deniedActorRefs?.length),
+    ) &&
+    !document.stories.some((story) =>
       story.steps.some((step) => step.deniedActorRefs?.length),
     )
   )
@@ -72,7 +44,9 @@ export function newReadRoleConflict(
 
   const previous = readDiagnostics(
     before,
-    before.readStories === after.readStories,
+    before.readStories === after.readStories &&
+      before.domainStories === after.domainStories &&
+      before.stories === after.stories,
   );
   if (!previous) return true;
   const existing = new Set<string | undefined>();

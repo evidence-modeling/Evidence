@@ -13,7 +13,6 @@ import type {
 import type { EntityIdentity } from '../mutations/entityMutations.js';
 import type { OperatorResult } from '../mutations/operators.js';
 import { createModelSession } from './createModelSession.js';
-import type { MaintainReads } from '../execution/executeDraft.js';
 import { ModelMutationError } from '../mutations/errors.js';
 
 /** Records where a transaction originated, independently of operator execution. */
@@ -61,7 +60,6 @@ export function prepareCommittedTransaction(
   document: DomainModelDocument,
   request: ModelPatchRequest,
   source: ExternalOperatorSource,
-  maintainReads?: MaintainReads,
 ): {
   document: DomainModelDocument;
   transaction: CommittedOperatorTransaction | null;
@@ -78,7 +76,7 @@ export function prepareCommittedTransaction(
     );
 
   // Prepare replay data in an isolated session. Never publish to the live history here.
-  const session = createModelSession({ document, maintainReads });
+  const session = createModelSession({ document });
   const baselineDigest = session.version().digest;
   const {
     document: next,

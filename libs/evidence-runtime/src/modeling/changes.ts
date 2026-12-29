@@ -253,7 +253,6 @@ export function differences(
     previous: object | undefined,
     value: object | undefined,
     kindLabel?: string,
-    derivedRead = false,
   ) {
     const ref = refs.issue(kind, key);
     changes.push({ kind, key });
@@ -264,9 +263,8 @@ export function differences(
     impact.push(item);
     changedRows.set(key, item);
     if (
-      (!value && !derivedRead) ||
+      !value ||
       (kind === 'relationship' &&
-        value &&
         !equalJsonData(
           (previous && Reflect.get(previous, 'representativeRefs')) ?? [],
           Reflect.get(value, 'representativeRefs') ?? [],
@@ -370,7 +368,7 @@ export function differences(
           const next = steps.get(prior.id);
           if (!next) {
             overwrite = true;
-            if (!derivedRead) approvals.add(item);
+            approvals.add(item);
             continue;
           }
           if (next.index < offset) overwrite = true;
@@ -385,7 +383,7 @@ export function differences(
             replacedSteps++;
           }
         }
-        if (replacedSteps > 1 && !derivedRead) approvals.add(item);
+        if (replacedSteps > 1) approvals.add(item);
       } else if (field === 'attributes' && Array.isArray(b)) {
         const attributes = new Map(
           b.map((attribute) => [attribute.name, attribute]),
@@ -420,7 +418,7 @@ export function differences(
         diff.push({ kind: 'removed', ref, field, before: a });
       else diff.push({ kind: 'updated', ref, field, before: a, after: b });
     }
-    if (overwrite && !authorizedOverride && !derivedRead) {
+    if (overwrite && !authorizedOverride) {
       materialRows.set(key, item);
       overwrites.push(item);
     }
@@ -511,14 +509,6 @@ export function differences(
         }
       }
     }
-    // A refreshed projection can replace previously generated steps without
-    // deleting authored work or waiving protection for any confirmed decision.
-    const derivedRead =
-      !!review &&
-      [s.base, s.target].every(
-        (flow) =>
-          !flow || (flow.type === 'read_story' && flow.origin === 'ai_derived'),
-      );
     add(
       [s.target, s.base].some(
         (flow) =>
@@ -531,8 +521,6 @@ export function differences(
       s.title,
       s.base,
       s.target,
-      undefined,
-      derivedRead,
     );
   }
   if (!equalJsonData(before.assumptions, after.assumptions)) {

@@ -768,19 +768,21 @@ it('refuses symlinks at every managed workflow path component', async () => {
   ).toBe('external');
 });
 
-it('diffs read stories independently and detects stale exported bytes', async () => {
+it('diffs an explicit list operation independently and detects stale exported bytes', async () => {
   const other = path.join(root, 'baseline');
   mkdirSync(other);
-  const sourceModel = (await readModelDirectory(paths.model)).document;
-  sourceModel.readStories = [];
-  await writeModelDirectory(paths.model, sourceModel);
-  const original = await initializeWorkspace(other, sourceModel);
-  expect(
-    await dispatch(
-      ['story', 'sync-reads', '--workspace', original.root],
-      context(),
-    ),
-  ).toBe(0);
+  const original = (await readModelDirectory(paths.model)).document;
+  await initializeWorkspace(other, original);
+  const withoutList = {
+    ...original,
+    readStories: original.readStories.map((query) => ({
+      ...query,
+      steps: query.steps.filter(
+        (step) => step.readKind !== 'top_level_collection',
+      ),
+    })),
+  };
+  await writeModelDirectory(paths.model, withoutList);
   const diff: string[] = [];
   const ctx = { ...context(), stdout: (message: string) => diff.push(message) };
   expect(await dispatch(['diff', other, root, '--format', 'json'], ctx)).toBe(
@@ -792,7 +794,7 @@ it('diffs read stories independently and detects stale exported bytes', async ()
   );
   const args = ['export', '--openapi', '--no-github'];
   expect(await dispatch(args, context())).toBe(0);
-  expect(await dispatch(['story', 'sync-reads'], context())).toBe(0);
+  await writeModelDirectory(paths.model, original);
   expect(await dispatch([...args, '--verify'], context())).toBe(1);
   expect(await dispatch(args, context())).toBe(0);
   expect(await dispatch([...args, '--verify'], context())).toBe(0);
@@ -884,32 +886,6 @@ it('records the GitHub opt-out during initialization', async () => {
     delivery: { githubWorkflows: false },
   });
   expect(() => statSync(workspacePaths(child).workflows)).toThrow();
-});
-
-it('syncs read sources idempotently and preserves authored bytes', async () => {
-  const reads = path.join(paths.model, 'fulfillment-stories');
-  const original = readdirSync(reads)
-    .map((name) => JSON.parse(readFileSync(path.join(reads, name), 'utf8')))
-    .find((story) => story.origin === 'ai_derived');
-  const authored = {
-    ...original,
-    id: 'read.audit',
-    origin: 'authored',
-    steps: [original.steps[0]],
-  };
-  const file = path.join(reads, 'fulfillment-story--audit.json');
-  const bytes = JSON.stringify(authored) + '\n';
-  writeFileSync(file, bytes);
-  const sync = ['story', 'sync-reads'];
-  expect(await dispatch(sync, context())).toBe(0);
-  const first = await readModelDirectory(paths.model);
-  expect(first.issues).toEqual([]);
-  expect(first.document.readStories).toContainEqual(
-    expect.objectContaining({ id: authored.id, origin: 'authored' }),
-  );
-  expect(await dispatch(sync, context())).toBe(0);
-  expect((await readModelDirectory(paths.model)).files).toEqual(first.files);
-  expect(readFileSync(file, 'utf8')).toBe(bytes);
 });
 
 function expectUnpublishedReleaseLinks() {
@@ -1058,7 +1034,6 @@ it('protects released agreement operations through deprecation and an acknowledg
   expect(issues).toEqual([]);
   await writeModelDirectory(paths.model, document);
   const run = (...args: string[]) => dispatch(args, context());
-  expect(await run('story', 'sync-reads')).toBe(0);
   expect(await run('export')).toBe(0);
   const published = path.join(paths.release, 'openapi.json');
   const previous = readFileSync(published, 'utf8');

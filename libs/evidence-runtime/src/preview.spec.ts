@@ -1,5 +1,4 @@
 import { buildDelivery, deliveryStatusFile, openApiFile } from '@evidence/api';
-import { synthesizeReadStories } from '@evidence/api/delivery';
 import { applyStoryAnalysis } from '@evidence/model-core';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import { digestBytes } from '@evidence/schema';
@@ -398,7 +397,6 @@ describe('runtime delivery preview', () => {
         '../../evidence-model-core/tests/fixtures/models/multi-context-procurement/.evidence/model',
       ),
     );
-    document.readStories = synthesizeReadStories(document);
     const id =
       'route.branch-rel-breach-claims-overdue.e0525193-1cd8-5e45-bb4b-2e1ccd5814c5';
     const branch = {

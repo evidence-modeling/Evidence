@@ -187,7 +187,6 @@ export const parameters = {
   }),
   'story.step': z.strictObject({ ...flow, stepRef: id }),
   'story.read': z.strictObject({ ...session, revision: counter, flowId: id }),
-  'story.syncReads': z.strictObject(mutation),
   'story.simulate': z.strictObject({ ...flow, changes: jsonObject }),
   'story.counterexamples': z.strictObject(query),
   'story.saveCounterexample': z.strictObject({

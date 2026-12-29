@@ -223,19 +223,6 @@ export async function writeModelDirectory(
   return { written, unchanged, removed };
 }
 
-function isDerivedRead(path: string, content: string): boolean {
-  if (!isStorySourcePath(path)) return false;
-  const story = JSON.parse(content);
-  return (
-    (story.type === 'domain_story' || story.type === 'fulfillment_story') &&
-    story.origin === 'ai_derived' &&
-    story.steps.every(
-      ({ operation }: { operation: string }) =>
-        operation === 'read' || operation === 'list',
-    )
-  );
-}
-
 /** Stage and verify one guarded publication for all changed model sources. */
 export async function commitModelDirectory(
   modelDirectory: string,
@@ -244,13 +231,10 @@ export async function commitModelDirectory(
     expectedDigest,
     sourcePaths,
     transaction,
-    derivedReadsOnly = false,
   }: {
     expectedDigest?: string;
     sourcePaths?: ReadonlyMap<string, string>;
     transaction?: ModelTransactionOptions;
-    /** Maintenance may only add, replace or remove purely generated query sources. */
-    derivedReadsOnly?: boolean;
   } = {},
 ): Promise<
   WriteModelResult & {
@@ -284,18 +268,6 @@ export async function commitModelDirectory(
   for (const file of desired) {
     const content = previous.get(file.path);
     previous.delete(file.path);
-    if (derivedReadsOnly && content !== file.content) {
-      const managed = isDerivedRead(file.path, file.content);
-      if (
-        content === undefined
-          ? !managed
-          : managed !== isDerivedRead(file.path, content)
-      )
-        throw new Error(
-          `Cannot replace ${file.path} during read synchronization`,
-        );
-      if (!managed) file.content = content!;
-    }
     if (
       content === file.content ||
       sameStorySource(file.path, content, file.content)
@@ -311,8 +283,6 @@ export async function commitModelDirectory(
   }
   const removed = [...previous.keys()];
   for (const relative of removed) {
-    if (derivedReadsOnly && !isDerivedRead(relative, previous.get(relative)!))
-      throw new Error(`Cannot remove ${relative} during read synchronization`);
     staged.push({ file: relative, content: null });
   }
 

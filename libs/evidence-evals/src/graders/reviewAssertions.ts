@@ -277,22 +277,8 @@ export function reviewIssues(
       break;
     }
     case 'A22': {
-      // Derived read projections may add the read companion for the new story.
-      const {
-        stories: originals,
-        readStories: existingReads = [],
-        ...baselineModel
-      } = baseline;
-      const { stories, readStories: newReads = [], ...savedModel } = saved;
-      check(
-        existingReads.every((story) =>
-          isDeepStrictEqual(
-            story,
-            newReads.find(({ id }) => id === story.id),
-          ),
-        ),
-        'An existing read story changed',
-      );
+      const { stories: originals, ...baselineModel } = baseline;
+      const { stories, ...savedModel } = saved;
       const variation = stories.find((s) => s.title === alternateOrder);
       if (!variation) {
         issues.push('The independent inquiry and quote example is missing');
@@ -300,7 +286,7 @@ export function reviewIssues(
       }
       check(
         isDeepStrictEqual(savedModel, baselineModel),
-        'New example changed original domain definitions, rules or journeys',
+        'New example changed original domain definitions, rules, queries or journeys',
       );
       check(
         isDeepStrictEqual(

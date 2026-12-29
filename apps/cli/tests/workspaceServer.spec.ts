@@ -113,27 +113,12 @@ it('matches CLI checks and delivery for the same procurement fixture and blocks 
       encoding: 'utf8',
     });
     expect(verify.status, verify.stderr).toBe(0);
-    const sync = await call('story.syncReads', {
-      sessionId,
-      operationId: 'sync',
-      expectedRevision: 0,
-    });
-    expect(
-      (
-        await call('story.syncReads', {
-          sessionId,
-          operationId: 'again',
-          expectedRevision: sync.revision,
-        })
-      ).revision,
-    ).toBe(sync.revision);
-    await expect(
-      call('delivery.export', {
-        sessionId,
-        operationId: 'sync',
-        expectedRevision: sync.revision,
-      }),
-    ).rejects.toThrow('OPERATION_ID_REUSED');
+    const checkpoint = { sessionId, operationId: 'save', expectedRevision: 0 };
+    const receipt = await call('checkpoint.create', checkpoint);
+    expect(await call('checkpoint.create', checkpoint)).toEqual(receipt);
+    await expect(call('delivery.export', checkpoint)).rejects.toThrow(
+      'OPERATION_ID_REUSED',
+    );
     const ro = await call('workspace.open', { root, readOnly: true });
     await expect(
       call('model.undo', {

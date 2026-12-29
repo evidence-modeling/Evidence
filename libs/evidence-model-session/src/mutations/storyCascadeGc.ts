@@ -118,7 +118,7 @@ function simulate(
         entities.has(s.primaryContextRef) ||
         s.steps.some((step) => entities.has(step.targetEntityRef))
       )
-        include(s.id, s.origin === 'authored');
+        include(s.id);
   } while (size !== removed.size + entities.size);
   draft.stories = draft.stories.filter((s) => !removed.has(s.id));
   for (const context of draft.entities) {
@@ -199,7 +199,7 @@ function simulate(
       ) ||
       s.steps.some((step) => entities.has(step.targetEntityRef))
     )
-      include(s.id, s.origin === 'authored');
+      include(s.id);
     return !removed.has(s.id);
   });
   for (const rule of draft.rules)

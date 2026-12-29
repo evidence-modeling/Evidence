@@ -170,11 +170,7 @@ function catalog(doc: Document, scope: PlanScope) {
         provenance: s.provenance,
       });
     for (const story of [...(doc.domainStories ?? []), ...doc.readStories]) {
-      if (
-        story.type === 'read_story' &&
-        (story.origin === 'ai_derived' || story.fulfillmentStoryRef)
-      )
-        continue;
+      if (story.type === 'read_story' && story.fulfillmentStoryRef) continue;
       add({ key: story.id, kind: 'story', title: story.title, value: story });
     }
     for (const story of doc.businessStories ?? [])

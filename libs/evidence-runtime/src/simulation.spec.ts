@@ -1,5 +1,3 @@
-import { mkdtempSync, cpSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import {
   createDomainGraph,
   previewJourneyStep,
@@ -7,7 +5,6 @@ import {
 } from '@evidence/model-core';
 import { buildDeterministicWhatIfTriggers } from '@evidence/fulfillment';
 import { StoryReader } from './storyService.js';
-import { syncReads } from './stories.js';
 import { expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { readWorkspaceSnapshot } from './workspaces.js';
@@ -40,24 +37,6 @@ it('replays the selected journey, preserving its authored business clock and fac
     'NOT_A_JOURNEY',
   );
 }, 15000);
-
-it('synchronizes derived reads twice without changing the source digest', async () => {
-  const copy = mkdtempSync(resolve(tmpdir(), 'p6-reads-'));
-  try {
-    cpSync(resolve(root, '.evidence/model'), resolve(copy, '.evidence/model'), {
-      recursive: true,
-    });
-    const count = await syncReads(copy);
-    expect(count).toBeGreaterThan(0);
-    const first = await readWorkspaceSnapshot(copy);
-    expect(await syncReads(copy)).toBe(count);
-    expect((await readWorkspaceSnapshot(copy)).sourceDigest).toBe(
-      first.sourceDigest,
-    );
-  } finally {
-    rmSync(copy, { recursive: true, force: true });
-  }
-});
 
 it('matches full projections for authored, journey and structural step details', async () => {
   const { document } = await readWorkspaceSnapshot(root);

@@ -92,15 +92,10 @@ function migrate(draft: DomainModelDocument, rename: FlowRenameRequest) {
       [],
       { kind: 'flow', reference: id, path: ['rename', 'source', 'id'] },
     );
-  if (
-    source.type === 'read_story' &&
-    (source.origin === 'ai_derived' || source.fulfillmentStoryRef)
-  )
+  if (source.type === 'read_story' && source.fulfillmentStoryRef)
     throw new ModelMutationError(
       'flowRename.generatedSource',
-      source.fulfillmentStoryRef
-        ? '这是履约故事中的查阅步骤，请重命名所属履约故事。'
-        : '自动生成的查阅故事由模型维护，不能直接重命名。',
+      '这是履约故事中的查阅步骤，请重命名所属履约故事。',
     );
   const newValue = rename.mode === 'id' ? rename.newId : rename.newTitle;
   const field = rename.mode === 'id' ? 'id' : 'title';

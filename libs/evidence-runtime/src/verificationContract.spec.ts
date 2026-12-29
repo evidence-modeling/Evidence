@@ -16,11 +16,7 @@ import {
   readValidationReport,
   type VerificationPlan,
 } from '@evidence/acceptance-compiler/verification';
-import {
-  deliveryStatusFile,
-  openApiEntry,
-  synthesizeReadStories,
-} from '@evidence/api';
+import { deliveryStatusFile, openApiEntry } from '@evidence/api';
 import {
   readModelRoot,
   readStableModelRoot,
@@ -48,7 +44,6 @@ async function publishRelease(root: string, version: 'v1' | 'v2') {
     path.join(fixtureDirectory, version, paths.modelDir),
   );
   expect(issues).toEqual([]);
-  document.readStories = synthesizeReadStories(document);
   await writeModelDirectory(workspacePaths(root).model, document);
   await deliverWorkspace(root, {});
 }

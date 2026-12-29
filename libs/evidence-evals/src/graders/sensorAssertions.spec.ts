@@ -18,8 +18,7 @@ import {
   type RelationshipAST,
 } from '@evidence/schema';
 import {
-  evalMaintainReads,
-  exposesEvalTopLevelCollections,
+  addOrderInquiry,
   loadEvalDocument,
   runEvalSensors,
 } from '../harness/evalFixtures.js';
@@ -124,10 +123,10 @@ it.each(['grow_fulfillment', 'upsert_entities'])(
               },
             ],
           };
-    const outcome = createModelSession({
-      document: beforeDocument,
-      maintainReads: evalMaintainReads,
-    }).dispatch({ operator: name, input } as OperatorCommand);
+    const outcome = createModelSession({ document: beforeDocument }).dispatch({
+      operator: name,
+      input,
+    } as OperatorCommand);
     if (!outcome.transaction) throw new Error('Expected a model edit');
     const finalDocument = outcome.document;
     const sensors = await runEvalSensors(finalDocument, beforeDocument);
@@ -148,7 +147,6 @@ it.each(['grow_fulfillment', 'upsert_entities'])(
       beforeDocument: structuredClone(beforeDocument),
       finalDocument: structuredClone(finalDocument),
       sensorOutcome: sensors,
-      exposeTopLevelCollections: exposesEvalTopLevelCollections(),
       writeTools: ['grow_fulfillment', 'upsert_entities'],
       toolCalls: [
         { ...start('create', name), rawInput: input },
@@ -216,7 +214,7 @@ it.each(['grow_fulfillment', 'upsert_entities'])(
     ).toBe('fail');
     expect(
       finding((trial) => {
-        trial.finalDocument.readStories[0]!.title += ' (unrelated edit)';
+        addOrderInquiry(trial.finalDocument, 'wholesale-order');
       })?.verdict,
     ).toBe('fail');
     expect(
@@ -474,6 +472,16 @@ it('keeps technical refusal probes out of stories and rules', async () => {
   expect(gradeSensors({ ...metadata, finalDocument }, checks, 1).reason).toBe(
     'unchangedStoriesAndRules',
   );
+  const agreement = await loadEvalDocument({ fixture: 'agreement' });
+  const withQuery = structuredClone(agreement);
+  addOrderInquiry(withQuery, 'direct-order');
+  expect(
+    gradeSensors(
+      { ...metadata, beforeDocument: agreement, finalDocument: withQuery },
+      checks,
+      1,
+    ).reason,
+  ).toContain('unchangedStoriesAndRules');
 });
 
 const skeletonCases: NonNullable<CaseChecks['bilateralSkeleton']>[] = [
@@ -886,20 +894,17 @@ it('grades contract roots, proof roles and authored denial examples', async () =
   );
 
   const procurement = await topologyFixture();
-  const story = procurement.readStories[0]!;
-  const step = story.steps[0]!;
-  const otherParty = procurement.entities.find(
-    ({ key }) => key === 'role.supplier',
+  const outsider = procurement.entities.find(
+    ({ key }) => key === 'role.quoter',
   )!.id;
-  const withDenial = (deniedActorRefs: string[]) => ({
-    ...procurement,
-    readStories: [{ ...story, steps: [{ ...step, deniedActorRefs }] }],
-  });
-  const denialCheck = { minReadStoriesWithDenial: 1 };
-  expect(gradeTopology(withDenial([otherParty]), denialCheck).pass).toBe(true);
-  expect(gradeTopology(withDenial([]), denialCheck).reason).toContain(
-    'minReadStoriesWithDenial: 0 < 1',
+  const denialCheck = { minQueriesWithDenial: 1 };
+  const allowedOnly = structuredClone(procurement);
+  addOrderInquiry(allowedOnly, 'direct-order');
+  expect(gradeTopology(allowedOnly, denialCheck).reason).toContain(
+    'minQueriesWithDenial: 0 < 1',
   );
+  addOrderInquiry(procurement, 'direct-order', [outsider]);
+  expect(gradeTopology(procurement, denialCheck).pass).toBe(true);
 });
 
 it('grades homepage guards, remedies and gateway outputs on existing graphs', async () => {
@@ -1287,10 +1292,10 @@ it('grades the trace benchmark from a real atomic write and rejects split or inc
   }
   expect(rejectionText).toBeDefined();
   const rejected = { isError: true, text: rejectionText! };
-  const outcome = createModelSession({
-    document: beforeDocument,
-    maintainReads: evalMaintainReads,
-  }).dispatch({ operator: 'trace_evidence', input } as OperatorCommand);
+  const outcome = createModelSession({ document: beforeDocument }).dispatch({
+    operator: 'trace_evidence',
+    input,
+  } as OperatorCommand);
   if (!outcome.transaction) throw new Error('Expected evidence to be traced');
   const finalDocument = outcome.document;
   const sensors = await runEvalSensors(finalDocument, beforeDocument);

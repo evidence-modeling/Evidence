@@ -43,7 +43,7 @@ it('previews dependent reads without mutating and requires consent for authored 
   );
   assertValidDomainModel(model);
 });
-it('retains shared requests, pruning only confirmation and dependent generated reads', () => {
+it('retains shared requests and requires consent for a dependent query regardless of origin', () => {
   const model = createProcurementModel();
   const story = createPaymentStory();
   model.stories.push(story, {
@@ -68,7 +68,11 @@ it('retains shared requests, pruning only confirmation and dependent generated r
       },
     ],
   });
-  deleteStoryWithCascadeMutator(model, story.id);
+  expect(analyzeStoryDeleteImpact(model, story.id).hardBlockers).toContain(
+    'read.payment',
+  );
+  expect(() => deleteStoryWithCascadeMutator(model, story.id)).toThrow();
+  deleteStoryWithCascadeMutator(model, story.id, { cascade: true });
   expect(model.readStories).toEqual([]);
   expect(
     model.entities.some((e) => e.id === story.steps[1]!.workObjectRef),

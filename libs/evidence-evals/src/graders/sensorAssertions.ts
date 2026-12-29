@@ -112,7 +112,6 @@ export function gradeSensors(
   gradeStoryRevision(
     beforeDocument,
     finalDocument,
-    metadata.exposeTopLevelCollections,
     checks,
     evidence,
     checks.directSave === true,

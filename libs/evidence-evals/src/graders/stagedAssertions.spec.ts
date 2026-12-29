@@ -4,12 +4,11 @@ import {
   createModelSession,
   type OperatorCommand,
 } from '@evidence/model-session';
+import { applyStorySources, storySources } from '@evidence/model-core';
 import { createProcurementModel } from '@evidence/model-core/testing';
 import { parse } from 'yaml';
 import { expect, it, vi } from 'vitest';
 import {
-  evalMaintainReads,
-  exposesEvalTopLevelCollections,
   loadEvalDocument,
   runEvalSensors,
   runEvalStageGate,
@@ -111,10 +110,10 @@ async function stagedCase(id: string) {
       return output;
     }
     try {
-      const result = createModelSession({
-        document,
-        maintainReads: evalMaintainReads,
-      }).dispatch({ operator: name, input } as OperatorCommand);
+      const result = createModelSession({ document }).dispatch({
+        operator: name,
+        input,
+      } as OperatorCommand);
       document = result.document;
       if (name === 'resolve_assumptions') {
         const outcome = await runEvalSensors(document, beforeDocument);
@@ -146,7 +145,6 @@ async function stagedCase(id: string) {
       turnEnds: [toolCalls.length],
       turnSnapshots: [],
       writeTools: [...writeTools],
-      exposeTopLevelCollections: exposesEvalTopLevelCollections(),
     };
   }
   return { beforeDocument, checks: vars.checks, run, trial };
@@ -478,34 +476,37 @@ it('SE04 requires the local writer and a before-write rule on the domain root', 
 });
 
 it('SE06 requires an authored denial and a successful API gate after the edit', async () => {
-  const { checks, run, trial } = await stagedCase('SE06');
+  const { beforeDocument, checks, run, trial } = await stagedCase('SE06');
+  const ref = (key: string) =>
+    beforeDocument.entities.find((entity) => entity.key === key)!.id;
   const gateArgs = { target: 'api' };
   await run('run_stage_gate', gateArgs);
   await run('upsert_stories', {
-    stories: [
-      {
-        kind: 'read',
-        story: {
-          type: 'read_story',
+    storySources: {
+      upsert: [
+        {
+          type: 'fulfillment_story',
           origin: 'authored',
           id: 'read.subscription-payment-boundary',
           title: '订阅方查阅订阅款到账确认',
-          primaryContextRef: 'context.content-subscription',
+          contextRef: ref('context.content-subscription'),
+          inputs: {},
           prerequisites: [{ storyId: 'subscribe-core', stepId: 'paid-1' }],
           steps: [
             {
               id: 'read-payment',
-              sequence: 1,
-              actorRef: 'role.subscriber',
-              targetEntityRef: 'confirmation.subscription-payment',
-              deniedActorRefs: ['role.payment-agent'],
-              readKind: 'canonical_detail',
-              sourceStepRef: 'subscribe-core#paid-1',
+              operation: 'read',
+              activity: '核对到账确认',
+              scope: 'authorized',
+              actorRef: ref('role.subscriber'),
+              evidenceRef: ref('confirmation.subscription-payment'),
+              deniedActorRefs: [ref('role.payment-agent')],
+              targetRef: 'subscribe-core#paid-1',
             },
           ],
         },
-      },
-    ],
+      ],
+    },
   });
   await run('run_sensors', {});
   expect(gradeSensors(await trial(), checks, 100).reason).toContain(
@@ -524,5 +525,16 @@ it('SE06 requires an authored denial and a successful API gate after the edit', 
       checks,
       100,
     ).reason,
+  ).toContain('readDenial: read.subscription-payment-boundary');
+
+  const rejected = structuredClone(metadata.finalDocument);
+  const sources = storySources(rejected);
+  const query = sources.fulfillmentStories.find(
+    ({ id }) => id === 'read.subscription-payment-boundary',
+  )!.steps[0]!;
+  query.expect = { '$.status': 403 };
+  applyStorySources(rejected, sources);
+  expect(
+    gradeSensors({ ...metadata, finalDocument: rejected }, checks, 100).reason,
   ).toContain('readDenial: read.subscription-payment-boundary');
 });

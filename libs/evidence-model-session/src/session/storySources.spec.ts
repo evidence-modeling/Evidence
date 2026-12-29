@@ -36,8 +36,7 @@ const business: BusinessStory = {
 
 it('records and replays a purely narrative edit as an ordinary reversible transaction', () => {
   const before = createEmptyDomainModel();
-  const maintainReads = vi.fn(() => before.readStories);
-  const writer = createModelSession({ document: before, maintainReads });
+  const writer = createModelSession({ document: before });
   const replica = createModelSession({ document: before });
   const command = {
     operator: 'upsert_stories' as const,
@@ -56,7 +55,6 @@ it('records and replays a purely narrative edit as an ordinary reversible transa
   expect(document.stories).toEqual([]);
   expect(document.readStories).toEqual([]);
   expect(document.journeys).toEqual([]);
-  expect(maintainReads).not.toHaveBeenCalled();
   expect(writer.undo()).toBe(true);
   expect(writer.getDocument()).toBe(before);
   expect(writer.redo()).toBe(true);

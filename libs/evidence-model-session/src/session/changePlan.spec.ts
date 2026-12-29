@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import {
   MAX_PLAN_OPERATIONS,
   type ChangePlan,
@@ -490,11 +490,27 @@ it('stages domain stories using business keys without changing fulfillment stori
   expect(s.getDocument().stories).toBe(document.stories);
 });
 
-it('resolves an authored read from business keys without changing the source story', () => {
-  const s = session();
-  const before = s.getDocument();
+it('resolves an existing query from business keys without changing the issue steps', () => {
+  const before = createRehearsablePaymentModel();
   const story = before.stories[0];
   const [step] = story.steps;
+  before.readStories.push({
+    type: 'read_story',
+    id: 'payment-read',
+    title: '核对合同',
+    origin: 'authored',
+    primaryContextRef: story.primaryContextRef,
+    steps: [
+      {
+        id: 'read',
+        sequence: 1,
+        readKind: 'canonical_detail',
+        actorRef: step.actorRef,
+        targetEntityRef: step.workObjectRef,
+      },
+    ],
+  });
+  const s = createModelSession({ document: before });
   const key = (ref: string) => {
     const entity = before.entities.find((e) => e.id === ref);
     if (!entity) throw new Error(`Unknown fixture reference ${ref}`);
@@ -535,10 +551,9 @@ it('resolves an authored read from business keys without changing the source sto
   expect(s.getDocument().stories).toEqual(before.stories);
 });
 
-it('keeps explicit flow recycling distinct from EML removal and does not regenerate deleted reads', () => {
+it('keeps explicit flow recycling distinct from EML removal', () => {
   const document = createRehearsablePaymentModel();
-  const maintainReads = vi.fn(() => document.readStories);
-  const s = createModelSession({ document, maintainReads });
+  const s = createModelSession({ document });
   const command = { op: 'delete_flows' as const, storyIds: ['payment'] };
   expect(s.applyPlan(plan(s, { origin: ui, command }), host)).toMatchObject({
     status: 'invalid',
@@ -551,7 +566,6 @@ it('keeps explicit flow recycling distinct from EML removal and does not regener
   );
   expect(result.status).toBe('applied');
   expect(s.getDocument().stories).toEqual([]);
-  expect(maintainReads).not.toHaveBeenCalled();
   expect(s.undo()).toBe(true);
   expect(s.getDocument().stories[0].title).toBe('正常付款');
 });

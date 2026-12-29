@@ -79,8 +79,6 @@ export interface PlanScope {
 /** Supplied by the session's caller, never serialized into a plan or inferred from origin. */
 export interface PlanExecutionScope extends PlanScope {
   allowHostCommands?: boolean;
-  /** A tightly scoped host edit must not materialize unrelated read projections. */
-  preserveDerivedReads?: true;
 }
 
 export type HostCommand =

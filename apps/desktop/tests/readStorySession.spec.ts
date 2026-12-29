@@ -1,40 +1,62 @@
 import { it, expect } from 'vitest';
 import {
-  synthesizeReadStories,
   buildDeliveryRoutes,
   resolveEffectiveRoutes,
 } from '@evidence/api/delivery';
-import {
-  createModelSession,
-  createReadStorySynthesizer,
-} from '@evidence/model-session';
+import { storySources } from '@evidence/model-core';
+import { createModelSession } from '@evidence/model-session';
 import {
   createPaymentStory,
   createProcurementModel,
 } from '@evidence/model-core/testing';
 
-it('maintains companion reads in one undo step and respects an authored role restriction', () => {
+it('maintains an explicit query index in one undo step and respects an authored role restriction', () => {
   const document = createProcurementModel();
   const story = createPaymentStory();
-  const session = createModelSession({
-    document,
-    maintainReads: createReadStorySynthesizer(synthesizeReadStories),
-  });
+  const step = story.steps[0]!;
+  const session = createModelSession({ document });
   session.dispatch({
     operator: 'upsert_stories',
-    input: { stories: [{ kind: 'fulfillment', story: story }] },
+    input: { stories: [{ kind: 'fulfillment', story }] },
   });
-  const added = session.getDocument();
-  const read = added.readStories[0]!;
-  expect(read.origin).toBe('ai_derived');
+  const before = session.getDocument();
+  expect(before.readStories).toEqual([]);
+  session.dispatch({
+    operator: 'upsert_stories',
+    input: {
+      storySources: {
+        upsert: [
+          {
+            type: 'fulfillment_story',
+            id: 'payment-read',
+            title: '核对付款',
+            contextRef: story.primaryContextRef,
+            inputs: {},
+            prerequisites: [{ storyId: story.id }],
+            steps: [
+              {
+                id: 'read',
+                operation: 'read',
+                targetRef: `${story.id}#${step.id}`,
+                activity: '核对协议',
+                evidenceRef: step.workObjectRef,
+                actorRef: step.actorRef,
+                scope: 'authorized',
+              },
+            ],
+          },
+        ],
+      },
+    },
+  });
   expect(session.undo()).toBe(true);
-  expect(session.getDocument()).toEqual(document);
+  expect(session.getDocument()).toBe(before);
   expect(session.redo()).toBe(true);
-  const step = read.steps.find((s) => s.readKind === 'canonical_detail')!;
+  const read = session.getDocument().readStories[0]!;
+  const deniedActorRefs = [story.steps[1]!.actorRef];
   const authored = {
     ...read,
-    origin: 'authored' as const,
-    steps: [{ ...step, sequence: 1 }],
+    steps: [{ ...read.steps[0]!, deniedActorRefs }],
   };
   session.dispatch({
     operator: 'upsert_stories',
@@ -50,6 +72,12 @@ it('maintains companion reads in one undo step and respects an authored role res
   });
   const edited = session.getDocument();
   expect(edited.readStories).toContainEqual(authored);
+  expect(storySources(edited).fulfillmentStories).toContainEqual(
+    expect.objectContaining({
+      id: read.id,
+      steps: [expect.objectContaining({ deniedActorRefs })],
+    }),
+  );
   const projection = resolveEffectiveRoutes(
     edited,
     buildDeliveryRoutes(edited),
@@ -57,7 +85,7 @@ it('maintains companion reads in one undo step and respects an authored role res
   expect(projection.diagnostics).toEqual([]);
   expect(
     projection.effectiveRoutes.find(
-      (r) => r.id === `route.read.${step.targetEntityRef}`,
+      (r) => r.id === `route.read.${step.workObjectRef}`,
     ),
   ).toMatchObject({
     allowedPartyRoleRefs: [step.actorRef],

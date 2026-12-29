@@ -3,10 +3,7 @@ import type {
   ModelingWorkbenchSelection,
 } from '@evidence/protocol/modeling';
 import type { DomainModelDocument } from '@evidence/schema';
-import {
-  evalMaintainReads,
-  loadEvalDocument,
-} from '../harness/evalFixtures.js';
+import { loadEvalDocument } from '../harness/evalFixtures.js';
 
 export const liveReviewCaseIds = [
   'A18',
@@ -59,10 +56,6 @@ export async function reviewCase(id: ReviewCaseId): Promise<ReviewCase> {
       },
     };
   const document = await loadEvalDocument({ fixture: 'agreement' });
-  document.readStories = evalMaintainReads(
-    { ...document, stories: [] },
-    document,
-  );
   const selection = { flowId: directOrder };
   if (id === 'A18')
     return {

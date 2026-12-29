@@ -1,5 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 import {
+  buildDeliveryRoutes,
+  resolveEffectiveRoutes,
+} from '@evidence/api/delivery';
+import {
   createDomainGraph,
   indexStoryReview,
   projectDisputeEvidenceChain,
@@ -270,19 +274,44 @@ export function stagedIssues(
       issues.push(`domainAutonomy: ${storyId}`);
   }
   if (checks.readDenial) {
-    const { storyId, readerKey, deniedKey, targetKey } = checks.readDenial;
+    const { storyId, readerKey, deniedKey, targetKey, targetRef } =
+      checks.readDenial;
+    const reader = ids.get(readerKey);
+    const denied = ids.get(deniedKey);
+    const query = document.readStories.find(({ id }) => id === storyId);
+    const step = query?.steps[0];
     if (
-      before.readStories.some(({ id }) => id === storyId) ||
-      !document.readStories.some(
-        (story) =>
-          story.id === storyId &&
-          story.origin === 'authored' &&
-          story.steps.some(
-            (step) =>
-              step.readKind === 'canonical_detail' &&
-              step.actorRef === ids.get(readerKey) &&
-              step.targetEntityRef === ids.get(targetKey) &&
-              step.deniedActorRefs?.some((id) => id === ids.get(deniedKey)),
+      !reader ||
+      !denied ||
+      !query ||
+      query.origin !== 'authored' ||
+      query.steps.length !== 1 ||
+      step?.readKind !== 'canonical_detail' ||
+      !isDeepStrictEqual(before, {
+        ...document,
+        readStories: document.readStories.filter((item) => item !== query),
+      }) ||
+      !resolveEffectiveRoutes(
+        document,
+        buildDeliveryRoutes(document, undefined, graph),
+      ).effectiveRoutes.some(
+        (route) =>
+          route.method === 'GET' &&
+          route.entityRef === ids.get(targetKey) &&
+          route.allowedPartyRoleRefs.includes(reader) &&
+          !route.allowedPartyRoleRefs.includes(denied) &&
+          route.operationUses?.some(
+            (use) =>
+              use.origin === 'explicit' &&
+              use.system === 'fulfillment' &&
+              use.operation === 'read' &&
+              use.storyId === storyId &&
+              use.stepId === step.id &&
+              use.targetRef === targetRef &&
+              use.actorRef === reader &&
+              use.scope === 'authorized' &&
+              use.expectedStatus === undefined &&
+              use.deniedActorRefs?.includes(denied),
           ),
       )
     )

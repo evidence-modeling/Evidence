@@ -304,6 +304,8 @@ async function createReplay(
       );
       const titleOf = (id: string) =>
         document.journeys.find((journey) => journey.id === id)?.title ??
+        document.businessStories?.find((story) => story.id === id)?.title ??
+        document.domainStories?.find((story) => story.id === id)?.title ??
         document.stories.find((story) => story.id === id)?.title ??
         document.readStories.find((story) => story.id === id)?.title;
       const titleToId = new Map<string, string>();
@@ -397,9 +399,7 @@ function normalizeDocument(document: DomainModelDocument) {
     ...replace(document),
     entities,
     relationships,
-    // The workspace derives read projections for existing flows on save.
     readStories: document.readStories
-      .filter(({ origin }) => origin !== 'ai_derived')
       .map((story) => replace(story))
       .sort((a, b) => a.id.localeCompare(b.id)),
     rules: document.rules

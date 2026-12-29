@@ -46,7 +46,7 @@ const agentWriteImports = {
   message: 'Agent tools must request model writes through the Runtime host.',
 };
 const localModelWriteMethods =
-  'applyPlan|preparePlan|applyCommittedTransaction|applyCommittedTurn|reloadDocument|syncReads|lockDocument|captureCheckpoint|createModelSession|applyModelPatches';
+  'applyPlan|preparePlan|applyCommittedTransaction|applyCommittedTurn|reloadDocument|lockDocument|captureCheckpoint|createModelSession|applyModelPatches';
 const localModelWriteSyntax = (message) => [
   {
     selector: `CallExpression[callee.type="MemberExpression"]:matches([callee.property.name=/^(${localModelWriteMethods})$/], [callee.property.value=/^(${localModelWriteMethods})$/])`,

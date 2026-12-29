@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { createReadStoryProjection } from '@evidence/api';
-import { DomainModelDocumentSchema } from '@evidence/model-core';
-import { configForModelDirectory } from '@evidence/model-io';
-import { createReadStorySynthesizer } from '@evidence/model-session';
+import {
+  applyStorySources,
+  DomainModelDocumentSchema,
+  storySources,
+} from '@evidence/model-core';
 import { createSensorsEngine, type SensorOutcome } from '@evidence/sensors';
 import {
   createEmptyDomainModel,
@@ -23,12 +24,6 @@ const modelRoot = path.join(fixtures, 'empty-model');
 const engine = createSensorsEngine({
   now: () => new Date('2026-01-01T00:00:00Z'),
 });
-const delivery = configForModelDirectory(modelRoot).delivery;
-
-/** Manual operator writes keep the same companion read projection as the runtime. */
-export const evalMaintainReads = createReadStorySynthesizer(
-  createReadStoryProjection(() => delivery),
-);
 
 export type FixtureName = keyof typeof fixtureFiles;
 
@@ -107,6 +102,33 @@ export function runEvalStageGate(document: DomainModelDocument) {
   });
 }
 
-export function exposesEvalTopLevelCollections(): boolean {
-  return delivery.hypermedia.exposeTopLevelCollections;
+export function addOrderInquiry(
+  document: DomainModelDocument,
+  orderId: 'direct-order' | 'wholesale-order',
+  deniedActorRefs?: string[],
+) {
+  const order = document.stories.find(({ id }) => id === orderId)!;
+  const sign = order.steps.find(({ id }) => id === 'sign')!;
+  const sources = storySources(document);
+  sources.fulfillmentStories.push({
+    type: 'fulfillment_story',
+    id: 'order-inquiry',
+    title: '采购方核对订单',
+    contextRef: order.primaryContextRef,
+    inputs: {},
+    prerequisites: [{ storyId: orderId }],
+    steps: [
+      {
+        id: 'check-order',
+        operation: 'read',
+        activity: '核对签约内容',
+        scope: 'authorized',
+        actorRef: sign.actorRef,
+        evidenceRef: sign.workObjectRef,
+        targetRef: `${orderId}#sign`,
+        deniedActorRefs,
+      },
+    ],
+  });
+  applyStorySources(document, sources);
 }

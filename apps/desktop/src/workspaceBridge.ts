@@ -31,7 +31,6 @@ export const workspaceMethods = [
   'story.counterexamples',
   'story.saveCounterexample',
   'story.runCounterexamples',
-  'story.syncReads',
   'journey.run',
   'delivery.preview',
   'delivery.context',

@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { createAuthoringSession } from '../authoring.js';
 import {
   commitModelDirectory,
   ModelSourceChangedError,
@@ -8,7 +7,7 @@ import {
   resolveModelDirectorySnapshot,
   workspacePaths,
 } from '@evidence/model-io';
-import type { ModelSession } from '@evidence/model-session';
+import { createModelSession, type ModelSession } from '@evidence/model-session';
 import {
   digestCanonicalJson as digest,
   type DomainModelDocument,
@@ -150,7 +149,7 @@ export class Workspace {
               : this.revision,
           );
           this.source = sourceDigest;
-          this.session = createAuthoringSession(this.model, document);
+          this.session = createModelSession({ document });
           this.layouts.set(this.session.getDocument(), snapshot.sourcePaths);
         }
         const base = { revision: this.revision, digest: digest(document) };

@@ -108,7 +108,6 @@ export function createWorkspaceHandlers(
         return { data: {}, revision: call.editor.state().revision };
       },
     ),
-    'story.syncReads': editModel,
     'model.apply': editModel,
     'model.undo': editModel,
     'model.redo': editModel,

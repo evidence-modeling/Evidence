@@ -41,7 +41,11 @@ import {
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import { pointerTarget } from '@evidence/api/delivery';
-import { projectModelStories } from '@evidence/model-core';
+import {
+  applyStorySources,
+  projectModelStories,
+  storySources,
+} from '@evidence/model-core';
 import { publishStoryReports } from './storyReferences.js';
 import {
   projectDeliverables,
@@ -664,6 +668,29 @@ it('checks revision currency before writing any artifacts', async () => {
 
 it('retains the acceptance plan when the first payment step and dependent read are unready', async () => {
   const { document } = await readFixture();
+  const payment = document.stories.find(({ id }) => id === 'payment')!;
+  const receipt = payment.steps.find(({ id }) => id === 'confirmed')!;
+  const sources = storySources(document);
+  sources.fulfillmentStories.push({
+    type: 'fulfillment_story',
+    id: 'payment-inquiry',
+    title: '核对付款确认',
+    inputs: {},
+    contextRef: payment.primaryContextRef,
+    prerequisites: [{ storyId: payment.id }],
+    steps: [
+      {
+        id: 'receipt',
+        activity: '核对付款确认',
+        actorRef: receipt.actorRef,
+        operation: 'read',
+        scope: 'authorized',
+        evidenceRef: receipt.workObjectRef,
+        targetRef: 'payment#confirmed',
+      },
+    ],
+  });
+  applyStorySources(document, sources);
   const options = { openapi: true, tests: true };
   const prior = await planWorkspaceDeliverables(workspace, document, options);
   expect(await commitWorkspaceDeliverables(workspace, prior)).toBe(true);
@@ -673,7 +700,7 @@ it('retains the acceptance plan when the first payment step and dependent read a
   );
   const manifest = await readFile(manifestPath, 'utf8');
   expect(parseSuite(manifest).data.flows.map(({ id }) => id)).toEqual(
-    expect.arrayContaining(['payment', document.readStories[0]!.id]),
+    expect.arrayContaining(['payment', 'payment-inquiry']),
   );
 
   delete document.stories[0]!.steps[0]!.asOf;
@@ -998,6 +1025,28 @@ it('does not turn static prerequisites into implicit journeys', async () => {
 
 it('resolves an escaped story link to POST on a Path Item shared with GET', async () => {
   const document = createAcceptanceModel();
+  const payment = document.stories.find(({ id }) => id === 'payment')!;
+  const sign = payment.steps.find(({ id }) => id === 'signed')!;
+  const sources = storySources(document);
+  sources.fulfillmentStories.push({
+    type: 'fulfillment_story',
+    id: 'list-agreements',
+    title: '列出已签协议',
+    inputs: {},
+    contextRef: payment.primaryContextRef,
+    prerequisites: [{ storyId: payment.id }],
+    steps: [
+      {
+        id: 'agreements',
+        activity: '列出已签协议',
+        actorRef: sign.actorRef,
+        operation: 'list',
+        scope: 'authorized',
+        evidenceRef: sign.workObjectRef,
+      },
+    ],
+  });
+  applyStorySources(document, sources);
   const snapshot = buildDelivery(document);
   const escaped = '/archive/~orders(1)';
   const item = snapshot.openapi.paths['/agreements']!;

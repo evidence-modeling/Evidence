@@ -212,10 +212,7 @@ function createCli(context: CommandContext): CAC {
       (await import('./commands/check.js')).checkCommand(options, context),
     );
   cli
-    .command(
-      'story [action]',
-      'Project flows, sync-reads or simulate a what-if scenario',
-    )
+    .command('story [action]', 'Project flows or simulate a what-if scenario')
     .option('--flow <id>', 'Filter by exact story or journey ID')
     .option('--step <ref>', 'Step reference for simulate')
     .option('--trigger <id>', 'What-if trigger ID (omit to list choices)')

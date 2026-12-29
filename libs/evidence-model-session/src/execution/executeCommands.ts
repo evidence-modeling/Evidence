@@ -31,88 +31,12 @@ import { ExecutionContext } from './context.js';
 import { applyGraphEdit } from './graph.js';
 import { applyRule } from './rules.js';
 import type { CommandLocations } from './locations.js';
-import {
-  executeDraft,
-  type MaintainReads,
-  type ReadPolicy,
-  type ReadEdits,
-} from './executeDraft.js';
+import { executeDraft } from './executeDraft.js';
 import type { OperatorResult } from '../mutations/operators.js';
 
 export interface CommandObserver {
   onResult(result: OperatorResult): void;
   onError(error: unknown, draft: DomainModelDocument): void;
-}
-
-function readPolicy(commands: readonly PlannedCommand[]): ReadPolicy {
-  if (
-    commands.some(
-      ({ command }) =>
-        command.op === 'story' ||
-        command.op === 'edit_story' ||
-        command.op === 'domain_story' ||
-        command.op === 'journey',
-    )
-  )
-    return 'rewrite-sources';
-  return commands.every(
-    ({ command }) =>
-      command.op === 'rename_flow' ||
-      command.op === 'delete_flows' ||
-      command.op === 'describe_flow' ||
-      (command.op === 'edit_story_sources' &&
-        (command.upsert === undefined ||
-          (Array.isArray(command.upsert) &&
-            command.upsert.every(
-              (story) => story?.type === 'business_story',
-            ))) &&
-        (command.remove === undefined ||
-          (Array.isArray(command.remove) &&
-            command.remove.every(
-              (story) => story?.type === 'business_story',
-            )))),
-  )
-    ? 'preserve'
-    : 'refresh';
-}
-
-function explicitReadEdits(
-  before: DomainModelDocument,
-  commands: readonly PlannedCommand[],
-): ReadEdits | undefined {
-  let edits: ReadEdits | undefined;
-  let existing: Set<string> | undefined;
-  for (const { command } of commands) {
-    if (command.op === 'delete_flows' && Array.isArray(command.storyIds)) {
-      if (!command.storyIds.length) continue;
-      existing ??= new Set(before.readStories.map(({ id }) => id));
-      for (const id of command.storyIds)
-        if (existing.has(id)) (edits ??= new Map()).set(id, 'replace');
-    } else if (command.op === 'edit_story_sources') {
-      // A system story can compile to a read record as well as its write steps.
-      // Do not let companion projection replace or reintroduce an explicit edit.
-      for (const items of [command.upsert, command.remove])
-        if (Array.isArray(items))
-          for (const item of items)
-            if (item?.type !== 'business_story' && typeof item?.id === 'string')
-              (edits ??= new Map()).set(item.id, 'replace');
-    } else if (
-      command.op === 'read_story' &&
-      typeof command.story?.id === 'string'
-    ) {
-      (edits ??= new Map()).set(command.story.id, 'replace');
-    } else if (
-      command.op === 'describe_flow' &&
-      command.type === 'read_story' &&
-      !edits?.has(command.id) &&
-      !before.readStories.some(
-        (read) => read.id === command.id && read.fulfillmentStoryRef,
-      )
-    ) {
-      (edits ??= new Map()).set(command.id, 'description');
-    }
-  }
-  return edits;
 }
 
 /** Trusted transaction input, not a plan command or authoring permission. */
@@ -128,7 +52,6 @@ export function executeCommands(
   commands: readonly PlannedCommand[],
   scope: PlanExecutionScope,
   locations: CommandLocations,
-  maintainReads?: MaintainReads,
   observer?: CommandObserver,
   pendingAssumptionChoice?: PendingAssumptionChoice,
 ) {
@@ -160,7 +83,6 @@ export function executeCommands(
     command: Extract<ChangeCommand, { op: 'assumption' | 'dispute' }>;
   }[] = [];
 
-  const reads = scope.preserveDerivedReads ? 'preserve' : readPolicy(commands);
   return executeDraft(before, {
     onError(error, draft) {
       if (observer) observer.onError(error, draft);
@@ -174,12 +96,6 @@ export function executeCommands(
             locations.locateStoryInput(draft, objectId, path);
       }
     },
-    maintainReads,
-    reads,
-    readEdits:
-      maintainReads && reads !== 'preserve'
-        ? explicitReadEdits(before, commands)
-        : undefined,
     renameFlow: commands[0].command.op === 'rename_flow',
     apply(draft) {
       const ctx = new ExecutionContext(
@@ -332,8 +248,6 @@ export function executeCommands(
             ctx.flushRoots();
             locations.at = origin;
             host(draft, cmd, ctx);
-            if (cmd.op === 'describe_flow' && cmd.type === 'read_story')
-              locations.record(cmd.id);
             if (cmd.op === 'domain_story' || cmd.op === 'read_story')
               locations.locateStory(cmd.story, locations.at, stepOrigins);
             if (cmd.op === 'edit_story')

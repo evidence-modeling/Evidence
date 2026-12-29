@@ -481,7 +481,6 @@ export async function openModelingWorkspace(
       contexts: g.contexts,
       createContexts: g.createContexts,
       grants: g.grants,
-      ...(commentScope || disputeScope ? { preserveDerivedReads: true } : {}),
     };
     const compileScope = {
       ...scope,
@@ -1680,9 +1679,7 @@ export async function openModelingWorkspace(
               ? (doc.stories.find((s) => s.id === key) ??
                 doc.businessStories?.find((s) => s.id === key) ??
                 doc.domainStories?.find((s) => s.id === key) ??
-                doc.readStories.find(
-                  (s) => s.id === key && s.origin === 'authored',
-                ))
+                doc.readStories.find((s) => s.id === key))
               : undefined;
         if (flow) return { kind: 'flow', flowId: key, title: flow.title };
         if (ref.kind === 'rule') {

@@ -20,10 +20,7 @@ import {
   type CommandObserver,
   type PendingAssumptionChoice,
 } from '../execution/executeCommands.js';
-import type {
-  MaintainReads,
-  PreparedChange,
-} from '../execution/executeDraft.js';
+import type { PreparedChange } from '../execution/executeDraft.js';
 import { CommandLocations } from '../execution/locations.js';
 
 export type PlanResult =
@@ -100,7 +97,6 @@ export function executeChangePlan(
   before: DomainModelDocument,
   plan: ChangePlan,
   scope: PlanExecutionScope,
-  maintainReads?: MaintainReads,
   observer?: CommandObserver,
   pendingAssumptionChoice?: PendingAssumptionChoice,
 ):
@@ -157,7 +153,6 @@ export function executeChangePlan(
       plan.commands,
       scope,
       locations,
-      maintainReads,
       observer,
       pendingAssumptionChoice,
     );
@@ -189,12 +184,7 @@ export function executeChangePlan(
         status: 'invalid',
         diagnostics: [
           {
-            origin:
-              error instanceof ModelMutationError &&
-              error.code === 'flow.notFound' &&
-              error.location
-                ? locations.origin(error.location.objectRef, '')
-                : locations.at,
+            origin: locations.at,
             code:
               error instanceof ModelMutationError ? error.code : 'plan.shape',
             message:

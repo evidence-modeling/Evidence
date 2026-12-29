@@ -44,7 +44,7 @@ const readStory = (
   ],
 });
 
-it('separates changed business stories and steps from authored and generated reads', () => {
+it('separates business steps from explicit query edits regardless of origin', () => {
   const initial = createEmptyDomainModel({ name: '合同' });
   const amended = workStory('amended', 'sign', 'confirm', 'archive');
   const removed = workStory('removed', 'sign', 'archive');

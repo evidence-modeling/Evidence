@@ -534,13 +534,6 @@ export function matchesAssumptionCorrection(
   for (const { id, base, target, fields, changeType } of model.stories) {
     if (changeType === 'unchanged') continue;
     const story = (target ?? base)!;
-    if (
-      [base, target].every(
-        (flow) =>
-          !flow || (flow.type === 'read_story' && flow.origin === 'ai_derived'),
-      )
-    )
-      continue;
     if (story.type !== 'story') return false;
     const old = base?.type === 'story' ? base : undefined;
     const updated = target?.type === 'story' ? target : undefined;

@@ -10,7 +10,6 @@ import {
 } from '@evidence/acceptance-compiler';
 import {
   buildDeliveryWithExamples,
-  synthesizeReadStories,
   type DeliveryContract,
 } from '@evidence/api';
 import { digestOf } from '@evidence/model-core';
@@ -19,6 +18,7 @@ import {
   readWorkspaceConfig,
   resolveWorkspaceConfig,
 } from '@evidence/model-io';
+import { addOrderInquiry } from '../tests/support/orderInquiry.js';
 import {
   projectDevelopmentScenarios,
   type DevelopmentScenarios,
@@ -35,7 +35,8 @@ async function inputs(fixture: 'commodity-rfp' | 'multi-channel-retail') {
     resolve(root, '.evidence/model'),
   );
   expect(issues).toEqual([]);
-  document.readStories = synthesizeReadStories(document);
+  if (fixture === 'commodity-rfp')
+    addOrderInquiry(document, 'orders-and-delivery');
   const { contract, compiledAcceptance } = await projectDeliverables(document, {
     effectiveConfig: resolveWorkspaceConfig(readWorkspaceConfig(root)),
     openapi: true,
@@ -216,9 +217,7 @@ it('keeps declared malformed input and duplicate singleton probes without side e
 });
 
 it('projects a collection and later detail from the executed prefix, including changed state', () => {
-  const reader = scenarios.data.flows.find(({ flowId }) =>
-    flowId.startsWith('read.context-commodity-order-'),
-  )!;
+  const reader = flow('order-inquiry');
   const list = reader.steps.find(
     ({ request }) =>
       request.method === 'GET' && request.path === '/commodity-orders',

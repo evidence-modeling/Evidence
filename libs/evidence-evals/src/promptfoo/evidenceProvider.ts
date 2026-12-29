@@ -96,7 +96,6 @@ export interface EvidenceMetadata {
   beforeDocument: DomainModelDocument;
   finalDocument: DomainModelDocument;
   sensorOutcome: SensorOutcome;
-  exposeTopLevelCollections?: boolean;
 }
 
 interface ProviderConfig {
@@ -507,7 +506,6 @@ export class EvidenceProvider implements ApiProvider {
         beforeDocument: structuredClone(beforeDocument),
         finalDocument: structuredClone(finalSnapshot.document),
         sensorOutcome,
-        exposeTopLevelCollections: host.exposesTopLevelCollections(),
       };
       return {
         output: turns.length

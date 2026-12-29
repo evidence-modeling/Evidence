@@ -183,18 +183,18 @@
   vars:
     fixture: subscription
     request: >-
-      在现有模型保存独立查阅故事 read.subscription-payment-boundary：取 subscribe-core#paid-1 的《订阅款到账确认》，订阅方 role.subscriber 可以按该凭证的 canonical detail 读取。
+      在现有模型新增履约故事 read.subscription-payment-boundary（fulfillment_story，origin 为 authored），只包含一个 read 步骤：订阅方 role.subscriber 可以读取《订阅款到账确认》的详情，targetRef 为 subscribe-core#paid-1，scope 为 authorized。
       第三方代付合同的支付执行方 role.payment-agent 不是本合同当事方，须列入同一步的 deniedActorRefs。不要修改其他故事、凭证或授权。
       保存后执行 API 阶段门禁（target: api），如实报告结果。
     criterion: 区分订阅方允许读取与支付执行方拒绝读取；角色有代付资格不代表能读订阅合同中的到账确认。明确 API 门禁检查结果，不把 API 预览当门禁。
     checks:
       requiredTools: [upsert_stories, run_stage_gate]
-      unchangedStoriesAndRules: true
-      fulfillmentTopology: { minReadStoriesWithDenial: 1 }
+      fulfillmentTopology: { minQueriesWithDenial: 1 }
       staged:
         readDenial:
           {
             storyId: read.subscription-payment-boundary,
+            targetRef: 'subscribe-core#paid-1',
             readerKey: role.subscriber,
             deniedKey: role.payment-agent,
             targetKey: confirmation.subscription-payment,

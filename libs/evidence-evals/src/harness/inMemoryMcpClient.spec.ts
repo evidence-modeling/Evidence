@@ -258,7 +258,6 @@ it('merges fixture assumptions and runs deterministic sensors', async () => {
     });
     const sensors = await host.runSensors();
     expect(sensors.report.issues).toEqual(expect.any(Array));
-    expect(typeof host.exposesTopLevelCollections()).toBe('boolean');
   } finally {
     await host.close();
   }

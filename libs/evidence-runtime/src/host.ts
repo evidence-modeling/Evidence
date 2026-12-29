@@ -37,7 +37,6 @@ export const capabilities: Method[] = [
   'workspace.snapshot',
   'workspace.saveDraft',
   'workspace.saveCopy',
-  'story.syncReads',
   'workspace.flush',
   'workspace.settings',
   'workspace.configure',

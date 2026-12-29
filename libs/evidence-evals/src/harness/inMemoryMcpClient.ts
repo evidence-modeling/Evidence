@@ -24,7 +24,6 @@ import type { DomainModelDocument } from '@evidence/schema';
 import type { SensorOutcome } from '@evidence/sensors';
 import type { z } from 'zod';
 import {
-  exposesEvalTopLevelCollections,
   loadEvalDocument,
   runEvalSensors,
   type FixtureName,
@@ -99,7 +98,6 @@ export interface EvalModelingHost {
   ): Promise<ModelingExecuteResponse>;
   snapshot(): Promise<EvalHostSnapshot>;
   runSensors(scope?: string): Promise<SensorOutcome>;
-  exposesTopLevelCollections(): boolean;
   close(): Promise<void>;
 }
 
@@ -237,7 +235,6 @@ export async function createInMemoryMcpClient(
         scope ? [scope] : undefined,
       );
     },
-    exposesTopLevelCollections: exposesEvalTopLevelCollections,
     async close() {
       if (closed) return;
       closed = true;

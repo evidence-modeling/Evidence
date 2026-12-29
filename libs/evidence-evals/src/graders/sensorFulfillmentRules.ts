@@ -289,10 +289,15 @@ export function fulfillmentTopologyIssues(
             graph.rootContractOf(entity.id),
         ).length,
     minPreContractRounds: preContractRounds,
-    minReadStoriesWithDenial: () =>
-      document.readStories.filter(({ steps }) =>
-        steps.some(({ deniedActorRefs }) => deniedActorRefs?.length),
-      ).length,
+    minQueriesWithDenial: () => {
+      let count = 0;
+      for (const story of document.readStories) {
+        if (story.rootEntityRef) continue;
+        for (const step of story.steps)
+          if (step.deniedActorRefs?.length) count++;
+      }
+      return count;
+    },
   } satisfies Record<
     Exclude<
       keyof typeof expected,

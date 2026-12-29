@@ -1,12 +1,7 @@
 import path from 'node:path';
 
 import { projectModelStories } from '@evidence/model-core';
-import { synchronizeReads } from './authoring.js';
-import {
-  commitModelDirectory,
-  readModelDirectory,
-  writeWorkspaceFile,
-} from '@evidence/model-io';
+import { writeWorkspaceFile, openWorkspace } from '@evidence/model-io';
 import {
   compileWorkspaceStoryContext,
   projectStoryReports,
@@ -14,27 +9,8 @@ import {
   renderStoryText,
 } from '@evidence/delivery-pipeline';
 import { compactCanonicalJson, prettyCanonicalJson } from '@evidence/schema';
-import { openWorkspace } from '@evidence/model-io';
 import { withWorkspaceLease } from './lease.js';
 import { readCommandModel } from './queries.js';
-export function syncReads(root: string) {
-  return withWorkspaceLease([root], async () => {
-    const workspace = openWorkspace(root);
-    const { document, issues, sourceDigest } = await readModelDirectory(
-      workspace.model,
-    );
-    if (issues.length) throw new Error(issues.map((i) => i.message).join('\n'));
-    const readStories = synchronizeReads(workspace.model, document);
-    const { savedDocument } = await commitModelDirectory(
-      workspace.model,
-      { ...document, readStories },
-      { expectedDigest: sourceDigest, derivedReadsOnly: true },
-    );
-    return savedDocument.readStories.filter(
-      ({ origin }) => origin === 'ai_derived',
-    ).length;
-  });
-}
 export function renderStories(
   root: string,
   {

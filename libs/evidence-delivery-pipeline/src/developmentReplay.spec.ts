@@ -11,7 +11,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readCompiledAcceptancePlan } from '@evidence/acceptance-compiler';
-import { synthesizeReadStories } from '@evidence/api';
 import {
   readModelRoot,
   readWorkspaceConfig,
@@ -21,6 +20,7 @@ import type { HttpHandler } from 'msw';
 import { setupServer } from 'msw/node';
 import ts from 'typescript';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { addOrderInquiry } from '../tests/support/orderInquiry.js';
 import {
   renderMswHandlers,
   startDevelopmentMock,
@@ -61,12 +61,13 @@ beforeAll(async () => {
     join(root, '.evidence/model'),
   );
   expect(issues).toEqual([]);
-  document.readStories = synthesizeReadStories(document);
+  addOrderInquiry(document, 'signed-order');
   const { contract, compiledAcceptance } = await projectDeliverables(document, {
     openapi: true,
     tests: true,
     effectiveConfig: resolveWorkspaceConfig(readWorkspaceConfig(root)),
   });
+  expect(contract!.paths['/commodity-orders'].get).toBeUndefined();
   const { plan } = readCompiledAcceptancePlan(compiledAcceptance!);
   scenarios = projectDevelopmentScenarios(contract!, plan);
   // Compile an isolated downstream module with MSW as its only dependency.
