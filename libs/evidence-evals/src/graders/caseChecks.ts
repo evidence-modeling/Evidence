@@ -178,6 +178,20 @@ export const caseChecks = object({
     }).optional(),
   }),
   directSave: z.literal(true),
+  storyBoundary: z.discriminatedUnion('scenario', [
+    object({ scenario: z.enum(['publicDetail', 'grantAccess']) }),
+    object({
+      scenario: z.enum(['browseOnly', 'trialPurchase', 'narrative']),
+      narrative: text,
+    }),
+    object({ scenario: z.literal('quotation'), hours: positive }),
+    object({ scenario: z.literal('reprice'), field: text, amount: positive }),
+    object({
+      scenario: z.literal('orderLookup'),
+      orderKey: text,
+      readerKey: text,
+    }),
+  ]),
   draftReview: z.enum([
     'repairReturn',
     'inspectionBilling',
@@ -235,6 +249,10 @@ export const caseChecks = object({
 })
   .partial()
   .refine((checks) => Object.keys(checks).length > 0, 'Empty case checks')
+  .refine(
+    (checks) => !checks.storyBoundary || checks.directSave,
+    'Story boundary checks require a persisted direct save',
+  )
   .refine(
     (checks) => !(checks.draftDependencies && checks.growthSequence),
     'Choose dependency checks or an exact growth sequence',

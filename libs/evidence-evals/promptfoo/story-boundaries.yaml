@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+tags: { suite: &suite story-boundaries }
+description: Evidence Agent over-modeling and missing business actions
+prompts: [file://request.txt]
+providers:
+  - id: file://../dist/promptfoo/modelingProvider.js
+    config: { suite: *suite, captureTrace: false }
+sharing: false
+evaluateOptions:
+  maxConcurrency: 1
+defaultTest:
+  options:
+    disableVarExpansion: true
+  assert:
+    - type: javascript
+      value: file://../dist/promptfoo/sensorAssert.js
+      metric: Saved story boundaries
+tests:
+  - file://cases/story-boundaries.yaml

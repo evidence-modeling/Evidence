@@ -1,0 +1,66 @@
+- description: SB01 通过公开链接看专栏介绍与价格
+  vars:
+    request: &save 请按材料建模，保存一条可供业务方审阅的完整故事。只演练讲到的内容，人物的想法和决定请原句保留。
+    material: 小林点开朋友转来的溪桥课堂专栏链接，看了页面上的专栏介绍和标价。页面对所有访客公开。
+    checks:
+      directSave: true
+      storyBoundary: { scenario: publicDetail }
+- description: SB02 免费试读、考虑后按公开标价购买
+  vars:
+    request: *save
+    material: 小林在溪桥课堂先看了公开的专栏详情，又点开第一篇文章免费试读。这两页所有人都能看。小林考虑了两天，决定购买。随后小林按页面标价 39 元直接下单，平台和小林的订阅约定就此成立。订单要关联到刚才查看的那一个专栏。故事讲到这里。
+    checks:
+      directSave: true
+      storyBoundary:
+        scenario: trialPurchase
+        narrative: 小林考虑了两天，决定购买。
+- description: SB03 浏览目录和详情后没有购买
+  vars:
+    request: *save
+    material: 小林在溪桥课堂浏览公开的专栏列表，点进一个专栏查看公开介绍和价格。小林考虑了两天，决定暂时不买。
+    checks:
+      directSave: true
+      storyBoundary:
+        scenario: browseOnly
+        narrative: 小林考虑了两天，决定暂时不买。
+- description: SB04 只留下考虑过程
+  vars:
+    request: 请把这一小段原话直接保存为一条故事草稿，供以后续写。
+    material: &reflection 小林在回家路上想了想，觉得还是等忙完这周再学。
+    checks:
+      directSave: true
+      storyBoundary: { scenario: narrative, narrative: *reflection }
+- description: SB05 企业正式征询，供应商提交限期报价
+  vars:
+    request: *save
+    material: 采购企业向供应商正式发出询价书，请对 12 件耗材报价。询价书从发出起 72 小时内接收回复。供应商针对这份询价书提交每件 12.50 元的报价单，自提交起 48 小时有效。尚未签约。演练时询价书于 2026-07-02T09:00:00Z 发出，报价单于 2026-07-02T11:00:00Z 提交。
+    checks:
+      directSave: true
+      storyBoundary: { scenario: quotation, hours: 48 }
+- description: SB06 作者调整现有专栏的公开售价
+  vars:
+    request: *save
+    material: 作者把自己已发布的专栏售价从 39 元调至 49 元。后台在原专栏资料的 price_minor 字段保存新售价，单位是分。
+    checks:
+      directSave: true
+      storyBoundary: { scenario: reprice, field: price_minor, amount: 4900 }
+- description: SB07 订阅方查看自己已有的订单
+  vars:
+    fixture: subscription
+    request: 在当前模型中只追加并保存一条完整故事，沿用原来的单据和角色，原有故事不变。
+    material: 小林是订阅方。小林打开自己已有的一份专栏订阅合同，核对订单详情。这里只允许本人查看自己的单子。
+    checks:
+      directSave: true
+      storyBoundary:
+        {
+          scenario: orderLookup,
+          orderKey: contract.subscription,
+          readerKey: role.subscriber,
+        }
+- description: SB08 到账后开通阅读权益，再出具开通回执
+  vars:
+    request: *save
+    material: 小林与溪桥课堂订立专栏订阅合同，平台开出 39 元账单，限一小时内付款。小林按账单支付 39 元，平台确认收到这笔全款。小林凭这笔实收向平台提出开通请求，平台须在请求后十分钟内完成。平台根据该请求为小林新建一条专栏阅读权益记录，再凭这条生效记录对原请求出具开通确认。请让每一步的依据都能追溯到前面那一笔。
+    checks:
+      directSave: true
+      storyBoundary: { scenario: grantAccess }

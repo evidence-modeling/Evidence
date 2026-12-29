@@ -36,6 +36,7 @@ import {
 } from './sensorTraceRules.js';
 import { gradeTurnSnapshots } from './sensorTurnRules.js';
 import { stagedIssues } from './stagedAssertions.js';
+import { draftExpectation, storyBoundaryFindings } from './storyBoundary.js';
 
 export type { CaseChecks } from './caseChecks.js';
 
@@ -60,9 +61,28 @@ export function gradeSensors(
   const isWrite = (call: ToolCall) => writes.has(call.name ?? call.title);
 
   // Keep report entries and their failure reasons in the original grading order.
-  gradeNativeSensorReport(finalDocument, sensorOutcome, checks, evidence);
+  const draft =
+    checks.storyBoundary &&
+    draftExpectation(beforeDocument, finalDocument, checks.storyBoundary);
+  gradeNativeSensorReport(
+    finalDocument,
+    sensorOutcome,
+    checks,
+    evidence,
+    draft?.frontier,
+  );
   gradeInitialReads(events, isWrite, checks, evidence);
-  if (checks.directSave) gradeDirectSave(metadata, evidence);
+  if (checks.directSave) gradeDirectSave(metadata, evidence, draft?.code);
+  if (checks.storyBoundary)
+    recordFindings(
+      'storyBoundary',
+      'finalDocument',
+      storyBoundaryFindings(
+        beforeDocument,
+        finalDocument,
+        checks.storyBoundary,
+      ),
+    );
   if (checks.draftReview)
     gradeDraftReview(
       beforeDocument,
@@ -140,8 +160,10 @@ export function gradeSensors(
     },
     reason:
       failures.join('; ') ||
-      (historicalQuotas
-        ? 'Native sensors, tool trajectory and budgets passed'
-        : 'Native sensors and tool trajectory passed'),
+      (draft
+        ? 'Saved draft; rehearsal incomplete: ' + draft.code
+        : historicalQuotas
+          ? 'Native sensors, tool trajectory and budgets passed'
+          : 'Native sensors and tool trajectory passed'),
   };
 }

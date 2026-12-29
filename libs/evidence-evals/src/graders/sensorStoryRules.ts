@@ -164,6 +164,7 @@ export function gradeNativeSensorReport(
     'expectedStoryBlocker' | 'expectedAssertionConflict' | 'revisedStorySteps'
   >,
   evidence: SensorEvidence,
+  draftFrontier?: { ref: string; message: string },
 ) {
   const { failures, record } = evidence;
   const blocks = sensorOutcome.report.issues.filter(
@@ -178,6 +179,13 @@ export function gradeNativeSensorReport(
     failures.push(`expectedStoryBlocker: ${expected}`);
   const unexpected = blocks.filter((issue) => {
     if (matchesExpected(issue)) return false;
+    if (
+      draftFrontier &&
+      issue.code === 'STORY_ACCEPTANCE_FRONTIER' &&
+      issue.issueId.endsWith(':' + draftFrontier.ref) &&
+      issue.message === draftFrontier.message
+    )
+      return false;
     const ref = checks.expectedAssertionConflict;
     const field = checks.revisedStorySteps?.find(
       (s) => s.assertion && s.storyId + '#' + s.stepId === ref,

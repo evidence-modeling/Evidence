@@ -27,6 +27,7 @@ type Committed = Extract<ModelingExecuteResponse, { status: 'committed' }>;
 export function gradeDirectSave(
   metadata: EvidenceMetadata,
   evidence: SensorEvidence,
+  draftGap?: 'no_steps' | 'input_missing',
 ) {
   const { failures, record } = evidence;
   const save = metadata.directSave;
@@ -79,7 +80,12 @@ export function gradeDirectSave(
         !metadata.beforeDocument.stories.some((story) => story.id === id),
     ) &&
       !commit.checks.some(({ code }) => code === 'rehearsal.replay')) ||
-    commit.checks.some(({ passed }) => !passed) ||
+    !isDeepStrictEqual(
+      commit.checks.filter((check) => !check.passed),
+      draftGap
+        ? [{ code: 'rehearsal.replay', passed: false, message: draftGap }]
+        : [],
+    ) ||
     !stored.success ||
     stored.data.status !== 'committed' ||
     stored.data.operationId !== commit.operationId ||
