@@ -419,6 +419,38 @@ describe('offline rehearsal', () => {
     ]);
   });
 
+  it('asks for an existing contract instead of resolving a query-only primary story as an issuance', () => {
+    const model = createRehearsablePaymentModel();
+    const set = storySources(model);
+    const payment = set.fulfillmentStories[0]!;
+    const contract = payment.steps[0]!;
+    set.fulfillmentStories.push({
+      type: 'fulfillment_story',
+      kind: 'primary',
+      provenance: 'simulation',
+      id: 'lookup',
+      contextRef: payment.contextRef,
+      title: '查看原订单',
+      inputs: { order: contract.evidenceRef },
+      steps: [
+        {
+          id: 'read',
+          operation: 'read',
+          actorRef: contract.actorRef,
+          activity,
+          scope: 'own',
+          evidenceRef: contract.evidenceRef,
+          targetRef: 'input.order',
+        },
+      ],
+    });
+    applyStorySources(model, set);
+    expect(rehearseStory(model, { storyId: 'lookup' })).toMatchObject({
+      passed: false,
+      gaps: [{ code: 'input_missing' }],
+    });
+  });
+
   it('runs only the declared fulfillment prerequisite prefix before a query-only story', () => {
     const model = createRehearsablePaymentModel();
     const set = storySources(model);

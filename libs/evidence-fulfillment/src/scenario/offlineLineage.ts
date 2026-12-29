@@ -504,7 +504,10 @@ export function materializeOfflineStory(
     };
   } else if (
     source.type === 'fulfillment_story' &&
-    (source.kind || source.prerequisites?.length || source.fixtures?.length)
+    ((source.kind && source.steps.some((step) => step.operation === 'issue')) ||
+      source.forkedFrom ||
+      source.prerequisites?.length ||
+      source.fixtures?.length)
   ) {
     if (!model.stories.some(({ id }) => id === source.id))
       throw new StoryExecutionGap(
