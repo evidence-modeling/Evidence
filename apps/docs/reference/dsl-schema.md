@@ -141,9 +141,9 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 
 ### 两类系统故事的查阅步骤
 
-独立查阅也保存为 `domain_story` 或 `fulfillment_story`。`read` 读取单项，默认 `readKind: "canonical_detail"`，通常用 `targetRef` 指向实例。显式写 `readKind: "canonical_detail"` 或 `"async_poll_result"` 时可省略 `targetRef`。`list` 列举集合，默认有 `parentRef` 时为 `contextual_collection`，否则为 `top_level_collection`。列表不是单实例输出。`readKind` 承接现行投影的选择规则，不代表阶段三技术读取重构已经完成。
+独立查阅也保存为 `domain_story` 或 `fulfillment_story`。`read` 读取单项，默认 `readKind: "canonical_detail"`，通常用 `targetRef` 指向实例。显式写 `readKind: "canonical_detail"` 或 `"async_poll_result"` 时可省略 `targetRef`。`list` 列举集合，默认有 `parentRef` 时为 `contextual_collection`，否则为 `top_level_collection`。列表不是单实例输出。
 
-`scope` 必填，可为 `public`、`own` 或 `authorized`。`deniedActorRefs` 不得包含执行角色、不得重复，也不能用于公开查询；`read.entitlementRef` 只能用于 `authorized`，指向故事输入。`queryParams` 和 `halRel` 描述调用参数和链接关系，不授予权限。独立查阅可用 `origin: "authored" | "ai_derived"` 标记来源；标记本身不能证明授权或发布状态。参见[查阅与接口下线](./cli#查阅故事同步与接口下线)和[接口边界](../concepts/model-to-api-binding)。
+`scope` 必填，可为 `public`、`own` 或 `authorized`。`deniedActorRefs` 不得包含执行角色、不得重复，也不能用于公开查询；`read.entitlementRef` 只能用于 `authorized`，指向故事输入。`queryParams` 和 `halRel` 描述调用参数和链接关系，不授予权限。独立查阅可用 `origin: "authored" | "ai_derived"` 标记来源；标记本身不能证明授权或发布状态。参见[查阅与接口下线](./cli#查询与接口下线)和[接口边界](../concepts/model-to-api-binding)。
 
 三类源文件的字段以 [`storySources.ts`](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/src/model/storySources.ts) 为准。可用[溪桥课堂样例](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/tests/story-design/xiqiao.ts)核对装配与系统边界。早期[出版案例](https://github.com/evidence-modeling/example-column-subscription/blob/main/.evidence/model/domain-stories/domain-story--column-lifecycle.json)仍可参考业务规则；源文件形状以本页为准。
 

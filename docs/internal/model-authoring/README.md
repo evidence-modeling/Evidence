@@ -25,14 +25,14 @@ flowchart TD
 1. **规划。** [编译器](../../../libs/evidence-compiler/src/index.ts)解释 EML、校验证据引用并返回 `AuthoringPlan`、`needs_facts` 或 `invalid`。类型化调用者可用同一 [PlanBuilder](../../../libs/evidence-model-core/src/planning/index.ts)从模型快照规划，不必生成 EML。[注册表](../../../libs/evidence-model-session/src/operators/registry.ts)为每个算子选输入 Schema、规划函数和摘要，不接触可写草稿。`session.dispatch` 按当前基线规划并预检，`session.preparePlan` 接收已规划的变更。
 2. **协议和权限。** [ChangePlan](../../../libs/evidence-model-core/src/changePlan.ts)携带 `base`（会话 revision 和模型摘要）、有序 `commands`、读写集、需要的决策及受影响流程。每条命令自带来源，故事步骤按稳定步骤 ID 关联来源，不按排序编号定位。EML 行列、画布动作、算子名和输入路径、CLI 命令都是诊断数据，不授予权限。`AuthoringPlan` 只含公开建模指令；`ChangePlan` 还可含图编辑、流程维护、审阅裁决和生长等宿主专用指令。后者要求 `contexts: 'all'` **且**执行宿主显式传 `allowHostCommands: true`；建上下文和追加经办授权还各有独立条件。
 3. **预检和执行。** [会话](../../../libs/evidence-model-session/src/session/createModelSession.ts)核对基线，再由 [executeChangePlan](../../../libs/evidence-model-session/src/session/changePlan.ts)校验计划来源和 512 条指令上限，并调用 [executeCommands](../../../libs/evidence-model-session/src/execution/executeCommands.ts)。执行器在草稿中解析引用并复查权限，不靠计划声明的读写集放行。已有实体用 UUID 定位；计划内创建可按先前声明的业务键引用并绑定 UUID。宿主批量编辑也支持按业务键解析已有对象，并可在同批预留实体身份。
-4. **候选和校验。** [executeDraft](../../../libs/evidence-model-session/src/execution/executeDraft.ts)隔离草稿，按指令维护派生查阅故事，比较已接受争议的证据是否改变，处理显式审阅裁决，再进行整模校验。失败丢弃整份候选，不保留有效前缀；预检成功返回文档、正逆补丁和实际影响，不改历史、不写磁盘。可携带来源的计划诊断与手工入口的类型化异常各自保留；真正发布还要核对会话版本。`applyPlan` 是内存提交接口，不是工作台持久化入口。
+4. **候选和校验。** [executeDraft](../../../libs/evidence-model-session/src/execution/executeDraft.ts)隔离草稿，比较已接受争议的证据是否改变，处理显式审阅裁决，再进行整模校验。失败丢弃整份候选，不保留有效前缀；预检成功返回文档、正逆补丁和实际影响，不改历史、不写磁盘。可携带来源的计划诊断与手工入口的类型化异常各自保留；真正发布还要核对会话版本。`applyPlan` 是内存提交接口，不是工作台持久化入口。
 
 一个计划最多包含 512 条指令。一次建模操作可能展开成多条指令，例如金额字段和对应的币种规则。直接调用规划器时，若展开超限，应丢弃本次规划器并拆分操作；不能捕获错误后再用 `build()` 取出不完整的计划。故事与旅程共享 ID 空间，编辑既有流程时应沿用它的类型和 ID。
 
 ### 派生、审阅和删除的差异
 
 - **查阅故事。** 有查阅投影维护器时，履约故事、领域故事或旅程的内容编辑先从草稿移走旧派生项，由投影器在重算时尽量保留身份；人工查阅故事保留。普通图或规则编辑刷新投影；只含显式 `rename_flow`、`delete_flows` 或 `describe_flow` 的计划按这些指令的结果保留查阅故事，不额外重算。EML 的整对象标题修改、显式 `Remove` 与同名手工操作不必采用相同策略。
-- **查阅说明。** 重新生成查阅故事时，同一 ID 的说明会保留。若同批修改来源和说明，说明只应用到重算后仍存在的目标；目标 ID 消失时整批拒绝，需重新选择目标，不会把说明转给另一条查阅故事。
+- **查阅说明。** 在领域或履约故事中显式编写查询步骤。修改签发或创建步骤不会改写查阅故事。
 - **审阅。** EML 只登记待决的假设和待审的争议，由执行器分配 ID；可信手工入口可指定登记 ID 并显式裁决。已接受争议只有在举证时刻、来源或实际证明变化时才自动重开；改标题不改变证据。预览通过的 `rename_flow` 单独执行并迁移结构化证据引用，不把 ID 迁移当作新建或重开。显式裁决针对本批执行后的最终证据。
 - **删除。** EML `Remove` 只删指定对象，不级联；如果因此留下不合法引用，候选不会发布。手工 `delete_stories` 可以分析或处理相关流程、孤立凭证及失去目标的审阅项；批量实体级联也由宿主专用指令处理，并保护不能随删的引用。不能只凭算子名或同名 builtin 判断效果相同。
 
@@ -59,7 +59,7 @@ flowchart TD
 
 ### 不从新指令规划的操作
 
-- `story.syncReads` 采纳宿主投影校验后的查阅故事；仅实际变化入历史。`model.undo` / `model.redo` 切换会话快照；`checkpoint.create` 只捕获快照，`checkpoint.restore` 是可撤销的恢复。工作台宿主恢复还须核对授权、当前版本和检查点，走正式发布。
+- `model.undo` / `model.redo` 切换会话快照；`checkpoint.create` 只捕获快照，`checkpoint.restore` 是可撤销的恢复。工作台宿主恢复还须核对授权、当前版本和检查点，走正式发布。
 - [`prepareCommittedTransaction`](../../../libs/evidence-model-session/src/session/transactions.ts)核对调用方基线，通过 `session.dispatch` 生成已校验的事务，不接受调用方提供的裸补丁。`applyCommittedTransaction` / `applyCommittedTurn` 只回放已提交的外部事务补丁；`reloadDocument` 采纳外部快照并清空旧历史。这些不是 Pi 或 MCP 提交 EML 的入口。
 - [工作区创建、草稿另存或复制](../../../libs/evidence-runtime/src/workspaces.ts)初始化独立目录；模型文件落盘和恢复由 [model-io](../../../libs/evidence-model-io/src/adapters/diskAdapter.ts)管理。履约回放、What-If 和 HTTP 验收消费模型，不发作者编辑指令。
 

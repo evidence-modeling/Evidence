@@ -30,7 +30,7 @@ covers:
 
 ---
 
-阶段二变化的是模型源契约，不是发布操作和权限的判定规则。技术读取及按故事依据激活接口的投影重构属于阶段三，见[模型到接口的设计与现行边界](../concepts/model-to-api-binding)。
+创建资源不自动开放列表或详情。只有显式查询和[必要技术读取](../concepts/model-to-api-binding)才激活 GET。
 
 ## 2. 业务聚合根寻址与服务边界
 
@@ -61,7 +61,7 @@ covers:
 `buildProjection` 按固定流水线执行：
 
 1. 用 `buildDeliveryRoutes` 生成基线路由及资源的规范地址，再用 `strictValidateDomainModel` 校验模型。
-2. 用 `resolveEffectiveRoutes` 绑定四类故事并按 `activatedByStories` 追溯发布来源。
+2. `resolveEffectiveRoutes` 绑定操作，按 `operationUses` 追溯角色、范围、幕与步骤，按 `activatedByStories` 汇总来源故事。
 3. 用 `buildModelDelivery` 生成活跃路由的契约与服务拓扑。
 4. 编织超媒体链接：通过 `_links["ev:<actionKey>"]` 暴露后续动作，OpenAPI 描述请求方法与输入 Schema；启用 `asyncAcceptance` 的请求返回 `202 Accepted`、`Location` 与轮询链接 `ev:result`；
 5. 构建并校验超媒体状态迁移网络（`buildApiNetwork` / `validateApiNetwork`）及 OpenAPI 3.1 契约结构（`assertOpenApiContract`）。

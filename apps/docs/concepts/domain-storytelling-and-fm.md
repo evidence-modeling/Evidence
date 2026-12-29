@@ -44,6 +44,6 @@ docType: concept
 
 ## 设计契约与当前工具
 
-阶段二已将[三类故事契约](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/src/model/storySources.ts)接入[工作区模型读写](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-model-core/src/adapters/modelSourceFiles.ts)。故事源文件分别位于 `.evidence/model/` 下的 `business-stories/`、`domain-stories/` 和 `fulfillment-stories/`。业务故事可用 `assembly` 保存演练的起点与绑定；独立查阅以领域或履约系统故事中的 `read` / `list` 表达。履约故事的首份跨角色凭证仍只是该段履约流程的起点，不是整条业务经历的起点。具体字段见 [DSL 参考](../reference/dsl-schema)，路径见[工作区结构](../reference/workspace-layout)。
+Evidence 将[三类故事契约](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/src/model/storySources.ts)接入[工作区模型读写](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-model-core/src/adapters/modelSourceFiles.ts)。故事源文件分别位于 `.evidence/model/` 下的 `business-stories/`、`domain-stories/` 和 `fulfillment-stories/`。业务故事可用 `assembly` 保存演练的起点与绑定；独立查阅以领域或履约系统故事中的 `read` / `list` 表达。履约故事的首份跨角色凭证仍只是该段履约流程的起点，不是整条业务经历的起点。具体字段见 [DSL 参考](../reference/dsl-schema)，路径见[工作区结构](../reference/workspace-layout)。
 
-[溪桥课堂的设计测试](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema/tests/story-design)仍是测试用例，其预期接口清单不是实际发布契约。阶段三才重构技术读取与接口投影；阶段二保留现行发布和验收规则，不改工作台。用 `evidence check` 检查工作区模型，用 `evidence story` 离线审阅现有演练，用 `evidence test --target "$TEST_URL"` 针对运行中的服务执行已导出的 HTTP 验收。参见[故事审阅与 What-If](../how-to/story-and-whatif)。
+[溪桥课堂的设计测试](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema/tests/story-design)仍是测试用例，其预期接口清单不是实际发布契约。联合验收按幕的输入绑定核对领域状态和履约凭证。用 `evidence check` 检查工作区模型，用 `evidence story` 离线审阅现有演练，用 `evidence test --target "$TEST_URL"` 针对运行中的服务执行已导出的 HTTP 验收。参见[故事审阅与 What-If](../how-to/story-and-whatif)。

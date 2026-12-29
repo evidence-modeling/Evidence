@@ -10,7 +10,7 @@ docType: concept
 
 ## 候选、激活与必要依赖
 
-以下是接口评审的目标规则。工作区接入三类故事源后，现行发布仍走原有投影，见[当前发布与核验](#当前发布与核验)。
+模型确定候选地址。系统故事中的操作和完成这些操作所必需的技术依赖决定哪些接口发布。
 
 | 分类         | 判断依据                                                                                                                                                                                       |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -34,7 +34,7 @@ docType: concept
 
 ## 当前发布与核验
 
-阶段二切换了[三类故事源文件](../reference/workspace-layout)，没有切换接口激活规则。现行 [HTTP 投影与验收入口](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-delivery-pipeline/src/renderDeliverables.ts)仍按已有的模型索引生成 OpenAPI 3.1、HAL 和验收计划，不读取上述设计测试，也不以其清单替换当前发布规则。业务幕或新增的 `read` / `list` 声明不能单独证明目标接口已发布或已通过 HTTP 验收。将必要技术读取与业务查阅分开建模，并重构按故事依据激活接口的投影，是阶段三的工作；工作台不在本阶段改动范围内。
+[交付流水线](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-delivery-pipeline/src/renderDeliverables.ts)从[三类故事源](../reference/workspace-layout)投影 OpenAPI、HAL 和验收计划。路由的 `operationUses` 分别记录显式步骤（`explicit`）和必要读取（`required_dependency`）的角色、范围与来源。联合验收按幕绑定领域状态和履约凭证。缺少输入会报告就绪缺口，不算通过 HTTP 验收。
 
 [现行投影说明](../architecture/api-projection)解释聚合根 URI、HAL 链接及字段来源。例如，`POST` 请求只接收调用方负责的字段，不接收服务端时间或派生金额。
 

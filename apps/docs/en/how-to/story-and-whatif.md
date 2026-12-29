@@ -19,7 +19,7 @@ covers:
 import DemoFilm from '../../.vitepress/theme/DemoFilm.vue'
 </script>
 
-Stories turn a static model into a step-by-step timeline. The workbench walkthrough covers existing fulfillment replays, cross-contract `plays_role` collaborations, and **What-If breach simulations**. Phase two changes the [story source files](../reference/workspace-layout), not the workbench. “Journey” below refers to the existing replay view, not a separate model source directory.
+Stories turn a static model into a step-by-step timeline. The workbench walkthrough covers existing fulfillment replays, cross-contract `plays_role` collaborations, and **What-If breach simulations**. “Journey” below refers to the existing replay view, not a separate model source directory.
 
 ## Story Authoring Rules Under FM
 
@@ -70,7 +70,7 @@ In **详细过程**, expand **What if this step breaches the agreement or times 
 
 Press `Cmd/Ctrl+E` to open the **Delivery Center** and jump from the story browser into **Flow Review** to inspect how each story step maps to its OpenAPI route, stripped derived inputs, and `403` / `409` / `422` / `502` / `503` acceptance examples.
 
-Choose a GET in the existing read-story view to review its readers. Removing a reader adds a 403 case and saves the query as `authored`; keep at least one reader. Open the Bruno preview to inspect prerequisites. The gap list shows uncovered operations on active entities. Query sources are saved as domain or fulfillment system stories, and [query synchronization](../reference/cli#read-scenarios-and-removal-review) preserves `authored` queries. Check the published contract and acceptance results to determine whether a GET is available and behaves as expected.
+Choose a GET in the existing read-story view to review its readers. Removing a reader adds a 403 case and saves the query as `authored`; keep at least one reader. Open the Bruno preview to inspect prerequisites. The gap list shows uncovered operations on active entities. Query sources are saved as domain or fulfillment system stories. Review [contract removals](../reference/cli#queries-and-removal-review) before deleting the last source. Check the published contract and acceptance results to determine whether a GET is available and behaves as expected.
 
 ## Compare late payments and late deliveries
 

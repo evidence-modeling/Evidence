@@ -10,7 +10,7 @@ A business rule says, “Don't close the quarter until the manager issues a revi
 
 ## Candidates, Activation, and Required Dependencies
 
-These are the target rules for API review. The three story source types are in use, but publication still uses the [current projection](#current-publication-and-verification).
+The model determines candidate addresses. System stories and their required dependencies determine which operations are published.
 
 | Category                | Basis                                                                                                                                                                                                                                                                                                                  |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -34,7 +34,7 @@ When a source is removed or revised, review both exposure and permissions. If va
 
 ## Current Publication and Verification
 
-Phase two switches the [three story source formats](../reference/workspace-layout), not the API activation rules. The [current delivery pipeline](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-delivery-pipeline/src/renderDeliverables.ts) still generates OpenAPI 3.1, HAL, and acceptance plans from the existing model index. It does not read the design tests or substitute their inventory for its publication rules. A business scene or a new `read` or `list` declaration is not by itself proof that an operation was published or passed HTTP acceptance. Phase three will separate required technical reads from business queries and rework projection around story activation. This source change does not redesign the workbench.
+The [delivery pipeline](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-delivery-pipeline/src/renderDeliverables.ts) projects OpenAPI, HAL and an acceptance plan from the [three story sources](../reference/workspace-layout). Each route carries `operationUses`: an explicit step (`explicit`) or a required read (`required_dependency`), with the role, scope and source. A business flow binds domain state and issued evidence across scenes. Missing inputs are readiness gaps, not passing HTTP tests.
 
 The [current projection](../architecture/api-projection) explains aggregate-root URIs, HAL links, and field provenance. For example, `POST` requests take caller-owned fields, not server timestamps or derived amounts.
 

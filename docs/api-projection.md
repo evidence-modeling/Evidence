@@ -105,8 +105,7 @@ To retain the former defaults during migration, use these settings in
     "pagination": { "style": "none" },
     "idempotency": { "payloadMismatchStatus": 409 },
     "hypermedia": {
-      "exposeApiRoot": false,
-      "exposeTopLevelCollections": false
+      "exposeApiRoot": false
     }
   }
 }
@@ -342,9 +341,8 @@ using RFC 6570. Creation responses supply `Location` and `_links.self`.
 Use `start` to return to the root and `collection` to reach a published list.
 Issued evidence is immutable. Its contract exposes no PATCH operation.
 
-`exposeApiRoot` and `exposeTopLevelCollections` both default to true. The latter
-controls whether `story sync-reads` adds a collection read alongside a top-level
-POST. A read story can also publish a collection independently.
+`exposeApiRoot` defaults to true. The root advertises published operations only.
+A top-level POST does not imply a collection GET. Declare `list` explicitly.
 Collection responses always include `_embedded["ev:<collection>"]`, an empty
 array when the page has no items. Use `search` for the query template and follow
 the returned page links directly.
@@ -579,29 +577,22 @@ stubs use the same OpenAPI projection and the current model.
 
 ## Story-driven publication
 
-The projection allocates canonical addresses before binding stories. Primary and
-breach stories publish business writes. Domain lifecycles publish aggregate
-operations. A `read_story` in `.evidence/model/read-stories/` describes a detail,
-a contextual or top-level collection, or an asynchronous result. The delivery
-hub groups these four sources and shows uncovered operations only on active
-entities. Check `data.operations[].activatedByStories` on the capability card
-to trace a published operation back to its sources.
+The model determines candidate addresses. Domain and fulfillment steps activate
+operations. Each route records the source story, scene, step, role and scope in
+`operationUses`. A narrative scene is never an API grant. A required detail read
+can obtain a strong ETag, follow a HAL handoff, verify a fixture, or poll a
+request and retrieve its result. These dependencies do not create story files.
 
-Run `evidence story sync-reads` to refresh `ai_derived` companions after editing
-sources by hand. The desktop maintains companions in the same transaction as story edits.
-Set `origin` to `authored` to keep a custom scenario and its role constraints.
-Run `evidence export`, then `evidence export --verify` to check the result.
+Declare `read` and `list` in domain or fulfillment stories. Use `targetRef` for
+an item and `parentRef` for a nested collection. The server checks ownership
+and entitlement against the actual caller and target, not query parameters. A
+protected representation cannot inherit the public view's access or caching.
+Conflicting permissions for the same scope block publication.
 
-A prerequisite names a `storyId`. Optional `stepId` ends the copied prefix at
-that step, and `alias` disambiguates references such as `order#signed`. Each
-read step supplies `actorRef`, `targetEntityRef` and `readKind`. `sourceStepRef`
-can select a captured resource, and `halRel` selects a link. Use `queryParams`
-and `expect` for query values and response assertions. The compiler derives
-conditional GET checks for cacheable resources and 403 probes for
-`deniedActorRefs`. An explicit denial requires authentication, even for a domain
-listed in `publicReadContexts`. Conflicting role grants and denials block
-publication. In the delivery hub, choose a read story, then a GET and edit its
-readers. Removing a reader records a denial and promotes the story to `authored`.
+Acceptance binds step outputs across scenes, checks the resulting domain
+state and evidence, and tests denied roles. Missing inputs are reported as
+readiness gaps. Run `evidence export`, then `evidence export --verify` to check
+the files. Use `evidence test --target "$TEST_URL"` to check the service.
 Open the Bruno preview to check the prerequisite steps and response assertions.
 
 Review dependent stories, unbound journeys, unused entities and disappearing

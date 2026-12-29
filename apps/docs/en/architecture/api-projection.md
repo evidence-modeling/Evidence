@@ -30,7 +30,7 @@ This module occupies `layer:projection` (`scope:api`), deterministically project
 
 ---
 
-Phase two changes the model source contract, not the rules for publishing operations and permissions. The redesign of technical reads and story-based API activation belongs to phase three. See [API binding design and current behavior](../concepts/model-to-api-binding).
+A create operation does not imply a list or item query. Only explicit queries and [required reads](../concepts/model-to-api-binding) activate GET.
 
 ## 2. Aggregate-Root Addressing & Context Topology
 
@@ -61,7 +61,7 @@ Using `fieldFor` from `evidence-fulfillment`, every attribute is classified in s
 Projection follows a fixed order.
 
 1. Generate baseline routes with `buildDeliveryRoutes`, including canonical resource addresses, then validate the model with `strictValidateDomainModel`.
-2. Bind stories with `resolveEffectiveRoutes` and record their IDs in `activatedByStories`.
+2. `resolveEffectiveRoutes` binds operations, preserving role, scope, scene and step in `operationUses` and source IDs in `activatedByStories`.
 3. Build the contract and service topology for the active routes with `buildModelDelivery`.
 4. Weave hypermedia (`_links["ev:<actionKey>"]` exposes actions, while OpenAPI describes the method and input schema; `asyncAcceptance` emits `202 Accepted` + `Location` + `ev:result` polling links);
 5. Validate the hypermedia state network (`buildApiNetwork` / `validateApiNetwork`) and OpenAPI 3.1 compliance (`assertOpenApiContract`).
