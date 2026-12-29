@@ -26,6 +26,35 @@ import { fixtureProjection } from '../../testing/contract.js';
 import { weaveHypermedia } from '../weaver.js';
 import { createHttpDispatcher } from './dispatcher.js';
 
+function publicFixture(
+  document: ReturnType<typeof createProcurementModel>,
+  key: string,
+) {
+  const entity = document.entities.find((e) => e.key === key);
+  if (entity?.category !== 'participant') throw Error(key);
+  entity.access = [
+    { operation: 'read', scope: 'public' },
+    { operation: 'list', scope: 'public' },
+  ];
+  const routes = buildDeliveryRoutes(document);
+  for (const route of routes)
+    if (route.entityRef === entity.id && route.method === 'GET') {
+      const operation = route.responseShape === 'collection' ? 'list' : 'read';
+      route.operationUses = [
+        {
+          origin: 'explicit',
+          operation,
+          scope: 'public',
+          system: 'domain',
+          actorRef: catalogIds.admin,
+          storyId: 'browse',
+          stepId: operation,
+        },
+      ];
+    }
+  return routes;
+}
+
 const paymentInputs = {
   requested_minor_units: 200,
   expired_at: createPaymentStory().steps[1]!.values.expired_at,
@@ -56,9 +85,9 @@ it.each([
     const root = handle({
       method: 'POST',
       path: create.path,
-      headers: {
-        'x-evidence-role': catalogIds.ops,
-        'x-evidence-actor': 'owner',
+      principal: {
+        roleRef: catalogIds.ops,
+        actor: 'owner',
       },
       body: { status: 'draft' },
     });
@@ -67,9 +96,8 @@ it.each([
       handle({
         method: 'PATCH',
         path: root.headers.Location!,
+        principal: { roleRef: catalogIds.admin, actor: 'foreign' },
         headers: {
-          'x-evidence-role': catalogIds.admin,
-          'x-evidence-actor': 'foreign',
           'if-match': root.headers.etag,
         },
         body: { status: 'draft' },
@@ -148,7 +176,7 @@ it('derives domain response values from the actual clock and trusted creation id
   const post = {
     method: 'POST',
     path: create.path,
-    headers: { 'x-evidence-role': ops, 'x-evidence-actor': 'owner' },
+    principal: { roleRef: ops, actor: 'owner' },
     body: { status: 'draft' },
   } as const;
   expect(
@@ -206,9 +234,9 @@ it('discovers authorized entries, paged empty collections and supported methods'
     hypermedia,
   });
   const sign = routes.find((route) => route.purpose === 'sign')!;
-  const headers = { 'x-evidence-role': sign.allowedPartyRoleRefs[0] };
+  const principal = { roleRef: sign.allowedPartyRoleRefs[0]! };
   const call = (method: string, path: string) =>
-    handle({ method, path, headers });
+    handle({ method, path, principal });
   expect(openapi.paths['/']?.get?.security).toEqual([{ BearerAuth: [] }]);
   expect(call('GET', '/')).toMatchObject({
     status: 200,
@@ -296,9 +324,9 @@ it('rejects caller identity and returns the generated ID through body, Location 
     routes,
     hypermedia: weaveHypermedia(document, routes),
   });
-  const headers = { 'x-evidence-role': step!.actorRef };
+  const principal = { roleRef: step!.actorRef };
   const post = (body: object) =>
-    handle({ method: 'POST', path: sign.path, headers, body });
+    handle({ method: 'POST', path: sign.path, principal, body });
   expect(post({ quantity: 2, id: 'hack' })).toMatchObject({
     status: 422,
     headers: { 'content-type': 'application/problem+json' },
@@ -322,7 +350,7 @@ it('rejects caller identity and returns the generated ID through body, Location 
     headers: { Location: location },
     body: { id: 'server-contract', _links: { self: { href: location } } },
   });
-  expect(handle({ method: 'GET', path: location, headers })).toMatchObject({
+  expect(handle({ method: 'GET', path: location, principal })).toMatchObject({
     status: 200,
     body: { id: 'server-contract' },
   });
@@ -337,9 +365,7 @@ it.each([
   'pages a domain collection using %s after authorization (inserted %j)',
   (style, insertionOrder) => {
     const document = createProcurementModel();
-    const { routes: candidates } = fixtureProjection({
-      index: loadModelFromDocument(document).index!,
-    }).projection;
+    const candidates = publicFixture(document, 'thing.product');
     const { delivery } = workspaceConfigSchema.parse({
       delivery: { pagination: { style, defaultPageSize: 1, maxPageSize: 2 } },
     });
@@ -376,7 +402,6 @@ it.each([
       handle({
         method: 'GET',
         path: collection.path + query,
-        headers: { 'x-evidence-role': collection.allowedPartyRoleRefs[0] },
       });
     const page = get();
     expect(page.body._links).toMatchObject({
@@ -415,9 +440,9 @@ it.each([
 
 it('projects and serves private conditional reads without validating dynamic hypermedia', () => {
   const document = createProcurementModel();
-  const { routes: candidates } = fixtureProjection({
-    index: loadModelFromDocument(document).index!,
-  }).projection;
+  const candidates = publicFixture(document, 'thing.product');
+  for (const route of candidates)
+    if (route.entityKey === 'thing.product') route.requiresAuth = true;
   const hypermedia = weaveHypermedia(document, candidates);
   const { routes, openapi } = generateDeliveryContract(
     document,
@@ -565,9 +590,7 @@ it.each([[[]], [['ev:result']], [['ev:child-proof', 'ev:result']]] as const)(
 
 it('matches literal routes before parameters and decodes captured IDs once', () => {
   const document = createProcurementModel();
-  const { routes } = fixtureProjection({
-    index: loadModelFromDocument(document).index!,
-  }).projection;
+  const routes = publicFixture(document, 'thing.product');
   const detail = routes.find(
     (route) =>
       route.entityKey === 'thing.product' && route.responseShape === 'item',
@@ -642,7 +665,7 @@ it.each([false, true])(
         method: 'POST',
         path,
         body,
-        headers: { 'x-evidence-role': role },
+        principal: { roleRef: role },
         injectedInstanceId: id,
       });
     const byPurpose = (purpose: string) =>
@@ -661,7 +684,7 @@ it.each([false, true])(
       dispatcher.handle({
         method: 'GET',
         path,
-        headers: { 'x-evidence-role': role },
+        principal: { roleRef: role },
       });
     const contractPath = signed.headers.Location!;
     const requestPath = path(byPurpose('request').path);
@@ -741,7 +764,7 @@ it.each([false, true])(
       dispatcher.handle({
         method: 'GET',
         path: receiptPath,
-        headers: { 'x-evidence-role': confirm!.actorRef },
+        principal: { roleRef: confirm!.actorRef },
       }),
     ).toMatchObject({
       status: 200,
@@ -794,7 +817,7 @@ it.each([false, true])(
     );
     if (proposal?.kind !== 'proposal') throw new Error('Missing proposal');
     proposal.responsibleRoleRef = author;
-    const routes = buildDeliveryRoutes(document);
+    const routes = publicFixture(document, 'thing.ad');
     const runtime = createFulfillmentRuntime(document, {
       clock: () => '2026-01-01T00:00:00Z',
       idGenerator: (key, n) => `${key}-${n}`,
@@ -818,12 +841,12 @@ it.each([false, true])(
       runtime,
     });
     const get = (path: string, role: string) =>
-      handle({ method: 'GET', path, headers: { 'x-evidence-role': role } });
+      handle({ method: 'GET', path, principal: { roleRef: role } });
     const post = (path: string, role: string, id: string, body?: object) =>
       handle({
         method: 'POST',
         path,
-        headers: { 'x-evidence-role': role },
+        principal: { roleRef: role },
         injectedInstanceId: id,
         body,
       });
@@ -923,7 +946,7 @@ it.each([0, 2, 6])(
       handle({
         method: 'POST',
         path,
-        headers: { 'x-evidence-role': role },
+        principal: { roleRef: role },
         body,
         injectedInstanceId: id,
       });
@@ -941,7 +964,7 @@ it.each([0, 2, 6])(
       handle({
         method: 'GET',
         path,
-        headers: { 'x-evidence-role': confirm!.actorRef },
+        principal: { roleRef: confirm!.actorRef },
       });
     expect(follow('/procurements/contract/payments')).toMatchObject({
       status: 200,
@@ -969,15 +992,15 @@ it.each([0, 2, 6])(
         .headers.Location,
     ).toBe('/payment-confirmations/receipt');
 
-    const headers = { 'x-evidence-role': confirm!.actorRef };
+    const principal = { roleRef: confirm!.actorRef };
     const ledger = action;
     expect(
-      handle({ method: 'GET', path: '/payment-requests/request', headers }),
+      handle({ method: 'GET', path: '/payment-requests/request', principal }),
     ).toMatchObject({
       status: 200,
       body: { _links: { 'ev:confirmations': [{ href: ledger }] } },
     });
-    expect(handle({ method: 'GET', path: ledger, headers })).toMatchObject({
+    expect(handle({ method: 'GET', path: ledger, principal })).toMatchObject({
       status: 200,
       body: {
         total: 1,
@@ -989,7 +1012,7 @@ it.each([0, 2, 6])(
       },
     });
     const path = '/procurements/contract/payments';
-    const before = handle({ method: 'GET', path, headers });
+    const before = handle({ method: 'GET', path, principal });
     for (let i = 0; i < others; i++) {
       expect(
         post('/procurements', sign!.actorRef, `other-${i}`, { quantity: 2 })
@@ -1004,7 +1027,7 @@ it.each([0, 2, 6])(
         ).status,
       ).toBe(201);
     }
-    expect(handle({ method: 'GET', path, headers })).toEqual(before);
+    expect(handle({ method: 'GET', path, principal })).toEqual(before);
     const fallback = createHttpDispatcher({
       document,
       routes,
@@ -1012,7 +1035,7 @@ it.each([0, 2, 6])(
       runtime: { ...runtime, descendants: undefined },
     });
     for (const address of [path, ledger, '/payment-requests/request']) {
-      const call = { method: 'GET', path: address, headers };
+      const call = { method: 'GET', path: address, principal };
       expect(handle(call)).toEqual(fallback.handle(call));
     }
   },
@@ -1085,12 +1108,12 @@ it('discovers breached-request remedies in both directions and keeps branch ledg
     handle({
       method: 'POST',
       path,
-      headers: { 'x-evidence-role': role },
+      principal: { roleRef: role },
       injectedInstanceId: id,
       body,
     });
   const get = (path: string, role = confirm!.actorRef, asOf?: string) =>
-    handle({ method: 'GET', path, asOf, headers: { 'x-evidence-role': role } });
+    handle({ method: 'GET', path, asOf, principal: { roleRef: role } });
   for (const name of ['first', 'second']) {
     expect(
       post('/procurements', name, sign!.actorRef, { quantity: 2 }).status,
@@ -1308,7 +1331,7 @@ it.each([
         method: 'GET',
         path: '/payment-requests/unpaid-request',
         asOf,
-        headers: { 'x-evidence-role': receipt!.actorRef },
+        principal: { roleRef: receipt!.actorRef },
       });
     const beforeExpiry = new Date(Date.parse(due) - 1).toISOString();
     expect(get(explicitRule ? due : beforeExpiry)).toMatchObject({
@@ -1422,7 +1445,7 @@ it('binds chained confirmations to their own predecessor, not another receipt of
     handle({
       method: 'GET',
       path,
-      headers: { 'x-evidence-role': confirm!.actorRef },
+      principal: { roleRef: confirm!.actorRef },
     });
   const reviewPath = '/reviews/review';
   expect(get('/payment-confirmations/receipt-one').body._links).toMatchObject({
@@ -1469,7 +1492,7 @@ it('keeps capability metadata in memory and publishes upstream failures on the w
   const request = {
     method: 'POST',
     path: route.path,
-    headers: { 'x-evidence-role': route.allowedPartyRoleRefs[0] },
+    principal: { roleRef: route.allowedPartyRoleRefs[0]! },
   };
   expect(dispatcher.handle(request)).toMatchObject({
     status: 503,

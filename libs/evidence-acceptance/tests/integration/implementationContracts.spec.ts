@@ -971,7 +971,7 @@ it('preserves the protocol validation order when multiple request inputs are inv
   });
   const body = { quantity: 'invalid', total_amount_minor: -1 };
   const invalid = { method: 'POST', body };
-  const headers = { 'x-evidence-role': sign.actingRoleRef };
+  const principal = { roleRef: sign.actingRoleRef };
   expect(handle({ ...invalid, path: '/missing', headers: {} }).status).toBe(
     404,
   );
@@ -979,18 +979,18 @@ it('preserves the protocol validation order when multiple request inputs are inv
     handle({
       ...invalid,
       path: sign.route.path,
-      headers: { ...headers, 'x-evidence-role': 'wrong-role' },
+      principal: { roleRef: 'wrong-role' },
     }).body.code,
   ).toBe('role.forbidden');
-  expect(handle({ ...invalid, path: sign.route.path, headers }).body.code).toBe(
-    'input.forbiddenField',
-  );
+  expect(
+    handle({ ...invalid, path: sign.route.path, principal }).body.code,
+  ).toBe('input.forbiddenField');
   expect(
     handle({
       ...invalid,
       body: { quantity: 'invalid' },
       path: sign.route.path,
-      headers,
+      principal,
     }).body.code,
   ).toBe('input.invalid');
   expect(runtime.instances()).toEqual([]);

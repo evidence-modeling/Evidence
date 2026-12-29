@@ -34,6 +34,8 @@ import type { OfflineIssue } from './offlineLineage.js';
 type Values = Readonly<Record<string, unknown>>;
 type Step = BusinessStoryStepContext['step'];
 export interface OfflineStepEffects {
+  actor?: string;
+  recipient?: { actor: string; actorRef: string };
   asOf?: string;
   status?: number;
   command?: DispatchCommand;
@@ -428,6 +430,7 @@ export function createOfflineStorySession(
           ? step.actorSlot
           : 'primary'
         : undefined);
+    effects.actor = actor;
     const entity = graph.getEntity(type);
     const forbidden = () =>
       rejection(step, {
@@ -754,6 +757,8 @@ export function createOfflineStorySession(
       }),
       asOf,
     };
+    effects.actor =
+      source?.step.actorInstanceName ?? actorOf(context, step.actorRef);
     effects.command = command;
     options.beforeIssue?.(context, command, fulfillment);
     const result = fulfillment.dispatch(command, aggregate);
@@ -772,7 +777,9 @@ export function createOfflineStorySession(
     const recipientRole = step.targetActorRef ?? source?.step.targetActorRef;
     const actor = recipientRole
       ? (source?.step.recipientInstanceName ?? actorOf(context, recipientRole))
-      : (source?.step.actorInstanceName ?? actorOf(context, step.actorRef));
+      : effects.actor;
+    if (recipientRole && actor)
+      effects.recipient = { actor, actorRef: recipientRole };
     if (actor) owners.set(result.instance.instanceId, actor);
     return evidenceInstance(result.instance);
   }
@@ -823,6 +830,7 @@ export function createOfflineStorySession(
           'actor_missing',
           `缺少角色 '${step.actorRef}' 的具体执行者。`,
         );
+      effects.actor = actor;
       const { values, facts } = inputsForWrite(step, type, asOf, uses);
       for (const input of Object.values(uses ?? {})) publishDomain(input);
       const applied = aggregate.execute({

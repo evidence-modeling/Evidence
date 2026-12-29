@@ -383,7 +383,9 @@ export function renderBruno(
       if (identity && auth.scheme !== 'none') {
         const { roleRef, variable } = identity;
         const role = inline(roleRef, 'acting role', step.ref);
-        const credential = variable ? `{{${variable}}}` : 'primary';
+        const credential = variable
+          ? `{{${variable}}}`
+          : inline(step.actor ?? 'primary', 'acting subject', step.ref);
         if (variable) credentials.add(variable);
         if (auth.scheme === 'header')
           identityHeaders.push(

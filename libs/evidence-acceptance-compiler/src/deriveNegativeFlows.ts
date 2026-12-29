@@ -24,6 +24,7 @@ import {
   readResponsePath,
 } from '@evidence/fulfillment';
 import {
+  callerRoles,
   fieldProblem,
   problemBody,
   type DeliveryRoute,
@@ -172,11 +173,20 @@ export function deriveNegativeFlows(
     const ids = new Map<string, string>();
     for (const seed of flow.domainSeeds) {
       const id = domainSeedResourceId(seed.ref, seed.values);
+      let values = seed.values;
+      if (
+        !seed.evidence &&
+        Object.hasOwn(values, 'id') &&
+        !graph.attribute(seed.entityRef, 'id')
+      ) {
+        const { id: _id, ...data } = values;
+        values = data;
+      }
       const fact = {
         entityRef: seed.entityRef,
         instanceId: id,
         parentRefs: seed.dependsOn.map((ref) => ids.get(ref)!),
-        values: seed.values,
+        values,
       };
       if (seed.evidence)
         runtime.seedEvidenceFact({ ...seed.evidence, ...fact });
@@ -195,6 +205,15 @@ export function deriveNegativeFlows(
       asOf: step.asOf,
       callerInputs: step.inputs,
       parentInstanceIds: parents(step),
+      basedOn: step.basedOn?.map((ref) => ids.get(ref)!),
+      uses:
+        step.factBindings &&
+        Object.fromEntries(
+          Object.entries(step.factBindings).map(([name, ref]) => [
+            name,
+            ids.get(ref)!,
+          ]),
+        ),
       injectedCapabilityResults: step.capabilityResults,
     });
     for (const [index, source] of flow.steps.entries()) {
@@ -357,6 +376,9 @@ export function deriveNegativeFlows(
           navigation: { kind: 'entry', path: step.route.path },
           dependencies: [...step.dependencies],
           ...(step.factBindings && { factBindings: step.factBindings }),
+          ...(step.basedOn && { basedOn: step.basedOn }),
+          ...(step.actingRoleRef === source.actingRoleRef &&
+            step.actor && { actor: step.actor }),
           asOf: step.asOf,
           actingRoleRef: step.actingRoleRef,
           status,
@@ -409,6 +431,7 @@ export function deriveNegativeFlows(
           {
             ...source,
             dependencies,
+            basedOn: item.dependencies ?? source.basedOn,
             parameters,
             inputs: { ...source.inputs, ...example.inputs },
           },
@@ -511,10 +534,8 @@ export function deriveNegativeFlows(
       });
       if (!call.ok) break;
       if (probeRole) {
-        const allowed = new Set([
-          ...route.allowedPartyRoleRefs,
-          ...(route.allowedCallbackRoleRefs ?? []),
-        ]);
+        // Probe a role forbidden by the model, not merely one missing story coverage.
+        const allowed = new Set(callerRoles(graph, route));
         const role =
           rolesByContext
             .get(route.contextRef)

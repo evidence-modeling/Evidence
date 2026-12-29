@@ -574,6 +574,8 @@ export function buildImplementationContext({
             serviceIds,
             serviceValues,
             outputFields,
+            ...(route.access && { access: [...route.access] }),
+            ...(route.delivery && { delivery: route.delivery }),
             domainWrite,
             requiresAuth,
             cacheContract,

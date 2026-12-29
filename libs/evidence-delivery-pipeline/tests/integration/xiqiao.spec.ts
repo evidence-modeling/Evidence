@@ -1,8 +1,16 @@
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { buildDelivery, createHttpDispatcher } from '@evidence/api';
 import { createFulfillmentRuntime } from '@evidence/fulfillment';
 import { applyStorySources, storySources } from '@evidence/model-core';
-import type { StoryExecutionInputs } from '@evidence/acceptance-compiler';
+import {
+  projectAcceptanceTests,
+  buildAcceptancePlan,
+  validateAcceptancePlan,
+  type StoryExecutionInputs,
+} from '@evidence/acceptance-compiler';
+import { startChainSession } from '@evidence/acceptance/chainSession';
 import {
   projectDeliverables,
   renderDeliverables,
@@ -112,7 +120,20 @@ it('publishes only Xiqiao actions and necessary reads with their business scene 
     ]),
   });
   const article = byAddress['GET /columns/{columnId}/articles/{articleId}']!;
+  expect(
+    byAddress['POST /delivery-requests/{deliveryRequestId}/delivery-receipts']
+      ?.delivery,
+  ).toEqual({
+    requestRef: ref('delivery-request'),
+    resourceRef: ref('reading-right'),
+    requestUse: 'request',
+    resultUse: 'right',
+  });
   expect(article).toMatchObject({
+    access: [
+      { scope: 'authorized', condition: 'target.trial' },
+      { scope: 'authorized', entitlementTypeRef: ref('reading-right') },
+    ],
     requiresAuth: true,
     allowedPartyRoleRefs: [ref('buyer')],
     operationUses: expect.arrayContaining([
@@ -185,20 +206,20 @@ it('protects the issued subscription from another reader and denies self-grants'
       affordances: delivery.affordances,
     },
   });
-  const headers = {
-    'x-evidence-role': ref('buyer'),
-    'x-evidence-actor': reader.id,
+  const principal = {
+    roleRef: ref('buyer'),
+    actor: reader.id,
   };
   const issued = handle({
     method: 'POST',
     path: '/subscriptions',
-    headers,
+    principal,
     body: { reader: reader.id, column: column.id, unit_price_minor: 3900 },
     parentInstanceIds: [reader.id, column.id],
   });
   expect(issued.status).toBe(201);
   const path = issued.headers.Location!;
-  expect(handle({ method: 'GET', path, headers })).toMatchObject({
+  expect(handle({ method: 'GET', path, principal })).toMatchObject({
     status: 200,
     body: { reader: reader.id, column: column.id, unit_price_minor: 3900 },
   });
@@ -206,11 +227,11 @@ it('protects the issued subscription from another reader and denies self-grants'
     handle({
       method: 'GET',
       path: `${path}?readerId=${reader.id}`,
-      headers: { ...headers, 'x-evidence-actor': 'another-reader' },
+      principal: { ...principal, actor: 'another-reader' },
     }),
   ).toMatchObject({ status: 403, body: { code: 'role.forbidden' } });
   expect(
-    handle({ method: 'POST', path: '/reading-rights', headers }),
+    handle({ method: 'POST', path: '/reading-rights', principal }),
   ).toMatchObject({
     status: 403,
     body: { code: 'role.forbidden' },
@@ -259,6 +280,153 @@ it('can stop at trial without any trading operation, deadline or grant', async (
     ['preview/browse#trial', 200, undefined],
   ]);
 });
+
+it.each([
+  'valid',
+  'remote-grant',
+  'wrong-reader',
+  'no-grant',
+  'no-request',
+  'forged-result',
+] as const)(
+  'checks the captured delivery and protected GET over HTTP: %s',
+  async (scenario) => {
+    const model = xiqiaoModel();
+    const id = 'subscribe-and-read';
+    const story = model.businessStories!.find((s) => s.id === id)!;
+    story.provenance = 'record';
+    const delivery = buildDelivery(model);
+    const suite = projectAcceptanceTests(
+      model,
+      delivery.routes,
+      id,
+      delivery.openapi,
+      {
+        delivery,
+        storyInputs: { [id]: { reader, column, trial, paid } },
+        includeDerivedNegative: false,
+        authorizeEntitlement: () => {
+          throw new Error('record must not use simulation policy');
+        },
+      },
+    );
+    const plan = validateAcceptancePlan(buildAcceptancePlan(model, suite));
+    const steps = plan.data.flows[0]!.steps;
+    const receipt = steps.find((step) =>
+      step.occurrenceId.endsWith('#receipt'),
+    )!;
+    expect(receipt).toMatchObject({
+      basedOn: [`${id}/purchase#request`],
+      factBindings: { right: `${id}/grant#grant` },
+    });
+    expect(steps.at(-1)).toMatchObject({
+      actor: 'lin',
+      entitlementRef: `${id}/grant#grant`,
+      inputs: {},
+    });
+    const flow = suite.flows.find((f) => f.id === id)!;
+    const confirmation = flow.steps.find(
+      (step) => step.ref === receipt.occurrenceId,
+    )!;
+    const full = flow.steps.at(-1)!;
+    if (scenario === 'wrong-reader') full.actor = 'other';
+    if (scenario === 'no-grant') delete full.entitlementRef;
+    if (scenario === 'no-request') delete confirmation.basedOn;
+    if (scenario === 'forged-result')
+      confirmation.inputs = {
+        ...confirmation.inputs,
+        right: 'unobserved-right',
+      };
+    let backend: string | undefined;
+    if (scenario === 'remote-grant') {
+      const { handle } = createHttpDispatcher({
+        document: model,
+        routes: delivery.routes,
+        hypermedia: {
+          links: delivery.hypermedia,
+          affordances: delivery.affordances,
+        },
+        runtime: createFulfillmentRuntime(model, {
+          clock: () => '2026-08-10T09:05:00Z',
+          idGenerator: () => 'observed-grant',
+        }),
+      });
+      const server = createServer(async (req, res) => {
+        if (req.headers.authorization !== 'Bearer access-service') {
+          res.writeHead(401).end();
+          return;
+        }
+        let text = '';
+        for await (const chunk of req) text += chunk;
+        const result = handle({
+          method: req.method!,
+          path: req.url!,
+          principal: { roleRef: ref('admin'), actor: 'operator' },
+          body: text ? JSON.parse(text) : undefined,
+          injectedInstanceId: 'observed-grant',
+        });
+        res
+          .writeHead(result.status, result.headers)
+          .end(JSON.stringify(result.body));
+      });
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      onTestFinished(() => server[Symbol.asyncDispose]());
+      const address = server.address();
+      if (!address || typeof address === 'string')
+        throw Error('Missing grant service address');
+      backend = `http://127.0.0.1:${address.port}`;
+    }
+    const run = await startChainSession(
+      suite,
+      {
+        ...delivery,
+        model,
+        document: delivery.openapi,
+        contextIds: [ref('checkout'), ref('content'), ref('access')],
+      },
+      id,
+      backend
+        ? {
+            mode: 'backend',
+            baseUrl: backend,
+            stubMap: { [ref('checkout')]: null, [ref('content')]: null },
+          }
+        : { mode: 'stub' },
+      new AbortController().signal,
+      async () =>
+        JSON.stringify({
+          primary: { [ref('admin')]: { token: 'access-service' } },
+        }),
+    );
+    try {
+      const failure =
+        scenario === 'valid' || scenario === 'remote-grant'
+          ? undefined
+          : scenario === 'no-request' || scenario === 'forged-result'
+            ? confirmation
+            : full;
+      for (const { ref } of run.snapshot().steps) {
+        const { receipt } = await run.invoke({ stepRef: ref });
+        if (ref === failure?.ref) {
+          expect(receipt.passed).toBe(false);
+          expect(receipt.status, JSON.stringify(receipt)).toBe(
+            failure === full
+              ? suite.execution.acceptance.ownership.rejectionStatus
+              : 422,
+          );
+          return;
+        }
+        expect(receipt.passed, JSON.stringify(receipt)).toBe(true);
+        if (backend && ref === confirmation.ref)
+          expect(receipt.body).toMatchObject({ right: 'observed-grant' });
+      }
+      expect(failure).toBeUndefined();
+    } finally {
+      await run.close();
+    }
+  },
+);
 
 it('buys without a trial and binds the receipt and full read to the grant, never the payment', async () => {
   const model = xiqiaoModel();

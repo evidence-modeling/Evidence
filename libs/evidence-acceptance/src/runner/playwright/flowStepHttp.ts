@@ -216,11 +216,13 @@ export function createFlowHttp(
       ? {
           ...(!step.omitAuth && {
             'x-evidence-role': step.actingRoleRef,
-            'x-evidence-actor': step.actorSlot ?? 'primary',
+            'x-evidence-actor': step.actor
+              ? bindEvidenceIds(step.actor, evidenceIds)
+              : (step.actorSlot ?? 'primary'),
           }),
           'x-evidence-asof': options.asOf ?? clock,
         }
-      : authHeaders(step, options.execution, options.authProfiles);
+      : authHeaders(step, options.execution, options.authProfiles, evidenceIds);
     // A server may have set a cookie during the prefix; don't reuse it for
     // authentication-negative checks or when switching subjects.
     const { status, headers, text } = await transport(destination, {

@@ -278,6 +278,7 @@ it('authorizes against the observed grant, not the expected state or an unrelate
   );
   validateAcceptancePlan(buildAcceptancePlan(model, suite));
   const steps = suite.flows[0]!.steps;
+  expect(steps.at(-1)!.entitlementRef).toBe(`${story.id}/catalog#release`);
   expect(steps.at(-1)!.dependencies).toContain(
     steps.find(
       (s) => s.provenance?.stepRef === 'release' && !s.provenance.purpose,

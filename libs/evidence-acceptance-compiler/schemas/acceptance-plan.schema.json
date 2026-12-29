@@ -1299,6 +1299,34 @@
         "factBindings": {
           "$ref": "#/$defs/__schema12"
         },
+        "basedOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema0"
+          }
+        },
+        "entitlementRef": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "actor": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "recipient": {
+          "type": "object",
+          "properties": {
+            "actorRef": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "actor": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "required": [
+            "actorRef",
+            "actor"
+          ],
+          "additionalProperties": false
+        },
         "route": {
           "type": "object",
           "properties": {

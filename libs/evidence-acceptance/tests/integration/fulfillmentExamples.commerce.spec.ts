@@ -37,7 +37,7 @@ it('signs the same renovation contract from a revised design, a standalone packa
     snapshot.routes.find(({ path }) => path === '/houses/{houseId}'),
   ).toMatchObject({
     method: 'GET',
-    exposure: 'internal',
+    access: [{ operation: 'read', scope: 'authorized' }],
     allowedPartyRoleRefs: expect.arrayContaining([expect.any(String)]),
   });
   expect(snapshot.openapi.paths['/houses']?.post).toBeUndefined();
@@ -325,7 +325,12 @@ it('executes the first anchored business request with a preflight response captu
   try {
     const response = await fetch(
       stubs.address(domainRead.contextRef, house!.path!, ''),
-      { headers: { 'x-evidence-role': preflight!.actingRoleRef } },
+      {
+        headers: {
+          'x-evidence-role': preflight!.actingRoleRef,
+          'x-evidence-actor': 'household',
+        },
+      },
     );
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({

@@ -246,7 +246,10 @@ export function projectAcceptanceTests(
       (s) => explicit.has(s.id) || mixed.has(s.assembly?.rootStoryRef ?? ''),
     ),
     ...set.domainStories.filter(
-      (s) => domainsWithPrerequisites.has(s.id) || Object.keys(s.inputs).length,
+      (s) =>
+        domainsWithPrerequisites.has(s.id) ||
+        Object.keys(s.inputs).length ||
+        s.steps.some((step) => 'entitlementRef' in step && step.entitlementRef),
     ),
     ...set.fulfillmentStories.filter(
       (s) =>

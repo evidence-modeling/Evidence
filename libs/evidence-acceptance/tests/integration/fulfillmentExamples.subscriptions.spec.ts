@@ -31,7 +31,12 @@ it('seeds the publishing aggregate before crediting the originating transfer rec
     const read = authoredRoutes.find(
       ({ id }) => id === `route.read.${seed.entityRef}`,
     );
-    expect(read).toMatchObject({ method: 'GET', exposure: 'internal' });
+    expect(read).toMatchObject({
+      method: 'GET',
+      access: [
+        { operation: 'read', scope: seed === publisher ? 'own' : 'authorized' },
+      ],
+    });
     expect(read?.examples).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ label: seed.ref, value: seed.values }),

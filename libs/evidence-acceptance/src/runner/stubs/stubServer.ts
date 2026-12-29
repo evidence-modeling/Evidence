@@ -180,7 +180,7 @@ export async function startContractStubs(
   input: StubContract | ReturnType<typeof prepareStubContract>,
   flow: Pick<SuiteFlow, 'domainSeeds' | 'steps'>,
   evidenceIds: ReadonlyMap<string, string> = new Map(),
-  debug?: { roleOverrides?: ReadonlyMap<string, string> },
+  debug?: { roleOverrides?: ReadonlyMap<string, string>; asOf?: string },
 ) {
   const contract =
     input && ('getBackend' in input ? input : prepareStubContract(input));
@@ -225,9 +225,51 @@ export async function startContractStubs(
   const ids = new Map<string, string>();
   const seeds = new Map(flow.domainSeeds.map((seed) => [seed.ref, seed]));
   const aggregates = contract?.createAggregates();
+  const addresses = new Map<string, readonly string[]>();
+  const latestWrite = new Map<string, string>();
+  const addressesByRef = new Map<
+    string,
+    { entityRef: string; address: readonly string[] }
+  >();
+  function remember(
+    ref: string,
+    entityRef: string,
+    address: readonly string[],
+    write = false,
+  ) {
+    const id = address.at(-1)!;
+    addresses.set(id, address);
+    addressesByRef.set(ref, { entityRef, address });
+    if (write) latestWrite.set(id, ref);
+  }
+  function bindings(step: SuiteStep) {
+    const idOf = (ref: string) => {
+      const id = ids.get(ref);
+      if (!id || !step.dependencies.includes(ref))
+        throw new Error(`${step.ref}: Missing captured instance ${ref}`);
+      return id;
+    };
+    const basedOn = step.basedOn?.map(idOf);
+    const factBindings =
+      step.factBindings &&
+      Object.fromEntries(
+        Object.entries(step.factBindings).map(([name, ref]) => [
+          name,
+          idOf(ref),
+        ]),
+      );
+    const entitlement = step.entitlementRef
+      ? addressesByRef.get(step.entitlementRef)
+      : undefined;
+    if (
+      step.entitlementRef &&
+      (!entitlement || idOf(step.entitlementRef) !== entitlement.address.at(-1))
+    )
+      throw new Error(`${step.ref}: Missing captured entitlement`);
+    return { basedOn, factBindings, entitlement };
+  }
   let owners: Map<string, string> | undefined;
   if (runtime && source && aggregates) {
-    let addresses: Map<string, readonly string[]> | undefined;
     for (const seed of flow.domainSeeds) {
       const { entityRef, evidence, owner } = seed;
       const instanceId = domainSeedResourceId(seed.ref, seed.values);
@@ -235,13 +277,12 @@ export async function startContractStubs(
       // Ordinary preflight fixtures remain read-only. Only explicit aggregate
       // inputs participate in live aggregate addressing and If-Match checks.
       if (seed.aggregate) {
-        addresses ??= new Map();
         const parent = seed.dependsOn[0];
         const address = parent
-          ? [...addresses.get(parent)!, instanceId]
+          ? [...addressesByRef.get(parent)!.address, instanceId]
           : [instanceId];
         aggregates.seed(entityRef, address, seed.values, owner);
-        addresses.set(seed.ref, address);
+        remember(seed.ref, entityRef, address);
       }
       let values = seed.values;
       if (
@@ -415,19 +456,23 @@ export async function startContractStubs(
         role,
         inputs,
       );
-      let factBindings: Record<string, string> | undefined;
-      if (step?.factBindings) {
-        factBindings = Object.create(null) as Record<string, string>;
-        for (const [alias, ref] of Object.entries(step.factBindings)) {
-          const id = ids.get(ref);
-          if (!id || !step.dependencies.includes(ref))
-            return problem(http, 'input.invalid');
-          factBindings[alias] = id;
-        }
+      const captures = step && bindings(step);
+      const resultUse = route.delivery?.resultUse;
+      if (resultUse && step && captures?.factBindings) {
+        const id = captures.factBindings[resultUse];
+        if (!id || latestWrite.get(id) !== step.factBindings?.[resultUse])
+          return problem(http, 'input.invalid');
       }
       const expectedId = step?.assertions['$["id"]'];
       const asOf =
-        req.header('x-evidence-asof') ?? step?.asOf ?? runtime.clock();
+        debug?.asOf ??
+        step?.asOf ??
+        (flow.steps.length
+          ? runtime.clock()
+          : (req.header('x-evidence-asof') ?? runtime.clock()));
+      const actor = req.header('x-evidence-actor');
+      if (step?.actor && actor !== bindEvidenceIds(step.actor, evidenceIds))
+        return problem(http, 'role.forbidden');
       if (typeof asOf !== 'string') return problem(http, 'input.invalid');
       const response = fixtures.run(
         bindEvidenceIds(step?.capabilityResults ?? {}, evidenceIds),
@@ -437,8 +482,6 @@ export async function startContractStubs(
             path: request.path,
             asOf,
             headers: {
-              'x-evidence-role': role,
-              'x-evidence-actor': req.header('x-evidence-actor'),
               accept: req.header('accept'),
               'if-match': req.header('if-match'),
               'if-none-match': req.header('if-none-match'),
@@ -446,7 +489,10 @@ export async function startContractStubs(
             body: inputs,
             inputError,
             parentInstanceIds: step ? parents(step) : [],
-            factBindings,
+            ...captures,
+            principal: role ? { roleRef: role, actor } : undefined,
+            recipient:
+              step?.recipient && bindEvidenceIds(step.recipient, evidenceIds),
             injectedInstanceId:
               typeof expectedId === 'string' ? expectedId : undefined,
           }),
@@ -457,11 +503,12 @@ export async function startContractStubs(
         response.status !== 204 &&
         route.responseShape === 'item'
       ) {
-        const id = field(response.body, 'id');
-        if (typeof id === 'string') ids.set(step.ref, id);
-        else if (response.headers.Location && !route.domainWrite) {
-          const fact = runtime.instances(route.entityRef).at(-1);
-          if (fact) ids.set(step.ref, fact.instanceId);
+        const id = response.instanceId ?? field(response.body, 'id');
+        if (typeof id === 'string') {
+          ids.set(step.ref, id);
+          const address = response.aggregateAddress ?? addresses.get(id);
+          if (address)
+            remember(step.ref, route.entityRef, address, !!route.domainWrite);
         }
       }
       return response.status === 304 || response.status === 204
@@ -512,6 +559,12 @@ export async function startContractStubs(
             : method,
           path,
           headers,
+          principal: headers['x-evidence-role']
+            ? {
+                roleRef: headers['x-evidence-role'],
+                actor: headers['x-evidence-actor'],
+              }
+            : undefined,
         });
         return new Response(
           response.status === 204 ||
@@ -547,7 +600,10 @@ export async function startContractStubs(
       for (const ref of refs) {
         const seed = seeds.get(ref);
         if (seed) ids.set(ref, domainSeedResourceId(ref, seed.values));
-        else ids.delete(ref);
+        else {
+          ids.delete(ref);
+          addressesByRef.delete(ref);
+        }
       }
     },
     recordDomainRead(step: SuiteStep, value: unknown) {
@@ -615,6 +671,60 @@ export async function startContractStubs(
               : []);
           if (parentRef && parentRefs.length !== 1)
             throw new Error(`${step.ref}: Missing unique aggregate parent.`);
+          const address = [
+            ...(parentRefs.length ? (addresses.get(parentRefs[0]!) ?? []) : []),
+            observed,
+          ];
+          if (route.domainWrite) {
+            // A scoped real service supplied the write. Replay its actual identity and
+            // captured inputs so a later stubbed confirmation can check the same write.
+            const { factBindings } = bindings(step);
+            const facts =
+              factBindings &&
+              Object.fromEntries(
+                Object.entries(factBindings).map(([name, id]) => {
+                  const fact = runtime.get(id);
+                  if (!fact)
+                    throw new Error(`${step.ref}: Unavailable fact ${name}`);
+                  return [name, fact];
+                }),
+              );
+            const create = route.method === 'POST';
+            const target = create ? address.slice(0, -1) : address;
+            const current = aggregates!.inspect(
+              create ? (parentRef ?? route.entityRef) : route.entityRef,
+              target,
+            );
+            const result = aggregates!.execute({
+              operation: create
+                ? 'create'
+                : route.method === 'PUT'
+                  ? 'replace'
+                  : 'update',
+              entityRef: entity.id,
+              address: target,
+              facts,
+              actingRoleRef: step.actingRoleRef,
+              actor: step.actor
+                ? bindEvidenceIds(step.actor, evidenceIds)
+                : (step.actorSlot ?? 'primary'),
+              asOf: debug?.asOf ?? step.asOf,
+              injectedInstanceId: create ? observed : undefined,
+              ifMatch: current.ok ? current.etag : undefined,
+              values: bindEvidenceIds(step.inputs, evidenceIds),
+            });
+            if (
+              !result.ok ||
+              Object.entries(result.values).some(
+                ([key, expected]) =>
+                  !equalJsonData(field(value, key), expected),
+              )
+            )
+              throw new Error(
+                `${step.ref}: Observed aggregate write differs from the modeled result`,
+              );
+          }
+          remember(step.ref, entity.id, address, !!route.domainWrite);
           runtime.seedDomainFact(
             {
               instanceId: observed,
@@ -639,19 +749,25 @@ export async function startContractStubs(
         typeof observed === 'string'
           ? observed
           : decodeURIComponent(pathname.split('/').at(-1)!);
-      const result = runtime.dispatch({
-        entityRef: route.entityRef,
-        routeId: route.id,
-        parentInstanceIds: parents(step),
-        actingRoleRef: step.actingRoleRef,
-        asOf: step.asOf,
-        callerInputs: bindEvidenceIds(step.inputs, evidenceIds),
-        injectedInstanceId: id,
-        injectedCapabilityResults: exampleCapabilityResults(
-          route.capabilities,
-          value as Record<string, unknown>,
-        ),
-      });
+      const { basedOn, factBindings: uses } = bindings(step);
+      const result = runtime.dispatch(
+        {
+          basedOn,
+          uses,
+          entityRef: route.entityRef,
+          routeId: route.id,
+          parentInstanceIds: parents(step),
+          actingRoleRef: step.actingRoleRef,
+          asOf: debug?.asOf ?? step.asOf,
+          callerInputs: bindEvidenceIds(step.inputs, evidenceIds),
+          injectedInstanceId: id,
+          injectedCapabilityResults: exampleCapabilityResults(
+            route.capabilities,
+            value as Record<string, unknown>,
+          ),
+        },
+        aggregates,
+      );
       if (!result.ok) throw new Error(`${pathname}: ${result.message}`);
       ids.set(step.ref, id);
     },

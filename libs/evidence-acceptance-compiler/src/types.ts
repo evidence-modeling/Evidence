@@ -69,6 +69,11 @@ export interface AcceptanceStep extends HypermediaRequirements {
   dependencies: readonly string[];
   /** Modeled rule alias -> causal occurrence, not a caller-owned HTTP field. */
   factBindings?: Record<string, string>;
+  /** Exact causal parents and observed grant, never request fields. */
+  basedOn?: string[];
+  entitlementRef?: string;
+  actor?: string;
+  recipient?: { actorRef: string; actor: string };
   asOf: string;
   actingRoleRef: string;
   status: number;

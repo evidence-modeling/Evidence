@@ -18,6 +18,8 @@ import {
 } from '../acceptancePlanSchema.js';
 import {
   contractDigestSchema,
+  DeliverySchema,
+  ParticipantAccessSchema,
   equalJsonData,
   generateContractSchema,
   readContract,
@@ -89,6 +91,8 @@ const route = z.strictObject({
         ]),
       }),
     ),
+    access: ParticipantAccessSchema.optional(),
+    delivery: DeliverySchema.optional(),
     domainWrite: z
       .strictObject({
         rootRef: name,

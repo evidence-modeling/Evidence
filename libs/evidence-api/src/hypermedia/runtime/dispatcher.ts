@@ -48,6 +48,7 @@ import { requestSchema } from '../../openapi/contractSchemas.js';
 import {
   prepareReadAccess,
   type ReadPolicy,
+  type RightAddress,
   type ReadAccess,
 } from './readAccess.js';
 import type { RuleFact } from '@evidence/model-core';
@@ -65,10 +66,19 @@ export interface DispatchHttpRequest {
   injectedInstanceId?: string;
   /** Trusted causal captures from the transport adapter, including cross-context dependencies. */
   parentInstanceIds?: readonly string[];
-  /** Trusted alias bindings for the current domain command, not request JSON. */
+  /** Verified by the transport. Raw role, actor, clock and grant headers are not credentials. */
+  principal?: { roleRef: string; actor?: string };
+  /** Server-side lookup only; never a caller-provided snapshot. */
+  entitlement?: RightAddress;
+  recipient?: { actorRef: string; actor: string };
+  basedOn?: readonly string[];
+  /** Captured uses aliases for the selected operation, separate from basedOn. */
   factBindings?: Readonly<Record<string, string>>;
 }
 export interface DispatchHttpResponse {
+  /** Local adapter metadata, not part of the HTTP body or headers. */
+  instanceId?: string;
+  aggregateAddress?: readonly string[];
   status: number;
   headers: Record<string, string>;
   body: Record<string, unknown>;
@@ -203,7 +213,7 @@ export function prepareHttpDispatcher({
       aggregates,
       reads: prepareAccess(
         runtime,
-        aggregates.ownerOf,
+        aggregates,
         sessionOwnerOfFact && ownerOfFact
           ? (fact) => sessionOwnerOfFact(fact) ?? ownerOfFact(fact)
           : (sessionOwnerOfFact ?? ownerOfFact),
@@ -363,7 +373,7 @@ function bindHttpDispatcher({
     match: ReturnType<typeof router.match>[0][number] | undefined,
     root: boolean,
   ): DispatchHttpResponse {
-    const role = requestHeaders['x-evidence-role'];
+    const role = request.principal?.roleRef;
     if (!acceptsHal(requestHeaders.accept))
       return failFixed('request.notAcceptable');
     if (root)
@@ -389,7 +399,7 @@ function bindHttpDispatcher({
         parentOnly,
       );
     const allowed = allowedCallerRoleRefs(route);
-    const actor = requestHeaders['x-evidence-actor']?.trim() || undefined;
+    const actor = request.principal?.actor?.trim() || undefined;
     if (
       (allowed.length && (!role || !allowed.includes(role))) ||
       (route.method !== 'GET' &&
@@ -402,7 +412,7 @@ function bindHttpDispatcher({
       separator === -1
         ? noQuery
         : new URLSearchParams(request.path.slice(separator + 1));
-    const access = reads.access(route, role, actor, query);
+    const access = reads.access(route, role, actor, query, request.entitlement);
     if (typeof access === 'string') return failFixed(access);
     let asOf = request.asOf;
     const weakRead = (
@@ -506,6 +516,7 @@ function bindHttpDispatcher({
               address,
               actingRoleRef: role ?? '',
               actor: actor ?? '',
+              entitlement: request.entitlement,
               ifMatch: requestHeaders['if-match'],
               values: (request.body ?? {}) as Record<string, unknown>,
             });
@@ -537,10 +548,14 @@ function bindHttpDispatcher({
             ? `${path}/${encodeURIComponent(result.id)}`
             : path;
         if (decision === 'weak')
-          return weakRead(
-            { ...result.values, _links: halSelf(self, policy) },
-            { 'content-type': HAL_MEDIA_TYPE },
-          );
+          return {
+            ...weakRead(
+              { ...result.values, _links: halSelf(self, policy) },
+              { 'content-type': HAL_MEDIA_TYPE },
+            ),
+            instanceId: result.id,
+            aggregateAddress: currentAddress,
+          };
         const headers: Record<string, string> = {
           etag: result.etag,
           'cache-control': route.cacheContract?.cacheControl ?? 'no-store',
@@ -561,6 +576,8 @@ function bindHttpDispatcher({
         if (result.status === 201) headers.Location = self;
         return {
           status: result.status,
+          instanceId: result.id,
+          aggregateAddress: currentAddress,
           headers,
           body: {
             ...result.values,
@@ -627,6 +644,7 @@ function bindHttpDispatcher({
           : aggregates.list(route.entityRef, parentAddress, {
               actingRoleRef: role ?? '',
               actor: actor ?? '',
+              entitlement: request.entitlement,
               asOf,
             });
       } catch {
@@ -710,6 +728,7 @@ function bindHttpDispatcher({
       );
       return {
         ...f.values,
+        ...(domainContexts.has(r.contextRef) && { id: f.instanceId }),
         ...(f.requestState && { requestState: f.requestState }),
         ...renderHypermedia(bound, r.id, {
           policy: r.hypermedia,
@@ -745,6 +764,7 @@ function bindHttpDispatcher({
       ).filter(
         (f) =>
           f.entityRef === route.entityRef &&
+          (access || !domainContexts.has(route.contextRef)) &&
           !written.has(f.instanceId) &&
           !retired.has(f.instanceId) &&
           within(f) &&
@@ -910,6 +930,8 @@ function bindHttpDispatcher({
     const ids = new Set([
       ...parents.map((f) => f.instanceId),
       ...(request.parentInstanceIds ?? []),
+      ...(request.basedOn ?? []),
+      ...Object.values(request.factBindings ?? {}),
     ]);
     // A singleton request's identifier need not appear in its confirmation URI.
     const implicit =
@@ -945,6 +967,13 @@ function bindHttpDispatcher({
       )
         delete inputs[SHARED_REQUEST_IDS];
     }
+    const alias = route.delivery?.resultUse;
+    if (
+      alias &&
+      Object.hasOwn(inputs, alias) &&
+      inputs[alias] !== request.factBindings?.[alias]
+    )
+      return failFixed('input.invalid');
     const slot = route.uniquenessScope;
     if (slot && instancesNear(slot.entityRef).some(withinType(slot.entityRef)))
       return failFixed(slot.conflictCode);
@@ -976,6 +1005,8 @@ function bindHttpDispatcher({
         actingRoleRef: role,
         callerInputs: inputs,
         parentInstanceIds: [...ids],
+        basedOn: request.basedOn,
+        uses: request.factBindings,
         asOf,
         injectedCapabilityResults: request.injectedCapabilityResults,
         injectedInstanceId: request.injectedInstanceId,
@@ -989,11 +1020,14 @@ function bindHttpDispatcher({
         capabilityRef: result.capabilityRef,
       });
     const { instance } = result;
-    if (actor && role)
+    if (request.recipient)
+      reads.owners.set(instance.instanceId, request.recipient);
+    else if (actor && role)
       reads.owners.set(instance.instanceId, { actor, actorRef: role });
     headers.Location = boundPath(route.itemPath, route, [instance, ...scope])!;
     return {
       status: result.status,
+      instanceId: instance.instanceId,
       headers,
       body: representation(instance, route),
     };

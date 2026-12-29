@@ -340,7 +340,7 @@ function observeLabActors(
       path: step.route.path.replace(/\{([^}]+)\}/g, (_template, name: string) =>
         encodeURIComponent(captures.get(step.parameters[name]!)!),
       ),
-      headers: { 'x-evidence-role': role },
+      principal: { roleRef: role },
       body: step.inputs,
       asOf: step.asOf,
       injectedInstanceId:
@@ -359,7 +359,7 @@ function observeLabActors(
     }
   };
   const get = (path: string, role: string) =>
-    handle({ method: 'GET', path, headers: { 'x-evidence-role': role } });
+    handle({ method: 'GET', path, principal: { roleRef: role } });
   for (const step of steps) {
     if (step === confirmation) break;
     if (step.route.method !== 'POST') continue;
@@ -471,11 +471,11 @@ it('reads the same procurement and asynchronous JSON independently through Pytho
   const write = {
     method: direct.method,
     path: direct.path,
-    headers: { 'x-evidence-role': direct.actingRoleRef },
+    principal: { roleRef: direct.actingRoleRef },
   };
   const rejected = handle({
     ...write,
-    headers: { 'x-evidence-role': direct.negative.step.actingRoleRef },
+    principal: { roleRef: direct.negative.step.actingRoleRef },
     body: direct.negative.step.inputs,
   });
   expect(rejected).toMatchObject({
@@ -490,7 +490,7 @@ it('reads the same procurement and asynchronous JSON independently through Pytho
   });
   const wrongRole = handle({
     ...write,
-    headers: { 'x-evidence-role': fromQuote.actingRoleRef },
+    principal: { roleRef: fromQuote.actingRoleRef },
     body: direct.body,
   });
   expect(wrongRole).toMatchObject({
@@ -505,7 +505,7 @@ it('reads the same procurement and asynchronous JSON independently through Pytho
   const detail = handle({
     method: 'GET',
     path: created.headers['Location']!,
-    headers: { 'x-evidence-role': direct.detailActor },
+    principal: { roleRef: direct.detailActor },
   });
   expect(detail.status).toBe(200);
   expect(direct.detailActor).toBe(payment.actingRoleRef);

@@ -151,6 +151,15 @@ export function fingerprintFlow(
       method: step.route.method,
       path: step.route.path,
       bindings: bindings(step.parameters, step.ref),
+      actor: step.actor,
+      recipient: step.recipient,
+      entitlementRef:
+        step.entitlementRef &&
+        (indexes.get(step.entitlementRef) ??
+          seedIndexes.get(step.entitlementRef)),
+      basedOn: step.basedOn?.map(
+        (ref) => indexes.get(ref) ?? seedIndexes.get(ref),
+      ),
       ...(step.factBindings && {
         factBindings: Object.fromEntries(
           Object.entries(step.factBindings).map(([alias, ref]) => [

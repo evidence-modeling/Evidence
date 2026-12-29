@@ -838,6 +838,21 @@ function bindAggregateRuntime(
     },
     list,
     inspect,
+    /** Bind one operation to current records. Used for filtering before HTTP pagination. */
+    prepareRead(
+      entityRef: string,
+      operation: 'read' | 'list',
+      reader: AggregateReader,
+    ) {
+      const allows = policy(entityRef, operation, reader);
+      return (
+        allows &&
+        ((address: readonly string[]) => {
+          const found = locate(entityRef, address);
+          return !!found && allows(found.item, found.aggregate.owner);
+        })
+      );
+    },
     inspectCollection: (entityRef: string, address: readonly string[]) =>
       inspectCollection(entityRef, address),
     deliveryWrite(entityRef: string, address: readonly string[]) {

@@ -124,7 +124,8 @@ it('keeps the last strong version across a list, rejected writes and a denied de
     [`$._embedded[${JSON.stringify(steps[6]!.route.collectionRel)}][0]["id"]`]:
       steps[4]!.generatedId,
   });
-  expect(steps[8]!.ifMatchFrom).toBe('publish#check');
+  // A normal chapter read must not replace the last owner write validator.
+  expect(steps[8]!.ifMatchFrom).toBe('publish#add');
   const suite = projectAcceptanceTests(model, routes, undefined, openapi);
   const { flows: negatives } = validateAcceptancePlan(
     buildAcceptancePlan(model, suite),

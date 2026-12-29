@@ -198,7 +198,7 @@ export function xiqiaoModel() {
     kind: 'fulfillment_request' | 'fulfillment_confirmation',
     issuer: string,
     ...fields: AttributeAST[]
-  ): EntityAST => ({
+  ): Extract<EntityAST, { category: 'evidence' }> => ({
     ...named(key, label),
     category: 'evidence',
     kind,
@@ -293,13 +293,21 @@ export function xiqiaoModel() {
       amount,
     ),
     evidence('delivery-request', '开通请求', 'fulfillment_request', 'buyer'),
-    evidence(
-      'delivery-receipt',
-      '开通回执',
-      'fulfillment_confirmation',
-      'seller',
-      field('right'),
-    ),
+    {
+      ...evidence(
+        'delivery-receipt',
+        '开通回执',
+        'fulfillment_confirmation',
+        'seller',
+        field('right'),
+      ),
+      delivery: {
+        requestRef: ref('delivery-request'),
+        resourceRef: ref('reading-right'),
+        requestUse: 'request',
+        resultUse: 'right',
+      },
+    },
   ];
   for (const [source, target, kind = 'references'] of [
     ['reader', 'buyer', 'plays_role'],

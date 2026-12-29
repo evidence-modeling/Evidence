@@ -68,7 +68,9 @@ export async function preparePlaywrightSuite(
     async function execute(flow: SuiteFlow): Promise<StepExecutionResult[]> {
       signal.throwIfAborted();
       const evidenceIds = new Map<string, string>();
-      const stubs = await startContractStubs(prepared, flow, evidenceIds);
+      const stubs = await startContractStubs(prepared, flow, evidenceIds, {
+        asOf: options.asOf,
+      });
       try {
         const request = await requestFactory.newContext();
         try {

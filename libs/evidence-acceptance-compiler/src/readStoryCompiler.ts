@@ -73,6 +73,9 @@ function prefixOf(
       }
       item.ref = ref;
       item.dependencies = item.dependencies.map(rename);
+      if (item.basedOn) item.basedOn = item.basedOn.map(rename);
+      if (item.entitlementRef)
+        item.entitlementRef = rename(item.entitlementRef);
       if (item.factBindings)
         for (const [alias, ref] of Object.entries(item.factBindings))
           item.factBindings[alias] = rename(ref);
@@ -143,6 +146,15 @@ export function compileReadStories(
         );
       const parameters: Record<string, string> = {};
       const dependencies = new Set<string>(source ? [source.ref] : []);
+      const right = step.entitlementRef
+        ? sources.get(step.entitlementRef)
+        : undefined;
+      if (step.entitlementRef && !right)
+        return compilerFail(
+          ref,
+          `Missing entitlement source ${step.entitlementRef}`,
+        );
+      if (right) dependencies.add(right.ref);
       for (const [key, entityRef] of Object.entries(
         route.parameterEntityRefs,
       )) {
@@ -193,6 +205,7 @@ export function compileReadStories(
         route,
         contextRef: route.contextRef,
         actingRoleRef: step.actorRef,
+        ...(right && { entitlementRef: right.ref }),
         ...(step.actorSlot && { actorSlot: step.actorSlot }),
         asOf: step.asOf ?? steps.at(-1)?.asOf ?? '2000-01-01T00:00:00Z',
         status,

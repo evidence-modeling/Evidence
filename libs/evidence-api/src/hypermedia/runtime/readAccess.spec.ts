@@ -10,6 +10,7 @@ import {
   createProcurementModel,
 } from '@evidence/model-core/testing';
 import { buildDeliveryRoutes } from '../../projection/routes.js';
+import { buildDelivery } from '../../projection/projector.js';
 import type { OperationUse } from '../../schemas/apiProjectionSchema.js';
 import { weaveHypermedia } from '../weaver.js';
 import { createHttpDispatcher, prepareHttpDispatcher } from './dispatcher.js';
@@ -26,11 +27,29 @@ const reader = {
   storyId: 'browse',
   stepId: 'detail',
 } as const;
-const alice = { 'x-evidence-role': admin, 'x-evidence-actor': 'alice' };
-const bob = { ...alice, 'x-evidence-actor': 'bob' };
+const alice = { roleRef: admin, actor: 'alice' };
+const bob = { ...alice, actor: 'bob' };
 
-function catalog(uses: OperationUse[], policy: ReadPolicy = {}) {
-  const document = createCatalogModel();
+function catalog(
+  uses: OperationUse[],
+  policy: ReadPolicy = {},
+  publicRead = false,
+) {
+  const document = createCatalogModel({
+    publisher: publicRead
+      ? [
+          { operation: 'read', scope: 'public' },
+          { operation: 'list', scope: 'public' },
+        ]
+      : [
+          { operation: 'read', scope: 'own', roleRefs: [admin, ops] },
+          { operation: 'list', scope: 'own', roleRefs: [admin, ops] },
+        ],
+    chapter: [
+      { operation: 'read', scope: 'own', roleRefs: [admin] },
+      { operation: 'list', scope: 'own', roleRefs: [admin] },
+    ],
+  });
   const aggregates = prepareAggregateRuntime(document)();
   for (const [id, status, owner] of [
     ['a', 'draft', 'bob'],
@@ -72,6 +91,9 @@ function catalog(uses: OperationUse[], policy: ReadPolicy = {}) {
       method: 'GET',
       path: `${list.path}${id ? '/' + id : ''}${query}`,
       headers,
+      principal: headers.roleRef
+        ? { roleRef: headers.roleRef, actor: headers.actor }
+        : undefined,
     });
   return { handle, get, list };
 }
@@ -94,10 +116,8 @@ it('checks ownership before validators and pages only the matching owned records
       '?id=c&readerId=alice',
     ),
   ).toMatchObject({ status: 403, body: { code: 'role.forbidden' } });
-  expect(get('c', { ...alice, 'x-evidence-role': ops }).status).toBe(403);
-  expect(get('', { 'x-evidence-role': admin }, '?readerId=alice').status).toBe(
-    403,
-  );
+  expect(get('c', { ...alice, roleRef: ops }).status).toBe(403);
+  expect(get('', { roleRef: admin }, '?readerId=alice').status).toBe(403);
   expect(get('c', alice, '?status=published').status).toBe(404);
   expect(get('', alice).body).toMatchObject({
     total: 2,
@@ -112,9 +132,11 @@ it('checks ownership before validators and pages only the matching owned records
 });
 
 it('serves anonymous public reads without treating the example filter as an access grant', () => {
-  const { get } = catalog([
-    { ...reader, scope: 'public', queryParams: { status: 'published' } },
-  ]);
+  const { get } = catalog(
+    [{ ...reader, scope: 'public', queryParams: { status: 'published' } }],
+    {},
+    true,
+  );
   expect(get('b').status).toBe(200);
   expect(get('b', {}, '?status=draft').status).toBe(404);
   expect(get('', {}, '?status=published').body.total).toBe(1);
@@ -132,7 +154,7 @@ it('does not turn a HAL dependency or a conflicting allowance into a second owne
     },
   ]);
   expect(get('c', alice).status).toBe(403);
-  expect(get('c', { ...alice, 'x-evidence-role': ops }).status).toBe(200);
+  expect(get('c', { ...alice, roleRef: ops }).status).toBe(200);
 });
 
 it('never grants a public draft or a public write token on a shared detail URI', () => {
@@ -141,9 +163,13 @@ it('never grants a public draft or a public write token on a shared detail URI',
     { ...reader, origin: 'required_dependency', dependency: 'strong-etag' },
   ];
   expect(catalog(uses).get('a').status).toBe(403);
-  const { handle, get, list } = catalog(uses, {
-    authorizeRead: ({ target }) => target.data.status === 'published',
-  });
+  const { handle, get, list } = catalog(
+    uses,
+    {
+      authorizeRead: ({ target }) => target.data.status === 'published',
+    },
+    true,
+  );
   expect(get('a', alice, '?status=published').status).toBe(403);
   const guest = get('b');
   expect(guest.status).toBe(200);
@@ -156,48 +182,140 @@ it('never grants a public draft or a public write token on a shared detail URI',
     handle({
       method: 'PATCH',
       path: `${list.path}/b`,
-      headers: { ...alice, 'If-Match': guest.headers.etag },
+      principal: alice,
+      headers: { 'If-Match': guest.headers.etag },
       body: { status: 'draft' },
     }).status,
   ).toBe(412);
   expect(get('a', bob).headers.etag).toMatch(/^"/);
 });
 
-it('requires a live entitlement per actor, target and scene; a trial or query cannot stand in for it', () => {
-  const trial = { ...reader, scope: 'authorized', stepId: 'trial' } as const;
-  const full = {
-    ...trial,
-    stepId: 'full',
-    entitlementRef: 'subscription/grant#right',
-    sceneId: 'read',
-  };
-  const query = '?entitlementRef=subscription%2Fgrant%23right&readerId=alice';
-  expect(catalog([full]).get('c', alice, query).status).toBe(403);
-  expect(catalog([trial, full]).get('c', alice, query).status).toBe(403);
-  let active = true;
-  const { get } = catalog([trial, full], {
-    authorizeRead: ({ actor, target, use }) =>
-      use.stepId === 'trial'
-        ? target.id === 'b'
-        : use.sceneId === 'read' &&
-          use.entitlementRef === full.entitlementRef &&
-          actor === 'alice' &&
-          target.id === 'c' &&
-          active,
+it('rechecks the captured live entitlement before GET, HEAD, lists and conditional requests', () => {
+  const { chapter } = catalogIds;
+  const condition = `entitlement.id == actor && entitlement.status == target.id && asOf < timestamp('2026-02-01T00:00:00Z')`;
+  const document = createCatalogModel({
+    chapter: (['read', 'list'] as const).map((operation) => ({
+      operation,
+      roleRefs: [ops, admin],
+      scope: 'authorized',
+      entitlementTypeRef: publisher,
+      condition,
+    })),
   });
-  const allowed = get('c', alice);
-  expect(allowed.status).toBe(200);
-  expect(get('b', bob).status).toBe(200);
-  expect(get('a', alice, query).status).toBe(403);
-  expect(get('c', bob, query).status).toBe(403);
-  active = false;
+  const story = document.domainStories![0]!;
+  story.inputs = [
+    { id: 'right', entityRef: publisher },
+    { id: 'article', entityRef: chapter },
+  ];
+  const query = {
+    actingRoleRef: admin,
+    entityRef: chapter,
+    scope: 'authorized' as const,
+    values: {},
+    entitlementRef: 'input.right',
+  };
+  story.steps = [
+    {
+      ...query,
+      id: 'detail',
+      operation: 'read',
+      targetStepRef: 'input.article',
+    },
+    { ...query, id: 'list', operation: 'list', parentStepRef: 'input.right' },
+    {
+      ...query,
+      id: 'denied',
+      operation: 'read',
+      targetStepRef: 'input.article',
+      actingRoleRef: ops,
+      expect: { '$.status': 403 },
+    },
+  ];
+  const { routes, openapi } = buildDelivery(document);
+  const detail = routes.find((r) => r.responseShape === 'item')!;
+  expect(detail.access).toMatchObject([
+    { roleRefs: [admin], condition, entitlementTypeRef: publisher },
+  ]);
+  expect(openapi.paths[detail.path]!.get?.description).toContain(condition);
+  expect(openapi.paths[detail.path]!.get?.description).not.toContain(ops);
+  expect(openapi.paths[detail.path]!.get?.requestBody).toBeUndefined();
+  const aggregates = prepareAggregateRuntime(document)();
+  aggregates.seed(publisher, ['alice'], { status: 'one' });
+  for (const id of ['one', 'two'])
+    aggregates.seed(chapter, ['alice', id], { title: id });
+  const runtime = createFulfillmentRuntime(document, {
+    clock,
+    idGenerator: () => 'unused',
+  });
+  const { handle } = createHttpDispatcher({
+    document,
+    routes,
+    aggregates,
+    runtime,
+    authorizeRead: () => true,
+    hypermedia: weaveHypermedia(document, routes),
+  });
+  const list = '/publishers/alice/chapters';
+  const request = {
+    method: 'GET',
+    path: list + '/one',
+    principal: alice,
+    entitlement: { entityRef: publisher, address: ['alice'] },
+  };
+  const granted = handle(request);
+  expect(granted).toMatchObject({ status: 200, body: { title: 'one' } });
+  expect(handle({ ...request, path: list }).body.total).toBe(1);
+  expect(runtime.instances()).toEqual([]);
+  for (const patch of [
+    { principal: bob },
+    { principal: { ...alice, roleRef: ops } },
+    { path: list + '/two' },
+    {
+      principal: undefined,
+      headers: { 'x-evidence-actor': 'alice', 'x-evidence-role': admin },
+    },
+    {
+      entitlement: undefined,
+      path: request.path + '?entitlementRef=alice',
+      body: { entitlement: { status: 'one' } },
+      headers: { 'x-evidence-entitlement': 'alice' },
+    },
+    {
+      method: 'HEAD',
+      asOf: '2026-02-01T00:00:00Z',
+      headers: { 'If-None-Match': granted.headers.etag },
+    },
+    { entitlement: { entityRef: publisher, address: ['missing'] } },
+  ])
+    expect(handle({ ...request, ...patch }).status).toBe(403);
+  const current = aggregates.inspect(publisher, ['alice']);
+  if (!current.ok) throw Error(current.code);
   expect(
-    get('c', { ...alice, 'If-None-Match': allowed.headers.etag! }).status,
+    aggregates.execute({
+      entityRef: publisher,
+      operation: 'update',
+      actingRoleRef: ops,
+      actor: 'manager',
+      address: ['alice'],
+      asOf: clock(),
+      values: { status: 'two' },
+      ifMatch: current.etag,
+    }).ok,
+  ).toBe(true);
+  expect(
+    handle({ ...request, headers: { 'If-None-Match': granted.headers.etag } })
+      .status,
   ).toBe(403);
+  expect(handle({ ...request, path: list + '/two' }).status).toBe(200);
 });
 
 it('checks the root owner for every nested list and detail even when child IDs repeat', () => {
-  const document = createCatalogModel();
+  const document = createCatalogModel({
+    chapter: [
+      { operation: 'read', scope: 'own', roleRefs: [admin] },
+      { operation: 'list', scope: 'own', roleRefs: [admin] },
+    ],
+  });
   const aggregates = prepareAggregateRuntime(document)();
   const routes = buildDeliveryRoutes(document);
   for (const id of ['alice', 'bob']) {
@@ -225,10 +343,10 @@ it('checks the root owner for every nested list and detail even when child IDs r
     hypermedia: weaveHypermedia(document, routes),
   });
   const path = chapter.path.replace(/\{[^{}]+\}/, 'alice');
-  expect(handle({ method: 'GET', path, headers: alice }).body.total).toBe(1);
-  expect(handle({ method: 'GET', path, headers: bob }).body.total).toBe(0);
+  expect(handle({ method: 'GET', path, principal: alice }).body.total).toBe(1);
+  expect(handle({ method: 'GET', path, principal: bob }).body.total).toBe(0);
   expect(
-    handle({ method: 'GET', path: `${path}/one`, headers: bob }),
+    handle({ method: 'GET', path: `${path}/one`, principal: bob }),
   ).toMatchObject({
     status: 404,
     body: { code: 'resource.missing' },
@@ -267,16 +385,18 @@ it('accepts a trusted snapshot owner but never promotes a fixture validator to a
   });
   const { handle } = bind(runtime);
   const path = detail.path.replace(/\{[^{}]+\}/, 'existing');
-  const result = handle({ method: 'GET', path, headers: alice });
+  const result = handle({ method: 'GET', path, principal: alice });
   expect(result.status).toBe(200);
   expect(result.headers.etag).toMatch(/^W\//);
-  expect(handle({ method: 'HEAD', path, headers: bob }).status).toBe(403);
+  expect(handle({ method: 'HEAD', path, principal: bob }).status).toBe(403);
   const other = bind(runtime, undefined, () => ({ actor: 'bob' }));
-  expect(other.handle({ method: 'GET', path, headers: bob }).status).toBe(200);
-  expect(other.handle({ method: 'GET', path, headers: alice }).status).toBe(
+  expect(other.handle({ method: 'GET', path, principal: bob }).status).toBe(
+    200,
+  );
+  expect(other.handle({ method: 'GET', path, principal: alice }).status).toBe(
     403,
   );
-  expect(handle({ method: 'GET', path, headers: bob }).status).toBe(403);
+  expect(handle({ method: 'GET', path, principal: bob }).status).toBe(403);
 });
 
 it('shares committed domain values with fulfillment without resurrecting deleted snapshots', () => {
@@ -302,7 +422,7 @@ it('shares committed domain values with fulfillment without resurrecting deleted
   const created = handle({
     method: 'POST',
     path: root.path,
-    headers: { ...alice, 'x-evidence-role': ops },
+    principal: { ...alice, roleRef: ops },
     injectedInstanceId: 'issued-by',
     body: { status: 'draft' },
   });
@@ -313,10 +433,11 @@ it('shares committed domain values with fulfillment without resurrecting deleted
   const removed = handle({
     method: 'DELETE',
     path,
-    headers: { ...alice, 'If-Match': created.headers.etag },
+    principal: alice,
+    headers: { 'If-Match': created.headers.etag },
   });
   expect(removed.status).toBe(204);
-  expect(handle({ method: 'GET', path }).status).toBe(404);
+  expect(handle({ method: 'GET', path, principal: alice }).status).toBe(404);
   expect(handle({ method: 'GET', path: root.path }).body.total).toBe(0);
 });
 
@@ -347,19 +468,19 @@ it('isolates issued facts even for callers with the same role and filters before
     }),
     hypermedia: weaveHypermedia(document, routes),
   });
-  const headers = { ...alice, 'x-evidence-role': role };
+  const principal = { ...alice, roleRef: role };
   const create = (actor: string, quantity: number) =>
     handle({
       method: 'POST',
       path: issue.path,
-      headers: { ...headers, 'x-evidence-actor': actor },
+      principal: { ...principal, actor },
       body: { quantity },
     });
   const first = create('alice', 2);
   const other = create('bob', 3);
   expect(first.status).toBe(201);
   expect(other.status).toBe(201);
-  const get = (path: string) => handle({ method: 'GET', path, headers });
+  const get = (path: string) => handle({ method: 'GET', path, principal });
   expect(get(first.headers.Location!).status).toBe(200);
   expect(get(`${first.headers.Location}?quantity=3`).status).toBe(404);
   expect(get(`${other.headers.Location}?readerId=bob`).status).toBe(403);

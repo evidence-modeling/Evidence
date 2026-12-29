@@ -1,4 +1,5 @@
 import type { BoundStoryFlow, DeliveryRoute } from '@evidence/api/delivery';
+import { storyStepInstanceId } from '@evidence/model-core';
 import {
   readResponsePath,
   type FulfillmentRuntime,
@@ -40,10 +41,15 @@ export function compileStorySeeds(
     NonNullable<AcceptanceStep['provenance']>
   >();
   for (const source of story.fixtures) {
-    const { ref, workObjectRef: entityRef, values } = source;
+    const { ref, workObjectRef: entityRef } = source;
     if (seeds.has(ref) || cases.has(ref))
       return compilerFail(ref, 'duplicate seed or story occurrence');
     const route = seedRoutes.get(entityRef);
+    const values =
+      source.values.id === undefined &&
+      route?.serviceIds.some((field) => field.name === 'id')
+        ? { ...source.values, id: storyStepInstanceId(ref, source.values) }
+        : source.values;
     const bindings = Object.entries(source.pathParameters ?? {});
     const dependsOn = acceptanceDependenciesOf(source);
     try {
@@ -78,7 +84,13 @@ export function compileStorySeeds(
       const parentRefs = dependsOn.map(
         (dependency) => emitted.get(dependency)!,
       );
-      runtime.seedDomainFact({ instanceId, entityRef, parentRefs, values });
+      // A generated wire identity is metadata, not a modeled business attribute.
+      runtime.seedDomainFact({
+        instanceId,
+        entityRef,
+        parentRefs,
+        values: source.values,
+      });
       emitted.set(ref, instanceId);
       facts.set(instanceId, {
         instanceId,

@@ -72,6 +72,10 @@ export const suiteStepSchema = z.strictObject({
   navigation,
   dependencies: z.array(name),
   factBindings: bindings.optional(),
+  basedOn: z.array(name).optional(),
+  entitlementRef: name.optional(),
+  actor: name.optional(),
+  recipient: z.strictObject({ actorRef: name, actor: name }).optional(),
   route: z.strictObject({
     method: z.enum(['GET', 'POST', 'PATCH', 'PUT', 'DELETE']),
     path: entryPath,
@@ -360,9 +364,14 @@ export function validateSuiteReferences(projection: SuiteProjection): void {
         throw new Error(`Invalid step reference in ${step.ref}`);
       seen.add(step.ref);
       if (
-        Object.values(step.factBindings ?? {}).some(
-          (ref) => !step.dependencies.includes(ref),
-        )
+        (step.entitlementRef &&
+          (step.route.method !== 'GET' ||
+            !step.dependencies.includes(step.entitlementRef))) ||
+        (step.basedOn && step.route.method !== 'POST') ||
+        [
+          ...Object.values(step.factBindings ?? {}),
+          ...(step.basedOn ?? []),
+        ].some((ref) => !step.dependencies.includes(ref))
       )
         throw new Error(`Invalid causal fact binding in ${step.ref}`);
       if (!validBindings(step.parameters, index))
@@ -381,6 +390,7 @@ export function validateSuiteReferences(projection: SuiteProjection): void {
         next.dependencies.includes(step.ref) &&
         step.actingRoleRef === next.actingRoleRef &&
         step.actorSlot === next.actorSlot &&
+        step.actor === next.actor &&
         step.route.method === 'GET' &&
         step.route.path === '/' &&
         step.route.operationId === 'getApiRoot' &&

@@ -43,6 +43,7 @@ export function authHeaders(
   step: SuiteStep,
   policy: SuiteProjection['execution'],
   profiles: AuthProfiles | undefined,
+  evidenceIds?: ReadonlyMap<string, string>,
 ): Record<string, string> {
   if (step.omitAuth || step.route.requiresAuth === false) return {};
   const { auth, acceptance } = policy;
@@ -84,7 +85,11 @@ export function authHeaders(
     case 'header':
       return {
         [auth.roleHeader]: step.actingRoleRef,
-        [auth.actorHeader]: credential ?? 'primary',
+        [auth.actorHeader]:
+          credential ??
+          (step.actor
+            ? (evidenceIds?.get(step.actor) ?? step.actor)
+            : 'primary'),
       };
     case 'bearer':
       return { Authorization: `Bearer ${credential}` };

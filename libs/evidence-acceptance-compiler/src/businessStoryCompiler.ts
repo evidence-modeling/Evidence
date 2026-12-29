@@ -262,7 +262,7 @@ export function compileSceneFlow(
         dependsOn,
         captures: {},
         ...(seed.owner && { owner: seed.owner }),
-        ...(inputs?.[name] && aggregates.has(seed.type) && { aggregate: true }),
+        ...(aggregates.has(seed.type) && { aggregate: true }),
         ...(seed.evidence && {
           evidence: {
             ...seed.evidence,
@@ -366,6 +366,11 @@ export function compileSceneFlow(
       compilerFail(ref, 'Missing selected story operation');
     const status =
       result && 'kind' in result ? result.status : (effects.status ?? 200);
+    if (effects.actor === '' && route.requiresAuth !== false)
+      return compilerFail(
+        ref,
+        `Missing unambiguous actor for ${step.actorRef}`,
+      );
     const instance = result && 'id' in result ? result : undefined;
     const created = instance && (status === 201 || status === 202);
     if (
@@ -403,7 +408,7 @@ export function compileSceneFlow(
       hasStrongDomainETag(
         route,
         step.actorRef,
-        !rootId || owners.get(rootId) === (step.actorSlot ?? 'primary'),
+        !rootId || owners.get(rootId) === effects.actor,
       );
     if (domain && previous) dependencies.add(previous);
     const causal = [...dependencies];
@@ -518,6 +523,14 @@ export function compileSceneFlow(
       actingRoleRef: step.actorRef,
       captures: {},
       requiredLinkRels: status < 300 && status !== 204 ? ['self'] : [],
+      ...(command?.basedOn?.length && {
+        basedOn: (basedOn ?? []).map((item) => producer(item).ref),
+      }),
+      ...(entitlement && { entitlementRef: producer(entitlement).ref }),
+      ...(effects.actor &&
+        effects.actor !== 'primary' &&
+        effects.actor !== 'foreign' && { actor: effects.actor }),
+      ...(effects.recipient && { recipient: effects.recipient }),
       ...(uses &&
         Object.keys(uses).length && {
           factBindings: Object.fromEntries(
@@ -571,7 +584,7 @@ export function compileSceneFlow(
         const root = rootId ?? instance.id;
         roots.set(instance.id, root);
         if (parent) parents.set(instance.id, parent.id);
-        if (!rootId) owners.set(root, step.actorSlot ?? 'primary');
+        if (!rootId && effects.actor) owners.set(root, effects.actor);
         if (strong) versions.set(root, ref);
       }
       if (!query)
@@ -676,6 +689,8 @@ export function compileSceneFlow(
             ...item,
             ref: `${id}#reject`,
             actingRoleRef: actor,
+            actor: undefined,
+            recipient: undefined,
             status: contract.status,
             provenance: { ...item.provenance!, purpose: 'negative' },
             navigation: { kind: 'entry', path: item.route.path },

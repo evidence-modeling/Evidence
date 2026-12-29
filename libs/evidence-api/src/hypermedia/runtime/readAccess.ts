@@ -1,10 +1,20 @@
-import type { FactInstance, FulfillmentRuntime } from '@evidence/fulfillment';
+import type {
+  FactInstance,
+  FulfillmentRuntime,
+  prepareAggregateRuntime,
+} from '@evidence/fulfillment';
+import {
+  decideParticipantRead,
+  resolveParticipantAccess,
+} from '@evidence/model-core';
 import type { DomainModelDocument } from '@evidence/schema';
-import { grantsAccess } from '../../projection/operationUses.js';
+import { grantsAccess } from '../../projection/routeHelpers.js';
 import type { DeliveryRoute } from '../../projection/routes.js';
 import type { OperationUse } from '../../schemas/apiProjectionSchema.js';
 
 type Owner = { actor: string; actorRef?: string };
+type Aggregates = ReturnType<ReturnType<typeof prepareAggregateRuntime>>;
+export type RightAddress = { entityRef: string; address: readonly string[] };
 
 export interface ReadAccess {
   owners: Map<string, Owner>;
@@ -13,6 +23,7 @@ export interface ReadAccess {
     actorRef: string | undefined,
     actor: string | undefined,
     query: URLSearchParams,
+    entitlement?: RightAddress,
   ): 'role.forbidden' | 'request.malformed' | undefined | ReadDecision;
 }
 
@@ -25,7 +36,7 @@ type ReadDecision = (
 ) => 'allowed' | 'weak' | 'forbidden' | 'missing';
 
 export interface ReadPolicy {
-  /** Resolve the use's actual grant in the service, including subject, resource and validity. */
+  /** Optional additional restriction. Cannot replace the model or supply an entitlement. */
   authorizeRead?: (request: {
     use: OperationUse;
     actor?: string;
@@ -52,9 +63,7 @@ export function prepareReadAccess(
     {
       uses: OperationUse[];
       filters: Set<string>;
-      mixedPublic: boolean;
-      entitlement: boolean;
-      strong: boolean;
+      operation: 'read' | 'list';
     }
   >();
   for (const route of routes) {
@@ -68,7 +77,7 @@ export function prepareReadAccess(
         grants.some(
           (other) =>
             other.scope === use.scope &&
-            other.entitlementRef === use.entitlementRef &&
+            other.entitlementTypeRef === use.entitlementTypeRef &&
             other.deniedActorRefs?.includes(use.actorRef),
         )
       )
@@ -96,36 +105,61 @@ export function prepareReadAccess(
     policies.set(route, {
       uses,
       filters,
-      mixedPublic: grants.some((use) => use.scope !== 'public'),
-      entitlement: grants.some((use) => !!use.entitlementRef),
-      strong: grants.some(
-        (use) =>
-          use.origin === 'required_dependency' &&
-          use.dependency === 'strong-etag',
-      ),
+      operation,
     });
   }
+  const entities = new Map(document.entities.map((e) => [e.id, e]));
   const plays = Map.groupBy(
     document.relationships.filter(({ kind }) => kind === 'plays_role'),
     ({ sourceRef }) => sourceRef,
   );
   return (
     runtime: FulfillmentRuntime,
-    ownerOf: (
-      entityRef: string,
-      address: readonly string[],
-    ) => string | undefined,
+    aggregates: Aggregates,
     ownerOfFact?: ReadPolicy['ownerOfFact'],
   ) => {
     const owners = new Map<string, Owner>();
-    const access: ReadAccess['access'] = (route, actorRef, actor, query) => {
+    const access: ReadAccess['access'] = (
+      route,
+      actorRef,
+      actor,
+      query,
+      entitlement,
+    ) => {
       const policy = policies.get(route);
       if (!policy) return undefined;
-      const { uses, mixedPublic, entitlement, strong } = policy;
+      const { uses, operation } = policy;
+      const entity = entities.get(route.entityRef);
+      const domain = entity?.category === 'participant' ? entity : undefined;
       const eligible = uses.filter((use) => {
-        if (use.scope === 'public') return true;
-        if (!actorRef || use.actorRef !== actorRef) return false;
-        return !!actor || (use.scope !== 'own' && !use.entitlementRef);
+        if (
+          use.scope !== 'public' &&
+          (!actorRef ||
+            use.actorRef !== actorRef ||
+            (!actor && (domain || use.scope === 'own')))
+        )
+          return false;
+        if (!domain) return !use.entitlementRef && !entitlement;
+        if (
+          !!use.entitlementRef !== !!entitlement ||
+          use.entitlementTypeRef !== entitlement?.entityRef
+        )
+          return false;
+        const grant = resolveParticipantAccess(
+          domain,
+          operation,
+          use.actorRef,
+          entitlement?.entityRef,
+        );
+        if (!grant) return false;
+        if (
+          use.origin === 'required_dependency' &&
+          use.dependency === 'strong-etag'
+        )
+          return (
+            use.scope === 'own' && !('condition' in grant && grant.condition)
+          );
+        return grant.scope === use.scope;
       });
       if (!eligible.length) return 'role.forbidden';
       const filters = new Map<string, string>();
@@ -134,13 +168,18 @@ export function prepareReadAccess(
         if (filters.has(key)) return 'request.malformed';
         filters.set(key, value);
       }
+      const checks = new Map<
+        OperationUse,
+        ReturnType<Aggregates['prepareRead']>
+      >();
       return (id, data, asOf, address, fact) => {
         let granted = false;
-        let weak = strong;
+        let weak = !!domain;
         for (const use of eligible) {
           if (use.scope === 'own') {
             if (address) {
-              if (ownerOf(route.entityRef, address) !== actor) continue;
+              if (aggregates.ownerOf(route.entityRef, address) !== actor)
+                continue;
             } else if (fact) {
               const owner = ownerOfFact?.(fact) ?? owners.get(id);
               if (owner) {
@@ -163,33 +202,69 @@ export function prepareReadAccess(
                 continue;
             } else continue;
           }
-          // Only a trusted resource policy can distinguish a public view from
-          // a draft, or a trial from a paid read sharing the same operation.
-          if (use.scope === 'authorized' || use.scope === 'public') {
-            if (authorizeRead) {
-              const allowed = authorizeRead({
-                use,
-                actor,
-                actorRef,
-                asOf,
-                target: {
-                  type: route.entityRef,
-                  id,
-                  data,
-                  address: address ?? [id],
-                },
-              });
-              if (allowed !== true) continue;
-            } else if (
-              use.scope === 'public'
-                ? mixedPublic
-                : entitlement ||
-                  uses.some(
-                    (other) =>
-                      other.actorRef === actorRef && other.scope === 'own',
-                  )
-            )
-              continue;
+          if (domain) {
+            const technical =
+              use.origin === 'required_dependency' &&
+              use.dependency === 'strong-etag';
+            if (use.scope === 'actor') continue;
+            if (address) {
+              if (!checks.has(use))
+                checks.set(
+                  use,
+                  aggregates.prepareRead(domain.id, operation, {
+                    actingRoleRef: use.actorRef,
+                    actor: actor ?? '',
+                    asOf,
+                    entitlement,
+                    scope: technical ? undefined : use.scope,
+                  }),
+                );
+              if (!checks.get(use)?.(address)) continue;
+            } else {
+              // Immutable fixtures are never proof of a live grant or a write version.
+              const grant = resolveParticipantAccess(
+                domain,
+                operation,
+                use.actorRef,
+              );
+              if (
+                entitlement ||
+                !grant ||
+                grant.scope === 'global' ||
+                !decideParticipantRead(
+                  domain,
+                  {
+                    operation,
+                    roleRef: use.actorRef,
+                    actor,
+                    asOf,
+                    owner: fact && ownerOfFact?.(fact)?.actor,
+                    scope: grant.scope,
+                    target: { type: domain.id, id, data },
+                  },
+                  (ref) => entities.get(ref),
+                )
+              )
+                continue;
+            }
+          }
+          if (
+            (use.scope === 'authorized' || use.scope === 'public') &&
+            authorizeRead
+          ) {
+            const allowed = authorizeRead({
+              use,
+              actor,
+              actorRef,
+              asOf,
+              target: {
+                type: route.entityRef,
+                id,
+                data,
+                address: address ?? [id],
+              },
+            });
+            if (allowed !== true) continue;
           }
           granted = true;
           if (

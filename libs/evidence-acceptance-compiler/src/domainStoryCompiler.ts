@@ -111,19 +111,17 @@ export function hasStrongDomainETag(
   owns: boolean,
 ) {
   if (route.domainWrite) return true;
-  if (route.responseShape === 'collection') return false;
-  let restricted = false;
-  for (const use of route.operationUses ?? []) {
-    if (
-      use.origin !== 'required_dependency' ||
-      use.dependency !== 'strong-etag'
+  return (
+    owns &&
+    route.requiresAuth !== false &&
+    route.responseShape !== 'collection' &&
+    !!route.operationUses?.some(
+      (use) =>
+        use.origin === 'required_dependency' &&
+        use.dependency === 'strong-etag' &&
+        use.actorRef === actingRoleRef,
     )
-      continue;
-    restricted = true;
-    if (owns && route.requiresAuth !== false && use.actorRef === actingRoleRef)
-      return true;
-  }
-  return !restricted;
+  );
 }
 
 export function compileDomainStory(
@@ -199,6 +197,7 @@ export function compileDomainStory(
         );
       const refs = [
         source,
+        step.entitlementRef,
         ...Object.values(factBindings ?? {}),
         version,
       ].flatMap((id) => (id ? [canonicalStepRef(story.id, id)] : []));
@@ -210,6 +209,9 @@ export function compileDomainStory(
           stepRef: step.id,
         },
         ...(factBindings && { factBindings }),
+        ...(step.entitlementRef && {
+          entitlementRef: canonicalStepRef(story.id, step.entitlementRef),
+        }),
         ...(strong && {
           stepKind:
             step.operation === 'read' ? 'aggregate_read' : 'domain_write',
@@ -554,6 +556,7 @@ export function followDomainActions(
       dependencies: step.dependencies,
       actingRoleRef: step.actingRoleRef,
       actorSlot: step.actorSlot,
+      actor: step.actor,
       asOf: step.asOf,
       status: 200,
       parameters,

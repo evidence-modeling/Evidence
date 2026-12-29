@@ -164,7 +164,7 @@ export function deriveHttpFlows(
               'auth.foreign_instance',
               step,
               prefixLength,
-              { actorSlot: 'foreign' },
+              { actorSlot: 'foreign', actor: undefined },
               ownershipRejectionContract(options.ownership.rejectionStatus),
             );
         }
@@ -238,6 +238,7 @@ export function deriveHttpFlows(
           if (disabled && !methods.includes(disabled))
             addFixed('method.notAllowed', source, index, {
               route: { ...route, method: disabled },
+              entitlementRef: undefined,
               expectedAllow: methods,
             });
         }
@@ -289,6 +290,9 @@ export function deriveHttpFlows(
             parameters: {},
             dependencies: [source.ref],
             factBindings: undefined,
+            basedOn: undefined,
+            recipient: undefined,
+            actor: role === source.actingRoleRef ? source.actor : undefined,
             navigation: { kind: 'follow-location', fromStepRef: source.ref },
           },
           index + 1,
