@@ -1,7 +1,10 @@
 import { useId, useState, type ReactNode } from 'react';
 import { CircleCheck, FileText, LocateFixed, Undo2 } from 'lucide-react';
 import { Button } from '@evidence/desktop-ui-kit';
-import { formatBusinessQuantity } from '@evidence/model-core';
+import {
+  formatBusinessQuantity,
+  formatBusinessTimestamp,
+} from '@evidence/model-core';
 import type {
   ModelingRef,
   ModelingSourceLocation,
@@ -71,6 +74,7 @@ const fieldText: Record<string, string> = {
   basedOn: '前置依据',
   requestTransitions: '请求状态变化',
   rejectedBy: '拒绝依据',
+  bindingDiagnostic: '凭证匹配诊断',
 };
 const refText: Partial<Record<ModelingRef['kind'], string>> = {
   context: '业务范围',
@@ -91,7 +95,7 @@ const changeCategory: Partial<Record<ModelingRef['kind'], string>> = {
   relationship: '条关系',
   role: '个角色',
   rule: '条规则',
-  story: '个业务故事',
+  story: '条故事记录',
   journey: '个业务旅程',
   step: '个步骤',
   example: '个案例',
@@ -100,8 +104,9 @@ const changeCategory: Partial<Record<ModelingRef['kind'], string>> = {
 };
 const checkText: Record<string, string> = {
   'persistence.reread': '保存后回读',
+  'persistence.recovered': '已确认恢复的保存结果',
   'model.strict': '模型校验',
-  'rehearsal.replay': '保存检查 · 受影响故事回放',
+  'rehearsal.replay': '保存检查 · 受影响故事演练',
   'verification.unavailable': '保存后核验不可用',
 };
 
@@ -426,7 +431,17 @@ function Sources({
           const name =
             source.fieldLabel ?? attribute?.label ?? fieldLabel(source.field);
           const title =
-            source.title === name ? name : `${source.title} · ${name}`;
+            source.title === name || source.title === source.field
+              ? name
+              : `${source.title} · ${name}`;
+          const raw = source.value;
+          const timestamp =
+            expanded &&
+            typeof raw === 'string' &&
+            (source.field === 'asOf' ||
+              (source.valueType ?? attribute?.valueType) === 'timestamp')
+              ? formatBusinessTimestamp(raw)
+              : undefined;
           const number = citation === undefined ? '' : `[${citation}] `;
           const example =
             source.provenance === 'simulation' ? ' · 模拟样例' : '';
@@ -451,10 +466,21 @@ function Sources({
                 <strong>{label}</strong>
               )}
               {expanded && (
-                <span className="text-muted-foreground">
-                  {valueText(source.value, attribute)}
-                  {stale && ' · 来源已过期'}
-                </span>
+                <>
+                  <span className="text-muted-foreground">
+                    {timestamp ? (
+                      <time dateTime={String(raw)}>{timestamp}</time>
+                    ) : (
+                      valueText(raw, attribute)
+                    )}
+                    {stale && ' · 来源已过期'}
+                  </span>
+                  {timestamp && (
+                    <Disclosure label="查看原值">
+                      <code className="break-all">{String(raw)}</code>
+                    </Disclosure>
+                  )}
+                </>
               )}
             </div>
           );
@@ -599,16 +625,61 @@ function Precheck({
   );
 }
 
+function replayNotRun(rehearsal: Replay) {
+  if (
+    rehearsal.mode !== 'replay' ||
+    rehearsal.passed ||
+    rehearsal.totalCount > 0
+  )
+    return;
+  const gap = rehearsal.gaps[0];
+  if (gap?.code === 'replay.stale') return '模型版本已变化，未能回放。';
+  if (gap?.code !== 'replay.denied') return;
+  switch (gap.message) {
+    case 'scope.denied':
+    case 'grant.revoked':
+      return '当前权限不允许回放。';
+    case 'replay.cancelled':
+      return '回放已取消，未取得回放结果。';
+    default:
+      return '未能取得模型回放结果。';
+  }
+}
+
 function Rehearsal({
   chat,
   rehearsal,
   canExit,
+  saved = false,
 }: {
   chat: Chat;
   rehearsal: Replay;
   canExit: boolean;
+  saved?: boolean;
 }) {
   const { scope, begin, unavailable, sameSelection } = chat;
+  const notRun = replayNotRun(rehearsal);
+  if (notRun)
+    return (
+      <section
+        className="flex min-w-0 flex-col gap-1 text-xs"
+        aria-label="演练结果"
+      >
+        <p className="font-medium text-warning">模型回放未执行</p>
+        <p className="text-muted-foreground">
+          {notRun}
+          {saved && '已有的保存回执仍然有效。'}
+        </p>
+        <Disclosure label="查看技术详情">
+          <p>依据版本 v{rehearsal.base.revision}</p>
+          {rehearsal.gaps.map(({ code, message }, index) => (
+            <p key={index}>
+              <code>{code}</code> · {message}
+            </p>
+          ))}
+        </Disclosure>
+      </section>
+    );
   const stale = rehearsal.base.revision !== scope.revision;
   const whatIf = rehearsal.mode === 'what_if';
   const ruleChanges: Change[] = [];
@@ -636,16 +707,18 @@ function Rehearsal({
         {whatIf
           ? `假设推演 · 不写回模型 · ${rehearsal.passed ? '通过' : '存在缺口'}`
           : rehearsal.passed
-            ? '正式回放 · 通过'
-            : '正式回放未通过'}
-        {' · '}
-        {rehearsal.compiledCount}/{rehearsal.totalCount} 步
+            ? '模型回放通过'
+            : '模型回放未通过'}
+        {rehearsal.totalCount > 0 &&
+          ` · ${rehearsal.compiledCount}/${rehearsal.totalCount} 步`}
       </p>
-      {rehearsal.provenance === 'simulation' && !whatIf && (
+      {!whatIf || rehearsal.provenance === 'simulation' ? (
         <p className="text-muted-foreground">
-          回放包含模拟样例，不能据此确认实际业务记录。
+          {rehearsal.provenance === 'simulation' &&
+            `${whatIf ? '推演' : '回放'}包含模拟样例，不能据此确认实际业务记录。`}
+          {!whatIf && '仅核对模型，不是 HTTP 验收。'}
         </p>
-      )}
+      ) : null}
       {stale && <p className="text-warning">模型有新版本，待重新核算。</p>}
       {!rehearsal.passed && firstGap && <p>{firstGap.message}</p>}
       {failure && failureLocation && (
@@ -754,6 +827,11 @@ function Saved({
   const undoable = canUndo && !stale && checkpoint.kind === 'checkpoint';
   const failedCheck = commit.checks.some(({ passed }) => !passed);
   const stepAttribute = stale ? undefined : scope.stepAttribute;
+  const { businessStories, readStories, businessSteps } =
+    commit.storyChanges ?? {};
+  const businessSummary = businessStories
+    ? `${businessStories} 个业务故事${businessSteps ? ` · ${businessSteps} 个业务步骤` : ''}`
+    : undefined;
   const categories = new Map<string, number>();
   let categorized = 0;
   for (const { kind } of commit.changes) {
@@ -777,15 +855,18 @@ function Saved({
           <CircleCheck aria-hidden className="size-3.5" />
           已保存版本 {base.revision}
         </span>
-        {firstTitle && <span>{firstTitle}</span>}
-        <span className="text-muted-foreground">
-          {commit.changes.length} 个模型对象变更{stale && ' · 历史版本'}
-        </span>
+        {!commit.storyChanges && firstTitle && <span>{firstTitle}</span>}
+        {stale && <span className="text-muted-foreground">历史版本</span>}
       </p>
-      {summary && (
-        <p className="text-xs text-muted-foreground">
-          {categorized < commit.changes.length && '其中：'}
-          {summary}
+      {(businessSummary || !!readStories) && (
+        <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+          {businessSummary && <span>变更 {businessSummary}</span>}
+          {!!readStories && (
+            <span>
+              {businessSummary ? '另有 ' : '变更 '}
+              {readStories} 个查阅故事
+            </span>
+          )}
         </p>
       )}
       {(primaryLocation || undoable) && (
@@ -818,9 +899,27 @@ function Saved({
         </div>
       )}
       {failedCheck && (
-        <p className="text-xs text-warning">已保存，但保存后检查未通过。</p>
+        <p
+          role={
+            latest && !stale && commit.taskId === chat.task?.id
+              ? 'alert'
+              : undefined
+          }
+          className="text-xs text-warning"
+        >
+          已保存，但保存后检查未通过。请展开查看检查结果。
+        </p>
       )}
       <Disclosure label={preview ? '查看差异' : '查看已保存变更'}>
+        <p className="text-muted-foreground">
+          {commit.changes.length} 个模型对象变更
+        </p>
+        {summary && (
+          <p className="text-muted-foreground">
+            {categorized < commit.changes.length && '其中：'}
+            {summary}
+          </p>
+        )}
         {!!remainingLocations.length && (
           <div className="flex flex-wrap gap-1">
             {remainingLocations.map(({ ref, location }) => (
@@ -870,6 +969,7 @@ function Saved({
           chat={chat}
           rehearsal={rehearsal}
           canExit={latest && rehearsal === newestReplay}
+          saved
         />
       ))}
       {!!sources.length && (

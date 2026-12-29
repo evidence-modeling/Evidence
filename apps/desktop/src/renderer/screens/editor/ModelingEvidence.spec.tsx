@@ -6,7 +6,7 @@ import type {
 import { expect, it, vi } from 'vitest';
 import { Changes, ModelingEvidence } from './ModelingEvidence';
 import { ModelingActivity } from './ModelingTimeline';
-import { modelingReceipts } from './modelingReceipts';
+import { modelingDecisions, modelingReceipts } from './modelingReceipts';
 import type {
   ModelingConversationState,
   ModelingTurn as Turn,
@@ -88,9 +88,20 @@ function commit(
 }
 
 function setup(overrides: Partial<Turn>, currentTask = taskId) {
+  const { activities = [], blocked, finished } = overrides;
+  const decisions = modelingDecisions(
+    [
+      ...activities,
+      ...(blocked ? [blocked] : []),
+      ...(finished ? [finished] : []),
+    ].sort((a, b) => a.sequence - b.sequence),
+  );
   const turn: Turn = {
     activities: [],
     blocked: undefined,
+    blockers: decisions.pending,
+    decisions,
+    response: undefined,
     answer: undefined,
     finished: undefined,
     commit: undefined,
@@ -158,8 +169,16 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
   const current = commit(5, 11, 'payment-two');
   current.changes.push(
     { kind: 'story', id: 'story-handle' },
+    { kind: 'story', id: 'another-business-story' },
+    { kind: 'story', id: 'detail-read-story' },
+    { kind: 'story', id: 'collection-read-story' },
     { kind: 'relationship', id: 'relation-handle' },
   );
+  current.storyChanges = {
+    businessStories: 2,
+    readStories: 2,
+    businessSteps: 6,
+  };
   const failure: Turn['rehearsals'][number] = {
     ...envelope(6, 11),
     kind: 'rehearsal.finished',
@@ -225,19 +244,25 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
   });
   const older = within(screen.getByRole('region', { name: '已保存版本 10' }));
   const latest = within(screen.getByRole('region', { name: '已保存版本 11' }));
-  expect(older.getByText('正式回放 · 通过 · 4/4 步')).toBeVisible();
+  expect(older.getByText('模型回放通过 · 4/4 步')).toBeVisible();
   expect(older.getByText('模型有新版本，待重新核算。')).toBeVisible();
-  expect(latest.getByText('正式回放未通过 · 3/4 步')).toBeVisible();
+  expect(older.queryByText(/业务故事|业务步骤/u)).not.toBeInTheDocument();
+  expect(latest.getByText('模型回放未通过 · 3/4 步')).toBeVisible();
   expect(
-    latest.getByText('回放包含模拟样例，不能据此确认实际业务记录。'),
+    latest.getByText(
+      '回放包含模拟样例，不能据此确认实际业务记录。仅核对模型，不是 HTTP 验收。',
+    ),
   ).toBeVisible();
   expect(latest.getByText('开通阅读时还没有到账凭证。')).toBeVisible();
-  expect(latest.getByText('3 个模型对象变更')).toBeVisible();
-  expect(latest.getByText('1 个步骤、1 个业务故事、1 条关系')).toBeVisible();
+  expect(latest.getByText('变更 2 个业务故事 · 6 个业务步骤')).toBeVisible();
+  expect(latest.getByText('另有 2 个查阅故事')).toBeVisible();
+  expect(latest.getByText('6 个模型对象变更')).not.toBeVisible();
   expect(latest.queryByText('另一基线缺少签收记录。')).not.toBeInTheDocument();
   expect(screen.getByText('另一基线缺少签收记录。')).toBeVisible();
   fireEvent.click(older.getByText('查看差异', { exact: true }));
   fireEvent.click(latest.getByText('查看差异', { exact: true }));
+  expect(latest.getByText('6 个模型对象变更')).toBeVisible();
+  expect(latest.getByText('1 个步骤、4 条故事记录、1 条关系')).toBeVisible();
   expect(older.getByText('银行转账', { exact: true })).toBeVisible();
   expect(latest.getByText('扫码支付', { exact: true })).toBeVisible();
   expect(
@@ -271,6 +296,146 @@ it('keeps each publication’s own diff and replay, with only the live checkpoin
   );
   fireEvent.click(sources.getByRole('button', { name: '付款凭证 · 实收金额' }));
   expect(locate).toHaveBeenNthCalledWith(3, sourceEvent, payment, source.field);
+});
+
+it('shows a saved check failure without turning a check into a replay result', () => {
+  const saved = commit(2, 11, 'save-with-checks');
+  saved.storyChanges = { businessStories: 1, readStories: 0, businessSteps: 0 };
+  saved.checks = [
+    { code: 'persistence.reread', passed: true },
+    { code: 'rehearsal.replay', passed: false },
+  ];
+  setup({ commits: [saved] });
+  expect(screen.getByText('已保存版本 11')).toBeVisible();
+  expect(screen.getByText('变更 1 个业务故事')).toBeVisible();
+  expect(screen.queryByText(/业务步骤|模型回放/u)).not.toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    '已保存，但保存后检查未通过',
+  );
+  fireEvent.click(screen.getByText('查看已保存变更'));
+  expect(screen.getByRole('list', { name: '保存后检查' })).toHaveTextContent(
+    '保存检查 · 受影响故事演练：未通过',
+  );
+});
+
+it.each([
+  ['replay.denied', 'scope.denied', '当前权限不允许回放。'],
+  ['replay.stale', 'baseline.changed', '模型版本已变化，未能回放。'],
+  ['replay.denied', 'replay.cancelled', '回放已取消，未取得回放结果。'],
+  ['replay.denied', 'replay.failed', '未能取得模型回放结果。'],
+])(
+  'does not report an unexecuted replay as a failed model check (%s, %s)',
+  (code, message, explanation) => {
+    const saved = commit(1, 11, 'save-before-replay');
+    saved.checks = [{ code: 'persistence.reread', passed: true }];
+    setup({
+      commits: [saved],
+      rehearsals: [
+        {
+          ...envelope(2, 11),
+          kind: 'rehearsal.finished',
+          mode: 'replay',
+          passed: false,
+          compiledCount: 0,
+          totalCount: 0,
+          gaps: [{ code, message }],
+        },
+      ],
+    });
+    const receipt = within(
+      screen.getByRole('region', { name: '已保存版本 11' }),
+    );
+    const replay = within(receipt.getByRole('region', { name: '演练结果' }));
+    expect(replay.getByText('模型回放未执行')).toBeVisible();
+    expect(
+      replay.getByText(`${explanation}已有的保存回执仍然有效。`),
+    ).toBeVisible();
+    expect(
+      replay.queryByText(/模型回放未通过|0\/0 步/u),
+    ).not.toBeInTheDocument();
+    expect(replay.getByText(code)).not.toBeVisible();
+    expect(replay.getByText(`· ${message}`)).not.toBeVisible();
+    fireEvent.click(replay.getByText('查看技术详情'));
+    expect(replay.getByText(code)).toBeVisible();
+    expect(replay.getByText(`· ${message}`)).toBeVisible();
+    expect(receipt.getByRole('button', { name: '撤销本次修改' })).toBeVisible();
+  },
+);
+
+it('keeps a simulated what-if separate from model replay and from saving', () => {
+  const { begin } = setup({
+    rehearsals: [
+      {
+        ...envelope(1, 11),
+        kind: 'rehearsal.finished',
+        mode: 'what_if',
+        provenance: 'simulation',
+        passed: false,
+        compiledCount: 1,
+        totalCount: 2,
+        gaps: [{ code: 'missing_evidence', message: '缺少签收凭证。' }],
+      },
+    ],
+  });
+  const result = within(screen.getByRole('region', { name: '演练结果' }));
+  expect(
+    result.getByText('假设推演 · 不写回模型 · 存在缺口 · 1/2 步'),
+  ).toBeVisible();
+  expect(
+    result.getByText('推演包含模拟样例，不能据此确认实际业务记录。'),
+  ).toBeVisible();
+  expect(result.queryByText(/模型回放|HTTP 验收/u)).not.toBeInTheDocument();
+  expect(screen.queryByText(/已保存版本/u)).not.toBeInTheDocument();
+  fireEvent.click(
+    result.getByRole('button', { name: '退出推演，查看正式模型' }),
+  );
+  expect(begin).toHaveBeenCalledExactlyOnceWith({ kind: 'replay' });
+});
+
+it('localizes a timestamp source and keeps its raw value and citation available', () => {
+  const value = '2026-06-01T10:16:00+08:00';
+  const source = {
+    ref: payment,
+    field: 'values.paid_when',
+    fieldLabel: '付款时间',
+    valueType: 'timestamp',
+    title: '付款凭证',
+    value,
+    jump: true,
+    location: paymentLocation,
+  };
+  const text = {
+    ...source,
+    field: 'values.identifier',
+    fieldLabel: '业务编号',
+    valueType: 'string',
+  };
+  const event = {
+    ...envelope(1, 11),
+    kind: 'source.resolved' as const,
+    sources: [source, text],
+  };
+  const { locate } = setup({
+    sources: [
+      { event, source, citation: 1 },
+      { event, source: text, citation: 2 },
+    ],
+  });
+  fireEvent.click(screen.getByRole('button', { name: '全部来源（2）' }));
+  const date = screen.getByText('2026年6月1日 10:16（UTC+08:00）');
+  expect(date).toHaveAttribute('datetime', value);
+  const raw = screen.getByText('查看原值');
+  const original = within(raw.closest('details')!).getByText(value);
+  expect(original).not.toBeVisible();
+  expect(
+    screen.getAllByText(value).find((node) => node !== original),
+  ).toBeVisible();
+  fireEvent.click(raw);
+  expect(original).toBeVisible();
+  fireEvent.click(
+    screen.getByRole('button', { name: '[1] 付款凭证 · 付款时间' }),
+  );
+  expect(locate).toHaveBeenCalledExactlyOnceWith(event, payment, source.field);
 });
 
 it('resolves the same field key independently for each work object without assuming a business domain', () => {
