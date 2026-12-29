@@ -10,7 +10,6 @@ import {
 import { rootLinks } from '../hypermedia/discovery.js';
 import { buildDelivery } from '../projection/projector.js';
 import { allowedCallerRoleRefs } from '../projection/addressing.js';
-import { synthesizeReadStories } from '../projection/synthesizeReads.js';
 import { interactionProjection } from './interactionProjection.js';
 import { releaseFilesOf } from './releaseFiles.js';
 
@@ -21,7 +20,6 @@ function publicationModel() {
   const product = model.entities.find((e) => e.key === 'thing.product');
   if (!product || product.category !== 'participant')
     throw new Error('Missing product');
-  model.readStories = synthesizeReadStories(model);
   model.readStories.push({
     type: 'read_story',
     id: 'read.catalog',
@@ -34,6 +32,7 @@ function publicationModel() {
         sequence: 1,
         actorRef: story.steps[0]!.actorRef,
         targetEntityRef: product.id,
+        scope: 'public',
         readKind: 'top_level_collection',
       },
     ],
@@ -125,6 +124,7 @@ it.each([
 it('keeps denied domain reads out of anonymous discovery in a public context', () => {
   const model = publicationModel();
   const story = model.readStories.find((s) => s.id === 'read.catalog')!;
+  story.steps[0]!.scope = 'authorized';
   story.steps[0]!.deniedActorRefs = [model.stories[0]!.steps[1]!.actorRef];
   const { delivery } = workspaceConfigSchema.parse({
     delivery: { auth: { publicReadContexts: ['domain'] } },

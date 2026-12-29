@@ -86,6 +86,57 @@ const capability = z.looseObject({
     )
     .min(1),
 });
+const use = {
+  storyId: nonempty,
+  stepId: nonempty,
+  businessStoryId: nonempty.optional(),
+  sceneId: nonempty.optional(),
+  actorRef: nonempty,
+  actorSlot: z.enum(['primary', 'foreign']).optional(),
+  targetRef: nonempty.optional(),
+  entitlementRef: nonempty.optional(),
+  deniedActorRefs: uniqueStrings.optional(),
+  expectedStatus: z.int().min(400).max(599).optional(),
+  scope: z.enum(['actor', 'public', 'own', 'authorized']),
+  queryParams: z
+    .record(text, z.union([text, z.number(), z.boolean()]))
+    .optional(),
+};
+const explicit = { ...use, origin: z.literal('explicit') };
+export const operationUseSchema = z.union([
+  z.strictObject({
+    ...explicit,
+    system: z.literal('domain'),
+    operation: z.enum([
+      'create',
+      'read',
+      'list',
+      'update',
+      'replace',
+      'delete',
+    ]),
+  }),
+  z.strictObject({
+    ...explicit,
+    system: z.literal('fulfillment'),
+    operation: z.enum(['issue', 'read', 'list']),
+  }),
+  z.strictObject({
+    ...use,
+    system: z.enum(['domain', 'fulfillment']),
+    operation: z.literal('read'),
+    origin: z.literal('required_dependency'),
+    dependency: z.enum([
+      'strong-etag',
+      'hal',
+      'async-poll',
+      'async-result',
+      'fixture',
+    ]),
+  }),
+]);
+export type OperationUse = z.infer<typeof operationUseSchema>;
+
 const route = z.looseObject({
   id: text,
   contextRef: nonempty,
@@ -128,6 +179,7 @@ const route = z.looseObject({
     })
     .optional(),
   requiresAuth: z.boolean().optional(),
+  operationUses: z.array(operationUseSchema).min(1).optional(),
   idempotencyHeader: z
     .strictObject({
       name: nonempty,

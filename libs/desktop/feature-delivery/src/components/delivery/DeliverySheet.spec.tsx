@@ -1,5 +1,4 @@
 import { editorClientForTest } from '@evidence/desktop-testing/desktopApi';
-import { synthesizeReadStories } from '@evidence/api/delivery';
 import { projectAcceptanceTests } from '@evidence/acceptance-compiler';
 import { createModelSession } from '@evidence/model-session';
 import {
@@ -841,7 +840,23 @@ it('opens a story-scoped read with multiple locations and promotes it when restr
     targetRef: source.steps[1]!.actorRef,
     label: '经办卖方角色',
   });
-  document.readStories = synthesizeReadStories(document);
+  const signed = source.steps[0]!;
+  document.readStories.push({
+    type: 'read_story',
+    id: 'read.contract',
+    title: '核对合同',
+    origin: 'ai_derived',
+    primaryContextRef: source.primaryContextRef,
+    prerequisites: [{ storyId: source.id }],
+    steps: source.steps.slice(0, 2).map(({ actorRef }, i) => ({
+      id: `detail-${i}`,
+      sequence: i + 1,
+      actorRef,
+      targetEntityRef: signed.workObjectRef,
+      sourceStepRef: `${source.id}#${signed.id}`,
+      readKind: 'canonical_detail',
+    })),
+  });
   const read = document.readStories[0]!;
   const detail = read.steps.find((s) => s.readKind === 'canonical_detail')!;
   const checks = read.steps.filter(

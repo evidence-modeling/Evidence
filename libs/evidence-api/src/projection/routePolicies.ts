@@ -25,10 +25,15 @@ export function applyRoutePolicies(
     ),
   );
   const configured = routes.map((route): DeliveryRoute => {
+    const publicRead =
+      route.method === 'GET' &&
+      (route.operationUses?.some(
+        (use) => use.scope === 'public' && !use.expectedStatus,
+      ) ||
+        anonymous.has(route.contextRef));
     const requiresAuth =
       policy.auth.scheme !== 'none' &&
-      (route.requiresAuth === true ||
-        !(route.method === 'GET' && anonymous.has(route.contextRef)));
+      (route.requiresAuth === true || !publicRead);
     const idempotencyHeader =
       !route.domainWrite &&
       route.method === 'POST' &&
@@ -84,9 +89,8 @@ export function applyRoutePolicies(
       // A public domain representation must be discoverable under the same
       // policy in HAL, the interaction map and the HTTP dispatcher. An explicit
       // read denial forces authentication and preserves the named reader set.
-      ...(route.method === 'GET' &&
-        !route.requiresAuth &&
-        anonymous.get(route.contextRef) === 'domain' && {
+      ...(publicRead &&
+        !route.requiresAuth && {
           allowedPartyRoleRefs: [],
         }),
       hypermedia: policy.hypermedia,

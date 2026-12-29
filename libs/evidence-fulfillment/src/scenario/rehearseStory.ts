@@ -10,6 +10,8 @@ import {
   type CompiledSystemStoryScene,
 } from '@evidence/model-core';
 import type { DomainModelDocument, StorySet } from '@evidence/schema';
+import type { FulfillmentRuntime } from '../runtime/types.js';
+import type { OfflineIssue } from './offlineLineage.js';
 import { rehearseAggregate } from './aggregateScenario.js';
 import { materializeOfflineStory } from './offlineLineage.js';
 import {
@@ -24,6 +26,21 @@ export type StoryRehearsalKind = 'business' | 'domain' | 'fulfillment';
 export interface StoryRehearsalOptions extends OfflineStoryOptions {
   storyId: string;
   kind?: StoryRehearsalKind;
+  onPrepared?: (
+    inputs: OfflineStoryOptions['inputs'],
+    templateIds: ReadonlyMap<string, string>,
+  ) => void;
+  /** Observe the fully materialized orchestration step during acceptance compilation. */
+  onStep?: (
+    context: BusinessStoryStepContext,
+    result: BusinessStoryStepResult['result'],
+    observation: {
+      storyId: string;
+      issue?: OfflineIssue;
+      effects: OfflineStepEffects;
+      runtime: FulfillmentRuntime;
+    },
+  ) => void;
 }
 export interface StoryRehearsalGap {
   code: string;
@@ -85,7 +102,12 @@ export function rehearseStory(
       !options.inputs &&
       !options.seeds &&
       !options.actors &&
-      !options.sceneActors
+      !options.sceneActors &&
+      !options.onPrepared &&
+      !options.onStep &&
+      !options.beforeIssue &&
+      !options.canRead &&
+      !options.actorForStep
     )
       return graphReplay(model, set, source, result);
     const available = materializeOfflineStory(model, set, source, options);
@@ -117,6 +139,7 @@ export function rehearseStory(
       'provenance' in story && story.provenance === 'simulation';
     if (simulatedStory) result.provenance = 'simulation';
     session.loadSeeds();
+    options.onPrepared?.(available.options.inputs, available.templateIds);
     const handle = (context: BusinessStoryStepContext) => {
       cursor.context = context;
       const effects: OfflineStepEffects = {};
@@ -171,6 +194,12 @@ export function rehearseStory(
         stepId: step.id,
         result: value,
         ...(isSimulated && { provenance: 'simulation' }),
+      });
+      options.onStep?.(context, value, {
+        storyId: available.templateIds.get(scene.story.id) ?? scene.story.id,
+        issue: available.issues.get(`${scene.id}#${step.id}`),
+        effects,
+        runtime: session.fulfillment,
       });
       delete cursor.context;
       return value;
@@ -307,10 +336,17 @@ function graphReplay(
         result.results.push({
           sceneId: prerequisite,
           stepId: step.id,
-          result:
-            step.operation === 'delete'
+          result: !actual.ok
+            ? { kind: 'rejection', status: actual.status, data: actual.values }
+            : step.operation === 'delete'
               ? undefined
-              : { id: actual.id, type: step.entityRef, data: actual.values },
+              : actual.id === undefined
+                ? actual.values.items.map((data) => ({
+                    id: data.id,
+                    type: step.entityRef,
+                    data,
+                  }))
+                : { id: actual.id, type: step.entityRef, data: actual.values },
         });
       }
     }

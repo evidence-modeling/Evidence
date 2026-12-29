@@ -1,4 +1,3 @@
-import { synthesizeReadStories } from '@evidence/api/delivery';
 import { fireEvent, screen, within } from '@testing-library/react';
 import {
   installDesktopApi,
@@ -34,7 +33,24 @@ export const createReadyChainStoryFixture = () => {
   request!.pathParameters = {
     contractId: { stepRef: `${story.id}#${contract!.id}`, jsonpath: '$.id' },
   };
-  document.readStories = synthesizeReadStories(document);
+  document.readStories.push({
+    type: 'read_story',
+    id: 'read.contract',
+    title: '查阅采购合同',
+    origin: 'authored',
+    primaryContextRef: story.primaryContextRef,
+    prerequisites: [{ storyId: story.id }],
+    steps: [
+      {
+        id: 'detail',
+        sequence: 1,
+        actorRef: contract!.actorRef,
+        targetEntityRef: contract!.workObjectRef,
+        sourceStepRef: `${story.id}#${contract!.id}`,
+        readKind: 'canonical_detail',
+      },
+    ],
+  });
   return document;
 };
 

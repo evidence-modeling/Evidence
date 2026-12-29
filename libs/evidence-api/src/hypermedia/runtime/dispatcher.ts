@@ -12,6 +12,7 @@ import {
 import {
   DEFAULT_WORKSPACE_CONFIG,
   fixedProblem,
+  ownershipRejectionContract,
   type FixedProblemCode,
   type OwnershipRejectionStatus,
   type ProblemResponse,
@@ -44,6 +45,12 @@ import { collectionLinks, lifecycleHeaders, rootLinks } from '../discovery.js';
 import { bindRuntimeHypermedia, boundPath } from './render.js';
 import { problemBody, PROBLEM_MEDIA_TYPE } from '../problem.js';
 import { requestSchema } from '../../openapi/contractSchemas.js';
+import {
+  prepareReadAccess,
+  type ReadPolicy,
+  type ReadAccess,
+} from './readAccess.js';
+import type { RuleFact } from '@evidence/model-core';
 
 export interface DispatchHttpRequest {
   method: string;
@@ -58,6 +65,8 @@ export interface DispatchHttpRequest {
   injectedInstanceId?: string;
   /** Trusted causal captures from the transport adapter, including cross-context dependencies. */
   parentInstanceIds?: readonly string[];
+  /** Trusted alias bindings for the current domain command, not request JSON. */
+  factBindings?: Readonly<Record<string, string>>;
 }
 export interface DispatchHttpResponse {
   status: number;
@@ -94,7 +103,7 @@ function acceptsHal(accept?: string) {
 
 type AggregateRuntime = ReturnType<ReturnType<typeof prepareAggregateRuntime>>;
 
-interface DispatcherDefinition {
+interface DispatcherDefinition extends ReadPolicy {
   document: DomainModelDocument;
   routes: readonly DeliveryRoute[];
   hypermedia: HypermediaGraph;
@@ -118,10 +127,13 @@ export function prepareHttpDispatcher({
   document,
   routes,
   hypermedia,
-  ownershipRejectionStatus,
+  ownershipRejectionStatus = 403,
+  authorizeRead,
+  ownerOfFact,
   policy = routes[0]?.hypermedia ??
     DEFAULT_WORKSPACE_CONFIG.delivery.hypermedia,
 }: DispatcherDefinition) {
+  const prepareAccess = prepareReadAccess(document, routes, { authorizeRead });
   const domainContexts = new Set(
     document.entities
       .filter(
@@ -181,6 +193,7 @@ export function prepareHttpDispatcher({
     aggregates = (createAggregates ??= prepareAggregateRuntime(document, {
       ownershipRejectionStatus,
     }))(),
+    sessionOwnerOfFact?: ReadPolicy['ownerOfFact'],
   ) =>
     bindHttpDispatcher({
       routes,
@@ -188,6 +201,14 @@ export function prepareHttpDispatcher({
       policy,
       runtime,
       aggregates,
+      reads: prepareAccess(
+        runtime,
+        aggregates.ownerOf,
+        sessionOwnerOfFact && ownerOfFact
+          ? (fact) => sessionOwnerOfFact(fact) ?? ownerOfFact(fact)
+          : (sessionOwnerOfFact ?? ownerOfFact),
+      ),
+      rejection: ownershipRejectionContract(ownershipRejectionStatus),
       router,
       domainContexts,
       segmentsById,
@@ -202,6 +223,8 @@ function bindHttpDispatcher({
   policy,
   runtime,
   aggregates,
+  reads,
+  rejection,
   router,
   domainContexts,
   segmentsById,
@@ -213,6 +236,8 @@ function bindHttpDispatcher({
   policy: HypermediaPolicy;
   runtime: FulfillmentRuntime;
   aggregates: AggregateRuntime;
+  reads: ReadAccess;
+  rejection: ProblemResponse;
   router: TrieRouter<{
     route: DeliveryRoute;
     parameterNames: readonly string[];
@@ -223,6 +248,52 @@ function bindHttpDispatcher({
   schemas: Map<DeliveryRoute, ReturnType<typeof requestSchema>>;
 }) {
   const targets = new Map(routes.map((route) => [route.id, route]));
+  // Domain facts copied for fulfillment are causal snapshots, not a second
+  // source for GET after an aggregate changes or is deleted.
+  const written = new Map<
+    string,
+    { entityRef: string; address: readonly string[] }
+  >();
+  const retired = new Set<string>();
+  const issues = routes.some(
+    (route) => route.method === 'POST' && !route.domainWrite,
+  );
+  function publishDomain(
+    entityRef: string,
+    address: readonly string[],
+    values: Record<string, unknown>,
+  ) {
+    const node = aggregates.nodeOf(entityRef)!;
+    const parent = address.at(-2);
+    if (parent && !written.has(parent)) {
+      const parentAddress = address.slice(0, -1);
+      const ancestor = aggregates.execute({
+        operation: 'read',
+        entityRef: node.parentRef!,
+        address: parentAddress,
+        actingRoleRef: '',
+        actor: '',
+      });
+      if (ancestor.ok)
+        publishDomain(node.parentRef!, parentAddress, ancestor.values);
+    }
+    const instanceId = address.at(-1)!;
+    const data = node.entity.attributes?.some(({ name }) => name === 'id')
+      ? values
+      : Object.fromEntries(
+          Object.entries(values).filter(([key]) => key !== 'id'),
+        );
+    runtime.seedDomainFact(
+      {
+        entityRef,
+        instanceId,
+        parentRefs: parent ? [parent] : [],
+        values: data,
+      },
+      { refresh: true },
+    );
+    written.set(instanceId, { entityRef, address });
+  }
   function domainLinks(
     route: DeliveryRoute,
     self: string,
@@ -279,6 +350,7 @@ function bindHttpDispatcher({
     if (!validator) schemas.set(route, (validator = requestSchema(route)));
     return validator;
   };
+  const noQuery = new URLSearchParams();
   const fail = (
     { status, code }: ProblemResponse,
     options?: Parameters<typeof problemBody>[3],
@@ -323,9 +395,45 @@ function bindHttpDispatcher({
         parentOnly,
       );
     const allowed = allowedCallerRoleRefs(route);
-    if (allowed.length && (!role || !allowed.includes(role)))
+    const actor = requestHeaders['x-evidence-actor']?.trim() || undefined;
+    if (
+      (allowed.length && (!role || !allowed.includes(role))) ||
+      (route.method !== 'GET' &&
+        role &&
+        route.operationUses?.some((use) => use.deniedActorRefs?.includes(role)))
+    )
       return failFixed('role.forbidden');
+    const separator = request.path.indexOf('?');
+    const query =
+      separator === -1
+        ? noQuery
+        : new URLSearchParams(request.path.slice(separator + 1));
+    const access = reads.access(route, role, actor, query);
+    if (typeof access === 'string') return failFixed(access);
     let asOf = request.asOf;
+    const weakRead = (
+      body: Record<string, unknown>,
+      headers: Record<string, string>,
+    ): DispatchHttpResponse => {
+      const cache = route.cacheContract;
+      if (cache) {
+        headers['cache-control'] = cache.cacheControl;
+        if (cache.vary.length) headers.vary = cache.vary.join(', ');
+        if (cache.supportsEtag) {
+          headers.etag = `W/"${digestBytes(prettyCanonicalJson(body))}"`;
+          if (
+            requestHeaders['if-match'] &&
+            requestHeaders['if-match'].trim() !== '*'
+          )
+            return failFixed('request.preconditionFailed');
+          if (fresh(requestHeaders, { etag: headers.etag })) {
+            delete headers['content-type'];
+            return { status: 304, headers, body: {} };
+          }
+        }
+      }
+      return { status: 200, headers, body };
+    };
     if (
       route.domainWrite ||
       (domainContexts.has(route.contextRef) &&
@@ -362,23 +470,82 @@ function bindHttpDispatcher({
       asOf ??= runtime.clock();
       if (!isTimestampText(asOf))
         return failFixed('input.invalid', { detail: 'Invalid business clock' });
+      let facts: Record<string, RuleFact> | undefined;
+      if (route.domainWrite && request.factBindings) {
+        facts = Object.create(null) as Record<string, RuleFact>;
+        for (const [alias, instanceId] of Object.entries(
+          request.factBindings,
+        )) {
+          if (retired.has(instanceId)) return failFixed('input.invalid');
+          const resource = written.get(instanceId);
+          if (resource) {
+            const result = aggregates.execute({
+              operation: 'read',
+              ...resource,
+              actor: '',
+              actingRoleRef: '',
+            });
+            if (!result.ok) return failFixed('input.invalid');
+            facts[alias] = {
+              entityRef: resource.entityRef,
+              instanceId,
+              values: result.values,
+            };
+          } else {
+            const fact = runtime.get(instanceId);
+            if (
+              !fact ||
+              (fact.emittedAt && Date.parse(fact.emittedAt) > Date.parse(asOf))
+            )
+              return failFixed('input.invalid');
+            facts[alias] = fact;
+          }
+        }
+      }
       const result = aggregates.execute({
         operation,
+        facts,
         asOf,
         injectedInstanceId: request.injectedInstanceId,
         entityRef: route.entityRef,
         address,
         actingRoleRef: role ?? '',
-        actor: requestHeaders['x-evidence-actor'] ?? '',
+        actor: actor ?? '',
         ifMatch: requestHeaders['if-match'],
         values: (request.body ?? {}) as Record<string, unknown>,
       });
       if (result.ok) {
+        const decision = access?.(result.id, result.values, asOf, address);
+        if (decision === 'forbidden') return fail(rejection);
+        if (decision === 'missing') return failFixed('resource.missing');
+        const currentAddress =
+          operation === 'create' ? [...address, result.id] : address;
+        if (operation === 'delete') {
+          // Keep historical evidence intact, but never reuse a deleted parent
+          // or one of its children as the basis of a new command.
+          retired.add(result.id);
+          for (const [id, item] of written)
+            if (item.address.includes(result.id)) retired.add(id);
+        } else if (route.domainWrite) {
+          retired.delete(result.id);
+          if (issues)
+            publishDomain(route.entityRef, currentAddress, result.values);
+          else
+            written.set(result.id, {
+              entityRef: route.entityRef,
+              address: currentAddress,
+            });
+        }
         const path = request.path.split('?')[0]!;
         const self =
           result.status === 201 && route.shape === 'collection'
             ? `${path}/${encodeURIComponent(result.id)}`
             : path;
+        if (decision === 'weak')
+          return weakRead(
+            { ...result.values, _links: halSelf(self, policy) },
+            { 'content-type': HAL_MEDIA_TYPE },
+          );
         const headers: Record<string, string> = {
           etag: result.etag,
           'cache-control': route.cacheContract?.cacheControl ?? 'no-store',
@@ -406,8 +573,8 @@ function bindHttpDispatcher({
               route,
               self,
               role,
-              requestHeaders['x-evidence-actor'] ?? '',
-              operation === 'create' ? [...address, result.id] : address,
+              actor ?? '',
+              currentAddress,
               result.etag,
               asOf,
             ),
@@ -452,13 +619,15 @@ function bindHttpDispatcher({
       return failFixed('input.invalid', { detail: 'Invalid business clock' });
     if (!domainContexts.has(route.contextRef)) runtime.advanceClock(asOf);
     let live: ReturnType<typeof aggregates.list>;
+    let parentAddress: string[] = [];
     if (
       domainContexts.has(route.contextRef) &&
       route.method === 'GET' &&
       route.responseShape === 'collection'
     ) {
       try {
-        live = aggregates.list(route.entityRef, domainAddress(true));
+        parentAddress = domainAddress(true);
+        live = aggregates.list(route.entityRef, parentAddress);
       } catch {
         return failFixed('input.invalid');
       }
@@ -486,7 +655,11 @@ function bindHttpDispatcher({
         return failFixed('input.invalid');
       }
       const f = runtime.get(id);
-      if (!f || f.entityRef !== route.parameterEntityRefs[name])
+      if (
+        !f ||
+        retired.has(id) ||
+        f.entityRef !== route.parameterEntityRefs[name]
+      )
         return failFixed('resource.missing');
       if (parents.some((p) => !ancestorsOf(id).has(p.instanceId)))
         return failFixed('resource.missing');
@@ -554,28 +727,6 @@ function bindHttpDispatcher({
           policy,
         ),
       });
-      const read = (body: Record<string, unknown>): DispatchHttpResponse => {
-        const cache = route.cacheContract;
-        if (cache) {
-          headers['cache-control'] = cache.cacheControl;
-          if (cache.vary.length) headers.vary = cache.vary.join(', ');
-          if (cache.supportsEtag) {
-            // Hash the selected representation after authorization and resource lookup.
-            const digest = digestBytes(prettyCanonicalJson(body));
-            headers.etag = `W/"${digest}"`;
-            if (
-              requestHeaders['if-match'] &&
-              requestHeaders['if-match'].trim() !== '*'
-            )
-              return failFixed('request.preconditionFailed');
-            if (fresh(requestHeaders, { etag: headers.etag })) {
-              delete headers['content-type'];
-              return { status: 304, headers, body: {} };
-            }
-          }
-        }
-        return { status: 200, headers, body };
-      };
       const creationRouteId = route.breachBranch
         ? `route.branch-${route.breachBranch.relationshipRef}.${route.entityRef}`
         : contractIndex
@@ -593,6 +744,8 @@ function bindHttpDispatcher({
       ).filter(
         (f) =>
           f.entityRef === route.entityRef &&
+          !written.has(f.instanceId) &&
+          !retired.has(f.instanceId) &&
           within(f) &&
           (!creationRouteId ||
             !('creationRouteId' in f) ||
@@ -606,28 +759,55 @@ function bindHttpDispatcher({
       );
       if (route.responseShape === 'collection') {
         const pagination = route.pagination;
+        // A writable seed can also be a causal input to fulfillment. Check its
+        // live aggregate owner once; never fall back to a less restricted copy.
+        const liveIds =
+          live?.length && matches.length
+            ? new Set(live.map(({ instanceId }) => instanceId))
+            : undefined;
         const items = [
-          ...matches.map((fact) => ({
-            instanceId: fact.instanceId,
-            render: () =>
-              contractIndex
-                ? indexEntry(fact)
-                : summaryOf(route, {
-                    id: fact.instanceId,
-                    ...representation(fact, detail ?? route),
-                  }),
-          })),
-          ...(live ?? []).map(({ instanceId, values }) => ({
-            instanceId,
-            render: () =>
-              summaryOf(route, {
-                ...values,
-                _links: halSelf(
-                  `${request.path.split('?')[0]}/${encodeURIComponent(instanceId)}`,
-                  policy,
-                ),
-              }),
-          })),
+          ...matches.flatMap((fact) => {
+            if (liveIds?.has(fact.instanceId)) return [];
+            const decision = access?.(
+              fact.instanceId,
+              fact.values,
+              asOf,
+              undefined,
+              fact,
+            );
+            if (decision === 'forbidden' || decision === 'missing') return [];
+            return [
+              {
+                instanceId: fact.instanceId,
+                render: () =>
+                  contractIndex
+                    ? indexEntry(fact)
+                    : summaryOf(route, {
+                        id: fact.instanceId,
+                        ...representation(fact, detail ?? route),
+                      }),
+              },
+            ];
+          }),
+          ...(live ?? [])
+            .filter(({ instanceId, values }) => {
+              const decision = access?.(instanceId, values, asOf, [
+                ...parentAddress,
+                instanceId,
+              ]);
+              return decision !== 'forbidden' && decision !== 'missing';
+            })
+            .map(({ instanceId, values }) => ({
+              instanceId,
+              render: () =>
+                summaryOf(route, {
+                  ...values,
+                  _links: halSelf(
+                    `${request.path.split('?')[0]}/${encodeURIComponent(instanceId)}`,
+                    policy,
+                  ),
+                }),
+            })),
         ];
         const sorted = items.toSorted((a, b) =>
           a.instanceId < b.instanceId
@@ -646,19 +826,21 @@ function bindHttpDispatcher({
           },
           cursorLimit?: number,
         ) =>
-          read({
-            _links: collectionLinks(route, request.path, {
+          weakRead(
+            {
+              _links: collectionLinks(route, request.path, {
+                ...page,
+                ...(cursorLimit && { limit: cursorLimit }),
+              }),
               ...page,
-              ...(cursorLimit && { limit: cursorLimit }),
-            }),
-            ...page,
-            _embedded: {
-              [route.collectionRel!]: facts.map((fact) => fact.render()),
+              _embedded: {
+                [route.collectionRel!]: facts.map((fact) => fact.render()),
+              },
             },
-          });
+            headers,
+          );
         if (!pagination || pagination.style === 'none')
           return embed(items, { total: items.length });
-        const query = new URLSearchParams(request.path.split('?')[1]);
         const integer = (name: string, fallback: number) => {
           const raw = query.get(name);
           return raw === null
@@ -706,8 +888,18 @@ function bindHttpDispatcher({
       }
       if (matches.length !== 1) return failFixed('resource.missing');
       const fact = matches[0]!;
-      return read(
+      const decision = access?.(
+        fact.instanceId,
+        fact.values,
+        asOf,
+        undefined,
+        fact,
+      );
+      if (decision === 'forbidden') return fail(rejection);
+      if (decision === 'missing') return failFixed('resource.missing');
+      return weakRead(
         contractIndex ? indexEntry(fact) : representation(fact, route),
+        headers,
       );
     }
     const body = request.body === undefined ? {} : request.body;
@@ -758,7 +950,7 @@ function bindHttpDispatcher({
     const ancestry = new Map<string, FactInstance>();
     for (const id of ids) {
       const f = runtime.get(id);
-      if (!f)
+      if (!f || retired.has(id))
         return failFixed('input.invalid', { detail: 'Missing causal parent.' });
       for (const ancestor of [...runtime.ancestors(id), f])
         ancestry.set(ancestor.instanceId, ancestor);
@@ -793,6 +985,8 @@ function bindHttpDispatcher({
         capabilityRef: result.capabilityRef,
       });
     const { instance } = result;
+    if (actor && role)
+      reads.owners.set(instance.instanceId, { actor, actorRef: role });
     headers.Location = boundPath(route.itemPath, route, [instance, ...scope])!;
     return {
       status: result.status,

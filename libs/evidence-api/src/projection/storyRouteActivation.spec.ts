@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { createAcceptanceModel } from '../testing/acceptance.js';
 import { buildDeliveryRoutes } from './routes.js';
 import { resolveEffectiveRoutes } from './storyRouteActivation.js';
-import { synthesizeReadStories } from './synthesizeReads.js';
+import { createCatalogModel, catalogIds } from '@evidence/model-core/testing';
 
 it('only publishes actions of living stories and never suggests dormant resources', () => {
   const model = createAcceptanceModel();
@@ -14,15 +14,34 @@ it('only publishes actions of living stories and never suggests dormant resource
   ).toBe(true);
   model.readStories = [];
   const writes = resolveEffectiveRoutes(model, candidates);
-  expect(writes.effectiveRoutes.map((r) => r.method)).toEqual([
-    'POST',
-    'POST',
-    'POST',
-  ]);
+  expect(
+    writes.effectiveRoutes
+      .filter((r) => r.method === 'GET')
+      .map((r) => r.id)
+      .sort(),
+  ).toEqual(
+    model.stories[0]!.steps.slice(0, 2)
+      .map((s) => `route.read.${s.workObjectRef}`)
+      .sort(),
+  );
+  expect(
+    writes.effectiveRoutes
+      .filter((r) => r.method === 'GET')
+      .every((r) =>
+        r.operationUses?.every(
+          (use) =>
+            use.origin === 'required_dependency' && use.dependency === 'hal',
+        ),
+      ),
+  ).toBe(true);
   expect(writes.uncoveredCapabilities.some((r) => r.method === 'GET')).toBe(
     true,
   );
-  expect(writes.effectiveRoutes.map((r) => r.path)).toEqual(
+  expect(
+    writes.effectiveRoutes
+      .filter((r) => r.method === 'POST')
+      .map((r) => r.path),
+  ).toEqual(
     original.effectiveRoutes
       .filter((r) => r.method === 'POST')
       .map((r) => r.path),
@@ -33,11 +52,11 @@ it('only publishes actions of living stories and never suggests dormant resource
     uncoveredCapabilities: [],
   });
 });
-it('merges explicitly granted readers, diagnoses conflicts and keeps authored sources on re-sync', () => {
+it('blocks conflicting grants and leaves explicit query sources intact', () => {
   const model = createAcceptanceModel();
   const candidates = buildDeliveryRoutes(model);
   const base = model.readStories[0]!;
-  const step = base.steps.find((s) => s.readKind === 'canonical_detail')!;
+  const step = base.steps.find((s) => s.sourceStepRef === 'payment#confirmed')!;
   const one = {
     ...base,
     id: 'read.one',
@@ -46,7 +65,9 @@ it('merges explicitly granted readers, diagnoses conflicts and keeps authored so
   };
   model.readStories = [one];
   const first = resolveEffectiveRoutes(model, candidates);
-  const route = first.effectiveRoutes.find((r) => r.method === 'GET')!;
+  const route = first.effectiveRoutes.find(
+    (r) => r.id === `route.read.${step.targetEntityRef}`,
+  )!;
   expect(route.allowedPartyRoleRefs).toEqual([step.actorRef]);
   const other = candidates
     .find((r) => r.id === route.id)!
@@ -65,15 +86,88 @@ it('merges explicitly granted readers, diagnoses conflicts and keeps authored so
     ],
   });
   const result = resolveEffectiveRoutes(model, candidates);
-  expect(result.provenanceByRouteId.get(route.id)).toEqual([
-    'read.one',
-    'read.two',
-  ]);
+  expect(result.effectiveRoutes.some((r) => r.id === route.id)).toBe(false);
   expect(result.diagnostics).toContainEqual(
     expect.objectContaining({ code: 'API_READ_ROLE_CONFLICT' }),
   );
-  model.readStories = [one];
-  model.readStories = synthesizeReadStories(model);
-  expect(model.readStories).toContainEqual(one);
-  expect(synthesizeReadStories(model)).toEqual(model.readStories);
+  expect(model.readStories).toEqual([
+    one,
+    expect.objectContaining({ id: 'read.two' }),
+  ]);
+});
+
+it('retains per-scene sources and author-only ETag reads without publishing unused CRUD or collections', () => {
+  const model = createCatalogModel();
+  const publish = model.domainStories![0]!;
+  const { context, publisher, admin, ops } = catalogIds;
+  model.domainStories!.push({
+    type: 'domain_story',
+    id: 'browse',
+    title: '了解专栏',
+    contextRef: context,
+    rootEntityRef: publisher,
+    inputs: [{ id: 'column', entityRef: publisher }],
+    steps: [
+      {
+        id: 'intro',
+        actorSlot: 'primary',
+        operation: 'read',
+        actingRoleRef: ops,
+        entityRef: publisher,
+        targetStepRef: 'input.column',
+        scope: 'public',
+        values: {},
+      },
+    ],
+  });
+  model.businessStories = [
+    {
+      type: 'business_story',
+      id: 'preview',
+      title: '两次阅读',
+      inputs: { first: publisher, second: publisher },
+      provenance: 'simulation',
+      scenes: ['first', 'second'].map((id) => ({
+        id,
+        sectionId: id,
+        title: id,
+        kind: 'domain' as const,
+        storyRef: 'browse',
+        bindings: { column: `input.${id}` },
+      })),
+    },
+  ];
+  const { effectiveRoutes, diagnostics } = resolveEffectiveRoutes(
+    model,
+    buildDeliveryRoutes(model),
+  );
+  expect(diagnostics).toEqual([]);
+  expect(effectiveRoutes.map((r) => r.id).sort()).toEqual(
+    [
+      `route.create.${publisher}`,
+      `route.create.${catalogIds.chapter}`,
+      `route.read.${publisher}`,
+      `route.update.${publisher}`,
+    ].sort(),
+  );
+  const reads = effectiveRoutes.find((r) => r.method === 'GET')!;
+  expect(reads.operationUses).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        storyId: publish.id,
+        stepId: 'release',
+        actorRef: admin,
+        scope: 'own',
+        dependency: 'strong-etag',
+      }),
+      ...['first', 'second'].map((sceneId) =>
+        expect.objectContaining({
+          sceneId,
+          stepId: 'intro',
+          scope: 'public',
+          targetRef: `preview/input.${sceneId}`,
+        }),
+      ),
+    ]),
+  );
 });

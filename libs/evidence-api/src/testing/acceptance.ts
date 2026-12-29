@@ -1,4 +1,3 @@
-import { synthesizeReadStories } from '../projection/synthesizeReads.js';
 import type { DomainModelDocument, StoryStepAST } from '@evidence/schema';
 import {
   addPaymentFulfillment,
@@ -77,6 +76,49 @@ export const createAcceptanceModel = (): DomainModelDocument => {
       ),
     ],
   });
-  model.readStories = synthesizeReadStories(model);
+  const payment = model.stories[0]!;
+  const [agreement, request, confirmation] = payment.steps;
+  model.readStories.push({
+    type: 'read_story',
+    id: 'read.payment',
+    title: '核对采购与付款',
+    origin: 'authored',
+    primaryContextRef: payment.primaryContextRef,
+    prerequisites: [{ storyId: payment.id }],
+    steps: [
+      {
+        id: 'agreement',
+        sequence: 1,
+        actorRef: agreement!.actorRef,
+        targetEntityRef: agreement!.workObjectRef,
+        readKind: 'canonical_detail',
+        sourceStepRef: 'payment#signed',
+      },
+      {
+        id: 'ledger',
+        sequence: 2,
+        actorRef: request!.actorRef,
+        targetEntityRef: request!.workObjectRef,
+        readKind: 'contextual_collection',
+        sourceStepRef: 'payment#signed',
+      },
+      {
+        id: 'request',
+        sequence: 3,
+        actorRef: request!.actorRef,
+        targetEntityRef: request!.workObjectRef,
+        readKind: 'canonical_detail',
+        sourceStepRef: 'payment#requested',
+      },
+      {
+        id: 'confirmation',
+        sequence: 4,
+        actorRef: confirmation!.actorRef,
+        targetEntityRef: confirmation!.workObjectRef,
+        readKind: 'canonical_detail',
+        sourceStepRef: 'payment#confirmed',
+      },
+    ],
+  });
   return model;
 };

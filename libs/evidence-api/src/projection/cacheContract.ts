@@ -62,7 +62,8 @@ export function withReadCacheContracts(
             terminalFacts.has(route.entityRef))));
     const headers = [
       ...cache.vary,
-      ...(route.requiresAuth &&
+      ...((route.requiresAuth ||
+        route.operationUses?.some((use) => use.scope !== 'public')) &&
       (auth.scheme === 'bearer' || auth.scheme === 'apiKey')
         ? authHeadersOf(auth)
         : []),
@@ -73,7 +74,13 @@ export function withReadCacheContracts(
     return {
       ...route,
       cacheContract: {
-        cacheControl: domain ? cache.domainPolicy : cache.evidencePolicy,
+        cacheControl: route.operationUses?.some(
+          (use) => use.scope === 'own' || use.scope === 'authorized',
+        )
+          ? 'private, no-store'
+          : domain
+            ? cache.domainPolicy
+            : cache.evidencePolicy,
         vary,
         supportsEtag,
       },

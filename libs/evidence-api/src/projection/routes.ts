@@ -28,6 +28,7 @@ import {
   type ProblemStatus,
 } from '@evidence/delivery-contracts';
 import {
+  expectedStoryRejectionStatus,
   ruleRejectionContract,
   type DomainModelDocument,
   type RuleAST,
@@ -36,6 +37,7 @@ import {
 
 import { callbackRoles, callerRoles } from './addressing.js';
 import type { ReadCacheContract } from './cacheContract.js';
+import type { OperationUse } from '../schemas/apiProjectionSchema.js';
 
 /**
  * The HTTP surface a modeled fulfillment implies.
@@ -77,6 +79,7 @@ export const apiRootRoute = {
 
 export interface DeliveryRoute extends Omit<RouteAddress, 'accepted'> {
   activatedByStories?: readonly string[];
+  operationUses?: readonly OperationUse[];
   /** Present on the final GET projection, after hypermedia selection. */
   cacheContract?: ReadCacheContract;
   domainWrite?: {
@@ -166,6 +169,7 @@ function examplesOf(
     });
     for (const step of flow.steps) {
       if (!flow.journey && step.origin !== 'local') continue;
+      if (expectedStoryRejectionStatus(step.source)) continue;
       const { narration } = step.source;
       const values = facts.get(step.ref)!.values;
       const example: DeliveryExample = {
@@ -244,8 +248,13 @@ export const buildDeliveryRoutes = (
     } catch {
       continue;
     } // Drafts still need candidate routes. Compilation reports the failing step.
-    for (const { step, result } of examples) {
-      if (step.operation === 'delete') continue;
+    for (const { step, result, command } of examples) {
+      if (
+        step.operation === 'delete' ||
+        step.operation === 'list' ||
+        result.status >= 400
+      )
+        continue;
       const key = `route.${step.operation}.${step.entityRef}`;
       const list = aggregateExamples.get(key) ?? [];
       list.push({
@@ -256,7 +265,7 @@ export const buildDeliveryRoutes = (
         stepId: step.id,
         label: `${story.id}#${step.id}`,
         expectedStatus: result.status,
-        inputs: step.values,
+        inputs: command?.values ?? step.values,
         value: result.values,
       });
       aggregateExamples.set(key, list);

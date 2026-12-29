@@ -40,6 +40,7 @@ export function materializeOfflineStory(
   options: OfflineStoryOptions,
 ) {
   const issues = new Map<string, OfflineIssue>();
+  const templateIds = new Map<string, string>();
   const simulatedSeeds = new Set<string>();
   const fulfillmentById = new Map(
     sources.fulfillmentStories.map((story) => [story.id, story]),
@@ -318,6 +319,7 @@ export function materializeOfflineStory(
     do id = `offline-lineage-${++next}`;
     while (storyIds.has(id));
     storyIds.add(id);
+    templateIds.set(id, template.id);
     if (template.type === 'domain_story') domains.push({ ...template, id });
     else fulfillments.push({ ...template, id });
     return { ...scene, storyRef: id };
@@ -555,6 +557,7 @@ export function materializeOfflineStory(
       usedAssembly ||= useAssembly;
       const expanded = expand(template, scene.id, lineage);
       const id = `offline-lineage-${++next}`;
+      templateIds.set(id, template.id);
       fulfillments.push({ ...expanded.story, id });
       Object.assign(declarations, expanded.added);
       scenes.push({
@@ -581,6 +584,7 @@ export function materializeOfflineStory(
       do id = `offline-assembly-${++next}`;
       while (scenes.some((scene) => scene.id === id || scene.sectionId === id));
       const expanded = expand(template, id, resolveJourney(model, source.id));
+      templateIds.set(id, template.id);
       fulfillments.push({ ...expanded.story, id });
       Object.assign(declarations, expanded.added);
       scenes.unshift({
@@ -610,6 +614,7 @@ export function materializeOfflineStory(
           }
         : sources,
     issues,
+    templateIds,
     simulatedSeeds,
   };
 }

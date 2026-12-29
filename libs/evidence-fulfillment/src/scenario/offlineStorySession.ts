@@ -20,6 +20,8 @@ import {
 import { prepareAggregateRuntime } from '../runtime/aggregateRuntime.js';
 import { prepareFulfillmentRuntime } from '../runtime/fulfillmentRuntime.js';
 import type {
+  DispatchCommand,
+  FulfillmentRuntime,
   EvidenceFactInstance,
   EvidenceFactSeed,
   RequestTransition,
@@ -32,6 +34,10 @@ import type { OfflineIssue } from './offlineLineage.js';
 type Values = Readonly<Record<string, unknown>>;
 type Step = BusinessStoryStepContext['step'];
 export interface OfflineStepEffects {
+  asOf?: string;
+  status?: number;
+  command?: DispatchCommand;
+  domainInputs?: Values;
   clockTransitions?: readonly RequestTransition[];
   dispatchedTransitions?: readonly RequestTransition[];
 }
@@ -52,6 +58,19 @@ export interface RehearsalSeed extends BusinessStoryInstance {
 }
 
 export interface OfflineStoryOptions {
+  /** Use the projected operation's caller set when rehearsing HTTP acceptance. */
+  canRead?: (context: BusinessStoryStepContext) => boolean;
+  /** Transport credentials are shared by slot across roles. */
+  actorForStep?: (
+    context: BusinessStoryStepContext,
+    roleRef: string,
+  ) => string | undefined;
+  /** Observe the predecessor's available actions before dispatch mutates its state. */
+  beforeIssue?: (
+    context: BusinessStoryStepContext,
+    command: DispatchCommand,
+    runtime: FulfillmentRuntime,
+  ) => void;
   inputs?: Readonly<Record<string, RehearsalSeed>>;
   /** Additional existing records, including parents and candidates for list queries. */
   seeds?: readonly RehearsalSeed[];
@@ -159,12 +178,12 @@ export function createOfflineStorySession(
       lineageActors.set(actorKey, candidates);
     }
   }
-  function actorOf(
-    { scene, inputs }: BusinessStoryStepContext,
-    roleRef: string,
-  ) {
+  function actorOf(context: BusinessStoryStepContext, roleRef: string) {
+    const { scene, inputs } = context;
     const explicit =
-      options.sceneActors?.[scene.id]?.[roleRef] ?? options.actors?.[roleRef];
+      options.actorForStep?.(context, roleRef) ??
+      options.sceneActors?.[scene.id]?.[roleRef] ??
+      options.actors?.[roleRef];
     if (explicit) return explicit;
     const cast = lineageActors.get(`${scene.id}#${roleRef}`);
     if (cast?.size === 1) return cast.values().next().value;
@@ -391,13 +410,18 @@ export function createOfflineStorySession(
           : role
         : undefined);
     const entity = graph.getEntity(type);
-    if (
-      step.scope !== 'public' &&
-      ((entity?.category !== 'participant' &&
-        entity?.category !== 'evidence') ||
-        !entity.roleRefs?.includes(role))
-    )
-      return fail('role.forbidden', `角色 '${role}' 无权查询 '${type}'。`);
+    const allowed = options.canRead
+      ? options.canRead(context)
+      : step.scope === 'public' ||
+        ((entity?.category === 'participant' ||
+          entity?.category === 'evidence') &&
+          entity.roleRefs?.includes(role));
+    if (!allowed)
+      return rejection(step, {
+        status: 403,
+        code: 'role.forbidden',
+        message: `角色 '${role}' 无权查询 '${type}'。`,
+      });
     if ((step.scope === 'own' || entitlement) && !actor)
       return fail('actor_missing', `缺少角色 '${role}' 的具体执行者。`);
     const filters = Object.entries(step.queryParams ?? {});
@@ -428,7 +452,11 @@ export function createOfflineStorySession(
       if (emittedAt !== undefined && Date.parse(emittedAt) > businessTime)
         return fail('causal_clock', `凭证 '${target.id}' 在查询时点尚未签发。`);
       if (!permitted(context, value, actor ?? ''))
-        return fail('role.forbidden', `角色 '${role}' 无权读取该实例。`);
+        return rejection(step, {
+          status: 403,
+          code: 'role.forbidden',
+          message: `角色 '${role}' 无权读取该实例。`,
+        });
       if (!matches(value))
         return fail('resource.missing', `实例 '${value.id}' 不满足查询条件。`);
       return value;
@@ -644,7 +672,7 @@ export function createOfflineStorySession(
     const injectedInstanceId =
       selectedId && !occupied.has(selectedId) ? selectedId : undefined;
     if (injectedInstanceId) occupied.add(injectedInstanceId);
-    const result = fulfillment.dispatch({
+    const command: DispatchCommand = {
       routeId: route?.id,
       entityRef: type,
       actingRoleRef: step.actorRef,
@@ -656,7 +684,11 @@ export function createOfflineStorySession(
       expectedBreachRuleRef: source?.breachRuleRef,
       parentInstanceIds: parents,
       asOf,
-    });
+    };
+    effects.command = command;
+    options.beforeIssue?.(context, command, fulfillment);
+    const result = fulfillment.dispatch(command);
+    effects.status = result.status;
     if (!result.ok) return rejection(step, result);
     effects.dispatchedTransitions = result.transitionedRequests;
     for (const [field, expected] of Object.entries(observed))
@@ -686,15 +718,18 @@ export function createOfflineStorySession(
     if (source && !step.asOf && !options.asOf)
       return fail('missing_as_of', `尚未设定步骤 '${step.id}' 的演练时点。`);
     const asOf = step.asOf ?? options.asOf ?? fulfillment.clock();
+    effects.asOf = asOf;
     if (!isTimestampText(asOf))
       return fail('clock_invalid', '演练时点必须包含秒和时区。');
     let result:
       | BusinessStoryInstance
       | readonly BusinessStoryInstance[]
       | undefined;
-    if (step.operation === 'read' || step.operation === 'list')
-      result = query(context, type, asOf, effects);
-    else if (step.operation === 'issue') {
+    if (step.operation === 'read' || step.operation === 'list') {
+      const observed = query(context, type, asOf, effects);
+      if ('kind' in observed) return observed;
+      result = observed;
+    } else if (step.operation === 'issue') {
       const issued = issue(context, asOf, effects, source);
       if ('kind' in issued) return issued;
       result = issued;
@@ -730,6 +765,8 @@ export function createOfflineStorySession(
         values,
         facts,
       });
+      effects.domainInputs = values;
+      effects.status = applied.status;
       if (!applied.ok) return rejection(step, applied);
       if (step.operation !== 'delete') {
         if (step.operation === 'create') {

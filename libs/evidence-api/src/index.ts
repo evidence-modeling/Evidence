@@ -74,7 +74,10 @@ export { bindStoryFlowsToRoutes } from './projection/storyBinding.js';
 export {
   createHttpDispatcher,
   prepareHttpDispatcher,
+  type DispatchHttpRequest,
+  type DispatchHttpResponse,
 } from './hypermedia/runtime/dispatcher.js';
+export type { ReadPolicy } from './hypermedia/runtime/readAccess.js';
 export type { DeliveryProjectionPolicy } from '@evidence/delivery-contracts';
 
 export type { ApiNetwork } from './hypermedia/network.js';
@@ -92,7 +95,4 @@ export {
   type DeliveryContractFlowMeta,
 } from './projection/deliveryMeta.js';
 
-export {
-  createReadStoryProjection,
-  synthesizeReadStories,
-} from './projection/synthesizeReads.js';
+export type { OperationUse } from './schemas/apiProjectionSchema.js';

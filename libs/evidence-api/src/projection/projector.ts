@@ -113,7 +113,7 @@ function projectRoutes(
         diagnostics.push(
           errorDiagnostic(
             'API_READ_ROLE_CONFLICT',
-            `查阅步骤声明了拒绝角色，需启用身份认证 ${route.path}`,
+            `受限查阅需启用身份认证 ${route.path}`,
             route.id,
           ),
         );

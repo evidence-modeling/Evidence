@@ -5,7 +5,14 @@
  * loader, runner or filesystem adapters. Keep the package root's Node-only
  * exports out of browser bundles.
  */
-export { bindReadStories } from './projection/readStoryBinding.js';
+export {
+  bindReadStories,
+  bindDomainOperation,
+} from './projection/readStoryBinding.js';
+export {
+  operationUseSchema,
+  type OperationUse,
+} from './schemas/apiProjectionSchema.js';
 export { resolveEffectiveRoutes } from './projection/storyRouteActivation.js';
 export {
   problemBody,
@@ -95,10 +102,6 @@ export {
   type RouteAffordance,
 } from './projection/entityApiView.js';
 
-export {
-  createReadStoryProjection,
-  synthesizeReadStories,
-} from './projection/synthesizeReads.js';
 export {
   apiContractSchema,
   apiContractOf,

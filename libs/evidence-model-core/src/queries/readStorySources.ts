@@ -48,6 +48,7 @@ export function createReadStoryResolver(
     const prerequisites = fork ? [...dependencies, fork] : dependencies;
     const prerequisiteIssues: ReadStoryPrerequisiteIssue[] = [];
     const sources = new Map<string, ReadStorySource>();
+    let inherited: ReadonlyMap<string, { type: string }> | undefined;
     if (prerequisites.length) {
       if (!systems) {
         const set = storySources(model);
@@ -81,10 +82,7 @@ export function createReadStoryResolver(
         if (reason) prerequisiteIssues.push({ index, storyId, prefix, reason });
       }
       const system = systems.get(story.id);
-      if (system) {
-        for (const [ref, { type }] of storyDependencyOutputs(system, systems))
-          sources.set(ref, { kind: 'prerequisite', entityRef: type });
-      }
+      if (system) inherited = storyDependencyOutputs(system, systems);
     }
     for (const input of issuer?.inputs ?? story.inputs ?? [])
       sources.set(`input.${input.sourceId ?? input.id}`, {
@@ -97,6 +95,8 @@ export function createReadStoryResolver(
         entityRef: fixture.workObjectRef,
       });
     const issued = new Map(issuer?.steps.map((step) => [step.id, step]));
+    // A local ID shadows a bare prerequisite even before the step succeeds.
+    const local = inherited && new Set(story.steps.map(({ id }) => id));
     const steps: ResolvedReadStoryStep[] = story.steps.map((step, index) => ({
       index,
       step,
@@ -114,8 +114,14 @@ export function createReadStoryResolver(
           ? sourceStepRef.slice(story.id.length + 1)
           : sourceStepRef;
         const fact = issued.get(ref);
-        if (!fact) entry.source = sources.get(ref);
-        else if (
+        if (!fact) {
+          entry.source = sources.get(ref);
+          if (!entry.source && ref === sourceStepRef && !local?.has(ref)) {
+            const output = inherited?.get(ref);
+            if (output)
+              entry.source = { kind: 'prerequisite', entityRef: output.type };
+          }
+        } else if (
           expectedStoryRejectionStatus(fact) === undefined &&
           (fact.sourcePosition ?? fact.sequence) <
             (entry.step.sourcePosition ?? entry.step.sequence)
@@ -125,7 +131,10 @@ export function createReadStoryResolver(
             entityRef: fact.workObjectRef,
           };
       }
-      if (expectedStoryRejectionStatus(entry.step) === undefined)
+      if (
+        !entry.step.readKind.endsWith('_collection') &&
+        expectedStoryRejectionStatus(entry.step) === undefined
+      )
         sources.set(id, { kind: 'read', index: entry.index });
     }
     return { steps, prerequisiteIssues };

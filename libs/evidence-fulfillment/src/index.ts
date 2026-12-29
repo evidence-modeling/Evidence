@@ -1,4 +1,7 @@
-export { rehearseAggregate } from './scenario/aggregateScenario.js';
+export {
+  rehearseAggregate,
+  type AggregateRehearsalEvent,
+} from './scenario/aggregateScenario.js';
 export {
   rehearseStory,
   useGraphStoryReplay,
