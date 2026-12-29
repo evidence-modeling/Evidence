@@ -12,6 +12,7 @@ import {
   modelSourcePaths,
   receiptCalculation,
   semanticQueryOf,
+  storySources,
   type SemanticMatch,
 } from '@evidence/model-core';
 import {
@@ -492,14 +493,13 @@ export function buildImplementationContext({
     }
   }
 
-  const items = [
-    ...model.entities,
-    ...model.rules,
-    ...model.stories,
-    ...model.readStories,
-    ...(model.domainStories ?? []),
-    ...model.journeys,
+  const sources = storySources(model);
+  const stories = [
+    ...sources.businessStories,
+    ...sources.domainStories,
+    ...sources.fulfillmentStories,
   ];
+  const items = [...model.entities, ...model.rules, ...stories];
   const paths =
     sourcePaths && items.every(({ id }) => sourcePaths.has(id))
       ? sourcePaths
@@ -793,12 +793,6 @@ export function buildImplementationContext({
   });
 
   const domainRoutes = implementationDomainReads(routes, contexts, domainSeeds);
-  const stories = [
-    ...model.stories,
-    ...model.readStories,
-    ...(model.domainStories ?? []),
-    ...model.journeys,
-  ];
   const context: Omit<ImplementationContext, 'implementationPlan'> = {
     source: plan.source,
     planDigest: acceptancePlanDigest(plan),

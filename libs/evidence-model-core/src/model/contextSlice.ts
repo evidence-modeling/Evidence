@@ -25,6 +25,8 @@ export function sliceDocumentByContext(
           rules: includeRules ? document.rules : [],
           readStories: includeStories ? document.readStories : [],
           stories: includeStories ? document.stories : [],
+          ...(document.businessStories &&
+            !includeStories && { businessStories: [] }),
           ...(document.domainStories &&
             !includeStories && { domainStories: [] }),
           journeys: includeStories ? document.journeys : [],
@@ -37,7 +39,8 @@ export function sliceDocumentByContext(
   const ids = new Set(entities.map(({ id }) => id));
   return {
     ...document,
-    // A one-context slice does not contain a journey’s cross-context bindings.
+    // A single context cannot retain scenes bound to other contexts.
+    ...(document.businessStories && { businessStories: [] }),
     journeys: [],
     readStories: includeStories
       ? document.readStories.filter((s) => s.primaryContextRef === contextRef)

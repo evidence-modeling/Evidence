@@ -1,0 +1,47 @@
+{
+  "id": "defect-escalation",
+  "title": "质检争议",
+  "prerequisites": [
+    {
+      "storyId": "defect-escalation-ctx-main-procurement"
+    }
+  ],
+  "type": "fulfillment_story",
+  "contextRef": "361a1a86-fd12-54ab-94b2-31aba914b6e7",
+  "inputs": {},
+  "kind": "primary",
+  "steps": [
+    {
+      "id": "step-10",
+      "actorRef": "2acaf861-6307-539c-983a-3c7704345c3a",
+      "activity": "就「冻结托管资金」发起",
+      "targetActorRef": "75c8786d-be26-5d21-9761-1475db2b21ad",
+      "asOf": "2026-02-12T10:00:00Z",
+      "operation": "issue",
+      "evidenceRef": "32b3582c-a7d1-550b-9161-da2a03f4647a",
+      "basedOn": [
+        "defect-escalation-ctx-main-procurement#step-9",
+        "escrow-signing#step-4",
+        "defect-escalation-ctx-main-procurement#step-8"
+      ],
+      "values": {
+        "expired_at": "2026-02-15T10:00:00Z"
+      },
+      "sequence": 1
+    },
+    {
+      "id": "step-11",
+      "actorRef": "75c8786d-be26-5d21-9761-1475db2b21ad",
+      "activity": "就「冻结托管资金」出具",
+      "targetActorRef": "2acaf861-6307-539c-983a-3c7704345c3a",
+      "asOf": "2026-02-12T11:00:00Z",
+      "operation": "issue",
+      "evidenceRef": "c692afc5-959d-54f3-abb7-4fbbce248213",
+      "basedOn": ["step-10"],
+      "values": {
+        "frozen": true
+      },
+      "sequence": 2
+    }
+  ]
+}

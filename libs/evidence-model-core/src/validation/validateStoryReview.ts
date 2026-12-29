@@ -1,17 +1,63 @@
-import type { DomainModelDocument } from '@evidence/schema';
-import { addIssue, type IssueContext, type ModelIndex } from './modelIndex.js';
+import {
+  expectedStoryRejectionStatus,
+  isEvidenceEntity,
+  type DomainModelDocument,
+  type StorySet,
+} from '@evidence/schema';
+import {
+  addIssue,
+  entityOf,
+  type IssueContext,
+  type ModelIndex,
+} from './modelIndex.js';
 
 export function validateStoryReview(
   document: DomainModelDocument,
   index: ModelIndex,
   ctx: IssueContext,
   ids: Set<string>,
+  sources: StorySet | undefined,
 ): void {
-  const steps = new Map(
-    document.stories.map((story) => [
-      story.id,
-      new Set(story.steps.map(({ id }) => id)),
-    ]),
+  if (
+    !document.assumptions?.length &&
+    !document.disputes?.length &&
+    !document.stories.some(({ assumptionRefs }) => assumptionRefs?.length)
+  )
+    return;
+  const steps = new Map<string, Set<string>>();
+  const evidence = new Map<string, Set<string>>();
+  // Review can address any system step. Proof can only cite an issued evidence
+  // fact, not a lookup of that fact or an unresolved evidence role slot.
+  for (const story of document.stories) {
+    steps.set(story.id, new Set(story.steps.map(({ id }) => id)));
+    const issued = new Set<string>();
+    for (const step of story.steps) {
+      if (
+        isEvidenceEntity(entityOf(index, step.workObjectRef)) &&
+        expectedStoryRejectionStatus(step) === undefined
+      )
+        issued.add(step.id);
+    }
+    evidence.set(story.id, issued);
+  }
+  for (const story of document.readStories) {
+    const id = story.fulfillmentStoryRef ?? story.id;
+    const linked = steps.get(id) ?? new Set<string>();
+    for (const step of story.steps) linked.add(step.id);
+    steps.set(id, linked);
+  }
+  for (const story of document.domainStories ?? [])
+    steps.set(story.id, new Set(story.steps.map(({ id }) => id)));
+  for (const story of sources?.domainStories ?? [])
+    if (!steps.has(story.id))
+      steps.set(story.id, new Set(story.steps.map(({ id }) => id)));
+  for (const story of sources?.fulfillmentStories ?? [])
+    if (!steps.has(story.id))
+      steps.set(story.id, new Set(story.steps.map(({ id }) => id)));
+  const scenes = new Map(
+    (sources?.businessStories ?? document.businessStories ?? []).map(
+      (story) => [story.id, new Set(story.scenes.map(({ id }) => id))],
+    ),
   );
   const check = (
     ok: boolean,
@@ -32,15 +78,12 @@ export function validateStoryReview(
     { storyId, stepId }: { storyId: string; stepId?: string },
     path: (string | number)[],
     id: string,
+    targets: ReadonlyMap<string, ReadonlySet<string>>,
   ) => {
-    check(steps.has(storyId), storyId, [...path, 'storyId'], id);
-    if (stepId !== undefined)
-      check(
-        steps.get(storyId)?.has(stepId) === true,
-        stepId,
-        [...path, 'stepId'],
-        id,
-      );
+    const members = targets.get(storyId);
+    check(members !== undefined, storyId, [...path, 'storyId'], id);
+    if (stepId !== undefined && members)
+      check(members.has(stepId), stepId, [...path, 'stepId'], id);
   };
   for (const collection of ['assumptions', 'disputes'] as const) {
     for (const [i, { id }] of (document[collection] ?? []).entries()) {
@@ -58,10 +101,11 @@ export function validateStoryReview(
   const assumptions = new Map(
     (document.assumptions ?? []).map((item) => [item.id, item]),
   );
+  const assumptionTargets = new Map([...steps, ...scenes]);
   for (const [i, assumption] of (document.assumptions ?? []).entries()) {
     for (const [j, target] of assumption.targetRefs.entries()) {
       const path = ['assumptions', i, 'targetRefs', j];
-      checkTarget(target, path, assumption.id);
+      checkTarget(target, path, assumption.id, assumptionTargets);
       for (const [k, id] of (target.entityIds ?? []).entries())
         check(
           index.entities.has(id),
@@ -91,12 +135,14 @@ export function validateStoryReview(
         dispute.fieldTarget.targetStepRef,
         ['disputes', i, 'fieldTarget', 'targetStepRef'],
         dispute.id,
+        steps,
       );
     for (const [j, item] of dispute.evidenceChain.entries())
       checkTarget(
         item.stepRef,
         ['disputes', i, 'evidenceChain', j, 'stepRef'],
         dispute.id,
+        evidence,
       );
   }
 }

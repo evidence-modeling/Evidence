@@ -195,7 +195,7 @@ it('selects baseline and incremental flows and records pending and unchanged DoD
 
     const storyPath = path.join(
       root,
-      '.evidence/model/stories/story--deposit.json',
+      '.evidence/model/fulfillment-stories/fulfillment-story--deposit.json',
     );
     const story = JSON.parse(readFileSync(storyPath, 'utf8'));
     delete story.tags;

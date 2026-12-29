@@ -1,5 +1,13 @@
-import { type DomainModelDocument, isContextEntity } from '@evidence/schema';
+import {
+  type DomainModelDocument,
+  type StorySet,
+  isContextEntity,
+} from '@evidence/schema';
 import { indexDomainHierarchies } from '../queries/domainHierarchy.js';
+import {
+  storySources,
+  StorySourceProjectionError,
+} from '../story/storySources.js';
 import { validateEntities } from './validateEntity.js';
 import {
   addIssue,
@@ -18,6 +26,10 @@ import {
   validateEvidenceGraph,
 } from './validateEvidenceGraph.js';
 import { validateStories } from './validateStory.js';
+import {
+  indexSystemStorySources,
+  validateStorySources,
+} from './validateStorySources.js';
 
 /** Graph-level FM checks run only after every input has a typed Zod AST. */
 export function refineDomainModel(
@@ -157,9 +169,30 @@ export function refineDomainModel(
       );
     ids.add(journey.id);
   }
-  validateDomainStories(document, ctx, ids, hierarchyOf);
-  validateReadStories(document, ctx, ids);
+  let sources: StorySet | undefined;
+  try {
+    sources = storySources(document);
+  } catch (error) {
+    if (!(error instanceof StorySourceProjectionError)) throw error;
+    const code =
+      error.path[0] === 'domainStories'
+        ? 'domainStory.invalid'
+        : 'readStory.invalid';
+    addIssue(ctx, code, error.path, error.message, error.ownerId);
+  }
+  const systems = indexSystemStorySources(sources);
+  validateDomainStories(document, ctx, ids, hierarchyOf, systems);
+  validateReadStories(document, ctx, ids, systems);
   validateStories(document, index.outgoing, ctx, warnings);
   validateJourneys(document, index.outgoing, ctx);
-  validateStoryReview(document, index, ctx, ids);
+  validateStorySources(
+    document,
+    sources,
+    systems,
+    index,
+    hierarchyOf,
+    ids,
+    ctx,
+  );
+  validateStoryReview(document, index, ctx, ids, sources);
 }

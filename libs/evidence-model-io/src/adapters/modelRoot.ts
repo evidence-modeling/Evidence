@@ -7,6 +7,8 @@ import {
   MODEL_MANIFEST_PATH,
   MODEL_NON_SOURCE_TREES,
   MODEL_SOURCE_TREES,
+  MODEL_STORY_SOURCE_TREES,
+  RETIRED_MODEL_STORY_TREES,
   parseModelSourceFiles,
   type ModelSourceFile,
   type ModelSourceIssue,
@@ -20,19 +22,38 @@ import {
 
 export class ModelSourceChangedError extends Error {}
 
-const sourceTrees = new Set<string>(MODEL_SOURCE_TREES);
+const sourceTrees: readonly string[] = MODEL_SOURCE_TREES;
+const storyTrees: readonly string[] = Object.values(MODEL_STORY_SOURCE_TREES);
+const retiredStoryTrees: readonly string[] = RETIRED_MODEL_STORY_TREES;
+const inputTrees = [...sourceTrees, ...retiredStoryTrees];
 
 export const isIgnoredModelPathSegment = (name: string): boolean =>
   name.startsWith('.') ||
   name === '__pycache__' ||
   MODEL_NON_SOURCE_TREES.some((tree) => tree === name);
 
-/** Paths are relative to the model root and use POSIX separators. */
-export function isModelSourcePath(relative: string): boolean {
-  if (relative === MODEL_MANIFEST_PATH) return true;
+function isTreeJsonPath(relative: string, trees: readonly string[]): boolean {
   if (!relative.endsWith('.json')) return false;
   const parts = relative.split('/');
-  return sourceTrees.has(parts[0]!) && !parts.some(isIgnoredModelPathSegment);
+  return trees.includes(parts[0]!) && !parts.some(isIgnoredModelPathSegment);
+}
+
+/** Writable paths relative to the model root, with POSIX separators. */
+export function isModelSourcePath(relative: string): boolean {
+  return (
+    relative === MODEL_MANIFEST_PATH || isTreeJsonPath(relative, sourceTrees)
+  );
+}
+
+export function isStorySourcePath(relative: string): boolean {
+  return isTreeJsonPath(relative, storyTrees);
+}
+
+/** Retired JSON affects reads and fingerprints, but can never be a write target. */
+export function isModelInputPath(relative: string): boolean {
+  return (
+    relative === MODEL_MANIFEST_PATH || isTreeJsonPath(relative, inputTrees)
+  );
 }
 
 /** The model source files, decoded from the same set used for input digests. */
@@ -75,9 +96,20 @@ const collectSourcePaths = async (
         ? entry.name
         : `${relativeDirectory}/${entry.name}`;
 
-    const sourceTree = !relativeDirectory && sourceTrees.has(relative);
-    const sourceFile = isModelSourcePath(relative);
-    if (sourceTree && !entry.isDirectory())
+    const sourceTree = !relativeDirectory && sourceTrees.includes(relative);
+    const retiredTree =
+      !relativeDirectory && retiredStoryTrees.includes(relative);
+    const sourceFile = isModelInputPath(relative);
+    if (
+      entry.name.includes('\\') &&
+      (sourceFile ||
+        (relativeDirectory && entry.isDirectory()) ||
+        isModelInputPath(relative.replaceAll('\\', '/')))
+    )
+      throw new Error(
+        `MODEL_UNSAFE_PATH: ${path.join(root, relative)} contains a literal backslash`,
+      );
+    if ((sourceTree || retiredTree) && !entry.isDirectory())
       throw new Error(
         `MODEL_UNSAFE_PATH: ${path.join(root, relative)} is not a directory`,
       );
@@ -90,7 +122,7 @@ const collectSourcePaths = async (
         `MODEL_UNSAFE_PATH: ${path.join(root, relative)} is not a regular file`,
       );
     if (entry.isDirectory()) {
-      if (relativeDirectory || sourceTree)
+      if (relativeDirectory || sourceTree || retiredTree)
         await collectSourcePaths(root, relative, files);
       continue;
     }

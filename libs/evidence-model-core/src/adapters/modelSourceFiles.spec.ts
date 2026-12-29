@@ -1,10 +1,13 @@
+import type { StorySet } from '@evidence/schema';
 import { describe, expect, it } from 'vitest';
 
 import {
   MODEL_NON_SOURCE_TREES,
+  applyStorySources,
   modelSourcePaths,
   parseModelSourceFiles,
   serializeDomainModel,
+  storySources,
   stringifyModelJson,
 } from '../index.js';
 import {
@@ -50,6 +53,14 @@ describe('modelSourcePaths', () => {
     expect(paths.get('rule.payment-completed')).toBe(
       'rules/rule--payment-completed.json',
     );
+  });
+
+  it('rejects two retained IDs assigned the same file destination', () => {
+    const { rules } = createProcurementModel();
+    const path = 'rules/shared.json';
+    expect(() =>
+      modelSourcePaths(rules, new Map(rules.map(({ id }) => [id, path]))),
+    ).toThrow(`duplicate source destination '${path}'`);
   });
 
   it('disambiguates colliding slugs deterministically', () => {
@@ -147,77 +158,249 @@ describe('serializeDomainModel', () => {
 
 describe('parseModelSourceFiles', () => {
   it.each([false, true])(
-    'locates retired fields in a custom story file with validate=%s',
+    'rejects retired sources with validate=%s',
     (validate) => {
-      const story = createPaymentStory();
-      const path = 'stories/custom-name.json';
-      const request = { ...story.steps[1]!, observations: [] };
-      const legacy = { ...story, steps: story.steps.with(1, request) };
+      const retired = [
+        { path: 'stories/nested/old.json', content: 'not even JSON' },
+        { path: 'read-stories/read.json', content: '{}' },
+        { path: 'journeys/journey.json', content: '{}' },
+        {
+          path: 'fulfillment-stories/misnamed.json',
+          content: '{"type":"story","id":"payment"}',
+        },
+        {
+          path: 'rules/old-read.json',
+          content: '{"type":"read_story","id":"read"}',
+        },
+      ];
       const files = [
         ...serializeDomainModel(createProcurementModel()),
-        { path, content: JSON.stringify(legacy) },
+        ...retired,
       ];
-      expect(parseModelSourceFiles(files, { validate }).issues).toEqual([
-        {
+      expect(parseModelSourceFiles(files, { validate }).issues).toEqual(
+        retired.map(({ path }) => ({
           path,
-          code: 'story.shape',
-          message: expect.stringMatching(
-            /steps\[1\]\.observations.*request.*downstream tests.*remove observations/,
-          ),
-        },
-      ]);
+          code: 'story.source.retired',
+          message: expect.stringMatching(/Retired story/),
+        })),
+      );
     },
   );
 
-  it('round-trips a story with HTTP assertions and diagnoses unrecognized manifest fields', () => {
+  it('round-trips three source classes without persisting the execution IR', () => {
     const model = createProcurementModel();
-    model.stories.push({
-      type: 'story',
-      id: 'payment',
-      title: '付款',
-      kind: 'primary',
-      primaryContextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
-      steps: [
+    const sources: StorySet = {
+      businessStories: [
         {
-          id: 'pay',
-          sequence: 1,
-          actorRef: '60db6e9d-fb72-5844-a565-ecfdfeabe61b',
-          activity: '申请',
-          workObjectRef: '186b3e07-8be8-5cea-ad93-f899c416d066',
-          asOf: '2026-03-31T10:00:00Z',
-          basedOn: [],
-          values: {
-            expired_at: '2026-04-01T10:00:00Z',
-            requested_minor_units: 100,
-          },
-          expect: { '$.requested_minor_units': 100 },
+          type: 'business_story',
+          id: 'checkout',
+          title: '支付旅程',
+          provenance: 'simulation',
+          inputs: {},
+          scenes: [
+            {
+              kind: 'fulfillment',
+              id: 'checkout',
+              sectionId: 'checkout',
+              title: '付款',
+              storyRef: 'payment',
+              bindings: {},
+            },
+          ],
         },
       ],
-    });
+      domainStories: [
+        {
+          type: 'domain_story',
+          id: 'publish',
+          title: '出版',
+          contextRef: '12345678-1234-4234-8234-123456789001',
+          rootEntityRef: '12345678-1234-4234-8234-123456789002',
+          inputs: {},
+          steps: [
+            {
+              id: 'new',
+              actorRef: '12345678-1234-4234-8234-123456789003',
+              activity: '创建草稿',
+              operation: 'create',
+              entityRef: '12345678-1234-4234-8234-123456789002',
+            },
+          ],
+        },
+      ],
+      fulfillmentStories: [
+        {
+          type: 'fulfillment_story',
+          id: 'payment',
+          title: '付款',
+          contextRef: 'e0d0675e-06b3-5915-af89-0107287723fe',
+          inputs: {},
+          steps: [
+            {
+              id: 'pay',
+              actorRef: '60db6e9d-fb72-5844-a565-ecfdfeabe61b',
+              activity: '申请',
+              operation: 'issue',
+              evidenceRef: '186b3e07-8be8-5cea-ad93-f899c416d066',
+              asOf: '2026-03-31T10:00:00Z',
+              values: { requested_minor_units: 100 },
+              expect: { '$.requested_minor_units': 100 },
+            },
+          ],
+        },
+      ],
+    };
+    applyStorySources(model, sources);
     const files = serializeDomainModel(model);
-    expect(files.at(-1)?.path).toBe('stories/story--payment.json');
-    expect(parseModelSourceFiles(files, { validate: true }).issues).toEqual([]);
-    expect(parseModelSourceFiles(files).document.stories).toEqual(
-      model.stories,
+    expect(files.slice(-3).map(({ path }) => path)).toEqual([
+      'business-stories/business-story--checkout.json',
+      'domain-stories/domain-story--publish.json',
+      'fulfillment-stories/fulfillment-story--payment.json',
+    ]);
+    const parsed = parseModelSourceFiles(files);
+    expect(parsed.issues).toEqual([]);
+    expect(storySources(parsed.document)).toEqual(sources);
+    expect(parsed.document.stories[0]).toMatchObject({
+      type: 'story',
+      id: 'payment',
+      steps: [
+        expect.objectContaining({ expect: { '$.requested_minor_units': 100 } }),
+      ],
+    });
+
+    const business = files.at(-3)!;
+    business.path = 'business-stories/custom/checkout.json';
+    business.content = business.content.replace(
+      '"storyRef": "payment"',
+      '"storyRef": "absent"',
     );
-    model.journeys.push({
-      type: 'journey',
-      id: 'checkout',
-      title: '支付旅程',
-      rootStoryId: 'payment',
-      prerequisiteBindings: [],
-      roleBindings: [],
+    expect(parseModelSourceFiles(files).issues).toEqual([
+      {
+        path: business.path,
+        code: 'story.shape',
+        message: 'scenes[0].storyRef: Unknown fulfillment story: absent',
+      },
+    ]);
+  });
+
+  it('rejects duplicate normalized source paths even when IDs differ', () => {
+    const path = 'business-stories/nested/narrative.json';
+    const alias = 'business-stories/nested\\narrative.json';
+    const source = {
+      type: 'business_story',
+      title: 'Decision',
+      provenance: 'record',
+      inputs: {},
+      scenes: [
+        {
+          kind: 'narrative',
+          id: 'decide',
+          sectionId: 'decision',
+          title: 'Decision',
+          text: 'Approved.',
+        },
+      ],
+    };
+    const { issues } = parseModelSourceFiles([
+      ...serializeDomainModel(createProcurementModel()),
+      { path, content: JSON.stringify({ ...source, id: 'first' }) },
+      { path: alias, content: JSON.stringify({ ...source, id: 'second' }) },
+    ]);
+    expect(issues).toEqual([
+      {
+        path: alias,
+        code: 'source.path.duplicate',
+        message: `Source path also supplied as '${path}'.`,
+      },
+    ]);
+  });
+
+  it('locates strict fulfillment validation at a custom source path', () => {
+    const model = createProcurementModel();
+    model.stories.push(createPaymentStory());
+    const files = serializeDomainModel(model);
+    const file = files.at(-1)!;
+    file.path = 'fulfillment-stories/nested/custom-payment.json';
+    const source = storySources(model).fulfillmentStories[0]!;
+    source.steps.push({
+      id: 'inspect',
+      actorRef: source.steps[0]!.actorRef,
+      activity: 'Inspect unrelated evidence',
+      operation: 'list',
+      scope: 'own',
+      evidenceRef: '00000000-0000-4000-8000-000000000001',
     });
-    const composed = serializeDomainModel(model);
-    expect(composed.at(-1)?.path).toBe('journeys/journey--checkout.json');
-    expect(parseModelSourceFiles(composed, { validate: true })).toMatchObject({
-      issues: [],
-      document: { journeys: model.journeys },
+    file.content = JSON.stringify(source);
+    expect(parseModelSourceFiles(files).issues).toEqual([]);
+    expect(
+      parseModelSourceFiles(files, { validate: true }).issues,
+    ).toContainEqual({
+      path: file.path,
+      code: 'story.reference',
+      message: expect.stringMatching(
+        /^fulfillmentStories\[0\]\.steps\[3\]\.evidenceRef: Expected evidence owned by this context/,
+      ),
     });
-    files[0]!.content = JSON.stringify({
-      ...model.manifest,
-      version: '1.0.0',
-    });
+  });
+
+  it('does not load a story from the wrong source directory', () => {
+    const path = 'domain-stories/misfiled.json';
+    const { issues } = parseModelSourceFiles([
+      ...serializeDomainModel(createProcurementModel()),
+      { path, content: '{"type":"business_story","id":"misfiled"}' },
+    ]);
+    expect(issues).toEqual([
+      {
+        path,
+        code: 'story.source.type',
+        message:
+          "Story document type 'business_story' belongs in 'business-stories/'.",
+      },
+    ]);
+  });
+
+  it('strictly rejects a legacy domain step in the surviving directory', () => {
+    const path = 'domain-stories/custom.json';
+    const { issues } = parseModelSourceFiles(
+      [
+        ...serializeDomainModel(createProcurementModel()),
+        {
+          path,
+          content: JSON.stringify({
+            type: 'domain_story',
+            id: 'publish',
+            title: '出版',
+            contextRef: 'catalog',
+            rootEntityRef: 'column',
+            inputs: {},
+            steps: [
+              {
+                id: 'draft',
+                activity: '建草稿',
+                operation: 'create',
+                entityRef: 'column',
+                actorRef: 'publisher',
+                actingRoleRef: 'publisher',
+              },
+            ],
+          }),
+        },
+      ],
+      { validate: false },
+    );
+    expect(issues).toEqual([
+      {
+        path,
+        code: 'story.shape',
+        message: 'steps[0]: Unrecognized key: "actingRoleRef"',
+      },
+    ]);
+  });
+
+  it('diagnoses unrecognized manifest fields', () => {
+    const model = createProcurementModel();
+    const files = serializeDomainModel(model);
+    files[0]!.content = JSON.stringify({ ...model.manifest, version: '1.0.0' });
     expect(parseModelSourceFiles(files).issues).toEqual([
       { path: 'model.json', message: 'Unrecognized key: "version"' },
     ]);

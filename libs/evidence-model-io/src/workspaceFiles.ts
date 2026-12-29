@@ -1,6 +1,9 @@
 import { lstatSync, opendirSync, realpathSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { MODEL_MANIFEST_PATH } from '@evidence/model-core';
+import {
+  MODEL_MANIFEST_PATH,
+  MODEL_STORY_SOURCE_TREES,
+} from '@evidence/model-core';
 import type { ZodType } from 'zod';
 import { writeFileAtomically } from './adapters/atomicIo.js';
 
@@ -13,9 +16,9 @@ export const WORKSPACE_RELATIVE_PATHS = {
   evidenceDir,
   modelDir,
   rulesDir: `${modelDir}/rules`,
-  readStoriesDir: `${modelDir}/read-stories`,
-  domainStoriesDir: `${modelDir}/domain-stories`,
-  journeysDir: `${modelDir}/journeys`,
+  businessStoriesDir: `${modelDir}/${MODEL_STORY_SOURCE_TREES.business_story}`,
+  domainStoriesDir: `${modelDir}/${MODEL_STORY_SOURCE_TREES.domain_story}`,
+  fulfillmentStoriesDir: `${modelDir}/${MODEL_STORY_SOURCE_TREES.fulfillment_story}`,
   manifestFile: `${modelDir}/${MODEL_MANIFEST_PATH}`,
   configFile: `${evidenceDir}/config.json`,
   indexFile: `${evidenceDir}/INDEX.md`,
@@ -43,9 +46,9 @@ export function workspacePaths(rootPath: string) {
     root,
     evidence: absolute(relative.evidenceDir),
     model: absolute(relative.modelDir),
-    readStories: absolute(relative.readStoriesDir),
+    businessStories: absolute(relative.businessStoriesDir),
     domainStories: absolute(relative.domainStoriesDir),
-    journeys: absolute(relative.journeysDir),
+    fulfillmentStories: absolute(relative.fulfillmentStoriesDir),
     delivery: absolute(relative.deliveryDir),
     cache: absolute(relative.cacheDir),
     manifest: absolute(relative.manifestFile),

@@ -1,0 +1,31 @@
+{
+  "type": "domain_story",
+  "id": "read.business-buyers",
+  "title": "查阅企业买家名录",
+  "origin": "authored",
+  "contextRef": "bbf6ce40-b19b-5336-a961-ddd9c13a4851",
+  "rootEntityRef": "ba2a3f09-89e7-5b0c-af75-2d8ec552d8c7",
+  "inputs": {},
+  "steps": [
+    {
+      "id": "get-1",
+      "activity": "get-1",
+      "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+      "scope": "authorized",
+      "sequence": 1,
+      "operation": "list",
+      "readKind": "top_level_collection",
+      "entityRef": "ba2a3f09-89e7-5b0c-af75-2d8ec552d8c7"
+    },
+    {
+      "id": "get-2",
+      "activity": "get-2",
+      "actorRef": "59a508ab-7eb2-532e-996f-6de929a06d52",
+      "scope": "authorized",
+      "sequence": 2,
+      "operation": "read",
+      "readKind": "canonical_detail",
+      "entityRef": "ba2a3f09-89e7-5b0c-af75-2d8ec552d8c7"
+    }
+  ]
+}

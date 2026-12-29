@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyStorySources, storySources } from '@evidence/model-core';
 import {
   createPaymentStory,
   createProcurementModel,
@@ -84,8 +85,13 @@ describe('model publication journal', () => {
     before = await readModelDirectory(root);
     next = structuredClone(before.document);
     next.manifest.name = 'New model';
-    next.stories[0]!.id = 'revised-payment';
-    next.journeys[0]!.rootStoryId = 'revised-payment';
+    const sources = storySources(next);
+    sources.fulfillmentStories[0]!.id = 'revised-payment';
+    const business = sources.businessStories[0]!;
+    if (business.assembly) business.assembly.rootStoryRef = 'revised-payment';
+    for (const scene of business.scenes)
+      if (scene.kind === 'fulfillment') scene.storyRef = 'revised-payment';
+    applyStorySources(next, sources);
     journeyFile = join(root, before.sourcePaths.get('finance')!);
     await writeFile(join(root, '.next.json'), JSON.stringify(next));
   });
@@ -154,7 +160,8 @@ describe('model publication journal', () => {
       committed: true,
     });
     const after = await readModelDirectory(root);
-    expect(after.document).toEqual(next);
+    expect(after.document.manifest).toEqual(next.manifest);
+    expect(storySources(after.document)).toEqual(storySources(next));
     expect(after.sourceDigest).toBe(expected);
     expect(after.issues).toEqual([]);
   });

@@ -52,6 +52,7 @@
         "inputs": [
           "...",
           "{workspaceRoot}/libs/evidence-schema/tests/fixtures/**/*",
+          "{workspaceRoot}/libs/evidence-schema/tests/story-design/**/*",
           "{workspaceRoot}/libs/evidence-schema/schemas/*.schema.json"
         ]
       },

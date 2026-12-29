@@ -1,4 +1,11 @@
-import { isRuleClockBinding, type DomainModelDocument } from '@evidence/schema';
+import {
+  expectedStoryRejectionStatus,
+  isRuleClockBinding,
+  isStoryNavigationRead,
+  isStoryValueOfType,
+  storyDependencyOutputs,
+  type DomainModelDocument,
+} from '@evidence/schema';
 import {
   indexAggregateOwnerParties,
   rootedAggregateRefs,
@@ -6,12 +13,32 @@ import {
   type RootedParticipant,
 } from '../queries/domainHierarchy.js';
 import { addIssue, type IssueContext } from './modelIndex.js';
+import { isStoryInputResource } from './storyInputResource.js';
+import type { SourceIndex } from './validateStorySources.js';
+
+interface DomainInstance {
+  entityRef: string;
+  parent?: DomainInstance;
+  deleted?: true;
+}
+
+function isLive(instance: DomainInstance | undefined): boolean {
+  if (!instance) return false;
+  for (
+    let current: DomainInstance | undefined = instance;
+    current;
+    current = current.parent
+  )
+    if (current.deleted) return false;
+  return true;
+}
 
 export function validateDomainStories(
   document: DomainModelDocument,
   ctx: IssueContext,
   ids: Set<string>,
   hierarchyOf: ReturnType<typeof indexDomainHierarchies>,
+  sources: SourceIndex,
 ) {
   const entities = new Map(
     document.entities.map((entity) => [entity.id, entity]),
@@ -129,12 +156,48 @@ export function validateDomainStories(
       !context.rootRefs?.includes(story.rootEntityRef)
     )
       issue(['rootEntityRef'], 'Expected a root in this domain context.');
-    const prior = new Map<string, { entityRef: string; lineage: string[] }>();
-    const deleted = new Set<string>();
+    const prior = new Map<string, DomainInstance>();
+    const projected = sources.get(story.id);
+    if (story.prerequisites?.length && projected) {
+      interface ImportedInstance {
+        readonly ref: string;
+        readonly type: string;
+        readonly parent?: ImportedInstance;
+      }
+      const imported = new Map<string, DomainInstance>();
+      function intern({ ref, type, parent }: ImportedInstance): DomainInstance {
+        let instance = imported.get(ref);
+        if (!instance) {
+          instance = {
+            entityRef: type,
+            ...(parent && { parent: intern(parent) }),
+          };
+          imported.set(ref, instance);
+        }
+        return instance;
+      }
+      for (const [alias, instance] of storyDependencyOutputs(
+        projected,
+        sources,
+      ))
+        prior.set(alias, intern(instance));
+    }
+    for (const [j, input] of (story.inputs ?? []).entries()) {
+      const ref = `input.${input.sourceId ?? input.id}`;
+      if (prior.has(ref)) issue(['inputs', j, 'id'], 'Duplicate input ID.');
+      if (!isStoryInputResource(entities.get(input.entityRef)))
+        issue(
+          ['inputs', j, 'entityRef'],
+          'Expected a resource or evidence input.',
+        );
+      prior.set(ref, { entityRef: input.entityRef });
+    }
+    const stepIds = new Set<string>();
     for (const [j, step] of story.steps.entries()) {
       const fail = (key: string, message: string) =>
         issue(['steps', j, key], message);
-      if (prior.has(step.id)) fail('id', 'Duplicate step ID.');
+      if (stepIds.has(step.id)) fail('id', 'Duplicate step ID.');
+      stepIds.add(step.id);
       const entity = entities.get(step.entityRef),
         role = entities.get(step.actingRoleRef),
         participant = rooted.get(step.entityRef);
@@ -146,45 +209,84 @@ export function validateDomainStories(
         fail('entityRef', 'Expected a participant in this aggregate.');
         continue;
       }
+      const query = step.operation === 'read' || step.operation === 'list';
+      const navigates = isStoryNavigationRead(step);
+      const rejection = expectedStoryRejectionStatus(step);
       if (
         role?.category !== 'role' ||
         role.kind !== 'party' ||
-        role.contextRef !== story.contextRef ||
-        (step.operation !== 'read' && !entity.roleRefs?.includes(role.id))
+        (!query &&
+          (role.contextRef !== story.contextRef ||
+            (rejection !== 403 && !entity.roleRefs?.includes(role.id))))
       )
         fail(
           'actingRoleRef',
           'Expected an authorized party role in this domain.',
         );
-      const create = step.operation === 'create';
-      const key = create ? 'parentStepRef' : 'targetStepRef';
-      const needed = create ? participant.parentRef : entity.id;
+      for (const [k, denied] of (step.deniedActorRefs ?? []).entries())
+        if (entities.get(denied)?.category !== 'role')
+          issue(
+            ['steps', j, 'deniedActorRefs', k],
+            `Unknown denied role '${denied}'.`,
+          );
+      const creates = step.operation === 'create';
+      const addressesParent = creates || step.operation === 'list';
+      const key = addressesParent ? 'parentStepRef' : 'targetStepRef';
+      const needed = addressesParent ? participant.parentRef : entity.id;
+      const lookup = (ref: string) =>
+        prior.get(
+          ref.startsWith(`${story.id}#`) ? ref.slice(story.id.length + 1) : ref,
+        );
       const ref = step[key];
-      const source = ref ? prior.get(ref) : undefined;
+      const source = ref ? lookup(ref) : undefined;
+      const contextualNavigation =
+        step.operation === 'list' &&
+        ref === undefined &&
+        step.readKind === 'contextual_collection' &&
+        (step.halRel !== undefined || !!story.prerequisites?.length);
       if (
-        (create ? step.targetStepRef : step.parentStepRef) !== undefined ||
-        (needed ? source?.entityRef !== needed : ref !== undefined) ||
-        source?.lineage.some((id) => deleted.has(id))
+        (addressesParent ? step.targetStepRef : step.parentStepRef) !==
+          undefined ||
+        (!contextualNavigation &&
+          (navigates
+            ? ref !== undefined && !isLive(source)
+            : needed
+              ? source?.entityRef !== needed || !isLive(source)
+              : ref !== undefined))
       )
         fail(
           key,
-          'Expected a live earlier step for the addressed participant.',
+          'Expected a live input or earlier step for the addressed participant.',
         );
-      const values = Object.keys(step.values ?? {});
-      if (step.operation === 'read' || step.operation === 'delete') {
+      for (const [name, ref] of Object.entries(step.uses ?? {}))
+        if (!isLive(lookup(ref)))
+          issue(
+            ['steps', j, 'uses', name],
+            `Expected a live input or earlier step at '${ref}'.`,
+          );
+      const values = Object.entries(step.values ?? {});
+      if (query || step.operation === 'delete') {
         if (values.length)
-          fail('values', 'Reads and deletes do not take a request body.');
+          fail('values', 'Queries and deletes do not take a request body.');
       } else {
         const derived = derivations.get(entity.id);
-        for (const name of values) {
-          const ruleRef =
-            derived?.get(name) ??
-            entity.attributes?.find((attribute) => attribute.name === name)
-              ?.derivedByRuleRef;
+        for (const [name, value] of values) {
+          const attribute = entity.attributes?.find(
+            (item) => item.name === name,
+          );
+          const ruleRef = derived?.get(name) ?? attribute?.derivedByRuleRef;
           if (ruleRef !== undefined)
             issue(
               ['steps', j, 'values', name],
               `Derived field '${name}' is computed by '${ruleRef}', not a story input.`,
+            );
+          else if (
+            !attribute ||
+            !isStoryValueOfType(value, attribute.valueType)
+          )
+            issue(
+              ['steps', j, 'values', name],
+              `Unknown or invalid field '${name}'.`,
             );
         }
         const clockRule = clockRules.get(entity.id);
@@ -194,12 +296,18 @@ export function validateDomainStories(
             `An explicit business clock is required by '${clockRule}'.`,
           );
       }
-      const chain = source?.lineage ?? [];
-      if (step.operation === 'delete') deleted.add(chain.at(-1) ?? step.id);
-      prior.set(step.id, {
-        entityRef: entity.id,
-        lineage: create ? [...chain, step.id] : chain,
-      });
+      if (rejection !== undefined) continue;
+      if (step.operation === 'delete') {
+        if (source?.entityRef === entity.id) source.deleted = true;
+      } else if (creates || navigates) {
+        const parent =
+          !navigates || source?.entityRef === participant.parentRef
+            ? source
+            : undefined;
+        prior.set(step.id, { entityRef: entity.id, parent });
+      } else if (step.operation !== 'list' && source?.entityRef === entity.id) {
+        prior.set(step.id, source);
+      }
     }
   }
   for (const [i, journey] of document.journeys.entries())

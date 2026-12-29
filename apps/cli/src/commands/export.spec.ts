@@ -290,6 +290,7 @@ it('leaves previous output intact if acceptance compilation fails', async () => 
   const before = readFileSync(suite, 'utf8');
   const broken = (await readModelDirectory(source)).document;
   broken.stories = [];
+  broken.readStories = [];
   await writeModelDirectory(paths.model, broken);
   expect(await dispatch(['export'], context())).toBe(1);
   expect(readFileSync(suite, 'utf8')).toBe(before);
@@ -886,22 +887,26 @@ it('records the GitHub opt-out during initialization', async () => {
 });
 
 it('syncs read sources idempotently and preserves authored bytes', async () => {
-  const reads = path.join(paths.model, 'read-stories');
-  const name = path.join(reads, readdirSync(reads)[0]!);
-  const original = JSON.parse(readFileSync(name, 'utf8'));
+  const reads = path.join(paths.model, 'fulfillment-stories');
+  const original = readdirSync(reads)
+    .map((name) => JSON.parse(readFileSync(path.join(reads, name), 'utf8')))
+    .find((story) => story.origin === 'ai_derived');
   const authored = {
     ...original,
     id: 'read.audit',
     origin: 'authored',
     steps: [original.steps[0]],
   };
-  const file = path.join(reads, 'read-story--audit.json');
+  const file = path.join(reads, 'fulfillment-story--audit.json');
   const bytes = JSON.stringify(authored) + '\n';
   writeFileSync(file, bytes);
   const sync = ['story', 'sync-reads'];
   expect(await dispatch(sync, context())).toBe(0);
   const first = await readModelDirectory(paths.model);
-  expect(first.document.readStories).toContainEqual(authored);
+  expect(first.issues).toEqual([]);
+  expect(first.document.readStories).toContainEqual(
+    expect.objectContaining({ id: authored.id, origin: 'authored' }),
+  );
   expect(await dispatch(sync, context())).toBe(0);
   expect((await readModelDirectory(paths.model)).files).toEqual(first.files);
   expect(readFileSync(file, 'utf8')).toBe(bytes);

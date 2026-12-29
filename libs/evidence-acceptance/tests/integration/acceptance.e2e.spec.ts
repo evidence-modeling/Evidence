@@ -314,7 +314,7 @@ describe(
     });
     it('keeps the distributed story JSON Schema aligned with authored steps', async () => {
       const schemaPath = new URL(
-        '../../../evidence-schema/schemas/story.schema.json',
+        '../../../evidence-schema/schemas/fulfillment-story.schema.json',
         import.meta.url,
       );
       const schema = JSON.parse(readFileSync(schemaPath, 'utf8'));
@@ -322,11 +322,14 @@ describe(
         strict: false,
         validateFormats: false,
       }).compile(schema);
-      const { document, issues } = await readModelDirectory(model);
+      const { files, issues } = await readModelDirectory(model);
       expect(issues).toEqual([]);
-      for (const story of document.stories)
+      const stories = files
+        .filter((file) => file.path.startsWith('fulfillment-stories/'))
+        .map((file) => JSON.parse(file.content));
+      for (const story of stories)
         expect(validate(story), JSON.stringify(validate.errors)).toBe(true);
-      const story = document.stories[0]!;
+      const story = stories.find((item) => item.steps[0].operation === 'issue');
       const invalid = { ...story, steps: [{ ...story.steps[0], inputs: {} }] };
       expect(validate(invalid)).toBe(false);
     });

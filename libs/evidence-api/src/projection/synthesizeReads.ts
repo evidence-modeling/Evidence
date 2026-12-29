@@ -168,7 +168,10 @@ export function synthesizeReadStories(
       if (!actorRef) throw new Error(`缺少查阅角色 ${route.path}`);
       const sequence = story.steps.length + 1;
       const source =
-        target?.storyId === owner && !flow?.journey && !link
+        kind !== 'top_level_collection' &&
+        target?.storyId === owner &&
+        !flow?.journey &&
+        !link
           ? target?.ref
           : undefined;
       story.steps.push({

@@ -3,6 +3,7 @@ import { withStagedOutputs, writeFileAtomically } from './atomicIo.js';
 import {
   committedModelDigest,
   isModelSourcePath,
+  isStorySourcePath,
   ModelSourceChangedError,
   readModelRootFiles,
   readStableModelRoot,
@@ -18,6 +19,7 @@ import {
   parseModelSourceFiles,
   serializeDomainModel,
   type ModelSourceFile,
+  type ModelSourceIssue,
   type ModelSourceParseResult,
 } from '@evidence/model-core';
 import { equalJsonData, type DomainModelDocument } from '@evidence/schema';
@@ -28,12 +30,12 @@ export interface WriteModelResult {
   removed: string[];
 }
 
-function sameDomainStory(
+function sameStorySource(
   path: string,
   current: string | undefined,
   content: string,
 ) {
-  if (!current || !path.startsWith('domain-stories/')) return false;
+  if (!current || !isStorySourcePath(path)) return false;
   try {
     return equalJsonData(JSON.parse(current), JSON.parse(content));
   } catch {
@@ -91,6 +93,16 @@ function parseOrderedModelFiles(files: ModelSourceFile[]) {
   return parseModelSourceFiles(
     files.sort((a, b) => a.path.localeCompare(b.path)),
   );
+}
+
+function assertValidStorySources(issues: readonly ModelSourceIssue[]): void {
+  const storyIssues = issues.filter(
+    ({ path, code }) => isStorySourcePath(path) || code?.startsWith('story.'),
+  );
+  if (storyIssues.length)
+    throw new Error(
+      storyIssues.map(({ path, message }) => `${path}: ${message}`).join('\n'),
+    );
 }
 
 export type ModelDirectorySnapshot = Pick<
@@ -162,30 +174,24 @@ export async function writeModelDirectory(
     expectedFiles?: readonly ModelSourceFile[];
   } = {},
 ): Promise<WriteModelResult> {
-  return writeModelFiles(
-    root,
-    serializeDomainModel(document, options),
-    options.expectedFiles,
-  );
-}
-
-async function writeModelFiles(
-  root: string,
-  files: readonly ModelSourceFile[],
-  expectedFiles?: readonly ModelSourceFile[],
-): Promise<WriteModelResult> {
+  // Preflight current sources before computing any replacements or removals.
+  const existing = await readModelRootFiles(root);
+  const current = parseModelSourceFiles(existing);
+  assertValidStorySources(current.issues);
+  const expected =
+    options.expectedFiles &&
+    new Map(options.expectedFiles.map(({ path, content }) => [path, content]));
+  for (const file of existing)
+    assertExpected(file.path, file.content, expected);
+  const files = serializeDomainModel(document, {
+    sortKeys: options.sortKeys,
+    sourcePaths: current.sourcePaths,
+  });
+  assertValidStorySources(parseModelSourceFiles(files).issues);
+  for (const file of files) await assertSourceFile(root, file.path);
   const desired = new Set(files.map((file) => file.path));
   const written: string[] = [];
   const unchanged: string[] = [];
-
-  // Preflight all managed trees and destinations before the first write.
-  const existing = await readModelRootFiles(root);
-  for (const file of files) await assertSourceFile(root, file.path);
-  const expected =
-    expectedFiles &&
-    new Map(expectedFiles.map(({ path, content }) => [path, content]));
-  for (const file of existing)
-    assertExpected(file.path, file.content, expected);
 
   for (const file of files) {
     const absolute = path.join(root, file.path);
@@ -195,7 +201,7 @@ async function writeModelFiles(
 
     if (
       current === file.content ||
-      sameDomainStory(file.path, current, file.content)
+      sameStorySource(file.path, current, file.content)
     ) {
       unchanged.push(file.path);
       continue;
@@ -217,6 +223,19 @@ async function writeModelFiles(
   return { written, unchanged, removed };
 }
 
+function isDerivedRead(path: string, content: string): boolean {
+  if (!isStorySourcePath(path)) return false;
+  const story = JSON.parse(content);
+  return (
+    (story.type === 'domain_story' || story.type === 'fulfillment_story') &&
+    story.origin === 'ai_derived' &&
+    story.steps.every(
+      ({ operation }: { operation: string }) =>
+        operation === 'read' || operation === 'list',
+    )
+  );
+}
+
 /** Stage and verify one guarded publication for all changed model sources. */
 export async function commitModelDirectory(
   modelDirectory: string,
@@ -225,10 +244,13 @@ export async function commitModelDirectory(
     expectedDigest,
     sourcePaths,
     transaction,
+    derivedReadsOnly = false,
   }: {
     expectedDigest?: string;
     sourcePaths?: ReadonlyMap<string, string>;
     transaction?: ModelTransactionOptions;
+    /** Maintenance may only add, replace or remove purely generated query sources. */
+    derivedReadsOnly?: boolean;
   } = {},
 ): Promise<
   WriteModelResult & {
@@ -243,25 +265,42 @@ export async function commitModelDirectory(
     (expectedDigest !== undefined && expectedDigest !== current.digest)
   ) {
     throw new ModelSourceChangedError(
-      'WORKSPACE_CHANGED: 磁盘上的模型已变更，请先从磁盘重新加载。',
+      [
+        'WORKSPACE_CHANGED: 磁盘上的模型已变更，请先从磁盘重新加载。',
+        ...current.issues.map(({ path, message }) => `${path}: ${message}`),
+      ].join('\n'),
     );
   }
   const previous = new Map(
     current.files.map((file) => [file.path, file.content]),
   );
   const retainedDigests = new Map<string, string>();
-  const desired = serializeDomainModel(document, { sourcePaths });
+  const desired = serializeDomainModel(document, {
+    sourcePaths: sourcePaths ?? current.sourcePaths,
+  });
   const written: string[] = [];
   const unchanged: string[] = [];
   const staged: { file: string; content: string | null }[] = [];
   for (const file of desired) {
     const content = previous.get(file.path);
     previous.delete(file.path);
+    if (derivedReadsOnly && content !== file.content) {
+      const managed = isDerivedRead(file.path, file.content);
+      if (
+        content === undefined
+          ? !managed
+          : managed !== isDerivedRead(file.path, content)
+      )
+        throw new Error(
+          `Cannot replace ${file.path} during read synchronization`,
+        );
+      if (!managed) file.content = content!;
+    }
     if (
       content === file.content ||
-      sameDomainStory(file.path, content, file.content)
+      sameStorySource(file.path, content, file.content)
     ) {
-      // Unedited domain stories retain their existing on-disk formatting.
+      // Unedited story sources retain their existing on-disk formatting.
       file.content = content!;
       retainedDigests.set(file.path, current.fileDigests[file.path]!);
       unchanged.push(file.path);
@@ -271,8 +310,11 @@ export async function commitModelDirectory(
     }
   }
   const removed = [...previous.keys()];
-  for (const relative of removed)
+  for (const relative of removed) {
+    if (derivedReadsOnly && !isDerivedRead(relative, previous.get(relative)!))
+      throw new Error(`Cannot remove ${relative} during read synchronization`);
     staged.push({ file: relative, content: null });
+  }
 
   const saved = parseOrderedModelFiles(desired);
   if (saved.issues.length)

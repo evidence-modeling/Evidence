@@ -77,7 +77,11 @@ const structuralCode = (
       : 'relationship.shape';
   }
   if (collection === 'journeys') return 'journey.shape';
-  if (collection === 'stories') return 'story.shape';
+  if (collection === 'stories' || collection === 'fulfillmentStories')
+    return 'story.shape';
+  if (collection === 'businessStories') return 'businessStory.invalid';
+  if (collection === 'domainStories') return 'domainStory.invalid';
+  if (collection === 'readStories') return 'readStory.invalid';
   if (collection === 'rules') {
     if (field === 'resultType') return 'rule.resultType';
     if (field === 'trigger' && path.length === 3) {

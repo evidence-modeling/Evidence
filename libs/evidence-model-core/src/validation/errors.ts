@@ -21,6 +21,8 @@ export type ValidationCode =
   | EntityPlacementCode
   | 'readStory.invalid'
   | 'domainStory.invalid'
+  | 'businessStory.invalid'
+  | 'story.permissionConflict'
   | 'entity.domainHierarchy.unrooted'
   | 'document.shape'
   | 'manifest.field'

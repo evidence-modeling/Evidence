@@ -1,0 +1,43 @@
+{
+  "id": "order-from-quotation-procurement-negotiation",
+  "title": "经询价报价签约：商品询价磋商",
+  "type": "fulfillment_story",
+  "contextRef": "ea3e7c8c-c206-54ff-9e24-23a1437d3789",
+  "inputs": {},
+  "kind": "primary",
+  "steps": [
+    {
+      "id": "inquire",
+      "actorRef": "afcb98fa-15d1-5ab4-9b33-78b41085755d",
+      "activity": "发出",
+      "targetActorRef": "bcf7ec24-960e-5c7d-b93e-c00e2744e37b",
+      "asOf": "2026-07-02T09:00:00Z",
+      "narration": "询价方（采购企业）向报价方（供货企业）发出《商品询价书》，询问货号 cotton-01 的12件商品如何计价。询价截止时间为7月5日 09:00（UTC）。",
+      "operation": "issue",
+      "evidenceRef": "c63aa53d-78a7-5476-b9f8-ea0ecdef5d46",
+      "basedOn": [],
+      "values": {
+        "id": "order-from-quotation-inquire",
+        "sku": "cotton-01",
+        "quantity": 12
+      },
+      "sequence": 1
+    },
+    {
+      "id": "quote",
+      "actorRef": "bcf7ec24-960e-5c7d-b93e-c00e2744e37b",
+      "activity": "提交",
+      "targetActorRef": "afcb98fa-15d1-5ab4-9b33-78b41085755d",
+      "asOf": "2026-07-02T11:00:00Z",
+      "narration": "报价方就《商品询价书》向询价方提交《商品报价单》，每件12.50元，12件共150元。报价有效至7月4日 11:00（UTC）。",
+      "operation": "issue",
+      "evidenceRef": "96dffcf3-4679-57fa-b68e-fb7b80619f3d",
+      "basedOn": ["inquire"],
+      "values": {
+        "id": "order-from-quotation-quote",
+        "unit_price_minor": 1250
+      },
+      "sequence": 2
+    }
+  ]
+}

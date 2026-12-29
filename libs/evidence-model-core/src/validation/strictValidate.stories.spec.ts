@@ -25,10 +25,10 @@ import { standardTimes } from '../../tests/support/strictValidation.js';
 const step: StoryStepAST = {
   id: 'pay',
   sequence: 1,
-  actorRef: '9e7cfa2e-e7ed-5fc0-8b6a-750c12ec6634',
+  actorRef: '22667a55-c54f-56d5-a518-5e0c4b24d730',
   activity: '发起',
   workObjectRef: '05d382d1-d743-5da3-8985-3f8277790a2c',
-  targetActorRef: '22667a55-c54f-56d5-a518-5e0c4b24d730',
+  targetActorRef: '9e7cfa2e-e7ed-5fc0-8b6a-750c12ec6634',
   asOf: '2026-03-31T10:00:00Z',
   basedOn: [],
   values: {
@@ -663,7 +663,7 @@ describe('domain story validation', () => {
       { asOf: '2026-02-30T00:00:00Z' },
       { values: cycle },
       { values: { amount: Infinity } },
-      { expect: { error: true } },
+      { expect: { error: Infinity } },
       { basedOn: ['a', 'a'] },
       { expectedStatus: 201.5 },
     ])
@@ -780,6 +780,7 @@ describe('breach branch constraints', () => {
           steps: [
             {
               ...step,
+              actorRef: evidence.responsibleRoleRef!,
               workObjectRef: evidence.id,
               values: {
                 payment_number: 'P-1',

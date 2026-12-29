@@ -1,8 +1,13 @@
-import type {
-  DomainModelDocument,
-  ReadStoryAST,
-  ReadStoryStep,
+import {
+  expectedStoryRejectionStatus,
+  storyDependencyOutputs,
+  type DomainStory,
+  type FulfillmentStory,
+  type DomainModelDocument,
+  type ReadStoryAST,
+  type ReadStoryStep,
 } from '@evidence/schema';
+import { storySources } from '../story/storySources.js';
 
 type ReadStorySource =
   | { readonly kind: 'prerequisite'; readonly entityRef: string }
@@ -23,13 +28,11 @@ interface ReadStoryPrerequisiteIssue {
 
 /** Resolve source references in sequence order while retaining the document's indices. */
 export function createReadStoryResolver(
-  model: Pick<DomainModelDocument, 'stories' | 'domainStories' | 'journeys'>,
+  model: DomainModelDocument,
+  systems?: ReadonlyMap<string, DomainStory | FulfillmentStory>,
 ) {
-  const providers = new Map(
-    [...model.stories, ...(model.domainStories ?? []), ...model.journeys].map(
-      (story) => [story.id, story],
-    ),
-  );
+  const issuers = new Map(model.stories.map((story) => [story.id, story]));
+  const assemblies = new Map(model.journeys.map((story) => [story.id, story]));
 
   return (
     story: ReadStoryAST,
@@ -37,70 +40,93 @@ export function createReadStoryResolver(
     readonly steps: readonly Readonly<ResolvedReadStoryStep>[];
     readonly prerequisiteIssues: readonly ReadStoryPrerequisiteIssue[];
   } => {
-    const prerequisites = story.prerequisites ?? [];
+    const issuer = story.fulfillmentStoryRef
+      ? issuers.get(story.fulfillmentStoryRef)
+      : undefined;
+    const fork = issuer?.forkedFrom ?? story.forkedFrom;
+    const dependencies = issuer?.prerequisites ?? story.prerequisites ?? [];
+    const prerequisites = fork ? [...dependencies, fork] : dependencies;
     const prerequisiteIssues: ReadStoryPrerequisiteIssue[] = [];
     const sources = new Map<string, ReadStorySource>();
-    const prefixes = new Set<string>();
-    for (const [index, { storyId, stepId, alias }] of prerequisites.entries()) {
-      const provider = providers.get(storyId);
-      const prefix = alias ?? storyId;
-      const duplicate = prefixes.has(prefix);
-      prefixes.add(prefix);
-      if (!provider || duplicate) {
-        prerequisiteIssues.push({
-          index,
-          storyId,
-          prefix,
-          reason: provider ? 'invalid' : 'missing',
-        });
-        continue;
+    if (prerequisites.length) {
+      if (!systems) {
+        const set = storySources(model);
+        systems = new Map<string, DomainStory | FulfillmentStory>(
+          [...set.domainStories, ...set.fulfillmentStories].map((entry) => [
+            entry.id,
+            entry,
+          ]),
+        );
       }
-      const steps =
-        provider.type === 'story' && provider.fixtures?.length
-          ? [...provider.fixtures, ...provider.steps]
-          : 'steps' in provider
-            ? provider.steps
-            : [];
-      const end =
-        stepId === undefined
-          ? steps.length
-          : steps.findIndex((step) => step.id === stepId) + 1;
-      if (stepId !== undefined && end === 0) {
-        prerequisiteIssues.push({ index, storyId, prefix, reason: 'invalid' });
-        continue;
+      const prefixes = new Set([story.id]);
+      for (const [index, dependency] of prerequisites.entries()) {
+        const { storyId, stepId } = dependency;
+        const prefix = ('alias' in dependency && dependency.alias) || storyId;
+        const provider = systems.get(storyId);
+        const assembly = assemblies.get(storyId);
+        let reason: ReadStoryPrerequisiteIssue['reason'] | undefined;
+        if (!provider && !assembly) reason = 'missing';
+        else if (
+          prefixes.has(prefix) ||
+          (stepId !== undefined &&
+            !provider?.steps.some(({ id }) => id === stepId) &&
+            !(
+              provider?.type === 'fulfillment_story' &&
+              provider.fixtures?.some(({ id }) => id === stepId)
+            ))
+        )
+          reason = 'invalid';
+        else if (assembly?.status === 'NEEDS_REBIND') reason = 'needsRebind';
+        prefixes.add(prefix);
+        if (reason) prerequisiteIssues.push({ index, storyId, prefix, reason });
       }
-      if (provider.type === 'journey' && provider.status === 'NEEDS_REBIND') {
-        prerequisiteIssues.push({
-          index,
-          storyId,
-          prefix,
-          reason: 'needsRebind',
-        });
-        continue;
-      }
-      for (let i = 0; i < end; i++) {
-        const step = steps[i]!;
-        const source: ReadStorySource = {
-          kind: 'prerequisite',
-          entityRef:
-            'workObjectRef' in step ? step.workObjectRef : step.entityRef,
-        };
-        sources.set(`${prefix}#${step.id}`, source);
-        if (prerequisites.length === 1) sources.set(step.id, source);
+      const system = systems.get(story.id);
+      if (system) {
+        for (const [ref, { type }] of storyDependencyOutputs(system, systems))
+          sources.set(ref, { kind: 'prerequisite', entityRef: type });
       }
     }
-
+    for (const input of issuer?.inputs ?? story.inputs ?? [])
+      sources.set(`input.${input.sourceId ?? input.id}`, {
+        kind: 'prerequisite',
+        entityRef: input.entityRef,
+      });
+    for (const fixture of issuer?.fixtures ?? story.fixtures ?? [])
+      sources.set(fixture.id, {
+        kind: 'prerequisite',
+        entityRef: fixture.workObjectRef,
+      });
+    const issued = new Map(issuer?.steps.map((step) => [step.id, step]));
     const steps: ResolvedReadStoryStep[] = story.steps.map((step, index) => ({
       index,
       step,
       source: undefined,
     }));
-    steps.sort((a, b) => a.step.sequence - b.step.sequence);
+    steps.sort(
+      (a, b) =>
+        (a.step.sourcePosition ?? a.step.sequence) -
+        (b.step.sourcePosition ?? b.step.sequence),
+    );
     for (const entry of steps) {
       const { id, sourceStepRef } = entry.step;
-      if (sourceStepRef !== undefined)
-        entry.source = sources.get(sourceStepRef);
-      sources.set(id, { kind: 'read', index: entry.index });
+      if (sourceStepRef !== undefined) {
+        const ref = sourceStepRef.startsWith(`${story.id}#`)
+          ? sourceStepRef.slice(story.id.length + 1)
+          : sourceStepRef;
+        const fact = issued.get(ref);
+        if (!fact) entry.source = sources.get(ref);
+        else if (
+          expectedStoryRejectionStatus(fact) === undefined &&
+          (fact.sourcePosition ?? fact.sequence) <
+            (entry.step.sourcePosition ?? entry.step.sequence)
+        )
+          entry.source = {
+            kind: 'prerequisite',
+            entityRef: fact.workObjectRef,
+          };
+      }
+      if (expectedStoryRejectionStatus(entry.step) === undefined)
+        sources.set(id, { kind: 'read', index: entry.index });
     }
     return { steps, prerequisiteIssues };
   };

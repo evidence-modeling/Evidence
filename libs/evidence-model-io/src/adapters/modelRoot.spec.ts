@@ -58,6 +58,73 @@ describe('model source selection', () => {
     },
   );
 
+  it.skipIf(process.platform === 'win32')(
+    'rejects POSIX backslash filenames without overwriting their slash aliases',
+    async () => {
+      const document = createProcurementModel();
+      await writeModelDirectory(root, document);
+      const manifest = path.join(root, 'model.json');
+      const original = await readFile(manifest, 'utf8');
+      const nested = path.join(
+        root,
+        'business-stories',
+        'nested',
+        'story.json',
+      );
+      const literal = path.join(root, 'business-stories', 'nested\\story.json');
+      await mkdir(path.dirname(nested), { recursive: true });
+      const story = {
+        type: 'business_story',
+        title: 'Decision',
+        provenance: 'record',
+        inputs: {},
+        scenes: [
+          {
+            kind: 'narrative',
+            id: 'decide',
+            sectionId: 'decision',
+            title: 'Decision',
+            text: 'Approved.',
+          },
+        ],
+      };
+      const nestedBytes = JSON.stringify({ ...story, id: 'nested' });
+      const literalBytes = JSON.stringify({ ...story, id: 'literal' });
+      await writeFile(nested, nestedBytes);
+      await writeFile(literal, literalBytes);
+      document.manifest.name = 'Must not publish';
+      await expect(readModelRoot(root)).rejects.toThrow(
+        'contains a literal backslash',
+      );
+      await expect(writeModelDirectory(root, document)).rejects.toThrow(
+        'contains a literal backslash',
+      );
+      expect(await readFile(manifest, 'utf8')).toBe(original);
+      expect(await readFile(nested, 'utf8')).toBe(nestedBytes);
+      expect(await readFile(literal, 'utf8')).toBe(literalBytes);
+    },
+  );
+
+  it.each(['stories', 'read-stories', 'journeys'])(
+    'rejects a symlink in place of the retired %s directory',
+    async (directory) => {
+      const model = path.join(root, 'model');
+      await writeModelDirectory(model, createProcurementModel());
+      const outside = path.join(root, 'outside');
+      await mkdir(outside);
+      const legacy = path.join(outside, 'old.json');
+      await writeFile(legacy, '{}');
+      await symlink(outside, path.join(model, directory), 'junction');
+      await expect(readModelRoot(model)).rejects.toThrow(
+        `MODEL_UNSAFE_PATH: ${path.join(model, directory)} is not a directory`,
+      );
+      await expect(
+        writeModelDirectory(model, createProcurementModel()),
+      ).rejects.toThrow('MODEL_UNSAFE_PATH');
+      expect(await readFile(legacy, 'utf8')).toBe('{}');
+    },
+  );
+
   it('ignores files outside the model source trees without changing them', async () => {
     const model = path.join(root, 'model');
     await writeModelDirectory(model, createProcurementModel());

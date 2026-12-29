@@ -1032,9 +1032,9 @@ it('publishes expanded journey and story links, verifies both reports and preser
   const { document } = await readModelRoot(example.model);
   await initializeWorkspace(workspace.root, document);
 
-  const ids = await readdir(workspace.journeys);
+  const ids = await readdir(workspace.businessStories);
   expect(ids).toHaveLength(document.journeys.length);
-  const source = path.join(workspace.journeys, ids[0]!);
+  const source = path.join(workspace.businessStories, ids[0]!);
   const original = await readFile(source, 'utf8');
   const plan = await planWorkspaceDeliverables(workspace, document, {
     openapi: true,

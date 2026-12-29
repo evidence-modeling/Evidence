@@ -17,6 +17,7 @@ import path from 'node:path';
 import {
   MODEL_MANIFEST_PATH,
   MODEL_SOURCE_TREES,
+  RETIRED_MODEL_STORY_TREES,
   parseModelSourceFiles,
   type ModelSourceFile,
   type ModelSourceParseResult,
@@ -61,7 +62,7 @@ async function readModelRootFiles(root: string): Promise<ModelSourceFile[]> {
   } catch (error) {
     if (!isMissing(error)) throw error;
   }
-  for (const tree of MODEL_SOURCE_TREES)
+  for (const tree of [...MODEL_SOURCE_TREES, ...RETIRED_MODEL_STORY_TREES])
     for (const relative of await collectFiles(root, tree))
       if (relative.endsWith('.json'))
         files.push({

@@ -1,14 +1,19 @@
 import type { DomainModelDocument } from '@evidence/schema';
 import { createReadStoryResolver } from '../queries/readStorySources.js';
 import { addIssue, type IssueContext } from './modelIndex.js';
+import { isStoryInputResource } from './storyInputResource.js';
+import type { SourceIndex } from './validateStorySources.js';
 
 export function validateReadStories(
   model: DomainModelDocument,
   ctx: IssueContext,
   ids: Set<string>,
+  systems: SourceIndex,
 ) {
   const entities = new Map(model.entities.map((e) => [e.id, e]));
-  const resolveReadStory = createReadStoryResolver(model);
+  const resolveReadStory = createReadStoryResolver(model, systems);
+  const issuers = new Map(model.stories.map((story) => [story.id, story]));
+  const readIds = new Set<string>();
   for (const [i, story] of model.readStories.entries()) {
     const issue = (path: (string | number)[], message: string) =>
       addIssue(
@@ -18,8 +23,34 @@ export function validateReadStories(
         message,
         story.id,
       );
-    if (ids.has(story.id)) issue(['id'], 'Duplicate story ID.');
+    const owner =
+      story.fulfillmentStoryRef && issuers.get(story.fulfillmentStoryRef);
+    const grouped = !!owner && owner.id === story.id;
+    if (readIds.has(story.id) || (ids.has(story.id) && !grouped))
+      issue(['id'], 'Duplicate story ID.');
+    readIds.add(story.id);
     ids.add(story.id);
+    if (
+      story.fulfillmentStoryRef !== undefined &&
+      (!grouped ||
+        owner.primaryContextRef !== story.primaryContextRef ||
+        story.rootEntityRef !== undefined)
+    )
+      issue(
+        ['fulfillmentStoryRef'],
+        'Expected the same fulfillment story ID and context as the issue steps.',
+      );
+    const inputIds = new Set<string>();
+    for (const [j, input] of (story.inputs ?? []).entries()) {
+      const id = input.sourceId ?? input.id;
+      if (inputIds.has(id)) issue(['inputs', j, 'id'], 'Duplicate input ID.');
+      inputIds.add(id);
+      if (!isStoryInputResource(entities.get(input.entityRef)))
+        issue(
+          ['inputs', j, 'entityRef'],
+          'Expected a resource or evidence input.',
+        );
+    }
     if (entities.get(story.primaryContextRef)?.category !== 'context')
       issue(['primaryContextRef'], 'Unknown read context.');
     const { steps, prerequisiteIssues } = resolveReadStory(story);

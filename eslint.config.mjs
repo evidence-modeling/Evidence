@@ -328,6 +328,8 @@ export default defineConfig(
             '^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$',
             // Shared loopback provider, outside both CLI and desktop projects.
             '../../../../test-fixtures/piModel.mjs',
+            // Use the same schema design fixture for cross-scene execution tests.
+            '../../../evidence-schema/tests/story-design/xiqiao.js',
           ],
           depConstraints: [
             // Apps compose libraries; a library never reaches into an app.

@@ -4,16 +4,23 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  rename,
   rm,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BusinessStory } from '@evidence/schema';
 
-import { serializeDomainModel } from '@evidence/model-core';
 import {
+  applyStorySources,
+  serializeDomainModel,
+  storySources,
+} from '@evidence/model-core';
+import {
+  catalogIds,
   createPaymentStory,
   createCatalogModel,
   createProcurementModel,
@@ -104,9 +111,14 @@ describe('writeModelDirectory', () => {
     ];
     await writeModelDirectory(root, original);
     const before = await readModelDirectory(root);
-    const next = structuredClone(original);
-    next.stories[0]!.id = 'revised-payment';
-    next.journeys[0]!.rootStoryId = 'revised-payment';
+    const next = structuredClone(before.document);
+    const sources = storySources(next);
+    sources.fulfillmentStories[0]!.id = 'revised-payment';
+    const business = sources.businessStories[0]!;
+    if (business.assembly) business.assembly.rootStoryRef = 'revised-payment';
+    for (const scene of business.scenes)
+      if (scene.kind === 'fulfillment') scene.storyRef = 'revised-payment';
+    applyStorySources(next, sources);
     const journeyFile = join(root, before.sourcePaths.get('finance')!);
     const interrupted = vi.mocked(fs.renameSync);
     const rename = interrupted.getMockImplementation()!;
@@ -150,7 +162,7 @@ describe('writeModelDirectory', () => {
 
   it('commits against the original bytes of unchanged domain stories', async () => {
     const model = createCatalogModel();
-    const story = model.domainStories?.[0];
+    const story = storySources(model).domainStories[0];
     if (!story) throw new Error('Expected catalog domain story');
     const file = 'domain-stories/domain-story--publish.json';
     await writeModelDirectory(root, model);
@@ -187,37 +199,194 @@ describe('writeModelDirectory', () => {
     );
   });
 
-  it('preserves untouched domain story bytes and detects external changes', async () => {
+  it('retains custom paths and untouched domain story bytes', async () => {
     const model = createCatalogModel();
-    const file = 'domain-stories/domain-story--publish.json';
+    const source = storySources(model);
+    const file = 'domain-stories/catalog/custom-publish.json';
     await writeModelDirectory(root, model);
-    const bytes = JSON.stringify(model.domainStories![0]);
+    await mkdir(join(root, 'domain-stories/catalog'));
+    await rename(
+      join(root, 'domain-stories/domain-story--publish.json'),
+      join(root, file),
+    );
+    const bytes = JSON.stringify(source.domainStories[0]);
     await writeFile(join(root, file), bytes);
     const loaded = await readModelDirectory(root);
-    expect(loaded.document.domainStories).toEqual(model.domainStories);
+    expect(loaded.sourcePaths.get('publish')).toBe(file);
+    expect(storySources(loaded.document)).toEqual(source);
     expect((await writeModelDirectory(root, model)).unchanged).toContain(file);
     expect(await readFile(join(root, file), 'utf8')).toBe(bytes);
-    model.domainStories![0]!.title = '改版';
-    expect((await writeModelDirectory(root, model)).written).toEqual([file]);
+    source.domainStories[0]!.title = '改版';
+    applyStorySources(model, source);
+    expect((await commitModelDirectory(root, model)).written).toEqual([file]);
     await expect(
       writeModelDirectory(root, model, { expectedFiles: loaded.files }),
     ).rejects.toThrow(ModelSourceChangedError);
-    delete model.domainStories;
+    source.domainStories = [];
+    applyStorySources(model, source);
     expect((await writeModelDirectory(root, model)).removed).toEqual([file]);
   });
-  it('writes, updates and removes an individual story file', async () => {
+  it('writes, updates and removes an individual fulfillment source', async () => {
     const model = createProcurementModel();
     await writeModelDirectory(root, model);
     model.stories.push(createPaymentStory());
-    const path = 'stories/story--payment.json';
-    expect((await writeModelDirectory(root, model)).written).toEqual([path]);
+    const file = 'fulfillment-stories/fulfillment-story--payment.json';
+    expect((await writeModelDirectory(root, model)).written).toEqual([file]);
     model.stories[0]!.title = '申请付款';
-    expect((await writeModelDirectory(root, model)).written).toEqual([path]);
-    expect((await readModelDirectory(root)).document.stories).toEqual(
-      model.stories,
-    );
+    expect((await writeModelDirectory(root, model)).written).toEqual([file]);
+    const loaded = await readModelDirectory(root);
+    expect(loaded.document.stories[0]?.title).toEqual('申请付款');
+    expect(JSON.parse(await readFile(join(root, file), 'utf8'))).toMatchObject({
+      type: 'fulfillment_story',
+      title: '申请付款',
+    });
     model.stories = [];
-    expect((await writeModelDirectory(root, model)).removed).toEqual([path]);
+    expect((await writeModelDirectory(root, model)).removed).toEqual([file]);
+  });
+
+  it.each([
+    ['stories/nested/old.json', '{}'],
+    ['fulfillment-stories/misfiled.json', '{"type":"read_story","id":"old"}'],
+  ])(
+    'refuses to overwrite or remove retired story source %s',
+    async (file, bytes) => {
+      const model = createProcurementModel();
+      await writeModelDirectory(root, model);
+      const before = await readModelDirectory(root);
+      const absolute = join(root, file);
+      await mkdir(dirname(absolute), { recursive: true });
+      await writeFile(absolute, bytes);
+      const invalid = await readModelDirectory(root);
+      expect(invalid.issues).toEqual([
+        {
+          path: file,
+          code: 'story.source.retired',
+          message: expect.stringMatching(/Retired story/),
+        },
+      ]);
+      expect(invalid.sourceDigest).not.toBe(before.sourceDigest);
+      model.manifest.name = 'Do not publish';
+      await expect(writeModelDirectory(root, model)).rejects.toThrow(file);
+      await expect(commitModelDirectory(root, model)).rejects.toThrow(file);
+      expect((await readModelDirectory(root)).files).toEqual(invalid.files);
+      expect(await readFile(absolute, 'utf8')).toBe(bytes);
+
+      await rm(absolute);
+      expect((await commitModelDirectory(root, model)).written).toEqual([
+        'model.json',
+      ]);
+    },
+  );
+
+  it('does not retain a story path when its ID is reused by a rule', async () => {
+    const model = createProcurementModel();
+    const rule = model.rules.find(({ id }) => id === 'rule.payment-completed')!;
+    model.rules = model.rules.filter(({ id }) => id !== rule.id);
+    const source = storySources(model);
+    source.businessStories.push({
+      type: 'business_story',
+      id: rule.id,
+      title: 'Decision',
+      provenance: 'record',
+      inputs: {},
+      scenes: [
+        {
+          kind: 'narrative',
+          id: 'decide',
+          sectionId: 'decision',
+          title: 'Decision',
+          text: 'Approved.',
+        },
+      ],
+    });
+    applyStorySources(model, source);
+    await writeModelDirectory(root, model);
+    const before = await readModelDirectory(root);
+    const oldPath = before.sourcePaths.get(rule.id)!;
+    source.businessStories = [];
+    applyStorySources(model, source);
+    model.rules.push(rule);
+    const committed = await commitModelDirectory(root, model);
+    expect(committed.written).toEqual(['rules/rule--payment-completed.json']);
+    expect(committed.removed).toEqual([oldPath]);
+    expect((await readModelDirectory(root)).document.rules).toContainEqual(
+      rule,
+    );
+  });
+
+  it('preserves inter-scene bindings when reading and committing separate source files', async () => {
+    const model = createCatalogModel();
+    await writeModelDirectory(root, model);
+    const { document, sourceDigest } = await readModelDirectory(root);
+    const source = storySources(document);
+    source.domainStories.push({
+      type: 'domain_story',
+      id: 'inspect',
+      title: '查看出版结果',
+      contextRef: catalogIds.context,
+      rootEntityRef: catalogIds.publisher,
+      inputs: { publication: catalogIds.publisher },
+      steps: [
+        {
+          id: 'inspect',
+          operation: 'read',
+          actorRef: catalogIds.admin,
+          activity: '检查出版结果',
+          entityRef: catalogIds.publisher,
+          targetRef: 'input.publication',
+          scope: 'own',
+        },
+      ],
+    });
+    const business: BusinessStory = {
+      type: 'business_story',
+      id: 'review-publication',
+      title: '出版及检查',
+      provenance: 'simulation',
+      inputs: {},
+      scenes: [
+        {
+          kind: 'domain',
+          id: 'publication',
+          sectionId: 'publish',
+          title: '出版',
+          storyRef: 'publish',
+          bindings: {},
+        },
+        {
+          kind: 'domain',
+          id: 'inspection',
+          sectionId: 'inspect',
+          title: '检查',
+          storyRef: 'inspect',
+          bindings: { publication: 'publication#new' },
+        },
+      ],
+    };
+    source.businessStories.push(business);
+    applyStorySources(document, source);
+    await commitModelDirectory(root, document, {
+      expectedDigest: sourceDigest,
+    });
+
+    const loaded = await readModelDirectory(root);
+    expect(loaded.issues).toEqual([]);
+    expect(loaded.sourcePaths.get('review-publication')).toBe(
+      'business-stories/business-story--review-publication.json',
+    );
+    expect(storySources(loaded.document).businessStories).toEqual([business]);
+  });
+
+  it('checks new story sources before updating any workspace file', async () => {
+    const model = createProcurementModel();
+    await writeModelDirectory(root, model);
+    const before = await readModelDirectory(root);
+    model.manifest.name = 'Do not publish';
+    model.stories = [{ ...createPaymentStory(), title: '' }];
+    const path = 'fulfillment-stories/fulfillment-story--payment.json';
+    await expect(writeModelDirectory(root, model)).rejects.toThrow(path);
+    await expect(commitModelDirectory(root, model)).rejects.toThrow(path);
+    expect((await readModelDirectory(root)).files).toEqual(before.files);
   });
 
   it('reads back an equivalent document', async () => {

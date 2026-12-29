@@ -1,29 +1,16 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { strictValidateDomainModel } from '../../src/index.js';
-import type { DomainModelDocument } from '@evidence/schema';
+import { readModelRoot } from '../support/modelRoot.js';
 
 const root = new URL(
   './models/multi-context-procurement/.evidence/model/',
   import.meta.url,
 );
-const read = (file: URL) => JSON.parse(readFileSync(file, 'utf8'));
-const sources = (tree: string) =>
-  readdirSync(new URL(tree + '/', root))
-    .filter((name) => name.endsWith('.json'))
-    .sort()
-    .map((name) => read(new URL(`${tree}/${name}`, root)));
-const model: DomainModelDocument = {
-  manifest: read(new URL('model.json', root)),
-  entities: sources('entities'),
-  relationships: sources('relationships'),
-  rules: sources('rules'),
-  stories: sources('stories'),
-  readStories: [],
-  journeys: [],
-};
+const { document: model, issues } = await readModelRoot(fileURLToPath(root));
 
 describe('full-spectrum procurement golden model', () => {
   it('passes strict FM validation', () => {
+    expect(issues).toEqual([]);
     expect(strictValidateDomainModel(model).issues).toEqual([]);
   });
 

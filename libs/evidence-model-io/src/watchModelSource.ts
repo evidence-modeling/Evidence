@@ -2,12 +2,19 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { watch } from 'chokidar';
 
-import { MODEL_MANIFEST_PATH, MODEL_SOURCE_TREES } from '@evidence/model-core';
+import {
+  MODEL_MANIFEST_PATH,
+  MODEL_SOURCE_TREES,
+  RETIRED_MODEL_STORY_TREES,
+} from '@evidence/model-core';
 import {
   isIgnoredModelPathSegment,
-  isModelSourcePath,
+  isModelInputPath,
 } from './adapters/modelRoot.js';
-const SOURCE_TREES = new Set<string>(MODEL_SOURCE_TREES);
+const INPUT_TREES: readonly string[] = [
+  ...MODEL_SOURCE_TREES,
+  ...RETIRED_MODEL_STORY_TREES,
+];
 const DEFAULT_DEBOUNCE_MS = 200;
 
 export interface ModelWatcher {
@@ -35,7 +42,8 @@ const within = (parent: string, file: string) => {
 /**
  * Chokidar v4 takes real paths, not globs. Watch the parent so replacing or
  * creating the entire model root is observable, pruning unrelated trees before
- * traversal. Only model.json and JSON files in the managed source trees matter.
+ * traversal. Retired JSON is watched so its introduction or removal updates
+ * source diagnostics, even though it can no longer be written by the adapter.
  */
 export const watchModelSource = (
   source: string,
@@ -56,7 +64,7 @@ export const watchModelSource = (
     );
   const relevant = (file: string): boolean =>
     explicit.has(file) ||
-    isModelSourcePath(path.relative(target, file).split(path.sep).join('/'));
+    isModelInputPath(path.relative(target, file).split(path.sep).join('/'));
   // Watch an existing ancestor even before first save creates .evidence/model.
   let watchRoot = path.dirname(target);
   while (!existsSync(watchRoot) && path.dirname(watchRoot) !== watchRoot)
@@ -76,7 +84,7 @@ export const watchModelSource = (
         return false;
       const relative = path.relative(target, file);
       const parts = relative.split(path.sep);
-      if (!SOURCE_TREES.has(parts[0] ?? ''))
+      if (!INPUT_TREES.includes(parts[0] ?? ''))
         return relative !== MODEL_MANIFEST_PATH;
       return (
         parts.some(isIgnoredModelPathSegment) ||

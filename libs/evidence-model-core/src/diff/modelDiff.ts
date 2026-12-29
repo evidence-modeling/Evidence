@@ -2,6 +2,7 @@ import type { KeyDataSourceKind } from '../keyData/keyDataSource.js';
 import {
   isRecord,
   type AggregateStory,
+  type BusinessStory,
   type ReadStoryAST,
   type AttributeAST,
   type DomainJourneyAST,
@@ -72,7 +73,8 @@ export interface RuleDiff {
 
 type StorySource =
   | ReadStoryAST
-  | DomainStoryAST
+  | (DomainStoryAST & { queries?: ReadStoryAST['steps'] })
+  | BusinessStory
   | AggregateStory
   | DomainJourneyAST;
 
@@ -201,54 +203,6 @@ const ATTRIBUTE_FIELDS = Object.keys({
   notes: true,
   immutable: true,
 } satisfies Record<Exclude<keyof AttributeAST, 'name'>, true>);
-
-const STORY_FIELDS = Object.keys({
-  title: true,
-  kind: true,
-  provenance: true,
-  description: true,
-  tags: true,
-  notes: true,
-  forkedFrom: true,
-  cast: true,
-  storytelling: true,
-  fixtures: true,
-  steps: true,
-  primaryContextRef: true,
-  prerequisites: true,
-  inputs: true,
-  assumptionRefs: true,
-} satisfies Record<Exclude<keyof DomainStoryAST, 'type' | 'id'>, true>);
-
-const STORY_FIELDS_BY_TYPE = {
-  story: STORY_FIELDS,
-  read_story: [
-    'title',
-    'description',
-    'origin',
-    'primaryContextRef',
-    'prerequisites',
-    'steps',
-  ],
-  domain_story: Object.keys({
-    title: true,
-    contextRef: true,
-    rootEntityRef: true,
-    steps: true,
-    tags: true,
-    description: true,
-  } satisfies Record<Exclude<keyof AggregateStory, 'type' | 'id'>, true>),
-  journey: Object.keys({
-    title: true,
-    rootStoryId: true,
-    status: true,
-    prerequisites: true,
-    prerequisiteBindings: true,
-    roleBindings: true,
-    tags: true,
-    description: true,
-  } satisfies Record<Exclude<keyof DomainJourneyAST, 'type' | 'id'>, true>),
-};
 
 /** Compare JSON structure while treating undefined model members as omitted. */
 function sameModelValue(before: unknown, after: unknown): boolean {
@@ -414,37 +368,79 @@ const ruleDiff = (
   ...sources(base, target),
 });
 
-const storiesOf = (document: DomainModelDocument): StorySource[] => [
-  ...document.stories,
-  ...document.readStories,
-  ...(document.domainStories ?? []),
-  ...(document.journeys ?? []),
-];
+// The read index and the assembly plan share their source's identity. Review
+// each document once; a secondary index must never shadow the authored facts.
+function storiesOf(document: DomainModelDocument): StorySource[] {
+  const result: StorySource[] = [];
+  const queries = new Map<string, ReadStoryAST['steps']>();
+  for (const read of document.readStories) {
+    if (read.fulfillmentStoryRef)
+      queries.set(read.fulfillmentStoryRef, read.steps);
+    else result.push(read);
+  }
+  for (const story of document.stories) {
+    const steps = queries.get(story.id);
+    result.push(steps ? { ...story, queries: steps } : story);
+  }
+  result.push(...(document.domainStories ?? []));
+  const business = new Map(document.businessStories?.map((s) => [s.id, s]));
+  for (const journey of document.journeys) {
+    const owner = business.get(journey.id);
+    if (owner) {
+      result.push({
+        ...owner,
+        title: journey.title,
+        tags: journey.tags,
+        description: journey.description,
+        assembly: {
+          rootStoryRef: journey.rootStoryId,
+          prerequisites: journey.prerequisites,
+          prerequisiteBindings: journey.prerequisiteBindings,
+          roleBindings: journey.roleBindings,
+          status: journey.status,
+        },
+      });
+      business.delete(journey.id);
+    } else result.push(journey);
+  }
+  result.push(...business.values());
+  return result;
+}
 
 function changedStorySteps(
   before: StorySource | undefined,
   after: StorySource | undefined,
   fields: readonly string[],
 ): readonly string[] {
-  if (!after || !('steps' in after)) return [];
-  if (before?.type !== after.type) return after.steps.map(({ id }) => id);
-  if (!('steps' in before) || !fields.includes('steps')) return [];
-
-  const previous = new Map(before.steps.map((step) => [step.id, step]));
-  const targetIds = new Set(after.steps.map(({ id }) => id));
-  // Compare the order of surviving steps independently of insertions and removals.
-  const survivingOrder = before.steps.filter(({ id }) => targetIds.has(id));
+  if (!after) return [];
   const changed: string[] = [];
-  let position = 0;
-  for (const step of after.steps) {
-    const previousStep = previous.get(step.id);
-    if (!previousStep) {
-      changed.push(step.id);
+  for (const field of ['steps', 'scenes', 'queries'] as const) {
+    if (before?.type === after.type && !fields.includes(field)) continue;
+    const next = Reflect.get(after, field) as { id: string }[] | undefined;
+    if (!next) continue;
+    const prior =
+      before?.type === after.type
+        ? (Reflect.get(before, field) as { id: string }[] | undefined)
+        : undefined;
+    if (!prior) {
+      for (const step of next) changed.push(step.id);
       continue;
     }
-    const previousId = survivingOrder[position++]?.id;
-    if (previousId !== step.id || !sameModelValue(previousStep, step)) {
-      changed.push(step.id);
+    const previous = new Map(prior.map((step) => [step.id, step]));
+    const targetIds = new Set(next.map(({ id }) => id));
+    // Compare the order of surviving steps independently of insertions and removals.
+    const survivingOrder = prior.filter(({ id }) => targetIds.has(id));
+    let position = 0;
+    for (const step of next) {
+      const previousStep = previous.get(step.id);
+      if (!previousStep) {
+        changed.push(step.id);
+        continue;
+      }
+      const previousId = survivingOrder[position++]?.id;
+      if (previousId !== step.id || !sameModelValue(previousStep, step)) {
+        changed.push(step.id);
+      }
     }
   }
   return changed;
@@ -556,7 +552,13 @@ export const diffDomainModels = (
       const fields =
         before && after
           ? before.type === after.type
-            ? changedFields(before, after, STORY_FIELDS_BY_TYPE[before.type])
+            ? changedFields(
+                before,
+                after,
+                [
+                  ...new Set([...Object.keys(before), ...Object.keys(after)]),
+                ].filter((key) => key !== 'sourceOrder'),
+              )
             : ['type']
           : [];
       return {

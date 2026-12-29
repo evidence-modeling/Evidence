@@ -49,13 +49,15 @@ describe('model source watching (real filesystem)', () => {
       const files = [
         'entities/a/one.json',
         'rules/a/b/two.json',
-        'stories/a/b/c/three.json',
+        'business-stories/a/b/c/three.json',
+        'domain-stories/a/b/four.json',
+        'fulfillment-stories/a/five.json',
       ];
       const paths = [
         ...files,
         'entities/.hidden/one.json',
         'rules/a/generated/two.json',
-        'stories/a/__pycache__/three.json',
+        'fulfillment-stories/a/__pycache__/three.json',
       ];
       for (const relative of reversed ? paths.reverse() : paths) {
         const file = path.join(fm, relative);
@@ -112,7 +114,7 @@ describe('model source watching (real filesystem)', () => {
     const source = path.join(root, 'model');
     const delivery = path.join(root, 'delivery');
     const format = path.join(root, 'config.json');
-    const readStory = path.join(source, 'read-stories', 'read.json');
+    const readStory = path.join(source, 'fulfillment-stories', 'read.json');
     await mkdir(source);
     await mkdir(path.dirname(readStory));
     await start(source, [format]);
@@ -123,6 +125,18 @@ describe('model source watching (real filesystem)', () => {
     await writeFile(readStory, '{}');
     await received(readStory);
     expect(seen()).toEqual([format, readStory]);
+  });
+
+  it('observes retired JSON so adding and removing a source error triggers a reload', async () => {
+    const source = path.join(root, 'model');
+    await mkdir(source);
+    await start(source);
+    const retired = path.join(source, 'journeys', 'old.json');
+    await mkdir(path.dirname(retired));
+    await writeFile(retired, '{}');
+    await received(retired);
+    await rm(retired);
+    await expect.poll(seen).toEqual([retired, retired]);
   });
 
   it('cancels pending notifications and releases resources on close', async () => {

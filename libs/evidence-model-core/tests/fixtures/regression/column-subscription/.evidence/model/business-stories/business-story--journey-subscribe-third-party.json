@@ -1,0 +1,40 @@
+{
+  "type": "business_story",
+  "id": "journey-subscribe-third-party",
+  "title": "第三方代付订阅",
+  "provenance": "simulation",
+  "inputs": {},
+  "scenes": [
+    {
+      "kind": "domain",
+      "id": "prerequisite-1",
+      "sectionId": "prerequisite-1",
+      "title": "出版方建档、编排章节并发布专栏",
+      "storyRef": "column-lifecycle",
+      "bindings": {}
+    },
+    {
+      "kind": "fulfillment",
+      "id": "root",
+      "sectionId": "root",
+      "title": "订阅、确认到账与开通",
+      "storyRef": "subscribe-core",
+      "bindings": {}
+    }
+  ],
+  "assembly": {
+    "rootStoryRef": "subscribe-core",
+    "prerequisites": ["column-lifecycle"],
+    "roleBindings": [
+      {
+        "slotStepRef": "subscribe-core#payment-proof-slot",
+        "providerStoryId": "third-party-pay",
+        "returnStepId": "transfer",
+        "inputBindings": {
+          "billing_request": "bill-1"
+        }
+      }
+    ],
+    "prerequisiteBindings": []
+  }
+}

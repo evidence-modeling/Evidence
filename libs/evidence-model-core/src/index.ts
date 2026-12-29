@@ -23,6 +23,7 @@ export {
   sliceDocumentByContext,
   summarizeDomainModel,
 } from './model/contextSlice.js';
+export { applyStorySources, storySources } from './story/storySources.js';
 export { projectRehearsalFacts } from './trace/rehearsalFacts.js';
 export {
   indexStoryBindings,
@@ -73,6 +74,8 @@ export {
   MODEL_MANIFEST_PATH,
   MODEL_NON_SOURCE_TREES,
   MODEL_SOURCE_TREES,
+  MODEL_STORY_SOURCE_TREES,
+  RETIRED_MODEL_STORY_TREES,
   modelSourcePaths,
   parseModelSourceFiles,
   serializeDomainModel,
@@ -89,7 +92,9 @@ export {
   resolveStory,
   resolveJourney,
   computeStepHash,
+  storyReferenceOrigin,
   storyReplaySource,
+  simulationRefs,
   type ResolvedStoryStep,
   type ResolvedStoryFixture,
 } from './trace/storyResolver.js';
@@ -154,6 +159,23 @@ export {
   type StoryProjectionDiff,
   type StoryStepDiff,
 } from './story/storyProjectionDiff.js';
+export {
+  compileBusinessStory,
+  executeBusinessStory,
+  executeBusinessStorySync,
+  executeSystemStoryScene,
+  executeSystemStorySceneSync,
+  type BusinessStoryExecution,
+  type BusinessStoryHandler,
+  type BusinessStoryInstance,
+  type BusinessStoryPlan,
+  type BusinessStoryRejection,
+  type BusinessStoryStepContext,
+  type BusinessStoryStepResult,
+  type BusinessStorySyncHandler,
+  type CompiledBusinessStoryScene,
+  type CompiledSystemStoryScene,
+} from './story/businessStoryPlan.js';
 export { storyRoleLabel } from './story/storyRoleLabel.js';
 export {
   createStoryReceiptTrace,

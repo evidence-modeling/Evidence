@@ -23,6 +23,13 @@ const role = entity('role.payment-proof');
 const receipt = entity('confirmation.wechat-payment');
 const quote = entity('proposal.product-quotation');
 const actorRef = entity('role.buyer').id;
+const issuedBy = new Map(
+  [pay, receipt, quote].map((fact) => {
+    if (fact.category !== 'evidence' || !fact.responsibleRoleRef)
+      throw new Error(`Expected a responsible issuer of '${fact.key}'`);
+    return [fact.id, fact.responsibleRoleRef];
+  }),
+);
 const now = '2026-03-31T10:00:00Z';
 const step = (
   id: string,
@@ -34,7 +41,7 @@ const step = (
   sequence,
   workObjectRef,
   basedOn,
-  actorRef,
+  actorRef: issuedBy.get(workObjectRef) ?? actorRef,
   asOf: now,
   activity: '签发',
   values:
@@ -388,6 +395,20 @@ describe('journey lineage', () => {
     ).toBe(nested.ref);
   });
 
+  it('does not publish rejected issuances as a delegated return or a provider input', () => {
+    for (const [story, id, message] of [
+      [provider, 'receipt', /return must be available/],
+      [customer, 'pay', /needs a preceding/],
+    ] as const) {
+      const document = structuredClone(model());
+      document.stories
+        .find((item) => item.id === story.id)!
+        .steps.find((step) => step.id === id)!.expect = { '$.status': 403 };
+      expect(() => resolveJourneyLineage(document, journey.id)).toThrow(
+        message,
+      );
+    }
+  });
   it('rejects a return dated after its slot', () => {
     const document = model();
     document.stories[3] = {

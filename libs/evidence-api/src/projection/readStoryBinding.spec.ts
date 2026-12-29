@@ -42,6 +42,29 @@ function paymentReads() {
   return { model, story, first, second, routes, detail, ledger, payment };
 }
 
+it('binds own-order reads to an earlier issue or a declared input, never a future issue', () => {
+  const { model, payment, first, routes, detail } = paymentReads();
+  const signed = payment.steps[0]!;
+  payment.inputs = [{ id: 'existing', entityRef: signed.workObjectRef }];
+  const read = model.readStories[0]!;
+  read.id = payment.id;
+  read.fulfillmentStoryRef = payment.id;
+  read.steps = [{ ...first, sequence: 2, sourcePosition: 2 }];
+  for (const sourceStepRef of [
+    'input.existing',
+    signed.id,
+    `${payment.id}#${signed.id}`,
+  ]) {
+    read.steps[0]!.sourceStepRef = sourceStepRef;
+    expect(
+      bindReadStories(model, routes).bindings.get(`${payment.id}#${first.id}`),
+    ).toBe(detail);
+  }
+  signed.sourcePosition = 3;
+  expect(bindReadStories(model, routes).diagnostics).toContainEqual(
+    expect.objectContaining({ code: 'API_READ_STORY_INVALID' }),
+  );
+});
 it('uses sequence to bind a contextual read to the same route in either array order', () => {
   const { model, story, first, second, detail, ledger } = paymentReads();
   const candidates = [

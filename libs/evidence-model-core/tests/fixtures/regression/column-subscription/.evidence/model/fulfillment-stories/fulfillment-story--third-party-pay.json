@@ -1,0 +1,84 @@
+{
+  "id": "third-party-pay",
+  "title": "第三方代付",
+  "type": "fulfillment_story",
+  "contextRef": "85fe38d7-592d-58c1-b742-015d970fd273",
+  "inputs": {
+    "billing_request": "1066129f-0bbb-5624-90ce-244ad5841aa3"
+  },
+  "kind": "primary",
+  "steps": [
+    {
+      "id": "mandate",
+      "actorRef": "b1c1650b-95cb-5b0b-9baf-cec6c8bb1215",
+      "activity": "签署",
+      "targetActorRef": "2ab3eaa8-9965-5541-b1a1-bab842905ab8",
+      "asOf": "2026-08-10T10:00:00Z",
+      "operation": "issue",
+      "evidenceRef": "33aba223-16cb-5551-95e3-9a7657fe9036",
+      "basedOn": ["input.billing_request"],
+      "values": {
+        "id": "subscribe-and-open-mandate",
+        "bill_id": "author-onboarding-and-royalty-bill-1",
+        "amount_minor": 3900
+      },
+      "sequence": 1
+    },
+    {
+      "id": "authorize-debit",
+      "actorRef": "2ab3eaa8-9965-5541-b1a1-bab842905ab8",
+      "activity": "提交",
+      "targetActorRef": "b1c1650b-95cb-5b0b-9baf-cec6c8bb1215",
+      "asOf": "2026-08-10T10:00:00Z",
+      "operation": "issue",
+      "evidenceRef": "e7363222-73e0-58e5-9a8b-cb67942e1925",
+      "basedOn": ["mandate"],
+      "values": {
+        "id": "subscribe-and-open-authorize-debit"
+      },
+      "sequence": 2
+    },
+    {
+      "id": "authorize",
+      "actorRef": "b1c1650b-95cb-5b0b-9baf-cec6c8bb1215",
+      "activity": "签发",
+      "targetActorRef": "2ab3eaa8-9965-5541-b1a1-bab842905ab8",
+      "asOf": "2026-08-10T10:00:00Z",
+      "operation": "issue",
+      "evidenceRef": "3cb14aa1-30f3-58e5-b20e-6fccf7481e36",
+      "basedOn": ["authorize-debit"],
+      "values": {
+        "id": "subscribe-and-open-authorize"
+      },
+      "sequence": 3
+    },
+    {
+      "id": "instruct",
+      "actorRef": "b1c1650b-95cb-5b0b-9baf-cec6c8bb1215",
+      "activity": "发出",
+      "targetActorRef": "2ab3eaa8-9965-5541-b1a1-bab842905ab8",
+      "asOf": "2026-08-10T10:00:00Z",
+      "operation": "issue",
+      "evidenceRef": "d2fdd125-dc52-5365-ac87-3d09eee11e88",
+      "basedOn": ["authorize"],
+      "values": {
+        "id": "subscribe-and-open-instruct"
+      },
+      "sequence": 4
+    },
+    {
+      "id": "transfer",
+      "actorRef": "2ab3eaa8-9965-5541-b1a1-bab842905ab8",
+      "activity": "出具",
+      "targetActorRef": "b1c1650b-95cb-5b0b-9baf-cec6c8bb1215",
+      "asOf": "2026-08-10T10:00:00Z",
+      "operation": "issue",
+      "evidenceRef": "a610bd19-2d1f-5054-8911-8edd4572337f",
+      "basedOn": ["instruct"],
+      "values": {
+        "id": "author-onboarding-and-royalty-deducted-1"
+      },
+      "sequence": 5
+    }
+  ]
+}

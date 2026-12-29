@@ -1,14 +1,19 @@
 import {
   type DomainModelDocument,
+  expectedStoryRejectionStatus,
   isContractContext,
   isEvidenceEntity,
   isFulfillmentRequest,
   isPreContractContext,
+  isPartyRole,
   timeAttributeOf,
   type EntityAST,
   decisionRequestRef,
   isRuleClockBinding,
   type RuleAST,
+  type RoleEntityAST,
+  type DomainStoryAST,
+  type ReadStoryAST,
   isTimestampText,
   isStoryValueOfType,
   type StoryFixtureAST,
@@ -35,6 +40,8 @@ import {
 } from '../queries/storyLineage.js';
 import type { ValidationCode } from './errors.js';
 import { addIssue, type IssueContext, type ModelIndex } from './modelIndex.js';
+import { isStoryInputResource } from './storyInputResource.js';
+import { signingContextsOf } from './validateRelationship.js';
 
 type Report = (
   code: ValidationCode,
@@ -212,6 +219,69 @@ function validateRemedyCause(
   return true;
 }
 
+function validateFork(
+  story: Pick<ReadStoryAST, 'kind' | 'primaryContextRef' | 'forkedFrom'>,
+  firstAsOf: string | undefined,
+  stories: ReadonlyMap<string, DomainStoryAST>,
+  entities: ReadonlyMap<string, EntityAST>,
+  rules: ReadonlyMap<string, RuleAST>,
+  remedySources: ReadonlySet<string>,
+  report: Report,
+): void {
+  if (
+    story.kind === 'breach_branch' &&
+    !isContractContext(entities.get(story.primaryContextRef))
+  )
+    report(
+      'story.fork',
+      ['primaryContextRef'],
+      'a breach branch requires a Contract Context',
+    );
+  const fork = story.forkedFrom;
+  if (!fork) return;
+  if (
+    fork.triggerRuleRef &&
+    !['breach', 'completion'].includes(
+      rules.get(fork.triggerRuleRef)?.kind ?? '',
+    )
+  )
+    report(
+      'story.fork',
+      ['forkedFrom', 'triggerRuleRef'],
+      `expected a breach or completion rule at '${fork.triggerRuleRef}'`,
+    );
+  const parent = stories.get(fork.storyId);
+  if (parent?.primaryContextRef !== story.primaryContextRef)
+    report(
+      'story.fork',
+      ['forkedFrom', 'storyId'],
+      'a breach branch must fork within its own context',
+    );
+  const anchor = parent?.steps.find(({ id }) => id === fork.stepId);
+  const evidence = anchor && entities.get(anchor.workObjectRef);
+  if (
+    !anchor ||
+    expectedStoryRejectionStatus(anchor) !== undefined ||
+    !isEvidenceEntity(evidence) ||
+    (!isFulfillmentRequest(evidence) && !remedySources.has(evidence.id))
+  )
+    report(
+      'story.fork',
+      ['forkedFrom', 'stepId'],
+      'expected a fulfillment request or evidence with an outgoing compensation or escalation reference',
+    );
+  if (
+    anchor &&
+    fork.asOf &&
+    forkClockConflict(fork.asOf, anchor.asOf, firstAsOf)
+  )
+    report(
+      'story.fork',
+      ['forkedFrom', 'asOf'],
+      'forkedFrom.asOf must be between the parent anchor and the first branch step',
+    );
+}
+
 export function validateStories(
   document: DomainModelDocument,
   outgoing: ModelIndex['outgoing'],
@@ -257,6 +327,19 @@ export function validateStories(
     remedyTargets.set(edge.sourceRef, targets);
   }
   const dependencyGraph = buildStoryDependencyGraph(document.stories);
+  let channelParties: Map<string, RoleEntityAST[]> | undefined;
+  const queriesByOwner = new Map(
+    document.readStories.flatMap((read) =>
+      read.fulfillmentStoryRef === undefined
+        ? []
+        : [
+            [
+              read.fulfillmentStoryRef,
+              new Map(read.steps.map((step) => [step.id, step])),
+            ] as const,
+          ],
+    ),
+  );
   for (const [position, story] of document.stories.entries()) {
     const report: Report = (code, path, message) =>
       addIssue(ctx, code, ['stories', position, ...path], message, story.id);
@@ -271,15 +354,7 @@ export function validateStories(
           story.id,
         ));
     const trigger = story.forkedFrom?.triggerRuleRef;
-    if (
-      trigger &&
-      !['breach', 'completion'].includes(rules.get(trigger)?.kind ?? '')
-    )
-      report(
-        'story.fork',
-        ['forkedFrom', 'triggerRuleRef'],
-        `expected a breach or completion rule at '${trigger}'`,
-      );
+    const queries = queriesByOwner.get(story.id);
     const context = entities.get(story.primaryContextRef);
     if (!isContractContext(context) && !isPreContractContext(context))
       report(
@@ -298,58 +373,54 @@ export function validateStories(
         );
     }
     for (const [index, { roleRef }] of (story.cast ?? []).entries()) {
-      const issue = storyCastBindingIssue(roleRef, story, entities);
+      const reads =
+        queries &&
+        [...queries.values()].some(({ actorRef }) => actorRef === roleRef);
+      const issue =
+        reads && entities.get(roleRef)?.category === 'role'
+          ? undefined
+          : storyCastBindingIssue(roleRef, story, entities);
       if (issue) report('story.reference', ['cast', index, 'roleRef'], issue);
     }
     const inputs = new Set<string>();
     for (const [index, input] of (story.inputs ?? []).entries()) {
       const entity = entities.get(input.entityRef);
-      if (!isStoryWorkObject(entity))
+      if (!isStoryInputResource(entity))
         report(
           'story.reference',
           ['inputs', index, 'entityRef'],
-          'expected an evidence work object for this input',
+          'expected a resource or evidence work object for this input',
         );
       inputs.add(`${story.id}#${input.id}`);
     }
-    if (story.kind === 'breach_branch' && !isContractContext(context))
-      report(
-        'story.fork',
-        ['primaryContextRef'],
-        'a breach branch requires a Contract Context',
+    if (story.kind === 'breach_branch' || story.forkedFrom) {
+      let first:
+        | { asOf?: string; sequence: number; sourcePosition?: number }
+        | undefined;
+      for (const step of story.steps)
+        if (
+          !first ||
+          (step.sourcePosition ?? step.sequence) <
+            (first.sourcePosition ?? first.sequence)
+        )
+          first = step;
+      if (queries)
+        for (const step of queries.values())
+          if (
+            !first ||
+            (step.sourcePosition ?? step.sequence) <
+              (first.sourcePosition ?? first.sequence)
+          )
+            first = step;
+      validateFork(
+        story,
+        first?.asOf,
+        stories,
+        entities,
+        rules,
+        remedySources,
+        report,
       );
-    const fork = story.forkedFrom;
-    if (fork) {
-      const parent = stories.get(fork.storyId);
-      if (parent?.primaryContextRef !== story.primaryContextRef)
-        report(
-          'story.fork',
-          ['forkedFrom', 'storyId'],
-          'a breach branch must fork within its own context',
-        );
-      const anchor = parent?.steps.find((step) => step.id === fork.stepId);
-      const evidence = anchor && entities.get(anchor.workObjectRef);
-      if (
-        anchor &&
-        (!isEvidenceEntity(evidence) ||
-          (!isFulfillmentRequest(evidence) && !remedySources.has(evidence.id)))
-      )
-        report(
-          'story.fork',
-          ['forkedFrom', 'stepId'],
-          'expected a fulfillment request or evidence with an outgoing compensation or escalation reference',
-        );
-      if (fork.asOf && anchor) {
-        const first = story.steps.toSorted(
-          (a, b) => a.sequence - b.sequence,
-        )[0];
-        if (forkClockConflict(fork.asOf, anchor.asOf, first?.asOf))
-          report(
-            'story.fork',
-            ['forkedFrom', 'asOf'],
-            'forkedFrom.asOf must be between the parent anchor and the first branch step',
-          );
-      }
     }
     let lineage: ReturnType<typeof storyLineage>;
     try {
@@ -425,6 +496,13 @@ export function validateStories(
           if (role && entities.get(role)?.category !== 'role')
             issue('story.reference', [field], `expected a role at '${role}'`);
         }
+        for (const [i, role] of (step.deniedActorRefs ?? []).entries())
+          if (entities.get(role)?.category !== 'role')
+            issue(
+              'story.reference',
+              ['deniedActorRefs', i],
+              `expected a role at '${role}'`,
+            );
         const entity = entities.get(step.workObjectRef);
         if (!isStoryWorkObject(entity))
           issue(
@@ -446,6 +524,85 @@ export function validateStories(
             `other_evidence '${entity.id}' cannot be a standalone story step unless it is an escalation hand-off; model independently emitted confirmations as fulfillment_confirmation, or keep external/supporting originals as referenced evidence without a story step`,
           );
         else {
+          if (
+            entity.category === 'evidence' &&
+            step.expect?.['$.status'] !== 403
+          ) {
+            const role = entities.get(step.actorRef);
+            const signer = isContractContext(context)
+              ? entities.get(context.rootRefs?.[0] ?? '')
+              : undefined;
+            const responsible =
+              isPartyRole(role) &&
+              role.contextRef === entity.contextRef &&
+              (signer?.category !== 'evidence' ||
+                signer.roleRefs?.includes(role.id)) &&
+              (entity.responsibleRoleRef === undefined ||
+                entity.responsibleRoleRef === role.id);
+            const delegated =
+              entity.kind === 'fulfillment_confirmation' &&
+              role?.category === 'role' &&
+              role.kind === 'third_party' &&
+              role.contextRef === entity.contextRef &&
+              entity.callbackRoleRefs?.includes(role.id);
+            let acceptsProposal = false;
+            if (
+              !responsible &&
+              entity.kind === 'contract' &&
+              isPartyRole(role) &&
+              isPreContractContext(entities.get(role.contextRef))
+            ) {
+              const causes = [
+                ...step.basedOn,
+                ...Object.values(step.pathParameters ?? {}).map(
+                  ({ stepRef }) => stepRef,
+                ),
+              ];
+              for (const cause of causes) {
+                const basis = preceding.get(resolveRef(cause));
+                const proposal = basis && entities.get(basis.workObjectRef);
+                if (
+                  proposal?.category !== 'evidence' ||
+                  proposal.kind !== 'proposal' ||
+                  proposal.contextRef !== role.contextRef ||
+                  !outgoing
+                    .get(proposal.id)
+                    ?.some(
+                      (edge) =>
+                        edge.targetRef === entity.id &&
+                        signingContextsOf(edge, (ref) => entities.get(ref)),
+                    )
+                )
+                  continue;
+                if (!channelParties) {
+                  const played = new Set(
+                    document.relationships
+                      .filter((edge) => edge.kind === 'plays_role')
+                      .map((edge) => edge.targetRef),
+                  );
+                  channelParties = Map.groupBy(
+                    [...entities.values()].filter(
+                      (member): member is RoleEntityAST =>
+                        isPartyRole(member) && played.has(member.id),
+                    ),
+                    ({ contextRef }) => contextRef,
+                  );
+                }
+                const parties = channelParties.get(role.contextRef) ?? [];
+                acceptsProposal =
+                  parties.some(({ id }) => id === role.id) &&
+                  (role.id !== proposal.responsibleRoleRef ||
+                    parties.length === 1);
+                if (acceptsProposal) break;
+              }
+            }
+            if (!responsible && !delegated && !acceptsProposal)
+              issue(
+                'story.reference',
+                ['actorRef'],
+                'expected a party or delegate authorized to issue this evidence',
+              );
+          }
           const inputs = deriveStoryStepInputs(
             entity,
             document.rules,
@@ -493,7 +650,27 @@ export function validateStories(
           if (inputs.has(resolved)) return;
           const source = preceding.get(resolved);
           const message = `'${ref}' must reference a preceding fixture or step at or before this business clock`;
-          if (!source && !stepRefs.has(resolved))
+          const localPrefix = `${story.id}#`;
+          const query = resolved.startsWith(localPrefix)
+            ? queries?.get(resolved.slice(localPrefix.length))
+            : undefined;
+          if (query) {
+            if (
+              (query.sourcePosition ?? query.sequence) >=
+                (step.sourcePosition ?? step.sequence) ||
+              (query.readKind !== 'canonical_detail' &&
+                query.readKind !== 'async_poll_result') ||
+              expectedStoryRejectionStatus(query) !== undefined ||
+              !isEarlier(query, step)
+            )
+              issue('story.dependency', location, message);
+            return;
+          }
+          if (
+            !source &&
+            !stepRefs.has(resolved) &&
+            step.sourcePosition === undefined
+          )
             warn?.('story.dependency', [...path, ...location], message);
           else if (
             !source ||
@@ -526,8 +703,56 @@ export function validateStories(
         for (const [name, source] of Object.entries(step.pathParameters ?? {}))
           check(source.stepRef, ['pathParameters', name, 'stepRef']);
       }
-      preceding.set(ref, step);
-      precedingSteps.set(ref, fact);
+      if (expectedStoryRejectionStatus(step) === undefined) {
+        preceding.set(ref, step);
+        precedingSteps.set(ref, fact);
+      }
+    }
+  }
+  for (const [position, story] of document.readStories.entries()) {
+    if (
+      story.fulfillmentStoryRef !== undefined ||
+      story.rootEntityRef !== undefined
+    )
+      continue;
+    const report: Report = (code, path, message) =>
+      addIssue(
+        ctx,
+        code,
+        ['readStories', position, ...path],
+        message,
+        story.id,
+      );
+    if (story.kind === 'breach_branch' || story.forkedFrom) {
+      const first = story.steps.reduce((earlier, step) =>
+        (step.sourcePosition ?? step.sequence) <
+        (earlier.sourcePosition ?? earlier.sequence)
+          ? step
+          : earlier,
+      );
+      validateFork(
+        story,
+        first.asOf,
+        stories,
+        entities,
+        rules,
+        remedySources,
+        report,
+      );
+    }
+    for (const [i, { roleRef }] of (story.cast ?? []).entries()) {
+      if (entities.get(roleRef)?.category !== 'role')
+        report(
+          'story.reference',
+          ['cast', i, 'roleRef'],
+          `expected a role at '${roleRef}'`,
+        );
+      else if (!story.steps.some(({ actorRef }) => actorRef === roleRef))
+        report(
+          'story.reference',
+          ['cast', i, 'roleRef'],
+          `role '${roleRef}' must act or receive in story '${story.id}'`,
+        );
     }
   }
 }

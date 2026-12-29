@@ -1,6 +1,9 @@
 import type {
   AggregateStory,
+  BusinessStory,
+  DomainStory,
   DomainStoryAST,
+  FulfillmentStory,
   ReadStoryAST,
   StoryStepAST,
 } from '@evidence/schema';
@@ -22,6 +25,14 @@ type StepEdit = Pick<StoryStepAST, 'id'> &
 
 /** Host edits that are not part of the EML story/journey vocabulary. */
 export type FlowCommand =
+  | {
+      op: 'edit_story_sources';
+      upsert?: (BusinessStory | DomainStory | FulfillmentStory)[];
+      remove?: {
+        type: 'business_story' | 'domain_story' | 'fulfillment_story';
+        id: string;
+      }[];
+    }
   | { op: 'domain_story'; story: AggregateStory }
   | { op: 'read_story'; story: ReadStoryAST }
   | {

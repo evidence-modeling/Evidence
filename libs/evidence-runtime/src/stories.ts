@@ -1,12 +1,9 @@
 import path from 'node:path';
 
-import {
-  serializeDomainModel,
-  projectModelStories,
-} from '@evidence/model-core';
+import { projectModelStories } from '@evidence/model-core';
 import { synchronizeReads } from './authoring.js';
 import {
-  syncManagedDirectory,
+  commitModelDirectory,
   readModelDirectory,
   writeWorkspaceFile,
 } from '@evidence/model-io';
@@ -23,45 +20,19 @@ import { readCommandModel } from './queries.js';
 export function syncReads(root: string) {
   return withWorkspaceLease([root], async () => {
     const workspace = openWorkspace(root);
-    const { document, issues, files } = await readModelDirectory(
+    const { document, issues, sourceDigest } = await readModelDirectory(
       workspace.model,
     );
     if (issues.length) throw new Error(issues.map((i) => i.message).join('\n'));
-    const reads = serializeDomainModel({
-      ...document,
-      readStories: synchronizeReads(workspace.model, document),
-    }).filter((f) => f.path.startsWith('read-stories/'));
-    const managed = (content: string) =>
-      JSON.parse(content).origin === 'ai_derived';
-    const previousFiles = new Map(files.map((f) => [f.path, f.content]));
-    const desired = new Map(
-      reads.filter((f) => managed(f.content)).map((f) => [f.path, f.content]),
+    const readStories = synchronizeReads(workspace.model, document);
+    const { savedDocument } = await commitModelDirectory(
+      workspace.model,
+      { ...document, readStories },
+      { expectedDigest: sourceDigest, derivedReadsOnly: true },
     );
-    const obsolete = files.filter(
-      (f) =>
-        f.path.startsWith('read-stories/') &&
-        managed(f.content) &&
-        !desired.has(f.path),
-    );
-    await syncManagedDirectory({
-      directory: workspace.model,
-      files: desired,
-      lockName: '.sync-reads.lock',
-      checkOwner: (read) => {
-        for (const [name, content] of previousFiles)
-          if (read(name)?.toString('utf8') !== content)
-            throw new Error(`Source changed: ${name}`);
-        for (const name of desired.keys())
-          if (
-            previousFiles.has(name)
-              ? !managed(previousFiles.get(name)!)
-              : read(name)
-          )
-            throw new Error(`Cannot replace ${name}`);
-      },
-      obsoletePaths: () => obsolete.map((f) => f.path),
-    });
-    return reads.length;
+    return savedDocument.readStories.filter(
+      ({ origin }) => origin === 'ai_derived',
+    ).length;
   });
 }
 export function renderStories(

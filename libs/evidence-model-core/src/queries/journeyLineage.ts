@@ -5,6 +5,7 @@ import {
   type JourneyRoleBinding,
   type StoryPrerequisite,
   canonicalStepRef,
+  expectedStoryRejectionStatus,
 } from '@evidence/schema';
 import { isAllowedPlaysRoleEndpoints } from '../validation/validateRelationship.js';
 import { storyCastBindingIssue } from './storyCast.js';
@@ -146,7 +147,12 @@ export function expandJourney(
     const slot = stories.get(storyId!)?.steps.find(({ id }) => id === stepId);
     const role = entities.get(slot?.workObjectRef ?? '');
     const path = ['roleBindings', index];
-    if (!isStoryEvidenceSlot(role) || bindings.has(ref))
+    if (
+      !slot ||
+      !isStoryEvidenceSlot(role) ||
+      bindings.has(ref) ||
+      expectedStoryRejectionStatus(slot) !== undefined
+    )
       throw new JourneyLineageError(
         [...path, 'slotStepRef'],
         `expected a unique evidence role slot at '${ref}'`,
@@ -328,7 +334,8 @@ export function expandJourney(
       const entry = bindings.get(canonical);
       if (!isStoryEvidenceSlot(entities.get(entityRef))) {
         steps.push(owned);
-        seen.set(owned.ref, { actual: owned, entityRef });
+        if (expectedStoryRejectionStatus(fact.step) === undefined)
+          seen.set(owned.ref, { actual: owned, entityRef });
         continue;
       }
       if (!entry)

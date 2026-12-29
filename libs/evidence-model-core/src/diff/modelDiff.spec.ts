@@ -21,6 +21,67 @@ const entity = (document: DomainModelDocument, id: string): EntityAST => {
 };
 
 describe('diffDomainModels', () => {
+  it('reviews a narrative correction and both sides of a mixed fulfillment file without shadowing the issue', () => {
+    const base = clone();
+    const payment = createPaymentStory();
+    const signed = payment.steps[0]!;
+    base.stories.push(payment);
+    base.readStories.push({
+      type: 'read_story',
+      id: payment.id,
+      fulfillmentStoryRef: payment.id,
+      title: payment.title,
+      origin: 'authored',
+      primaryContextRef: payment.primaryContextRef,
+      steps: [
+        {
+          id: 'check',
+          sequence: 4,
+          actorRef: signed.actorRef,
+          targetEntityRef: signed.workObjectRef,
+          sourceStepRef: signed.id,
+          readKind: 'canonical_detail',
+          scope: 'own',
+        },
+      ],
+    });
+    base.businessStories = [
+      {
+        type: 'business_story',
+        id: 'visit',
+        title: '到访',
+        inputs: {},
+        provenance: 'simulation',
+        scenes: [
+          {
+            id: 'ask',
+            sectionId: 'ask',
+            title: '问询',
+            kind: 'narrative',
+            text: '考虑购买。',
+          },
+        ],
+      },
+    ];
+    const target = structuredClone(base);
+    target.stories[0]!.steps[0]!.activity = '重新签署';
+    target.readStories[0]!.steps[0]!.scope = 'authorized';
+    target.businessStories![0]!.scenes[0]!.title = '考虑';
+    expect(diffDomainModels(base, target).stories).toMatchObject([
+      {
+        id: payment.id,
+        changeType: 'modified',
+        fields: ['steps', 'queries'],
+        changedStepIds: ['sign', 'check'],
+      },
+      {
+        id: 'visit',
+        changeType: 'modified',
+        fields: ['scenes'],
+        changedStepIds: ['ask'],
+      },
+    ]);
+  });
   it('counts story-only edits in patch review', () => {
     const base = clone();
     base.stories.push(createPaymentStory());
