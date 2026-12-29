@@ -1,6 +1,5 @@
 import {
   createDomainGraph,
-  resolveParticipantAccess,
   type BusinessStoryInstance,
   type BusinessStoryRejection,
   type BusinessStoryStepContext,
@@ -8,7 +7,6 @@ import {
 } from '@evidence/model-core';
 import {
   equalJsonData,
-  isPartyRole,
   isStoryNavigationRead,
   isTimestampText,
   type DomainModelDocument,
@@ -62,11 +60,13 @@ export interface RehearsalSeed extends BusinessStoryInstance {
 export interface OfflineStoryOptions {
   /** Use the projected operation's caller set when rehearsing HTTP acceptance. */
   canRead?: (context: BusinessStoryStepContext) => boolean;
-  /** Transport credentials are shared by slot across roles. */
+  /** A trusted principal resolver takes precedence over all story and slot inputs. */
   actorForStep?: (
     context: BusinessStoryStepContext,
     roleRef: string,
   ) => string | undefined;
+  /** Acceptance adapters share transport slots across roles unless a real party was bound. */
+  useActorSlots?: boolean;
   /** Observe the predecessor's available actions before dispatch mutates its state. */
   beforeIssue?: (
     context: BusinessStoryStepContext,
@@ -80,7 +80,7 @@ export interface OfflineStoryOptions {
   sceneActors?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   asOf?: string;
   capabilities?: RuntimePorts['capabilities'];
-  /** Supply the domain's authorization policy when a read requires a specific entitlement. */
+  /** Host-only additional check for simulated entitlement reads. Cannot override a denial. */
   authorizeEntitlement?: (request: {
     simulation?: { modelId: string; storyId: string };
     actorRef: string;
@@ -184,15 +184,24 @@ export function createOfflineStorySession(
   }
   function actorOf(context: BusinessStoryStepContext, roleRef: string) {
     const { scene, inputs } = context;
+    if (options.actorForStep)
+      return options.actorForStep(context, roleRef) ?? '';
     const explicit =
-      options.actorForStep?.(context, roleRef) ??
-      options.sceneActors?.[scene.id]?.[roleRef] ??
-      options.actors?.[roleRef];
-    if (explicit) return explicit;
+      options.sceneActors?.[scene.id]?.[roleRef] ?? options.actors?.[roleRef];
+    if (explicit !== undefined) return explicit;
+    if ('actorSlot' in context.step && context.step.actorSlot === 'foreign')
+      return 'foreign';
     const cast = lineageActors.get(`${scene.id}#${roleRef}`);
     if (cast?.size === 1) return cast.values().next().value;
     const candidates = new Set(
       Object.values(inputs)
+        // The object being addressed (or presented as a grant) is not a credential.
+        .filter(
+          (input) =>
+            input.id !== context.target?.id &&
+            input.id !== context.parent?.id &&
+            input.id !== context.entitlement?.id,
+        )
         .filter((input) =>
           graph
             .outgoing(input.type)
@@ -203,27 +212,15 @@ export function createOfflineStorySession(
         )
         .map(({ id }) => id),
     );
-    return candidates.size === 1 ? candidates.values().next().value : undefined;
-  }
-
-  function readAggregate(
-    entityRef: string,
-    address: readonly string[],
-    actorRef = '',
-  ) {
-    return aggregate.execute({
-      operation: 'read',
-      entityRef,
-      address,
-      actingRoleRef: actorRef,
-      actor: '',
-    });
+    if (candidates.size === 1) return candidates.values().next().value;
+    if (candidates.size || cast?.size) return '';
+    return options.useActorSlots ? 'primary' : undefined;
   }
 
   function get(ref: BusinessStoryInstance): BusinessStoryInstance {
     const address = addresses.get(ref.id);
     if (address) {
-      const value = readAggregate(ref.type, address);
+      const value = aggregate.inspect(ref.type, address);
       if (!value.ok) return fail(value.code, `领域资源 '${ref.id}' 不可用。`);
       return instance(ref.type, ref.id, value.values);
     }
@@ -343,8 +340,7 @@ export function createOfflineStorySession(
     const { step, entitlement, inputs } = context;
     if (!('scope' in step) || step.scope === 'public') return true;
     if (step.scope === 'own') {
-      const address = addresses.get(value.id);
-      if (address) return aggregate.ownerOf(value.type, address) === actor;
+      if (addresses.has(value.id)) return true; // The aggregate checked its root owner.
       const owner = owners.get(value.id);
       if (owner) return owner === actor;
       return fulfillment
@@ -361,7 +357,7 @@ export function createOfflineStorySession(
               ),
         );
     }
-    if (entitlement) {
+    if (entitlement && simulatedBusinessId) {
       if (!options.authorizeEntitlement)
         return fail(
           'entitlement_policy_missing',
@@ -369,12 +365,10 @@ export function createOfflineStorySession(
         );
       return (
         options.authorizeEntitlement({
-          ...(simulatedBusinessId && {
-            simulation: {
-              modelId: model.manifest.id,
-              storyId: simulatedBusinessId,
-            },
-          }),
+          simulation: {
+            modelId: model.manifest.id,
+            storyId: simulatedBusinessId,
+          },
           actorRef: step.actorRef,
           actor,
           target: value,
@@ -385,7 +379,7 @@ export function createOfflineStorySession(
         }) === true
       );
     }
-    return true; // The non-public query is already gated by the modeled role below.
+    return true;
   }
 
   function query(
@@ -422,27 +416,37 @@ export function createOfflineStorySession(
           : 'primary'
         : undefined);
     const entity = graph.getEntity(type);
-    const grant =
-      entity?.category === 'participant' &&
-      resolveParticipantAccess(entity, step.operation, role, entitlement?.type);
-    const allowed = options.canRead
-      ? options.canRead(context)
-      : entity?.category === 'participant'
-        ? grant &&
-          grant.scope === step.scope &&
-          isPartyRole(graph.getEntity(role)) &&
-          (!('condition' in grant && grant.condition) ||
-            (!!entitlement && !!options.authorizeEntitlement))
-        : step.scope === 'public' ||
-          (entity?.category === 'evidence' && entity.roleRefs?.includes(role));
-    if (!allowed)
-      return rejection(step, {
+    const forbidden = () =>
+      rejection(step, {
         status: 403,
         code: 'role.forbidden',
         message: `角色 '${role}' 无权查询 '${type}'。`,
       });
-    if ((step.scope === 'own' || entitlement) && !actor)
-      return fail('actor_missing', `缺少角色 '${role}' 的具体执行者。`);
+    if (options.canRead && !options.canRead(context)) return forbidden();
+    if (entity?.category === 'evidence') {
+      if (
+        entitlement ||
+        (!options.canRead &&
+          step.scope !== 'public' &&
+          !entity.roleRefs?.includes(role))
+      )
+        return forbidden();
+      if (step.scope === 'own' && !actor)
+        return fail('actor_missing', `缺少角色 '${role}' 的具体执行者。`);
+    } else if (entity?.category !== 'participant') return forbidden();
+    const right = entitlement && addresses.get(entitlement.id);
+    if (entitlement && !right) return forbidden();
+    const reader = {
+      actingRoleRef: role,
+      actor: actor ?? '',
+      scope: step.scope,
+      // The synthetic fixture epoch is not evidence for a time-limited grant.
+      asOf: step.asOf ?? options.asOf,
+      entitlement:
+        entitlement && right
+          ? { entityRef: entitlement.type, address: right }
+          : undefined,
+    };
     const filters = Object.entries(step.queryParams ?? {});
     for (const [name] of filters)
       if (name !== 'id' && !graph.attribute(type, name))
@@ -463,7 +467,20 @@ export function createOfflineStorySession(
           'instance_missing',
           `步骤 '${step.id}' 未绑定要查询的实例。`,
         );
-      const value = get(target);
+      let value: BusinessStoryInstance;
+      if (entity.category === 'participant') {
+        const address = addresses.get(target.id);
+        if (!address) return forbidden();
+        const result = aggregate.execute({
+          operation: 'read',
+          entityRef: type,
+          address,
+          ...reader,
+        });
+        if (!result.ok)
+          return result.status === 403 ? forbidden() : rejection(step, result);
+        value = instance(type, result.id, result.values);
+      } else value = get(target);
       const emittedAt =
         entity?.category === 'evidence'
           ? fulfillment.get(target.id)?.emittedAt
@@ -498,14 +515,10 @@ export function createOfflineStorySession(
       });
     }
     const address = parentInstance ? addresses.get(parentInstance.id) : [];
-    const items =
-      address &&
-      (!parentInstance ||
-        aggregate.nodeOf(type)?.parentRef === parentInstance.type)
-        ? aggregate.list(type, address)
-        : undefined;
-    if (!items)
+    if (!address || aggregate.nodeOf(type)?.parentRef !== parentInstance?.type)
       return fail('resource.missing', `缺少列表 '${type}' 所属的父实例。`);
+    const items = aggregate.list(type, address, reader);
+    if (!items) return forbidden();
     return items.flatMap(({ instanceId, values }) => {
       const value = instance(type, instanceId, values);
       return matches(value) && permitted(context, value, actor ?? '')
@@ -757,20 +770,17 @@ export function createOfflineStorySession(
       const address = ref ? addresses.get(get(ref).id) : [];
       if (!address)
         return fail('resource.missing', `缺少领域地址 '${ref?.id}'。`);
-      const previous = ref && readAggregate(ref.type, address, step.actorRef);
+      const previous = ref && aggregate.inspect(ref.type, address);
       const explicitActor = actorOf(context, step.actorRef);
       const simulatedActor =
         !address.length || created.has(address[0]!)
           ? (step.actorSlot ?? 'primary')
           : undefined;
       const actor = explicitActor ?? simulatedActor;
-      if (
-        aggregate.nodeOf(type)?.ownerRoleRefs.includes(step.actorRef) &&
-        !actor
-      )
+      if (!actor)
         return fail(
           'actor_missing',
-          `缺少所有者角色 '${step.actorRef}' 的具体执行者。`,
+          `缺少角色 '${step.actorRef}' 的具体执行者。`,
         );
       const { values, facts } = inputsForWrite(step, type, asOf, uses);
       const applied = aggregate.execute({
@@ -778,7 +788,7 @@ export function createOfflineStorySession(
         address,
         entityRef: type,
         actingRoleRef: step.actorRef,
-        actor: actor ?? step.actorRef,
+        actor,
         asOf,
         ifMatch: previous?.ok ? previous.etag : undefined,
         values,

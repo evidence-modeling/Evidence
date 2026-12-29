@@ -16,6 +16,8 @@ export {
   createAggregateRuntime,
   prepareAggregateRuntime,
   type AggregateCommand,
+  type AggregateReader,
+  type DeliveryWrite,
   type AggregateResult,
 } from './runtime/aggregateRuntime.js';
 export {

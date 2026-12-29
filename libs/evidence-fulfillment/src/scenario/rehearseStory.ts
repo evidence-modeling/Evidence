@@ -120,7 +120,8 @@ export function rehearseStory(
       !options.onStep &&
       !options.beforeIssue &&
       !options.canRead &&
-      !options.actorForStep
+      !options.actorForStep &&
+      !options.useActorSlots
     )
       return graphReplay(model, set, source, result);
     // Later scenes must not demand external inputs or materialize a second

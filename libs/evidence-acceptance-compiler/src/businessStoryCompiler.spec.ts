@@ -247,9 +247,10 @@ it('authorizes against the observed grant, not the expected state or an unrelate
     ],
   });
   applyStorySources(model, set);
-  expect(() => projectAcceptanceTests(model, undefined, story.id)).toThrow(
-    /授权规则/,
-  );
+  expect(
+    projectAcceptanceTests(model, undefined, story.id).flows[0]?.steps.at(-1)
+      ?.status,
+  ).toBe(200);
   const delivery = buildDelivery(model);
   const inputs: StoryExecutionInputs = {
     authorizeEntitlement: ({ entitlement, target }) =>
@@ -295,8 +296,7 @@ it('authorizes against the observed grant, not the expected state or an unrelate
   applyStorySources(model, set);
   expect(() =>
     projectAcceptanceTests(model, undefined, story.id, undefined, {
-      authorizeEntitlement: ({ entitlement }) =>
-        entitlement.data?.status === 'published',
+      authorizeEntitlement: () => true,
     }),
   ).toThrow(/full.*无权/);
 });

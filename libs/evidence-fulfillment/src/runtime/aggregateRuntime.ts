@@ -2,6 +2,7 @@ import { evaluateCelExpression, prepareTypedValue } from '@evidence/cel';
 import {
   aggregateCollectionName,
   aggregateTree,
+  decideParticipantRead,
   resolveParticipantAccess,
   createDomainGraph,
   deriveValues,
@@ -13,6 +14,8 @@ import {
   compactCanonicalJson,
   digestBytes,
   ruleRejectionContract,
+  isPartyRole,
+  isTimestampText,
   type DomainModelDocument,
   type DomainOperation,
   type RuleAST,
@@ -35,21 +38,32 @@ const addressedOperations: readonly string[] = [
   'replace',
   'delete',
 ];
-export interface AggregateCommand {
+export interface AggregateReader {
+  actingRoleRef: string;
+  actor: string;
+  scope?: 'own' | 'authorized' | 'public';
+  /** Address only. Neither entitlement values nor owner are caller inputs. */
+  entitlement?: { entityRef: string; address: readonly string[] };
+  asOf?: string;
+}
+export interface AggregateCommand extends AggregateReader {
   operation: Exclude<DomainOperation, 'list'>;
   entityRef: string;
   /** IDs from root to parent for creation, or root to target otherwise. */
   address: readonly string[];
-  actingRoleRef: string;
-  actor: string;
   values?: Values;
   /** Explicit trusted rehearsal bindings for named guard inputs. */
-  facts?: Readonly<Record<string, RuleFact>>;
+  facts?: Readonly<Record<string, RuleFact & { readonly emittedAt?: string }>>;
   ifMatch?: string;
-  /** Required when a derivation binds the business clock. */
-  asOf?: string;
   /** Trusted creation identity supplied by a rehearsal or transport adapter. */
   injectedInstanceId?: string;
+}
+export interface DeliveryWrite {
+  operation: 'create' | 'update' | 'replace';
+  asOf?: string;
+  facts?: AggregateCommand['facts'];
+  invariantRefs: string[];
+  values: Values;
 }
 interface Instance {
   id: string;
@@ -115,13 +129,19 @@ function indexAggregateModel(model: DomainModelDocument, graph: DomainGraph) {
     model.rules.filter((rule) => rule.kind === 'derivation'),
     (rule) => rule.target.entityRef,
   );
-  const integerFields = new Map<string, [string, 'int' | 'uint'][]>();
+  type GuardField = [string, 'int' | 'uint' | 'timestamp' | 'duration'];
+  const typedFields = new Map<string, GuardField[]>();
   for (const entity of model.entities) {
-    let fields: [string, 'int' | 'uint'][] | undefined;
+    let fields: GuardField[] | undefined;
     for (const { name, valueType } of entity.attributes ?? [])
-      if (valueType === 'int' || valueType === 'uint')
+      if (
+        valueType === 'int' ||
+        valueType === 'uint' ||
+        valueType === 'timestamp' ||
+        valueType === 'duration'
+      )
         (fields ??= []).push([name, valueType]);
-    if (fields) integerFields.set(entity.id, fields);
+    if (fields) typedFields.set(entity.id, fields);
   }
   const beforeWrite = new Map<string, RuleAST[]>();
   const onWrite = new Map<string, RuleAST[]>();
@@ -137,6 +157,13 @@ function indexAggregateModel(model: DomainModelDocument, graph: DomainGraph) {
     const root = nodes.get(trigger.subjectRef)?.rootRef;
     if (root && trigger.event === 'on_write') invariantRoots.add(root);
   }
+  const delivered = new Set(
+    model.entities.flatMap((entity) =>
+      entity.category === 'evidence' && entity.delivery
+        ? [entity.delivery.resourceRef]
+        : [],
+    ),
+  );
   const singleton = new Set(
     [...nodes.values()].flatMap(({ entity, parentRef }) =>
       parentRef && childShape(graph, parentRef, entity.id) === 'singleton'
@@ -149,11 +176,12 @@ function indexAggregateModel(model: DomainModelDocument, graph: DomainGraph) {
     nodes,
     childrenByParent,
     derivations,
-    integerFields,
+    typedFields,
     beforeWrite,
     onWrite,
     invariantRoots,
     singleton,
+    delivered,
   };
 }
 
@@ -180,16 +208,21 @@ function bindAggregateRuntime(
     nodes,
     childrenByParent,
     derivations,
-    integerFields,
+    typedFields,
     beforeWrite,
     onWrite,
     invariantRoots,
     singleton,
+    delivered,
   }: ReturnType<typeof indexAggregateModel>,
   generateId: (key: string, n: number) => string,
   ownershipRejection: ReturnType<typeof ownershipRejectionContract>,
 ) {
   const store = new Map<string, Aggregate>();
+  // Copy-on-write keeps values stable through sibling edits; replacing or deleting
+  // the item makes its old proof unreachable. Fixtures and previews have no proof.
+  const writes = new WeakMap<Values, DeliveryWrite>();
+  const effectiveAt = new WeakMap<Values, number>();
   let serial = 0;
   const keyOf = (ref: string, id: string) => JSON.stringify([ref, id]);
   const fail = (
@@ -209,10 +242,9 @@ function bindAggregateRuntime(
   const missing = () => fail(fixedProblem('resource.missing'));
   const tag = (root: Instance, version: number) =>
     `"${digestBytes(compactCanonicalJson({ version, root }))}"`;
-  // Guard collections and previous/next are dynamic maps. Convert their
-  // declared integer fields to CEL integers without changing stored JSON.
+  // Guards read dynamic maps. Convert numeric and temporal values without changing stored JSON.
   function guardValues(entityRef: string, values: Values) {
-    const fields = integerFields.get(entityRef);
+    const fields = typedFields.get(entityRef);
     if (!fields) return values;
     let typed = values;
     for (const [name, type] of fields) {
@@ -248,49 +280,155 @@ function bindAggregateRuntime(
     visit(root);
     return { all, parents };
   }
+  function locate(entityRef: string, address: readonly string[]) {
+    const node = nodes.get(entityRef);
+    if (!node || address.length !== node.path.length) return;
+    const aggregate = store.get(keyOf(node.rootRef, address[0]!));
+    const item = findInstance(aggregate?.root, node.path, address);
+    if (aggregate && item) return { aggregate, item };
+    return undefined;
+  }
+  /** Trusted adapter snapshot for resolving facts and preconditions, not a GET. */
+  function inspect(
+    entityRef: string,
+    address: readonly string[],
+  ): AggregateResult {
+    const found = locate(entityRef, address);
+    if (!found) return missing();
+    return snapshotOf(found.aggregate, found.item);
+  }
+  function snapshotOf(aggregate: Aggregate, item: Instance): AggregateResult {
+    return {
+      ok: true,
+      status: 200,
+      id: item.id,
+      values: structuredClone(item.values),
+      version: aggregate.version,
+      etag: aggregate.etag,
+    };
+  }
+  function policy(
+    entityRef: string,
+    operation: 'read' | 'list',
+    reader?: AggregateReader,
+  ) {
+    const entity = nodes.get(entityRef)?.entity;
+    if (!entity) return;
+    const roleRef = reader?.actingRoleRef ?? '';
+    const actor = reader?.actor;
+    const ref = reader?.entitlement;
+    const grant = resolveParticipantAccess(
+      entity,
+      operation,
+      roleRef,
+      ref?.entityRef,
+    );
+    if (
+      !grant ||
+      grant.scope === 'global' ||
+      (reader?.scope && reader.scope !== grant.scope)
+    )
+      return;
+    if (
+      grant.scope !== 'public' &&
+      (!actor || !isPartyRole(graph.getEntity(roleRef)))
+    )
+      return;
+    const right = ref && locate(ref.entityRef, ref.address)?.item;
+    if (ref && !right) return;
+    const time = reader?.asOf && Date.parse(reader.asOf);
+    if (reader?.asOf !== undefined && !isTimestampText(reader.asOf)) return;
+    if (
+      right &&
+      typeof time === 'number' &&
+      (effectiveAt.get(right.values) ?? -Infinity) > time
+    )
+      return;
+    const entitlement = right && {
+      type: right.entityRef,
+      id: right.id,
+      data: right.values,
+    };
+    const scope = grant.scope;
+    return (item: Instance, owner?: string) =>
+      (typeof time !== 'number' ||
+        (effectiveAt.get(item.values) ?? -Infinity) <= time) &&
+      decideParticipantRead(
+        entity,
+        {
+          operation,
+          roleRef,
+          actor,
+          owner,
+          scope,
+          asOf: reader?.asOf,
+          target: { type: entityRef, id: item.id, data: item.values },
+          entitlement,
+        },
+        graph.getEntity,
+      );
+  }
   function apply(command: AggregateCommand, commit: boolean): AggregateResult {
     const { operation, entityRef, address, actingRoleRef, actor, ifMatch } =
       command;
-    if (!addressedOperations.includes(operation))
+    if (
+      !addressedOperations.includes(operation) ||
+      (command.asOf !== undefined && !isTimestampText(command.asOf))
+    )
       return fail(fixedProblem('input.invalid'));
     const node = nodes.get(entityRef);
     const create = operation === 'create';
     const reading = operation === 'read';
     if (!node || address.length !== node.path.length - Number(create))
       return missing();
+    if (reading) {
+      const found = locate(entityRef, address);
+      if (!found) return missing();
+      const allows = policy(entityRef, 'read', command);
+      if (!allows) return fail(fixedProblem('role.forbidden'));
+      if (!allows(found.item, found.aggregate.owner))
+        return fail(ownershipRejection);
+      return snapshotOf(found.aggregate, found.item);
+    }
+    const grant = resolveParticipantAccess(
+      node.entity,
+      operation,
+      actingRoleRef,
+    );
     if (
-      !reading &&
-      (!actor ||
-        !resolveParticipantAccess(node.entity, operation, actingRoleRef) ||
-        (!node.globalRoleRefs.includes(actingRoleRef) &&
-          !node.ownerRoleRefs.includes(actingRoleRef)))
+      !actor ||
+      !grant ||
+      !(grant.scope === 'own'
+        ? node.ownerRoleRefs.includes(actingRoleRef)
+        : grant.scope === 'global' &&
+          node.globalRoleRefs.includes(actingRoleRef))
     )
       return fail(fixedProblem('role.forbidden'));
     const current = address.length
       ? store.get(keyOf(node.rootRef, address[0]!))
       : undefined;
     if (address.length && !current) return missing();
-    if (
-      !reading &&
-      current &&
-      node.ownerRoleRefs.includes(actingRoleRef) &&
-      current.owner !== actor
-    )
+    if (current && grant.scope === 'own' && current.owner !== actor)
       return fail(ownershipRejection);
     const positions: number[] = [];
     const stored = findInstance(current?.root, node.path, address, positions);
     if (address.length && !stored) return missing();
-    if (reading && stored && current)
-      return {
-        ok: true,
-        status: 200,
-        id: stored.id,
-        values: structuredClone(stored.values),
-        version: current.version,
-        etag: current.etag,
-      };
     if (current && ifMatch !== current.etag)
       return fail(fixedProblem('request.preconditionFailed'));
+    for (const { emittedAt } of Object.values(command.facts ?? {})) {
+      if (
+        emittedAt !== undefined &&
+        (!command.asOf ||
+          !isTimestampText(emittedAt) ||
+          Date.parse(emittedAt) > Date.parse(command.asOf))
+      )
+        return fail(
+          fixedProblem('input.invalid'),
+          undefined,
+          undefined,
+          'Dependency clock is after the write.',
+        );
+    }
     const id = create
       ? (command.injectedInstanceId ?? generateId(node.entity.key, serial + 1))
       : stored!.id;
@@ -333,8 +471,36 @@ function bindAggregateRuntime(
     }
     const values: Values = { ...previous, ...input, id };
     if (operation !== 'delete')
-      for (const [name, { field }] of fields) {
+      for (const [name, { attr, field }] of fields) {
         if (field.reason === 'derived') delete values[name];
+        const source = attr.source;
+        if (
+          field.reason === 'service-value' &&
+          source?.kind === 'reference' &&
+          (create || !attr.immutable)
+        ) {
+          // Consume the already computed upstream output, never a body claim.
+          const providers = Object.values(command.facts ?? {}).filter(
+            (fact) => fact.entityRef === source.entityRef,
+          );
+          if (providers.length > 1)
+            return fail(fixedProblem('input.invalid'), undefined, name);
+          const value = providers[0]?.values[source.attribute];
+          if (value !== undefined) {
+            if (
+              !HTTP_VALUE_SCHEMAS[attr.valueType ?? 'string'].safeParse(value)
+                .success
+            )
+              return fail(fixedProblem('input.invalid'), undefined, name);
+            values[name] = structuredClone(value);
+          } else if (
+            field.required &&
+            (create || providers.length || !Object.hasOwn(values, name))
+          )
+            return fail(fixedProblem('input.invalid'), undefined, name);
+        }
+        if (field.reason === 'service-time' && create && command.asOf)
+          values[name] = command.asOf;
         if (field.reason !== 'caller') continue;
         if (operation === 'replace' && !Object.hasOwn(input, name))
           delete values[name];
@@ -514,6 +680,18 @@ function bindAggregateRuntime(
           version,
           etag,
         });
+      if (next && command.asOf)
+        effectiveAt.set(values, Date.parse(command.asOf));
+      if (operation !== 'delete' && delivered.has(entityRef))
+        writes.set(values, {
+          operation,
+          asOf: command.asOf,
+          facts: structuredClone(command.facts),
+          values,
+          invariantRefs: (onWrite.get(entityRef) ?? [])
+            .filter((rule) => rule.kind === 'invariant')
+            .map((rule) => rule.id),
+        });
       if (create) serial++;
     }
     return {
@@ -525,7 +703,12 @@ function bindAggregateRuntime(
       version,
     };
   }
-  function list(entityRef: string, address: readonly string[]) {
+  /** Trusted adapter enumeration. All externally returned rows require a policy decision. */
+  function inspectCollection(
+    entityRef: string,
+    address: readonly string[],
+    allows?: (item: Instance, owner?: string) => boolean,
+  ) {
     const node = nodes.get(entityRef);
     if (!node || address.length !== node.path.length - 1) return undefined;
     const copy = (item: Instance) => ({
@@ -533,17 +716,28 @@ function bindAggregateRuntime(
       values: structuredClone(item.values),
     });
     if (!address.length)
-      return [...store.values()].flatMap(({ root }) =>
-        root.entityRef === entityRef ? [copy(root)] : [],
+      return [...store.values()].flatMap(({ root, owner }) =>
+        root.entityRef === entityRef && (!allows || allows(root, owner))
+          ? [copy(root)]
+          : [],
       );
-    const parent = findInstance(
-      store.get(keyOf(node.rootRef, address[0]!))?.root,
-      node.path,
-      address,
-    );
+    const aggregate = store.get(keyOf(node.rootRef, address[0]!));
+    const parent = findInstance(aggregate?.root, node.path, address);
     return parent?.children
-      .filter((child) => child.entityRef === entityRef)
+      .filter(
+        (child) =>
+          child.entityRef === entityRef &&
+          (!allows || allows(child, aggregate?.owner)),
+      )
       .map(copy);
+  }
+  function list(
+    entityRef: string,
+    address: readonly string[],
+    reader?: AggregateReader,
+  ) {
+    const allows = policy(entityRef, 'list', reader);
+    return allows && inspectCollection(entityRef, address, allows);
   }
   /** Load an already existing resource without replaying its historical writes. */
   function seed(
@@ -626,7 +820,9 @@ function bindAggregateRuntime(
     for (const ref of parentOnly ? path.slice(0, -1) : path) {
       const id =
         ids.get(ref) ??
-        (singleton.has(ref) ? list(ref, address)?.[0]?.instanceId : undefined);
+        (singleton.has(ref)
+          ? inspectCollection(ref, address)?.[0]?.instanceId
+          : undefined);
       if (!id) return [];
       address.push(id);
     }
@@ -641,6 +837,13 @@ function bindAggregateRuntime(
         : invariantRoots.has(nodes.get(entityRef)?.rootRef ?? '');
     },
     list,
+    inspect,
+    inspectCollection: (entityRef: string, address: readonly string[]) =>
+      inspectCollection(entityRef, address),
+    deliveryWrite(entityRef: string, address: readonly string[]) {
+      const current = locate(entityRef, address);
+      return current && structuredClone(writes.get(current.item.values));
+    },
     seed,
     nodeOf: (entityRef: string) => nodes.get(entityRef),
     ownerOf(entityRef: string, address: readonly string[]) {

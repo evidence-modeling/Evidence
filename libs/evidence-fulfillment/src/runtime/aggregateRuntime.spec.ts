@@ -503,7 +503,7 @@ it.each([1, 2, 5])(
         values: { title: 'Preview' },
       };
       const expected = runtime.preview(add);
-      expect(runtime.list(chapter, [root.id])).toEqual([]);
+      expect(runtime.list(chapter, [root.id], add)).toEqual([]);
       expect(
         runtime.execute({ ...create, operation: 'read', address: [root.id] }),
       ).toMatchObject({
@@ -512,7 +512,7 @@ it.each([1, 2, 5])(
       });
       const result = success(runtime.execute(add));
       expect(result).toEqual(expected);
-      expect(runtime.list(chapter, [root.id])).toMatchObject([
+      expect(runtime.list(chapter, [root.id], add)).toMatchObject([
         { instanceId: result.id, values: { title: 'Preview' } },
       ]);
       const remove = {
@@ -523,9 +523,9 @@ it.each([1, 2, 5])(
         values: {},
       };
       const deletion = runtime.preview(remove);
-      expect(runtime.list(chapter, [root.id])).toHaveLength(1);
+      expect(runtime.list(chapter, [root.id], add)).toHaveLength(1);
       expect(runtime.execute(remove)).toEqual(deletion);
-      expect(runtime.list(chapter, [root.id])).toBeUndefined();
+      expect(runtime.list(chapter, [root.id], add)).toBeUndefined();
     }
   },
 );

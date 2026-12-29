@@ -622,8 +622,7 @@ export function compileSceneFlow(
       beforeIssue,
       onStep,
       authorizeEntitlement,
-      actorForStep: ({ step }) =>
-        'actorSlot' in step && step.actorSlot ? step.actorSlot : 'primary',
+      useActorSlots: true,
       canRead: (context) => {
         const route = operationOf(context);
         return (

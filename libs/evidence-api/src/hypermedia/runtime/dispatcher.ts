@@ -267,13 +267,7 @@ function bindHttpDispatcher({
     const parent = address.at(-2);
     if (parent && !written.has(parent)) {
       const parentAddress = address.slice(0, -1);
-      const ancestor = aggregates.execute({
-        operation: 'read',
-        entityRef: node.parentRef!,
-        address: parentAddress,
-        actingRoleRef: '',
-        actor: '',
-      });
+      const ancestor = aggregates.inspect(node.parentRef!, parentAddress);
       if (ancestor.ok)
         publishDomain(node.parentRef!, parentAddress, ancestor.values);
     }
@@ -479,12 +473,10 @@ function bindHttpDispatcher({
           if (retired.has(instanceId)) return failFixed('input.invalid');
           const resource = written.get(instanceId);
           if (resource) {
-            const result = aggregates.execute({
-              operation: 'read',
-              ...resource,
-              actor: '',
-              actingRoleRef: '',
-            });
+            const result = aggregates.inspect(
+              resource.entityRef,
+              resource.address,
+            );
             if (!result.ok) return failFixed('input.invalid');
             facts[alias] = {
               entityRef: resource.entityRef,
@@ -502,18 +494,21 @@ function bindHttpDispatcher({
           }
         }
       }
-      const result = aggregates.execute({
-        operation,
-        facts,
-        asOf,
-        injectedInstanceId: request.injectedInstanceId,
-        entityRef: route.entityRef,
-        address,
-        actingRoleRef: role ?? '',
-        actor: actor ?? '',
-        ifMatch: requestHeaders['if-match'],
-        values: (request.body ?? {}) as Record<string, unknown>,
-      });
+      const result =
+        operation === 'read' && access
+          ? aggregates.inspect(route.entityRef, address)
+          : aggregates.execute({
+              operation,
+              facts,
+              asOf,
+              injectedInstanceId: request.injectedInstanceId,
+              entityRef: route.entityRef,
+              address,
+              actingRoleRef: role ?? '',
+              actor: actor ?? '',
+              ifMatch: requestHeaders['if-match'],
+              values: (request.body ?? {}) as Record<string, unknown>,
+            });
       if (result.ok) {
         const decision = access?.(result.id, result.values, asOf, address);
         if (decision === 'forbidden') return fail(rejection);
@@ -627,7 +622,13 @@ function bindHttpDispatcher({
     ) {
       try {
         parentAddress = domainAddress(true);
-        live = aggregates.list(route.entityRef, parentAddress);
+        live = access
+          ? aggregates.inspectCollection(route.entityRef, parentAddress)
+          : aggregates.list(route.entityRef, parentAddress, {
+              actingRoleRef: role ?? '',
+              actor: actor ?? '',
+              asOf,
+            });
       } catch {
         return failFixed('input.invalid');
       }

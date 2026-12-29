@@ -193,12 +193,7 @@ export function projectStoryReports(
                 !!roles && (!roles.length || roles.includes(step.actorRef))
               );
             },
-        actorForStep: graph
-          ? undefined
-          : ({ step }) =>
-              'actorSlot' in step && step.actorSlot
-                ? step.actorSlot
-                : 'primary',
+        useActorSlots: !graph,
         onStep: graph
           ? undefined
           : ({ scene, step }, _result, { issue, storyId }) => {
