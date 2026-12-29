@@ -66,6 +66,7 @@ export function EditorNavigator({
         className="pointer-events-auto h-full"
       >
         <FlowNavigatorRail
+          engineering={surfaces.canvasLens === 'engineering'}
           searchRef={overlay.searchRef}
           focusedReading={layout.focusedReading}
           onExitFocus={layout.toggleFocusedReading}
@@ -85,6 +86,11 @@ export function EditorNavigator({
             search.setSupportSource({ serviceId, credentialId })
           }
           readStories={state.document.readStories}
+          activeReadStoryId={
+            surfaces.deliveryOpen
+              ? hub.deliveryTarget?.storyId
+              : search.readStory?.id
+          }
           onOpenReadStory={search.openReadStory}
           renderReadTools={(id, title) => (
             <StoryToolsMenu
@@ -123,6 +129,7 @@ export function EditorNavigator({
           }}
           structuralFlows={triage.structuralFlows}
           triageItems={triage.inbox}
+          decisionCount={triage.decisionCount}
           discussions={{
             pending: inquiries.discussions.pending,
             later: inquiries.discussions.later,

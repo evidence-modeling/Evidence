@@ -107,8 +107,8 @@ export function useWorkbenchSearch({
     source: 'search' | 'command',
   ) => {
     if (destination.kind === 'flow') {
-      if (playback.locate({ ...destination.location, source }))
-        showLocatedStory();
+      if (!playback.locate({ ...destination.location, source })) return false;
+      showLocatedStory();
     } else if (destination.kind === 'read') {
       openReadStory(destination.id, destination.routeId);
     } else if (destination.kind === 'support') {
@@ -120,6 +120,7 @@ export function useWorkbenchSearch({
       surfaces.openDomain(destination.id, destination.storyId);
       showLocatedStory();
     }
+    return true;
   };
 
   return {

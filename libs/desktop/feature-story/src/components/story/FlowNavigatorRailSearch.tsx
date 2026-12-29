@@ -53,26 +53,35 @@ type SearchResults = {
 
 export function useFlowNavigatorSearch({
   searchIndex,
+  engineering,
   listRef,
   detailsLoading,
   onOpenSearchResult,
 }: {
   searchIndex: readonly StorySearchResult[];
+  engineering: boolean;
   listRef: RefObject<HTMLDivElement | null>;
   detailsLoading?: boolean;
-  onOpenSearchResult?: (result: StorySearchResult) => void;
+  onOpenSearchResult?: (result: StorySearchResult) => boolean | void;
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [browseFilter, setBrowseFilter] = useState<Filter>('all');
-  const [onlyUnready, setOnlyUnready] = useState(false);
+  const [unreadyFilter, setOnlyUnready] = useState(false);
+  const onlyUnready = engineering && unreadyFilter;
   const resultsId = useId();
   const [activeResultId, setActiveResultId] = useState<string>();
   const showingResults = !!query.trim() || onlyUnready;
-  const results = useMemo(
-    () => searchStories(searchIndex, query, filter, onlyUnready),
-    [searchIndex, query, filter, onlyUnready],
-  );
+  const results = useMemo(() => {
+    const matches = searchStories(searchIndex, query, filter, onlyUnready);
+    return engineering
+      ? matches
+      : matches.filter(({ destination }) =>
+          destination.kind === 'flow'
+            ? !destination.location.engineering
+            : destination.kind !== 'read' || !destination.routeId,
+        );
+  }, [searchIndex, query, filter, onlyUnready, engineering]);
   const resultGroups = new Map<string, StorySearchResult[]>();
   for (const row of results) {
     const group = resultGroups.get(row.groupId) ?? [];
@@ -95,6 +104,10 @@ export function useFlowNavigatorSearch({
     setBrowseFilter('all');
     setOnlyUnready(false);
     setActiveResultId(undefined);
+  };
+  const openResult = (result: StorySearchResult) => {
+    const opened = onOpenSearchResult?.(result);
+    if (!engineering && opened) clearFilters();
   };
   const revealResult = (index: number) => {
     const root = listRef.current;
@@ -134,7 +147,7 @@ export function useFlowNavigatorSearch({
         setActiveResultId(undefined);
       } else if (event.key === 'Enter' && activeResult) {
         event.preventDefault();
-        onOpenSearchResult?.(activeResult);
+        openResult(activeResult);
       } else if (
         activeResult &&
         (event.key === 'ArrowDown' || event.key === 'ArrowUp')
@@ -168,7 +181,7 @@ export function useFlowNavigatorSearch({
     resultGroups,
     resultIndexes,
     activeResult,
-    onOpenSearchResult,
+    onOpenSearchResult: openResult,
   };
   return {
     controls,
@@ -182,6 +195,7 @@ export function useFlowNavigatorSearch({
 
 export function FlowNavigatorSearchControls({
   searchRef,
+  engineering,
   query,
   filter,
   onlyUnready,
@@ -191,57 +205,95 @@ export function FlowNavigatorSearchControls({
   onSearchKey,
   onFilter,
   onToggleUnready,
-}: SearchControls & { searchRef?: Ref<HTMLInputElement> }) {
+}: SearchControls & {
+  searchRef?: Ref<HTMLInputElement>;
+  engineering: boolean;
+}) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterId = useId();
   return (
     <div
       data-no-motion=""
-      className="grid shrink-0 gap-2 border-b border-border px-4 pb-3"
+      className="grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] gap-2 border-b border-border px-4 pb-3"
     >
-      <div className="relative">
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-2.5 my-auto size-3.5 text-muted-foreground"
-        />
-        <Input
-          ref={searchRef}
-          data-workbench-flow-search=""
-          type="search"
-          aria-label="搜索流程或步骤"
-          placeholder="搜索流程、角色、字段或金额…"
-          size="md"
-          className="w-full border-border bg-muted/50 pl-8"
-          value={query}
-          aria-controls={resultsId}
-          aria-activedescendant={activeResultDomId}
-          onKeyDown={onSearchKey}
-          onChange={(event) => onQuery(event.target.value)}
-        />
+      <div className="flex min-w-0 items-center gap-1.5">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-2.5 my-auto size-3.5 text-muted-foreground"
+          />
+          <Input
+            ref={searchRef}
+            data-workbench-flow-search=""
+            type="search"
+            aria-label={engineering ? '搜索流程或步骤' : '搜索故事、人物或凭证'}
+            placeholder={
+              engineering
+                ? '搜索流程、角色、字段或金额…'
+                : '搜索故事、人物或凭证…'
+            }
+            size="md"
+            className="w-full min-w-0 border-border bg-muted/50 pl-8"
+            value={query}
+            aria-controls={resultsId}
+            aria-activedescendant={activeResultDomId}
+            onKeyDown={onSearchKey}
+            onChange={(event) => onQuery(event.target.value)}
+          />
+        </div>
+        {!engineering && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="筛选故事"
+            title="筛选故事"
+            aria-expanded={filtersOpen}
+            aria-controls={filterId}
+            className={cn(
+              'shrink-0',
+              filter !== 'all' && 'bg-accent text-primary',
+            )}
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            <ListFilter size={14} aria-hidden="true" />
+          </Button>
+        )}
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <SelectField
-          aria-label="流程类型"
-          value={filter}
-          size="sm"
-          className="h-[30px] border-border"
-          onValueChange={(value) => onFilter(value as Filter)}
+      <div id={filterId} hidden={!engineering && !filtersOpen}>
+        <div
+          className={cn(
+            'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2',
+            engineering && 'grid-cols-2',
+          )}
         >
-          {(Object.keys(filters) as Filter[]).map((key) => (
-            <SelectItem key={key} value={key}>
-              {filters[key]}
-            </SelectItem>
-          ))}
-        </SelectField>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-[30px] whitespace-nowrap aria-pressed:bg-accent aria-pressed:text-primary"
-          aria-pressed={onlyUnready}
-          onClick={onToggleUnready}
-        >
-          <ListFilter size={14} aria-hidden="true" />
-          仅未就绪
-        </Button>
+          <SelectField
+            aria-label="流程类型"
+            value={filter}
+            size="sm"
+            className="h-[30px] border-border"
+            onValueChange={(value) => onFilter(value as Filter)}
+          >
+            {(Object.keys(filters) as Filter[]).map((key) => (
+              <SelectItem key={key} value={key}>
+                {!engineering && key === 'stories' ? '业务故事' : filters[key]}
+              </SelectItem>
+            ))}
+          </SelectField>
+          {engineering && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-auto min-h-[30px] min-w-0 whitespace-normal aria-pressed:bg-accent aria-pressed:text-primary"
+              aria-pressed={onlyUnready}
+              onClick={onToggleUnready}
+            >
+              <ListFilter size={14} aria-hidden="true" />
+              仅未就绪
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -255,12 +307,13 @@ export function FlowNavigatorSearchResults({
   activeResult,
   onOpenSearchResult,
   hasFlows,
-}: SearchResults & { hasFlows: boolean }) {
+  engineering,
+}: SearchResults & { hasFlows: boolean; engineering: boolean }) {
   return (
     <div id={resultsId} aria-label="流程搜索结果">
       {updating && (
         <p role="status" className={headingClass}>
-          正在更新字段与路由索引
+          {engineering ? '正在更新字段与路由索引' : '正在更新搜索结果'}
         </p>
       )}
       {[...resultGroups].map(([groupId, rows]) => (
@@ -268,6 +321,7 @@ export function FlowNavigatorSearchResults({
           <h3 className={headingClass}>{rows[0]?.group}</h3>
           {rows.map((row) => {
             const index = resultIndexes.get(row.id)!;
+            const detail = engineering ? row.detail : row.businessDetail;
             return (
               <Button
                 key={row.id}
@@ -276,15 +330,15 @@ export function FlowNavigatorSearchResults({
                 variant="ghost"
                 size="xs"
                 className={cn(
-                  'h-auto w-full flex-col items-start gap-0 whitespace-normal py-1 text-start',
+                  'h-auto w-full min-w-0 flex-col items-start gap-0 whitespace-normal py-1 text-start wrap-anywhere',
                   row === activeResult && 'bg-accent text-primary',
                 )}
                 onClick={() => onOpenSearchResult?.(row)}
               >
-                <span>{row.label}</span>
-                {row.detail && (
-                  <span className="text-[10px] font-normal text-muted-foreground">
-                    {row.detail}
+                <span className="min-w-0 max-w-full">{row.label}</span>
+                {detail && (
+                  <span className="min-w-0 max-w-full text-[10px] font-normal text-muted-foreground">
+                    {detail}
                   </span>
                 )}
               </Button>
@@ -295,7 +349,13 @@ export function FlowNavigatorSearchResults({
       {!resultGroups.size && (
         <Empty>
           <EmptyTitle role={updating ? undefined : 'status'}>
-            {hasFlows ? '没有匹配的业务流' : '暂无业务流'}
+            {hasFlows
+              ? engineering
+                ? '没有匹配的业务流'
+                : '没有匹配的故事或资料'
+              : engineering
+                ? '暂无业务流'
+                : '暂无业务故事'}
           </EmptyTitle>
         </Empty>
       )}

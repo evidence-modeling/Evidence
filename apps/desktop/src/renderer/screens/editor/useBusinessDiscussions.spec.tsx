@@ -1,13 +1,18 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import type { WorkbenchBusinessQuestion } from '@evidence/desktop-feature-delivery';
-import { useBusinessDiscussions } from './useBusinessDiscussions';
+import {
+  recommendBusinessQuestion,
+  useBusinessDiscussions,
+  useReviewReminders,
+} from './useBusinessDiscussions';
 
 const question: WorkbenchBusinessQuestion = {
   id: 'missing_fulfillment_confirmation:request',
   fingerprint: 'request-v1',
   title: '履约完成依据',
   question: '如何确认已履行？',
+  shortQuestion: '如何确认已履行？',
   answers: [{ id: 'receipt', label: '以交付回单为准' }],
   entityId: 'request',
   entityLabel: '交付请求',
@@ -17,8 +22,12 @@ const question: WorkbenchBusinessQuestion = {
 const root = '/test/business-questions';
 const model = 'test-model';
 const key = `evidence.businessDiscussions.v1:${JSON.stringify([root, model])}`;
+const reminderKey = `evidence.reviewReminders.v1:${JSON.stringify([root, model])}`;
 
-afterEach(() => localStorage.removeItem(key));
+afterEach(() => {
+  localStorage.removeItem(key);
+  localStorage.removeItem(reminderKey);
+});
 
 it('reopens a material change without carrying forward a prior answer or deferral', () => {
   const open = (item: WorkbenchBusinessQuestion) =>
@@ -58,6 +67,65 @@ it('reopens a material change without carrying forward a prior answer or deferra
     reopened.result.current.answer(question, '过时的回答');
   });
   expect(reopened.result.current.pending).toEqual([changed]);
+});
+
+it('recommends only questions grounded in the selected story and its exact step occurrence', () => {
+  const step = {
+    storyId: 'purchase',
+    storyTitle: '采购',
+    entityId: 'request',
+    stepId: 'proof',
+    stepRef: 'purchase#proof',
+    sequence: 1,
+  };
+  const storyQuestion = { ...question, id: 'authored-step', steps: [step] };
+  const wrongJourney = {
+    ...question,
+    id: 'wrong-gap',
+    gap: { id: 'gap', flowId: 'other-journey', stepRef: 'repeat#proof' },
+    steps: [step],
+  };
+  const matchingJourney = {
+    ...wrongJourney,
+    id: 'matching-gap',
+    gap: { ...wrongJourney.gap, flowId: 'journey' },
+  };
+  const focus = {
+    flowId: 'journey',
+    occurrence: 'repeat#proof',
+    stepRef: step.stepRef,
+    storySteps: new Set([step.stepRef]),
+    entityId: question.entityId,
+    storyOnly: true,
+  };
+  expect(
+    recommendBusinessQuestion(
+      [wrongJourney, question, storyQuestion, matchingJourney],
+      focus,
+    ),
+  ).toBe(matchingJourney);
+  expect(
+    recommendBusinessQuestion([wrongJourney, question, storyQuestion], focus),
+  ).toBe(storyQuestion);
+  expect(
+    recommendBusinessQuestion([wrongJourney, question], focus),
+  ).toBeUndefined();
+});
+
+it('preserves a paused review reminder across reopening without recording an answer or covering changed evidence', () => {
+  const item = { id: 'assumption', fingerprint: 'v1' };
+  const first = renderHook(() => useReviewReminders(root, model));
+  act(() => expect(first.result.current.postpone(item)).toBe(true));
+  first.unmount();
+  const reopened = renderHook(() => useReviewReminders(root, model));
+  expect(
+    reopened.result.current.postponed(item.id, () => item.fingerprint),
+  ).toBe(true);
+  expect(reopened.result.current.postponed(item.id, () => 'v2')).toBe(false);
+  const discussion = renderHook(() =>
+    useBusinessDiscussions([{ ...question, ...item }], root, model),
+  );
+  expect(discussion.result.current.pending).toEqual([{ ...question, ...item }]);
 });
 
 it.each([true, false])(

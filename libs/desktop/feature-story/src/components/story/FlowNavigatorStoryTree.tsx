@@ -52,9 +52,12 @@ type TreeRow = FlowNavigatorTreeRow;
 type Disclosure = FlowNavigatorDisclosure;
 type Coverage = FlowNavigatorCoverage;
 
-function branchSummary({ branch, draft, story }: TreeRow) {
+function branchSummary(
+  { branch, draft, story }: TreeRow,
+  engineering: boolean,
+) {
   if (!branch) {
-    return draft
+    return draft && engineering
       ? [
           '异常草稿',
           draft,
@@ -69,6 +72,8 @@ function branchSummary({ branch, draft, story }: TreeRow) {
     branch.depth === 1 && branch.forkSequence !== undefined
       ? `自第 ${branch.forkSequence} 步转入`
       : `接续《${branch.parentStoryTitle}》${branch.forkSequence === undefined ? '' : `第 ${branch.forkSequence} 步`}`;
+  if (!engineering)
+    return [anchor, branch.forkReason].filter(Boolean).join(' · ');
   return [
     anchor,
     `L${branch.depth}`,
@@ -102,6 +107,7 @@ function FlowStatusDot({ progress }: { progress?: FlowPrefixProgress }) {
 
 function StoryTree({
   rows,
+  engineering,
   coverage,
   flowProgress,
   contextKind,
@@ -113,6 +119,7 @@ function StoryTree({
   ...controls
 }: FlowNavigatorSelection & {
   rows: readonly TreeRow[];
+  engineering: boolean;
   flowProgress?: ReadonlyMap<string, FlowPrefixProgress>;
   coverage: ReadonlyMap<string, Coverage>;
   contextKind?: ContextKind;
@@ -208,11 +215,13 @@ function StoryTree({
       : null;
   return (
     <div
-      {...tree.getContainerProps(`${FLOW_SECTION_LABELS.stories}列表`)}
+      {...tree.getContainerProps(
+        engineering ? `${FLOW_SECTION_LABELS.stories}列表` : '业务故事列表',
+      )}
       onKeyDownCapture={(event) => {
         if (event.key.startsWith('Arrow')) setKeyboardChange(true);
       }}
-      className="grid min-w-0 gap-0.5"
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5"
       data-no-motion={immediate || undefined}
     >
       {(children.get('') ?? []).map((root, index) => {
@@ -225,9 +234,9 @@ function StoryTree({
           const isFolder = Boolean(children.get(id)?.length);
           const isSelected = id === selectedStoryId;
           const { story } = row;
-          const summary = branchSummary(row);
-          const counts = coverage.get(id);
-          const progress = flowProgress?.get(id);
+          const summary = branchSummary(row, engineering);
+          const counts = engineering ? coverage.get(id) : undefined;
+          const progress = engineering ? flowProgress?.get(id) : undefined;
           const compiled =
             progress?.modelingReadyPrefixLength === undefined
               ? undefined
@@ -238,16 +247,21 @@ function StoryTree({
           const deliveryLabel = counts
             ? `HTTP 绑定 ${counts.bound}/${counts.total} · ${compilationLabel}`
             : compilationLabel;
-          const badge =
-            STORY_ROLE_BADGES[
-              storyRoleOf(story, contextKind, terminalWorkObjectRefs)
-            ];
+          const badge = engineering
+            ? STORY_ROLE_BADGES[
+                storyRoleOf(story, contextKind, terminalWorkObjectRefs)
+              ]
+            : undefined;
           return (
             <button
               {...item?.getProps()}
               key={id}
               type="button"
-              aria-label={`${badge.label} · ${story.title} · ${deliveryLabel}`}
+              aria-label={
+                badge
+                  ? `${badge.label} · ${story.title} · ${deliveryLabel}`
+                  : story.title
+              }
               aria-selected={isSelected}
               aria-owns={isFolder && expanded ? branchGroupId : undefined}
               title={[story.title, summary].filter(Boolean).join(' · ')}
@@ -287,13 +301,15 @@ function StoryTree({
                   </span>
                 )}
               </span>
-              <span className="grid min-w-0 flex-1">
-                <span className="truncate">{story.title}</span>
-                <span className="text-[10px] leading-tight font-normal wrap-anywhere text-muted-foreground tabular-nums">
-                  {deliveryLabel}
-                </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{story.title}</span>
+                {engineering && (
+                  <span className="block text-[10px] leading-tight font-normal wrap-anywhere text-muted-foreground tabular-nums">
+                    {deliveryLabel}
+                  </span>
+                )}
               </span>
-              {!isFolder && (
+              {!isFolder && badge && (
                 <Badge
                   variant={badge.variant}
                   className="shrink-0 rounded bg-muted px-1 text-[10px] group-aria-selected:bg-surface"
@@ -316,7 +332,7 @@ function StoryTree({
           );
         };
         return (
-          <div key={root} className="grid min-w-0">
+          <div key={root} className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
             {renderRow(root)}
             {renderSteps(root)}
             {branchIds.length > 0 && (
@@ -326,9 +342,12 @@ function StoryTree({
                 open={expanded}
                 instant={immediate}
               >
-                <div className="grid gap-0.5 pt-0.5">
+                <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 pt-0.5">
                   {branchIds.map((id) => (
-                    <div key={id} className="grid min-w-0">
+                    <div
+                      key={id}
+                      className="grid min-w-0 grid-cols-[minmax(0,1fr)]"
+                    >
                       {renderRow(id)}
                       {renderSteps(id)}
                     </div>
@@ -345,6 +364,8 @@ function StoryTree({
 
 export function FlowNavigatorStoryTree({
   byContext,
+  engineering,
+  heading,
   contextLabels,
   contextKinds,
   contextOverrides,
@@ -361,6 +382,8 @@ export function FlowNavigatorStoryTree({
   filtered,
 }: FlowNavigatorSelection & {
   byContext: ReadonlyMap<string, readonly TreeRow[]>;
+  engineering: boolean;
+  heading?: string;
   contextLabels?: ReadonlyMap<string, string>;
   contextKinds?: ReadonlyMap<string, ContextKind>;
   contextOverrides: ReadonlyMap<string, boolean>;
@@ -376,18 +399,27 @@ export function FlowNavigatorStoryTree({
 }) {
   const contextId = useId();
   if (!byContext.size) return null;
+  const sectionName =
+    heading ?? (engineering ? FLOW_SECTION_LABELS.stories : '故事章节');
   return (
     <section
       data-no-motion={filtered || undefined}
-      aria-label={`${FLOW_SECTION_LABELS.stories}导航`}
+      aria-label={engineering ? `${sectionName}导航` : sectionName}
     >
-      <h3 className={cn(headingClass, 'flex items-center gap-2')}>
-        <ListTree aria-hidden="true" className="size-3" />
-        <span className="flex-1">{FLOW_SECTION_LABELS.stories}</span>
-        <span className="tabular-nums">
-          {[...byContext.values()].reduce((sum, rows) => sum + rows.length, 0)}
-        </span>
-      </h3>
+      {(engineering || heading) && (
+        <h3 className={cn(headingClass, 'flex items-center gap-2')}>
+          <ListTree aria-hidden="true" className="size-3" />
+          <span className="flex-1">{sectionName}</span>
+          {engineering && (
+            <span className="tabular-nums">
+              {[...byContext.values()].reduce(
+                (sum, rows) => sum + rows.length,
+                0,
+              )}
+            </span>
+          )}
+        </h3>
+      )}
       {[...byContext].map(([id, rows], index) => {
         const label = contextLabels?.get(id) ?? id;
         const selected = rows.some(({ story }) => story.id === selectedStoryId);
@@ -418,7 +450,9 @@ export function FlowNavigatorStoryTree({
                 className="size-3.5 shrink-0 text-muted-foreground"
               />
               <span className="min-w-0 flex-1 truncate">{label}</span>
-              <span className="shrink-0 tabular-nums">{rows.length}</span>
+              {engineering && (
+                <span className="shrink-0 tabular-nums">{rows.length}</span>
+              )}
             </button>
             <DisclosureContent
               id={contentId}
@@ -427,6 +461,7 @@ export function FlowNavigatorStoryTree({
               className="ms-6 border-s border-border ps-1.5"
             >
               <StoryTree
+                engineering={engineering}
                 selectedStoryId={selectedStoryId}
                 onSelectFlow={onSelectFlow}
                 rows={rows}

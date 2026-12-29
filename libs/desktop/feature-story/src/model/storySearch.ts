@@ -25,6 +25,7 @@ export interface StorySearchResult {
   groupId: string;
   label: string;
   detail?: string;
+  businessDetail?: string;
   type: StorySearchFilter;
   breach?: boolean;
   unready?: boolean;
@@ -172,6 +173,7 @@ export function buildStorySearchIndex({
         groupId: flowId,
         label,
         detail,
+        businessDetail: step.instanceLabel,
         step: stepInfo,
         unready: !structure && !!reason,
         terms: [
@@ -234,6 +236,7 @@ export function buildStorySearchIndex({
           ]
             .filter(Boolean)
             .join(' · '),
+          businessDetail: [amount, stepInfo.label].filter(Boolean).join(' · '),
           terms: amount
             ? [label, name, amount, amount.replaceAll(',', '')]
             : [label, name],
@@ -307,6 +310,7 @@ export function buildStorySearchIndex({
         type: 'all',
         label: viaLabel,
         detail: '凭证来源 · 只读',
+        businessDetail: '凭证来源 · 只读',
         terms,
         destination: {
           kind: 'support',
@@ -326,6 +330,7 @@ export function buildStorySearchIndex({
           breach: step.breach,
           label,
           detail: viaLabel + (candidate ? ' · 候选字段' : ''),
+          businessDetail: viaLabel,
           terms: [label, fieldLabel, fieldName, ...terms],
           fieldTerms: [fieldLabel, fieldName],
           destination: {
@@ -349,6 +354,7 @@ export function buildStorySearchIndex({
       groupId: 'read',
       label: title,
       detail: '只读',
+      businessDetail: '只读',
       terms: [
         title,
         id,

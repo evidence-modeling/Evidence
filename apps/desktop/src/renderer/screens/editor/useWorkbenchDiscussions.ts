@@ -54,12 +54,15 @@ export function useWorkbenchDiscussions({
     state.document.manifest.id,
   );
   const discussionBlocked =
-    pendingPersistence || !!externalConflict || !!state.reloadError;
+    modelActionsBlocked ||
+    pendingPersistence ||
+    !!externalConflict ||
+    !!state.reloadError;
   const followUpUnavailable = modeling.composerDraft
     ? '请先处理 AI 指令中的草稿。'
     : !state.runtimeConnected || modeling.ai?.aiConfigured === false
       ? '连接运行时并配置 AI 后可发起核对。'
-      : discussionBlocked || modelActionsBlocked
+      : discussionBlocked
         ? '模型正在更新，请稍后核对。'
         : undefined;
   const discussionStep = activeStory?.steps.find(
@@ -96,7 +99,7 @@ export function useWorkbenchDiscussions({
     !discussionEntity || discussionEntity === discussionStep?.entityId
       ? discussionStep
       : undefined;
-  const recommendedDiscussion = recommendBusinessQuestion(discussions.pending, {
+  const discussionFocus = {
     flowId: activeStory?.flowId,
     occurrence: focusedDiscussionStep?.ref,
     entityId: discussionEntity ?? undefined,
@@ -115,7 +118,18 @@ export function useWorkbenchDiscussions({
       ) ??
       discussionStep?.contextRef ??
       activeStory?.primaryContextRef,
-  });
+  };
+  const recommendedDiscussion = recommendBusinessQuestion(
+    discussions.pending,
+    discussionFocus,
+  );
+  const nextStoryDiscussion =
+    discussionBlocked || activeStory?.source !== 'authored'
+      ? undefined
+      : recommendBusinessQuestion(discussions.pending, {
+          ...discussionFocus,
+          storyOnly: true,
+        });
   const currentQuestion = (identity: QuestionIdentity) => {
     if (
       discussionBlocked ||
@@ -218,6 +232,7 @@ export function useWorkbenchDiscussions({
     discussionBlocked,
     followUpUnavailable,
     recommendedDiscussion,
+    nextStoryDiscussion,
     locateBusinessQuestion,
     followUpBusinessQuestion,
     openBusinessQuestion: (identity: QuestionIdentity, answerId?: string) => {

@@ -19,6 +19,42 @@ const keyOf = ({ kind, id }: TriageItem) => `${kind}:${id}`;
 const chevron =
   'size-3 shrink-0 motion-safe:transition-[rotate] duration-(--duration-disclosure) ease-(--ease-enter)';
 
+export function BusinessQuestionInbox({
+  decisionCount,
+  optionalCount,
+  onOpen,
+}: {
+  decisionCount: number;
+  optionalCount: number;
+  onOpen: () => void;
+}) {
+  const pending = decisionCount > 0 || optionalCount > 0;
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      data-business-questions-trigger=""
+      aria-haspopup="dialog"
+      className={cn(
+        'mb-2 h-auto min-h-8 w-full min-w-0 flex-col items-stretch gap-y-0 py-1.5 text-start whitespace-normal wrap-anywhere',
+        pending ? 'bg-accent' : 'text-muted-foreground',
+      )}
+      onClick={onOpen}
+    >
+      <span className="flex min-w-0 items-center justify-between gap-2">
+        <span className="min-w-0">需要我确认</span>
+        <ChevronRight aria-hidden="true" data-icon="inline-end" />
+      </span>
+      {pending && (
+        <span className="min-w-0 max-w-full text-start text-[11px] font-normal text-muted-foreground tabular-nums">
+          {decisionCount} 项需决定 · {optionalCount} 项可选讨论
+        </span>
+      )}
+    </Button>
+  );
+}
+
 export function TriageInboxSection({
   items,
   onSelect,

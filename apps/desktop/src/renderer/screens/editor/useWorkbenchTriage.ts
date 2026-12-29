@@ -1,15 +1,17 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   type StoryReviewList,
   type TriageFilter,
+  type TriageItem,
   useStoryNavigation,
 } from '@evidence/desktop-feature-story';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorReview } from './useEditorReview';
-import { canonicalStepRef } from '@evidence/schema';
+import { canonicalStepRef, digestCanonicalJson } from '@evidence/schema';
 import type { WorkbenchDiscussions } from './useWorkbenchDiscussions';
-import { isQuestionInFlow } from './useBusinessDiscussions';
+import { isQuestionInFlow, useReviewReminders } from './useBusinessDiscussions';
+import type { ReviewDecision } from './storyQuestionRanking';
 
 type ReviewListState = {
   flowId?: string;
@@ -66,6 +68,62 @@ export function useWorkbenchTriage({
     triageFilter,
   );
 
+  const { assumptions, disputes } = state.document;
+  const decisions = useMemo(
+    () => ({
+      assumption: new Map(
+        assumptions
+          ?.filter(({ status }) => status === 'ai_assumed')
+          .map((item) => [item.id, item]),
+      ),
+      dispute: new Map(
+        disputes
+          ?.filter(({ status }) => status === 'pending_review')
+          .map((item) => [item.id, item]),
+      ),
+    }),
+    [assumptions, disputes],
+  );
+  const decisionFor = ({ kind, id }: TriageItem): ReviewDecision | undefined =>
+    decisions[kind].get(id);
+  const decisionCount = inbox.reduce(
+    (count, item) => count + Number(!!decisionFor(item)),
+    0,
+  );
+  const reminders = useReviewReminders(
+    state.rootPath,
+    state.document.manifest.id,
+  );
+  // Prefix the ID because assumption and dispute IDs can coincide.
+  const reminderId = (decision: ReviewDecision) =>
+    JSON.stringify([decision.type, decision.id]);
+  const cannotReview =
+    !state.runtimeConnected ||
+    !!state.reloadError ||
+    state.persistence.kind === 'conflict' ||
+    state.session.isDocumentLocked() ||
+    state.session.revision() !== state.persistenceRevision;
+  const canReview = (item: TriageItem, decision: ReviewDecision) =>
+    !cannotReview &&
+    (item.kind === 'assumption'
+      ? !review.blockedAssumptions.has(item.id)
+      : !review.disputeFeedback.get(item.id)?.busy) &&
+    !reminders.postponed(reminderId(decision), () =>
+      digestCanonicalJson(decision),
+    );
+  const deferReviewReminder = (item: TriageItem, decision: ReviewDecision) => {
+    if (
+      !canReview(item, decision) ||
+      state.session.revision() !== state.persistenceRevision ||
+      !surfaces.allowModelAction()
+    )
+      return false;
+    return reminders.postpone({
+      id: reminderId(decision),
+      fingerprint: digestCanonicalJson(decision),
+    });
+  };
+
   const questionsForList = ({
     pending,
     later,
@@ -112,6 +170,10 @@ export function useWorkbenchTriage({
     questionsForList,
     openTriageInbox,
     reviewItem,
+    decisionCount,
+    decisionFor,
+    canReview,
+    deferReviewReminder,
     contextKinds,
     contextLabels,
     terminalWorkObjectRefs,
