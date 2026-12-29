@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { resizeWorkbench, switchLensByShortcut } from './workbench-layout.mjs';
+import {
+  checkEmptyBusinessRail,
+  resizeWorkbench,
+  switchLensByShortcut,
+} from './workbench-layout.mjs';
 import { showStoryDetails } from '../scripts/recording/runtime/desktop.mjs';
 
 // Arm before dispatch: the whole exit can fit between two CDP round trips.
@@ -443,7 +447,11 @@ export async function checkDockExit(page, dock, reduced) {
 }
 
 export async function checkStoryMotion(page, reduced) {
+  // The starter model has no authored story: animate the structural preview,
+  // without advertising it as a business story in the navigator.
+  await checkEmptyBusinessRail(page);
   const story = await showStoryDetails(page);
+  await story.getByText('按模型推演 · 仅预览', { exact: true }).waitFor();
   const rows = story.locator('[data-story-step]');
   const toggle = (i) => rows.nth(i).locator('[data-story-step-toggle]');
   const initial = await rows.evaluateAll((items) =>
@@ -532,15 +540,16 @@ export async function checkStoryMotion(page, reduced) {
   if (initial !== 2) await toggle(Math.max(0, initial)).click();
   await settle(tracks);
   if (reduced) {
-    const closed = page.locator('[data-motion-disclosure][data-state=closed]');
-    const heights = await closed.evaluateAll((items) =>
-      items
-        .filter((el) => el.firstElementChild?.childElementCount)
-        .map((el) => el.getBoundingClientRect().height),
+    const heights = await rows.evaluateAll((items) =>
+      items.flatMap((row) => {
+        const toggle = row.querySelector('[data-story-step-toggle]');
+        if (toggle.ariaExpanded === 'true') return [];
+        const panel = document.getElementById(
+          toggle.getAttribute('aria-controls'),
+        );
+        return [panel.getBoundingClientRect().height];
+      }),
     );
-    assert(
-      heights.length && heights.every((height) => height === 0),
-      JSON.stringify(heights),
-    );
+    assert.deepEqual(heights, Array((await rows.count()) - 1).fill(0));
   }
 }

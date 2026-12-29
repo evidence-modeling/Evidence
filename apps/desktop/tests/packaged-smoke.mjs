@@ -22,10 +22,13 @@ import { startPiModel } from '../../../test-fixtures/piModel.mjs';
 import { answerQuestion } from './fixtures/questionModel.mjs';
 import {
   checkQuestions,
+  checkSourceStory,
   checkBreakpoints,
   checkDraft,
   checkDirectOrder,
+  checkEmptyBusinessRail,
   checkTouchTargets,
+  graphStory,
   openChainCommand,
   resizeWorkbench,
   enterEngineering,
@@ -694,11 +697,9 @@ async function run() {
       .count(),
     0,
   );
+  const businessRail = await checkEmptyBusinessRail(editor);
   assert.equal(
-    await editor
-      .getByRole('complementary', { name: '业务流' })
-      .getByRole('button', { name: /待确认|待拍板/ })
-      .count(),
+    await businessRail.getByRole('button', { name: /待确认|待拍板/ }).count(),
     0,
   );
   const graph = editor.getByRole('complementary', { name: '伴随四色图' });
@@ -877,6 +878,7 @@ async function run() {
     'Packaged workbench geometry, camera, selection and shortcuts passed',
   );
 
+  await checkSourceStory(editor, context, temp);
   if (motionOnly || questionsOnly) {
     if (questionsOnly) await checkQuestions(editor, context, temp, questions);
     else {
@@ -1192,13 +1194,11 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   );
 
   // Renderer and delivery waits are independent of the stdio session timeout.
+  await enterEngineering(editor);
+  const story = graphStory(editor, /^主线 · 签署采购协议 · /);
+  await story.click();
   await enterBusiness(editor);
-  const navigation = editor.getByRole('navigation', { name: '业务故事' });
-  const story = navigation.getByRole('treeitem', {
-    name: '签署采购协议',
-    exact: true,
-  });
-  await story.waitFor();
+  const navigation = await checkEmptyBusinessRail(editor);
   checkpoint('editor synchronized the signing story');
   const inbox = editor.getByRole('dialog', { name: '审阅收件箱' });
   const openInbox = () =>
@@ -1310,6 +1310,8 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
 
   // Removing the last story retires published routes. The old synced manifest
   // must survive this blocked revision and cannot itself prove recovery.
+  await enterEngineering(editor);
+  await story.waitFor();
   const [removal] = await Promise.all([
     nextDelivery('blocked', saved.revision),
     editor.keyboard.press('ControlOrMeta+Z'),
