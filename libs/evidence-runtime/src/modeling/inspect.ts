@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { evaluateRuleOnExample } from '@evidence/cel';
 import {
   buildDelivery,
   projectDeliveryTopologySummary,
@@ -14,6 +15,7 @@ import { queryWorkspaceImplementation } from '@evidence/delivery-pipeline';
 import {
   buildFmCheckReport,
   createStoryIndex,
+  indexStoryReview,
   pendingAssumptionsOf,
   type StoryIndex,
 } from '@evidence/model-core';
@@ -25,6 +27,7 @@ import type {
 } from '@evidence/protocol/modeling';
 import {
   digestCanonicalJson,
+  isJsonValue,
   type DomainModelDocument as Document,
   type StoryProvenance,
 } from '@evidence/schema';
@@ -344,7 +347,15 @@ export async function inspect(
     }
     return page(items);
   }
-  const fields = (value: object) =>
+  type Field = {
+    name: string;
+    type: string;
+    value: unknown;
+    label?: string;
+    valueType?: string;
+    sourceRefs?: Ref[];
+  };
+  const fields = (value: object): Field[] =>
     Object.entries(value)
       .filter(([name, v]) => include(name) && v !== undefined)
       .map(([name, value]) => ({
@@ -388,16 +399,65 @@ export async function inspect(
         !['steps', 'fixtures'].includes(name) &&
         JSON.stringify(value).length <= 4096,
     );
+    if (all && focus.kind === 'entity') {
+      const entity = doc.entities.find(({ id }) => id === key);
+      for (const rule of doc.rules) {
+        if (rule.kind !== 'derivation' || !rule.declaredValue) continue;
+        const target = rule.target;
+        if (target?.entityRef !== key) continue;
+        const name = `values.${target.attribute}`;
+        if (!include(name)) continue;
+        const attribute = entity?.attributes?.find(
+          (a) => a.name === target.attribute,
+        );
+        if (!attribute) continue;
+        // A declared value is a model configuration, not a recorded payment
+        // or proof that a user confirmed it. Use the same evaluator as replay.
+        let value: unknown;
+        try {
+          value = evaluateRuleOnExample(doc, rule, {
+            bindings: {},
+            asOf: null,
+          });
+        } catch {
+          continue; // Invalid declarations do not supply evidence.
+        }
+        if (isJsonValue(value) && JSON.stringify(value).length <= 4096)
+          data.push({
+            name,
+            type: attribute.valueType ?? rule.resultType,
+            value,
+            label: attribute.label,
+            valueType: attribute.valueType ?? rule.resultType,
+            sourceRefs: [refs.issue('rule', rule.id)],
+          });
+      }
+    }
+    if (focus.kind === 'assumption') {
+      const assumption = doc.assumptions?.find(({ id }) => id === key);
+      for (const alternative of assumption?.alternatives ?? []) {
+        for (const property of ['label', 'businessEffect'] as const) {
+          const name = `alternatives.${alternative.id}.${property}`;
+          const value = alternative[property];
+          if (include(name) && JSON.stringify(value).length <= 4096)
+            data.push({ name, type: 'string', value });
+        }
+      }
+    }
     if (args.fields?.some((name) => !data.some((d) => d.name === name)))
       return denied;
     return page(
       args.view === 'sources'
-        ? data.map(({ name, value }) => ({
+        ? data.map(({ name, value, label, valueType }) => ({
             ref: ref(focus),
             field: name,
             value,
+            ...(label && { fieldLabel: label }),
+            ...(valueType && { valueType }),
           }))
-        : data,
+        : data.map(
+            ({ label: _label, valueType: _valueType, ...field }) => field,
+          ),
     );
   }
   if (!all) return denied;
@@ -450,6 +510,24 @@ export async function inspect(
         )
         .map(({ id }) => id),
     ]);
+    if (doc.assumptions?.length) {
+      const fact = occurrence?.fact;
+      const steps = fact
+        ? 'stepId' in fact
+          ? [fact]
+          : undefined
+        : focus.kind === 'story' || focus.kind === 'journey'
+          ? flows.find(
+              (flow) => flow.flowId === key && flow.source === 'authored',
+            )?.steps
+          : undefined;
+      if (steps?.length) {
+        const review = indexStoryReview(doc, graph);
+        for (const { storyId, stepId } of steps)
+          for (const { id } of review.ownAssumptions(storyId, stepId))
+            dependents.add(id);
+      }
+    }
     return page([
       ...[...dependents].flatMap((id) => {
         const row = rows.get(id);

@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelingPort } from '@evidence/mcp/modeling';
-import { formatBusinessQuantity } from '@evidence/model-core';
+import {
+  formatBusinessQuantity,
+  formatBusinessTimestamp,
+} from '@evidence/model-core';
 import {
   ModelingInspectResponseSchema,
   sameModelingBase,
@@ -24,13 +27,7 @@ type SourcePage = Extract<
 >;
 type Source = SourcePage['items'][number];
 export type ModelingCitation = Source & { base: ModelingBase };
-export type IssuedModelingSource = Omit<Source, 'origin'> & {
-  citation: string;
-  origin?: Pick<
-    NonNullable<Source['origin']>,
-    'instancePath' | 'valueSource' | 'step'
-  >;
-};
+export type IssuedModelingSource = Source & { citation: string };
 export type ModelingCitationResolution =
   | { status: 'ok'; citation: ModelingCitation }
   | { status: 'stale' };
@@ -93,18 +90,7 @@ export class CitationLedger {
         this.keys.set(key, citation);
         this.issued.set(citation, { ...source, base });
       }
-      const { origin } = source;
-      return [
-        {
-          ...source,
-          citation,
-          origin: origin && {
-            instancePath: origin.instancePath,
-            step: origin.step,
-            valueSource: origin.valueSource,
-          },
-        },
-      ];
+      return [{ ...source, citation }];
     });
   }
 
@@ -167,6 +153,8 @@ async function resolve(
         (item) =>
           sameModelingRef(item.ref, entry.ref) &&
           item.field === entry.field &&
+          item.fieldLabel === entry.fieldLabel &&
+          item.valueType === entry.valueType &&
           item.provenance === entry.provenance &&
           equalJsonData(item.value, entry.value) &&
           equalJsonData(item.origin ?? null, entry.origin ?? null),
@@ -242,15 +230,17 @@ export function renderModelingAnswer(
   rehearsedSimulation = false,
 ) {
   const positions = new Map<string, number>();
-  let hasSimulations = rehearsedSimulation;
+  let hasSimulation = rehearsedSimulation;
+  let hasOtherSource = false;
   for (const [key, citation] of cited) {
     positions.set(key, positions.size + 1);
-    hasSimulations ||= citation.provenance === 'simulation';
+    if (citation.provenance === 'simulation') hasSimulation = true;
+    else hasOtherSource = true;
   }
   const marks: NonNullable<ModelingTaskAnswer['citationMarks']> = [];
   let computed: Map<string, { value: string; sources: number[] }> | undefined;
-  const simulationLabel = '（模拟样例）';
-  const caveat = hasSimulations
+  const simulationLabel = hasOtherSource ? '（模拟样例）' : '';
+  const caveat = hasSimulation
     ? '本回答使用了模拟样例，不能据此确认实际业务记录。\n\n'
     : '';
   for (const {
@@ -305,8 +295,16 @@ export function renderModelingAnswer(
         if (amount !== undefined)
           return substitute(amount + label, [positions.get(id)!]);
       }
-      if (typeof sourceValue === 'string' || typeof sourceValue === 'number')
-        return substitute(String(sourceValue) + label, [positions.get(id)!]);
+      if (typeof sourceValue === 'string' || typeof sourceValue === 'number') {
+        const time =
+          typeof sourceValue === 'string' &&
+          (citation.valueType === 'timestamp' || citation.field === 'asOf')
+            ? formatBusinessTimestamp(sourceValue)
+            : undefined;
+        return substitute((time ?? String(sourceValue)) + label, [
+          positions.get(id)!,
+        ]);
+      }
       invalid = true;
       return '';
     },

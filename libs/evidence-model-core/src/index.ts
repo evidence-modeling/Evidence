@@ -118,7 +118,10 @@ export {
   type JourneyRulePreview,
   type JourneyStepPreview,
 } from './trace/journeyPreview.js';
-export { formatBusinessQuantity } from './trace/businessQuantity.js';
+export {
+  formatBusinessQuantity,
+  formatBusinessTimestamp,
+} from './trace/businessQuantity.js';
 export {
   collectBlockedStorySteps,
   whatIfRulesForStep,

@@ -154,7 +154,6 @@ export function inspectSources(
   for (const fact of facts) {
     if (selected && !selected.has(fact.ref)) continue;
     const id = 'stepId' in fact ? fact.stepId : fact.fixtureId;
-    const local = `${fact.storyId}#${id}`;
     const story = stories.get(fact.storyId);
     const step = 'stepId' in fact;
     const saved = step
@@ -167,7 +166,7 @@ export function inspectSources(
     const origin = {
       flow: flowRef,
       story: refs.issue('story', fact.storyId),
-      step: refs.issue(step ? 'step' : 'source', local),
+      step: refs.issue(step ? 'step' : 'source', occurrenceKey(flow, fact.ref)),
       evidence: refs.issue(
         entity.category === 'role' ? 'role' : 'entity',
         fact.entityId,
@@ -179,6 +178,7 @@ export function inspectSources(
         ref: source(fact.ref),
         field: 'asOf',
         value: fact.asOf,
+        valueType: 'timestamp',
         ...provenance,
         origin: {
           ...origin,
@@ -238,6 +238,7 @@ export function inspectSources(
         ref: source(fact.ref),
         field,
         ...(attribute?.label && { fieldLabel: attribute.label }),
+        ...(attribute?.valueType && { valueType: attribute.valueType }),
         value: value as Items<'sources'>[number]['value'],
         ...provenance,
         origin: { ...origin, valueSource },

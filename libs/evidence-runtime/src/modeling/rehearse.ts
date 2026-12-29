@@ -572,12 +572,16 @@ function runRehearsal(
     ref: ModelingRef,
     field: string,
     value: unknown,
+    fieldLabel?: string,
+    valueType?: string,
   ) => {
     if (isJsonValue(value))
       sources.push({
         ref,
         field,
         value: value as JsonValue,
+        ...(fieldLabel && { fieldLabel }),
+        ...(valueType && { valueType }),
         ...(provenance && { provenance }),
       });
   };
@@ -723,14 +727,23 @@ function runRehearsal(
               'rejectedBy',
               refs.issue('rule', actual.rejectedByRuleRef),
             );
-          for (const [field, value] of Object.entries(actual.values))
-            addSource(provenance, ref, `values.${field}`, value);
+          for (const [field, value] of Object.entries(actual.values)) {
+            const attribute = graph.attribute(step.workObjectRef, field);
+            addSource(
+              provenance,
+              ref,
+              `values.${field}`,
+              value,
+              attribute?.label,
+              attribute?.valueType,
+            );
+          }
           for (const parent of dependencies) supplied.add(parent);
         }
       } else if (!blockingRef)
         addGap('not_executed', '该步骤未在演练引擎中执行。');
       if (collectSources) {
-        addSource(provenance, ref, 'asOf', step.asOf);
+        addSource(provenance, ref, 'asOf', step.asOf, undefined, 'timestamp');
         if (dependencies.length)
           addSource(provenance, ref, 'basedOn', dependencies.map(sourceRef));
       }

@@ -60,10 +60,15 @@ it('traces one original across delegated paths and does not conflate independent
     expect(items[0]?.origin).toMatchObject({
       flow: ref,
       story: refs.issue('story', 'payment'),
-      step: refs.issue('step', 'payment#confirm'),
+      step: { kind: 'step' },
       valueSource: { kind: 'authored' },
       instancePath: expect.arrayContaining(['@accounting-call']),
     });
+    for (const item of items) {
+      const step = item.origin?.step;
+      if (!step) throw Error('Missing receipt occurrence');
+      expect(refs.resolve(step)).toBe(refs.resolve(item.ref));
+    }
     const limited = await inspect(
       '',
       model,
@@ -79,6 +84,113 @@ it('traces one original across delegated paths and does not conflate independent
     );
     expect(limited).not.toHaveProperty('data');
   }
+});
+
+it('returns only applicable policies for authored steps, reused stories and journey instances', async () => {
+  const { model, payment, requestRef } = createFinanceReplayFixture('shared');
+  const finance = model.stories.find(({ id }) => id === 'finance')!;
+  const policy = {
+    type: 'assumption' as const,
+    category: 'pricing_and_derivation' as const,
+    status: 'ai_assumed' as const,
+    impact: 'high' as const,
+    rationale: '合同尚未确认。',
+    currentChoice: '暂用方案',
+    alternatives: [
+      {
+        id: 'retain-alternative',
+        label: '另提方案',
+        businessEffect: '重新核对口径',
+      },
+    ],
+  };
+  model.assumptions = [
+    {
+      ...policy,
+      id: 'request-fee',
+      summary: '付款申请手续费',
+      targetRefs: [{ storyId: payment.id, entityIds: [requestRef] }],
+    },
+    {
+      ...policy,
+      id: 'contract-total',
+      summary: '合同总额算法',
+      targetRefs: [{ storyId: payment.id, ruleIds: ['rule.contract-total'] }],
+    },
+    {
+      ...policy,
+      id: 'paid-quote',
+      summary: '付款确认口径',
+      targetRefs: [{ storyId: payment.id, stepId: 'confirm' }],
+    },
+  ];
+  finance.assumptionRefs = ['paid-quote'];
+  const refs = new References();
+  const paths = new Map<string, string>();
+  const linkedPolicies = async (ref: ModelingRef) => {
+    const response = ModelingInspectResponseSchema.parse(
+      await inspect(
+        '',
+        model,
+        base,
+        scope,
+        refs,
+        { view: 'impact', ref, limit: 30 },
+        paths,
+      ),
+    );
+    if (response.status !== 'ok' || response.data.view !== 'impact')
+      throw Error('Missing impact');
+    return response.data.items
+      .filter(({ ref }) => ref.kind === 'assumption')
+      .map(({ summary }) => summary)
+      .sort();
+  };
+  expect(await linkedPolicies(refs.issue('step', 'payment#sign'))).toEqual([
+    '合同总额算法',
+  ]);
+  expect(await linkedPolicies(refs.issue('step', 'payment#request'))).toEqual([
+    '付款申请手续费',
+  ]);
+  expect(await linkedPolicies(refs.issue('step', 'payment#confirm'))).toEqual([
+    '付款确认口径',
+  ]);
+  expect(await linkedPolicies(refs.issue('step', 'finance#handoff'))).toEqual([
+    '付款确认口径',
+  ]);
+  const journey = refs.issue('journey', 'accounting');
+  expect(await linkedPolicies(journey)).toEqual([
+    '付款申请手续费',
+    '付款确认口径',
+    '合同总额算法',
+  ]);
+  const result = ModelingInspectResponseSchema.parse(
+    await inspect(
+      '',
+      model,
+      base,
+      scope,
+      refs,
+      {
+        view: 'sources',
+        ref: journey,
+        fields: ['requested_minor_units', 'recognized_minor_units'],
+        limit: 12,
+      },
+      paths,
+    ),
+  );
+  if (result.status !== 'ok' || result.data.view !== 'sources')
+    throw Error('Missing journey receipts');
+  const request = result.data.items.find(
+    ({ field }) => field === 'values.requested_minor_units',
+  )?.origin?.step;
+  const handoff = result.data.items.find(
+    ({ field }) => field === 'values.recognized_minor_units',
+  )?.origin?.step;
+  if (!request || !handoff) throw Error('Missing exact journey occurrences');
+  expect(await linkedPolicies(request)).toEqual(['付款申请手续费']);
+  expect(await linkedPolicies(handoff)).toEqual(['付款确认口径']);
 });
 
 it.each(['slot', 'provider'] as const)(

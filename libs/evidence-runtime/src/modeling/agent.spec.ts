@@ -18,6 +18,7 @@ import {
   ModelingInspectResponseSchema,
   ModelingReadGuideResponseSchema,
   type ModelingBase,
+  type ModelingRef,
 } from '@evidence/protocol/modeling';
 import {
   createEmptyDomainModel,
@@ -42,7 +43,10 @@ import {
   type ModelingTaskObservation,
 } from './index.js';
 
-import { renderModelingAnswer } from './citations.js';
+import {
+  renderModelingAnswer,
+  type IssuedModelingSource,
+} from './citations.js';
 
 it('keeps the recorded currency and its minor unit scale for verified values', () => {
   const original = {
@@ -61,6 +65,32 @@ it('keeps the recorded currency and its minor unit scale for verified values', (
   expect(render('KWD')).toMatch(/1\.250$/);
   expect(render('XYZ')).toBe('1250 XYZ（最小货币单位）');
   expect(render('wrong')).toBeUndefined();
+});
+
+it('formats only modeled clocks, not ISO-shaped identifiers with the same raw value', () => {
+  const raw = '2026-06-01T10:16:00+08:00';
+  const common = {
+    base: { revision: 1, digest: 'a'.repeat(64) },
+    ref: { kind: 'source' as const, id: 'receipt' },
+    value: raw,
+  };
+  const timestamp = {
+    ...common,
+    field: 'values.expired_at',
+    valueType: 'timestamp',
+  };
+  const id = { ...common, field: 'values.id', valueType: 'id' };
+  const result = renderModelingAnswer(
+    '截止 {{clock}}，凭证号 {{id}}。',
+    new Map([
+      ['clock', timestamp],
+      ['id', id],
+    ]),
+  );
+  expect(result?.answer).toBe(
+    `截止 2026年6月1日 10:16（UTC+08:00），凭证号 ${raw}。`,
+  );
+  expect(timestamp.value).toBe(raw);
 });
 
 it('anchors substituted values and computed results to verified operands, not matching prose', () => {
@@ -392,6 +422,263 @@ async function setup(
   };
 }
 
+it.each(['W', 'R'] as const)(
+  'verifies prices, transactions and policies in %s-bound discussion without writing',
+  async (mode) => {
+    const model = createRehearsablePaymentModel();
+    const [recorded] = model.stories;
+    const sample = {
+      ...structuredClone(recorded),
+      id: 'payment-sample',
+      title: '货款演练',
+      provenance: 'simulation' as const,
+    };
+    const sampleTime = '2026-01-01T08:30:00+08:00';
+    sample.steps[0]!.values.id = 'sample-contract';
+    sample.steps[2]!.asOf = sampleTime;
+    model.stories.push(sample);
+    model.assumptions = [
+      {
+        type: 'assumption',
+        id: 'fees-policy',
+        category: 'pricing_and_derivation',
+        status: 'ai_assumed',
+        impact: 'high',
+        summary: '手续费如何承担',
+        rationale: '合同材料没有说明手续费归属。',
+        currentChoice: '暂由卖方承担',
+        alternatives: [
+          {
+            id: 'buyer-pays',
+            label: '由买方承担',
+            businessEffect: '买方另行付手续费',
+          },
+        ],
+        targetRefs: [{ storyId: sample.id, stepId: 'request' }],
+      },
+    ];
+    const catalog = model.entities.find(
+      ({ key }) => key === 'context.catalogue',
+    )!;
+    const { host, root, grant, commit } = await setup('W', model);
+    await commit(
+      `Product("维修配件",{domain:FindContext(${JSON.stringify(catalog.label)}), price:CNY(200)})`,
+    );
+    grant.mode = mode;
+    const baseline = await workspaceFingerprint(root);
+    const task = createModelingTask({
+      port: host.port,
+      taskId: 'payment-discussion',
+      pi: {
+        dispose: async () => undefined,
+        async run(turn) {
+          expect(turn.tools.map(({ name }) => name)).not.toContain('execute');
+          let callId = 0;
+          const inspect = async (args: object) => {
+            const result = await turn.call(
+              'inspect',
+              args,
+              String(++callId),
+              turn.signal,
+            );
+            expect(result).toMatchObject({ status: 'ok' });
+            if (
+              !result ||
+              typeof result !== 'object' ||
+              !('data' in result) ||
+              !result.data ||
+              typeof result.data !== 'object' ||
+              !('items' in result.data) ||
+              !Array.isArray(result.data.items)
+            )
+              throw Error('Missing inspection items');
+            const items: unknown[] = result.data.items;
+            return items;
+          };
+          const search = async (query: string) => {
+            const [item] = (await inspect({ view: 'search', query })) as {
+              ref: ModelingRef;
+            }[];
+            return item.ref;
+          };
+          const sources = async (ref: ModelingRef, ...fields: string[]) =>
+            (await inspect({
+              view: 'sources',
+              ref,
+              fields,
+              limit: 12,
+            })) as IssuedModelingSource[];
+          const product = await search('维修配件');
+          const [price] = await sources(product, 'values.price');
+          expect(price).toMatchObject({
+            ref: product,
+            fieldLabel: '售价',
+            valueType: 'money',
+            value: { currency: 'CNY', minorUnits: 200 },
+          });
+          const [declaration] = (await inspect({
+            view: 'detail',
+            ref: product,
+            fields: [price.field],
+          })) as { sourceRefs: [ModelingRef] }[];
+          const [declarationFlag] = await sources(
+            declaration.sourceRefs[0],
+            'declaredValue',
+          );
+          expect(declarationFlag.value).toBe(true);
+
+          const flow = await search(sample.title);
+          const items = await sources(
+            flow,
+            'values.id',
+            'values.total_minor_units',
+            'values.requested_minor_units',
+            'values.paid_minor_units',
+            'values.confirmed_at',
+            'asOf',
+          );
+          const order = items.find(({ value }) => value === 'sample-contract')!;
+          const total = items.find(
+            ({ field }) => field === 'values.total_minor_units',
+          )!;
+          const requested = items.find(
+            ({ field }) => field === 'values.requested_minor_units',
+          )!;
+          const paid = items.find(
+            ({ field }) => field === 'values.paid_minor_units',
+          )!;
+          const clock = items.find(
+            ({ field, ref }) =>
+              field === 'values.confirmed_at' && ref.id === paid.ref.id,
+          )!;
+          const asOf = items.find(
+            ({ field, ref }) => field === 'asOf' && ref.id === paid.ref.id,
+          )!;
+          expect(paid).toMatchObject({ value: 200, provenance: 'simulation' });
+          expect(paid.ref).not.toEqual(price.ref);
+          expect(requested.ref).not.toEqual(paid.ref);
+          expect(clock).toMatchObject({ valueType: 'timestamp' });
+          expect(Date.parse(String(clock.value))).toBe(Date.parse(sampleTime));
+          const basis = total.origin?.valueSource;
+          if (basis?.kind !== 'derivation')
+            throw Error('Missing derivation trail');
+          const [rule] = await sources(basis.rule, 'expression');
+          const [{ ref: inputRef, field: inputField }] = basis.inputs;
+          const [quantity] = await sources(inputRef, inputField);
+          expect(rule.value).toBe('contract.quantity * 100');
+          expect(quantity).toMatchObject({
+            value: 2,
+            ref: order.ref,
+            provenance: 'simulation',
+          });
+          expect(total.origin).toMatchObject({
+            flow,
+            evidence: { kind: 'entity' },
+            instancePath: [sample.id],
+          });
+
+          const [original] = await sources(
+            await search(recorded.title),
+            paid.field,
+          );
+          expect(original.ref).not.toEqual(paid.ref);
+          expect(original.provenance).toBeUndefined();
+          const impact = (await inspect({ view: 'impact', ref: flow })) as {
+            ref: ModelingRef;
+          }[];
+          const policy = impact.find(
+            ({ ref }) => ref.kind === 'assumption',
+          )!.ref;
+          const policySources = await sources(
+            policy,
+            'status',
+            'currentChoice',
+            'alternatives.buyer-pays.businessEffect',
+          );
+          const choice = policySources.find(
+            ({ field }) => field === 'currentChoice',
+          )!;
+          const alternative = policySources.find(({ field }) =>
+            field.endsWith('businessEffect'),
+          )!;
+          expect(
+            policySources.find(({ field }) => field === 'status')?.value,
+          ).toBe('ai_assumed');
+
+          return {
+            stopReason: 'end_turn',
+            text: finish(
+              `模型标价 {{${price.citation}}}。演练单 {{${order.citation}}} 的数量为 {{${quantity.citation}}}，算出应付 {{${total.citation}}} 分，付款申请为 {{${requested.citation}}} 分，确认付了 {{${paid.citation}}} 分，确认时间 {{${asOf.citation}}}。另一本原件中的付款确认是 {{${original.citation}}} 分，不能用演练单替代。手续费口径还未确认：{{${choice.citation}}}；另一种做法是{{${alternative.citation}}}。`,
+              [
+                price,
+                declarationFlag,
+                order,
+                quantity,
+                total,
+                rule,
+                requested,
+                paid,
+                clock,
+                asOf,
+                original,
+                ...policySources,
+              ].map(({ citation }) => citation),
+            ),
+          };
+        },
+      },
+    });
+    const result = await task.run({
+      turnId: 'confirm-model-facts',
+      text: '只讨论：标价、演练订单的计算依据、实际档案和未定政策分别是什么？',
+      discussionOnly: true,
+    });
+    if (result.status !== 'completed') throw Error(JSON.stringify(result));
+    expect(result.progress).toEqual([]);
+    expect(result.answer.answer).toMatch(/模型标价 [¥￥]2\.00/);
+    expect(result.answer.answer).toContain('确认付了 200（模拟样例） 分');
+    expect(result.answer.answer).toContain('另一本原件中的付款确认是 200 分');
+    const displayTime = '2026年1月1日 08:30（UTC+08:00）（模拟样例）';
+    // Querying asOf guarantees the authored offset even if replay normalizes an output clock.
+    const clock = result.answer.citations.find(({ field }) => field === 'asOf');
+    expect(clock?.value).toBe(sampleTime);
+    const mark = result.answer.citationMarks?.find(({ sources }) =>
+      sources.some((index) => result.answer.citations[index - 1] === clock),
+    );
+    expect(
+      mark &&
+        result.answer.answer.slice(mark.end - displayTime.length, mark.end),
+    ).toBe(displayTime);
+    expect(result.answer.answer).toContain(
+      '暂由卖方承担；另一种做法是买方另行付手续费',
+    );
+    const [quote] = result.answer.citations;
+    expect(await task.resolveCitation(quote)).toMatchObject({ status: 'ok' });
+    expect(
+      await task.resolveCitation({ ...quote, fieldLabel: '付款金额' }),
+    ).toEqual({ status: 'stale' });
+    expect(
+      await task.resolveCitation({ ...quote, valueType: 'timestamp' }),
+    ).toEqual({ status: 'stale' });
+    expect(await workspaceFingerprint(root)).toBe(baseline);
+
+    grant.contexts = [catalog.id];
+    expect(await task.resolveCitation(quote)).toEqual({ status: 'stale' });
+    const scoped = ModelingInspectResponseSchema.parse(
+      await host.port.call('inspect', { view: 'search', query: '维修配件' }),
+    );
+    if (scoped.status !== 'ok' || scoped.data.view !== 'search')
+      throw Error('Missing scoped entity');
+    expect(
+      await host.port.call('inspect', {
+        view: 'sources',
+        ref: scoped.data.items[0]!.ref,
+        fields: ['values.price'],
+      }),
+    ).toEqual({ status: 'denied', reason: 'view.unavailable' });
+  },
+);
+
 it('C08 answers the three recorded questions from saved originals through fresh read-only Pi turns', async () => {
   const { root, commit, grant, host, pi, requests, responses } = await setup(
     'W',
@@ -713,7 +1000,8 @@ it('C08 answers the three recorded questions from saved originals through fresh 
   expect(
     updated.answer.citations.map(({ value }) => Date.parse(String(value))),
   ).toEqual([Date.parse(revised)]);
-  expect(updated.answer.answer).toContain(
+  expect(updated.answer.answer).toMatch(/年\d+月\d+日 \d{2}:\d{2}.*UTC\+00:00/);
+  expect(updated.answer.answer).not.toContain(
     String(updated.answer.citations[0].value),
   );
 }, 35_000);
@@ -2325,7 +2613,7 @@ it('traces a selected procurement step, saves a one-field sample edit, and repla
     async (request) => {
       expect(lastTool(request)).toMatchObject({ status: 'deferred' });
       expect(await workspaceFingerprint(root)).toBe(before);
-      return finish('拟将申请数量改为 12；保存后执行正式回放。');
+      return finish('拟将申请数量改为 12。');
     },
   );
   const edited = await task.run({
@@ -2390,7 +2678,7 @@ it('traces a selected procurement step, saves a one-field sample edit, and repla
         ({ field }: { field: string }) => field === 'values.unit_price',
       );
       return finish(
-        `正式回放通过，申请数量 {{${qty.citation}}}，单价 {{${price.citation}}}。`,
+        `示例申请数量 {{${qty.citation}}}，单价 {{${price.citation}}}。`,
         [qty.citation, price.citation],
       );
     },
@@ -2440,7 +2728,7 @@ it('traces a selected procurement step, saves a one-field sample edit, and repla
     }),
   ).toMatchObject({
     status: 'completed',
-    answer: { answer: '正式回放通过，申请数量 12，单价 50。' },
+    answer: { answer: '示例申请数量 12，单价 50。' },
   });
   const phases: string[] = [];
   expect(

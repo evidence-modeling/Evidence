@@ -53,6 +53,8 @@ const source = z.strictObject({
   ref: ModelingRefSchema,
   field: modelingText,
   value: z.json(),
+  fieldLabel: modelingText.optional(),
+  valueType: modelingText.optional(),
   provenance: z.literal('simulation').optional(),
 });
 const sourceOrigin = z.strictObject({
@@ -343,13 +345,7 @@ export const ModelingInspectResponseSchema = readResponse(
     page('outline', outlineItem),
     page('search', outlineItem),
     page('detail', field),
-    page(
-      'sources',
-      source.extend({
-        origin: sourceOrigin.optional(),
-        fieldLabel: modelingText.optional(),
-      }),
-    ).extend({
+    page('sources', source.extend({ origin: sourceOrigin.optional() })).extend({
       focus: sourceFocus.optional(),
     }),
     page(

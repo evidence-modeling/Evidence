@@ -161,6 +161,10 @@ Perform(follow, contract, {id:"other", actor:buyer, target:seller, activity:"签
       provenance: 'simulation',
       origin: { valueSource: { kind: 'reference', ref: quantity.ref } },
     });
+    const nestedStep = quantity.origin?.step;
+    if (!nestedStep) throw Error('Missing nested occurrence path');
+    const nested = await inspectSources(nestedStep, [quantity.field]);
+    expect(nested.items).toContainEqual(quantity);
     expect(items.filter(({ field }) => field === 'asOf')).toMatchObject([
       { provenance: 'simulation' },
       { provenance: 'simulation' },
@@ -202,18 +206,12 @@ Perform(follow, contract, {id:"other", actor:buyer, target:seller, activity:"签
       [{ id: 'total', op: 'multiply', operands: [totalKey, qtyKey] }],
     );
     if (!answer) throw Error('Missing grounded answer');
-    expect(answer.answer).toContain('不能据此确认实际业务记录。');
-    expect(answer.answer).toContain(
-      '引用数量 3（模拟样例），计算 900（模拟样例）。',
+    expect(answer.answer).toBe(
+      '本回答使用了模拟样例，不能据此确认实际业务记录。\n\n引用数量 3，计算 900。',
     );
-    expect(
-      answer.citationMarks?.map(({ end, sources }) => [
-        answer.answer.slice(end - 6, end),
-        sources,
-      ]),
-    ).toEqual([
-      ['（模拟样例）', [3]],
-      ['（模拟样例）', [1, 2]],
+    expect(answer.citationMarks).toEqual([
+      { end: answer.answer.indexOf('3，') + 1, sources: [3] },
+      { end: answer.answer.indexOf('900。') + 3, sources: [1, 2] },
     ]);
     const misrepresented = { ...verified.citations[0] };
     delete misrepresented.provenance;

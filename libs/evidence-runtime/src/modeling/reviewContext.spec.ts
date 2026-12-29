@@ -2191,7 +2191,9 @@ it('requires exact field evidence and accepts an exact verified simulation citat
     kind: 'task.finished',
     status: 'completed',
     saved: false,
-    answer: expect.stringContaining('数量是 5（模拟样例）'),
+    answer: expect.stringMatching(
+      /^本回答使用了模拟样例[^\n]+\n\n.*数量是 5。?$/,
+    ),
   });
   await workbench.run(randomUUID(), {
     ...action,
@@ -2201,6 +2203,8 @@ it('requires exact field evidence and accepts an exact verified simulation citat
     kind: 'task.finished',
     status: 'completed',
     saved: false,
-    answer: expect.stringContaining('数量是 5（模拟样例）'),
+    answer: expect.stringMatching(
+      /^本回答使用了模拟样例[^\n]+\n\n.*数量是 5。?$/,
+    ),
   });
 });

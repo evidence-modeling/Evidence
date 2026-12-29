@@ -823,7 +823,7 @@ export function createModelingTask({
               toolEvent(name, callId, started, 'deferred', false);
               return {
                 status: 'deferred',
-                next: '宿主将在成功保存后回放这个流程并单独报告结果。现在尚未执行，不要声称已通过。',
+                next: '不要重复请求；保存及正式回放由宿主回执说明，回答只谈本次业务内容。',
               };
             }
             noteObstacle('no_new_evidence');
@@ -850,7 +850,7 @@ export function createModelingTask({
               writeCollision = true;
               return {
                 status: 'not_executed',
-                next: '本轮已经保存，不能再写入。说明尚未完成的改动；可在新一轮继续。',
+                next: '本轮不能再写入。只说明尚未完成的业务改动；保存由宿主回执说明。',
               };
             }
             if (pending) {
@@ -982,7 +982,7 @@ export function createModelingTask({
                   status: 'duplicate_write',
                   operationId,
                   next: stagedInTurn
-                    ? '候选已就绪，尚未保存。结束回答，等宿主在本轮结束后发布；不要再次提交 apply。'
+                    ? '这是未保存候选，不要再次提交 apply。结束回答，只说明业务内容。'
                     : operation.status === 'unchanged'
                       ? '没有改动，不需要再次提交。说明模型已经符合本次要求。'
                       : operation.status === 'previewed'
@@ -1092,9 +1092,7 @@ export function createModelingTask({
               if (operation.status === 'committed') {
                 return {
                   ...operation,
-                  next: brief
-                    ? '已保存。用业务语言概括主线动作、结果和需要业务方拍板的关键口径（暂用选项与替代方案的后果）。演练值不证明实际发生。有未通过的保存检查时如实说明；只有用户要求正式回放才用新版本引用调用 rehearse。'
-                    : '已保存。只说明完成的改动和未通过的保存检查；用户若要求正式回放，再用新版本的引用调用 rehearse。',
+                  next: '用业务语言概括改动及未决的关键口径。只有用户要求正式回放才用新版本引用调用 rehearse；保存、检查及正式回放的状态以宿主回执为准，不在回答中重述。',
                 };
               }
               if (operation.status === 'previewed') {
@@ -1111,7 +1109,7 @@ export function createModelingTask({
                         ...report,
                         gaps: report.gaps.slice(0, 3),
                       })),
-                    next: '候选已就绪，尚未保存。不要再次执行 apply；本轮有效回答结束后宿主会核对版本并统一保存。用业务语言说明拟建模的动作、结果和演练缺口；模拟样本不是历史凭证，关键待确认口径应说明备选和业务影响。不要声称已保存或已通过正式回放。',
+                    next: '这是未保存候选，不要再次执行 apply。只说明拟建模的业务动作、示例结果、演练暴露的业务缺口和关键待确认口径（备选及影响）。模拟样本不是历史凭证。不要预测或复述保存和正式回放状态。',
                   };
                 }
                 return {
@@ -1122,7 +1120,7 @@ export function createModelingTask({
               if (operation.status === 'needs_approval' && input.review) {
                 return {
                   ...operation,
-                  next: '候选涉及受保护修改，尚未批准或保存。不要再用工具。说明哪项保护需要保留，并给贴合当前流程的一个假设业务场景，在同一组条件下比较变更前后的结果；不要把假设情形说成实际发生。',
+                  next: '不要再用工具。说明哪项业务保护需要保留，并给贴合当前流程的一个假设场景，在同一组条件下比较变更前后；不要把假设说成实际发生，也不复述审批和保存回执。',
                 };
               }
               if (operation.status === 'invalid' && !operation.repairBlocked) {

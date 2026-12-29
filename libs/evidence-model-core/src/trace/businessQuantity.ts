@@ -1,6 +1,18 @@
-import type { AttributeAST } from '@evidence/schema';
+import { isTimestampText, type AttributeAST } from '@evidence/schema';
 
 const currencies = new Set(Intl.supportedValuesOf('currency'));
+
+/** Present a business time in its source offset without discarding precision. */
+export function formatBusinessTimestamp(value: string): string | undefined {
+  if (!isTimestampText(value)) return;
+  const year = value.slice(0, 4);
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  const offset = /z$/iu.test(value) ? 'Z' : value.slice(-6);
+  const clock = value.slice(11, -offset.length);
+  const concise = /^\d{2}:\d{2}:00(?:\.0+)?$/u.test(clock);
+  return `${year}年${month}月${day}日 ${concise ? clock.slice(0, 5) : clock}（UTC${offset === 'Z' ? '+00:00' : offset}）`;
+}
 
 /** Format a modeled quantity without guessing a currency or losing a subunit. */
 export function formatBusinessQuantity(
