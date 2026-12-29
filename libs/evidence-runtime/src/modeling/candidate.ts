@@ -17,6 +17,7 @@ import { findOccurrence } from './inspectEvidence.js';
 import { describeMissingStoryInput } from './storyInputs.js';
 import {
   createSnapshotReplay,
+  replayFlowsFor,
   type SnapshotReplay,
   type SnapshotReplayResult,
 } from './rehearse.js';
@@ -217,14 +218,7 @@ export function rehearseCandidate(
     }
   }
 
-  const flows = [
-    ...candidate.stories
-      .filter((s) => affected.has(s.id))
-      .map((s) => ({ kind: 'story' as const, id: s.id, title: s.title })),
-    ...candidate.journeys
-      .filter((j) => affected.has(j.id))
-      .map((j) => ({ kind: 'journey' as const, id: j.id, title: j.title })),
-  ];
+  const flows = replayFlowsFor(candidate, affected, requiredIds);
   for (const { kind, id, title } of flows) {
     if (
       kind === 'story' &&
@@ -256,9 +250,15 @@ export function rehearseCandidate(
     const comparePrior =
       (!result.passed || authorizedBaseline !== undefined) &&
       !lostExample &&
-      (kind === 'story' ? before.stories : before.journeys).some(
-        (flow) => flow.id === id,
-      );
+      (kind === 'story'
+        ? [
+            before.stories,
+            before.domainStories,
+            before.businessStories,
+            before.readStories,
+          ]
+        : [before.journeys]
+      ).some((group) => group?.some((flow) => flow.id === id));
     const priorReplay = comparePrior
       ? (baseline ??= createSnapshotReplay(before, base)).replay(kind, id)
       : undefined;
@@ -348,9 +348,34 @@ export function rehearseCandidate(
         ...(step && { stepId: step.stepId }),
       });
       if (!introduced) continue;
+      // Preserve incomplete source drafts as drafts. Never turn a previously executable story into one silently.
+      if (
+        kind === 'story' &&
+        !priorReplay?.passed &&
+        !requiredIds?.has(id) &&
+        plan.commands.some(
+          ({ command }) =>
+            command.op === 'author_sources' &&
+            command.sources.some(
+              (source) =>
+                source.id === id &&
+                (source.type !== 'business_story' ||
+                  source.provenance === 'simulation'),
+            ),
+        ) &&
+        (code === 'no_steps' ||
+          code === 'input_missing' ||
+          code === 'query_target_unbound')
+      )
+        continue;
       const authored = plan.commands.find(
         ({ command }) =>
-          command.op === 'story' && command.story.id === (fact?.storyId ?? id),
+          (command.op === 'story' &&
+            command.story.id === (fact?.storyId ?? id)) ||
+          (command.op === 'author_sources' &&
+            command.sources.some(
+              (source) => source.id === (fact?.storyId ?? id),
+            )),
       );
       const journeyId = lostExample ?? id;
       const flow = plan.commands.find(

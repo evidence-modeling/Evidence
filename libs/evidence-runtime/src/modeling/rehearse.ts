@@ -73,6 +73,47 @@ type Diff = Extract<ModelingResponse, { mode: 'what_if' }>['data']['diff'];
 type Source = Replay['sources'][number];
 type JsonValue = Source['value'];
 
+/** Use the same scene bindings for preflight, published checks and follow-up replay. */
+export function replayFlowsFor(
+  candidate: DomainModelDocument,
+  affected: ReadonlySet<string>,
+  requiredIds?: ReadonlySet<string>,
+) {
+  // A system fragment with inputs is checked in its actual scene, not as a second unbound run.
+  const business = (candidate.businessStories ?? []).filter(
+    (s) => affected.has(s.id) && !candidate.journeys.some((j) => j.id === s.id),
+  );
+  const bound = new Set(
+    business.flatMap((s) =>
+      s.scenes.flatMap((scene) =>
+        scene.kind === 'narrative' ? [] : [scene.storyRef],
+      ),
+    ),
+  );
+  const standalone = (s: { id: string; inputs?: unknown[] }) =>
+    affected.has(s.id) &&
+    (!s.inputs?.length || !bound.has(s.id) || requiredIds?.has(s.id));
+  return [
+    ...business.map((s) => ({
+      kind: 'story' as const,
+      id: s.id,
+      title: s.title,
+    })),
+    ...(candidate.domainStories ?? [])
+      .filter(standalone)
+      .map((s) => ({ kind: 'story' as const, id: s.id, title: s.title })),
+    ...candidate.readStories
+      .filter((s) => !s.fulfillmentStoryRef && standalone(s))
+      .map((s) => ({ kind: 'story' as const, id: s.id, title: s.title })),
+    ...candidate.stories
+      .filter(standalone)
+      .map((s) => ({ kind: 'story' as const, id: s.id, title: s.title })),
+    ...candidate.journeys
+      .filter((j) => affected.has(j.id))
+      .map((j) => ({ kind: 'journey' as const, id: j.id, title: j.title })),
+  ];
+}
+
 function inputsOf(graph: DomainGraph, step: ResolvedStoryStep) {
   const entity = graph.getEntity(step.workObjectRef)!;
   return deriveStoryStepInputs(

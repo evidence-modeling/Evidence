@@ -44,6 +44,48 @@ const readStory = (
   ],
 });
 
+it.each(['record', 'simulation'] as const)(
+  'protects %s narratives and the underlying evidence from silent edits',
+  (provenance) => {
+    const before = createEmptyDomainModel();
+    const proof = workStory('purchase', 'signed');
+    before.stories.push(proof);
+    before.businessStories = [
+      {
+        id: 'order',
+        type: 'business_story',
+        title: '订单',
+        inputs: {},
+        provenance,
+        scenes: [
+          {
+            id: 'intro',
+            sectionId: 'intro',
+            title: '决定',
+            kind: 'narrative',
+            text: '考虑中。',
+          },
+          {
+            id: 'buy',
+            sectionId: 'buy',
+            title: '订阅',
+            kind: 'fulfillment',
+            storyRef: proof.id,
+            bindings: {},
+          },
+        ],
+      },
+    ];
+    const after = structuredClone(before);
+    after.stories[0]!.steps[0]!.activity = '代签';
+    after.businessStories![0]!.scenes[0]!.title = '同意';
+    const result = differences(before, after, [], new References());
+    expect(result.requiredApprovals.map((row) => row.summary).sort()).toEqual(
+      provenance === 'record' ? ['修改 · purchase', '修改 · 订单'] : [],
+    );
+  },
+);
+
 it('separates business steps from explicit query edits regardless of origin', () => {
   const initial = createEmptyDomainModel({ name: '合同' });
   const amended = workStory('amended', 'sign', 'confirm', 'archive');

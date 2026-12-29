@@ -244,6 +244,41 @@ export function collectDraftReuse(
       seed('rules', rule(r));
       if (subject) related.add(subject);
     }
+    for (const group of [
+      doc.businessStories,
+      doc.domainStories,
+      doc.readStories,
+    ]) {
+      for (const s of group ?? []) {
+        if (direct.stories.length === entriesPerGroup) break;
+        if (s.type === 'read_story' && s.fulfillmentStoryRef) continue;
+        if (!mentioned(s.id, s.title, s.id)) continue;
+        if (
+          s.type !== 'business_story' &&
+          s.steps.some((step) =>
+            denied.has(
+              'entityRef' in step ? step.entityRef : step.targetEntityRef,
+            ),
+          )
+        )
+          continue;
+        seed('stories', {
+          id: s.id,
+          label: s.title,
+          refKind: 'story',
+          kind:
+            s.type === 'read_story'
+              ? s.rootEntityRef
+                ? 'domain_story'
+                : 'fulfillment_story'
+              : s.type,
+          ...(s.type !== 'business_story' && {
+            context:
+              s.type === 'domain_story' ? s.contextRef : s.primaryContextRef,
+          }),
+        });
+      }
+    }
     for (const s of doc.stories) {
       if (
         !mentioned(s.id, s.title, s.id) ||

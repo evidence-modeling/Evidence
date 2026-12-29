@@ -29,7 +29,7 @@ import {
   type Entry,
   type Receipts,
 } from './receipts.js';
-import { createSnapshotReplay } from './rehearse.js';
+import { createSnapshotReplay, replayFlowsFor } from './rehearse.js';
 import {
   measureStage,
   stageEnd,
@@ -320,13 +320,7 @@ function checks(
   try {
     const snapshot = createSnapshotReplay(document, base);
     results.push({ code: 'model.strict', passed: snapshot.valid });
-    for (const id of replayFlows) {
-      const kind = document.journeys.some((j) => j.id === id)
-        ? 'journey'
-        : document.stories.some((s) => s.id === id)
-          ? 'story'
-          : undefined;
-      if (!kind) continue;
+    for (const { id, kind } of replayFlowsFor(document, new Set(replayFlows))) {
       const replay = measureStage(
         observe,
         'rehearse',

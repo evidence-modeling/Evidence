@@ -728,6 +728,7 @@ export function validateEvolutionWrite(
   if (
     !equalJsonData(before.manifest, after.manifest) ||
     before.readme !== after.readme ||
+    !equalJsonData(before.businessStories, after.businessStories) ||
     !equalJsonData(before.domainStories, after.domainStories) ||
     !equalJsonData(before.readStories, after.readStories) ||
     !preservesRows(before.stories, after.stories) ||

@@ -135,6 +135,88 @@ async function seeded() {
   return { ...setupResult, host, base: (await state(host)).base };
 }
 
+it('keeps a narrative draft unverified and continues the same scene from a fresh authorized reference', async () => {
+  const { root, host, open, grant, base } = await setup();
+  const program = `const b = BusinessStory("小林选课",{provenance:"simulation"})
+Narrate(b,{id:"browse",text:"小林浏览专栏。"})
+Narrate(b,{id:"think",text:"小林考虑是否购买。"})`;
+  const args = { ...request(base, program), requireRehearsal: true };
+  expect(
+    await execute(await open({ ...grant, mode: 'R' }), args),
+  ).toMatchObject({ status: 'denied' });
+  expect(await execute(host, request(base, program, 'preview'))).toMatchObject({
+    status: 'previewed',
+    committed: false,
+  });
+  expect((await state(host)).base).toEqual(base);
+  const saved = await execute(host, args);
+  if (saved.status !== 'committed') throw Error(JSON.stringify(saved));
+  expect(saved.checks).toContainEqual({
+    code: 'rehearsal.replay',
+    passed: false,
+    message: 'no_steps',
+  });
+  const next = await open();
+  expect(await lookup(next, args.operationId)).toMatchObject({
+    view: 'operation',
+    receipt: {
+      status: 'committed',
+      operationId: args.operationId,
+      base: saved.base,
+      checkpoint: saved.checkpoint,
+    },
+  });
+  const found = await inspect(next, { view: 'search', query: '小林选课' });
+  if (found.view !== 'search') throw Error('Missing story');
+  const ref = found.items[0]!.ref;
+  expect(
+    await inspect(next, { view: 'detail', ref, fields: ['scene'] }),
+  ).toMatchObject({
+    items: [
+      { value: { id: 'browse', text: '小林浏览专栏。' } },
+      { value: { id: 'think', kind: 'narrative' } },
+    ],
+  });
+  expect(
+    await next.port.call('rehearse', { mode: 'replay', base: saved.base, ref }),
+  ).toMatchObject({ passed: false, gaps: [{ code: 'no_steps' }] });
+  const update = `const d = Context("溪桥课堂",{kind:"domain"})
+const reader = Role(d,"读者",{kind:"party"})
+const column = Resource("专栏",{domain:d})
+const view = DomainStory("浏览专栏",{context:d,root:column})
+List(view,column,{id:"catalog",actor:reader,activity:"浏览专栏",scope:"public"})
+Scene(Ref("${ref.id}"),view,{id:"browse"})`;
+  const restricted = await open({ ...grant, contexts: [] });
+  expect(
+    await execute(
+      restricted,
+      request(
+        saved.base,
+        'Narrate(FindBusinessStory("小林选课"),{id:"extra",text:"补充。"})',
+      ),
+    ),
+  ).toMatchObject({ committed: false });
+  const result = await execute(next, {
+    ...request(saved.base, update),
+    requireRehearsal: true,
+  });
+  if (result.status !== 'committed') throw Error(JSON.stringify(result));
+  const { document } = await readWorkspaceSnapshot(root);
+  expect(document.businessStories).toMatchObject([
+    {
+      scenes: [
+        { id: 'browse', kind: 'domain' },
+        { id: 'think', text: '小林考虑是否购买。' },
+      ],
+    },
+  ]);
+  expect(document.stories).toEqual([]);
+  expect(document.readStories).toMatchObject([
+    { steps: [{ scope: 'public' }] },
+  ]);
+  expect(document.entities.some((e) => e.category === 'evidence')).toBe(false);
+});
+
 it('repairs a missing role atomically, deduplicates one operation and undoes both assignments in one checkpoint', async () => {
   const { root, host, base, grant, open } = await seeded();
   const before = await workspaceFingerprint(root);

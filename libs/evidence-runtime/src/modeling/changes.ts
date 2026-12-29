@@ -476,6 +476,15 @@ export function differences(
       approvals.add(changedRows.get(r.id)!);
   }
   let storyChanges: StoryChanges;
+  const recordedScenes = new Set(
+    before.businessStories?.flatMap((story) =>
+      story.provenance === 'record'
+        ? story.scenes.flatMap((scene) =>
+            scene.kind === 'narrative' ? [] : [scene.storyRef],
+          )
+        : [],
+    ),
+  );
   for (const s of model.stories) {
     if (s.changeType === 'unchanged') continue;
     const type = (s.target ?? s.base)?.type;
@@ -509,6 +518,9 @@ export function differences(
         }
       }
     }
+    const recorded = [s.target, s.base].some(
+      (flow) => flow && 'provenance' in flow && flow.provenance === 'record',
+    );
     add(
       [s.target, s.base].some(
         (flow) =>
@@ -522,6 +534,8 @@ export function differences(
       s.base,
       s.target,
     );
+    if (recorded || recordedScenes.has(s.id))
+      approvals.add(changedRows.get(s.id)!);
   }
   if (!equalJsonData(before.assumptions, after.assumptions)) {
     const previous = new Map(

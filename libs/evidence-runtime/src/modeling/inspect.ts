@@ -16,6 +16,7 @@ import {
   createStoryIndex,
   indexStoryReview,
   pendingAssumptionsOf,
+  storySources,
   type StoryIndex,
 } from '@evidence/model-core';
 import type { PlanScope } from '@evidence/model-core/change-plan';
@@ -422,6 +423,47 @@ export async function inspect(
         !['steps', 'fixtures'].includes(name) &&
         JSON.stringify(value).length <= 4096,
     );
+    if (all && focus.kind === 'story' && args.view === 'detail') {
+      const sources = storySources(doc);
+      const story =
+        sources.businessStories.find((s) => s.id === key) ??
+        sources.domainStories.find((s) => s.id === key) ??
+        sources.fulfillmentStories.find((s) => s.id === key);
+      if (story) {
+        if (include('sourceType'))
+          data.push({ name: 'sourceType', type: 'string', value: story.type });
+        const entries =
+          story.type === 'business_story' ? story.scenes : story.steps;
+        for (const entry of entries) {
+          const name = 'operation' in entry ? 'operation' : 'scene';
+          if (!include(name)) continue;
+          const value =
+            'operation' in entry
+              ? {
+                  id: entry.id,
+                  operation: entry.operation,
+                  activity: entry.activity,
+                  actor: refs.issue('role', entry.actorRef),
+                  object: refs.issue(
+                    'entity',
+                    'entityRef' in entry ? entry.entityRef : entry.evidenceRef,
+                  ),
+                  ...('scope' in entry && { scope: entry.scope }),
+                  ...('targetRef' in entry &&
+                    entry.targetRef && { target: entry.targetRef }),
+                  ...('parentRef' in entry &&
+                    entry.parentRef && { parent: entry.parentRef }),
+                  ...('uses' in entry && entry.uses && { uses: entry.uses }),
+                  ...('basedOn' in entry &&
+                    entry.basedOn && { basedOn: entry.basedOn }),
+                }
+              : entry.kind === 'narrative'
+                ? entry
+                : { ...entry, system: refs.issue('story', entry.storyRef) };
+          data.push({ name, type: 'object', value });
+        }
+      }
+    }
     const entity =
       all && focus.kind === 'entity'
         ? doc.entities.find(({ id }) => id === key)

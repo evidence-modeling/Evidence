@@ -46,7 +46,7 @@ import {
 import { inspect, entityKind, pending, References } from './inspect.js';
 import { findOccurrence, occurrenceKey } from './inspectEvidence.js';
 import { differences, type Targets } from './changes.js';
-import { rehearse } from './rehearse.js';
+import { rehearse, replayFlowsFor } from './rehearse.js';
 import { describeMissingStoryInput } from './storyInputs.js';
 import {
   rehearseCandidate,
@@ -644,7 +644,9 @@ export async function openModelingWorkspace(
           const origin =
             plan.commands.find(
               ({ command }) =>
-                command.op === 'story' || command.op === 'journey',
+                command.op === 'story' ||
+                command.op === 'journey' ||
+                command.op === 'author_sources',
             )?.origin ?? plan.commands[0].origin;
           return {
             status: 'invalid' as const,
@@ -654,7 +656,7 @@ export async function openModelingWorkspace(
                 {
                   origin,
                   code: 'API_READ_ROLE_CONFLICT',
-                  message: '查阅故事对同一角色同时允许和拒绝访问。',
+                  message: '查询步骤对同一角色同时允许和拒绝访问。',
                 },
               ],
             },
@@ -1020,21 +1022,12 @@ export async function openModelingWorkspace(
         if (writeTurn !== turn || !candidate || grant()?.contexts !== 'all')
           return [];
         const { document, affected } = candidate.operation;
-        const flows = [];
-        for (const id of affected) {
-          const story = document.stories.find((story) => story.id === id);
-          const journey =
-            !story && document.journeys.find((journey) => journey.id === id);
-          const flow = story || journey;
-          if (!flow) continue;
-          const kind = story ? ('story' as const) : ('journey' as const);
-          flows.push({
+        return replayFlowsFor(document, new Set(affected))
+          .slice(0, 4)
+          .map(({ kind, id, title }) => ({
             ref: { ...refs.issue(kind, id), kind },
-            title: flow.title,
-          });
-          if (flows.length === 4) break;
-        }
-        return flows;
+            title,
+          }));
       },
       deferReplay(request) {
         const candidate = turn.candidate;
