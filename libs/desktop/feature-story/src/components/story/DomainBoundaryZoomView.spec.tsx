@@ -121,6 +121,120 @@ it('shows only the selected story and uses stable story and step references', as
   expect(screen.getByRole('button', { name: source.label })).toBeVisible();
 });
 
+it('shows distinct collection and item reads of the same resource and only their actual routes', () => {
+  const story: AggregateStory = {
+    ...direct,
+    id: 'browse',
+    title: '了解专栏',
+    steps: [
+      {
+        id: 'list',
+        operation: 'list',
+        actingRoleRef: 'buyer',
+        entityRef: 'contract',
+        values: {},
+      },
+      {
+        id: 'read',
+        operation: 'read',
+        actingRoleRef: 'buyer',
+        entityRef: 'contract',
+        values: {},
+      },
+    ],
+  };
+  const forStory = {
+    entityRef: 'contract',
+    contextRef: 'sales',
+    activatedByStories: [story.id],
+    allowedRoleLabels: [],
+  };
+  const collection = {
+    ...reviewRoute('column-list', 'read', {
+      path: '/columns',
+      responseShape: 'collection',
+    }),
+    ...forStory,
+  };
+  const item = {
+    ...reviewRoute('column-detail', 'read', {
+      path: '/columns/{columnId}',
+      responseShape: 'item',
+    }),
+    ...forStory,
+  };
+  const props = {
+    graph,
+    title: '内容',
+    contextRef: 'sales',
+    boundary: projectBoundaryIndependence(graph, 'sales'),
+    label: (id: string) => (id === 'contract' ? '专栏' : '读者'),
+    onBack: vi.fn(),
+    onOpenRelated: vi.fn(),
+    onOpenSource: vi.fn(),
+    onSelectStory: vi.fn(),
+    onSelectStep: vi.fn(),
+    stories: [story],
+    sources: [],
+  };
+  const view = render(
+    <DomainBoundaryZoomView
+      {...props}
+      engineering={false}
+      activeRef="browse#list"
+    />,
+  );
+  expect(screen.getByRole('button', { name: /读取集合\s*专栏/ })).toBeVisible();
+  expect(screen.getByRole('button', { name: /读取\s*专栏/ })).toBeVisible();
+  expect(
+    screen.queryByRole('region', { name: '工程契约 X 光' }),
+  ).not.toBeInTheDocument();
+
+  const renderEngineering = (
+    activeRef: string,
+    routes: readonly (typeof collection | typeof item)[] = [collection, item],
+    exportedRoutes = [collection],
+  ) =>
+    view.rerender(
+      <DomainBoundaryZoomView
+        {...props}
+        engineering
+        activeRef={activeRef}
+        routes={routes}
+        exportedRoutes={exportedRoutes}
+      />,
+    );
+  renderEngineering('browse#list');
+  expect(screen.getByText('GET', { exact: true })).toBeVisible();
+  expect(screen.getByText('/columns', { exact: true })).toBeVisible();
+  expect(screen.queryByText('/columns/{columnId}')).not.toBeInTheDocument();
+  expect(screen.getByText('已导出契约')).toBeVisible();
+
+  renderEngineering('browse#read');
+  expect(screen.getByText('GET', { exact: true })).toBeVisible();
+  expect(
+    screen.getByText('/columns/{columnId}', { exact: true }),
+  ).toBeVisible();
+  expect(
+    screen.queryByText('/columns', { exact: true }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByText('未纳入导出')).toBeVisible();
+
+  renderEngineering('browse#read', [collection, item], [item]);
+  expect(screen.getByText('已导出契约')).toBeVisible();
+  for (const [stepRef, wrongRoutes] of [
+    ['browse#list', [item]],
+    ['browse#read', [collection]],
+  ] as const) {
+    renderEngineering(stepRef, wrongRoutes);
+    expect(screen.getByText('待绑定 API 路由')).toBeVisible();
+    expect(screen.queryByText(/^\/columns/)).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '只读返回' })).toBeVisible();
+    expect(screen.queryByText('本次提交')).not.toBeInTheDocument();
+    expect(screen.queryByText('系统核定 / 带出')).not.toBeInTheDocument();
+  }
+});
+
 const directRoute = {
   ...reviewRoute('direct-route', 'create', {
     entityRef: 'contract',

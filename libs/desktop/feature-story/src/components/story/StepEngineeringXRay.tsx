@@ -26,6 +26,7 @@ import { fieldFor } from '@evidence/fulfillment';
 import {
   canonicalStepRef,
   ruleRejectionContract,
+  type DomainOperation,
   type RuleAST,
 } from '@evidence/schema';
 import { BookOpen, CodeXml, Play } from 'lucide-react';
@@ -48,6 +49,7 @@ type StepRule = NonNullable<StoryScene['engineeringXRay']>['rules'][number];
 export function StepEngineeringXRay({
   scene,
   flowId = scene.storyId,
+  operation,
   binding,
   graph,
   visible = true,
@@ -76,6 +78,7 @@ export function StepEngineeringXRay({
       };
     };
   flowId?: string | null;
+  operation?: DomainOperation;
   binding?: StepRouteXRay;
   graph?: DomainGraph;
   visible?: boolean;
@@ -135,16 +138,20 @@ export function StepEngineeringXRay({
   const stepRef =
     scene.stepRef ?? canonicalStepRef(scene.storyId, scene.stepId);
   const route = binding?.route;
-  const isRead = route?.method === 'GET';
-  const hasBody = route ? !isRead && route.method !== 'DELETE' : undefined;
+  const isRead =
+    operation === undefined
+      ? route?.method === 'GET'
+      : operation === 'read' || operation === 'list';
+  const hasBody = isRead ? false : route && route.method !== 'DELETE';
   const boundEntityRef = route?.entityRef ?? entityId;
   const entity = graph?.getEntity(boundEntityRef);
   const fields =
     route?.fields ??
-    graph
-      ?.attributesOf(entityId)
-      .map((attr) => fieldFor(attr, graph, entityId)) ??
-    [];
+    (isRead
+      ? []
+      : (graph
+          ?.attributesOf(entityId)
+          .map((attr) => fieldFor(attr, graph, entityId)) ?? []));
   const inputs =
     hasBody === false ? [] : fields.filter(({ reason }) => reason === 'caller');
   const serverFields = route
@@ -156,7 +163,7 @@ export function StepEngineeringXRay({
       ]
     : fields.filter(({ reason }) => reason !== 'caller');
   const output = isRead
-    ? (route.responseFields ?? route.outputFields)
+    ? (route?.responseFields ?? route?.outputFields ?? [])
     : undefined;
   const example = route && deliveryOccurrenceExample(route, flowId, stepRef);
   const xray = scene.engineeringXRay;

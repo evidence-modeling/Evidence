@@ -1,5 +1,8 @@
 import type { ChainStepOpenIntent } from '@evidence/desktop-contracts/chainDebug';
-import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
+import type {
+  DeliveryReviewRoute,
+  LiveDeliveryPreview,
+} from '@evidence/desktop-contracts/delivery';
 import { StepEngineeringXRay } from './StepEngineeringXRay';
 import { StorySourceList, type DomainStorySource } from './StorySourceList';
 import type { BoundaryIndependence, DomainGraph } from '@evidence/model-core';
@@ -20,13 +23,21 @@ import {
 import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 
-const operationLabels = {
-  create: '创建',
-  read: '读取',
-  update: '更新',
-  replace: '替换',
-  delete: '删除',
-};
+const operations = {
+  create: { label: '创建', method: 'POST' },
+  read: { label: '读取', method: 'GET', responseShape: 'item' },
+  list: { label: '读取集合', method: 'GET', responseShape: 'collection' },
+  update: { label: '更新', method: 'PATCH' },
+  replace: { label: '替换', method: 'PUT' },
+  delete: { label: '删除', method: 'DELETE' },
+} satisfies Record<
+  DomainStoryStep['operation'],
+  {
+    label: string;
+    method: DeliveryReviewRoute['method'];
+    responseShape?: DeliveryReviewRoute['responseShape'];
+  }
+>;
 
 export function DomainBoundaryZoomView({
   title,
@@ -90,19 +101,16 @@ export function DomainBoundaryZoomView({
     step: DomainStoryStep,
     sequence: number,
   ) => {
-    const method = {
-      create: 'POST',
-      read: 'GET',
-      update: 'PATCH',
-      replace: 'PUT',
-      delete: 'DELETE',
-    }[step.operation];
+    const operation = operations[step.operation];
+    const matchesOperation = (route: DeliveryReviewRoute) =>
+      route.entityRef === step.entityRef &&
+      route.method === operation.method &&
+      (!('responseShape' in operation) ||
+        route.responseShape === operation.responseShape);
     const matchingRoutes =
       routes?.filter(
         (route) =>
-          route.entityRef === step.entityRef &&
-          route.method === method &&
-          (step.operation !== 'read' || route.responseShape === 'item') &&
+          matchesOperation(route) &&
           route.activatedByStories.includes(story.id),
       ) ?? [];
     const stepRef = canonicalStepRef(story.id, step.id);
@@ -128,12 +136,14 @@ export function DomainBoundaryZoomView({
         }}
         graph={graph}
         revision={revision}
+        operation={step.operation}
         readOnly
         binding={
           route && {
             route,
             selectedForExport: !!exportedRoutes?.some(
-              ({ id }) => id === route.id,
+              (exported) =>
+                exported.id === route.id && matchesOperation(exported),
             ),
           }
         }
@@ -320,7 +330,7 @@ export function DomainBoundaryZoomView({
                   >
                     {label(step.actingRoleRef)}
                   </Badge>
-                  <span>{operationLabels[step.operation]}</span>
+                  <span>{operations[step.operation].label}</span>
                   <ArrowRight aria-hidden="true" className="size-3" />
                   <Badge
                     variant="outline"
