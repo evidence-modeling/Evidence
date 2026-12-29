@@ -185,10 +185,6 @@
               "type": "string",
               "pattern": "^[^{}\\s]+\\{rel\\}[^{}\\s]*$"
             },
-            "exposeTopLevelCollections": {
-              "default": true,
-              "type": "boolean"
-            },
             "exposeApiRoot": {
               "default": true,
               "type": "boolean"

@@ -258,11 +258,6 @@ export function DeliverySettings({ saved, ranges }: Props) {
           label="发布 API 根入口"
           description="客户端可从 GET / 发现可访问的集合、操作和服务文档。"
         />
-        <FormSettingsToggle
-          name="delivery.hypermedia.exposeTopLevelCollections"
-          label="自动生成顶层集合查阅故事"
-          description="同步故事时，为顶层创建操作补充同路径的集合查询。关闭后仍可编写查阅故事。"
-        />
         <FormSettingsInput
           name="delivery.hypermedia.curieHrefTemplate"
           label="关系文档地址模板"

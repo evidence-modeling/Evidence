@@ -8,7 +8,7 @@ import { assertOpenApiContract } from './validateContract.js';
 it('supports opt-out from discovery and validates lifecycle bounds', () => {
   const { delivery } = workspaceConfigSchema.parse({
     delivery: {
-      hypermedia: { exposeApiRoot: false, exposeTopLevelCollections: false },
+      hypermedia: { exposeApiRoot: false },
     },
   });
   expect(delivery.idempotency.payloadMismatchStatus).toBe(422);

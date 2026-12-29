@@ -72,7 +72,6 @@ export const deliveryHypermediaSchema = z
           serviceUrl.safeParse(template.replace('{rel}', 'self')).success,
       )
       .default('https://evidence.local/rels/{rel}'),
-    exposeTopLevelCollections: z.boolean().default(true),
     exposeApiRoot: z.boolean().default(true),
     serviceDocUrl: serviceUrl.optional(),
     statusUrl: serviceUrl.optional(),
