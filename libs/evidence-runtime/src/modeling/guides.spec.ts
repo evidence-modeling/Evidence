@@ -1,4 +1,6 @@
 import { compileSource } from '@evidence/compiler';
+import { rehearseStory } from '@evidence/fulfillment';
+import { storySources } from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
 import {
   ModelingReadGuideRequestSchema,
@@ -72,6 +74,90 @@ function prepareExample(program: string) {
   if (prepared.status !== 'prepared') throw Error(JSON.stringify(prepared));
   return prepared.document;
 }
+
+it('replays public browsing, a trial, payment, domain access and a receipt without manufacturing a negotiation', () => {
+  const document = prepareExample(
+    openPage('patterns/subscription').examples![0]!,
+  );
+  const [story] = storySources(document).businessStories;
+  expect(story.scenes.map((s) => s.kind)).toEqual([
+    'domain',
+    'domain',
+    'narrative',
+    'fulfillment',
+    'domain',
+    'fulfillment',
+  ]);
+  expect(
+    document.entities.filter((e) =>
+      ['rfp', 'proposal', 'pre_contract'].includes(e.kind),
+    ),
+  ).toEqual([]);
+  expect(document.rules.filter((r) => r.kind === 'derivation')).toMatchObject([
+    { target: { attribute: 'price' }, declaredValue: true },
+  ]);
+  const result = rehearseStory(document, {
+    storyId: story.id,
+    inputs: {
+      article: {
+        id: 'article-1',
+        type: story.inputs.article,
+        data: { content: '免费节选' },
+      },
+    },
+  });
+  expect(result.gaps).toEqual([]);
+  expect(result).toMatchObject({ passed: true, provenance: 'simulation' });
+  expect(result.results.map((r) => r.stepId)).toEqual([
+    'catalog',
+    'read',
+    'signed',
+    'bill',
+    'pay',
+    'received',
+    'requested',
+    'enabled',
+    'confirmed',
+  ]);
+  expect(result.results.at(-2)?.result).toMatchObject({
+    data: { account: 'lin' },
+  });
+});
+
+it('keeps explicit order queries in position when a later turn changes an issuance', () => {
+  const source = openPage('patterns/subscription').examples![0]!;
+  const document = prepareExample(
+    source.replace(
+      'const billed =',
+      'Read(purchase,sale,{id:"order",actor:buyer,scope:"own",activity:"核对订单",target:signed})\nconst billed =',
+    ),
+  );
+  const session = createModelSession({ document });
+  const compiled = compileSource(
+    'ChangeStep(Step(FindStory("订阅付款"),"signed"),{activity:"签订订阅协议"})',
+    { model: document, base: session.version(), scope },
+  );
+  if (compiled.status !== 'ready') throw Error(JSON.stringify(compiled));
+  const saved = session.applyPlan(compiled.plan, scope);
+  if (saved.status !== 'applied') throw Error(JSON.stringify(saved));
+  const set = storySources(saved.document);
+  const purchase = set.fulfillmentStories.find((s) => s.title === '订阅付款')!;
+  expect(purchase.steps.map((s) => s.id)).toEqual([
+    'signed',
+    'order',
+    'bill',
+    'pay',
+    'received',
+    'requested',
+  ]);
+  expect(purchase.steps[0]!.activity).toBe('签订订阅协议');
+  expect(purchase.steps[1]).toMatchObject({
+    operation: 'read',
+    scope: 'own',
+    targetRef: 'signed',
+  });
+  expect(compiled.plan.affectedFlows).toContain(set.businessStories[0]!.id);
+});
 
 it('recalculates the shipped order example when only its quantity changes', () => {
   const program = openPage('eml/money').examples?.[1];

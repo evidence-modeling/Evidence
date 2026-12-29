@@ -93,8 +93,8 @@ Confirmation(bill, "付款确认", {issuer:b, callbacks:[gateway], paymentId:Cap
   'eml/fulfillment': {
     title: '合同、渠道、请求和确认签名',
     kind: 'guide',
-    text: `Product(label, {domain: domain, price?})；Contract(context, label, {buyer: buyer, seller: seller, subject: subject})；FindEvidence(context, label)。签约前用 Channel(preContractContext, label, {kind: "rfp", issuer: issuer})，kind 也可为 "proposal"；若明确给出 subjectMatter，只能写 "service"。
-Request(entity, label, {issuer: issuer, debtor: debtor, basedOn?})；Confirmation(entity, label, {issuer: issuer, callbacks?})；外部回调不代替确认的责任方。SupportingEvidence(anchor, label, {issuer?}) 留存原件定义，不替代履约确认；省略 issuer 会沿用锚点责任方，无责任方时须明确给出。逐张核对凭证依据；卖方不能用对自己账单的确认替代买方付款。
+    text: `Product(label, {domain: domain, price?})；Contract(context, label, {buyer: buyer, seller: seller, subject: subject})；FindEvidence(context, label)。只有真实征询或报价才建 Channel(preContractContext, label, {kind: "rfp", issuer: issuer})，响应方案用 "proposal"；商品征询用 Reference(inquiry, product) 绑定标的，报价用 Reference(offer, inquiry) 回应原征询。Channel 不接受 subject。服务征询才写 subjectMatter:"service"。公开介绍、看价、试用走领域查询或叙述，不补渠道和期限。
+Request(entity, label, {issuer: issuer, debtor: debtor, basedOn?})；Confirmation(entity, label, {issuer: issuer, callbacks?})；外部回调不代替确认的责任方。SupportingEvidence(anchor, label, {issuer?}) 留存原件定义，不替代履约确认；省略 issuer 会沿用锚点责任方，无责任方时须明确给出。卖方账单 → 买方付款 Confirmation(bill,...) → 卖方实收 Confirmation(payment,...)。不能由卖方对自己的账单直接确认。再申请开通时 Request 的 basedOn 是实收定义本身，不是数组；对应 Perform 的 basedOn 列出签约和实收步骤。跨幕确认用 basedOn:["input.request"] 及 uses:{access:"input.access"}，分别绑定原请求和生效记录。
 创建凭证或用 DeclareFields 增补字段时，写稳定字段键与用户能辨认的业务名称，例如 DeclareFields(evidence, {batchNo: {type: Text(), label: "批次号"}})。label 用业务语言；meaning 可另写口径，省略时沿用 label。取值、规则和 Perform 的 values 仍用 batchNo 等字段键。type 也可用 CapabilityOutput(...)；旧写法 {batchNo: Text()} 仍可用，但显示名默认是字段键。`,
     related: [
       { path: 'patterns/procurement', when: '需要交货与验收样例' },
@@ -107,12 +107,32 @@ Request(entity, label, {issuer: issuer, debtor: debtor, basedOn?})；Confirmatio
         program: `${bill}\nconst payment = Confirmation(bill, "读者付款凭证", {issuer: b})\nConfirmation(payment, "平台实收", {issuer: s, transaction: Text()})`,
       },
       {
+        program: `const d = Context("物料采购", {kind:"domain"})
+const item = Product("包装箱", {domain:d})
+const c = Context("包装箱报价", {kind:"pre_contract"})
+const buyer = Role(c, "采购方", {kind:"party"})
+const supplier = Role(c, "供应方", {kind:"party"})
+Assign(Party("示例采购公司", {domain:d}), buyer)
+Assign(Party("示例包装厂", {domain:d}), supplier)
+const inquiry = Channel(c, "询价单", {kind:"rfp",issuer:buyer,quantity:Integer()})
+Reference(inquiry, item)
+const offer = Channel(c, "报价单", {kind:"proposal",issuer:supplier,unitPrice:MoneyType("CNY")})
+Reference(offer, inquiry)
+Derive(inquiry.expiredAt, inquiry.startedAt + Hours(48))
+Derive(offer.expiredAt, offer.startedAt + Hours(12))
+const quotes = FulfillmentStory("征询与报价", {context:c,provenance:"simulation"})
+const asked = Perform(quotes, inquiry, {id:"ask",actor:buyer,activity:"征询",asOf:"2026-09-01T08:00:00Z",values:{quantity:20}})
+Perform(quotes, offer, {id:"answer",actor:supplier,activity:"报价",asOf:"2026-09-01T10:00:00Z",values:{unitPrice:CNY(300)},basedOn:[asked]})
+const b = BusinessStory("采购方询价", {provenance:"simulation"})
+Scene(b, quotes, {id:"quote"})`,
+      },
+      {
         program: `const c = Context("试写渠道", {kind:"pre_contract"})
 const a = Role(c, "作者", {kind:"party"})
 const b = Role(c, "平台", {kind:"party"})
-const post = Channel(c, "试写投稿", {kind:"rfp",subjectMatter:"service",issuer:a,count:{type:Integer(),label:"征集篇数"}})
-const review = Channel(c, "试写评议", {kind:"proposal",subjectMatter:"service",issuer:b,decision:{type:Text(),label:"评议结论"}})
-DeclareFields(review, {batchNo:{type:Text(),label:"批次号",meaning:"本次评议对应的征集批次"}})
+const post = Channel(c, "撰稿服务征询", {kind:"rfp",subjectMatter:"service",issuer:b,count:{type:Integer(),label:"征集篇数"}})
+const review = Channel(c, "作者撰稿报价", {kind:"proposal",subjectMatter:"service",issuer:a,price:MoneyType("CNY")})
+DeclareFields(review, {batchNo:{type:Text(),label:"批次号",meaning:"本次报价对应的征集批次"}})
 Reference(review, post)`,
       },
       {
@@ -153,7 +173,7 @@ Perform(flow, order, {id: "sign", actor: b, target: s, activity: "签购", asOf:
   'eml/time': {
     title: '时点、时长与截止规则',
     kind: 'guide',
-    text: `Timestamp() 声明时间字段；Hours(整数)、Minutes(整数) 构造时长；Deadline(target, {after: source.field, within: duration}) 从原件时点推截止。不要从截止字段循环推导截止。Clock() 取有明确时点的当前步骤或推演时钟，不读系统时间；LessThan、LessOrEqual、GreaterThan、GreaterOrEqual 比较同型时点、时长或整数。
+    text: `Timestamp() 声明时间字段；Hours(整数)、Minutes(整数) 构造时长；Deadline(target, {after: source.field, within: duration}) 只对履约请求生效。征询和报价有明确有效期时分别写 Derive(offer.expiredAt, offer.startedAt + Hours(48)) 这样的规则，引用各自发出时点，时长按原文；没有约定不能添加。不要从截止字段循环推导截止。Clock() 取有明确时点的当前步骤或推演时钟，不读系统时间；LessThan、LessOrEqual、GreaterThan、GreaterOrEqual 比较同型时点、时长或整数。
 演练使用带时区的 ISO 8601 时点；业务资料只有日期时不能猜实际时分。分别核对出账、付出和到账时间。若 Request 没有派生截止，新模拟步骤的 Perform 用 values.expiredAt 提供晚于开始时点的样本；有 Deadline 等派生规则就省略该值。不为补样本编造业务期限或新增 Deadline。`,
     related: [
       { path: 'eml/breach', when: '以明确截止比较逾期或断更' },
@@ -172,11 +192,44 @@ Require("期限内付款", {kind:"precondition", event:"before_emit", subject:pa
       },
     ],
   },
-  'eml/journey': {
-    title: '故事、步骤与组合旅程',
+  'eml/scenes': {
+    title: '按原话组织业务故事、叙述和系统操作',
     kind: 'guide',
-    text: `Story(title, {context: context, provenance?})；FindStory(title)；Perform(story, evidence, {id: id, actor: actor, activity: activity, narration?, asOf?, values?, basedOn?, target?, provenance?})；Step(story, stableId)；Journey(title, rootStory)；Use(story, provider, {as?, through?})。basedOn 指向同笔交接中实际用到的上游步骤。
-虚拟首稿在 Story 标注 provenance:"simulation"；向未标注的故事加虚拟步骤，则在 Perform 标注。新模拟步骤可选遵守约定、前后一致的样本时点。values 只填必要输入和外部观察值（例如能力输出）；无输入则省略。引用、系统时标和派生值由回放补全：下例账单有 Deadline，不填 expiredAt；改数量或单价也不手填总额。
+    text: `BusinessStory(title, {provenance:"simulation", inputs?}) 是整段经历。幕、章节、操作的 id 以小写字母或数字开头，后续只用小写字母、数字、点、横线或下划线，如 "read_column"，不用驼峰或中文。inputs、uses 和 bindings 的键统一用小写下划线，引用也保持一致。Narrate(business, {id, text, title?}) 保留非系统行为或未明确原话；Scene(business, systemStory, {id, title?, sectionId?, bindings?}) 引用系统片段，可交替、重复引用。相同 sectionId 的连续片段共用标题。续编先 inspect detail 查原幕，再用 FindBusinessStory(title)、FindDomainStory(title)、FindStory(履约标题) 或当前工具 Ref。可用 Input(business,"item",resource) 补充输入。新 id 追加，同 id 原位补全；保留原话和无关各幕，不重建模型。
+领域：Resource(label, {domain, parent?, roles?, fields?}) 创建资源定义，parent 指同域父资源；roles 只列获准写入的同域当事角色，纯查阅省略。独立资源的领域写角色直接作为 actor，不要 Assign(platform, operator)；合同角色仍按真实身份绑定。若绑定，只能由聚合根或根唯一必需的本地 Party 担任；不要把合同卖方直接指派为另一独立资源的所有者。DomainStory(title, {context, root, inputs?}) 指明聚合根。Create、Update、Replace、Delete 均用 (story, resource, {id, actor, activity, asOf?, uses? ...})；创建子项用 parent，其余写操作需 target；除删除外可写 values。已有资源通过输入引用，不虚构创建步骤。
+履约：FulfillmentStory(title, {context, provenance:"simulation", inputs?})，Perform 凭证详见 eml/journey。系统操作的结果与证明结果的凭证必须分别表达。inputs:{item:resource} 声明所需类型，target:"input.item" 指该实例；本幕可引用先前操作 id。Scene 的 bindings:{item:"input.item"} 连接业务输入，或 {item:"publish#created"} 引用前幕输出。uses:{item:"input.item"} 说明实际使用的资源，basedOn 只引用有依据的凭证。不要把出现顺序写成强制前置。
+查询：Read 或 List(story, resourceOrEvidence, {id, actor, activity, scope, deniedActors?, queryParams?, asOf?})。Read 详情用 target，可用 entitlement 引用权益输入；List 集合可用 parent。scope 只按事实用 public、own、authorized，public 不可列拒绝者。无完整实例的查询设计不能当成已验收。不要补技术性查询或猜访问权。`,
+    related: [
+      {
+        path: 'patterns/subscription',
+        when: '用实收开通权益，再出具回执的跨幕样例',
+      },
+      { path: 'eml/journey', when: '凭证的签发、引用和分支' },
+      { path: 'eml/roles', when: '核对主体及权限' },
+      { path: 'methods/first-draft', when: '选择原文支持的最小主线' },
+    ],
+    eml: [
+      {
+        program: `const story = BusinessStory("讨论出行安排", {provenance:"simulation"})
+Narrate(story, {id:"talk", text:"两人商量了出行日期，尚未决定是否参加。"})`,
+      },
+      {
+        program: `const d = Context("活动目录", {kind:"domain"})
+const visitor = Role(d, "访客", {kind:"party"})
+const event = Resource("活动", {domain:d, fields:{name:{type:Text(),label:"活动名称"}}})
+const browse = DomainStory("浏览公开活动", {context:d, root:event})
+List(browse, event, {id:"open", actor:visitor, activity:"查看公开活动列表", scope:"public"})
+const story = BusinessStory("选择活动", {provenance:"simulation"})
+Scene(story, browse, {id:"browse"})
+Narrate(story, {id:"think", text:"小林想等朋友决定后再报名。"})`,
+      },
+    ],
+  },
+  'eml/journey': {
+    title: '履约步骤、单据依据与跨合同装配',
+    kind: 'guide',
+    text: `普通分幕用 eml/scenes。FulfillmentStory(title, {context, provenance:"simulation", inputs?})；FindStory(title)；Perform(story, evidence, {id, actor, activity, narration?, asOf?, values?, basedOn?, uses?, target?, provenance?})；Step(story, stableId)。只有跨合同装配才用 Journey(title, rootStory)、Use(story, provider, {as?, through?})。basedOn 指向同笔交接实际用到的上游步骤，不指向先发生的浏览。
+虚拟履约故事标注 provenance:"simulation"；向未标注的故事加虚拟步骤，则在 Perform 标注。新模拟步骤可选遵守约定、前后一致的样本时点。values 只填必要输入和外部观察值（例如能力输出）；无输入则省略。引用、系统时标和派生值由回放补全：下例账单有 Deadline，不填 expiredAt；改数量或单价也不手填总额。
 模板不是旅程里的实例；用已核对的 storyTitle、stepId 与实例路径定位，不用显示序号当标识。只改一个实例时不要改共享模板。`,
     related: [
       { path: 'eml/edit', when: '定向修改这一步的样本或时点' },

@@ -30,10 +30,12 @@ const agreement = Contract(c, "器材维修协议", {buyer: customer, seller: sh
 const request = Request(agreement, "送修交接单", {issuer: customer, debtor: shop, id: {type: Id(), label: "交接单号"}, units: {type: Integer(), label: "送修件数"}})
 Deadline(request, {after: request.startedAt, within: Hours(48)})
 const returned = Confirmation(request, "维修返还单", {issuer: shop, returnedUnits: {type: Integer(), label: "返还件数"}})
-const flow = Story("送修并返还器材", {context: c, provenance: "simulation"})
+const flow = FulfillmentStory("送修并返还器材", {context: c, provenance: "simulation"})
+const example = BusinessStory("器材商送修经历", {provenance: "simulation"})
 const signed = Perform(flow, agreement, {id: "signed", actor: customer, target: shop, activity: "签署", narration: "器材商和维修店签署维修协议。", asOf: "2026-08-10T09:00:00+08:00"})
 const handed = Perform(flow, request, {id: "handed-over", actor: customer, target: shop, activity: "移交", narration: "器材商将待修器材交给维修店。", asOf: "2026-08-10T09:10:00+08:00", values: {units: 2}, basedOn: [signed]})
 const receipt = Perform(flow, returned, {id: "returned", actor: shop, target: customer, activity: "返还", narration: "维修店向器材商返还已修器材。", asOf: "2026-08-11T10:00:00+08:00", values: {returnedUnits: 2}, basedOn: [handed]})
+Scene(example, flow, {id: "repair"})
 const short = Counterexample(receipt, {id: "short-return", title: "只返还一件不能结单", inputs: {returnedUnits: 1}})
 Require("齐件返还才结单", {kind: "precondition", event: "before_emit", subject: returned, counterexamples: [short]}, Equal(returned.returnedUnits, request.units))
 Assume(receipt, {impact: "high", category: "deadline_and_breach", summary: "何时认定返还完成", rationale: "已约定齐件返还，未约定是否另需送修方签收", currentChoice: "本例按维修方出具返还单演练", alternatives: [{id: "customer-signoff", label: "以送修方签收为准", businessEffect: "未签收时维修方仍需补取签收凭据"}]})
@@ -99,10 +101,61 @@ Confirmation(bill, "书店实收", {issuer: seller})`,
       },
     ],
   },
+  'patterns/subscription': {
+    title: '溪桥课堂：从试读到开通与确认',
+    kind: 'example',
+    text: '模拟例：公开专栏、免费试读已有文章，考虑后订阅。付款与平台实收分列。用实收申请开通，按这笔申请写入阅读权益，再据原申请和生效的权益出具回执。article 是预先存在的试读内容，演练时须提供该实例。金额、请求截止和时点仅是模拟样本，不是浏览期限或通用业务约定。',
+    related: [
+      { path: 'eml/scenes', when: '绑定已有实例与前幕结果' },
+      { path: 'eml/fulfillment', when: '核对请求和确认的依据' },
+    ],
+    eml: [
+      {
+        program: `const d = Context("溪桥课堂",{kind:"domain"})
+const reader = Role(d,"读者",{kind:"party"})
+const operator = Role(d,"权益管理员",{kind:"party"})
+const column = Product("系统设计专栏",{domain:d,price:CNY(3900)})
+const trial = Resource("免费试读内容",{domain:d,fields:{content:Text()}})
+const right = Resource("阅读权益",{domain:d,roles:[operator],fields:{account:Text()}})
+const browse = DomainStory("浏览专栏",{context:d,root:column})
+List(browse,column,{id:"catalog",actor:reader,activity:"浏览公开专栏",scope:"public"})
+const sample = DomainStory("免费试读",{context:d,root:trial,inputs:{article:trial}})
+Read(sample,trial,{id:"read",actor:reader,activity:"免费试读",target:"input.article",scope:"public"})
+const c = Context("订阅",{kind:"contract"})
+const buyer = Role(c,"订阅人",{kind:"party"})
+const seller = Role(c,"平台",{kind:"party"})
+Assign(Person("小林",{domain:d}),buyer)
+Assign(Party("溪桥课堂运营方",{domain:d}),seller)
+const sale = Contract(c,"订阅协议",{buyer:buyer,seller:seller,subject:column})
+const bill = Request(sale,"账单",{issuer:seller,debtor:buyer,id:Id(),amount:MoneyType("CNY")})
+const payment = Confirmation(bill,"付款凭证",{issuer:buyer,amount:MoneyType("CNY")})
+const paid = Confirmation(payment,"实收确认",{issuer:seller,amount:MoneyType("CNY")})
+const access = Request(sale,"开通申请",{issuer:buyer,debtor:seller,basedOn:paid,id:Id()})
+const receipt = Confirmation(access,"开通回执",{issuer:seller})
+const purchase = FulfillmentStory("订阅付款",{context:c,provenance:"simulation"})
+const signed = Perform(purchase,sale,{id:"signed",actor:buyer,target:seller,activity:"订阅",asOf:"2026-08-10T09:00:00+08:00"})
+const billed = Perform(purchase,bill,{id:"bill",actor:seller,target:buyer,activity:"出账",asOf:"2026-08-10T09:01:00+08:00",values:{amount:CNY(3900),expiredAt:"2026-08-10T09:30:00+08:00"},basedOn:[signed]})
+const sent = Perform(purchase,payment,{id:"pay",actor:buyer,target:seller,activity:"付款",asOf:"2026-08-10T09:02:00+08:00",values:{amount:CNY(3900)},basedOn:[billed]})
+const received = Perform(purchase,paid,{id:"received",actor:seller,target:buyer,activity:"确认实收",asOf:"2026-08-10T09:03:00+08:00",values:{amount:CNY(3900)},basedOn:[sent]})
+Perform(purchase,access,{id:"requested",actor:buyer,target:seller,activity:"申请开通",asOf:"2026-08-10T09:04:00+08:00",values:{expiredAt:"2026-08-10T09:20:00+08:00"},basedOn:[signed,received]})
+const grant = DomainStory("开通权益",{context:d,root:right,inputs:{request:access}})
+Create(grant,right,{id:"enabled",actor:operator,activity:"开通阅读权益",asOf:"2026-08-10T09:05:00+08:00",uses:{request:"input.request"},values:{account:"lin"}})
+const certify = FulfillmentStory("履约确认",{context:c,provenance:"simulation",inputs:{request:access,access:right}})
+Perform(certify,receipt,{id:"confirmed",actor:seller,target:buyer,activity:"确认已开通",asOf:"2026-08-10T09:06:00+08:00",basedOn:["input.request"],uses:{access:"input.access"}})
+const b = BusinessStory("小林订阅专栏",{provenance:"simulation",inputs:{article:trial}})
+Scene(b,browse,{id:"browse"})
+Scene(b,sample,{id:"sample",bindings:{article:"input.article"}})
+Narrate(b,{id:"think",text:"小林考虑是否购买。"})
+Scene(b,purchase,{id:"purchase"})
+Scene(b,grant,{id:"grant",bindings:{request:"purchase#requested"}})
+Scene(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"grant#enabled"}})`,
+      },
+    ],
+  },
   'patterns/service': {
     title: '服务：方案与交付',
     kind: 'example',
-    text: '签约前记录服务征询和方案；实际服务义务由合同定义，完成与验收各留凭证。渠道只能显式标为 service，提交方案并不证明被采纳或已履约。',
+    text: '本例有明确的服务征询和响应方案；实际服务义务由合同定义，完成与验收各留凭证。渠道只能显式标为 service，提交方案并不证明被采纳或已履约。',
     related: [
       { path: 'concepts/obligations', when: '分辨方案和已生效义务' },
       { path: 'eml/fulfillment', when: '建签约前渠道和交付凭证' },

@@ -47,6 +47,10 @@ Choose a question under **需要我确认 → 待讨论** (Business Questions) i
 
 For example, a column lists for CNY 39 and Lin pays CNY 39 in a rehearsal. The first amount is the modeled price; the second is a simulated payment. Check the pricing basis for the former. Only a real payment record can establish that Lin actually paid. A due date on a simulated bill doesn't establish the platform's payment policy either.
 
+You can start with a story that ends before a purchase. Browsing a public catalog is a domain query. Taking two days to decide is narration. Neither requires a request for proposals, a quote or an expiry date. Continue the same story when the reader subscribes. Saving narration does not verify an API.
+
+In EML, organize the experience with `BusinessStory`. Use `Narrate` for the original account and `Scene` to reference a `DomainStory` or `FulfillmentStory`. To continue, use `FindBusinessStory` and reuse the scene ID to refine it or choose a new ID to append. See `eml/scenes` in `read_guide` for signatures and examples.
+
 When writing EML, you can name a receipt field with `paidAmount: {type: MoneyType("CNY"), label: "Amount paid"}`. The source shows **Amount paid**, while rehearsal values still use `paidAmount`.
 
 ## Move from discussion to editing

@@ -4,10 +4,12 @@ export const playbookGuides = {
   'methods/first-draft': {
     title: '从材料到最小完整首稿',
     kind: 'guide',
-    text: `先挑一笔能说明业务的主线：由何事触发、谁对谁负责、怎样交接、凭什么办完。用 draftingContext 缩小查找范围；模式匹配只是参考，没有匹配也继续。材料明确否定的做法不建，材料与模型冲突则保留现有已确认内容并指出冲突。不要凑角色种类、备选故事或将来可能的流程。
-在同一 EML 稿复用核对过的主体、标的及规则，补必要的角色绑定和凭证。标价写 Product 的 price；只有依赖业务字段的计算才用 Derive。用稳定步骤 ID、有时区的 asOf、必要输入和 basedOn 串起同一笔业务；activity 写动作，narration 说明谁对谁做了什么。新建的模拟步骤可用遵守已知约定、前后一致的示例时点和值；派生结果不手填，也不为补时间样本新增真实截止规则。
+    text: `1. 按原话从触发到结果组织 BusinessStory。先看谁做了什么，是否真的需要系统执行。普通经历或信息不足时原话写入 Narrate，即使没有系统步骤也可保存，不称为已验证。材料否定的做法不建，发生顺序不是强制条件。draftingContext 仅供查找，不是事实；复用核实过的对象，冲突时保留已确认内容并指出冲突。
+2. 资源的浏览、使用和维护放 DomainStory；有明确约定、交付、证明或查阅凭证才用 FulfillmentStory。用 Scene 按需交替组合，实际交接用 inputs 和 bindings 引用同一实例。查详情不要求开放集合，读者不因此获得写权限。不要为演练虚构上游创建或为技术依赖编写额外查询。
+3. 公开标价写 Product 的 price，不是定向报价。只有正式征询、响应或要约才用 pre_contract 和相应 Channel；不把交易之前的活动一律当成协商。核对真实输入、责任角色及必要凭证；activity 写动作，narration 交代参与方。模拟履约用稳定 ID、带时区 asOf 和实际依据 basedOn；只模拟已有操作的样本，不伪造历史或增加真实截止规则。计算才用 Derive，派生值不手填。
 只为有依据的守卫编写拒收反例；只登记影响权责、金额、期限或放行的未决口径。有具体字段争议才用实际步骤举证，不编额外事实。默认直接提交一次 apply；只有明确想先看才预览。`,
     related: [
+      { path: 'eml/scenes', when: '从原话分幕、接入领域资源或续编原故事' },
       { path: 'patterns/repair-return', when: '需要完整的可执行模拟首稿' },
       { path: 'patterns/procurement', when: '采购、供货交接与验收' },
       { path: 'patterns/sales', when: '销售应付、付款和实收' },
@@ -24,6 +26,7 @@ export const playbookGuides = {
     text: `先用已带入的当前版本数据。只有引用不明时才按确切名称 search，或从目标流程查 outline；只查某一步时用 inspect({view:"sources",ref,depth:0})，按实际 fields/limit 限定。沿 previous、next 或 valueSource 找相关原件，不把相邻当成因果。同一原单被多处引用不等于多笔交易。inspect 的 nextCursor 沿用原参数，空页不表示事实不存在。
 已定位就只动请求中的属性：用实际故事标题、稳定 stepId 和已核实字段改局部样本，不改其他值。先核对重名和范围；只缺主体就在已有领域添加 Party，不附带角色、合同或故事。若改一个实例必须改共享模板，先说明会影响哪些实例，不擅改。`,
     related: [
+      { path: 'eml/scenes', when: '按原幕 id 补全叙述或绑定已有系统操作' },
       { path: 'eml/edit', when: '改指定步骤、名称或关系' },
       { path: 'eml/journey', when: '区分实例和共享模板' },
       { path: 'diagnostics/references', when: '找不到目标或同名不清' },
