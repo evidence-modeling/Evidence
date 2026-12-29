@@ -41,7 +41,7 @@ Evidence 的定位是 **“后端架构的 Pencil（The Pencil for Backend Archi
 
 **核心差异**：
 
-- **Cucumber (BDD)**：用自然语言 Gherkin 写 Given/When/Then，但背后需要人工编写和维护大量 Step Definition 胶水代码，容易随迭代腐化。Evidence 的领域故事直接绑定强类型实体与 CEL 规则，离线可推演、导出即可编译为黑盒 HTTP 用例，无需手写胶水步骤。
+- **Cucumber (BDD)**：用自然语言 Gherkin 写 Given/When/Then，但背后需要人工编写和维护大量 Step Definition 胶水代码，容易随迭代腐化。Evidence 在系统故事中把操作绑定到实体和规则，按业务故事的幕实例离线回放，导出时把可执行步骤编译为 HTTP 验收用例。
 - **Hurl**：极佳的声明式 HTTP 请求与断言运行器，但 Hurl 文件本身需要人工编写和维护；当业务规则或字段派生改变时，仍需人工同步修改 Hurl 用例和 OpenAPI 文档。Evidence 把业务模型作为唯一真相源，自动投影 OpenAPI 与验收套件，并用 `evidence export --verify` 防止不同步。
 - **Pact**：聚焦**消费者驱动契约测试（CDC）**，解决微服务间 Mock 漂移问题；它验证的是“消费者发出的请求格式，提供者能按约定响应”，并不负责表达跨多步的业务履约时钟、违约分支或金额派生规则。
 

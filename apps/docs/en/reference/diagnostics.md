@@ -63,7 +63,7 @@ Errors reported by `evidence check`, `strictValidateDomainModel`, or the Desktop
 | `relationship.references.crossContext`         | Cross-context `references` violates boundary rules (e.g., referencing a foreign boundary role or cross-context `proposal -> rfp`) | Evidence referencing a `role.domain` in another context         | Place boundary roles inside the owning context or bridge through valid cross-contract links                                           |
 | `relationship.cardinality`                     | Cardinality declared on `plays_role` or a reference to a boundary role                                                            | `evidence --references--> role.domain` with `sourceCardinality` | Remove `sourceCardinality` / `targetCardinality` on boundary role refs and `plays_role`                                               |
 
-## 4. CEL Rules & Domain Stories (`evidence-model-core`)
+## 4. CEL Rules & Fulfillment System Stories (`evidence-model-core`)
 
 | Code                                                   | Cause                                                                                           | Minimal Wrong Example (Don't)                                    | Minimal Right Example (Do)                                                               |
 | :----------------------------------------------------- | :---------------------------------------------------------------------------------------------- | :--------------------------------------------------------------- | :--------------------------------------------------------------------------------------- |

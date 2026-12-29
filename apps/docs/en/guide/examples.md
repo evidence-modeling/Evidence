@@ -197,7 +197,7 @@ To switch to the real service, stop the mock or interception, remove development
 
 1. **Start with `commodity-rfp`** — learn Contexts and Request/Confirmation pairs. Compare direct and quoted signing to see which terms the caller submits and when a quotation is required, then check the CEL total and HTTP 422 override rejection.
 2. **Inspect `performance-agreement`** — follow a deal in the CRM from signing to quarterly and annual KPI credit, see how the receipt references both goal confirmations, and check why locking requires a review (`rule.review-before-lock` / HTTP 409).
-3. **Explore `video-vip-membership`** — run this command from the model root to see `plays_role` and `capability-output`:
+3. **Explore `video-vip-membership`** — use the CLI pinned by the example’s README to see `plays_role` and `capability-output`. This command applies to that pinned example:
    ```sh
    evidence story --flow purchase-and-activate
    ```

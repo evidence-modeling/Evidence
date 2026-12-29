@@ -33,7 +33,7 @@ Verify the service on an authorized test deployment with isolated data.
 
 Keep the publication JSON at its original relative paths. The scope and input
 digests in `.evidence/markdown.json` identify what `evidence render --workspace <dir>`
-can rebuild offline. Story and journey Markdown comes from `.evidence/stories/stories.json`.
+can rebuild offline. Both story reports come from `.evidence/stories/stories.json`.
 Use `evidence render --workspace <dir> --report <stage>` for a saved report.
 
 For incremental changes, compare `data.slices[].semanticDigest` by `sliceKey`
@@ -160,7 +160,7 @@ those roles permission to edit the participant.
 The compiler keeps business `fixtures` as `flow.domainSeeds` and issues a
 `domain_read` GET for each selected detail route in dependency order. The stub
 loads the seeds first. A backend must already have these records or supply them
-through a journey prerequisite. For example, `GET /houses/house-18` must return
+through a story prerequisite. For example, `GET /houses/house-18` must return
 200 with the expected fields before `POST /houses/house-18/design-briefs` can
 run. `pathParameters` can use the captured `$.id`. Missing data fails the
 preflight at the fixture URI. A public read omits authentication.
@@ -231,7 +231,7 @@ child ID segment. A successful POST returns that URI as `Location` and
 again under that parent returns `409 state.conflict`.
 
 The [publishing example](https://github.com/evidence-modeling/example-column-subscription) uses
-`prerequisites: ["column-lifecycle"]` on the third-party subscription journey.
+`prerequisites: ["column-lifecycle"]` in the third-party subscription assembly.
 Its new publisher, column and chapter IDs replace the fixture IDs in preflight
 URIs and downstream requests. The subscription slice depends on the publish
 slice. Running just the business context with `--scope` keeps the fixture GETs
@@ -519,11 +519,11 @@ request GET exposes `ev:result` once the associated result exists. The runner
 selects the result link by `name` and reads it with a role bound to the result's
 contract. The service checks the request–result instance association.
 
-## Frontend navigation and journeys
+## Frontend navigation and stories
 
 Start with `.evidence/INDEX.md`. For each task, combine the operations in
 `delivery/release/openapi.json`, the possibilities in
-`delivery/release/interaction-map.json` and the examples in `stories/journeys.md`.
+`delivery/release/interaction-map.json` and the examples in `stories/story.md`.
 These paths are relative to `.evidence/`.
 
 - `roles` groups selected operations by `roleRef`, including delegated callbacks.
@@ -545,14 +545,13 @@ These paths are relative to `.evidence/`.
   `failedRuleRef`. For `transient_error`, inspect the status and any capability
   `retryable` flag before retrying.
 
-`model/journeys/*.json` contains the authored composition. Its `rootStoryId`,
-`prerequisiteBindings` and `roleBindings` determine the expanded call sequence.
-`stories/story.md` links to the relevant journey steps. `stories/journeys.md`
-shows each handoff, the resolved story instances and the actual operation IDs
-and HAL relations for explicit journeys only. Journeys containing a breach
-branch are grouped under exceptions and remedies. Fixed prerequisites remain
-part of short-story replay. Both reports are generated and checked
-with the OpenAPI release. Other reports in `stories/` are left alone.
+`model/business-stories/*.json` contains the authored scenes. Adjacent scenes
+with the same `sectionId` form one section in `stories/story.md`. Each invocation
+keeps its own scene ID, even when it reuses the same system story. Narrative
+scenes add no HTTP calls. For composed flows, `assembly.rootStoryRef` and the
+prerequisite and role bindings select the concrete steps. `stories/system.md`
+shows domain and fulfillment operations, their actual operation IDs and HAL
+relations. Both reports are generated and checked with the OpenAPI release.
 
 ## Published contract and business topology
 
@@ -595,9 +594,9 @@ readiness gaps. Run `evidence export`, then `evidence export --verify` to check
 the files. Use `evidence test --target "$TEST_URL"` to check the service.
 Open the Bruno preview to check the prerequisite steps and response assertions.
 
-Review dependent stories, unbound journeys, unused entities and disappearing
+Review dependent stories, unbound assemblies, unused entities and disappearing
 operations before confirming deletion. The desktop keeps independent support
-domains unless the reviewer chooses to recycle them. A journey marked
+domains unless the reviewer chooses to recycle them. An assembly marked
 `NEEDS_REBIND` needs a new provider. A remaining request without a confirmation
 raises `UNPAIRED_FULFILLMENT_REQUEST`.
 

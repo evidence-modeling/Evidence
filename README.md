@@ -81,7 +81,7 @@ flowchart LR
 
 - **在故事里审阅和修订**。从口述、合同或蓝图起草主线，按步骤批量提交原话批注，追查字段与争议凭证。逐项处理待确认口径和业务问题，再用双例同屏对照判断哪些履约步骤值得复用。[建模指南](https://evidence-modeling.github.io/Evidence/how-to/ingestion-and-progressive-modeling)
 - **AI 原生工作台与受控算子**：内置 Pi 支持云端模型，以及 Ollama 等不需要 API Key 的本地 OpenAI 兼容端点。Cursor、Claude Desktop 等外部工具可通过桌面 MCP 桥接访问当前选区。所有写入均为原子补丁，支持逐轮审阅与撤销。[配置 AI 与 MCP](https://evidence-modeling.github.io/Evidence/how-to/ai-and-mcp)
-- **故事回放与 What-If 异常推演**：离线重放带业务时钟和旁白（`narration`）的领域故事；在任意履约请求处推演 5 类本地异常假设（到期未交 / 超时确认 / 量额不足 / 结果不达标 / 缺少佐证），直观查看被冻结的下游步骤并与 AI 续写补救分支。[故事与异常推演](https://evidence-modeling.github.io/Evidence/how-to/story-and-whatif)
+- **故事回放与 What-If 异常推演**：在业务视角逐句核对业务故事的依据，按 `Shift+D` 切到工程视角，查看领域系统故事对资源的读写、履约系统故事对凭证的签发与查询，以及各步绑定的接口。离线回放示例，推演缺少凭证或超时会影响哪些步骤。[故事与异常推演](https://evidence-modeling.github.io/Evidence/how-to/story-and-whatif)
 - **CEL 派生与能力输出**：故事只填原始事实和必要的外部观察值。改动数量或单价后，回放按 CEL 规则重算总额，无须 AI 再填一次。`reference` 追溯上游字段，`capability-output` 记录外部能力结果。接口排除派生与能力输出入参，验收覆盖 HTTP 422 / 409、能力错误与规则 `counterexamples`。[锁定派生与能力输出](https://evidence-modeling.github.io/Evidence/how-to/cel-derivation)
 - **前后端交接与服务验收**。从 `.evidence/INDEX.md` 领取任务，按能力卡和业务调用说明实现。用离线 Scalar 查阅 HAL OpenAPI 3.1 契约，用官方 Bruno CLI 回放已映射的请求，用 `evidence test` 验收服务。桌面保存与 `evidence export --watch` 会同步发布物。[工作区布局与迁移](https://evidence-modeling.github.io/Evidence/reference/workspace-layout)
 - **可选 OTLP / Langfuse 观测与 Promptfoo 评测**：默认关闭遥测，支持按 `gen_ai.conversation.id` 与 `evidence.turn.id` 追踪内置 Pi 用量和工具轨迹，将审阅撤回、撤销、覆盖等隐式反馈回流至 Promptfoo 评测套件。[可观测性说明](https://evidence-modeling.github.io/Evidence/how-to/observability)
@@ -104,7 +104,7 @@ pnpm desktop
 1. 在桌面首页展开「从模板开始」，用「商品采购」模板新建项目，或点击「打开本地项目」（`Cmd/Ctrl+O`），选择包含 `.evidence/` 的目录。
 2. 按 `Cmd/Ctrl+3` 打开「业务流」，选中故事并播放模拟。
 3. 在步骤中核对输入、自动核定的字段与凭证，再打开交付中心查看接口契约与验收计划。
-4. 在首页粘贴业务原文，点「帮我整理」。首稿保存后，工作台会打开新故事或旅程。沿故事核对待确认口径，选择备选方案或写出实际做法。可从 Checkpoint 回退修改，再保存到本地项目。
+4. 在首页粘贴业务原文，点「帮我整理」。首稿保存后，在业务视角按幕阅读新建的业务故事，点「查看依据」核对原件。沿故事核对待确认口径，选择备选方案或写出实际做法。可从 Checkpoint 回退修改，再保存到本地项目。
 5. 补录历史业务时，选中原凭证，告诉助手要更新哪条故事、已知日期和哪些时间可以模拟。保存后打开原故事，核对新增步骤和回放结果。
 
 | 助手类型                    | 接入方式                                                                                             |
@@ -121,11 +121,12 @@ npm install -g @evidence-modeling/cli@next
 evidence --version
 evidence check
 evidence story
+evidence story --system
 evidence export
 evidence export --verify
 ```
 
-修改模型后，运行 `evidence export` 重新生成交付物，用 `git diff` 审阅。完整导出会把故事和旅程写入 `.evidence/stories/stories.json`，在 `.evidence/markdown.json` 记录导出范围和输入摘要。在工作区运行 `evidence render` 可从已发布的 JSON 重新生成 Markdown。用 `evidence render --report <stage>` 可从脱敏后的 JSON 重建单份报告。
+修改模型后，运行 `evidence export` 重新生成交付物，用 `git diff` 审阅。`evidence story` 只列业务故事，`--system` 列出两类系统故事及操作绑定。完整导出在 `.evidence/stories/` 生成 `stories.json`、业务报告 `story.md` 和工程报告 `system.md`，在 `.evidence/markdown.json` 记录导出范围和输入摘要。在工作区运行 `evidence render` 可从已发布的 JSON 重新生成 Markdown。用 `evidence render --report <stage>` 可从脱敏后的 JSON 重建单份报告。
 
 如果 `export --verify` 报告缺少已发布的 `openapi.json`，先用原模型完整导出。只有重建文件与上次发布记录的摘要一致，才会补回缺失的契约。若模型已变更，请从版本库恢复原契约，再审阅变更。
 

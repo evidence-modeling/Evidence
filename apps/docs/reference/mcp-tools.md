@@ -92,6 +92,6 @@ EML 是一次编辑的受限语言，不是 JavaScript，也不是模型数据�
 | `stale` / `denied`         | `stale` 要重新读取当前状态；`denied` 要停止，不得换工具绕过权限。                                                                                                 |
 | `unknown` 或提交后连接中断 | 保留原操作号，不重发写入。用 `inspect` 的 `operation` 查询 `{ "kind": "operation", "id": "原操作 UUID" }`，在同一授权主体下查证。结果仍不明时不能断言成功或失败。 |
 
-`committed` 回执可包含 `storyChanges`。`businessStories`、`readStories` 和 `businessSteps` 分别统计本次新增、修改或删除的业务故事、查阅故事和业务步骤，不是项目总数或验收通过数。重开工作区或授权受限时，回执可能不带这组统计；不要按零处理，也不要从 `changes` 里的故事引用推算分类。严格拒绝陌生字段的客户端需同步更新回执定义。
+`committed` 回执可包含 `storyChanges`。`businessStories`、`domainStories`、`fulfillmentStories` 分别统计本次新增、修改或删除的业务故事、领域系统故事和履约系统故事。`operations` 统计两类系统故事中变更的操作，包括查询。业务故事的幕、重复调用和派生投影不另计。这些数值不是项目总数或验收通过数。重开工作区或授权受限时，回执可能不带这组统计；不要按零处理，也不要从 `changes` 中推算。严格拒绝陌生字段的客户端需同步更新回执定义。
 
 传输或参数失败不等于业务回执。连接失败时核对 MCP 初始化和凭据；工具不可用时核对 `tools/list` 和连接权限。优先从 `structuredContent` 读取业务结果，不从聊天文字推断是否提交。

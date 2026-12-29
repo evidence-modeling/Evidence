@@ -52,10 +52,11 @@ Common causes:
 
 ### 5. An example story report is out of date
 
-After updating the model or narration, refresh the Markdown from the workspace root using its CLI version.
+From the workspace root, use the project’s CLI to refresh business and system story reports separately. To synchronize the full publication and acceptance plan, run `evidence export` instead.
 
 ```sh
 evidence story --export
+evidence story --system --export
 ```
 
 ### 6. Model saves cleanly, but the API stage gate remains closed

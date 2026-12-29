@@ -46,7 +46,7 @@ my-business-project/
 │   │   ├── evidence-output-digests.json # Managed acceptance output digests
 │   │   ├── bruno-tool-binding.json     # Flow, occurrence and obligation mapping
 │   │   └── bruno.json / *.bru          # Bruno collection and generated README.md
-│   ├── stories/                        # stories.json feeds story.md and journeys.md
+│   ├── stories/                        # stories.json feeds story.md and system.md
 │   ├── derived/                        # Snapshots & lineage from `compile` / `lineage`
 │   ├── reports/                        # Run reports from verify and test --write-reports
 │   └── cache/                          # Local cache & built-in session logs (gitignored)
@@ -56,7 +56,7 @@ my-business-project/
     └── evidence-contract-fuzz.yml      # Managed OpenAPI contract fuzz workflow
 ```
 
-Only the three directories above hold story sources; the file name patterns are what the tooling generates. Legacy JSON in `.evidence/model/stories/`, `.evidence/model/read-stories/`, or `.evidence/model/journeys/` is diagnosed, not migrated automatically. The separate `.evidence/stories/` directory still holds generated reports; its `journeys.md` is not a model source.
+Only the three directories above hold story sources; the file name patterns are what the tooling generates. Legacy JSON in `.evidence/model/stories/`, `.evidence/model/read-stories/`, or `.evidence/model/journeys/` is diagnosed, not migrated automatically. The separate `.evidence/stories/` directory holds generated reports, not model sources.
 
 ## Migrate an existing workspace
 
@@ -86,7 +86,7 @@ With a workspace open in the desktop app, press `Cmd/Ctrl+,` and choose **项目
 
 `timeoutMs` accepts integers from 500 to 120000 and `concurrency` accepts integers from 1 to 32. `allowPending` applies only to the `dod` gate. Successful representations use `application/hal+json`; OpenAPI 3.1 declares operation methods and input schemas.
 
-The release contains a self-contained `openapi.json` with document-local references. `topology.json` identifies business context links, async seams and variation points. `interaction-map.json` lists roles, entry relations, transitions and problem categories. Each step in `stories/journeys.md` links to its published operation. Open `.evidence/delivery/docs/index.html` with its sibling assets intact to browse the published contract offline using Scalar.
+The release contains a self-contained `openapi.json` with document-local references. `topology.json` identifies business context links, async seams and variation points. `interaction-map.json` lists roles, entry relations, transitions and problem categories. Read business scenes in `stories/story.md` and check system story operation bindings in `stories/system.md`. Open `.evidence/delivery/docs/index.html` with its sibling assets intact to browse the published contract offline using Scalar.
 
 Explicit CLI flags override shared settings. Unknown configuration fields fail validation. Omitted settings use built-in defaults, not values inferred from published artifacts. `evidence init --no-github` records the workflow opt-out.
 
@@ -126,7 +126,7 @@ Desktop saves and `export --watch` follow these selections without starting a se
 | `.evidence/model/`                             | Single source of truth. Always review and commit with business changes.                                                                 |
 | `.evidence/delivery/`, `.evidence/acceptance/` | Published contract, offline reference, implementation cards and acceptance assets. Check them with `export --verify` before committing. |
 | `.github/workflows/evidence-*.yml`             | Managed CI workflows placed at the business repo root (skip with `--no-github`).                                                        |
-| `.evidence/stories/`                           | Commit `story.md` and `journeys.md` with the release. Regenerate with `export` and check with `export --verify`.                        |
+| `.evidence/stories/`                           | Commit `stories.json`, `story.md` and `system.md` with the release. Regenerate with `export` and check with `export --verify`.          |
 | `.evidence/cache/`, `.evidence/reports/`       | Local sessions and run artifacts; keep gitignored.                                                                                      |
 
 ## Persistence & External Conflict Detection

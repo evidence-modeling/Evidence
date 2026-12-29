@@ -42,10 +42,11 @@ Runtime editor session; Runtime owns workspace writes and delivery publication.
 
 ## Published workspace files
 
-The model adapter stores Story and Journey sources in `.evidence/model/stories/`
-and `.evidence/model/journeys/`. The delivery pipeline publishes resolved
-steps, calculations and operation references in `.evidence/stories/stories.json`.
-That JSON supplies both `story.md` and `journeys.md` alongside the OpenAPI release.
+Under `.evidence/model/`, the model adapter stores authored sources in
+`business-stories/`, `domain-stories/` and `fulfillment-stories/`. The delivery
+pipeline publishes resolved steps and operation references in
+`.evidence/stories/stories.json`. That JSON supplies the business report
+`story.md` and the engineering report `system.md` alongside the OpenAPI release.
 
 Start at `.evidence/INDEX.md`. `.evidence/delivery/release/` contains the
 self-contained `openapi.json`, `topology.json`, `interaction-map.json` and

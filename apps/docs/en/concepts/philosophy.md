@@ -38,8 +38,8 @@ Fulfillment Modeling treats business records as **immutable and non-discardable 
 
 That philosophy shapes the entire workbench:
 
-- Projected **OpenAPI contracts** expose explicit creation and read endpoints instead of generic `PATCH /status` mutators.
-- In **Business Flows**, clicking a **What-If breach hypothesis** highlights frozen downstream steps and opens AI continuation for a new compensating branch.
+- In engineering view, inspect the operations that issue or query evidence. Issuing evidence does not automatically expose a query or allow `PATCH /status` to rewrite history.
+- Choose an available **What-If breach hypothesis** on a fulfillment request to inspect affected steps. Recording an agreed remedy requires a separately authorized edit.
 
 ## Why Deterministic Auto-Layout?
 
@@ -51,7 +51,7 @@ Manual diagramming breaks down as soon as a model grows or an AI assistant adds 
    - Cross-context links render as dashed lines, and only `plays_role` relationships carry arrows so structural role bindings never look like temporal transitions.
 2. **Human Effort Focuses on High-Leverage Decisions**:
    - Humans never waste time nudging box coordinates; manual intervention is focused on toggling the **Engineering Lens (`Shift+D`)** to inspect evolution stability tiers (core skeleton / domain policy / volatile edge), locate unisolated cross-contract links, and cycle cardinalities, auditing field provenance, and reviewing specific proposed AI changes.
-   - Inside the **Delivery Center (`Alt+D`)**, reviewers can audit either the story browser or step-by-step **Flow Review**, aligning every domain story step directly with its projected OpenAPI route and positive/negative examples.
+   - Open **Delivery Center (`Cmd/Ctrl+E`)** and inspect Bruno acceptance by story. Use the scene and step to match published routes to positive and negative examples.
 
 ## Selection and explicit permission
 

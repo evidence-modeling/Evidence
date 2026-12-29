@@ -58,7 +58,7 @@ The runtime checks the saved model, effective settings, plan and self-contained 
 
 ### 3.1 Read a Published Acceptance Plan
 
-`.evidence/acceptance/evidence-acceptance.json` is an `AcceptancePlan`. Read `data.flows` for flow selection and each flow’s complete `steps` for execution order. `data.execution` carries effective acceptance and authentication policy. Credentials come from the test environment. Use `data.obligations` and each step’s occurrence and provenance to trace planned checks, including negative cases in journeys that reuse the same story step.
+`.evidence/acceptance/evidence-acceptance.json` is an `AcceptancePlan`. Read `data.flows` for flow selection and each flow’s complete `steps` for execution order. `data.execution` carries effective acceptance and authentication policy. Credentials come from the test environment. Use `data.obligations` and each step’s occurrence and provenance to trace planned checks, including negative cases for a system step reused in multiple business stories or scenes. Check the source flow, scene instance and step together.
 
 ```ts
 import { readFile } from 'node:fs/promises';
@@ -112,7 +112,7 @@ Treat `exampleRef` as an opaque lookup key. It identifies the digest of the comp
 - **`runAcceptanceSuite(options)`**: Tier-ordered concurrent runner (default concurrency `4`, `--bail` ancestor/stage pruning), supporting `gate: 'regression' | 'dod'`, `scope` + `stubMap` contract stubs, `asyncPoll` polling, and HAL navigation.
 - **`validateAsOf` / `validateTargetUrl`**: Strict UTC RFC 3339 timestamp validation and credential/query-free HTTP(S) target URL validation.
 
-When the compiler skips a derived check, `suites[].skippedDerivations` in the JSON report records the `rule`, `reason`, and source. Look up `sourceFlowId` under `data.flows`, then find `sourceStepRef` within that flow. Multiple journeys can share a step. A skipped check provides no evidence of a pass. Run `evidence export` again if an older manifest lacks the source flow for a skipped check.
+When the compiler skips a derived check, `suites[].skippedDerivations` in the JSON report records the `rule`, `reason`, and source. Look up `sourceFlowId` under `data.flows`, then find `sourceStepRef` within that flow. Multiple scenes can reuse the same system step. A skipped check provides no evidence of a pass. Run `evidence export` again if an older manifest lacks the source flow for a skipped check.
 
 ### 3.3 Contract Comparison (`.`)
 

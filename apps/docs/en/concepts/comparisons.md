@@ -27,7 +27,7 @@ When evaluating Evidence, teams most often compare it with three mature categori
 **Key differences**:
 
 - **TypeSpec / Smithy are API-centric**: You author operations, paths, headers, and response payloads directly. They excel at enforcing API style guides, supporting multiple protocols (REST/gRPC), and generating multi-language SDKs—but they do not model _why_ a client is forbidden from supplying a derived total, whether request and confirmation roles are segregated, or how a breach branches into compensation.
-- **Evidence is fulfillment-centric**: You model contracts, evidence documents, responsible roles, CEL derivation rules, and domain stories. OpenAPI 3.1 is a **read-only projection**—for example, server-derived fields locked by a `derivation` rule are automatically stripped from request schemas and paired with 422 rejection test cases without manual duplication.
+- **Evidence is fulfillment-centric**: You model contracts, evidence documents, responsible roles, CEL derivation rules, and business and system stories. OpenAPI 3.1 is a **read-only projection**—for example, server-derived fields locked by a `derivation` rule are automatically stripped from request schemas and paired with 422 rejection test cases without manual duplication.
 
 **When to choose which**:
 
@@ -41,7 +41,7 @@ When evaluating Evidence, teams most often compare it with three mature categori
 
 **Key differences**:
 
-- **Cucumber (BDD)**: Expresses scenarios in natural-language Gherkin, but requires hand-written step-definition glue code that frequently drifts or rots. Evidence domain stories bind directly to typed entities and CEL rules, replay offline, and compile into HTTP acceptance manifests with zero glue code.
+- **Cucumber (BDD)**: Expresses scenarios in natural-language Gherkin, but requires hand-written step-definition glue code that frequently drifts or rots. Evidence binds system story operations to typed entities and rules, replays business story scenes offline and compiles executable steps into HTTP acceptance cases on export.
 - **Hurl**: An excellent declarative HTTP test runner, but Hurl scripts are authored and maintained manually alongside your OpenAPI spec. Evidence keeps the fulfillment model as the single source of truth, projects both OpenAPI and acceptance manifests, and guards sync with `evidence export --verify`.
 - **Pact**: Focuses on **consumer-driven contract (CDC)** testing to prevent breaking changes between microservices. It verifies request/response wire compatibility rather than multi-step business clocks, breach remedies, or server-side value derivations.
 

@@ -46,7 +46,7 @@ my-business-project/
 │   │   ├── evidence-output-digests.json # 受管验收产物摘要
 │   │   ├── bruno-tool-binding.json      # 流程、调用实例和义务映射
 │   │   └── bruno.json / *.bru           # Bruno 集合和生成的 README.md
-│   ├── stories/                        # stories.json 及据此重建的 story.md、journeys.md
+│   ├── stories/                        # stories.json 及据此重建的 story.md、system.md
 │   ├── derived/                        # compile / lineage 生成的快照与溯源图
 │   ├── reports/                        # verify 与 test --write-reports 写出的运行报告
 │   └── cache/                          # 本地缓存与内置会话日志（应由 .gitignore 忽略）
@@ -56,7 +56,7 @@ my-business-project/
     └── evidence-contract-fuzz.yml      # 受管 OpenAPI 契约模糊测试工作流
 ```
 
-故事源只存于上述三类目录；目录树展示了工具生成的标准文件名。`.evidence/model/stories/`、`.evidence/model/read-stories/` 和 `.evidence/model/journeys/` 不再是源目录，其中的旧 JSON 会报诊断，不会自动迁移。不要与 `.evidence/stories/` 混淆：后者仍是报告输出目录，其中的 `journeys.md` 不是模型源。
+故事源只存于上述三类目录；目录树展示了工具生成的标准文件名。`.evidence/model/stories/`、`.evidence/model/read-stories/` 和 `.evidence/model/journeys/` 不再是源目录，其中的旧 JSON 会报诊断，不会自动迁移。不要与 `.evidence/stories/` 混淆：后者只存放生成的报告，不是模型源。
 
 ## 迁移已有工作区
 
@@ -86,7 +86,7 @@ my-business-project/
 
 `timeoutMs` 必须为 500–120000 的整数，`concurrency` 必须为 1–32 的整数。`allowPending` 仅作用于 `dod` 门禁。成功响应使用固定媒体类型 `application/hal+json`，操作方法和输入 Schema 由 OpenAPI 3.1 声明。
 
-发布目录中的 `openapi.json` 是自包含文档，所有引用均指向文件内部。`topology.json` 记录业务上下文、异步缝隙与变化点，`interaction-map.json` 列出角色、入口关系、状态迁移和错误分类。`stories/journeys.md` 的每个步骤链接到对应操作。保留同目录资源，打开 `.evidence/delivery/docs/index.html` 即可用 Scalar 离线浏览发布契约。
+发布目录中的 `openapi.json` 是自包含文档，所有引用均指向文件内部。`topology.json` 记录业务上下文、异步缝隙与变化点，`interaction-map.json` 列出角色、入口关系、状态迁移和错误分类。从 `stories/story.md` 按幕阅读业务故事，在 `stories/system.md` 核对系统故事的操作绑定。保留同目录资源，打开 `.evidence/delivery/docs/index.html` 即可用 Scalar 离线浏览发布契约。
 
 CLI 显式参数优先于共享设置。配置中的未知字段会导致校验失败；未指定的字段采用内置默认值，不从发布产物推断。`evidence init --no-github` 会写入工作流关闭设置。
 
@@ -120,14 +120,14 @@ CLI 显式参数优先于共享设置。配置中的未知字段会导致校验�
 
 ## Git 提交与忽略边界
 
-| 路径                                           | 职责与提交建议                                                                           |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `.evidence/config.json`                        | 桌面端、CLI 与 CI 共同读取的交付和验收设置，随模型提交。                                 |
-| `.evidence/model/`                             | 业务真相源，每次模型修改后随 PR 一并提交与评审。                                         |
-| `.evidence/delivery/`、`.evidence/acceptance/` | 发布契约、离线参考、实现切片与验收产物。提交前用 `export --verify` 核验。                |
-| `.github/workflows/evidence-*.yml`             | `export` 托管的 CI 工作流，置于业务仓库根目录（跳过可传 `--no-github`）。                |
-| `.evidence/stories/`                           | `export` 生成 `story.md` 与 `journeys.md`。随发布契约提交，使用 `export --verify` 校验。 |
-| `.evidence/cache/`、`.evidence/reports/`       | 运行时本地会话与单次测试报告，建议保留在 `.gitignore` 中。                               |
+| 路径                                           | 职责与提交建议                                                                                         |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `.evidence/config.json`                        | 桌面端、CLI 与 CI 共同读取的交付和验收设置，随模型提交。                                               |
+| `.evidence/model/`                             | 业务真相源，每次模型修改后随 PR 一并提交与评审。                                                       |
+| `.evidence/delivery/`、`.evidence/acceptance/` | 发布契约、离线参考、实现切片与验收产物。提交前用 `export --verify` 核验。                              |
+| `.github/workflows/evidence-*.yml`             | `export` 托管的 CI 工作流，置于业务仓库根目录（跳过可传 `--no-github`）。                              |
+| `.evidence/stories/`                           | `export` 生成 `stories.json`、`story.md` 与 `system.md`。随发布契约提交，使用 `export --verify` 校验。 |
+| `.evidence/cache/`、`.evidence/reports/`       | 运行时本地会话与单次测试报告，建议保留在 `.gitignore` 中。                                             |
 
 ## 持久化与冲突检测
 

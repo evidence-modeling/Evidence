@@ -1,5 +1,5 @@
 ---
-title: Draft stories and journeys from business material
+title: Draft business and system stories from source material
 description: Trace evidence, preview EML, decide on changes and rehearse stories in the desktop canvas AI conversation.
 docType: how-to
 nxProjects:
@@ -12,9 +12,9 @@ covers:
   - libs/evidence-runtime/src/modeling/workbench.ts
 ---
 
-# Draft stories and journeys from business material
+# Draft business and system stories from source material
 
-Describe a transaction or import material on the dashboard and select **帮我整理** (Organize My Story). You don't need to choose a mode. The workbench saves the first draft locally and opens the new story or journey. Without [built-in Pi configuration](./ai-and-mcp), the text stays in the editor's input box without being sent. Use **看看例子** for sample descriptions, **从模板开始** for an offline template, or open an existing `.evidence/` workspace. Dashboard matches are suggestions only; check actual terms and records for amounts, deadlines, roles and acceptance results.
+Describe a transaction or import material on the dashboard and select **帮我整理** (Organize My Story). You don't need to choose a mode. The workbench saves the first draft locally. Read the business story by scene or press `Shift+D` to inspect domain and fulfillment system stories. Without [built-in Pi configuration](./ai-and-mcp), the text stays in the editor's input box without being sent. Use **看看例子** for sample descriptions, **从模板开始** for an offline template, or open an existing `.evidence/` workspace. Dashboard matches are suggestions only; check actual terms and records for amounts, deadlines, roles and acceptance results.
 
 ## Review decisions in the story
 
@@ -39,11 +39,11 @@ Choose a question under **需要我确认 → 待讨论** (Business Questions) i
 
 ## Choose a task and its permissions
 
-1. Select a story, journey or step and ask below it. Sending a question does not edit the story. Use **从头讲一遍** to read the narrative, or select a sentence and choose **查看依据** to check its sources. Reading the story is not a model replay.
+1. In business view, read the business story by scene. Select a sentence and choose **查看依据** to check its domain resources and fulfillment evidence. Plain narration may have no corresponding operation. Asking a question below the story neither edits it nor runs a replay.
 2. Enter a question or supply facts in **业务场景**, then select **发送** (Send). For example, from a course-access confirmation, ask “Which receipt proves the platform received payment? How long after that was access granted?” The reply shows up to two cited sources. Select **全部来源** (All Sources) to inspect the other fields that were read. Follow a source to verify the amount, time and original record, then select **返回原选区** (Return to Original Selection). Do not assume a missing field means zero or no activity.
 3. Follow progress while the assistant works, then read the answer and receipts. Expand **查看建模过程** or **查看核对过程** to review earlier corrections, fields and rules. Switch to engineering view for tool names, outcomes and timings. Numbers in the answer refer to the sources below. Copy takes only the answer text, not the history or the unverified **回答草稿** (draft). Stopping the task or losing the connection clears the draft without undoing saved changes.
 4. When asked for facts, select an option, edit the reply and press **发送**. Selecting an option never submits or approves a change. Follow-ups can reuse valid references within the same selection and grant. Changing the story, step or permission starts a new task on send; earlier messages are read-only. **新对话** clears the conversation and EML draft without changing permission.
-5. Review each **已保存版本** (saved revision) receipt. Select **查看差异** to compare values. Business stories describe what happens. Read stories describe how to query it; don't count them as additional business flows. One save may contain several edits, and an edit may affect several model objects. If the answer cuts off or replay fails, don't resubmit changes that already have a save receipt.
+5. In **查看建模过程**, distinguish proposed edits from confirmed saves. Select **查看差异** to compare values. When available, a save receipt counts changed business, domain and fulfillment stories and system operations. Queries count as operations; scenes reusing them do not count again. Missing counts do not imply zero changes. If the answer cuts off or replay fails, do not resubmit changes that already have a save receipt.
 
 For example, a column lists for CNY 39 and Lin pays CNY 39 in a rehearsal. The first amount is the modeled price; the second is a simulated payment. Check the pricing basis for the former. Only a real payment record can establish that Lin actually paid. A due date on a simulated bill doesn't establish the platform's payment policy either.
 
@@ -77,14 +77,14 @@ The second example is a new story that can run on its own. It preserves the orig
 
 - If only the sample, condition or sequence differs, keep both examples without drafting a proposal.
 - If the negotiation channel changes but signing and fulfillment stay the same, use **起草方案 → 拆分签约前的步骤** (Draft a Proposal → Separate Pre-Signing Steps) to describe steps such as inquiry and quotation separately. Use **起草方案 → 共用履约凭证** (Draft a Proposal → Share Fulfillment Evidence) to check whether different receipts can prove the same fulfillment. Even if the original confirmation still counts, verify that the existing recipient accepts the new evidence, check its impact, and obtain approval from an authorized business decision-maker.
-- If a third party has a separate agreement with its own obligations and evidence, model it independently and compose the real handoff into the journey. Don't split a contract just to create a comparison.
+- If a third party has a separate agreement with its own obligations and evidence, model it independently and compose the real handoff into the business story. Don't split a contract just to create a comparison.
 
 Selecting a proposal option only puts an unsent task into the conversation. It neither changes the model nor grants approval. Review the draft before sending. Check the save receipt for ordinary changes; changes to confirmed decisions or other protected content still require the approval described above. Reopen the comparison and replay both stories after saving.
 
 ## Check replay, hypotheses and delivery separately
 
-- Choose a story or journey with a saved example, then select **回放当前选区** (Replay Selection) from the story actions. With a step selected, **回放全流程** (Replay Whole Flow) is also available. Check the actual step count and first gap in the conversation. An automatically inferred flow without a saved example is not a successful replay.
-- Choose **假设推演** (What-If) from the story actions, select the steps to exclude temporarily in the conversation, and run the simulation. For example, keep only one platform receipt and compare the settlement. This does not change the original records, settlement or story. Rerun when the model revision changes.
+- Choose a business or standalone system story with a saved example and select **回放当前选区** (Replay selection). Selecting a system step replays through that specific occurrence, inclusive. Use **回放全流程** (Replay whole flow) to include later steps. Check the actual execution range and first gap. Narration alone has no executable steps.
+- Choose **假设推演** (What-If) from the story actions, select which in-scope evidence issuance steps to omit temporarily in the conversation, and run the simulation. For example, keep only one platform receipt and compare the settlement. This does not change the original records, settlement or story. Rerun when the model revision changes.
 - Use `Shift+D` to inspect rules, field sources and negative cases for the selected step. Use `Cmd/Ctrl+E` to open the Delivery Center. Static checks, formal story replay and HTTP acceptance are [three independent gates](../concepts/three-gates). A save receipt confirms only that the model was written; strict contract verification still checks pending assumptions. A replay pass confirms only that the example ran on the model. Verify your deployed service with [HTTP acceptance against that target](./ci-gates), not with a built-in stub or simulation result.
 
 Bring one brief at a time from the [ingestion playground](https://github.com/evidence-modeling/example-ingestion-playground). Older examples can show different menus and commands; use the modeling task workflow on this page instead of copying their tool calls. For the terminal equivalent, see [Modeling Workbench](../reference/cli#modeling-workbench).

@@ -58,7 +58,7 @@ console.log(report.input?.executedSide, report.passed);
 
 ### 3.1 读取发布的验收计划
 
-`.evidence/acceptance/evidence-acceptance.json` 是 `AcceptancePlan`。从 `data.flows` 选择流程，再读取每个流程中按执行顺序列出的完整 `steps`。`data.execution` 记录生效的验收与认证策略，凭据由测试环境提供。用 `data.obligations`、步骤实例及其来源追溯每项检查。多个旅程可以复用同一故事步骤，定位反例时同时核对来源流程与步骤。
+`.evidence/acceptance/evidence-acceptance.json` 是 `AcceptancePlan`。从 `data.flows` 选择流程，再读取每个流程中按执行顺序列出的完整 `steps`。`data.execution` 记录生效的验收与认证策略，凭据由测试环境提供。用 `data.obligations`、步骤实例及其来源追溯每项检查。同一系统故事可以出现在多个业务故事或同一故事的多幕中。定位反例时同时核对来源流程、幕实例和步骤。
 
 ```ts
 import { readFile } from 'node:fs/promises';
@@ -112,7 +112,7 @@ for flow in data['flows']:
 - **`runAcceptanceSuite(options)`**：按 Tier 顺序并发执行（默认并发 `4`、`--bail` 失败剪枝祖先/后续阶段），支持 `gate: 'regression' | 'dod'`、`scope` + `stubMap` 外部契约 Stub 路由、`asyncPoll` 异步结果轮询与超媒体跟踪。
 - **`validateAsOf` / `validateTargetUrl`**：严格校验 UTC RFC 3339 时间戳与无 query/fragment/凭据的 HTTP(S) URL。
 
-如果编译器无法生成某项派生检查，JSON 报告的 `suites[].skippedDerivations` 会记录规则 `rule`、原因 `reason` 和来源。用 `sourceFlowId` 在 `data.flows` 中找到对应流程，再用 `sourceStepRef` 定位该流程中的步骤。多个旅程可以复用同一步骤。此类记录表示检查未生成，不能计为验收通过。旧清单若缺少来源流程，请重新运行 `evidence export`。
+如果编译器无法生成某项派生检查，JSON 报告的 `suites[].skippedDerivations` 会记录规则 `rule`、原因 `reason` 和来源。用 `sourceFlowId` 在 `data.flows` 中找到对应流程，再用 `sourceStepRef` 定位该流程中的步骤。不同幕可以复用同一个系统步骤。此类记录表示检查未生成，不能计为验收通过。旧清单若缺少来源流程，请重新运行 `evidence export`。
 
 ### 3.3 契约比对（`.`）
 

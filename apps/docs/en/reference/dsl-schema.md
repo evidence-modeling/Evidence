@@ -117,7 +117,7 @@ A `business_story` declares `id`, `title`, `inputs` (a map from input names to e
 - In `prerequisiteBindings`, set `targetRef` to the root prerequisite key (`alias` if present, otherwise `storyId`) or `storyId#key` for a nested story. Specify at least one of `providerStoryId` to switch providers, `stepId` to set the cutoff, and `instanceOverrides` to configure the rehearsal. Replacements preserve the reference prefix. Duplicate targets and changes to `forkedFrom` are invalid.
 - Each `roleBindings` entry sets `slotStepRef`, `providerStoryId`, `returnStepId`, and an `inputBindings` map from provider inputs to preceding facts. The returned evidence must play the slot's role via `plays_role`. An optional `alias` isolates repeated calls. Bind every reachable slot and omit slots beyond a fork cutoff.
 
-Use `evidence story --flow <id>` to inspect existing replay flows. Unbound fragments do not export standalone acceptance flows. `scenes` describe the business account; `assembly` configures replay. Narrative order is not an execution dependency.
+Use `evidence story --flow <id>` for a business story and its replay. Use `evidence story --system --flow <id>` for a system story and its operation bindings. Unbound fragments do not export standalone acceptance flows. `scenes` describe the business account; `assembly` configures replay. Narrative order is not an execution dependency.
 
 ## 6. Domain System Stories (`domain-stories/domain-story--<slug>.json`)
 

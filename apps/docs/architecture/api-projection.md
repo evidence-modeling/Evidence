@@ -52,7 +52,7 @@ covers:
 - **优先级**：`derived`（存在 `derivedByRuleRef` 或推导规则） > `service-time`（声明了 `timeRole`） > `caller`。
 - **OpenAPI 3.1 投影（`openapi/contractBuilder.ts`）**：
   - `POST` 请求 Schema **仅包含 `caller` 字段**，且显式设置 `additionalProperties: false`——服务端派生金额与时间戳不可由调用方回填。
-  - 响应 Schema 中所有 `derived` 与 `stamped` 字段标记 `readOnly: true`，并附带基于领域故事生成的合规请求/响应样例；最终导出的 `.evidence/delivery/release/openapi.json` 不包含任何私有 `x-evidence-*` 扩展，可直接交给 `openapi-typescript`、Orval 或 Mock 工具链消费。
+  - 响应 Schema 中所有 `derived` 与 `stamped` 字段标记 `readOnly: true`，并附带基于系统操作及其故事实例生成的合规请求/响应样例；最终导出的 `.evidence/delivery/release/openapi.json` 不包含任何私有 `x-evidence-*` 扩展，可直接交给 `openapi-typescript`、Orval 或 Mock 工具链消费。
 
 ---
 

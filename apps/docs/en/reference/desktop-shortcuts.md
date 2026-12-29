@@ -24,7 +24,7 @@ Double-click a domain title to inspect the aggregate and its lifecycle. Press `E
 | `Cmd/Ctrl+O`                | Open local project                     | Select a local workspace folder containing `.evidence/` from the start screen.                                        |
 | `Cmd/Ctrl+1`                | Glossary                               | Open or close the Business Glossary. Use List to filter objects and export CSV.                                       |
 | `Cmd/Ctrl+B`                | Toggle flow navigation                 | Show or hide the flow tree on the left.                                                                               |
-| `Shift+D`                   | Toggle business and engineering lenses | Keep the selected field, reading position and graph viewport in the same step.                                        |
+| `Shift+D`                   | Toggle business and engineering lenses | Read business stories and sentence sources, or inspect system stories and operation bindings.                         |
 | `Cmd/Ctrl+E`                | Toggle the delivery center             | Review preflight checks, the OpenAPI contract, session changes, and Bruno acceptance.                                 |
 | `Cmd/Ctrl+I` / `Cmd/Ctrl+\` | Toggle the companion graph             | Show or hide the graph on the right without leaving the central story.                                                |
 | `Cmd/Ctrl+,`                | Open settings                          | Configure shared delivery and acceptance in a workspace. On the dashboard, configure AI models and local preferences. |

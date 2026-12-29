@@ -52,10 +52,11 @@ pnpm nx build cli
 
 ### 5. 案例中的故事报告已过期
 
-更新模型或故事描述后，在工作区根目录用该工作区的 CLI 版本刷新 Markdown。
+在工作区根目录用项目指定的 CLI 分别刷新业务故事和系统故事报告。要同步发布物和验收计划，请改用 `evidence export`。
 
 ```sh
 evidence story --export
+evidence story --system --export
 ```
 
 ### 6. 画布可以保存模型，但无法通过 API 阶段门禁

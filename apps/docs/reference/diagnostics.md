@@ -63,7 +63,7 @@ covers:
 | `relationship.references.crossContext`         | 跨上下文 `references` 违反边界规则（如边界角色未归属同上下文，或 `proposal -> rfp` 跨上下文） | 凭证引用其他上下文的 `role.domain`                            | 将边界角色建在凭证所在上下文内，或通过合法跨合同契约连接                                                                        |
 | `relationship.cardinality`                     | 在 `plays_role` 或指向边界角色的 `references` 上声明了基数                                    | `evidence --references--> role.domain` 带 `sourceCardinality` | 移除边界角色引用与 `plays_role` 上的基数配置                                                                                    |
 
-## 4. CEL 规则与领域故事（`evidence-model-core`）
+## 4. CEL 规则与履约系统故事（`evidence-model-core`）
 
 | 错误码                                                 | 触发原因                                                                     | 最小错误示例（Don't）                                     | 最小正确示例（Do）                                                          |
 | :----------------------------------------------------- | :--------------------------------------------------------------------------- | :-------------------------------------------------------- | :-------------------------------------------------------------------------- |

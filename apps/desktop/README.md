@@ -32,9 +32,9 @@ the local installer, version preview and GitHub release commands.
 ## Editor navigation
 
 - Search for a story, step, role, field or money amount (such as `39.00`) in the left rail or with **Cmd/Ctrl+K**. Open a result to jump to its step, then use the star to save the story for this session. **需要我确认** separates pending decisions from questions you can discuss later. **下一项** moves to the next item.
-- In a journey, choose an act to expand its steps. **专注演练** narrows the navigator to the current flow while keeping the companion graph available. Select **全部流程** to restore the full navigator.
+- **业务视角** lists only business stories. Read the scenes in order and select **查看依据** on a sentence to inspect the supporting domain resources and fulfillment records. Plain narration needs no record or HTTP operation. Reading a sentence does not run a replay or approve a change.
 - Select **沿用当前口径** for local confirmation. To change a pending assumption, choose an alternative on its card or select **继续讨论**, describe the correction and select **按此修订**. Asking a question does not change the decision. A successful revision saves the model changes and the decision together. Use **重新审阅** to reopen a decision.
-- **Shift+D** switches between **业务视角** and **工程视角** in the same step, keeping the selected field, scroll position and camera. **Cmd/Ctrl+B** toggles the navigator and **Cmd/Ctrl+I** toggles the companion graph. The graph opens as an overlay below 1180 px and the navigator below 920 px. Opening chain debugging below 1360 px closes the navigator until you reopen it.
+- **Shift+D** switches to **工程视角**. Inspect a scene’s system story or open one directly. Check the role, object, method, path and access conditions for each bound operation. Domain stories operate on resources; fulfillment stories issue evidence. Both can query with `read` or `list`. **Cmd/Ctrl+B** toggles the navigator and **Cmd/Ctrl+I** toggles the companion graph. The graph opens as an overlay below 1180 px and the navigator below 920 px. Opening chain debugging below 1360 px closes the navigator until you reopen it.
 - Select a story step to open its receipt. **查看核算依据** explains a calculated result with the values used in the rehearsal. **依据凭证** leads back to earlier steps. The companion graph starts with **整个故事** and highlights the selected evidence. Click a receipt or numbered path to return to the step. Manual pan and zoom keep the camera in place.
 - **故事工具 → 修改意见** collects step comments for the selected story. Use **生成 AI 修订草稿** and **发送** to submit the original wording and exact steps. A failed save keeps the comments. If the revision or included comments change, regenerate the draft from the list.
 - In **字段审阅**, use **询问此字段** to ask without editing, or **发起争议质询** to open or start a dispute review on that step and field. Use **报告缺口 → 补充凭证 → 授权 AI 补证** to supplement a reported gap with verifiable evidence. Check the pending dispute again before choosing **确认举证**.
@@ -44,7 +44,7 @@ the local installer, version preview and GitHub release commands.
 - **变更与回归** compares the current model with the opening version or a turn checkpoint. A published OpenAPI baseline is available for contract comparison. In **如果违约或超时**, choose **保存业务反例** and specify an expected outcome. Run one or all saved cases against the current version in **业务回归集**.
 - Step diagnostics show missing examples and rule errors where they occur, with repair or retry actions. In **工程视角**, **工程契约 X 光** also shows the route, exposure, roles, field sources and CEL rules. Delivery distinguishes static coverage, rehearsal, stub responses and backend HTTP receipts. Returning from debugging restores the selected acceptance case.
 - **概念词典** in the graph toolbar or **Cmd/Ctrl+1** opens the Business Glossary. Search by name or key and press Enter to read the first result. Follow links between objects, fields and rules. **辨析概念** compares two objects. **列表** filters objects by business boundary and route binding. **导出 CSV** includes every matching object, including rows outside the viewport. Direct canvas edits offer **撤回** for four seconds.
-- **交付** or **Cmd/Ctrl+E** opens the delivery center. Its preflight lists blockers and links to their story steps or graph objects. **Cmd/Ctrl+Shift+R** reruns checks. The three tabs are **OpenAPI 3.1 契约** with context filtering and read-only JSON preview, **会话变更 (Diff)**, and **Bruno 黑盒验收**.
+- **交付** or **Cmd/Ctrl+E** opens the delivery center. Its preflight lists blockers and links to their story steps or graph objects. **Cmd/Ctrl+Shift+R** reruns checks. The three tabs are **OpenAPI 3.1 契约** with context filtering and read-only JSON preview, **会话变更 (Diff)**, and **Bruno 黑盒验收**. In Bruno, select a business, domain or fulfillment story and compare positive and negative cases. Distinguish repeated operations by business story, scene and step. Narrative scenes do not generate requests.
 - **Cmd/Ctrl+K** searches commands and business objects. Open **支撑域** to follow a service credential to the story. Choose a candidate field when the model links only the credential. Drag during playback to take over the camera, then choose **重新跟随** to resume tracking.
 - The conversation keeps earlier turns available by scrolling and shows sources, pending items and rehearsal results. Follow a verified source to its receipt or field. The first two sources you can jump to are shown by default; select **全部来源** for the full list. Use **返回原选区** after checking a source. If the revision changed, reread the source. **取消任务** stops pending work; it does not undo a change already saved. On disconnect, check the original operation and persisted model instead of resending.
 - At a fulfillment request, **如果违约或超时** offers the exceptions
@@ -106,7 +106,7 @@ The AI badge opens **AI 模型服务** directly. The model and thinking level ap
   with a streaming tool call before **保存并应用**. Local endpoints such as
   Ollama can be used without entering a key.
 
-Pi runs directly in the bundled CLI runtime. Each turn starts a fresh in-memory session with the selected model, current task and verified evidence, not the previous full inference history. Updates to a story, including `narration`, belong in `.evidence/model/`.
+Pi runs directly in the bundled CLI runtime. Each turn starts a fresh in-memory session with the selected model, current task and verified evidence, not the previous full inference history. Business story scenes and system story steps belong in `.evidence/model/`.
 
 ## Bundled instructions, no interpreter
 
@@ -154,7 +154,7 @@ Renderer behavior is shared through Nx libraries:
 | business glossary                                                  | `desktop-feature-ledger`                                                     |
 | chat thread and message parts                                      | `desktop-ui-chat`                                                            |
 | modeling task events, sources and decisions                        | `@evidence/protocol/modeling`                                                |
-| domain story acceptance compilation                                | `@evidence/acceptance-compiler`                                              |
+| story acceptance compilation                                       | `@evidence/acceptance-compiler`                                              |
 | shared scripted API/renderer fixtures                              | `@evidence/desktop-testing` (tests only)                                     |
 
 The feature libraries own their colocated tests. `EditorScreen` still coordinates
@@ -287,7 +287,7 @@ Paste material into the dashboard composer, or drop a Markdown, plain text or
 Word (.docx) document. On a return visit, press **Cmd/Ctrl+I** to expand the
 composer. Local matching suggests business patterns; you do not have to pick one.
 **帮我整理** opens a temporary draft and submits the material. The workbench
-opens the new story or journey after the first save. Without AI, the same button
+shows the saved business story by scene. Use engineering view to inspect standalone system stories. Without AI, the same button
 brings the material into the workbench without sending it.
 
 Browse **从模板开始** to open a complete offline model with **使用模板** or
@@ -300,17 +300,17 @@ The dashboard closes when the workbench opens by default. Reopen it from
 **文件 → 打开首页** (**Cmd/Ctrl+Shift+H**). The **工作台与通用** settings include
 the default project directory and whether to reopen the last project on launch.
 
-Use the story actions to choose **回放当前选区**, **回放全流程** (when a step is selected), or **假设推演**. These tools and manual EML do not need an AI model service.
+Use **回放当前选区** for a saved business or system story. Selecting a system step replays through that occurrence, inclusive; choose **回放全流程** to continue to the end. Check the executed steps and gaps, then return to the source scene and step. Narration alone has no executable steps. **假设推演** can temporarily omit an `issue` step in scope to show which steps depend on the missing evidence. Neither replay nor simulation needs an AI provider or sends HTTP requests. See [Stories & What-If](../docs/en/how-to/story-and-whatif.md).
 
 To work with EML, enter **工程视角** (`Shift+D`), select **编辑模型**, then **工具 → EML 工作稿**. Enter the draft in the conversation and choose **预检（未保存）**. **申请提交** requests a write and collapses the tool; switching tools or collapsing the conversation keeps the draft for the same selection. Review the exact changes in the conversation before approving or rejecting a high-impact proposal. Check the receipt for the saved version and use **撤销本次修改** when its checkpoint is still current.
 
-Preview replays affected stories and journeys on the unsaved candidate. New gaps are distinguished from existing ones. If the assistant asks for a missing fact, such as the time a contract was signed, answer in the same conversation without changing the selection or edit mode. The assistant can then revise the draft and rehearse it again before requesting approval. A candidate replay is not a formal replay of the saved model.
+Preview replays affected stories on the unsaved candidate. New gaps are distinguished from existing ones. If the assistant asks for a missing fact, such as the time a contract was signed, answer in the same conversation without changing the selection or edit mode. The assistant can then revise the draft and rehearse it again before requesting approval. A candidate replay is not a formal replay of the saved model.
 
 ## Agent and checks
 
-The main process authorizes the project and privately supplies the selected model to the bundled CLI. The runtime verifies revisions and permissions and owns model writes. It emits structured events for validated sources, previews, commits, pauses and rehearsal results. The editor can reread a snapshot after a missed event without resubmitting edits. Saving can leave unresolved business gaps. Formal replay and target-service HTTP acceptance remain independent.
+The main process authorizes the project and privately supplies the selected model to the bundled CLI. The runtime verifies revisions and permissions and owns model writes. It emits structured events for validated sources, previews, commits, pauses and rehearsal results. The editor can reread a snapshot after a missed event without resubmitting edits. Saving can leave unresolved business gaps. Formal replay and target-service HTTP acceptance remain independent. In **查看建模过程**, proposed story changes are not saves. A confirmed save receipt can show counts of changed business, domain and fulfillment stories and system operations (including queries). Scenes and repeated uses do not add operations. Do not infer missing counts when the receipt or grant omits them.
 
-## Key data, CEL and fulfillment editing (phase 4)
+## Key data, CEL and fulfillment editing
 
 - Key data in a request step's **工程契约 X 光** can be locked as caller input.
   Use the field's AI action to discuss the calculation and review a CEL derivation patch.

@@ -38,7 +38,7 @@ Ask below the story: “Which records prove payment and delivery? When does the 
 
 1. Select the delivery request. Ask which event starts the 72-hour window and which receipt proves timely completion. Open the sources and compare them with the agreed terms.
 2. In the Business Glossary (`Cmd/Ctrl+1`), look up `total_amount_minor`. It must come from the CEL rule `quantity * unit_price_minor`, with no conflicting caller input. A quoted order must use the agreed quotation terms. See [Server-Side CEL & Capability Outputs](../how-to/cel-derivation).
-3. Run formal replay on the selected saved story or journey. A saved direct-order example with these inputs totals 4,500 minor units; if no example exists or playback reports gaps, do not claim replay passed. Check Delivery Center (`Cmd/Ctrl+E`) separately for publication blockers, projected routes and examples.
+3. Replay the saved business or standalone system story and check which steps ran. A saved direct-order example with these inputs totals 4,500 minor units; if no example exists or playback reports gaps, do not claim replay passed. Check Delivery Center (`Cmd/Ctrl+E`) separately for publication blockers, projected routes and examples.
 
 ## Step 3: Export Contracts and Hand Off to Implementers
 

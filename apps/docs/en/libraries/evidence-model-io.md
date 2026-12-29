@@ -98,10 +98,10 @@ All symbols below are exported from the root entrypoint `@evidence/model-io`:
 - **Model Persistence**: `readModelDirectory` (reads `model.json` and the [managed source trees](../reference/workspace-layout), returning `{ document, issues, files }`), `writeModelDirectory` (returns `{ written, unchanged, removed }`, supports `sortKeys` and `expectedFiles`), `ModelSourceChangedError`.
 - **Root Digest & Diagnostics**: `readModelRoot`, `readModelRootBytes`, `modelDigestOf` (ignores `generated/`, `__pycache__`, and dot directories; computes a path-sorted `sha256:...` digest independent of checkout directory location).
 
-### 3.3 Workspace Config and Read Stories
+### 3.3 Workspace Config and Query Operations
 
 - **Shared Settings (`.evidence/config.json`)**: `DEFAULT_WORKSPACE_CONFIG`, `WORKSPACE_ACCEPTANCE_LIMITS` (`timeoutMs`: `500..120000`, `concurrency`: `1..32`), `parseWorkspaceConfig`, `readWorkspaceConfig`, `resolveWorkspaceConfig`, `writeWorkspaceConfig`, and types `WorkspaceConfig`, `ResolvedWorkspaceConfig`, `WorkspaceDeliveryConfig`, `WorkspaceAcceptanceConfig`.
-- **Read stories** are saved as domain or fulfillment system stories. The loader, writer, and watcher use `domain-stories/` and `fulfillment-stories/`. JSON in the retired `read-stories/` directory is diagnosed, not synchronized as source. See the [disk adapter](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-model-io/src/adapters/diskAdapter.ts).
+- **Queries** are saved as `read` or `list` steps in domain or fulfillment system stories. The loader, writer, and watcher use `domain-stories/` and `fulfillment-stories/`. JSON in the retired `read-stories/` directory is diagnosed, not synchronized as source. See the [disk adapter](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-model-io/src/adapters/diskAdapter.ts).
 
 ### 3.4 Managed GitHub Workflows
 

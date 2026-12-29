@@ -16,7 +16,7 @@ covers:
 
 1. Install and launch the desktop app. [Installation & Setup](./installation)
 2. Expand **从模板开始** (Start from a Template), then choose **Use template** on the goods procurement card and save your new project locally. To use an existing project, choose **Open Local Project** (`Cmd/Ctrl+O`) and select the folder containing `.evidence/`.
-3. Select a story and choose **从头讲一遍** (Tell It from the Start). Check who requests payment, who confirms it and which step reads that confirmation.
+3. Business view lists only business stories. Select a sentence and choose **查看依据** (Show sources) to check who requests and confirms payment. Press `Shift+D` for engineering view to open a domain or fulfillment system story and check which step issues or reads the receipt. [Review and replay a story](../how-to/story-and-whatif)
 4. Press `Cmd/Ctrl+E` to open the Delivery Center and review the model checks and projected OpenAPI operations. [Draft your own model](./first-model)
 
 ## Check and export an existing workspace
@@ -27,12 +27,13 @@ Open a terminal in the directory containing `.evidence/model/`, such as the proj
 evidence --version
 evidence check
 evidence story
+evidence story --system
 evidence export
 evidence export --verify
 ```
 
 - `check` validates model structure and rules.
-- `story` projects the offline story. Add `--flow <id>` to select one flow.
+- `story` lists business stories only. `story --system` shows system stories and their operation bindings. Add `--flow <id>` to select a story within either category.
 - `export` writes the release contract and acceptance plan. `export --verify` compares published files byte for byte.
 
 Start at `.evidence/INDEX.md`. Open `.evidence/delivery/release/openapi.json` for the contract and `.evidence/acceptance/evidence-acceptance.json` for the HTTP test plan.

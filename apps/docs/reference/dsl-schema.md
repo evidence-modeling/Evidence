@@ -117,7 +117,7 @@ Evidence 使用语言无关的 JSON AST 描述履约模型，规则语言固定�
 - `prerequisiteBindings[].targetRef` 选择根故事的前置键（优先 `alias`，否则用 `storyId`），也可用 `storyId#前置键` 选择深层前置。每项至少填写 `providerStoryId`、`stepId` 或 `instanceOverrides` 之一，分别用于切换提供方、调整截止步骤或配置演练。替换保留引用前缀；不能重复绑定同一目标或改写 `forkedFrom`。
 - `roleBindings` 每项填写 `slotStepRef`、`providerStoryId`、`returnStepId` 和 `inputBindings`，将履行故事的入参绑定到前序事实。返回凭证必须通过 `plays_role` 扮演槽位角色；可用 `alias` 隔离重复调用。须绑定所有可达槽位，不绑定分叉点之后被截断的槽位。
 
-用 `evidence story --flow <id>` 查看现行演练。未绑定的片段不会单独导出为验收流。`scenes` 和 `assembly` 分别描述业务阅读和现行演练装配，不能以幕的叙述顺序推断执行依赖。
+用 `evidence story --flow <id>` 查看业务故事及其回放。用 `evidence story --system --flow <id>` 查看单条系统故事及其操作绑定。未绑定的片段不会单独导出为验收流。`scenes` 和 `assembly` 分别描述业务阅读和现行演练装配，不能以幕的叙述顺序推断执行依赖。
 
 ## 6. 领域系统故事（`domain-stories/domain-story--<slug>.json`）
 

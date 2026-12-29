@@ -16,7 +16,7 @@ covers:
 
 1. 安装并启动桌面端。[安装与环境准备](./installation)
 2. 在首页展开「从模板开始」，在「商品询价采购」卡片中点「使用模板」，选择保存位置并创建项目。已有项目时，点击「打开本地项目」（`Cmd/Ctrl+O`），选择包含 `.evidence/` 的目录。
-3. 选中故事，点「从头讲一遍」。核对谁申请付款、谁确认付款、哪一步读取付款回执。
+3. 业务视角只列业务故事。选中一句话，点「查看依据」核对谁申请付款、谁确认付款。按 `Shift+D` 切到工程视角，查看独立的领域或履约系统故事，核对哪一步签发或读取回执。[逐句核对与回放](../how-to/story-and-whatif)
 4. 按 `Cmd/Ctrl+E` 打开交付中心，查看模型检查结果与投影后的 OpenAPI 操作。[建立自己的模型](./first-model)
 
 ## 检查并导出已有工作区
@@ -27,12 +27,13 @@ covers:
 evidence --version
 evidence check
 evidence story
+evidence story --system
 evidence export
 evidence export --verify
 ```
 
 - `check` 检查模型结构与规则。
-- `story` 生成离线故事，添加 `--flow <id>` 可选中某条流程。
+- `story` 只列业务故事。`story --system` 查看系统故事和操作绑定。两者都可用 `--flow <id>` 选中对应类别的故事。
 - `export` 写入发布契约和验收计划。`export --verify` 逐字节核对已发布文件。
 
 从 `.evidence/INDEX.md` 查看产物索引。接口契约在 `.evidence/delivery/release/openapi.json`，HTTP 验收计划在 `.evidence/acceptance/evidence-acceptance.json`。

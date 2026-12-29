@@ -1,6 +1,6 @@
 ---
 title: Review Stories & Run What-If Breach Simulations
-description: Author narrated domain stories with business clocks, inspect cross-contract plays_role collaboration on the canvas, and evaluate What-If breach hypotheses.
+description: Check each sentence of a business story against its sources, inspect operations in domain and fulfillment system stories, and distinguish replay, What-If and HTTP acceptance.
 docType: how-to
 nxProjects:
   - evidence-model-core
@@ -19,9 +19,28 @@ covers:
 import DemoFilm from '../../.vitepress/theme/DemoFilm.vue'
 </script>
 
-Stories turn a static model into a step-by-step timeline. The workbench walkthrough covers existing fulfillment replays, cross-contract `plays_role` collaborations, and **What-If breach simulations**. “Journey” below refers to the existing replay view, not a separate model source directory.
+In [Xiqiao Classroom](../concepts/domain-storytelling-and-fm), Lin previews a column, decides to buy, pays and opens a full article. The business question is “Can Lin actually read it?” Engineers also need to know which operation granted access, which receipt confirmed it and whose permissions the service checked when it returned the article.
 
-## Story Authoring Rules Under FM
+## Review a business story sentence by sentence
+
+1. Open the project containing `.evidence/`. **业务视角** (business view) lists only business stories. Read the scenes in order, select a sentence and choose **查看依据** (Show sources).
+2. For “The platform granted Lin access,” compare the domain resource (the reading entitlement) with the fulfillment evidence (the activation receipt). The entitlement identifies who can read which column. The receipt records what the platform confirmed. The receipt alone cannot prove that Lin can retrieve the full article.
+3. “Lin thought it over for two days” can be plain narration, with no document or operation. A preview preceding a purchase does not make it a prerequisite.
+4. If a sentence is wrong, describe what happened there. Reviewing the wording does not approve a change, settle assumptions or run a replay. [Check the scope and authorization](./ingestion-and-progressive-modeling) before writing.
+
+## Trace a scene to system operations
+
+Press `Shift+D` for **工程视角** (engineering view). Inspect the system story used in this scene or open a system story directly. Start here if the project only has system stories. Press `Cmd/Ctrl+I` to inspect upstream sources in the graph.
+
+| Story              | What to check                                                                                                                                                                                   |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Business           | Each scene is narration or one instance of a system story. Check inputs and outputs by scene instance and step, especially when a story is reused.                                              |
+| Domain system      | Check the operations actually used: `create`, `read`, `list`, `update`, `replace` or `delete`. Preview and full access can share `GET /articles/{articleId}` while having different conditions. |
+| Fulfillment system | Issue evidence with `issue` or query it with `read` or `list`. Issue a new record for a correction rather than changing history.                                                                |
+
+Check the object, role, HTTP method and path bound to each step, including the conditions for allowing and denying access. Queries belong to their respective systems. A resource alone does not expose a route. Neither a receipt number nor a client-supplied reader ID replaces server-side authorization. See [operation activation and instance isolation](../concepts/model-to-api-binding).
+
+### Author a cross-contract fulfillment example
 
 - Set a fulfillment system story's `contextRef` to its contract or pre-contract context. Start this fulfillment segment with its first cross-role document. Declare existing domain resources in `fixtures` and use `pathParameters` to reference their IDs. In an `issue` step, set `actorRef` to the acting role and `evidenceRef` to its document or local `role.evidence` slot. Give `activity` a concise verb. Ground narration in `values` and `basedOn`; avoid wording such as “the first reader” on reusable steps.
 - Use `prerequisites` for completed work and give repeated instances distinct aliases, such as `sub1#paid-1`. In-contract exceptions start at `forkedFrom`; cross-contract recovery uses a separate fulfillment system story that references upstream evidence.
@@ -29,23 +48,19 @@ Stories turn a static model into a step-by-step timeline. The workbench walkthro
 - For in-flight delegation, put a local `role.evidence` slot in the caller and declare the provider's evidence in `inputs`. In `assembly.roleBindings`, bind each slot to `providerStoryId`, `returnStepId`, and `inputBindings`. The returned record must play the slot's role via `plays_role`. To switch channels, set `targetRef` and `providerStoryId` in `assembly.prerequisiteBindings`.
 - The current acceptance layer still derives HTTP rejections. Declare CEL eligibility or numeric boundary cases in the relevant rule's `counterexamples`. See the [DSL reference](../reference/dsl-schema) for the full source fields.
 
-## Review a story or journey
+## Replay a saved example
 
-Download or clone the relevant model from the [example index](../guide/examples). Open the folder containing `.evidence/`.
+Select a business story or standalone system story and choose **回放当前选区** (Replay selection). Selecting a system step replays through that occurrence, including the step itself. Choose **回放全流程** (Replay whole flow) to check later steps too. Return to the original scene and step from the result to check coverage and gaps. A narration-only story has no executable steps and cannot count as a pass.
 
-1. Open a workspace such as `column-subscription` and select a story or journey in **业务故事**. Read the narrative or choose **从头讲一遍** to go through it sentence by sentence.
-2. Select a sentence. Choose **这里不对** to correct it, **还有其他情况** to describe an exception or **查看依据** to check the supporting record. Confirming the wording does not approve changes or resolve every assumption.
-3. Open **详细过程** to inspect the steps by act. Aliases distinguish repeated instances. Select a step to see its document and computed or carried-over fields. Use `Cmd/Ctrl+I` to inspect prerequisites or cross-contract delegation in the companion graph.
+To ask “What if this receipt were missing?”, use **假设推演** (What-If) to omit an `issue` step within the selection. Steps that require the receipt may stop; later steps that do not depend on it may still run. The simulation neither edits the model nor revokes real evidence.
 
-::: info Offline CLI Inspection
-From the freight workspace root, run `evidence story --flow late-settlement` with the installed CLI (supporting `--format markdown|json|text` and `--export` to refresh `.evidence/stories/story.*`).
+::: info Offline CLI inspection
+Use `evidence story --format json` for business stories and `evidence story --system --format json` for system stories and their operation bindings. Copy `replay.steps[].ref` from the selected story rather than using a display number. See [CLI replay and simulation examples](../reference/cli#story).
 :::
 
 ## Run What-If Breach Simulations
 
-Open `freight-dispatch` and select step 8 (**Unloading Request**) in `on-time-settlement`.
-
-In **详细过程**, expand **What if this step breaches the agreement or times out?** at the bottom of the step. The choices come from the fulfillment conditions in the current model.
+“What if delivery took place 26 hours late?” is a different question. Keep the delivery receipt and simulate the delay. Open **如果违约或超时** on a fulfillment request and choose a hypothesis supported by the modeled conditions. The example below uses the unloading request from [Freight Dispatch](../guide/examples).
 
 | Hypothesis                      | Modeled Condition                                                 |
 | ------------------------------- | ----------------------------------------------------------------- |
@@ -66,11 +81,11 @@ In **详细过程**, expand **What if this step breaches the agreement or times 
 - **Separate overdue non-delivery from late confirmation**: `missing_confirmation` (`on_deadline`) establishes only that no confirmation arrived by the deadline—never invent penalty totals without actual late confirmation data; `late_confirmation` (`on_emit`) computes deductions from the actual confirmation timestamp and values.
 - **Never fabricate CEL for unmodeled business calendars**: When terms specify "three business days" without a modeled calendar or start event, retain the business condition for clarification instead of converting it to `72h`.
 
-### Bridge to Delivery Center: Flow-by-Flow API Review
+## Review acceptance by story
 
-Press `Cmd/Ctrl+E` to open the **Delivery Center** and jump from the story browser into **Flow Review** to inspect how each story step maps to its OpenAPI route, stripped derived inputs, and `403` / `409` / `422` / `502` / `503` acceptance examples.
-
-Choose a GET in the existing read-story view to review its readers. Removing a reader adds a 403 case and saves the query as `authored`; keep at least one reader. Open the Bruno preview to inspect prerequisites. The gap list shows uncovered operations on active entities. Query sources are saved as domain or fulfillment system stories. Review [contract removals](../reference/cli#queries-and-removal-review) before deleting the last source. Check the published contract and acceptance results to determine whether a GET is available and behaves as expected.
+1. Press `Cmd/Ctrl+E` and open **Bruno 黑盒验收** in the Delivery Center. Select a business, domain or fulfillment story and review positive and negative cases separately. For reused system stories, identify the occurrence by business story ID, scene ID and step ID. Narrative scenes send no HTTP requests.
+2. Check the method, path, roles and request fields against the published OpenAPI. For full access, check both that Lin can read the article and that another reader cannot use Lin’s entitlement. Review [contract removals](../reference/cli#queries-and-removal-review) before removing the last source of a query.
+3. Run `evidence export`, then `evidence test --target "$TEST_URL"` against an authorized test deployment with isolated data. Inspect which cases ran and the responses they received. Generated cases, local replay and stub responses cannot substitute for [acceptance against the target](./ci-gates#http-acceptance).
 
 ## Compare late payments and late deliveries
 

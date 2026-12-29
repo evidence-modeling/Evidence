@@ -64,7 +64,7 @@ import { withBase } from 'vitepress'
 </div>
 
 1. **直读材料与人工确认**
-   - 建模 Agent 根据协议或蓝图起草领域故事。缺失的事实须向用户核实；待确认的假设与已确认的事实分开记录。建模指南提供方法，不授予写入或审批权限。
+   - 建模 Agent 根据协议或蓝图起草业务故事和系统故事。缺失的事实须向用户核实；待确认的假设与已确认的事实分开记录。建模指南提供方法，不授予写入或审批权限。
 2. **只读图谱与受控变更**
    - 内核的 `createDomainGraph` 构建实体索引、履约对（`FulfillmentPair`）与关系拓扑；`evidence-model-session` 的私有变更函数在 Immer 草稿上执行原地变更并校验业务守卫（例如禁止自引用关系、禁止删除仍被派生规则引用的目标属性、`plays_role` 方向检验）。
 3. **统一算子契约与 `ModelSession`（`evidence-model-session`）**
@@ -113,6 +113,7 @@ pnpm nx test evidence-cel
 pnpm nx build cli
 pnpm evidence check --workspace ./my-workspace --json
 pnpm evidence story --workspace ./my-workspace
+pnpm evidence story --system --workspace ./my-workspace
 ```
 
 > 参考关联：[三道独立关卡](/concepts/three-gates) · [锁定 CEL 派生与能力输出](/how-to/cel-derivation)

@@ -48,7 +48,7 @@ Pi 的配置保存在应用数据目录下的 `pi-agent/`。桌面端使用 Elec
 2. 使用生成的连接配置。Cursor 通过 Streamable HTTP 连接本机 `/modeling` 端点，使用 Bearer 令牌。Claude Desktop 启动随包的 `mcp --stdio --bridge`，由桥接跟踪远端 HTTP 会话。自定义 stdio 客户端使用桥接时，从本次注册设置 `EVIDENCE_MCP_HTTP_URL` 和 `EVIDENCE_MCP_BEARER_TOKEN`，不传 `--workspace`、`--flow` 或 `--edit`。不要公开凭据和客户端配置。桌面重启后重新注册，以更新地址和令牌。
 3. 聚焦目标编辑器再连接。重载后查看 `tools/list`，用 `{}` 调用 `get_state` 核对模型、模式和选区。桌面连接只读，绑定连接时选中的编辑器；关闭窗口会撤销权限，会话也会过期。换项目或会话过期时从目标编辑器重连，不沿用旧引用。没有选区就用 `inspect` 查目标故事或凭证。要编辑或批准提案，请用[画布 AI 对话](./ingestion-and-progressive-modeling)。
 
-独立客户端可在工作区根目录运行 `evidence mcp --stdio --workspace .`，默认只读，不继承桌面选区或批准。用 `--flow <id>` 选定已保存的故事或旅程。仅对可信写客户端，在关闭此项目的其他写入进程后显式添加 `--edit`。该写连接没有审批入口；遇到需要批准的变更，请在可信桌面或交互终端里核对并提交，不要在 MCP 上重发。
+独立客户端可在工作区根目录运行 `evidence mcp --stdio --workspace .`，默认只读，不继承桌面选区或批准。用 `--flow <id>` 选定已保存的业务故事或系统故事。仅对可信写客户端，在关闭此项目的其他写入进程后显式添加 `--edit`。该写连接没有审批入口；遇到需要批准的变更，请在可信桌面或交互终端里核对并提交，不要在 MCP 上重发。
 
 ## 使用建模工具 {#use-modeling-tools}
 

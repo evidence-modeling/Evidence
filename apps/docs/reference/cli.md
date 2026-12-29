@@ -16,7 +16,7 @@ covers:
 
 通过 [npm 安装 CLI](../guide/installation) 后，可运行 `evidence --help` 和 `evidence --version`。从 Evidence 源码根目录使用构建后的 CLI 时，将 `evidence` 换成 `pnpm evidence`，并显式传入 `--workspace`。
 
-下文使用已安装的 CLI。在工作区根目录运行，或用 `--workspace` 指向包含 `.evidence/` 的目录。用 `evidence inspect --json` 查上下文 ID，用 `evidence story` 查看可用流程。涉及采购或会员 ID 的命令使用[案例索引](../guide/examples)中的对应模型。
+下文使用已安装的 CLI。在工作区根目录运行，或用 `--workspace` 指向包含 `.evidence/` 的目录。用 `evidence inspect --json` 查上下文 ID，用 `evidence story` 查看业务故事，用 `evidence story --system` 查看系统故事。涉及采购或会员 ID 的命令使用[案例索引](../guide/examples)中的对应模型。
 
 ## 全局选项
 
@@ -29,30 +29,29 @@ covers:
 
 ## 命令总览
 
-| 命令                   | 参数概览                                                                         | 用途                                                                  |
-| ---------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `init`                 | `--name <name>`、`--no-github`                                                   | 在现有空目录初始化 `.evidence/` 工作区（若目录已初始化则报错）。      |
-| `check`                | `--scope <id>`（可重复）、`--json`、`--strict`                                   | 内存中运行静态模型一致性与指定上下文责任范围检查。                    |
-| `story`                | `--flow <id>`、`--format markdown\|json\|text`、`--export`、`--compact`          | 离线投影故事时间线、旁白与跨合同 `plays_role` 标注。                  |
-| `test`                 | 详见 [`test`](#test)                                                             | 对运行中的服务执行已发布的验收计划。                                  |
-| `verify <stage>`       | 详见 [`verify`](#verify)                                                         | 运行正式验证并写出适用的报告。                                        |
-| `export`               | 详见 [`export`](#export)                                                         | 生成或逐字节校验发布契约、离线文档、实现卡和验收产物。                |
-| `mock`                 | `--flow <id>`、`--port <number>`                                                 | 在回环地址上[回放已发布流程](#mock)。                                 |
-| `render`               | 详见 [`render`](#render)                                                         | 仅从发布 JSON 或指定阶段的报告 JSON 离线重建 Markdown。               |
-| `context <capability>` | 详见 [`context`](#context)                                                       | 从已保存的模型查询单项能力。                                          |
-| `impact`               | `--baseline-workspace <dir>`                                                     | 比较两个已保存模型的实现范围与复测范围。                              |
-| `diff <base> <target>` | `--format markdown\|json`                                                        | 用固定版本 `oasdiff` 比较两个工作区或 OpenAPI JSON 文件的接口兼容性。 |
-| `compile`              | `--compact`                                                                      | 校验并写出 `.evidence/derived/model.json` 编译快照。                  |
-| `inspect`              | `--json` / `--digest`                                                            | 打印模型名称与实体、关系、规则计数。                                  |
-| `lineage`              | `--compact`                                                                      | 写出 `.evidence/derived/lineage.json` 关键属性溯源图。                |
-| `model apply`          | `--input <file>` `--if-digest <sha>` `--json`                                    | 提交单个算子或 JSON 批次并打印回执。                                  |
-| `assumption resolve`   | `--input <file>` `--if-digest <sha>` `--json`                                    | 记录待确认假设的裁决。                                                |
-| `journey run`          | `--flow <id>`                                                                    | 根据已保存的模型运行旅程。                                            |
-| `story simulate`       | `--flow <id>` `--step <ref>` [`--trigger <id>`]                                  | 从指定步骤试算，不保存。                                              |
-| `agent`                | `exec --prompt <text>`，可选 `--edit`、`--flow`、`--step`、`--json`              | 运行短任务，默认只读。                                                |
-| `workbench`            | `ask`、`preview`、`apply`、`replay`、`what-if`、`verify`                         | 从终端使用建模工作台。                                                |
-| `mcp`                  | `--stdio`，另选 `--workspace <dir>`（可加 `--edit`、`--flow <id>`）或 `--bridge` | 独立访问工作区，或只读连接已授权的桌面会话。                          |
-| `app-server`           | `--stdio`                                                                        | 通过本地管道提供与桌面配套的 JSON-RPC 服务。                          |
+| 命令                   | 参数概览                                                                            | 用途                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `init`                 | `--name <name>`、`--no-github`                                                      | 在现有空目录初始化 `.evidence/` 工作区（若目录已初始化则报错）。      |
+| `check`                | `--scope <id>`（可重复）、`--json`、`--strict`                                      | 内存中运行静态模型一致性与指定上下文责任范围检查。                    |
+| `story`                | `--system`、`--flow <id>`、`--format markdown\|json\|text`、`--export`、`--compact` | 离线查看业务故事或系统故事、操作绑定与回放结果。                      |
+| `test`                 | 详见 [`test`](#test)                                                                | 对运行中的服务执行已发布的验收计划。                                  |
+| `verify <stage>`       | 详见 [`verify`](#verify)                                                            | 运行正式验证并写出适用的报告。                                        |
+| `export`               | 详见 [`export`](#export)                                                            | 生成或逐字节校验发布契约、离线文档、实现卡和验收产物。                |
+| `mock`                 | `--flow <id>`、`--port <number>`                                                    | 在回环地址上[回放已发布流程](#mock)。                                 |
+| `render`               | 详见 [`render`](#render)                                                            | 仅从发布 JSON 或指定阶段的报告 JSON 离线重建 Markdown。               |
+| `context <capability>` | 详见 [`context`](#context)                                                          | 从已保存的模型查询单项能力。                                          |
+| `impact`               | `--baseline-workspace <dir>`                                                        | 比较两个已保存模型的实现范围与复测范围。                              |
+| `diff <base> <target>` | `--format markdown\|json`                                                           | 用固定版本 `oasdiff` 比较两个工作区或 OpenAPI JSON 文件的接口兼容性。 |
+| `compile`              | `--compact`                                                                         | 校验并写出 `.evidence/derived/model.json` 编译快照。                  |
+| `inspect`              | `--json` / `--digest`                                                               | 打印模型名称与实体、关系、规则计数。                                  |
+| `lineage`              | `--compact`                                                                         | 写出 `.evidence/derived/lineage.json` 关键属性溯源图。                |
+| `model apply`          | `--input <file>` `--if-digest <sha>` `--json`                                       | 提交单个算子或 JSON 批次并打印回执。                                  |
+| `assumption resolve`   | `--input <file>` `--if-digest <sha>` `--json`                                       | 记录待确认假设的裁决。                                                |
+| `story simulate`       | `--flow <id>` `--step <ref>`，可选 `--system`、`--trigger <id>`、`--json`           | 列出该步骤实例的可用假设或推演指定假设。                              |
+| `agent`                | `exec --prompt <text>`，可选 `--edit`、`--flow`、`--step`、`--json`                 | 运行短任务，默认只读。                                                |
+| `workbench`            | `ask`、`preview`、`apply`、`replay`、`what-if`、`verify`                            | 从终端使用建模工作台。                                                |
+| `mcp`                  | `--stdio`，另选 `--workspace <dir>`（可加 `--edit`、`--flow <id>`）或 `--bridge`    | 独立访问工作区，或只读连接已授权的桌面会话。                          |
+| `app-server`           | `--stdio`                                                                           | 通过本地管道提供与桌面配套的 JSON-RPC 服务。                          |
 
 ## 编辑已保存的项目
 
@@ -77,17 +76,17 @@ evidence export --verify --strict
 
 ## 建模短任务 {#modeling-workbench}
 
-运行 `evidence agent exec --workspace . --prompt "哪张凭证证明平台实收？"`，或用相同参数运行 `evidence workbench ask`。默认只读；需写入时显式传 `--edit`。`evidence agent` 在交互终端逐条接收问题，不接续旧推理会话。用 `--flow <id>` 和可选的 `--step <ref>` 选定已保存的故事、旅程或步骤实例。模型服务可能计费。
+运行 `evidence agent exec --workspace . --prompt "哪张凭证证明平台实收？"`，或用相同参数运行 `evidence workbench ask`。默认只读；需写入时显式传 `--edit`。`evidence agent` 在交互终端逐条接收问题，不接续旧推理会话。用 `--flow <id>` 和可选的 `--step <ref>` 选定已保存的业务故事、系统故事或步骤实例。模型服务可能计费。
 
 将 `EVIDENCE_PI_AGENT_DIR` 设为 Pi 配置目录的绝对路径，将 `EVIDENCE_PI_HARNESS_CONFIG` 设为包含 `providerId`、`modelId` 的 JSON 对象，可加 `apiKey` 和 `thinkingLevel`。不要提交凭据。以下操作无需 Pi 凭据：
 
-| 操作     | 命令与结果                                                                                                    |
-| -------- | ------------------------------------------------------------------------------------------------------------- |
-| 预检 EML | `evidence workbench preview --workspace . --input change.eml`，检查工作稿，不保存。                           |
-| 提交 EML | `evidence workbench apply --workspace . --input change.eml`，申请提交。高影响提案须在真实交互终端核对并裁决。 |
-| 正式回放 | `evidence workbench replay --workspace . --flow <id>`，运行保存的示例，可用 `--step <ref>` 选定步骤实例。     |
-| 假设推演 | `evidence workbench what-if --workspace . --flow <id> --omit <ref>`，临时排除指定步骤实例，不写回模型。       |
-| 查证入模 | `evidence workbench verify --workspace . --operation <uuid>`，查原操作回执。结果不明时不重发写入。            |
+| 操作     | 命令与结果                                                                                                            |
+| -------- | --------------------------------------------------------------------------------------------------------------------- |
+| 预检 EML | `evidence workbench preview --workspace . --input change.eml`，检查工作稿，不保存。                                   |
+| 提交 EML | `evidence workbench apply --workspace . --input change.eml`，申请提交。高影响提案须在真实交互终端核对并裁决。         |
+| 正式回放 | `evidence workbench replay --workspace . --flow <id>`，运行保存的示例，可用 `--step <ref>` 回放到指定步骤实例（含）。 |
+| 假设推演 | `evidence workbench what-if --workspace . --flow <id> --omit <ref>`，临时排除选区内的凭证签发步骤实例，不写回模型。   |
+| 查证入模 | `evidence workbench verify --workspace . --operation <uuid>`，查原操作回执。结果不明时不重发写入。                    |
 
 提交含 `Represent` 但缺少经办依据的草稿时，交互终端（不加 `--json`）先显示三方身份与上下文，并询问是否确认经办授权事实。仅在业务原件支持时答 `y`；然后才单独询问是否批准本次修改。第一次确认不保存；否认或拒绝后重新提交，要重新确认。
 
@@ -115,19 +114,36 @@ evidence check --scope "$CONTEXT_ID"
 
 ## `story`
 
+先列出工作区的故事，再把返回的业务故事 ID 和系统故事 ID 分别赋给 `BUSINESS_ID`、`SYSTEM_ID`。`--flow` 只在当前类别内按 ID 精确筛选。
+
 ```sh
-evidence story --workspace ./video-vip-membership --flow purchase-and-activate
-evidence story --export
+evidence story --format json
+evidence story --system --format json
+evidence story --flow "$BUSINESS_ID" --format json --compact
+evidence story --system --flow "$SYSTEM_ID" --format json
 ```
 
-- `--flow <id>`：按故事 ID 精确筛选单条业务流。
-- `--format <type>`：输出格式为 `markdown`（默认）、`json` 或 `text`。
-- `--export`：将生成的故事报告写入 `.evidence/stories/story.*`。
-- `--compact`：在 `--format json` 模式下输出单行紧凑 JSON。
+- 默认只列业务故事。加 `--system` 查看领域系统故事和履约系统故事，核对操作绑定，包括 `read` 和 `list` 查询。没有业务故事时，系统故事仍可单独查看。
+- `--format` 可选 `markdown`（默认）、`text` 或 `json`。`--compact` 将 JSON 压成一行。数组中的每项都有 `id`、`title`、`type`；业务故事按 `scenes` 阅读，系统故事按 `steps` 查看操作。
+- 对可执行的示例，检查 `replay.passed`、`replay.steps`、`replay.results` 和 `replay.gaps`。纯叙述没有可回放的操作；输出了故事不代表回放通过。
+- `evidence story --export` 和 `evidence story --system --export` 分别写入 `.evidence/stories/story.*` 和 `.evidence/stories/system.*`。要同步发布契约和验收计划，用 `evidence export`。
+
+### `story simulate`
+
+从上述业务故事的 `replay.steps[].ref` 原样复制目标实例引用到 `STEP_REF`。不要用显示序号或复用步骤的局部 ID 替代。先查该步的 `triggers`，把其中一个 ID 赋给 `TRIGGER_ID` 后再执行第二行，读取 `evaluation`。
+
+```sh
+evidence story simulate --flow "$BUSINESS_ID" --step "$STEP_REF" --json
+evidence story simulate --flow "$BUSINESS_ID" --step "$STEP_REF" --trigger "$TRIGGER_ID" --json
+```
+
+推演独立系统故事时，两条命令都加 `--system`，改用该系统故事的 ID 和步骤引用。若签发步骤提供 `missing_evidence`，选择它可查看缺少该凭证的影响。推演不写回模型，也不发送 HTTP 请求。运行已发布的验收计划请用 [`test`](#test)。
 
 ---
 
 ### 查询与接口下线
+
+在 `evidence story --system --format json` 的 `steps[].bindings[]` 中，按 `operationId`、`method` 和 `path` 定位接口，按 `use` 核对该次操作的角色、范围和来源。`pointer` 指向 OpenAPI 中的操作。相同路径可能有多条使用依据；不要只取第一条或合并权限。没有绑定不表示可以自行推断路由。
 
 在领域或履约故事中显式写 `read` 或 `list`。创建操作不会补写集合查询。参见[查询步骤](./dsl-schema#两类系统故事的查阅步骤)。
 
@@ -203,7 +219,7 @@ evidence render --workspace <dir> --report <stage>
 
 `<dir>` 指包含 `.evidence/` 的目录。若要在空目录重建，按原相对路径放入同一次导出的 `.evidence/markdown.json` 及其所列的全部 JSON 输入。清单记录导出范围和输入摘要。完整导出、`--tests` 和 `--openapi` 各自提供所需输入，无需从其他版本补文件。
 
-默认重建本次发布范围内的 Markdown，包括工作区索引与受管导航区块。故事与旅程取自 `.evidence/stories/stories.json`，任务与调用说明取自计划、能力卡和共享契约，Bruno 交接说明取自 HTTP 计划和映射。版本、语言和配置相同时，重建结果与导出逐字节一致。若缺少输入、摘要不符或引用跨越不同发布来源，先按报错路径恢复同次导出的文件。检查通过后才写入受管内容，保留区块外的文字。
+默认重建本次发布范围内的 Markdown，包括工作区索引与受管导航区块。业务故事和系统故事报告取自 `.evidence/stories/stories.json`，任务与调用说明取自计划、能力卡和共享契约，Bruno 交接说明取自 HTTP 计划和映射。版本、语言和配置相同时，重建结果与导出逐字节一致。若缺少输入、摘要不符或引用跨越不同发布来源，先按报错路径恢复同次导出的文件。检查通过后才写入受管内容，保留区块外的文字。
 
 `--report` 只重建指定报告。用已有报告文件名去掉扩展名作为阶段，例如 `evidence render --workspace . --report dod` 从 `.evidence/reports/dod.json` 生成 `dod.md`。输入是该次运行已脱敏的报告，重建不会发起新请求或产生新的验收结论。
 

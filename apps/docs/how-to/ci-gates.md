@@ -37,6 +37,7 @@ evidence export --workspace "$MODEL_DIR"
 - `.evidence/model/` 存放领域模型源文件。
 - `.evidence/delivery/` 存放自包含 OpenAPI、业务拓扑、实现卡与离线 Scalar 文档。
 - `.evidence/acceptance/` 存放 HTTP 验收计划、Bruno 映射和集合。
+- `.evidence/stories/` 中，`story.md` 按幕列出业务故事，`system.md` 列出系统故事及操作绑定。用 `stories.json` 的 `businessStories` 和 `systemStories` 分别核对两份报告。
 - `.evidence/markdown.json` 记录导出范围和输入摘要。保留 `.evidence/stories/stories.json` 和同次发布的其他 JSON 以便[离线重建](../reference/cli#render)。
 - `.github/workflows/evidence-*.yml` 存放完整导出默认生成的三个 GitHub Actions 工作流。GitHub 根据提交后的工作流事件调度。只刷新 YAML 时用 `evidence export --workspace "$MODEL_DIR" --github-only`，加 `--verify` 可只读校验。
 

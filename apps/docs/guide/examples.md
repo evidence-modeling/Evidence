@@ -197,7 +197,7 @@ try {
 
 1. **第 1 站：`commodity-rfp`** — 先看懂 `Context`、`Contract` 和 `Request` / `Confirmation` 成对结构。对比直签与报价签约，核对两条路径提交的条款和各自的前置条件，再查看总价的 CEL 派生与 HTTP 422 拒收。
 2. **第 2 站：`performance-agreement`** — 以 CRM 销售考核为例，跟踪一份签约凭证如何同时核销季度和年度 KPI、如何归档两份指标确认，以及为什么复核前不能锁账（`rule.review-before-lock` / HTTP 409）。
-3. **第 3 站：`video-vip-membership`** — 在该模型根目录运行命令，查看 `plays_role` 与能力输出（`capability-output`）。
+3. **第 3 站：`video-vip-membership`** — 按该案例 README 使用指定的 CLI 查看 `plays_role` 与能力输出（`capability-output`）。以下命令只针对该案例的固定版本。
    ```sh
    evidence story --flow purchase-and-activate
    ```

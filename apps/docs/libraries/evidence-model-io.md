@@ -98,10 +98,10 @@ void updateModelName(process.cwd(), 'Commodity Order v2');
 - **模型读写**：`readModelDirectory`（读取 `model.json` 与[受管源树](../reference/workspace-layout)，调用 `parseModelSourceFiles`）、`writeModelDirectory`（返回 `{ written, unchanged, removed }`，支持 `sortKeys` 与 `expectedFiles`）、`ModelSourceChangedError`。
 - **根指纹与诊断读取**：`readModelRoot`、`readModelRootBytes`、`modelDigestOf`（忽略 `generated/`、`__pycache__` 与点目录，按相对路径排序汇总 `path -> sha256(bytes)` 生成 `sha256:...` 指纹，保证迁移工作区目录不改变哈希）。
 
-### 3.3 工作区配置与查阅故事
+### 3.3 工作区配置与查询操作
 
 - **共享配置（`.evidence/config.json`）**：`DEFAULT_WORKSPACE_CONFIG`、`WORKSPACE_ACCEPTANCE_LIMITS`（`timeoutMs`: `500..120000`、`concurrency`: `1..32`）、`parseWorkspaceConfig`、`readWorkspaceConfig`、`resolveWorkspaceConfig`、`writeWorkspaceConfig`；类型含 `WorkspaceConfig`、`ResolvedWorkspaceConfig`、`WorkspaceDeliveryConfig`、`WorkspaceAcceptanceConfig`。
-- **查阅故事**以领域或履约系统故事保存，随 `domain-stories/` 和 `fulfillment-stories/` 读取、写入和监听。旧的 `read-stories/` 不参与源文件同步；其中的源 JSON 会触发诊断。见[磁盘适配器](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-model-io/src/adapters/diskAdapter.ts)。
+- **查询操作**作为领域或履约系统故事中的 `read` 或 `list` 步骤保存，随 `domain-stories/` 和 `fulfillment-stories/` 读取、写入和监听。旧的 `read-stories/` 不参与源文件同步；其中的源 JSON 会触发诊断。见[磁盘适配器](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-model-io/src/adapters/diskAdapter.ts)。
 
 ### 3.4 受管工作流同步
 

@@ -64,7 +64,7 @@ The three engines below share `layer:domain` and `platform:universal`. Dependenc
 </div>
 
 1. **Source material and confirmation**
-   - The modeling agent drafts a domain story from contracts or blueprints. It asks the user for missing facts and records pending assumptions separately from confirmed facts. Guides convey methods, not write or approval authority.
+   - The modeling agent drafts business and system stories from contracts or blueprints. It asks the user for missing facts and records pending assumptions separately from confirmed facts. Guides convey methods, not write or approval authority.
 2. **Read-only graph and guarded mutators**
    - Core's `createDomainGraph` indexes entities, `FulfillmentPair`s, and relationships; private mutators in `evidence-model-session` run against Immer drafts with business guards (rejecting self-references, dangling derivation target removals, or invalid `plays_role` directions).
 3. **Unified Operators & `ModelSession` (`evidence-model-session`)**
@@ -112,6 +112,7 @@ pnpm nx test evidence-cel
 pnpm nx build cli
 pnpm evidence check --workspace ./my-workspace --json
 pnpm evidence story --workspace ./my-workspace
+pnpm evidence story --system --workspace ./my-workspace
 ```
 
 > Related: [The Three Independent Gates](/en/concepts/three-gates) · [Server-Side CEL & Capabilities](/en/how-to/cel-derivation)
