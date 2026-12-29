@@ -382,7 +382,7 @@ export function validateStories(
           : storyCastBindingIssue(roleRef, story, entities);
       if (issue) report('story.reference', ['cast', index, 'roleRef'], issue);
     }
-    const inputs = new Set<string>();
+    const inputEntities = new Map<string, string>();
     for (const [index, input] of (story.inputs ?? []).entries()) {
       const entity = entities.get(input.entityRef);
       if (!isStoryInputResource(entity))
@@ -391,7 +391,7 @@ export function validateStories(
           ['inputs', index, 'entityRef'],
           'expected a resource or evidence work object for this input',
         );
-      inputs.add(`${story.id}#${input.id}`);
+      inputEntities.set(`${story.id}#${input.id}`, input.entityRef);
     }
     if (story.kind === 'breach_branch' || story.forkedFrom) {
       let first:
@@ -559,8 +559,11 @@ export function validateStories(
                 ),
               ];
               for (const cause of causes) {
-                const basis = preceding.get(resolveRef(cause));
-                const proposal = basis && entities.get(basis.workObjectRef);
+                const ref = resolveRef(cause);
+                const basis =
+                  preceding.get(ref)?.workObjectRef ?? inputEntities.get(ref);
+                const proposal =
+                  basis === undefined ? undefined : entities.get(basis);
                 if (
                   proposal?.category !== 'evidence' ||
                   proposal.kind !== 'proposal' ||
@@ -647,7 +650,7 @@ export function validateStories(
         }
         const check = (ref: string, location: (string | number)[]) => {
           const resolved = resolveRef(ref);
-          if (inputs.has(resolved)) return;
+          if (inputEntities.has(resolved)) return;
           const source = preceding.get(resolved);
           const message = `'${ref}' must reference a preceding fixture or step at or before this business clock`;
           const localPrefix = `${story.id}#`;
