@@ -4,6 +4,7 @@ import {
   StoryInstanceOverridesSchema,
   StoryStepIdSchema,
   StoryStepRefSchema,
+  StorySourcePositionSchema,
 } from './story.js';
 
 const nonEmptyText = z.string().regex(/\S/u, 'must be a non-empty string');
@@ -40,6 +41,10 @@ export const DomainJourneyASTSchema = z.strictObject({
   id: DomainIdSchema,
   title: nonEmptyText,
   rootStoryId: DomainIdSchema,
+  sourceOrder: StorySourcePositionSchema.optional(),
+  sourceDefaults: z
+    .array(z.enum(['prerequisiteBindings', 'roleBindings']))
+    .optional(),
   status: z.literal('NEEDS_REBIND').optional(),
   prerequisites: z.array(DomainIdSchema).optional(),
   prerequisiteBindings: z.array(JourneyPrerequisiteBindingSchema).default([]),
@@ -48,6 +53,6 @@ export const DomainJourneyASTSchema = z.strictObject({
     .array(nonEmptyText)
     .refine((tags) => new Set(tags).size === tags.length)
     .optional(),
-  description: nonEmptyText.optional(),
+  description: z.string().optional(),
 });
 export type DomainJourneyAST = z.infer<typeof DomainJourneyASTSchema>;

@@ -3,7 +3,7 @@ import {
   DomainStorySchema,
   StorySetSchema,
   type StorySet,
-} from './contract.js';
+} from '../../src/index.js';
 import { xiqiao } from './xiqiao.js';
 
 type BusinessStory = StorySet['businessStories'][number];

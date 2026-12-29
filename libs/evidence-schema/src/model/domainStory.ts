@@ -1,12 +1,25 @@
 import { z } from 'zod';
 import { EntityIdSchema } from './entity.js';
-import { StoryExpectationSchema, StoryStepIdSchema } from './story.js';
+import {
+  StoryDeniedActorsSchema,
+  StoryInputSlotSchema,
+  StoryLocalBindingsSchema,
+  StoryPrerequisiteSchema,
+  StoryReadOriginSchema,
+  StoryQueryParametersSchema,
+  StoryQueryScopeSchema,
+  StoryReadKindSchema,
+  StorySourcePositionSchema,
+  StoryStepIdSchema,
+  StoryStepRefSchema,
+} from './story.js';
 import { DomainIdSchema } from '../primitives/identifiers.js';
 import { JsonObjectSchema, TimestampSchema } from '../primitives/json.js';
 
 export const DomainOperationSchema = z.enum([
   'create',
   'read',
+  'list',
   'update',
   'replace',
   'delete',
@@ -18,23 +31,37 @@ export const DomainStoryStepSchema = z.strictObject({
   actorSlot: z.enum(['primary', 'foreign']).optional(),
   entityRef: EntityIdSchema,
   operation: DomainOperationSchema,
-  parentStepRef: StoryStepIdSchema.optional(),
-  targetStepRef: StoryStepIdSchema.optional(),
+  activity: z.string().regex(/\S/u).optional(),
+  parentStepRef: StoryStepRefSchema.optional(),
+  targetStepRef: StoryStepRefSchema.optional(),
+  uses: StoryLocalBindingsSchema.optional(),
+  deniedActorRefs: StoryDeniedActorsSchema.optional(),
+  scope: StoryQueryScopeSchema.optional(),
+  entitlementRef: StoryStepRefSchema.optional(),
+  readKind: StoryReadKindSchema.optional(),
+  halRel: z.string().min(1).optional(),
+  queryParams: StoryQueryParametersSchema.optional(),
+  sequence: StorySourcePositionSchema.optional(),
   asOf: TimestampSchema.optional(),
   values: JsonObjectSchema.default({}),
-  expect: StoryExpectationSchema.optional(),
+  sourceValues: z.literal(true).optional(),
+  expect: JsonObjectSchema.optional(),
 });
 export type DomainStoryStep = z.infer<typeof DomainStoryStepSchema>;
 
-// DomainStoryAST is the historical name of a business story.
+// Execution representation for a story scoped to one aggregate.
 export const AggregateStorySchema = z.strictObject({
   type: z.literal('domain_story'),
   id: DomainIdSchema,
   title: z.string().regex(/\S/u),
   contextRef: EntityIdSchema,
   rootEntityRef: EntityIdSchema,
+  inputs: z.array(StoryInputSlotSchema).optional(),
+  origin: StoryReadOriginSchema.optional(),
+  prerequisites: z.array(StoryPrerequisiteSchema).optional(),
+  sourceOrder: StorySourcePositionSchema.optional(),
   steps: z.array(DomainStoryStepSchema).min(1),
   tags: z.array(z.string().min(1)).optional(),
-  description: z.string().min(1).optional(),
+  description: z.string().optional(),
 });
 export type AggregateStory = z.infer<typeof AggregateStorySchema>;

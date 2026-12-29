@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type StorySet, StorySetSchema } from './contract.js';
+import { type StorySet, StorySetSchema } from '../../src/index.js';
 import { type ExpectedOperation, operations } from './operations.js';
 import { xiqiao } from './xiqiao.js';
 

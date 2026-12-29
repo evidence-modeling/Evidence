@@ -6,7 +6,7 @@ import {
   FulfillmentStorySchema,
   StorySetSchema,
   type StorySet,
-} from './contract.js';
+} from '../../src/index.js';
 
 type Business = StorySet['businessStories'][number];
 type Domain = StorySet['domainStories'][number];
@@ -505,6 +505,508 @@ describe('story design contract', () => {
     );
   });
 
+  it('keeps explicit navigation distinct from reading an existing instance', () => {
+    const navigation = {
+      ...inspect,
+      entityRef: 'receipt',
+      readKind: 'canonical_detail',
+      halRel: 'receipt',
+    } as const;
+    const reread = {
+      ...inspect,
+      id: 'reread',
+      entityRef: 'receipt',
+      targetRef: navigation.id,
+    };
+    expect(
+      DomainStorySchema.safeParse(domain([draft, navigation, reread])).success,
+    ).toBe(true);
+    expectIssue(
+      DomainStorySchema,
+      domain([draft, { ...navigation, halRel: undefined }]),
+      ['steps', 1, 'targetRef'],
+      'expected receipt',
+    );
+  });
+
+  it('does not make internal scene inputs available as outputs', () => {
+    const inputOnly = {
+      ...inventoryScene('first'),
+      bindings: { asset: 'input.asset' },
+    };
+    const sources = {
+      ...set([inputOnly, proof('first#input.asset')], { asset: 'asset' }),
+      domainStories: [domain([draft], { asset: 'asset' })],
+    };
+    expectBindingIssue(
+      sources,
+      1,
+      'asset',
+      'earlier single-instance scene output',
+    );
+  });
+
+  it('combines a fulfillment branch, named prerequisites, sampled facts, and role bindings', () => {
+    const entity = '01234567-89ab-4def-8123-0123456789ab';
+    const asOf = '2026-01-15T09:30:00+08:00';
+    const recorded = {
+      ...certify,
+      actorRef: entity,
+      evidenceRef: entity,
+      basedOn: [],
+    };
+    const primary: Fulfillment = {
+      ...fulfillment,
+      id: 'subscription.primary',
+      contextRef: entity,
+      inputs: {},
+      steps: [recorded],
+    };
+    const escalation: Fulfillment = {
+      ...primary,
+      id: 'escalation',
+      kind: 'breach_branch',
+      forkedFrom: {
+        storyId: primary.id,
+        stepId: recorded.id,
+        asOf,
+        triggerRuleRef: 'payment.late',
+      },
+      prerequisites: [{ storyId: 'accounting', alias: 'funds' }],
+      cast: [{ roleRef: entity, name: 'Finance owner' }],
+      fixtures: [
+        { id: 'memo', workObjectRef: entity, values: { currency: 'CNY' } },
+      ],
+      steps: [
+        {
+          ...recorded,
+          id: 'authorization',
+          sequence: 3,
+          provenance: 'simulation',
+          asOf,
+          basedOn: ['subscription.primary#certify', 'funds#certify', 'memo'],
+          pathParameters: {
+            transferId: { stepRef: 'funds#certify', jsonpath: '$.id' },
+          },
+        },
+      ],
+    };
+    const assembly = {
+      rootStoryRef: escalation.id,
+      roleBindings: [
+        {
+          slotStepRef: 'authorization',
+          providerStoryId: 'accounting',
+          returnStepId: recorded.id,
+          inputBindings: {},
+        },
+      ],
+      prerequisiteBindings: [
+        { targetRef: 'funds', instanceOverrides: { timeShift: '+P1D' } },
+      ],
+    };
+    const businessStory: Business = {
+      ...business([
+        { ...proof('input.asset'), storyRef: escalation.id, bindings: {} },
+      ]),
+      assembly,
+    };
+    const sources = {
+      businessStories: [businessStory],
+      domainStories: [],
+      fulfillmentStories: [
+        primary,
+        { ...primary, id: 'accounting' },
+        escalation,
+      ],
+    };
+    expect(StorySetSchema.parse(sources)).toEqual(sources);
+    expectIssue(
+      FulfillmentStorySchema,
+      { ...escalation, contextRef: '01234567-89ab-0def-8123-0123456789ab' },
+      ['contextRef'],
+    );
+    expectIssue(
+      FulfillmentStorySchema,
+      { ...escalation, forkedFrom: undefined },
+      ['forkedFrom'],
+    );
+    expectIssue(
+      StorySetSchema,
+      {
+        ...sources,
+        fulfillmentStories: [primary, { ...escalation, prerequisites: [] }],
+      },
+      ['fulfillmentStories', 1, 'steps', 0, 'basedOn', 1],
+      'earlier single-instance',
+    );
+  });
+
+  it('resolves all reachable unaliased prerequisites through a fork, up to each cutoff', () => {
+    const issue = (id: string, ...basedOn: string[]) => ({
+      ...certify,
+      id,
+      basedOn,
+    });
+    const agreement: Fulfillment = {
+      ...fulfillment,
+      id: 'agreement',
+      inputs: {},
+      steps: [issue('before'), issue('after', 'before')],
+    };
+    const enrollment: Fulfillment = {
+      ...agreement,
+      id: 'enrollment',
+      prerequisites: [{ storyId: agreement.id, stepId: 'before' }],
+      steps: [issue('enrolled', 'agreement#before')],
+    };
+    const activation: Fulfillment = {
+      ...agreement,
+      id: 'activation',
+      prerequisites: [{ storyId: enrollment.id }],
+      steps: [issue('granted', 'agreement#before'), issue('later', 'granted')],
+    };
+    const renewal: Fulfillment = {
+      ...agreement,
+      id: 'renewal',
+      kind: 'breach_branch',
+      forkedFrom: { storyId: activation.id, stepId: 'granted' },
+      steps: [
+        {
+          ...issue(
+            'renew',
+            'agreement#before',
+            'enrollment#enrolled',
+            'activation#granted',
+          ),
+          pathParameters: {
+            account: { stepRef: 'agreement#before', jsonpath: '$.id' },
+          },
+        },
+      ],
+    };
+    const scenario = (reader: Fulfillment) => ({
+      ...set([]),
+      businessStories: [],
+      fulfillmentStories: [reader, agreement, activation, enrollment],
+    });
+    expect(FulfillmentStorySchema.safeParse(renewal).success).toBe(true);
+    expect(StorySetSchema.safeParse(scenario(renewal)).success).toBe(true);
+    for (const ref of [
+      'agreement#after',
+      'activation#later',
+      'renewal#future',
+    ]) {
+      expectIssue(
+        StorySetSchema,
+        scenario({ ...renewal, steps: [issue('renew', ref), issue('future')] }),
+        ['fulfillmentStories', 0, 'steps', 0, 'basedOn', 0],
+        'earlier single-instance',
+      );
+    }
+    expectIssue(
+      StorySetSchema,
+      scenario({
+        ...renewal,
+        forkedFrom: { storyId: activation.id, stepId: 'missing' },
+      }),
+      ['fulfillmentStories', 0, 'forkedFrom', 'stepId'],
+      'Unknown dependency step',
+    );
+    expectIssue(
+      StorySetSchema,
+      scenario({ ...renewal, prerequisites: [{ storyId: 'unknown' }] }),
+      ['fulfillmentStories', 0, 'prerequisites', 0, 'storyId'],
+      'Unknown prerequisite',
+    );
+  });
+
+  it('publishes only live dependency aliases and descendants at each cutoff', () => {
+    const provider = domain([
+      draft,
+      inspect,
+      { ...draft, id: 'child', parentRef: 'inspect' },
+      remove,
+    ]);
+    const consumer = (targetRef: string, cutoff?: string): Domain => ({
+      ...domain([{ ...inspect, targetRef }], {}, 'consumer'),
+      prerequisites: [{ storyId: provider.id, stepId: cutoff }],
+    });
+    const scenario = (reader: Domain) => ({
+      businessStories: [],
+      domainStories: [provider, reader],
+      fulfillmentStories: [],
+    });
+    for (const ref of [
+      'inventory#draft',
+      'inventory#inspect',
+      'inventory#child',
+    ]) {
+      expect(
+        StorySetSchema.safeParse(scenario(consumer(ref, 'child'))).success,
+      ).toBe(true);
+      expectIssue(
+        StorySetSchema,
+        scenario(consumer(ref)),
+        ['domainStories', 1, 'steps', 0, 'targetRef'],
+        'earlier single-instance',
+      );
+    }
+    const imports = consumer('inventory#child', 'child');
+    expectIssue(
+      StorySetSchema,
+      scenario({
+        ...imports,
+        steps: [
+          { ...remove, targetRef: 'inventory#inspect' },
+          { ...inspect, targetRef: 'inventory#child' },
+        ],
+      }),
+      ['domainStories', 1, 'steps', 1, 'targetRef'],
+      'deleted instance',
+    );
+  });
+
+  it('shares deletion through unaliased dependencies but isolates a named replay', () => {
+    const provider = domain([draft]);
+    const retire: Domain = {
+      ...domain([{ ...remove, targetRef: 'inventory#draft' }], {}, 'retire'),
+      prerequisites: [{ storyId: provider.id }],
+    };
+    const inspectLeft: Domain = {
+      ...domain([{ ...inspect, targetRef: 'inventory#draft' }], {}, 'consumer'),
+      prerequisites: [
+        { storyId: retire.id, alias: 'isolated' },
+        { storyId: provider.id },
+      ],
+    };
+    const scenario = (consumer: Domain) => ({
+      businessStories: [],
+      domainStories: [provider, retire, consumer],
+      fulfillmentStories: [],
+    });
+    expect(StorySetSchema.safeParse(scenario(inspectLeft)).success).toBe(true);
+    expectIssue(
+      StorySetSchema,
+      scenario({ ...inspectLeft, prerequisites: [{ storyId: retire.id }] }),
+      ['domainStories', 2, 'steps', 0, 'targetRef'],
+      'earlier single-instance',
+    );
+  });
+
+  it('does not export expected rejections or delete an instance on a rejected operation', () => {
+    const expectDenial = { '$.status': 403 };
+    const provider = domain([
+      draft,
+      { ...remove, targetRef: draft.id, expect: expectDenial },
+      inspect,
+    ]);
+    const publication = {
+      businessStories: [],
+      domainStories: [
+        provider,
+        {
+          ...domain(
+            [{ ...inspect, targetRef: 'inventory#inspect' }],
+            {},
+            'consumer',
+          ),
+          prerequisites: [{ storyId: provider.id }],
+        },
+      ],
+      fulfillmentStories: [],
+    };
+    expect(StorySetSchema.safeParse(publication).success).toBe(true);
+    expectIssue(
+      StorySetSchema,
+      {
+        ...publication,
+        domainStories: [
+          domain([draft, { ...inspect, expect: expectDenial }]),
+          publication.domainStories[1],
+        ],
+      },
+      ['domainStories', 1, 'steps', 0, 'targetRef'],
+      'earlier single-instance',
+    );
+    expectIssue(
+      DomainStorySchema,
+      domain([{ ...draft, expect: expectDenial }, inspect]),
+      ['steps', 1, 'targetRef'],
+      'earlier single-instance',
+    );
+    expectBindingIssue(
+      {
+        ...set([inventoryScene('first'), proof('first#inspect')]),
+        domainStories: [domain([draft, { ...inspect, expect: expectDenial }])],
+      },
+      1,
+      'asset',
+      'earlier single-instance scene output',
+    );
+    expectIssue(
+      FulfillmentStorySchema,
+      {
+        ...fulfillment,
+        steps: [
+          { ...certify, expect: expectDenial },
+          { ...certify, id: 'follow-up', basedOn: [certify.id] },
+        ],
+      },
+      ['steps', 1, 'basedOn', 0],
+      'earlier single-instance',
+    );
+  });
+
+  it('keeps aliased replays isolated and uses the reached output type', () => {
+    const seed: Fulfillment = {
+      ...fulfillment,
+      inputs: {},
+      steps: [{ ...certify, basedOn: [] }],
+    };
+    const provider: Fulfillment = {
+      ...seed,
+      id: 'provider',
+      prerequisites: [{ storyId: seed.id }],
+      steps: [
+        { ...certify, id: 'other', basedOn: [`${seed.id}#certify`] },
+        { ...certify, id: 'later', basedOn: ['other'] },
+      ],
+    };
+    const reader: Fulfillment = {
+      ...seed,
+      id: 'reader',
+      prerequisites: [
+        { storyId: provider.id, alias: 'copy', stepId: 'other' },
+        { storyId: provider.id, alias: 'full' },
+      ],
+      steps: [{ ...certify, basedOn: ['copy#other', 'full#later'] }],
+    };
+    const scenario = (consumer: Fulfillment) => ({
+      businessStories: [],
+      domainStories: [],
+      fulfillmentStories: [seed, provider, consumer],
+    });
+    expect(StorySetSchema.safeParse(scenario(reader)).success).toBe(true);
+    for (const ref of [`${seed.id}#certify`, 'provider#other', 'copy#later']) {
+      expectIssue(
+        StorySetSchema,
+        scenario({ ...reader, steps: [{ ...certify, basedOn: [ref] }] }),
+        ['fulfillmentStories', 2, 'steps', 0, 'basedOn', 0],
+        'earlier single-instance',
+      );
+    }
+    expectIssue(
+      StorySetSchema,
+      scenario({
+        ...reader,
+        steps: [
+          {
+            ...action,
+            id: 'wrong-type',
+            operation: 'read',
+            scope: 'own',
+            evidenceRef: 'other-evidence',
+            targetRef: 'copy#other',
+          },
+        ],
+      }),
+      ['fulfillmentStories', 2, 'steps', 0, 'targetRef'],
+      'has type certificate; expected other-evidence',
+    );
+  });
+
+  it('admits an assembly as query context without making its steps available', () => {
+    const issuer: Fulfillment = {
+      ...fulfillment,
+      inputs: {},
+      steps: [{ ...certify, basedOn: [] }],
+    };
+    const assembly: Business = {
+      ...business([{ ...proof('input.asset'), bindings: {} }]),
+      assembly: { rootStoryRef: issuer.id },
+    };
+    const read = {
+      ...action,
+      id: 'browse',
+      operation: 'read',
+      scope: 'own',
+      evidenceRef: 'certificate',
+      readKind: 'canonical_detail',
+    } as const;
+    const reader: Fulfillment = {
+      ...issuer,
+      id: 'read-certificates',
+      origin: 'authored',
+      prerequisites: [{ storyId: assembly.id }],
+      steps: [read],
+    };
+    const scenario = (consumer: Fulfillment, context = assembly) => ({
+      businessStories: [context],
+      domainStories: [],
+      fulfillmentStories: [issuer, consumer],
+    });
+    expect(StorySetSchema.safeParse(scenario(reader)).success).toBe(true);
+    expectIssue(
+      StorySetSchema,
+      scenario(reader, { ...assembly, assembly: undefined }),
+      ['fulfillmentStories', 1, 'prerequisites', 0, 'storyId'],
+      'Unknown prerequisite',
+    );
+    expectIssue(
+      StorySetSchema,
+      scenario({
+        ...reader,
+        prerequisites: [{ storyId: assembly.id, stepId: 'certify' }],
+      }),
+      ['fulfillmentStories', 1, 'prerequisites', 0, 'stepId'],
+      'has no step outputs',
+    );
+    expectIssue(
+      StorySetSchema,
+      scenario({
+        ...reader,
+        steps: [{ ...read, targetRef: `${assembly.id}#certify` }],
+      }),
+      ['fulfillmentStories', 1, 'steps', 0, 'targetRef'],
+      'earlier single-instance',
+    );
+    expectIssue(
+      StorySetSchema,
+      scenario({ ...reader, steps: issuer.steps }),
+      ['fulfillmentStories', 1, 'prerequisites', 0, 'storyId'],
+      'only a query context',
+    );
+  });
+
+  it('reserves input references and prevents fixture alias collisions', () => {
+    expectIssue(
+      DomainStorySchema,
+      domain([
+        { ...draft, id: 'input.permit' },
+        {
+          ...inspect,
+          targetRef: 'input.permit',
+          entitlementRef: 'input.permit',
+        },
+      ]),
+      ['steps', 0, 'id'],
+      'input namespace',
+    );
+    const fixture = {
+      id: 'memo',
+      workObjectRef: '01234567-89ab-4def-8123-0123456789ab',
+      values: {},
+    };
+    for (const id of ['input.asset', 'asset', 'certify', 'memo']) {
+      expectIssue(
+        FulfillmentStorySchema,
+        { ...fulfillment, fixtures: [fixture, { ...fixture, id }] },
+        ['fixtures', 1, 'id'],
+      );
+    }
+  });
+
   it('rejects duplicate story and scene aliases without requiring unique titles', () => {
     const first = inventoryScene('first');
     expectIssue(
@@ -577,6 +1079,45 @@ describe('story design contract', () => {
       'asset',
       'deleted instance',
     );
+  });
+
+  it('invalidates descendants when an ancestor is deleted across scenes', () => {
+    const grow = domain(
+      [
+        { ...draft, id: 'part', parentRef: 'input.asset' },
+        { ...draft, id: 'detail', parentRef: 'part' },
+        { ...inspect, targetRef: 'detail' },
+      ],
+      { asset: 'asset' },
+      'grow',
+    );
+    const retire = domain(
+      [{ ...remove, targetRef: 'input.asset' }],
+      { asset: 'asset' },
+      'retire',
+    );
+    const scenario = (asset: string) => ({
+      ...set([
+        inventoryScene('first'),
+        inventoryScene('second'),
+        {
+          ...inventoryScene('grow'),
+          storyRef: grow.id,
+          bindings: { asset: 'first#draft' },
+        },
+        {
+          ...inventoryScene('retire'),
+          storyRef: retire.id,
+          bindings: { asset },
+        },
+        proof('grow#inspect'),
+      ]),
+      domainStories: [domain([draft]), grow, retire],
+    });
+    expect(StorySetSchema.safeParse(scenario('second#draft')).success).toBe(
+      true,
+    );
+    expectBindingIssue(scenario('first#draft'), 4, 'asset', 'deleted instance');
   });
 
   it('detects a use after deletion when two inputs of one scene bind the same instance', () => {

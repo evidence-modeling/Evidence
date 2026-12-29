@@ -4,6 +4,7 @@ import { DomainIdSchema } from '../primitives/identifiers.js';
 import { EntityIdSchema, EntityASTSchema } from './entity.js';
 import { RelationshipASTSchema } from './relationship.js';
 import { DomainStoryASTSchema } from './story.js';
+import { BusinessStorySchema } from './storySources.js';
 import { AggregateStorySchema } from './domainStory.js';
 import { DomainJourneyASTSchema } from './journey.js';
 import { AssumptionSchema, DisputePlaybackSchema } from './storyReview.js';
@@ -30,6 +31,7 @@ export const DomainModelDocumentSyntaxSchema = z
     rules: z.array(RuleASTSchema),
     stories: z.array(DomainStoryASTSchema),
     readStories: z.array(ReadStorySchema),
+    businessStories: z.array(BusinessStorySchema).optional(),
     domainStories: z.array(AggregateStorySchema).optional(),
     journeys: z.array(DomainJourneyASTSchema).default([]),
     assumptions: z.array(AssumptionSchema).optional(),

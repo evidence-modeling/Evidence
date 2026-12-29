@@ -1,5 +1,4 @@
-import { ReadStorySchema, ReadStoryStepSchema } from './model/readStory.js';
-import { AggregateStorySchema } from './model/domainStory.js';
+import { ReadStoryStepSchema } from './model/readStory.js';
 import { z } from 'zod';
 import {
   DomainModelDocumentSyntaxSchema,
@@ -45,6 +44,12 @@ import {
   DisputePlaybackSchema,
 } from './model/storyReview.js';
 import { JsonObjectSchema } from './primitives/json.js';
+import {
+  BusinessStorySchema,
+  DomainStorySchema,
+  FulfillmentStorySchema,
+  StorySetSchema,
+} from './model/storySources.js';
 
 const schemaBase = 'https://jayclock.dev/fm/';
 const filenameOf = (name: string) => `${name}.schema.json`;
@@ -295,6 +300,22 @@ const contractMetadata = () => {
   metadata.add(ReadStoryStepSchema.shape.deniedActorRefs, {
     uniqueItems: true,
   });
+  const readRequiresTarget = {
+    if: { ...has('operation'), ...fields({ operation: is('read') }) },
+    then: { anyOf: [has('targetRef'), has('readKind')] },
+  };
+  const sourceSteps = fields({ steps: { items: readRequiresTarget } });
+  metadata.add(DomainStorySchema, { allOf: [sourceSteps] });
+  metadata.add(FulfillmentStorySchema, {
+    allOf: [
+      sourceSteps,
+      {
+        if: { ...has('kind'), ...fields({ kind: is('breach_branch') }) },
+        then: has('forkedFrom'),
+        else: forbids('forkedFrom'),
+      },
+    ],
+  });
   metadata.add(StoryExpectationSchema, {
     patternProperties: { '^\\$': {} },
     additionalProperties: false,
@@ -312,6 +333,7 @@ const compiled = z.strictObject({
   journeys: model.journeys,
   readStories: model.readStories,
   domainStories: model.domainStories,
+  businessStories: model.businessStories,
   assumptions: model.assumptions,
   disputes: model.disputes,
 });
@@ -369,12 +391,12 @@ export function generateSchemaArtifacts(): Record<string, string> {
     ['entity', EntityASTSchema, 'Business model entity'],
     ['relationship', RelationshipASTSchema, '履约建模法关系'],
     ['rule', RuleASTSchema, '履约建模法规则'],
-    ['story', DomainStoryASTSchema, 'Domain Story'],
     ['assumption', AssumptionSchema, 'Story assumption'],
     ['dispute-playback', DisputePlaybackSchema, 'Dispute playback'],
-    ['read-story', ReadStorySchema, 'Read Story'],
-    ['domain-story', AggregateStorySchema, 'Domain aggregate lifecycle'],
-    ['journey', DomainJourneyASTSchema, 'Domain Journey'],
+    ['business-story', BusinessStorySchema, 'Business story'],
+    ['domain-story', DomainStorySchema, 'Domain system story'],
+    ['fulfillment-story', FulfillmentStorySchema, 'Fulfillment system story'],
+    ['story-set', StorySetSchema, 'Model story sources'],
     ['compiled-model', compiled, '履约建模法编译文档'],
     ['traceability', traceability, '履约建模法字段追溯报告'],
   ] as const;

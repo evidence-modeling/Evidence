@@ -48,6 +48,27 @@ export const StoryStepRefSchema = z
   .string()
   .regex(/^[a-z0-9][a-z0-9._-]*(?:#[a-z0-9][a-z0-9._-]*)?$/u);
 
+export const StoryLocalBindingsSchema = z.record(
+  StoryStepIdSchema,
+  StoryStepRefSchema,
+);
+export const StoryQueryScopeSchema = z.enum(['public', 'own', 'authorized']);
+export const StoryReadKindSchema = z.enum([
+  'canonical_detail',
+  'contextual_collection',
+  'top_level_collection',
+  'async_poll_result',
+]);
+export const StoryReadOriginSchema = z.enum(['ai_derived', 'authored']);
+export const StoryDeniedActorsSchema = z
+  .array(EntityIdSchema)
+  .refine((ids) => new Set(ids).size === ids.length, 'Duplicate denied actor');
+export const StoryQueryParametersSchema = z.record(
+  z.string(),
+  z.union([z.string(), z.number(), z.boolean()]),
+);
+export const StorySourcePositionSchema = z.number().int().positive();
+
 const storyDependencies = z
   .array(StoryStepRefSchema)
   .refine((refs) => new Set(refs).size === refs.length, 'duplicate dependency');
@@ -176,10 +197,17 @@ export const StoryStepASTSchema = z.strictObject(
     provenance: StoryProvenanceSchema.optional(),
     asOf: TimestampSchema.optional(),
     basedOn: storyDependencies.default([]),
+    uses: StoryLocalBindingsSchema.optional(),
+    deniedActorRefs: StoryDeniedActorsSchema.optional(),
     values: JsonObjectSchema.default({}),
+    // Fact sequence is independent of positions occupied by indexed queries.
+    sourcePosition: StorySourcePositionSchema.optional(),
+    sourceDefaults: z
+      .array(z.enum(['basedOn', 'values', 'sequence']))
+      .optional(),
     narration: StoryNarrationSchema.optional(),
     pathParameters: storyPathParameters.optional(),
-    expect: StoryExpectationSchema.optional(),
+    expect: JsonObjectSchema.optional(),
   },
   {
     error: (issue) => {
@@ -200,6 +228,8 @@ export type StoryStepAST = z.infer<typeof StoryStepASTSchema>;
 export const StoryInputSlotSchema = z.strictObject({
   id: StoryStepIdSchema,
   entityRef: EntityIdSchema,
+  // A distinct execution ID is needed when an input and a local output share a name.
+  sourceId: StoryStepIdSchema.optional(),
 });
 export type StoryInputSlot = z.infer<typeof StoryInputSlotSchema>;
 
@@ -235,13 +265,16 @@ export const DomainStoryASTSyntaxSchema = z
     id: DomainIdSchema,
     title: nonEmptyText,
     kind: StoryKindSchema,
+    implicitKind: z.literal(true).optional(),
+    origin: StoryReadOriginSchema.optional(),
+    sourceOrder: StorySourcePositionSchema.optional(),
     provenance: StoryProvenanceSchema.optional(),
     primaryContextRef: EntityIdSchema,
     prerequisites: z.array(StoryPrerequisiteSchema).optional(),
     inputs: z.array(StoryInputSlotSchema).optional(),
     cast: StoryCastSchema.optional(),
     tags: uniqueTexts.optional(),
-    description: nonEmptyText.optional(),
+    description: z.string().optional(),
     forkedFrom: StoryForkAnchorSchema.optional(),
     fixtures: z.array(StoryFixtureASTSchema).optional(),
     steps: z.array(StoryStepASTSchema).min(1),

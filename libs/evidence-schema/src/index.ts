@@ -179,6 +179,19 @@ export {
   type RuleBinding,
 } from './model/rule.js';
 export * from './model/story.js';
+export {
+  BusinessStorySchema,
+  DomainStorySchema,
+  FulfillmentStorySchema,
+  StorySetSchema,
+  expectedStoryRejectionStatus,
+  isStoryNavigationRead,
+  storyDependencyOutputs,
+  type BusinessStory,
+  type DomainStory,
+  type FulfillmentStory,
+  type StorySet,
+} from './model/storySources.js';
 export * from './model/storyReview.js';
 export * from './model/journey.js';
 export * from './model/capability.js';

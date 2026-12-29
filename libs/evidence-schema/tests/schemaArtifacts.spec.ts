@@ -10,6 +10,7 @@ import {
 } from '../src/index.js';
 import { generateSchemaArtifacts } from '../src/schemaArtifacts.js';
 import { loadFixtureModel } from './support/fixtures.js';
+import { xiqiao } from './story-design/xiqiao.js';
 
 const readSchema = (file: string) =>
   readFileSync(new URL(`../schemas/${file}`, import.meta.url), 'utf8');
@@ -21,9 +22,15 @@ for (const file of Object.keys(artifacts))
   ajv.addSchema(JSON.parse(readSchema(file)));
 
 const document = loadFixtureModel();
+const { manifest: model, ...collections } = document;
 const [entity] = document.entities;
 if (!entity) throw new Error('expected a fixture entity');
 const validatorFor = (name: string) => ajv.compile({ $ref: schemaId(name) });
+const validateCompiled = validatorFor('compiled-model');
+const validateCompiledStory = (candidate: unknown) =>
+  validateCompiled({ model, ...collections, stories: [candidate] });
+const validateCompiledJourney = (candidate: unknown) =>
+  validateCompiled({ model, ...collections, journeys: [candidate] });
 const step = {
   id: 'step',
   sequence: 1,
@@ -50,8 +57,29 @@ describe('published FM JSON Schemas', () => {
     },
   );
 
+  it('publishes the three source stories and their source set separately from the compiled IR', () => {
+    expect(validatorFor('business-story')(xiqiao.businessStories[0])).toBe(
+      true,
+    );
+    expect(validatorFor('domain-story')(xiqiao.domainStories[0])).toBe(true);
+    expect(
+      validatorFor('fulfillment-story')(xiqiao.fulfillmentStories[0]),
+    ).toBe(true);
+    const validateSet = validatorFor('story-set');
+    expect(validateSet(xiqiao)).toBe(true);
+    expect(validateSet({ ...xiqiao, fulfillmentStories: [story] })).toBe(false);
+    expect(
+      validateCompiled({
+        model,
+        ...collections,
+        businessStories: xiqiao.businessStories,
+      }),
+    ).toBe(true);
+    expect(validateCompiledStory(xiqiao.fulfillmentStories[0])).toBe(false);
+  });
+
   it('retains explicit simulation labels without allowing a historical verification claim', () => {
-    const validate = validatorFor('story');
+    const validate = validateCompiledStory;
     const markedStep = { ...step, basedOn: [], provenance: 'simulation' };
     const marked = { ...story, provenance: 'simulation', steps: [markedStep] };
     expect(validate(marked)).toBe(true);
@@ -122,8 +150,7 @@ describe('published FM JSON Schemas', () => {
   });
 
   it('validates a compiled snapshot using the released component schema IDs', () => {
-    const validate = validatorFor('compiled-model');
-    const { manifest: model, ...collections } = document;
+    const validate = validateCompiled;
     expect(
       validate({
         model,
@@ -220,14 +247,15 @@ describe('published FM JSON Schemas', () => {
       ).toBe(false);
   });
 
-  it('preserves story input defaults and story dependency and JSONPath constraints', () => {
-    const validate = validatorFor('story');
+  it('preserves compiled step assertions as JSON objects and rejects obsolete step fields', () => {
+    const validate = validateCompiledStory;
     const withStep = (override: object) => ({
       ...story,
       steps: [{ ...step, ...override }],
     });
     expect(validate(withStep({ expect: { '$.items[0]': 1 } }))).toBe(true);
-    expect(validate(withStep({ expect: { items: 1 } }))).toBe(false);
+    expect(validate(withStep({ expect: { items: 1 } }))).toBe(true);
+    expect(validate(withStep({ expect: [] }))).toBe(false);
     expect(validate(withStep({ values: [] }))).toBe(false);
     expect(validate(withStep({ inputs: {} }))).toBe(false);
     expect(validate(withStep({ observations: [] }))).toBe(false);
@@ -237,8 +265,8 @@ describe('published FM JSON Schemas', () => {
   });
 
   it('keeps rehearsal options exclusive to journey bindings in both schema formats', () => {
-    const validateJourney = validatorFor('journey');
-    const validateStory = validatorFor('story');
+    const validateJourney = validateCompiledJourney;
+    const validateStory = validateCompiledStory;
     const journey = {
       type: 'journey',
       id: 'checkout',

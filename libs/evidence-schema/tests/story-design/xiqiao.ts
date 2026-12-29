@@ -1,4 +1,4 @@
-import type { StorySet } from './contract.js';
+import type { StorySet } from '../../src/index.js';
 
 export const xiqiao: StorySet = {
   businessStories: [

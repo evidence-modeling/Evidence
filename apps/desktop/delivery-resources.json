@@ -8,16 +8,16 @@
   "schemaFiles": {
     "evidence-schema": [
       "assumption.schema.json",
+      "business-story.schema.json",
       "compiled-model.schema.json",
       "dispute-playback.schema.json",
       "domain-story.schema.json",
       "entity.schema.json",
-      "journey.schema.json",
+      "fulfillment-story.schema.json",
       "model.schema.json",
-      "read-story.schema.json",
       "relationship.schema.json",
       "rule.schema.json",
-      "story.schema.json",
+      "story-set.schema.json",
       "traceability.schema.json"
     ],
     "evidence-delivery-contracts": ["workspace-config.schema.json"],
