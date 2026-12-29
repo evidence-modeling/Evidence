@@ -1073,8 +1073,8 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
     signed_at: '2026-03-30T10:00:00Z',
   })) {
     await edit(signing({ [field]: value }));
-    const block = thread.getByRole('region', { name: '待处理' });
-    await block.getByText(/工作稿未通过检查/).waitFor();
+    const block = thread.getByRole('region', { name: '任务结果' });
+    await block.getByText(/EML 工作稿未通过检查/).waitFor();
     assert(!(await block.textContent()).includes(value));
     await checkBridge(false);
   }
@@ -1086,29 +1086,28 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   );
   const assume = (impact) =>
     `Assume(Step(FindStory("签署采购协议"), "signed"), {impact: "${impact}", category: "pricing_and_derivation", summary: "现付不计折扣", rationale: "折扣条件尚待确认。", currentChoice: "不计折扣", alternatives: [{id: "discount", label: "计入折扣", businessEffect: "结算金额减少。"}]})`;
-  await edit(
-    'Assume(Step(FindStory("签署采购协议"), "signed"), {impact:"high",category:"pricing_and_derivation",summary:"汇率锁定在签约日",rationale:"跨币种结算日尚待确认。",currentChoice:"签约日",alternatives:[{id:"payment",label:"付款日",businessEffect:"折算金额可能变化。"}]})',
-  );
+  const inspectSavedModel = () =>
+    editor.evaluate(async (root) => {
+      const result = await window.evidenceAPI.projects.inspectDisk(root);
+      if (!result.success) throw Error(result.error);
+      return result.document;
+    }, workspace);
+  const beforeRemoval = await inspectSavedModel();
+  await edit('Remove(FindStory("签署采购协议"))');
   await thread.getByRole('button', { name: '批准本次修改' }).waitFor();
   await thread.getByRole('button', { name: '取消任务' }).click();
-  await thread.getByText(/操作已停止/).waitFor();
+  await thread.getByText('操作已停止，没有新的保存。').waitFor();
+  assert.deepEqual(await inspectSavedModel(), beforeRemoval);
   await edit(assume('medium'));
   await savedVersion.waitFor();
   await thread.getByRole('button', { name: '收起对话', exact: true }).click();
   await thread.waitFor({ state: 'hidden' });
-  const current = await editor.evaluate(async (root) => {
-    const result = await window.evidenceAPI.projects.inspectDisk(root);
-    if (!result.success) throw Error(result.error);
-    return result.document;
-  }, workspace);
+  const current = await inspectSavedModel();
   const storyId = current.stories.find(
     ({ title }) => title === '签署采购协议',
   ).id;
   const [assumption] = current.assumptions.filter(
     ({ summary }) => summary === '现付不计折扣',
-  );
-  assert(
-    !current.assumptions.some(({ summary }) => summary === '汇率锁定在签约日'),
   );
   assert(!current.entities.some(({ label }) => label === '小林'));
   assert.equal(assumption.impact, 'medium');
@@ -1116,7 +1115,7 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   assert.deepEqual(assumption.targetRefs, [{ storyId, stepId: 'signed' }]);
   const assumptionId = assumption.id;
   checkpoint(
-    'Cancelled high-impact proposal; saved and located a new pending assumption',
+    'Cancelled protected story removal without changes; saved a new pending assumption',
   );
 
   // Renderer and delivery waits are independent of the stdio session timeout.

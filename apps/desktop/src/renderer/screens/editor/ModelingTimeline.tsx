@@ -19,9 +19,12 @@ import {
   CollapsibleTrigger,
   cn,
 } from '@evidence/desktop-ui-kit';
-import type { ModelingConversationState } from './useModelingConversation';
+import type {
+  ModelingActivityResult,
+  ProjectedModelingTurn,
+} from './modelingParts';
 
-type Rows = NonNullable<ModelingConversationState['active']>['activities'];
+type Rows = ProjectedModelingTurn['activities'];
 type Activity = Rows[number];
 type Item = NonNullable<Activity['items']>[number];
 
@@ -77,71 +80,38 @@ function toolStatus(activity: Activity, running: boolean): ToolCardStatus {
   return activity.status === 'failed' ? 'error' : 'ok';
 }
 
-function activityTitle(activity: Activity, running: boolean) {
-  if (activity.status === 'started')
-    return running
-      ? `正在${activity.label}…`
-      : `${activity.label} · 未返回结果`;
-  const detail =
-    activity.detail ??
-    outcomeFor(activity.outcome)?.[0] ??
-    (activity.status === 'failed' ? '执行未成功' : '已完成');
-  return `${activity.label} · ${detail}`;
-}
-
-type Sources = NonNullable<ModelingConversationState['active']>['sources'];
-
-function groupTitle(
-  rows: Rows,
-  sources: Sources,
-  running: boolean,
-  attention: number,
+function activityDetail(
+  activity: Activity,
+  result: ModelingActivityResult | undefined,
+  receiptBacked: boolean,
 ) {
-  const counts = { read: 0, write: 0, check: 0, delivery: 0 };
-  for (const row of rows) {
-    if (row.toolName === 'execute') {
-      let writes = 0;
-      for (const item of row.items ?? []) {
-        if (item.category === 'read') counts.read++;
-        else if (item.category === 'write') writes++;
-      }
-      if (row.outcome === 'committed') counts.write += writes || 1;
-      else if (row.outcome === 'previewed') counts.check++;
-    } else if (toolStatus(row, running) === 'ok' || row.outcome === 'gaps')
-      counts[row.category ?? 'read']++;
+  if (result?.check === 'repaired') return '已自动修正';
+  if (result?.write === 'unknown') return '保存结果待查证';
+  if (activity.outcome === 'previewed') {
+    if (result?.write === 'pending') return '预检通过 · 尚未保存';
+    if (result?.write === 'cancelled') return '预检通过 · 已停止';
+    return '预检通过';
   }
   if (
-    !attention &&
-    !counts.write &&
-    !counts.delivery &&
-    rows.every((row) => row.toolName === 'inspect')
-  ) {
-    const titles = new Set<string>();
-    for (const { source, citation } of sources) {
-      if (!citation || !source.title) continue;
-      titles.add(source.title);
-      if (titles.size > 2) break;
-    }
-    if (titles.size) {
-      const [first, second] = titles;
-      return `查了《${first}》${second ? `、《${second}》` : ''}${titles.size > 2 ? '等' : ''}`;
-    }
+    activity.outcome === 'committed' &&
+    receiptBacked &&
+    result?.write !== 'saved'
+  )
+    return '写入调用已结束';
+  if (activity.outcome === 'needs_approval' || activity.outcome === 'unknown') {
+    if (result?.write === 'saved') return '已确认保存';
+    if (result?.write === 'denied') return '未获批准';
+    if (result?.write === 'cancelled') return '已停止';
   }
   return (
-    [
-      counts.write && `已保存 ${counts.write} 项修改`,
-      counts.read && `查阅 ${counts.read} 次`,
-      counts.check && `检查 ${counts.check} 次`,
-      counts.delivery && `交付检查 ${counts.delivery} 次`,
-      attention && `${attention} 项需关注`,
-    ]
-      .filter(Boolean)
-      .join(' · ') || '查看记录'
+    activity.detail ??
+    outcomeFor(activity.outcome)?.[0] ??
+    (activity.status === 'failed' ? '执行未成功' : '已完成')
   );
 }
 
 const TimelineContext = createContext<{
-  currentId: string | undefined;
+  results: ReadonlyMap<string, ModelingActivityResult>;
   systemList: HTMLOListElement | null;
 } | null>(null);
 
@@ -150,84 +120,31 @@ function isSystemActivity({ toolName }: Activity) {
   return toolName === 'get_state' || toolName === 'read_guide';
 }
 
-function useActivityDisclosure(active: boolean, attention: string[]) {
-  // A manual collapse acknowledges the current issues, not subsequent ones.
-  const [dismissed, dismiss] = useState<Set<string> | null>();
-  const open =
-    dismissed === null ||
-    (dismissed === undefined
-      ? active || attention.length > 0
-      : attention.some((key) => !dismissed.has(key)));
-  return {
-    open,
-    onOpenChange: (open: boolean) => dismiss(open ? null : new Set(attention)),
-  };
-}
-
 export function ModelingTimeline({
   rows,
-  sources,
-  running,
-  cancelled,
+  presentation,
   children,
 }: {
   rows: Rows;
-  sources: Sources;
-  running: boolean;
-  cancelled: boolean;
+  presentation: ProjectedModelingTurn['presentation'];
   children: ReactNode;
 }) {
-  const business: Rows = [];
-  let systemCount = 0;
-  let current: Activity | undefined;
-  let currentSystem: Activity | undefined;
-  const attention: string[] = [];
-  const systemAttention: string[] = [];
-  for (const row of rows) {
-    const system = isSystemActivity(row);
-    if (system) systemCount++;
-    else business.push(row);
-    if (running && row.status === 'started') {
-      if (system) currentSystem = row;
-      else current = row;
-    }
-    const status = toolStatus(row, running);
-    if (status === 'warn' || status === 'error') {
-      const key = `${row.activityId}:${status}:${row.outcome ?? ''}`;
-      attention.push(key);
-      if (system) systemAttention.push(key);
-    }
-  }
-  const currentActivity = current ?? currentSystem;
-  const active = !!currentActivity;
-  const disclosure = useActivityDisclosure(active, attention);
-  const systemDisclosure = useActivityDisclosure(false, systemAttention);
   const [systemList, setSystemList] = useState<HTMLOListElement | null>(null);
-  const currentId = currentActivity?.activityId;
+  const results = presentation.activityResults;
   const context = useMemo(
-    () => ({ currentId, systemList }),
-    [currentId, systemList],
+    () => ({ results, systemList }),
+    [results, systemList],
   );
   if (!rows.length) return null;
 
-  const [only] = business;
-  let label: string;
-  if (cancelled) label = '建模过程 · 已停止';
-  else if (currentActivity) label = activityTitle(currentActivity, true);
-  else if (
-    only &&
-    business.length === 1 &&
-    !systemAttention.length &&
-    !only.items?.some((item) => item.category === 'write')
-  )
-    label = activityTitle(only, running);
-  else label = groupTitle(business, sources, running, attention.length);
+  const systemCount = rows.filter(isSystemActivity).length;
   return (
-    <ToolGroupRoot variant="ghost" data-modeling-timeline="" {...disclosure}>
+    <ToolGroupRoot variant="ghost" data-modeling-timeline="">
       <ToolGroupTrigger
         className="min-h-6 max-w-full rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
-        label={label}
-        active={active}
+        label={
+          presentation.process === 'modeling' ? '查看建模过程' : '查看核对过程'
+        }
       />
       <ToolGroupContent>
         <ol role="list" aria-label="建模活动" className={timelineList}>
@@ -236,7 +153,7 @@ export function ModelingTimeline({
           </TimelineContext.Provider>
           {systemCount > 0 && (
             <li>
-              <Collapsible {...systemDisclosure}>
+              <Collapsible>
                 <CollapsibleTrigger
                   className={cn(
                     'group text-muted-foreground',
@@ -244,11 +161,7 @@ export function ModelingTimeline({
                     triggerClass,
                   )}
                 >
-                  <span>
-                    系统核对 · {systemCount} 项
-                    {systemAttention.length > 0 &&
-                      ` · ${systemAttention.length} 项需关注`}
-                  </span>
+                  <span>系统核对 · {systemCount} 项</span>
                   <ChevronDown aria-hidden className={chevronClass} />
                 </CollapsibleTrigger>
                 <CollapsibleDisclosure>
@@ -356,12 +269,23 @@ export function ModelingActivity({
   engineering: boolean;
 }) {
   const timeline = useContext(TimelineContext);
-  if (timeline?.currentId === activity.activityId) return null;
   const system = timeline !== null && isSystemActivity(activity);
   if (system && !timeline.systemList) return null;
 
-  const status = toolStatus(activity, running);
-  const title = activityTitle(activity, running);
+  const result = timeline?.results.get(activity.activityId);
+  const status =
+    result?.check === 'repaired' || result?.write === 'saved'
+      ? 'ok'
+      : result?.write === 'unknown'
+        ? 'warn'
+        : result?.write === 'cancelled'
+          ? 'cancelled'
+          : toolStatus(activity, running);
+  const detail = activityDetail(activity, result, timeline !== null);
+  const title =
+    activity.status === 'started' && running
+      ? `正在${activity.label}…`
+      : `${activity.label} · ${activity.status === 'started' ? '未返回结果' : detail}`;
   const { items } = activity;
   const commands = activity.toolName === 'execute' ? items : undefined;
   const facts = commands ? undefined : items;
@@ -374,6 +298,7 @@ export function ModelingActivity({
       activity.toolName,
       activity.view,
       activity.outcome,
+      activity.detail !== detail ? activity.detail : undefined,
       activity.durationMs === undefined
         ? undefined
         : `${activity.durationMs} ms`,
@@ -393,7 +318,12 @@ export function ModelingActivity({
     </>
   );
   const row = (
-    <li data-slot="modeling-activity" data-status={status} className="min-w-0">
+    <li
+      data-slot="modeling-activity"
+      data-status={status}
+      data-write-result={result?.write}
+      className="min-w-0"
+    >
       <Collapsible>
         {facts?.length || details ? (
           <>
@@ -430,7 +360,11 @@ export function ModelingActivity({
       {!!commands?.length && (
         <PlanCommands
           items={commands}
-          committed={activity.outcome === 'committed'}
+          committed={
+            timeline
+              ? result?.write === 'saved'
+              : activity.outcome === 'committed'
+          }
           status={status}
           engineering={engineering}
         />

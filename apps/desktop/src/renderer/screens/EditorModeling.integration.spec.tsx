@@ -205,9 +205,20 @@ describe('modeling conversation', () => {
           emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
       });
     emitEvents(events.slice(0, 2));
-    expect(await region.findByText(/正在查阅《修理与返还》指南/)).toBeVisible();
+    expect(await region.findByText('正在核对建模要求…')).toBeVisible();
+    expect(
+      region.getByRole('button', { name: '查看核对过程', expanded: false }),
+    ).toBeVisible();
+    fireEvent.click(region.getByRole('button', { name: '收起对话' }));
+    expect(
+      region.getByRole('button', { name: '正在核对建模要求…' }),
+    ).toBeVisible();
     emitEvents(events.slice(2, -1));
-    expect(await region.findByText(/正在核对业务来源/)).toBeVisible();
+    fireEvent.click(
+      await region.findByRole('button', { name: '正在核对业务流程…' }),
+    );
+    expect(await region.findByText('正在核对业务流程…')).toBeVisible();
+    expect(region.queryByText('正在核对建模要求…')).toBeNull();
     expect(await region.findByText(/回答草稿/)).toBeVisible();
     expect(await region.findByText('正在核对付款状态……')).toBeVisible();
     act(() =>
@@ -219,6 +230,7 @@ describe('modeling conversation', () => {
     );
     expect(await region.findByText('已核实付款申请。')).toBeVisible();
     expect(region.queryByText(/回答草稿|正在核对付款状态/)).toBeNull();
+    expect(region.queryByText('正在核对业务流程…')).toBeNull();
   });
 
   it.each([
@@ -301,6 +313,7 @@ describe('modeling conversation', () => {
       turnId,
       base: { revision: live.revision, digest: 'a'.repeat(64) },
     };
+    const operationId = crypto.randomUUID();
     const activity = {
       ...common,
       kind: 'task.activity' as const,
@@ -330,6 +343,7 @@ describe('modeling conversation', () => {
         category: 'write',
         toolName: 'execute',
         callId: 'explicit-write',
+        operationId,
         label: '核对 2 项建模调整',
         outcome: 'committed',
         items: [
@@ -375,6 +389,25 @@ describe('modeling conversation', () => {
       {
         ...common,
         sequence: 7,
+        kind: 'model.committed',
+        operationId,
+        checkpoint: { kind: 'checkpoint', id: 'published-sampling' },
+        changes: [{ kind: 'entity', id: 'lab' }],
+        checks: [],
+      },
+      {
+        ...common,
+        sequence: 8,
+        kind: 'rehearsal.finished',
+        mode: 'replay',
+        passed: false,
+        compiledCount: 1,
+        totalCount: 2,
+        gaps: [{ code: 'missing.sample', message: '尚未确认复核方。' }],
+      },
+      {
+        ...common,
+        sequence: 9,
         kind: 'task.finished',
         status: 'completed',
         saved: true,
@@ -385,12 +418,16 @@ describe('modeling conversation', () => {
       for (const event of events)
         emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
     });
-    expect(
-      await region.findByRole('button', {
-        name: '已保存 2 项修改 · 查阅 1 次 · 检查 1 次 · 交付检查 1 次 · 1 项需关注',
-        expanded: true,
-      }),
-    ).toBeVisible();
+    const process = await region.findByRole('button', {
+      name: '查看建模过程',
+      expanded: false,
+    });
+    const saved = region.getByRole('region', {
+      name: `已保存版本 ${common.base.revision}`,
+    });
+    expect(saved).toBeVisible();
+    expect(within(saved).getByText('尚未确认复核方。')).toBeVisible();
+    fireEvent.click(process);
     const duplicate = region.getByText('预检模型修改 · 已有相同的检查结果');
     expect(duplicate).toBeVisible();
     expect(duplicate.closest('li')).toHaveAttribute('data-status', 'ok');
@@ -410,6 +447,144 @@ describe('modeling conversation', () => {
     expect(region.queryByText(/inspect|topology|execute/)).toBeNull();
   });
 
+  it.each([true, false])(
+    'folds autonomous repairs without contradicting the result (saved: %s)',
+    async (saved) => {
+      const { region, common, publish } = await beginPauseTest('梳理质检流程');
+      publish([{ ...common, sequence: 1, kind: 'task.started', mode: 'W' }]);
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const operationId = crypto.randomUUID();
+        const sequence = 2 + attempt * 3;
+        const activity = {
+          ...common,
+          kind: 'task.activity',
+          phase: 'tool',
+          category: 'write',
+          activityId: crypto.randomUUID(),
+          callId: `attempt-${attempt}`,
+          label: attempt ? '修正工作稿' : '提交模型修改',
+          toolName: 'execute',
+          view: attempt ? 'repair' : 'apply',
+        } as const;
+        publish([
+          { ...activity, sequence, status: 'started' },
+          {
+            ...common,
+            sequence: sequence + 1,
+            kind: 'task.blocked',
+            reason: 'invalid',
+            operationId,
+          },
+          {
+            ...activity,
+            sequence: sequence + 2,
+            status: 'failed',
+            operationId,
+            outcome: 'invalid',
+            detail: '工作稿未通过检查',
+          },
+        ]);
+      }
+      const disclosure = region.getByRole('button', {
+        name: '查看建模过程',
+        expanded: false,
+      });
+      expect(disclosure).toBeVisible();
+      expect(region.getByText('正在完善业务流程…')).toBeVisible();
+      expect(region.queryByRole('region', { name: '任务结果' })).toBeNull();
+      const operationId = crypto.randomUUID();
+      const savedBase = {
+        revision: common.base.revision + 1,
+        digest: 'b'.repeat(64),
+      };
+      publish([
+        {
+          ...common,
+          sequence: 14,
+          kind: 'draft.checked',
+          operationId,
+          diff: [],
+          impact: [],
+          gaps: [],
+          requiredApprovals: [],
+        },
+        {
+          ...common,
+          sequence: 15,
+          kind: 'task.activity',
+          phase: 'tool',
+          category: 'write',
+          activityId: crypto.randomUUID(),
+          callId: 'final-repair',
+          operationId,
+          label: '核对业务模型',
+          toolName: 'execute',
+          view: 'repair',
+          status: 'completed',
+          outcome: 'previewed',
+          detail: '预检通过，未保存',
+        },
+      ]);
+      expect(region.getByText('正在检查模型变更…')).toBeVisible();
+      if (saved)
+        publish([
+          {
+            ...common,
+            base: savedBase,
+            sequence: 16,
+            kind: 'model.committed',
+            operationId,
+            checkpoint: { kind: 'checkpoint', id: 'inspection-saved' },
+            changes: [{ kind: 'story', id: 'inspection' }],
+            checks: [],
+          },
+        ]);
+      publish([
+        {
+          ...common,
+          base: saved ? savedBase : common.base,
+          sequence: saved ? 17 : 16,
+          kind: 'task.finished',
+          status: 'completed',
+          answer: '已核对质检流程。',
+          saved,
+          verified: false,
+        },
+      ]);
+      if (saved) {
+        expect(
+          await region.findByRole('region', {
+            name: `已保存版本 ${savedBase.revision}`,
+          }),
+        ).toBeVisible();
+      } else {
+        expect(await region.findByText('预检差异 · 未保存')).toBeVisible();
+        expect(region.queryByRole('region', { name: /已保存版本/ })).toBeNull();
+        expect(region.queryByText(/中断/)).toBeNull();
+      }
+      expect(region.queryByRole('region', { name: '任务结果' })).toBeNull();
+      expect(region.queryByText(/项需关注/)).toBeNull();
+      expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(disclosure);
+      const history = within(region.getByRole('list', { name: '建模活动' }));
+      expect(history.getAllByText(/已自动修正/)).toHaveLength(4);
+      expect(
+        history.getByText(
+          saved
+            ? '核对业务模型 · 预检通过'
+            : '核对业务模型 · 预检通过 · 尚未保存',
+        ),
+      ).toBeVisible();
+      if (saved) expect(history.queryByText(/未保存/)).toBeNull();
+      fireEvent.click(screen.getByRole('radio', { name: '工程视角' }));
+      fireEvent.click(
+        history.getByRole('button', { name: '提交模型修改 · 已自动修正' }),
+      );
+      expect(
+        history.getByText(/apply · invalid · 工作稿未通过检查/),
+      ).toBeVisible();
+    },
+  );
   it('explains an invalid tool request without obscuring a completed save', async () => {
     const { region, common, mode, publish } =
       await beginPauseTest('请检查付款后如何开通权限');
@@ -452,8 +627,14 @@ describe('modeling conversation', () => {
         verified: false,
       },
     ]);
-    const notice = await region.findByRole('region', { name: '待处理' });
+    const notice = await region.findByRole('region', { name: '任务结果' });
     expect(notice).toHaveTextContent('系统请求格式不符，操作中断了。');
+    fireEvent.click(
+      region.getByRole('button', { name: '查看建模过程', expanded: false }),
+    );
+    fireEvent.click(
+      region.getByRole('button', { name: '系统核对 · 1 项', expanded: false }),
+    );
     expect(
       await region.findByText('查阅建模语法 · 系统请求格式不符'),
     ).toBeVisible();
@@ -495,7 +676,7 @@ describe('modeling conversation', () => {
           verified: false,
         },
       ]);
-      const notice = await region.findByRole('region', { name: '待处理' });
+      const notice = await region.findByRole('region', { name: '任务结果' });
       expect(notice).toHaveTextContent(
         '本轮达到 AI 的信息处理上限，暂时无法继续。',
       );
@@ -607,6 +788,128 @@ describe('modeling conversation', () => {
     },
   );
 
+  it('updates the approval history from unknown to verified without another tool call', async () => {
+    const { region, common, publish } = await beginPauseTest('更新核对流程');
+    const operationId = crypto.randomUUID();
+    const activity = {
+      ...common,
+      kind: 'task.activity',
+      activityId: crypto.randomUUID(),
+      callId: 'apply-for-approval',
+      phase: 'tool',
+      label: '核对业务调整',
+      toolName: 'execute',
+      view: 'apply',
+    } as const;
+    const finish = {
+      ...common,
+      kind: 'task.finished',
+      status: 'blocked',
+      saved: false,
+      verified: false,
+    } as const;
+    publish([
+      { ...common, sequence: 1, kind: 'task.started', mode: 'W' },
+      { ...activity, sequence: 2, status: 'started' },
+      {
+        ...common,
+        sequence: 3,
+        kind: 'draft.checked',
+        operationId,
+        diff: [],
+        impact: [],
+        gaps: [],
+        requiredApprovals: [],
+      },
+      {
+        ...common,
+        sequence: 4,
+        kind: 'task.blocked',
+        reason: 'approval',
+        operationId,
+        proposal: {
+          operationId,
+          base: common.base,
+          digest: 'b'.repeat(64),
+          expires: Date.now() + 60_000,
+          proposalRef: { kind: 'proposal', id: 'approval-to-verify' },
+          diff: [],
+          impact: [],
+        },
+      },
+      {
+        ...activity,
+        sequence: 5,
+        status: 'completed',
+        operationId,
+        outcome: 'needs_approval',
+        detail: '等待批准',
+      },
+      { ...finish, sequence: 6 },
+    ]);
+    fireEvent.click(
+      await region.findByRole('button', {
+        name: '查看建模过程',
+        expanded: false,
+      }),
+    );
+    const history = within(region.getByRole('list', { name: '建模活动' }));
+    expect(history.getByText('核对业务调整 · 等待批准')).toBeVisible();
+    publish([
+      {
+        ...common,
+        sequence: 7,
+        kind: 'task.blocked',
+        reason: 'unknown',
+        operationId,
+        operationRef: { kind: 'operation', id: operationId },
+      },
+      { ...finish, sequence: 8 },
+    ]);
+    expect(
+      await region.findByRole('button', { name: '查证原操作' }),
+    ).toBeVisible();
+    expect(history.getByText('核对业务调整 · 保存结果待查证')).toBeVisible();
+    expect(history.queryByText('核对业务调整 · 等待批准')).toBeNull();
+    expect(region.queryByRole('button', { name: '批准本次修改' })).toBeNull();
+    expect(region.queryByRole('region', { name: /已保存版本/ })).toBeNull();
+
+    const savedBase = {
+      revision: common.base.revision + 1,
+      digest: 'c'.repeat(64),
+    };
+    publish([
+      {
+        ...common,
+        sequence: 9,
+        base: savedBase,
+        kind: 'model.committed',
+        operationId,
+        changes: [{ kind: 'story', id: 'checked-flow' }],
+        checkpoint: { kind: 'checkpoint', id: 'verified-checkpoint' },
+        checks: [],
+      },
+      {
+        ...finish,
+        sequence: 10,
+        base: savedBase,
+        status: 'completed',
+        saved: true,
+      },
+    ]);
+    expect(
+      await region.findByRole('region', {
+        name: `已保存版本 ${savedBase.revision}`,
+      }),
+    ).toBeVisible();
+    expect(history.getByText('核对业务调整 · 已确认保存')).toBeVisible();
+    expect(region.queryByRole('button', { name: '查证原操作' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: '工程视角' }));
+    fireEvent.click(
+      history.getByRole('button', { name: '核对业务调整 · 已确认保存' }),
+    );
+    expect(history.getByText(/needs_approval · 等待批准/)).toBeVisible();
+  });
   it('restores concurrent reads once in start order and annotates only the verified occurrence', async () => {
     const api = readyProject(createDesktopStoryFixture());
     const taskId = crypto.randomUUID();
@@ -680,7 +983,9 @@ describe('modeling conversation', () => {
     expect(await region.findByText('相同值、相同值[1]。')).toBeVisible();
     const sources = within(region.getByRole('region', { name: '来源' }));
     expect(sources.getAllByRole('button')[0]).toHaveTextContent(/\[1\].*乙/);
-    fireEvent.click(region.getByRole('button', { name: '查了《甲》、《乙》' }));
+    fireEvent.click(
+      region.getByRole('button', { name: '查看核对过程', expanded: false }),
+    );
     expect(
       (await region.findAllByText(/^读取[甲乙]/)).map((n) => n.textContent),
     ).toEqual(['读取甲 · 第一份', '读取乙 · 第二份']);
@@ -823,12 +1128,12 @@ describe('modeling conversation', () => {
         }),
       ),
     );
-    await waitFor(() =>
-      expect(
-        screen.getByRole('button', { name: '确认经办授权事实' }),
-      ).toBeDisabled(),
-    );
-    expect(screen.getByText('版本变了，这份修改不能再保存。')).toBeVisible();
+    expect(
+      await screen.findByText(/模型版本已变化，之前的检查和批准请求已失效/),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: '确认经办授权事实' }),
+    ).toBeNull();
     expect(decide).toHaveBeenCalledTimes(1);
   });
 

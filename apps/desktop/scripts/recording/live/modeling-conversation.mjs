@@ -985,14 +985,26 @@ async function perform({ page, workspace, report, config, signal, journal }) {
             'warn',
           );
           const group = timelines.filter({ has: row }).last();
-          await group.locator(row).first().waitFor({ timeout: 3000 });
+          const summary = group.getByRole('button', {
+            name: '查看建模过程',
+            exact: true,
+          });
+          await summary.waitFor({ timeout: 5000 });
           requireResult(
-            !/已保存 \d+ 项修改/.test(await group.innerText()),
+            (await summary.getAttribute('aria-expanded')) === 'false',
+            '待审批的建模过程未默认折叠。',
+          );
+          await summary.click();
+          const plan = group.locator(row).first();
+          await plan.waitFor({ timeout: 3000 });
+          requireResult(
+            (await plan.getAttribute('data-write-result')) === 'pending' &&
+              (await assistant
+                .getByRole('region', { name: /^已保存版本 \d+$/ })
+                .count()) === 0,
             '待审批计划被计为已保存。',
           );
-          await group
-            .locator('[data-slot="tool-group-trigger"]')
-            .scrollIntoViewIfNeeded();
+          await summary.scrollIntoViewIfNeeded();
           await delay(750);
           await screenshot(`${name}-activity`);
           requireResult(
@@ -1198,10 +1210,13 @@ async function perform({ page, workspace, report, config, signal, journal }) {
         const verifyPlan = name === 'lease' || name === 'domain';
         const inspectPlan = verifyPlan || name === 'party';
         const activity = events.find(
-          ({ kind, toolName, view, outcome, status, items }) => {
+          ({ kind, toolName, view, outcome, status, items, operationId }) => {
             if (kind !== 'task.activity' || !items?.length) return false;
             return inspectPlan
-              ? toolName === 'execute' && outcome === 'committed'
+              ? toolName === 'execute' &&
+                  receipt.singleVerifiedCommit &&
+                  operationId === commits[0].operationId &&
+                  ['committed', 'previewed', 'needs_approval'].includes(outcome)
               : view === 'sources' &&
                   status === 'completed' &&
                   (name !== 'total' ||
@@ -1214,14 +1229,34 @@ async function perform({ page, workspace, report, config, signal, journal }) {
             ? '未展示已提交的建模调整。'
             : '未展示实际读取的业务凭证和字段。',
         );
-        const title = `${activity.label} · ${activity.detail ?? (inspectPlan ? '已保存' : '已核对')}`;
+        const detail =
+          activity.outcome === 'previewed' && inspectPlan
+            ? '预检通过'
+            : activity.outcome === 'needs_approval' && inspectPlan
+              ? '已确认保存'
+              : (activity.detail ?? (inspectPlan ? '已保存' : '已核对'));
+        const title = `${activity.label} · ${detail}`;
         const row = activityRow(page, title, 'ok');
         const group = timelines.filter({ has: row }).last();
         const body = group.locator(row).first();
-        const summary = group.locator('[data-slot="tool-group-trigger"]');
+        const summary = group.getByRole('button', {
+          name: inspectPlan ? '查看建模过程' : '查看核对过程',
+          exact: true,
+        });
         await summary.waitFor({ timeout: 5000 });
-        if ((await summary.getAttribute('aria-expanded')) !== 'true')
-          await summary.click();
+        requireResult(
+          (await summary.getAttribute('aria-expanded')) === 'false',
+          '任务结束后未默认折叠过程记录。',
+        );
+        await summary.click();
+        if (inspectPlan) {
+          await body.waitFor({ timeout: 3000 });
+          requireResult(
+            (await body.getAttribute('data-write-result')) === 'saved' &&
+              receipt.savedCardVisible,
+            '建模操作未关联到已查证的保存结果。',
+          );
+        }
         const commands = body.locator('[data-slot="modeling-command"]');
         if (verifyPlan) {
           const writes = activity.items.filter((i) => i.category === 'write');
@@ -1235,12 +1270,6 @@ async function perform({ page, workspace, report, config, signal, journal }) {
             '实际调整与保存的每个命令不一致。',
           );
           receipt.operatorCount = writes.length;
-          requireResult(
-            (await summary.innerText()).includes(
-              `已保存 ${receipt.operatorCount} 项修改`,
-            ),
-            '完成的建模调整数与提交不一致。',
-          );
         } else if (!inspectPlan) {
           const card = body.getByRole('button', { name: title, exact: true });
           if ((await card.getAttribute('aria-expanded')) !== 'true')
@@ -1405,10 +1434,11 @@ async function perform({ page, workspace, report, config, signal, journal }) {
         replay.compiledCount === 1;
       requireResult(
         report.reopenedReplay,
-        '重新打开后签约故事正式回放未通过。',
+        '重新打开后签约故事模型回放未通过。',
       );
       await thread
-        .getByText(/正式回放.*通过/)
+        .getByRole('region', { name: '演练结果' })
+        .getByText('模型回放通过 · 1/1 步', { exact: true })
         .first()
         .waitFor();
       await screenshot('replayed');

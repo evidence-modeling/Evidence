@@ -672,15 +672,15 @@ it('retries a failed review question under its original read-only target', async
     { kind: 'task.blocked', reason: 'failed', code: 'provider_error' },
     { kind: 'task.finished', status: 'failed', saved: false, verified: false },
   ]);
-  await composer.findByRole('button', { name: '重新核对' });
+  await composer.findByRole('button', { name: '重新查询' });
   fireEvent.click(
     (await card(secondName)).getByRole('button', { name: '继续讨论' }),
   );
-  expect(composer.queryByRole('button', { name: '重新核对' })).toBeNull();
+  expect(composer.queryByRole('button', { name: '重新查询' })).toBeNull();
   fireEvent.click(
     (await card(firstName)).getByRole('button', { name: '继续讨论' }),
   );
-  fireEvent.click(await composer.findByRole('button', { name: '重新核对' }));
+  fireEvent.click(await composer.findByRole('button', { name: '重新查询' }));
   await waitFor(() => expect(requests.starts).toHaveLength(2));
   const original = requests.starts[0]!;
   expect(requests.starts[1]).toMatchObject({

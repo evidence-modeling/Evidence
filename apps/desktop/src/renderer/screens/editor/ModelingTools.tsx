@@ -105,8 +105,10 @@ export function ToolEditor({
   const eml = tool === 'eml';
   const disabled =
     unavailable || (eml ? mode !== 'W' || !program.trim() : !omitted.length);
+  const previewDisabled = disabled || !chat.canPrecheckEml(program);
+  const applyDisabled = disabled || (eml && chat.emlNeedsFacts);
   function submit(intent: 'preview' | 'apply') {
-    if (disabled) return;
+    if (intent === 'preview' ? previewDisabled : applyDisabled) return;
     begin(
       eml
         ? { kind: 'eml', program, intent }
@@ -173,18 +175,27 @@ export function ToolEditor({
             ))}
         </fieldset>
       )}
+      {eml && chat.emlNeedsFacts && (
+        <p className="text-xs text-muted-foreground">
+          请补齐工作稿中的业务依据，再重新预检。
+        </p>
+      )}
       <div className="flex flex-wrap justify-end gap-2">
         {eml && (
           <Button
             size="sm"
             variant="outline"
-            disabled={disabled}
+            disabled={previewDisabled}
             onClick={() => submit('preview')}
           >
             预检（未保存）
           </Button>
         )}
-        <Button size="sm" disabled={disabled} onClick={() => submit('apply')}>
+        <Button
+          size="sm"
+          disabled={applyDisabled}
+          onClick={() => submit('apply')}
+        >
           {eml ? '申请提交' : '进行假设推演'}
         </Button>
       </div>

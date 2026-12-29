@@ -1,10 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import type { ThreadMessageLike } from '@evidence/desktop-ui-chat';
 import type { AttributeAST } from '@evidence/schema';
-import { projectModelingTurn } from './modelingParts';
+import {
+  projectModelingTurn,
+  type ProjectedModelingTurn,
+} from './modelingParts';
+import {
+  blockedOperation,
+  modelingDecisions,
+  operationAtBase,
+  type ModelingDecisions,
+} from './modelingReceipts';
 import {
   MODELING_WORKBENCH_VERSION,
+  sameModelingBase,
   ModelingSourceLocationSchema,
   ModelingWorkbenchEventSchema,
   ModelingWorkbenchSelectionSchema,
@@ -130,26 +140,41 @@ function describe(action: Action, steps: ConversationScope['steps']) {
   }
 }
 
-function summarize(current: ModelingWorkbenchEvent[]) {
+type TurnEvent<K extends ModelingWorkbenchEvent['kind']> = Extract<
+  ModelingWorkbenchEvent,
+  { kind: K }
+>;
+type SourceEvent = TurnEvent<'source.resolved'>;
+type SourceRow = {
+  event: SourceEvent;
+  source: SourceEvent['sources'][number];
+  citation?: number;
+};
+export interface ModelingTurn {
+  finished: TurnEvent<'task.finished'> | undefined;
+  response: TurnEvent<'task.finished'> | undefined;
+  answer: string | undefined;
+  decisions: ModelingDecisions;
+  blockers: TurnEvent<'task.blocked'>[];
+  blocked: TurnEvent<'task.blocked'> | undefined;
+  activities: TurnEvent<'task.activity'>[];
+  commits: TurnEvent<'model.committed'>[];
+  previews: TurnEvent<'draft.checked'>[];
+  rehearsals: TurnEvent<'rehearsal.finished'>[];
+  preview: TurnEvent<'draft.checked'> | undefined;
+  commit: TurnEvent<'model.committed'> | undefined;
+  rehearsal: TurnEvent<'rehearsal.finished'> | undefined;
+  sources: SourceRow[];
+}
+
+export function summarizeModelingTurn(
+  current: readonly ModelingWorkbenchEvent[],
+): ModelingTurn {
   const finished = current.findLast((event) => event.kind === 'task.finished');
-  const lastBlock = current.findLast((event) => event.kind === 'task.blocked');
-  const blocked =
-    (finished &&
-      lastBlock &&
-      finished.sequence > lastBlock.sequence &&
-      (finished.status === 'completed' || finished.status === 'cancelled')) ||
-    (lastBlock &&
-      current.some(
-        (e) =>
-          e.kind === 'model.committed' &&
-          e.sequence > lastBlock.sequence &&
-          e.operationId ===
-            (lastBlock.operationId ?? lastBlock.proposal?.operationId),
-      ))
-      ? undefined
-      : lastBlock;
+  const decisions = modelingDecisions(current);
   const response = current.findLast(
-    (event) => event.kind === 'task.finished' && !!event.answer,
+    (event): event is TurnEvent<'task.finished'> =>
+      event.kind === 'task.finished' && !!event.answer,
   );
   const preview = current.findLast((event) => event.kind === 'draft.checked');
   const commit = current.findLast((event) => event.kind === 'model.committed');
@@ -162,55 +187,38 @@ function summarize(current: ModelingWorkbenchEvent[]) {
   >();
   for (const event of current)
     if (event.kind === 'task.activity') calls.set(event.activityId, event);
-  const activities = [...calls.values()].map((activity) => {
-    if (
-      !activity.operationId ||
-      !['needs_approval', 'unknown'].includes(activity.outcome ?? '')
-    )
-      return activity;
-    const receipt = current.findLast(
-      (e) =>
-        (e.kind === 'model.committed' || e.kind === 'task.blocked') &&
-        e.operationId === activity.operationId,
+  const activities = [...calls.values()];
+  const identifiedInvalid = new Set<string>();
+  for (const activity of activities)
+    if (activity.outcome === 'invalid' && activity.operationId)
+      identifiedInvalid.add(operationAtBase(activity, activity.operationId));
+  const blockers = decisions.pending.filter((block) => {
+    if (block.reason !== 'invalid') return true;
+    if (!finished || finished.sequence < block.sequence) return false;
+    // Older retained activities lacked IDs for failures. Keep that history
+    // without claiming a repair or showing each attempt as a current blocker.
+    const id = blockedOperation(block);
+    return (
+      (finished.status !== 'completed' && block === decisions.pending.at(-1)) ||
+      (!!id && identifiedInvalid.has(operationAtBase(block, id)))
     );
-    if (receipt?.kind === 'model.committed')
-      return {
-        ...activity,
-        status: 'completed' as const,
-        outcome: 'committed',
-        detail: '已保存',
-      };
-    if (receipt?.kind === 'task.blocked' && receipt.reason === 'denied')
-      return {
-        ...activity,
-        status: 'failed' as const,
-        outcome: 'denied',
-        detail: '未获批准，未保存',
-      };
-    if (
-      finished?.status === 'cancelled' &&
-      activity.outcome === 'needs_approval'
-    )
-      return { ...activity, outcome: 'cancelled', detail: '已取消，未保存' };
-    return activity;
   });
-  const citations =
-    response?.kind === 'task.finished' ? response.cited : undefined;
-  const sources: {
-    event: Extract<ModelingWorkbenchEvent, { kind: 'source.resolved' }>;
-    source: Extract<
-      ModelingWorkbenchEvent,
-      { kind: 'source.resolved' }
-    >['sources'][number];
-    citation?: number;
-  }[] = [];
+  // Approval still uses the task's single live proposal. Unknown operations
+  // stay independently visible and can be verified by their original ref.
+  const blocked =
+    blockers.findLast((event) => event.proposal) ??
+    blockers.findLast((event) => event.operationRef) ??
+    blockers.at(-1);
+  const citations = response?.cited;
+  const sources: SourceRow[] = [];
   for (const event of current) {
     if (event.kind !== 'source.resolved') continue;
     for (const source of event.sources) {
       const index =
         citations &&
-        event.base.digest === response?.base.digest &&
-        event.base.revision === response.base.revision
+        response &&
+        event.taskId === response.taskId &&
+        sameModelingBase(event.base, response.base)
           ? citations.findIndex(
               (c) =>
                 c.ref.id === source.ref.id &&
@@ -228,7 +236,10 @@ function summarize(current: ModelingWorkbenchEvent[]) {
 
   return {
     finished,
-    answer: response?.kind === 'task.finished' ? response.answer : undefined,
+    response,
+    answer: response?.answer,
+    decisions,
+    blockers,
     activities,
     commits: current.filter((event) => event.kind === 'model.committed'),
     previews: current.filter((event) => event.kind === 'draft.checked'),
@@ -240,8 +251,6 @@ function summarize(current: ModelingWorkbenchEvent[]) {
     sources,
   };
 }
-
-export type ModelingTurn = ReturnType<typeof summarize>;
 
 function transcript(
   events: ModelingWorkbenchEvent[],
@@ -259,12 +268,12 @@ function transcript(
   if (last && !groups.has(last.id)) groups.set(last.id, []);
   const byId = new Map(requests.map((r) => [r.id, r]));
   const messages: ThreadMessageLike[] = [];
-  const turns = new Map<string, ReturnType<typeof projectModelingTurn>>();
+  const turns = new Map<string, ProjectedModelingTurn>();
   const latest = last?.id ?? events.at(-1)?.turnId;
   for (const [id, group] of groups) {
     const request = byId.get(id);
     const turn = projectModelingTurn(
-      summarize(group),
+      summarizeModelingTurn(group),
       group,
       busy && id === latest,
       hasDraft && id === latest,
@@ -303,9 +312,16 @@ export function useModelingConversation(
     steps,
   } = scope;
 
-  const [requests, setRequests] = useState<Request[]>([]);
+  const [requests, setRequests] = useState<(Request & { mayWrite: boolean })[]>(
+    [],
+  );
   const [error, setError] = useState('');
   const [deciding, setDeciding] = useState(false);
+  const resolving = useRef(false);
+  type ReceiptAnchor = { turnId: string; sequence: number };
+  const [unconfirmed, setUnconfirmed] = useState<ReceiptAnchor>();
+  const [decision, setDecision] = useState<ReceiptAnchor>();
+  const refreshTask = useRef<(id: string) => Promise<void>>(undefined);
   // A task key binds an active grant, not the read-only conversation archive.
   const storage = `modeling-task:${handle}`;
   const [task, setTask] = useState<Task | undefined>(() => {
@@ -324,6 +340,12 @@ export function useModelingConversation(
   const starting = useRef(false);
   const [discardedReview, setDiscardedReview] = useState<string>();
   const localTurn = useRef<LocalTurn | undefined>(undefined);
+  const submittedEml = useRef<{
+    taskId: string;
+    turnId: string;
+    program: string;
+    factsRevision?: number;
+  }>(undefined);
   const streamRef = useRef<ModelingEventStream>({
     taskId: task?.id ?? '',
     sequence: 0,
@@ -339,6 +361,18 @@ export function useModelingConversation(
     revision: number;
     mode: Task['mode'];
   }>();
+  const [recoveryDraft, setRecoveryDraft] = useState<{
+    id: string;
+    text: string;
+    turnId: string;
+    revision: number;
+    selection: ConversationScope['selection'];
+    mode: Task['mode'];
+  }>();
+  const discardRecoveryDraft = useCallback(
+    () => setRecoveryDraft(undefined),
+    [],
+  );
   function clearDraft() {
     if (streamRef.current.draft) {
       streamRef.current = { ...streamRef.current, draft: undefined };
@@ -369,32 +403,20 @@ export function useModelingConversation(
     localTurn.current = undefined;
     turn.onResult?.(!!turn.committed);
   }
-  function settleFinishedTurn() {
-    const turn = localTurn.current;
-    if (!turn) return;
-    const events = streamRef.current.events;
-    const finished = events.findLast(
-      (event) => event.turnId === turn.id && event.kind === 'task.finished',
-    );
-    if (finished?.kind !== 'task.finished') return;
-    const blocked = events.findLast(
-      (event) => event.turnId === turn.id && event.kind === 'task.blocked',
-    );
-    if (
-      !turn.committed &&
-      finished.status !== 'cancelled' &&
-      blocked?.kind === 'task.blocked' &&
-      (blocked.proposal || blocked.operationRef)
-    )
-      return;
-    settleLocalTurn();
-  }
   useEffect(() => {
     let mounted = true;
     let refreshing = false;
     const pending = new Map<number, ModelingEventStream['events'][number]>();
     let disconnected = !connected;
-    const noteCommit = (event: ModelingWorkbenchEvent) => {
+    const noteLocalEvent = (event: ModelingWorkbenchEvent) => {
+      const eml = submittedEml.current;
+      if (
+        event.kind === 'task.blocked' &&
+        event.reason === 'facts' &&
+        eml?.taskId === event.taskId &&
+        eml.turnId === event.turnId
+      )
+        eml.factsRevision = event.base.revision;
       const turn = localTurn.current;
       if (
         event.kind !== 'model.committed' ||
@@ -429,7 +451,7 @@ export function useModelingConversation(
         streamRef.current = restoreModelingEvents(streamRef.current, snapshot);
         // Only newly recovered events from a locally started turn can land.
         for (const event of streamRef.current.events) {
-          if (event.sequence > receivedThrough) noteCommit(event);
+          if (event.sequence > receivedThrough) noteLocalEvent(event);
         }
         for (const [sequence, event] of pending) {
           if (event.taskId !== id || sequence <= streamRef.current.sequence)
@@ -442,11 +464,10 @@ export function useModelingConversation(
             streamRef.current,
             event,
           ).state;
-          noteCommit(event);
+          noteLocalEvent(event);
         }
         setStream(streamRef.current);
         const last = streamRef.current.events.at(-1);
-        settleFinishedTurn();
         starting.current = false;
         setBusy(
           last
@@ -464,13 +485,13 @@ export function useModelingConversation(
             sessionStorage.removeItem(storage);
           }
           clearDraft();
-          settleLocalTurn();
           setError('无法恢复任务状态；没有重发原操作。');
         }
       } finally {
         refreshing = false;
       }
     };
+    refreshTask.current = refresh;
     const remove = projects.onRuntimeEvent((raw) => {
       const envelope = raw as {
         sessionId?: string;
@@ -484,8 +505,10 @@ export function useModelingConversation(
         settleLocalTurn();
         clearDraft();
         setSupplement(undefined);
+        setRecoveryDraft(undefined);
         starting.current = false;
         setBusy(false);
+        resolving.current = false;
         setDeciding(false);
         return;
       }
@@ -518,23 +541,18 @@ export function useModelingConversation(
       if (next.state !== streamRef.current) {
         streamRef.current = next.state;
         setStream(next.state);
-        noteCommit(event);
+        noteLocalEvent(event);
         if (event.kind === 'task.started') setBusy(true);
         if (event.kind === 'task.finished') {
           starting.current = false;
           setBusy(false);
         }
-        if (
-          event.kind === 'task.finished' ||
-          event.kind === 'task.blocked' ||
-          event.kind === 'model.committed'
-        )
-          settleFinishedTurn();
       }
     });
     if (connected && taskRef.current) void refresh(taskRef.current.id);
     return () => {
       mounted = false;
+      refreshTask.current = undefined;
       remove();
     };
   }, [connected, handle, projects, storage]);
@@ -551,13 +569,76 @@ export function useModelingConversation(
     [archive, stream.events, requests, busy, hasDraft],
   );
   const active = latest ? turns.get(latest) : undefined;
-  const proposal = active?.blocked?.proposal;
+  const blocker = active?.blocked;
+  const card = blocker?.proposal;
+  const [expiredProposal, setExpiredProposal] = useState<string>();
+  useEffect(() => {
+    if (!card || card.expires <= Date.now()) return;
+    const timer = setTimeout(
+      () => setExpiredProposal(card.proposalRef.id),
+      card.expires - Date.now(),
+    );
+    return () => clearTimeout(timer);
+  }, [card]);
+  const proposalExpired =
+    !!card &&
+    (card.expires <= Date.now() || expiredProposal === card.proposalRef.id);
+  const proposalStale = !!card && card.base.revision !== revision;
+  const proposal = proposalExpired || proposalStale ? undefined : card;
+  const request = requests.at(-1);
+  const mayWrite =
+    request?.id === latest ? request?.mayWrite : task?.mode === 'W';
+  const hasOperationRef = !!active?.blockers.some(
+    (block) => block.operationRef,
+  );
+  const unverifiedWorkspace = !!active?.blockers.some(
+    (block) =>
+      block.reason === 'unknown' ||
+      block.code === 'workspace.uncertain' ||
+      block.code === 'workspace.unknown',
+  );
+  const unknown = hasOperationRef || (unverifiedWorkspace && !!mayWrite);
+  const finishSequence = active?.finished?.sequence ?? 0;
+  const missingReceipt =
+    !!unconfirmed &&
+    unconfirmed.turnId === latest &&
+    finishSequence <= unconfirmed.sequence;
+  const awaitingDecision =
+    !!decision &&
+    decision.turnId === latest &&
+    finishSequence <= decision.sequence;
+  useEffect(() => {
+    const turn = localTurn.current;
+    if (
+      !turn ||
+      turn.id !== latest ||
+      !active?.finished ||
+      missingReceipt ||
+      unknown ||
+      awaitingDecision ||
+      deciding
+    )
+      return;
+    if (!turn.committed && proposal && active.presentation.task !== 'cancelled')
+      return;
+    settleLocalTurn();
+  }, [
+    active,
+    awaitingDecision,
+    deciding,
+    latest,
+    missingReceipt,
+    proposal,
+    unknown,
+  ]);
   const unavailable =
     !connected ||
     busy ||
     deciding ||
+    awaitingDecision ||
     !!proposal ||
-    !!active?.blocked?.operationRef;
+    unknown ||
+    missingReceipt;
   const sameSelection = sameReviewSelection(
     task?.context ? task.viewSelection : task?.selection,
     selection,
@@ -575,17 +656,68 @@ export function useModelingConversation(
     sameSelection &&
     !!task &&
     task.mode === mode &&
+    task.graphKey === graphKey &&
     (!task.context?.review || !!continuation) &&
     (!viewedReview || viewedReview === task.reviewKey);
-  const canContinue = bound;
+  const canContinue = bound && !unknown && !missingReceipt;
   const approvalCurrent =
-    !!proposal &&
-    !!task &&
-    bound &&
-    !busy &&
-    !deciding &&
-    proposal.base.revision === revision &&
-    proposal.expires > Date.now();
+    !!proposal && canContinue && !busy && !deciding && !awaitingDecision;
+  const canRecover =
+    !unavailable &&
+    !!active?.finished &&
+    !active.saved &&
+    active.presentation.task !== 'cancelled' &&
+    request?.id === latest &&
+    request?.kind === 'prompt' &&
+    task?.mode === mode;
+  const factsStale =
+    (blocker?.reason === 'facts' || !!active?.finished?.unresolved?.length) &&
+    active?.finished?.base.revision !== revision;
+  const submitted = submittedEml.current;
+  const emlFactsOwner = submitted?.taskId === task?.id ? submitted : undefined;
+  const emlNeedsFacts = bound && emlFactsOwner?.factsRevision === revision;
+  function canPrecheckEml(program: string) {
+    return !emlNeedsFacts || program.trim() !== emlFactsOwner?.program;
+  }
+  const recheck =
+    factsStale ||
+    proposalStale ||
+    proposalExpired ||
+    blocker?.reason === 'stale' ||
+    blocker?.code === 'proposal.expired' ||
+    blocker?.code === 'proposal.unavailable';
+  const cannotRepeat =
+    blocker?.code === 'context_overflow' ||
+    blocker?.code === 'output_truncated' ||
+    blocker?.code === 'no_new_evidence';
+  const interrupted =
+    !unverifiedWorkspace &&
+    !cannotRepeat &&
+    (blocker?.reason === 'failed' ||
+      (!blocker && active?.finished?.status === 'failed'));
+  const recovery = !canRecover
+    ? undefined
+    : !recheck &&
+        interrupted &&
+        mode === 'R' &&
+        canContinue &&
+        blocker?.base.revision === revision &&
+        (blocker.code === 'provider_error' ||
+          blocker.code === 'read_failed' ||
+          blocker.code === 'invalid_answer')
+      ? 'read'
+      : (recheck || interrupted) && !task?.context && !viewedReview && !graphKey
+        ? 'restore'
+        : undefined;
+  const validRecoveryDraft =
+    recoveryDraft &&
+    recoveryDraft.turnId === latest &&
+    recoveryDraft.revision === revision &&
+    recoveryDraft.mode === mode &&
+    sameReviewSelection(recoveryDraft.selection, selection) &&
+    !viewedReview &&
+    !graphKey &&
+    connected;
   const validSupplement =
     canContinue &&
     supplementDraft?.revision === revision &&
@@ -603,7 +735,15 @@ export function useModelingConversation(
     if (!bound || streamRef.current.draft?.base.revision !== revision)
       clearDraft();
     if (supplementDraft && !validSupplement) setSupplement(undefined);
-  }, [bound, revision, supplementDraft, validSupplement]);
+    if (recoveryDraft && !validRecoveryDraft) setRecoveryDraft(undefined);
+  }, [
+    bound,
+    revision,
+    supplementDraft,
+    validSupplement,
+    recoveryDraft,
+    validRecoveryDraft,
+  ]);
   function supplement(text = '') {
     if (
       !bound ||
@@ -625,6 +765,15 @@ export function useModelingConversation(
     requestedMode = mode,
     context?: ReviewPromptRequest,
   ) {
+    const recheckEml =
+      action.kind === 'eml' && emlFactsOwner?.factsRevision !== undefined;
+    if (
+      emlNeedsFacts &&
+      (action.kind === 'repair' ||
+        (action.kind === 'eml' &&
+          (action.intent !== 'preview' || !canPrecheckEml(action.program))))
+    )
+      return false;
     const checkpoint = active?.commit;
     const undoOwner = action.kind === 'undo' ? task : undefined;
     if (
@@ -641,7 +790,9 @@ export function useModelingConversation(
     if (
       unavailable ||
       starting.current ||
+      resolving.current ||
       (supplementDraft && !validSupplement) ||
+      (recoveryDraft && !validRecoveryDraft) ||
       (action.kind === 'prompt' &&
         action.review &&
         (action.review.revision !== revision ||
@@ -649,12 +800,19 @@ export function useModelingConversation(
     )
       return false;
     setSupplement(undefined);
+    setRecoveryDraft(undefined);
+    setUnconfirmed(undefined);
+    setDecision(undefined);
     const requestedSelection = context ? context.selection : selection;
     const nextContext = continuationScope(context);
     const reviewKey = reviewScopeKey(nextContext);
     const nextTask =
       undoOwner ??
       (task &&
+      !validRecoveryDraft &&
+      !recheck &&
+      !recheckEml &&
+      !unverifiedWorkspace &&
       sameSelection &&
       task.mode === requestedMode &&
       task.reviewKey === reviewKey &&
@@ -672,15 +830,35 @@ export function useModelingConversation(
           });
     starting.current = true;
     const turnId = crypto.randomUUID();
+    if (action.kind === 'eml') {
+      submittedEml.current = {
+        taskId: nextTask.id,
+        turnId,
+        program: action.program.trim(),
+      };
+    } else if (
+      nextTask !== task ||
+      (action.kind !== 'replay' && action.kind !== 'what_if')
+    ) {
+      // Read-only tools in the same task leave its EML evidence gate intact.
+      submittedEml.current = undefined;
+    }
     localTurn.current = {
       id: turnId,
       mode: nextTask.mode,
       onResult: context?.onResult,
     };
+    const mayWrite =
+      nextTask.mode === 'W' &&
+      (action.kind === 'prompt' ||
+        action.kind === 'repair' ||
+        action.kind === 'undo' ||
+        (action.kind === 'eml' && action.intent === 'apply'));
     const request = {
       id: turnId,
       kind: action.kind,
       label: describe(action, steps),
+      mayWrite,
     };
     setRequests((previous) => [...previous.slice(-95), request]);
     if (nextTask !== task) {
@@ -719,31 +897,58 @@ export function useModelingConversation(
         selection: nextTask.selection,
         action,
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
         if (
-          taskRef.current?.id === nextTask.id &&
-          localTurn.current?.id === turnId
+          taskRef.current?.id !== nextTask.id ||
+          localTurn.current?.id !== turnId
+        )
+          return;
+        starting.current = false;
+        setBusy(false);
+        if (
+          cause instanceof Error &&
+          cause.message.includes('RESULT_UNKNOWN')
         ) {
-          starting.current = false;
-          setBusy(false);
-          settleLocalTurn();
-          setError('无法确认运行时已接收任务；不要重发可能已保存的修改。');
+          if (mayWrite)
+            setUnconfirmed({ turnId, sequence: streamRef.current.sequence });
+          void refreshTask.current?.(nextTask.id);
+          return;
         }
+        settleLocalTurn();
+        setError('无法确认运行时已接收本次任务。');
       });
     return true;
   }
-  function retryQuestion(text: string) {
-    if (!canContinue || task?.mode !== 'R') return false;
-    const context = continuation ?? task.context;
-    return begin(
-      {
-        kind: 'prompt',
-        text,
-        ...(context?.review && { review: context.review }),
-      },
-      'R',
-      context,
-    );
+  function recover() {
+    if (
+      !recovery ||
+      !request ||
+      !latest ||
+      starting.current ||
+      resolving.current
+    )
+      return;
+    if (recovery === 'read') {
+      const context = continuation ?? task?.context;
+      begin(
+        {
+          kind: 'prompt',
+          text: request.label,
+          ...(context?.review && { review: context.review }),
+        },
+        'R',
+        context,
+      );
+      return;
+    }
+    setRecoveryDraft({
+      id: crypto.randomUUID(),
+      text: request.label,
+      turnId: latest,
+      revision,
+      selection,
+      mode,
+    });
   }
   function reset() {
     if (unavailable) return;
@@ -753,7 +958,9 @@ export function useModelingConversation(
     setStream(streamRef.current);
     setArchive([]);
     setSupplement(undefined);
+    setRecoveryDraft(undefined);
     setRequests([]);
+    submittedEml.current = undefined;
     setError('');
     onSourceFilter();
     sessionStorage.removeItem(storage);
@@ -766,20 +973,44 @@ export function useModelingConversation(
         .request(handle, 'modeling.cancel', { taskId: task.id })
         .catch(() => setError('无法确认取消；正在保存的操作需要查证。'));
   }
-  function verify() {
-    const ref = active?.blocked?.operationRef;
-    if (task && ref)
-      void projects
-        .request(handle, 'modeling.verify', { taskId: task.id, ref })
-        .catch(() => setError('暂时无法查证原操作。没有重试写入。'));
+  async function verify(block: NonNullable<typeof blocker>) {
+    const ref = block.operationRef;
+    if (
+      !task ||
+      !connected ||
+      !ref ||
+      busy ||
+      resolving.current ||
+      block.taskId !== task.id ||
+      !active?.blockers.includes(block)
+    )
+      return;
+    resolving.current = true;
+    setDeciding(true);
+    setError('');
+    try {
+      await projects.request(handle, 'modeling.verify', {
+        taskId: task.id,
+        ref,
+      });
+    } catch {
+      setError('暂时无法查证原操作。没有重试写入。');
+    } finally {
+      resolving.current = false;
+      setDeciding(false);
+    }
   }
   async function decide(approved: boolean) {
     if (
       !proposal ||
       !task ||
-      deciding ||
+      resolving.current ||
+      !latest ||
       !connected ||
       busy ||
+      awaitingDecision ||
+      unknown ||
+      missingReceipt ||
       (approved && !approvalCurrent)
     )
       return;
@@ -787,16 +1018,38 @@ export function useModelingConversation(
       setError('批准请求已过期，请重新核对模型。');
       return;
     }
+    resolving.current = true;
     setDeciding(true);
+    const anchor = { turnId: latest, sequence: streamRef.current.sequence };
+    setDecision(anchor);
     try {
-      await projects.decideModeling(handle, task.id, {
+      const submitted = await projects.decideModeling(handle, task.id, {
         proposalRef: proposal.proposalRef,
         digest: proposal.digest,
         approved,
       });
-    } catch {
-      setError('批准已失效或无法查证，请重新核对模型。');
+      if (!submitted) setDecision(undefined);
+    } catch (cause) {
+      setDecision(undefined);
+      const code = cause instanceof Error ? cause.message : '';
+      if (
+        code.endsWith('APPROVAL_EXPIRED') ||
+        code.endsWith('proposal.unavailable')
+      ) {
+        setExpiredProposal(proposal.proposalRef.id);
+      } else if (
+        approved &&
+        !proposal.facts &&
+        latest &&
+        code.includes('RESULT_UNKNOWN')
+      ) {
+        setUnconfirmed(anchor);
+        void refreshTask.current?.(task.id);
+      } else {
+        setError('无法完成这次决定。请核对任务状态。');
+      }
     } finally {
+      resolving.current = false;
       setDeciding(false);
     }
   }
@@ -849,14 +1102,25 @@ export function useModelingConversation(
     setMode,
     task,
     busy,
-    deciding,
+    deciding: deciding || awaitingDecision,
     unavailable,
-    error,
-    proposal,
+    error:
+      missingReceipt && !hasOperationRef
+        ? '暂时无法核实工作区状态。没有可查证的操作号。请重新打开项目，核对当前版本和原修改，不要直接重交。'
+        : error,
+    proposal: unknown || missingReceipt ? undefined : proposal,
+    proposalExpired,
+    proposalStale,
     approvalCurrent,
     canContinue,
+    unknown: unknown || missingReceipt,
     begin,
-    retryQuestion,
+    recovery,
+    recover,
+    emlNeedsFacts,
+    canPrecheckEml,
+    recoveryDraft: validRecoveryDraft ? recoveryDraft : undefined,
+    discardRecoveryDraft,
     cancel,
     reset,
     verify,
@@ -867,13 +1131,13 @@ export function useModelingConversation(
     latest,
     active,
     draft,
-    activity: active?.current?.label,
+    activity: active?.presentation.stage,
     supplement,
     supplementDraft: validSupplement ? supplementDraft : undefined,
     sameSelection,
     continuation,
     dismissReview: () => setDiscardedReview(task?.id),
-    action: requests.at(-1)?.kind,
+    action: request?.kind,
   };
 }
 export type ModelingConversationState = ReturnType<

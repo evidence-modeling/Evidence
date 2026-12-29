@@ -116,12 +116,16 @@ function InitialPromptSync({
 function DraftSync({
   modeling,
   supplement,
+  recovery,
+  onRecoveryConflict,
   root,
   onMode,
   scopeKey,
 }: {
   modeling: EditorModeling;
   supplement?: { id: string; text: string };
+  recovery?: { id: string; text: string };
+  onRecoveryConflict: () => void;
   root: EditorSurfaces['commandBarRef'];
   onMode: (mode: Mode) => void;
   scopeKey?: string;
@@ -130,6 +134,9 @@ function DraftSync({
   const draft = modeling.composerDraft;
   const applied = useRef<typeof draft>(undefined);
   const activeSupplement = useRef<string | undefined>(undefined);
+  const appliedRecovery = useRef<{ id: string; seededText?: string }>(
+    undefined,
+  );
   const previousScope = useRef(scopeKey);
   const previousBatch = useRef(draft?.context?.batchId);
   useLayoutEffect(() => {
@@ -162,7 +169,38 @@ function DraftSync({
         ?.focus({ preventScroll: true });
     }
     activeSupplement.current = supplement?.id;
-  }, [aui, draft, onMode, root, scopeKey, supplement]);
+    if (!recovery && appliedRecovery.current) {
+      if (composer.getState().text === appliedRecovery.current.seededText)
+        composer.setText('');
+      appliedRecovery.current = undefined;
+    } else if (recovery && appliedRecovery.current?.id !== recovery.id) {
+      const existing = composer.getState().text;
+      if (existing && existing !== recovery.text) {
+        onRecoveryConflict();
+        toast.info('输入框已有草稿。请先处理现有草稿，再取回原请求。');
+      } else {
+        if (!existing) composer.setText(recovery.text);
+        appliedRecovery.current = {
+          id: recovery.id,
+          seededText: existing
+            ? appliedRecovery.current?.seededText
+            : recovery.text,
+        };
+      }
+      root.current
+        ?.querySelector<HTMLElement>('[data-canvas-composer]')
+        ?.focus({ preventScroll: true });
+    }
+  }, [
+    aui,
+    draft,
+    onMode,
+    onRecoveryConflict,
+    recovery,
+    root,
+    scopeKey,
+    supplement,
+  ]);
   return null;
 }
 
@@ -455,6 +493,8 @@ export const EditorAiComposer = ({
       <DraftSync
         modeling={modeling}
         supplement={chat.supplementDraft}
+        recovery={chat.recoveryDraft}
+        onRecoveryConflict={chat.discardRecoveryDraft}
         root={surfaces.commandBarRef}
         onMode={setMode}
         scopeKey={composerScope}

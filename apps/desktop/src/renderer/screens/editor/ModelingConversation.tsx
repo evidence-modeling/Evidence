@@ -11,54 +11,45 @@ import type { ModelingConversationState } from './useModelingConversation';
 type Blocked = Extract<ModelingWorkbenchEvent, { kind: 'task.blocked' }>;
 type Turn = NonNullable<ModelingConversationState['active']>;
 
-type Recovery = 'current' | 'read';
-type Notice = { text: string; recovery?: Recovery };
-const recoveryByCode: Record<string, Notice> = {
-  selection_conflict: {
-    text: '你选的步骤和上次问的不是同一处。',
-    recovery: 'current',
-  },
-  no_new_evidence: {
-    text: '这次没查到新的依据。',
-    recovery: 'read',
-  },
-  invalid_arguments: {
-    text: '系统请求格式不符，操作中断了。',
-    recovery: 'read',
-  },
-  repair_stalled: { text: '自动修正没能解决问题，请手动修改草稿。' },
-  read_failed: { text: '没能打开这份凭证。', recovery: 'read' },
-  read_denied: { text: '你没有权限查看这份凭证。' },
-  incomplete: { text: '这次没查完。' },
-  provider_error: { text: 'AI 服务中断了。', recovery: 'read' },
-  invalid_answer: { text: '这条回答没通过核验。', recovery: 'read' },
-  host_error: { text: '操作中断了。先看保存记录，别重复提交。' },
-  permission: { text: '你没有权限执行这项操作。' },
-  'scope.denied': { text: '这项修改超出了你能编辑的范围。' },
-  'grant.revoked': { text: '这项授权已失效。' },
-  'proposal.rejected': { text: '已拒绝此项修改，未保存。' },
-  'proposal.expired': { text: '这次批准请求已过期。', recovery: 'current' },
-  'workspace.uncertain': {
-    text: '还不确定有没有保存。恢复连接后先查记录，别重复提交。',
-  },
-  context_overflow: {
-    text: '本轮达到 AI 的信息处理上限，暂时无法继续。请缩小问题或任务范围，或分开处理。',
-  },
-  output_truncated: {
-    text: '模型的输出被截断，没能完成本次请求。请缩小回答或修改的范围，或拆成几个请求。',
-  },
+const staleVersion = '模型版本已变化，之前的检查和批准请求已失效。';
+const recheckRequest = '请核对当前选区和原请求，确认后再发送。';
+const expiredApproval = '这次批准请求已过期，不能再批准。';
+const unknownResult = '还不确定有没有保存。请先查证，不要重复提交。';
+const workspaceUnavailable = '暂时无法核实工作区状态';
+const resultByCode: Record<string, string> = {
+  selection_conflict: '当前选区和原请求指向的内容不同。',
+  'selection.stale': '原选区已不可用。',
+  'review.revision_stale': staleVersion,
+  'review.target_stale': '原审阅对象已不可用。请从模型重新打开需要审阅的内容。',
+  'review.scope_changed': '审阅范围已变化。请从当前对象重新发起任务。',
+  no_new_evidence: '这次没有找到新的依据。',
+  invalid_arguments: '系统请求格式不符，操作中断了。',
+  repair_stalled: '自动修正没有通过检查。',
+  read_failed: '查询中断，没能读到需要的信息。',
+  read_denied: '当前权限不允许读取本次查询所需的信息。',
+  incomplete: '这次没有查完。',
+  provider_error: 'AI 服务中断了。',
+  invalid_answer: '这条回答没通过核验。',
+  permission: '你没有权限执行这项操作。',
+  'scope.denied': '这项操作超出了当前权限。',
+  'grant.revoked': '这项授权已失效。',
+  'proposal.invalid': '这次批准不适用于当前的修改请求。',
+  'proposal.rejected': '已拒绝此项修改，未保存。',
+  'proposal.expired': expiredApproval,
+  'proposal.unavailable': expiredApproval,
+  context_overflow:
+    '本轮达到 AI 的信息处理上限，暂时无法继续。请缩小问题或任务范围，或分开处理。',
+  output_truncated:
+    '模型的输出被截断，没能完成本次请求。请缩小回答或修改的范围，或拆成几个请求。',
 };
-const recoveryByReason: Record<Blocked['reason'], Notice> = {
-  facts: { text: '还缺信息，暂时办不了。' },
-  invalid: { text: '工作稿未通过检查，请修正后再试。' },
-  approval: { text: '这项修改还没批准。' },
-  stale: {
-    text: '版本或选中的内容变了，之前的检查和批准请求已失效。',
-    recovery: 'current',
-  },
-  unknown: { text: '还不确定有没有保存。请先查证，别重复提交。' },
-  denied: { text: '这项操作没获批准。' },
-  failed: { text: '操作中断了。' },
+const resultByReason: Record<Blocked['reason'], string> = {
+  facts: '目前无法确认这项任务所需的信息。',
+  invalid: '这次修改没有通过检查。',
+  approval: '这项修改尚未获得批准。',
+  stale: staleVersion,
+  unknown: unknownResult,
+  denied: '当前权限不允许执行这项操作。',
+  failed: '操作中断了。',
 };
 
 function comparableLine(text: string) {
@@ -79,13 +70,36 @@ function uniqueLines(lines: readonly string[], seen = new Set<string>()) {
   });
 }
 
+type FactBlock = Pick<Blocked, 'base' | 'questions' | 'candidates'>;
+
+function canSupplementFacts(
+  blocked: FactBlock,
+  chat: ModelingConversationState,
+  turn: Turn,
+  latest: boolean,
+) {
+  return (
+    latest &&
+    chat.canContinue &&
+    !chat.unavailable &&
+    !turn.saved &&
+    blocked.base.revision === chat.scope.revision &&
+    turn.finished?.base.revision === chat.scope.revision &&
+    !!(
+      blocked.questions?.length ||
+      blocked.candidates?.length ||
+      turn.finished?.unresolved?.length
+    )
+  );
+}
+
 function FactQuestions({
   blocked,
   chat,
   turn,
   latest,
 }: {
-  blocked: Pick<Blocked, 'base' | 'questions' | 'candidates'>;
+  blocked: FactBlock;
   chat: ModelingConversationState;
   turn: Turn;
   latest: boolean;
@@ -100,22 +114,38 @@ function FactQuestions({
     ? pending.filter((question) => !answer.includes(comparableLine(question)))
     : pending;
   const candidates = uniqueLines(blocked.candidates ?? [], seen);
-  const currentScope =
-    chat.sameSelection &&
-    blocked.base.revision === chat.scope.revision &&
-    (!turn.finished || turn.finished.base.revision === chat.scope.revision);
-  const canSupplement =
+  const emlDraft =
+    latest && (chat.action === 'eml' || chat.action === 'repair');
+  const awaitingFacts =
+    !emlDraft && canSupplementFacts(blocked, chat, turn, latest);
+  const hasFacts = pending.length > 0 || candidates.length > 0;
+  const versionChanged =
+    blocked.base.revision !== chat.scope.revision ||
+    turn.finished?.base.revision !== chat.scope.revision;
+  const scopeChanged =
     latest &&
-    currentScope &&
+    hasFacts &&
     !!turn.finished &&
-    !chat.unavailable &&
-    chat.canContinue;
+    !turn.saved &&
+    !chat.unknown &&
+    (!chat.canContinue || versionChanged);
+  const restore =
+    scopeChanged &&
+    versionChanged &&
+    !turn.blocked &&
+    chat.recovery === 'restore';
   return (
     <>
+      {emlDraft && (
+        <>
+          <h3 className="font-semibold">工作稿需要补充事实</h3>
+          <p>请补齐工作稿中的业务依据，再重新预检。</p>
+        </>
+      )}
       {questions.length === 0 ? (
         !pending.length &&
         !answer &&
-        !candidates.length && <p>{recoveryByReason.facts.text}</p>
+        !candidates.length && <p>{resultByReason.facts}</p>
       ) : questions.length === 1 ? (
         <p>{questions[0]}</p>
       ) : (
@@ -125,8 +155,11 @@ function FactQuestions({
           ))}
         </ul>
       )}
-      {latest ? (
+      {awaitingFacts ? (
         <>
+          <p role="status" className="sr-only">
+            需要补充信息才能继续。
+          </p>
           <div className="flex flex-wrap gap-1.5">
             {candidates.map((candidate) => (
               <Button
@@ -134,7 +167,6 @@ function FactQuestions({
                 size="xs"
                 variant="outline"
                 className="h-auto min-h-6 max-w-full whitespace-normal"
-                disabled={!canSupplement}
                 onClick={() => chat.supplement(candidate)}
               >
                 {candidate}
@@ -143,21 +175,12 @@ function FactQuestions({
             <Button
               size="xs"
               variant="outline"
-              disabled={!canSupplement}
               onClick={() => chat.supplement()}
             >
               自己填写
             </Button>
           </div>
-          {!currentScope ? (
-            <p className="text-xs text-muted-foreground">
-              选中的内容或版本变了，请重新核对。
-            </p>
-          ) : chat.mode !== chat.task?.mode ? (
-            <p className="text-xs text-muted-foreground">
-              请切回原来的对话模式再回答。
-            </p>
-          ) : candidates.length > 0 ? (
+          {candidates.length > 0 ? (
             <p className="text-xs text-muted-foreground">
               选好后可以改，点「发送」才会发出。
             </p>
@@ -165,9 +188,20 @@ function FactQuestions({
         </>
       ) : candidates.length > 0 ? (
         <p className="text-xs text-muted-foreground">
-          当时的选项：{candidates.join('、')}
+          {emlDraft ? '可核对的选项：' : '当时的选项：'}
+          {candidates.join('、')}
         </p>
       ) : null}
+      {scopeChanged && (
+        <p className="text-xs text-muted-foreground">
+          补充问题的范围已变化。请先恢复原选区和模式。版本已变化时，请核对原请求后再发送。
+        </p>
+      )}
+      {restore && (
+        <Button size="sm" variant="outline" onClick={chat.recover}>
+          取回原请求
+        </Button>
+      )}
     </>
   );
 }
@@ -230,47 +264,67 @@ function BlockedNotice({
   engineering: boolean;
   latest: boolean;
 }) {
-  const { proposal, code, diagnostics, reason } = blocked;
-  const notice =
-    (reason !== 'unknown' && code && Object.hasOwn(recoveryByCode, code)
-      ? recoveryByCode[code]
-      : undefined) ?? recoveryByReason[reason];
-  const needsFacts = reason === 'facts' && (!code || code === 'needs_facts');
+  const { proposal, code, diagnostics, reason, operationRef } = blocked;
+  const editableDraft = chat.action === 'eml' || chat.action === 'repair';
+  const workspaceUnknown =
+    !operationRef &&
+    (reason === 'unknown' ||
+      code === 'workspace.uncertain' ||
+      code === 'workspace.unknown');
+  const unknown = !!operationRef || workspaceUnknown;
+  const liveProposal =
+    latest && !!proposal && proposal === chat.proposal && !chat.unknown;
+  const currentFacts =
+    reason === 'facts' &&
+    !unknown &&
+    !editableDraft &&
+    canSupplementFacts(blocked, chat, turn, latest);
   const canRepair =
     latest &&
+    engineering &&
+    chat.canContinue &&
+    !chat.unavailable &&
+    !turn.saved &&
     !proposal &&
     chat.sameSelection &&
     chat.mode === 'W' &&
+    editableDraft &&
     blocked.base.revision === chat.scope.revision &&
-    (chat.action === 'eml' || chat.action === 'repair') &&
-    (needsFacts || reason === 'invalid');
-  const canRetryRead =
-    latest &&
-    notice.recovery === 'read' &&
-    chat.canContinue &&
-    blocked.base.revision === chat.scope.revision &&
-    chat.task?.mode === 'R' &&
-    chat.action === 'prompt';
-  const readPrompt = canRetryRead
-    ? chat.messages.find(({ id }) => id === `user:${blocked.turnId}`)?.content
-    : undefined;
-  const canRecheckSelection =
-    latest && notice.recovery === 'current' && !!chat.scope.selection;
-  const canApprove = latest && chat.approvalCurrent;
+    reason === 'invalid';
+  const recovery =
+    latest && !unknown && blocked === turn.blocked ? chat.recovery : undefined;
+  let notice = resultByReason[reason];
+  if (operationRef) notice = unknownResult;
+  else if (proposal && latest && chat.deciding)
+    notice = '正在确认本次决定的结果。';
+  else if (proposal && latest && chat.proposalStale) notice = staleVersion;
+  else if (proposal && latest && chat.proposalExpired) notice = expiredApproval;
+  else if (code && Object.hasOwn(resultByCode, code))
+    notice = resultByCode[code];
+  else if (reason === 'invalid' && latest && editableDraft)
+    notice = 'EML 工作稿未通过检查。';
 
   return (
     <section
-      aria-label={latest ? '待处理' : undefined}
+      aria-label={liveProposal || currentFacts ? '待处理' : '任务结果'}
       className={cn(
         'space-y-2 rounded-lg border p-3',
-        proposal ? 'border-warning-border bg-warning-subtle' : 'border-border',
+        liveProposal
+          ? 'border-warning-border bg-warning-subtle'
+          : 'border-border',
       )}
     >
-      {proposal ? (
+      {proposal && (liveProposal || !latest) ? (
         <>
           <h3 className="flex items-center gap-2 font-semibold">
             <ShieldCheck aria-hidden className="size-4 shrink-0 text-warning" />
-            {proposal.facts ? '确认经办人' : '待批准 · 尚未保存'}
+            {liveProposal
+              ? proposal.facts
+                ? '确认经办人'
+                : '待批准 · 尚未保存'
+              : proposal.facts
+                ? '曾请求确认经办人'
+                : '曾请求批准'}
           </h3>
           {proposal.facts ? (
             <>
@@ -292,11 +346,9 @@ function BlockedNotice({
               }
             />
           )}
-          {latest && (
+          {liveProposal && (
             <>
-              {proposal.base.revision !== chat.scope.revision ? (
-                <p>版本变了，这份修改不能再保存。</p>
-              ) : !chat.canContinue ? (
+              {!chat.canContinue ? (
                 <p>请回到原来的审阅范围，或拒绝这项修改。</p>
               ) : null}
               <div className="flex flex-wrap justify-end gap-2">
@@ -310,7 +362,7 @@ function BlockedNotice({
                 </Button>
                 <Button
                   size="sm"
-                  disabled={!canApprove}
+                  disabled={!chat.approvalCurrent}
                   onClick={() => void chat.decide(true)}
                 >
                   {proposal.facts ? '确认经办授权事实' : '批准本次修改'}
@@ -319,7 +371,16 @@ function BlockedNotice({
             </>
           )}
         </>
-      ) : needsFacts ? (
+      ) : workspaceUnknown ? (
+        <>
+          <h3 className="font-semibold">{workspaceUnavailable}</h3>
+          <p role={latest && chat.unknown ? 'status' : undefined}>
+            {latest && chat.unknown
+              ? '没有可查证的操作号。请重新打开项目，核对当前版本和原修改，不要直接重交。'
+              : '请重新打开项目，核对当前版本。'}
+          </p>
+        </>
+      ) : !unknown && reason === 'facts' ? (
         <FactQuestions
           blocked={blocked}
           chat={chat}
@@ -327,36 +388,23 @@ function BlockedNotice({
           latest={latest}
         />
       ) : (
-        <p role={latest ? 'status' : undefined}>{notice.text}</p>
+        <p role={latest && operationRef ? 'status' : undefined}>
+          {notice}
+          {recovery === 'restore' && recheckRequest}
+        </p>
       )}
-      {latest && blocked.operationRef ? (
+      {latest && operationRef ? (
         <Button
           size="sm"
           variant="outline"
           disabled={!chat.scope.connected || chat.busy || chat.deciding}
-          onClick={chat.verify}
+          onClick={() => void chat.verify(blocked)}
         >
           查证原操作
         </Button>
-      ) : canRecheckSelection ? (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={chat.unavailable}
-          onClick={() => chat.begin({ kind: 'replay' }, 'R')}
-        >
-          {code === 'selection_conflict'
-            ? '重新核对当前选区'
-            : '重新核对当前版本'}
-        </Button>
-      ) : typeof readPrompt === 'string' ? (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={chat.unavailable}
-          onClick={() => chat.retryQuestion(readPrompt)}
-        >
-          重新核对
+      ) : recovery ? (
+        <Button size="sm" variant="outline" onClick={chat.recover}>
+          {recovery === 'read' ? '重新查询' : '取回原请求'}
         </Button>
       ) : null}
       {canRepair && <LocalRepair key={blocked.sequence} chat={chat} />}
@@ -386,12 +434,7 @@ export function modelingRenderers(
     renderActivityGroup(id, children) {
       const turn = chat.turns.get(id);
       return turn ? (
-        <ModelingTimeline
-          rows={turn.history}
-          sources={turn.sources}
-          running={turn.running}
-          cancelled={turn.finished?.status === 'cancelled'}
-        >
+        <ModelingTimeline rows={turn.history} presentation={turn.presentation}>
           {children}
         </ModelingTimeline>
       ) : null;
@@ -411,7 +454,7 @@ export function modelingRenderers(
       const turn = chat.turns.get(id);
       if (!turn || typeof index !== 'number') return null;
       const latest = id === chat.latest;
-      const { current, blocked, finished, saved } = turn;
+      const { presentation, finished, saved } = turn;
       switch (name) {
         case 'activity': {
           const activity = turn.history[index];
@@ -425,12 +468,10 @@ export function modelingRenderers(
           ) : null;
         }
         case 'progress':
-          return current ? (
+          return presentation.stage ? (
             <p className="my-1 flex items-start gap-2 text-sm text-primary">
               <CircleDot aria-hidden className="mt-0.5 size-4 shrink-0" />
-              {current.label.startsWith('正在')
-                ? current.label
-                : `正在${current.label}`}
+              {presentation.stage}
             </p>
           ) : null;
         case 'draft':
@@ -464,7 +505,8 @@ export function modelingRenderers(
         }
         case 'approval':
         case 'questions':
-        case 'recovery':
+        case 'recovery': {
+          const blocked = turn.blockers[index];
           return (
             <div className="mt-2 min-w-0 text-sm [overflow-wrap:anywhere]">
               {blocked ? (
@@ -473,7 +515,10 @@ export function modelingRenderers(
                   chat={chat}
                   turn={turn}
                   blocked={blocked}
-                  latest={latest}
+                  latest={
+                    latest &&
+                    (blocked === turn.blocked || !!blocked.operationRef)
+                  }
                 />
               ) : (
                 finished && (
@@ -487,32 +532,63 @@ export function modelingRenderers(
               )}
             </div>
           );
-        case 'outcome':
-          return (
-            <p
-              className={cn(
-                'mt-2 text-sm',
-                finished?.status === 'failed'
-                  ? 'text-warning'
-                  : 'text-muted-foreground',
-              )}
-            >
-              {finished?.status === 'cancelled'
-                ? saved
-                  ? '操作已停止，已保存的变更会保留。'
-                  : '操作已停止，没有新的保存。'
-                : saved
-                  ? '变更已保存，但回答中断了。'
-                  : recoveryByReason.failed.text}
-            </p>
+        }
+        case 'outcome': {
+          const unknown = turn.blockers.some(
+            (block) =>
+              !!block.operationRef ||
+              (latest &&
+                chat.unknown &&
+                (block.reason === 'unknown' ||
+                  block.code === 'workspace.uncertain' ||
+                  block.code === 'workspace.unknown')),
           );
+          const restore =
+            latest && !turn.blocked && chat.recovery === 'restore';
+          return (
+            <div className="mt-2 space-y-2">
+              <p
+                className={cn(
+                  'text-sm',
+                  finished?.status === 'failed'
+                    ? 'text-warning'
+                    : 'text-muted-foreground',
+                )}
+              >
+                {turn.presentation.task === 'cancelled'
+                  ? saved
+                    ? '操作已停止，已保存的变更会保留。'
+                    : unknown
+                      ? '任务已停止，保存结果仍需查证。'
+                      : '操作已停止，没有新的保存。'
+                  : saved
+                    ? '变更已保存，但回答中断了。'
+                    : resultByReason.failed}
+                {restore && recheckRequest}
+              </p>
+              {restore && (
+                <Button size="sm" variant="outline" onClick={chat.recover}>
+                  取回原请求
+                </Button>
+              )}
+            </div>
+          );
+        }
         case 'edit-draft':
-          return onEditDraft ? (
+          return latest &&
+            onEditDraft &&
+            !chat.unavailable &&
+            turn.presentation.task !== 'cancelled' &&
+            (!turn.blocked ||
+              turn.blocked.reason === 'invalid' ||
+              turn.blocked.reason === 'stale' ||
+              (turn.blocked.reason === 'facts' &&
+                chat.canContinue &&
+                turn.blocked.base.revision === chat.scope.revision)) ? (
             <Button
               className="mt-2"
               variant="outline"
               size="xs"
-              disabled={chat.unavailable}
               onClick={onEditDraft}
             >
               继续编辑工作稿
