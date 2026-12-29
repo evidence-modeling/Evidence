@@ -73,6 +73,7 @@ export interface WorkbenchPromptResult {
   answer?: string;
   unresolved?: string[];
   candidates?: string[];
+  intent?: Extract<StoredEvent, { kind: 'task.finished' }>['intent'];
   sources?: (Citation & { base: ModelingBase })[];
   citationMarks?: Extract<
     StoredEvent,
@@ -180,6 +181,7 @@ export function createWorkbenchPromptFactory(
               citationMarks: result.answer.citationMarks,
               unresolved: result.answer.unresolved,
               candidates: result.answer.candidates,
+              intent: result.answer.intent,
             };
           case 'paused':
             return {
@@ -208,6 +210,12 @@ export function createWorkbenchPromptFactory(
                 result.status === 'failed' && result.reason === 'permission'
                   ? 'denied'
                   : 'failed',
+              ...(result.status === 'invalid_answer' &&
+                result.answer && {
+                  answer: result.answer.answer,
+                  unresolved: result.answer.unresolved,
+                  candidates: result.answer.candidates,
+                }),
             };
         }
       },
@@ -349,6 +357,7 @@ export async function openModelingWorkbench(
           citationMarks: _marks,
           unresolved: _unresolved,
           candidates: _candidates,
+          intent: _intent,
           ...outcome
         } = event;
         return outcome;
@@ -961,6 +970,8 @@ export async function openModelingWorkbench(
         let citationMarks: WorkbenchPromptResult['citationMarks'];
         let unresolved: string[] | undefined;
         let candidates: string[] | undefined;
+        let intent: WorkbenchPromptResult['intent'];
+        let invalidAnswer = false;
         let started = false;
         try {
           telemetry ??= await createHarnessTelemetry();
@@ -1006,6 +1017,12 @@ export async function openModelingWorkbench(
           signal.throwIfAborted();
           switch (action.kind) {
             case 'prompt': {
+              if (
+                mode === 'W' &&
+                action.expectedBase &&
+                !sameModelingBase(action.expectedBase, at)
+              )
+                throw Error('selection.stale');
               const review = action.review;
               const scope = review ? reviewTargetKey(review.target) : null;
               if (reviewScope !== undefined && reviewScope !== scope)
@@ -1051,6 +1068,7 @@ export async function openModelingWorkbench(
               if (!runner) throw Error('AI_NOT_CONFIGURED');
               const discussionOnly =
                 mode === 'R' || resolved?.context.intent === 'discussion';
+              const business = mode === 'R' && !review && action.business;
               // Never carry a submitted choice forward as the previous task goal.
               const followPrevious =
                 turns.size > 1 && !previousChoice && !resolved?.choice;
@@ -1165,6 +1183,7 @@ export async function openModelingWorkbench(
                   },
                   followPrevious,
                   discussionOnly,
+                  ...(business && { business }),
                   ...(resolved && {
                     review: { base: at, context: resolved.context },
                   }),
@@ -1225,11 +1244,15 @@ export async function openModelingWorkbench(
               }
               if (
                 result.status === 'completed' ||
-                (resolved && result.status === 'blocked')
+                (resolved && result.status === 'blocked') ||
+                (result.status === 'failed' && result.code === 'invalid_answer')
               )
                 answer = result.answer;
               unresolved = result.unresolved;
               candidates = result.candidates;
+              invalidAnswer = result.code === 'invalid_answer';
+              if (business && promptFocus && !unresolved?.length)
+                intent = result.intent;
               // A verified publication stays visible even if the answer is interrupted.
               if (result.status !== 'completed') status = result.status;
               const scopeBlock = events.find(
@@ -1357,13 +1380,17 @@ export async function openModelingWorkbench(
             saved,
             verified,
             ...(answer &&
-              (status === 'completed' || status === 'blocked') && {
+              (status === 'completed' ||
+                status === 'blocked' ||
+                (status === 'failed' && invalidAnswer)) && {
                 answer,
                 cited,
                 citationMarks,
               }),
             unresolved: status === 'cancelled' ? undefined : unresolved,
-            ...(status === 'completed' && candidates && { candidates }),
+            ...((status === 'completed' || invalidAnswer) &&
+              candidates && { candidates }),
+            ...(status === 'completed' && answer && intent && { intent }),
           });
           if (!host.proposal() || status === 'cancelled')
             await trace?.finish(status);

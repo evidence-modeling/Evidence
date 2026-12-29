@@ -10,7 +10,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createStoryIndex } from '@evidence/model-core';
 import { ModelTransactionUnknownError } from '@evidence/model-io';
 import { createHarnessTelemetry } from '@evidence/agent';
-import { createEmptyDomainModel } from '@evidence/schema';
+import { createEmptyDomainModel, digestCanonicalJson } from '@evidence/schema';
 import { parseRequest, parseResult, type Method } from '@evidence/protocol';
 import {
   MODELING_WORKBENCH_VERSION,
@@ -70,6 +70,109 @@ Role(writing, "试写作者", {kind:"party"})
 Assign(FindParty("溪桥课堂"), first)
 Assign(author, FindRole(writing,"试写作者"))`;
 const rename = 'Change(FindParty("溪桥课堂"),{label:"溪桥学院"})';
+it('rejects a confirmed W prompt when its reviewed baseline is stale', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root);
+  cleanups.push(() => editor.close(true));
+  const taskId = randomUUID();
+  const events: ModelingWorkbenchEvent[] = [];
+  let called = false;
+  const workbench = await openModelingWorkbench(editor, {
+    taskId,
+    notify: (event) => events.push(event),
+    authorize: () => ({
+      task: taskId,
+      client: 'desktop',
+      subject: 'owner',
+      mode: 'W',
+      contexts: 'all',
+      createContexts: true,
+      approver: 'owner',
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    prompt: () => ({
+      async run() {
+        called = true;
+        return { status: 'completed' as const, answer: '不应执行' };
+      },
+    }),
+  });
+  cleanups.push(() => workbench.close());
+  const snapshot = editor.snapshot();
+  const expectedBase = {
+    revision: snapshot.revision,
+    digest: digestCanonicalJson(snapshot.document),
+  };
+  editor.edit({
+    method: 'model.apply',
+    params: {
+      sessionId: editor.state().sessionId,
+      expectedRevision: snapshot.revision,
+      operationId: randomUUID(),
+      operator: 'update_model_manifest',
+      input: { name: '已变化的工作区' },
+    },
+  });
+  await editor.flush();
+  await workbench.run(randomUUID(), {
+    kind: 'prompt',
+    text: '确认这项故事修改',
+    expectedBase,
+  });
+  expect(called).toBe(false);
+  expect(
+    events.findLast((event) => event.kind === 'task.blocked'),
+  ).toMatchObject({
+    reason: 'stale',
+    code: 'selection.stale',
+  });
+});
+
+it('publishes preserved invalid-answer gap and candidates without marking success', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root, { readOnly: true });
+  cleanups.push(() => editor.close());
+  const taskId = randomUUID();
+  const events: ModelingWorkbenchEvent[] = [];
+  const workbench = await openModelingWorkbench(editor, {
+    taskId,
+    notify: (event) => events.push(event),
+    authorize: () => ({
+      task: taskId,
+      client: 'desktop',
+      subject: 'owner',
+      mode: 'R',
+      contexts: 'all',
+      createContexts: false,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    prompt: () => ({
+      async run() {
+        return {
+          status: 'failed' as const,
+          blocked: 'failed' as const,
+          code: 'invalid_answer',
+          answer: '缺付款日期',
+          unresolved: ['缺付款日期'],
+          candidates: ['按合同日期核对'],
+        };
+      },
+    }),
+  });
+  cleanups.push(() => workbench.close());
+  await workbench.run(randomUUID(), {
+    kind: 'prompt',
+    text: '核对付款日期',
+  });
+  expect(
+    events.findLast((event) => event.kind === 'task.finished'),
+  ).toMatchObject({
+    status: 'failed',
+    answer: '缺付款日期',
+    unresolved: ['缺付款日期'],
+    candidates: ['按合同日期核对'],
+  });
+});
 
 const firstDraft = `${seed}
 const sales = Context("购课", {kind:"contract"})

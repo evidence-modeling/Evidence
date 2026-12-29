@@ -33,7 +33,9 @@ const reasons: Record<Blocked['reason'], string> = {
   denied: '操作未获授权或已被拒绝',
   failed: '任务未完成',
 };
-function describe(event: ModelingWorkbenchEvent): string[] {
+export function describeWorkbenchEvent(
+  event: ModelingWorkbenchEvent,
+): string[] {
   switch (event.kind) {
     case 'task.started':
       return [
@@ -109,7 +111,10 @@ function describe(event: ModelingWorkbenchEvent): string[] {
       return [
         `${{ completed: '本轮已结束', blocked: '本轮暂停', cancelled: '本轮已取消', failed: '本轮失败' }[event.status]} · ${event.saved ? '已保存' : '无新保存'} · ${event.verified ? '正式回放通过' : '未通过正式回放验证'}`,
         ...(event.answer ? [event.answer] : []),
-        ...(event.unresolved ?? []),
+        ...(event.unresolved?.filter(
+          (question, index, all) =>
+            question !== event.answer && all.indexOf(question) === index,
+        ) ?? []),
       ];
   }
 }
@@ -206,7 +211,7 @@ export async function workbenchCommand(
           rehearsalFailed = !event.passed;
         if (event.kind === 'assistant.draft') return;
         if (binaryOutput) ctx.stdout(JSON.stringify(event));
-        else for (const line of describe(event)) ctx.stdout(line);
+        else for (const line of describeWorkbenchEvent(event)) ctx.stdout(line);
       },
     });
     cancellation.signal.throwIfAborted();

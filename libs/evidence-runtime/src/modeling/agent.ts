@@ -19,8 +19,11 @@ import {
 } from '@evidence/protocol/modeling';
 import { digestBytes, digestCanonicalJson } from '@evidence/schema';
 import {
+  MODELING_ACTIVE_GAP_INSTRUCTIONS,
+  MODELING_BUSINESS_DISCUSSION_INSTRUCTIONS,
   MODELING_FIRST_DRAFT_INSTRUCTIONS,
   MODELING_REVIEW_INSTRUCTIONS,
+  MODELING_STORY_INTENT_INSTRUCTIONS,
   MODELING_TASK_INSTRUCTIONS,
   prepareModelingTaskTurn,
   type ModelingTaskInput,
@@ -78,7 +81,11 @@ type Result =
       reason: ModelingTaskPause;
       answer?: ModelingTaskAnswer;
     }
-  | { status: 'invalid_answer'; reason: 'shape' | 'citation' | 'unsupported' }
+  | {
+      status: 'invalid_answer';
+      reason: 'shape' | 'citation' | 'unsupported';
+      answer?: ModelingTaskAnswer;
+    }
   | {
       status: 'failed';
       reason: 'provider_error' | 'host_error' | 'permission';
@@ -611,17 +618,27 @@ export function createModelingTask({
       const reviewKind = input.review?.context.review.kind;
       const evolutionReview =
         reviewKind === 'variation' || reviewKind === 'comparison';
+      const business = input.business && boundMode === 'R' && !input.review;
+      const selected = input.focus?.ref.kind;
+      const canSuggestStoryChange =
+        business &&
+        !preparation.context.state.targetAndSelectionDiffer &&
+        (selected === 'story' || selected === 'journey' || selected === 'step');
       const transport = await pi.run({
         taskId,
         turnId,
         signal,
-        instructions: input.review
-          ? `${MODELING_TASK_INSTRUCTIONS}\n${MODELING_REVIEW_INSTRUCTIONS}${
-              evolutionReview ? `\n${EVOLUTION_REVIEW_INSTRUCTIONS}` : ''
-            }`
-          : brief
-            ? `${MODELING_TASK_INSTRUCTIONS}\n${MODELING_FIRST_DRAFT_INSTRUCTIONS}`
-            : MODELING_TASK_INSTRUCTIONS,
+        instructions: [
+          MODELING_TASK_INSTRUCTIONS,
+          input.review && MODELING_REVIEW_INSTRUCTIONS,
+          evolutionReview && EVOLUTION_REVIEW_INSTRUCTIONS,
+          brief && MODELING_FIRST_DRAFT_INSTRUCTIONS,
+          MODELING_ACTIVE_GAP_INSTRUCTIONS,
+          business && MODELING_BUSINESS_DISCUSSION_INSTRUCTIONS,
+          canSuggestStoryChange && MODELING_STORY_INTENT_INSTRUCTIONS,
+        ]
+          .filter(Boolean)
+          .join('\n'),
         onTraceSpan: input.onTraceSpan,
         traceSpan: input.traceSpan,
         onStream:
@@ -1314,6 +1331,29 @@ export function createModelingTask({
           return { status: 'paused', reason: 'repair_stalled' };
         const answer = parseModelingAnswer(result.text);
         if (!answer) return { status: 'invalid_answer', reason: 'shape' };
+        // The latest request is enough to acknowledge its intent, not to assert
+        // any model facts. Supplied source references still require verification.
+        const intent =
+          canSuggestStoryChange && !answer.unresolved.length
+            ? answer.intent
+            : undefined;
+        if (input.business && answer.unresolved.length > 1) {
+          // Keep the first actionable gap available to the caller while
+          // refusing to continue this malformed turn. The existing shape
+          // feedback path can ask the model to repair the remaining output.
+          return {
+            status: 'invalid_answer',
+            reason: 'shape',
+            answer: {
+              answer: answer.unresolved[0] ?? answer.answer,
+              citations: [],
+              unresolved: answer.unresolved.slice(0, 1),
+              ...(answer.candidates?.length && {
+                candidates: answer.candidates,
+              }),
+            },
+          };
+        }
         const supported =
           input.review?.context.review.kind === 'assumption' ||
           (input.review && pause === 'needs_approval') ||
@@ -1326,7 +1366,7 @@ export function createModelingTask({
           );
         if (!answer.citations.length && !supported) {
           if (obstacle) return { status: 'paused', reason: obstacle };
-          if (!answer.unresolved.length)
+          if (!intent && !answer.unresolved.length)
             return { status: 'invalid_answer', reason: 'unsupported' };
         }
         notifyValidation('sources');
@@ -1359,13 +1399,22 @@ export function createModelingTask({
           )
         )
           return { status: 'paused', reason: 'stale' };
-        const rendered = renderModelingAnswer(
-          answer.answer,
-          resolved.cited,
-          answer.calculations,
-          rehearsedSimulation ||
-            input.review?.context.selectedStep?.provenance === 'simulation',
-        );
+        const rendered =
+          intent && !answer.citations.length && !supported
+            ? {
+                // Do not publish uncited model claims. Keep the exact current
+                // request so confirmation can show what the user actually
+                // asked to change, while making the read-only boundary clear.
+                answer: `本轮请求：${input.text.trim()}\n\n我理解这是修改故事的请求，尚未修改。`,
+              }
+            : renderModelingAnswer(
+                answer.answer,
+                resolved.cited,
+                answer.calculations,
+                rehearsedSimulation ||
+                  input.review?.context.selectedStep?.provenance ===
+                    'simulation',
+              );
         if (!rendered) return { status: 'invalid_answer', reason: 'citation' };
         // Publication rotates handles. Never persist the old trusted selection as a new ref.
         const next = prepareModelingTaskTurn(
@@ -1394,6 +1443,7 @@ export function createModelingTask({
             ...rendered,
             citations: resolved.citations,
             unresolved: answer.unresolved,
+            ...(intent && { intent }),
             ...(answer.unresolved.length && answer.candidates?.length
               ? { candidates: answer.candidates }
               : {}),

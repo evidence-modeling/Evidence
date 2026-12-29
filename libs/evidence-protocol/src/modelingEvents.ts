@@ -232,6 +232,8 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
       saved: z.boolean(),
       verified: z.boolean(),
       answer: text.optional(),
+      /** A suggestion for this read-only prompt, not a write authorization. */
+      intent: z.literal('modify_story').optional(),
       // UTF-16 end offsets in the verified answer, never model-supplied markup.
       citationMarks: z
         .array(
@@ -349,6 +351,10 @@ export const ModelingWorkbenchActionSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('prompt'),
     text,
+    /** Baseline reviewed before a confirmed W prompt; never grants authority. */
+    expectedBase: ModelingBaseSchema.optional(),
+    /** Opt-in to Business discussion behavior on a read-only task. */
+    business: z.literal(true).optional(),
     review: ModelingWorkbenchReviewSchema.optional(),
   }),
   z.strictObject({

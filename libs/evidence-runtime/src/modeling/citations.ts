@@ -37,6 +37,7 @@ export interface ModelingTaskAnswer {
   citationMarks?: { end: number; sources: number[] }[];
   unresolved: string[];
   candidates?: string[];
+  intent?: 'modify_story';
 }
 
 const citationKey = z.string().regex(/^[\w-]{1,64}$/);
@@ -50,6 +51,7 @@ const finalAnswer = z.strictObject({
   citations: z.array(citationKey).max(24),
   unresolved: z.array(z.string().regex(/\S/).max(1000)).max(10),
   candidates: z.array(z.string().trim().min(1).max(160)).max(5).optional(),
+  intent: z.literal('modify_story').optional(),
   calculations: z.array(calculation).max(4).optional(),
 });
 

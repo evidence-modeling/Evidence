@@ -79,16 +79,49 @@ it('accepts story change counts on saved receipts and still accepts earlier even
   ).toMatchObject({ storyChanges });
 });
 
+it('carries an optional Business prompt and a literal story suggestion in the existing protocol', () => {
+  const prompt = {
+    kind: 'prompt',
+    text: '将付款确认改成到账确认',
+    business: true,
+  };
+  const result = {
+    version: 1,
+    taskId: operationId,
+    turnId: operationId,
+    sequence: 2,
+    base,
+    kind: 'task.finished',
+    status: 'completed',
+    saved: false,
+    verified: false,
+    answer: '你想将付款确认改成到账确认。',
+    intent: 'modify_story',
+  };
+  expect(ModelingWorkbenchActionSchema.parse(prompt)).toEqual(prompt);
+  expect(
+    ModelingWorkbenchActionSchema.safeParse({ ...prompt, business: false })
+      .success,
+  ).toBe(false);
+  expect(ModelingWorkbenchEventSchema.parse(result)).toEqual(result);
+  expect(
+    ModelingWorkbenchEventSchema.safeParse({ ...result, intent: 'execute' })
+      .success,
+  ).toBe(false);
+});
+
 it('accepts review only on a prompt and requires the exact persisted revision shape', () => {
   const target = { kind: 'assumption', id: 'price-policy', choice: '周期收费' };
   const prompt = {
     kind: 'prompt',
     text: '应用这个口径',
+    expectedBase: base,
     review: { revision: 3, target },
   };
   expect(ModelingWorkbenchActionSchema.parse(prompt)).toEqual(prompt);
   for (const action of [
     { ...prompt, review: { target } },
+    { ...prompt, expectedBase: { revision: -1, digest: 'b'.repeat(64) } },
     { ...prompt, review: { ...prompt.review, revision: -1 } },
     { ...prompt, review: { ...prompt.review, revision: '3' } },
     {

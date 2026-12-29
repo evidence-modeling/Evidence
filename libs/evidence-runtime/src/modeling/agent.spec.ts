@@ -19,6 +19,7 @@ import {
   ModelingReadGuideResponseSchema,
   type ModelingBase,
   type ModelingRef,
+  type ModelingWorkbenchEvent,
 } from '@evidence/protocol/modeling';
 import {
   createEmptyDomainModel,
@@ -27,6 +28,7 @@ import {
 } from '@evidence/schema';
 import { workspacePaths } from '@evidence/model-io';
 import { afterEach, expect, it } from 'vitest';
+import { openEditor } from '../editor.js';
 import {
   createWorkspace,
   readWorkspaceSnapshot,
@@ -44,9 +46,67 @@ import {
 } from './index.js';
 
 import {
+  parseModelingAnswer,
   renderModelingAnswer,
   type IssuedModelingSource,
 } from './citations.js';
+
+it('keeps general answers compatible while Business turns reject multiple unresolved gaps', async () => {
+  expect(
+    parseModelingAnswer(
+      JSON.stringify({
+        answer: '还缺两项业务事实。',
+        citations: [],
+        unresolved: ['缺付款日期', '缺付款主体'],
+      }),
+    ),
+  ).toMatchObject({ unresolved: ['缺付款日期', '缺付款主体'] });
+  expect(
+    parseModelingAnswer(
+      JSON.stringify({
+        answer: '还缺一项业务事实。',
+        citations: [],
+        unresolved: ['缺付款日期'],
+      }),
+    ),
+  ).toMatchObject({ unresolved: ['缺付款日期'] });
+  const { host } = await setup('R');
+  const task = createModelingTask({
+    port: host.port,
+    taskId: 'business-gap-cardinality',
+    pi: {
+      async run() {
+        return {
+          stopReason: 'end_turn' as const,
+          text: JSON.stringify({
+            answer: '还缺两项事实。',
+            citations: [],
+            unresolved: ['缺付款日期', '缺付款主体'],
+          }),
+        };
+      },
+      dispose: async () => undefined,
+    },
+  });
+  await expect(
+    task.run({
+      turnId: 'business-gap-cardinality',
+      text: '请核对付款信息。',
+      business: true,
+    }),
+  ).resolves.toMatchObject({
+    status: 'invalid_answer',
+    reason: 'shape',
+    answer: {
+      answer: '缺付款日期',
+      unresolved: ['缺付款日期'],
+    },
+  });
+});
+import {
+  createWorkbenchPromptFactory,
+  openModelingWorkbench,
+} from './workbench.js';
 
 it('keeps the recorded currency and its minor unit scale for verified values', () => {
   const original = {
@@ -421,6 +481,179 @@ async function setup(
     pi,
   };
 }
+
+it('offers Business story intent without writing and uses real tools for replay and what-if', async () => {
+  const { root, dir, responses } = await setup(
+    'R',
+    createRehearsablePaymentModel(),
+  );
+  const editor = await openEditor(root, { readOnly: true });
+  cleanup.add(() => editor.close());
+  const taskId = randomUUID();
+  const telemetry = await createHarnessTelemetry({});
+  const live: ModelingWorkbenchEvent[] = [];
+  let contexts: ModelingGrant['contexts'] = 'all';
+  const workbench = await openModelingWorkbench(editor, {
+    taskId,
+    selection: { flowId: 'payment', stepRef: 'payment#confirm' },
+    notify: (event) => live.push(event),
+    authorize: () => ({
+      subject: 'editor',
+      client: 'fixture',
+      task: taskId,
+      expires: Number.MAX_SAFE_INTEGER,
+      mode: 'R',
+      contexts,
+      createContexts: false,
+    }),
+    telemetry,
+    prompt: createWorkbenchPromptFactory(
+      async () => ({
+        agentDir: dir,
+        providerId: 'fixture',
+        modelId: 'local',
+        apiKey: 'fixture-key',
+      }),
+      telemetry,
+    ),
+  });
+  cleanup.add(() => workbench.close());
+  const before = await workspaceFingerprint(root);
+  async function discuss(text: string, business?: true) {
+    const turnId = randomUUID();
+    await workbench.run(turnId, {
+      kind: 'prompt',
+      text,
+      ...(business && { business }),
+    });
+    const events = live.filter((event) => event.turnId === turnId);
+    const result = events.at(-1);
+    if (result?.kind !== 'task.finished') throw Error(JSON.stringify(events));
+    return {
+      result,
+      rehearsal: events.find((event) => event.kind === 'rehearsal.finished'),
+    };
+  }
+  const original = '  把付款确认这一步的活动名称改成到账确认。  ';
+  responses.push((request) => {
+    expect(request.tools?.map(({ function: { name } }) => name)).not.toContain(
+      'execute',
+    );
+    expect(taskInput(request).question).toBe(original);
+    return JSON.stringify({
+      answer: '你要将付款确认的活动名称改为到账确认。客户已付清所有货款。',
+      citations: [],
+      unresolved: [],
+      intent: 'modify_story',
+    });
+  });
+  const { result: suggestion } = await discuss(original, true);
+  expect(suggestion).toMatchObject({
+    status: 'completed',
+    saved: false,
+    intent: 'modify_story',
+  });
+  expect(suggestion.answer).not.toContain('客户已付清所有货款');
+  expect(suggestion.answer).toContain(original.trim());
+
+  responses.push(() =>
+    JSON.stringify({
+      answer: '到账情况：{{invented}}。',
+      citations: ['invented'],
+      unresolved: [],
+      intent: 'modify_story',
+    }),
+  );
+  const { result: unsupported } = await discuss(original, true);
+  expect(unsupported).toMatchObject({ status: 'failed', saved: false });
+  expect(unsupported).not.toHaveProperty('intent');
+
+  const question = '你想实际改故事名称，还是只比较两个名称的含义？';
+  responses.push(() =>
+    JSON.stringify({
+      answer: question,
+      citations: [],
+      unresolved: [question],
+      candidates: ['只比较两个名称'],
+      intent: 'modify_story',
+    }),
+  );
+  const { result: gap } = await discuss('改成到账确认是不是更好？', true);
+  expect(gap).toMatchObject({
+    status: 'completed',
+    answer: question,
+    unresolved: [question],
+    candidates: ['只比较两个名称'],
+  });
+  expect(gap).not.toHaveProperty('intent');
+
+  for (const mode of ['replay', 'what_if'] as const) {
+    responses.push(
+      (request) => {
+        const {
+          state: { selection: ref, base },
+        } = taskInput(request);
+        return [
+          {
+            name: 'rehearse',
+            args: {
+              mode,
+              base,
+              ref,
+              ...(mode === 'what_if' && {
+                changes: [{ kind: 'missing_evidence', ref }],
+              }),
+            },
+          },
+        ];
+      },
+      (request) => {
+        expect(lastTool(request)).toMatchObject({ status: 'ok', mode });
+        return finish(
+          mode === 'replay'
+            ? '已核对模型中的付款确认。'
+            : '移除凭证会影响付款确认。',
+        );
+      },
+    );
+    const { result, rehearsal } = await discuss(
+      mode === 'replay' ? '按现有故事走一遍。' : '没有这个凭证会怎样？',
+      true,
+    );
+    expect(result).toMatchObject({ status: 'completed', saved: false });
+    expect(result).not.toHaveProperty('intent');
+    expect(rehearsal).toMatchObject({ mode, passed: mode === 'replay' });
+    if (mode === 'what_if') {
+      expect(rehearsal).toMatchObject({
+        provenance: 'simulation',
+        gaps: expect.arrayContaining([
+          expect.objectContaining({ code: 'missing_evidence' }),
+        ]),
+      });
+      expect(result.answer).toContain('本回答使用了模拟样例');
+    }
+  }
+
+  responses.push((request) => {
+    const [source] = taskInput(request).currentSlice as IssuedModelingSource[];
+    return JSON.stringify({
+      ...JSON.parse(finish('核对付款凭证。', [source!.citation])),
+      intent: 'modify_story',
+    });
+  });
+  const { result: engineering } = await discuss('核对付款凭证。');
+  expect(engineering).toMatchObject({ status: 'completed', saved: false });
+  expect(engineering).not.toHaveProperty('intent');
+  expect(await workspaceFingerprint(root)).toEqual(before);
+
+  contexts = [];
+  const hidden = workbench
+    .snapshot()
+    .events.find((event) => event.sequence === suggestion.sequence);
+  expect(hidden).toMatchObject({ kind: 'task.finished', status: 'completed' });
+  expect(hidden).not.toHaveProperty('intent');
+  expect(hidden).not.toHaveProperty('answer');
+});
 
 it.each([
   ['story', undefined],
