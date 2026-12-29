@@ -224,6 +224,15 @@ export function inspectStorySources(
     };
     add('activity', step.activity);
     add('operation', step.operation);
+    if (item.bindings) add('bindings', item.bindings);
+    if ('uses' in step && step.uses) add('uses', step.uses);
+    if (step.operation === 'issue' && step.basedOn)
+      add('basedOn', step.basedOn);
+    if ('scope' in step) add('scope', step.scope);
+    if ('targetRef' in step && step.targetRef) add('targetRef', step.targetRef);
+    if ('parentRef' in step && step.parentRef) add('parentRef', step.parentRef);
+    if ('entitlementRef' in step && step.entitlementRef)
+      add('entitlementRef', step.entitlementRef);
     if (step.asOf) add('asOf', step.asOf);
     if ('values' in step)
       for (const [name, value] of Object.entries(step.values ?? {}))

@@ -11,6 +11,7 @@ import {
   ModelingCommitSchema,
   ModelingDiagnosticSchema,
   ModelingPreviewSchema,
+  ModelingReadObservationSchema,
 } from './modelingResponses.js';
 
 export const MODELING_WORKBENCH_VERSION = 1;
@@ -222,6 +223,14 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
       compiledCount: z.int().nonnegative(),
       totalCount: z.int().nonnegative(),
       firstFailure: ModelingRefSchema.optional(),
+      reads: z
+        .array(
+          z.strictObject({
+            ref: ModelingRefSchema,
+            read: ModelingReadObservationSchema,
+          }),
+        )
+        .optional(),
       gaps: preview.shape.gaps,
       differences: preview.shape.diff.optional(),
       stepLocations: z

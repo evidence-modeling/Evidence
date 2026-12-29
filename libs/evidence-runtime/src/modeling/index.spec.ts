@@ -295,13 +295,50 @@ Scene(business,read,{id:"read",bindings:{article:"publish#post",access:"enable#g
   expect(saved.checks.every((check) => check.passed)).toBe(true);
   const found = await inspect(trusted, { view: 'search', query: '获准访问' });
   if (found.view !== 'search') throw Error('Missing saved story');
+  const sources = await inspect(trusted, {
+    view: 'sources',
+    ref: found.items[0]!.ref,
+    fields: ['targetRef', 'entitlementRef', 'bindings'],
+  });
+  if (sources.view !== 'sources') throw Error('Missing story sources');
+  expect(sources.items).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        field: 'bindings',
+        value: { article: 'publish#post', access: 'enable#grant' },
+      }),
+      expect.objectContaining({ field: 'targetRef', value: 'input.article' }),
+      expect.objectContaining({
+        field: 'entitlementRef',
+        value: 'input.access',
+      }),
+    ]),
+  );
   const replay = () =>
     trusted.port.call('rehearse', {
       mode: 'replay',
       base: saved.base,
       ref: found.items[0]!.ref,
     });
-  expect(await replay()).toMatchObject({ passed: true, compiledCount: 3 });
+  expect(await replay()).toMatchObject({
+    passed: true,
+    compiledCount: 3,
+    data: {
+      steps: [
+        {},
+        {},
+        {
+          read: {
+            role: '读者',
+            resource: '正文',
+            target: expect.any(String),
+            entitlement: expect.any(String),
+            result: { kind: 'allowed' },
+          },
+        },
+      ],
+    },
+  });
   active = false;
   expect(await replay()).toMatchObject({
     passed: false,

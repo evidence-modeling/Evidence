@@ -75,6 +75,10 @@ const fieldText: Record<string, string> = {
   expect: '预期结果',
   status: '响应状态',
   basedOn: '前置依据',
+  access: '操作授权',
+  delivery: '交付关联',
+  uses: '引用事实',
+  entitlementRef: '权益依据',
   requestTransitions: '请求状态变化',
   rejectedBy: '拒绝依据',
   bindingDiagnostic: '凭证匹配诊断',
@@ -733,6 +737,68 @@ function Rehearsal({
           />
         </div>
       )}
+      {rehearsal.reads?.length ? (
+        <Disclosure label={`读取核验（${rehearsal.reads.length}）`}>
+          <ol className="divide-y divide-border wrap-anywhere">
+            {rehearsal.reads.map(({ ref, read }) => {
+              const location = rehearsal.stepLocations?.[ref.id];
+              const outcome = read.result;
+              return (
+                <li key={ref.id} className="flex flex-col gap-1 py-2">
+                  <p className="font-medium">
+                    {read.resource} ·{' '}
+                    {outcome.kind === 'rejected'
+                      ? `拒绝 ${outcome.status} · ${outcome.code ?? '未提供原因码'}`
+                      : outcome.kind === 'collection'
+                        ? `返回 ${outcome.count} 项`
+                        : '允许读取'}
+                  </p>
+                  {outcome.kind === 'allowed' && read.entitlement && (
+                    <p>本次主体、目标与权益通过读取校验</p>
+                  )}
+                  {outcome.kind === 'rejected' && outcome.reason && (
+                    <p>
+                      {
+                        {
+                          policy: '操作授权或实例条件未通过',
+                          ownership: '本人范围校验未通过',
+                          simulation: '模拟授权未匹配主体、目标与权益快照',
+                        }[outcome.reason]
+                      }
+                    </p>
+                  )}
+                  <p>
+                    {read.role} ·{' '}
+                    {read.actor === 'primary' &&
+                    rehearsal.provenance === 'simulation'
+                      ? '模拟主体槽 primary'
+                      : read.actor || '无具体主体'}{' '}
+                    ·{' '}
+                    {
+                      {
+                        public: '公开读取',
+                        own: '本人范围',
+                        authorized: '按授权条件核验',
+                      }[read.scope]
+                    }
+                  </p>
+                  {read.target && (
+                    <p>
+                      {outcome.kind === 'collection' ? '上级' : '目标'} ·{' '}
+                      {read.target}
+                    </p>
+                  )}
+                  {read.entitlement && <p>权益 · {read.entitlement}</p>}
+                  {read.asOf && <time dateTime={read.asOf}>{read.asOf}</time>}
+                  {location?.kind === 'step' && (
+                    <p className="text-muted-foreground">{location.stepRef}</p>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </Disclosure>
+      ) : null}
       <Disclosure label={whatIf ? '查看推演' : '查看回放'}>
         <p className="text-muted-foreground">
           依据版本 v{rehearsal.base.revision}

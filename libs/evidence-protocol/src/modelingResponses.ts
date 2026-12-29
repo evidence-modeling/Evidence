@@ -399,9 +399,33 @@ const rehearsal = {
   gaps: z.array(ModelingGapSchema),
   sources: z.array(source),
 };
+// A completed step may be a verified refusal, not a successful resource read.
+export const ModelingReadObservationSchema = z.strictObject({
+  role: modelingText,
+  actor: modelingText.optional(),
+  resource: modelingText,
+  scope: z.enum(['public', 'own', 'authorized']),
+  target: modelingText.optional(),
+  entitlement: modelingText.optional(),
+  asOf: modelingText.optional(),
+  result: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('allowed') }),
+    z.strictObject({ kind: z.literal('collection'), count }),
+    z.strictObject({
+      kind: z.literal('rejected'),
+      status: count,
+      reason: z.enum(['policy', 'simulation', 'ownership']).optional(),
+      code: modelingText.optional(),
+    }),
+  ]),
+});
 const rehearsalData = {
   steps: z.array(
-    z.strictObject({ ref: ModelingRefSchema, passed: z.boolean() }),
+    z.strictObject({
+      ref: ModelingRefSchema,
+      passed: z.boolean(),
+      read: ModelingReadObservationSchema.optional(),
+    }),
   ),
   blockingRef: ModelingRefSchema.optional(),
 };

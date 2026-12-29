@@ -77,6 +77,7 @@ export const playbookGuides = {
     title: '候选预览、正式回放与假设比较',
     kind: 'guide',
     text: `只看拟议改动才 preview；据 diff、impact、requiredApprovals 和 rehearsals 核对影响。gaps 的 introduced 为 true 才是新增缺口；其中 stepId 不是工具引用。正式 replay 针对已保存模型。用户同时要求保存和回放时，候选就绪后用本轮 base 和对应目标 ref 请求 replay；deferred 表示宿主将在实际保存后回放，不是已通过。
+核对读取时，先查本幕 bindings、targetRef 和 entitlementRef，沿 uses 找写入事实，沿 basedOn 找同笔申请；用 inspect detail 核对资源 access、确认 delivery。只以本次 replay 的 data.steps[].read 说明模拟主体、角色、目标、权益、时点及结果。passed 可能是预期拒绝，集合返回空不等于拒绝；没有实际读取结果就报缺口，不猜具体哪项条件失败。
 what_if 在同一已保存基线上改变选定输入、演练时点或某张凭证的缺失情况，不写入。比较同一业务的结果，说明依据与不确定性，不把虚拟值当实际到账、履约或违约。`,
     related: [
       { path: 'concepts/simulation', when: '需要说明模拟和历史的证据边界' },

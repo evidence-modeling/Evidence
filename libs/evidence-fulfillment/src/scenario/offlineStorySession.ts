@@ -34,6 +34,7 @@ import type { OfflineIssue } from './offlineLineage.js';
 type Values = Readonly<Record<string, unknown>>;
 type Step = BusinessStoryStepContext['step'];
 export interface OfflineStepEffects {
+  readDenial?: 'policy' | 'simulation' | 'ownership';
   actor?: string;
   recipient?: { actor: string; actorRef: string };
   asOf?: string;
@@ -376,7 +377,7 @@ export function createOfflineStorySession(
       if (!options.authorizeEntitlement)
         return fail(
           'entitlement_policy_missing',
-          `没有可核验 '${entitlement.type}' 的授权规则。`,
+          `缺少可核验「${graph.getEntity(entitlement.type)?.label ?? entitlement.type}」的模拟授权，未确认读取权限。`,
         );
       return (
         options.authorizeEntitlement({
@@ -493,8 +494,11 @@ export function createOfflineStorySession(
           address,
           ...reader,
         });
-        if (!result.ok)
-          return result.status === 403 ? forbidden() : rejection(step, result);
+        if (!result.ok) {
+          if (result.status !== 403) return rejection(step, result);
+          effects.readDenial = step.scope === 'own' ? 'ownership' : 'policy';
+          return forbidden();
+        }
         value = instance(type, result.id, result.values);
       } else value = get(target);
       const emittedAt =
@@ -503,12 +507,17 @@ export function createOfflineStorySession(
           : undefined;
       if (emittedAt !== undefined && Date.parse(emittedAt) > businessTime)
         return fail('causal_clock', `凭证 '${target.id}' 在查询时点尚未签发。`);
-      if (!permitted(context, value, actor ?? ''))
+      if (!permitted(context, value, actor ?? '')) {
+        effects.readDenial = step.scope === 'own' ? 'ownership' : 'simulation';
         return rejection(step, {
           status: 403,
           code: 'role.forbidden',
-          message: `角色 '${role}' 无权读取该实例。`,
+          message:
+            effects.readDenial === 'simulation'
+              ? '模拟授权未匹配本次主体、目标与权益快照。'
+              : `角色 '${role}' 无权读取该实例。`,
         });
+      }
       if (!matches(value))
         return fail('resource.missing', `实例 '${value.id}' 不满足查询条件。`);
       return value;

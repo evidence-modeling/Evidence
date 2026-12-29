@@ -147,6 +147,73 @@ it('marks results derived from a simulated step even in a recorded business stor
   });
 });
 
+it.each(['record', 'simulation'] as const)(
+  'only supplies transport identity for an explicitly simulated business story (%s)',
+  (provenance) => {
+    const model = createRehearsablePaymentModel();
+    const set = storySources(model);
+    const payment = set.fulfillmentStories[0]!;
+    const signed = payment.steps[0]!;
+    if (signed.operation !== 'issue' || !signed.targetActorRef)
+      throw Error('Missing recipient');
+    payment.steps.push({
+      id: 'lookup',
+      operation: 'read',
+      scope: 'own',
+      actorRef: signed.targetActorRef,
+      evidenceRef: signed.evidenceRef,
+      targetRef: signed.id,
+      activity: '查阅本人合同',
+    });
+    set.businessStories.push({
+      type: 'business_story',
+      id: 'purchase',
+      title: '采购',
+      provenance,
+      inputs: {},
+      scenes: [
+        {
+          kind: 'fulfillment',
+          id: 'order',
+          sectionId: 'order',
+          title: payment.title,
+          storyRef: payment.id,
+          bindings: {},
+        },
+      ],
+    });
+    applyStorySources(model, set);
+    const refs = new References();
+    const ref = { ...refs.issue('story', 'purchase'), kind: 'story' } as const;
+    const result = rehearse(
+      model,
+      { mode: 'replay', base: { revision: 0, digest: 'abc' }, ref },
+      refs,
+    );
+    if (provenance === 'record')
+      expect(result).toMatchObject({
+        passed: false,
+        gaps: [{ code: 'actor_missing' }],
+      });
+    else
+      expect(result).toMatchObject({
+        passed: true,
+        data: {
+          steps: expect.arrayContaining([
+            expect.objectContaining({
+              read: expect.objectContaining({
+                scope: 'own',
+                actor: 'primary',
+                target: 'contract-17',
+                result: { kind: 'allowed' },
+              }),
+            }),
+          ]),
+        },
+      });
+  },
+);
+
 it('marks a request read after a simulated confirmation changes its state', () => {
   const model = createRehearsablePaymentModel();
   const set = storySources(model);
@@ -184,6 +251,11 @@ it('marks a request read after a simulated confirmation changes its state', () =
     'simulation',
     'simulation',
   ]);
+  expect(replay.data.steps.at(-1)?.read).toMatchObject({
+    target: 'request-17',
+    scope: 'public',
+    result: { kind: 'allowed' },
+  });
   expect(replay.sources.at(-1)?.value).toMatchObject({
     id: 'request-17',
     requestState: 'completed',

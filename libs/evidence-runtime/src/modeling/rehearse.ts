@@ -434,9 +434,54 @@ function runRehearsal(
       storyId: flow.id,
       kind,
       through: occurrence?.item.ref,
+      // Use the same transport slots as acceptance only for explicitly simulated stories.
+      useActorSlots:
+        flow.type === 'business_story' && flow.provenance === 'simulation',
       authorizeEntitlement,
     } as const;
-    const replay = rehearseStory(doc, { ...options, omit }, sourcesIndex.set);
+    type Read = NonNullable<Replay['data']['steps'][number]['read']>;
+    const reads = new Map<string, Read>();
+    const observe: StoryRehearsalOptions['onStep'] = (
+      { step, scene, target, parent, entitlement },
+      result,
+      { effects },
+    ) => {
+      if ((step.operation !== 'read' && step.operation !== 'list') || !result)
+        return;
+      const resource = 'entityRef' in step ? step.entityRef : step.evidenceRef;
+      const instance = target ?? parent;
+      reads.set(`${scene.id}#${step.id}`, {
+        role: index.graph.getEntity(step.actorRef)?.label ?? step.actorRef,
+        ...(effects.actor && { actor: effects.actor }),
+        resource: index.graph.getEntity(resource)?.label ?? resource,
+        scope: step.scope,
+        ...(instance && { target: instance.id }),
+        ...(entitlement && { entitlement: entitlement.id }),
+        ...(step.asOf && { asOf: step.asOf }),
+        result:
+          'kind' in result
+            ? {
+                kind: 'rejected',
+                status: result.status,
+                ...(effects.readDenial && { reason: effects.readDenial }),
+                ...(typeof result.data?.code === 'string' && {
+                  code: result.data.code,
+                }),
+              }
+            : 'id' in result
+              ? { kind: 'allowed' }
+              : { kind: 'collection', count: result.length },
+      });
+    };
+    const replay = rehearseStory(
+      doc,
+      {
+        ...options,
+        omit,
+        onStep: collectSources && args.mode === 'replay' ? observe : undefined,
+      },
+      sourcesIndex.set,
+    );
     includesSimulation ||=
       replay.provenance === 'simulation' ||
       ('provenance' in flow && flow.provenance === 'simulation');
@@ -450,10 +495,15 @@ function runRehearsal(
     const complete = new Map(
       replay.results.map((item) => [`${item.sceneId}#${item.stepId}`, item]),
     );
-    const steps = replay.steps.map(({ sceneId, stepId }) => ({
-      ref: refOf(sceneId, stepId),
-      passed: complete.has(`${sceneId}#${stepId}`),
-    }));
+    const steps = replay.steps.map(({ sceneId, stepId }) => {
+      const key = `${sceneId}#${stepId}`;
+      const read = reads.get(key);
+      return {
+        ref: refOf(sceneId, stepId),
+        passed: complete.has(key),
+        ...(read && { read }),
+      };
+    });
     const valueOf = (output: StoryRehearsalResult['result']) => {
       if (output === undefined) return;
       const value =

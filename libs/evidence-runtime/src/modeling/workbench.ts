@@ -833,11 +833,15 @@ export async function openModelingWorkbench(
         const firstFailure =
           result.data.blockingRef ??
           result.data.steps.find((step) => !step.passed)?.ref;
-        if (differences?.length || firstFailure) {
+        const reads = result.data.steps.flatMap(({ ref, read }) =>
+          read ? [{ ref, read }] : [],
+        );
+        if (differences?.length || firstFailure || reads.length) {
           const steps: ModelingRef[] = (differences ?? []).flatMap(({ ref }) =>
             ref.kind === 'step' ? [ref] : [],
           );
           if (firstFailure?.kind === 'step') steps.push(firstFailure);
+          for (const { ref } of reads) steps.push(ref);
           const locations = steps.length
             ? await host.locateMany(steps, result.base)
             : undefined;
@@ -855,6 +859,7 @@ export async function openModelingWorkbench(
             compiledCount: result.compiledCount,
             totalCount: result.totalCount,
             firstFailure,
+            ...(reads.length && { reads }),
             gaps: result.gaps,
             ...(differences && { differences }),
             ...(stepLocations && { stepLocations }),

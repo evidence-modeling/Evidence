@@ -371,6 +371,48 @@ it.each([
   },
 );
 
+it('shows an observed 403 even when the simulation passed its negative example', () => {
+  setup({
+    rehearsals: [
+      {
+        ...envelope(1, 11),
+        kind: 'rehearsal.finished',
+        mode: 'replay',
+        provenance: 'simulation',
+        passed: true,
+        compiledCount: 1,
+        totalCount: 1,
+        gaps: [],
+        reads: [
+          {
+            ref: delivery,
+            read: {
+              actor: 'reader-1',
+              role: '订阅人',
+              resource: '影片',
+              scope: 'authorized',
+              target: 'video-1',
+              entitlement: 'right-1',
+              result: {
+                kind: 'rejected',
+                status: 403,
+                code: 'role.forbidden',
+                reason: 'policy',
+              },
+            },
+          },
+        ],
+      },
+    ],
+  });
+  const result = within(screen.getByRole('region', { name: '演练结果' }));
+  fireEvent.click(result.getByText('读取核验（1）'));
+  expect(result.getByText('影片 · 拒绝 403 · role.forbidden')).toBeVisible();
+  expect(result.getByText('操作授权或实例条件未通过')).toBeVisible();
+  expect(result.getByText('权益 · right-1')).toBeVisible();
+  expect(result.queryByText(/允许读取/)).toBeNull();
+});
+
 it('keeps a simulated what-if separate from model replay and from saving', () => {
   const { begin } = setup({
     rehearsals: [

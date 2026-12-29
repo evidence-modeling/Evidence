@@ -14,6 +14,7 @@ export interface SourceStep {
   key: string;
   ref: string;
   sceneId: string;
+  bindings?: Readonly<Record<string, string>>;
   story: System;
   step: System['steps'][number];
   entityId: string;
@@ -93,6 +94,7 @@ export class SourceStories {
           key: sourceStepKey(id, ref),
           ref,
           sceneId,
+          bindings,
           story,
           step,
           dependencies,
