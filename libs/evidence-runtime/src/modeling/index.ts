@@ -74,7 +74,7 @@ import {
   Workspace,
   type ActiveModelingEditor,
   type OpenState,
-  type Publication,
+  type Publication as WorkspacePublication,
 } from './workspace.js';
 
 export { createModelingTask } from './agent.js';
@@ -121,6 +121,8 @@ export interface ModelingGrant extends PlanScope {
 }
 type Execute = Extract<ModelingRequest, { name: 'execute' }>['arguments'];
 type Approval = Extract<Result, { status: 'needs_approval' }>;
+type Publication = WorkspacePublication &
+  Pick<Extract<Result, { status: 'committed' }>, 'storyChanges'>;
 type Proposal = {
   draft: Draft;
   operation: Publication;
@@ -294,13 +296,42 @@ export async function openModelingWorkspace(
       cached.expires = now() + lifetime;
     }
   }
+  function visibleReceipt(
+    result: Result,
+    contexts?: ModelingGrant['contexts'],
+  ) {
+    if (
+      result.status !== 'committed' ||
+      !result.storyChanges ||
+      (contexts ?? liveGrant()?.contexts) === 'all'
+    )
+      return result;
+    // Operation receipts remain readable by their owner after a grant narrows,
+    // but story metadata is only visible with story access.
+    const { storyChanges: _, ...receipt } = result;
+    return receipt;
+  }
+  function savedReceipt(current: OpenState, id: string, fingerprint?: string) {
+    const saved = current.book.lookup(id, owner, fingerprint);
+    if (saved?.status !== 'committed') return saved;
+    const cached = memory.get(id)?.result;
+    // Disk confirms the save; only this session can supply the matching diff.
+    if (
+      cached?.status === 'committed' &&
+      cached.storyChanges &&
+      cached.checkpoint.id === saved.checkpoint.id &&
+      sameModelingBase(cached.base, saved.base)
+    )
+      return { ...saved, storyChanges: cached.storyChanges };
+    return saved;
+  }
   function previous(
     current: OpenState,
     id: string,
     authority: string,
     fingerprint?: string,
   ) {
-    const saved = current.book.lookup(id, owner, fingerprint);
+    const saved = savedReceipt(current, id, fingerprint);
     if (saved) return saved;
     const item = memory.get(id);
     if (!item) return;
@@ -338,6 +369,7 @@ export async function openModelingWorkspace(
         ]);
         refs = next;
       }
+      if (op.storyChanges) return { ...result, storyChanges: op.storyChanges };
     }
     return result;
   }
@@ -849,6 +881,7 @@ export async function openModelingWorkspace(
       fingerprint,
       document: prepared.document,
       changes: delta.changes.map((c) => next.issue(c.kind, c.key)),
+      storyChanges: delta.storyChanges,
       affected: plan.affectedFlows,
       ...(replayFlows && { replayFlows }),
       verify: () =>
@@ -1027,7 +1060,7 @@ export async function openModelingWorkspace(
               ? denied(randomUUID(), 'review.edit_required')
               : undefined;
           if (!turn.attempted) return incomplete;
-          return await workspace.run(async (current) => {
+          const receipt = await workspace.run(async (current) => {
             const abandoned = turn.conflict || signal.aborted;
             const proposed = turn.proposal;
             if (
@@ -1063,6 +1096,7 @@ export async function openModelingWorkspace(
             if (g) remember(result, op.fingerprint, digest(g));
             return result;
           });
+          return receipt && visibleReceipt(receipt);
         } catch (error) {
           if (!(error instanceof ModelTransactionUnknownError)) throw error;
           const candidate = turn.candidate;
@@ -1233,8 +1267,10 @@ export async function openModelingWorkspace(
                       base,
                       data: {
                         view: 'operation',
-                        receipt:
+                        receipt: visibleReceipt(
                           previous(current, id, authority) ?? unknown(id),
+                          g.contexts,
+                        ),
                       },
                     }));
                   }
@@ -1392,7 +1428,12 @@ export async function openModelingWorkspace(
         if (!validated.ok) throw Error(validated.error.code);
         return validated.result;
       }
-      const wire = modelingProtocol.serializeResponse(request, result);
+      const wire = modelingProtocol.serializeResponse(
+        request,
+        result.status === 'committed' && 'storyChanges' in result
+          ? visibleReceipt(result)
+          : result,
+      );
       if (!wire.ok)
         throw Error(wire.error.code + ': ' + JSON.stringify(wire.error.issues));
       if (reading && wire.result.status === 'ok')
@@ -1417,7 +1458,7 @@ export async function openModelingWorkspace(
       decision.approved,
     ]);
     if (lastDecision?.key === key && authorized(lastDecision.authority, signal))
-      return structuredClone(lastDecision.receipt);
+      return structuredClone(visibleReceipt(lastDecision.receipt));
     const candidate = proposal;
     if (
       !candidate ||
@@ -1438,7 +1479,7 @@ export async function openModelingWorkspace(
     const approved = decision.approved;
     const receipt = await workspace
       .run(async (current) => {
-        const saved = current.book.lookup(id, owner, op.fingerprint);
+        const saved = savedReceipt(current, id, op.fingerprint);
         if (saved) return saved;
         const fresh =
           sameModelingBase(draft.base, current.base) &&
@@ -1511,7 +1552,7 @@ export async function openModelingWorkspace(
         decisions.set(decision.proposalRef.id, { authority, approved });
       }
     }
-    return structuredClone(receipt);
+    return structuredClone(visibleReceipt(receipt));
   }
   async function undo(
     checkpoint: ModelingRef,
@@ -1523,7 +1564,7 @@ export async function openModelingWorkspace(
     if (!g || g.mode === 'R' || checkpoint.kind !== 'checkpoint')
       return denied(id, 'undo.denied');
     const authority = digest(g);
-    return workspace.run(async (current) => {
+    const receipt = await workspace.run(async (current) => {
       const session = current.session;
       const cp = session
         .getCheckpoints()
@@ -1539,14 +1580,16 @@ export async function openModelingWorkspace(
         return denied(id, 'undo.denied');
       const next = new References();
       const delta = differences(cp.afterDocument, cp.beforeDocument, [], next);
-      return publish(
+      const fingerprint = digest([checkpoint, base]);
+      const result = await publish(
         current,
         {
           operationId: id,
           owner,
-          fingerprint: digest([checkpoint, base]),
+          fingerprint,
           document: cp.beforeDocument,
           changes: delta.changes.map((c) => next.issue(c.kind, c.key)),
+          storyChanges: delta.storyChanges,
           affected: [],
           verify: () => authorized(authority, signal),
           adopt: () => {
@@ -1555,7 +1598,9 @@ export async function openModelingWorkspace(
         },
         next,
       );
+      return remember(result, fingerprint, authority);
     });
+    return visibleReceipt(receipt);
   }
   function proposalView() {
     const p = proposal;

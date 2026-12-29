@@ -39,6 +39,46 @@ function accepted(
   return parsed.request;
 }
 
+it('accepts story change counts on saved receipts and still accepts earlier events', () => {
+  const checkpoint = { kind: 'checkpoint', id: operationId };
+  const storyChanges = { businessStories: 2, readStories: 2, businessSteps: 5 };
+  const changes = ['first', 'second', 'detail', 'collection'].map((id) => ({
+    kind: 'story',
+    id,
+  }));
+  const result = {
+    status: 'committed',
+    committed: true,
+    operationId,
+    checkpoint,
+    base: { revision: base.revision + 1, digest: 'b'.repeat(64) },
+    changes,
+    checks: [],
+    storyChanges,
+  };
+  expect(
+    protocol.serializeResponse(accepted('execute', program), result),
+  ).toEqual({ ok: true, result });
+  const earlierEvent = {
+    version: 1,
+    taskId: operationId,
+    turnId: operationId,
+    sequence: 1,
+    kind: 'model.committed',
+    operationId,
+    checkpoint,
+    base: result.base,
+    changes,
+    checks: [],
+  };
+  expect(ModelingWorkbenchEventSchema.parse(earlierEvent)).toEqual(
+    earlierEvent,
+  );
+  expect(
+    ModelingWorkbenchEventSchema.parse({ ...earlierEvent, storyChanges }),
+  ).toMatchObject({ storyChanges });
+});
+
 it('accepts review only on a prompt and requires the exact persisted revision shape', () => {
   const target = { kind: 'assumption', id: 'price-policy', choice: '周期收费' };
   const prompt = {

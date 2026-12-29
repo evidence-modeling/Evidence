@@ -193,6 +193,7 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
       operationId: id,
       checkpoint: ModelingRefSchema,
       changes: z.array(ModelingRefSchema),
+      storyChanges: commit.shape.storyChanges,
       locations: z
         .record(modelingHandle, ModelingSourceLocationSchema)
         .optional(),

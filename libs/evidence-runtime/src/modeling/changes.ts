@@ -25,6 +25,10 @@ import {
 } from './assumptionCorrection.js';
 
 type Preview = Extract<ModelingExecuteResponse, { status: 'previewed' }>;
+type StoryChanges = Extract<
+  ModelingExecuteResponse,
+  { status: 'committed' }
+>['storyChanges'];
 export type Targets = readonly { id: string; fields: readonly string[] }[];
 
 type Change = { kind: ModelingRef['kind']; key: string };
@@ -465,8 +469,31 @@ export function differences(
     )
       approvals.add(changedRows.get(r.id)!);
   }
+  let storyChanges: StoryChanges;
   for (const s of model.stories) {
     if (s.changeType === 'unchanged') continue;
+    const type = (s.target ?? s.base)?.type;
+    if (type && type !== 'journey') {
+      storyChanges ??= { businessStories: 0, readStories: 0, businessSteps: 0 };
+      if (type === 'read_story') storyChanges.readStories++;
+      else {
+        storyChanges.businessStories++;
+        // The model diff reports changed steps that survive in the target only.
+        storyChanges.businessSteps += s.changedStepIds.length;
+        const { base: prior, target } = s;
+        if (prior?.type === 'story' || prior?.type === 'domain_story') {
+          if (!target) storyChanges.businessSteps += prior.steps.length;
+          else if (
+            'steps' in target &&
+            (s.fields.includes('steps') || s.fields.includes('type'))
+          ) {
+            const retained = new Set(target.steps.map(({ id }) => id));
+            for (const { id } of prior.steps)
+              if (!retained.has(id)) storyChanges.businessSteps++;
+          }
+        }
+      }
+    }
     // A refreshed projection can replace previously generated steps without
     // deleting authored work or waiving protection for any confirmed decision.
     const derivedRead =
@@ -670,6 +697,7 @@ export function differences(
     impact,
     requiredApprovals,
     changes,
+    ...(storyChanges && { storyChanges }),
     allowed,
     reviewDecision,
     reviewMatches,

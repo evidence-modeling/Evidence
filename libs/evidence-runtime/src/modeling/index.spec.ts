@@ -707,6 +707,79 @@ it('cancels before replacement but preserves a commit if cancellation crosses th
   });
 });
 
+it.each(['execute', 'approval', 'undo'] as const)(
+  'keeps the save but withholds story changes when scope narrows across %s publication',
+  async (path) => {
+    const { root, host, base, grant, open } = await setup(true);
+    const { document } = await readWorkspaceSnapshot(root);
+    const story = document.stories.find(({ id }) => id === 'payment')!;
+    const args = request(
+      base,
+      `ChangeStep(Step(FindStory(${JSON.stringify(story.title)}), "requested"), {narration:"卖方提出付款申请。"})`,
+    );
+    const storyChanges = {
+      businessStories: 1,
+      readStories: 0,
+      businessSteps: 1,
+    };
+    const original = path === 'undo' ? await execute(host, args) : undefined;
+    if (path === 'approval') {
+      grant.approveEach = true;
+      expect(await execute(host, args)).toMatchObject({
+        status: 'needs_approval',
+      });
+    }
+    const decision = path === 'approval' ? approve(host) : undefined;
+    let repeated: Promise<ModelingExecuteResponse> | undefined;
+    const commit = io.commitModelDirectory;
+    vi.spyOn(io, 'commitModelDirectory').mockImplementationOnce(
+      async (...args) => {
+        const saved = await commit(...args);
+        grant.contexts = [story.primaryContextRef];
+        if (decision) repeated = host.decide(decision);
+        return saved;
+      },
+    );
+    const saved =
+      original?.status === 'committed'
+        ? await host.undo(original.checkpoint, original.base)
+        : decision
+          ? await host.decide(decision)
+          : await execute(host, args);
+    expect(saved).toMatchObject({ status: 'committed', committed: true });
+    expect(saved).not.toHaveProperty('storyChanges');
+    if (decision) {
+      expect(await repeated).toEqual(saved);
+      expect(await host.decide(decision)).toEqual(saved);
+    }
+    const lookedUp = await lookup(host, saved.operationId);
+    expect(lookedUp).toMatchObject({ receipt: { status: 'committed' } });
+    expect(lookedUp).not.toHaveProperty('receipt.storyChanges');
+
+    grant.contexts = 'all';
+    expect(await lookup(host, saved.operationId)).toMatchObject({
+      receipt: { status: 'committed', storyChanges },
+    });
+    const stored: { entries: { result: ModelingExecuteResponse }[] } =
+      JSON.parse(
+        await readFile(
+          join(io.workspacePaths(root).cache, 'modeling-operations.json'),
+          'utf8',
+        ),
+      );
+    expect(
+      stored.entries.find(
+        ({ result }) => result.operationId === saved.operationId,
+      )?.result,
+    ).toEqual(saved);
+    const reopened = await open();
+    const recovered = await lookup(reopened, saved.operationId);
+    expect(recovered).toMatchObject({ receipt: { status: 'committed' } });
+    expect(recovered).not.toHaveProperty('receipt.storyChanges');
+    await reopened.close();
+  },
+);
+
 it('blocks reads and returns unknown rather than retrying while a damaged journal needs intervention', async () => {
   const { root, open, base } = await setup();
   const journal = join(
@@ -732,8 +805,13 @@ it('blocks reads and returns unknown rather than retrying while a damaged journa
 });
 
 it('reconciles a lost acknowledgement from the expected source digest without executing twice', async () => {
-  const { host, base, open, advance } = await setup();
-  const args = request(base, seed);
+  const { root, host, base, open, advance } = await setup(true);
+  const { document } = await readWorkspaceSnapshot(root);
+  const story = document.stories.find(({ id }) => id === 'payment')!;
+  const args = request(
+    base,
+    `ChangeStep(Step(FindStory(${JSON.stringify(story.title)}), "requested"), {narration:"卖方提出付款申请。"})`,
+  );
   const commit = io.commitModelDirectory;
   const spy = vi
     .spyOn(io, 'commitModelDirectory')
@@ -745,12 +823,14 @@ it('reconciles a lost acknowledgement from the expected source digest without ex
   expect(uncertain.status).toBe('unknown');
   expect(uncertain).not.toHaveProperty('committed');
   const next = await open();
-  expect(await lookup(next, args.operationId)).toMatchObject({
+  const recovered = await lookup(next, args.operationId);
+  expect(recovered).toMatchObject({
     receipt: {
       status: 'committed',
       checks: [{ code: 'persistence.recovered', passed: true }],
     },
   });
+  expect(recovered).not.toHaveProperty('receipt.storyChanges');
   expect(await execute(next, args)).toMatchObject({ status: 'committed' });
   advance(24 * 60 * 60_000);
   expect(await lookup(next, args.operationId)).toMatchObject({
