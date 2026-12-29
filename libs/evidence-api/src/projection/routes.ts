@@ -275,6 +275,27 @@ export const buildDeliveryRoutes = (
     ({ accepted, ...route }): DeliveryRoute => {
       const { entityRef, purpose, summary } = route;
       const classified = fieldsOf(route, graph);
+      const outputFields = graph
+        .attributesOf(entityRef)
+        .map((attribute) => fieldFor(attribute, graph, entityRef));
+      // The aggregate store assigns an identity even without a business ID field.
+      if (
+        forest.has(entityRef) &&
+        !outputFields.some((field) => field.name === 'id')
+      ) {
+        const id: DeliveryField = {
+          name: 'id',
+          label: '实例编号',
+          valueType: 'id',
+          required: true,
+          reason: 'service-id',
+          meaning: '服务生成的资源实例编号',
+        };
+        classified.serviceIds.push(id);
+        outputFields.push(id);
+      }
+      for (const input of graph.channelSubjectInputs(entityRef))
+        outputFields.push(subjectField(input, graph));
       if (route.requestRefs !== undefined) {
         classified.fields = [
           ...classified.fields.filter(
@@ -456,14 +477,7 @@ export const buildDeliveryRoutes = (
           completions: ids('completion'),
           breaches: ids('breach'),
         },
-        outputFields: [
-          ...graph
-            .attributesOf(entityRef)
-            .map((attribute) => fieldFor(attribute, graph, entityRef)),
-          ...graph
-            .channelSubjectInputs(entityRef)
-            .map((input) => subjectField(input, graph)),
-        ],
+        outputFields,
         examples: [],
       };
     },

@@ -5,6 +5,30 @@ import { buildDeliveryRoutes } from './routes.js';
 import { resolveEffectiveRoutes } from './storyRouteActivation.js';
 import { assertOpenApiContract } from '../openapi/validateContract.js';
 
+it('returns service IDs on domain records even without a modeled id and never accepts them on create', async () => {
+  const model = createCatalogModel();
+  for (const entity of model.entities) {
+    if (entity.category === 'participant')
+      entity.attributes = entity.attributes?.filter(
+        ({ name }) => name !== 'id',
+      );
+  }
+  const { openapi, diagnostics } = buildDelivery(model);
+  expect(diagnostics.filter(({ severity }) => severity === 'error')).toEqual(
+    [],
+  );
+  await assertOpenApiContract(openapi);
+  for (const name of ['party_publisher', 'thing_chapter']) {
+    expect(openapi.components.schemas[name]).toMatchObject({
+      required: expect.arrayContaining(['id']),
+      properties: { id: { type: 'string', readOnly: true } },
+      additionalProperties: false,
+    });
+    expect(
+      openapi.components.schemas[`${name}CreateRequest`],
+    ).not.toHaveProperty('properties.id');
+  }
+});
 it('publishes only authored lifecycle operations and publishes strict schemas', async () => {
   const model = createCatalogModel();
   const routes = buildDeliveryRoutes(model);
