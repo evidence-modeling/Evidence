@@ -45,14 +45,17 @@ export async function runReviewEvaluation(
       signal?.throwIfAborted();
       const after = await workspace.snapshot();
       const events = handle.workbench.snapshot().events;
-      const last = events.at(-1);
+      // The host's decision emits another finish event without a model reply.
+      const reply = events.findLast(
+        (event) => event.kind === 'task.finished' && event.answer !== undefined,
+      );
       const review: ReviewEvidence = { before, after, events };
       const providerFailed = events.some(
         (event) =>
           event.kind === 'task.blocked' && event.code === 'provider_error',
       );
       return {
-        output: last?.kind === 'task.finished' ? (last.answer ?? '') : '',
+        output: reply?.kind === 'task.finished' ? (reply.answer ?? '') : '',
         ...(providerFailed && {
           error: 'The modeling provider could not complete the review turn.',
         }),

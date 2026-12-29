@@ -46,7 +46,7 @@ export class RuleBindingError extends Error {
 
 export interface RuleEvaluationContext {
   readonly entityRef: string;
-  readonly emittedAt: string;
+  readonly emittedAt: string | null;
 }
 
 export interface RuleExecutionOutcome {
@@ -84,7 +84,7 @@ export function resolveRuleBindings(
   graph: DomainGraph,
   rule: RuleAST,
   facts: readonly RuleFact[],
-  asOf: string,
+  asOf: string | null,
   absentEvidenceRefs?: ReadonlySet<string>,
   onBoundFacts?: (facts: readonly RuleFact[]) => void,
 ): ExampleRuleInputs;
@@ -92,7 +92,7 @@ export function resolveRuleBindings(
   graph: DomainGraph,
   rule: RuleAST,
   facts: readonly RuleFact[],
-  asOf: string,
+  asOf: string | null,
   mode: ReadonlySet<string> | 'preview' = new Set(),
   onBoundFacts?: (facts: readonly RuleFact[]) => void,
 ): ExampleRuleInputs | undefined {
@@ -197,6 +197,7 @@ export function deriveValues(
   );
   while (pending.length) {
     const failed = new Map<RuleAST, RuleExecutionOutcome>();
+    let firstError: RuleExecutionOutcome | undefined;
     for (const rule of pending) {
       const missing = dependencies
         .get(rule)!
@@ -214,8 +215,10 @@ export function deriveValues(
         input = resolveRuleBindings(graph, rule, facts, candidate.emittedAt);
         return input;
       });
-      if (outcome.error) failed.set(rule, outcome);
-      else {
+      if (outcome.error) {
+        firstError ??= outcome;
+        failed.set(rule, outcome);
+      } else {
         if (input) onDerived?.(rule, input);
         values[rule.target!.attribute] = outcome.value;
         outcomes.push(outcome);
@@ -223,7 +226,7 @@ export function deriveValues(
     }
     if (failed.size === pending.length) {
       outcomes.push(...failed.values());
-      return [...failed.values()][0];
+      return firstError ?? failed.values().next().value;
     }
     pending = [...failed.keys()];
   }

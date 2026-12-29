@@ -57,6 +57,48 @@ it.each(
   },
 );
 
+it('recalculates the illustrated order when only the quantity changes', () => {
+  const example = modelingGuides.money.eml?.[1];
+  if (!example) throw Error('Missing order example.');
+  const document = prepareExample(example.program);
+  const story = document.stories[0]!;
+  const sign = story.steps[0]!;
+  const refs = new References();
+  const ref = { kind: 'story' as const, id: refs.issue('story', story.id).id };
+  const step = {
+    kind: 'step' as const,
+    id: refs.issue('step', `${story.id}#${sign.id}`).id,
+  };
+  const result = rehearse(
+    document,
+    {
+      mode: 'what_if',
+      ref,
+      base: { revision: 1, digest: digestCanonicalJson(document) },
+      changes: [{ kind: 'input', ref: step, field: 'quantity', value: 4 }],
+    },
+    refs,
+  );
+  expect(result).toMatchObject({
+    status: 'ok',
+    passed: true,
+    data: {
+      diff: expect.arrayContaining([
+        expect.objectContaining({
+          field: 'values.total',
+          before: { currency: 'CNY', minorUnits: 4500 },
+          after: { currency: 'CNY', minorUnits: 6000 },
+        }),
+      ]),
+    },
+  });
+  expect(sign.values).toEqual({
+    quantity: 3,
+    unit_price: { currency: 'CNY', minorUnits: 1500 },
+  });
+  expect(sign.expect).toBeUndefined();
+});
+
 function prepareExample(program: string) {
   const compiled = compileSource(program, { model, base, scope });
   if (compiled.status !== 'ready') throw Error(JSON.stringify(compiled));
@@ -127,11 +169,18 @@ it('rehearses the shipped end-to-end draft and rejects its recorded short return
     throw Error('The shipped guide must have a complete first draft.');
   const document = prepareExample(example.program);
   const [story] = document.stories;
-  const [rule] = document.rules;
+  const rule = document.rules.find(
+    (candidate) => candidate.counterexamples?.length,
+  );
   const [counterexample] = rule?.counterexamples ?? [];
   if (!story || !rule || !counterexample?.inputs)
     throw Error('Incomplete guide example.');
   const target = { storyId: story.id, stepId: 'returned' };
+  expect(
+    createModelSession({ document }).validate().warnings ?? [],
+  ).not.toContainEqual(
+    expect.objectContaining({ path: 'stories[0].steps[0].values' }),
+  );
   expect(story.provenance).toBe('simulation');
   expect(document.assumptions).toMatchObject([
     { status: 'ai_assumed', impact: 'high', targetRefs: [target] },
@@ -155,13 +204,6 @@ it('rehearses the shipped end-to-end draft and rejects its recorded short return
     passed: true,
     compiledCount: 3,
     totalCount: 3,
-    sources: expect.arrayContaining([
-      expect.objectContaining({
-        field: 'values.expired_at',
-        provenance: 'simulation',
-        value: '2026-08-12T09:10:00+08:00',
-      }),
-    ]),
   });
   if (
     positive.status !== 'ok' ||
@@ -169,6 +211,13 @@ it('rehearses the shipped end-to-end draft and rejects its recorded short return
     positive.mode !== 'replay'
   )
     throw Error('No positive steps.');
+  const deadline = positive.sources.find(
+    (source) => source.field === 'values.expired_at',
+  );
+  expect(deadline?.provenance).toBe('simulation');
+  expect(Date.parse(String(deadline?.value))).toBe(
+    Date.parse('2026-08-12T09:10:00+08:00'),
+  );
   const { kind, id } = positive.data.steps[2]!.ref;
   const [[field, value] = []] = Object.entries(counterexample.inputs);
   if (kind !== 'step' || !field || typeof value !== 'number')

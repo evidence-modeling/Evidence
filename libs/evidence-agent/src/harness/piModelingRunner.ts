@@ -220,6 +220,16 @@ export function createPiModelingRunner({
             : signal;
           callSignal.throwIfAborted();
           const result = await turn.call(tool.name, input, callId, callSignal);
+          // Pending approval permits only an explanation. Drop tool schemas
+          // from that generation rather than spending its context on them.
+          if (
+            tool.name === 'execute' &&
+            typeof result === 'object' &&
+            result !== null &&
+            'status' in result &&
+            result.status === 'needs_approval'
+          )
+            session.setActiveToolsByName([]);
           return {
             content: [{ type: 'text', text: JSON.stringify(result) }],
             details: result,

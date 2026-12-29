@@ -188,6 +188,62 @@ it('multiplies before division without int64 overflow or rounding, and bounds th
   ).toEqual(cny(1171));
 });
 
+it.each([
+  ['cnyMultiply(terms.remaining, terms.basis_points)', cny(1500), '3', 4500],
+  ['cnyMultiply(terms.basis_points, terms.remaining)', cny(1500), '-3', -4500],
+  [
+    'cnyMultiply(terms.remaining, terms.basis_points)',
+    cny(0),
+    '9223372036854775807',
+    0,
+  ],
+  ['cnyDivide(terms.remaining, terms.basis_points)', cny(1500), '-3', -500],
+] as const)(
+  'uses exact CNY cents in %s with %j and %s',
+  (expression, remaining, basisPoints, expected) => {
+    const rule = derivation(expression);
+    expect(analyzeRule(model, rule)).toBeUndefined();
+    expect(
+      evaluateRuleOnExample(model, rule, {
+        asOf,
+        bindings: {
+          receipts: [],
+          terms: { remaining, basis_points: basisPoints },
+        },
+      }),
+    ).toEqual(cny(expected));
+  },
+);
+
+it.each([
+  ['cnyDivide', cny(5), 2, /Fractional CNY minor unit/],
+  ['cnyDivide', cny(-5), 2, /Fractional CNY minor unit/],
+  ['cnyDivide', cny(0), 0, /division by zero/],
+  ['cnyMultiply', cny(Number.MAX_SAFE_INTEGER), 2, /safe integer range/],
+  ['cnyMultiply', cny(Number.MIN_SAFE_INTEGER), 2, /safe integer range/],
+  ['cnyMultiply', { ...cny(1), currency: 'USD' }, 1, /Expected CNY/],
+  ['cnyDivide', cny(1.5), 1, /safe integer/],
+  ['cnyMultiply', cny(1), 1.5, /must be an integer/],
+  ['cnyMultiply', cny(0), '9223372036854775808', /must be an integer/],
+] as const)(
+  'rejects invalid %s operands %j and %s',
+  (name, remaining, basisPoints, error) => {
+    expect(() =>
+      evaluateRuleOnExample(
+        model,
+        derivation(`${name}(terms.remaining, terms.basis_points)`),
+        {
+          asOf,
+          bindings: {
+            receipts: [],
+            terms: { remaining, basis_points: basisPoints },
+          },
+        },
+      ),
+    ).toThrow(error);
+  },
+);
+
 it('guards original transaction identity, stable course identity, and confirmation presence', () => {
   const a = receipt(3900, 'a');
   const b = receipt(3900, 'b');

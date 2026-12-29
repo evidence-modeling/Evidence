@@ -222,18 +222,18 @@ export function deriveDomainNegativeFlows(
       }
       if (!includeDerived) continue;
       if (step.operation !== 'delete') {
-        const immutable = entities
-          .get(command.entityRef)
-          ?.attributes?.find(
-            (attr) =>
-              attr.immutable &&
-              attr.name !== 'id' &&
-              !source.route.fields.some(({ name }) => name === attr.name),
-          );
-        const inputs = {
-          ...source.inputs,
-          [immutable?.name ?? 'id']: 'forbidden',
-        };
+        const field =
+          source.route.derived[0]?.name ??
+          entities
+            .get(command.entityRef)
+            ?.attributes?.find(
+              (attr) =>
+                attr.immutable &&
+                attr.name !== 'id' &&
+                !source.route.fields.some(({ name }) => name === attr.name),
+            )?.name ??
+          'id';
+        const inputs = { ...source.inputs, [field]: 'forbidden' };
         probe('input.forbidden_field', i, { values: inputs }, { inputs });
       }
       if (step.operation === 'create' && source.route.shape === 'singleton')

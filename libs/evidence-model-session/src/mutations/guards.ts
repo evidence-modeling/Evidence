@@ -10,6 +10,7 @@ import {
   isDomainId,
   isPartyRole,
   type RoleEntityAST,
+  type StoryStepAST,
 } from '@evidence/schema';
 import type { ToolFailureTarget } from '../toolRecovery.js';
 import { entityPlacementIssues } from '@evidence/model-core';
@@ -29,32 +30,50 @@ export function fail(
   throw new ModelMutationError(code, message, details, location);
 }
 
-// A former input becomes an output assertion without discarding its observed value.
+// A simulated input isn't independent evidence for a formula. Keep explicit
+// assertions and retain unmarked samples conservatively for historical models.
 export function preserveComputedSample(
   draft: DomainModelDocument,
   entityId: string,
   name: string,
 ) {
-  for (const story of draft.stories) {
-    for (const step of story.steps) {
-      if (step.workObjectRef !== entityId || !Object.hasOwn(step.values, name))
-        continue;
-      const path = `$.${name}`;
-      if (
-        step.expect &&
-        Object.hasOwn(step.expect, path) &&
-        !equalJsonData(step.expect[path], step.values[name])
-      )
-        fail(
-          'attribute.source',
-          `故事「${story.title}」的 ${name} 样本与预期值冲突，请先核对。`,
-        );
-      // Inserted steps can still reference the caller's (possibly frozen) JSON.
-      const { [name]: sample, ...remaining } = step.values;
-      step.expect = { ...step.expect, [path]: sample };
-      step.values = remaining;
+  const path = `$.${name}`;
+  const paths = [path, `$["${name}"]`, `$['${name}']`];
+  function migrate(
+    step: Pick<StoryStepAST, 'values' | 'expect'>,
+    title: string,
+    simulated: boolean,
+  ) {
+    if (!Object.hasOwn(step.values, name)) return;
+    // Inserted steps can still reference the caller's (possibly frozen) JSON.
+    const { [name]: sample, ...remaining } = step.values;
+    if (!simulated) {
+      let asserted = false;
+      if (step.expect)
+        for (const key of paths) {
+          if (!Object.hasOwn(step.expect, key)) continue;
+          if (!equalJsonData(step.expect[key], sample))
+            fail(
+              'attribute.source',
+              `故事「${title}」的 ${name} 样本与预期值冲突，请先核对。`,
+            );
+          asserted = true;
+        }
+      if (!asserted) step.expect = { ...step.expect, [path]: sample };
     }
+    step.values = remaining;
   }
+  for (const story of draft.stories)
+    for (const step of story.steps)
+      if (step.workObjectRef === entityId)
+        migrate(
+          step,
+          story.title,
+          story.provenance === 'simulation' || step.provenance === 'simulation',
+        );
+  for (const story of draft.domainStories ?? [])
+    for (const step of story.steps)
+      if (step.entityRef === entityId) migrate(step, story.title, false);
 }
 
 export const assertId = (id: string): void => {

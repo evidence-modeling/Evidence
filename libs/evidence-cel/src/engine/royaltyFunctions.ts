@@ -1,5 +1,6 @@
 import type { Environment } from '@marcbachmann/cel-js';
 import { isRecord } from '@evidence/schema';
+import { requireCelInt, requireDivisor } from './integerArithmetic.js';
 
 const MAX_MINOR_UNITS = BigInt(Number.MAX_SAFE_INTEGER);
 const BASIS_POINTS = 10_000n;
@@ -44,6 +45,18 @@ function cnySum(values: readonly unknown[]) {
   return cnyResult(total);
 }
 
+function cnyExactQuotient(minor: bigint, divisor: bigint) {
+  if (minor % divisor !== 0n)
+    throw new RangeError(
+      'Fractional CNY minor unit requires a rounding agreement',
+    );
+  return cnyResult(minor / divisor);
+}
+
+function cnyMultiply(money: unknown, factor: unknown) {
+  return cnyResult(cnyMinorUnits(money) * requireCelInt(factor));
+}
+
 function cnyPercentage(value: unknown, basisPoints: bigint) {
   if (
     typeof basisPoints !== 'bigint' ||
@@ -54,12 +67,7 @@ function cnyPercentage(value: unknown, basisPoints: bigint) {
       'Percentage requires integer basis points in 0..10000',
     );
   // The multiplication can exceed int64 even when the final amount fits in JSON.
-  const scaled = cnyMinorUnits(value) * basisPoints;
-  if (scaled % BASIS_POINTS !== 0n)
-    throw new RangeError(
-      'Fractional CNY minor unit requires a rounding agreement',
-    );
-  return cnyResult(scaled / BASIS_POINTS);
+  return cnyExactQuotient(cnyMinorUnits(value) * basisPoints, BASIS_POINTS);
 }
 
 function uniqueKeys(values: readonly string[]) {
@@ -103,6 +111,16 @@ export const royaltyFunctions: Parameters<
     signature: 'cnySubtract(map, map): map',
     handler: (left: unknown, right: unknown) =>
       cnyResult(cnyMinorUnits(left) - cnyMinorUnits(right)),
+  },
+  { signature: 'cnyMultiply(map, int): map', handler: cnyMultiply },
+  {
+    signature: 'cnyMultiply(int, map): map',
+    handler: (factor: unknown, money: unknown) => cnyMultiply(money, factor),
+  },
+  {
+    signature: 'cnyDivide(map, int): map',
+    handler: (money: unknown, divisor: unknown) =>
+      cnyExactQuotient(cnyMinorUnits(money), requireDivisor(divisor)),
   },
   {
     signature: 'uniqueKeys(list): bool',

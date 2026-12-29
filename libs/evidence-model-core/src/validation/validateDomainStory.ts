@@ -1,4 +1,4 @@
-import type { DomainModelDocument } from '@evidence/schema';
+import { isRuleClockBinding, type DomainModelDocument } from '@evidence/schema';
 import {
   indexAggregateOwnerParties,
   rootedAggregateRefs,
@@ -66,6 +66,47 @@ export function validateDomainStories(
         );
     }
   }
+  const derivations = new Map<string, Map<string, string>>();
+  const clockRules = new Map<string, string>();
+  for (const [i, rule] of document.rules.entries()) {
+    if (rule.kind !== 'derivation') continue;
+    const { entityRef, attribute } = rule.target;
+    const entity = entities.get(entityRef);
+    if (
+      entity?.category !== 'participant' ||
+      !entity.roleRefs?.length ||
+      !rooted.has(entityRef)
+    )
+      continue;
+    const byField = derivations.get(entityRef) ?? new Map<string, string>();
+    byField.set(attribute, rule.id);
+    derivations.set(entityRef, byField);
+    if (attribute === 'id')
+      addIssue(
+        ctx,
+        'rule.derivation.mismatch',
+        ['rules', i, 'target'],
+        'Aggregate identity is generated, not derived.',
+        rule.id,
+      );
+    for (const [alias, binding] of Object.entries(rule.bindings)) {
+      if (isRuleClockBinding(alias, binding)) {
+        if (!clockRules.has(entityRef)) clockRules.set(entityRef, rule.id);
+      } else if ('ref' in binding && entities.has(binding.ref)) {
+        let ref: string | undefined = entityRef;
+        while (ref !== undefined && ref !== binding.ref)
+          ref = rooted.get(ref)?.parentRef;
+        if (ref === undefined)
+          addIssue(
+            ctx,
+            'rule.binding.noSource',
+            ['rules', i, 'bindings', alias],
+            'An aggregate derivation can only bind the written resource or one of its ancestors.',
+            rule.id,
+          );
+      }
+    }
+  }
   const domainIds = new Set<string>();
   for (const [i, story] of (document.domainStories ?? []).entries()) {
     const path = ['domainStories', i];
@@ -129,11 +170,30 @@ export function validateDomainStories(
           key,
           'Expected a live earlier step for the addressed participant.',
         );
-      if (
-        (step.operation === 'read' || step.operation === 'delete') &&
-        Object.keys(step.values ?? {}).length
-      )
-        fail('values', 'Reads and deletes do not take a request body.');
+      const values = Object.keys(step.values ?? {});
+      if (step.operation === 'read' || step.operation === 'delete') {
+        if (values.length)
+          fail('values', 'Reads and deletes do not take a request body.');
+      } else {
+        const derived = derivations.get(entity.id);
+        for (const name of values) {
+          const ruleRef =
+            derived?.get(name) ??
+            entity.attributes?.find((attribute) => attribute.name === name)
+              ?.derivedByRuleRef;
+          if (ruleRef !== undefined)
+            issue(
+              ['steps', j, 'values', name],
+              `Derived field '${name}' is computed by '${ruleRef}', not a story input.`,
+            );
+        }
+        const clockRule = clockRules.get(entity.id);
+        if (step.asOf === undefined && clockRule !== undefined)
+          fail(
+            'asOf',
+            `An explicit business clock is required by '${clockRule}'.`,
+          );
+      }
       const chain = source?.lineage ?? [];
       if (step.operation === 'delete') deleted.add(chain.at(-1) ?? step.id);
       prior.set(step.id, {

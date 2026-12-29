@@ -51,6 +51,14 @@ Read the procurement model’s rule to check the binding, expression and target.
 - `expression` evaluates exact integer minor-unit arithmetic (`order.quantity * order.unit_price_minor`).
 - `target` writes the derived result back to `total_amount_minor`.
 
+### Supply inputs, not calculated results
+
+Suppose `quantity` is an integer and `unitPrice` and `total` are CNY amounts. Declare `Derive(order.total, Multiply(order.unitPrice, order.quantity))` in EML and supply only `values: {quantity: 3, unitPrice: CNY(1500)}` in `Perform`. Replay computes 4500 cents. Change the quantity to 4 and both replay and acceptance use 6000 cents. Do not put `total` in `values` or ask AI to calculate it separately.
+
+- Add or subtract two integers or two amounts of the same type. `Multiply` scales an integer or amount by an integer. `Divide` requires a nonzero integer divisor. Integer division truncates toward zero; money division must yield whole cents. Agree on a remainder policy before splitting an uneven amount.
+- Reserve `expect` for independent checks such as a verified historical invoice. When an input becomes derived or references an upstream field, a story or step marked `provenance: "simulation"` drops the old input without turning it into an assertion. Unmarked samples become assertions. Explicit assertions are never overwritten.
+- Aggregate creates, updates and replacements recalculate fields on the written record using its own data and its ancestors. Changing a parent does not rewrite stored children. Supply `asOf` for story steps whose rules require a business clock.
+
 ### Add installments through the deadline
 
 When one request allows installments, no single receipt needs to cover the full amount. In the fulfillment completion rule, use integer minor units in one currency. Include receipts confirmed exactly at the deadline:

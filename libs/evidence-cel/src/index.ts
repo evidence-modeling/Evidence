@@ -13,7 +13,7 @@ export {
 } from './engine/exampleEvaluator.js';
 
 // Values
-export { celValueToJson } from './values/codec.js';
+export { celValueToJson, prepareTypedValue } from './values/codec.js';
 export { validateTypedValue } from './values/validate.js';
 
 // Analysis

@@ -12,7 +12,8 @@ import { compileCelExpression } from './evaluator.js';
 export interface ExampleRuleInputs {
   /** Alias -> concrete modeled values (or list of values for a many binding). */
   readonly bindings: Readonly<Record<string, unknown>>;
-  readonly asOf: string;
+  /** Explicit null means this evaluation has no business clock. */
+  readonly asOf: string | null;
   /** Single evidence refs the caller has established may be absent at this step. */
   readonly absentEvidenceRefs?: ReadonlySet<string>;
 }
@@ -26,7 +27,8 @@ export function prepareRuleExample(
   const fail = (message: string): never => {
     throw new Error(`${rule.id}: ${message}`);
   };
-  if (!isTimestampText(inputs.asOf)) fail('asOf must be an RFC 3339 timestamp');
+  if (inputs.asOf !== null && !isTimestampText(inputs.asOf))
+    fail('asOf must be an RFC 3339 timestamp');
   const activation: Record<string, unknown> = {};
   for (const alias of Object.keys(inputs.bindings)) {
     if (!(alias in rule.bindings)) fail(`unknown binding '${alias}'`);
@@ -35,6 +37,8 @@ export function prepareRuleExample(
     let value = inputs.bindings[alias];
     if ('type' in binding) {
       if (isRuleClockBinding(alias, binding)) {
+        if (inputs.asOf === null)
+          fail(`binding '${alias}' requires an explicit asOf timestamp`);
         if (value !== undefined && value !== inputs.asOf)
           fail(`'${alias}' must use asOf`);
         value = inputs.asOf;

@@ -54,6 +54,59 @@ it('uses the single required local party as the owner of a Thing root', () => {
   ).toContain('entity.roleRefs.foreign');
 });
 
+it('validates aggregate derivation scope, caller inputs and explicit clocks', () => {
+  const document = createCatalogModel();
+  const { publisher, chapter, context } = catalogIds;
+  const root = document.entities.find(({ id }) => id === publisher)!;
+  root.attributes!.push({
+    name: 'computed_at',
+    label: 'Computed at',
+    meaning: 'Business clock at the write',
+    required: true,
+    valueType: 'timestamp',
+    derivedByRuleRef: 'rule.computed-at',
+  });
+  document.rules.push({
+    type: 'rule',
+    id: 'rule.computed-at',
+    kind: 'derivation',
+    label: 'Computed at',
+    description: 'Use the current business clock.',
+    contextRef: context,
+    bindings: {
+      chapters: { ref: chapter, cardinality: 'many' },
+      now: { type: 'timestamp' },
+    },
+    expression: 'now',
+    resultType: 'timestamp',
+    target: { entityRef: publisher, attribute: 'computed_at' },
+  });
+  const [create, , release] = document.domainStories![0]!.steps;
+  const asOf = '2026-12-01T00:00:00Z';
+  create!.values.computed_at = asOf;
+  expect(strictValidateDomainModel(document).issues).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        code: 'rule.binding.noSource',
+        path: 'rules[2].bindings.chapters',
+      }),
+      expect.objectContaining({
+        code: 'domainStory.invalid',
+        path: 'domainStories[0].steps[0].values.computed_at',
+      }),
+      expect.objectContaining({
+        code: 'domainStory.invalid',
+        path: 'domainStories[0].steps[0].asOf',
+      }),
+    ]),
+  );
+  delete document.rules[2]!.bindings.chapters;
+  delete create!.values.computed_at;
+  create!.asOf = asOf;
+  release!.asOf = asOf;
+  expect(strictValidateDomainModel(document).issues).toEqual([]);
+});
+
 it('rejects an inaccessible child, the wrong parent and a role outside the aggregate', () => {
   const document = createCatalogModel();
   const steps = document.domainStories![0]!.steps;

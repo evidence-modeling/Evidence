@@ -323,6 +323,7 @@ export function inspectRuleScope(
               operations: [
                 'field selection',
                 'in',
+                ...(integerField ? ['intDivide'] : []),
                 ...(moneyField
                   ? [
                       'cnyExact',
@@ -330,6 +331,8 @@ export function inspectRuleScope(
                       'cnyMin',
                       'cnyAdd',
                       'cnySubtract',
+                      'cnyMultiply',
+                      'cnyDivide',
                     ]
                   : []),
               ],

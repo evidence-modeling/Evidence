@@ -8,6 +8,7 @@ import {
 export function rehearseAggregate(
   model: DomainModelDocument,
   story: AggregateStory,
+  creationIds?: ReadonlyMap<string, string>,
 ) {
   const runtime = createAggregateRuntime(model);
   const prior = new Map<
@@ -20,6 +21,8 @@ export function rehearseAggregate(
     const from = ref ? prior.get(ref) : undefined;
     const root = from?.root ?? step.id;
     const version = latest.get(root);
+    const created = step.operation === 'create';
+    const injectedInstanceId = created ? creationIds?.get(step.id) : undefined;
     const command: AggregateCommand = {
       operation: step.operation,
       entityRef: step.entityRef,
@@ -27,14 +30,15 @@ export function rehearseAggregate(
       actor: step.actorSlot ?? 'primary',
       address: from?.address ?? [],
       values: step.values ?? {},
+      ...(step.asOf !== undefined && { asOf: step.asOf }),
+      ...(injectedInstanceId !== undefined && { injectedInstanceId }),
       ...(step.operation !== 'read' && version && { ifMatch: version.etag }),
     };
     const result = runtime.execute(command);
     if (!result.ok)
       throw new Error(
-        `${story.id}#${step.id}: ${result.status} ${result.code} ${result.failedRuleRef ?? result.field ?? ''}`,
+        `${story.id}#${step.id}: ${result.status} ${result.code} ${result.failedRuleRef ?? result.field ?? ''}${result.message ? `: ${result.message}` : ''}`,
       );
-    const created = step.operation === 'create';
     prior.set(step.id, {
       root,
       address: [...command.address, ...(created ? [result.id] : [])],

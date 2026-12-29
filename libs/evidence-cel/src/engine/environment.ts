@@ -1,4 +1,5 @@
 import { Environment } from '@marcbachmann/cel-js';
+import { intDivide } from './integerArithmetic.js';
 import { royaltyFunctions } from './royaltyFunctions.js';
 
 function sum(values: readonly bigint[]) {
@@ -17,14 +18,19 @@ function sum(values: readonly bigint[]) {
 export function createCelEnvironment(
   options: ConstructorParameters<typeof Environment>[0],
 ) {
-  const env = new Environment(options).registerFunction({
-    name: 'sum',
-    receiverType: 'list',
-    returnType: 'int',
-    description: 'Add a list of CEL int values; an empty list sums to zero.',
-    params: [],
-    handler: sum,
-  });
+  const env = new Environment(options)
+    .registerFunction({
+      name: 'sum',
+      receiverType: 'list',
+      returnType: 'int',
+      description: 'Add a list of CEL int values; an empty list sums to zero.',
+      params: [],
+      handler: sum,
+    })
+    .registerFunction({
+      signature: 'intDivide(int, int): int',
+      handler: intDivide,
+    });
   for (const definition of royaltyFunctions) env.registerFunction(definition);
   return env;
 }

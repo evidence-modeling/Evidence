@@ -28,10 +28,11 @@ Assign(Party("演练维修店", {domain: d}), shop)
 const service = Product("器材维修服务", {domain: d})
 const agreement = Contract(c, "器材维修协议", {buyer: customer, seller: shop, subject: service, id: Id()})
 const request = Request(agreement, "送修交接单", {issuer: customer, debtor: shop, id: Id(), units: Integer()})
+Deadline(request, {after: request.startedAt, within: Hours(48)})
 const returned = Confirmation(request, "维修返还单", {issuer: shop, returnedUnits: Integer()})
 const flow = Story("送修并返还器材", {context: c, provenance: "simulation"})
-const signed = Perform(flow, agreement, {id: "signed", actor: customer, target: shop, activity: "签署", narration: "器材商和维修店签署维修协议。", asOf: "2026-08-10T09:00:00+08:00", values: {id: "repair-contract-1"}})
-const handed = Perform(flow, request, {id: "handed-over", actor: customer, target: shop, activity: "移交", narration: "器材商将待修器材交给维修店。", asOf: "2026-08-10T09:10:00+08:00", values: {id: "repair-request-1", units: 2, expiredAt: "2026-08-12T09:10:00+08:00"}, basedOn: [signed]})
+const signed = Perform(flow, agreement, {id: "signed", actor: customer, target: shop, activity: "签署", narration: "器材商和维修店签署维修协议。", asOf: "2026-08-10T09:00:00+08:00"})
+const handed = Perform(flow, request, {id: "handed-over", actor: customer, target: shop, activity: "移交", narration: "器材商将待修器材交给维修店。", asOf: "2026-08-10T09:10:00+08:00", values: {units: 2}, basedOn: [signed]})
 const receipt = Perform(flow, returned, {id: "returned", actor: shop, target: customer, activity: "返还", narration: "维修店向器材商返还已修器材。", asOf: "2026-08-11T10:00:00+08:00", values: {returnedUnits: 2}, basedOn: [handed]})
 const short = Counterexample(receipt, {id: "short-return", title: "只返还一件不能结单", inputs: {returnedUnits: 1}})
 Require("齐件返还才结单", {kind: "precondition", event: "before_emit", subject: returned, counterexamples: [short]}, Equal(returned.returnedUnits, request.units))
@@ -44,9 +45,9 @@ export const patternGuide = {
   entries: [
     {
       title: '首稿：器材送修与齐件返还',
-      use: '示例约定只在原批次器材全部返还后结单，未约定是否另需送修方签收。用一份 EML 写主线、正向演练、齐件守卫和一件未返的拒收反例，另登记待决签收口径及可举证争议。名称、件数和时点均仅用于演练。',
+      use: '示例约定移交后 48 小时内返还，齐件才能结单，未约定是否另需送修方签收。截止时刻由 Deadline 推导，实际返还件数由维修店记录。用一份 EML 写主线、正向演练、齐件守卫和一件未返的拒收反例，另登记待决签收口径及可举证争议。名称、件数和时点均仅用于演练。',
       actions: [
-        '交接单的 expiredAt 只用于这笔演练，不是约定的期限。用 execute(intent: apply) 一次提交；不要求用户先预览，不将待决签收口径确认成事实。',
+        '交接单的 expiredAt 由移交时点和约定的 48 小时推算，不手填。用 execute(intent: apply) 一次提交；不要求用户先预览，不将待决签收口径确认成事实。',
       ],
       eml: [{ program: repairReturn }],
     },

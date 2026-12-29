@@ -27,21 +27,16 @@ import {
 } from './values.js';
 
 type DefinitionField = { owner: EntityAST; attribute: AttributeAST };
+type MoneyMath = 'cnyPercentage' | 'cnyMin' | 'cnyAdd' | 'cnySubtract';
 type RuleExpression =
   | { kind: 'field'; field: DefinitionField }
   | { kind: 'int' | 'money' | 'duration'; amount: number }
-  | {
-      kind: 'time';
-      op: '+' | '-';
-      time: RuleExpression;
-      duration: RuleExpression;
-    }
   | { kind: 'literal'; value: string | boolean }
   | { kind: 'clock' }
   | { kind: 'exact' | 'not' | 'minorUnits'; value: RuleExpression }
   | {
-      kind: 'predicate';
-      op: '==' | '<' | '<=' | '>' | '>=' | '&&' | '||';
+      kind: 'infix';
+      op: '+' | '-' | '*' | '==' | '<' | '<=' | '>' | '>=' | '&&' | '||';
       left: RuleExpression;
       right: RuleExpression;
     }
@@ -49,7 +44,7 @@ type RuleExpression =
   | { kind: 'hasAny'; owner: EntityAST }
   | {
       kind: 'math';
-      op: 'cnyPercentage' | 'cnyMin' | 'cnyAdd' | 'cnySubtract';
+      op: MoneyMath | 'cnyMultiply' | 'cnyDivide' | 'intDivide';
       left: RuleExpression;
       right: RuleExpression;
     }
@@ -74,6 +69,8 @@ export const ruleArities: ReadonlyMap<string, number> = new Map([
   ['Or', 2],
   ['Not', 1],
   ['MinorUnits', 1],
+  ['Multiply', 2],
+  ['Divide', 2],
   ['AnyEqual', 3],
   ['HasAny', 1],
   ['Sum', 2],
@@ -166,9 +163,9 @@ function expressionAt(
   return result;
 }
 
-function math(
+function moneyMath(
   pos: Position,
-  op: Extract<RuleExpression, { kind: 'math' }>['op'],
+  op: MoneyMath,
   left: Value | undefined,
   right: Value | undefined,
 ): TypedExpression {
@@ -195,22 +192,52 @@ const isRuleOperand = (value: Value) =>
     value.tag === 'collection');
 
 export function ruleArithmetic(
-  at: Expression,
-  op: '+' | '-',
+  at: Extract<Expression, { kind: 'binary' }>,
   left: Value,
   right: Value,
 ): Value {
+  const { op } = at;
   if (!isRuleOperand(left) && !isRuleOperand(right))
     return arithmetic(at, op, left, right);
-  const l = expressionAt(at, left);
-  if (l.type === 'timestamp')
-    return typed('timestamp', {
-      kind: 'time',
-      op,
-      time: l.expression,
-      duration: expressionAt(at, right, 'duration').expression,
-    });
-  return math(at, op === '+' ? 'cnyAdd' : 'cnySubtract', l, right);
+  const l = expressionAt(at.left, left);
+  switch (l.type) {
+    case 'int':
+    case 'timestamp':
+      return typed(l.type, {
+        kind: 'infix',
+        op,
+        left: l.expression,
+        right: expressionAt(
+          at.right,
+          right,
+          l.type === 'int' ? 'int' : 'duration',
+        ).expression,
+      });
+    case 'money':
+      return moneyMath(
+        at.right,
+        op === '+' ? 'cnyAdd' : 'cnySubtract',
+        l,
+        right,
+      );
+    default:
+      return reject(
+        at.left,
+        'rule.type',
+        `${op} 需要整数、人民币金额或时间表达式。`,
+      );
+  }
+}
+
+function intOrMoney(pos: Position, value: Value | undefined) {
+  const operand = expressionAt(pos, value);
+  if (operand.type !== 'int' && operand.type !== 'money')
+    reject(
+      pos,
+      'rule.type',
+      `需要 int 或 money 表达式，收到 ${operand.type}。`,
+    );
+  return operand;
 }
 
 const orderedTypes = ['int', 'timestamp', 'duration'] as const;
@@ -273,8 +300,6 @@ function lower(
         return `{"currency": dyn("CNY"), "minorUnits": dyn(${node.amount})}`;
       case 'duration':
         return `duration("${node.amount}m")`;
-      case 'time':
-        return `(${render(node.time)} ${node.op} ${render(node.duration)})`;
       case 'field':
         return `${fieldAlias(node.field)}.${node.field.attribute.name}`;
       case 'literal':
@@ -282,7 +307,7 @@ function lower(
       case 'clock':
         bindings.now = { type: 'timestamp' };
         return 'now';
-      case 'predicate':
+      case 'infix':
         return `(${render(node.left)} ${node.op} ${render(node.right)})`;
       case 'not':
         return `!(${render(node.value)})`;
@@ -482,7 +507,7 @@ export function ruleBuiltin(
         );
       const r = expressionAt(secondAt, second, l.type);
       return typed('bool', {
-        kind: 'predicate',
+        kind: 'infix',
         op: comparisonOperators[call.name],
         left: l.expression,
         right: r.expression,
@@ -498,6 +523,36 @@ export function ruleBuiltin(
         kind: 'minorUnits',
         value: expressionAt(firstAt, first, 'money').expression,
       });
+    case 'Multiply': {
+      const left = intOrMoney(firstAt, first);
+      const right =
+        left.type === 'int'
+          ? intOrMoney(secondAt, second)
+          : expressionAt(secondAt, second, 'int');
+      return left.type === 'money' || right.type === 'money'
+        ? typed('money', {
+            kind: 'math',
+            op: 'cnyMultiply',
+            left: left.expression,
+            right: right.expression,
+          })
+        : typed('int', {
+            kind: 'infix',
+            op: '*',
+            left: left.expression,
+            right: right.expression,
+          });
+    }
+    case 'Divide': {
+      const left = intOrMoney(firstAt, first);
+      const right = expressionAt(secondAt, second, 'int');
+      return typed(left.type, {
+        kind: 'math',
+        op: left.type === 'int' ? 'intDivide' : 'cnyDivide',
+        left: left.expression,
+        right: right.expression,
+      });
+    }
     case 'HasAny':
       return typed('bool', {
         kind: 'hasAny',
@@ -524,9 +579,9 @@ export function ruleBuiltin(
         definition: entityAt(firstAt, first, 'evidence'),
       };
     case 'Percentage':
-      return math(call, 'cnyPercentage', first, second);
+      return moneyMath(call, 'cnyPercentage', first, second);
     case 'Min':
-      return math(call, 'cnyMin', first, second);
+      return moneyMath(call, 'cnyMin', first, second);
     case 'ChangeRule': {
       if (typeof first !== 'object' || first.tag !== 'rule')
         reject(firstAt, 'type.rule', '需要 FindRule 定位的已有规则。');
