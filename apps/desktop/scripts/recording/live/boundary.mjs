@@ -1,11 +1,5 @@
 import assert from 'node:assert/strict';
 
-export const isQueryStory = (item) =>
-  (item.type === 'domain_story' || item.type === 'fulfillment_story') &&
-  item.steps.every(
-    ({ operation }) => operation === 'read' || operation === 'list',
-  );
-
 // Studio materializes these schema defaults on the first save.
 export function normalizedFacts(files) {
   const result = structuredClone(files);
@@ -23,85 +17,53 @@ export function normalizedFacts(files) {
   return result;
 }
 export function verifyBoundary(before, after) {
-  const protectedFiles = (files) =>
-    Object.fromEntries(
-      Object.entries(normalizedFacts(files)).filter(
-        ([, item]) =>
-          !isQueryStory(item) ||
-          (item.origin !== 'ai_derived' &&
-            item.id !== 'read.subscription-payment-boundary'),
-      ),
-    );
-  assert.deepEqual(
-    protectedFiles(after),
-    protectedFiles(before),
-    'Unrelated model change',
-  );
-  const values = Object.values(after);
+  const original = normalizedFacts(before);
+  const current = normalizedFacts(after);
+  const values = Object.values(original);
   const byKey = (key) => {
     const hits = values.filter((v) => v.type === 'entity' && v.key === key);
     assert.equal(hits.length, 1, key);
     return hits[0].id;
   };
-  const story = values.find(
-    (v) =>
-      v.type === 'fulfillment_story' &&
-      v.id === 'read.subscription-payment-boundary',
-  );
-  assert.equal(story?.origin, 'authored');
   const target = byKey('confirmation.subscription-payment');
   const subscriber = byKey('role.subscriber');
   const paymentAgent = byKey('role.payment-agent');
-  const protectedRead = story.steps.find(
-    (s) =>
-      s.operation === 'read' &&
-      s.evidenceRef === target &&
-      s.actorRef === subscriber &&
-      (s.scope === 'authorized' || s.scope === 'own') &&
-      (s.readKind ?? 'canonical_detail') === 'canonical_detail' &&
-      s.targetRef === 'subscribe-core#paid-1' &&
-      s.deniedActorRefs?.includes(paymentAgent),
+  const entries = Object.entries(original).filter(
+    ([, item]) =>
+      item.type === 'fulfillment_story' && item.id === 'subscribe-core',
   );
+  assert.equal(entries.length, 1);
+  const [[file, story]] = entries;
   assert(
-    protectedRead,
-    'Missing subscriber read or explicit payment-agent denial',
+    story.steps.some(
+      (step) =>
+        step.id === 'paid-1' &&
+        step.operation === 'issue' &&
+        step.evidenceRef === target,
+    ),
   );
-  const readers = (files) =>
-    new Set(
-      Object.values(files)
-        .filter(isQueryStory)
-        .flatMap((i) =>
-          i.steps.map((s) =>
-            JSON.stringify([
-              i.contextRef,
-              s.operation,
-              s.evidenceRef ?? s.entityRef,
-              s.targetRef ?? s.parentRef,
-              s.readKind ??
-                (s.operation === 'read'
-                  ? 'canonical_detail'
-                  : s.parentRef
-                    ? 'contextual_collection'
-                    : 'top_level_collection'),
-              s.halRel,
-              s.actorRef,
-              s.actorSlot,
-              s.scope,
-              s.entitlementRef,
-              Object.entries(s.queryParams ?? {}).sort(),
-              (s.deniedActorRefs ?? [])
-                .filter(
-                  (actor) => s !== protectedRead || actor !== paymentAgent,
-                )
-                .sort(),
-            ]),
-          ),
-        ),
-    );
-  assert.deepEqual(
-    readers(after),
-    readers(before),
-    'Existing read permissions changed',
+  const isRead = (s) =>
+    s.operation === 'read' &&
+    s.evidenceRef === target &&
+    s.actorRef === subscriber &&
+    ['authorized', 'own'].includes(s.scope) &&
+    (s.readKind ?? 'canonical_detail') === 'canonical_detail' &&
+    ['paid-1', 'subscribe-core#paid-1'].includes(s.targetRef);
+  const reads = current[file].steps.filter(isRead);
+  assert.equal(
+    reads.length,
+    1,
+    'Expected a subscriber read of the same receipt',
   );
-  return { target, subscriber, paymentAgent };
+  const [read] = reads;
+  const prior = story.steps.find(isRead);
+  if (prior) {
+    assert(!prior.deniedActorRefs?.includes(paymentAgent));
+    prior.deniedActorRefs = [...(prior.deniedActorRefs ?? []), paymentAgent];
+  } else {
+    assert.deepEqual(read.deniedActorRefs, [paymentAgent]);
+    story.steps.push(read);
+  }
+  assert.deepEqual(current, original, 'Unrelated model or permission change');
+  return { target, subscriber, paymentAgent, ref: `${story.id}#${read.id}` };
 }

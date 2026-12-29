@@ -1,4 +1,4 @@
-import { focusStep, selectStory, waitForStory } from '../actions/story.mjs';
+import { focusStep, selectStory } from '../actions/story.mjs';
 import { checkHandoffs } from '../actions/handoffs.mjs';
 import { freightCheck } from '../runtime/acceptance.mjs';
 
@@ -156,15 +156,7 @@ export default {
     ]);
     await settlement(d, cues[0], '按期送达后的运费结算与开票', 850, 0);
     await d.take(cues[1], async () => {
-      const search = d.page.getByRole('searchbox', { name: '搜索流程或步骤' });
-      await search.fill('货物延迟送达与签收');
-      await d.click(
-        d.page
-          .getByLabel('流程搜索结果')
-          .getByRole('button', { name: '货物延迟送达与签收', exact: true }),
-      );
-      await waitForStory(d, 'late-waybill-fulfillment', '货物延迟送达与签收');
-      await search.fill('');
+      await selectStory(d, 'late-waybill-fulfillment', '货物延迟送达与签收');
       await d.check('桌面 · 卸货送达回执', async () => {
         const receipt = await document(
           d,

@@ -1,94 +1,115 @@
-import { readdir, readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { model } from './settings.mjs';
+const reads = new Set(['get_state', 'inspect', 'read_guide', 'rehearse']);
 
-// Include failed attempts when deciding whether any tool could write.
-const reads = new Set([
-  'get_app_state',
-  'get_modeling_bootstrap_context',
-  'get_focus_context',
-  'get_domain_model',
-  'get_model_history',
-  'get_model_operation',
-  'get_canvas_screenshot',
-  'match_business_archetype',
-  'inspect_context_map',
-  'inspect_fulfillment_request',
-  'search_model_entities',
-  'search_model_flows',
-  'get_aggregate_tree',
-  'list_domain_stories',
-  'inspect_story',
-  'evaluate_rule_or_scenario',
-  'scan_model_health',
-  'run_sensors',
-  'preflight_model_operator',
-  'get_api_diff',
-  'get_api_topology',
-  'get_api_network_next_hops',
-  'preview_flow_rename',
-  'preview_openapi_contract',
-  'run_stage_gate',
-]);
-export function readChecks(tools) {
-  return {
-    onlyKnownReads:
-      tools.length > 0 &&
-      tools.every((t) => reads.has(t.name) && typeof t.error === 'boolean'),
-    successfulReads: tools.filter((t) => reads.has(t.name) && t.error === false)
-      .length,
-    failedReads: tools.filter((t) => reads.has(t.name) && t.error === true)
-      .length,
-  };
-}
-
-export function summarize(messages) {
-  const responses = messages.filter((m) => m.role === 'assistant');
-  const calls = responses.flatMap((m) =>
-    m.content.filter((p) => p.type === 'toolCall'),
+// The desktop may reuse a task for several turns. Only the current turn can
+// prove its read/write boundary; archived Pi messages are not a save receipt.
+export function summarize(events) {
+  const end = events.at(-1);
+  const current = events.filter(
+    (e) => e.taskId === end?.taskId && e.turnId === end?.turnId,
   );
-  const results = messages.filter((m) => m.role === 'toolResult');
-  const complete =
-    responses.length > 0 &&
-    responses.every(
-      (m) =>
-        m.provider === 'magpie' &&
-        m.model === model &&
-        ['toolUse', 'stop'].includes(m.stopReason),
-    ) &&
-    responses.at(-1).stopReason === 'stop' &&
-    responses.at(-1).content.some((p) => p.type === 'text' && p.text?.trim());
-  const tools = calls.map(({ id, name }) => {
-    const result = results.find(
-      (r) => r.toolCallId === id && r.toolName === name,
+  const start = current[0];
+  const calls = new Map();
+  const finished = new Set();
+  const tools = [];
+  let paired = true;
+  for (const event of current) {
+    if (event.kind !== 'task.activity' || event.phase !== 'tool') continue;
+    const { activityId, toolName, status, view } = event;
+    if (!activityId || !toolName || finished.has(activityId)) paired = false;
+    if (status === 'started') {
+      if (calls.has(activityId)) paired = false;
+      calls.set(activityId, event);
+      continue;
+    }
+    const prior = calls.get(activityId);
+    if (
+      (event.callId ||
+        prior ||
+        toolName === 'execute' ||
+        toolName === 'rehearse') &&
+      (!prior || prior.toolName !== toolName || prior.callId !== event.callId)
+    )
+      paired = false;
+    calls.delete(activityId);
+    finished.add(activityId);
+    tools.push({ name: toolName, view, error: status !== 'completed' });
+  }
+  const commits = current.filter((e) => e.kind === 'model.committed');
+  const completed =
+    start?.kind === 'task.started' &&
+    end.kind === 'task.finished' &&
+    end.status === 'completed' &&
+    paired &&
+    !calls.size &&
+    !current.some((e) => e.kind === 'task.redacted');
+  const complete = completed && !!end.answer?.trim();
+  const saved =
+    completed &&
+    start.mode === 'W' &&
+    end.saved &&
+    commits.length === 1 &&
+    commits[0].base.revision > start.base.revision &&
+    commits[0].checks.every((c) => c.passed) &&
+    ['persistence.reread', 'model.strict'].every((code) =>
+      commits[0].checks.some((check) => check.code === code),
     );
-    return { name, error: result?.isError ?? null };
-  });
-  const checks = readChecks(tools);
+  const onlyKnownReads =
+    tools.length > 0 && tools.every((t) => reads.has(t.name));
+  const successfulReads = tools.filter(
+    (t) => reads.has(t.name) && !t.error,
+  ).length;
+  const failedReads = tools.filter((t) => reads.has(t.name) && t.error).length;
   return {
     complete,
+    saved,
     tools,
-    ...checks,
+    onlyKnownReads,
+    successfulReads,
+    failedReads,
     readOnly:
       complete &&
-      checks.onlyKnownReads &&
-      checks.successfulReads > 0 &&
-      results.length === calls.length &&
-      calls.every((call) => Boolean(call.id)) &&
-      new Set(calls.map((call) => call.id)).size === calls.length,
+      start.mode === 'R' &&
+      !end.saved &&
+      !commits.length &&
+      onlyKnownReads &&
+      successfulReads > 0,
   };
 }
-export async function readReceipt(workspace) {
-  const dir = path.join(workspace, '.evidence/cache/sessions');
-  const files = (await readdir(dir)).filter((file) => file.endsWith('.jsonl'));
-  if (files.length !== 1)
-    throw new Error('Expected a single desktop AI session.');
-  const lines = await readFile(path.join(dir, files[0]), 'utf8');
-  return summarize(
-    lines
-      .trim()
-      .split(String.fromCharCode(10))
-      .map((line) => JSON.parse(line).message)
-      .filter(Boolean),
+
+const previous = new WeakMap();
+export async function readReceipt(page) {
+  const result = await page.waitForFunction(
+    async (previousTurn) => {
+      const prefix = 'modeling-task:';
+      const key = Object.keys(sessionStorage).find((key) =>
+        key.startsWith(prefix),
+      );
+      if (!key) return;
+      const handle = key.slice(prefix.length);
+      const { id: taskId } = JSON.parse(sessionStorage.getItem(key));
+      const { data } = await window.evidenceAPI.projects.request(
+        handle,
+        'modeling.snapshot',
+        { taskId },
+      );
+      const end = data.events.at(-1);
+      if (
+        data.active ||
+        data.taskId !== taskId ||
+        end?.kind !== 'task.finished' ||
+        end.turnId === previousTurn
+      )
+        return;
+      return data.events.filter((event) => event.turnId === end.turnId);
+    },
+    previous.get(page),
+    { polling: 300, timeout: 300000 },
   );
+  try {
+    const events = await result.jsonValue();
+    previous.set(page, events.at(-1).turnId);
+    return summarize(events);
+  } finally {
+    await result.dispose();
+  }
 }

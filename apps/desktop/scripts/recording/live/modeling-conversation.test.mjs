@@ -160,8 +160,52 @@ test('the event receipt preserves the failure stage but never serializes raw evi
   assert.ok(!report.includes('citationMarks'));
 });
 
+test('keep known source diagnostics without releasing program text or user-derived codes', () => {
+  const secret = 'BusinessStory("private", {})';
+  const result = projectEvent({
+    kind: 'task.blocked',
+    reason: 'invalid',
+    diagnostics: [
+      'story.binding',
+      'story.entitlement',
+      'story.scene',
+      'rehearsal.role.forbidden',
+      'rehearsal.entitlement_policy_missing',
+      'type.businessStory',
+      'story.private',
+      secret,
+    ].map((code) => ({
+      code,
+      line: 52,
+      column: 1,
+      message: secret,
+      source: secret,
+    })),
+  });
+  assert.deepEqual(
+    result.diagnostics.map((d) => d.code),
+    [
+      'story.binding',
+      'story.entitlement',
+      'story.scene',
+      'rehearsal.role.forbidden',
+      'rehearsal.entitlement_policy_missing',
+      'type.businessStory',
+      'unlisted',
+      'unlisted',
+    ],
+  );
+  assert.equal(result.diagnostics[0].line, 52);
+  assert(!JSON.stringify(result).includes('private'));
+});
+
 test('capacity pauses remain distinguishable in sanitized task receipts', () => {
-  for (const code of ['context_overflow', 'output_truncated']) {
+  for (const code of [
+    'context_overflow',
+    'output_truncated',
+    'limit.statements',
+    'limit.operations',
+  ]) {
     const receipt = projectEvent({
       kind: 'task.blocked',
       reason: 'failed',

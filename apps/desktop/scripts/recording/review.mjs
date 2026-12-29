@@ -125,10 +125,16 @@ async function review(run, command) {
       m.modelDigest,
     );
     if (draftRun)
-      assert(m.after && m.reopened === m.after && parent.receipt.complete);
+      assert(
+        m.after &&
+          m.reopened === m.after &&
+          parent.receipt.complete &&
+          parent.receipt.saved,
+      );
     else
       assert(
         parent.receipts.E12.complete &&
+          parent.receipts.E12.saved &&
           parent.reopened === parent.after &&
           parent.after === m.modelDigest,
       );

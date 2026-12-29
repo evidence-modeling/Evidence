@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import { constants } from 'node:fs';
 import { cp } from 'node:fs/promises';
 import path from 'node:path';
@@ -161,12 +162,13 @@ export async function showStoryDetails(page) {
   return story;
 }
 
-export function withDesktop(signal, run, signer, temp) {
-  const launch = (directory) => runDesktop(signal, run, signer, directory);
+export function withDesktop(signal, run, signer, temp, simulationGrant) {
+  const launch = (directory) =>
+    runDesktop(signal, run, signer, directory, simulationGrant);
   return temp ? launch(temp) : withRecordingTemp(launch);
 }
 
-async function runDesktop(signal, run, signer, temp) {
+async function runDesktop(signal, run, signer, temp, simulationGrant) {
   signal.throwIfAborted();
   const bundle = path.join(temp, 'installed');
   let gui, closed, browser;
@@ -184,6 +186,7 @@ async function runDesktop(signal, run, signer, temp) {
     const appDigest = await treeDigest(bundle, signal);
     signal.throwIfAborted();
     const env = isolatedEnvironment(temp);
+    if (simulationGrant) env.EVIDENCE_SIMULATION_READ_GRANT = simulationGrant;
     if (signer) {
       env.EVIDENCE_ACCEPTANCE_AUTH_PROFILES = JSON.stringify(await signer());
       env.EVIDENCE_ACCEPTANCE_ALLOW_LOOPBACK = '1';
@@ -228,7 +231,38 @@ async function runDesktop(signal, run, signer, temp) {
     await dashboard.waitForURL('evidence://app/index.html#/dashboard');
     await dashboard.getByText(`v${pkg.version}`, { exact: true }).waitFor();
     await ready(dashboard);
-    return await run({ dashboard, temp, appDigest, appVersion: pkg.version });
+    const verifyPublication = (workspace) =>
+      promisify(execFile)(
+        path.join(bundle, executable),
+        [
+          path.join(
+            bundle,
+            mac ? pkg.productName + '.app/Contents/Resources' : 'resources',
+            'cli-host/dist/cli.js',
+          ),
+          'export',
+          '--verify',
+        ],
+        {
+          cwd: workspace,
+          env: {
+            ...isolatedEnvironment(temp),
+            ...(simulationGrant && {
+              EVIDENCE_SIMULATION_READ_GRANT: simulationGrant,
+            }),
+            ELECTRON_RUN_AS_NODE: '1',
+          },
+          signal,
+          timeout: 60000,
+        },
+      );
+    return await run({
+      dashboard,
+      temp,
+      appDigest,
+      appVersion: pkg.version,
+      verifyPublication,
+    });
   } finally {
     signal.removeEventListener('abort', terminate);
     if (browser?.isConnected()) {

@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import { cp, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { focusStep } from '../actions/story.mjs';
-import { openEditor, withDesktop } from '../runtime/desktop.mjs';
+import { focusStep, selectStory } from '../actions/story.mjs';
+import {
+  openEditor,
+  showStoryDetails,
+  withDesktop,
+} from '../runtime/desktop.mjs';
 import { director } from '../runtime/director.mjs';
 import { createRun, output, summary } from '../runtime/manifest.mjs';
 import { checkEncoder } from '../runtime/media.mjs';
@@ -50,6 +54,7 @@ async function record(runId, id) {
       parent.ai === 'live' &&
       parent.generation === 'settled' &&
       parent.receipt.complete &&
+      parent.receipt.saved &&
       parent.status === 'pending-review',
   );
   assert.equal(parent.shots.length, 2);
@@ -107,7 +112,26 @@ async function record(runId, id) {
         temp: ctx.temp,
       });
       try {
-        await action(d, path.join(workspace, '.evidence/model'));
+        const dir = path.join(workspace, '.evidence/model');
+        const values = Object.values(await facts(dir));
+        const order = values.find(
+          (e) => e.type === 'entity' && e.label === '采购订单',
+        );
+        const orders = values.filter(
+          (story) =>
+            story.type === 'fulfillment_story' &&
+            story.steps.some(
+              (s) => s.operation === 'issue' && s.evidenceRef === order?.id,
+            ),
+        );
+        assert.equal(
+          orders.length,
+          1,
+          'Expected one saved procurement fulfillment story',
+        );
+        await selectStory(d, orders[0].id, orders[0].title);
+        await showStoryDetails(page);
+        await action(d, dir);
       } catch (e) {
         await page
           .screenshot({ path: path.join(runDir, 'diagnostics/state.png') })
@@ -158,7 +182,10 @@ async function record(runId, id) {
         await d.click(page.getByRole('button', { name: /需要我确认/ }));
         const inbox = page.getByRole('dialog', { name: '审阅收件箱' });
         await d.click(
-          inbox.getByRole('button').filter({ hasText: target.summary }),
+          inbox
+            .getByRole('listitem')
+            .filter({ hasText: target.summary })
+            .getByRole('button', { name: '定位', exact: true }),
         );
         await confirm.scrollIntoViewIfNeeded();
         await page.screenshot({

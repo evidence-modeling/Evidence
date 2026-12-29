@@ -114,7 +114,7 @@ async function library(t, shotIds = enterprise.cuts.map(({ id }) => id)) {
       Object.assign(manifest, {
         ai: 'live',
         generation: 'settled',
-        receipt: { complete: true },
+        receipt: { complete: true, saved: true },
         reopened: manifest.modelDigest,
         after: manifest.modelDigest,
         status: 'pending-review',
@@ -672,6 +672,13 @@ test('draft, graphic, case ledger and HTTP types cannot silently substitute othe
       /Missing completed live AI receipt/,
       ({ manifest }) => {
         manifest.receipt.complete = false;
+      },
+    ],
+    [
+      'd1',
+      /Missing completed live AI receipt/,
+      ({ manifest }) => {
+        manifest.receipt.saved = false;
       },
     ],
     [

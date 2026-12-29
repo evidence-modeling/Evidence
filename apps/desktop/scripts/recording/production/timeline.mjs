@@ -167,6 +167,8 @@ function draftProvenance(manifest, approval) {
     manifest.ai === 'live' &&
       manifest.generation === 'settled' &&
       receipt?.complete === true &&
+      (receipt.saved === true ||
+        (selected !== undefined && receipt.readOnly === true)) &&
       sha256(manifest.modelDigest) &&
       manifest.reopened === manifest.modelDigest &&
       (manifest.after === undefined || manifest.after === manifest.reopened),

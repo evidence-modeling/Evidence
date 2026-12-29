@@ -9,7 +9,6 @@ import { treeDigest } from '../runtime/workspace.mjs';
 import { authorize } from './index.mjs';
 import { button, configure, model } from './settings.mjs';
 import { finishTurn } from './conversation.mjs';
-import { readReceipt } from './receipt.mjs';
 import scene from './draft-film.mjs';
 
 export const brief =
@@ -72,7 +71,8 @@ if (import.meta.main) {
       const source = path.join(workspace, '.evidence/model');
       const d = direct(page);
       try {
-        const thread = await finishTurn(page, { signal });
+        const { thread, receipt } = await finishTurn(page, { signal });
+        manifest.receipt = receipt;
         await writeFile(
           path.join(evidence, 'conversation.txt'),
           await thread.innerText(),
@@ -86,12 +86,9 @@ if (import.meta.main) {
             await page.getByText(/^(文件已在外部更新|保存失败)$/).count(),
             0,
           );
-          manifest.receipt = await readReceipt(workspace);
-          assert(manifest.receipt.complete);
           assert(
-            manifest.receipt.tools.some(
-              (tool) => tool.name === 'grow_contract' && tool.error === false,
-            ),
+            manifest.receipt.complete && manifest.receipt.saved,
+            'Missing verified save receipt',
           );
           return manifest.receipt.tools.length;
         });

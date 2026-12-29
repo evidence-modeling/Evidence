@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto';
-import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -13,6 +12,13 @@ import {
 } from '../runtime/desktop.mjs';
 import { checkEncoder, encode } from '../runtime/media.mjs';
 import { copyFixture, withRecordingTemp } from '../runtime/workspace.mjs';
+import { appendedSources, snapshot } from '../runtime/sources.mjs';
+import {
+  authorizeClassroom,
+  checkXiqiaoDelivery,
+  classroomPrompts,
+  xiqiao,
+} from './xiqiao.mjs';
 import { normalizedFacts } from './boundary.mjs';
 import { button, configure, endpoint } from './settings.mjs';
 
@@ -22,13 +28,12 @@ const flow = 'payment';
 const requested = `${flow}#requested`;
 const confirmed = `${flow}#confirmed`;
 const storyFile = 'fulfillment-stories/fulfillment-story--payment.json';
-const queryFile =
-  'fulfillment-stories/fulfillment-story--context-procurement-040ffd5925d4.json';
 const orgFile = 'entities/context-domain--organization.json';
 const partyLabel = '青禾物流';
 const domainLabel = '样本检测';
 const labLabel = '山岚检测中心';
 const scenarios = {
+  xiqiao: '从空白工程讲述溪桥课堂，核对三类故事原件、回放和交付',
   blank:
     '从仅有 model.json 的空白工程建立观测设备租赁模型，重新打开并回放签约故事',
   'new-domain': '新增独立领域和主体，核对保存回执和磁盘原件',
@@ -45,6 +50,13 @@ const scenarios = {
   clarify: '给出缺少字段和值的修改指令；必须追问，不得保存',
 };
 const prompts = {
+  ...classroomPrompts,
+  browse:
+    classroomPrompts.browse +
+    ' 试读标题为“短链接如何跳转”，付费正文为“短码映射表设计”，两篇文章的标题字段名为 title。读者不能写入文章。',
+  grant:
+    classroomPrompts.grant +
+    ' 阅读权益三个字段为 reader（小林）、column（系统设计专栏）、status（生效），只有管理员能开通。',
   lease:
     '我们做天文观测，想把设备租赁这块先记下来。星野社向远山器材租天文望远镜，星野社是承租方，远山器材是出租方。2026 年 12 月 1 日北京时间上午 9 点，星野社向远山器材签了《望远镜租赁协议》。这笔就叫“社团租用望远镜”，先记到签约这一步，帮我存好。',
   domain: `我们新开了一块业务叫“${domainLabel}”，先把“${labLabel}”登记在这边。`,
@@ -70,7 +82,8 @@ ${Object.entries(scenarios)
 需本地有人值守、ffmpeg（libx264）、ffprobe、已打包的 Electron check build，
 以及可用的本地 Magpie：${model} (${endpoint})。禁止在 CI 运行。
 用 EVIDENCE_DEMO_CHECK_BUILD 可指定现有 check build；脚本不会构建应用。
-每次只运行一个场景，使用空白工程或隔离夹具，不能指定真实工作区或外部端点。blank 另保留生成的模型原件。
+每次只运行一个场景，使用空白工程或隔离夹具，不能指定真实工作区或外部端点。
+blank 和 xiqiao 保留模型原件；xiqiao 分五轮保存试读、订阅、开通、回执和正文阅读。最后一轮仅在隔离宿主中授权已核对的模拟读者、权益与正文实例，验收失败也保留现场。
 --approve-fixture-changes 仅允许脚本为核对过的夹具提案打开原生确认框；
 需本人在框中点击“批准并保存”。未提供此项、有授权事实待确认或差异不符时，保留阻塞现场。
 --timeout-ms 为每次等待运行时终态或人工确认的上限（1000–180000）。
@@ -186,6 +199,8 @@ AI_NOT_CONFIGURED SOURCE_CHANGED baseline.changed cursor.expired grant.revoked g
 proposal.expired proposal.rejected proposal.unavailable publication.failed publication.revoked
 publication.rolled_back reference.expired reference.invalid review.unavailable scope.denied selection.stale
 source.changed view.unavailable workspace.unknown persistence.recovered persistence.reread model.strict
+entitlement_policy_missing input_missing rehearsal.entitlement_policy_missing rehearsal.role.forbidden
+rehearsal.actor_missing rehearsal.input_missing rehearsal.resource.missing rehearsal.execution_failed rehearsal.invalid_model
 rehearsal.replay rehearsal.failed rehearsal.blocked rehearsal.unavailable verification.unavailable
 context_overflow output_truncated host_error incomplete invalid_answer invalid_arguments invalid_response needs_approval needs_facts
 no_new_evidence permission provider_error read_denied read_failed repair_stalled
@@ -194,6 +209,29 @@ answer.shape answer.citation answer.unsupported entity.contextRoots.required ent
 field.duplicate field.unknown identity.ambiguous limit.source missing_as_of missing_evidence
 participant.notFound patch.count patch.find patch.matches patch.version repair.notUnique role.notFound
 story.return unbound_story syntax.statement syntax.character syntax.string name.forward name.duplicate name.unbound
+assumption.invalid attribute.capabilitySource.role attribute.capabilitySource.unresolved builtin.arity builtin.unknown capability.operations.empty capability.outputs.empty
+channel.kind channel.subject confirmation.callback context.kind deadline.duration deadline.source dispute.invalid duration.overflow
+field.identity field.invalid flow.notFound limit.capability_fields limit.rule money.currency name.reserved name.unknown number.overflow relationship.kind
+resource.roles role.capability.duplicate role.kind roleify.socket rule.change.empty rule.collection rule.confirmation
+rule.constant rule.context rule.counterexample.duplicate rule.counterexample.step rule.counterexample.subject rule.counterexamples rule.counterexamples.kind
+rule.course rule.cycle rule.expression rule.field rule.kind rule.percentage rule.trigger rule.type
+story.anchor story.binding story.clock story.context story.cycle story.deniedActors story.dependency story.duplicate story.entitlement story.expose story.fork story.input story.kind
+story.operation story.order story.overrides story.prefix story.prerequisite story.provenance story.queryParams story.readKind story.scene story.scope story.slot story.slotInput story.stepId
+story.stepNotFound story.value story.variationKind story.workObject type.arithmetic type.boolean type.businessStory type.effect type.entity type.fact type.field type.flow type.integer type.list
+type.money type.record type.rule type.systemStory type.text
+story.input.required story.observation.required story.permissionConflict story.reference story.reviewReference story.shape
+base.stale change.conflict change.new confirmation.intermediate contract.roles field.empty limit.collection limit.depth limit.operations limit.statements
+name.duplicateField relationship.endpoint relationship.notFound representation.assignment representation.notFound representation.unconfirmed request.basis request.roles
+resource.parent role.context role.foreign rule.invalid rule.notFound story.empty syntax.binary syntax.expression syntax.identifier syntax.import syntax.number syntax.token type.evidence
+deadline.basis assumption.pending grant.invalid operation.capacity operation.expired operation.reused operation.subject operation.unavailable
+entity.category entity.channelEntry.subject entity.channelRound.unreachable entity.contextRef.forbidden entity.contextRef.missing entity.contextRef.notContext
+entity.contextRef.unresolved entity.contextRoots.contractCount entity.contextRoots.foreign entity.contractRoot.required entity.domainHierarchy.ambiguousParent entity.domainHierarchy.cycle
+entity.domainHierarchy.unrooted entity.evidenceContext.kind entity.fulfillmentContract.required entity.fulfillmentPair.required entity.kind entity.participantParty.contextKind
+entity.preContract.entryPlacement entity.responsibleRole.foreign entity.responsibleRole.notPartyRole entity.responsibleRole.unresolved entity.roleContext.kind entity.roleRefs.count
+entity.roleRefs.foreign entity.roleRefs.notPartyRole entity.roleRefs.unresolved entity.roleResponsibility.forbidden entity.shape entity.unknownField evidence.issuer
+role.capability.forbidden role.capability.required role.capability.storyStateChange role.forbidden rule.binding.noSource rule.binding.unresolved rule.contextRef.unresolved
+rule.counterexample.forbiddenInput rule.counterexample.unresolved rule.derivation.context rule.derivation.mismatch rule.duplicate rule.resultType rule.shape rule.target.forbidden
+rule.target.required rule.target.unresolved rule.trigger.forbidden rule.trigger.invalidEvent rule.trigger.requestForbidden rule.trigger.requestRequired rule.trigger.required rule.trigger.unresolved
 `
     .trim()
     .split(/\s+/),
@@ -276,8 +314,8 @@ export function projectEvent(event) {
         code: safeCode(event.code),
         diagnostics: event.diagnostics?.map(({ code, line, column }) => ({
           code: safeCode(code),
-          line,
-          column,
+          line: Number.isSafeInteger(line) ? line : undefined,
+          column: Number.isSafeInteger(column) ? column : undefined,
         })),
         questions: count(event.questions),
         candidates: count(event.candidates),
@@ -290,6 +328,12 @@ export function projectEvent(event) {
     case 'model.committed':
       return {
         changes: count(event.changes),
+        storyChanges: event.storyChanges && {
+          businessStories: event.storyChanges.businessStories,
+          domainStories: event.storyChanges.domainStories,
+          fulfillmentStories: event.storyChanges.fulfillmentStories,
+          operations: event.storyChanges.operations,
+        },
         checks: event.checks.map(({ code, passed }) => ({
           code: safeCode(code),
           passed,
@@ -441,7 +485,6 @@ async function preparePurchaseExample(workspace) {
   for (const file of [
     'model.json',
     storyFile,
-    queryFile,
     'rules/rule--total-amount.json',
     'entities/evidence-contract--agreement.json',
     'entities/evidence-fulfillment-request--payment.json',
@@ -451,7 +494,6 @@ async function preparePurchaseExample(workspace) {
     const item = JSON.parse(await readFile(target, 'utf8'));
     if (item.type === 'fm_model') item.name = '采购付款';
     if (file === storyFile) item.title = title;
-    if (file === queryFile) item.title = `查阅${title} · 采购`;
     if (item.type === 'rule') {
       item.label = '货款总额';
       item.description = '按申请单上的数量和单价计算货款。';
@@ -464,37 +506,6 @@ async function preparePurchaseExample(workspace) {
     }
     await writeFile(target, JSON.stringify(item, null, 2) + '\n');
   }
-}
-
-async function snapshot(workspace, signal) {
-  const root = path.join(workspace, '.evidence/model');
-  const entries = await readdir(root, { recursive: true, withFileTypes: true });
-  const files = new Map();
-  for (const entry of entries) {
-    if (entry.isDirectory() || entry.name === '.DS_Store') continue;
-    signal?.throwIfAborted();
-    requireResult(entry.isFile(), '磁盘模型有非普通文件。');
-    const file = path.join(entry.parentPath, entry.name);
-    const bytes = await readFile(file, { signal });
-    const name = path.relative(root, file).split(path.sep).join('/');
-    if (name === '.model.stage-transaction/state') {
-      requireResult(
-        /^idle:[a-f0-9-]{36}\n$/u.test(bytes.toString('utf8')),
-        '模型事务尚未结束。',
-      );
-      continue;
-    }
-    files.set(name, {
-      digest: createHash('sha256').update(bytes).digest('hex'),
-      value: file.endsWith('.json')
-        ? JSON.parse(bytes.toString('utf8'))
-        : undefined,
-    });
-  }
-  const digest = createHash('sha256');
-  for (const name of [...files.keys()].sort())
-    digest.update(JSON.stringify([name, files.get(name).digest]));
-  return { files, digest: digest.digest('hex') };
 }
 
 function withUpdatedQuantity(steps) {
@@ -768,43 +779,72 @@ const fullReplay = (event) =>
   event.compiledCount === 3 &&
   event.totalCount === 3;
 
-async function waitForLease(page) {
-  const story = page.getByRole('region', { name: '业务故事', exact: true });
-  for (const label of ['社团租用望远镜', '望远镜租赁协议'])
-    await story
-      .getByText(label, { exact: true })
-      .first()
-      .waitFor({ timeout: 15000 });
+async function selectSavedStory(page, disk, classroom) {
+  if (classroom) {
+    const { story, operations } = xiqiao(disk);
+    await enterBusiness(page);
+    const nav = page.getByRole('region', { name: '业务故事导航' });
+    await button(nav, story.title).click();
+    const reading = page.getByRole('region', { name: '业务故事复述' });
+    await reading.getByRole('list', { name: '故事概览' }).waitFor();
+    await enterEngineering(page);
+    for (const name of ['领域故事', '履约故事'])
+      await page.getByRole('region', { name, exact: true }).waitFor();
+    return { id: story.id, steps: operations.length };
+  }
+  await enterEngineering(page);
+  const lease = [...disk.sources.values()].find(
+    (s) => s.type === 'fulfillment_story' && s.title === '社团租用望远镜',
+  );
+  const nav = page.getByRole('region', { name: '履约故事', exact: true });
+  await button(nav, lease.title).click();
+  const detail = page.getByRole('region', { name: '履约故事详情' });
+  await detail.getByRole('heading', { name: lease.title, level: 1 }).waitFor();
+  await detail.getByRole('button', { name: /签.*POST \// }).waitFor();
+  return { id: lease.id, steps: lease.steps.length };
 }
 
-async function coldOpenLease(output, report, signal) {
+async function coldOpen(output, report, signal) {
+  const classroom = report.scenario === 'xiqiao';
   await withRecordingTemp(async (temp) => {
-    const workspace = path.join(temp, 'observatory');
-    await cp(
-      path.join(output, 'observatory/.evidence/model'),
-      path.join(workspace, '.evidence/model'),
-      { recursive: true },
-    );
+    const workspace = path.join(temp, report.project);
+    await cp(path.join(output, report.project), workspace, { recursive: true });
+    const disk = await snapshot(workspace, signal);
+    const grant = classroom
+      ? path.join(temp, 'simulated-read.json')
+      : undefined;
+    if (grant) await authorizeClassroom(workspace, disk, grant);
     await withDesktop(
       signal,
       async ({ dashboard, appDigest }) => {
         requireResult(appDigest === report.appDigest, '重开时应用构建已变化。');
         const page = await openEditor(dashboard, workspace);
-        await waitForLease(page);
+        await selectSavedStory(page, disk, classroom);
         await page.screenshot({ path: path.join(output, 'cold-reopened.png') });
         report.screenshots.push('cold-reopened.png');
       },
       undefined,
       temp,
+      grant,
     );
     const reopened = await snapshot(workspace, signal);
     report.coldReopened =
-      verifyLease(reopened) && reopened.digest === report.finalDigest;
+      reopened.digest === report.finalDigest &&
+      (classroom ? !!xiqiao(reopened) : verifyLease(reopened));
     requireResult(report.coldReopened, '冷启动后模型与保存的原件不一致。');
   });
 }
 
-async function perform({ page, workspace, report, config, signal, journal }) {
+async function perform({
+  page,
+  workspace,
+  report,
+  config,
+  signal,
+  journal,
+  verifyPublication,
+  grant,
+}) {
   const region = page.getByRole('region', { name: 'AI 指令', exact: true });
   const thread = region.getByRole('region', {
     name: '画布 AI 对话',
@@ -823,7 +863,8 @@ async function perform({ page, workspace, report, config, signal, journal }) {
   const initial = await inspectDisk();
   report.initialDigest = initial.digest;
   const renovation = config.scenario === 'renovation';
-  const blank = config.scenario === 'blank';
+  const classroom = config.scenario === 'xiqiao';
+  const blank = report.fixture === 'blank';
   if (blank) {
     report.startedEmpty =
       initial.files.size === 1 && initial.files.has('model.json');
@@ -836,6 +877,7 @@ async function perform({ page, workspace, report, config, signal, journal }) {
   let disk = initial;
   const defaultSelection = [
     'blank',
+    'xiqiao',
     'new-domain',
     'choices',
     'default',
@@ -936,7 +978,9 @@ async function perform({ page, workspace, report, config, signal, journal }) {
           );
       const block = messages().findLast((e) => e.kind === 'task.blocked');
       receipt.selectionMatches = blank
-        ? started.mode === mode && !started.selection
+        ? started.mode === mode &&
+          (!started.selection ||
+            (classroom && before.sources.has(started.selection.flowId)))
         : renovation
           ? started.mode === mode && !!started.selection?.stepRef
           : started.mode === mode &&
@@ -948,6 +992,19 @@ async function perform({ page, workspace, report, config, signal, journal }) {
         receipt.selectionMatches,
         '运行时收到的选区或权限与界面场景不一致。',
       );
+      if (classroom) {
+        receipt.freshTask = !journal.records
+          .slice(0, first)
+          .some(
+            (event) =>
+              event.taskId === started.taskId ||
+              event.turnId === started.turnId,
+          );
+        requireResult(
+          receipt.freshTask,
+          '本轮未获得独立的新任务，未继续提交。',
+        );
+      }
       if (previous) {
         receipt.sameTask =
           started.taskId === previous.taskId &&
@@ -956,7 +1013,7 @@ async function perform({ page, workspace, report, config, signal, journal }) {
       }
       if (write && finished.status === 'blocked' && block?.proposal) {
         requireResult(
-          write !== 'domain' && write !== 'lease',
+          write !== 'domain' && !blank,
           '新增操作意外要求审批；不自动授权。',
         );
         await button(region, '批准本次修改').waitFor({ timeout: 5000 });
@@ -1070,6 +1127,7 @@ async function perform({ page, workspace, report, config, signal, journal }) {
         (event) => event.kind === 'model.committed',
       );
       if (write) {
+        if (blank) receipt.storyChanges = commits[0]?.storyChanges;
         receipt.singleVerifiedCommit =
           finished.saved &&
           commits.length === 1 &&
@@ -1091,8 +1149,20 @@ async function perform({ page, workspace, report, config, signal, journal }) {
       const failure = events.findLast(
         (e) => e.kind === 'task.blocked' && e.reason === 'failed',
       );
+      if (blank && block?.reason === 'facts' && !finished.saved)
+        throw new RunFailure(
+          '需要补充业务事实；未确认付款或授权，也未代为提交。',
+        );
       if (failure && finished.status !== 'completed')
         throw new RunFailure(`本轮核对中断：${safeCode(failure.code)}。`);
+      if (blank && finished.status === 'blocked' && !finished.saved) {
+        const last = events.findLast((e) => e.kind === 'task.blocked');
+        const diagnostic = last?.diagnostics?.[0];
+        const reason = diagnostic
+          ? `${safeCode(diagnostic.code)}（第 ${diagnostic.line} 行）`
+          : last && projectEvent(last).reason;
+        throw new RunFailure(`本轮未保存：${reason ?? 'blocked'}。`);
+      }
       if (expected)
         receipt.answeredFromCurrentSources =
           finished.status === 'completed' &&
@@ -1375,6 +1445,21 @@ async function perform({ page, workspace, report, config, signal, journal }) {
         finished.verified;
     } finally {
       disk = await inspectDisk();
+      if (classroom && disk.digest !== before.digest) {
+        const checkpoint = path.join(config.output, 'checkpoints', name);
+        await cp(
+          path.join(workspace, '.evidence/model'),
+          path.join(checkpoint, '.evidence/model'),
+          {
+            recursive: true,
+            filter: (file) =>
+              path.basename(file) !== '.model.stage-transaction',
+          },
+        );
+        receipt.checkpointVerified =
+          (await snapshot(checkpoint)).digest === disk.digest;
+        receipt.sourceCounts = disk.counts;
+      }
       receipt.disk = {
         before: before.digest,
         after: disk.digest,
@@ -1388,7 +1473,10 @@ async function perform({ page, workspace, report, config, signal, journal }) {
                 ? newDomainOnly(before, disk)
                 : write === 'lease'
                   ? verifyLease(disk)
-                  : before.digest === disk.digest,
+                  : write === 'xiqiao'
+                    ? receipt.checkpointVerified === true &&
+                      disk.sources.size > 0
+                    : before.digest === disk.digest,
       };
       if (!page.isClosed())
         await screenshot(name).catch(() => {
@@ -1427,16 +1515,70 @@ async function perform({ page, workspace, report, config, signal, journal }) {
   }
 
   switch (config.scenario) {
+    case 'xiqiao':
     case 'blank': {
-      await turn('lease', { mode: 'W', write: 'lease' });
+      for (const name of classroom
+        ? Object.keys(classroomPrompts)
+        : ['lease']) {
+        if (report.turns.length) {
+          await button(region, '会话菜单').click();
+          await page
+            .getByRole('menuitem', { name: '新对话', exact: true })
+            .click();
+          await button(region, '会话菜单').waitFor({ state: 'hidden' });
+        }
+        if (classroom && name === 'access') {
+          report.stage = 'simulation-read-grant';
+          await page.keyboard.press('ControlOrMeta+E');
+          await page
+            .getByRole('button', { name: /^交付状态，/ })
+            .filter({ hasText: '已同步' })
+            .waitFor({ timeout: 60000 });
+          await page.keyboard.press('Escape');
+          await verifyPublication(workspace);
+          await authorizeClassroom(workspace, disk, grant);
+        }
+        const before = disk;
+        await turn(name, { mode: 'W', write: classroom ? 'xiqiao' : name });
+        report.stage = 'story-sources';
+        report.sourceCounts = disk.counts;
+        const receipt = report.turns.at(-1);
+        let changes;
+        try {
+          changes = appendedSources(before.sources, disk.sources);
+        } catch (error) {
+          if (error.code !== 'ERR_ASSERTION') throw error;
+          throw new RunFailure(
+            '后续保存覆盖了已记录的故事或操作，未继续追加。',
+          );
+        }
+        requireResult(
+          same(receipt.storyChanges, changes) && changes.operations > 0,
+          '保存回执的三类故事和操作变化与本轮磁盘原件不符。',
+        );
+        if (classroom)
+          requireResult(
+            receipt.status === 'completed' && receipt.answerVisible,
+            '本轮保存后对话未正常完成，未继续追加。',
+          );
+      }
+      if (classroom) {
+        try {
+          xiqiao(disk);
+        } catch (error) {
+          if (error.code !== 'ERR_ASSERTION') throw error;
+          throw new RunFailure(
+            '溪桥课堂原件未通过核对：请检查试读、成交、实收、开通与授权的实例依据，以及是否虚构询报价或浏览期限。',
+          );
+        }
+      }
       report.stage = 'reopen';
       await journal.stop();
       await page.reload();
-      await waitForLease(page);
       const reopened = await inspectDisk();
-      report.reopened =
-        verifyLease(reopened) && reopened.digest === disk.digest;
-      requireResult(report.reopened, '重新打开后模型或签约事实发生了变化。');
+      report.reopened = reopened.digest === disk.digest;
+      requireResult(report.reopened, '重新打开后模型或故事事实发生了变化。');
+      const selected = await selectSavedStory(page, reopened, classroom);
       await screenshot('reopened');
       report.stage = 'replay';
       await enterEngineering(page);
@@ -1444,8 +1586,9 @@ async function perform({ page, workspace, report, config, signal, journal }) {
       const first = journal.records.length;
       if (await expand.isVisible()) await expand.click();
       await button(region, '工具').click();
+      // Selecting a source title selects its entire story, not a step prefix.
       await page
-        .getByRole('menuitem', { name: '回放全流程', exact: true })
+        .getByRole('menuitem', { name: '回放当前选区', exact: true })
         .click();
       const end = await journal.wait(
         first,
@@ -1454,30 +1597,48 @@ async function perform({ page, workspace, report, config, signal, journal }) {
         signal,
         'blank replay',
       );
-      const replay = journal.records.find(
-        (e) => e.kind === 'rehearsal.finished' && e.turnId === end.turnId,
-      );
+      const turnEvents = journal.records
+        .slice(first)
+        .filter((e) => e.taskId === end.taskId && e.turnId === end.turnId);
+      const start = turnEvents.find((e) => e.kind === 'task.started');
+      const replay = turnEvents.find((e) => e.kind === 'rehearsal.finished');
       report.reopenedReplay =
+        start?.selection?.flowId === selected.id &&
+        !start.selection.stepRef &&
         end.status === 'completed' &&
         end.verified &&
         !end.saved &&
         replay?.mode === 'replay' &&
         replay.passed &&
-        replay.totalCount === 1 &&
-        replay.compiledCount === 1;
-      requireResult(
-        report.reopenedReplay,
-        '重新打开后签约故事模型回放未通过。',
-      );
+        replay.totalCount === selected.steps &&
+        replay.compiledCount === selected.steps;
+      if (classroom) {
+        report.stage = 'delivery';
+        await page.keyboard.press('ControlOrMeta+E');
+        const status = page.getByRole('button', { name: /^交付状态，/ });
+        await status.filter({ hasText: '已同步' }).waitFor({ timeout: 60000 });
+        await page
+          .getByText('模型检查通过', { exact: true })
+          .first()
+          .waitFor({ timeout: 60000 });
+        await screenshot('delivery');
+        await page.keyboard.press('Escape');
+        await verifyPublication(workspace);
+        report.delivery = await checkXiqiaoDelivery(workspace, disk);
+      }
+      report.stage = 'replay';
+      requireResult(report.reopenedReplay, '重新打开后故事模型回放未通过。');
       await thread
         .getByRole('region', { name: '演练结果' })
-        .getByText('模型回放通过 · 1/1 步', { exact: true })
+        .getByText(`模型回放通过 · ${selected.steps}/${selected.steps} 步`, {
+          exact: true,
+        })
         .first()
         .waitFor();
       await screenshot('replayed');
       requireResult(
-        report.turns[0].status === 'completed' && report.turns[0].answerVisible,
-        '签约模型已保存并回放，但建模回答未正常完成。',
+        report.turns.every((t) => t.status === 'completed' && t.answerVisible),
+        '模型已保存并回放，但建模回答未正常完成。',
       );
       break;
     }
@@ -1560,7 +1721,7 @@ async function main(argv) {
   }
   const { output, scenario } = config;
   const fixture =
-    scenario === 'blank'
+    scenario === 'blank' || scenario === 'xiqiao'
       ? 'blank'
       : scenario === 'renovation'
         ? 'home-renovation'
@@ -1570,6 +1731,12 @@ async function main(argv) {
   const report = {
     scenario,
     fixture,
+    project:
+      fixture === 'blank'
+        ? scenario === 'xiqiao'
+          ? 'xiqiao'
+          : 'observatory'
+        : undefined,
     model,
     endpoint,
     startedAt: new Date().toISOString(),
@@ -1585,7 +1752,11 @@ async function main(argv) {
   process.once('SIGINT', interrupt);
   const signal = AbortSignal.any([
     abort.signal,
-    AbortSignal.timeout(config.timeout * 4 + 120000),
+    AbortSignal.timeout(
+      config.timeout *
+        (scenario === 'xiqiao' ? Object.keys(classroomPrompts).length + 3 : 4) +
+        120000,
+    ),
   ]);
   const fail = (error, stage = report.stage) => ({
     stage,
@@ -1624,33 +1795,42 @@ async function main(argv) {
       report.stage = 'copy-fixture';
       const workspace =
         fixture === 'blank'
-          ? path.join(temp, 'observatory')
+          ? path.join(temp, report.project)
           : await copyFixture(temp, fixture);
       if (fixture === 'blank') await mkdir(workspace);
       if (fixture === 'procurement') await preparePurchaseExample(workspace);
+      const grant =
+        scenario === 'xiqiao'
+          ? path.join(temp, 'simulated-read.json')
+          : undefined;
       report.stage = 'launch';
       try {
         return await withDesktop(
           signal,
-          async ({ dashboard, appDigest, appVersion }) => {
+          async ({ dashboard, appDigest, appVersion, verifyPublication }) => {
             Object.assign(report, { appDigest, appVersion });
             report.stage = 'configure';
             await configure(dashboard, model);
             if (fixture === 'blank') {
               report.stage = 'create-blank';
-              const empty = await dashboard.evaluate(async (targetPath) => {
-                const result = await window.evidenceAPI.projects.create({
-                  targetPath,
-                  name: '观测设备租赁',
-                  templateId: 'blank',
-                });
-                return (
-                  result.success &&
-                  result.document.entities.length === 0 &&
-                  result.document.relationships.length === 0 &&
-                  result.document.stories.length === 0
-                );
-              }, workspace);
+              const empty = await dashboard.evaluate(
+                async ({ targetPath, name }) => {
+                  const result = await window.evidenceAPI.projects.create({
+                    targetPath,
+                    name,
+                    templateId: 'blank',
+                  });
+                  return (
+                    result.success &&
+                    result.document.entities.length === 0 &&
+                    result.document.relationships.length === 0
+                  );
+                },
+                {
+                  targetPath: workspace,
+                  name: scenario === 'xiqiao' ? '溪桥课堂' : '观测设备租赁',
+                },
+              );
               requireResult(
                 empty,
                 '未能创建零对象、零关系和零故事的空白工程。',
@@ -1674,6 +1854,8 @@ async function main(argv) {
                       config,
                       signal,
                       journal,
+                      verifyPublication,
+                      grant,
                     });
                   } catch (error) {
                     report.failure = fail(error);
@@ -1701,6 +1883,7 @@ async function main(argv) {
           },
           undefined,
           temp,
+          grant,
         );
       } finally {
         // Read after Electron has exited, so a late publication cannot slip
@@ -1708,19 +1891,41 @@ async function main(argv) {
         try {
           const final = await snapshot(workspace);
           report.finalDigest = final.digest;
-          if (fixture === 'blank' && verifyLease(final)) {
-            await cp(
-              path.join(workspace, '.evidence/model'),
-              path.join(output, 'observatory/.evidence/model'),
-              {
-                recursive: true,
-                filter: (file) =>
-                  path.basename(file) !== '.model.stage-transaction',
+          if (
+            fixture === 'blank' &&
+            (scenario === 'xiqiao' || verifyLease(final))
+          ) {
+            const project = path.join(output, report.project);
+            await cp(workspace, project, {
+              recursive: true,
+              filter: (file) => {
+                const name = path
+                  .relative(workspace, file)
+                  .split(path.sep)
+                  .join('/');
+                if (!name || name === '.evidence') return true;
+                if (path.basename(file) === '.model.stage-transaction')
+                  return false;
+                if (
+                  name === '.evidence/model' ||
+                  name.startsWith('.evidence/model/')
+                )
+                  return true;
+                return (
+                  scenario === 'xiqiao' &&
+                  /^(?:AGENTS\.md$|\.github(?:\/|$)|\.evidence\/(?:acceptance|delivery|stories|INDEX\.md|markdown\.json|config\.json)(?:\/|$))/.test(
+                    name,
+                  )
+                );
               },
-            );
-            report.publishedCopyVerified =
-              (await snapshot(path.join(output, 'observatory'))).digest ===
-              final.digest;
+            });
+            const copy = await snapshot(project);
+            report.publishedCopyVerified = copy.digest === final.digest;
+            if (report.delivery)
+              requireResult(
+                same(await checkXiqiaoDelivery(project, copy), report.delivery),
+                '关闭后保存的交付物与桌面验收不一致。',
+              );
             requireResult(
               report.publishedCopyVerified,
               '保存的验收副本不一致。',
@@ -1746,9 +1951,13 @@ async function main(argv) {
       path.join(output, 'conversation.mp4'),
       recording.duration,
     );
-    if (report.publishedCopyVerified && !report.diskFailure) {
+    if (
+      report.publishedCopyVerified &&
+      !report.diskFailure &&
+      !report.failure
+    ) {
       report.stage = 'cold-reopen';
-      await coldOpenLease(output, report, signal);
+      await coldOpen(output, report, signal);
     }
     if (!report.failure && !report.diskFailure) {
       await rm(frames, { recursive: true });

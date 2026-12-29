@@ -21,6 +21,10 @@ import { chromium } from 'playwright-core';
 import { startPiModel } from '../../../test-fixtures/piModel.mjs';
 import { answerQuestion } from './fixtures/questionModel.mjs';
 import {
+  checkDelivery,
+  snapshot,
+} from '../scripts/recording/runtime/sources.mjs';
+import {
   checkQuestions,
   checkSourceStory,
   checkBreakpoints,
@@ -1063,9 +1067,9 @@ async function run() {
       },
     );
   await checkBridge(false);
-  checkpoint(
-    'Read-only v2 bridge, offline guide and old-tool rejections passed',
-  );
+  checkpoint('Read-only bridge, offline guide and old-tool rejections passed');
+  const baseline = await snapshot(workspace);
+  assert.equal(baseline.sources.size, 0);
 
   // Edits belong to the trusted workbench, never the external read-only bridge.
   await enterEngineering(editor);
@@ -1137,7 +1141,7 @@ Represent(e,p,r)`);
     extra = {},
   ) => `const c = FindContext(${label(contract.contextRef)})
 const agreement = FindEvidence(c, ${label(contract.id)})
-const s = Story("签署采购协议", {context: c})
+const s = FulfillmentStory("签署采购协议", {context: c, provenance: "simulation"})
 const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(contract.roleRefs[0])}), target: FindRole(c, ${label(contract.roleRefs[1])}), activity: "签署", asOf: "2026-03-31T10:00:00Z", values: {quantity: 1, total_minor_units: 100${Object.entries(
     extra,
   )
@@ -1151,16 +1155,35 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
     const block = thread.getByRole('region', { name: '任务结果' });
     await block.getByText(/EML 工作稿未通过检查/).waitFor();
     assert(!(await block.textContent()).includes(value));
+    assert.equal((await snapshot(workspace)).digest, baseline.digest);
     await checkBridge(false);
   }
   await edit(signing(), true);
   await savedVersion.waitFor();
+  await thread
+    .getByText('变更 1 个履约故事 · 1 个操作', { exact: true })
+    .waitFor();
+  const savedModel = await snapshot(workspace);
+  assert.equal(savedModel.sources.size, 1);
+  const [signingSource] = savedModel.sources.values();
+  assert.equal(signingSource.type, 'fulfillment_story');
+  assert.equal(signingSource.provenance, 'simulation');
+  assert.equal(signingSource.title, '签署采购协议');
+  assert.equal(signingSource.contextRef, contract.contextRef);
+  assert.equal(signingSource.steps.length, 1);
+  const [issue] = signingSource.steps;
+  assert.equal(issue.id, 'signed');
+  assert.equal(issue.operation, 'issue');
+  assert.equal(issue.evidenceRef, contract.id);
+  assert.equal(issue.actorRef, contract.roleRefs[0]);
+  assert.equal(issue.targetActorRef, contract.roleRefs[1]);
+  const storyId = signingSource.id;
   await checkBridge(true);
   checkpoint(
     'Saved signing story, fresh bridge replay and invalid-input isolation passed',
   );
   const assume = (impact) =>
-    `Assume(Step(FindStory("签署采购协议"), "signed"), {impact: "${impact}", category: "pricing_and_derivation", summary: "现付不计折扣", rationale: "折扣条件尚待确认。", currentChoice: "不计折扣", alternatives: [{id: "discount", label: "计入折扣", businessEffect: "结算金额减少。"}]})`;
+    `Assume(Step(FindFulfillmentStory("签署采购协议"), "signed"), {impact: "${impact}", category: "pricing_and_derivation", summary: "现付不计折扣", rationale: "折扣条件尚待确认。", currentChoice: "不计折扣", alternatives: [{id: "discount", label: "计入折扣", businessEffect: "结算金额减少。"}]})`;
   const inspectSavedModel = () =>
     editor.evaluate(async (root) => {
       const result = await window.evidenceAPI.projects.inspectDisk(root);
@@ -1168,19 +1191,18 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
       return result.document;
     }, workspace);
   const beforeRemoval = await inspectSavedModel();
-  await edit('Remove(FindStory("签署采购协议"))');
+  await edit('Remove(FindFulfillmentStory("签署采购协议"))');
   await thread.getByRole('button', { name: '批准本次修改' }).waitFor();
   await thread.getByRole('button', { name: '取消任务' }).click();
   await thread.getByText('操作已停止，没有新的保存。').waitFor();
   assert.deepEqual(await inspectSavedModel(), beforeRemoval);
+  assert.equal((await snapshot(workspace)).digest, savedModel.digest);
   await edit(assume('medium'));
   await savedVersion.waitFor();
   await thread.getByRole('button', { name: '收起对话', exact: true }).click();
   await thread.waitFor({ state: 'hidden' });
   const current = await inspectSavedModel();
-  const storyId = current.stories.find(
-    ({ title }) => title === '签署采购协议',
-  ).id;
+  assert.deepEqual((await snapshot(workspace)).sources, savedModel.sources);
   const [assumption] = current.assumptions.filter(
     ({ summary }) => summary === '现付不计折扣',
   );
@@ -1305,7 +1327,12 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   assert.notEqual(signed.modelDigest, preview.analysis.modelDigest);
   const openapi = await readContract();
   assert.equal(openapi.openapi, '3.1.0');
-  assert(openapi.paths['/procurements']);
+  assert(openapi.paths['/procurements']?.post);
+  const readPlan = () => readJson(path.join(workspace, acceptancePlan));
+  const signedPlan = await readPlan();
+  checkDelivery(signedPlan, openapi, storyId, [
+    { ref: `${storyId}#signed`, step: issue },
+  ]);
   checkpoint('signed delivery synchronized without pending assumptions');
 
   // Removing the last story retires published routes. The old synced manifest
@@ -1323,6 +1350,8 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   );
   assert.deepEqual(await readStatus(), signed);
   assert.deepEqual(await readContract(), openapi);
+  assert.deepEqual(await readPlan(), signedPlan);
+  assert.equal((await snapshot(workspace)).sources.size, 0);
   checkpoint('signing story undone and published routes protected');
   const [restored] = await Promise.all([
     nextDelivery('synced', removal.revision),
@@ -1333,6 +1362,9 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
     'signing story redone and delivery synced at revision ' + restored.revision,
   );
   assert.deepEqual(await readStatus(), signed);
+  assert.deepEqual((await snapshot(workspace)).sources, savedModel.sources);
+  assert.deepEqual(await readPlan(), signedPlan);
+  assert.deepEqual(await readContract(), openapi);
   for (const name of ['scalar.js', 'scalar.LICENSE.txt']) {
     const published = await readFile(path.join(delivery, '..', 'docs', name));
     const packaged = await readFile(

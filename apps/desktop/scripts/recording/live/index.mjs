@@ -6,7 +6,6 @@ import { createRun } from '../runtime/manifest.mjs';
 import { demoWorkspace, treeDigest } from '../runtime/workspace.mjs';
 import { button, configure, model, endpoint } from './settings.mjs';
 import { ask, finishTurn } from './conversation.mjs';
-import { readReceipt } from './receipt.mjs';
 import { subscription } from './subscription.mjs';
 
 const prompts = {
@@ -93,9 +92,10 @@ export async function runLive({ scene, signal }) {
       manifest.generation = 'requested';
       await save();
       try {
-        const thread = drafting
+        const { thread, receipt } = drafting
           ? await finishTurn(page, { signal })
           : await ask(page, manifest.prompt, { signal });
+        manifest.receipt = receipt;
         manifest.generation = 'settled';
         await writeFile(
           path.join(evidence, 'conversation.txt'),
@@ -111,7 +111,6 @@ export async function runLive({ scene, signal }) {
           await cp(source, path.join(evidence, 'project/.evidence/model'), {
             recursive: true,
           });
-        manifest.receipt = await readReceipt(workspace);
         await save();
         if (restore) {
           await restore();
@@ -124,7 +123,8 @@ export async function runLive({ scene, signal }) {
         }
       }
       assert.ok(manifest.receipt.complete, 'Incomplete model turn');
-      if (!drafting) {
+      if (drafting) assert.ok(manifest.receipt.saved, 'Missing save receipt');
+      else {
         assert.equal(
           manifest.after,
           manifest.before,

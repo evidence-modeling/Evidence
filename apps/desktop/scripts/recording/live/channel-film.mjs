@@ -21,7 +21,7 @@ import {
   treeDigest,
   fileDigest,
 } from '../runtime/workspace.mjs';
-import { isQueryStory, normalizedFacts } from './boundary.mjs';
+import { normalizedFacts } from './boundary.mjs';
 import { facts } from './review.mjs';
 import { button } from './settings.mjs';
 import { cues, opening } from './channel-film-cues.mjs';
@@ -39,7 +39,6 @@ export function channel(before, after) {
   const original = normalizedFacts(before),
     current = normalizedFacts(after);
   for (const [file, item] of Object.entries(original)) {
-    if (item.origin === 'ai_derived' && isQueryStory(item)) continue;
     assert.deepEqual(current[file], item, 'Original model changed: ' + file);
   }
   const items = Object.values(current);
@@ -308,7 +307,7 @@ export async function runChannel(source, mode) {
   assert.equal(parent.runId, path.basename(source));
   assert.equal(parent.generation, 'settled');
   assert.equal(parent.ai, 'live');
-  assert(parent.receipts.E12.complete);
+  assert(parent.receipts.E12.complete && parent.receipts.E12.saved);
   assert.equal(parent.after, parent.reopened);
   const signal = AbortSignal.timeout(300000);
   const { manifest, runDir, save } = await createRun(
@@ -324,14 +323,6 @@ export async function runChannel(source, mode) {
       async ({ dashboard, temp, appDigest, appVersion }) => {
         const workspace = path.join(temp, 'subscription');
         await cp(project, workspace, { recursive: true });
-        for (const file of [
-          'AGENTS.md',
-          '.github/workflows',
-          '.evidence/INDEX.md',
-        ])
-          await cp(path.join(input, file), path.join(workspace, file), {
-            recursive: true,
-          });
         const page = await openEditor(dashboard, workspace).catch(
           async (error) => {
             const editor = dashboard
@@ -376,6 +367,8 @@ export async function runChannel(source, mode) {
           manifest.ai = 'live';
           manifest.generation = 'settled';
           manifest.model = parent.model;
+          manifest.receipts = parent.receipts;
+          manifest.reopened = parent.reopened;
         }
         await save();
         try {

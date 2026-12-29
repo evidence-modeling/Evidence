@@ -35,14 +35,17 @@ export async function selectJourney(d, id, title, expected) {
   );
   await d.check(title, async () => {
     await enterBusiness(d.page);
-    const rail = d.page.getByRole('region', {
-      name: '业务旅程',
-      exact: true,
-    });
-    await d.click(rail.getByTitle(title, { exact: true }));
-    await rail.getByRole('button', { name: title, pressed: true }).waitFor();
-    await waitForStory(d, id, title);
+    const rail = d.page.getByRole('region', { name: '业务故事导航' });
+    await d.click(rail.getByRole('button', { name: title, exact: true }));
+    await d.story
+      .getByRole('heading', { level: 1, name: title, exact: true })
+      .waitFor();
+    await d.story.getByRole('list', { name: '故事概览' }).waitFor();
+    await d.click(
+      d.story.getByRole('button', { name: '详细过程', exact: true }),
+    );
     await enterEngineering(d.page);
+    await waitForStory(d, id, title);
     try {
       const steps = d.story.locator('[data-story-step]');
       await steps.first().waitFor();

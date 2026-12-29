@@ -56,6 +56,7 @@ export async function reviewCopy({ runId, id, choice, signal }) {
   );
   assert.equal(parent.scene, 'draft-review');
   assert.equal(parent.generation, 'settled');
+  assert(parent.receipt.complete && parent.receipt.saved);
   assert.equal(parent.status, 'pending-review');
   const project = path.join(source, 'evidence/project');
   const from = path.join(project, '.evidence/model');
@@ -87,8 +88,9 @@ export async function reviewCopy({ runId, id, choice, signal }) {
       await page.getByRole('button', { name: /需要我确认/ }).click();
       const inbox = page.getByRole('dialog', { name: '审阅收件箱' });
       await inbox
-        .getByRole('button')
+        .getByRole('listitem')
         .filter({ hasText: target.summary })
+        .getByRole('button', { name: '定位', exact: true })
         .click();
       const card = page.locator(`[data-assumption-id=${JSON.stringify(id)}]`);
       const confirm = button(card, '沿用当前口径');

@@ -1,4 +1,5 @@
 import { button } from './settings.mjs';
+import { readReceipt } from './receipt.mjs';
 
 export async function finishTurn(page, { signal }) {
   const region = page.getByRole('region', { name: 'AI 指令', exact: true });
@@ -6,23 +7,19 @@ export async function finishTurn(page, { signal }) {
     name: '画布 AI 对话',
     exact: true,
   });
-  const busy = thread.getByText('思考中…', { exact: true });
-  await thread
-    .locator('[data-role="assistant"]')
-    .last()
-    .waitFor({ timeout: 60000 });
-  await busy.waitFor({ state: 'hidden', timeout: 300000 });
-  await button(region, '发送').waitFor({ timeout: 300000 });
+  const receipt = await readReceipt(page);
   signal.throwIfAborted();
   if (await button(region, '展开对话').isVisible())
     await button(region, '展开对话').click();
   await thread.waitFor();
-  return thread;
+  return { thread, receipt };
 }
 
 export async function ask(page, prompt, { signal }) {
   const region = page.getByRole('region', { name: 'AI 指令', exact: true });
-  await region.getByPlaceholder('继续讲，或者告诉我哪里不对…').fill(prompt);
+  await region
+    .getByRole('textbox', { name: '业务场景', exact: true })
+    .fill(prompt);
   signal.throwIfAborted();
   await button(region, '发送').click();
   return finishTurn(page, { signal });

@@ -2,10 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { verifyBoundary } from './boundary.mjs';
 
-const inferred =
-  'fulfillment-stories/fulfillment-story--subscription-payment.json';
-const authored =
-  'fulfillment-stories/fulfillment-story--subscription-payment-boundary.json';
+const source = 'fulfillment-stories/fulfillment-story--subscribe-core.json';
+const issued = { id: 'paid-1', operation: 'issue', evidenceRef: 'payment' };
 const subscriber = {
   id: 'read-subscriber',
   operation: 'read',
@@ -34,22 +32,19 @@ const before = {
     type: 'business_story',
     assembly: { rootStoryRef: 'subscribe-core' },
   },
-  [inferred]: {
+  [source]: {
     type: 'fulfillment_story',
-    id: 'read.subscription-payment',
-    title: '查阅订阅凭证',
+    id: 'subscribe-core',
+    title: '订阅',
     inputs: {},
     contextRef: 'subscription',
-    origin: 'ai_derived',
-    prerequisites: [{ storyId: 'subscribe-core' }],
-    steps: [subscriber, publisher],
+    steps: [issued, publisher, subscriber],
   },
 };
 test('check the same receipt and preserve other readers through schema defaults', () => {
   const allowed = { ...subscriber, deniedActorRefs: ['agent'] };
-  const { [inferred]: originalRead, ...otherFiles } = before;
   const after = {
-    ...otherFiles,
+    ...before,
     journey: {
       ...before.journey,
       assembly: { ...before.journey.assembly, prerequisiteBindings: [] },
@@ -58,25 +53,36 @@ test('check the same receipt and preserve other readers through schema defaults'
       ...before.payment,
       attributes: [{ name: 'amount', keyData: false }],
     },
-    [authored]: {
-      ...originalRead,
-      origin: 'authored',
-      id: 'read.subscription-payment-boundary',
-      steps: [allowed, publisher],
+    [source]: {
+      ...before[source],
+      steps: [issued, publisher, allowed],
     },
   };
   assert.equal(verifyBoundary(before, after).paymentAgent, 'agent');
+  const added = {
+    ...before,
+    [source]: { ...before[source], steps: [issued, publisher] },
+  };
+  assert.equal(
+    verifyBoundary(added, after).ref,
+    'subscribe-core#read-subscriber',
+  );
   for (const steps of [
-    [allowed],
-    [subscriber, publisher],
-    [{ ...allowed, targetRef: 'other#paid' }, publisher],
-    [allowed, { ...publisher, scope: 'public' }],
-    [allowed, { ...publisher, deniedActorRefs: ['subscriber'] }],
+    [issued, allowed],
+    [issued, publisher, subscriber],
+    [issued, publisher, { ...allowed, targetRef: 'other#paid' }],
+    [issued, { ...publisher, scope: 'public' }, allowed],
+    [issued, { ...publisher, deniedActorRefs: ['subscriber'] }, allowed],
+    [
+      issued,
+      publisher,
+      { ...allowed, deniedActorRefs: ['agent', 'publisher'] },
+    ],
   ])
     assert.throws(() =>
       verifyBoundary(before, {
         ...after,
-        [authored]: { ...after[authored], steps },
+        [source]: { ...after[source], steps },
       }),
     );
   assert.throws(() =>

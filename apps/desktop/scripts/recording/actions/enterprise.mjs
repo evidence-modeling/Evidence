@@ -69,7 +69,7 @@ async function synchronized(d) {
 
 export async function openFlow(d, id, title) {
   await enterEngineering(d.page);
-  const rail = d.page.getByRole('complementary', { name: '业务流' });
+  const rail = d.page.getByRole('region', { name: '履约详情导航' });
   const agreement = parents[id];
   if (agreement) {
     const group = rail.getByRole('button', {

@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   openEditor,
   waitForDeliveryCheck,
+  enterEngineering,
   withDesktop,
   workbenchAction,
 } from '../runtime/desktop.mjs';
@@ -13,13 +14,14 @@ import { createRun, summary } from '../runtime/manifest.mjs';
 import {
   copyDemoWorkspace,
   demoWorkspace,
+  readAcceptancePlan,
   treeDigest,
 } from '../runtime/workspace.mjs';
 import { selectJourney } from '../actions/subscription.mjs';
 import { focusSubscription } from './subscription.mjs';
-import { readReceipt } from './receipt.mjs';
 import { verifyExport } from '../runtime/acceptance.mjs';
 import { configure, model, button } from './settings.mjs';
+import { readReceipt } from './receipt.mjs';
 import { ask, finishTurn } from './conversation.mjs';
 import { opening } from './channel-film-cues.mjs';
 import { checkEncoder } from '../runtime/media.mjs';
@@ -28,7 +30,7 @@ const change =
   '读者还可以委托云桥支付代付。云桥按委托划款后出具回执。只认可同一账单、实付 39 元且没有超过原申请期限的付款。已有的第三方代付和预付账户要继续使用，原来的开通条件不变。';
 const prompts = {
   E05: change,
-  E06: '在现有模型保存独立的查阅履约故事（fulfillment_story），ID 为 read.subscription-payment-boundary，标记为 authored。订阅方 role.subscriber 可读取 subscribe-core#paid-1 签发的《订阅款到账确认》（read 的 targetRef，canonical detail）。第三方代付合同的支付执行方 role.payment-agent 不是本合同当事方，须列入同一步的 deniedActorRefs。不要修改其他故事、凭证或授权。保存后执行 API 阶段门禁（target: api），如实报告结果。',
+  E06: '请在订阅履约故事 subscribe-core 中保存这项查阅要求：订阅方可查看自己的《订阅款到账确认》，依据是本故事 paid-1 签发的那一张原件；第三方代付合同的支付执行方不是本合同当事方，必须明确拒绝其读取。已有这一步就只补充拒绝者。不要改其他故事、凭证或权限。',
   E12: change,
 };
 const scene = process.argv[2];
@@ -88,6 +90,12 @@ try {
       const record = filming && id !== 'late';
       const inquiry = id === 'explain';
       const region = page.getByRole('region', { name: 'AI 指令', exact: true });
+      if (id === scene) {
+        await enterEngineering(page);
+        await region
+          .getByRole('radio', { name: '编辑模型', exact: true })
+          .click();
+      }
       if (record) {
         await d.take(
           inquiry
@@ -99,8 +107,10 @@ try {
               }
             : opening[0],
           async () => {
-            const input =
-              region.getByPlaceholder('继续讲，或者告诉我哪里不对…');
+            const input = region.getByRole('textbox', {
+              name: '业务场景',
+              exact: true,
+            });
             await input.fill(prompt);
             await d.hold(inquiry ? 4800 : 9000);
             signal.throwIfAborted();
@@ -109,7 +119,7 @@ try {
         );
         await save();
       }
-      const thread = record
+      const { thread, receipt } = record
         ? await finishTurn(page, { signal })
         : await ask(page, prompt, { signal });
       if (record)
@@ -140,11 +150,11 @@ try {
       );
       await page.screenshot({ path: path.join(evidence, id + '.png') });
       m.generation = 'settled';
-      m.receipts[id] = await readReceipt(workspace);
+      m.receipts[id] = receipt;
       await save();
       assert(m.receipts[id].complete, 'Incomplete turn');
-      if (id !== scene)
-        assert(m.receipts[id].readOnly, 'Unverified read-only turn');
+      if (id !== scene) assert(receipt.readOnly, 'Unverified read-only turn');
+      else assert(receipt.saved, 'Missing verified save');
       await saved();
       if (await button(page, '收起对话').isVisible())
         await button(page, '收起对话').click();
@@ -170,31 +180,37 @@ try {
         assert.equal(await treeDigest(source), m.before);
       }
       await turn(scene, m.prompt);
-      if (scene !== 'E06') await waitForDeliveryCheck(page, 30000);
+      await waitForDeliveryCheck(page, 30000);
+      await d.check('export --verify', async () => {
+        await verifyExport(d);
+        return true;
+      });
     } finally {
       m.after = await treeDigest(source);
-      for (const name of [
-        'model',
-        'config.json',
-        'delivery',
-        'acceptance',
-        'stories',
-      ])
-        await cp(
-          path.join(workspace, '.evidence', name),
-          path.join(evidence, 'project/.evidence', name),
-          { recursive: true },
-        );
+      await cp(workspace, path.join(evidence, 'project'), {
+        recursive: true,
+        filter: (file) => file !== path.join(workspace, '.evidence/cache'),
+      });
       await save();
     }
     assert.notEqual(m.before, m.after, 'No saved change');
     const after = await facts(source);
     if (scene === 'E06') {
       m.boundary = verifyBoundary(baseline, after);
-      const tools = m.receipts[scene].tools;
+      const { data } = await readAcceptancePlan(workspace);
       assert(
-        tools.some((t) => t.name === 'run_stage_gate' && t.error === false),
-        'Missing stage gate receipt',
+        data.flows.some(({ derivation, steps }) => {
+          const rejected = steps.at(-1);
+          return (
+            derivation?.rule === 'auth.forbidden_role' &&
+            derivation.sourceStepRef === m.boundary.ref &&
+            rejected.actingRoleRef === m.boundary.paymentAgent &&
+            rejected.route.entityRef === m.boundary.target &&
+            rejected.route.method === 'GET' &&
+            rejected.status === 403
+          );
+        }),
+        'Expected a published 403 case for the payment agent',
       );
       return;
     }
@@ -221,15 +237,18 @@ try {
         .waitFor();
       await page.screenshot({ path: path.join(evidence, 'delivery.png') });
       await page.keyboard.press('Escape');
-      await d.check('export --verify', async () => {
-        await verifyExport(d);
-        return true;
-      });
     } finally {
       if (scene === 'E05') {
-        const revert = button(page, '撤回本轮');
+        await enterEngineering(page);
+        const expand = button(page, '展开对话');
+        if (await expand.isVisible()) await expand.click();
+        const revert = button(page, '撤销本次修改');
         if (await revert.isVisible()) {
           await revert.click();
+          assert(
+            (await readReceipt(page)).saved,
+            'Missing verified undo receipt',
+          );
           await saved();
           await d.reopen();
           m.reverted = await treeDigest(source);
