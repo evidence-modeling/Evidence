@@ -86,6 +86,9 @@ export function useStoryDrawerViewState() {
 interface StoryDrawerProps {
   onCorrect?: ComponentProps<typeof StoryScriptView>['onCorrect'];
   retellingReview?: ComponentProps<typeof StoryScriptView>['retellingReview'];
+  storyMenuItems?: ReactNode;
+  storyToolEditor?: ReactNode;
+  nextQuestion?: ReactNode;
   viewState?: ReturnType<typeof useStoryDrawerViewState>;
   playback: StoryPlaybackController;
   focusWhatIf?: boolean;
@@ -93,6 +96,8 @@ interface StoryDrawerProps {
   onOpenWhatIf?: () => void;
   flowTitle?: string;
   collapsed?: boolean;
+  /** Explicitly opens technical step detail; omitted in business reading. */
+  detailsVisible?: boolean;
   aiConfigured?: boolean;
   onConfigureAi?: () => void;
   onOpenPrerequisite?: (storyId: string, stepId: string) => void;
@@ -203,6 +208,9 @@ interface StoryDrawerProps {
 export const StoryDrawer = ({
   onCorrect,
   retellingReview,
+  storyMenuItems,
+  storyToolEditor,
+  nextQuestion,
   viewState,
   playback,
   focusWhatIf = false,
@@ -210,6 +218,7 @@ export const StoryDrawer = ({
   onOpenWhatIf,
   flowTitle,
   collapsed = false,
+  detailsVisible = false,
   aiConfigured = true,
   onConfigureAi,
   onOpenBranchEntity,
@@ -369,6 +378,24 @@ export const StoryDrawer = ({
   const analysisError = analysis.kind === 'error' ? analysis : undefined;
   const gapAction = analysisReady ? onGapSlot : undefined;
   const flowId = projection?.flowId;
+  const compactStory = !engineering;
+  const compactStoryActions = compactStory ? (
+    <>
+      {!detailsVisible && (
+        <StoryDrawerRehearsalControls
+          playback={playback}
+          transport={transport}
+        />
+      )}
+      {storyMenuItems}
+      {stageActions}
+      {changeReview && (
+        <ChangeReviewPanel {...changeReview} onOpen={transport.stop} />
+      )}
+    </>
+  ) : (
+    storyMenuItems
+  );
   const commentPanel = useStoryDrawerComments({
     comments,
     flowId,
@@ -433,128 +460,157 @@ export const StoryDrawer = ({
                   {contextCrumb}
                 </div>
               )}
-              <StoryDrawerRehearsalControls
-                playback={playback}
-                transport={transport}
-              />
+              {compactStory && title && (
+                <h1
+                  tabIndex={-1}
+                  className="min-w-0 truncate text-[22px] leading-tight font-bold"
+                  title={title}
+                >
+                  {title}
+                </h1>
+              )}
+              {(!compactStory || detailsVisible) && (
+                <StoryDrawerRehearsalControls
+                  playback={playback}
+                  transport={transport}
+                />
+              )}
+              {compactStory &&
+                controlledCommentList === undefined &&
+                commentPanel.queue.length > 0 && (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    className="tabular-nums"
+                    onClick={commentPanel.openList}
+                  >
+                    修改意见 {commentPanel.queue.length}
+                  </Button>
+                )}
             </div>
-            <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-2">
-              <h1
-                tabIndex={-1}
-                className="min-w-0 truncate text-[22px] leading-tight font-bold"
-                title={title}
-              >
-                {title}
-              </h1>
-              {kind && (
-                <Badge
-                  variant={kind.variant}
-                  className={
-                    storyBadge === 'primary'
-                      ? 'rounded border-transparent bg-accent text-[11px] text-primary'
-                      : undefined
-                  }
-                >
-                  {kind.label}
-                </Badge>
-              )}
-              {onToggleFavorite && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={favorite ? '取消收藏流程' : '收藏流程'}
-                  aria-pressed={!!favorite}
-                  title={favorite ? '取消收藏流程' : '收藏流程'}
-                  onClick={onToggleFavorite}
-                >
-                  <Star
-                    aria-hidden="true"
-                    className={favorite ? 'size-4 fill-current' : 'size-4'}
-                  />
-                </Button>
-              )}
-              {title && (
-                <div
-                  role="group"
-                  aria-label="流程分析"
-                  aria-description={
-                    examples ? '示例数据齐备不代表规则通过。' : undefined
-                  }
-                  className="ms-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-muted-foreground"
-                >
-                  {analysisPending ? (
-                    <span role="progressbar" aria-label="正在分析流程">
-                      正在分析流程…
-                    </span>
-                  ) : analysisError ? (
-                    <span
-                      role={analysisError.retry ? 'alert' : undefined}
-                      title={analysisError.message}
+            {!compactStory && (
+              <>
+                <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-2">
+                  <h1
+                    tabIndex={-1}
+                    className="min-w-0 truncate text-[22px] leading-tight font-bold"
+                    title={title}
+                  >
+                    {title}
+                  </h1>
+                  {kind && (
+                    <Badge
+                      variant={kind.variant}
+                      className={
+                        storyBadge === 'primary'
+                          ? 'rounded border-transparent bg-accent text-[11px] text-primary'
+                          : undefined
+                      }
                     >
-                      流程分析失败
-                    </span>
-                  ) : compiledCount !== undefined ? (
-                    <>
-                      {examples && (
-                        <span title="示例数据齐备不代表规则通过。">
-                          示例数据齐备{' '}
-                          <strong className="font-semibold text-foreground">
-                            {examples.exampleReady}/{examples.total}
-                          </strong>{' '}
-                          步
-                        </span>
-                      )}
-                      <span>
-                        已编译{' '}
-                        <strong className="font-semibold text-foreground">
-                          {compiledCount}/{compiledTotal}
-                        </strong>{' '}
-                        步
-                      </span>
-                    </>
-                  ) : (
-                    <span>编译未核对</span>
+                      {kind.label}
+                    </Badge>
                   )}
-                  {analysisError?.retry && (
+                  {onToggleFavorite && (
                     <Button
-                      size="xs"
-                      variant="outline"
-                      aria-description={analysisError.message}
-                      onClick={analysisError.retry}
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={favorite ? '取消收藏流程' : '收藏流程'}
+                      aria-pressed={!!favorite}
+                      title={favorite ? '取消收藏流程' : '收藏流程'}
+                      onClick={onToggleFavorite}
                     >
-                      重试流程分析
+                      <Star
+                        aria-hidden="true"
+                        className={favorite ? 'size-4 fill-current' : 'size-4'}
+                      />
                     </Button>
+                  )}
+                  {title && (
+                    <div
+                      role="group"
+                      aria-label="流程分析"
+                      aria-description={
+                        examples ? '示例数据齐备不代表规则通过。' : undefined
+                      }
+                      className="ms-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-muted-foreground"
+                    >
+                      {analysisPending ? (
+                        <span role="progressbar" aria-label="正在分析流程">
+                          正在分析流程…
+                        </span>
+                      ) : analysisError ? (
+                        <span
+                          role={analysisError.retry ? 'alert' : undefined}
+                          title={analysisError.message}
+                        >
+                          流程分析失败
+                        </span>
+                      ) : compiledCount !== undefined ? (
+                        <>
+                          {examples && (
+                            <span title="示例数据齐备不代表规则通过。">
+                              示例数据齐备{' '}
+                              <strong className="font-semibold text-foreground">
+                                {examples.exampleReady}/{examples.total}
+                              </strong>{' '}
+                              步
+                            </span>
+                          )}
+                          <span>
+                            已编译{' '}
+                            <strong className="font-semibold text-foreground">
+                              {compiledCount}/{compiledTotal}
+                            </strong>{' '}
+                            步
+                          </span>
+                        </>
+                      ) : (
+                        <span>编译未核对</span>
+                      )}
+                      {analysisError?.retry && (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          aria-description={analysisError.message}
+                          onClick={analysisError.retry}
+                        >
+                          重试流程分析
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </div>
-              )}
-            </div>
-            <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span className="tabular-nums">共 {playback.stepCount} 步</span>
-                {reviewStrip}
-                {controlledCommentList === undefined &&
-                  commentPanel.queue.length > 0 && (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      className="tabular-nums"
-                      onClick={commentPanel.openList}
-                    >
-                      修改意见 {commentPanel.queue.length}
-                    </Button>
-                  )}
-              </div>
-              <div className="ms-auto flex flex-wrap items-center justify-end gap-1">
-                {stageActions}
-                {changeReview && (
-                  <ChangeReviewPanel
-                    {...changeReview}
-                    onOpen={transport.stop}
-                  />
-                )}
-              </div>
-            </div>
+                <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-x-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <span className="tabular-nums">
+                      共 {playback.stepCount} 步
+                    </span>
+                    {reviewStrip}
+                    {controlledCommentList === undefined &&
+                      commentPanel.queue.length > 0 && (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          className="tabular-nums"
+                          onClick={commentPanel.openList}
+                        >
+                          修改意见 {commentPanel.queue.length}
+                        </Button>
+                      )}
+                  </div>
+                  <div className="ms-auto flex flex-wrap items-center justify-end gap-1">
+                    {stageActions}
+                    {changeReview && (
+                      <ChangeReviewPanel
+                        {...changeReview}
+                        onOpen={transport.stop}
+                      />
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </header>
       )}
@@ -618,17 +674,23 @@ export const StoryDrawer = ({
                     </Button>
                   )}
                 {rehearsal && flowId && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    disabled={!onRehearsalPrefix}
-                    onClick={() =>
-                      onRehearsalPrefix?.({ flowId, ...rehearsal })
-                    }
-                  >
-                    补全前 {rehearsal.toStep} 步示例单据
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={!onRehearsalPrefix}
+                      aria-description="将写入模拟示例，不代表真实记录"
+                      onClick={() =>
+                        onRehearsalPrefix?.({ flowId, ...rehearsal })
+                      }
+                    >
+                      补全前 {rehearsal.toStep} 步示例单据
+                    </Button>
+                    <span className="text-xs text-muted-foreground">
+                      将写入模拟示例，不代表真实记录
+                    </span>
+                  </div>
                 )}
               </div>
             )
@@ -700,6 +762,7 @@ export const StoryDrawer = ({
               </ul>
             </details>
           ) : null}
+          {storyToolEditor}
           {projection && (
             <StoryScriptView
               key={projection.flowId}
@@ -707,6 +770,8 @@ export const StoryDrawer = ({
               sourceStepRefs={sourceStepRefs}
               onCorrect={onCorrect}
               retellingReview={retellingReview}
+              storyMenuItems={compactStoryActions}
+              detailsVisible={engineering || detailsVisible}
               activeStep={activeStep}
               stepFocusVersion={stepFocusVersion}
               revealVersion={revealVersion}
@@ -792,6 +857,7 @@ export const StoryDrawer = ({
               }
             />
           )}
+          {nextQuestion}
         </div>
       </div>
       {checkpointControl && (

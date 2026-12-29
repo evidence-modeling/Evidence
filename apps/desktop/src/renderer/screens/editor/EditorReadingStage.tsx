@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { stepFindings } from './DeliveryStepContext';
 import { StepDiagnostics } from './StepDiagnostics';
 import {
@@ -5,7 +6,11 @@ import {
   gapSlotPrompt,
 } from '@evidence/desktop-feature-canvas';
 import { BookOpen } from 'lucide-react';
-import { storyProjectionStepKey, type StoryScene } from '@evidence/model-core';
+import {
+  storyProjectionStepKey,
+  variationExamples,
+  type StoryScene,
+} from '@evidence/model-core';
 import type { Assumption } from '@evidence/schema';
 import { rehearsalReviewScope, type ReviewPromptScope } from './reviewRouting';
 import { rehearsalPrompt } from './rehearsalPrompt';
@@ -15,7 +20,7 @@ import {
   StoryReviewStage,
   type useStoryReviewComments,
 } from '@evidence/desktop-feature-story';
-import { Button } from '@evidence/desktop-ui-kit';
+import { Button, toast } from '@evidence/desktop-ui-kit';
 import type { remoteProjection } from '../../state/remoteProjection';
 import type { useAiConfiguration } from '../../state/AiConfiguration';
 import type { EditorSurfaces } from './useEditorSurfaces';
@@ -74,6 +79,9 @@ export function EditorReadingStage({
   repairs,
   sourceStepRefs,
   storyQuestionCount,
+  storyMenuItems,
+  storyToolEditor,
+  nextQuestion,
 }: {
   projection: ReturnType<typeof remoteProjection>;
   ai: ReturnType<typeof useAiConfiguration>;
@@ -105,6 +113,9 @@ export function EditorReadingStage({
   repairs: WorkbenchRepairs;
   sourceStepRefs?: ReadonlySet<string>;
   storyQuestionCount: number;
+  storyMenuItems?: ReactNode;
+  storyToolEditor?: ReactNode;
+  nextQuestion?: ReactNode;
 }) {
   const {
     glossaryOpen,
@@ -174,8 +185,41 @@ export function EditorReadingStage({
       className="h-full min-h-0"
     >
       <StoryReviewStage
+        storyMenuItems={storyMenuItems}
+        storyToolEditor={storyToolEditor}
+        nextQuestion={nextQuestion}
         sourceStepRefs={sourceStepRefs}
-        onCompareStories={comparisonNav.openComparison}
+        onCompareStories={(line) => {
+          if (!line) return;
+          const scene = line.scene ?? line.anchorScene;
+          const selection = scene && sceneSelection(scene);
+          if (!scene || !selection || !stepInfo.liveStoryProjection) return;
+          if (
+            comparisonNav.openComparison &&
+            variationExamples(
+              state.document,
+              playback.localFlows,
+              selection.flowId,
+            ).length > 0
+          ) {
+            comparisonNav.openComparison(selection.stepRef);
+            return;
+          }
+          if (modeling.composerDraft) {
+            toast.info('请先处理输入中的现有草稿，再讨论这个故事分支。');
+            return;
+          }
+          review.open({
+            label: `还有其他情况 · ${line.text}`,
+            target: {
+              kind: 'step',
+              storyId: scene.storyId,
+              stepId: scene.stepId,
+            },
+            ...selection,
+          });
+          modeling.focusComposer();
+        }}
         changeReview={
           storyHandle
             ? {
@@ -584,7 +628,7 @@ export function EditorReadingStage({
                   size="xs"
                   variant="ghost"
                   aria-label="对比变化点"
-                  onClick={comparisonNav.openComparison}
+                  onClick={() => comparisonNav.openComparison?.()}
                 >
                   <BookOpen aria-hidden="true" className="size-3.5" />
                   双例对照

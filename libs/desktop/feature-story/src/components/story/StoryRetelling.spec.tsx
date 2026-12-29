@@ -31,13 +31,13 @@ it('retells old stories, limits confirmation to one workspace and invalidates ch
     />
   );
   const a = render(view('a'));
-  click('从头复述');
+  click('从头讲一遍');
   expect(panel().getByText(first.narrative.prose)).toBeVisible();
-  click('符合实际');
+  click('故事说得对');
   expect(panel().getByText('本机已核对这段叙述')).toBeVisible();
   a.unmount();
   const b = render(view('b'));
-  click('从头复述');
+  click('从头讲一遍');
   expect(panel().getByText('这段经历符合实际吗？')).toBeVisible();
   b.rerender(view('a'));
   expect(panel().getByText('本机已核对这段叙述')).toBeVisible();
@@ -48,8 +48,8 @@ it('retells old stories, limits confirmation to one workspace and invalidates ch
     }),
   );
   expect(panel().getByText('故事有变化，请重新核对')).toBeVisible();
-  click('符合实际');
-  click('撤销核对');
+  click('故事说得对');
+  click('撤销确认');
   expect(panel().getByText('这段经历符合实际吗？')).toBeVisible();
   click('还有其他情况');
   expect(onCompare).toHaveBeenCalledOnce();
@@ -57,6 +57,7 @@ it('retells old stories, limits confirmation to one workspace and invalidates ch
 
 it('lets a reviewer jump back from the outcome to amend the opening activity', () => {
   const onCorrect = vi.fn(async () => true);
+  const onCompare = vi.fn();
   const trial = {
     id: 'view',
     actor: '小林',
@@ -71,15 +72,25 @@ it('lets a reviewer jump back from the outcome to amend the opening activity', (
         scenes: [first],
         storytelling: { activities: [trial] },
       }}
-      retellingReview={{ workspace: 'a', modelId: 'retelling-edit' }}
+      retellingReview={{
+        workspace: 'a',
+        modelId: 'retelling-edit',
+        onCompare,
+      }}
       onCorrect={onCorrect}
       onQuestion={vi.fn()}
       onSystemFieldsChange={vi.fn()}
     />,
   );
-  click('从头复述');
+  click('从头讲一遍');
   expect(panel().queryByText('符合实际')).toBeNull();
   click('下一句');
+  click('还有其他情况');
+  expect(onCompare).toHaveBeenCalledWith(
+    expect.objectContaining({
+      scene: expect.objectContaining({ stepId: first.stepId }),
+    }),
+  );
   click('需要纠正');
   click('1. 小林查看房源');
   fireEvent.change(panel().getByLabelText('工作对象'), {
@@ -99,7 +110,7 @@ it('allows a structural walkthrough without confirming model-generated facts', (
       onSystemFieldsChange={vi.fn()}
     />,
   );
-  click('从头复述');
+  click('从头讲一遍');
   expect(panel().getByText('按模型推演 · 仅预览')).toBeVisible();
   expect(panel().queryByText('符合实际')).toBeNull();
 });

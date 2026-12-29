@@ -71,6 +71,10 @@ const setup = async ({
   withDeadline = true,
   aiConfigured = true,
   engineering = false,
+  detailsVisible = true,
+  reviewJump = undefined as React.ComponentProps<
+    typeof StoryDrawer
+  >['reviewJump'],
   onReview = undefined as
     | ((focus: StoryReviewFocus) => Promise<boolean>)
     | undefined,
@@ -126,6 +130,7 @@ const setup = async ({
       flow: selected,
       projection: {
         ...projectStoryFacts(selected, source),
+        storytelling: { granularity: 'detail' as const },
         disputes: review?.disputes,
         variations: review?.variations,
       },
@@ -145,8 +150,10 @@ const setup = async ({
   const onRehearsalPrefix = vi.fn();
   const Harness = ({
     analysis,
+    jump = reviewJump,
   }: {
     analysis?: StoryPlaybackOptions['analysis'];
+    jump?: React.ComponentProps<typeof StoryDrawer>['reviewJump'];
   }) => {
     const [{ liveDocument, revision }, setLiveModel] = useState({
       liveDocument: document,
@@ -190,6 +197,13 @@ const setup = async ({
           }
           playback={drawerPlayback(playback)}
           deliveryProgress={deliveryProgress}
+          detailsVisible={detailsVisible}
+          reviewJump={jump}
+          activeReviewStep={
+            jump && jump !== reviewJump
+              ? flow.steps.find(({ ref }) => ref === jump.stepKey)?.sequence
+              : undefined
+          }
           aiConfigured={aiConfigured}
           onConfigureAi={onConfigureAi}
           onOpenBranchEntity={onOpenBranchEntity}
@@ -240,6 +254,8 @@ const setup = async ({
     read: api.story.read,
     updateAnalysis: (analysis: StoryPlaybackOptions['analysis']) =>
       view.rerender(<Harness analysis={analysis} />),
+    locate: (jump: NonNullable<typeof reviewJump>) =>
+      view.rerender(<Harness analysis={initialAnalysis} jump={jump} />),
     onDiscussWhatIf,
     onConfigureAi,
     onGapSlot,
@@ -261,9 +277,85 @@ const currentStep = () =>
     .querySelector('[aria-current="step"]');
 
 describe('StoryDrawer', () => {
+  it.each(['initial', 'draft_landing'] as const)(
+    'keeps the first asynchronously loaded story in prose on %s navigation',
+    async (source) => {
+      const flow = storyFlow();
+      await setup({
+        detailsVisible: false,
+        initialFlow: flow,
+        reviewJump: {
+          source,
+          workspace: '/models/test',
+          nonce: 1,
+          flowId: flow.flowId,
+          stepKey: flow.steps[0]!.ref,
+        },
+      });
+      const prose = within(
+        screen.getByRole('region', { name: '业务故事复述' }),
+      );
+      expect(prose.getByRole('button', { name: '从头讲一遍' })).toBeVisible();
+      expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
+      fireEvent.click(prose.getByRole('button', { name: '从头讲一遍' }));
+      expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
+      fireEvent.click(prose.getByRole('button', { name: '结束复述' }));
+      fireEvent.click(prose.getByText('故事操作'));
+      fireEvent.click(prose.getByRole('button', { name: '详细过程' }));
+      expect(screen.getByRole('article', { name: '业务单据' })).toBeVisible();
+      fireEvent.click(prose.getByRole('button', { name: '从头讲一遍' }));
+      expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
+      fireEvent.click(prose.getByRole('button', { name: '下一句' }));
+      fireEvent.click(prose.getByRole('button', { name: '查看依据' }));
+      await act(async () => vi.advanceTimersByTimeAsync(20));
+      expect(
+        screen.getByRole('article', { name: '业务单据' }),
+      ).toHaveTextContent(flow.steps[1]!.entityLabel);
+    },
+  );
+  it('focuses the requested receipt field on first navigation from prose and allows returning', async () => {
+    const { flow, locate } = await setup({ detailsVisible: false });
+    const step = flow.steps[1]!;
+    const title = {
+      workspace: '/models/test',
+      flowId: flow.flowId,
+      stepKey: step.ref,
+      source: 'tree' as const,
+      storyOnly: true as const,
+      nonce: 1,
+    };
+    locate(title);
+    expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
+
+    const source = {
+      workspace: title.workspace,
+      flowId: title.flowId,
+      stepKey: step.ref,
+      source: 'receipt' as const,
+      fieldName: 'asOf',
+      nonce: 2,
+    };
+    const expectSourceFocus = () => {
+      const receipt = screen.getByRole('article', { name: '业务单据' });
+      expect(receipt).toHaveTextContent(step.entityLabel);
+      expect(receipt.querySelector('[data-story-field="asOf"]')).toHaveFocus();
+    };
+    locate(source);
+    expectSourceFocus();
+
+    const prose = within(screen.getByRole('region', { name: '业务故事复述' }));
+    fireEvent.click(prose.getByText('故事操作'));
+    fireEvent.click(prose.getByRole('button', { name: '返回故事正文' }));
+    expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
+    locate({ ...source });
+    expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
+    locate({ ...source, nonce: 3 });
+    expectSourceFocus();
+  });
+
   it('keeps a hidden reading anchor while correcting an overview and returns to detail on replay', async () => {
     const { updateAnalysis } = await setup();
-    fireEvent.click(screen.getByRole('button', { name: '概览' }));
+    fireEvent.click(screen.getByRole('button', { name: '返回故事正文' }));
     updateAnalysis(undefined);
     expect(screen.getByRole('list', { name: '故事概览' })).toBeVisible();
     expect(screen.queryByText('原阅读步骤已删除，请重新选择。')).toBeNull();
@@ -326,7 +418,7 @@ describe('StoryDrawer', () => {
   });
 
   it('shows historical story steps without implying unmeasured readiness', async () => {
-    await setup({ engineering: false });
+    await setup({ engineering: true });
 
     expect(screen.getByRole('heading', { name: '采购履约流' })).toBeVisible();
     const timeline = screen.getByLabelText('故事阅读区');
@@ -349,6 +441,7 @@ describe('StoryDrawer', () => {
 
   it('reads and navigates while analysis is pending, then updates the same body and draft', async () => {
     const { flow, read, updateAnalysis } = await setup({
+      engineering: true,
       initialAnalysis: { kind: 'pending' },
     });
     expect(
@@ -401,6 +494,7 @@ describe('StoryDrawer', () => {
   it('keeps navigating when analysis fails and retries analysis without reading the body again', async () => {
     const retry = vi.fn();
     const { flow, read } = await setup({
+      engineering: true,
       initialAnalysis: { kind: 'error', message: '交付分析暂不可用', retry },
     });
     expect(screen.getByRole('alert')).toHaveTextContent('流程分析失败');
@@ -481,6 +575,7 @@ describe('StoryDrawer', () => {
       ({ kind }) => kind === 'breach_branch',
     )!;
     const { updateAnalysis } = await setup({
+      engineering: true,
       model,
       initialFlow: flow,
       initialAnalysis: {
@@ -505,9 +600,7 @@ describe('StoryDrawer', () => {
       deliveryProgress: { total: 2, compiled: 2, exampleReady: 2 },
     });
     expect(currentStep()).toHaveAttribute('data-story-step', '3');
-    expect(screen.getByRole('article', { name: '业务单据' })).toHaveTextContent(
-      '仲裁移交凭证',
-    );
+    expect(screen.getAllByText('仲裁移交凭证').length).toBeGreaterThan(0);
     const analysis = screen.getByRole('group', { name: '流程分析' });
     expect(analysis).toHaveTextContent('示例数据齐备 2/2 步');
     expect(analysis).toHaveTextContent('已编译 2/2 步');
@@ -558,18 +651,16 @@ describe('StoryDrawer', () => {
       })),
     };
     const { onGapSlot } = await setup({
+      engineering: false,
       initialAnalysis: { kind: 'ready', flows: [analysis] },
     });
-    expect(screen.getByRole('group', { name: '流程分析' })).toHaveTextContent(
-      '已编译 1/3 步',
-    );
     fireEvent.click(
       screen.getByRole('button', { name: '聚焦待补充（第 2 步）' }),
     );
     expect(
       within(currentStep() as HTMLElement).getByText('待补充', { exact: true }),
     ).toBeVisible();
-    const receipt = within(screen.getByRole('article', { name: '业务单据' }));
+    const receipt = within(currentStep() as HTMLElement);
     const clarify = screen.getByRole('button', {
       name: '补齐标准时间属性 · 澄清',
     });

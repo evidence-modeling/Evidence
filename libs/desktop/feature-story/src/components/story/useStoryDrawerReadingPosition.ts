@@ -65,6 +65,15 @@ export function useStoryDrawerReadingPosition({
     playback;
   const positionKey = JSON.stringify([activeFlowId, step?.ref]);
   const scenes = projection?.scenes ?? noScenes;
+  // Automatic landing and whole-story selection pick a cursor, not evidence.
+  const request =
+    reviewJump &&
+    reviewJump.flowId === activeFlowId &&
+    !reviewJump.storyOnly &&
+    reviewJump.source !== 'initial' &&
+    reviewJump.source !== 'draft_landing'
+      ? reviewJump
+      : undefined;
   useLayoutEffect(() => {
     const root = scrollRoot.current;
     if (!root || !projection || projection.flowId !== scrollKey) return;
@@ -75,8 +84,7 @@ export function useStoryDrawerReadingPosition({
       root.querySelector<HTMLElement>(`[data-story-step="${activeStep}"]`) ??
       root.querySelector<HTMLElement>('[data-story-step][aria-current="step"]');
     const navigationPending =
-      reviewJump?.flowId === scrollKey &&
-      reviewJump.nonce !== consumedJumpRef.current;
+      request && request.nonce !== consumedJumpRef.current;
     if (previous?.flow === scrollKey && !navigationPending) {
       const matching = Array.from(
         root.querySelectorAll<HTMLElement>('[data-story-step-key]'),
@@ -135,7 +143,7 @@ export function useStoryDrawerReadingPosition({
   }, [
     activeStep,
     projection,
-    reviewJump,
+    request,
     scrollKey,
     positionKey,
     scrollPositions,
@@ -148,13 +156,8 @@ export function useStoryDrawerReadingPosition({
     nonce: number;
     text: string;
   }>();
-  const request = reviewJump?.flowId === activeFlowId ? reviewJump : undefined;
   const pendingReview =
-    request &&
-    request.nonce !== consumedReviewJump &&
-    request.source !== 'initial' &&
-    !loading &&
-    !stale
+    request && request.nonce !== consumedReviewJump && !loading && !stale
       ? request
       : undefined;
   const reviewScene = pendingReview?.stepKey

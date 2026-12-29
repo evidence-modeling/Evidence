@@ -208,14 +208,19 @@ function visit(
   restoreLens?: Lens,
 ) {
   const nonce = context.nonce + 1;
-  const request = {
+  const reviewLens = reviewLensFor(location, lens);
+  const storyOnly =
+    location.stepKey === undefined &&
+    location.fieldName === undefined &&
+    reviewLens === undefined;
+  const request: StoryLocationRequest & { [requestScope]: Workspace } = {
     ...location,
+    storyOnly: storyOnly || undefined,
     stepKey: step?.ref,
     workspace: model.workspace.rootPath,
     nonce,
     [requestScope]: model.workspace,
   };
-  const reviewLens = reviewLensFor(location, lens);
   const entry = {
     flowId: flow.flowId,
     stepKey: step?.ref,

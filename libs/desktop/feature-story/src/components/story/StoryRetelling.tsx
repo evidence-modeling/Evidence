@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { StoryScene, StoryActSummary } from '@evidence/model-core';
 import {
   digestCanonicalJson,
@@ -11,14 +11,18 @@ export type Correction =
   | { activity: StoryActivity }
   | { stepId: string; narration: string };
 
-interface Sentence {
+export interface StorySentence {
   key: string;
   text: string;
   group?: string;
   annotation?: string;
   activity?: StoryActivity;
   scene?: StoryScene;
+  /** The exact act occurrence this activity opens or follows. */
+  anchorScene?: StoryScene;
 }
+
+type Sentence = StorySentence;
 
 function narrativeIndex(scope: Storytelling, prefix: string) {
   const after = new Map<string | undefined, Sentence[]>();
@@ -54,7 +58,7 @@ export function narrativeLines(
     const { after, notes } = byStep.get(scene.stepIndex) ?? root;
     const opening = after.get(undefined);
     if (opening) {
-      lines.push(...opening);
+      for (const line of opening) lines.push({ ...line, anchorScene: scene });
       after.delete(undefined);
     }
     lines.push({
@@ -63,7 +67,11 @@ export function narrativeLines(
       text: scene.narrative.prose,
       ...notes.get(scene.stepId),
     });
-    lines.push(...(after.get(scene.stepId) ?? []));
+    const following = after.get(scene.stepId);
+    if (following) {
+      for (const line of following) lines.push({ ...line, anchorScene: scene });
+      after.delete(scene.stepId);
+    }
   }
   return lines;
 }
@@ -208,7 +216,7 @@ function Overview({
 export interface RetellingReview {
   workspace: string;
   modelId: string;
-  onCompare?: () => void;
+  onCompare?: (line?: StorySentence) => void;
 }
 
 // This local reading mark never changes an assumption, a dispute or a model file.
@@ -271,7 +279,7 @@ function StoryVerdict({
       </p>
       <div className="flex flex-wrap gap-2">
         <Button size="xs" variant="outline" onClick={record}>
-          {matched ? '撤销核对' : '符合实际'}
+          {matched ? '撤销确认' : '故事说得对'}
         </Button>
         <Button
           size="xs"
@@ -281,11 +289,6 @@ function StoryVerdict({
         >
           需要纠正
         </Button>
-        {review.onCompare && (
-          <Button size="xs" variant="outline" onClick={review.onCompare}>
-            还有其他情况
-          </Button>
-        )}
       </div>
       <p className="text-xs text-muted-foreground">
         只核对这段叙述。假设、规则和争议仍需单独审核。
@@ -320,6 +323,7 @@ export function StoryRetelling({
   onInteraction,
   overview,
   onOverview,
+  storyMenuItems,
 }: {
   scope: Storytelling;
   flowId: string;
@@ -331,6 +335,8 @@ export function StoryRetelling({
   onInteraction?: () => void;
   overview: boolean;
   onOverview: (active: boolean) => void;
+  /** Secondary replay and story actions supplied by the workbench. */
+  storyMenuItems?: ReactNode;
 }) {
   const [current, setCurrent] = useState<string>();
   const [editing, setEditing] = useState(false);
@@ -353,26 +359,41 @@ export function StoryRetelling({
           <>
             <Button
               size="xs"
-              variant="ghost"
-              aria-pressed={overview}
+              variant="outline"
               onClick={() => {
-                onInteraction?.();
                 onOverview(true);
+                go(lines[0]);
               }}
             >
-              概览
+              从头讲一遍
             </Button>
-            <Button
-              size="xs"
-              variant="ghost"
-              aria-pressed={!overview}
-              onClick={() => onOverview(false)}
-            >
-              详细过程
-            </Button>
-            <Button size="xs" variant="outline" onClick={() => go(lines[0])}>
-              从头复述
-            </Button>
+            <details className="relative">
+              <summary className="cursor-pointer list-none rounded px-2 py-1 text-xs hover:bg-accent focus-visible:outline-primary">
+                故事操作
+              </summary>
+              <div className="absolute end-0 z-10 mt-1 grid min-w-36 gap-1 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md">
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  aria-pressed={overview}
+                  onClick={() => {
+                    onInteraction?.();
+                    onOverview(true);
+                  }}
+                >
+                  返回故事正文
+                </Button>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  aria-pressed={!overview}
+                  onClick={() => onOverview(false)}
+                >
+                  详细过程
+                </Button>
+                {storyMenuItems}
+              </div>
+            </details>
           </>
         )}
         {line && (
@@ -435,7 +456,7 @@ export function StoryRetelling({
                       variant="outline"
                       onClick={() => setEditing(true)}
                     >
-                      纠正本步
+                      这里不对
                     </Button>
                   )}
                 {line.scene && (
@@ -448,6 +469,18 @@ export function StoryRetelling({
                     }}
                   >
                     查看依据
+                  </Button>
+                )}
+                {review?.onCompare && (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => {
+                      onInteraction?.();
+                      review.onCompare?.(line);
+                    }}
+                  >
+                    还有其他情况
                   </Button>
                 )}
               </div>

@@ -16,6 +16,7 @@ import type {
 import type { ChainStepOpenIntent } from '@evidence/desktop-contracts/chainDebug';
 import type { SensorIssue } from '@evidence/model-core';
 import { StoryDrawer } from './StoryDrawer';
+import type { StorySentence } from './StoryRetelling';
 import type { ChangeReviewSources } from './ChangeReviewPanel';
 import type { StoryLocationRequest } from '../../model/storyLocation';
 import { StepEngineeringXRay } from './StepEngineeringXRay';
@@ -111,6 +112,9 @@ export const StoryReviewStage = ({
   onOpenReviewList,
   analysis,
   stageActions,
+  storyMenuItems,
+  storyToolEditor,
+  nextQuestion,
   changeReview,
   commentListOpen,
   onCommentListClose,
@@ -217,6 +221,9 @@ export const StoryReviewStage = ({
   onOpenReviewList: () => void;
   analysis: LiveDeliveryPreview | null;
   stageActions?: ReactNode;
+  storyMenuItems?: ReactNode;
+  storyToolEditor?: ReactNode;
+  nextQuestion?: ReactNode;
   changeReview?: ChangeReviewSources;
   commentListOpen?: boolean;
   commentListPosition?: React.ComponentProps<
@@ -247,7 +254,7 @@ export const StoryReviewStage = ({
   onOpenDeliveryRoute?: (routeId: string) => void;
   deliveryProgress?: ComponentProps<typeof StoryDrawer>['deliveryProgress'];
   onFieldDraft?: (intent: FieldRevisionDraftIntent) => void;
-  onCompareStories?: () => void;
+  onCompareStories?: (line?: StorySentence) => void;
   engineeringReadOnly?: boolean;
   engineeringIssues?: readonly SensorIssue[];
 }) => {
@@ -567,6 +574,9 @@ export const StoryReviewStage = ({
         );
       }}
       stageActions={stageActions}
+      storyMenuItems={storyMenuItems}
+      storyToolEditor={storyToolEditor}
+      nextQuestion={nextQuestion}
       changeReview={
         changeReview && {
           ...changeReview,

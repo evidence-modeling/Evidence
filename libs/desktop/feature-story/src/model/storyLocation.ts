@@ -25,6 +25,8 @@ export interface StoryLocation {
 export interface StoryLocationRequest extends StoryLocation {
   workspace: string;
   nonce: number;
+  /** The stepKey is a reading cursor, not a request to open step detail. */
+  storyOnly?: true;
 }
 
 export type ViewStoryConcept = (

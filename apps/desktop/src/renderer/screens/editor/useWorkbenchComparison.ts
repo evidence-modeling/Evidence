@@ -45,20 +45,24 @@ export function useWorkbenchComparison({
   const readingStory = inStoryStage && !!activeStory;
   const openComparison =
     readingStory && !activeOverlay && activeStory.source === 'authored'
-      ? () => {
+      ? (stepRef?: string) => {
           story.resetSceneTrial();
           tool.clear();
           setComparisonState(undefined);
           comparisonOrigin.current = {
             location: {
               flowId: activeStory.flowId,
-              stepKey: activeStory.steps.find(
-                ({ sequence }) => sequence === surfaces.activeFlowStep,
-              )?.ref,
+              stepKey:
+                stepRef ??
+                activeStory.steps.find(
+                  ({ sequence }) => sequence === surfaces.activeFlowStep,
+                )?.ref,
               fieldName:
-                getStoryScroll()?.querySelector<HTMLElement>(
-                  '[data-story-field][aria-current="true"]:not([inert] *)',
-                )?.dataset.storyField ?? storyLocation?.fieldName,
+                stepRef === undefined
+                  ? (getStoryScroll()?.querySelector<HTMLElement>(
+                      '[data-story-field][aria-current="true"]:not([inert] *)',
+                    )?.dataset.storyField ?? storyLocation?.fieldName)
+                  : undefined,
               source: 'history',
               engineering,
             },

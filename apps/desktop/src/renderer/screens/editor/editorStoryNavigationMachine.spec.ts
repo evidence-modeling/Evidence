@@ -163,6 +163,35 @@ describe('editor story navigation', () => {
     );
   });
 
+  it('distinguishes choosing a story title from explicitly choosing its default step', () => {
+    const { apply, authored, locate, sync } = setupNavigation();
+    const flowId = authored.flowId;
+    const step = authored.steps[0]!;
+    expect(locate({ source: 'tree', flowId })).toBe(true);
+    expect(apply).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'locate',
+        sequence: step.sequence,
+        request: expect.objectContaining({
+          stepKey: step.ref,
+          storyOnly: true,
+        }),
+      }),
+    );
+    sync();
+    expect(locate({ source: 'tree', flowId, stepKey: step.ref })).toBe(true);
+    expect(apply).toHaveBeenCalledTimes(2);
+    expect(apply).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'locate',
+        request: expect.objectContaining({
+          stepKey: step.ref,
+          storyOnly: undefined,
+        }),
+      }),
+    );
+  });
+
   it('issues a new review request when reopening an already displayed item', () => {
     const { apply, first, journey, locate, sync } = setupNavigation();
     const location: StoryLocation = {

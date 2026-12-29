@@ -52,6 +52,8 @@ export function StoryScriptView({
   sourceStepRefs,
   onCorrect,
   retellingReview,
+  storyMenuItems,
+  detailsVisible,
   activeStep,
   stepFocusVersion,
   jumpStep,
@@ -100,6 +102,9 @@ export function StoryScriptView({
   sourceStepRefs?: ReadonlySet<string>;
   onCorrect?: (value: Correction) => Promise<boolean>;
   retellingReview?: RetellingReview;
+  storyMenuItems?: ReactNode;
+  /** Explicit technical detail mode; persisted storytelling granularity is not a user choice. */
+  detailsVisible?: boolean;
   activeStep?: number;
   stepFocusVersion?: number;
   jumpStep?: number;
@@ -163,12 +168,45 @@ export function StoryScriptView({
   const [collapsed, setCollapsed] = useState<number>();
   const expandStep = useCallback(() => setCollapsed(undefined), []);
   const { scenes, acts } = projection;
+  const locationNonce = location?.nonce;
   const [showOverview, setOverview] = useState(
-    storytelling?.granularity === 'overview',
+    !engineering &&
+      !detailsVisible &&
+      jumpStep === undefined &&
+      locationNonce === undefined,
   );
+  const [previousRequest, setPreviousRequest] = useState({
+    jumpStep,
+    locationNonce,
+    fieldReviewRequest,
+    revealVersion,
+  });
+  if (
+    previousRequest.jumpStep !== jumpStep ||
+    previousRequest.locationNonce !== locationNonce ||
+    previousRequest.fieldReviewRequest !== fieldReviewRequest ||
+    previousRequest.revealVersion !== revealVersion
+  ) {
+    setPreviousRequest({
+      jumpStep,
+      locationNonce,
+      fieldReviewRequest,
+      revealVersion,
+    });
+    // Render the detail targets before the drawer's location layout effect runs.
+    // A request that remains in props must not undo returning to the prose.
+    if (
+      (jumpStep !== undefined && jumpStep !== previousRequest.jumpStep) ||
+      (locationNonce !== undefined &&
+        locationNonce !== previousRequest.locationNonce) ||
+      (fieldReviewRequest &&
+        fieldReviewRequest !== previousRequest.fieldReviewRequest) ||
+      revealVersion !== previousRequest.revealVersion
+    )
+      setOverview(false);
+  }
   const scope =
     !engineering && scenes.length ? (storytelling ?? {}) : undefined;
-  const lastSelection = useRef({ activeStep, stepFocusVersion, revealVersion });
   const overview = !!scope && showOverview;
   const lines = scope ? narrativeLines(scenes, scope, acts) : [];
   const following = new Map<number, ReactNode[]>();
@@ -227,26 +265,6 @@ export function StoryScriptView({
     element?.focus({ preventScroll: true });
     setLocate(undefined);
   }, [locate, overview]);
-  useLayoutEffect(() => {
-    const previous = lastSelection.current;
-    lastSelection.current = { activeStep, stepFocusVersion, revealVersion };
-    if (
-      jumpStep !== undefined ||
-      location ||
-      fieldReviewRequest ||
-      previous.activeStep !== activeStep ||
-      previous.stepFocusVersion !== stepFocusVersion ||
-      previous.revealVersion !== revealVersion
-    )
-      setOverview(false);
-  }, [
-    jumpStep,
-    location,
-    fieldReviewRequest,
-    stepFocusVersion,
-    activeStep,
-    revealVersion,
-  ]);
   const actByStep = new Map(
     acts?.flatMap((act) => act.stepIndexes.map((step) => [step, act] as const)),
   );
@@ -398,6 +416,7 @@ export function StoryScriptView({
           flowId={projection.flowId}
           preview={projection.source === 'structural'}
           review={retellingReview}
+          storyMenuItems={storyMenuItems}
           lines={lines}
           overview={overview}
           onOverview={setOverview}
