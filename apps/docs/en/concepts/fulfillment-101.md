@@ -27,9 +27,9 @@ Treating "the domain" as one catch-all bucket mixes commercial obligations with 
 | **Change Drivers & Elasticity** | Shifts with business models, signing channels, counterparties, or SLA terms.                      | Evolves with technical/domain sophistication; acts as a **variation point** behind business contracts.   |
 | **Representation in Evidence**  | **`pre_contract`** (negotiation) and **`contract`** contexts.                                     | **`domain`** contexts and boundary roles isolating internal/external capabilities.                       |
 
-A **business system** uses business logic to run operations and leverages domain logic to create value. Keeping them distinct prevents domain data structures from dictating contractual boundaries and preserves clean scaling/elasticity boundaries.
+A **domain context** owns its resource writes, state changes, and permissions. A **fulfillment context** issues and reads evidence under an agreement. The business story connects the two without taking over either system's writes. In Xiqiao Classroom, fulfillment records the payment and requests delivery. The access domain uses that request and payment to grant the correct reader access to the column. Fulfillment then issues a receipt based on the actual grant. Neither payment nor the receipt substitutes for the domain's authorization decision. See [story responsibilities and composition](./domain-storytelling-and-fm).
 
-A Domain Context sits outside the business clock and owns resource writes, state changes and permissions. Evidence projects internal read-only contracts for these resources. A channel entry with one mandatory `1..1` Domain participant reference can nest under its detail URI; a multi-subject entry stays top-level. A channel can also consume domain capabilities through `role.domain`.
+Current projection supports reads and domain lifecycle routes for domain resources. A channel entry with one mandatory `1..1` domain participant reference can nest under its detail URI; a multi-subject entry stays top-level. A channel can also consume domain capabilities through `role.domain`.
 
 ---
 
@@ -42,8 +42,8 @@ Two axioms follow directly:
 1. **A business workflow is a trail of traceable evidence**: Every valid progression must be justified by prior receipts and explicit confirmations—never by overwriting a status flag.
 2. **Business evidence is immutable and non-discardable**: Just as accounting corrections require issuing an offsetting entry and a corrected voucher rather than erasing a posted ledger entry, **business evidence supports Create and Read (CR) only—never in-place Update or Delete (UD)**.
 
-::: warning Why Business APIs Expose CR Instead of CRUD
-In Evidence's projected OpenAPI 3.1 contracts, every signing, request, and confirmation exposes explicit creation and read endpoints. Mistakes or breaches produce new offsetting or compensating evidence rather than mutating historical records.
+::: warning Why Fulfillment Evidence Uses CR Instead of CRUD
+A fulfillment system story can specify issuing, reading one, or listing evidence, but not updating or deleting records. Correct errors or handle breaches by issuing new evidence instead of rewriting history. This constraint neither prohibits legitimate updates to domain resources nor means every evidence type must expose a read endpoint. See the [interface activation rules](./model-to-api-binding).
 :::
 
 ---
@@ -122,9 +122,9 @@ Core business agreements (subscriptions, orders) often depend on supporting paym
 
 Instead, invert the dependency: declare a `role.evidence` slot inside the core contract and let upstream moment confirmations fulfill it via `Evidence --plays_role--> role.evidence`.
 
-### Storytelling & Canvas Boundaries for `plays_role`
+### Fulfillment Stories & Canvas Boundaries for `plays_role`
 
-Both `Party → role.party` and `Evidence → role.evidence` are **structural bindings**, never standalone business actions:
+Both `Party → role.party` and `Evidence → role.evidence` are **structural bindings**, never standalone business actions. The current fulfillment workflow represents them as follows:
 
 - **No fabricated steps**: Story steps always name the concrete document in `workObjectRef` (e.g., `自动代扣确认`), never a separate step for role assignment.
 - **Full party projection on every step**: Both initiator and recipient surface their contextual role alongside their underlying party (e.g., `个人会员（订阅用户） → 会员服务商（视频服务商）`), highlighting both `party_link` edges on the canvas.
@@ -151,7 +151,7 @@ In day-to-day practice, Domain Storytelling and Fulfillment Modeling work as a s
 4. **Trace evidence & lock key-data provenance**: Connect supporting documents. Use `fact` for facts established by the evidence itself, `reference` for upstream fields, and `capability-output` for boundary operations. Define calculations and completion criteria with CEL `derivation` and `completion` rules.
 5. **Extract participants & domain boundaries**: Move shared `Party` and `Thing` entities into `domain` contexts.
 6. **Introduce roles to isolate variation points**: Bind all five `Role` kinds, using `role.evidence` + `plays_role` to invert cross-contract dependencies where providers may vary.
-7. **Continuously verify with stories & HTTP gates**: Author `stories/*.json` covering `fixtures`, positive/negative probes, and breach branches, then run `check`, `story`, and black-box HTTP `test`.
+7. **Use stories to verify fulfillment**: Trace the first cross-role evidence through confirmation or remedy. Check that missing evidence, unauthorized requests, and facts from the wrong cycle are rejected. Current files in `.evidence/model/stories/` can declare `fixtures` for existing domain resources. Use the exported acceptance plan to check HTTP behavior. See [Design Contract and Current Tools](./domain-storytelling-and-fm#design-contract-and-current-tools) for commands and scope.
 
 ### Path C: Inductive Fallback (When No Written Contract Exists Yet)
 

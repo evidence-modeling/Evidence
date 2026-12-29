@@ -1,84 +1,40 @@
 ---
 title: From Ubiquitous Language and Domain Models to RESTful APIs
-description: Why Ubiquitous Language, domain models, and APIs drift apart after the first iteration, and how Evidence binds all three through a typed Repository-as-Spec source.
+description: Identify candidate interfaces from domain resources and fulfillment evidence, then use system stories and required dependencies to justify exposure, permissions, and acceptance.
 docType: concept
 ---
 
 # From Ubiquitous Language and Domain Models to RESTful APIs
 
-Teams practicing Domain-Driven Design (DDD) know the familiar arc. In week one, domain experts and architects sketch clean bounded contexts, a shared glossary, and event timelines on a whiteboard. Two weeks into coding, persistence has settled into wide database tables, and HTTP routes look like `POST /orders`, `PATCH /orders/{id}` with an all-purpose `status` field, and `PUT /orders/{id}`. After the first requirement change, the whiteboard snapshot, the wiki glossary, the entity classes, and the API documentation quietly diverge until nobody trusts any of them.
+A business rule says, “Don't close the quarter until the manager issues a review receipt.” If the model records only a `status` field and the API lets callers change it directly, the model cannot substantiate that rule. Model the review receipt as immutable evidence, declare it as a prerequisite for closing the quarter, then check that the API preserves the boundary. Domain resources have their own read and write rules. Immutable fulfillment evidence does not make every resource create/read-only, and a domain entity does not imply full CRUD exposure.
 
-The drift comes from **scattered truth** and **implicit conventions**: the Ubiquitous Language lives in prose, the domain model lives in code and ORM annotations, and the API contract lives in handwritten YAML or controller decorators. Maintained by different people in separate places, they break apart on the first iteration.
+## Candidates, Activation, and Required Dependencies
 
-Evidence takes a direct route: **write the Ubiquitous Language directly into a checkable domain model, then compile that model deterministically into RESTful APIs and black-box HTTP tests so nobody transcribes the same rules twice.**
+| Category                | Basis                                                                                                                                                                                                                                                                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Candidate operation** | The model defines resource ownership, the aggregate boundary, valid operations, and addressing. A candidate is a possible contract shape, not an exposed endpoint.                                                                                                                                                     |
+| **Story activation**    | A concrete operation in a domain or fulfillment system story directly justifies exposure. Record the method, path, role, applicable conditions, and source scene instance and step. Retain all distinct grounds for the same method and path. Narration, entity existence, and display order do not activate anything. |
+| **Required dependency** | A technical call genuinely needed to complete an active operation. Record what triggers it, why it is needed, and which roles and resources it can touch. Expose only the scope that the triggering step needs. Do not add GETs, HAL discovery, or polling by convention.                                              |
 
-## 1. Why the Three Layers Separate After Iteration One
+In Xiqiao Classroom, Lin viewing the introduction justifies the public read `GET /columns/{columnId}`. When Zhang publishes a column with `PATCH /columns/{columnId}`, the author must first obtain its strong `ETag`. The same GET therefore has a separate required dependency: the author can obtain the `ETag` only for their own draft. This neither makes drafts public nor activates reads of other resources for authors. No story calls for replacing or deleting a column, so its resource definition should not expose `PUT` or `DELETE` automatically.
 
-Traditional delivery forces two manual translations between business intent and running endpoints:
+## Query Permissions and Instance Isolation
 
-1. **Discussion → Model**: Business stakeholders explain a rule—for example, _"Operations records a handover achievement to credit both quarterly and annual KPI targets, and cannot lock the quarter without a review receipt."_ Someone summarizes this in meeting notes or a diagram, then translates it into database tables and classes. Invariants such as immutability and prerequisite receipts end up buried inside service `if` branches.
-2. **Model → API**: When exposing HTTP routes, engineers naturally model around tables. Immutable commitments and confirmations collapse into a mutable record updated via `PATCH`, while server-calculated fields leak into request DTOs with only a comment asking clients not to send them.
+- **Public (`public`)** means only public representations, such as introductions and article indexes. **Own (`own`)** restricts detail and collection results by identity and resource ownership verified by the service. **Authorized (`authorized`)** requires the policy for that operation and resource, such as preview eligibility or a valid entitlement for the same reader and column. A role alone does not grant access to every instance.
+- Preview and full-article reads can share `GET /articles/{articleId}` while retaining different resource policies. `GET /subscriptions/{subscriptionId}` lets readers see only their own subscriptions; changing the ID does not grant access. Declared query parameters such as filters or sorting do not confer authority, and a caller cannot self-authorize by providing a `readerId`, an `entitlementRef`, or a receipt. Missing permission conditions must not broaden list results.
+- Compare grants and denials for the same operation under the same conditions. A public introduction and an author's read of their own draft are not conflicting by themselves. Block unresolved or genuinely conflicting permissions rather than guessing or taking the union. When a story is reused, check the object bound in each scene instance; a shared step name does not imply shared privileges.
 
-As long as those two translations depend on manual sync, every requirement change widens the gap. Adding an AI coding assistant on top of drifting prose only scales the inconsistency faster.
+## Acceptance, Conflicts, and Retirement
 
-## 2. The Deterministic Binding Chain
+Review both what a call is allowed to do and why it exists. Check that each operation has a traceable source and each technical dependency serves its named trigger. Verify that unwarranted writes are absent, and that wrong-instance and unauthorized reads are rejected. If grounds for the same method and path imply incompatible ownership or contract shapes, resolve the conflict rather than silently overwriting one with another.
 
-Keeping Ubiquitous Language, domain models, and RESTful APIs aligned requires structural correspondence rather than naming conventions.
+When a source is removed or revised, review both exposure and permissions. If valid grounds remain, withdraw only the conditions that lost their justification. When the last story activation or required dependency is gone, the operation drops out of the target inventory. Review the contract diff and effect on consumers before retirement; do not delete previously issued evidence. The repository's [story design contract tests](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema/tests/story-design) hold Xiqiao Classroom's expected interface inventory and counterexamples for inspection by scene and step. They do not run the production projection.
 
-### Step 1: Ubiquitous Language → Fulfillment Model
+## Current Publication and Verification
 
-In `performance-agreement`, the domain vocabulary comes from sales KPI tracking in a CRM:
+Current tooling reads the model and stories in `.evidence/model/` and deterministically projects OpenAPI 3.1, HAL representations, and an acceptance plan. The [current projection](../architecture/api-projection) documents aggregate-root URIs, HAL links, and field provenance. For example, `POST` requests take caller-owned fields, not server timestamps or derived amounts. This production process does not read the design tests or use their inventory in place of its publication rules.
 
-- A sales manager and a sales representative sign an annual sales performance agreement;
-- The representative confirms both quarterly and annual targets;
-- A single key account signing receipt references and credits both targets;
-- The quarter cannot be locked without the sales manager’s review receipt.
+Review the model alongside the [managed deliverables](../reference/workspace-layout). Use `evidence export` to generate them, `evidence export --verify` to check that they are current offline, and `evidence diff` to review contract changes. Use `evidence test --target "$TEST_URL"` against a running service to verify HTTP behavior, not just file consistency.
 
-In Evidence, those terms are not wiki definitions. They live under `.evidence/model/` as typed entities and relationships: `Party`, `role.*`, `Contract`, time-window `Request`, point-in-time `Confirmation`, immutable `Evidence`, explicit `references`, and cross-contract `plays_role` links. Rules such as `rule.review-before-lock` live in `.evidence/model/rules/*.json` alongside CEL expressions. To see how stories converge into these primitives, read [Storytelling & FM in Practice](/en/concepts/domain-storytelling-and-fm) and [Fulfillment Modeling & `plays_role`](/en/concepts/fulfillment-101).
-
-### Step 2: Fulfillment Model → RESTful API (HAL-Only Projection)
-
-Once the model is settled, the API is projected rather than hand-crafted, following immutable Create/Read (CR) evidence semantics and state-driven hypermedia:
-
-1. **No generic `PATCH /status`**: Every request, confirmation, or evidence type projects to explicit `POST` (create) and `GET` (read) endpoints. Historical facts stay immutable; exceptions append new compensation or handoff records rather than overwriting history.
-2. **Aggregate roots shape URIs**: Public paths name domain aggregate roots (such as `/performance-agreements/{contractId}/confirmations/achievements`) and distinguish singletons from collections by cardinality, avoiding internal table or deployment prefixes in URLs.
-3. **HAL `_links` encode valid next actions**: Successful representations always use `application/hal+json`, exposing `_links` (`ev:request-payment`, `ev:request-delivery`, etc.) filtered by state, caller role, and business clock.
-4. **Field provenance locks request boundaries**: Attributes marked as CEL `derived`, `service-time`, or `service-id` are stripped from `POST` request schemas (`additionalProperties: false`), marked `readOnly: true` in responses, and compiled into HTTP `422` (`input.forbiddenField`) and `409` (such as missing-review lock rejection) test cases.
-
-For the internal projection pipeline (`buildProjection`, aggregate addressing, and document-local `$ref`s), see [Module 3: OpenAPI 3.1 Projection](/en/architecture/api-projection).
-
-## 3. Separating Inferential Work from Computable Projection
-
-The cleanest boundary across this chain separates **where a model may interpret intent** from **where deterministic code must calculate outcomes**:
-
-| Stage                                                               | Nature              | Why the Split Matters                                                                          | Mechanism                                                                  |
-| ------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| **Upstream Clarification**: prose / chat → `.evidence/model/`       | **Inferential**     | Business text carries omissions and ambiguity; LLMs help extract structure for human review    | Desktop task permissions, EML preview and approval for high-impact changes |
-| **Midstream Checks**: consistency & story timelines                 | **100% Computable** | Scope completeness, missing field provenance, and clock ordering cannot rely on prose judgment | `evidence check` and `evidence story` static & offline checks              |
-| **Downstream Projection & Gates**: model → OpenAPI 3.1 + HTTP suite | **100% Computable** | Deterministic transformation produces byte-identical outputs for identical models              | `evidence export`, `--verify`, `oasdiff`, and `evidence test`              |
-
-AI stays upstream where semantic interpretation helps turn messy business notes into structured stories and models. Once a human confirms the model in `.evidence/model/`, routes, HAL links, stripped inputs, examples, and HTTP assertions are computed deterministically—never improvised by a language model.
-
-## 4. Repository as Spec
-
-In an Evidence project, the model, stories, published contracts, and acceptance suite are versioned together in Git:
-
-- `.evidence/model/` — single source of truth for domain commitments and rules;
-- `.evidence/stories/` — human-readable offline story reports;
-- `.evidence/delivery/release/` — extension-free OpenAPI 3.1 entry and `topology.json`;
-- `.evidence/acceptance/` contains the HTTP acceptance plan, Bruno collection and mapping from requests to obligations.
-- `.evidence/delivery/implementation/` and `.evidence/delivery/docs/` — capability cards and the offline Scalar reference.
-
-When a business rule changes, the pull request shows the model change, the `evidence diff` contract impact, and the updated acceptance suite together. If someone edits the model and forgets to re-export, `evidence export --verify` catches the mismatch before merge.
-
-## Boundaries and Tradeoffs
-
-This binding assumes your service's external behavior can be expressed as **immutable evidence records and state-driven resource actions**. If you are building a binary streaming gateway, real-time WebRTC signaling, or a collaborative rich-text document editor where users freely mutate arbitrary fields in place, forcing CR evidence semantics adds friction without benefit.
-
-In domains governed by commitments, receipts, ledgers, settlements, and compliance rules—orders, fulfillment, billing, and multi-party agreements—anchoring Ubiquitous Language directly inside the typed model keeps requirements, APIs, and acceptance tests synchronized throughout the lifecycle.
-
-## Further Reading
-
-- [Macro Determinism, Micro Flexibility: The AI-Era Backend Control Plane](/en/concepts/ai-coding-paradigm) — Why this binding acts as the control plane for human-AI collaboration.
-- [Storytelling & FM in Practice](/en/concepts/domain-storytelling-and-fm) — How rough business prose converges into a Fulfillment Model.
-- [Module 3: OpenAPI 3.1 Projection](/en/architecture/api-projection) — Deep dive into `evidence-api` projection rules and self-contained contract layout.
+- [The three story types, composition, and system handoffs](./domain-storytelling-and-fm)
+- [Fulfillment Modeling & `plays_role`](./fulfillment-101)

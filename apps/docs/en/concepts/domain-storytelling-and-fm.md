@@ -1,121 +1,49 @@
 ---
 title: Domain Storytelling & Fulfillment Modeling in Practice
-description: How Evidence fuses Domain Storytelling for alignment and step-by-step review with Fulfillment Modeling for formal boundaries and verifiable contracts.
+description: Distinguish Domain Storytelling from the three story types, and use Xiqiao Classroom to review scenes, instance bindings, system responsibilities, and acceptance.
 docType: concept
 ---
 
 # Domain Storytelling & Fulfillment Modeling in Practice
 
-Teams often get stuck at one of two extremes: jumping straight into entity/attribute tables modeled after database schemas (which business experts struggle to verify), or sketching informal **Domain Stories** that leave asynchronous deadlines, breach remedies, and server-side calculations underspecified for backend implementers.
+**Domain Storytelling is a workshop method.** Work with stakeholders to explain who did what to which object, why, and with what result. The method does not limit the scope of a story or prescribe an API. A **domain system story** is one specific kind of story: it shows how a domain context handles the resources it owns. For a scenario that crosses systems, use a business story to organize the account, then apply [Fulfillment Modeling](./fulfillment-101) to examine contractual evidence, responsibilities, and remedies.
 
-Evidence fuses **Domain Storytelling** and **Fulfillment Modeling (FM)** into a single **dual-wheel co-creation loop**: stories drive discovery, shared language, and timeline verification, while FM supplies formal boundaries, immutable evidence semantics, and executable contracts.
+## What Each Story Owns
 
----
+| Story                                        | Question                                                   | Steps and boundaries                                                                                                                                                                                               |
+| -------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Business story `business_story`              | What did the participants experience?                      | Arranges plain narration and instances of system stories in scenes. Does not operate resources, issue evidence, or activate interfaces directly.                                                                   |
+| Domain system story `domain_story`           | How does one domain system manage its resources?           | Anchored in one domain context and aggregate root. Specifies `create`, `read` (one), `list`, `update` (partial), `replace` (whole), or `delete` where needed. An entity does not imply the full set of operations. |
+| Fulfillment system story `fulfillment_story` | Who issued or consulted which evidence, and on what basis? | Anchored in one fulfillment context. Specifies `issue`, `read` (one), or `list`. Never edits or deletes historical evidence; compensation is a new record.                                                         |
 
-## 1. Why Combine Both Methods?
+A system step names the acting role, operation, concrete resource or evidence, and expected result. Write `activity` in business language, such as “The platform grants Lin reading access to this column,” not as an HTTP method, a path, or an inferred permission. A business story can be marked `simulation` or `record`. This describes where it came from, not whether it is authenticated or has passed acceptance.
 
-| Dimension               | Domain Storytelling Alone                                        | Fulfillment Modeling Alone (Abstract Upfront)                               | Integrated Practice (Stories + Progressive FM)                                                                                               |
-| ----------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Cold-Start Friction** | Stakeholders naturally explain who sends what to whom.           | Asking for contexts, roles, and fields immediately feels like form-filling. | Discuss unresolved branches in chat; for a clear agreement or blueprint, build a minimum bilateral skeleton for review on the first turn.    |
-| **Async & Breaches**    | Linear flows easily overlook deadlines and remedies.             | Separates `request` (duration) from `confirmation` (moment).                | Replay any request step to launch **What-If breach probes**, turning failure stories into compensation pairs.                                |
-| **Boundary Discipline** | Business actions, pricing logic, and external APIs mix together. | Separates `pre_contract` / `contract` / `domain` and five role kinds.       | Stories record cross-role **business evidence** only; algorithms & external gateways live behind `role.domain` / `third_party` capabilities. |
-| **Delivery Alignment**  | Stops at workshop diagrams requiring manual PRDs.                | Immutable CR resources map cleanly to OpenAPI endpoints.                    | Story steps drive **Flow Review** in the Delivery Center and compile directly into black-box HTTP acceptance suites.                         |
+## Scenes, Reading Sections, and Instances
 
----
+**A scene is a unit of composition; a section is a unit of reading.** A scene can be plain narration, such as “Lin likes the material and decides to buy,” without a fabricated document or endpoint. An entire story can be narration. Each scene that references a system story has its own instance `id`, even when several scenes use the same `storyRef`. Consecutive scenes can share a `sectionId`; identical titles alone do not put them in the same section.
 
-## 2. The End-to-End Dual-Wheel Loop
+Bind every input the referenced story declares to a matching type, using `input.<name>` or a preceding scene's output `scene-id#step-id`. An output must be a single instance; a `list` result cannot stand in for one. When reusing a story, check inputs, outputs, and permissions against each instance. The same step ID does not identify the same object across scenes. Within a system story, locate objects through inputs or preceding steps; an object cannot be referenced after deletion.
 
-```text
-  1. Bilateral Skeleton ──▶ 2. Canvas Clarification ──▶ 3. Playback & What-If ──▶ 4. Story-Driven HTTP Verification
-     (Chat if unclear)        (Trace data and close gaps)  (Narration + forks)       (Flow review + 422/409 suite)
-               ▲                                                              │
-               └────────────── Surface missing proofs / remedies / rules ─────┘
-```
+**Narrative order is not a business dependency.** Lin previews the material before buying, but the purchase can use the reader and column supplied independently as inputs. Bind the exact instance when it is needed, and use `basedOn` to name evidence that justifies issuance. A data reference alone does not prove a business condition: a payment record neither proves that the amount was reconciled nor that access was granted.
 
-1. **Storming**. Draft a mainline story with simulated data on the first turn. Use a Journey for handoffs across major stages or participants. Review the script, submit comments together, and restore a checkpoint when needed. [Story-first modeling](../how-to/ingestion-and-progressive-modeling)
-2. **Progressive Clarification**: Select the result and ask below the story to trace critical fields, the event that starts the deadline and party obligations. From the request, ask what proves delivery or closes compensation. Check the scope and confirm a change to record confirmed details in a new task, and review diagnostics or gaps in the conversation.
-3. **Playback & What-If**: Check the timeline and `narration`. Hypothetical rehearsal is read-only. For reconciliation, price adjustments or settlement, use existing evidence and timestamps to see what parties can substantiate. Once the breach condition and response are confirmed, request a separate edit to save a remedy branch, then replay what closes delivery, compensation or escalation.
-4. **Story-Driven Delivery & Acceptance**: Compilation starts at step 1 and stops at the first gap. Later steps remain playable but do not appear in OpenAPI examples or Bruno cases until the gap is resolved. Review the generated artifacts in the Delivery Center (`Alt+D`), then run `evidence test` against your service.
+## Xiqiao Classroom: From Preview to Full Access
 
-The acceptance frontier distinguishes model specification gaps from missing rehearsal data. Clarify roles, confirmations, standard time attributes, field sources, and causality with the business owner first. When only rehearsal data is missing, choose **Draft rehearsal data** to have AI propose timestamps and required example values for the consecutive steps whose specifications are ready. Keep or discard the draft in the round review. These samples are for exercising rules and acceptance tests; they do not change the specification or represent actual transactions.
+This simulated story has six scenes grouped into five reading sections:
 
-When a non-empty canvas has no authored story, the central story previews a flow inferred from the existing model. Expand **What if this step breaches the agreement or times out?** on eligible steps to see what would be affected. The preview leaves amounts, timing, and rule conditions unverified.
+| Section               | Scene and system responsibility                                                                                                                                                                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browse the column     | The content domain lists public columns, shows the introduction and article index, and serves a preview article under its preview policy.                                                                                                                              |
+| Decide to buy         | Plain narration: Lin likes the material and decides to buy.                                                                                                                                                                                                            |
+| Subscribe and pay     | Fulfillment records a subscription, bill, payment, and delivery request, each with its basis in the chain. The subscription records the agreed price of CNY 39. Lin can view his own subscription.                                                                     |
+| Open reading access   | **Grant access** and **issue a receipt** are separate scenes. The access domain grants the right on the platform's authority, using the matching reader, column, payment, and request. Fulfillment then issues a receipt referencing the request and the actual grant. |
+| Read the full article | The content domain verifies a valid right for the same reader and column before serving the full article. It checks the grant, not the receipt as a substitute for authorization.                                                                                      |
 
----
+Browsing and previewing are domain reads, not requests for proposals or offers. Model those documents and their validity periods when a buyer actually solicits a quote or a supplier makes an offer. “Zhang publishes a column” is a separate business story: create the draft, add an article, and publish the column. The purchase story can use an existing column without running the publication story first.
 
-## 3. Domain Storytelling Rules Inside FM
+Review the account and handoffs with stakeholders first, then verify each system and the results it passes on. Check that a reader can buy without previewing, that changing the catalog price does not alter agreed orders, that Lin cannot read another person's order, and that a reader cannot grant access. No confirmed payment means no grant, and a failed grant cannot justify a success receipt. If a receipt is issued but the eligible reader still cannot read the full article, the end-to-end acceptance check fails. For missed deadlines, shortfalls, and other exceptions, establish who acts, on what basis, and what evidence proves the remedy. See [interface activation and permissions](./model-to-api-binding) for how to turn these criteria into an interface inventory for review.
 
-To keep stories readable for domain experts while compiling cleanly into black-box HTTP tests, [story.schema.json](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-schema/schemas/story.schema.json) and the modeling instructions enforce five conventions:
+## Design Contract and Current Tools
 
-### 1. Start at the First Cross-Role Evidence — Keep Setup in `fixtures`
+The repository's [story design contract tests](https://github.com/evidence-modeling/Evidence/tree/main/libs/evidence-schema/tests/story-design) cover the three story types, Xiqiao Classroom, and its expected interfaces. The current workspace loader does not read these files, and they do not generate published APIs or HTTP acceptance suites.
 
-- Every story begins at the **first cross-role business document** (`rfp`, standalone `proposal`, or `contract`).
-- Declare existing domain resources in `fixtures`. `pathParameters` can bind their IDs from the seed values. Steps begin with cross-role evidence such as an RFP, a standalone proposal or a contract.
-
-### 2. One Step = Role + Pure Verb + Concrete Evidence
-
-- **Actors (`actorRef` / `targetActorRef`)**: Point to contextual roles; when participants play roles via `plays_role`, the projector renders `Role (Party)` automatically.
-- **Activity (`activity`)**: Keep to a concise verb (e.g., issue, sign, submit, confirm) without repeating actor or document names.
-- **Work Object (`workObjectRef`)**: Reference a concrete business document or a local `role.evidence` slot that receives a provider’s confirmation.
-- **Clock & Causality (`asOf` / `basedOn`)**: Drafts can omit `asOf` and `values`. Acceptance requires a timezone-aware business clock and resolvable causal prerequisites (`basedOn`, using `storyId#stepId` across branches). Never confuse temporal adjacency with causality.
-
-### 3. Inline Projection for `plays_role`
-
-Both `Party → role.party` and `Evidence → role.evidence` are **structural bindings**, never standalone activities. Evidence roleification applies to point-in-time records such as confirmations, not `fulfillment_request`:
-
-- A confirmation fulfilling a foreign slot (such as `自动代扣确认` in `video-vip-membership`) carries an inline role badge (`扮演：充值确认`) on its document card;
-- Causal references in `basedOn` and step `values` close each cycle's request independently, lighting up the exact `party_link` and `roleify_link` edges on the canvas.
-
-### 4. Three kinds of short stories and Journey composition
-
-Each `stories/*.json` file anchors its local steps to one context with `primaryContextRef`.
-
-| Short story      | Anchor                                                                    | Scope                                                                                                                                                              |
-| ---------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Pre-contract     | `primary` in a `pre_contract` context                                     | Keep rounds of negotiation for the same proposed contract together. Record alternating responses as relationships.                                                 |
-| Normal flow      | `primary` in a `contract` context                                         | Cover one fulfillment sequence, an independently triggered phase, or a supporting agreement that consumes `inputs`.                                                |
-| Exceptional flow | `breach_branch` with `forkedFrom`, or `primary` under a separate contract | Continue from a fulfillment request's trigger through compensation or escalation. A separate recovery story uses `prerequisites` to reference the breach evidence. |
-
-Start with one core contract and its normal flow. Add a pre-contract story when a signing gate becomes explicit, and introduce a support contract when a separate provider and its evidence are known. After one fulfillment sequence closes, give the next phase its own story when it has new external prerequisites, a different cadence, or independent acceptance. Keep the fulfillment window of an open request and revisions or resubmissions toward the same objective together.
-
-For a fixed earlier phase or a single signing channel, declare `prerequisites` on the story and cite completed evidence with `storyId#stepId` or `alias#stepId`. For in-flight delegation, place a local `role.evidence` slot in the caller and declare the required `inputs` on the provider. A fragment with unbound slots or inputs needs assembly before it can run in acceptance.
-
-Create an explicit journey in `journeys/*.json` to switch channels, delegate work, demonstrate a cross-contract sequence or rehearse multiple instances. Set `rootStoryId`, select channels and rehearsal parameters in `prerequisiteBindings`, and bind reachable slots in `roleBindings`. The `story.md` report groups short stories by context. Only explicit journeys appear in `journeys.md`. A journey containing a breach branch anywhere in its expansion appears under exceptions and remedies, even when it starts from a regular settlement story in a different contract.
-
-Build outward from the core contract. For business review, open with the Journey's act overview and follow its handoff receipts into each short story. Individual stories collapse earlier facts. Bruno executes the dependency order and binds evidence IDs returned by the backend.
-
-Acceptance derives HTTP rejections. To verify a CEL eligibility, amount, or other decision boundary, add `counterexamples` to the relevant rule.
-
-### 5. Business-Language `narration` Discipline
-
-Every new or edited step should carry two or three sentences of `narration` in business language. Describe who did what, when, for whom, and which documents, amounts, quantities, or deadlines mattered. Use only the step's facts, its direct `basedOn` predecessors, and the business relationships directly attached to its document. Do not turn chronological order into causation or include UUIDs, field names, JSON, hashes, or rule IDs.
-
-Describe relevant supporting documents and services in the narration. For reusable prerequisite stories, use neutral language that applies to every instance. For example, say that the supplier relied on a dispatch note issued by the warehouse service. Leave internal domain roles (`role.domain`) out of the prose and report only their business results, such as the quoted unit price.
-
-When you focus a step, the companion diagram highlights the supporting nodes, internal domain roles, and their existing links for the current step. These secondary highlights clear when you move to another step and do not add route numbers.
-
----
-
-## 4. Decision Matrix for Variation Points & Computations
-
-When a story reaches pricing formulas, external gateways, or cross-contract dependencies, choose the right FM primitive instead of over-engineering upfront:
-
-| Modeling Need                                                           | Recommended Mechanism                                        | Guidance & Examples                                                                                                                 |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| **Deterministic arithmetic or deadline rules**                          | **Inline CEL (`derivation` / `completion` / `breach`)**      | `commodity-rfp` order total (`quantity * unit_price_minor`); `freight-dispatch` 24-hour late deduction windows.                     |
-| **Complex domain engines or external service gateways**                 | **`role.domain` / `role.third_party` + `capability-output`** | `video-vip-membership` entitlement calculator & payment channel; declares `inputs`, `outputs`, and typed errors (`502`/`503`).      |
-| **Record agreed terms at signing**                                      | **Supply contract terms by value**                           | In `commodity-rfp`, the caller submits the SKU, quantity and unit price when accepting a quotation.                                 |
-| **Stable cross-contract evidence reference (no polymorphism needed)**   | **Direct Cross-Contract Link**                               | `freight-dispatch` settlement referencing transport unloading and sign-off confirmations directly.                                  |
-| **Core contract inverting dependency across interchangeable providers** | **`role.evidence` + `plays_role`**                           | `column-subscription` & `video-vip-membership` recharge slots; apply **only after both agreements and confirmations are concrete**. |
-
-::: tip Hold Off When Rules Are Still Unspecified
-If stakeholders mention "we might add another payment vendor later" or "within three business days" without an agreed provider contract or business calendar, keep the condition open—never invent placeholder supporting contracts or fabricate calendar math in CEL.
-:::
-
----
-
-## Next Steps
-
-- Walk through drafting from text, service blueprints, and iterative clarification: [Draft from Text, Blueprints & Progressive Modeling](../how-to/ingestion-and-progressive-modeling)
-- Review FM primitives and the 5-stage lifecycle: [Fulfillment Modeling & `plays_role`](./fulfillment-101)
-- Review stories and explore What-If scenarios in [Stories & What-If Simulation](../how-to/story-and-whatif).
+Current tooling reads `stories/` (fulfillment flows and breach branches), `read-stories/`, `domain-stories/`, and `journeys/` under `.evidence/model/`. The first cross-role record in `stories/` starts that fulfillment flow, not the entire business experience. Use `evidence check` to check a model, `evidence story` to review it offline, and `evidence test --target "$TEST_URL"` to run exported HTTP acceptance tests against a running service. See the [workspace layout](../reference/workspace-layout) for exact file locations and [Stories & What-If](../how-to/story-and-whatif) for the current workflow.
