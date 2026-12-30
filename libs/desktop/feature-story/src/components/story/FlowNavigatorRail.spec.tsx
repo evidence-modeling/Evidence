@@ -64,7 +64,7 @@ describe('FlowNavigatorRail', () => {
       '2',
     ]);
     expect(
-      within(root).getByRole('heading', { name: '流程导航' }),
+      within(root).getByRole('heading', { name: '故事导航' }),
     ).toBeVisible();
     expect(root.querySelector('details, summary')).toBeNull();
     for (const name of [main.title, branch.title]) {
@@ -89,6 +89,39 @@ describe('FlowNavigatorRail', () => {
     expect(screen.queryByText('流程步骤')).toBeNull();
     fireEvent.click(branchButton);
     expect(onSelectFlow).toHaveBeenLastCalledWith('late');
+  });
+
+  it('keeps one navigation identity while exposing engineering-only story groups', () => {
+    const document = createDesktopStoryFixture();
+    const set = {
+      businessStories: [
+        {
+          id: 'business',
+          type: 'business_story' as const,
+          title: '采购业务',
+          provenance: 'record' as const,
+          inputs: {},
+          scenes: [],
+        },
+      ],
+      domainStories: [],
+      fulfillmentStories: [],
+    } satisfies StorySet;
+    const common = {
+      stories: document.stories,
+      selectedStoryId: null,
+      onSelectFlow: vi.fn(),
+      onPreviewStep: vi.fn(),
+      sources: { set, open: vi.fn(() => true) },
+    };
+    const { rerender } = render(<FlowNavigatorRail {...common} />);
+    expect(screen.getByRole('heading', { name: '故事导航' })).toBeVisible();
+    expect(screen.getByRole('search', { name: '故事导航' })).toBeVisible();
+    expect(screen.getByRole('region', { name: '业务故事导航' })).toBeVisible();
+    rerender(<FlowNavigatorRail {...common} engineering />);
+    expect(screen.getByRole('heading', { name: '故事导航' })).toBeVisible();
+    expect(screen.getByRole('region', { name: '业务故事导航' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: '流程导航' })).toBeNull();
   });
 
   it('keeps keyboard navigation and groups cross-contract branches under their own context', async () => {
@@ -761,11 +794,17 @@ describe('FlowNavigatorRail', () => {
     );
     fireEvent.click(engineering.getByRole('button', { name: '顾客档案' }));
     expect(open).toHaveBeenCalledWith('customer');
-    fireEvent.click(engineering.getByRole('button', { name: graph.title }));
-    expect(open).toHaveBeenCalledWith(graph.id);
+    expect(engineering.queryByRole('region', { name: '履约故事' })).toBeNull();
     const details = within(
       engineering.getByRole('region', { name: '履约详情导航' }),
     );
+    fireEvent.click(
+      details.getByRole('button', {
+        name: new RegExp(graph.title),
+        pressed: false,
+      }),
+    );
+    expect(props.onSelectFlow).toHaveBeenCalledWith(graph.id);
     fireEvent.click(
       details.getByRole('treeitem', { name: new RegExp(graph.title) }),
     );
@@ -950,12 +989,12 @@ describe('FlowNavigatorRail', () => {
     };
     const { rerender } = render(<FlowNavigatorRail {...props} />);
     expect(
-      screen.getByRole('searchbox', { name: '搜索故事、人物或凭证' }),
+      screen.getByRole('searchbox', { name: '搜索故事、角色或凭证…' }),
     ).toBeVisible();
     expect(screen.queryByRole('combobox', { name: '流程类型' })).toBeNull();
     rerender(<FlowNavigatorRail {...props} engineering />);
     expect(
-      screen.getByRole('searchbox', { name: '搜索流程、角色、字段或金额' }),
+      screen.getByRole('searchbox', { name: '搜索故事、角色、字段或金额…' }),
     ).toBeVisible();
     expect(screen.getByRole('combobox', { name: '流程类型' })).toBeVisible();
   });

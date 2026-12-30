@@ -154,7 +154,7 @@ export function FlowNavigatorSourceRows({
   ) =>
     stories.length > 0 && (
       <section aria-label={label}>
-        {engineering && <h3 className={headingClass}>{heading}</h3>}
+        <h3 className={headingClass}>{heading}</h3>
         <ul>
           {stories.map((story) => (
             <SourceRow

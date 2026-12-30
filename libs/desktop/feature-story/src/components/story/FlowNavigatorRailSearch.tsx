@@ -213,13 +213,13 @@ export function FlowNavigatorSearchControls({
 }) {
   useImperativeHandle(searchRef, () => inputRef.current!, [inputRef]);
   const label = engineering
-    ? '搜索流程、角色、字段或金额'
-    : '搜索故事、人物或凭证';
+    ? '搜索故事、角色、字段或金额…'
+    : '搜索故事、角色或凭证…';
   const helpId = useId();
   return (
     <div
       role="search"
-      aria-label={engineering ? '流程导航' : '业务故事'}
+      aria-label="故事导航"
       data-no-motion=""
       className="grid min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] gap-2 border-b border-border px-4 pb-3"
     >
