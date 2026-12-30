@@ -7,6 +7,10 @@ import {
 } from '@evidence/delivery-contracts';
 import type { DeliveryRoute } from '@evidence/api/delivery';
 import { copyAcceptancePrefix } from './acceptancePrefix.js';
+import {
+  captureStoryValues,
+  locationParameters,
+} from './storyCompilationPaths.js';
 import { createSkippedDerivationRecorder } from './skippedDerivations.js';
 import {
   derivedNegativeContract,
@@ -103,6 +107,18 @@ export function deriveHttpFlows(
         covered.add(key);
         const id = `${flow.id}__http__${encodeURIComponent(source.ref.split('#').at(-1)!)}__${encodeURIComponent(step.route.id)}__${rule.replace(/[._]/g, '-')}`;
         const prefix = copyAcceptancePrefix(flow.steps, length);
+        const check = structuredClone(step);
+        if (
+          step.navigation.kind === 'follow-location' &&
+          step.navigation.fromStepRef === source.ref
+        ) {
+          // The derived read follows the write in its own isolated prefix.
+          check.parameters = locationParameters(
+            step.route,
+            prefix[index]!,
+            captureStoryValues(prefix),
+          );
+        }
         checks.push({
           id,
           origin: 'derived',
@@ -120,7 +136,7 @@ export function deriveHttpFlows(
           steps: [
             ...prefix,
             {
-              ...structuredClone(step),
+              ...check,
               exampleRef: undefined,
               ref: `${id}#check`,
               ...(source.provenance && {
@@ -286,6 +302,8 @@ export function deriveHttpFlows(
             route: read,
             contextRef: read.contextRef,
             actingRoleRef: role ?? source.actingRoleRef,
+            // A different reader can have actions the issuing role cannot see.
+            forbiddenLinkRels: undefined,
             inputs: {},
             parameters: {},
             dependencies: [source.ref],

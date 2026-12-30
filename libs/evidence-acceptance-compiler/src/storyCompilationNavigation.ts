@@ -9,7 +9,10 @@ import type {
 } from '@evidence/fulfillment';
 import { bindCompiledExample } from './compiledExamples.js';
 import { requirementsOf } from './hypermediaRequirements.js';
-import type { CaptureStoryValue } from './storyCompilationPaths.js';
+import {
+  locationParameters,
+  type CaptureStoryValue,
+} from './storyCompilationPaths.js';
 import type { StoryCase } from './storyCompilationLineage.js';
 import { requireHttpValues } from './storyCompilationValues.js';
 import type { AcceptanceStep, CompiledExample } from './types.js';
@@ -98,13 +101,9 @@ export function createStoryNavigation(
       ...(responseSchemaRef !== undefined && { responseSchemaRef }),
       inputs: {},
       assertions,
-      parameters: {},
+      parameters: locationParameters(route, producer, capture),
       captures: {},
     };
-    for (const [, name] of route.path.matchAll(/\{([^{}]+)\}/g)) {
-      if (route.parameterEntityRefs[name!] === route.entityRef)
-        step.parameters[name!] = capture(producer, '$.id');
-    }
     const { values, requestState } = runtime.get(instanceId)!;
     requireHttpValues(producer.ref, values, route.outputFields, 'response');
     bindCompiledExample(

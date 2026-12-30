@@ -34,6 +34,26 @@ export function captureStoryValues(
   };
 }
 
+export function locationParameters(
+  route: AcceptanceStep['route'],
+  producer: AcceptanceStep,
+  capture: CaptureStoryValue,
+) {
+  const parameters: Record<string, string> = {};
+  for (const [, name] of route.path.matchAll(/\{([^{}]+)\}/g)) {
+    const owner = route.parameterEntityRefs[name!];
+    if (owner === route.entityRef)
+      parameters[name!] = capture(producer, '$.id');
+    else if (
+      owner &&
+      owner === producer.route.parameterEntityRefs[name!] &&
+      producer.parameters[name!]
+    )
+      parameters[name!] = producer.parameters[name!]!;
+  }
+  return parameters;
+}
+
 export function bindStoryPath(
   step: AcceptanceStep,
   { ref, route, source: test, dependencies }: StoryCase,

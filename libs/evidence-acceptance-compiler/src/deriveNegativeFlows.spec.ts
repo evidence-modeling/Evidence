@@ -387,6 +387,46 @@ it('does not emit a duplicate rejection when the modeled runtime allows another 
   ).toBe(true);
 });
 
+it('binds derived Location reads even when no later story step needs the new ID', () => {
+  const model = createAcceptanceModel();
+  const delivery = buildDelivery(model);
+  const { flows, execution } = projectAcceptanceTests(
+    model,
+    delivery.routes,
+    undefined,
+    delivery.openapi,
+    { delivery, includeDerivedNegative: false },
+  );
+  const flow = flows[0]!;
+  const write = {
+    ...flow.steps[0]!,
+    captures: {},
+    forbiddenLinkRels: ['ev:request-payment'],
+  };
+  const read = delivery.routes.find(
+    (route) =>
+      route.method === 'GET' &&
+      route.entityRef === write.route.entityRef &&
+      route.path === write.route.itemPath,
+  )!;
+  const probes = deriveHttpFlows(
+    [{ ...flow, steps: [write] }],
+    delivery.routes,
+    new Map([[read.entityRef, read]]),
+    execution.acceptance,
+    [],
+  );
+  const probe = probes.find(
+    ({ steps }) => steps.at(-1)?.route.method === 'GET',
+  )!;
+  const [created, check] = probe.steps;
+  const parameter = /\{([^{}]+)\}/.exec(read.path)![1]!;
+  expect(created!.captures[check!.parameters[parameter]!]).toBe('$.id');
+  expect(created!.forbiddenLinkRels).toEqual(write.forbiddenLinkRels);
+  expect(check!.forbiddenLinkRels).toBeUndefined();
+  expect(write.captures).toEqual({});
+});
+
 it.each([0, 1, 4])(
   'uses the first distinct payload after %i equivalent examples',
   (repeats) => {
