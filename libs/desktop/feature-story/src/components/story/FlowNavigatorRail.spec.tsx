@@ -1048,16 +1048,17 @@ describe('FlowNavigatorRail', () => {
     expect(scrollport.scrollLeft).toBe(0);
   });
 
-  it('uses one business inbox and distinguishes required decisions from optional discussions', () => {
+  it('keeps inbox disclosure and discussion actions across lenses even with no decisions', () => {
     const onList = vi.fn();
-    render(
+    const onDiscuss = vi.fn();
+    const rail = (engineering: boolean) => (
       <FlowNavigatorRail
+        engineering={engineering}
         stories={[]}
         selectedStoryId={null}
         onSelectFlow={vi.fn()}
         onPreviewStep={vi.fn()}
         onSelectTriageItem={vi.fn()}
-        decisionCount={2}
         triageControls={{
           filter: 'all',
           onFilter: vi.fn(),
@@ -1080,19 +1081,41 @@ describe('FlowNavigatorRail', () => {
           ],
           later: [],
           answered: [],
-          onDiscuss: vi.fn(),
+          onDiscuss,
           onLater: vi.fn(),
           onLocate: vi.fn(),
         }}
-      />,
+      />
     );
-    const trigger = screen.getByRole('button', {
-      name: /需要我确认.*2 项需决定.*1 项可选讨论/,
+    const { rerender } = render(rail(false));
+    const inbox = within(screen.getByRole('region', { name: '收件箱' }));
+    const decisions = inbox.getByRole('button', {
+      name: '待确认 0',
+      expanded: false,
     });
-    fireEvent.click(trigger);
+    const questions = inbox.getByRole('button', {
+      name: '待讨论 1',
+      expanded: false,
+    });
+    fireEvent.click(questions);
+    rerender(rail(true));
+    expect(questions).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(
+      inbox.getByRole('button', { name: '回答 何时交付 · 交付' }),
+    );
+    expect(onDiscuss).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'q' }),
+    );
+    fireEvent.click(decisions);
+    expect(inbox.getByText('暂无待确认项')).toBeVisible();
+    rerender(rail(false));
+    fireEvent.click(screen.getByRole('button', { name: '折叠全部' }));
+    expect(questions).toHaveAttribute('aria-expanded', 'false');
+    expect(decisions).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(screen.getByRole('button', { name: '展开全部' }));
+    expect(inbox.getByText('何时交付？')).toBeVisible();
+    fireEvent.click(inbox.getByRole('button', { name: '完整清单' }));
     expect(onList).toHaveBeenCalledOnce();
-    expect(screen.queryByRole('region', { name: '待确认收件箱' })).toBeNull();
-    expect(screen.queryByRole('region', { name: '待讨论' })).toBeNull();
   });
 
   it('has an empty state without business stories', () => {

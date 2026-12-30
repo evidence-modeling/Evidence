@@ -113,7 +113,6 @@ export function EditorNavigator({
           }}
           structuralFlows={triage.structuralFlows}
           triageItems={triage.inbox}
-          decisionCount={triage.decisionCount}
           discussions={{
             pending: inquiries.discussions.pending,
             later: inquiries.discussions.later,

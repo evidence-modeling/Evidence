@@ -179,7 +179,9 @@ async function record(runId, id) {
       const card = page.locator(`[data-assumption-id=${JSON.stringify(id)}]`);
       const confirm = button(card, '确认业务口径');
       await d.take(cues[5], async () => {
-        await d.click(page.getByRole('button', { name: /需要我确认/ }));
+        await d.click(
+          page.getByRole('button', { name: '完整清单', exact: true }),
+        );
         const inbox = page.getByRole('dialog', { name: '审阅收件箱' });
         await d.click(
           inbox

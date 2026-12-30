@@ -86,10 +86,6 @@ export function useWorkbenchTriage({
   );
   const decisionFor = ({ kind, id }: TriageItem): ReviewDecision | undefined =>
     decisions[kind].get(id);
-  const decisionCount = inbox.reduce(
-    (count, item) => count + Number(!!decisionFor(item)),
-    0,
-  );
   const reminders = useReviewReminders(
     state.rootPath,
     state.document.manifest.id,
@@ -170,7 +166,6 @@ export function useWorkbenchTriage({
     questionsForList,
     openTriageInbox,
     reviewItem,
-    decisionCount,
     decisionFor,
     canReview,
     deferReviewReminder,

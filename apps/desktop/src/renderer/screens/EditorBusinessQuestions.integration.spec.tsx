@@ -39,7 +39,7 @@ it('defers and records a business answer locally, then checks it in a separate r
   render(<EditorScreen rootPath={workspace} />);
   await openProcurementReview();
   await screen.findByRole('navigation', { name: '业务故事' });
-  fireEvent.click(screen.getByRole('button', { name: /需要我确认/ }));
+  fireEvent.click(screen.getByRole('button', { name: '完整清单' }));
   const questionText = '如何确认「交付请求」已履行？谁能出示完成的依据？';
   const row = async () => {
     const inbox = within(
@@ -107,9 +107,9 @@ it('records a local business answer without an AI service or a disabled AI revie
     </AiConfigurationProvider>,
   );
   await openProcurementReview();
-  fireEvent.click(screen.getByRole('button', { name: /需要我确认/ }));
-  const inbox = within(
-    await screen.findByRole('dialog', { name: '审阅收件箱' }),
+  const inbox = within(screen.getByRole('region', { name: '待讨论' }));
+  fireEvent.click(
+    inbox.getByRole('button', { name: /^待讨论 /, expanded: false }),
   );
   const row = (
     await inbox.findByText('如何确认「交付请求」已履行？谁能出示完成的依据？')
@@ -153,9 +153,7 @@ it('opens a real step gap from a story with no decisions and keeps its exact rev
     await screen.findByRole('navigation', { name: '业务故事' }),
   );
   expect(navigation.queryByRole('treeitem', { name: /采购履约流/ })).toBeNull();
-  fireEvent.click(
-    await navigation.findByRole('button', { name: /需要我确认/ }),
-  );
+  fireEvent.click(await navigation.findByRole('button', { name: '完整清单' }));
   const openAnswer = async () => {
     const list = within(
       await screen.findByRole('dialog', { name: '审阅收件箱' }),

@@ -85,7 +85,7 @@ export async function reviewCopy({ runId, id, choice, signal }) {
       const copy = path.join(temp, 'review');
       await cp(project, copy, { recursive: true });
       const page = await openEditor(dashboard, copy);
-      await page.getByRole('button', { name: /需要我确认/ }).click();
+      await page.getByRole('button', { name: '完整清单', exact: true }).click();
       const inbox = page.getByRole('dialog', { name: '审阅收件箱' });
       await inbox
         .getByRole('listitem')

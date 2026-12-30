@@ -229,9 +229,8 @@ it('defers an item without removing its release block or making a model edit', a
   fireEvent.click(
     (await card(firstName)).getByRole('button', { name: '稍后处理' }),
   );
-  const reviewTrigger = screen.getByRole('button', { name: /需要我确认/ });
-  expect(reviewTrigger).toHaveTextContent('2 项需决定');
-  fireEvent.click(reviewTrigger);
+  expect(screen.getByRole('button', { name: '待确认 2' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '完整清单' }));
   const inbox = within(
     await screen.findByRole('dialog', { name: '审阅收件箱' }),
   );
@@ -508,8 +507,9 @@ it('keeps manual inbox and dispute review available without offering unavailable
     </AiConfigurationProvider>,
   );
   await showEngineering();
-  const inbox = within(
-    await screen.findByRole('region', { name: '待确认收件箱' }),
+  const inbox = within(await screen.findByRole('region', { name: '收件箱' }));
+  fireEvent.click(
+    inbox.getByRole('button', { name: /^待确认 /, expanded: false }),
   );
   expect(inbox.getByRole('button', { name: '完整清单' })).toBeEnabled();
   expect(inbox.queryByRole('button', { name: /和 AI 审阅|向 AI/ })).toBeNull();

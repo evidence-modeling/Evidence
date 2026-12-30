@@ -516,7 +516,7 @@ export async function checkDirectOrder(editor, context, temp) {
   const story = await directOrderGraph(page);
   const rail = page.getByRole('complementary', { name: '业务流' });
   const search = rail.getByRole('searchbox', {
-    name: '搜索流程、角色、字段或金额',
+    name: '搜索故事、角色、字段或金额',
   });
   const unready = rail.getByRole('button', { name: '仅未就绪' });
   const type = rail.getByRole('combobox', { name: '流程类型' });
@@ -550,10 +550,18 @@ export async function checkDirectOrder(editor, context, temp) {
   await story.click();
   const review = page.getByRole('region', { name: '业务故事', exact: true });
   await review.getByText('直接签约', { exact: true }).first().waitFor();
-  await rail
-    .getByRole('region', { name: '待确认收件箱' })
-    .getByText('暂无待确认项')
-    .waitFor();
+  const confirmations = rail.getByRole('region', {
+    name: '待确认',
+    exact: true,
+  });
+  const toggle = confirmations.getByRole('button', {
+    name: '待确认 0',
+    exact: true,
+  });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true')
+    await toggle.click();
+  await confirmations.getByText('暂无待确认项').waitFor();
+  await toggle.click();
   const openDelivery = () =>
     deliveryButton(page, '交付 · 模型检查通过').click();
   await checkControl(workbenchMenu(page), 'sm', true);
@@ -929,7 +937,7 @@ async function checkChainSplit(page, chain) {
 async function checkEngineeringJourney(page, review, rail, openDelivery) {
   await enterEngineering(page);
   const search = rail.getByRole('searchbox', {
-    name: '搜索流程、角色、字段或金额',
+    name: '搜索故事、角色、字段或金额',
   });
   await search.fill('total_amount_minor');
   await rail

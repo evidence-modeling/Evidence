@@ -3,7 +3,6 @@ import type { DeliveryStoryFlow } from '@evidence/desktop-contracts/delivery';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ContextKind, DomainStoryAST } from '@evidence/schema';
 import {
-  BusinessQuestionInbox,
   DiscussionInboxSection,
   TriageInboxSection,
 } from './TriageInboxSection';
@@ -96,11 +95,10 @@ type FlowNavigatorRailProps = {
   onOpenDomain?: (contextRef: string, domainStoryId?: string) => void;
   terminalWorkObjectRefs?: ReadonlySet<string>;
   triageItems?: readonly TriageItem[];
-  decisionCount?: number;
   triageControls?: React.ComponentProps<typeof TriageInboxSection>['controls'];
   discussions?: Omit<
     React.ComponentProps<typeof DiscussionInboxSection>,
-    'collapseCount'
+    'disclosure'
   >;
   activeTriageItem?: Pick<TriageItem, 'kind' | 'id'>;
   activeStep?: number | null;
@@ -144,7 +142,6 @@ export function FlowNavigatorRail({
   onOpenSupportingCredential,
   terminalWorkObjectRefs,
   triageItems = [],
-  decisionCount,
   triageControls,
   discussions,
   activeTriageItem,
@@ -174,7 +171,6 @@ export function FlowNavigatorRail({
       collapsedSource.key !== sourcePosition?.key)
   )
     setCollapsedSource(undefined);
-  const [inboxCollapseCount, setInboxCollapseCount] = useState(0);
   const [contextOverrides, setContextOverrides] = useState(
     new Map<string, boolean>(),
   );
@@ -436,7 +432,6 @@ export function FlowNavigatorRail({
     setJourneyOverrides(new Map());
     setReopened(undefined);
     setFavoritesClosed(!expanded);
-    if (!expanded && engineering) setInboxCollapseCount((count) => count + 1);
     controls.onPreviewStep(null);
   };
   const onContextToggle = (id: string, expanded: boolean) => {
@@ -469,11 +464,12 @@ export function FlowNavigatorRail({
   const currentTitle =
     currentSource?.title ??
     (engineering ? (currentJourney?.flowTitle ?? steps[0]?.group) : undefined);
-  const Rail = engineering ? 'aside' : 'nav';
+  const railRole = engineering ? 'complementary' : 'navigation';
   const railLabel = engineering ? '业务流' : '业务故事';
   if (focusedReading && currentTitle) {
     return (
-      <Rail
+      <div
+        role={railRole}
         aria-label={railLabel}
         className="flex h-full min-w-0 flex-col border-r border-border bg-surface"
       >
@@ -500,7 +496,7 @@ export function FlowNavigatorRail({
             selectedSteps
           )}
         </div>
-      </Rail>
+      </div>
     );
   }
   const favoritesSection = favoriteRows.length > 0 && (
@@ -542,7 +538,8 @@ export function FlowNavigatorRail({
     </section>
   );
   return (
-    <Rail
+    <div
+      role={railRole}
       aria-label={railLabel}
       className="flex h-full w-full min-w-0 flex-col border-r border-border bg-surface"
     >
@@ -584,28 +581,43 @@ export function FlowNavigatorRail({
         data-navigator-scrollport=""
         className={cn(navigationScrollClass, 'px-2.5 pt-2.5 pb-2')}
       >
-        {!engineering && triageControls && (
-          <BusinessQuestionInbox
-            decisionCount={decisionCount ?? triageItems.length}
-            optionalCount={discussions?.pending.length ?? 0}
-            onOpen={triageControls.onList}
-          />
-        )}
-        {engineering && onSelectTriageItem && (
-          <TriageInboxSection
-            items={triageItems}
-            onSelect={onSelectTriageItem}
-            collapseCount={inboxCollapseCount}
-            activeItem={activeTriageItem ?? location?.item}
-            controls={triageControls}
-            onAskStep={onAskStep}
-          />
-        )}
-        {engineering && discussions && (
-          <DiscussionInboxSection
-            {...discussions}
-            collapseCount={inboxCollapseCount}
-          />
+        {(onSelectTriageItem || discussions || triageControls) && (
+          <section
+            aria-label="收件箱"
+            className="mb-2 rounded-lg border border-border px-1 py-1.5"
+          >
+            <div className="flex min-h-6 items-center justify-between ps-2">
+              <h3 className="text-[11px] font-semibold text-muted-foreground">
+                收件箱
+              </h3>
+              {triageControls && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  aria-haspopup="dialog"
+                  onClick={triageControls.onList}
+                >
+                  完整清单
+                </Button>
+              )}
+            </div>
+            {onSelectTriageItem && (
+              <TriageInboxSection
+                items={triageItems}
+                onSelect={onSelectTriageItem}
+                disclosure={disclosure}
+                activeItem={activeTriageItem ?? location?.item}
+                controls={triageControls}
+                onAskStep={onAskStep}
+              />
+            )}
+            {discussions && (
+              <DiscussionInboxSection
+                {...discussions}
+                disclosure={disclosure}
+              />
+            )}
+          </section>
         )}
         {showingResults && (
           <FlowNavigatorSearchResults
@@ -738,6 +750,6 @@ export function FlowNavigatorRail({
             )}
         </div>
       </div>
-    </Rail>
+    </div>
   );
 }
