@@ -61,6 +61,7 @@ import {
   chevronClass,
   headingClass,
 } from './flowNavigatorRailStyles';
+import { createFlowNavigatorNode } from './flowNavigatorNodeModel';
 
 type FlowNavigatorRailProps = {
   engineering?: boolean;
@@ -245,6 +246,33 @@ export function FlowNavigatorRail({
             (story) => story.kind === 'breach_branch',
           ) ?? [])
         : [];
+  const projectedJourneyNodes = useMemo(
+    () =>
+      [...journeys, ...structuralFlows].map((trace) =>
+        createFlowNavigatorNode(
+          trace.journey ? 'journey' : 'flow',
+          trace.flowId,
+          trace.flowTitle,
+          { engineeringOnly: true, sourceId: trace.flowId },
+        ),
+      ),
+    [journeys, structuralFlows],
+  );
+  const projectedJourneyIds = useMemo(
+    () =>
+      new Set(
+        projectedJourneyNodes
+          .map(({ sourceId }) => sourceId)
+          .filter((id): id is string => !!id),
+      ),
+    [projectedJourneyNodes],
+  );
+  const sourceFulfillments = fulfillments.filter(
+    ({ id, title }) =>
+      !projectedJourneyIds.has(
+        createFlowNavigatorNode('fulfillment-source', id, title).sourceId ?? id,
+      ),
+  );
   const supportingDomains = [...(contextKinds ?? [])].flatMap(([id, kind]) =>
     kind === 'domain' && showAll
       ? [
@@ -452,7 +480,7 @@ export function FlowNavigatorRail({
         <div className="flex items-center justify-between gap-1 border-b border-border p-2">
           <Button variant="ghost" size="sm" onClick={onExitFocus}>
             <ListTree aria-hidden="true" />{' '}
-            {engineering ? '全部流程' : '全部故事'}
+            {engineering ? '全部工程故事' : '全部故事'}
           </Button>
           {closeOverlay}
         </div>
@@ -519,9 +547,7 @@ export function FlowNavigatorRail({
       className="flex h-full w-full min-w-0 flex-col border-r border-border bg-surface"
     >
       <div className="flex h-[52px] shrink-0 items-center justify-between gap-1 px-4">
-        <h2 className="min-w-0 truncate text-sm font-semibold">
-          {engineering ? '流程导航' : '业务故事'}
-        </h2>
+        <h2 className="min-w-0 truncate text-sm font-semibold">故事导航</h2>
         <div className="flex shrink-0 items-center gap-1">
           {filtered && (
             <Button variant="ghost" size="xs" onClick={search.clearFilters}>
@@ -594,7 +620,7 @@ export function FlowNavigatorRail({
               sources={sources}
               business={business}
               domains={domains}
-              fulfillments={fulfillments}
+              fulfillments={sourceFulfillments}
               engineering={engineering}
               expandAll={disclosure?.expanded === true}
               currentExpanded={!collapsedSource}
@@ -606,7 +632,7 @@ export function FlowNavigatorRail({
           {engineering && favoritesSection}
           {(visibleJourneys.length > 0 || byContext.size > 0) && (
             <section aria-label="履约详情导航">
-              <h3 className={headingClass}>履约详情</h3>
+              <h3 className={headingClass}>工程流程</h3>
               <FlowNavigatorJourneyRows
                 journeys={visibleJourneys}
                 selectedStoryId={selectedStoryId}
@@ -692,7 +718,7 @@ export function FlowNavigatorRail({
           />
           {!business.length &&
             !domains.length &&
-            !fulfillments.length &&
+            !sourceFulfillments.length &&
             !byContext.size &&
             !visibleJourneys.length &&
             !visibleStructural.length &&
