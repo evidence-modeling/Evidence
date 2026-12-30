@@ -307,8 +307,8 @@ describe('履约建模法 health advisories', () => {
         .map(({ code, inquiry }) => ({ code, inquiry })),
     ).toEqual([
       {
-        code: 'missing_breach_rule',
-        inquiry: { kind: 'story', nodeId: comp.id },
+        code: 'missing_fulfillment_confirmation',
+        inquiry: { kind: 'trace', nodeId: comp.id },
       },
       {
         code: 'missing_breach_rule',

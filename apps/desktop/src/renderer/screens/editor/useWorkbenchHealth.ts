@@ -3,6 +3,7 @@ import {
   useDeliveryFindings,
 } from '@evidence/desktop-feature-delivery';
 import { useMemo } from 'react';
+import { useBusinessDiscussions } from './useBusinessDiscussions';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorModeling } from './useEditorModeling';
@@ -40,20 +41,14 @@ export function useWorkbenchHealth({
     ? running
     : (artifacts?.delivery ?? currentAnalysis?.savedDelivery);
   const acceptance = regeneration?.pending ? running : artifacts?.acceptance;
-  // A checks refresh may be in flight without invalidating the same saved step.
-  const readiness =
-    !externalConflict &&
-    delivery.analysis?.revision === state.persistenceRevision
-      ? delivery.analysis.storyReadiness
-      : undefined;
   const businessQuestions = useMemo(
-    () =>
-      deriveWorkbenchBusinessQuestions(
-        state.graph,
-        playback.localFlows,
-        readiness,
-      ),
-    [state.graph, playback.localFlows, readiness],
+    () => deriveWorkbenchBusinessQuestions(state.graph),
+    [state.graph],
+  );
+  const discussions = useBusinessDiscussions(
+    businessQuestions,
+    state.rootPath,
+    state.document.manifest.id,
   );
   const generateScenario = (storyId: string | null) => {
     const story = state.document.stories.find(({ id }) => id === storyId);
@@ -69,17 +64,49 @@ export function useWorkbenchHealth({
     });
   };
 
-  const { findings, findingsByStep, blockers, routeLabels, storyProgress } =
-    useDeliveryFindings({
-      graph: state.graph,
-      validation: state.validation,
-      analysis: currentAnalysis,
-      sensorIssues: sensors.issues,
-      sync: deliverySync,
-      acceptance,
-      flows: playback.localFlows,
-    });
+  const {
+    findings: checksFound,
+    findingsByStep,
+    blockers,
+    routeLabels,
+    storyProgress,
+  } = useDeliveryFindings({
+    graph: state.graph,
+    validation: state.validation,
+    analysis: currentAnalysis,
+    sensorIssues: sensors.issues,
+    sync: deliverySync,
+    acceptance,
+    flows: playback.localFlows,
+  });
 
+  const findings = useMemo(() => {
+    if (!discussions.history.size) return checksFound;
+    const activeIds = new Set(businessQuestions.map(({ id }) => id));
+    return checksFound.map((finding) => {
+      const { id, story, gapKind } = finding;
+      if (activeIds.has(id)) return finding;
+      const previousId =
+        gapKind && story?.stepRef
+          ? JSON.stringify([
+              'step-gap',
+              story.flowId,
+              story.stepRef,
+              gapKind,
+              story.fieldName,
+            ])
+          : id;
+      const previous = discussions.history.get(previousId);
+      if (!previous) return finding;
+      return {
+        ...finding,
+        priorDiscussion:
+          previous.decision === 'later'
+            ? '此前已暂缓讨论，检查结果仍以当前模型为准。'
+            : `历史回答（未核对）：${previous.text}`,
+      };
+    });
+  }, [checksFound, discussions.history, businessQuestions]);
   const checking = sensors.loading || delivery.loading;
   const checkError =
     sensors.error ??
@@ -119,6 +146,7 @@ export function useWorkbenchHealth({
     deliverySync,
     acceptance,
     businessQuestions,
+    discussions,
     generateScenario,
     findings,
     findingsByStep,

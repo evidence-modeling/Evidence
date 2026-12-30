@@ -317,6 +317,7 @@ ${intent.prompt}`,
           .find((flow) => flow.flowId === target.flowId)
           ?.steps.find(
             (step) =>
+              (!target.stepRef || step.ref === target.stepRef) &&
               step.sequence === target.sequence &&
               step.stepId === target.stepId &&
               (!target.ownerId || target.ownerId === step.storyId),
@@ -325,6 +326,7 @@ ${intent.prompt}`,
           visitStory('check', {
             flowId: target.flowId,
             stepKey: step.ref,
+            fieldName: target.fieldName,
             source: 'diagnostic',
             engineering: true,
           });

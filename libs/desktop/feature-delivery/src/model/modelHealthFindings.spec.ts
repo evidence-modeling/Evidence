@@ -100,6 +100,18 @@ it('translates route, rule and sample blockers into actionable business findings
                   message: '',
                   fieldName: 'receipt_number',
                 },
+                {
+                  ...gapBase,
+                  kind: 'missing_causal_dependency' as const,
+                  category: 'modeling' as const,
+                  message: '缺少请求引用。',
+                },
+                {
+                  ...gapBase,
+                  kind: 'unresolvable_derivation' as const,
+                  category: 'modeling' as const,
+                  message: '无法计算金额。',
+                },
               ],
             },
           ],
@@ -125,6 +137,16 @@ it('translates route, rule and sample blockers into actionable business findings
       expect.objectContaining({
         label: expect.stringContaining('示例单据缺少必填值'),
         repair: 'example',
+      }),
+      expect.objectContaining({
+        gapKind: 'missing_causal_dependency',
+        entityId: step!.workObjectRef,
+        story: expect.objectContaining({ flowId: story.id, stepId: step!.id }),
+      }),
+      expect.objectContaining({
+        gapKind: 'unresolvable_derivation',
+        entityId: step!.workObjectRef,
+        story: expect.objectContaining({ flowId: story.id, stepId: step!.id }),
       }),
     ]),
   );

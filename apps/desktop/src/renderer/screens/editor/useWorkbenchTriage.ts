@@ -149,7 +149,7 @@ export function useWorkbenchTriage({
       ['answered', answered],
     ] as const) {
       for (const item of questions) {
-        if (!flowId || isQuestionInFlow(item, flowId, refs))
+        if (!flowId || isQuestionInFlow(item, refs))
           rows.push({ item, status });
       }
     }

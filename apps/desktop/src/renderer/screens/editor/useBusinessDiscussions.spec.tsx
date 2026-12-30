@@ -8,11 +8,11 @@ import {
 } from './useBusinessDiscussions';
 
 const question: WorkbenchBusinessQuestion = {
-  id: 'missing_fulfillment_confirmation:request',
+  id: 'dead_end_request:request',
   fingerprint: 'request-v1',
-  title: '履约完成依据',
-  question: '如何确认已履行？',
-  shortQuestion: '如何确认已履行？',
+  title: '履约请求未记录异常处置',
+  question: '未交付时如何处理？',
+  shortQuestion: '未交付时如何处理？',
   answers: [{ id: 'receipt', label: '以交付回单为准' }],
   entityId: 'request',
   entityLabel: '交付请求',
@@ -79,37 +79,22 @@ it('recommends only questions grounded in the selected story and its exact step 
     sequence: 1,
   };
   const storyQuestion = { ...question, id: 'authored-step', steps: [step] };
-  const wrongJourney = {
-    ...question,
-    id: 'wrong-gap',
-    gap: { id: 'gap', flowId: 'other-journey', stepRef: 'repeat#proof' },
-    steps: [step],
-  };
-  const matchingJourney = {
-    ...wrongJourney,
-    id: 'matching-gap',
-    gap: { ...wrongJourney.gap, flowId: 'journey' },
+  const other = {
+    ...storyQuestion,
+    id: 'other',
+    steps: [{ ...step, stepRef: 'other#proof' }],
   };
   const focus = {
     flowId: 'journey',
-    occurrence: 'repeat#proof',
     stepRef: step.stepRef,
     storySteps: new Set([step.stepRef]),
     entityId: question.entityId,
     storyOnly: true,
   };
   expect(
-    recommendBusinessQuestion(
-      [wrongJourney, question, storyQuestion, matchingJourney],
-      focus,
-    ),
-  ).toBe(matchingJourney);
-  expect(
-    recommendBusinessQuestion([wrongJourney, question, storyQuestion], focus),
+    recommendBusinessQuestion([other, question, storyQuestion], focus),
   ).toBe(storyQuestion);
-  expect(
-    recommendBusinessQuestion([wrongJourney, question], focus),
-  ).toBeUndefined();
+  expect(recommendBusinessQuestion([other, question], focus)).toBeUndefined();
 });
 
 it('preserves a paused review reminder across reopening without recording an answer or covering changed evidence', () => {

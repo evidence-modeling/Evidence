@@ -7,7 +7,6 @@ import type { StoryLocation } from '@evidence/desktop-feature-story';
 import {
   isQuestionInFlow,
   recommendBusinessQuestion,
-  useBusinessDiscussions,
 } from './useBusinessDiscussions';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
@@ -48,11 +47,7 @@ export function useWorkbenchDiscussions({
   const { revealOnGraph } = canvas;
   const { pendingPersistence, externalConflict } = checks;
   const { domain, activeStory } = stage;
-  const discussions = useBusinessDiscussions(
-    health.businessQuestions,
-    state.rootPath,
-    state.document.manifest.id,
-  );
+  const { discussions } = health;
   const discussionBlocked =
     modelActionsBlocked ||
     pendingPersistence ||
@@ -87,8 +82,7 @@ export function useWorkbenchDiscussions({
       flowId && discussionStorySteps
         ? health.businessQuestions.reduce(
             (count, item) =>
-              count +
-              Number(isQuestionInFlow(item, flowId, discussionStorySteps)),
+              count + Number(isQuestionInFlow(item, discussionStorySteps)),
             0,
           )
         : 0,
@@ -101,7 +95,6 @@ export function useWorkbenchDiscussions({
       : undefined;
   const discussionFocus = {
     flowId: activeStory?.flowId,
-    occurrence: focusedDiscussionStep?.ref,
     entityId: discussionEntity ?? undefined,
     stepRef:
       focusedDiscussionStep &&
@@ -146,10 +139,6 @@ export function useWorkbenchDiscussions({
     item: WorkbenchBusinessQuestion,
     ownOnly = false,
   ): StoryLocation | undefined => {
-    if (item.gap) {
-      const { flowId, stepRef, fieldName } = item.gap;
-      return { flowId, stepKey: stepRef, fieldName, source: 'review' };
-    }
     if (!item.steps.length) return;
     const refs = new Set(item.steps.map(({ stepRef }) => stepRef));
     let fallback: StoryLocation | undefined;
@@ -180,7 +169,7 @@ export function useWorkbenchDiscussions({
       showLocatedStory();
       return true;
     }
-    if (item.gap || !state.graph.getEntity(item.entityId)) return false;
+    if (!state.graph.getEntity(item.entityId)) return false;
     showLocatedStory();
     revealOnGraph(item.entityId);
     return true;
@@ -201,9 +190,7 @@ export function useWorkbenchDiscussions({
       },
       review: {
         revision: state.persistenceRevision,
-        target: item.gap
-          ? { kind: 'gap', id: item.gap.id, entityIds: [item.entityId] }
-          : { kind: 'entity', id: item.entityId },
+        target: { kind: 'entity', id: item.entityId },
       },
     };
     const answer = text.trim();

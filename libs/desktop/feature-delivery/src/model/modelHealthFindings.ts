@@ -5,6 +5,7 @@ import {
   formatBusinessQuantity,
   pendingAssumptionsOf,
   type DomainGraph,
+  type ModelHealthIssue,
   type SensorIssue,
   type FlowScenarioTrace,
   type ValidationResult,
@@ -22,6 +23,8 @@ export type HealthFinding = {
   category?: 'example' | 'rule' | 'assumption' | 'generation';
   assumptionId?: string;
   gapKind?: string;
+  healthSeverity?: ModelHealthIssue['severity'];
+  priorDiscussion?: string;
   blocking: boolean;
   entityId?: string;
   story?: {
@@ -29,6 +32,7 @@ export type HealthFinding = {
     sequence: number;
     stepId: string;
     stepRef?: string;
+    fieldName?: string;
     ownerId?: string;
   };
   ruleId?: string;
@@ -136,6 +140,7 @@ export function modelHealthFindings({
     seenIds.add(issue.id);
     const key = JSON.stringify([
       issue.assumptionId,
+      issue.healthSeverity || issue.gapKind ? issue.id : undefined,
       issue.story?.flowId,
       issue.story?.sequence,
       issue.entityId,
@@ -295,6 +300,7 @@ export function modelHealthFindings({
             sequence: gap.stepSequence,
             stepId: gap.stepId,
             stepRef: stepKey,
+            fieldName: gap.fieldName,
             ownerId,
           },
           entityId: gap.entityId,
@@ -323,10 +329,12 @@ export function modelHealthFindings({
     add({
       id: issue.id,
       label: businessText(issue.message, graph, issue.title),
+      healthSeverity: issue.severity,
+      detail: issue.exception ? undefined : issue.question,
       entityId: issue.targetNodeId,
       blocking: false,
       repair: issue.inquiry?.kind === 'story' ? 'simulate' : 'inquiry',
-      prompt: `请用 scan_model_health 复核体检发现项 ${issue.id}。${issue.question}`,
+      prompt: `请根据当前模型复核检查项 ${issue.id}，区分已有约定和待确认的业务选择。`,
     });
   }
   return [...findings.values()];

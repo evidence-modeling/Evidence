@@ -45,12 +45,9 @@ function sameDecision(a?: StoredDecision, b?: StoredDecision) {
 
 export function isQuestionInFlow(
   item: WorkbenchBusinessQuestion,
-  flowId: string,
   stepRefs?: ReadonlySet<string>,
 ) {
-  return item.gap
-    ? item.gap.flowId === flowId
-    : !!stepRefs && item.steps.some(({ stepRef }) => stepRefs.has(stepRef));
+  return !!stepRefs && item.steps.some(({ stepRef }) => stepRefs.has(stepRef));
 }
 
 export function recommendBusinessQuestion(
@@ -60,20 +57,12 @@ export function recommendBusinessQuestion(
     entityId?: string;
     stepRef?: string;
     flowId?: string;
-    occurrence?: string;
     storySteps?: ReadonlySet<string>;
     storyOnly?: boolean;
   },
 ) {
-  const {
-    contextRef,
-    entityId,
-    stepRef,
-    flowId,
-    occurrence,
-    storySteps,
-    storyOnly,
-  } = focus;
+  const { contextRef, entityId, stepRef, flowId, storySteps, storyOnly } =
+    focus;
   if (
     !storyOnly &&
     !contextRef &&
@@ -86,30 +75,23 @@ export function recommendBusinessQuestion(
   let result: WorkbenchBusinessQuestion | undefined;
   let best = 0;
   for (const item of pending) {
-    const inStory = flowId && isQuestionInFlow(item, flowId, storySteps);
+    const inStory = flowId && isQuestionInFlow(item, storySteps);
     if (storyOnly && !inStory) continue;
     const matchingStep =
-      !item.gap &&
-      stepRef &&
-      item.steps.find((step) => step.stepRef === stepRef);
-    const rank =
-      item.gap?.flowId === flowId &&
-      item.gap?.stepRef === occurrence &&
-      item.gap
-        ? 6
-        : matchingStep
-          ? matchingStep.entityId === item.entityId
-            ? 5
-            : 4
-          : entityId &&
-              (item.entityId === entityId ||
-                item.relatedEntityIds.includes(entityId))
-            ? 3
-            : inStory
-              ? 2
-              : contextRef && item.contextRef === contextRef
-                ? 1
-                : 0;
+      stepRef && item.steps.find((step) => step.stepRef === stepRef);
+    const rank = matchingStep
+      ? matchingStep.entityId === item.entityId
+        ? 5
+        : 4
+      : entityId &&
+          (item.entityId === entityId ||
+            item.relatedEntityIds.includes(entityId))
+        ? 3
+        : inStory
+          ? 2
+          : contextRef && item.contextRef === contextRef
+            ? 1
+            : 0;
     if (rank > best) {
       result = item;
       best = rank;
@@ -230,6 +212,8 @@ export function useBusinessDiscussions(
     later,
     answered,
     active,
+    // Reclassified checks can show the previous text, never use it as model evidence.
+    history: decisions,
     activeConflict:
       !!active && !sameDecision(selected?.baseline, displayedDecision(active)),
     activeDecision: active && selected?.baseline?.decision,

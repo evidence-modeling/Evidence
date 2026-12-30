@@ -1,4 +1,5 @@
 import {
+  compareText,
   evidenceTimeRolesOf,
   isContractContext,
   isEvidenceEntity,
@@ -12,6 +13,10 @@ import { isAllowedPlaysRoleEndpoints } from '../validation/validateRelationship.
 import { buildKeyDataLedger } from '../keyData/keyDataLedger.js';
 import { quantitativeKeyDataKind } from '../keyData/quantitativeKeyData.js';
 import type { DomainGraph } from './graph.js';
+import {
+  requestExceptions,
+  type RequestException,
+} from './requestExceptions.js';
 import {
   negativeCoverageGaps,
   type NegativeCoverageGap,
@@ -53,6 +58,30 @@ const RULES = {
     'notice',
     '已记录处置，违约触发条件尚无判定规则',
     '请核对哪项事实会触发这条分支，约定明确后再补充判定规则。',
+  ],
+  missing_fulfillment_confirmation: [
+    'fulfillment',
+    'review',
+    '履约请求尚未关联完成凭证',
+    '如何确认这项请求已履行？请核对已有凭证和出具方，不要把辅助凭证直接当作确认。',
+  ],
+  counterparty_obligation: [
+    'fulfillment',
+    'notice',
+    '可核对合同另一方的后续义务',
+    '仅在合同另有约定时补充另一方的履约请求。约定不清时，请先登记待确认口径。',
+  ],
+  foreign_evidence_provider: [
+    'variation',
+    'review',
+    '外部凭证的提供方尚未明确',
+    '请核对这份凭证由谁出具，区分固定业务依据和可替换的第三方能力。',
+  ],
+  unsigned_channel_offer: [
+    'boundary',
+    'notice',
+    '报价可以止于本轮，不要求签约',
+    '若本次业务还包含成交，请核对实际采纳的报价和合同；未成交无需补签约。',
   ],
   unpaired_fulfillment_stub: [
     'fulfillment',
@@ -126,6 +155,7 @@ export interface ModelHealthIssue {
   readonly question: string;
   readonly targetNodeId: string;
   readonly relatedNodeIds: readonly string[];
+  readonly exception?: RequestException;
   /** Open a clarification on the evidence or the request's declared flow step. */
   readonly inquiry?: { nodeId: string; kind: 'trace' | 'story' };
 }
@@ -163,12 +193,15 @@ export const inspectModelHealth = (graph: DomainGraph): ModelHealthReport => {
       ref?: string;
       related?: readonly string[];
       inquiry?: ModelHealthIssue['inquiry'];
+      exception?: RequestException;
+      question?: string;
+      advisory?: boolean;
     } = {},
   ) => {
     const [dimension, severity, title, question] = RULES[code];
     const stats = dimensions[dimension];
-    const weight = WEIGHT[severity];
-    stats.checks++;
+    const weight = options.advisory ? 0 : WEIGHT[severity];
+    if (!options.advisory) stats.checks++;
     stats.total += weight;
     if (!missing) return;
     stats.issueCount++;
@@ -179,8 +212,11 @@ export const inspectModelHealth = (graph: DomainGraph): ModelHealthReport => {
       dimension,
       severity,
       title,
-      message: `「${entity.label}」：${title}。`,
-      question,
+      message: options.exception
+        ? `${title}：${options.question}`
+        : `「${entity.label}」：${title}。`,
+      question: options.question ?? question,
+      ...(options.exception && { exception: options.exception }),
       targetNodeId: entity.id,
       relatedNodeIds: options.related ?? [],
       ...(options.inquiry && { inquiry: options.inquiry }),
@@ -207,9 +243,22 @@ export const inspectModelHealth = (graph: DomainGraph): ModelHealthReport => {
   for (const context of graph.entities()) {
     if (context.category !== 'context' || context.kind !== 'pre_contract')
       continue;
-    for (const { evidence, predecessors } of graph.negotiationRounds(
-      context.id,
-    )) {
+    for (const {
+      evidence,
+      predecessors,
+      responses,
+      signingContracts,
+    } of graph.negotiationRounds(context.id)) {
+      if (
+        evidence.kind === 'proposal' &&
+        !responses.length &&
+        !signingContracts.length
+      )
+        check('unsigned_channel_offer', evidence, true, {
+          advisory: true,
+          related: predecessors.map(({ id }) => id),
+          inquiry: { nodeId: evidence.id, kind: 'trace' },
+        });
       if (
         predecessors.length ||
         (context.rootRefs && !context.rootRefs.includes(evidence.id))
@@ -227,6 +276,25 @@ export const inspectModelHealth = (graph: DomainGraph): ModelHealthReport => {
     if (!isPrimary(edge)) continue;
     const host = graph.getEntity(edge.sourceRef);
     const target = graph.getEntity(edge.targetRef);
+    if (
+      (isFulfillmentRequest(host) || isFulfillmentConfirmation(host)) &&
+      host.contextRef &&
+      isEvidenceEntity(target) &&
+      target.kind === 'other_evidence' &&
+      target.contextRef &&
+      host.contextRef !== target.contextRef &&
+      !(
+        target.responsibleRoleRef && graph.getEntity(target.responsibleRoleRef)
+      ) &&
+      !graph.playedEvidenceRolesOf(target.id).length
+    )
+      check('foreign_evidence_provider', host, true, {
+        ref: edge.id,
+        related: [target.id],
+        advisory: true,
+        question: `「${target.label}」由谁出具？这是固定业务依据，还是可替换的第三方能力？`,
+        inquiry: { nodeId: host.id, kind: 'trace' },
+      });
     if (
       isFulfillmentConfirmation(host) &&
       isFulfillmentConfirmation(target) &&
@@ -252,41 +320,57 @@ export const inspectModelHealth = (graph: DomainGraph): ModelHealthReport => {
     ),
   );
   const linkedConfirmations = new Set<string>();
-  for (const {
-    request,
-    confirmations,
-    confirmationRoles,
-    proofs,
-    breachRules,
-  } of graph.fulfillmentPairs()) {
+  const pairs = graph.fulfillmentPairs();
+  const requestsByContext = Map.groupBy(
+    pairs,
+    ({ request }) => request.contextRef,
+  );
+  for (const pair of pairs) {
+    const {
+      request,
+      confirmations,
+      confirmationRoles,
+      proofs,
+      contract,
+      obligorRoleRef,
+    } = pair;
     const trace = { inquiry: { nodeId: request.id, kind: 'trace' } } as const;
-    const story = { inquiry: { nodeId: request.id, kind: 'story' as const } };
-    const hasOutcome =
-      graph.breachOutcomesOf(request.id).length > 0 ||
-      graph.automaticExpirationsOf(request.id).length > 0 ||
-      graph
-        .incoming(request.id)
-        .some(
-          (edge) =>
-            edge.kind === 'references' &&
-            edge.flowKind === 'escalation' &&
-            edge.terminalRemedyKind !== 'auto_expire' &&
-            isEvidenceEntity(graph.getEntity(edge.sourceRef)),
-        );
-    const isCompensation = graph
-      .outgoing(request.id)
-      .some(
-        (edge) =>
-          edge.kind === 'references' &&
-          edge.flowKind === 'breach_compensation' &&
-          isFulfillmentRequest(graph.getEntity(edge.targetRef)),
-      );
-    if (isCompensation)
-      check('unhedged_breach_chain', request, !hasOutcome, story);
-    else if (timeAttributeOf(request, 'deadline') || breachRules.length)
-      check('dead_end_request', request, !hasOutcome, story);
-    if (hasOutcome)
-      check('missing_breach_rule', request, !breachRules.length, story);
+    for (const { code, ref, missing, exception, question } of requestExceptions(
+      graph,
+      pair,
+    ))
+      check(code, request, missing, {
+        ref,
+        exception,
+        question,
+        inquiry: { nodeId: request.id, kind: 'story' },
+      });
+    if (!confirmations.length && !confirmationRoles.length)
+      check('missing_fulfillment_confirmation', request, true, {
+        ...trace,
+        advisory: true,
+        related: proofs.map(({ id }) => id),
+      });
+    if (
+      contract &&
+      obligorRoleRef &&
+      !requestsByContext
+        .get(request.contextRef)
+        ?.some(
+          ({ request: peer }) => peer.responsibleRoleRef === obligorRoleRef,
+        )
+    ) {
+      const recorded = confirmations
+        .filter(({ id }) => covered.has(id))
+        .sort((a, b) => compareText(a.id, b.id))[0];
+      if (recorded)
+        check('counterparty_obligation', recorded, true, {
+          ref: request.id,
+          advisory: true,
+          related: [request.id, contract.id, obligorRoleRef],
+          inquiry: { nodeId: recorded.id, kind: 'trace' },
+        });
+    }
     for (const confirmation of confirmations)
       linkedConfirmations.add(confirmation.id);
     if (

@@ -7,17 +7,16 @@ import { EditorNextQuestion } from './EditorNextQuestion';
 it('shows one concise question, opens the full discussion, and removes the preview after deferral', () => {
   const flow = storyFlow();
   const question: WorkbenchBusinessQuestion = {
-    id: 'unsigned_channel_offer:trial',
+    id: 'dead_end_request:delivery',
     fingerprint: 'v1',
-    title: '报价与签约渠道',
-    entityId: 'trial',
-    entityLabel: '《试读文章》',
+    title: '履约请求未记录异常处置',
+    entityId: 'delivery',
+    entityLabel: '交付请求',
     relatedEntityIds: [],
     steps: [],
     answers: [],
-    shortQuestion: '「《试读文章》」之后，双方怎么决定是否继续？',
-    question:
-      '「《试读文章》」这一轮报价后来通过哪个渠道签约，采用了哪份合同条款？如果没有成交，这轮协商如何结束？',
+    shortQuestion: '交付逾期如何处理？',
+    question: '「交付请求」超过约定期限仍未履行时，双方如何处理？',
   };
   const inquiries = {
     discussionBlocked: false,

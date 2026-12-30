@@ -43,6 +43,7 @@ export interface PreflightFinding {
   category?: HealthFinding['category'];
   sensor?: HealthFinding['sensor'];
   detail?: string;
+  priorDiscussion?: string;
   routeIds?: readonly string[];
   repair?: HealthFinding['repair'];
 }
@@ -408,6 +409,11 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
                           {item.detail && (
                             <span className="block text-muted-foreground">
                               {item.detail}
+                            </span>
+                          )}
+                          {item.priorDiscussion && (
+                            <span className="block text-muted-foreground">
+                              {item.priorDiscussion}
                             </span>
                           )}
                           {item.category === 'assumption' &&
