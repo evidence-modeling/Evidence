@@ -13,7 +13,9 @@ import { createAcceptanceModel } from '@evidence/api/testing';
 import {
   acceptancePlanDigest,
   compileAcceptancePlan,
+  iterateObligations,
   projectAcceptanceTests,
+  serializeAcceptancePlan,
   type AcceptancePlanFlow,
 } from '@evidence/acceptance-compiler';
 import {
@@ -44,7 +46,8 @@ it('writes the complete compiled plan and retains ordered flows, source, occurre
   });
   const files = renderCompiledAcceptancePlan(compiled, delivery);
   const text = files[suiteManifest]!;
-  expect(JSON.parse(text)).toEqual(compiled.plan);
+  expect(Object.keys(files)).toEqual([suiteManifest]);
+  expect(JSON.parse(text).data).not.toHaveProperty('obligations');
   const persisted = parseSuite(text);
   expect(acceptancePlanDigest(persisted)).toBe(
     acceptancePlanDigest(compiled.plan),
@@ -52,7 +55,9 @@ it('writes the complete compiled plan and retains ordered flows, source, occurre
   expect(persisted.data.flows.flatMap(({ steps }) => steps)).toEqual(
     compiled.plan.data.flows.flatMap(({ steps }) => steps),
   );
-  expect(persisted.data.obligations.length).toBeGreaterThan(0);
+  expect([...iterateObligations(persisted)]).toEqual([
+    ...iterateObligations(compiled.plan),
+  ]);
   expect(Object.isFrozen(persisted.data.flows[0]!.steps[0])).toBe(true);
   assertAcceptanceDelivery(compiled, files);
   for (const malformed of [
@@ -92,7 +97,7 @@ it('checks Bruno handoff and runnable requests without a separate index', () => 
     { delivery },
   );
   const compiled = compileAcceptancePlan(model, projection);
-  const files = renderCompiledAcceptancePlan(compiled, delivery);
+  const files = renderCompiledAcceptancePlan(compiled, delivery, true);
   expect(
     Object.keys(files).filter((file) => file.startsWith('index/')),
   ).toEqual([]);
@@ -103,7 +108,7 @@ it('checks Bruno handoff and runnable requests without a separate index', () => 
     '.evidence/delivery/implementation/triage.json',
   );
   expect(files['README.md']).not.toContain('index/');
-  assertAcceptanceDelivery(compiled, files);
+  assertAcceptanceDelivery(compiled, files, undefined, true);
 
   const request = Object.keys(files).find(
     (file) =>
@@ -116,23 +121,28 @@ it('checks Bruno handoff and runnable requests without a separate index', () => 
     ['bruno-tool-binding.json', '{}'],
   ] as const) {
     expect(() =>
-      assertAcceptanceDelivery(compiled, { ...files, [file]: content }),
+      assertAcceptanceDelivery(
+        compiled,
+        { ...files, [file]: content },
+        undefined,
+        true,
+      ),
     ).toThrow(
       `DEFAULT_PRODUCT_OUTPUT: required or invalid .evidence/acceptance/${file}`,
     );
   }
 });
 
-it('refuses indexed, mixed, unknown-version and incomplete plans at the disk boundary', () => {
+it('refuses expanded, mixed, unknown-version and incomplete plans at the disk boundary', () => {
   const model = createAcceptanceModel();
   const plan = compileAcceptancePlan(model, projectAcceptanceTests(model)).plan;
   const indexed = { projection: plan.data, stepDefinitions: [] };
   const missingStep = structuredClone(plan);
-  Reflect.deleteProperty(missingStep.data.flows[0]!.steps[0]!, 'provenance');
+  Reflect.deleteProperty(missingStep.data.stepDefinitions[0]!, 'provenance');
   const wrongSchema = structuredClone(plan);
-  wrongSchema.data.flows[0]!.steps[0]!.responseSchemaRef = 'missing';
+  wrongSchema.data.stepDefinitions[0]!.responseSchemaRef = 'missing';
   const ordinalStep = structuredClone(plan);
-  Reflect.set(ordinalStep.data.flows[0]!.steps, '0', 0);
+  ordinalStep.data.flows[0]!.steps[0] = plan.data.stepDefinitions.length;
   const invalid = [
     [indexed, 'Expected AcceptancePlan'],
     [{ ...plan, ...indexed }, 'Invalid plan field'],
@@ -148,14 +158,15 @@ it('refuses indexed, mixed, unknown-version and incomplete plans at the disk bou
 it('rejects old or mixed plans, duplicate members and invalid example references', () => {
   const model = createAcceptanceModel();
   const plan = compileAcceptancePlan(model, projectAcceptanceTests(model)).plan;
-  const { examples, ...oldData } = plan.data;
-  for (const data of [oldData, plan.data])
+  const wire = serializeAcceptancePlan(plan);
+  const { examples, ...oldData } = wire.data;
+  for (const data of [oldData, wire.data])
     expect(() =>
       parseSuite(
         JSON.stringify({ ...plan, data: { ...data, exampleValues: {} } }),
       ),
     ).toThrow(/Run evidence export/);
-  const bytes = JSON.stringify(plan);
+  const bytes = JSON.stringify(wire);
   expect(() =>
     parseSuite(bytes.replace('"examples":', '"ex\\u0061mples":{},"examples":')),
   ).toThrow('Duplicate JSON member');
@@ -166,13 +177,13 @@ it('rejects old or mixed plans, duplicate members and invalid example references
   ).toThrow('Duplicate JSON member');
   const wrong = Object.keys(examples).find((key) => key !== ref)!;
   for (const exampleRef of [undefined, `sha256:${'0'.repeat(64)}`, wrong]) {
-    const changed = structuredClone(plan);
-    changed.data.flows[0]!.steps[0]!.exampleRef = exampleRef;
+    const changed = structuredClone(wire);
+    changed.data.stepDefinitions[0]!.exampleRef = exampleRef;
     expect(() => parseSuite(JSON.stringify(changed))).toThrow(
       /ACCEPTANCE_PLAN_(REFERENCE|PROVENANCE)/,
     );
   }
-  const changed = structuredClone(plan);
+  const changed = structuredClone(wire);
   changed.data.examples[ref]!.value.amount = 123;
   expect(() => parseSuite(JSON.stringify(changed))).toThrow('Changed example');
 });
@@ -289,7 +300,7 @@ it('validates and round-trips skipped derivation sources in manifest and report 
       `Acceptance source flow '${id}' must be authored`,
     ]);
   }
-  const manifest = structuredClone(parsed);
+  const manifest = serializeAcceptancePlan(parsed);
   for (const [changes, error] of invalid) {
     manifest.data.skippedDerivations = [{ ...deadline, ...changes }];
     expect(() => parseSuite(JSON.stringify(manifest))).toThrow(error);
@@ -300,6 +311,8 @@ it('round-trips derived rejections and selects them without running their parent
   const { projection, document, delivery } = await projectColumnSubscription();
   const files = renderCompiledAcceptancePlan(
     compileAcceptancePlan(document, projection, undefined, delivery),
+    undefined,
+    true,
   );
   const { suite: parsed } = consumeSuitePlan(parseSuite(files[suiteManifest]!));
   const flows = selectAcceptanceFlows(parsed, {
@@ -426,7 +439,7 @@ it('validates negative provenance within the named authored flow', async () => {
     const index = flows.indexOf(flow);
     const original = manifest.data.flows[index]!;
     manifest.data.flows[index] = { ...original, ...changes };
-    expect(() => parseSuite(JSON.stringify(manifest))).toThrow(error);
+    expect(() => parseSuite(renderAcceptanceManifest(manifest))).toThrow(error);
     manifest.data.flows[index] = original;
   }
   const sourceFlow = manifest.data.flows[flows.indexOf(source)]!;
@@ -434,7 +447,7 @@ it('validates negative provenance within the named authored flow', async () => {
     ({ occurrenceId }) => occurrenceId === derivation.sourceStepRef,
   )!;
   sourceFlow.steps.push({ ...duplicate, captures: {} });
-  expect(() => parseSuite(JSON.stringify(manifest))).toThrow(
+  expect(() => parseSuite(renderAcceptanceManifest(manifest))).toThrow(
     `Invalid step reference in ${duplicate.occurrenceId}`,
   );
 }, 60_000);
@@ -451,6 +464,7 @@ it('checks embedded summaries at the collection URL resolved by the authored wri
   const files = renderCompiledAcceptancePlan(
     compileAcceptancePlan(model, projection),
     delivery,
+    true,
   );
   const read = Object.values(files).find((text) =>
     text.includes('evidenceChecks.summary('),

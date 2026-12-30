@@ -4,9 +4,9 @@ import type { ExtensionConformance } from '@evidence/acceptance-compiler/extensi
 export const acceptanceExtensionConformance = [
   {
     extensionId: 'implementation-slices',
-    implementationVersion: '2',
-    fixtureId: 'implementation-slices-v2',
-    fixtureVersion: '2',
+    implementationVersion: '3',
+    fixtureId: 'implementation-slices-v3',
+    fixtureVersion: '3',
     capabilities: ['implementation.slice'],
   },
   {

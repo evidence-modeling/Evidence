@@ -4,6 +4,7 @@ import {
   type AcceptancePlan,
 } from '@evidence/acceptance-compiler';
 import { equalJsonData } from '@evidence/schema';
+import type { DeliveryBundle } from '@evidence/api';
 
 export function validatePlanOpenApi(
   plan: AcceptancePlan,

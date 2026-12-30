@@ -338,16 +338,14 @@ it('round-trips the real FM check, evaluation, semantic query, API and Bruno res
     }),
   ).toThrow('PROJECTION_RESULT_SOURCE');
   const swappedRequests = structuredClone(projected);
-  const runnable = swappedRequests.data.binding.data.flows.find(
-    ({ entry }) =>
-      entry.status === 'available' && entry.requestFiles.length > 1,
+  const mapping = swappedRequests.data.binding.data;
+  const runnable = mapping.flows.find(
+    ({ entry, steps }) => entry.status === 'available' && steps.length > 1,
   );
-  if (runnable?.entry.status !== 'available')
-    throw new Error('Expected an ordered Bruno prefix');
-  [runnable.entry.requestFiles[0], runnable.entry.requestFiles[1]] = [
-    runnable.entry.requestFiles[1]!,
-    runnable.entry.requestFiles[0]!,
-  ];
+  if (!runnable) throw new Error('Expected an ordered Bruno prefix');
+  const first = mapping.steps[runnable.steps[0]!]!.requestFiles;
+  const second = mapping.steps[runnable.steps[1]!]!.requestFiles;
+  [first[0], second[0]] = [second[0]!, first[0]!];
   expect(() => readProjectionResult(swappedRequests, plan)).toThrow(
     'BRUNO_BINDING_OCCURRENCE',
   );

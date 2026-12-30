@@ -14,6 +14,7 @@ import { equalJsonData } from '@evidence/schema';
 import type { BrunoOccurrenceBinding } from './brunoToolBindingSchema.js';
 import {
   packedBrunoStep,
+  resolveBrunoFlows,
   type BrunoSliceBinding,
   type BrunoToolBinding,
   type PackedBrunoFlow,
@@ -45,11 +46,7 @@ export function brunoPrefixCommand(
 export function buildBrunoSlices(
   plan: AcceptancePlan,
   context: ImplementationContext,
-  {
-    flows,
-    cwd,
-    environment,
-  }: Pick<BrunoToolBinding['data'], 'flows' | 'cwd' | 'environment'>,
+  flows: PackedBrunoFlow[],
 ): BrunoToolBinding['data']['bySlice'] {
   if (
     context.planDigest !== acceptancePlanDigest(plan) ||
@@ -85,20 +82,6 @@ export function buildBrunoSlices(
 
   const bySlice: BrunoToolBinding['data']['bySlice'] = {};
   for (const { data } of context.slices) {
-    const prefixCommands: Record<string, string> = {};
-    function addCommand(ref: PackedBrunoRef) {
-      const { flow, step } = packedBrunoStep(flows, ref);
-      if (flow.entry.status === 'native-only') return;
-      const key = implementationOccurrenceKey({
-        flowId: flow.flowId,
-        occurrenceId: step.occurrenceId,
-      });
-      prefixCommands[key] ??= brunoPrefixCommand(
-        { cwd, environment },
-        flow.entry,
-        step.requestCount!,
-      );
-    }
     const cases = data.cases.map((item) => {
       const binding = refFor(item);
       const [flowIndex, stepIndex] = binding;
@@ -115,15 +98,11 @@ export function buildBrunoSlices(
         if (owners.has(implementationOccurrenceKey(occurrence)))
           detailReads.push(refFor(occurrence));
       }
-      addCommand(binding);
-      detailReads.forEach(addCommand);
       return { binding, detailReads };
     });
     const prefixes = data.derivedPrefixes.map(refFor);
     const negatives = negativesBySlice.get(data.sliceKey) ?? [];
-    prefixes.forEach(addCommand);
-    negatives.forEach(addCommand);
-    bySlice[data.sliceKey] = { cases, prefixes, negatives, prefixCommands };
+    bySlice[data.sliceKey] = { cases, prefixes, negatives };
   }
   return bySlice;
 }
@@ -165,11 +144,13 @@ function selectedFlows(flows: PackedBrunoFlow[], slice: BrunoSliceBinding) {
     });
 }
 
-/** Check references and copyable commands when the domain context is unavailable. */
-export function checkBrunoSliceReferences(binding: BrunoToolBinding): void {
-  const { bySlice, flows } = binding.data;
-  for (const [sliceKey, slice] of Object.entries(bySlice)) {
-    const commands = new Set(Object.keys(slice.prefixCommands));
+/** Check slice ownership and positions when the domain context is unavailable. */
+export function checkBrunoSliceReferences(
+  binding: BrunoToolBinding,
+  flows = resolveBrunoFlows(binding.data),
+): void {
+  for (const [sliceKey, slice] of Object.entries(binding.data.bySlice)) {
+    for (const ref of slice.prefixes) packedBrunoStep(flows, ref);
     const authored = new Set<string>();
     for (const { binding: ref, detailReads } of slice.cases) {
       const { flow, step } = packedBrunoStep(flows, ref);
@@ -194,19 +175,6 @@ export function checkBrunoSliceReferences(binding: BrunoToolBinding): void {
       )
         throw new Error(`PUBLISHED_SLICE_NEGATIVE: ${sliceKey}`);
     }
-    for (const { flowId, entry, steps } of selectedFlows(flows, slice)) {
-      if (entry.status === 'native-only') continue;
-      for (const { occurrenceId, requestCount } of steps) {
-        const key = implementationOccurrenceKey({ flowId, occurrenceId });
-        if (
-          !commands.delete(key) ||
-          slice.prefixCommands[key] !==
-            brunoPrefixCommand(binding.data, entry, requestCount!)
-        )
-          throw new Error(`PUBLISHED_SLICE_COMMAND: ${key}`);
-      }
-    }
-    if (commands.size) throw new Error(`PUBLISHED_SLICE_COMMAND: ${sliceKey}`);
   }
 }
 
@@ -231,9 +199,10 @@ export function readBrunoSlice(
 ): ResolvedBrunoSlice | undefined {
   if (!Object.hasOwn(data.bySlice, sliceKey)) return undefined;
   const slice = data.bySlice[sliceKey]!;
+  const flows = resolveBrunoFlows(data);
   const resolved = new Map<string, BrunoOccurrenceBinding>();
   function resolve(ref: PackedBrunoRef): BrunoOccurrenceBinding {
-    const { flow, step } = packedBrunoStep(data.flows, ref);
+    const { flow, step } = packedBrunoStep(flows, ref);
     const { flowId, tier, entry } = flow;
     const { obligations, unsupported, requestCount, ...details } = step;
     const { occurrenceId } = step;
@@ -247,8 +216,8 @@ export function readBrunoSlice(
         .slice(0, requestCount!)
         .map((file) => `${entry.folder}/${file}`);
       const file = prefixFiles.at(-1);
-      const command = slice.prefixCommands[key];
-      if (!file || !command) throw new Error(`PUBLISHED_SLICE_COMMAND: ${key}`);
+      if (!file) throw new Error(`PUBLISHED_SLICE_COMMAND: ${key}`);
+      const command = brunoPrefixCommand(data, entry, requestCount!);
       resolvedEntry = {
         status: 'available',
         folder: entry.folder,
@@ -314,7 +283,7 @@ export function readBrunoSlice(
           },
         }
       : { noEntryReason }),
-    flows: selectedFlows(data.flows, slice),
+    flows: selectedFlows(flows, slice),
     cases,
     prefixes: slice.prefixes.map(resolve),
   };
@@ -325,21 +294,22 @@ export function brunoSliceDigest(
   { data }: BrunoToolBinding,
   sliceKey: string,
   byteDigests: Readonly<Record<string, string>>,
+  flows = resolveBrunoFlows(data),
 ): string {
   if (!Object.hasOwn(data.bySlice, sliceKey))
     throw new Error(`PUBLISHED_SLICE_BINDING: ${sliceKey}`);
   const slice = data.bySlice[sliceKey]!;
   const { cwd, cwdBase, requestFileBase, environment } = data;
-  const flows = selectedFlows(data.flows, slice);
+  const selected = selectedFlows(flows, slice);
   const inputs = new Set<string>();
-  for (const { entry } of flows) {
+  for (const { entry } of selected) {
     if (entry.status === 'native-only') continue;
     for (const file of entry.configFiles) inputs.add(file);
     for (const file of entry.requestFiles)
       inputs.add(`${entry.folder}/${file}`);
   }
   function occurrenceKey(ref: PackedBrunoRef) {
-    const { flow, step } = packedBrunoStep(data.flows, ref);
+    const { flow, step } = packedBrunoStep(flows, ref);
     return implementationOccurrenceKey({
       flowId: flow.flowId,
       occurrenceId: step.occurrenceId,
@@ -350,14 +320,13 @@ export function brunoSliceDigest(
     cwdBase,
     requestFileBase,
     environment,
-    flows,
+    flows: selected,
     cases: slice.cases.map(({ binding, detailReads }) => ({
       binding: occurrenceKey(binding),
       detailReads: detailReads.map(occurrenceKey),
     })),
     prefixes: slice.prefixes.map(occurrenceKey),
     negatives: slice.negatives.map(occurrenceKey),
-    prefixCommands: slice.prefixCommands,
     bytes: [...inputs].sort().map((file) => {
       if (!Object.hasOwn(byteDigests, file))
         throw new Error(`PUBLISHED_SLICE_FILE: ${file}`);

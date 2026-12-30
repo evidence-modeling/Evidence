@@ -6,12 +6,12 @@ import {
   readCompiledAcceptancePlan,
   type AcceptancePlan,
   type CompiledAcceptancePlan,
+  type PublishedAcceptancePlan,
   type SuiteProjection,
 } from '@evidence/acceptance-compiler';
 import type { Projector } from '@evidence/acceptance-compiler/extensions';
 import {
   implementationNegativeSource,
-  implementationOccurrenceKey,
   type ImplementationContext,
 } from '@evidence/acceptance-compiler/implementation';
 import {
@@ -19,7 +19,10 @@ import {
   equalJsonData,
   readContract,
 } from '@evidence/schema';
-import { validatePlanOpenApi } from '../../suite/planOpenApi.js';
+import {
+  validatePlanDelivery,
+  validatePlanOpenApi,
+} from '../../suite/planOpenApi.js';
 import { brunoProjectionOf } from './brunoProjection.js';
 import {
   brunoCredentialPlaceholders,
@@ -42,6 +45,7 @@ import { buildBrunoSlices, checkBrunoSliceReferences } from './brunoSlices.js';
 
 import {
   brunoToolBindingSchema,
+  packBrunoFlows,
   type BrunoToolBinding,
   type PackedBrunoFlow,
 } from './packedBrunoBindings.js';
@@ -78,10 +82,7 @@ function buildBrunoProjection(
   context?: ImplementationContext,
 ) {
   const layouts = new Map(layout.map((entry) => [entry.flow.id, entry]));
-  const obligations = Map.groupBy(
-    plan.data.obligations,
-    implementationOccurrenceKey,
-  );
+  const coverage = brunoObligationCoverage(plan);
   const flows = plan.data.flows.map((flow): PackedBrunoFlow => {
     const rendered = layouts.get(flow.id);
     let requestCount = 0;
@@ -92,10 +93,6 @@ function buildBrunoProjection(
         if (rendered.flow.steps[requestCount - 1]?.ref !== occurrenceId)
           throw new Error(`BRUNO_BINDING_LAYOUT: ${flow.id}/${occurrenceId}`);
       }
-      const checked =
-        obligations.get(
-          implementationOccurrenceKey({ flowId: flow.id, occurrenceId }),
-        ) ?? [];
       const negativeOf =
         step.provenance.purpose === 'negative'
           ? implementationNegativeSource(flow)
@@ -107,7 +104,7 @@ function buildBrunoProjection(
         method: step.route.method,
         path: step.route.path,
         ...(negativeOf && { negativeOf }),
-        ...brunoObligationCoverage(checked, flow.id, occurrenceId, !!rendered),
+        ...coverage(flow.id, occurrenceId, !!rendered),
         ...(rendered && { requestCount }),
       };
     });
@@ -157,14 +154,8 @@ function buildBrunoProjection(
         'Request counts cover plan-mapped requests. The collection can also contain auxiliary summary checks.',
       ],
       gates: brunoGates(layout),
-      flows,
-      bySlice: context
-        ? buildBrunoSlices(plan, context, {
-            flows,
-            cwd: indexPaths.acceptanceDir,
-            environment: brunoEnvironment,
-          })
-        : {},
+      ...packBrunoFlows(flows),
+      bySlice: context ? buildBrunoSlices(plan, context, flows) : {},
     },
   };
   return binding;
@@ -248,7 +239,9 @@ function renderBrunoHandoff(
       ...tiers,
       '## Assertion coverage and failure lookup',
       '',
-      `\`${brunoHandoffFiles[1]}\` maps each flow and occurrence to its ordered requests, negative-case source, and obligation IDs. The full ID is the percent-encoded flow ID, a slash, the percent-encoded occurrence ID, a slash, and the obligation suffix. \`requestCount\` is the end of the occurrence’s request prefix. \`unsupported\` lists obligations requiring formal acceptance.`,
+      `In \`${brunoHandoffFiles[1]}\`, each \`data.bySlice\` reference is a zero-based [flow index, step position] pair. Select the flow in \`data.flows\`, then look up each index from \`flow.steps\` in \`data.steps\`. Concatenate the steps’ \`requestFiles\` through the selected position in \`flow.entry.folder\` to run its prefix. \`requestCount\` is the cumulative number of files.`,
+      '',
+      'Each step records its occurrence ID and any negative-case source. Look up `step.route` in `data.routes` and `step.coverage` in `data.coverage`. For every suffix in `obligations` or `unsupported`, the full ID is the percent-encoded flow ID, a slash, the percent-encoded occurrence ID, a slash, and the suffix. `unsupported` lists obligations requiring formal acceptance.',
       '',
       `${nativeOnly} flows require the native runner.`,
       ...limitations.map((limit) => `- ${limit}`),
@@ -318,25 +311,12 @@ export const brunoProjector: Projector<
       'plan' in plan
         ? readCompiledAcceptancePlan(plan)
         : consumeAcceptancePlan(plan);
-    if (
-      (delivery?.modelId !== undefined &&
-        delivery.modelId !== consumed.plan.source.modelId) ||
-      (delivery?.digests &&
-        delivery.digests.model !== consumed.plan.source.modelDigest) ||
-      context.input.digest !== acceptancePlanDigest(consumed.plan)
-    )
+    if (context.input.digest !== acceptancePlanDigest(consumed.plan))
       throw new AcceptancePlanError(
         'SNAPSHOT',
         'Bruno input does not match the plan model',
       );
-    if (delivery) {
-      if (!delivery.openapi)
-        throw new AcceptancePlanError(
-          'BINDING',
-          'Bruno rendering requires the delivery OpenAPI',
-        );
-      validatePlanOpenApi(consumed.plan, delivery.openapi);
-    }
+    if (delivery) validatePlanDelivery(consumed.plan, delivery);
     return {
       kind: 'ExtensionProjection',
       descriptor: { id, implementationVersion, output },
@@ -404,7 +384,7 @@ function renderBrunoPlanCore(
 
 export function validateBrunoToolBinding(
   input: unknown,
-  plan: AcceptancePlan,
+  plan: AcceptancePlan | PublishedAcceptancePlan,
   delivery: BrunoDelivery,
   context?: ImplementationContext,
 ): BrunoToolBinding {
@@ -427,12 +407,21 @@ export function validateBrunoToolBinding(
     binding.data.planDigest !== expected.data.planDigest
   )
     throw new Error('BRUNO_BINDING_SOURCE: acceptance plan identity differs');
-  const { flows, bySlice, ...metadata } = binding.data;
+  const { flows, bySlice, steps, coverage, routes, ...metadata } = binding.data;
   const {
     flows: expectedFlows,
     bySlice: expectedSlices,
+    steps: expectedSteps,
+    coverage: expectedCoverage,
+    routes: expectedRoutes,
     ...expectedMetadata
   } = expected.data;
+  if (
+    !equalJsonData(steps, expectedSteps) ||
+    !equalJsonData(routes, expectedRoutes) ||
+    !equalJsonData(coverage, expectedCoverage)
+  )
+    throw new Error('BRUNO_BINDING_OCCURRENCE: binding definitions differ');
   if (flows.length !== expectedFlows.length)
     throw new Error('BRUNO_BINDING_OCCURRENCE: flow inventory differs');
   for (const [index, expectedFlow] of expectedFlows.entries())

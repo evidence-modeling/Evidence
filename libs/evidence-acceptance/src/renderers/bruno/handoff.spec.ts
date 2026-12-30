@@ -15,6 +15,7 @@ let sliceKey: string;
 beforeAll(async () => {
   const fixture = await loadExample('commodity-rfp');
   publication = projectImplementationArtifacts({
+    bruno: true,
     model: fixture.document,
     delivery: fixture.snapshot,
     plan: buildAcceptancePlan(

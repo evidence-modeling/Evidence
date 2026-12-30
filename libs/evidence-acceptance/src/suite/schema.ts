@@ -1,5 +1,6 @@
 import {
   AcceptancePlanError,
+  acceptancePlanKind,
   consumeAcceptancePlan,
   type AcceptancePlan,
   type AcceptancePlanSource,
@@ -38,6 +39,20 @@ export function parseSuite(text: string): AcceptancePlan {
       objects.pop();
     },
   });
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    'kind' in raw &&
+    raw.kind === acceptancePlanKind &&
+    'data' in raw &&
+    raw.data &&
+    typeof raw.data === 'object' &&
+    !Object.hasOwn(raw.data, 'stepDefinitions')
+  )
+    throw new AcceptancePlanError(
+      'SHAPE',
+      'Expected a compact acceptance publication. Run evidence export to regenerate the complete delivery.',
+    );
   const parsed = consumeAcceptancePlan(raw);
   if (!parsed.plan.data.flows.length)
     throw new AcceptancePlanError(

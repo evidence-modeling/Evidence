@@ -10,12 +10,13 @@ import { z } from 'zod';
 import {
   acceptanceObligationPrefix,
   acceptancePlanDigest,
+  iterateObligations,
+  validateAcceptancePlan,
   type AcceptanceTier,
-  type AcceptanceObligation,
   type AcceptancePlan,
+  type PublishedAcceptancePlan,
 } from '@evidence/acceptance-compiler';
 import {
-  implementationOccurrenceKey,
   implementationNegativeSource,
   type ImplementationContext,
 } from '@evidence/acceptance-compiler/implementation';
@@ -24,7 +25,10 @@ import {
   brunoToolBindingFile,
 } from './brunoToolBindingSchema.js';
 import { buildBrunoSlices, checkBrunoSliceReferences } from './brunoSlices.js';
-import { brunoToolBindingSchema } from './packedBrunoBindings.js';
+import {
+  brunoToolBindingSchema,
+  resolveBrunoFlows,
+} from './packedBrunoBindings.js';
 import { brunoInitialRequestRef } from './brunoProjection.js';
 import {
   brunoFlowFolder,
@@ -47,36 +51,50 @@ export const projectionResultSchema = z.strictObject({
 });
 export type ProjectionResult = z.infer<typeof projectionResultSchema>;
 
-export function brunoObligationCoverage(
-  obligations: readonly AcceptanceObligation[],
-  flowId: string,
-  occurrenceId: string,
-  available: boolean,
-) {
-  const prefix = acceptanceObligationPrefix(flowId, occurrenceId);
-  const suffix = ({ obligationId }: AcceptanceObligation) =>
-    obligationId.slice(prefix.length);
-  return {
-    obligations: obligations.map(suffix).sort(),
-    unsupported: obligations
-      .filter(
-        ({ requires }) =>
-          !available ||
-          requires.includes('response.poll') ||
-          requires.includes('response.schema') ||
-          requires.includes('response.location') ||
-          requires.includes('response.identity'),
+/** Consume the compiler's ordered stream once, retaining only this occurrence. */
+export function brunoObligationCoverage(plan: AcceptancePlan) {
+  const rows = iterateObligations(plan);
+  let next = rows.next();
+  return (flowId: string, occurrenceId: string, available: boolean) => {
+    const prefix = acceptanceObligationPrefix(flowId, occurrenceId);
+    const obligations: string[] = [];
+    const unsupported: string[] = [];
+    while (
+      !next.done &&
+      next.value.flowId === flowId &&
+      next.value.occurrenceId === occurrenceId
+    ) {
+      const { obligationId, requires } = next.value;
+      const suffix = obligationId.slice(prefix.length);
+      obligations.push(suffix);
+      if (
+        !available ||
+        requires.includes('response.poll') ||
+        requires.includes('response.schema') ||
+        requires.includes('response.location') ||
+        requires.includes('response.identity')
       )
-      .map(suffix)
-      .sort(),
+        unsupported.push(suffix);
+      next = rows.next();
+    }
+    return { obligations: obligations.sort(), unsupported: unsupported.sort() };
   };
+}
+
+function isPublication(
+  plan: AcceptancePlan | PublishedAcceptancePlan,
+): plan is PublishedAcceptancePlan {
+  return 'stepDefinitions' in plan.data;
 }
 
 export function readProjectionResult(
   input: unknown,
-  plan: AcceptancePlan,
+  inputPlan: AcceptancePlan | PublishedAcceptancePlan,
   context?: ImplementationContext,
 ): ProjectionResult {
+  const plan = isPublication(inputPlan)
+    ? validateAcceptancePlan(inputPlan)
+    : inputPlan;
   const result = readContract(
     projectionResultSchema,
     input,
@@ -110,11 +128,9 @@ export function readProjectionResult(
     names.add(lower);
   }
   const required = new Set<string>(brunoCommonFiles);
-  const obligations = Map.groupBy(
-    plan.data.obligations,
-    implementationOccurrenceKey,
-  );
-  if (binding.data.flows.length !== plan.data.flows.length)
+  const flows = resolveBrunoFlows(binding.data);
+  const coverageOf = brunoObligationCoverage(plan);
+  if (flows.length !== plan.data.flows.length)
     throw new Error('BRUNO_BINDING_OCCURRENCE: flow inventory differs');
   const tiers = new Map<AcceptanceTier, number>();
   for (const [
@@ -166,9 +182,7 @@ export function readProjectionResult(
         throw new Error(
           `BRUNO_BINDING_OCCURRENCE: ${flowId}/${step.occurrenceId}`,
         );
-      const key = implementationOccurrenceKey({ flowId, occurrenceId });
-      const coverage = brunoObligationCoverage(
-        obligations.get(key) ?? [],
+      const coverage = coverageOf(
         flowId,
         occurrenceId,
         entry.status === 'available',
@@ -205,14 +219,14 @@ export function readProjectionResult(
     if (
       !equalJsonData(
         binding.data.bySlice,
-        buildBrunoSlices(plan, context, binding.data),
+        buildBrunoSlices(plan, context, flows),
       )
     )
       throw new Error(
         'BRUNO_BINDING_SLICE: implementation slice inventory differs',
       );
   } else {
-    checkBrunoSliceReferences(binding);
+    checkBrunoSliceReferences(binding, flows);
   }
   if (files[brunoToolBindingFile] !== `${compactCanonicalJson(binding)}\n`)
     throw new Error(`BRUNO_BINDING_FILE: ${brunoToolBindingFile}`);

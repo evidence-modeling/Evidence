@@ -2,9 +2,12 @@ import { deliveryAssetPathSchema } from '../../deliveryAssetPath.js';
 import { z } from 'zod';
 import { generateContractSchema } from '@evidence/acceptance-compiler';
 import { implementationSliceKeySchema } from '@evidence/acceptance-compiler/implementation';
+import { compactCanonicalJson } from '@evidence/schema';
+import { brunoStages } from './brunoLayout.js';
 import {
   brunoBindingEnvelope,
   brunoBindingMetadataSchema,
+  brunoCommonFiles,
   brunoOccurrenceBindingSchema,
 } from './brunoToolBindingSchema.js';
 
@@ -12,7 +15,7 @@ const index = z.int().nonnegative();
 const names = z.array(z.string().min(1));
 export const packedBrunoRefSchema = z.tuple([
   index.describe('Index into flows'),
-  index.describe('Index into the selected flow’s steps'),
+  index.describe('Position in the selected flow’s steps'),
 ]);
 export const packedBrunoFlowsSchema = z.array(
   z.strictObject({
@@ -61,16 +64,16 @@ const brunoSliceBindingSchema = z.strictObject({
   ),
   negatives: z.array(packedBrunoRefSchema),
   prefixes: z.array(packedBrunoRefSchema),
-  prefixCommands: z
-    .record(z.string().min(1), z.string().min(1))
-    .describe('Commands keyed by the JSON-encoded [flowId, occurrenceId] pair'),
 });
 export type BrunoSliceBinding = z.infer<typeof brunoSliceBindingSchema>;
 
 export const brunoToolBindingSchema = z.strictObject({
   ...brunoBindingEnvelope,
   data: brunoBindingMetadataSchema.extend({
-    flows: packedBrunoFlowsSchema,
+    routes: z.array(routeSchema),
+    coverage: z.array(coverageSchema),
+    steps: z.array(stepSchema),
+    flows: z.array(flowSchema),
     bySlice: z.record(implementationSliceKeySchema, brunoSliceBindingSchema),
   }),
 });
@@ -78,12 +81,10 @@ export type BrunoToolBinding = z.infer<typeof brunoToolBindingSchema>;
 export const generateBrunoToolBindingSchema = () =>
   generateContractSchema('bruno-tool-binding', brunoToolBindingSchema);
 
-type PackedBrunoFlows = z.infer<typeof packedBrunoFlowsSchema>;
-export type PackedBrunoFlow = PackedBrunoFlows[number];
 export type PackedBrunoRef = z.infer<typeof packedBrunoRefSchema>;
 
 export function packedBrunoStep(
-  flows: PackedBrunoFlows,
+  flows: PackedBrunoFlow[],
   [flowIndex, stepIndex]: PackedBrunoRef,
 ) {
   const flow = flows[flowIndex];

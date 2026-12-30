@@ -7,6 +7,7 @@ import {
   type AcceptancePlan,
   type AcceptancePlanSource,
   type CompiledAcceptancePlan,
+  type PublishedAcceptancePlan,
 } from '@evidence/acceptance-compiler';
 import {
   createExtensionRegistry,
@@ -57,16 +58,20 @@ function requireDefaultExtensions(descriptors: readonly ExtensionDescriptor[]) {
     descriptors.map((descriptor) => [descriptor.id, descriptor]),
   );
   for (const product of [
-    requireDefaultProduct(
-      'export',
-      'bruno.collection',
-      brunoProjector.descriptor.id,
-    ),
-    requireDefaultProduct(
-      'export',
-      'bruno.handoff',
-      brunoProjector.descriptor.id,
-    ),
+    ...(byId.has(brunoProjector.descriptor.id)
+      ? [
+          requireDefaultProduct(
+            'export',
+            'bruno.collection',
+            brunoProjector.descriptor.id,
+          ),
+          requireDefaultProduct(
+            'export',
+            'bruno.handoff',
+            brunoProjector.descriptor.id,
+          ),
+        ]
+      : []),
     requireDefaultProduct(
       'export',
       'implementation.slices',
@@ -162,7 +167,7 @@ export function projectBrunoImplementation(
 }
 
 export function renderBrunoPlan(
-  input: AcceptancePlan | CompiledAcceptancePlan,
+  input: AcceptancePlan | PublishedAcceptancePlan | CompiledAcceptancePlan,
   delivery?: BrunoRenderDelivery,
   expectedSource?: AcceptancePlanSource,
 ): BrunoPlanOutput {

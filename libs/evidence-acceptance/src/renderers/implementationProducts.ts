@@ -10,6 +10,7 @@ import { digestBytes, compactCanonicalJson } from '@evidence/schema';
 import { digestOf } from '@evidence/model-core';
 import { validateBrunoToolBinding } from './bruno/brunoToolBinding.js';
 import { brunoSliceDigest } from './bruno/brunoSlices.js';
+import { resolveBrunoFlows } from './bruno/packedBrunoBindings.js';
 import {
   readProjectionResult,
   type ProjectionResult,
@@ -21,7 +22,7 @@ requireDefaultProduct(
   planProduct,
   'implementation-slices',
   undefined,
-  '2',
+  '3',
 );
 function digests(files: Readonly<Record<string, string>>) {
   return Object.fromEntries(
@@ -39,6 +40,7 @@ export function projectImplementationProducts(
   context: ImplementationContext,
   mode: 'publish' | 'verify',
   tool?: ProjectionResult,
+  bruno = false,
 ) {
   const { tasks, interactions } = renderInteractionDelivery(context);
   const implementationFiles: Record<string, string> = {
@@ -53,6 +55,21 @@ export function projectImplementationProducts(
   // expected bytes independently without retaining another serialized copy.
   if (mode === 'verify')
     implementationDigests['plan.json'] = digestOf(context.implementationPlan);
+  const inventory = {
+    [planProduct]: {
+      base: 'implementation-root' as const,
+      files: implementationDigests,
+    },
+  };
+  if (!bruno && !tool)
+    return {
+      files: {},
+      implementationFiles,
+      implementationDigests,
+      byteDigests: {},
+      inventory,
+      sliceDigests: (): Record<string, string> => ({}),
+    };
   const product = 'bruno.collection';
   const { planDigest } = context;
   const projected =
@@ -77,20 +94,18 @@ export function projectImplementationProducts(
   ).data;
   if (tool) validateBrunoToolBinding(binding, plan, delivery, context);
   const byteDigests = digests(files);
+  const flows = resolveBrunoFlows(binding.data);
   return {
     files,
     implementationFiles,
     implementationDigests,
     byteDigests,
     inventory: {
-      [planProduct]: {
-        base: 'implementation-root' as const,
-        files: implementationDigests,
-      },
+      ...inventory,
       [product]: { base: 'acceptance-root' as const, files: byteDigests },
     },
     sliceDigests: (key: string) => ({
-      [product]: brunoSliceDigest(binding, key, byteDigests),
+      [product]: brunoSliceDigest(binding, key, byteDigests, flows),
     }),
   };
 }

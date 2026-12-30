@@ -25,8 +25,22 @@ it('composes the incumbent Bruno projector and formal validator in production', 
   );
 });
 
+it('allows native publication and validation without a Bruno projector', () => {
+  const registry = composeAcceptanceExtensions({
+    ...registrations,
+    projectors: [implementationSliceProjector],
+    conformance: acceptanceExtensionConformance.filter(
+      ({ extensionId }) => extensionId !== 'bruno',
+    ),
+  });
+  expect(registry.descriptors.map(({ id }) => id)).toEqual([
+    'implementation-slices',
+    'implementation-assets',
+    'acceptance.playwright',
+  ]);
+});
+
 it.each([
-  ['bruno', 'bruno.collection'],
   ['implementation-slices', 'implementation.slices'],
   ['acceptance.playwright', 'verify.acceptance'],
   ['implementation-assets', 'verify.implementation-assets'],
@@ -80,7 +94,7 @@ it('fails if the Bruno registration drops its declared output directory', () => 
   ).toThrow('DEFAULT_PRODUCT_DESCRIPTOR: bruno.collection');
 });
 
-it('requires the obligation map capability for default Bruno handoff', () => {
+it('requires the obligation map capability for a registered Bruno handoff', () => {
   expect(() =>
     composeAcceptanceExtensions({
       ...registrations,
