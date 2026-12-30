@@ -469,6 +469,12 @@ export const installDesktopApi = ({
   const noChain = async () => {
     throw new Error('No chain session installed in test');
   };
+  const sources = new Map<string | null, { text: string; version: string }>();
+  if (openResult.success && openResult.initialPrompt)
+    sources.set(openResult.project.rootPath, {
+      text: openResult.initialPrompt,
+      version: 'handoff',
+    });
   const api: DesktopApiMock = {
     chainDebug: {
       startSession: noChain,
@@ -555,6 +561,15 @@ export const installDesktopApi = ({
 
         return createResult;
       },
+      readSource: async (root) =>
+        sources.get(root) ?? { text: '', version: '' },
+      writeSource: async (root, { text, version, base }) => {
+        const current = sources.get(root) ?? { text: '', version: '' };
+        if (current.version !== base) return current;
+        sources.set(root, { text, version });
+        return true;
+      },
+      onSourceChanged: () => () => undefined,
       startDraft: async () => {
         if (!createResult.success) return createResult;
         const result = {

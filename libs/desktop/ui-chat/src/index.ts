@@ -12,6 +12,7 @@ export {
 export {
   MessageNotSentError,
   useAui,
+  useAuiState,
   type ThreadMessageLike,
   type ToolCallMessagePart,
   type ToolCallMessagePartComponent,

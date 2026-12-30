@@ -130,6 +130,7 @@ const startApplication = async (): Promise<void> => {
     ownsEditorProject,
   );
   registerProjectIpc({
+    userData,
     projects: persistence,
     isDashboard,
     workspaceParent: process.env.EVIDENCE_WORKSPACE_PARENT,

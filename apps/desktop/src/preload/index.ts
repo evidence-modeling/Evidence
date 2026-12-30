@@ -87,6 +87,10 @@ const api: EvidenceDesktopApi = {
     showCreateDialog: query(WORKSPACE.showCreateDialog),
     create: request(WORKSPACE.create),
     startDraft: request(WORKSPACE.startDraft),
+    readSource: request(WORKSPACE.readSource),
+    writeSource: (root, change) =>
+      ipcRenderer.invoke(WORKSPACE.writeSource, root, change),
+    onSourceChanged: subscribe(WORKSPACE.sourceChanged),
     saveDraft: request(WORKSPACE.saveDraft),
     listTemplates: query(WORKSPACE.templates),
     openExample: request(WORKSPACE.openExample),

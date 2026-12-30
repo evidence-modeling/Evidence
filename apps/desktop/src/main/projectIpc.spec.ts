@@ -179,6 +179,7 @@ Represent(editor,platform,role)`;
     registerProjectIpc({
       projects,
       projectCatalog,
+      userData: root,
       preferences: createAppPreferences(root, root),
       isDashboard: () => false,
       ownsProject: () => true,
@@ -321,6 +322,7 @@ it('suggests safe unused paths and only reveals known projects', async () => {
     isDashboard: () => true,
     projects,
     projectCatalog,
+    userData: root,
     preferences,
     openEditorWindow: vi.fn(),
   });
@@ -382,6 +384,7 @@ it('opens only pinned reference examples from the dashboard main frame', async (
       isDashboard: (sender) => Object.is(sender, dashboard),
       projects: connect(projectCatalog, root),
       projectCatalog,
+      userData: root,
       preferences: createAppPreferences(root, root),
       openEditorWindow: vi.fn(),
     });
@@ -472,6 +475,7 @@ it('keeps a singleton dashboard and closes only the sending dashboard after a su
 
     projects: connect(projectCatalog, root),
     projectCatalog,
+    userData: root,
     preferences,
     closeDashboardFor,
     openEditorWindow: open,
@@ -532,6 +536,7 @@ describe('project persistence IPC', () => {
         isDashboard: (sender) => Object.is(sender, dashboard),
         projects,
         projectCatalog,
+        userData: root,
         preferences: createAppPreferences(root, root),
         openEditorWindow,
         ownsProject: ownsEditorProject,
@@ -548,12 +553,30 @@ describe('project persistence IPC', () => {
           initialPrompt: '  ',
         }),
       ).toMatchObject({ success: false });
+      expect(
+        await invoke(channels.startDraft, dashboard, {
+          ...input,
+          initialPrompt: ` ${'甲'.repeat(65537)} `,
+        }),
+      ).toMatchObject({
+        success: false,
+        error: expect.stringContaining('65,537'),
+      });
+      expect(await projectCatalog.listRecent()).toEqual([]);
+      await invoke(channels.writeSource, dashboard, null, {
+        base: '',
+        version: randomUUID(),
+        text: source,
+      });
       mocks.loadURL.mockRejectedValueOnce(new Error('renderer unavailable'));
       expect(await invoke(channels.startDraft, dashboard, input)).toEqual({
         success: false,
         error: 'renderer unavailable',
       });
       expect(listEditorWindows()).toHaveLength(0);
+      expect(await invoke(channels.readSource, dashboard, null)).toMatchObject({
+        text: source,
+      });
       const started = await invoke<CreateProjectResult>(
         channels.startDraft,
         dashboard,
@@ -583,6 +606,15 @@ describe('project persistence IPC', () => {
       expect(JSON.stringify(opened.success && opened.document)).not.toContain(
         '开通确认函',
       );
+      expect(await invoke(channels.readSource, dashboard, null)).toMatchObject({
+        text: '',
+      });
+      await expect(
+        invoke(channels.readSource, dashboard, draftRoot),
+      ).rejects.toThrow('当前窗口不能访问');
+      await expect(
+        invoke(channels.writeSource, contents, null, {}),
+      ).rejects.toThrow('当前窗口不能访问');
       if (!opened.success || !opened.persistenceId || !opened.sourceDigest)
         throw Error('Opening did not bind the editor');
       const reopened = await invoke(channels.open, contents, draftRoot);
@@ -606,6 +638,34 @@ describe('project persistence IPC', () => {
         'persistenceId',
         opened.persistenceId,
       );
+      window.destroy();
+      const next = await openEditorWindow(draftRoot);
+      const restored = await invoke<{ version: string; text: string }>(
+        channels.readSource,
+        next.webContents,
+        draftRoot,
+      );
+      expect(restored.text).toBe(source);
+      expect(takeEditorInitialPrompt(next.webContents)).toBeUndefined();
+      const second = await openEditorWindow(draftRoot, { newWindow: true });
+      const clear = { base: restored.version, version: randomUUID(), text: '' };
+      expect(
+        await invoke(channels.writeSource, next.webContents, draftRoot, clear),
+      ).toBe(true);
+      expect(second.webContents.send).toHaveBeenCalledWith(
+        channels.sourceChanged,
+        { version: clear.version, text: '' },
+      );
+      expect(
+        await invoke(channels.writeSource, second.webContents, draftRoot, {
+          ...restored,
+          base: restored.version,
+          version: randomUUID(),
+        }),
+      ).toEqual({ version: clear.version, text: '' });
+      expect(
+        await invoke(channels.readSource, second.webContents, draftRoot),
+      ).toMatchObject({ text: '' });
       expect(await projects.drain()).toBe(true);
     } finally {
       listEditorWindows().forEach((window) => window.destroy());
@@ -640,6 +700,7 @@ describe('project persistence IPC', () => {
         isDashboard: (s) => s.id === other.id,
         projects,
         projectCatalog,
+        userData: root,
         preferences: createAppPreferences(root, root),
         openEditorWindow: vi.fn(),
         ownsProject: (contents, project) =>
@@ -842,6 +903,7 @@ it('verifies the disk after a shared writer leaves and ignores callbacks from th
       isDashboard: () => false,
       projects,
       projectCatalog,
+      userData: root,
       preferences: createAppPreferences(root, root),
       openEditorWindow: vi.fn(),
       ownsProject: owns,
@@ -961,6 +1023,7 @@ it('keeps the conflicted draft when copy is canceled and saves it separately on 
       isDashboard: () => false,
       projects,
       projectCatalog,
+      userData: base,
       preferences: createAppPreferences(base, base),
       openEditorWindow: vi.fn(),
       ownsProject: (contents, candidate) =>
@@ -1056,6 +1119,7 @@ it('keeps a disconnected editor on canceled quit and requires explicit discard t
       isDashboard: () => false,
       projects,
       projectCatalog,
+      userData: root,
       preferences: createAppPreferences(root, root),
       openEditorWindow: vi.fn(),
       ownsProject: () => true,
@@ -1154,6 +1218,7 @@ it('starts a draft with source text and saves persisted changes into an existing
       isDashboard: () => true,
       projects,
       projectCatalog,
+      userData: root,
       preferences: createAppPreferences(root, root),
       openEditorWindow: open,
       ownsProject: (sender) => sender.id === draftEditor.id,
@@ -1217,6 +1282,12 @@ it('starts a draft with source text and saves persisted changes into an existing
     );
     expect(open).toHaveBeenLastCalledWith(target);
     expect(
+      await invoke(channels.readSource, draftEditor, target),
+    ).toMatchObject({ text: '修好后交付客户。' });
+    expect(
+      await invoke(channels.readSource, draftEditor, draftRoot),
+    ).toMatchObject({ text: '' });
+    expect(
       (await projectCatalog.listRecent()).map(({ rootPath }) => rootPath),
     ).toEqual([target]);
     expect(await projects.drain()).toBe(true);
@@ -1243,6 +1314,7 @@ it('remembers only successful CLI creates and opens and preserves starter files'
       contents.id === sender.id && path.dirname(root) === tempRoot,
     projects,
     projectCatalog,
+    userData: tempRoot,
     preferences: createAppPreferences(tempRoot, tempRoot),
     openEditorWindow: vi.fn(),
   });

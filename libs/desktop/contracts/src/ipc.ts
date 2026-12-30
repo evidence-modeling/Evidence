@@ -44,6 +44,9 @@ export const EVIDENCE_IPC_CHANNELS = {
   inspectDisk: 'evidence:project:inspect-disk',
   create: 'evidence:project:create',
   startDraft: 'evidence:project:start-draft',
+  readSource: 'evidence:project:read-source',
+  writeSource: 'evidence:project:write-source',
+  sourceChanged: 'evidence:project:source-changed',
   saveDraft: 'evidence:project:save-draft',
   showCreateDialog: 'evidence:project:show-create-dialog',
   templates: 'evidence:project:templates',
@@ -68,6 +71,11 @@ export interface WorkspaceRevisionQuery {
   readonly revision: number;
 }
 
+export interface LocalSource {
+  version: string;
+  text: string;
+}
+
 export interface EvidenceDesktopApi {
   aiConfig: EvidenceAiConfigApi;
   settings: EvidenceSettingsApi;
@@ -79,6 +87,12 @@ export interface EvidenceDesktopApi {
     /** Writes a starter model to `targetPath` and remembers the project. */
     create: (input: CreateProjectInput) => Promise<CreateProjectResult>;
     startDraft: (input: StartDraftInput) => Promise<CreateProjectResult>;
+    readSource: (root: string | null) => Promise<LocalSource>;
+    writeSource: (
+      root: string | null,
+      change: LocalSource & { base: string },
+    ) => Promise<true | LocalSource>;
+    onSourceChanged: (listener: (source: LocalSource) => void) => () => void;
     saveDraft: (input: SaveDraftInput) => Promise<SaveDraftResult>;
     /** Starter templates the dashboard offers, with their real counts. */
     listTemplates: () => Promise<ProjectTemplatesResult>;

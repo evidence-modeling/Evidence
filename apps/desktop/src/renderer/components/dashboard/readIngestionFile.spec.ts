@@ -2,6 +2,21 @@ import { strToU8, zipSync } from 'fflate';
 import { expect, it } from 'vitest';
 import { readIngestionFile } from './readIngestionFile';
 
+it('reads the full 20 MB text boundary, rejects larger files and preserves long extracted Word text', async () => {
+  const content = 'a'.repeat(20_000_000);
+  expect(
+    (await readIngestionFile([new File([content], 'terms.txt')])).content,
+  ).toBe(content);
+  await expect(
+    readIngestionFile([new File([content, 'a'], 'terms.txt')]),
+  ).rejects.toThrow('文件超过 20 MB');
+  const body = '采购'.repeat(32769);
+  const file = wordFile(
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${body}</w:t></w:r></w:p></w:body></w:document>`,
+  );
+  expect((await readIngestionFile([file])).content).toBe(body);
+});
+
 function wordFile(xml: string, path = 'word/document.xml') {
   const bytes = zipSync({
     [path]: strToU8(xml),

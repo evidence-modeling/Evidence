@@ -32,6 +32,80 @@ const renderWithAi = () =>
     </AiConfigurationProvider>,
   );
 
+it('recovers unsent text independently of projects, shows storage failures and keeps a clear across restarts', async () => {
+  const api = installDesktopApi();
+  const start = vi.spyOn(api.projects, 'startDraft');
+  const first = renderWithAi();
+  fireEvent.change(await screen.findByRole('textbox', { name: '业务原文' }), {
+    target: { value: source },
+  });
+  await screen.findByText(/原文已保存在本机/);
+  first.unmount();
+  const next = renderWithAi();
+  await screen.findByText(/已恢复本机原文/);
+  const input = screen.getByRole('textbox', { name: '业务原文' });
+  expect(input).toHaveValue(source);
+  expect(start).not.toHaveBeenCalled();
+  vi.spyOn(api.projects, 'writeSource').mockRejectedValueOnce(
+    new Error('disk full'),
+  );
+  fireEvent.change(input, { target: { value: `${source}新内容` } });
+  expect(await screen.findByText(/本机原文未同步/)).toBeVisible();
+  expect(input).toHaveValue(`${source}新内容`);
+  fireEvent.click(screen.getByRole('button', { name: '重试同步' }));
+  await screen.findByText(/原文已保存在本机/);
+  fireEvent.change(input, { target: { value: '' } });
+  next.unmount();
+  renderWithAi();
+  expect(await screen.findByRole('textbox', { name: '业务原文' })).toHaveValue(
+    '',
+  );
+  expect((await api.projects.readSource(null)).text).toBe('');
+});
+
+it('keeps local typing when restoration arrives late and only replaces it on request', async () => {
+  const api = installDesktopApi();
+  const read = Promise.withResolvers<{ text: string; version: string }>();
+  vi.spyOn(api.projects, 'readSource').mockReturnValueOnce(read.promise);
+  const save = vi.spyOn(api.projects, 'writeSource');
+  renderWithAi();
+  const input = await screen.findByRole('textbox', { name: '业务原文' });
+  fireEvent.change(input, { target: { value: '刚刚补充的事实' } });
+  await act(async () => read.resolve({ text: source, version: 'prior' }));
+  expect(input).toHaveValue('刚刚补充的事实');
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '替换原文' }));
+  expect(input).toHaveValue(source);
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('counts trimmed text, keeps appended overflow editable and prevents empty or oversized draft creation', async () => {
+  const api = installDesktopApi();
+  const start = vi.spyOn(api.projects, 'startDraft');
+  const { container } = renderWithAi();
+  const input = await screen.findByRole('textbox', { name: '业务原文' });
+  const button = screen.getByRole('button', { name: '帮我整理' });
+  const limit = '甲'.repeat(65536);
+  fireEvent.change(input, { target: { value: ` ${limit} ` } });
+  expect(button).toBeEnabled();
+  fireEvent.change(input, { target: { value: `${limit}乙` } });
+  expect(button).toBeDisabled();
+  expect(input).toHaveAccessibleDescription(/65,537 \/ 65,536.*分段/);
+  fireEvent.submit(screen.getByRole('form', { name: '业务原文' }));
+  fireEvent.change(container.querySelector('input[type=file]')!, {
+    target: { files: [new File(['尾段'], 'terms.txt')] },
+  });
+  await screen.findByText(/65,541 \/ 65,536/);
+  expect(input).toHaveValue(`${limit}乙\n\n尾段`);
+  fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
+  fireEvent.change(input, { target: { value: ' \n ' } });
+  expect(button).toBeDisabled();
+  expect(start).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: ` ${limit} ` } });
+  fireEvent.click(button);
+  await waitFor(() => expect(start).toHaveBeenCalledOnce());
+});
+
 it('starts with the business composer and discloses examples and templates only on request', async () => {
   installDesktopApi({ projects: [] });
   renderWithAi();
@@ -164,6 +238,7 @@ it('keeps typed material until replacement is confirmed and opens only the chose
   fireEvent.click(fill);
   fireEvent.click(screen.getByRole('button', { name: '替换原文' }));
   expect((input as HTMLTextAreaElement).value).toContain('保单生效');
+  await screen.findByText(/原文已保存在本机/);
   expect(api.calls.create).toEqual([]);
 });
 
@@ -262,11 +337,9 @@ it('allows a template to be reviewed without replacing unsent text, but warns be
   fireEvent.click(screen.getByText('从模板开始', { exact: true }));
   fireEvent.click(await screen.findByRole('button', { name: '空白模型' }));
   const dialog = within(screen.getByRole('dialog', { name: '新建履约模型' }));
-  expect(dialog.getByText(/未发送的原文不会保存或发送/)).toBeVisible();
+  expect(dialog.getByText(/首页原文不会带入新项目或发送/)).toBeVisible();
   await waitFor(() =>
-    expect(
-      dialog.getByRole('button', { name: '放弃原文并创建' }),
-    ).toBeEnabled(),
+    expect(dialog.getByRole('button', { name: '继续创建项目' })).toBeEnabled(),
   );
   fireEvent.click(dialog.getByRole('button', { name: '取消' }));
   expect(input).toHaveValue(source);
@@ -563,6 +636,7 @@ it('adds material without losing typed text and requires confirmation to replace
   );
   fireEvent.click(coachingBooking);
   fireEvent.click(screen.getByRole('button', { name: '替换原文' }));
+  await screen.findByText(/原文已保存在本机/);
   expect(input).toHaveValue(
     '会员在小程序上约私教课，选好教练和时间段就会先扣掉一次课次。上课前一天以上可以免费改期或取消，临时放鸽子的话课次就不退了。如果教练临时有事来不了，除了把课次退回，还要补送会员一张体验券。',
   );

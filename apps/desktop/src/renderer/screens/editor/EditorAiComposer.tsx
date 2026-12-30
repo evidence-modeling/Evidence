@@ -35,10 +35,13 @@ import {
   Thread,
   ThreadComposer,
   useAui,
+  useAuiState,
   type ExternalThreadAdapter,
   type ThreadMessageLike,
 } from '@evidence/desktop-ui-chat';
 import { AiModelStatusPill } from '../../components/settings/AiModelStatusPill';
+import { LocalSourceStatus } from '../../components/LocalSourceStatus';
+import { sourceLimit, sourceLimitError } from '../../../businessSource';
 import { useAiConfiguration } from '../../state/AiConfiguration';
 import { useModelingHistory } from '../../state/useModelingHistory';
 import type { ModelingHistorySession } from '../../state/modelingHistoryTypes';
@@ -97,6 +100,7 @@ const historyMessages = (
     );
 
 function InitialPromptSync({
+  root,
   prompt,
   autoStart,
   ready,
@@ -104,6 +108,7 @@ function InitialPromptSync({
   request,
   onSent,
 }: {
+  root: string;
   prompt?: string;
   autoStart: boolean;
   ready: boolean;
@@ -112,17 +117,11 @@ function InitialPromptSync({
   onSent: () => void;
 }) {
   const aui = useAui();
-  const seeded = useRef(false);
+  const text = useAuiState((s) => s.composer.text);
+  const [seeded, setSeeded] = useState(false);
   const pending = useRef(true);
   useEffect(() => {
-    if (!prompt || seeded.current) return;
-    seeded.current = true;
-    const composer = aui.composer();
-    if (!composer.getState().text) composer.setText(prompt);
-    if (!autoStart) pending.current = false;
-  }, [aui, prompt, autoStart]);
-  useEffect(() => {
-    if (!prompt || !autoStart || !ready || !pending.current) return;
+    if (!seeded || !prompt || !autoStart || !ready || !pending.current) return;
     const timer = setTimeout(() => {
       pending.current = false;
       const composer = aui.composer();
@@ -133,8 +132,15 @@ function InitialPromptSync({
       }
     }, 0);
     return () => clearTimeout(timer);
-  }, [aui, prompt, autoStart, ready, initialMode, request, onSent]);
-  return null;
+  }, [aui, seeded, prompt, autoStart, ready, initialMode, request, onSent]);
+  return (
+    <LocalSourceStatus
+      root={root}
+      text={text}
+      restore={(value) => aui.composer().setText(value)}
+      onLoaded={(source) => setSeeded(!!prompt && source.text === prompt)}
+    />
+  );
 }
 
 function DraftSync({
@@ -259,7 +265,7 @@ export const EditorAiComposer = ({
   scope,
   sentenceFocus,
   initialPrompt,
-  startAiDraft = true,
+  startAiDraft = false,
   initialMode = 'R',
   renderStage,
 }: {
@@ -407,7 +413,7 @@ export const EditorAiComposer = ({
     if (
       sendDisabled ||
       !prompt ||
-      prompt.length > 65536 ||
+      prompt.length > sourceLimit ||
       (envelope && envelope.revision !== state.session.revision()) ||
       !chat.begin(
         {
@@ -631,14 +637,6 @@ export const EditorAiComposer = ({
       adapter={adapter}
       dataPartNames={historyVisible ? undefined : modelingDataNames}
     >
-      <InitialPromptSync
-        prompt={initialPrompt}
-        autoStart={startAiDraft}
-        ready={!sendDisabled}
-        initialMode={initialMode}
-        request={requestModelingPrompt}
-        onSent={() => modeling.completeComposerDraft()}
-      />
       <DraftSync
         modeling={modeling}
         supplement={chat.supplementDraft}
@@ -906,13 +904,12 @@ export const EditorAiComposer = ({
                     request={(text) => requestModelingPrompt(text, 'W')}
                   />
                 )}
-              <ThreadComposer
+              <BusinessComposer
                 compact
                 expanded={threadOpen}
                 formLabel="AI 指令"
                 aria-label="业务场景"
                 sendLabel={discussion ? '仅发送问题' : '发送'}
-                characterLimit={65536}
                 sendDisabled={sendDisabled || !!tool}
                 data-canvas-composer=""
                 placeholder={
@@ -943,6 +940,15 @@ export const EditorAiComposer = ({
                 }
               />
             </div>
+            <InitialPromptSync
+              root={state.project.rootPath}
+              prompt={initialPrompt}
+              autoStart={startAiDraft}
+              ready={!sendDisabled}
+              initialMode={initialMode}
+              request={requestModelingPrompt}
+              onSent={() => modeling.completeComposerDraft()}
+            />
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-2 pb-1.5">
               {showEngineeringControls && (
                 <ModelingTools chat={chat} openTool={openTool} />
@@ -1116,6 +1122,19 @@ function ApplyAssumptionCorrection({
   );
 }
 
+function BusinessComposer(props: React.ComponentProps<typeof ThreadComposer>) {
+  const text = useAuiState((s) => s.composer.text);
+  const error = sourceLimitError(text);
+  return (
+    <ThreadComposer
+      {...props}
+      error={error}
+      aria-invalid={!!error}
+      sendDisabled={props.sendDisabled || !!error}
+    />
+  );
+}
+
 function MaterialPicker() {
   const aui = useAui();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -1128,14 +1147,19 @@ function MaterialPicker() {
     try {
       const material = await readIngestionFile(files);
       const current = aui.composer().getState().text;
-      const addition = `\n\n[资料：${material.name}]\n${material.content}`;
-      if (current.length + addition.length > 65536) {
-        toast.error('资料过长，未加入输入框。');
-        return;
-      }
-      aui.composer().setText(`${current}${addition}`);
-    } catch {
-      toast.error('无法读取资料。请确认格式和大小。');
+      aui
+        .composer()
+        .setText(
+          current.trim()
+            ? `${current}\n\n${material.content}`
+            : material.content,
+        );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : '无法读取资料。请确认格式和大小。',
+      );
     } finally {
       setReading(false);
     }
@@ -1170,12 +1194,15 @@ function StartBusinessDraft({
   request: (text: string) => boolean;
 }) {
   const aui = useAui();
+  const overLimit = useAuiState(
+    (s) => s.composer.text.trim().length > sourceLimit,
+  );
   return (
     <Button
       type="button"
       size="xs"
       variant="outline"
-      disabled={disabled}
+      disabled={disabled || overLimit}
       onClick={() => {
         const composer = aui.composer();
         const text = composer.getState().text;

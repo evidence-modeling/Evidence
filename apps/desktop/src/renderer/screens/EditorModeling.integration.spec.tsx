@@ -1727,6 +1727,46 @@ describe('modeling conversation', () => {
       );
     },
   );
+  it('restores editable workbench text without sending; prevents overflow from typing or adding material and clears on send', async () => {
+    const api = readyProject(createEmptyDomainModel());
+    const modeling = spyModelingRequests(api);
+    const first = render(<EditorScreen rootPath="/models/procurement" />);
+    const input = await screen.findByRole('textbox', { name: '业务场景' });
+    const limit = '甲'.repeat(65536);
+    fireEvent.change(input, { target: { value: ` ${limit} ` } });
+    const organize = screen.getByRole('button', { name: '帮我整理' });
+    expect(organize).toBeEnabled();
+    fireEvent.change(input, { target: { value: `${limit}乙` } });
+    expect(organize).toBeDisabled();
+    expect(input).toHaveAccessibleDescription(/65,537 \/ 65,536/);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const picker = first.container.querySelector(
+      'input[type=file][accept*="docx"]',
+    )!;
+    fireEvent.change(picker, {
+      target: { files: [new File(['尾段'], 'steps.txt')] },
+    });
+    await screen.findByText(/65,541 \/ 65,536/);
+    expect(input).toHaveValue(`${limit}乙\n\n尾段`);
+    expect(composer().getByRole('button', { name: '发送' })).toBeDisabled();
+    await screen.findByText(/原文已保存在本机/);
+    first.unmount();
+    render(<EditorScreen rootPath="/models/procurement" />);
+    await screen.findByText(/已恢复本机原文/);
+    const restored = screen.getByRole('textbox', { name: '业务场景' });
+    expect(restored).toHaveValue(`${limit}乙\n\n尾段`);
+    expect(modeling.starts).toHaveLength(0);
+    fireEvent.change(restored, { target: { value: ` ${limit} ` } });
+    fireEvent.click(screen.getByRole('button', { name: '帮我整理' }));
+    await waitFor(() => expect(modeling.starts).toHaveLength(1));
+    expect(modeling.starts[0]?.action).toEqual({ kind: 'prompt', text: limit });
+    await waitFor(async () =>
+      expect(
+        (await api.projects.readSource(projectSummary().rootPath)).text,
+      ).toBe(''),
+    );
+  });
+
   it('auto-starts new business material as a writable modeling task', async () => {
     const document = createDesktopStoryFixture();
     const api = installDesktopApi({

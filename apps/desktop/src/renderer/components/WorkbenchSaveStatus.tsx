@@ -146,7 +146,7 @@ export const WorkbenchSaveStatus = ({
   runtimeConnected && persistence.kind === 'persisted' && !reloadError ? (
     <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground">
       <CircleCheck size={13} aria-hidden="true" className="text-success" />
-      {draft ? '草稿已暂存' : '已保存'}
+      {draft ? '模型已暂存' : '已保存'}
     </span>
   ) : (
     <div className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">

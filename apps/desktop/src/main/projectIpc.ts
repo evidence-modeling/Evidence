@@ -12,6 +12,7 @@ import {
 import {
   EVIDENCE_IPC_CHANNELS,
   getProjectExampleUrl,
+  type LocalSource,
 } from '@evidence/desktop-contracts/ipc';
 import { listEditorWindows, type openEditorWindow } from './windows';
 import type { WorkspaceWindows } from './workspaceWindows';
@@ -27,6 +28,8 @@ import type {
 import { type ProjectCatalog } from '@evidence/desktop-native/projects';
 
 import type { createAppPreferences } from './appPreferences';
+import { localSources } from './localSources';
+import { sourceLimitError } from '../businessSource';
 
 function resolveSuggestedPath(baseDir: string, name: string) {
   const slug =
@@ -65,6 +68,7 @@ function isAbsolutePath(value: unknown): value is string {
 }
 
 export interface ProjectIpcOptions {
+  userData: string;
   projectCatalog: ProjectCatalog;
   preferences: Pick<ReturnType<typeof createAppPreferences>, 'get'>;
   closeDashboardFor?: (sender: WebContents) => void;
@@ -76,6 +80,7 @@ export interface ProjectIpcOptions {
   workspaceParent?: string;
 }
 export function registerProjectIpc({
+  userData,
   projects,
   projectCatalog,
   preferences,
@@ -86,6 +91,46 @@ export function registerProjectIpc({
   isDashboard,
   workspaceParent,
 }: ProjectIpcOptions) {
+  const sources = localSources(userData);
+  function checkSourceOwner(sender: WebContents, root: string | null) {
+    if (
+      sender.isDestroyed() ||
+      !(root === null
+        ? isDashboard(sender)
+        : isAbsolutePath(root) && ownsProject(sender, root))
+    )
+      throw new Error('当前窗口不能访问这份原文。');
+  }
+  ipcMain.handle(
+    EVIDENCE_IPC_CHANNELS.readSource,
+    ({ sender }, root: string | null) => {
+      checkSourceOwner(sender, root);
+      return sources.read(root);
+    },
+  );
+  function notifyOtherEditors(
+    sender: WebContents,
+    root: string,
+    source: LocalSource,
+  ) {
+    for (const { webContents } of listEditorWindows()) {
+      if (webContents !== sender && ownsProject(webContents, root))
+        webContents.send(EVIDENCE_IPC_CHANNELS.sourceChanged, source);
+    }
+  }
+  ipcMain.handle(
+    EVIDENCE_IPC_CHANNELS.writeSource,
+    ({ sender }, root: string | null, change) => {
+      checkSourceOwner(sender, root);
+      const result = sources.write(root, change);
+      if (result === true && root !== null)
+        notifyOtherEditors(sender, root, {
+          text: change.text,
+          version: change.version,
+        });
+      return result;
+    },
+  );
   const chosen = new WeakMap<WebContents, string>();
   const destination = new WeakMap<WebContents, string>();
   // Automation can grant direct children of its own isolated directory at launch.
@@ -197,12 +242,16 @@ export function registerProjectIpc({
       )
         return { success: false, error: '缺少有效的业务原文。' } as const;
       const { name, initialPrompt, startAiDraft } = input;
+      const error = sourceLimitError(initialPrompt);
+      if (error) return { success: false, error } as const;
       const result = await projects.create({ name });
       if (!result.success) return result;
       try {
+        sources.seed(result.project.rootPath, initialPrompt);
         await openEditorWindow(result.project.rootPath, {
           handoff: { initialPrompt, startAiDraft },
         });
+        sources.clear(null, initialPrompt);
         if (
           (await preferences.get().catch(() => undefined))
             ?.closeDashboardOnOpen !== false
@@ -252,7 +301,11 @@ export function registerProjectIpc({
         const saved = await projects.saveDraft(sender, persistenceId, target);
 
         try {
+          const { text } = sources.read(rootPath);
+          sources.seed(saved.project.rootPath, text);
           await openEditorWindow(saved.project.rootPath);
+          const cleared = sources.clear(rootPath, text);
+          if (cleared) notifyOtherEditors(sender, rootPath, cleared);
           await projectCatalog.removeRecent(rootPath);
           if (parent && !parent.isDestroyed()) parent.close();
           return { success: true, rootPath: saved.project.rootPath };

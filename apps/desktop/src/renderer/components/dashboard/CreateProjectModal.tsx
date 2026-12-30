@@ -158,7 +158,7 @@ export const CreateProjectModal = ({
         )}
         {warnUnsentSource && (
           <p className="text-xs text-muted-foreground">
-            打开工作台后首页将关闭，未发送的原文不会保存或发送。
+            首页将关闭。首页原文不会带入新项目或发送。若原文未同步，请返回首页先复制原文。
           </p>
         )}
         <div className="flex justify-end gap-2">
@@ -174,8 +174,8 @@ export const CreateProjectModal = ({
           >
             {warnUnsentSource
               ? created
-                ? '放弃原文并重试打开'
-                : '放弃原文并创建'
+                ? '继续打开工作台'
+                : '继续创建项目'
               : created
                 ? '重试打开工作台'
                 : '创建并打开工作台'}

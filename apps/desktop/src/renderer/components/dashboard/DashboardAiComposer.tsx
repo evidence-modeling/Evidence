@@ -13,6 +13,9 @@ import { businessPresets } from '@evidence/model-core';
 import { BusinessMatchPreview } from './BusinessMatchPreview';
 import { ingestionFileAccept, readIngestionFile } from './readIngestionFile';
 import { DEFAULT_PROJECT_NAME } from './projectLocation';
+import { sourceLimitError } from '../../../businessSource';
+import { LocalSourceStatus } from '../LocalSourceStatus';
+import { SourceReplacement } from '../SourceReplacement';
 
 export interface ComposerHandle {
   focus: () => void;
@@ -61,6 +64,7 @@ export function DashboardAiComposer({
   const sourceId = useId();
   const sourceHintId = useId();
   const hasSource = Boolean(content.trim());
+  const lengthError = sourceLimitError(content);
   const blocked = disabled || Boolean(busy);
   const willSend = online && aiConfigured;
   const localNotice = online ? (configureAi?.notice ?? '') : '当前离线。';
@@ -107,7 +111,7 @@ export function DashboardAiComposer({
   }));
 
   const submit = async () => {
-    if (blocked || !hasSource || pending.current) return;
+    if (blocked || !hasSource || lengthError || pending.current) return;
     pending.current = true;
     onBusyChange(true);
     setBusy('creating');
@@ -153,7 +157,10 @@ export function DashboardAiComposer({
             ref={source}
             id={sourceId}
             name="business-source"
-            aria-describedby={sourceHintId}
+            aria-describedby={
+              lengthError ? `${sourceHintId} ${sourceId}-length` : sourceHintId
+            }
+            aria-invalid={!!lengthError}
             value={content}
             readOnly={Boolean(busy)}
             disabled={disabled}
@@ -190,37 +197,34 @@ export function DashboardAiComposer({
               已载入原文：{fileName}
             </p>
           )}
+          {lengthError && (
+            <p
+              id={`${sourceId}-length`}
+              role="alert"
+              className="text-xs text-destructive"
+            >
+              {lengthError}
+            </p>
+          )}
+          <LocalSourceStatus
+            root={null}
+            text={content}
+            restore={updateSource}
+          />
           {suggestion && (
-            <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted p-3 text-xs">
-              <p className="basis-full font-medium">用示例替换当前原文？</p>
-              <p className="max-h-28 basis-full overflow-auto whitespace-pre-wrap">
-                {suggestion}
-              </p>
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                disabled={blocked}
-                onClick={() => {
-                  setSuggestion(undefined);
-                  focus();
-                }}
-              >
-                保留原文
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                disabled={blocked}
-                onClick={() => {
-                  updateSource(suggestion);
-                  focus();
-                }}
-              >
-                替换原文
-              </Button>
-            </div>
+            <SourceReplacement
+              title="用示例替换当前原文？"
+              text={suggestion}
+              disabled={blocked}
+              onKeep={() => {
+                setSuggestion(undefined);
+                focus();
+              }}
+              onReplace={() => {
+                updateSource(suggestion);
+                focus();
+              }}
+            />
           )}
           {busy && (
             <p role="status" className="text-xs text-muted-foreground">
@@ -260,7 +264,7 @@ export function DashboardAiComposer({
             <Button
               type="submit"
               size="md"
-              disabled={blocked || !hasSource}
+              disabled={blocked || !hasSource || !!lengthError}
               loading={busy === 'creating'}
               aria-describedby={sourceHintId}
               aria-keyshortcuts={
@@ -310,7 +314,9 @@ export function DashboardAiComposer({
               </Button>
             ))}
           </div>
-          {examplesOpen && <BusinessMatchPreview content={content} />}
+          {examplesOpen && !lengthError && (
+            <BusinessMatchPreview content={content} />
+          )}
         </div>
       </details>
     </>

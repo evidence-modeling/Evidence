@@ -22,7 +22,7 @@ const callbacks = () => ({
 describe('WorkbenchSaveStatus', () => {
   it.each([
     [false, '已保存'],
-    [true, '草稿已暂存'],
+    [true, '模型已暂存'],
   ])(
     'labels the persisted project (draft: %s) without an alert',
     (draft, text) => {

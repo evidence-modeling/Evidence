@@ -410,7 +410,7 @@ export function DashboardScreen() {
           open={openRequest.open}
           busy={false}
           title="尚有未发送的原文"
-          description="打开项目后首页将关闭，这段原文不会保存或发送。"
+          description="首页将关闭。首页原文不会带入项目或发送。若原文未同步，请返回首页先复制原文。"
           onClose={() => setOpenRequest({ ...openRequest, open: false })}
           onExited={() =>
             setOpenRequest((request) => (request?.open ? request : undefined))
