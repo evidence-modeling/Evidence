@@ -3,6 +3,7 @@ import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
 import type { DeliverySheetProps } from './DeliverySheet';
 import {
   DeliveryPreflightBar,
+  type PreflightService,
   type DeliveryGeneration,
   type PreflightFinding,
 } from './DeliveryPreflightBar';
@@ -26,9 +27,12 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
   busy,
   onCheck,
   generation,
+  showRetry,
+  service,
   publication,
   onRepairBlockers,
   onHealthAction,
+  onReviewAssumption,
   canLocate,
   canDebug,
   canRestore,
@@ -41,6 +45,7 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
   | 'busy'
   | 'onRepairBlockers'
   | 'onHealthAction'
+  | 'onReviewAssumption'
   | 'canLocate'
   | 'canDebug'
   | 'canRestore'
@@ -55,6 +60,8 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
   triggerRef: Ref<HTMLButtonElement>;
   checking: boolean;
   generation?: DeliveryGeneration;
+  showRetry: boolean;
+  service?: PreflightService | null;
   publication?: PreflightFinding;
   ready: boolean;
   onAcceptance?: (storyId: string) => void;
@@ -63,11 +70,12 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
   const fallbackFindings: PreflightFinding[] =
     current && !findings
       ? (analysis?.issues ?? [])
-          .filter(({ severity }) => severity === 'block')
-          .map(({ issueId }) => ({
-            id: issueId,
-            label: '接口契约有一项检查待处理。',
-            blocking: true,
+          .filter(({ severity }) => severity !== 'info')
+          .map((sensor) => ({
+            id: sensor.issueId,
+            label: sensor.title ?? sensor.message,
+            sensor,
+            blocking: sensor.severity === 'block',
           }))
       : [];
   const preflight = {
@@ -83,6 +91,8 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
     busy: busy || !allowDebug,
     onCheck,
     generation,
+    showRetry,
+    service,
     publication,
     onRepairBlockers: allowDebug ? onRepairBlockers : undefined,
   };
@@ -92,6 +102,8 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
         <DeliveryPreflightBar
           {...preflight}
           findings={findings}
+          onReviewAssumption={onReviewAssumption}
+          reviewDisabled={busy}
           onAction={
             allowLocation && onHealthAction
               ? (action, finding) => {
@@ -100,7 +112,7 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
                 }
               : undefined
           }
-          canLocate={allowLocation ? canLocate : undefined}
+          canLocate={canLocate}
           canDebug={allowDebug ? canDebug : undefined}
           canRestore={allowDebug && canRestore}
         />

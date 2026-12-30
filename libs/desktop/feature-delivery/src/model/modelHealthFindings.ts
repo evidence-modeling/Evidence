@@ -165,12 +165,20 @@ export function modelHealthFindings({
     });
   }
 
-  for (const { id, summary, impact } of pendingAssumptionsOf(graph.document)) {
+  for (const { id, summary, storyIds } of pendingAssumptionsOf(
+    graph.document,
+  )) {
     add({
       id: `assumption-${id}`,
       assumptionId: id,
       label: summary,
-      detail: impact,
+      detail: storyIds
+        .map(
+          (storyId) =>
+            deliverySources(graph.document)?.byId.get(storyId)?.title ??
+            storyId,
+        )
+        .join('、'),
       category: 'assumption',
       blocking: true,
     });

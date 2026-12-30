@@ -3,6 +3,8 @@ import { primaryNodeIdOf } from '@evidence/model-session/view';
 import { isContextEntity } from '@evidence/schema';
 import { Button } from '@evidence/desktop-ui-kit';
 import type { EditorSurfaces } from './useEditorSurfaces';
+import type { EditorModeling } from './useEditorModeling';
+import type { WorkbenchHealth } from './useWorkbenchHealth';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { WorkbenchReading } from './useWorkbenchReading';
 import type { WorkbenchTriage } from './useWorkbenchTriage';
@@ -17,6 +19,8 @@ import type { useWorkspaceCommands } from './useWorkspaceCommands';
 export function useWorkbenchReturn({
   surfaces,
   state,
+  modeling,
+  health,
   annotations,
   triage,
   playback,
@@ -29,6 +33,8 @@ export function useWorkbenchReturn({
 }: {
   surfaces: EditorSurfaces;
   state: EditorSessionState;
+  modeling: EditorModeling;
+  health: WorkbenchHealth;
   annotations: WorkbenchReading;
   triage: WorkbenchTriage;
   playback: EditorPlayback;
@@ -54,6 +60,16 @@ export function useWorkbenchReturn({
   const { inStoryStage } = comparisonNav;
   const { storyToolsOpen } = storyActions;
   const { paletteOpen } = commandsUI;
+  const target = tool.visit?.target;
+  const assumptionId =
+    target?.kind === 'story' ? target.assumptionId : undefined;
+  const confirmed =
+    assumptionId &&
+    state.document.assumptions?.some(
+      ({ id, status }) =>
+        id === assumptionId &&
+        (status === 'user_confirmed' || status === 'user_overridden'),
+    );
   const returnToTool = () =>
     tool.back(({ source, reading, target }) => {
       if (state.session.isDocumentLocked()) return;
@@ -98,9 +114,9 @@ export function useWorkbenchReturn({
         }
         default:
           surfaces.restoreDelivery();
+          if (confirmed) health.checkAgain();
       }
     });
-  const target = tool.visit?.target;
   const currentRef = activeStory?.steps.find(
     (step) => step.sequence === surfaces.activeFlowStep,
   )?.ref;
@@ -110,7 +126,9 @@ export function useWorkbenchReturn({
       ? !glossaryOpen
       : target.kind === 'delivery'
         ? !isDeliveryOpen
-        : target.kind === 'conversation' || target.kind === 'sample'
+        : target.kind === 'conversation' ||
+            target.kind === 'sample' ||
+            target.kind === 'repair'
           ? glossaryOpen || isDeliveryOpen
           : glossaryOpen ||
             isDeliveryOpen ||
@@ -131,12 +149,42 @@ export function useWorkbenchReturn({
     if (leftDestination) clearVisit();
   }, [leftDestination, clearVisit]);
   const toolReturnButton = tool.label && !leftDestination && (
-    <Button size="xs" variant="outline" onClick={returnToTool}>
-      {tool.label}
+    <Button
+      size="xs"
+      variant={confirmed ? 'default' : 'outline'}
+      disabled={state.session.isDocumentLocked()}
+      onClick={returnToTool}
+    >
+      {confirmed ? '返回交付并重新检查' : tool.label}
     </Button>
   );
 
-  return { returnToTool, target, currentRef, toolReturnButton };
+  const repairNotice = target?.kind === 'repair' && !leftDestination && (
+    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1 text-xs">
+      {target.error ? (
+        <p role="alert" className="text-destructive">
+          未能预填请求。{target.error}请求未发送，模型未修改。
+        </p>
+      ) : (
+        (modeling.draftOffer?.text === target.prompt ||
+          modeling.composerDraft?.text === target.prompt) && (
+          <p role="status" className="text-muted-foreground">
+            请求尚未发送，模型未修改。
+          </p>
+        )
+      )}
+      <Button
+        size="xs"
+        variant="ghost"
+        disabled={state.session.isDocumentLocked()}
+        onClick={returnToTool}
+      >
+        返回交付
+      </Button>
+    </div>
+  );
+
+  return { returnToTool, target, currentRef, toolReturnButton, repairNotice };
 }
 
 export type WorkbenchReturn = ReturnType<typeof useWorkbenchReturn>;

@@ -479,6 +479,8 @@ const EditorWorkspace = ({
   const returnPath = useWorkbenchReturn({
     surfaces,
     state,
+    modeling,
+    health,
     annotations,
     triage,
     playback,
@@ -716,7 +718,19 @@ const EditorWorkspace = ({
               inert={overlay.activeOverlay !== null}
               threadOpen={modeling.threadOpen}
               focused={conversationFocused}
-              composer={composer}
+              composer={
+                <>
+                  {returnPath.target?.kind === 'story' &&
+                    returnPath.target.assumptionId &&
+                    returnPath.toolReturnButton && (
+                      <div className="mb-2 flex justify-end">
+                        {returnPath.toolReturnButton}
+                      </div>
+                    )}
+                  {returnPath.repairNotice}
+                  {composer}
+                </>
+              }
             >
               <EditorStoryOverlays
                 surfaces={surfaces}

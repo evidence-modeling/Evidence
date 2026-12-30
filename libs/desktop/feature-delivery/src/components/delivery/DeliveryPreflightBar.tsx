@@ -1,11 +1,6 @@
 import { useId, useState, type ReactNode, type Ref } from 'react';
-import {
-  ArrowUpRight,
-  ChevronDown,
-  CircleCheck,
-  CircleAlert,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Sparkles } from 'lucide-react';
+import type { acceptanceCasesOf } from '../../model/acceptanceCases';
 import { Badge, Button, DisclosureContent, cn } from '@evidence/desktop-ui-kit';
 import type {
   HealthAction,
@@ -14,7 +9,31 @@ import type {
 
 export type DeliveryGeneration =
   | { kind: 'failed'; run?: () => void; error?: string }
-  | { kind: 'running' | 'conflict' | 'unsaved' | 'updated' };
+  | { kind: 'running' | 'conflict' | 'unsaved' | 'updated' | 'contract' };
+
+export type PreflightService = ReturnType<typeof acceptanceCasesOf>['cases'];
+
+function ServiceStatus({ cases }: { cases?: PreflightService | null }) {
+  if (cases === null) return <Badge>待核对当前版本</Badge>;
+  let passed = 0;
+  let failed = 0;
+  let unknown = 0;
+  for (const { receipt, receiptSource } of cases ?? []) {
+    if (!receipt || receipt.skipped || receiptSource !== 'backend') continue;
+    if (receipt.resultUnknown || receipt.status === undefined) unknown++;
+    else if (receipt.passed) passed++;
+    else failed++;
+  }
+  if (!passed && !failed && !unknown) return <Badge>尚未实测</Badge>;
+  return (
+    <>
+      本次联调
+      {passed > 0 && <Badge variant="success">{passed} 项通过</Badge>}
+      {failed > 0 && <Badge variant="destructive">{failed} 项未通过</Badge>}
+      {unknown > 0 && <Badge variant="warning">{unknown} 项结果未知</Badge>}
+    </>
+  );
+}
 
 export interface PreflightFinding {
   id: string;
@@ -22,6 +41,7 @@ export interface PreflightFinding {
   blocking: boolean;
   story?: { sequence: number; flowId?: string };
   category?: HealthFinding['category'];
+  sensor?: HealthFinding['sensor'];
   detail?: string;
   routeIds?: readonly string[];
   repair?: HealthFinding['repair'];
@@ -38,9 +58,9 @@ export interface PreflightStoryProgress {
 }
 
 const repairLabels = {
-  example: 'AI 补全示例单据',
-  rule: 'AI 修复规则',
-  inquiry: 'AI 协助澄清',
+  example: '预填补全示例单据的请求',
+  rule: '预填修复规则的请求',
+  inquiry: '预填澄清请求',
   simulate: '在画布中推演',
 };
 
@@ -58,7 +78,11 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
   busy,
   onCheck,
   generation,
+  service,
+  showRetry,
   publication,
+  onReviewAssumption,
+  reviewDisabled,
   onRepairBlockers,
   onAction,
   canLocate,
@@ -78,6 +102,10 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
   busy?: boolean;
   onCheck: () => void;
   generation?: DeliveryGeneration;
+  service?: PreflightService | null;
+  showRetry: boolean;
+  onReviewAssumption?: (finding: Finding) => void;
+  reviewDisabled?: boolean;
   publication?: PreflightFinding;
   onRepairBlockers?: () => void;
   onAction?: (action: HealthAction, finding: Finding) => void;
@@ -106,12 +134,15 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
   const completeExamples = checkedStories.filter(
     ({ total, exampleReady }) => total > 0 && exampleReady === total,
   ).length;
+  const warnings = suggestions.filter(
+    ({ sensor }) => sensor?.severity === 'warn',
+  ).length;
   const summary = checking
     ? '正在检查模型…'
     : error
       ? '模型检查未完成'
       : blockers.length
-        ? `${blockers.length} 项阻断交付`
+        ? null
         : ready
           ? '模型检查通过'
           : '模型待检查';
@@ -128,48 +159,31 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
   const ruleCount = blockers.filter(
     ({ category }) => category === 'rule',
   ).length;
-  const passed =
-    ready &&
-    !checking &&
-    !publication &&
-    !generating &&
-    !blockers.length &&
-    !error;
-  const StatusIcon = passed ? CircleCheck : CircleAlert;
+  const generationStatus = generating ? (
+    <Badge variant="info">正在生成</Badge>
+  ) : generation?.kind === 'conflict' ? (
+    <Badge variant="warning">文件冲突</Badge>
+  ) : generation?.kind === 'unsaved' ? (
+    <Badge variant="warning">未保存</Badge>
+  ) : publication ? (
+    <Badge variant="destructive">{publication.label}</Badge>
+  ) : generation?.kind === 'updated' ? (
+    <Badge variant="success">交付产物已更新</Badge>
+  ) : generation?.kind === 'contract' ? (
+    <Badge>契约已生成，验收产物待核对</Badge>
+  ) : (
+    <Badge>尚未生成</Badge>
+  );
   return (
     <section
       aria-label="交付前检查"
       className="border-b border-border px-3 pt-1.5 pb-3 text-xs @lg/delivery-main:px-5"
     >
-      <div className="rounded-lg border border-border bg-muted/40 px-3">
+      <div className="rounded-lg border border-border bg-surface px-3">
         <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 py-2">
-          <span
-            role="status"
-            aria-live="polite"
-            className={cn(
-              'flex items-center gap-1 font-medium',
-              passed ? 'text-success' : 'text-muted-foreground',
-            )}
-          >
-            {generating ? (
-              <Badge variant="info">正在生成</Badge>
-            ) : generation?.kind === 'conflict' ? (
-              <Badge variant="warning">文件冲突</Badge>
-            ) : generation?.kind === 'unsaved' ? (
-              <Badge variant="warning">未保存</Badge>
-            ) : (
-              <>
-                <StatusIcon aria-hidden="true" className="size-4" />
-                {publication?.label ?? summary}
-                {retry && <Badge variant="success">已保存</Badge>}
-                {generation?.kind === 'updated' && (
-                  <Badge variant="success">交付产物已更新</Badge>
-                )}
-              </>
-            )}
-          </span>
           <Button
             ref={triggerRef}
+            data-delivery-check-trigger=""
             size="xs"
             variant="ghost"
             aria-expanded={expanded}
@@ -191,11 +205,11 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
             variant="outline"
             onClick={onCheck}
             loading={checking && !generating}
-            disabled={generating}
+            disabled={generating || generation?.kind === 'conflict'}
           >
             重新检查
           </Button>
-          {generation && generation.kind !== 'updated' && (
+          {(showRetry || generating || retry) && (
             <Button
               type="button"
               size="xs"
@@ -208,6 +222,36 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
             </Button>
           )}
         </div>
+        <div
+          role="status"
+          className="flex flex-col gap-1.5 pb-2 tabular-nums @2xl/delivery-main:flex-row @2xl/delivery-main:gap-x-6"
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
+            全项目
+            {summary && (
+              <Badge
+                variant={ready && !error && !checking ? 'success' : 'secondary'}
+              >
+                {summary}
+              </Badge>
+            )}
+            {blockers.length > 0 && (
+              <Badge variant="destructive">{blockers.length} 项阻断</Badge>
+            )}
+            {warnings > 0 && <Badge variant="warning">{warnings} 项警告</Badge>}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            交付产物
+            {generationStatus}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            服务实测
+            <ServiceStatus cases={service} />
+          </div>
+        </div>
+        <p className="pb-2 text-muted-foreground">
+          警告不阻断交付。生成产物不代表服务通过实测。
+        </p>
         {generationMessage && (
           <p className="pb-2 wrap-anywhere text-secondary-foreground">
             {generationMessage}
@@ -246,7 +290,7 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
                 aria-expanded={showSuggestions}
                 onClick={() => setShowSuggestions(!showSuggestions)}
               >
-                建议完善 · {suggestions.length}
+                警告和建议 · {suggestions.length}
                 <ChevronDown
                   aria-hidden="true"
                   className={cn(showSuggestions && 'rotate-180')}
@@ -260,10 +304,20 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
                 onClick={onRepairBlockers}
                 disabled={busy}
               >
-                <Sparkles aria-hidden="true" /> 一键 AI 修复全部阻断
+                <Sparkles aria-hidden="true" /> 预填全部阻断的修复请求
               </Button>
             )}
           </div>
+          {(onRepairBlockers ||
+            findings.some(
+              (item) =>
+                item.routeIds?.length ||
+                (item.repair && item.repair !== 'simulate'),
+            )) && (
+            <p className="pb-2 text-muted-foreground">
+              预填只填入输入框，不发送，也不修改模型。
+            </p>
+          )}
           {stories && stories.length > 0 && (
             <ul className="divide-y divide-border border-t border-border">
               {stories.map(
@@ -321,7 +375,7 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
           )}
           {[
             { title: '阻断交付', items: blockers },
-            { title: '建议完善', items: showSuggestions ? suggestions : [] },
+            { title: '警告和建议', items: showSuggestions ? suggestions : [] },
           ].map(
             ({ title, items }) =>
               items.length > 0 && (
@@ -340,6 +394,16 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
                         className="flex flex-wrap items-center justify-between gap-2 px-2 py-1.5"
                       >
                         <p className="min-w-0 flex-1 wrap-anywhere">
+                          {item.sensor?.severity === 'warn' && (
+                            <Badge variant="warning" className="mr-1.5">
+                              警告
+                            </Badge>
+                          )}
+                          {item.category === 'assumption' && (
+                            <Badge variant="warning" className="mr-1.5">
+                              待确认口径
+                            </Badge>
+                          )}
                           {item.label}
                           {item.detail && (
                             <span className="block text-muted-foreground">
@@ -347,26 +411,39 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
                             </span>
                           )}
                           {item.category === 'assumption' &&
-                            !canLocate?.(item) && (
+                            canLocate &&
+                            !canLocate(item) && (
                               <span className="block text-muted-foreground">
-                                这条口径没有可定位的故事步骤。
+                                尚未关联步骤
                               </span>
                             )}
                         </p>
+                        {item.category === 'assumption' &&
+                          onReviewAssumption && (
+                            <Button
+                              size="xs"
+                              variant="default"
+                              disabled={reviewDisabled}
+                              onClick={() => onReviewAssumption(item)}
+                            >
+                              查看并确认口径
+                            </Button>
+                          )}
                         {onAction && (
                           <div className="flex flex-wrap gap-1">
-                            {canLocate?.(item) && (
-                              <Button
-                                size="xs"
-                                variant="outline"
-                                onClick={() => onAction('locate', item)}
-                              >
-                                {item.story
-                                  ? `定位第 ${item.story.sequence} 步`
-                                  : '在工程视角定位'}{' '}
-                                <ArrowUpRight aria-hidden="true" />
-                              </Button>
-                            )}
+                            {item.category !== 'assumption' &&
+                              canLocate?.(item) && (
+                                <Button
+                                  size="xs"
+                                  variant="outline"
+                                  onClick={() => onAction('locate', item)}
+                                >
+                                  {item.story
+                                    ? `定位第 ${item.story.sequence} 步`
+                                    : '在工程视角定位'}{' '}
+                                  <ArrowUpRight aria-hidden="true" />
+                                </Button>
+                              )}
                             {canDebug?.(item) && (
                               <Button
                                 size="xs"
@@ -383,7 +460,7 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
                                 disabled={!canRestore || busy}
                                 onClick={() => onAction('restore', item)}
                               >
-                                恢复上游路由
+                                预填恢复上游路由的请求
                               </Button>
                             )}
                             {item.repair && (

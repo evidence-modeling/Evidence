@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { ChainStepOpenIntent } from '@evidence/desktop-contracts/chainDebug';
 import type {
   AcceptanceSyncStatus,
@@ -35,6 +35,7 @@ import { DeliverySheetPreflightPanel } from './DeliverySheetPreflightPanel';
 import { DeliverySheetOpenApiPanel } from './DeliverySheetOpenApiPanel';
 import { DeliverySheetAcceptancePanel } from './DeliverySheetAcceptancePanel';
 import { useDeliverySheetNavigation } from './useDeliverySheetNavigation';
+import { acceptanceCasesOf } from '../../model/acceptanceCases';
 
 export type { DeliveryOpenTarget } from '../../model/contractBrowser';
 
@@ -93,6 +94,7 @@ export interface DeliverySheetProps<
   checking?: boolean;
   onCheck?: () => void;
   onHealthAction?: (action: HealthAction, finding: Finding) => void;
+  onReviewAssumption?: (finding: Finding) => void;
   canLocate?: (finding: Finding) => boolean;
   canDebug?: (finding: Finding) => boolean;
   canRestore?: boolean;
@@ -148,6 +150,7 @@ export function DeliverySheet<Finding extends PreflightFinding>({
   checking,
   onCheck,
   onHealthAction,
+  onReviewAssumption,
   canLocate,
   canDebug,
   canRestore,
@@ -168,10 +171,21 @@ export function DeliverySheet<Finding extends PreflightFinding>({
   const allowDebug = current && !pendingPersistence && !externalChange;
   const allowLocation = current && !externalChange;
   const receipts = allowDebug ? acceptanceReceipts : null;
+  const service = useMemo(
+    () =>
+      open && receipts && analysis
+        ? acceptanceCasesOf(analysis, {
+            storyId: receipts.flowId,
+            receipts,
+            filter: 'all',
+            document: model,
+          }).cases
+        : undefined,
+    [open, receipts, analysis, model],
+  );
   let generation: DeliveryGeneration | undefined;
   if (externalChange || pendingPersistence) {
-    if (regeneration)
-      generation = { kind: externalChange ? 'conflict' : 'unsaved' };
+    generation = { kind: externalChange ? 'conflict' : 'unsaved' };
   } else if (sync?.kind === 'running' || acceptance?.kind === 'running') {
     generation = { kind: 'running' };
   } else if (sync?.kind === 'failed' || acceptance?.kind === 'failed') {
@@ -185,6 +199,8 @@ export function DeliverySheet<Finding extends PreflightFinding>({
     (acceptance?.kind === 'synced' || acceptance?.kind === 'empty')
   ) {
     generation = { kind: 'updated' };
+  } else if (sync?.kind === 'synced') {
+    generation = { kind: 'contract' };
   }
   const status = hub.error
     ? '投影失败'
@@ -265,7 +281,9 @@ export function DeliverySheet<Finding extends PreflightFinding>({
             allowLocation={allowLocation}
             findings={findings}
             checking={checking ?? hub.loading}
-            ready={allowDebug && (checkCurrent ?? !checking)}
+            ready={allowDebug && checkCurrent === true}
+            service={allowDebug ? service : null}
+            showRetry={!!regeneration}
             stories={stories}
             onAcceptance={current ? openPreflightAcceptance : undefined}
             checkError={checkError}
@@ -279,6 +297,9 @@ export function DeliverySheet<Finding extends PreflightFinding>({
             }
             onRepairBlockers={onRepairBlockers}
             onHealthAction={onHealthAction}
+            onReviewAssumption={
+              !externalChange ? onReviewAssumption : undefined
+            }
             canLocate={canLocate}
             canDebug={canDebug}
             canRestore={canRestore}

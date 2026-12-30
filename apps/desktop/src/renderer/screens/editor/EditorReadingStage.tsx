@@ -649,7 +649,8 @@ export function EditorReadingStage({
                 返回审阅位置
               </Button>
             )}
-            {(returnPath.target?.kind === 'story' ||
+            {((returnPath.target?.kind === 'story' &&
+              !returnPath.target.assumptionId) ||
               returnPath.target?.kind === 'conversation') &&
               returnPath.toolReturnButton}
             {stage.activeStory && (

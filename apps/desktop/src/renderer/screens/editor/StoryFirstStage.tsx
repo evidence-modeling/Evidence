@@ -174,7 +174,7 @@ export function StoryFirstStage({
             'mx-auto flex w-full max-w-story-stage-width min-w-0 px-[clamp(16px,4cqi,24px)]',
             threadOpen
               ? 'min-h-0 flex-col overflow-y-auto overscroll-contain'
-              : 'min-h-11 items-end',
+              : 'min-h-11 flex-col justify-end',
           )}
         >
           {composer}

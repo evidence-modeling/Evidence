@@ -68,6 +68,7 @@ type Destination =
       flowId: string;
       stepRef?: string;
       fieldName?: string;
+      assumptionId?: string;
       stage?: Exclude<StoryStageView, { kind: 'story' }>;
     }
   | { kind: 'entity'; entityId: string }
@@ -80,6 +81,7 @@ type Destination =
       >;
     }
   | { kind: 'conversation'; contextId?: string }
+  | { kind: 'repair'; error?: string; prompt?: string }
   | { kind: 'debug'; flowId: string; intent: ChainStepOpenIntent };
 
 interface DestinationVisit {
@@ -108,6 +110,7 @@ type NavigationEvent =
 const navigation = setup({
   types: {
     context: {} as { visit?: Visit; pending?: Passage },
+    input: {} as Visit | undefined,
     events: {} as NavigationEvent,
   },
   actions: {
@@ -115,7 +118,7 @@ const navigation = setup({
       self.send({ type: 'ARRIVED', visit: context.pending!.run() }),
   },
 }).createMachine({
-  context: {},
+  context: ({ input }) => ({ visit: input }),
   initial: 'ready',
   on: {
     CLEAR: {
@@ -175,16 +178,43 @@ export function useToolReturn(
   const scope = useMemo(() => ({ handle, revision }), [handle, revision]);
   const actor = useRef<ActorRefFrom<typeof navigation>>(null);
   const [snapshot, setSnapshot] = useState<SnapshotFrom<typeof navigation>>();
+  const origin = useRef<{
+    handle: typeof handle;
+    target: Extract<Destination, { kind: 'story' }>;
+  }>(undefined);
   useLayoutEffect(() => {
-    const next = createActor(navigation);
+    const saved = origin.current;
+    origin.current = undefined;
+    const target = saved?.handle === handle ? saved?.target : undefined;
+    const confirmed =
+      target &&
+      client
+        .getDocument()
+        .assumptions?.some(
+          ({ id, status }) =>
+            id === target.assumptionId &&
+            (status === 'user_confirmed' || status === 'user_overridden'),
+        );
+    const next = createActor(navigation, {
+      input: confirmed ? { source: 'check', target } : undefined,
+    });
     const subscription = next.subscribe(setSnapshot);
     actor.current = next.start();
     return () => {
+      // Carry only the source position across a decision. A new revision
+      // must not inherit the previous check, approvals or nested tools.
+      const visit = next.getSnapshot().context.visit;
+      if (
+        visit?.source === 'check' &&
+        visit.target.kind === 'story' &&
+        visit.target.assumptionId
+      )
+        origin.current = { handle, target: visit.target };
       actor.current = null;
       subscription.unsubscribe();
       next.stop();
     };
-  }, [scope]);
+  }, [scope, client, handle]);
   const clear = useCallback(() => {
     const current = actor.current;
     const context = current?.getSnapshot().context;

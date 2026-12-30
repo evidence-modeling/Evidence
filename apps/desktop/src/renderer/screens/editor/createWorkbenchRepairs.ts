@@ -1,4 +1,6 @@
 import type { ToolSource } from './useToolReturn';
+import { toast } from '@evidence/desktop-ui-kit';
+import type { CanvasAiIntent } from '@evidence/desktop-contracts/canvas';
 import { rehearsalPrompt } from './rehearsalPrompt';
 import { rehearsalRangeOf, type SensorIssue } from '@evidence/model-core';
 import type { StoryLocation } from '@evidence/desktop-feature-story';
@@ -75,8 +77,29 @@ export function createWorkbenchRepairs({
   const { chainTarget, activeWork } = debug;
   const { findings } = health;
   const { diagnosticDebugIntent } = stepInfo;
+  const offerRequest = (
+    intent: CanvasAiIntent,
+    context?: ReviewPromptScope,
+  ) => {
+    const offer = () => {
+      const result = modeling.stageComposerDraft(intent, context);
+      return result.accepted
+        ? { kind: 'repair' as const, prompt: intent.prompt?.trim() }
+        : { kind: 'repair' as const, error: result.reason };
+    };
+    if (isDeliveryOpen) {
+      surfaces.tool.open(
+        { source: 'check', target: { kind: 'repair' } },
+        offer,
+      );
+    } else {
+      const result = offer();
+      if (result.error)
+        toast.error(`未能预填请求。${result.error}请求未发送，模型未修改。`);
+      else toast.info('请求尚未发送，模型未修改。');
+    }
+  };
   const stageRepair = (items: readonly HealthFinding[], bulk = false) => {
-    if (modelActionsBlocked || externalConflict) return;
     const intent = repairIntent(items, bulk);
     if (!intent) return;
     const first = items[0];
@@ -134,7 +157,7 @@ export function createWorkbenchRepairs({
             },
           }
         : undefined;
-    modeling.stageComposerDraft(
+    offerRequest(
       {
         ...intent,
         ...(rehearsal && {
@@ -225,6 +248,8 @@ ${intent.prompt}`,
         flowId: location.flowId,
         stepRef: location.stepKey,
         fieldName: location.fieldName,
+        assumptionId:
+          location.item?.kind === 'assumption' ? location.item.id : undefined,
       },
       () => {
         surfaces.giveUpChainFocus();
@@ -266,8 +291,7 @@ ${intent.prompt}`,
         externalConflict
       )
         return;
-      closeDeliveryForAction();
-      modeling.stageComposerDraft({
+      offerRequest({
         focus: item.entityId
           ? { kind: 'entities', nodeIds: [item.entityId] }
           : { kind: 'canvas' },
@@ -328,7 +352,6 @@ ${intent.prompt}`,
       closeDeliveryForAction();
       if (story.openAtEntityExample(item.entityId)) surfaces.openWhatIf();
     } else {
-      closeDeliveryForAction();
       stageRepair([item]);
     }
   };

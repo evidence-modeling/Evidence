@@ -740,7 +740,9 @@ describe('DeliverySheet', () => {
     });
     show(hub, false, true);
     openStatus();
-    expect(screen.getByText('1 项阻断')).toBeVisible();
+    expect(
+      within(screen.getByLabelText('交付状态')).getByText('1 项阻断'),
+    ).toBeVisible();
     expect(screen.getByText('契约变更风险 · 2 项破坏性变更')).toBeVisible();
     expect(screen.getByText(/检测到磁盘变更/)).toBeVisible();
   });
@@ -792,7 +794,7 @@ it('expands all delivery blockers and dispatches preflight actions', () => {
     />,
   );
   const preflight = within(screen.getByRole('region', { name: '交付前检查' }));
-  expect(preflight.getByText('2 项阻断交付')).toBeVisible();
+  expect(preflight.getByText('2 项阻断')).toBeVisible();
   expect(preflight.queryByRole('list')).toBeNull();
   fireEvent.click(
     preflight.getByRole('button', { name: '交付前检查', expanded: false }),
@@ -800,12 +802,14 @@ it('expands all delivery blockers and dispatches preflight actions', () => {
   expect(preflight.getAllByRole('listitem')).toHaveLength(2);
   fireEvent.click(preflight.getByRole('button', { name: '定位第 2 步' }));
   expect(onHealthAction).toHaveBeenCalledWith('locate', step);
-  fireEvent.click(preflight.getByRole('button', { name: '恢复上游路由' }));
+  fireEvent.click(
+    preflight.getByRole('button', { name: '预填恢复上游路由的请求' }),
+  );
   expect(onHealthAction).toHaveBeenCalledWith('restore', cut);
   fireEvent.click(preflight.getByRole('button', { name: '重新检查' }));
   expect(onCheck).toHaveBeenCalledOnce();
   fireEvent.click(
-    preflight.getByRole('button', { name: '一键 AI 修复全部阻断' }),
+    preflight.getByRole('button', { name: '预填全部阻断的修复请求' }),
   );
   expect(onRepairBlockers).toHaveBeenCalledOnce();
 });
@@ -1361,6 +1365,66 @@ function previewWithRefundAcceptance() {
     ],
   } satisfies LiveDeliveryPreview;
 }
+
+it('separates non-blocking warnings, artifact generation and matched real service calls', () => {
+  const preview = previewWithRefundAcceptance();
+  const route = preview.candidateRoutes.find(({ id }) => id === 'refund')!;
+  const step = preview.acceptanceFlows[0]!.steps[0]!;
+  const renderSheet = (stub: boolean, pending = false) => (
+    <DeliveryHarness
+      hub={controller({ analysis: preview })}
+      checkCurrent
+      pendingPersistence={pending}
+      externalChange={false}
+      sync={{ kind: 'synced', directory: 'api', issues: [] }}
+      acceptance={{ kind: 'synced', flows: 1 }}
+      findings={[
+        {
+          id: 'notice',
+          label: '补充说明',
+          blocking: false,
+          sensor: {
+            source: 'audit_api',
+            severity: 'warn',
+            code: 'API_REVIEW',
+            message: '补充说明',
+            issueId: 'notice',
+          },
+        },
+      ]}
+      acceptanceReceipts={{
+        flowId: 'late',
+        target: {
+          mode: 'backend',
+          stubContexts: new Set(stub ? [route.contextRef] : []),
+        },
+        steps: [
+          {
+            ...step,
+            routeId: route.id,
+            caseIds: [],
+            receipt: { status: 500, passed: false, skipped: false },
+          },
+        ],
+        caseReceipts: new Map(),
+      }}
+    />
+  );
+  const { rerender } = render(renderSheet(true));
+  const status = within(
+    screen.getByRole('region', { name: '交付前检查' }),
+  ).getByRole('status');
+  expect(status).toHaveTextContent('模型检查通过');
+  expect(status).toHaveTextContent('1 项警告');
+  expect(status).not.toHaveTextContent('阻断');
+  expect(status).toHaveTextContent('交付产物已更新');
+  expect(status).toHaveTextContent('尚未实测');
+  rerender(renderSheet(false));
+  expect(status).toHaveTextContent('1 项未通过');
+  rerender(renderSheet(false, true));
+  expect(status).not.toHaveTextContent('1 项未通过');
+  expect(status).not.toHaveTextContent('交付产物已更新');
+});
 
 it('returns to the selected OpenAPI case and closes the execution path when loading, dirty or conflicted', () => {
   const preview = previewWithRefundAcceptance();

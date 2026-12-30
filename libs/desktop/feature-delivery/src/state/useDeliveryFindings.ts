@@ -48,7 +48,10 @@ export function useDeliveryFindings({
     [findings, flows],
   );
   const blockers = useMemo(
-    () => findings.filter(({ blocking }) => blocking),
+    () =>
+      findings.filter(
+        ({ blocking, category }) => blocking && category !== 'generation',
+      ),
     [findings],
   );
   const storyProgress = useMemo(() => {

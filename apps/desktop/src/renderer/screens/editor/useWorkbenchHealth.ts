@@ -86,9 +86,9 @@ export function useWorkbenchHealth({
     (sensors.report?.unavailableSensors.length
       ? '部分检查未能完成，请重新检查。'
       : null);
+  const modelChecked = diagnosticsComplete && sensors.report?.passed === true;
   const checkCurrent =
-    diagnosticsComplete &&
-    sensors.report?.passed === true &&
+    modelChecked &&
     deliverySync?.kind !== 'running' &&
     acceptance?.kind !== 'running';
   let receiptCheckStatus = '待检查';
@@ -108,7 +108,9 @@ export function useWorkbenchHealth({
     }
   }
   const checkAgain = () => {
-    if (checking || !state.runtimeConnected) return;
+    if (!state.runtimeConnected || externalConflict) return;
+    // After confirmation the new revision may already be projecting. Both
+    // query clients coalesce in-flight requests for that revision.
     void sensors.refresh();
     delivery.refresh?.();
   };
@@ -126,6 +128,7 @@ export function useWorkbenchHealth({
     checking,
     checkError,
     checkCurrent,
+    modelChecked,
     receiptCheckStatus,
     checkAgain,
   };

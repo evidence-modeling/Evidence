@@ -9,8 +9,8 @@ import {
 import type { HealthFinding } from '@evidence/desktop-feature-delivery';
 
 const labels = {
-  example: 'AI 补全示例单据',
-  rule: 'AI 修复规则',
+  example: '预填补全示例单据的请求',
+  rule: '预填修复规则的请求',
 };
 
 export function StepDiagnostics({

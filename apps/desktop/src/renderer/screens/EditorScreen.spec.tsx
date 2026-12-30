@@ -16,6 +16,8 @@ import {
   forbiddenRoleDefense,
   liveDeliveryPreview,
   reviewNegativeAcceptanceFlow,
+  reviewNetwork,
+  reviewNetworkEdge,
   reviewRoute,
 } from '@evidence/desktop-testing/liveDelivery';
 import type { LiveDeliveryResult } from '@evidence/desktop-contracts/delivery';
@@ -2218,7 +2220,9 @@ describe('EditorScreen', () => {
     const diagnostics = within(
       details.getByRole('list', { name: '本步交付诊断' }),
     );
-    fireEvent.click(diagnostics.getByRole('button', { name: 'AI 修复规则' }));
+    fireEvent.click(
+      diagnostics.getByRole('button', { name: '预填修复规则的请求' }),
+    );
     const draft =
       await screen.findByPlaceholderText('继续讲，或者告诉我哪里不对…');
     expect(draft).toHaveValue('还在整理交付条件');
@@ -2579,6 +2583,168 @@ describe('EditorScreen', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([true, false])(
+    'returns to preflight and rechecks the confirmed revision (linked step: %s)',
+    async (linked) => {
+      const model = createDesktopStoryFixture();
+      const story = model.stories[0]!;
+      const first = story.steps[0]!;
+      const summary = '短缺时允许部分签收吗？';
+      model.assumptions = [
+        {
+          type: 'assumption',
+          id: 'delivery-choice',
+          category: 'evidence_sufficiency',
+          status: 'ai_assumed',
+          impact: 'high',
+          summary,
+          currentChoice: '允许按实收数量部分签收。',
+          rationale: '合同尚未明确。',
+          alternatives: [
+            { id: 'reject', label: '整单拒收', businessEffect: '重新配送。' },
+          ],
+          targetRefs: [
+            linked
+              ? { storyId: story.id, stepId: first.id }
+              : { storyId: story.id, entityIds: [first.actorRef] },
+          ],
+        },
+      ];
+      const api = readyProject(model);
+      const check = vi
+        .spyOn(api.agent, 'triggerSensors')
+        .mockImplementation(async ({ revision }) =>
+          healthyReport({ documentRevision: revision }),
+        );
+      render(<EditorScreen rootPath="/models/procurement" />);
+      await readyCanvas();
+      const delivery = await openDeliveryFromToolbar();
+      const review = await within(delivery).findByRole('button', {
+        name: '查看并确认口径',
+      });
+      await waitFor(() => expect(review).toBeEnabled());
+      fireEvent.click(review);
+      const decision = linked
+        ? await screen.findByRole('article', { name: summary })
+        : await screen.findByRole('dialog', { name: '查看并确认口径' });
+      expect(decision).toHaveTextContent('允许按实收数量部分签收。');
+      expect(api.calls.persistence).toHaveLength(0);
+      fireEvent.click(
+        within(decision).getByRole('button', { name: '沿用当前口径' }),
+      );
+      const back = await screen.findByRole('button', {
+        name: '返回交付并重新检查',
+      });
+      await waitFor(() => expect(back).toBeEnabled());
+      expect(back.closest('details:not([open])')).toBeNull();
+      fireEvent.click(back);
+      await waitFor(() =>
+        expect(check).toHaveBeenCalledWith(
+          expect.objectContaining({ revision: 1 }),
+        ),
+      );
+      const checks = await screen.findByRole('region', { name: '交付前检查' });
+      expect(checks).not.toHaveTextContent(summary);
+      expect(
+        within(checks).getByRole('button', {
+          name: '交付前检查',
+          expanded: true,
+        }),
+      ).toBeVisible();
+    },
+  );
+
+  it('returns to delivery without sending or losing input if route recovery cannot be staged', async () => {
+    const api = readyProject();
+    const requests = spyModelingRequests(api);
+    const cut = candidateRoute(reviewRoute('cut', 'request'), false);
+    const downstream = candidateRoute(
+      reviewRoute('downstream', 'confirm', { entityRef: 'removed-entity' }),
+    );
+    const analysis = liveDeliveryPreview(0);
+    const network = {
+      ...reviewNetwork([cut, downstream]),
+      prunedEdges: [
+        {
+          ...reviewNetworkEdge(cut.id, downstream.id, 'ev:confirm'),
+          brokenByOverlay: true,
+        },
+      ],
+    };
+    vi.spyOn(api.projects, 'deliveryLivePreview').mockResolvedValue({
+      success: true,
+      analysis: { ...analysis, preview: { ...analysis.preview, network } },
+    });
+    render(<EditorScreen rootPath="/models/procurement" />);
+    await readyCanvas();
+    const input = screen.getByRole('textbox', { name: '业务场景' });
+    fireEvent.change(input, { target: { value: '用户的原文' } });
+    const dialog = await openDeliveryFromToolbar();
+    const recover = { name: '预填恢复上游路由的请求' };
+    fireEvent.click(await within(dialog).findByRole('button', recover));
+    expect(await screen.findByText(/未能预填请求/)).toHaveTextContent(
+      '请求未发送，模型未修改。',
+    );
+    expect(input).toHaveValue('用户的原文');
+    fireEvent.click(screen.getByRole('button', { name: '返回交付' }));
+    expect(await screen.findByRole('button', recover)).toBeVisible();
+    expect(requests.starts).toHaveLength(0);
+    expect(api.calls.persistence).toHaveLength(0);
+  });
+  it('preserves the original request when returning to preflight from bulk repair', async () => {
+    const api = readyProject();
+    const missingConfirmation: SensorReport['issues'][number] = {
+      issueId: 'confirmation',
+      severity: 'block',
+      source: 'check_fm',
+      code: 'FM_INCONSISTENT',
+      message: '采购协议缺少确认端',
+    };
+    vi.spyOn(api.projects, 'deliveryLivePreview').mockImplementation(
+      async ({ revision }) => ({
+        success: true,
+        analysis: liveDeliveryPreview(revision),
+      }),
+    );
+    const requests = spyModelingRequests(api);
+    render(<EditorScreen rootPath="/models/procurement" />);
+    await readyCanvas();
+    const input = screen.getByRole('textbox', { name: '业务场景' });
+    fireEvent.change(input, { target: { value: '用户的原文' } });
+    act(() =>
+      api.emitArtifactStatus({
+        persistenceId: 'editor',
+        revision: 0,
+        sourceDigest: 'disk',
+        delivery: { kind: 'running' },
+        acceptance: { kind: 'empty' },
+        sensors: {
+          kind: 'checked',
+          report: healthyReport({
+            passed: false,
+            blockCount: 1,
+            issues: [missingConfirmation],
+          }),
+        },
+      }),
+    );
+    const dialog = await openDeliveryFromToolbar('交付 · 1 项阻断');
+    fireEvent.click(
+      await within(dialog).findByRole('button', {
+        name: '预填全部阻断的修复请求',
+      }),
+    );
+    const stage = within(await screen.findByRole('main'));
+    expect(await stage.findByText('请求尚未发送，模型未修改。')).toBeVisible();
+    fireEvent.click(await screen.findByRole('button', { name: '保留原文' }));
+    expect(input).toHaveValue('用户的原文');
+    fireEvent.click(screen.getByRole('button', { name: '返回交付' }));
+    expect(
+      await screen.findByRole('region', { name: '阻断交付' }),
+    ).toHaveTextContent(missingConfirmation.message);
+    expect(requests.starts).toHaveLength(0);
+    expect(api.calls.persistence).toHaveLength(0);
+  });
   it('regenerates both failed delivery products once, separately from rechecking the model', async () => {
     const api = readyProject();
     const schedule = deferred<void>();
