@@ -27,7 +27,7 @@ import {
   StoryRetelling,
   narrativeLines,
   type Correction,
-  type RetellingReview,
+  type StorySentence,
   type StorySentenceFocus,
 } from './StoryRetelling';
 import { AssumptionCard, type LocalAssumptionAction } from './AssumptionCard';
@@ -53,7 +53,7 @@ export function StoryScriptView({
   storytelling = projection.storytelling,
   sourceStepRefs,
   onCorrect,
-  retellingReview,
+  onCompareStories,
   storyMenuItems,
   onSentenceFocus,
   activeStep,
@@ -103,7 +103,7 @@ export function StoryScriptView({
   storytelling?: Storytelling;
   sourceStepRefs?: ReadonlySet<string>;
   onCorrect?: (value: Correction) => Promise<boolean>;
-  retellingReview?: RetellingReview;
+  onCompareStories?: (line: StorySentence) => void;
   storyMenuItems?: ReactNode;
   onSentenceFocus?: (focus?: StorySentenceFocus) => void;
   activeStep?: number;
@@ -200,9 +200,7 @@ export function StoryScriptView({
       segment.push(
         <div
           key={line.key}
-          tabIndex={-1}
-          data-story-activity={line.key}
-          className="ms-[14px] border-s-2 border-border ps-6 text-sm leading-6 focus-visible:outline-primary"
+          className="ms-[14px] border-s-2 border-border ps-6 text-sm leading-6"
         >
           {line.text}
           {line.annotation && (
@@ -212,17 +210,11 @@ export function StoryScriptView({
       );
     }
   }
-  const [locate, setLocate] = useState<string>();
+  const [locate, setLocate] = useState<number>();
   useLayoutEffect(() => {
-    if (!locate) return;
-    const element = Array.from(
-      timeline.current?.querySelectorAll<HTMLElement>(
-        '[data-story-activity], [data-story-step]',
-      ) ?? [],
-    ).find(
-      (node) =>
-        node.dataset.storyActivity === locate ||
-        `scene:${node.dataset.storyStep}` === locate,
+    if (locate === undefined) return;
+    const element = timeline.current?.querySelector<HTMLElement>(
+      `[data-story-step="${locate}"]`,
     );
     element?.scrollIntoView?.({ block: 'nearest' });
     element?.focus({ preventScroll: true });
@@ -376,21 +368,18 @@ export function StoryScriptView({
       {scope && (
         <StoryRetelling
           key={`${currentStep}:${revealVersion}:${fieldReviewRequest}`}
-          scope={scope}
           flowId={projection.flowId}
           preview={projection.source === 'structural'}
-          review={retellingReview}
+          onCompareStories={onCompareStories}
           storyMenuItems={storyMenuItems}
           onSentenceFocus={onSentenceFocus}
           lines={lines}
           onInteraction={onInteraction}
           onCorrect={onCorrect}
-          onLocate={(line) => {
-            if (line.scene) {
-              setCollapsed(undefined);
-              onActiveStep?.(line.scene.stepIndex);
-            }
-            setLocate(line.scene ? `scene:${line.scene.stepIndex}` : line.key);
+          onLocate={(stepIndex) => {
+            setCollapsed(undefined);
+            onActiveStep?.(stepIndex);
+            setLocate(stepIndex);
           }}
         />
       )}

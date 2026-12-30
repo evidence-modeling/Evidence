@@ -14,7 +14,6 @@ import {
   StoryDrawerHeader,
   StoryTimeline,
   StoryOperationCard,
-  StoryVerdict,
   StoryRetellingControls,
 } from '@evidence/desktop-feature-story';
 import {
@@ -26,10 +25,7 @@ import { StoryHttpCoverage } from './StoryHttpCoverage';
 import { sourceTimeline } from './sourceTimeline';
 import type { WorkbenchChain } from './useWorkbenchChain';
 import type { WorkbenchHealth } from './useWorkbenchHealth';
-import {
-  digestCanonicalJson,
-  expectedStoryRejectionStatus,
-} from '@evidence/schema';
+import { expectedStoryRejectionStatus } from '@evidence/schema';
 import { SourceOperationDetails } from './SourceOperationDetails';
 import { deliverySourceRefs } from '@evidence/desktop-feature-delivery';
 import type { EditorSessionState } from '../../state/useEditorSession';
@@ -198,14 +194,6 @@ export function SourceStoryCards({
   for (const line of sources.lines)
     if (!sequence.has(line.sectionId))
       sequence.set(line.sectionId, sequence.size + 1);
-  const verdict = useMemo(
-    () =>
-      digestCanonicalJson({
-        source,
-        steps: sources.steps.map(({ ref, step }) => ({ ref, step })),
-      }),
-    [source, sources.steps],
-  );
   const simulated =
     'provenance' in source && source.provenance === 'simulation';
 
@@ -685,22 +673,6 @@ export function SourceStoryCards({
               </Fragment>
             ))}
           </StoryTimeline>
-          {!engineering && !sourceStepRefs && (
-            <StoryVerdict
-              key={verdict}
-              flowId={source.id}
-              review={{
-                workspace: state.rootPath,
-                modelId: state.document.manifest.id,
-              }}
-              lines={sources.lines}
-              fingerprint={verdict}
-              onChoose={(item) =>
-                choose(lines.find((line) => line.key === item.key))
-              }
-            />
-          )}
-
           {nextQuestion}
         </StoryDrawerBody>
       </section>

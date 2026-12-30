@@ -143,7 +143,7 @@ it('selects the second sentence directly and opens only its receipt on request',
       activeStep: first.stepIndex,
       onActiveStep,
       onCorrect,
-      retellingReview: { workspace: '/review', modelId: 'direct', onCompare },
+      onCompareStories: onCompare,
     }),
   );
   const prose = within(screen.getByRole('region', { name: '业务故事复述' }));
@@ -273,7 +273,7 @@ it('keeps repeated journey activities with their own cast and step occurrence', 
         scenes: [step(1), step(2)],
         acts,
       },
-      retellingReview: { workspace: 'journey', modelId: 'journey', onCompare },
+      onCompareStories: onCompare,
       onSentenceFocus,
     }),
   );
@@ -303,9 +303,8 @@ it('keeps repeated journey activities with their own cast and step occurrence', 
       anchorScene: expect.objectContaining({ stepRef: step(2).stepRef }),
     }),
   );
-  fireEvent.click(panel.getByRole('button', { name: '需要纠正' }));
-  fireEvent.click(panel.getByRole('button', { name: '4. 小周试读第一节' }));
-  expect(screen.getByText('小周试读第一节')).toHaveFocus();
+  fireEvent.click(panel.getByRole('button', { name: '结束复述' }));
+  expect(panel.getByRole('button', { name: '从头讲一遍' })).toHaveFocus();
   expect(onSentenceFocus).toHaveBeenLastCalledWith(undefined);
 });
 

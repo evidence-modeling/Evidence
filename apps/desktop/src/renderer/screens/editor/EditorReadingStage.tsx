@@ -246,7 +246,6 @@ function ProjectedStoryReview({
       onSentenceFocus={onSentenceFocus}
       sourceStepRefs={sourceStepRefs}
       onCompareStories={(line) => {
-        if (!line) return;
         const scene = line.scene ?? line.anchorScene;
         const selection = scene && sceneSelection(scene);
         if (!scene || !selection || !stepInfo.liveStoryProjection) return;

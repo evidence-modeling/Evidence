@@ -389,7 +389,7 @@ describe('source story reading', () => {
       expect(api.calls.persistence).toHaveLength(0);
     },
   );
-  it('keeps narrative prose readable and confirmable without enabling replay, simulation or acceptance', async () => {
+  it('keeps narrative prose readable without enabling replay, simulation or acceptance', async () => {
     const { api, requests } = project();
     fireEvent.click(await screen.findByRole('button', { name: '先商量一下' }));
     const reading = within(
@@ -401,9 +401,6 @@ describe('source story reading', () => {
       reading.getByRole('button', { name: '回放当前选区' }),
     ).toBeDisabled();
     expect(reading.getByRole('button', { name: '假设推演' })).toBeDisabled();
-    fireEvent.click(reading.getByRole('button', { name: '故事说得对' }));
-    expect(reading.getByText('本机已核对这段叙述')).toBeVisible();
-    fireEvent.click(reading.getByRole('button', { name: '撤销确认' }));
     await showEngineering();
     expect(screen.queryByRole('button', { name: '查看验收' })).toBeNull();
     expect(screen.getByText('这句是叙述，没有对应操作。')).toBeVisible();

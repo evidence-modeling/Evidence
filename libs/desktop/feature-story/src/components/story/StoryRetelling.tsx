@@ -10,16 +10,11 @@ import {
   type StoryScene,
   type StoryActSummary,
 } from '@evidence/model-core';
-import {
-  digestCanonicalJson,
-  type StoryActivity,
-  type Storytelling,
-} from '@evidence/schema';
+import type { StoryActivity, Storytelling } from '@evidence/schema';
 import {
   Button,
   Input,
   Textarea,
-  toast,
   Select,
   SelectTrigger,
   SelectContent,
@@ -186,113 +181,10 @@ function CorrectionForm({
   );
 }
 
-export interface RetellingReview {
-  workspace: string;
-  modelId: string;
-  onCompare?: (line?: StorySentence) => void;
-}
-
-// This local reading mark never changes an assumption, a dispute or a model file.
-export function StoryVerdict({
-  review,
-  flowId,
-  lines,
-  scope,
-  fingerprint,
-  onChoose,
-}: {
-  review: RetellingReview;
-  flowId: string;
-  lines: Sentence[];
-  scope?: Storytelling;
-  fingerprint?: string;
-  onChoose: (line: Sentence) => void;
-}) {
-  const storageKey = `evidence.retelling.v1:${JSON.stringify([review.workspace, review.modelId, flowId])}`;
-  const [saved, setSaved] = useState(() => {
-    try {
-      return localStorage.getItem(storageKey);
-    } catch {
-      return null;
-    }
-  });
-  const [choosing, setChoosing] = useState(false);
-  const version = () =>
-    fingerprint ??
-    digestCanonicalJson({
-      scope,
-      lines: lines.map(({ key, text, annotation, group, activity, scene }) => ({
-        key,
-        text,
-        annotation,
-        group,
-        activity,
-        step: scene?.stepRef,
-        hash: scene?.stepHash,
-        card: scene?.documentCard,
-        timing: scene?.timing.rawIso,
-      })),
-    });
-  const matched = !!saved && saved === version();
-  function record() {
-    const digest = matched ? null : version();
-    try {
-      if (digest) localStorage.setItem(storageKey, digest);
-      else localStorage.removeItem(storageKey);
-      setSaved(digest);
-    } catch {
-      toast.error('未能保存本机核对记录，请检查工作台存储。');
-    }
-  }
-  return (
-    <div className="grid gap-2 border-t pt-2 text-sm">
-      <p role="status">
-        {matched
-          ? '本机已核对这段叙述'
-          : saved
-            ? '故事有变化，请重新核对'
-            : '这段经历符合实际吗？'}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button size="xs" variant="outline" onClick={record}>
-          {matched ? '撤销确认' : '故事说得对'}
-        </Button>
-        <Button
-          size="xs"
-          variant="outline"
-          aria-expanded={choosing}
-          onClick={() => setChoosing(!choosing)}
-        >
-          需要纠正
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        只核对这段叙述。假设、规则和争议仍需单独审核。
-      </p>
-      {choosing && (
-        <ol className="grid gap-1" aria-label="选择要纠正的句子">
-          {lines.map((item, index) => (
-            <li key={item.key}>
-              <button
-                type="button"
-                className="w-full rounded p-1 text-start hover:bg-accent focus-visible:outline-primary"
-                onClick={() => onChoose(item)}
-              >
-                {index + 1}. {item.text}
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
-    </div>
-  );
-}
-
 export function StoryRetelling({
-  scope,
   flowId,
   preview,
-  review,
+  onCompareStories,
   lines,
   onCorrect,
   onLocate,
@@ -300,13 +192,12 @@ export function StoryRetelling({
   onSentenceFocus,
   storyMenuItems,
 }: {
-  scope: Storytelling;
   flowId: string;
   preview: boolean;
-  review?: RetellingReview;
+  onCompareStories?: (line: StorySentence) => void;
   lines: Sentence[];
   onCorrect?: (value: Correction) => Promise<boolean>;
-  onLocate: (line: Sentence) => void;
+  onLocate: (stepIndex: number) => void;
   onInteraction?: () => void;
   onSentenceFocus?: (focus?: StorySentenceFocus) => void;
   /** Secondary replay and story actions supplied by the workbench. */
@@ -316,7 +207,8 @@ export function StoryRetelling({
   const [editing, setEditing] = useState(false);
   const index = current ? lines.findIndex((line) => line.key === current) : -1;
   const line = lines[index];
-  const anchor = line?.scene ?? line?.anchorScene;
+  const scene = line?.scene;
+  const anchor = scene ?? line?.anchorScene;
   const stepRef = anchor && storyProjectionStepKey(anchor);
   const sentence = line?.text;
   useLayoutEffect(() => {
@@ -382,66 +274,40 @@ export function StoryRetelling({
                 </p>
               )}
               <div className="flex flex-wrap gap-1">
-                {onCorrect &&
-                  (line.activity || line.scene?.origin === 'local') && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => setEditing(true)}
-                    >
-                      这里不对
-                    </Button>
-                  )}
-                {line.scene && (
+                {onCorrect && (line.activity || scene?.origin === 'local') && (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => setEditing(true)}
+                  >
+                    这里不对
+                  </Button>
+                )}
+                {scene && (
                   <Button
                     size="xs"
                     variant="ghost"
                     onClick={() => {
                       go();
-                      onLocate(line);
+                      onLocate(scene.stepIndex);
                     }}
                   >
                     查看依据
                   </Button>
                 )}
-                {review?.onCompare && (
+                {onCompareStories && (
                   <Button
                     size="xs"
                     variant="ghost"
                     onClick={() => {
                       onInteraction?.();
-                      review.onCompare?.(line);
+                      onCompareStories(line);
                     }}
                   >
                     还有其他情况
                   </Button>
                 )}
               </div>
-              {!preview && review && index === lines.length - 1 && (
-                <StoryVerdict
-                  key={JSON.stringify([
-                    review.workspace,
-                    review.modelId,
-                    flowId,
-                  ])}
-                  review={review}
-                  flowId={flowId}
-                  lines={lines}
-                  scope={scope}
-                  onChoose={(item) => {
-                    if (
-                      onCorrect &&
-                      (item.activity || item.scene?.origin === 'local')
-                    ) {
-                      go(item);
-                      setEditing(true);
-                    } else {
-                      go();
-                      onLocate(item);
-                    }
-                  }}
-                />
-              )}
             </>
           )}
         </div>

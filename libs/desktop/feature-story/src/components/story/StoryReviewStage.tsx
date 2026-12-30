@@ -251,7 +251,7 @@ export const StoryReviewStage = ({
   onOpenDeliveryRoute?: (routeId: string) => void;
   deliveryProgress?: ComponentProps<typeof StoryDrawer>['deliveryProgress'];
   onFieldDraft?: (intent: FieldRevisionDraftIntent) => void;
-  onCompareStories?: (line?: StorySentence) => void;
+  onCompareStories?: (line: StorySentence) => void;
   onSentenceFocus?: ComponentProps<typeof StoryDrawer>['onSentenceFocus'];
   engineeringReadOnly?: boolean;
   engineeringIssues?: readonly SensorIssue[];
@@ -418,17 +418,13 @@ export const StoryReviewStage = ({
   return (
     <StoryDrawer
       onSentenceFocus={onSentenceFocus}
-      retellingReview={
+      onCompareStories={
         story.projection?.source === 'authored' &&
         !story.stale &&
         !story.loading &&
         !modelActionsBlocked &&
         story.projection.flowId === selectedFlowId
-          ? {
-              workspace: source.rootPath,
-              modelId: document.manifest.id,
-              onCompare: onCompareStories,
-            }
+          ? onCompareStories
           : undefined
       }
       onCorrect={
