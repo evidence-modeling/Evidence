@@ -1,7 +1,15 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useController, type UseFormReturn } from 'react-hook-form';
 import { Eye, EyeOff, FlaskConical, Plus } from 'lucide-react';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogTrigger,
   Button,
   Command,
   CommandEmpty,
@@ -10,10 +18,6 @@ import {
   CommandList,
   Input,
   Label,
-  Popover,
-  PopoverClose,
-  PopoverContent,
-  PopoverTrigger,
   SelectField,
   SelectItem,
   ToggleGroup,
@@ -40,6 +44,71 @@ import {
 } from './settingsForms';
 
 export type EndpointEditor = CustomProviderEndpoint | 'new' | null;
+
+function ProviderConfirmation({
+  trigger,
+  title,
+  children,
+  confirm,
+  busy,
+  onOpen,
+  onConfirm,
+  onConfirmedClose,
+}: {
+  trigger: string;
+  title: string;
+  children: ReactNode;
+  confirm: string;
+  busy: boolean;
+  onOpen: () => void;
+  onConfirm: () => void;
+  onConfirmedClose: () => void;
+}) {
+  const confirmed = useRef(false);
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button type="button" variant="ghost" disabled={busy} onClick={onOpen}>
+          {trigger}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent
+        className="flex max-h-[calc(100dvh-2rem)] w-[min(27rem,calc(100%-2rem))] flex-col gap-3 overflow-y-auto p-4 [overflow-wrap:anywhere]"
+        onCloseAutoFocus={(event) => {
+          if (!confirmed.current) return;
+          confirmed.current = false;
+          event.preventDefault();
+          onConfirmedClose();
+        }}
+      >
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription className="flex flex-col gap-3 leading-5 text-foreground">
+          {children}
+        </AlertDialogDescription>
+        <AlertDialogFooter className="border-0 p-0">
+          <AlertDialogCancel asChild>
+            <Button type="button" variant="outline">
+              取消
+            </Button>
+          </AlertDialogCancel>
+          <AlertDialogAction asChild>
+            <Button
+              type="button"
+              variant="default"
+              disabled={busy}
+              onClick={() => {
+                confirmed.current = true;
+                onConfirm();
+              }}
+            >
+              {confirm}
+            </Button>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
 
 export const BuiltinModelSettings = ({
   api,
@@ -72,9 +141,7 @@ export const BuiltinModelSettings = ({
   setEndpointEditor: (endpoint: EndpointEditor) => void;
 }) => {
   const id = useId();
-  const keyField = useRef<HTMLInputElement>(null);
-  const cleared = useRef(false);
-  const focusAfterClear = useRef(false);
+  const deferredFocus = useRef<HTMLElement | null>(null);
   const [query, setQuery] = useState('');
   const [showKey, setShowKey] = useState(false);
   const keyPath = `apiKeys.${providerId}` as const;
@@ -88,10 +155,16 @@ export const BuiltinModelSettings = ({
     name: 'thinkingLevel',
   });
 
+  // Confirmation can remove the trigger before or after the dialog exits.
+  const focusWhenReady = (field: 'provider' | 'key') => {
+    const target = document.getElementById(`${id}-${field}`);
+    if (target?.matches(':disabled')) deferredFocus.current = target;
+    else target?.focus();
+  };
   useEffect(() => {
-    if (!busy && focusAfterClear.current) {
-      focusAfterClear.current = false;
-      keyField.current?.focus();
+    if (!busy) {
+      deferredFocus.current?.focus();
+      deferredFocus.current = null;
     }
   }, [busy]);
 
@@ -153,8 +226,25 @@ export const BuiltinModelSettings = ({
               : '已保存 API Key。',
         };
       },
-      switchingToKey ? '无法切换为 API Key 认证，请重试。' : undefined,
+      switchingToKey
+        ? '无法切换为 API Key 认证，请重试。'
+        : apiKey === null
+          ? '无法清除本机 API Key，请刷新配置后重试。'
+          : undefined,
     );
+  const removeEndpoint = () => {
+    void run(
+      'delete',
+      async () => {
+        const saved = await api.deleteCustomEndpoint(providerId);
+        onStatus(saved);
+        clearKeyDraft();
+        selectProvider(saved.activeProviderId ?? 'openai', saved);
+        return { tone: 'success', title: '已删除自定义端点。' };
+      },
+      '无法移除端点，请刷新配置并检查端点和密钥。',
+    );
+  };
   const test = (
     modelId: string,
     providerId: string,
@@ -208,9 +298,20 @@ export const BuiltinModelSettings = ({
       );
     },
   );
-  const confirmKeyAction = switchingToKey
-    ? '使用环境变量并切换计费？'
-    : '清除已保存的 API Key？';
+  const providerName = endpoint
+    ? `「${endpoint.name}」`
+    : ` ${aiProviderLabel(providerId, status.customEndpoints)} `;
+  const environment = credentials?.envVarName ?? '环境变量';
+  // A configuration change from another window invalidates the open prompt.
+  const target = endpoint
+    ? `${endpoint.id}:${endpoint.name}:${endpoint.baseURL}:${credentials?.hasStoredKey}`
+    : providerId;
+  const endpointIdentity = endpoint && (
+    <span>
+      {endpoint.baseURL}（{endpoint.id}）
+    </span>
+  );
+  const draftWarning = keyDraft && <span>尚未保存的 API Key 也会清空。</span>;
   return (
     <div className="flex flex-col gap-4 p-1">
       {status.isConfigured ? null : (
@@ -318,7 +419,7 @@ export const BuiltinModelSettings = ({
               {switchingToKey
                 ? '切换会移除本机的订阅授权，并改用提供商的 API 计费。'
                 : credentials?.hasEnvKey
-                  ? `已检测到 ${credentials.envVarName}，可直接测试。`
+                  ? `已检测到 ${environment}，可直接测试。`
                   : '密钥按提供商单独保存。'}
               {status.credentialsPersisted
                 ? ''
@@ -328,10 +429,7 @@ export const BuiltinModelSettings = ({
               <div className="relative min-w-36 flex-1">
                 <Input
                   id={`${id}-key`}
-                  ref={(element) => {
-                    keyField.current = element;
-                    key.ref(element);
-                  }}
+                  ref={key.ref}
                   name={key.name}
                   className="w-full pe-8"
                   type={showKey ? 'text' : 'password'}
@@ -383,59 +481,40 @@ export const BuiltinModelSettings = ({
                   ? credentials?.hasEnvKey
                   : credentials?.hasStoredKey
               ) ? (
-                <Popover key={providerId}>
-                  <PopoverTrigger asChild>
-                    <Button type="button" variant="ghost" disabled={busy}>
-                      {switchingToKey ? '使用环境变量' : '清除'}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    side="top"
-                    align="end"
-                    onCloseAutoFocus={(event) => {
-                      if (!cleared.current) return;
-                      cleared.current = false;
-                      event.preventDefault();
-                      focusAfterClear.current =
-                        keyField.current?.disabled === true;
-                      if (!focusAfterClear.current) keyField.current?.focus();
-                    }}
-                    aria-labelledby={`${id}-confirm-key`}
-                  >
-                    <p
-                      id={`${id}-confirm-key`}
-                      className="px-1 text-xs font-semibold"
-                    >
-                      {confirmKeyAction}
-                    </p>
-                    <p className="px-1 pt-1 text-[11px] text-muted-foreground">
-                      {switchingToKey
-                        ? `切换后会移除本机订阅授权，改用 ${credentials?.envVarName} 按 API 用量计费。`
-                        : '清除后需重新填写密钥才能使用此提供商。'}
-                    </p>
-                    <div className="flex justify-end gap-1 pt-2">
-                      <PopoverClose asChild>
-                        <Button type="button" size="xs" variant="ghost">
-                          取消
-                        </Button>
-                      </PopoverClose>
-                      <PopoverClose asChild>
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="destructive"
-                          disabled={busy}
-                          onClick={() => {
-                            cleared.current = true;
-                            void saveKey(null);
-                          }}
-                        >
-                          {switchingToKey ? '确认切换' : '确认清除'}
-                        </Button>
-                      </PopoverClose>
-                    </div>
-                  </PopoverContent>
-                </Popover>
+                <ProviderConfirmation
+                  key={`${target}:${switchingToKey}:${environment}`}
+                  trigger={switchingToKey ? '使用环境变量' : '清除本机密钥'}
+                  title={
+                    switchingToKey
+                      ? '使用环境变量并切换计费？'
+                      : `清除${providerName}的本机 API Key？`
+                  }
+                  confirm={switchingToKey ? '确认切换' : '确认清除'}
+                  busy={busy}
+                  onOpen={() => setShowKey(false)}
+                  onConfirm={() => void saveKey(null)}
+                  onConfirmedClose={() => focusWhenReady('key')}
+                >
+                  {endpointIdentity}
+                  {switchingToKey ? (
+                    <span>
+                      切换后会移除{providerName}的本机订阅授权，改用{' '}
+                      {environment} 按 API 用量计费。
+                    </span>
+                  ) : (
+                    <>
+                      <span>
+                        只清除本机保存的密钥，不会撤销提供商处的密钥，也不会删除环境变量。
+                      </span>
+                      <span className="text-muted-foreground">
+                        {credentials?.hasEnvKey
+                          ? `清除后仍可使用 ${environment} 中的密钥。`
+                          : '要再次使用此密钥，需要重新输入。'}
+                      </span>
+                    </>
+                  )}
+                  {draftWarning}
+                </ProviderConfirmation>
               ) : null}
             </div>
             {keyState.error ? (
@@ -567,27 +646,24 @@ export const BuiltinModelSettings = ({
                   >
                     编辑端点
                   </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() =>
-                      void run('delete', async () => {
-                        const saved =
-                          await api.deleteCustomEndpoint(providerId);
-                        onStatus(saved);
-                        form.resetField(keyPath, { defaultValue: '' });
-                        selectProvider(
-                          saved.activeProviderId ?? 'openai',
-                          saved,
-                        );
-                        return { tone: 'success', title: '已删除自定义端点。' };
-                      })
-                    }
+                  <ProviderConfirmation
+                    key={target}
+                    trigger="移除端点"
+                    title={`移除自定义端点${providerName}？`}
+                    confirm="确认移除"
+                    busy={busy}
+                    onOpen={() => setShowKey(false)}
+                    onConfirm={removeEndpoint}
+                    onConfirmedClose={() => focusWhenReady('provider')}
                   >
-                    移除端点
-                  </Button>
+                    {endpointIdentity}
+                    <span>
+                      将从本机移除该端点的配置
+                      {credentials?.hasStoredKey ? '和已保存的密钥' : ''}。
+                      要再次使用，需要重新添加端点。
+                    </span>
+                    {draftWarning}
+                  </ProviderConfirmation>
                 </>
               ) : null}
             </div>

@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
   aiConfigStatus,
@@ -40,6 +41,34 @@ const status = aiConfigStatus({
     },
   ],
 });
+const withGateway: AiConfigStatus = {
+  ...status,
+  activeProviderId: 'team',
+  activeModelId: 'gateway-model',
+  activeModelName: 'Gateway',
+  availableModels: [
+    ...status.availableModels,
+    {
+      provider: 'team',
+      id: 'gateway-model',
+      name: 'Gateway',
+      thinkingLevels: ['off'],
+    },
+  ],
+  providerCredentials: [
+    ...status.providerCredentials,
+    { providerId: 'team', hasStoredKey: true, hasEnvKey: false },
+  ],
+  customEndpoints: [
+    {
+      id: 'team',
+      name: '团队网关',
+      baseURL: 'https://gateway.example.org/v1',
+      api: 'openai-completions',
+      modelIds: ['gateway-model'],
+    },
+  ],
+};
 const setup = (configuration = status) => {
   const api = installDesktopApi().aiConfig;
   const onClose = vi.fn();
@@ -48,6 +77,7 @@ const setup = (configuration = status) => {
   api.selectModel = vi.fn(async () => configuration);
   api.saveProviderKey = vi.fn(async () => configuration);
   api.saveCustomEndpoint = vi.fn(async () => configuration);
+  api.deleteCustomEndpoint = vi.fn(async () => status);
   api.testConnection = vi.fn(async () => ({ success: true, latencyMs: 142 }));
   const modal = (configuration: AiConfigStatus) => (
     <SettingsModal
@@ -290,16 +320,16 @@ describe('subscription authentication', () => {
     const switchToEnv = screen.getByRole('button', { name: '使用环境变量' });
     fireEvent.click(switchToEnv);
     const dialogName = '使用环境变量并切换计费？';
-    fireEvent.click(
-      within(screen.getByRole('dialog', { name: dialogName })).getByRole(
-        'button',
-        { name: '取消' },
-      ),
+    const dialog = screen.getByRole('alertdialog', { name: dialogName });
+    expect(dialog).toHaveAccessibleDescription(
+      /移除 OpenAI 的本机订阅授权.*OPENAI_API_KEY.*按 API 用量计费/,
     );
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(switchToEnv).toHaveFocus());
     expect(api.saveProviderKey).not.toHaveBeenCalled();
     fireEvent.click(switchToEnv);
     fireEvent.click(
-      within(screen.getByRole('dialog', { name: dialogName })).getByRole(
+      within(screen.getByRole('alertdialog', { name: dialogName })).getByRole(
         'button',
         { name: '确认切换' },
       ),
@@ -597,16 +627,176 @@ describe('managed AI settings', () => {
     });
   });
 
+  it('names the endpoint and its local impact, and only removes it after explicit keyboard confirmation', async () => {
+    const user = userEvent.setup();
+    const { api, onStatus, updateStatus, onClose } = setup(withGateway);
+    onStatus.mockImplementation(updateStatus);
+    const provider = screen.getByRole('combobox', { name: '模型提供商' });
+    const remove = screen.getByRole('button', { name: '移除端点' });
+    await user.click(remove);
+    const dialog = screen.getByRole('alertdialog', {
+      name: '移除自定义端点「团队网关」？',
+    });
+    expect(dialog).toHaveAccessibleDescription(
+      /https:\/\/gateway\.example\.org\/v1.*team.*本机.*配置和已保存的密钥.*重新添加端点/,
+    );
+    expect(within(dialog).getByRole('button', { name: '取消' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(remove).toHaveFocus());
+    expect(onClose).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}{Enter}');
+    await waitFor(() => expect(remove).toHaveFocus());
+    expect(api.deleteCustomEndpoint).not.toHaveBeenCalled();
+    expect(onStatus).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}{Tab}');
+    expect(screen.getByRole('button', { name: '确认移除' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('已删除自定义端点。')).toBeVisible();
+    expect(api.deleteCustomEndpoint).toHaveBeenCalledExactlyOnceWith('team');
+    expect(api.saveProviderKey).not.toHaveBeenCalled();
+    expect(api.selectModel).not.toHaveBeenCalled();
+    expect(provider).toHaveTextContent('OpenAI');
+    await waitFor(() => expect(provider).toHaveFocus());
+    expect(remove).not.toBeInTheDocument();
+  });
+
+  it('dismisses stale confirmations when the provider or endpoint changes', async () => {
+    const { api, updateStatus } = setup(withGateway);
+    fireEvent.click(screen.getByRole('button', { name: '移除端点' }));
+    expect(screen.getByRole('alertdialog')).toBeVisible();
+    updateStatus({
+      ...withGateway,
+      customEndpoints: [
+        {
+          ...withGateway.customEndpoints[0],
+          baseURL: 'https://new.example.org',
+        },
+      ],
+    });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '清除本机密钥' }));
+    expect(
+      screen.getByRole('alertdialog', {
+        name: '清除「团队网关」的本机 API Key？',
+      }),
+    ).toHaveAccessibleDescription(/https:\/\/new\.example\.org/);
+    updateStatus({
+      ...withGateway,
+      activeProviderId: status.activeProviderId,
+      activeModelId: status.activeModelId,
+      activeModelName: status.activeModelName,
+    });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(api.deleteCustomEndpoint).not.toHaveBeenCalled();
+    expect(api.saveProviderKey).not.toHaveBeenCalled();
+  });
+
+  it('does not claim an unsaved endpoint key was stored and keeps the draft after failed removal', async () => {
+    const { api, onStatus } = setup({
+      ...withGateway,
+      providerCredentials: [
+        { providerId: 'team', hasStoredKey: false, hasEnvKey: false },
+      ],
+    });
+    const draft = 'fixture-private-draft';
+    vi.mocked(api.deleteCustomEndpoint).mockRejectedValueOnce(new Error(draft));
+    const key = screen.getByLabelText('API Key');
+    fireEvent.change(key, { target: { value: draft } });
+    fireEvent.click(screen.getByRole('button', { name: '显示 API Key' }));
+    fireEvent.click(screen.getByRole('button', { name: '移除端点' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).not.toHaveTextContent('和已保存的密钥');
+    expect(dialog).not.toHaveTextContent(draft);
+    expect(dialog).toHaveTextContent('尚未保存的 API Key 也会清空');
+    expect(key).toHaveAttribute('type', 'password');
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认移除' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法移除端点');
+    expect(document.body).not.toHaveTextContent(draft);
+    expect(key).toHaveValue(draft);
+    expect(onStatus).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '移除端点' })).toBeEnabled();
+  });
+
+  it('distinguishes a stored key from the environment and never sends or reveals the draft on clear', async () => {
+    const user = userEvent.setup();
+    const config = subscriptionStatus('signed-out', false);
+    const { api, onStatus, updateStatus, onClose } = setup(config);
+    onStatus.mockImplementation(updateStatus);
+    vi.mocked(api.saveProviderKey).mockResolvedValue({
+      ...config,
+      providerCredentials: [
+        {
+          ...config.providerCredentials[0],
+          hasStoredKey: false,
+          maskedKey: undefined,
+        },
+      ],
+    });
+    const draft = 'private-fixture-value';
+    const key = screen.getByLabelText(/^API Key ·/);
+    fireEvent.change(key, { target: { value: draft } });
+    const clear = screen.getByRole('button', { name: '清除本机密钥' });
+    await user.click(clear);
+    const dialog = screen.getByRole('alertdialog', {
+      name: '清除 OpenAI 的本机 API Key？',
+    });
+    expect(dialog).toHaveAccessibleDescription(/仍可使用 OPENAI_API_KEY/);
+    expect(dialog).not.toHaveTextContent(/重新输入|1234|private-fixture-value/);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(clear).toHaveFocus());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(key).toHaveValue(draft);
+    expect(api.saveProviderKey).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}{Tab}{Enter}');
+    expect(api.saveProviderKey).toHaveBeenCalledExactlyOnceWith({
+      providerId: 'openai',
+      apiKey: null,
+    });
+    await waitFor(() => expect(key).toHaveFocus());
+    expect(key).toHaveValue('');
+    expect(clear).not.toBeInTheDocument();
+    expect(screen.getByText(/已检测到 OPENAI_API_KEY/)).toBeVisible();
+  });
+
+  it('keeps the selected provider and draft on a rejected clear and does not display private errors', async () => {
+    const { api, onStatus } = setup(withGateway);
+    const result = Promise.withResolvers<AiConfigStatus>();
+    vi.mocked(api.saveProviderKey).mockReturnValueOnce(result.promise);
+    const draft = 'private-test-draft';
+    const key = screen.getByLabelText('API Key');
+    fireEvent.change(key, { target: { value: draft } });
+    const clear = screen.getByRole('button', { name: '清除本机密钥' });
+    fireEvent.click(clear);
+    fireEvent.click(screen.getByRole('button', { name: '确认清除' }));
+    expect(clear).toBeDisabled();
+    expect(api.saveProviderKey).toHaveBeenCalledExactlyOnceWith({
+      providerId: 'team',
+      apiKey: null,
+    });
+    await act(() => result.reject(new Error(draft)));
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法清除');
+    expect(document.body).not.toHaveTextContent(draft);
+    expect(onStatus).not.toHaveBeenCalled();
+    expect(api.deleteCustomEndpoint).not.toHaveBeenCalled();
+    expect(key).toHaveValue(draft);
+    expect(clear).toBeEnabled();
+    await waitFor(() => expect(key).toHaveFocus());
+  });
+
   it('offers separate clear and recovery actions', async () => {
     const { api } = setup({ ...status, error: '无法读取配置' });
     expect(screen.getByRole('alert')).toHaveTextContent('无法读取配置');
-    const clear = screen.getByRole('button', { name: '清除' });
+    const clear = screen.getByRole('button', { name: '清除本机密钥' });
     fireEvent.click(clear);
-    const confirmation = screen.getByRole('dialog', {
-      name: '清除已保存的 API Key？',
+    const confirmation = screen.getByRole('alertdialog', {
+      name: '清除 OpenAI 的本机 API Key？',
     });
+    expect(confirmation).toHaveAccessibleDescription(
+      /只清除本机保存的密钥.*不会撤销提供商处的密钥.*不会删除环境变量.*重新输入/,
+    );
     expect(api.saveProviderKey).not.toHaveBeenCalled();
     fireEvent.click(within(confirmation).getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(clear).toHaveFocus());
     expect(api.saveProviderKey).not.toHaveBeenCalled();
     fireEvent.click(clear);
     fireEvent.click(screen.getByRole('button', { name: '确认清除' }));

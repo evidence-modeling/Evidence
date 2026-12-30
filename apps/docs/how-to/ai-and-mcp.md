@@ -37,6 +37,8 @@ covers:
 
 ::: info 凭据与配置存储位置
 Pi 的配置保存在应用数据目录下的 `pi-agent/`。桌面端使用 Electron `safeStorage` 加密保存 API Key 和订阅凭据；若系统密钥环不可用，凭据只保留在内存中，退出应用后需重新配置。
+
+「清除本机密钥」不会撤销提供商处的密钥，也不删除环境变量。「移除端点」会同时移除该端点的本机配置和已保存的密钥。确认前请核对提供商名称或端点地址；点「取消」或按 Esc 不会删除。
 :::
 
 ## 通过 MCP 连接 Cursor 或 Claude Desktop {#connect-mcp-clients}

@@ -37,6 +37,8 @@ covers:
 
 ::: info Credential & Config Storage
 Pi configuration lives under `pi-agent/` in the Electron `userData` directory. The app encrypts API keys and subscription credentials with Electron `safeStorage`. Without an OS keyring, credentials stay in memory only until the app exits.
+
+**清除本机密钥** removes only the local copy. It does not revoke a provider key or delete environment variables. **移除端点** removes the endpoint configuration and its saved key from this computer. Check the provider or endpoint before confirming. Cancel or press Esc to keep it.
 :::
 
 ## Connect Cursor or Claude Desktop {#connect-mcp-clients}
