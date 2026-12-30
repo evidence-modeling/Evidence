@@ -33,6 +33,7 @@ export interface StoryRehearsalOptions extends OfflineStoryOptions {
   onPrepared?: (
     inputs: OfflineStoryOptions['inputs'],
     templateIds: ReadonlyMap<string, string>,
+    runtime: FulfillmentRuntime,
   ) => void;
   /** Observe the fully materialized orchestration step during acceptance compilation. */
   onStep?: (
@@ -198,7 +199,11 @@ export function rehearseStory(
       'provenance' in story && story.provenance === 'simulation';
     if (simulatedStory) result.provenance = 'simulation';
     session.loadSeeds();
-    options.onPrepared?.(available.options.inputs, available.templateIds);
+    options.onPrepared?.(
+      available.options.inputs,
+      available.templateIds,
+      session.fulfillment,
+    );
     const handle = (context: BusinessStoryStepContext) => {
       cursor.context = context;
       const effects: OfflineStepEffects = {};

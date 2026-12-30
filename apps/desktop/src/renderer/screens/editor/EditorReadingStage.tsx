@@ -134,6 +134,7 @@ export function EditorReadingStage(props: ReadingProps) {
               props.annotations.showLocatedStory();
           }}
           sourceStepRefs={sourceStepRefs}
+          clearSourceFilter={props.search.clearSourceFilter}
           storyMenuItems={storyMenuItems}
           storyToolEditor={storyToolEditor}
           nextQuestion={nextQuestion}

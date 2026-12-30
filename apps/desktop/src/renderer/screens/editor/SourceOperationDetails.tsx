@@ -17,6 +17,25 @@ function occurrence(op: Operation, ref: string) {
     : `${op.sceneId}#${local}`;
 }
 
+export function businessBasis(op: Operation, lines: readonly SourceLine[]) {
+  const { step } = op;
+  const refs = new Set<string>();
+  const add = (ref?: string) => {
+    if (ref) refs.add(occurrence(op, ref));
+  };
+  if (step.operation === 'issue') step.basedOn?.forEach(add);
+  if ('uses' in step) Object.values(step.uses ?? {}).forEach(add);
+  if ('parentRef' in step) add(step.parentRef);
+  if ('targetRef' in step) add(step.targetRef);
+  if ('entitlementRef' in step) add(step.entitlementRef);
+  return lines.filter(
+    (line): line is SourceLine & { operation: Operation } =>
+      !!line.operation &&
+      line.operation.sequence < op.sequence &&
+      refs.has(line.key),
+  );
+}
+
 function deliveryLinks(
   graph: DomainGraph,
   steps: ReadonlyMap<string, Operation>,

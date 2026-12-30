@@ -21,6 +21,7 @@ import { prepareAggregateRuntime } from '../runtime/aggregateRuntime.js';
 import { prepareFulfillmentRuntime } from '../runtime/fulfillmentRuntime.js';
 import type {
   DispatchCommand,
+  DeliverySource,
   FulfillmentRuntime,
   EvidenceFactInstance,
   EvidenceFactSeed,
@@ -75,6 +76,7 @@ export interface OfflineStoryOptions {
     context: BusinessStoryStepContext,
     command: DispatchCommand,
     runtime: FulfillmentRuntime,
+    delivery: DeliverySource,
   ) => void;
   inputs?: Readonly<Record<string, RehearsalSeed>>;
   /** Additional existing records, including parents and candidates for list queries. */
@@ -769,7 +771,7 @@ export function createOfflineStorySession(
     effects.actor =
       source?.step.actorInstanceName ?? actorOf(context, step.actorRef);
     effects.command = command;
-    options.beforeIssue?.(context, command, fulfillment);
+    options.beforeIssue?.(context, command, fulfillment, aggregate);
     const result = fulfillment.dispatch(command, aggregate);
     effects.status = result.status;
     if (!result.ok) return rejection(step, result);

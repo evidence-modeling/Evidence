@@ -26,7 +26,10 @@ import { sourceTimeline } from './sourceTimeline';
 import type { WorkbenchChain } from './useWorkbenchChain';
 import type { WorkbenchHealth } from './useWorkbenchHealth';
 import { expectedStoryRejectionStatus } from '@evidence/schema';
-import { SourceOperationDetails } from './SourceOperationDetails';
+import {
+  businessBasis,
+  SourceOperationDetails,
+} from './SourceOperationDetails';
 import { deliverySourceRefs } from '@evidence/desktop-feature-delivery';
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorSurfaces } from './useEditorSurfaces';
@@ -71,6 +74,7 @@ export function SourceStoryCards({
   storyToolEditor,
   nextQuestion,
   sourceStepRefs,
+  clearSourceFilter,
   debug,
   health,
   onViewConcept,
@@ -87,6 +91,7 @@ export function SourceStoryCards({
   storyToolEditor: ReactNode;
   nextQuestion: ReactNode;
   sourceStepRefs?: ReadonlySet<string>;
+  clearSourceFilter: () => void;
   debug: WorkbenchChain;
   health: WorkbenchHealth;
 }) {
@@ -137,6 +142,8 @@ export function SourceStoryCards({
     )?.focus();
   }, [cursor, fieldName]);
   function choose(line?: SourceLine) {
+    if (line && sourceStepRefs && !sourceStepRefs.has(line.key))
+      clearSourceFilter();
     setCollapsed(false);
     if (line !== active) sources.focusLine(line);
     if (!line) heading.current?.focus();
@@ -236,30 +243,38 @@ export function SourceStoryCards({
         role="group"
         aria-label="本句依据"
       >
-        {(technical ? [line] : sources.lines)
-          .filter((item) => item.sectionId === line.sectionId && item.operation)
-          .map((item) => {
-            const basis = item.operation!;
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <span className="text-xs text-muted-foreground">
+            {technical
+              ? op.story.type === 'domain_story'
+                ? '领域资源'
+                : '履约凭证'
+              : '这一步'}
+          </span>
+          <button
+            type="button"
+            className="font-medium hover:underline"
+            onClick={() => onViewConcept(op.entityId)}
+          >
+            {op.label}
+          </button>
+          <span>
+            {op.actor} · {op.step.activity}
+          </span>
+        </div>
+        {!technical &&
+          businessBasis(op, sources.lines).map((item) => {
+            const basis = item.operation;
             return (
-              <div
-                key={item.key}
-                className="flex flex-wrap items-baseline gap-x-3"
-              >
-                <span className="text-xs text-muted-foreground">
-                  {basis.story.type === 'domain_story'
-                    ? '领域资源'
-                    : '履约凭证'}
-                </span>
+              <div key={item.key}>
+                <span className="me-3 text-muted-foreground">依据</span>
                 <button
                   type="button"
-                  className="font-medium hover:underline"
-                  onClick={() => onViewConcept(basis.entityId)}
+                  className="text-start text-primary hover:underline"
+                  onClick={() => choose(item)}
                 >
-                  {basis.label}
+                  第 {basis.sequence} 步 · {basis.actor} · {basis.label}
                 </button>
-                <span>
-                  {basis.actor} · {basis.step.activity}
-                </span>
               </div>
             );
           })}
@@ -398,6 +413,7 @@ export function SourceStoryCards({
         receipt={scene}
         sequence={op.sequence}
         last={!next?.operation || next.sectionId !== line.sectionId}
+        storyEnd={line === allLines.at(-1)}
         stepKey={line.key}
         actor={op.actor}
         object={op.label}

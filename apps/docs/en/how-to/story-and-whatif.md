@@ -24,13 +24,15 @@ In [Xiqiao Classroom](../concepts/domain-storytelling-and-fm), Lin previews a co
 ## Review a business story sentence by sentence
 
 1. Open the project containing `.evidence/`. **业务视角** (business view) lists only business stories. Read the scenes in order, select a sentence and choose **查看依据** (Show sources).
-2. For “The platform granted Lin access,” compare the domain resource (the reading entitlement) with the fulfillment evidence (the activation receipt). The entitlement identifies who can read which column. The receipt records what the platform confirmed. The receipt alone cannot prove that Lin can retrieve the full article.
+2. For “The platform granted Lin access,” follow the numbered sources back to the specific request, grant or confirmation. Only operations referenced by the selected step are sources, not every document in the scene. The entitlement identifies who can read which column. The receipt records what the platform confirmed. The receipt alone cannot prove that Lin can retrieve the full article.
 3. “Lin thought it over for two days” can be plain narration, with no document or operation. A preview preceding a purchase does not make it a prerequisite.
 4. If a sentence is wrong, describe what happened there. Reviewing the wording does not approve a change, settle assumptions or run a replay. [Check the scope and authorization](./ingestion-and-progressive-modeling) before writing.
 
 ## Trace a scene to system operations
 
-Press `Shift+D` for **工程视角** (engineering view). Inspect the system story used in this scene or open a system story directly. Start here if the project only has system stories. Press `Cmd/Ctrl+I` to inspect upstream sources in the graph.
+Select a step or field and press `Shift+D` for **工程视角** (engineering view). Inspect its system story, field sources and API in place. Choose **查看契约** (View contract) or **查看此步验收** (View acceptance for this step) to inspect that occurrence. Close delivery and press `Shift+D` to return. If the project only has system stories, choose **在工程视角查看操作** (View operations in engineering view). Press `Cmd/Ctrl+I` to inspect upstream sources in the graph.
+
+Use **待讨论** in the inbox to review overdue or incomplete requests and remedies. Recording an answer or asking for a read-only review does not edit the model. Choose **按此修订** to propose a change, check its scope and complete any required approval. Recheck after saving and handle remaining exceptions separately. An empty inbox does not mean delivery checks passed.
 
 | Story              | What to check                                                                                                                                                                                   |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

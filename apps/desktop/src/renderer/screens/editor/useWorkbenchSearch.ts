@@ -156,6 +156,7 @@ export function useWorkbenchSearch({
     supportService,
     supportCredential,
     storySearchIndex,
+    clearSourceFilter,
     openSource,
     openSearchResult,
   };

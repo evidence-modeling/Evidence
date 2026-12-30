@@ -266,6 +266,7 @@ export function BusinessChangesTable({
 export const StorySceneSheet = ({
   scene,
   compact = false,
+  storyEnd = !scene.expectation,
   selectedField,
   onSelectField,
   engineering = false,
@@ -290,6 +291,7 @@ export const StorySceneSheet = ({
 }: {
   scene: StoryScene;
   compact?: boolean;
+  storyEnd?: boolean;
   selectedField?: string;
   onSelectField?: (fieldName: string) => void;
   engineering?: boolean;
@@ -866,7 +868,7 @@ export const StorySceneSheet = ({
           )}
         </article>
       </Card>
-      {onSelectField && (
+      {onSelectField && (scene.expectation || storyEnd || onTrace) && (
         <div className="flex min-h-control-xs flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <p className="flex min-w-0 items-center gap-2 wrap-anywhere">
             <Route aria-hidden="true" className="size-3.5 shrink-0" />

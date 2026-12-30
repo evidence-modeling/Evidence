@@ -350,7 +350,7 @@ it('executes a mixed issuance and query once, in source order, preserving asynch
   );
 });
 
-it('shares the issued evidence and the exact aggregate across system boundaries', () => {
+function boundPayment() {
   const model = createAcceptanceModel();
   model.readStories = [];
   const catalog = createCatalogModel();
@@ -365,6 +365,79 @@ it('shares the issued evidence and the exact aggregate across system boundaries'
   const signed = payment.steps[0]!;
   if (signed.operation !== 'issue') throw new Error('Expected issue');
   signed.uses = { book: 'input.book' };
+  set.domainStories[0]!.steps.length = 1;
+  const charge = {
+    ...publish,
+    kind: 'fulfillment' as const,
+    storyRef: payment.id,
+    id: 'charge',
+    bindings: { book: 'catalog#new' },
+  };
+  return { model, set, payment, charge };
+}
+
+it('runs a bound guard at the selected agreement, not at a later paid state', () => {
+  const { model, set, payment, charge } = boundPayment();
+  const [signed, request, receipt] = payment.steps;
+  if (request?.operation !== 'issue') throw Error('Expected request');
+  payment.steps.push({
+    ...request,
+    id: 'next-order',
+    sequence: 4,
+    values: { ...request.values, id: 'request-002', quantity: 20 },
+    basedOn: [receipt!.id],
+  });
+  const example = {
+    id: 'unpaid',
+    title: '未付款就追加订购',
+    storyId: payment.id,
+    atStepId: 'next-order',
+    basedOn: [signed!.id],
+  };
+  model.rules.push({
+    type: 'rule',
+    id: 'rule.previous-payment',
+    kind: 'precondition',
+    label: '前一笔付款',
+    description: '超过十件需要前一笔付款凭证',
+    contextRef: model.stories[0]!.primaryContextRef,
+    trigger: { event: 'before_emit', subjectRef: request.evidenceRef },
+    bindings: {
+      request: { ref: request.evidenceRef },
+      receipts: { ref: receipt!.evidenceRef, cardinality: 'many' },
+    },
+    expression: 'request.quantity <= 10 || size(receipts) > 0',
+    resultType: 'bool',
+    counterexamples: [example],
+  });
+  set.businessStories.push({ ...story, scenes: [publish, charge] });
+  applyStorySources(model, set);
+  const rejected = compile(model, story.id).flows.find(
+    (flow) => flow.counterexample?.counterexampleId === 'unpaid',
+  );
+  expect(rejected?.counterexample).toMatchObject({
+    sourceFlowId: story.id,
+    sourceStepRef: `${story.id}/charge#next-order`,
+  });
+  expect(rejected?.steps.map((step) => step.ref)).toEqual([
+    `${story.id}/catalog#new-discover`,
+    `${story.id}/catalog#new`,
+    `${story.id}/charge#signed`,
+    `${rejected!.id}#reject`,
+  ]);
+  expect(rejected?.steps.at(-1)).toMatchObject({
+    status: 409,
+    basedOn: [`${story.id}/charge#signed`],
+    assertions: { '$.failedRuleRef': 'rule.previous-payment' },
+  });
+  example.basedOn = [receipt!.id];
+  expect(() => compile(model, story.id)).toThrow(
+    'runtime accepted the counterexample',
+  );
+});
+
+it('shares the issued evidence and the exact aggregate across system boundaries', () => {
+  const { model, set, payment, charge } = boundPayment();
   const confirmation = payment.steps[2]!;
   set.domainStories.push({
     ...inspect,
@@ -383,18 +456,11 @@ it('shares the issued evidence and the exact aggregate across system boundaries'
       },
     ],
   });
-  set.domainStories[0]!.steps.length = 1;
   set.businessStories.push({
     ...story,
     scenes: [
       publish,
-      {
-        ...publish,
-        kind: 'fulfillment',
-        storyRef: payment.id,
-        id: 'charge',
-        bindings: { book: 'catalog#new' },
-      },
+      charge,
       {
         ...publish,
         storyRef: 'verify-payment',

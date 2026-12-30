@@ -124,8 +124,15 @@ describe('source story reading', () => {
     fireEvent.click(first!);
     fireEvent.click(reading.getByRole('button', { name: '查看依据' }));
     const sources = within(reading.getByRole('group', { name: '本句依据' }));
-    expect(sources.getByText('领域资源')).toBeVisible();
+    expect(
+      sources.queryByText(/领域资源|履约凭证|查找出版方|交付请求/),
+    ).toBeNull();
     expect(sources.getByRole('button', { name: '采购协议' })).toBeVisible();
+    const [confirmed] = reading.getAllByRole('button', {
+      name: /确认交付确认/,
+    });
+    fireEvent.click(confirmed!);
+    expect(reading.queryByText('故事已结束')).toBeNull();
     fireEvent.click(again!);
     expect(acts.getByRole('button', { name: /追加订购/ })).toHaveAttribute(
       'aria-current',
@@ -161,6 +168,28 @@ describe('source story reading', () => {
         },
       }),
     );
+    expect(api.calls.persistence).toHaveLength(0);
+  });
+
+  it('follows only the signed agreement for the repeated request in business view', async () => {
+    const { api, requests } = project();
+    const reading = within(
+      await screen.findByRole('region', { name: '业务故事复述' }),
+    );
+    const [, request] = reading.getAllByRole('button', {
+      name: /发起交付请求/,
+    });
+    fireEvent.click(request!);
+    fireEvent.click(reading.getByRole('button', { name: '查看依据' }));
+    const basis = within(reading.getByRole('group', { name: '本句依据' }));
+    expect(basis.queryByText(/交付确认|领域资源|履约凭证/)).toBeNull();
+    fireEvent.click(basis.getByRole('button', { name: /第 5 步.*采购协议/ }));
+    expect(
+      reading
+        .getByRole('article', { name: '业务单据' })
+        .closest('[data-story-step]'),
+    ).toHaveAttribute('data-story-step-key', 'again#step-1');
+    expect(requests.starts).toHaveLength(0);
     expect(api.calls.persistence).toHaveLength(0);
   });
 
@@ -475,6 +504,16 @@ describe('source story reading', () => {
       await screen.findByRole('region', { name: '业务故事复述' }),
     );
     expect(reading.queryByText('entitlement.id == actor')).toBeNull();
+    fireEvent.click(reading.getByRole('button', { name: /试读正文/ }));
+    fireEvent.click(reading.getByRole('button', { name: '查看依据' }));
+    const basis = within(reading.getByRole('group', { name: '本句依据' }));
+    expect(basis.getAllByRole('button', { name: /第 \d+ 步/ })).toHaveLength(2);
+    fireEvent.click(basis.getAllByRole('button', { name: /第 \d+ 步/ })[0]!);
+    expect(
+      reading
+        .getByRole('button', { expanded: true, name: 'new' })
+        .closest('[data-story-step]'),
+    ).toHaveAttribute('data-story-step-key', 'repeat#new');
     await showEngineering();
     const engineering = within(
       screen.getByRole('region', { name: '业务故事复述' }),

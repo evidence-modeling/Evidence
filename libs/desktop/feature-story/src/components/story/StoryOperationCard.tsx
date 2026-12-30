@@ -20,6 +20,7 @@ export function StoryOperationCard({
   receipt,
   sequence,
   last,
+  storyEnd,
   stepKey,
   actor,
   verb,
@@ -38,6 +39,7 @@ export function StoryOperationCard({
   receipt?: StoryScene;
   sequence: number;
   last: boolean;
+  storyEnd: boolean;
   stepKey: string;
   actor: string;
   verb: string;
@@ -113,6 +115,7 @@ export function StoryOperationCard({
           {receipt && (
             <StorySceneSheet
               compact
+              storyEnd={storyEnd}
               scene={receipt}
               systemFieldsExpanded={
                 systemOpen ||

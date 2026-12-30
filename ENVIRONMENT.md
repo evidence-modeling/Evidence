@@ -36,16 +36,16 @@ for the Langfuse and OTLP settings.
 
 The [C4 model](docs/architecture/likec4.config.json) describes runtime containers and shared library responsibilities. See the [Architecture Overview](https://evidence-modeling.github.io/Evidence/en/architecture/) or run `pnpm graph` for the current Nx dependency graph.
 
-There is no skill tree. The agent's instructions are code, and the data they
-used to point at belongs to the library that consumes it:
+The Business Modeling Skill ships with Evidence. It is not loaded from the
+user's project. Pi runs with `noSkills: true` and worktree prompt and extension
+discovery disabled. Use `read_guide` without a path for the built-in index,
+then request a page such as `methods/first-draft` or `patterns/pricing`.
 
-| What the agent or a generator needs | Where it lives                                                |
-| ----------------------------------- | ------------------------------------------------------------- |
-| the prompt the session starts with  | `libs/evidence-agent/src/prompts/`                            |
-| the FM and API JSON Schemas         | `libs/evidence-schema/schemas/`, `libs/evidence-api/schemas/` |
-
-The built-in modeling assistant uses the Pi SDK with `noSkills: true` and
-worktree prompt and extension discovery disabled.
+| What the agent or a generator needs            | Where it lives                                                                                                          |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Per-turn instructions and first-draft context  | `libs/evidence-runtime/src/modeling/agentTurnPreparation.ts`, `agent.ts` and `draftingContext.ts` in the same directory |
+| Published guide paths, content and diagnostics | `libs/evidence-runtime/src/modeling/guide-content.ts`, its `guide-*.ts` imports and `guides.ts`                         |
+| FM and API JSON Schemas                        | `libs/evidence-schema/schemas/`, `libs/evidence-api/schemas/`                                                           |
 
 The checks, derived documents and generators share TypeScript libraries across
 the CLI and desktop. For example:

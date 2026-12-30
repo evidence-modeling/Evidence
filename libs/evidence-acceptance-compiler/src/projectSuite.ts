@@ -48,6 +48,7 @@ import { deriveDomainNegativeFlows } from './deriveDomainNegativeFlows.js';
 import { networkCoverageOf } from './networkCoverage.js';
 import { createHypermediaNavigation } from './hypermediaRequirements.js';
 import { deriveNegativeFlows } from './deriveNegativeFlows.js';
+import { ruleCases } from './ruleCounterexample.js';
 import { deriveHttpFlows } from './deriveHttpFlows.js';
 import { compilerFail, projectStory } from './storyCompiler.js';
 import { bindCompiledExample } from './compiledExamples.js';
@@ -391,6 +392,13 @@ export function projectAcceptanceTests(
   const denials: AcceptanceFlow[] = [];
   if (sceneSources.length && validation.valid) {
     const { bindings: queries } = bindReadStories(model, routes);
+    // Flat and mixed stories already have a standalone rejection replay below.
+    const sceneRules = readinessOnly
+      ? []
+      : ruleCases(model).filter(
+          ({ example }) =>
+            sceneIds.has(example.storyId) && !mixed.has(example.storyId),
+        );
     for (const story of sceneSources) {
       if (storyId !== undefined && !reading && storyId !== story.id) continue;
       const entry = compileSceneFlow(
@@ -406,6 +414,15 @@ export function projectAcceptanceTests(
           asyncPoll: execution.acceptance.asyncPoll,
           examples,
           negative: includeDerivedNegative && !readinessOnly,
+          sceneRules: sceneRules.filter(({ example }) =>
+            story.type === 'business_story'
+              ? story.scenes.some(
+                  (scene) =>
+                    scene.kind === 'fulfillment' &&
+                    scene.storyRef === example.storyId,
+                )
+              : story.id === example.storyId,
+          ),
         },
         storyInputs?.[story.id],
         authorizeEntitlement,

@@ -24,6 +24,8 @@ import { requirementsOf } from './hypermediaRequirements.js';
 import { derivedNegativeContract } from './negativeContracts.js';
 import { expandPath } from './pathValues.js';
 import { problemAssertions } from './problemAssertions.js';
+import { compileRuleRejection, type RuleCase } from './ruleCounterexample.js';
+import { sceneCounterexamples } from './sceneCounterexamples.js';
 import { compilerFail } from './storyCompilationDiagnostics.js';
 import {
   createStoryLineage,
@@ -73,6 +75,7 @@ interface SceneCompilation {
   asyncPoll: AcceptanceExecutionPolicy['acceptance']['asyncPoll'];
   examples: Map<string, CompiledExample>;
   negative: boolean;
+  sceneRules: readonly RuleCase[];
 }
 
 function missingInputs(
@@ -179,6 +182,7 @@ export function compileSceneFlow(
     asyncPoll,
     examples,
     negative,
+    sceneRules,
   }: SceneCompilation,
   inputs?: Readonly<Record<string, RehearsalSeed>>,
   authorizeEntitlement?: StoryRehearsalOptions['authorizeEntitlement'],
@@ -212,6 +216,9 @@ export function compileSceneFlow(
   };
   const byRef = new Map<string, AcceptanceStep>();
   const byInstance = new Map<string, Producer>();
+  const probes = sceneRules.length
+    ? sceneCounterexamples(sceneRules, steps, lineage, byInstance, capture)
+    : undefined;
   const versions = new Map<string, string>();
   const roots = new Map<string, string>();
   const parents = new Map<string, string>();
@@ -228,8 +235,10 @@ export function compileSceneFlow(
   const onPrepared: StoryRehearsalOptions['onPrepared'] = (
     supplied,
     templateIds,
+    runtime,
   ) => {
     templates = templateIds;
+    probes?.checkpoint(runtime);
     if (!supplied || !Object.keys(supplied).length) return;
     const aggregates = aggregateTree(model);
     const byId = new Map(
@@ -304,6 +313,7 @@ export function compileSceneFlow(
     context,
     command,
     runtime,
+    delivery,
   ) => {
     const ref = refOf(context);
     const route =
@@ -351,6 +361,15 @@ export function compileSceneFlow(
       upstream,
       origin,
       byRef,
+    );
+    probes?.probe(
+      ref,
+      origin.storyId,
+      context,
+      command,
+      runtime,
+      delivery,
+      route,
     );
   };
   const onStep: Observer = (context, result, observation) => {
@@ -619,6 +638,7 @@ export function compileSceneFlow(
         );
       }
     }
+    probes?.checkpoint(observation.runtime, item);
     discovery = undefined;
   };
   const replay = rehearseStory(
@@ -667,6 +687,56 @@ export function compileSceneFlow(
     capture,
   );
   const denials: AcceptanceFlow[] = [];
+  function reject(
+    item: AcceptanceStep,
+    id: string,
+    status: number,
+    assertions: AcceptanceStep['assertions'],
+    patch: Partial<AcceptanceStep>,
+    prefix = steps.indexOf(item),
+  ): AcceptanceStep[] {
+    return [
+      ...copyAcceptancePrefix(steps, prefix),
+      {
+        ...item,
+        ref: `${id}#reject`,
+        status,
+        provenance: { ...item.provenance!, purpose: 'negative' },
+        navigation: { kind: 'entry', path: item.route.path },
+        captures: {},
+        assertions,
+        requiredLinkRels: [],
+        forbiddenLinkRels: undefined,
+        responseSchemaRef: undefined,
+        exampleRef: undefined,
+        requiresLocation: undefined,
+        generatedId: undefined,
+        asyncPoll: undefined,
+        ...patch,
+      },
+    ];
+  }
+  for (const { ref, rule, result, prefix, patch } of probes?.results ?? []) {
+    const item = byRef.get(ref)!;
+    const checked = compileRuleRejection(rule, item, result);
+    const id = `${checked.id}__${encodeURIComponent(ref)}`;
+    denials.push({
+      ...flow,
+      id,
+      origin: 'rule_counterexample',
+      tier: 'rule_counterexample',
+      parentFlowId: flow.id,
+      counterexample: { ...checked.counterexample, sourceFlowId: flow.id },
+      steps: reject(
+        item,
+        id,
+        checked.status,
+        checked.assertions,
+        { ...patch, inputs: { ...item.inputs, ...rule.example.inputs } },
+        prefix,
+      ),
+    });
+  }
   for (const [item, actors] of denied) {
     for (const actor of actors) {
       const id = `${source.id}__${encodeURIComponent(item.ref)}__forbidden-${actor}`;
@@ -683,28 +753,11 @@ export function compileSceneFlow(
           sourceStepRef: item.ref,
           distinguishingKey: actor,
         },
-        steps: [
-          ...copyAcceptancePrefix(steps, steps.indexOf(item)),
-          {
-            ...item,
-            ref: `${id}#reject`,
-            actingRoleRef: actor,
-            actor: undefined,
-            recipient: undefined,
-            status: contract.status,
-            provenance: { ...item.provenance!, purpose: 'negative' },
-            navigation: { kind: 'entry', path: item.route.path },
-            captures: {},
-            assertions: problemAssertions(contract),
-            requiredLinkRels: [],
-            forbiddenLinkRels: undefined,
-            responseSchemaRef: undefined,
-            exampleRef: undefined,
-            requiresLocation: undefined,
-            generatedId: undefined,
-            asyncPoll: undefined,
-          },
-        ],
+        steps: reject(item, id, contract.status, problemAssertions(contract), {
+          actingRoleRef: actor,
+          actor: undefined,
+          recipient: undefined,
+        }),
       });
     }
   }
