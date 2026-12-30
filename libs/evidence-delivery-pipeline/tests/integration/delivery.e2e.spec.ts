@@ -1,4 +1,5 @@
 import { readPublishedContract } from '@evidence/api';
+import { digestOf } from '@evidence/model-core';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -12,6 +13,7 @@ import {
 } from '@evidence/acceptance';
 import {
   EVIDENCE_CURIE,
+  excerptOpenApiOperation,
   HAL_MEDIA_TYPE,
   pointerTarget,
 } from '@evidence/api/delivery';
@@ -72,6 +74,7 @@ it('resolves operation and schema references from published cards and runs a pla
       await readFile(path.join(root, indexPaths.manifestFile), 'utf8'),
     );
     const openApi = readPublishedContract(root);
+    if (!openApi) throw new Error('Missing published OpenAPI contract');
     expect(manifest.data.openApi.file).toBe('openapi.json');
     expect(manifest.data.slices.length).toBeGreaterThan(0);
     for (const { file, sliceKey } of manifest.data.slices) {
@@ -80,10 +83,12 @@ it('resolves operation and schema references from published cards and runs a pla
       );
       expect(data.sliceKey).toBe(sliceKey);
       for (const ref of [...data.operations, ...data.supportingReads]) {
-        expect(pointerTarget(openApi, ref.pointer)).toEqual(ref.operation);
-        expect(ref.operation.operationId).toBe(ref.operationId);
-        for (const [pointer, schema] of Object.entries(ref.references))
-          expect(pointerTarget(openApi, pointer)).toEqual(schema);
+        expect(pointerTarget(openApi, ref.pointer)).toMatchObject({
+          operationId: ref.operationId,
+        });
+        expect(digestOf(excerptOpenApiOperation(openApi, ref))).toBe(
+          ref.openApiDigest,
+        );
       }
     }
     server.listen(0, '127.0.0.1');

@@ -937,13 +937,15 @@ function expectUnpublishedReleaseLinks() {
     /delivery\/release|topology\.json/,
   );
   expect(manifest.data.slices.length).toBeGreaterThan(0);
-  for (const { file, sliceKey } of manifest.data.slices) {
+  for (const { file, sliceKey, operations } of manifest.data.slices) {
     const content = readFileSync(path.join(implementationDir, file), 'utf8');
     const { data } = validateImplementationSlice(JSON.parse(content));
     expect(data.sliceKey).toBe(sliceKey);
-    for (const { operation, operationId, pointer } of data.operations) {
+    for (const { operationId, pointer } of data.operations) {
       expect(pointer).toMatch(/^#\/paths\//);
-      expect(operation).toMatchObject({ operationId });
+      expect(operations).toContainEqual(
+        expect.objectContaining({ operationId, pointer }),
+      );
     }
     expect(content).not.toContain('.evidence/delivery/release/');
   }
