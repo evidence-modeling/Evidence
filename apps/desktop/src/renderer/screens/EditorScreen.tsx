@@ -130,7 +130,12 @@ const EditorWorkspace = ({
     surfaces.collapsedContextIds,
   );
   const { state, flush, reloadFromDisk } = session;
-  const sources = useSourceStories(state, surfaces);
+  const [sourceFilter, setSourceFilter] = useState<{
+    flowId: string;
+    revision: number;
+    refs: ReadonlySet<string>;
+  }>();
+  const sources = useSourceStories(state, surfaces, sourceFilter);
   const source = sources.current;
   const graphReading = !source && !sources.empty;
   const storyHandle =
@@ -341,11 +346,8 @@ const EditorWorkspace = ({
   const [sourceReturn, setSourceReturn] = useState<{
     flowId: string;
     stepKey?: string;
-  }>();
-  const [sourceFilter, setSourceFilter] = useState<{
-    flowId: string;
-    revision: number;
-    refs: ReadonlySet<string>;
+    fieldName?: string;
+    origin?: { cursor: typeof sources.cursor };
   }>();
   const readingId = sources.empty ? null : (source?.id ?? selectedFlowId);
   const sourceStepRefs =
@@ -589,13 +591,16 @@ const EditorWorkspace = ({
           modeling={modeling}
           review={review}
           sentenceFocus={
-            sentenceFocus &&
-            sentenceFocus.flowId === workbenchSelection?.flowId &&
-            surfaces.stageView.kind === 'story' &&
-            (source || (!story.loading && !story.stale)) &&
-            !sourceStepRefs
-              ? sentenceFocus
-              : undefined
+            source
+              ? sources.sentenceFocus
+              : sentenceFocus &&
+                  sentenceFocus.flowId === workbenchSelection?.flowId &&
+                  surfaces.stageView.kind === 'story' &&
+                  !sourceStepRefs &&
+                  !story.loading &&
+                  !story.stale
+                ? sentenceFocus
+                : undefined
           }
           scope={{
             handle: state.persistenceId,
@@ -662,25 +667,33 @@ const EditorWorkspace = ({
                   (previous) =>
                     previous ?? {
                       flowId: workbenchSelection.flowId,
-                      stepKey: workbenchSelection.stepRef,
+                      stepKey: source
+                        ? sources.focused?.key
+                        : workbenchSelection.stepRef,
+                      fieldName: source
+                        ? sources.field?.name
+                        : annotations.activeField,
+                      origin: source ? { cursor: sources.cursor } : undefined,
                     },
                 );
               if (location.kind === 'step' || location.kind === 'flow') {
+                const stepKey =
+                  location.kind === 'step' ? location.stepRef : undefined;
+                const fieldName = field.replace(/^(?:values|input)\./, '');
                 if (
                   sources.open(
                     location.flowId,
                     undefined,
-                    location.kind === 'step' ? location.stepRef : undefined,
+                    stepKey,
+                    false,
+                    fieldName,
                   )
                 )
                   return;
                 playback.locate({
                   flowId: location.flowId,
-                  stepKey:
-                    location.kind === 'step' ? location.stepRef : undefined,
-                  fieldName: field.startsWith('values.')
-                    ? field.slice(7)
-                    : field,
+                  stepKey,
+                  fieldName,
                   source: 'receipt',
                 });
               } else if (
@@ -698,14 +711,19 @@ const EditorWorkspace = ({
             onReturn:
               sourceReturn &&
               (() => {
-                if (
-                  !sources.open(
-                    sourceReturn.flowId,
-                    undefined,
-                    sourceReturn.stepKey,
+                const { origin, flowId, stepKey, fieldName } = sourceReturn;
+                if (origin) {
+                  if (
+                    !sources.restore(origin.cursor, flowId, stepKey, fieldName)
                   )
-                )
-                  playback.locate({ ...sourceReturn, source: 'receipt' });
+                    stage.setAnnouncement('原选区已变化，请重新选择故事。');
+                } else
+                  playback.locate({
+                    flowId,
+                    stepKey,
+                    fieldName,
+                    source: 'receipt',
+                  });
                 setSourceReturn(undefined);
               }),
           }}
@@ -770,11 +788,7 @@ const EditorWorkspace = ({
                 </section>
               ) : source ? (
                 <SourceStoryStage
-                  key={JSON.stringify([
-                    source.id,
-                    state.persistenceRevision,
-                    surfaces.canvasLens,
-                  ])}
+                  key={JSON.stringify([source.id, state.persistenceRevision])}
                   sources={sources}
                   surfaces={surfaces}
                   state={state}
@@ -784,7 +798,6 @@ const EditorWorkspace = ({
                   onGraph={(id) =>
                     playback.locate({ flowId: id, source: 'tree' })
                   }
-                  onSentenceFocus={setSentenceFocus}
                   sourceStepRefs={sourceStepRefs}
                   storyMenuItems={storyMenuItems}
                   storyToolEditor={storyToolEditor}

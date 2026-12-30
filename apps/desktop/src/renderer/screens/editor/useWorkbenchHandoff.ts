@@ -51,6 +51,7 @@ export function useWorkbenchHandoff({
     >();
   const glossary = useGlossaryNavigation({
     state,
+    readingSource: canvas.readingSource,
     surfaces,
     playback,
     blocked: modelActionsBlocked,
@@ -64,8 +65,13 @@ export function useWorkbenchHandoff({
   const glossaryQuestion = useGlossaryQuestion({
     state,
     openConversation: modeling.focusComposer,
-    stageDraft: ({ prompt, focus }) =>
-      modeling.stageComposerDraft({ focus, prompt }).accepted,
+    // A dictionary question is scoped by its verified term list, not by an
+    // earlier flow, and accepting its text must not select nodes for editing.
+    stageDraft: ({ prompt, label }) =>
+      modeling.stageComposerDraft(
+        { focus: { kind: 'canvas' }, prompt, readOnly: true },
+        { label, readOnly: true },
+      ).accepted,
     openTerm: glossary.openCitation,
   });
 

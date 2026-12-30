@@ -118,8 +118,24 @@ function sourceLines(
 }
 
 export function useSourceStories(
-  state: EditorSessionState,
-  surfaces: EditorSurfaces,
+  state: Pick<
+    EditorSessionState,
+    'document' | 'graph' | 'persistenceRevision'
+  > & {
+    session: Pick<EditorSessionState['session'], 'clearSelection'>;
+  },
+  surfaces: Pick<
+    EditorSurfaces,
+    | 'sourceCursor'
+    | 'canvasLens'
+    | 'stageView'
+    | 'setSourceCursor'
+    | 'closeDeliveryForAction'
+    | 'showEngineering'
+    | 'exitStageView'
+    | 'clearStoryLocation'
+  >,
+  filter?: { flowId: string; revision: number; refs: ReadonlySet<string> },
 ) {
   const { set, error } = useMemo(() => {
     try {
@@ -167,19 +183,57 @@ export function useSourceStories(
         ? line.key === requested.stepRef
         : line.sectionId === requested.sectionId,
     );
-  // A temporary reading point must never move the editing or approval scope.
+  // Keep the occurrence (not just the reused system step) across lenses.
+  // Reading is independent of the explicit editing and approval selection.
   const [reading, setReading] = useState<{
     cursor: typeof cursor;
-    line?: SourceLine;
+    flowId: string;
+    revision: number;
+    key?: string;
+    fieldName?: string;
   }>();
-  const focused =
-    !engineering &&
+  const point =
     reading &&
     reading.cursor === cursor &&
-    (!reading.line || lines.includes(reading.line))
-      ? reading.line
-      : selected;
-  const sectionId = focused?.sectionId;
+    reading.flowId === current?.id &&
+    reading.revision === state.persistenceRevision
+      ? reading
+      : undefined;
+  const line = point
+    ? lines.find((candidate) => candidate.key === point.key)
+    : selected;
+  const focused =
+    line &&
+    filter &&
+    filter.flowId === current?.id &&
+    filter.revision === state.persistenceRevision &&
+    !filter.refs.has(line.key)
+      ? undefined
+      : line;
+  const operation = focused?.operation;
+  const fieldName = point ? point.fieldName : requested?.fieldName;
+  const field =
+    operation && fieldName
+      ? state.graph.attribute(operation.entityId, fieldName)
+      : undefined;
+  const sentenceFocus = current &&
+    focused && {
+      flowId: current.id,
+      stepRef: operation?.ref,
+      text: focused.text,
+      fieldLabel: field?.label,
+      fieldName: field?.name,
+    };
+  function focusLine(next?: SourceLine, attribute?: string) {
+    if (!current) return;
+    setReading({
+      cursor,
+      flowId: current.id,
+      revision: state.persistenceRevision,
+      key: next?.key,
+      fieldName: attribute,
+    });
+  }
   const stepRef = selected?.operation?.ref;
   const empty =
     stageView.kind === 'story' &&
@@ -194,35 +248,33 @@ export function useSourceStories(
       current ? { flowId: current.id, stepRef } : empty ? null : undefined,
     [current, stepRef, empty],
   );
-  const boundary =
-    focused?.operation?.sequence ?? selected?.operation?.sequence;
-  const rehearsalSteps = useMemo(
-    () =>
-      boundary
-        ? steps.map((step) =>
-            step.sequence > boundary && step.canOmit
-              ? { ...step, canOmit: false }
-              : step,
-          )
-        : steps,
-    [steps, boundary],
-  );
-  function open(
-    id: string,
-    section?: string,
-    ref?: string,
-    fromDelivery = false,
+  const rehearsalSteps = useMemo(() => {
+    if (!focused) return steps;
+    const boundary = focused.operation?.sequence;
+    if (!boundary) return [];
+    return steps.map((step) =>
+      step.sequence > boundary && step.canOmit
+        ? { ...step, canOmit: false }
+        : step,
+    );
+  }, [steps, focused]);
+  function navigate(
+    next: NonNullable<typeof cursor>,
+    fromDelivery: boolean,
+    restorePoint?: { key?: string; fieldName?: string },
   ) {
+    const { id, sectionId: section, stepRef: ref } = next;
     const source = byId.get(id);
     if (
       !source ||
       (!engineering && !fromDelivery && source.type !== 'business_story')
     )
       return false;
-    if (ref || section) {
+    if (ref || section || restorePoint?.key) {
       const candidates =
         source === current ? lines : sourceLines(source, byId, state.graph);
       if (
+        (ref || section) &&
         !candidates.some(
           (line) =>
             (!ref || line.key === ref) &&
@@ -230,6 +282,19 @@ export function useSourceStories(
         )
       )
         return false;
+      if (restorePoint?.key) {
+        const original = candidates.find(({ key }) => key === restorePoint.key);
+        if (
+          !original ||
+          (restorePoint.fieldName &&
+            (!original.operation ||
+              !state.graph.attribute(
+                original.operation.entityId,
+                restorePoint.fieldName,
+              )))
+        )
+          return false;
+      }
     }
     if (fromDelivery) {
       surfaces.closeDeliveryForAction();
@@ -238,9 +303,34 @@ export function useSourceStories(
     if (stageView.kind !== 'story') surfaces.exitStageView();
     surfaces.clearStoryLocation();
     state.session.clearSelection();
-    setReading(undefined);
-    setSourceCursor({ id, sectionId: section, stepRef: ref });
+    setReading(
+      restorePoint && {
+        ...restorePoint,
+        cursor: next,
+        flowId: id,
+        revision: state.persistenceRevision,
+      },
+    );
+    setSourceCursor(next);
     return true;
+  }
+  function open(
+    id: string,
+    sectionId?: string,
+    stepRef?: string,
+    fromDelivery = false,
+    fieldName?: string,
+  ) {
+    return navigate({ id, sectionId, stepRef, fieldName }, fromDelivery);
+  }
+  function restore(
+    origin: typeof requested,
+    flowId: string,
+    key?: string,
+    fieldName?: string,
+  ) {
+    if (origin && origin.id !== flowId) return false;
+    return navigate(origin ?? { id: flowId }, false, { key, fieldName });
   }
   return {
     set,
@@ -248,15 +338,18 @@ export function useSourceStories(
     empty,
     selection,
     focused,
+    field,
+    sentenceFocus,
     rehearsalSteps,
-    focusLine: (line?: SourceLine) => setReading({ cursor, line }),
+    focusLine,
     current,
-    sectionId,
-    stepRef,
+    sectionId: focused?.sectionId,
+    stepRef: operation?.ref,
     selected,
     lines,
     steps,
     open,
+    restore,
     cursor: requested,
   };
 }

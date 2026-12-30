@@ -37,7 +37,7 @@ export interface GlossaryQuestions {
   dismiss: () => void;
   clear: () => void;
   open: (question: GlossaryQuestion) => string | false;
-  stageDraft?: (input: { prompt: string; focus: QuestionFocus }) => boolean;
+  stageDraft?: (input: { prompt: string; label: string }) => boolean;
   isValid: (context: QuestionContext) => boolean;
   beginSend: (context: QuestionContext) => boolean;
   answer: (
@@ -196,7 +196,7 @@ export function useGlossaryQuestion({
         if (
           !stageDraft({
             prompt: context.prefix + question.prompt,
-            focus,
+            label: `当前词条 · ${sources.map(({ label }) => label).join('、')}`,
           })
         )
           return false;

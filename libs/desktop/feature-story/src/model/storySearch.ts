@@ -43,7 +43,13 @@ export interface StorySearchResult {
   };
   destination:
     | { kind: 'flow'; location: Omit<StoryLocation, 'source'> }
-    | { kind: 'source'; id: string; sectionId?: string; stepRef?: string }
+    | {
+        kind: 'source';
+        id: string;
+        sectionId?: string;
+        stepRef?: string;
+        fieldName?: string;
+      }
     | { kind: 'route'; id: string; routeId: string; stepRef: string }
     | { kind: 'support'; serviceId: string; credentialId: string }
     | { kind: 'domain'; id: string; storyId?: string };

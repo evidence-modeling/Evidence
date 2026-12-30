@@ -309,7 +309,7 @@ describe('GlossaryReader', () => {
       screen.queryByRole('heading', { name: '写入目标' }),
     ).not.toBeInTheDocument();
     expect(props.onAskAI).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: '问 AI' }));
+    fireEvent.click(screen.getByRole('button', { name: '先讨论' }));
     expect(props.onAskAI).toHaveBeenCalledWith(
       expect.objectContaining({
         terms: [rule('rule.unverified')],
@@ -321,7 +321,7 @@ describe('GlossaryReader', () => {
     );
     expect(section('规则表达式').getByText('enabled')).toBeVisible();
     expect(
-      screen.queryByRole('button', { name: '问 AI' }),
+      screen.queryByRole('button', { name: '先讨论' }),
     ).not.toBeInTheDocument();
   });
 
@@ -416,7 +416,7 @@ describe('GlossaryReader', () => {
     expect(screen.getAllByRole('button', { name: /链式联调/ })).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: '在画布定位' }));
     expect(props.onLocate).toHaveBeenCalledExactlyOnceWith(contract);
-    fireEvent.click(screen.getByRole('button', { name: '问 AI' }));
+    fireEvent.click(screen.getByRole('button', { name: '先讨论' }));
     expect(props.onAskAI).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         terms: [term],

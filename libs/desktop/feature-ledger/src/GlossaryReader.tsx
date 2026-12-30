@@ -779,7 +779,7 @@ export function GlossaryReader({
               data-glossary-focus="ask"
               onClick={() => onAskAI(question)}
             >
-              问 AI
+              先讨论
             </Button>
           ) : null}
         </div>

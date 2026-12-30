@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -6,10 +7,11 @@ import {
   type ReactNode,
 } from 'react';
 import { Button, toast } from '@evidence/desktop-ui-kit';
+import { StoryVerdict } from '@evidence/desktop-feature-story';
 import {
-  StoryVerdict,
-  type StorySentenceFocus,
-} from '@evidence/desktop-feature-story';
+  formatBusinessQuantity,
+  formatBusinessTimestamp,
+} from '@evidence/model-core';
 import { digestCanonicalJson } from '@evidence/schema';
 import { SourceOperationDetails } from './SourceOperationDetails';
 import { deliverySourceRefs } from '@evidence/desktop-feature-delivery';
@@ -55,12 +57,11 @@ export function SourceStoryStage({
   storyMenuItems,
   storyToolEditor,
   nextQuestion,
-  onSentenceFocus,
   sourceStepRefs,
   onGraph,
   onViewConcept,
 }: {
-  onViewConcept: (id: string) => void;
+  onViewConcept: (id: string, field?: string) => void;
   sources: SourceStories;
   state: EditorSessionState;
   surfaces: EditorSurfaces;
@@ -69,7 +70,6 @@ export function SourceStoryStage({
   storyMenuItems: ReactNode;
   storyToolEditor: ReactNode;
   nextQuestion: ReactNode;
-  onSentenceFocus: (focus?: StorySentenceFocus) => void;
   sourceStepRefs?: ReadonlySet<string>;
   onGraph: (id: string) => void;
 }) {
@@ -80,34 +80,52 @@ export function SourceStoryStage({
     ? sources.lines.filter((line) => sourceStepRefs.has(line.key))
     : sources.lines;
   const [expanded, setExpanded] = useState(false);
-  const active =
-    sources.focused && lines.includes(sources.focused)
-      ? sources.focused
-      : undefined;
+  const active = sources.focused;
   const walking = !!active;
   const activeIndex = active ? lines.indexOf(active) : -1;
   const lineRef = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const cursor = sources.cursor;
+  const scroller = useRef<HTMLElement>(null);
+  const position = useRef<{
+    key: string;
+    engineering: boolean;
+    offset: number;
+  }>(undefined);
+  const rememberPosition = useCallback(() => {
+    const pane = scroller.current;
+    const target = lineRef.current;
+    if (!pane || !target || !active) {
+      position.current = undefined;
+      return;
+    }
+    const offset = target.offsetTop - pane.scrollTop;
+    position.current =
+      offset < pane.clientHeight && offset + target.offsetHeight > 0
+        ? { key: active.key, engineering, offset }
+        : undefined;
+  }, [active, engineering]);
   useLayoutEffect(() => {
     setExpanded(false);
     if (active) lineRef.current?.focus();
     else if (cursor) heading.current?.focus();
   }, [cursor, active]);
   useLayoutEffect(() => {
-    if (active && !engineering) {
-      onSentenceFocus({
-        flowId: source.id,
-        stepRef: active.operation?.ref,
-        text: active.text,
-      });
-      return () => onSentenceFocus(undefined);
-    }
-    return undefined;
-  }, [active, engineering, source.id, onSentenceFocus]);
+    // Engineering metadata can wrap differently above the selected sentence.
+    // Preserve its visual offset without taking focus from the lens switch.
+    const previous = position.current;
+    if (
+      previous &&
+      previous.engineering !== engineering &&
+      previous.key === active?.key &&
+      lineRef.current &&
+      scroller.current
+    )
+      scroller.current.scrollTop = lineRef.current.offsetTop - previous.offset;
+    rememberPosition();
+  }, [active, engineering, rememberPosition]);
   function choose(line: SourceLine | undefined) {
-    if (engineering) sources.open(source.id, line?.sectionId, line?.key);
-    else sources.focusLine(line);
+    if (line !== active) sources.focusLine(line);
     if (!line) heading.current?.focus();
   }
   function discuss(line: SourceLine, prompt: string) {
@@ -119,7 +137,7 @@ export function SourceStoryStage({
       {
         focus: { kind: 'canvas' },
         readOnly: true,
-        prompt: `${prompt}「${line.text}」：`,
+        prompt: `${prompt}「${line.text}」${sources.field ? `中的「${sources.field.label}」` : ''}：`,
       },
       {
         label: line.group,
@@ -175,6 +193,8 @@ export function SourceStoryStage({
   return (
     <section
       data-workbench-story-reading=""
+      ref={scroller}
+      onScroll={rememberPosition}
       tabIndex={-1}
       aria-label={
         source.type === 'business_story'
@@ -184,7 +204,7 @@ export function SourceStoryStage({
             : '履约故事详情'
       }
       inert={surfaces.deliveryOpen || surfaces.glossaryOpen}
-      className="h-full min-w-0 overflow-y-auto overscroll-contain"
+      className="relative h-full min-w-0 overflow-y-auto overscroll-contain"
     >
       <div className="mx-auto grid max-w-4xl gap-5 px-5 py-8 wrap-anywhere @lg/story:px-10">
         <div className="flex flex-wrap items-center gap-2">
@@ -295,6 +315,8 @@ export function SourceStoryStage({
                 op?.story.type === 'domain_story' ? '领域' : '履约';
               const sectionStart =
                 lines[index - 1]?.sectionId !== line.sectionId;
+              const entity =
+                selected && op ? state.graph.getEntity(op.entityId) : undefined;
               return (
                 <li
                   key={line.key}
@@ -317,12 +339,14 @@ export function SourceStoryStage({
                     className="block w-full scroll-my-6 rounded py-2 text-start leading-7 hover:bg-accent focus-visible:outline-primary"
                     onClick={() => choose(line)}
                   >
-                    {engineering && op ? (
-                      <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
+                    <span className={selected ? 'font-semibold' : undefined}>
+                      {line.text}
+                    </span>
+                    {engineering && op && (
+                      <span className="ms-3 inline-flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
                         <span className="text-muted-foreground">
                           {system} · {op.story.title}
                         </span>
-                        <span>{op.step.activity}</span>
                         <code className="text-xs text-primary">
                           {primary
                             ? `${primary.route.method} ${primary.route.path}`
@@ -333,14 +357,107 @@ export function SourceStoryStage({
                                 : '等待契约分析'}
                         </code>
                       </span>
-                    ) : (
-                      line.text
                     )}
                   </button>
-                  {!op && engineering && (
+                  {!op && (
                     <span className="text-xs text-muted-foreground">
-                      仅叙述，不产生接口
+                      这句是叙述，没有对应操作。
                     </span>
+                  )}
+                  {selected && op && entity && (
+                    <div className="mb-2 grid gap-2 text-sm">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        <span className="tabular-nums">
+                          第 {op.sequence} 步
+                        </span>
+                        <span>{op.label}</span>
+                        {op.step.asOf && (
+                          <time dateTime={op.step.asOf}>
+                            {engineering
+                              ? op.step.asOf
+                              : (formatBusinessTimestamp(op.step.asOf) ??
+                                op.step.asOf)}
+                          </time>
+                        )}
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          onClick={() =>
+                            onViewConcept(op.entityId, sources.field?.name)
+                          }
+                        >
+                          概念词典
+                        </Button>
+                      </div>
+                      {!!entity.attributes?.length && (
+                        <div
+                          role="group"
+                          aria-label="本步字段"
+                          className="flex flex-wrap gap-1"
+                        >
+                          {entity.attributes.map((field) => {
+                            const value =
+                              'values' in op.step
+                                ? op.step.values?.[field.name]
+                                : undefined;
+                            const display =
+                              engineering || value === undefined
+                                ? undefined
+                                : field.valueType === 'timestamp' &&
+                                    typeof value === 'string'
+                                  ? formatBusinessTimestamp(value)
+                                  : formatBusinessQuantity(field, value);
+                            const chosen = field.name === sources.field?.name;
+                            return (
+                              <button
+                                key={field.name}
+                                type="button"
+                                aria-pressed={chosen}
+                                className="flex min-w-0 flex-wrap items-baseline gap-x-2 rounded-md px-2 py-1 text-start hover:bg-accent aria-pressed:bg-surface aria-pressed:font-medium aria-pressed:text-primary"
+                                onClick={() =>
+                                  sources.focusLine(
+                                    line,
+                                    chosen ? undefined : field.name,
+                                  )
+                                }
+                              >
+                                {engineering ? (
+                                  <code className="text-xs">
+                                    {field.name} · {field.valueType} ·{' '}
+                                    {field.required ? 'required' : 'optional'}
+                                  </code>
+                                ) : (
+                                  field.label
+                                )}
+                                {value !== undefined && (
+                                  <span className="font-medium tabular-nums">
+                                    {display ??
+                                      (typeof value === 'string'
+                                        ? value
+                                        : JSON.stringify(value))}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {sources.field &&
+                        (engineering &&
+                        primary?.route.fields.some(
+                          ({ name }) => name === sources.field?.name,
+                        ) ? (
+                          <code className="text-xs">
+                            {primary.route.method} {primary.route.path} · body.
+                            {sources.field.name}
+                          </code>
+                        ) : (
+                          <p className="text-xs leading-5 text-muted-foreground">
+                            {sources.field.meaning}
+                          </p>
+                        ))}
+                    </div>
                   )}
                   {selected && !engineering && (
                     <div className="flex flex-wrap items-center gap-3 text-sm text-primary">
@@ -416,7 +533,11 @@ export function SourceStoryStage({
                             steps={sources.steps}
                             graph={state.graph}
                             onFollow={(ref) =>
-                              sources.open(source.id, undefined, ref)
+                              choose(
+                                sources.lines.find(
+                                  (candidate) => candidate.key === ref,
+                                ),
+                              )
                             }
                           />
                           {links?.map(({ route, use }) => (

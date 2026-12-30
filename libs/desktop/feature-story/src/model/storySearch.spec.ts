@@ -208,6 +208,7 @@ it('scopes repeated mixed scenes by alias without exposing independent sources i
             activity: '订立合同',
             actorRef: 'buyer',
             evidenceRef: 'contract',
+            values: { signed_at: '2026-11-12T00:00:00Z' },
           },
           {
             id: 'lookup',
@@ -242,6 +243,24 @@ it('scopes repeated mixed scenes by alias without exposing independent sources i
       id: 'orders',
       sectionId: 'next',
       stepRef: 'again#lookup',
+    },
+  ]);
+  expect(
+    searchStories(business, 'signed_at').map((row) => row.destination),
+  ).toEqual([
+    {
+      kind: 'source',
+      id: 'orders',
+      sectionId: 'first',
+      stepRef: 'trial#sign',
+      fieldName: 'signed_at',
+    },
+    {
+      kind: 'source',
+      id: 'orders',
+      sectionId: 'next',
+      stepRef: 'again#sign',
+      fieldName: 'signed_at',
     },
   ]);
   expect(searchStories(business, '首单').map((row) => row.destination)).toEqual(

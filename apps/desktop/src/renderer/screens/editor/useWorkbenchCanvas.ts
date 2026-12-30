@@ -100,7 +100,7 @@ export function useWorkbenchCanvas({
 
   return {
     storyScenes,
-    readingSource: !!sources.current || sources.empty,
+    readingSource: sources.current || sources.empty ? sources : undefined,
     searchRecords,
     navigation,
     entityStoryTargets,

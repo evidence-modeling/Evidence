@@ -21,6 +21,7 @@ import {
   type StoryFieldHop,
 } from '@evidence/model-core';
 import type { EditorPlayback } from './useEditorPlayback';
+import type { SourceStories } from './useSourceStories';
 
 export const EditorCanvasStage = ({
   chain,
@@ -37,6 +38,7 @@ export const EditorCanvasStage = ({
   routeLabels,
   storyLocationAction,
   onGraphStep,
+  readingSource,
   readingScene,
   storyScenes,
   activeField,
@@ -60,6 +62,7 @@ export const EditorCanvasStage = ({
   domainFocus?: ReactNode;
   routeLabels?: ReadonlyMap<string, string>;
   storyLocationAction?: ReactNode;
+  readingSource?: SourceStories;
   readingScene?: StoryScene;
   storyScenes?: ReadonlyMap<number, StoryScene>;
   activeField?: string;
@@ -148,6 +151,16 @@ export const EditorCanvasStage = ({
     state.graph,
   ]);
   const engineering = canvasLens === 'engineering';
+  const sourceOperation = readingSource?.focused?.operation;
+  const sourceHighlight = useMemo(
+    () =>
+      sourceOperation && {
+        kind: 'entities' as const,
+        nodeIds: [sourceOperation.step.actorRef, sourceOperation.entityId],
+        readOnly: true as const,
+      },
+    [sourceOperation],
+  );
   return (
     <div
       ref={canvasStageRef}
@@ -231,21 +244,29 @@ export const EditorCanvasStage = ({
             !engineering && navigation.flowHighlight?.source !== 'structural'
           }
           selection={state.selection}
-          inquiryPreview={navigation.inquiryPreview}
+          inquiryPreview={navigation.inquiryPreview ?? sourceHighlight}
           visible={surfaces.layout.companionGraphOpen}
-          playback={{
-            ...playback.controls,
-            onNavigateStory: onNavigateGraphStory,
-            onSelectFork: (fork) =>
-              onNavigateGraphStory(fork.flowId, fork.step, fork.title),
-          }}
+          playback={
+            readingSource
+              ? {
+                  cameraMode: surfaces.cameraFollowMode,
+                  onCameraModeChange: surfaces.setCameraFollowMode,
+                  onSelectFork: playback.controls.onSelectFork,
+                }
+              : {
+                  ...playback.controls,
+                  onNavigateStory: onNavigateGraphStory,
+                  onSelectFork: (fork) =>
+                    onNavigateGraphStory(fork.flowId, fork.step, fork.title),
+                }
+          }
           flowHighlight={
             domainFocus || navigation.overviewActive
               ? null
               : navigation.flowHighlight
           }
-          activeFlowStep={surfaces.activeFlowStep}
-          previewFlowStep={surfaces.previewFlowStep}
+          activeFlowStep={readingSource ? null : surfaces.activeFlowStep}
+          previewFlowStep={readingSource ? null : surfaces.previewFlowStep}
           storyRange={navigation.storyRange}
           storySummaries={storySummaries}
           storyScenes={
@@ -303,7 +324,7 @@ export const EditorCanvasStage = ({
               <FloatingCanvasDock
                 controls={controls}
                 onClearWhatIf={
-                  playback.story.activeEvaluation
+                  !readingSource && playback.story.activeEvaluation
                     ? playback.story.resetSceneTrial
                     : undefined
                 }

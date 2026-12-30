@@ -201,11 +201,7 @@ it('stages a read-only glossary draft through the workbench when available', asy
   expect(openConversation).not.toHaveBeenCalled();
   expect(stageDraft).toHaveBeenCalledWith({
     prompt: expect.stringContaining('采购企业和采购方有什么区别？'),
-    focus: {
-      kind: 'entities',
-      nodeIds: [purchaser.id, buyer.id],
-      readOnly: true,
-    },
+    label: '当前词条 · 采购企业、采购方',
   });
   expect(hook.result.current.active?.focus).toEqual({
     kind: 'entities',

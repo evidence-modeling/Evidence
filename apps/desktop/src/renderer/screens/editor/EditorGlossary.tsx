@@ -48,7 +48,11 @@ export function EditorGlossary({
       returnLabel={
         returnPath.target?.kind === 'glossary'
           ? tool.label
-          : selectedFlowId
+          : (
+                canvas.readingSource
+                  ? canvas.readingSource.current
+                  : selectedFlowId
+              )
             ? '返回故事'
             : '返回画布'
       }
@@ -62,7 +66,7 @@ export function EditorGlossary({
       routes={checks.glossarySearchRoutes}
       initiallyTechnical={checks.engineering}
       onAsk={
-        modelActionsBlocked
+        modelActionsBlocked || modeling.ai?.aiConfigured === false
           ? undefined
           : (question) => {
               tool.open(

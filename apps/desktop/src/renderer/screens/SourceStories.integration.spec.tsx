@@ -150,6 +150,200 @@ describe('source story reading', () => {
     expect(api.calls.persistence).toHaveLength(0);
   });
 
+  it('keeps the repeated occurrence, field, scroll and manual camera in both lenses for a read-only question', async () => {
+    const { api, requests } = project();
+    const pane = await screen.findByRole('region', { name: '业务故事' });
+    const reading = within(pane);
+    await showEngineering();
+    const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+    fireEvent.click(composer.getByRole('radio', { name: '编辑模型' }));
+    expect(
+      composer.getByRole('radio', { name: '编辑模型', checked: true }),
+    ).toBeVisible();
+    const [, repeated] = reading.getAllByRole('button', {
+      name: /发起交付请求/,
+    });
+    fireEvent.click(repeated!);
+    expect(composer.queryByRole('radio', { name: '编辑模型' })).toBeNull();
+    showBusiness();
+    const field = reading.getByRole('button', { name: /截止时间/ });
+    fireEvent.click(field);
+    fireEvent.keyDown(window, { key: 'i', metaKey: true });
+    const graph = within(
+      await screen.findByRole('complementary', { name: '伴随四色图' }),
+    );
+    const current = graph.getByRole('group', { name: '伴随图当前句' });
+    expect(current).toHaveTextContent('第 6 / 7 步');
+    expect(current).toHaveTextContent('查看词条 · 截止时间');
+    fireEvent.click(graph.getByRole('button', { name: /重置为 100%/ }));
+    const world = document.querySelector<HTMLElement>('.react-flow__viewport')!;
+    await waitFor(() => expect(world.style.transform).toContain('scale(1)'));
+    const transform = world.style.transform;
+    // Simulate metadata wrapping above the second occurrence in the engineering lens.
+    Object.defineProperty(pane, 'clientHeight', { value: 400 });
+    Object.defineProperty(repeated, 'offsetTop', {
+      get: () => (repeated!.textContent?.includes('采购履约流') ? 255 : 215),
+    });
+    pane.scrollTop = 137;
+    fireEvent.scroll(pane);
+    await showEngineering();
+    expect(repeated).toHaveAttribute('aria-current', 'step');
+    expect(reading.getByText('again#step-2')).toBeVisible();
+    expect(field).toHaveAttribute('aria-pressed', 'true');
+    expect(field).toHaveTextContent('expired_at');
+    expect(pane.scrollTop).toBe(177);
+    expect(graph.getByRole('button', { name: '重新跟随' })).toBeVisible();
+    expect(world.style.transform).toBe(transform);
+    fireEvent.click(graph.getByRole('button', { name: '概念词典' }));
+    const glossary = await screen.findByRole('dialog', {
+      name: '业务概念词典',
+    });
+    expect(
+      within(glossary).getByRole('heading', { name: '截止时间' }),
+    ).toBeVisible();
+    fireEvent.keyDown(glossary, { key: 'Escape' });
+    await waitFor(() => expect(glossary).not.toBeInTheDocument());
+    showBusiness();
+    expect(field).toHaveTextContent('截止时间');
+    expect(field).toHaveAttribute('aria-pressed', 'true');
+    expect(pane.scrollTop).toBe(137);
+    expect(world.style.transform).toBe(transform);
+    fireEvent.click(graph.getByRole('button', { name: '关闭伴随图' }));
+    await showEngineering();
+    expect(
+      screen.queryByRole('complementary', { name: '伴随四色图' }),
+    ).toBeNull();
+    expect(composer.queryByRole('radio', { name: '编辑模型' })).toBeNull();
+    fireEvent.change(composer.getByRole('textbox', { name: '业务场景' }), {
+      target: { value: '什么时候到期？' },
+    });
+    fireEvent.click(composer.getByRole('button', { name: '发送' }));
+    await waitFor(() =>
+      expect(requests.starts[0]).toMatchObject({
+        mode: 'R',
+        selection: { flowId: 'order', stepRef: 'again#step-2' },
+        action: {
+          kind: 'prompt',
+          text: expect.stringMatching(/截止时间.*expired_at/),
+        },
+      }),
+    );
+    expect(api.calls.persistence).toHaveLength(0);
+  });
+
+  it('discusses the verified dictionary field without sending the previous flow selection', async () => {
+    const { api, requests } = project();
+    const reading = within(
+      await screen.findByRole('region', { name: '业务故事复述' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /02 追加订购/ }));
+    fireEvent.click(reading.getByRole('button', { name: '签署时间' }));
+    fireEvent.click(reading.getByRole('button', { name: '概念词典' }));
+    const glossary = within(
+      await screen.findByRole('dialog', { name: '业务概念词典' }),
+    );
+    expect(glossary.getByRole('heading', { name: '签署时间' })).toBeVisible();
+    expect(glossary.queryByText(/原故事位置.*无法恢复/)).toBeNull();
+    fireEvent.click(glossary.getByRole('button', { name: '先讨论' }));
+    const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+    const send = await composer.findByRole('button', { name: '仅发送问题' });
+    expect(requests.starts).toHaveLength(0);
+    expect(composer.getByText(/当前词条 · 采购协议 · 签署时间/)).toBeVisible();
+    expect(composer.queryByRole('radio', { name: '编辑模型' })).toBeNull();
+    fireEvent.click(send);
+    await waitFor(() =>
+      expect(requests.starts[0]).toMatchObject({
+        mode: 'R',
+        action: {
+          kind: 'prompt',
+          text: expect.stringMatching(/signed_at.*签署时间/),
+        },
+      }),
+    );
+    expect(requests.starts[0]?.selection).toBeUndefined();
+    expect(api.calls.persistence).toHaveLength(0);
+  });
+
+  it('uses the current graph sentence for discussion without granting an edit', async () => {
+    const { requests } = project();
+    const reading = within(
+      await screen.findByRole('region', { name: '业务故事复述' }),
+    );
+    fireEvent.click(
+      reading.getAllByRole('button', { name: /发起交付请求/ })[1]!,
+    );
+    fireEvent.click(reading.getByRole('button', { name: /截止时间/ }));
+    fireEvent.keyDown(window, { key: 'i', metaKey: true });
+    const graph = within(
+      await screen.findByRole('complementary', { name: '伴随四色图' }),
+    );
+    fireEvent.click(graph.getByRole('button', { name: '先讨论' }));
+    const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+    const send = await composer.findByRole('button', { name: '仅发送问题' });
+    expect(requests.starts).toHaveLength(0);
+    fireEvent.click(send);
+    await waitFor(() =>
+      expect(requests.starts[0]).toMatchObject({
+        mode: 'R',
+        selection: { flowId: 'order', stepRef: 'again#step-2' },
+        action: {
+          kind: 'prompt',
+          text: expect.stringMatching(/发起交付请求.*截止时间/),
+        },
+      }),
+    );
+  });
+
+  it('does not reuse a source field or graph step when moving to prose', async () => {
+    const { requests } = project();
+    const reading = within(
+      await screen.findByRole('region', { name: '业务故事复述' }),
+    );
+    fireEvent.click(
+      reading.getAllByRole('button', { name: /发起交付请求/ })[1]!,
+    );
+    fireEvent.click(reading.getByRole('button', { name: /截止时间/ }));
+    fireEvent.click(screen.getByRole('button', { name: '先商量一下' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: '我们还没有决定购买数量。' }),
+    );
+    fireEvent.keyDown(window, { key: 'i', metaKey: true });
+    const graph = within(
+      await screen.findByRole('complementary', { name: '伴随四色图' }),
+    );
+    expect(
+      graph.getByRole('group', { name: '伴随图当前句' }),
+    ).toHaveTextContent('没有对应操作');
+    expect(graph.queryByRole('button', { name: /查看词条/ })).toBeNull();
+    fireEvent.keyDown(window, { key: '1', code: 'Digit1', metaKey: true });
+    const glossary = await screen.findByRole('dialog', {
+      name: '业务概念词典',
+    });
+    expect(
+      within(glossary).queryByRole('heading', {
+        name: /截止时间|采购协议|交付请求/,
+      }),
+    ).toBeNull();
+    fireEvent.keyDown(glossary, { key: 'Escape' });
+    await waitFor(() => expect(glossary).not.toBeInTheDocument());
+    const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+    fireEvent.change(composer.getByRole('textbox', { name: '业务场景' }), {
+      target: { value: '我们需要先商量什么？' },
+    });
+    fireEvent.click(composer.getByRole('button', { name: '发送' }));
+    await waitFor(() =>
+      expect(requests.starts[0]).toMatchObject({
+        mode: 'R',
+        selection: { flowId: 'discussion' },
+        action: {
+          kind: 'prompt',
+          text: expect.stringContaining('我们还没有决定购买数量。'),
+        },
+      }),
+    );
+    expect(requests.starts[0]?.selection?.stepRef).toBeUndefined();
+  });
+
   it.each(['回放当前选区', '假设推演'])(
     'limits %s to the second occurrence through the selected sentence, read-only',
     async (name) => {
@@ -199,7 +393,7 @@ describe('source story reading', () => {
     fireEvent.click(reading.getByRole('button', { name: '撤销确认' }));
     await showEngineering();
     expect(screen.queryByRole('button', { name: '查看验收' })).toBeNull();
-    expect(screen.getByText('仅叙述，不产生接口')).toBeVisible();
+    expect(screen.getByText('这句是叙述，没有对应操作。')).toBeVisible();
     expect(requests.starts).toHaveLength(0);
     expect(api.calls.persistence).toHaveLength(0);
   });
@@ -317,6 +511,9 @@ describe('source story reading', () => {
       await screen.findByRole('heading', { name: '还没有业务故事' }),
     ).toBeVisible();
     expect(screen.queryByRole('region', { name: '领域故事详情' })).toBeNull();
+    expect(
+      screen.getByRole('region', { name: 'AI 指令' }),
+    ).not.toHaveTextContent('出版');
     expect(api.calls.persistence).toHaveLength(0);
   });
 });

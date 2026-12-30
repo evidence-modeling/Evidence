@@ -17,63 +17,70 @@ const setupNavigation = (followSource = false) => {
   const request = graph.entitiesInContext(core).find(isFulfillmentRequest)!;
   const setCameraFollowMode = vi.fn();
   const openCompanionGraph = vi.fn();
-  const { result } = renderHook(() => {
-    const [collapsedContextIds, setCollapsedContextIds] = useState<
-      ReadonlySet<string>
-    >(new Set());
-    const [selectedScope, setSelectedScope] = useState<string | null>(null);
-    const selection = useSyncExternalStore(
-      session.subscribe,
-      session.getSelection,
-    );
-    const { canvas, semantics } = useCanvasProjection(
-      graph,
-      collapsedContextIds,
-    );
-    const surfaces = {
-      selectedScope,
-      setSelectedScope,
-      selectedFlowId: 'current-story',
-      activeFlowStep: null,
-      previewFlowStep: null,
-      collapsedContextIds,
-      setCollapsedContextIds,
-      setContextCollapsed(id: string, collapsed: boolean) {
-        setCollapsedContextIds((current) => {
-          if (current.has(id) === collapsed) return current;
-          const next = new Set(current);
-          if (collapsed) next.add(id);
-          else next.delete(id);
-          return next;
-        });
-      },
-      setPreviewFlowStep: vi.fn(),
-      closeDelivery: vi.fn(),
-      closeGlossary: vi.fn(),
-      domainFocus: null,
-      exitStageView: vi.fn(),
-      setCameraFollowMode,
-      layout: { openCompanionGraph },
-    } satisfies Parameters<typeof useCanvasNavigation>[1];
-    const state = { document, graph, session, selection, canvas, semantics };
-    const navigation = useCanvasNavigation(
-      state,
-      surfaces,
-      {
-        activeStep: null,
-        blockedScenes: new Set(),
-        breachedStep: null,
-        triggeredRuleCount: 0,
-        forksByStep: new Map(),
-      },
-      [],
-      [],
-      followSource ? { nodeId: request.id } : undefined,
-    );
-    return { navigation, collapsedContextIds, canvas };
-  });
+  const initialProps: { nodeId?: string } | undefined = followSource
+    ? { nodeId: request.id }
+    : undefined;
+  const { result, rerender } = renderHook(
+    (source: typeof initialProps) => {
+      const [collapsedContextIds, setCollapsedContextIds] = useState<
+        ReadonlySet<string>
+      >(new Set());
+      const [selectedScope, setSelectedScope] = useState<string | null>(null);
+      const selection = useSyncExternalStore(
+        session.subscribe,
+        session.getSelection,
+      );
+      const { canvas, semantics } = useCanvasProjection(
+        graph,
+        collapsedContextIds,
+      );
+      const surfaces = {
+        selectedScope,
+        setSelectedScope,
+        selectedFlowId: 'current-story',
+        activeFlowStep: null,
+        previewFlowStep: null,
+        collapsedContextIds,
+        setCollapsedContextIds,
+        setContextCollapsed(id: string, collapsed: boolean) {
+          setCollapsedContextIds((current) => {
+            if (current.has(id) === collapsed) return current;
+            const next = new Set(current);
+            if (collapsed) next.add(id);
+            else next.delete(id);
+            return next;
+          });
+        },
+        setPreviewFlowStep: vi.fn(),
+        closeDelivery: vi.fn(),
+        closeGlossary: vi.fn(),
+        domainFocus: null,
+        exitStageView: vi.fn(),
+        setCameraFollowMode,
+        layout: { openCompanionGraph },
+      } satisfies Parameters<typeof useCanvasNavigation>[1];
+      const state = { document, graph, session, selection, canvas, semantics };
+      const navigation = useCanvasNavigation(
+        state,
+        surfaces,
+        {
+          activeStep: null,
+          blockedScenes: new Set(),
+          breachedStep: null,
+          triggeredRuleCount: 0,
+          forksByStep: new Map(),
+        },
+        [],
+        [],
+        source,
+      );
+      return { navigation, collapsedContextIds, canvas };
+    },
+    { initialProps },
+  );
   return {
     result,
+    rerender,
     session,
     graph,
     core,
@@ -89,6 +96,18 @@ it('frames a source operation without changing the model editing selection', () 
     nodeIds: [request.id],
   });
   expect(session.getSelection()).toEqual({ kind: 'none' });
+});
+
+it('cancels a pending source camera move on prose without dropping explicit graph navigation', () => {
+  const { result, rerender, request } = setupNavigation(true);
+  rerender({});
+  expect(result.current.navigation.focusRequest).toBeNull();
+  rerender({ nodeId: request.id });
+  act(() => result.current.navigation.focusNode(request.id));
+  rerender({});
+  expect(result.current.navigation.focusRequest).toMatchObject({
+    nodeId: request.id,
+  });
 });
 
 it('folds every context, reveals one object and returns from contract focus to the saved board', () => {

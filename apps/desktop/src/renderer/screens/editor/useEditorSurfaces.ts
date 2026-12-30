@@ -325,6 +325,7 @@ export const useEditorSurfaces = (
     id: string;
     sectionId?: string;
     stepRef?: string;
+    fieldName?: string;
   } | null>();
   const clearStoryLocation = useCallback(() => setStoryLocation(undefined), []);
   const [stepFocusVersion, setStepFocusVersion] = useState(0);

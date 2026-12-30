@@ -1395,6 +1395,7 @@ describe('EditorScreen stage navigation', () => {
       glossary.getByRole('navigation', { name: '概念索引' }),
     );
     expect(index.getByRole('status')).toHaveTextContent('88 个词条');
+    fireEvent.click(index.getByRole('button', { name: '商品订单合同' }));
     const search = glossary.getByRole('searchbox', { name: '搜索词典' });
     fireEvent.change(search, { target: { value: 'expired_at' } });
     const hostMatches = index.getAllByRole('button', { name: /^截止时间/ });

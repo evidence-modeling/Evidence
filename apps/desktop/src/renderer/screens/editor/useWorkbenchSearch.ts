@@ -100,8 +100,13 @@ export function useWorkbenchSearch({
       state.document.domainStories,
     ],
   );
-  const openSource = (id: string, sectionId?: string, stepRef?: string) => {
-    if (!sources.open(id, sectionId, stepRef)) return false;
+  const openSource = (
+    id: string,
+    sectionId?: string,
+    stepRef?: string,
+    fieldName?: string,
+  ) => {
+    if (!sources.open(id, sectionId, stepRef, false, fieldName)) return false;
     showLocatedStory();
     return true;
   };
@@ -114,6 +119,7 @@ export function useWorkbenchSearch({
         destination.id,
         destination.sectionId,
         destination.stepRef,
+        destination.fieldName,
       );
     }
     if (destination.kind === 'flow') {

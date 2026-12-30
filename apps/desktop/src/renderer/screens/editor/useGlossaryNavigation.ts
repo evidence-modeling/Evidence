@@ -24,6 +24,7 @@ import {
 import type { EditorSessionState } from '../../state/useEditorSession';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorPlayback } from './useEditorPlayback';
+import type { SourceStories } from './useSourceStories';
 import type {
   GlossaryOrigin,
   GlossaryReading,
@@ -42,6 +43,7 @@ type Capture = Exclude<GlossaryOrigin, Comparison>;
 
 export function useGlossaryNavigation({
   state,
+  readingSource,
   surfaces,
   playback,
   blocked,
@@ -53,6 +55,7 @@ export function useGlossaryNavigation({
   announce,
 }: {
   state: EditorSessionState;
+  readingSource?: SourceStories;
   surfaces: EditorSurfaces;
   playback: EditorPlayback;
   blocked: boolean;
@@ -161,6 +164,15 @@ export function useGlossaryNavigation({
     );
   };
   const openDefault = () => {
+    if (readingSource) {
+      // A scene occurrence is not a ledger flow location. The source reader
+      // keeps that occurrence while the glossary resolves just the term.
+      view(
+        readingSource.focused?.operation?.entityId,
+        readingSource.field?.name,
+      );
+      return;
+    }
     const selection = state.session.getSelection();
     if (selection.kind === 'entities') {
       if (selection.nodeIds.length === 1)

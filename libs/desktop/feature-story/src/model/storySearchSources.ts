@@ -155,6 +155,13 @@ export function appendSourceStories(
             ? [fieldLabel, name, amount, amount.replaceAll(',', '')]
             : [fieldLabel, name],
           fieldTerms: [fieldLabel, name],
+          destination: {
+            kind: 'source',
+            id,
+            sectionId: scene?.sectionId,
+            stepRef,
+            fieldName: name,
+          },
         });
       }
     }

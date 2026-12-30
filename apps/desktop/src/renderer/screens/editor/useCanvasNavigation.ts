@@ -99,9 +99,10 @@ export const useCanvasNavigation = (
     : selection.kind === 'entities'
       ? [selection.primaryId]
       : [];
-  const storyContext = localFlows.find(
-    ({ flowId }) => flowId === selectedFlowId,
-  )?.primaryContextRef;
+  const storyContext = source
+    ? ownerContextOf(source.nodeId ? graph.getEntity(source.nodeId) : undefined)
+    : localFlows.find(({ flowId }) => flowId === selectedFlowId)
+        ?.primaryContextRef;
   const focusedContractId =
     [
       selectedScope,
@@ -227,9 +228,12 @@ export const useCanvasNavigation = (
   // Following a source occurrence moves the camera, never the editing selection.
   const sourceNodeId = source?.nodeId;
   useEffect(() => {
-    if (sourceNodeId)
-      setFocusRequest({ nodeIds: [sourceNodeId], token: ++tokenRef.current });
-  }, [sourceNodeId]);
+    if (!sourceNodeId) return;
+    const token = ++tokenRef.current;
+    setFocusRequest({ nodeIds: [sourceNodeId], token });
+    // A hidden companion may not have consumed this before the next sentence.
+    return () => consumeFocusRequest(token);
+  }, [sourceNodeId, consumeFocusRequest]);
   const [overviewActive, setOverviewActive] = useState(false);
   const [focusOrigin, setFocusOrigin] = useState<{
     viewport: CanvasViewTransform;

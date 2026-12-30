@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -150,11 +151,14 @@ export const useEditorModeling = (
   const { dismiss: dismissStoryComments, stage: prepareStoryComments } =
     reviewComments;
   const { selectedFlowId, activeFlowStep } = surfaces;
-  const selection =
-    sourceSelection === null
-      ? undefined
-      : (sourceSelection ??
-        flowSelection(state.flows, selectedFlowId, activeFlowStep));
+  const selection = useMemo(
+    () =>
+      sourceSelection === null
+        ? undefined
+        : (sourceSelection ??
+          flowSelection(state.flows, selectedFlowId, activeFlowStep)),
+    [sourceSelection, state.flows, selectedFlowId, activeFlowStep],
+  );
   const isCurrent = (draft: ComposerDraft) =>
     draft.workspace === persistenceId &&
     draft.revision === state.persistenceRevision &&
@@ -212,11 +216,7 @@ export const useEditorModeling = (
     ): ReviewPromptScope | undefined => {
       const revision = state.persistenceRevision;
       const target = graphReviewTarget(intent.focus);
-      const current = flowSelection(
-        state.flows,
-        selectedFlowId,
-        activeFlowStep,
-      );
+      const current = selection;
       if ('target' in intent) {
         const { target } = intent;
         if (
@@ -244,12 +244,11 @@ export const useEditorModeling = (
           },
         };
       }
-      if (intent.focus.kind === 'canvas' && intent.focus.storyReviewFocus)
-        return commentReviewScope(
-          state.flows,
-          revision,
-          intent.focus.storyReviewFocus,
-        );
+      if (intent.focus.kind === 'canvas' && intent.focus.storyReviewFocus) {
+        const focus = intent.focus.storyReviewFocus;
+        if (focus.flowId !== current?.flowId) return;
+        return commentReviewScope(state.flows, revision, focus);
+      }
       if (!target) return;
       const graph = session.getGraph();
       const label =
@@ -262,13 +261,7 @@ export const useEditorModeling = (
         review: { revision, target },
       };
     },
-    [
-      activeFlowStep,
-      selectedFlowId,
-      session,
-      state.flows,
-      state.persistenceRevision,
-    ],
+    [selection, session, state.flows, state.persistenceRevision],
   );
 
   const stageComposerDraft = useCallback(
@@ -285,7 +278,10 @@ export const useEditorModeling = (
           reason: '当前模型正在更新，请等待本轮结束。',
         };
       if (
-        ('target' in intent && !context) ||
+        (!context &&
+          ('target' in intent ||
+            (intent.focus.kind === 'canvas' &&
+              intent.focus.storyReviewFocus))) ||
         (context?.review && context.review.revision !== session.revision())
       )
         return { accepted: false, reason: '草稿目标已变化，请重新选择。' };
@@ -351,7 +347,7 @@ export const useEditorModeling = (
       if (
         !context ||
         session.revision() !== revision ||
-        focus.flowId !== selectedFlowId
+        focus.flowId !== selection?.flowId
       )
         return { accepted: false, reason: '意见目标已变化，请重新核对。' };
       setOffer({
@@ -360,7 +356,7 @@ export const useEditorModeling = (
           workspace: persistenceId,
           revision,
           context: { ...context, batchId: batch.id },
-          selection: flowSelection(state.flows, selectedFlowId, activeFlowStep),
+          selection,
           text: prompt,
           mode: 'W',
         },
@@ -368,12 +364,11 @@ export const useEditorModeling = (
       return { accepted: true, onListExited: focusComposer };
     },
     [
-      activeFlowStep,
       allowModelAction,
       focusComposer,
       modelActionsBlocked,
       persistenceId,
-      selectedFlowId,
+      selection,
       session,
       state.flows,
       state.persistenceRevision,

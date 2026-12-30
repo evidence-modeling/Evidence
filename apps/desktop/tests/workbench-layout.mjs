@@ -1300,6 +1300,10 @@ export async function checkSourceStory(editor, context, temp) {
   });
   await charge.click();
   assert.equal(await charge.getAttribute('aria-current'), 'step');
+  const fields = reading.getByRole('group', { name: '本步字段' });
+  const selectedField = fields.getByRole('button').first();
+  await selectedField.click();
+  const selectedText = await selectedField.innerText();
   const basis = reading.getByRole('group', { name: '本句依据' });
   assert.equal(await basis.count(), 0);
   await reading.getByRole('button', { name: '查看依据' }).click();
@@ -1320,9 +1324,15 @@ export async function checkSourceStory(editor, context, temp) {
     .waitFor();
   await reading
     .getByRole('button', {
-      name: /履约 · 会员首期充值和权益开通.*发出.*POST \//,
+      name: /发出《充值申请》.*履约 · 会员首期充值和权益开通.*POST \//,
     })
-    .click();
+    .and(page.locator('[aria-current="step"]'))
+    .waitFor();
+  assert.equal(await selectedField.getAttribute('aria-pressed'), 'true');
+  await enterBusiness(page);
+  assert.equal(await selectedField.innerText(), selectedText);
+  assert.equal(await selectedField.getAttribute('aria-pressed'), 'true');
+  await enterEngineering(page);
   await basis.getByText('root#charge', { exact: true }).waitFor();
   await basis.getByText('明确需求', { exact: true }).waitFor();
   const endpoint = 'POST /memberships/{contractId}/recharges';
@@ -1345,7 +1355,7 @@ export async function checkSourceStory(editor, context, temp) {
   await basis.getByText('root#charge', { exact: true }).waitFor();
   await reading
     .getByRole('button', {
-      name: /履约 · 会员首期充值和权益开通.*取得.*POST \//,
+      name: /^取得.*履约 · 会员首期充值和权益开通.*POST \//,
     })
     .click();
   await basis.getByText('root#debit-proof', { exact: true }).waitFor();
