@@ -18,7 +18,6 @@ import { useEditorSession } from '../state/useEditorSession';
 import { WorkbenchTopBar } from './editor/WorkbenchTopBar';
 import { StoryFirstStage } from './editor/StoryFirstStage';
 import { useSourceStories } from './editor/useSourceStories';
-import { SourceStoryStage } from './editor/SourceStoryStage';
 import { EditorAiComposer } from './editor/EditorAiComposer';
 import { useEditorReview } from './editor/useEditorReview';
 import { WorkbenchSplitter } from './editor/WorkbenchSplitters';
@@ -787,28 +786,20 @@ const EditorWorkspace = ({
                     在工程视角查看操作
                   </button>
                 </section>
-              ) : source ? (
-                <SourceStoryStage
-                  key={JSON.stringify([source.id, state.persistenceRevision])}
+              ) : (
+                <EditorReadingStage
                   sources={sources}
-                  surfaces={surfaces}
-                  state={state}
-                  hub={hub}
-                  modeling={modeling}
-                  onViewConcept={glossaryNav.glossary.view}
-                  onGraph={(id) =>
-                    playback.locate({ flowId: id, source: 'tree' })
-                  }
-                  sourceStepRefs={sourceStepRefs}
+                  onSentenceFocus={setSentenceFocus}
                   storyMenuItems={storyMenuItems}
                   storyToolEditor={storyToolEditor}
                   nextQuestion={
-                    source.type === 'business_story' &&
-                    source.scenes.some(
-                      (scene) =>
-                        scene.kind !== 'narrative' &&
-                        scene.storyRef === currentFlow?.flowId,
-                    ) && (
+                    (!source ||
+                      (source.type === 'business_story' &&
+                        source.scenes.some(
+                          (scene) =>
+                            scene.kind !== 'narrative' &&
+                            scene.storyRef === currentFlow?.flowId,
+                        ))) && (
                       <EditorNextQuestion
                         surfaces={surfaces}
                         stage={stage}
@@ -817,21 +808,6 @@ const EditorWorkspace = ({
                         inquiries={inquiries}
                       />
                     )
-                  }
-                />
-              ) : (
-                <EditorReadingStage
-                  onSentenceFocus={setSentenceFocus}
-                  storyMenuItems={storyMenuItems}
-                  storyToolEditor={storyToolEditor}
-                  nextQuestion={
-                    <EditorNextQuestion
-                      surfaces={surfaces}
-                      stage={stage}
-                      triage={triage}
-                      reviews={reviews}
-                      inquiries={inquiries}
-                    />
                   }
                   storyQuestionCount={inquiries.storyQuestionCount}
                   projection={projection}

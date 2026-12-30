@@ -132,6 +132,19 @@ describe('source story reading', () => {
     );
     fireEvent.click(reading.getByRole('button', { name: '查看依据' }));
     expect(reading.queryByText('领域资源')).toBeNull();
+    const receipt = reading.getByRole('article', { name: '业务单据' });
+    expect(receipt.closest('[data-story-step]')).toHaveAttribute(
+      'data-story-step-key',
+      'again#step-1',
+    );
+    await showEngineering();
+    expect(
+      reading
+        .getByRole('region', { name: '工程契约 X 光' })
+        .closest('[data-story-step]'),
+    ).toBe(receipt.closest('[data-story-step]'));
+    showBusiness();
+    expect(receipt).toBeVisible();
     const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
     fireEvent.change(composer.getByRole('textbox', { name: '业务场景' }), {
       target: { value: '这里的数量呢？' },
@@ -166,7 +179,7 @@ describe('source story reading', () => {
     fireEvent.click(repeated!);
     expect(composer.queryByRole('radio', { name: '编辑模型' })).toBeNull();
     showBusiness();
-    const field = reading.getByRole('button', { name: /截止时间/ });
+    const field = reading.getByRole('button', { name: /^截止时间/ });
     fireEvent.click(field);
     fireEvent.keyDown(window, { key: 'i', metaKey: true });
     const graph = within(
@@ -179,19 +192,18 @@ describe('source story reading', () => {
     const world = document.querySelector<HTMLElement>('.react-flow__viewport')!;
     await waitFor(() => expect(world.style.transform).toContain('scale(1)'));
     const transform = world.style.transform;
-    // Simulate metadata wrapping above the second occurrence in the engineering lens.
-    Object.defineProperty(pane, 'clientHeight', { value: 400 });
-    Object.defineProperty(repeated, 'offsetTop', {
-      get: () => (repeated!.textContent?.includes('采购履约流') ? 255 : 215),
-    });
-    pane.scrollTop = 137;
-    fireEvent.scroll(pane);
+    const scroll = pane.querySelector<HTMLElement>('[data-story-scroll]')!;
+    scroll.scrollTop = 137;
+    fireEvent.scroll(scroll);
     await showEngineering();
     expect(repeated).toHaveAttribute('aria-current', 'step');
     expect(reading.getByText('again#step-2')).toBeVisible();
-    expect(field).toHaveAttribute('aria-pressed', 'true');
-    expect(field).toHaveTextContent('expired_at');
-    expect(pane.scrollTop).toBe(177);
+    expect(
+      reading
+        .getByRole('button', { name: '截止时间', pressed: true })
+        .closest('[data-story-field]'),
+    ).toHaveAttribute('data-story-field', 'expired_at');
+    expect(scroll.scrollTop).toBe(137);
     expect(graph.getByRole('button', { name: '重新跟随' })).toBeVisible();
     expect(world.style.transform).toBe(transform);
     fireEvent.click(graph.getByRole('button', { name: '概念词典' }));
@@ -204,9 +216,9 @@ describe('source story reading', () => {
     fireEvent.keyDown(glossary, { key: 'Escape' });
     await waitFor(() => expect(glossary).not.toBeInTheDocument());
     showBusiness();
-    expect(field).toHaveTextContent('截止时间');
+    expect(field).toHaveAccessibleName(/截止时间/);
     expect(field).toHaveAttribute('aria-pressed', 'true');
-    expect(pane.scrollTop).toBe(137);
+    expect(scroll.scrollTop).toBe(137);
     expect(world.style.transform).toBe(transform);
     fireEvent.click(graph.getByRole('button', { name: '关闭伴随图' }));
     await showEngineering();
@@ -237,7 +249,7 @@ describe('source story reading', () => {
       await screen.findByRole('region', { name: '业务故事复述' }),
     );
     fireEvent.click(screen.getByRole('button', { name: /02 追加订购/ }));
-    fireEvent.click(reading.getByRole('button', { name: '签署时间' }));
+    fireEvent.click(reading.getByRole('button', { name: /^签署时间/ }));
     fireEvent.click(reading.getByRole('button', { name: '概念词典' }));
     const glossary = within(
       await screen.findByRole('dialog', { name: '业务概念词典' }),
@@ -272,7 +284,7 @@ describe('source story reading', () => {
     fireEvent.click(
       reading.getAllByRole('button', { name: /发起交付请求/ })[1]!,
     );
-    fireEvent.click(reading.getByRole('button', { name: /截止时间/ }));
+    fireEvent.click(reading.getByRole('button', { name: /^截止时间/ }));
     fireEvent.keyDown(window, { key: 'i', metaKey: true });
     const graph = within(
       await screen.findByRole('complementary', { name: '伴随四色图' }),
@@ -302,7 +314,7 @@ describe('source story reading', () => {
     fireEvent.click(
       reading.getAllByRole('button', { name: /发起交付请求/ })[1]!,
     );
-    fireEvent.click(reading.getByRole('button', { name: /截止时间/ }));
+    fireEvent.click(reading.getByRole('button', { name: /^截止时间/ }));
     fireEvent.click(screen.getByRole('button', { name: '先商量一下' }));
     fireEvent.click(
       screen.getByRole('button', { name: '我们还没有决定购买数量。' }),
@@ -481,6 +493,37 @@ describe('source story reading', () => {
     expect(engineering.getByText('repeat#new')).toBeVisible();
   });
 
+  it('opens fulfillment steps in place and allows the default card to collapse', async () => {
+    project();
+    await screen.findByRole('navigation', { name: '业务故事' });
+    await showEngineering();
+    const rail = within(
+      await screen.findByRole('region', { name: '履约故事' }),
+    );
+    fireEvent.click(rail.getByRole('button', { name: '采购履约流' }));
+    const timeline = within(
+      await screen.findByRole('region', { name: '履约故事详情' }),
+    );
+    const first = timeline.getByRole('button', {
+      name: /签署采购协议/,
+      expanded: true,
+    });
+    fireEvent.click(first);
+    expect(first).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(rail.getByRole('button', { name: /^02 / }));
+    const second = timeline.getByRole('button', {
+      name: /发起交付请求/,
+      expanded: true,
+    });
+    expect(second).toHaveFocus();
+    expect(
+      timeline
+        .getByRole('region', { name: '工程契约 X 光' })
+        .closest('[data-story-step]'),
+    ).toHaveAttribute('data-story-step-key', 'procurement#step-2');
+    expect(timeline.queryByRole('button', { name: '详细过程' })).toBeNull();
+  });
+
   it('uses the activated domain binding and drops the technical selection on return to business', async () => {
     const doc = createCatalogModel();
     const api = readyProject(doc);
@@ -503,7 +546,7 @@ describe('source story reading', () => {
       await screen.findByRole('region', { name: '领域故事详情' }),
     );
     const [create] = await reading.findAllByRole('button', { name: /POST \// });
-    fireEvent.click(create!);
+    expect(create).toHaveAttribute('aria-expanded', 'true');
     expect(reading.getByText('publish#new')).toBeVisible();
     expect(reading.getByText('明确需求')).toBeVisible();
     showBusiness();

@@ -1291,14 +1291,12 @@ export async function checkSourceStory(editor, context, temp) {
     .waitFor();
   const closed = stories.locator('[data-motion-disclosure][data-state=closed]');
   const heights = await closed.evaluateAll((items) =>
-    items
-      .filter((el) => el.firstElementChild?.childElementCount)
-      .map((el) => el.getBoundingClientRect().height),
+    items.map((el) => el.getBoundingClientRect().height),
   );
   assert.deepEqual(
     heights,
     [0],
-    'The inactive story keeps its sections mounted without taking space',
+    'The inactive story takes no space below its heading',
   );
   const reading = review.getByRole('region', { name: '业务故事复述' });
   const charge = reading.getByRole('button', {
@@ -1307,9 +1305,20 @@ export async function checkSourceStory(editor, context, temp) {
   await charge.click();
   assert.equal(await charge.getAttribute('aria-current'), 'step');
   const fields = reading.getByRole('group', { name: '本步字段' });
-  const selectedField = fields.getByRole('button').first();
+  const selectedField = fields
+    .locator('dl [data-story-field] button[aria-pressed]')
+    .first();
   await selectedField.click();
   const selectedText = await selectedField.innerText();
+  const selectedName = await selectedField.evaluate(
+    (el) => el.closest('[data-story-field]').dataset.storyField,
+  );
+  const headings = () =>
+    reading
+      .locator('[data-story-step-toggle]')
+      .evaluateAll((rows) =>
+        rows.map((row) => row.getBoundingClientRect().top),
+      );
   const basis = reading.getByRole('group', { name: '本句依据' });
   assert.equal(await basis.count(), 0);
   await reading.getByRole('button', { name: '查看依据' }).click();
@@ -1323,6 +1332,7 @@ export async function checkSourceStory(editor, context, temp) {
     await page.screenshot({ path: screenshot, animations: 'disabled' });
   }
 
+  const before = await headings();
   await enterEngineering(page);
   await page
     .getByRole('region', { name: '履约故事', exact: true })
@@ -1334,7 +1344,16 @@ export async function checkSourceStory(editor, context, temp) {
     })
     .and(page.locator('[aria-current="step"]'))
     .waitFor();
-  assert.equal(await selectedField.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await headings(), before);
+  assert.equal(
+    await reading
+      .locator(
+        '[data-story-lens=engineering] [data-story-field][aria-current=true]',
+      )
+      .first()
+      .getAttribute('data-story-field'),
+    selectedName,
+  );
   await enterBusiness(page);
   assert.equal(await selectedField.innerText(), selectedText);
   assert.equal(await selectedField.getAttribute('aria-pressed'), 'true');

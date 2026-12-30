@@ -51,7 +51,7 @@ async function openStoryOperations() {
   );
   const operations = retelling.getByText('故事操作', { selector: 'summary' });
   if (!operations.closest('details')?.open) fireEvent.click(operations);
-  return retelling;
+  return story;
 }
 
 async function locateFromBusinessInbox(title: string) {
@@ -125,7 +125,9 @@ describe('EditorScreen stage navigation', () => {
       await screen.findByRole('region', { name: '履约故事详情' }),
     );
     expect(panel.getByRole('heading', { level: 1, name: title })).toBeVisible();
-    fireEvent.click(await panel.findByRole('button', { name: /GET \// }));
+    expect(
+      await panel.findByRole('button', { name: /GET \//, expanded: true }),
+    ).toBeVisible();
     const basis = within(panel.getByRole('group', { name: '本句依据' }));
     expect(basis.getByText('明确需求')).toBeVisible();
     fireEvent.click(basis.getByRole('button', { name: /GET \// }));
@@ -1316,18 +1318,18 @@ describe('EditorScreen stage navigation', () => {
     fireEvent.keyDown(search, { key: 'ArrowDown' });
     expect(search).toHaveAttribute('aria-activedescendant', later.id);
     fireEvent.keyDown(search, { key: 'Enter' });
-    const fields = within(
-      await screen.findByRole('group', { name: '本步字段' }),
-    );
-    const chosen = () => fields.getByRole('button', { pressed: true });
+    const chosen = () =>
+      screen.getByRole('button', { name: /^付款金额/, pressed: true });
     await waitFor(() => expect(chosen()).toHaveFocus());
     expect(chosen()).toHaveTextContent('付款金额');
-    expect(chosen()).toHaveTextContent('12,800.12');
-    expect(chosen()).toHaveTextContent('1280012');
+    expect(screen.getByLabelText('付款金额的字段依据')).toHaveTextContent(
+      '12,800.12',
+    );
+    expect(chosen().closest('tr')).toHaveTextContent('1280012');
     expect(screen.getByText('again#step-1')).toBeVisible();
     expect(screen.queryByText('first#step-1')).toBeNull();
     showBusiness();
-    expect(chosen()).toHaveTextContent('付款金额');
+    expect(chosen()).toHaveAccessibleName(/^付款金额/);
     expect(chosen()).toHaveTextContent('12,800.12');
     expect(chosen()).not.toHaveTextContent('minorUnits');
     const business = within(
@@ -1339,7 +1341,11 @@ describe('EditorScreen stage navigation', () => {
     fireEvent.click(
       business.getByRole('button', { name: /付款金额.*第 1 步/ }),
     );
-    expect(screen.getByText('第 1 步')).toBeVisible();
+    expect(
+      screen
+        .getByRole('button', { name: /付款金额.*12,800\.12/, pressed: true })
+        .closest('[data-story-step]'),
+    ).toHaveAttribute('data-story-step-key', 'first#step-1');
     expect(
       screen.getByRole('button', {
         name: /付款金额.*12,800\.12/,
@@ -1365,10 +1371,13 @@ describe('EditorScreen stage navigation', () => {
     );
     const field = detail.getByRole('button', {
       pressed: true,
-      name: /expired_at/,
+      name: '截止时间',
     });
     expect(field).toHaveFocus();
-    expect(field).toHaveTextContent(String(story.steps[1]!.values.expired_at));
+    expect(field.closest('tr')).toHaveTextContent('expired_at');
+    expect(field.closest('tr')).toHaveTextContent(
+      String(story.steps[1]!.values.expired_at),
+    );
     expect(api.calls.persistence).toHaveLength(0);
   });
 
