@@ -272,6 +272,114 @@
                   ],
                   "additionalProperties": false
                 },
+                "routes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "routeId": {
+                        "$ref": "#/$defs/__schema3"
+                      },
+                      "operationId": {
+                        "$ref": "#/$defs/__schema3"
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "GET",
+                          "POST",
+                          "PATCH",
+                          "PUT",
+                          "DELETE"
+                        ]
+                      },
+                      "path": {
+                        "$ref": "#/$defs/__schema3"
+                      }
+                    },
+                    "required": [
+                      "routeId",
+                      "operationId",
+                      "method",
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "coverage": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "obligations": {
+                        "$ref": "#/$defs/__schema5"
+                      },
+                      "unsupported": {
+                        "$ref": "#/$defs/__schema5"
+                      }
+                    },
+                    "required": [
+                      "obligations",
+                      "unsupported"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "steps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "occurrenceId": {
+                        "$ref": "#/$defs/__schema2"
+                      },
+                      "negativeOf": {
+                        "type": "object",
+                        "properties": {
+                          "flowId": {
+                            "$ref": "#/$defs/__schema2"
+                          },
+                          "occurrenceId": {
+                            "$ref": "#/$defs/__schema2"
+                          }
+                        },
+                        "required": [
+                          "flowId",
+                          "occurrenceId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "route": {
+                        "description": "Index into data.routes",
+                        "$ref": "#/$defs/__schema6"
+                      },
+                      "coverage": {
+                        "description": "Index into data.coverage for obligation suffixes",
+                        "$ref": "#/$defs/__schema6"
+                      },
+                      "requestFiles": {
+                        "maxItems": 2,
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/__schema7"
+                        },
+                        "description": "Ordered filenames for this step in its flow folder; empty for native-only flows"
+                      },
+                      "requestCount": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "occurrenceId",
+                      "route",
+                      "coverage",
+                      "requestFiles"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
                 "flows": {
                   "type": "array",
                   "items": {
@@ -317,29 +425,12 @@
                                 "const": "available"
                               },
                               "folder": {
-                                "$ref": "#/$defs/__schema5"
-                              },
-                              "requestFiles": {
-                                "minItems": 1,
-                                "type": "array",
-                                "items": {
-                                  "$ref": "#/$defs/__schema6"
-                                },
-                                "description": "Ordered request filenames in the flow folder"
-                              },
-                              "configFiles": {
-                                "minItems": 1,
-                                "type": "array",
-                                "items": {
-                                  "$ref": "#/$defs/__schema5"
-                                }
+                                "$ref": "#/$defs/__schema8"
                               }
                             },
                             "required": [
                               "status",
-                              "folder",
-                              "requestFiles",
-                              "configFiles"
+                              "folder"
                             ],
                             "additionalProperties": false
                           }
@@ -349,7 +440,7 @@
                         "minItems": 1,
                         "type": "array",
                         "items": {
-                          "$ref": "#/$defs/__schema7"
+                          "$ref": "#/$defs/__schema9"
                         }
                       }
                     },
@@ -377,12 +468,12 @@
                           "type": "object",
                           "properties": {
                             "binding": {
-                              "$ref": "#/$defs/__schema9"
+                              "$ref": "#/$defs/__schema10"
                             },
                             "detailReads": {
                               "type": "array",
                               "items": {
-                                "$ref": "#/$defs/__schema9"
+                                "$ref": "#/$defs/__schema10"
                               }
                             }
                           },
@@ -396,31 +487,20 @@
                       "negatives": {
                         "type": "array",
                         "items": {
-                          "$ref": "#/$defs/__schema9"
+                          "$ref": "#/$defs/__schema10"
                         }
                       },
                       "prefixes": {
                         "type": "array",
                         "items": {
-                          "$ref": "#/$defs/__schema9"
+                          "$ref": "#/$defs/__schema10"
                         }
-                      },
-                      "prefixCommands": {
-                        "type": "object",
-                        "propertyNames": {
-                          "$ref": "#/$defs/__schema11"
-                        },
-                        "additionalProperties": {
-                          "$ref": "#/$defs/__schema12"
-                        },
-                        "description": "Commands keyed by the JSON-encoded [flowId, occurrenceId] pair"
                       }
                     },
                     "required": [
                       "cases",
                       "negatives",
-                      "prefixes",
-                      "prefixCommands"
+                      "prefixes"
                     ],
                     "additionalProperties": false
                   }
@@ -437,6 +517,9 @@
                 "isolation",
                 "limitations",
                 "gates",
+                "routes",
+                "coverage",
+                "steps",
                 "flows",
                 "bySlice"
               ],
@@ -453,7 +536,7 @@
         "files": {
           "type": "object",
           "propertyNames": {
-            "$ref": "#/$defs/__schema5"
+            "$ref": "#/$defs/__schema8"
           },
           "additionalProperties": {
             "type": "string"
@@ -545,112 +628,44 @@
       "additionalProperties": false
     },
     "__schema5": {
-      "type": "string",
-      "pattern": "^(?!.*(?:^|\\/)\\.{1,2}(?:\\/|$))[a-zA-Z0-9_%-][a-zA-Z0-9_.%-]*(?:\\/[a-zA-Z0-9_%-][a-zA-Z0-9_.%-]*)*$"
-    },
-    "__schema6": {
-      "type": "string",
-      "pattern": "^\\d{3,}-[a-z0-9_-]+\\.bru$"
-    },
-    "__schema7": {
-      "type": "object",
-      "properties": {
-        "occurrenceId": {
-          "$ref": "#/$defs/__schema2"
-        },
-        "routeId": {
-          "$ref": "#/$defs/__schema3"
-        },
-        "operationId": {
-          "$ref": "#/$defs/__schema3"
-        },
-        "method": {
-          "type": "string",
-          "enum": [
-            "GET",
-            "POST",
-            "PATCH",
-            "PUT",
-            "DELETE"
-          ]
-        },
-        "path": {
-          "$ref": "#/$defs/__schema3"
-        },
-        "negativeOf": {
-          "type": "object",
-          "properties": {
-            "flowId": {
-              "$ref": "#/$defs/__schema2"
-            },
-            "occurrenceId": {
-              "$ref": "#/$defs/__schema2"
-            }
-          },
-          "required": [
-            "flowId",
-            "occurrenceId"
-          ],
-          "additionalProperties": false
-        },
-        "obligations": {
-          "$ref": "#/$defs/__schema8"
-        },
-        "unsupported": {
-          "$ref": "#/$defs/__schema8"
-        },
-        "requestCount": {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-        }
-      },
-      "required": [
-        "occurrenceId",
-        "routeId",
-        "operationId",
-        "method",
-        "path",
-        "obligations",
-        "unsupported"
-      ],
-      "additionalProperties": false
-    },
-    "__schema8": {
       "type": "array",
       "items": {
         "type": "string",
         "minLength": 1
       }
     },
+    "__schema6": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "__schema7": {
+      "type": "string",
+      "pattern": "^\\d{3,}-[a-z0-9_-]+\\.bru$"
+    },
+    "__schema8": {
+      "type": "string",
+      "pattern": "^(?!.*(?:^|\\/)\\.{1,2}(?:\\/|$))[a-zA-Z0-9_%-][a-zA-Z0-9_.%-]*(?:\\/[a-zA-Z0-9_%-][a-zA-Z0-9_.%-]*)*$"
+    },
     "__schema9": {
+      "description": "Index into data.steps",
+      "$ref": "#/$defs/__schema6"
+    },
+    "__schema10": {
       "type": "array",
       "prefixItems": [
         {
           "description": "Index into flows",
-          "$ref": "#/$defs/__schema10"
+          "$ref": "#/$defs/__schema6"
         },
         {
-          "description": "Index into the selected flow’s steps",
-          "$ref": "#/$defs/__schema10"
+          "description": "Position in the selected flow’s steps",
+          "$ref": "#/$defs/__schema6"
         }
       ],
       "items": false,
       "minItems": 2,
       "maxItems": 2
-    },
-    "__schema10": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 9007199254740991
-    },
-    "__schema11": {
-      "type": "string",
-      "minLength": 1
-    },
-    "__schema12": {
-      "type": "string",
-      "minLength": 1
     }
   }
 }

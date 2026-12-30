@@ -9,7 +9,7 @@
     },
     "withoutConfig": {
       "type": "string",
-      "const": "all-applicable"
+      "const": "lightweight"
     },
     "selection": {
       "type": "object",
@@ -21,6 +21,14 @@
         "tests": {
           "type": "string",
           "const": "default-unless-openapi-only"
+        },
+        "bruno": {
+          "type": "string",
+          "const": "explicit-with-tests"
+        },
+        "docs": {
+          "type": "string",
+          "const": "explicit-with-openapi"
         },
         "github": {
           "type": "string",
@@ -46,6 +54,8 @@
       "required": [
         "openapi",
         "tests",
+        "bruno",
+        "docs",
         "github",
         "development",
         "navigation",
@@ -111,6 +121,8 @@
               "enum": [
                 "openapi",
                 "tests",
+                "bruno",
+                "docs",
                 "navigation",
                 "agents",
                 "typescript",

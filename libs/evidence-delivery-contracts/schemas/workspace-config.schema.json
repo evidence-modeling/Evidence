@@ -15,6 +15,14 @@
           "default": true,
           "type": "boolean"
         },
+        "bruno": {
+          "default": false,
+          "type": "boolean"
+        },
+        "docs": {
+          "default": false,
+          "type": "boolean"
+        },
         "development": {
           "type": "object",
           "properties": {

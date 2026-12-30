@@ -130,7 +130,7 @@
       "id": "acceptance.plan",
       "implementation": {
         "id": "acceptance.acceptancePlanProjector",
-        "version": "1"
+        "version": "2"
       },
       "inputs": [
         {
@@ -306,7 +306,9 @@
         "kind": "ProjectionResult"
       },
       "phase": "export",
-      "requires": [],
+      "requires": [
+        "acceptance.plan"
+      ],
       "resources": [
         {
           "path": ".evidence/acceptance/bruno.json",
@@ -325,7 +327,7 @@
           "when": "from-input"
         }
       ],
-      "scope": "tests"
+      "scope": "bruno"
     },
     {
       "availability": "current",
@@ -374,7 +376,7 @@
           "when": "always"
         }
       ],
-      "scope": "tests"
+      "scope": "bruno"
     },
     {
       "availability": "current",
@@ -397,7 +399,7 @@
       "id": "implementation.slices",
       "implementation": {
         "id": "implementation-slices",
-        "version": "2"
+        "version": "3"
       },
       "inputs": [
         {
@@ -435,7 +437,7 @@
       "id": "implementation.shared",
       "implementation": {
         "id": "implementation-slices",
-        "version": "2"
+        "version": "3"
       },
       "inputs": [
         {
@@ -477,7 +479,7 @@
       "id": "implementation.plan",
       "implementation": {
         "id": "implementation-slices",
-        "version": "2"
+        "version": "3"
       },
       "inputs": [
         {
@@ -518,9 +520,6 @@
       "inputs": [
         {
           "kind": "AcceptancePlan"
-        },
-        {
-          "kind": "ProjectionResult"
         }
       ],
       "output": {
@@ -528,8 +527,7 @@
       },
       "phase": "export",
       "requires": [
-        "acceptance.plan",
-        "bruno.handoff"
+        "acceptance.plan"
       ],
       "resources": [
         {
@@ -578,7 +576,7 @@
           "when": "always"
         }
       ],
-      "scope": "openapi"
+      "scope": "docs"
     },
     {
       "availability": "current",
@@ -866,7 +864,6 @@
           "publication.integrity"
         ],
         "dependencies": [
-          "bruno",
           "implementation-slices"
         ],
         "input": {
@@ -1164,11 +1161,13 @@
   "selection": {
     "agents": "default-with-navigation-unless-disabled",
     "autoSyncWithoutStories": "retire-owned-acceptance-assets",
+    "bruno": "explicit-with-tests",
     "development": "explicit-targets-only",
+    "docs": "explicit-with-openapi",
     "github": "default-unless-disabled",
     "navigation": "selected-model-outputs",
     "openapi": "default-unless-tests-only",
     "tests": "default-unless-openapi-only"
   },
-  "withoutConfig": "all-applicable"
+  "withoutConfig": "lightweight"
 }

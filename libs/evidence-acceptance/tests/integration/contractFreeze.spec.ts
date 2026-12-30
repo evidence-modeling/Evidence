@@ -4,6 +4,7 @@ import addFormats from 'ajv-formats';
 import { beforeAll, expect, it, onTestFinished } from 'vitest';
 import {
   acceptancePlanDigest,
+  iterateObligations,
   buildAcceptancePlan,
   type AcceptancePlan,
 } from '@evidence/acceptance-compiler';
@@ -451,9 +452,7 @@ it('freezes the selected flow and rejects evidence reuse after a clock override'
     exactFlowId: 'payment',
     tiers: selectedTiers,
   });
-  const obligations = plan.data.obligations.filter(
-    ({ flowId }) => flowId === 'payment',
-  );
+  const obligations = [...iterateObligations(plan, { flowId: 'payment' })];
   expect(
     prepared.verificationPlan.data.tasks.find(
       ({ taskId }) => taskId === 'acceptance',
@@ -567,7 +566,7 @@ it('freezes real dependencies and obligations and rejects cross-plan evidence be
     }),
   ).rejects.toThrow('without credentials or fragment');
   expect(preflight).toBe(0);
-  const obligation = plan.data.obligations.find(
+  const obligation = [...iterateObligations(plan)].find(
     ({ assertion }) => assertion.kind === 'json-equal',
   )!;
   const verification = buildVerificationPlan(
