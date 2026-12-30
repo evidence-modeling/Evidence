@@ -12,8 +12,9 @@ import { gradeSensors } from './sensorAssertions.js';
 let trial: EvidenceMetadata;
 let checks: CaseChecks;
 
-const receiptProgram = `const context = FindContext("采购订单")
-SupportingEvidence(FindEvidence(context,"采购订单"),"到货签收",{issuer:FindRole(context,"采购方")})`;
+const receiptFor = (issuer: '采购方' | '供货方') =>
+  `const context = FindContext("采购订单")
+SupportingEvidence(FindEvidence(context,"采购订单"),"到货签收",{issuer:FindRole(context,"${issuer}")})`;
 
 beforeAll(async () => {
   const directory = new URL('../../promptfoo/', import.meta.url);
@@ -25,7 +26,14 @@ beforeAll(async () => {
   const fixture = cases.find(({ vars }) => vars.document)?.vars;
   if (!fixture?.document) throw new Error('Missing existing-order fixture');
   checks = caseChecks.parse(fixture.checks);
-  const host = await createInMemoryMcpClient({ document: fixture.document });
+  trial = await saveReceipt(fixture.document, receiptFor('采购方'));
+});
+
+async function saveReceipt(
+  document: DomainModelDocument,
+  program: string,
+): Promise<EvidenceMetadata> {
+  const host = await createInMemoryMcpClient({ document });
   try {
     const {
       document: beforeDocument,
@@ -34,7 +42,7 @@ beforeAll(async () => {
     } = await host.snapshot();
     const before = { revision, digest };
     const turn = host.port.beginTurn();
-    const execute = await host.execute(receiptProgram);
+    const execute = await host.execute(program);
     const commit = await turn.finish('completed', new AbortController().signal);
     if (!commit || commit.status !== 'committed')
       throw new Error(JSON.stringify({ execute, commit }));
@@ -45,7 +53,7 @@ beforeAll(async () => {
     if (stored.status !== 'ok' || stored.data.view !== 'operation')
       throw new Error('Missing stored commit');
     const final = await host.snapshot();
-    trial = {
+    return {
       modeling: true,
       directSave: {
         before,
@@ -65,6 +73,20 @@ beforeAll(async () => {
   } finally {
     await host.close();
   }
+}
+
+it('rejects a saved supplier-issued receipt as proof the buyer received the goods', async () => {
+  const wrongIssuer = await saveReceipt(
+    trial.beforeDocument,
+    receiptFor('供货方'),
+  );
+  const result = gradeSensors(wrongIssuer, checks, undefined);
+  expect(result.pass).toBe(false);
+  expect(
+    result.metadata.evidenceChecks
+      .filter(({ verdict }) => verdict !== 'pass')
+      .map(({ checkId }) => checkId),
+  ).toEqual(['firstDraftExistingOrder']);
 });
 
 it('accepts a saved receipt with its confirmed quantity rule even without provider usage data', () => {
@@ -90,7 +112,7 @@ it('rejects a visually identical saved receipt obtained through an implicit host
     approveEach: true,
   });
   try {
-    const proposal = await host.execute(receiptProgram);
+    const proposal = await host.execute(receiptFor('采购方'));
     expect(proposal.status).toBe('needs_approval');
     const commit = await host.decide();
     if (!commit || commit.status !== 'committed')

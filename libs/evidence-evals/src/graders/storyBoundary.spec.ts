@@ -360,9 +360,22 @@ it('requires the decision between trial and subscription, bound to the column ac
     purchase,
   );
   expect(grade('trialPurchase')).toEqual([]);
+  // Reading the column preserves its identity, so the original input works too.
+  purchase.bindings.column = 'input.column';
+  expect(grade('trialPurchase')).toEqual([]);
   purchase.bindings.column = 'input.other';
   expect(grade('trialPurchase')).toMatchObject([{ verdict: 'fail' }]);
   purchase.bindings.column = 'trial#detail';
+  const subscription = sources.fulfillmentStories[0]?.steps[0];
+  if (subscription?.operation !== 'issue') throw Error('Expected subscription');
+  delete subscription.uses;
+  expect(grade('trialPurchase')).toEqual([
+    {
+      verdict: 'fail',
+      reason: 'trialPurchase: subscription does not use the viewed column',
+    },
+  ]);
+  subscription.uses = { item: 'input.column' };
   business.scenes.splice(1, 1);
   expect(grade('trialPurchase')).toMatchObject([{ verdict: 'missing' }]);
 });
@@ -423,7 +436,12 @@ Scene(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"gra
     const business = document.businessStories![0]!;
     const confirm = business.scenes.at(-1)!;
     if (confirm.kind !== 'fulfillment') throw Error('Expected confirmation');
-    business.inputs.other = document.domainStories![0]!.rootEntityRef;
+    const grantStory = document.domainStories?.[0];
+    const request = grantStory?.inputs?.[0];
+    const opening = business.scenes[1];
+    if (!grantStory || !request || opening?.kind !== 'domain')
+      throw Error('Expected grant with a request input');
+    business.inputs.other = grantStory.rootEntityRef;
     confirm.bindings.access = 'input.other';
     expect(grade()).toContainEqual({
       verdict: 'fail',
@@ -431,6 +449,26 @@ Scene(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"gra
         'grantAccess: confirmation must use the resource granted for this request',
     });
     confirm.bindings.access = 'grant#enabled';
+    business.inputs.another_request = request.entityRef;
+    // Keep the right entitlement, but process or certify a different request.
+    opening.bindings.request = 'input.another_request';
+    expect(grade()).toEqual([
+      {
+        verdict: 'fail',
+        reason:
+          'grantAccess: confirmation must use the resource granted for this request',
+      },
+    ]);
+    opening.bindings.request = 'purchase#requested';
+    confirm.bindings.request = 'input.another_request';
+    expect(grade()).toEqual([
+      {
+        verdict: 'fail',
+        reason:
+          'grantAccess: unmatched request and confirmation: requested → confirmed',
+      },
+    ]);
+    confirm.bindings.request = 'purchase#requested';
     const grant = document.stories.find((s) => s.id === confirm.storyRef)!
       .steps[0]!;
     document.relationships = document.relationships.filter(
@@ -448,14 +486,37 @@ Scene(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"gra
   }
 });
 
-it('requires a real response to the inquiry and a moving deadline relative to submission', async () => {
+async function quotationSample() {
   const { original, business, sources, document, grade } =
     await sample('agreement');
   const negotiation = original.fulfillmentStories.find(
     (s) => s.steps[0]?.id === 'inquire',
-  )!;
+  );
+  if (!negotiation) throw Error('Expected negotiation');
+  const exchange = scene('fulfillment', negotiation.id);
   sources.fulfillmentStories.push(negotiation);
-  business.scenes.push(scene('fulfillment', negotiation.id));
+  business.scenes.push(exchange);
+  return { negotiation, exchange, business, document, grade };
+}
+
+it('rejects a proposal that mentions this inquiry but answers a different one', async () => {
+  const { negotiation, exchange, business, grade } = await quotationSample();
+  const [inquiry, quote] = negotiation.steps;
+  if (inquiry?.operation !== 'issue' || quote?.operation !== 'issue')
+    throw Error('Expected an inquiry and proposal');
+  negotiation.inputs.other = inquiry.evidenceRef;
+  business.inputs.other = inquiry.evidenceRef;
+  quote.uses = { context: inquiry.id };
+  quote.basedOn = ['input.other'];
+  exchange.bindings.other = 'input.other';
+  expect(grade('quotation')).toContainEqual({
+    verdict: 'fail',
+    reason: 'quotation: expected the supplier to answer this inquiry',
+  });
+});
+
+it('requires a real response to the inquiry and a moving deadline relative to submission', async () => {
+  const { document, grade } = await quotationSample();
   expect(grade('quotation')).toEqual([]);
   const deadline = document.rules.find(
     (r) => r.id === 'rule.proposal.quotation-deadline',
