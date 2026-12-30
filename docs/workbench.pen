@@ -157565,6 +157565,2379 @@
               ]
             }
           ]
+        },
+        {
+          "type": "frame",
+          "id": "ZfsvF",
+          "x": 43300,
+          "y": 14400,
+          "name": "06m · 首页起点与最近项目",
+          "width": 1440,
+          "fill": "$ui:background",
+          "layout": "vertical",
+          "gap": 24,
+          "padding": 40,
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "Ga7Mn",
+              "name": "06m · 首页起点与最近项目",
+              "width": "fill_container",
+              "fill": "$ui:foreground",
+              "fontFamily": "Inter",
+              "fontSize": 23,
+              "fontWeight": "600",
+              "lineHeight": 1.45,
+              "content": "06m · 首页起点与最近项目",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "frame",
+              "id": "V8Jmi9",
+              "name": "06m · 首页起点与最近项目 · 状态",
+              "width": "fill_container",
+              "gap": 24,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "N80lAU",
+                  "name": "讲讲你的业务　/　填入原文",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "xSArc",
+                      "name": "讲讲你的业务　/　填入原文",
+                      "width": "fill_container",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "讲讲你的业务　/　填入原文",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "id": "SGQRO",
+                      "type": "ref",
+                      "ref": "ui:Composer",
+                      "name": "原文已填入",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:ComposerBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "H0zOq",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "JWcJi",
+                                  "name": "业务原文",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "业务原文",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "uZ6uh",
+                                  "type": "ref",
+                                  "ref": "ui:BadgeWarning",
+                                  "name": "未配置 AI",
+                                  "descendants": {
+                                    "ui:BadgeWarningLabel": {
+                                      "content": "未配置 AI"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "hVapM",
+                              "type": "ref",
+                              "ref": "ui:Textarea",
+                              "name": "采购方确认报价后签订合同，供应商发货。采购方收到货后支付 12,800 元。",
+                              "width": "fill_container",
+                              "descendants": {
+                                "ui:TextareaLabel": {
+                                  "content": "采购方确认报价后签订合同，供应商发货。采购方收到货后支付 12,800 元。"
+                                }
+                              }
+                            },
+                            {
+                              "type": "frame",
+                              "id": "gGeCt",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "OS3c5",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonOutline",
+                                  "name": "添加资料",
+                                  "descendants": {
+                                    "ui:ButtonOutlineLabel": {
+                                      "content": "添加资料"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "r9r7i",
+                                  "name": "导入上限",
+                                  "width": "fill_container",
+                                  "fill": "$ui:muted-foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1.5,
+                                  "content": "单个文件 ≤ 20 MB",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "H4rEVT",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonDefault",
+                                  "name": "带入工作台",
+                                  "descendants": {
+                                    "ui:ButtonDefaultLabel": {
+                                      "content": "带入工作台"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "oXMbC",
+                              "name": "只带入输入框，不会发送给 AI。",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "只带入输入框，不会发送给 AI。",
+                              "textGrowth": "fixed-width"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "gCvPR",
+                      "name": "填入示例原文",
+                      "width": "fill_container",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "填入示例原文",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "aZEC3",
+                      "name": "操作与反馈",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "U1WTD",
+                          "type": "ref",
+                          "ref": "ui:ButtonOutline",
+                          "name": "商品采购",
+                          "descendants": {
+                            "ui:ButtonOutlineLabel": {
+                              "content": "商品采购"
+                            }
+                          }
+                        },
+                        {
+                          "id": "BT4u9",
+                          "type": "ref",
+                          "ref": "ui:ButtonOutline",
+                          "name": "专栏订阅",
+                          "descendants": {
+                            "ui:ButtonOutlineLabel": {
+                              "content": "专栏订阅"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "P992r",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "导入失败",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "J831Mf",
+                              "name": "文件超过 20 MB，请拆分后重试。",
+                              "width": "fill_container",
+                              "fill": "$ui:destructive",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "文件超过 20 MB，请拆分后重试。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "GUxkc",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "n6x5ot",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonOutline",
+                                  "name": "添加资料",
+                                  "descendants": {
+                                    "ui:ButtonOutlineLabel": {
+                                      "content": "添加资料"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "uEIAf",
+                                  "name": "每次选择一个文件",
+                                  "width": "fill_container",
+                                  "fill": "$ui:muted-foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1.5,
+                                  "content": "每次选择一个文件",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "P8knU7",
+                  "name": "业务模板　/　新建项目",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "nJKaR",
+                      "name": "业务模板　/　新建项目",
+                      "width": "fill_container",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "业务模板　/　新建项目",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "id": "SHCOw",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "模板与案例",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "q2JRB",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "QOsWo",
+                                  "name": "公对公商品采购履约",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "公对公商品采购履约",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "rGv0d",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonGhost",
+                                  "name": "在浏览器中查看案例",
+                                  "descendants": {
+                                    "ui:ButtonGhostLabel": {
+                                      "content": "在浏览器中查看案例"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "MtRZF",
+                              "name": "询价与报价、采购协议、发货、支付和开票。",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "询价与报价、采购协议、发货、支付和开票。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "gT7pF",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "J7nVIk",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonDefault",
+                                  "name": "用模板新建项目",
+                                  "descendants": {
+                                    "ui:ButtonDefaultLabel": {
+                                      "content": "用模板新建项目"
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "zm1H2",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonOutline",
+                                  "name": "填入原文",
+                                  "descendants": {
+                                    "ui:ButtonOutlineLabel": {
+                                      "content": "填入原文"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "oIKGT",
+                      "type": "ref",
+                      "ref": "ui:Dialog",
+                      "name": "选择项目位置",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:DialogBody": {
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "oUeV4",
+                              "name": "新建项目",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "600",
+                              "lineHeight": 1.5,
+                              "content": "新建项目",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "b4adBT",
+                              "name": "选择业务模板和保存位置。创建后在工作台打开。",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "选择业务模板和保存位置。创建后在工作台打开。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "y5jxbE",
+                              "name": "项目名称",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "项目名称",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "id": "yWJwq",
+                              "type": "ref",
+                              "ref": "ui:InputFocus",
+                              "name": "华东仓采购",
+                              "width": "fill_container",
+                              "descendants": {
+                                "ui:InputFocusLabel": {
+                                  "content": "华东仓采购"
+                                }
+                              }
+                            },
+                            {
+                              "type": "text",
+                              "id": "IT8bi",
+                              "name": "业务模板　　公对公商品采购履约",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "业务模板　　公对公商品采购履约",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "M11Ga",
+                              "name": "保存位置　　~/Projects/华东仓采购",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "保存位置　　~/Projects/华东仓采购",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "hCYMa",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "S7OOF",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonOutline",
+                                  "name": "取消",
+                                  "descendants": {
+                                    "ui:ButtonOutlineLabel": {
+                                      "content": "取消"
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "M1mCy3",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonDefault",
+                                  "name": "创建并打开工作台",
+                                  "descendants": {
+                                    "ui:ButtonDefaultLabel": {
+                                      "content": "创建并打开工作台"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "gLR0o",
+                  "name": "最近打开的项目　/　区分同名草稿",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Bsz44",
+                      "name": "最近打开的项目　/　区分同名草稿",
+                      "width": "fill_container",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "最近打开的项目　/　区分同名草稿",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "id": "s7XZJ",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "本机草稿一",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "GKzfh",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "csWZE",
+                                  "name": "采购合同",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "采购合同",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "uAciz",
+                                  "type": "ref",
+                                  "ref": "ui:BadgeInfo",
+                                  "name": "本机草稿",
+                                  "descendants": {
+                                    "ui:BadgeInfoLabel": {
+                                      "content": "本机草稿"
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "P0LvZA",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonOutline",
+                                  "name": "打开",
+                                  "descendants": {
+                                    "ui:ButtonOutlineLabel": {
+                                      "content": "打开"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "lkfDX",
+                              "name": "草稿 01   ·   今天 10:42",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "草稿 01   ·   今天 10:42",
+                              "textGrowth": "fixed-width"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "ECcYi",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "本机草稿二",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "T7Rr5E",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "YwFUj",
+                                  "name": "采购合同",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "采购合同",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "ZzwGg",
+                                  "type": "ref",
+                                  "ref": "ui:BadgeInfo",
+                                  "name": "本机草稿",
+                                  "descendants": {
+                                    "ui:BadgeInfoLabel": {
+                                      "content": "本机草稿"
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "T6loWG",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonOutline",
+                                  "name": "打开",
+                                  "descendants": {
+                                    "ui:ButtonOutlineLabel": {
+                                      "content": "打开"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "lBEkn",
+                              "name": "草稿 02   ·   今天 09:30",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "草稿 02   ·   今天 09:30",
+                              "textGrowth": "fixed-width"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "U26FzU",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "模型目录缺失",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "GvfAL",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "Yjm6g",
+                                  "name": "旧采购协议",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "旧采购协议",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "yc7e2",
+                                  "type": "ref",
+                                  "ref": "ui:BadgeWarning",
+                                  "name": "找不到模型目录",
+                                  "descendants": {
+                                    "ui:BadgeWarningLabel": {
+                                      "content": "找不到模型目录"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "w1XER",
+                              "name": "~/Projects/旧采购协议",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "~/Projects/旧采购协议",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "gzJud",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "F8JnB",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonOutline",
+                                  "name": "从最近项目中移除",
+                                  "descendants": {
+                                    "ui:ButtonOutlineLabel": {
+                                      "content": "从最近项目中移除"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "I68in",
+                                  "name": "不会删除文件。",
+                                  "width": "fill_container",
+                                  "fill": "$ui:muted-foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1.5,
+                                  "content": "不会删除文件。",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "MTA3C",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "列表读取失败",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "M3o1n",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "yQK00",
+                                  "name": "无法读取最近项目。",
+                                  "width": "fill_container",
+                                  "fill": "$ui:destructive",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1.5,
+                                  "content": "无法读取最近项目。",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "BKEea",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonOutline",
+                                  "name": "重试",
+                                  "descendants": {
+                                    "ui:ButtonOutlineLabel": {
+                                      "content": "重试"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "YqPzm",
+          "x": 44820,
+          "y": 14400,
+          "name": "06n · 设置保存范围与关闭保护",
+          "width": 1440,
+          "fill": "$ui:background",
+          "layout": "vertical",
+          "gap": 24,
+          "padding": 40,
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "KXI65",
+              "name": "06n · 设置保存范围与关闭保护",
+              "width": "fill_container",
+              "fill": "$ui:foreground",
+              "fontFamily": "Inter",
+              "fontSize": 23,
+              "fontWeight": "600",
+              "lineHeight": 1.45,
+              "content": "06n · 设置保存范围与关闭保护",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "frame",
+              "id": "M0NwD",
+              "name": "06n · 设置保存范围与关闭保护 · 状态",
+              "width": "fill_container",
+              "gap": 24,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "UukQJ",
+                  "name": "项目设置　/　交付与验收一起保存",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Rg63g",
+                      "name": "项目设置　/　交付与验收一起保存",
+                      "width": "fill_container",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "项目设置　/　交付与验收一起保存",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "id": "OhjS2",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "项目分类",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "CaPOb",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "X3keVF",
+                                  "name": "当前项目",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "当前项目",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "G5K2i",
+                                  "type": "ref",
+                                  "ref": "ui:BadgeWarning",
+                                  "name": "未保存",
+                                  "descendants": {
+                                    "ui:BadgeWarningLabel": {
+                                      "content": "未保存"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "hoarC",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "q5fgp3",
+                                  "type": "ref",
+                                  "ref": "ui:Tab",
+                                  "name": "交付与契约",
+                                  "descendants": {
+                                    "ui:TabLabel": {
+                                      "content": "交付与契约"
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "jMF7n",
+                                  "type": "ref",
+                                  "ref": "ui:TabActive",
+                                  "name": "验收与门禁",
+                                  "descendants": {
+                                    "ui:TabActiveLabel": {
+                                      "content": "验收与门禁"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "JCL05",
+                              "name": "允许响应 Schema 漂移",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "允许响应 Schema 漂移",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "SVyQ8",
+                              "name": "仅影响 CLI 验收。工作台联调仍严格检查响应。",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "仅影响 CLI 验收。工作台联调仍严格检查响应。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "OGGac",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "dcZ62",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonOutline",
+                                  "name": "预览 config.json",
+                                  "descendants": {
+                                    "ui:ButtonOutlineLabel": {
+                                      "content": "预览 config.json"
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "lQJ7q",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonDefault",
+                                  "name": "保存项目设置",
+                                  "descendants": {
+                                    "ui:ButtonDefaultLabel": {
+                                      "content": "保存项目设置"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "zLhZ7",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "本机偏好",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "c8oOQ",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "imhCE",
+                                  "name": "工作台与通用",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "工作台与通用",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "OVgnm",
+                                  "type": "ref",
+                                  "ref": "ui:BadgeWarning",
+                                  "name": "未保存",
+                                  "descendants": {
+                                    "ui:BadgeWarningLabel": {
+                                      "content": "未保存"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "x6HOn",
+                              "name": "启动视角",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "启动视角",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "U065z",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "NKXZS",
+                                  "type": "ref",
+                                  "ref": "ui:TabActive",
+                                  "name": "业务视角",
+                                  "descendants": {
+                                    "ui:TabActiveLabel": {
+                                      "content": "业务视角"
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "akBee",
+                                  "type": "ref",
+                                  "ref": "ui:Tab",
+                                  "name": "工程视角",
+                                  "descendants": {
+                                    "ui:TabLabel": {
+                                      "content": "工程视角"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "sFCWE",
+                              "name": "先阅读业务故事，按需查看依据。",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "先阅读业务故事，按需查看依据。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "id": "EEn7Q",
+                              "type": "ref",
+                              "ref": "ui:ButtonDefault",
+                              "name": "保存本机偏好",
+                              "descendants": {
+                                "ui:ButtonDefaultLabel": {
+                                  "content": "保存本机偏好"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "U8MsQQ",
+                  "name": "AI 模型服务　/　默认模型与即时操作",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "S6czx2",
+                      "name": "AI 模型服务　/　默认模型与即时操作",
+                      "width": "fill_container",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "AI 模型服务　/　默认模型与即时操作",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "id": "NIbn2",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "配置状态",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "g2Xpce",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "NvTtx",
+                                  "name": "AI 模型服务",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "AI 模型服务",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "d6i5ZX",
+                                  "type": "ref",
+                                  "ref": "ui:BadgeInfo",
+                                  "name": "Pi · 已配置",
+                                  "descendants": {
+                                    "ui:BadgeInfoLabel": {
+                                      "content": "Pi · 已配置"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "PtVTr",
+                              "name": "当前生效：OpenAI / gpt-5",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "当前生效：OpenAI / gpt-5",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "rHBY3",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "VGbKI",
+                                  "name": "默认模型",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "默认模型",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "GYzKC",
+                                  "type": "ref",
+                                  "ref": "ui:BadgeWarning",
+                                  "name": "未保存",
+                                  "descendants": {
+                                    "ui:BadgeWarningLabel": {
+                                      "content": "未保存"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "Z5JLsf",
+                              "type": "ref",
+                              "ref": "ui:InputFocus",
+                              "name": "gpt-5-mini",
+                              "width": "fill_container",
+                              "descendants": {
+                                "ui:InputFocusLabel": {
+                                  "content": "gpt-5-mini"
+                                }
+                              }
+                            },
+                            {
+                              "type": "frame",
+                              "id": "h0DrJ",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "lNTBp",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonOutline",
+                                  "name": "关闭",
+                                  "descendants": {
+                                    "ui:ButtonOutlineLabel": {
+                                      "content": "关闭"
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "slVoc",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonDefault",
+                                  "name": "保存默认模型",
+                                  "descendants": {
+                                    "ui:ButtonDefaultLabel": {
+                                      "content": "保存默认模型"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "MY6Tg",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "即时生效",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mS4cv",
+                              "name": "自定义端点",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "600",
+                              "lineHeight": 1.5,
+                              "content": "自定义端点",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "id": "Fdtdf",
+                              "type": "ref",
+                              "ref": "ui:InputFocus",
+                              "name": "https://models.example.com/v1",
+                              "width": "fill_container",
+                              "descendants": {
+                                "ui:InputFocusLabel": {
+                                  "content": "https://models.example.com/v1"
+                                }
+                              }
+                            },
+                            {
+                              "type": "text",
+                              "id": "X51id",
+                              "name": "保存密钥、端点和登录操作立即生效，关闭设置不会撤销。",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "保存密钥、端点和登录操作立即生效，关闭设置不会撤销。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "CcUoN",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "w4Vs8",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonOutline",
+                                  "name": "保存端点",
+                                  "descendants": {
+                                    "ui:ButtonOutlineLabel": {
+                                      "content": "保存端点"
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "K1bHY",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonOutline",
+                                  "name": "保存密钥",
+                                  "descendants": {
+                                    "ui:ButtonOutlineLabel": {
+                                      "content": "保存密钥"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "kMUae",
+                  "name": "关闭设置　/　继续编辑或放弃",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "kXF1r",
+                      "name": "关闭设置　/　继续编辑或放弃",
+                      "width": "fill_container",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "关闭设置　/　继续编辑或放弃",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "id": "I0ucC",
+                      "type": "ref",
+                      "ref": "ui:Dialog",
+                      "name": "多组未保存",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:DialogBody": {
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "RqAR4",
+                              "name": "放弃未保存的更改？",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "600",
+                              "lineHeight": 1.5,
+                              "content": "放弃未保存的更改？",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "iZ9Le",
+                              "name": "当前项目、本机偏好、默认模型和自定义端点尚未保存。",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "当前项目、本机偏好、默认模型和自定义端点尚未保存。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "O9a0ZO",
+                              "name": "已保存的密钥和端点、已完成的登录操作不会撤销。",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "已保存的密钥和端点、已完成的登录操作不会撤销。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "z6P8hA",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "r531R",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonFocus",
+                                  "name": "继续编辑",
+                                  "descendants": {
+                                    "ui:ButtonFocusLabel": {
+                                      "content": "继续编辑"
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "a5kasS",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonDestructive",
+                                  "name": "放弃更改",
+                                  "descendants": {
+                                    "ui:ButtonDestructiveLabel": {
+                                      "content": "放弃更改"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "NFYmK",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "返回原设置",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "sZ3Wz",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "tGNfm",
+                                  "name": "自定义端点",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "自定义端点",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "mOYdH",
+                                  "type": "ref",
+                                  "ref": "ui:BadgeWarning",
+                                  "name": "未保存",
+                                  "descendants": {
+                                    "ui:BadgeWarningLabel": {
+                                      "content": "未保存"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "Q7QQK",
+                              "type": "ref",
+                              "ref": "ui:InputFocus",
+                              "name": "https://models.example.com/v1",
+                              "width": "fill_container",
+                              "descendants": {
+                                "ui:InputFocusLabel": {
+                                  "content": "https://models.example.com/v1"
+                                }
+                              }
+                            },
+                            {
+                              "type": "frame",
+                              "id": "xGL21",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "KSa9f",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonOutline",
+                                  "name": "保存端点",
+                                  "descendants": {
+                                    "ui:ButtonOutlineLabel": {
+                                      "content": "保存端点"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "yw4sx",
+                                  "name": "仅保存当前端点",
+                                  "width": "fill_container",
+                                  "fill": "$ui:muted-foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1.5,
+                                  "content": "仅保存当前端点",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "CqVcU",
+          "x": 46340,
+          "y": 14400,
+          "name": "06o · 筛选定位与开发产物状态",
+          "width": 1440,
+          "fill": "$ui:background",
+          "layout": "vertical",
+          "gap": 24,
+          "padding": 40,
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "gOHRN",
+              "name": "06o · 筛选定位与开发产物状态",
+              "width": "fill_container",
+              "fill": "$ui:foreground",
+              "fontFamily": "Inter",
+              "fontSize": 23,
+              "fontWeight": "600",
+              "lineHeight": 1.45,
+              "content": "06o · 筛选定位与开发产物状态",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "frame",
+              "id": "EsfrJ",
+              "name": "06o · 筛选定位与开发产物状态 · 状态",
+              "width": "fill_container",
+              "gap": 24,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "a3jGa",
+                  "name": "流程导航　/　字段与金额",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "bjxZu",
+                      "name": "流程导航　/　字段与金额",
+                      "width": "fill_container",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "流程导航　/　字段与金额",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "id": "BXiva",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "筛选命中",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "Wv5iF",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "N9lrR",
+                                  "name": "流程导航",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "流程导航",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "v9jtB3",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonGhost",
+                                  "name": "清除筛选",
+                                  "descendants": {
+                                    "ui:ButtonGhostLabel": {
+                                      "content": "清除筛选"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "FvQk8",
+                              "type": "ref",
+                              "ref": "ui:InputFocus",
+                              "name": "12800",
+                              "width": "fill_container",
+                              "descendants": {
+                                "ui:InputFocusLabel": {
+                                  "content": "12800"
+                                }
+                              }
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Yqbzv",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "bxNO1",
+                                  "type": "ref",
+                                  "ref": "ui:TabActive",
+                                  "name": "履约故事",
+                                  "descendants": {
+                                    "ui:TabActiveLabel": {
+                                      "content": "履约故事"
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "vepFz",
+                                  "type": "ref",
+                                  "ref": "ui:Tab",
+                                  "name": "仅未就绪",
+                                  "descendants": {
+                                    "ui:TabLabel": {
+                                      "content": "仅未就绪"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "oyhY9",
+                              "name": "采购合同 · 货到付款",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "600",
+                              "lineHeight": 1.5,
+                              "content": "采购合同 · 货到付款",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "Iku5X",
+                              "name": "第 3 步　采购方支付货款",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "第 3 步　采购方支付货款",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Q28gIh",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "QktGP",
+                                  "type": "ref",
+                                  "ref": "ui:BadgeInfo",
+                                  "name": "金额",
+                                  "descendants": {
+                                    "ui:BadgeInfoLabel": {
+                                      "content": "金额"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "gSuJB",
+                                  "name": "付款金额　12800 元",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 13,
+                                  "fontWeight": "normal",
+                                  "lineHeight": 1.5,
+                                  "content": "付款金额　12800 元",
+                                  "textGrowth": "fixed-width"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "xtzFW",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "退格清空关键词",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "ZyGT5",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "k50jS5",
+                                  "name": "流程导航",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "流程导航",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "H563r",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonGhost",
+                                  "name": "清除筛选",
+                                  "descendants": {
+                                    "ui:ButtonGhostLabel": {
+                                      "content": "清除筛选"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "id": "L9g9k",
+                              "type": "ref",
+                              "ref": "ui:InputFocus",
+                              "name": "搜索流程、角色、字段或金额…",
+                              "width": "fill_container",
+                              "descendants": {
+                                "ui:InputFocusLabel": {
+                                  "content": "搜索流程、角色、字段或金额…"
+                                }
+                              }
+                            },
+                            {
+                              "id": "ML0Ye",
+                              "type": "ref",
+                              "ref": "ui:TabActive",
+                              "name": "履约故事",
+                              "descendants": {
+                                "ui:TabActiveLabel": {
+                                  "content": "履约故事"
+                                }
+                              }
+                            },
+                            {
+                              "type": "text",
+                              "id": "ZHCZc",
+                              "name": "采购合同 · 货到付款",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "采购合同 · 货到付款"
+                            },
+                            {
+                              "type": "text",
+                              "id": "ktDku",
+                              "name": "采购合同 · 分批发货",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "采购合同 · 分批发货",
+                              "textGrowth": "fixed-width"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "fpzls",
+                  "name": "临时导航关闭　/　定位到当前实例",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "OmGBx",
+                      "name": "临时导航关闭　/　定位到当前实例",
+                      "width": "fill_container",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "临时导航关闭　/　定位到当前实例",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sdkwo",
+                      "name": "操作与反馈",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "OfnEn",
+                          "type": "ref",
+                          "ref": "ui:Tab",
+                          "name": "业务视角",
+                          "descendants": {
+                            "ui:TabLabel": {
+                              "content": "业务视角"
+                            }
+                          }
+                        },
+                        {
+                          "id": "Iks8v",
+                          "type": "ref",
+                          "ref": "ui:TabActive",
+                          "name": "工程视角",
+                          "descendants": {
+                            "ui:TabActiveLabel": {
+                              "content": "工程视角"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "xf5uM",
+                      "type": "ref",
+                      "ref": "ui:SelectedStory",
+                      "name": "当前实例",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:SelectedStoryBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "IIH5T",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "xh4fU",
+                                  "name": "采购合同 · 货到付款",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "采购合同 · 货到付款",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "A2nFa",
+                                  "type": "ref",
+                                  "ref": "ui:BadgeInfo",
+                                  "name": "第 3 步",
+                                  "descendants": {
+                                    "ui:BadgeInfoLabel": {
+                                      "content": "第 3 步"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "kokfB",
+                              "name": "采购方支付货款。",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "采购方支付货款。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "fKVnG",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "id": "vHPIh",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonFocus",
+                                  "name": "付款金额　12800 元",
+                                  "descendants": {
+                                    "ui:ButtonFocusLabel": {
+                                      "content": "付款金额　12800 元"
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "o8bHNF",
+                                  "type": "ref",
+                                  "ref": "ui:ButtonOutline",
+                                  "name": "查看依据",
+                                  "descendants": {
+                                    "ui:ButtonOutlineLabel": {
+                                      "content": "查看依据"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "cQ8IR",
+                      "type": "ref",
+                      "ref": "ui:Story",
+                      "name": "业务确认",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:StoryBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "BEiEd",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "PadQ4",
+                                  "name": "何时支付货款？",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "何时支付货款？",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "mnT2c",
+                                  "type": "ref",
+                                  "ref": "ui:BadgeWarning",
+                                  "name": "待确认",
+                                  "descendants": {
+                                    "ui:BadgeWarningLabel": {
+                                      "content": "待确认"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "jRMPt",
+                              "name": "收货当天支付。",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "收货当天支付。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "id": "N28lKf",
+                              "type": "ref",
+                              "ref": "ui:ButtonDefault",
+                              "name": "确认业务口径",
+                              "descendants": {
+                                "ui:ButtonDefaultLabel": {
+                                  "content": "确认业务口径"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "N4cx8",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "确认后",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "MZX21",
+                              "name": "操作与反馈",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "yZvY4",
+                                  "name": "确认结果",
+                                  "width": "fill_container",
+                                  "fill": "$ui:foreground",
+                                  "fontFamily": "Inter",
+                                  "fontSize": 14,
+                                  "fontWeight": "600",
+                                  "lineHeight": 1.5,
+                                  "content": "收货当天支付",
+                                  "textGrowth": "fixed-width"
+                                },
+                                {
+                                  "id": "f1HRb",
+                                  "type": "ref",
+                                  "ref": "ui:BadgeSuccess",
+                                  "name": "已确认",
+                                  "descendants": {
+                                    "ui:BadgeSuccessLabel": {
+                                      "content": "已确认"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "IVGxO",
+                              "name": "交付条件已更新，请重新检查。",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "交付条件已更新，请重新检查。",
+                              "textGrowth": "fixed-width"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "gGQam",
+                  "name": "交付中心　/　开发产物",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "ca4uD",
+                      "name": "交付中心　/　开发产物",
+                      "width": "fill_container",
+                      "fill": "$ui:foreground",
+                      "fontFamily": "Inter",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "lineHeight": 1.5,
+                      "content": "交付中心　/　开发产物",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "id": "dv6EZ",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "检查中",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "id": "B175A",
+                              "type": "ref",
+                              "ref": "ui:ButtonOutline",
+                              "name": "开发产物 · 检查中",
+                              "descendants": {
+                                "ui:ButtonOutlineLabel": {
+                                  "content": "开发产物 · 检查中"
+                                }
+                              }
+                            },
+                            {
+                              "type": "text",
+                              "id": "RCCuM",
+                              "name": "正在检查开发产物…",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "正在检查开发产物…",
+                              "textGrowth": "fixed-width"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "GgwSs",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "读取失败",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "id": "jcpez",
+                              "type": "ref",
+                              "ref": "ui:ButtonOutline",
+                              "name": "开发产物 · 读取失败",
+                              "descendants": {
+                                "ui:ButtonOutlineLabel": {
+                                  "content": "开发产物 · 读取失败"
+                                }
+                              }
+                            },
+                            {
+                              "type": "text",
+                              "id": "Z33S1",
+                              "name": "无法读取开发产物。",
+                              "width": "fill_container",
+                              "fill": "$ui:destructive",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "无法读取开发产物。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "sHpCQ",
+                              "name": "无法读取发布索引。",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "无法读取发布索引。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "id": "dUC55",
+                              "type": "ref",
+                              "ref": "ui:ButtonOutline",
+                              "name": "重新检查",
+                              "descendants": {
+                                "ui:ButtonOutlineLabel": {
+                                  "content": "重新检查"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "s8xgk",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "过期",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "id": "bM5Ns",
+                              "type": "ref",
+                              "ref": "ui:ButtonOutline",
+                              "name": "开发产物 · 已过期",
+                              "descendants": {
+                                "ui:ButtonOutlineLabel": {
+                                  "content": "开发产物 · 已过期"
+                                }
+                              }
+                            },
+                            {
+                              "type": "text",
+                              "id": "T5oXKe",
+                              "name": "开发产物与当前模型不同步。请保存模型并在工作区重新完整导出。",
+                              "width": "fill_container",
+                              "fill": "$ui:foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "开发产物与当前模型不同步。请保存模型并在工作区重新完整导出。",
+                              "textGrowth": "fixed-width"
+                            },
+                            {
+                              "type": "text",
+                              "id": "FikAE",
+                              "name": "evidence export --workspace .",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "evidence export --workspace .",
+                              "textGrowth": "fixed-width"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "id": "e7qyvt",
+                      "type": "ref",
+                      "ref": "ui:Card",
+                      "name": "可回放",
+                      "width": "fill_container",
+                      "descendants": {
+                        "ui:CardBody": {
+                          "children": [
+                            {
+                              "id": "y7q3m1",
+                              "type": "ref",
+                              "ref": "ui:ButtonOutline",
+                              "name": "开发产物 · 2 可回放 · 0 缺口",
+                              "descendants": {
+                                "ui:ButtonOutlineLabel": {
+                                  "content": "开发产物 · 2 可回放 · 0 缺口"
+                                }
+                              }
+                            },
+                            {
+                              "type": "text",
+                              "id": "SdHdF",
+                              "name": "回放结果不计入服务验收。",
+                              "width": "fill_container",
+                              "fill": "$ui:muted-foreground",
+                              "fontFamily": "Inter",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "lineHeight": 1.5,
+                              "content": "回放结果不计入服务验收。",
+                              "textGrowth": "fixed-width"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ]
     }
