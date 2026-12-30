@@ -6,6 +6,22 @@ tags: [model, fm-check, cel, simulation, what-if, acceptance]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-50653d85dd136bcea03c759a
+    resource: repo://apps/desktop/README.md
+  - id: openwiki-source-53fa6ab7900b73c36533f316
+    resource: repo://apps/docs/en/libraries/evidence-cel.md
+  - id: openwiki-source-c05d05a25b1a4b1353e13c93
+    resource: repo://apps/docs/en/libraries/evidence-fulfillment.md
+  - id: openwiki-source-18fab4844d8695b257bd644b
+    resource: repo://docs/workspace-layout.md
+  - id: openwiki-source-9008514a60858ff717f539ab
+    resource: repo://libs/evidence-model-core/src/validation/fmCheck.ts
+  - id: openwiki-source-6cb2575ba15d61a5ab346399
+    resource: repo://libs/evidence-model-core/src/validation/scope/scopeSelection.ts
+  - id: openwiki-source-3acd4a9207221c1e731f00a5
+    resource: repo://libs/evidence-sensors/src/sensorsEngine.ts
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Static checks, CEL and model rehearsal

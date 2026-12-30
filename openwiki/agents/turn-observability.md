@@ -6,6 +6,18 @@ tags: [agent, pi, observability, telemetry, evaluations]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-18fab4844d8695b257bd644b
+    resource: repo://docs/workspace-layout.md
+  - id: openwiki-source-e4bb861208443a08798d1951
+    resource: repo://libs/evidence-agent/src/telemetry/otelHarnessTracer.ts
+  - id: openwiki-source-5ce264a3905b459e8a569db1
+    resource: repo://libs/evidence-agent/src/telemetry/otlpTelemetry.ts
+  - id: openwiki-source-5f8df39409b0491635816005
+    resource: repo://libs/evidence-runtime/src/modeling/feedback.ts
+  - id: openwiki-source-10b122dbf71f99608e8d97d8
+    resource: repo://libs/evidence-runtime/src/modeling/workbenchTrace.ts
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Modeling turn observability and feedback

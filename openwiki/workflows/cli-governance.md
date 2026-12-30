@@ -6,6 +6,20 @@ tags: [cli, delivery, openapi, acceptance, bruno, ci]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-83b24dee0a9d9d60cd6e8fc3
+    resource: repo://apps/cli/README.md
+  - id: openwiki-source-f4e3b3e2b2bd53ce892e3c64
+    resource: repo://apps/docs/en/reference/cli.md
+  - id: openwiki-source-a965c9157c2ae7565de28ee8
+    resource: repo://docs/api-projection.md
+  - id: openwiki-source-18fab4844d8695b257bd644b
+    resource: repo://docs/workspace-layout.md
+  - id: openwiki-source-6d71eb468fb1263201f30ef6
+    resource: repo://libs/evidence-acceptance/README.md
+  - id: openwiki-source-4e1998b79639c789b2cdeef3
+    resource: repo://README.en.md
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Evidence CLI and layered HTTP acceptance

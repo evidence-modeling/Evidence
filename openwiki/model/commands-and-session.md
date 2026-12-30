@@ -6,6 +6,22 @@ tags: [model-session, operators, patches, history, mcp]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-9b58253366763d59ca5c6ea8
+    resource: repo://apps/docs/en/libraries/evidence-model-session.md
+  - id: openwiki-source-18fab4844d8695b257bd644b
+    resource: repo://docs/workspace-layout.md
+  - id: openwiki-source-90df63ee8e7074881ef0013b
+    resource: repo://libs/evidence-model-session/README.md
+  - id: openwiki-source-0e6479d67675f933f75f698e
+    resource: repo://libs/evidence-model-session/src/mutations/derivationMutations.ts
+  - id: openwiki-source-a867089a5a95f4131fcc1a8c
+    resource: repo://libs/evidence-model-session/src/mutations/fulfillmentPairMutations.ts
+  - id: openwiki-source-38b79f3928be8b9a2cbb103d
+    resource: repo://libs/evidence-model-session/src/session/changePlan.spec.ts
+  - id: openwiki-source-8bff1d28b6f6217237be826f
+    resource: repo://libs/evidence-model-session/src/session/createModelSession.ts
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Typed model commands, sessions and history

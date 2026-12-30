@@ -6,6 +6,16 @@ tags: [evaluations, promptfoo, pi, mcp, langfuse]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-15b0dea355ea52ec8c9f9c69
+    resource: repo://.github/workflows/agent-evals.yml
+  - id: openwiki-source-868f3a421e979f40ec307d55
+    resource: repo://docs/observability-langfuse.md
+  - id: openwiki-source-18fab4844d8695b257bd644b
+    resource: repo://docs/workspace-layout.md
+  - id: openwiki-source-2e7b52356935ce5513aea5ed
+    resource: repo://libs/evidence-evals/README.md
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Agent evaluations and trace feedback

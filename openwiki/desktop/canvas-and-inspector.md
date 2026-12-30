@@ -6,6 +6,24 @@ tags: [desktop, canvas, inspector, react-flow, fulfillment]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-50653d85dd136bcea03c759a
+    resource: repo://apps/desktop/README.md
+  - id: openwiki-source-d0bd3eb66707b8f23b52198c
+    resource: repo://libs/desktop/feature-canvas/README.md
+  - id: openwiki-source-c68ce38a9d309f3c3458aa39
+    resource: repo://libs/desktop/feature-delivery/src/model/buildFlowReviewTree.ts
+  - id: openwiki-source-c1bb003bf243a466f0e2ffd9
+    resource: repo://libs/evidence-canvas-interaction/README.md
+  - id: openwiki-source-9ee70d5240554c9ba831c12f
+    resource: repo://libs/evidence-canvas-interaction/src/adapter/domainToLayoutTree.ts
+  - id: openwiki-source-83718bb983fce0c284abb003
+    resource: repo://libs/evidence-canvas-interaction/src/adapter/layoutTreeToGraph.ts
+  - id: openwiki-source-0ae760ad3a5c96a106b90cc0
+    resource: repo://libs/evidence-canvas-interaction/src/layout/serializable.ts
+  - id: openwiki-source-40ed2cf21089af3de30a0699
+    resource: repo://libs/evidence-canvas-interaction/src/selection/hoverHighlight.ts
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Business canvas and object inspector

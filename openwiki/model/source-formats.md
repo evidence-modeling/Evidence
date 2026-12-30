@@ -6,6 +6,30 @@ tags: [model, workspace, source-files, persistence, digest]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-071346aefc35f06c994e9037
+    resource: repo://apps/docs/en/libraries/evidence-model-io.md
+  - id: openwiki-source-18fab4844d8695b257bd644b
+    resource: repo://docs/workspace-layout.md
+  - id: openwiki-source-38e18c58a2be3089edddbc1a
+    resource: repo://libs/evidence-model-core/src/adapters/modelSourceFiles.ts
+  - id: openwiki-source-9008514a60858ff717f539ab
+    resource: repo://libs/evidence-model-core/src/validation/fmCheck.ts
+  - id: openwiki-source-2c4cbeffd18cdc1b75d15ef4
+    resource: repo://libs/evidence-model-io/src/adapters/diskAdapter.ts
+  - id: openwiki-source-4fa503355d9f3a8084bea718
+    resource: repo://libs/evidence-model-io/src/adapters/modelRoot.ts
+  - id: openwiki-source-726b0b42cc6a0e8dea07bce1
+    resource: repo://libs/evidence-model-io/src/adapters/modelTransaction.spec.ts
+  - id: openwiki-source-db39fc21ba11467f7991d32b
+    resource: repo://libs/evidence-model-io/src/watchModelSource.spec.ts
+  - id: openwiki-source-dedfc22fcf8046b31159c04e
+    resource: repo://libs/evidence-model-io/src/workspace.spec.ts
+  - id: openwiki-source-ebae7169c4c86b4368b9d4c7
+    resource: repo://libs/evidence-schema/src/model/document.ts
+  - id: openwiki-source-e12423d7a58654d9825f39d4
+    resource: repo://libs/evidence-sensors/src/native/modelSources.ts
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Model workspace and source files

@@ -7,8 +7,15 @@ verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
 sources:
+  - id: openwiki-source-f4e3b3e2b2bd53ce892e3c64
+    resource: repo://apps/docs/en/reference/cli.md
+  - id: openwiki-source-18fab4844d8695b257bd644b
+    resource: repo://docs/workspace-layout.md
   - id: openwiki-source-0c1cc5dc86ad401eb9678504
     resource: repo://ENVIRONMENT.md
+  - id: openwiki-source-4e1998b79639c789b2cdeef3
+    resource: repo://README.en.md
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Evidence quickstart and task map

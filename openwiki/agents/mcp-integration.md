@@ -6,6 +6,22 @@ tags: [mcp, desktop, bridge, ipc, agent, security]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-10b0b4ecdf30456b84a71f93
+    resource: repo://libs/desktop/native/src/mcp/bridgeRuntime.ts
+  - id: openwiki-source-6bb5883bb128355e5a5d54e2
+    resource: repo://libs/desktop/native/src/mcp/clientRegistration.ts
+  - id: openwiki-source-9d848c4a0fd18169fa5ea97d
+    resource: repo://libs/desktop/native/src/mcp/desktopMcpBridge.ts
+  - id: openwiki-source-322c37af8e5d77d0e4c0fa63
+    resource: repo://libs/evidence-mcp/src/modeling.spec.ts
+  - id: openwiki-source-02bbed9ed3f5d7846b412610
+    resource: repo://libs/evidence-mcp/src/modeling.ts
+  - id: openwiki-source-1579d6940efa651159475191
+    resource: repo://libs/evidence-protocol/src/modeling.ts
+  - id: openwiki-source-242dff82eb8a81da6dded42b
+    resource: repo://libs/evidence-runtime/src/modeling/mcpBinding.ts
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # MCP tools and the desktop bridge

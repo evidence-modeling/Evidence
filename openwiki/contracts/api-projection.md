@@ -6,6 +6,20 @@ tags: [api, openapi, projection, hypermedia, delivery]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-d280e358d43ca72ed4e98a4e
+    resource: repo://apps/docs/en/libraries/evidence-api.md
+  - id: openwiki-source-a965c9157c2ae7565de28ee8
+    resource: repo://docs/api-projection.md
+  - id: openwiki-source-bece5240a3decff261a0e060
+    resource: repo://libs/evidence-api/src/hypermedia/weaver.ts
+  - id: openwiki-source-6aa1e4535d59378eac1400e6
+    resource: repo://libs/evidence-api/src/model/modelIndex.ts
+  - id: openwiki-source-3ff920acca6046b36bfb203f
+    resource: repo://libs/evidence-api/src/openapi/contractBuilder.ts
+  - id: openwiki-source-f99a8ad205e191b6e17d7c5b
+    resource: repo://libs/evidence-api/src/projection/topology.ts
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # API projection and hypermedia contracts

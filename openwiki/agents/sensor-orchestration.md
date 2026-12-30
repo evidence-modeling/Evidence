@@ -6,6 +6,32 @@ tags: [sensors, diagnostics, stage-gate, api, desktop]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-18fab4844d8695b257bd644b
+    resource: repo://docs/workspace-layout.md
+  - id: openwiki-source-af9657a39da75b817ec14cba
+    resource: repo://libs/evidence-model-core/src/diagnostics/diagnosticIndex.spec.ts
+  - id: openwiki-source-05bd80aa003f94bffd3e3ef4
+    resource: repo://libs/evidence-model-core/src/diagnostics/diagnosticIndex.ts
+  - id: openwiki-source-b0e375f7daff08ad608bc15f
+    resource: repo://libs/evidence-model-core/src/diagnostics/sensorReport.ts
+  - id: openwiki-source-0e0730a873e0b6629a3f8a8f
+    resource: repo://libs/evidence-sensors/README.md
+  - id: openwiki-source-e12423d7a58654d9825f39d4
+    resource: repo://libs/evidence-sensors/src/native/modelSources.ts
+  - id: openwiki-source-92171a4c3c39a01ff84ed700
+    resource: repo://libs/evidence-sensors/src/native/nativeApiSensor.ts
+  - id: openwiki-source-07556c0e011c467fe7093818
+    resource: repo://libs/evidence-sensors/src/native/nativeNegativeCoverage.ts
+  - id: openwiki-source-6158767bcaa9474b5a41084f
+    resource: repo://libs/evidence-sensors/src/native/nativeSensors.ts
+  - id: openwiki-source-8d446b81de4d3bc0c7a2533a
+    resource: repo://libs/evidence-sensors/src/native/nativeStageGate.ts
+  - id: openwiki-source-fd9aa9cab2d96467e6b67d40
+    resource: repo://libs/evidence-sensors/src/sensorsEngine.spec.ts
+  - id: openwiki-source-3acd4a9207221c1e731f00a5
+    resource: repo://libs/evidence-sensors/src/sensorsEngine.ts
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Native sensors and delivery gates

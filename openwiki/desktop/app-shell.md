@@ -6,6 +6,16 @@ tags: [desktop, electron, ipc, workspace, persistence]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-50653d85dd136bcea03c759a
+    resource: repo://apps/desktop/README.md
+  - id: openwiki-source-6651f1ec072a303df17f1059
+    resource: repo://apps/desktop/src/renderer/App.spec.tsx
+  - id: openwiki-source-11fabacb6c2c8bcce85a2dd4
+    resource: repo://apps/desktop/src/renderer/App.tsx
+  - id: openwiki-source-18fab4844d8695b257bd644b
+    resource: repo://docs/workspace-layout.md
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Desktop host and project lifecycle

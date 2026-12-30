@@ -6,6 +6,16 @@ tags: [architecture, workspace, model, desktop, cli, delivery, nx]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-d26a9dd82d597767e26d9292
+    resource: repo://apps/docs/en/libraries/evidence-delivery-pipeline.md
+  - id: openwiki-source-a965c9157c2ae7565de28ee8
+    resource: repo://docs/api-projection.md
+  - id: openwiki-source-18fab4844d8695b257bd644b
+    resource: repo://docs/workspace-layout.md
+  - id: openwiki-source-0e0730a873e0b6629a3f8a8f
+    resource: repo://libs/evidence-sensors/README.md
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # System architecture and dependency boundaries

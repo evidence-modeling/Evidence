@@ -6,6 +6,18 @@ tags: [desktop, renderer, session, ipc, persistence]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-50653d85dd136bcea03c759a
+    resource: repo://apps/desktop/README.md
+  - id: openwiki-source-18fab4844d8695b257bd644b
+    resource: repo://docs/workspace-layout.md
+  - id: openwiki-source-7a643a6ad1c75ad88766bfb1
+    resource: repo://libs/desktop/feature-agent/README.md
+  - id: openwiki-source-a80ba44e7df3e84abac6f214
+    resource: repo://libs/desktop/feature-delivery/README.md
+  - id: openwiki-source-46c1ec856939fdee83b77bbe
+    resource: repo://libs/desktop/feature-story/README.md
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Renderer session, layout and live synchronization

@@ -6,6 +6,20 @@ tags: [fm-dsl, schema, zod, validation, cel]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-5e48067bb8db65f7cc86af58
+    resource: repo://apps/docs/en/reference/dsl-schema.md
+  - id: openwiki-source-18fab4844d8695b257bd644b
+    resource: repo://docs/workspace-layout.md
+  - id: openwiki-source-87db2f2b208e52c271a979b0
+    resource: repo://libs/evidence-model-core/src/validation/strictValidate.ts
+  - id: openwiki-source-ebae7169c4c86b4368b9d4c7
+    resource: repo://libs/evidence-schema/src/model/document.ts
+  - id: openwiki-source-823d5214e3ddec6c6a6ed327
+    resource: repo://libs/evidence-schema/src/model/storySources.ts
+  - id: openwiki-source-f4778c4fdc29d9998fa3b25d
+    resource: repo://libs/evidence-schema/src/primitives/valueTypes.ts
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # FM modeling language and static validation

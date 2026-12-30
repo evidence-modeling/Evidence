@@ -6,6 +6,24 @@ tags: [api, delivery, routes, openapi, oasdiff]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-a965c9157c2ae7565de28ee8
+    resource: repo://docs/api-projection.md
+  - id: openwiki-source-d0f0c50af79c1c9e74ccaeb4
+    resource: repo://libs/evidence-acceptance/src/diff/compareContracts.ts
+  - id: openwiki-source-d7e13f22c3acec1fe75d3f7c
+    resource: repo://libs/evidence-acceptance/src/diff/oasdiffRunner.ts
+  - id: openwiki-source-3ff920acca6046b36bfb203f
+    resource: repo://libs/evidence-api/src/openapi/contractBuilder.ts
+  - id: openwiki-source-c8b6a1aaa064c81359698781
+    resource: repo://libs/evidence-api/src/openapi/contractSchemas.ts
+  - id: openwiki-source-c2661f92a019ff62d0f18c05
+    resource: repo://libs/evidence-api/src/projection/routes.ts
+  - id: openwiki-source-f99a8ad205e191b6e17d7c5b
+    resource: repo://libs/evidence-api/src/projection/topology.ts
+  - id: openwiki-source-c4587f38eab65766d8c388d0
+    resource: repo://libs/evidence-fulfillment/src/delivery/segments.ts
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Delivery routing, snapshots and contract diff

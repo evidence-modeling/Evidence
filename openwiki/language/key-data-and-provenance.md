@@ -6,6 +6,22 @@ tags: [key-data, lineage, provenance, cel, model]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-50653d85dd136bcea03c759a
+    resource: repo://apps/desktop/README.md
+  - id: openwiki-source-5e48067bb8db65f7cc86af58
+    resource: repo://apps/docs/en/reference/dsl-schema.md
+  - id: openwiki-source-b0e375f7daff08ad608bc15f
+    resource: repo://libs/evidence-model-core/src/diagnostics/sensorReport.ts
+  - id: openwiki-source-3eab2ef500227664eb92f072
+    resource: repo://libs/evidence-model-core/src/keyData/attributeSources.ts
+  - id: openwiki-source-affb6c00c48ce99fa8d2ada0
+    resource: repo://libs/evidence-model-core/src/keyData/keyDataLedger.ts
+  - id: openwiki-source-d79576209880d3c54df7e996
+    resource: repo://libs/evidence-model-core/src/keyData/keyDataSource.ts
+  - id: openwiki-source-94d8041b675559a722964cce
+    resource: repo://libs/evidence-model-core/src/validation/traceability.ts
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Key data, derivation and provenance

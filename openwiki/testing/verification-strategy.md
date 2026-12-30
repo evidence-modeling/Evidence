@@ -6,6 +6,42 @@ tags: [testing, vitest, nx, api, desktop, contracts]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-15b0dea355ea52ec8c9f9c69
+    resource: repo://.github/workflows/agent-evals.yml
+  - id: openwiki-source-5bc732f3864550fe80392fe6
+    resource: repo://.github/workflows/desktop.yml
+  - id: openwiki-source-18fab4844d8695b257bd644b
+    resource: repo://docs/workspace-layout.md
+  - id: openwiki-source-0c1cc5dc86ad401eb9678504
+    resource: repo://ENVIRONMENT.md
+  - id: openwiki-source-0f199049c5caafde8a73c99a
+    resource: repo://libs/evidence-acceptance-compiler/src/businessStoryCompiler.spec.ts
+  - id: openwiki-source-69194dd44ae68eeebf2657cf
+    resource: repo://libs/evidence-acceptance-compiler/src/projectSuite.spec.ts
+  - id: openwiki-source-52494437c053eaa47b925161
+    resource: repo://libs/evidence-acceptance-compiler/src/purity.spec.ts
+  - id: openwiki-source-9c808e1ae49ca8ee06960519
+    resource: repo://libs/evidence-acceptance/src/runner/executionBoundary.spec.ts
+  - id: openwiki-source-308b551091d63e8e127045ab
+    resource: repo://libs/evidence-acceptance/src/runner/httpRunner.spec.ts
+  - id: openwiki-source-537266363714a65c38d0cac1
+    resource: repo://libs/evidence-acceptance/src/runner/stubs/contractStubs.spec.ts
+  - id: openwiki-source-36b616eafb8331e3eddb8d31
+    resource: repo://libs/evidence-model-core/src/purity.spec.ts
+  - id: openwiki-source-250952d342f4822e0dd1cf3a
+    resource: repo://libs/evidence-model-core/src/validation/strictValidate.storySources.spec.ts
+  - id: openwiki-source-d72e0b169ed5313d27b92071
+    resource: repo://libs/evidence-model-core/tests/fixtures/README.md
+  - id: openwiki-source-1070a18644bc7ea8989b3f70
+    resource: repo://libs/evidence-model-io/src/adapters/diskAdapter.spec.ts
+  - id: openwiki-source-38b79f3928be8b9a2cbb103d
+    resource: repo://libs/evidence-model-session/src/session/changePlan.spec.ts
+  - id: openwiki-source-5b416537f5003551df44da23
+    resource: repo://libs/evidence-runtime/src/artifactPipelineService.spec.ts
+  - id: openwiki-source-b58f839a189d87a7e1f37d39
+    resource: repo://vitest.config.mts
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Verification boundaries and focused tests

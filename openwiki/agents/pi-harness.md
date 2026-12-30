@@ -6,6 +6,14 @@ tags: [agent, acp, pi, mcp, desktop]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-98a4b672a6affa306901989d
+    resource: repo://libs/evidence-agent/README.md
+  - id: openwiki-source-7b7c509b1b560079f6a8ea53
+    resource: repo://libs/evidence-agent/src/harness/piModelingRunner.ts
+  - id: openwiki-source-39f11f73a9d2e3f784b99ed9
+    resource: repo://libs/evidence-runtime/src/modeling/agentTurnPreparation.ts
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Native Pi sessions and modeling tools

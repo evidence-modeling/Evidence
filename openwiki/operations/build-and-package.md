@@ -6,6 +6,28 @@ tags: [build, pnpm, nx, electron, ci, openwiki]
 verified:
   - by: openwiki/0.10.1
     at: 2026-12-30T10:41:30.475Z
+sources:
+  - id: openwiki-source-5bc732f3864550fe80392fe6
+    resource: repo://.github/workflows/desktop.yml
+  - id: openwiki-source-6d4b4e707b8d60b6ccfa3425
+    resource: repo://.github/workflows/openwiki-update.yml
+  - id: openwiki-source-b9c537cd7841c97272e0ebfa
+    resource: repo://apps/desktop/forge.config.mjs
+  - id: openwiki-source-50653d85dd136bcea03c759a
+    resource: repo://apps/desktop/README.md
+  - id: openwiki-source-f4e3b3e2b2bd53ce892e3c64
+    resource: repo://apps/docs/en/reference/cli.md
+  - id: openwiki-source-aab3a2670b1310f179a1af83
+    resource: repo://CONTRIBUTING.en.md
+  - id: openwiki-source-18fab4844d8695b257bd644b
+    resource: repo://docs/workspace-layout.md
+  - id: openwiki-source-0c1cc5dc86ad401eb9678504
+    resource: repo://ENVIRONMENT.md
+  - id: openwiki-source-36b616eafb8331e3eddb8d31
+    resource: repo://libs/evidence-model-core/src/purity.spec.ts
+  - id: openwiki-source-5b54a58d1b51cd490b0e7162
+    resource: repo://package.json
+generated: { by: "pi", at: "2026-12-30T10:41:30.475Z" }
 ---
 
 # Build, package and maintain Evidence
