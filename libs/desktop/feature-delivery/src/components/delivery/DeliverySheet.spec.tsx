@@ -598,6 +598,35 @@ describe('DeliverySheet', () => {
     expect(list.getByRole('button', { name: /late#1/ })).toBeVisible();
   });
 
+  it('keeps generation separate from model checks during a conflict, a save or a rejected retry', () => {
+    const run = vi.fn();
+    const onCheck = vi.fn();
+    const props = {
+      hub: controller(),
+      pendingPersistence: true,
+      externalChange: false,
+      sync: { kind: 'failed', error: '无法写入文件。' },
+      regeneration: { run, error: '服务不可用。' },
+      onCheck,
+    } as const;
+    const { rerender } = render(<DeliveryHarness {...props} />);
+    const button = { name: '重新生成交付产物' };
+    expect(screen.getByRole('button', button)).toBeDisabled();
+    expect(screen.getByText('请先保存当前模型。')).toBeVisible();
+    rerender(<DeliveryHarness {...props} externalChange />);
+    expect(screen.getByText('文件冲突')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', button));
+    expect(run).not.toHaveBeenCalled();
+    rerender(<DeliveryHarness {...props} pendingPersistence={false} />);
+    expect(screen.getByText('交付产物生成失败')).toBeVisible();
+    expect(screen.getByText('无法写入文件。')).toBeVisible();
+    expect(screen.queryByText('模型检查通过')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('服务不可用。');
+    fireEvent.click(screen.getByRole('button', button));
+    expect(run).toHaveBeenCalledOnce();
+    expect(onCheck).not.toHaveBeenCalled();
+  });
+
   it('shows a blocked draft without a manual export action', () => {
     show(controller(), true, false, {
       kind: 'blocked',
@@ -606,6 +635,9 @@ describe('DeliverySheet', () => {
     expect(screen.getByText('模型尚未写入磁盘 · 内存预览')).toBeVisible();
     openStatus();
     expect(screen.getByText('契约生成 · 受阻')).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: '重新生成交付产物' }),
+    ).toBeNull();
     expect(screen.queryByRole('button', { name: '导出当前草稿' })).toBeNull();
   });
 

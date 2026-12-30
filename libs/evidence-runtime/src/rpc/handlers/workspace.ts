@@ -103,9 +103,30 @@ export function createWorkspaceHandlers(
     ),
     'workspace.regenerate': operationHandler<'workspace.regenerate'>(
       async (call) => {
-        await call.requireSavedAtRevision();
-        call.session.automation?.schedule();
-        return { data: {}, revision: call.editor.state().revision };
+        // A retry must never flush an edit or replace an automatic publication.
+        const { revision, persistedRevision, sourceDigest } = call.snapshot;
+        const { automation } = call.session;
+        if (!automation) throw Error('CAPABILITY_UNAVAILABLE');
+        if (revision !== persistedRevision) throw Error('SAVE_REQUIRED');
+        if (!(await call.editor.checkSource())) throw Error('SOURCE_CHANGED');
+        call.assertCurrentRevision();
+        const status = call.editor.status();
+        if (status.kind === 'conflict') throw Error('SOURCE_CHANGED');
+        if (status.kind !== 'persisted' || status.revision !== revision)
+          throw Error('SAVE_REQUIRED');
+        const failed = automation.status();
+        if (
+          failed?.revision !== revision ||
+          failed.sourceDigest !== sourceDigest ||
+          (failed.delivery.kind !== 'failed' &&
+            failed.acceptance.kind !== 'failed') ||
+          failed.delivery.kind === 'running' ||
+          failed.acceptance.kind === 'running' ||
+          failed.sensors.kind === 'running'
+        )
+          throw Error('ARTIFACT_RETRY_UNAVAILABLE');
+        automation.schedule();
+        return { data: {} };
       },
     ),
     'model.apply': editModel,

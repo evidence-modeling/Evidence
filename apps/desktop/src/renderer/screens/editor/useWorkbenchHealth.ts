@@ -10,6 +10,8 @@ import type { WorkbenchDelivery } from './useWorkbenchDelivery';
 import type { EditorPlayback } from './useEditorPlayback';
 import type { WorkbenchChecks } from './useWorkbenchChecks';
 
+const running = { kind: 'running' } as const;
+
 export function useWorkbenchHealth({
   surfaces,
   state,
@@ -30,11 +32,14 @@ export function useWorkbenchHealth({
   const {
     sensors,
     diagnosticsComplete,
-    syncStatus,
+    regeneration,
     artifacts,
     externalConflict,
   } = checks;
-  const deliverySync = currentAnalysis?.savedDelivery ?? syncStatus;
+  const deliverySync = regeneration?.pending
+    ? running
+    : (artifacts?.delivery ?? currentAnalysis?.savedDelivery);
+  const acceptance = regeneration?.pending ? running : artifacts?.acceptance;
   // A checks refresh may be in flight without invalidating the same saved step.
   const readiness =
     !externalConflict &&
@@ -71,7 +76,7 @@ export function useWorkbenchHealth({
       analysis: currentAnalysis,
       sensorIssues: sensors.issues,
       sync: deliverySync,
-      acceptance: artifacts?.acceptance,
+      acceptance,
       flows: playback.localFlows,
     });
 
@@ -84,8 +89,8 @@ export function useWorkbenchHealth({
   const checkCurrent =
     diagnosticsComplete &&
     sensors.report?.passed === true &&
-    artifacts?.delivery.kind !== 'running' &&
-    artifacts?.acceptance.kind !== 'running';
+    deliverySync?.kind !== 'running' &&
+    acceptance?.kind !== 'running';
   let receiptCheckStatus = '待检查';
   if (!externalConflict && state.runtimeConnected) {
     if (sensors.loading) receiptCheckStatus = '检查中…';
@@ -110,6 +115,7 @@ export function useWorkbenchHealth({
 
   return {
     deliverySync,
+    acceptance,
     businessQuestions,
     generateScenario,
     findings,

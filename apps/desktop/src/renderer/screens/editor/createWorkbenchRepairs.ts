@@ -73,7 +73,7 @@ export function createWorkbenchRepairs({
   const { domain, lifecycle, activeStory } = stage;
   const { handoffTool, openDeliveryStepDebug } = glossaryNav;
   const { chainTarget, activeWork } = debug;
-  const { findings, checkAgain } = health;
+  const { findings } = health;
   const { diagnosticDebugIntent } = stepInfo;
   const stageRepair = (items: readonly HealthFinding[], bulk = false) => {
     if (modelActionsBlocked || externalConflict) return;
@@ -256,8 +256,7 @@ ${intent.prompt}`,
         openDeliveryStepDebug(item.story.flowId, intent);
       return;
     }
-    if (action === 'repair' && item.repair !== 'retry' && modelActionsBlocked)
-      return;
+    if (action === 'repair' && modelActionsBlocked) return;
     if (action === 'restore') {
       if (
         !currentAnalysis ||
@@ -328,8 +327,6 @@ ${intent.prompt}`,
     } else if (item.repair === 'simulate' && item.entityId) {
       closeDeliveryForAction();
       if (story.openAtEntityExample(item.entityId)) surfaces.openWhatIf();
-    } else if (item.repair === 'retry') {
-      checkAgain();
     } else {
       closeDeliveryForAction();
       stageRepair([item]);

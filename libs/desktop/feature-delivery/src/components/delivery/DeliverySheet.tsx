@@ -17,9 +17,13 @@ import type {
   ConceptSurfacePosition,
   DeliveryConceptLookup,
 } from '../../model/conceptNavigation';
-import type { HealthAction } from '../../model/modelHealthFindings';
+import {
+  publicationProblem,
+  type HealthAction,
+} from '../../model/modelHealthFindings';
 import type { DeliveryHubController } from '../../state/useDeliveryHub';
 import type {
+  DeliveryGeneration,
   PreflightFinding,
   PreflightStoryProgress,
 } from './DeliveryPreflightBar';
@@ -84,6 +88,7 @@ export interface DeliverySheetProps<
   externalChange: boolean;
   sync?: DeliverySyncStatus | null;
   acceptance?: AcceptanceSyncStatus | null;
+  regeneration?: { run?: () => void; error?: string };
   findings?: readonly Finding[];
   checking?: boolean;
   onCheck?: () => void;
@@ -138,6 +143,7 @@ export function DeliverySheet<Finding extends PreflightFinding>({
   externalChange,
   sync,
   acceptance,
+  regeneration,
   findings,
   checking,
   onCheck,
@@ -162,6 +168,24 @@ export function DeliverySheet<Finding extends PreflightFinding>({
   const allowDebug = current && !pendingPersistence && !externalChange;
   const allowLocation = current && !externalChange;
   const receipts = allowDebug ? acceptanceReceipts : null;
+  let generation: DeliveryGeneration | undefined;
+  if (externalChange || pendingPersistence) {
+    if (regeneration)
+      generation = { kind: externalChange ? 'conflict' : 'unsaved' };
+  } else if (sync?.kind === 'running' || acceptance?.kind === 'running') {
+    generation = { kind: 'running' };
+  } else if (sync?.kind === 'failed' || acceptance?.kind === 'failed') {
+    generation = {
+      kind: 'failed',
+      run: busy ? undefined : regeneration?.run,
+      error: regeneration?.error,
+    };
+  } else if (
+    sync?.kind === 'synced' &&
+    (acceptance?.kind === 'synced' || acceptance?.kind === 'empty')
+  ) {
+    generation = { kind: 'updated' };
+  }
   const status = hub.error
     ? '投影失败'
     : !current
@@ -248,6 +272,11 @@ export function DeliverySheet<Finding extends PreflightFinding>({
             checkContext={checkContext}
             busy={busy}
             onCheck={onCheck ?? (() => hub.refresh?.())}
+            generation={generation}
+            publication={
+              findings?.find(({ category }) => category === 'generation') ??
+              publicationProblem(sync, acceptance)
+            }
             onRepairBlockers={onRepairBlockers}
             onHealthAction={onHealthAction}
             canLocate={canLocate}

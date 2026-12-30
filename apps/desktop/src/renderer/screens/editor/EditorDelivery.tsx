@@ -75,6 +75,9 @@ export function EditorDelivery({
   );
   const { diagnosticFocus, frontierBinding, focusedDebugIntent } = stepInfo;
   const { persistenceId } = state;
+  const modelBlockers = health.blockers.filter(
+    ({ category }) => category !== 'generation',
+  );
   return (
     <DeliverySheet
       {...glossaryNav.glossary.delivery}
@@ -210,7 +213,8 @@ export function EditorDelivery({
             ?.journey,
       )}
       sync={health.deliverySync}
-      acceptance={checks.artifacts?.acceptance ?? null}
+      acceptance={health.acceptance}
+      regeneration={checks.regeneration}
       findings={
         diagnosticFocus && !stepInfo.missingDiagnosticStep
           ? stepFindings([
@@ -260,12 +264,12 @@ export function EditorDelivery({
         !checks.externalConflict
       }
       onRepairBlockers={
-        !health.blockers.length
+        !modelBlockers.length
           ? undefined
           : () => {
               if (modelActionsBlocked || checks.externalConflict) return;
               closeDeliveryForAction();
-              repairs.stageRepair(health.blockers, true);
+              repairs.stageRepair(modelBlockers, true);
             }
       }
       pendingPersistence={checks.pendingPersistence}

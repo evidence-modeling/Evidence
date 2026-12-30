@@ -51,6 +51,60 @@ function artifact(
   };
 }
 
+it('limits regeneration to the failed saved version and keeps recovery available after a rejected request', async () => {
+  const { api, state, wrapper } = setup();
+  const status = artifact('first', 4, {
+    kind: 'checked',
+    report: healthyReport({ documentRevision: 4 }),
+  });
+  status.acceptance = { kind: 'failed', error: '验收文件未写入' };
+  vi.spyOn(api.projects, 'readArtifactStatus').mockResolvedValue(status);
+  const request = vi
+    .spyOn(api.projects, 'request')
+    .mockRejectedValueOnce(Error('发布服务不可用'))
+    .mockImplementation(async (sessionId, _method, params) => ({
+      sessionId,
+      revision: 4,
+      operationId: params?.operationId,
+    }));
+  const { result, rerender } = renderHook(
+    (current) => useEditorDiagnostics(current, current.persistenceRevision, 0),
+    { wrapper, initialProps: state },
+  );
+  await waitFor(() => expect(result.current.regeneration?.run).toBeDefined());
+  const original = result.current.regeneration!.run!;
+  rerender({ ...state, persistence: { kind: 'writing' } });
+  expect(result.current.regeneration?.run).toBeUndefined();
+  rerender({
+    ...state,
+    persistence: { kind: 'conflict', error: '文件已变更' },
+  });
+  expect(result.current.regeneration?.run).toBeUndefined();
+  act(original);
+  expect(request).not.toHaveBeenCalled();
+  rerender(state);
+  act(() => result.current.regeneration!.run!());
+  await waitFor(() =>
+    expect(result.current.regeneration?.error).toBe('发布服务不可用'),
+  );
+  act(() => result.current.regeneration!.run!());
+  await waitFor(() => expect(result.current.regeneration?.pending).toBe(true));
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls[0]![2]?.operationId).not.toBe(
+    request.mock.calls[1]![2]?.operationId,
+  );
+  act(() => api.emitArtifactStatus(artifact('first', 4, { kind: 'running' })));
+  await waitFor(() => expect(result.current.regeneration).toBeUndefined());
+  act(() => api.emitArtifactStatus(status));
+  await waitFor(() => expect(result.current.regeneration?.run).toBeDefined());
+  expect(result.current.regeneration?.error).toBeUndefined();
+  const retryAgain = result.current.regeneration!.run!;
+  rerender({ ...state, persistenceRevision: 5 });
+  expect(result.current.regeneration).toBeUndefined();
+  act(retryAgain);
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
 it('keeps one subscription per stream and rejects late snapshots, older revisions, and foreign handles', async () => {
   const { api, state, wrapper } = setup();
   const disk = deferred<ArtifactStatus | null>();

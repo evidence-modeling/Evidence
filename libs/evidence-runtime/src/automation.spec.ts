@@ -1,4 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { it, expect, vi } from 'vitest';
@@ -83,6 +89,95 @@ it.each(['preview', 'failed preview', 'close'] as const)(
   15000,
 );
 
+it('regenerates one failed publication from the same saved revision without overwriting user files', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'retry-artifacts-'));
+  const notify = vi.fn();
+  const host = createRuntimeHost(notify, { automated: true });
+  const call = (method: Method, params: unknown) =>
+    host.handle(parseRequest(method, params));
+  try {
+    const { document } = await readWorkspaceSnapshot(
+      path.resolve(
+        import.meta.dirname,
+        '../../evidence-model-core/tests/fixtures/acceptance/procurement',
+      ),
+    );
+    const workspace = await createWorkspace(root, document);
+    mkdirSync(workspace.acceptance, { recursive: true });
+    const note = path.join(workspace.acceptance, 'notes.md');
+    writeFileSync(note, 'owner');
+    const { sessionId, revision, sourceDigest } = state.parse(
+      await call('workspace.open', { root }),
+    );
+    const retry = (operationId: string, expectedRevision = revision) =>
+      call('workspace.regenerate', {
+        sessionId,
+        operationId,
+        expectedRevision,
+      });
+    const statuses = () =>
+      notify.mock.calls
+        .filter(([event]) => event.params.type === 'artifacts')
+        .map(([event]) => event.params.data.status);
+    await vi.waitFor(
+      () =>
+        expect(statuses().at(-1)).toMatchObject({
+          revision,
+          sourceDigest,
+          delivery: { kind: 'failed' },
+          acceptance: { kind: 'failed' },
+          sensors: { kind: 'checked' },
+        }),
+      { timeout: 5000 },
+    );
+    expect(readFileSync(note, 'utf8')).toBe('owner');
+    rmSync(note);
+    notify.mockClear();
+    await expect(retry('stale', revision + 1)).rejects.toThrow(
+      'REVISION_CONFLICT',
+    );
+    const receipt = await retry('retry');
+    expect(receipt).toMatchObject({
+      revision,
+      sessionId,
+      operationId: 'retry',
+    });
+    expect(await retry('retry')).toEqual(receipt);
+    await expect(retry('other-window')).rejects.toThrow(
+      'ARTIFACT_RETRY_UNAVAILABLE',
+    );
+    await vi.waitFor(
+      () =>
+        expect(statuses().at(-1)).toMatchObject({
+          revision,
+          sourceDigest,
+          delivery: { kind: 'synced' },
+          acceptance: { kind: 'synced' },
+          sensors: { kind: 'checked' },
+        }),
+      { timeout: 5000 },
+    );
+    expect(
+      statuses().filter(
+        (status) =>
+          status.delivery.kind === 'running' &&
+          status.sensors.kind === 'running',
+      ),
+    ).toHaveLength(1);
+    const contract = path.join(workspace.release, 'openapi.json');
+    expect(JSON.parse(readFileSync(contract, 'utf8'))).toHaveProperty(
+      'openapi',
+    );
+    expect((await readWorkspaceSnapshot(root)).sourceDigest).toBe(sourceDigest);
+    await expect(retry('after-success')).rejects.toThrow(
+      'ARTIFACT_RETRY_UNAVAILABLE',
+    );
+  } finally {
+    await host.shutdown(true);
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 15000);
+
 it('uses one lease and revision for manual edits, undo, delivery and external-change protection', async () => {
   const notify = vi.fn();
   const host = createRuntimeHost(notify, { automated: true });
@@ -108,6 +203,16 @@ it('uses one lease and revision for manual edits, undo, delivery and external-ch
     const receipt = await call('model.apply', write);
     expect(receipt).toMatchObject({ revision: 1 });
     expect(await call('model.apply', write)).toEqual(receipt);
+    await expect(
+      call('workspace.regenerate', {
+        sessionId,
+        operationId: 'unsaved',
+        expectedRevision: 1,
+      }),
+    ).rejects.toThrow('SAVE_REQUIRED');
+    expect((await readWorkspaceSnapshot(root)).document.manifest.name).toBe(
+      'first',
+    );
     await expect(
       call('model.undo', {
         sessionId,
@@ -146,6 +251,13 @@ it('uses one lease and revision for manual edits, undo, delivery and external-ch
         ),
       { timeout: 5000 },
     );
+    await expect(
+      call('workspace.regenerate', {
+        sessionId,
+        operationId: 'conflict',
+        expectedRevision: 2,
+      }),
+    ).rejects.toThrow('SOURCE_CHANGED');
     await expect(
       call('model.redo', {
         sessionId,

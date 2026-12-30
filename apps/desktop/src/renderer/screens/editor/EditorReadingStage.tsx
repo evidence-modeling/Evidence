@@ -724,7 +724,6 @@ export function EditorReadingStage({
                 repairs.handleHealthAction('repair', finding)
               }
               busy={modelActionsBlocked}
-              checking={health.checking}
             />
           ) : null;
         }}

@@ -19,7 +19,7 @@ export type HealthFinding = {
   id: string;
   label: string;
   detail?: string;
-  category?: 'example' | 'rule' | 'assumption';
+  category?: 'example' | 'rule' | 'assumption' | 'generation';
   assumptionId?: string;
   gapKind?: string;
   blocking: boolean;
@@ -33,7 +33,7 @@ export type HealthFinding = {
   };
   ruleId?: string;
   routeIds?: readonly string[];
-  repair?: 'example' | 'rule' | 'retry' | 'inquiry' | 'simulate';
+  repair?: 'example' | 'rule' | 'inquiry' | 'simulate';
   sensor?: SensorIssue;
   prompt?: string;
 };
@@ -86,6 +86,33 @@ const businessText = (message: string, graph: DomainGraph, fallback: string) =>
         .replace(uuid, (id) => graph.getEntity(id)?.label ?? '相关对象')
         .replace(/\b[A-Z][A-Z\d]*(?:_[A-Z\d]+)+\b/g, '检查项')
     : fallback;
+
+// The contract and acceptance files share one publication and one retry.
+export function publicationProblem(
+  sync: DeliverySyncStatus | null | undefined,
+  acceptance: AcceptanceSyncStatus | null | undefined,
+): HealthFinding | undefined {
+  const contract =
+    sync?.kind === 'failed' || sync?.kind === 'blocked' ? sync : null;
+  const tests =
+    acceptance?.kind === 'failed' || acceptance?.kind === 'blocked'
+      ? acceptance
+      : null;
+  if (!contract && !tests) return;
+  return {
+    id: 'delivery-generation',
+    category: 'generation',
+    label:
+      contract?.kind === 'failed' || tests?.kind === 'failed'
+        ? '交付产物生成失败'
+        : '交付产物同步受阻',
+    detail:
+      contract && tests && contract.error !== tests.error
+        ? `${contract.error}；${tests.error}`
+        : (contract?.error ?? tests?.error),
+    blocking: true,
+  };
+}
 
 export function modelHealthFindings({
   graph,
@@ -282,19 +309,8 @@ export function modelHealthFindings({
         });
       }
   }
-  for (const [key, label, status] of [
-    ['openapi', '契约产物', sync],
-    ['bruno', '验收产物', acceptance],
-  ] as const) {
-    if (status?.kind !== 'blocked' && status?.kind !== 'failed') continue;
-    add({
-      id: `sync-${key}`,
-      label: `${label}${status.kind === 'failed' ? '校验失败' : '同步受阻'}`,
-      detail: status.error,
-      blocking: true,
-      repair: 'retry',
-    });
-  }
+  const publication = publicationProblem(sync, acceptance);
+  if (publication) add(publication);
   for (const issue of inspectModelHealth(graph).issues) {
     add({
       id: issue.id,

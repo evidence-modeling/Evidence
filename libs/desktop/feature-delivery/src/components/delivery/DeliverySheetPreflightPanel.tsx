@@ -3,6 +3,7 @@ import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
 import type { DeliverySheetProps } from './DeliverySheet';
 import {
   DeliveryPreflightBar,
+  type DeliveryGeneration,
   type PreflightFinding,
 } from './DeliveryPreflightBar';
 
@@ -24,6 +25,8 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
   checkContext,
   busy,
   onCheck,
+  generation,
+  publication,
   onRepairBlockers,
   onHealthAction,
   canLocate,
@@ -51,6 +54,8 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
   onExpandedChange: (expanded: boolean) => void;
   triggerRef: Ref<HTMLButtonElement>;
   checking: boolean;
+  generation?: DeliveryGeneration;
+  publication?: PreflightFinding;
   ready: boolean;
   onAcceptance?: (storyId: string) => void;
   onCheck: () => void;
@@ -77,6 +82,8 @@ export function DeliverySheetPreflightPanel<Finding extends PreflightFinding>({
     context: checkContext,
     busy: busy || !allowDebug,
     onCheck,
+    generation,
+    publication,
     onRepairBlockers: allowDebug ? onRepairBlockers : undefined,
   };
   return (

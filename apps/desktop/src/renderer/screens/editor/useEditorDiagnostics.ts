@@ -147,15 +147,22 @@ export const useEditorDiagnostics = (
     : undefined;
   const client = useQueryClient();
   const { agent, projects } = window.evidenceAPI;
+  const persisted = state.persistence.kind === 'persisted';
   const revisions = useRef({
     liveRevision,
     persistenceRevision,
     settingsRevision,
+    persisted,
   });
   const sequence = useRef(0);
   useLayoutEffect(() => {
-    revisions.current = { liveRevision, persistenceRevision, settingsRevision };
-  }, [liveRevision, persistenceRevision, settingsRevision]);
+    revisions.current = {
+      liveRevision,
+      persistenceRevision,
+      settingsRevision,
+      persisted,
+    };
+  }, [liveRevision, persistenceRevision, settingsRevision, persisted]);
   const scope = useMemo(() => {
     const prefix = ['editor-status', persistenceId, rootPath] as const;
     // Both reads return the latest workspace snapshot. Keep one entry per
@@ -390,12 +397,65 @@ export const useEditorDiagnostics = (
   };
 
   const artifactReceipt = artifactQuery.data;
-  const artifacts =
-    state.persistence.kind === 'persisted' &&
-    artifactReceipt &&
-    artifactReceipt.data.revision === persistenceRevision
+  const saved =
+    artifactReceipt?.data.revision === persistenceRevision &&
+    liveRevision === persistenceRevision
       ? artifactReceipt.data
       : null;
+  const failed =
+    saved?.delivery.kind === 'failed' || saved?.acceptance.kind === 'failed';
+  // A receipt acknowledges scheduling, not publication. Share one request
+  // until a new artifact event supersedes this particular failure.
+  const retryOptions = queryOptions({
+    ...statusPolicy,
+    queryKey: [
+      ...scope.prefix,
+      'regenerate',
+      liveRevision,
+      settingsRevision,
+      artifactReceipt?.sequence,
+    ],
+    queryFn: async () => {
+      const operationId = crypto.randomUUID();
+      const receipt = (await projects.request(
+        persistenceId!,
+        'workspace.regenerate',
+        { operationId, expectedRevision: liveRevision },
+      )) as { sessionId: string; revision: number; operationId: string };
+      if (
+        receipt?.sessionId !== persistenceId ||
+        receipt.revision !== liveRevision ||
+        receipt.operationId !== operationId
+      )
+        throw Error('生成回执与当前版本不符。');
+      return receipt;
+    },
+  });
+  const retry = useQuery({ ...retryOptions, enabled: false });
+  const pending = failed && (retry.isFetching || retry.isSuccess);
+  const regenerate =
+    failed &&
+    !pending &&
+    persistenceId !== undefined &&
+    persisted &&
+    artifactReceipt?.settingsRevision === settingsRevision &&
+    saved.delivery.kind !== 'running' &&
+    saved.acceptance.kind !== 'running' &&
+    saved.sensors.kind !== 'running'
+      ? () => {
+          if (
+            activeScope.current !== scope ||
+            !revisions.current.persisted ||
+            revisions.current.persistenceRevision !== liveRevision ||
+            revisions.current.liveRevision !== liveRevision ||
+            revisions.current.settingsRevision !== settingsRevision ||
+            client.getQueryData(scope.artifactKey) !== artifactReceipt
+          )
+            return;
+          void client.fetchQuery(retryOptions).catch(() => undefined);
+        }
+      : undefined;
+  const artifacts = persisted ? saved : null;
   const persistedSensors =
     passiveSettingsCurrent &&
     artifactReceipt?.settingsRevision === settingsRevision &&
@@ -525,7 +585,9 @@ export const useEditorDiagnostics = (
     diagnostics,
     diagnosticsNotice,
     diagnosticsComplete,
-    syncStatus: artifacts?.delivery ?? null,
+    regeneration: failed
+      ? { pending, run: regenerate, error: retry.error?.message }
+      : undefined,
     artifacts,
   };
 };

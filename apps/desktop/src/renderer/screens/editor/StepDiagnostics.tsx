@@ -11,7 +11,6 @@ import type { HealthFinding } from '@evidence/desktop-feature-delivery';
 const labels = {
   example: 'AI 补全示例单据',
   rule: 'AI 修复规则',
-  retry: '重新校验',
 };
 
 export function StepDiagnostics({
@@ -19,13 +18,11 @@ export function StepDiagnostics({
   inline,
   onRepair,
   busy,
-  checking,
 }: {
   inline: boolean;
   items: readonly HealthFinding[];
   onRepair: (item: HealthFinding) => void;
   busy: boolean;
-  checking: boolean;
 }) {
   const list = (
     <ul
@@ -50,10 +47,10 @@ export function StepDiagnostics({
               <Button
                 size="xs"
                 variant="outline"
-                disabled={repair === 'retry' ? checking : busy}
+                disabled={busy}
                 onClick={() => onRepair(item)}
               >
-                {repair !== 'retry' && <Sparkles aria-hidden="true" />}
+                <Sparkles aria-hidden="true" />
                 {labels[repair as keyof typeof labels]}
               </Button>
             )}

@@ -2,6 +2,7 @@ import type { Method } from '@evidence/protocol';
 export const workspaceMethods = [
   'workspace.snapshot',
   'workspace.flush',
+  'workspace.regenerate',
   'modeling.start',
   'modeling.snapshot',
   'modeling.locate',

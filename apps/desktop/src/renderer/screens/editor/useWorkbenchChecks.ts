@@ -32,7 +32,7 @@ export function useWorkbenchChecks({
     diagnosticsComplete,
     diagnostics,
     diagnosticsNotice,
-    syncStatus,
+    regeneration,
     artifacts,
   } = useEditorDiagnostics(
     state,
@@ -77,7 +77,7 @@ export function useWorkbenchChecks({
     diagnosticsComplete,
     diagnostics,
     diagnosticsNotice,
-    syncStatus,
+    regeneration,
     artifacts,
     persistence,
     pendingPersistence,

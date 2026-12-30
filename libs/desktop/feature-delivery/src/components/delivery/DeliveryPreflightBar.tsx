@@ -6,18 +6,25 @@ import {
   CircleAlert,
   Sparkles,
 } from 'lucide-react';
-import { Button, DisclosureContent, cn } from '@evidence/desktop-ui-kit';
-import type { HealthAction } from '../../model/modelHealthFindings';
+import { Badge, Button, DisclosureContent, cn } from '@evidence/desktop-ui-kit';
+import type {
+  HealthAction,
+  HealthFinding,
+} from '../../model/modelHealthFindings';
+
+export type DeliveryGeneration =
+  | { kind: 'failed'; run?: () => void; error?: string }
+  | { kind: 'running' | 'conflict' | 'unsaved' | 'updated' };
 
 export interface PreflightFinding {
   id: string;
   label: string;
   blocking: boolean;
   story?: { sequence: number; flowId?: string };
-  category?: 'example' | 'rule' | 'assumption';
+  category?: HealthFinding['category'];
   detail?: string;
   routeIds?: readonly string[];
-  repair?: 'example' | 'rule' | 'retry' | 'inquiry' | 'simulate';
+  repair?: HealthFinding['repair'];
 }
 
 export interface PreflightStoryProgress {
@@ -33,7 +40,6 @@ export interface PreflightStoryProgress {
 const repairLabels = {
   example: 'AI 补全示例单据',
   rule: 'AI 修复规则',
-  retry: '重新校验',
   inquiry: 'AI 协助澄清',
   simulate: '在画布中推演',
 };
@@ -51,6 +57,8 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
   context,
   busy,
   onCheck,
+  generation,
+  publication,
   onRepairBlockers,
   onAction,
   canLocate,
@@ -69,6 +77,8 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
   context?: ReactNode;
   busy?: boolean;
   onCheck: () => void;
+  generation?: DeliveryGeneration;
+  publication?: PreflightFinding;
   onRepairBlockers?: () => void;
   onAction?: (action: HealthAction, finding: Finding) => void;
   canLocate?: (finding: Finding) => boolean;
@@ -77,7 +87,19 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
 }) {
   const listId = useId();
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const blockers = findings.filter(({ blocking }) => blocking);
+  const blockers = findings.filter(
+    (item) => item.blocking && item !== publication,
+  );
+  const retry = generation?.kind === 'failed' ? generation : undefined;
+  const generating = generation?.kind === 'running';
+  const generationMessage =
+    generation?.kind === 'conflict'
+      ? '项目文件已在其他窗口更改。请先处理冲突。'
+      : generation?.kind === 'unsaved'
+        ? '请先保存当前模型。'
+        : generating
+          ? '正在为已保存的版本生成交付产物。'
+          : publication?.detail;
   const suggestions = findings.filter(({ blocking }) => !blocking);
   const checkedStories =
     stories?.filter(({ exampleReady }) => exampleReady !== undefined) ?? [];
@@ -106,7 +128,13 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
   const ruleCount = blockers.filter(
     ({ category }) => category === 'rule',
   ).length;
-  const passed = ready && !checking && blockers.length === 0 && !error;
+  const passed =
+    ready &&
+    !checking &&
+    !publication &&
+    !generating &&
+    !blockers.length &&
+    !error;
   const StatusIcon = passed ? CircleCheck : CircleAlert;
   return (
     <section
@@ -117,16 +145,28 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
         <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 py-2">
           <span
             role="status"
-            aria-live={
-              !checking && !error && blockers.length ? 'polite' : 'off'
-            }
+            aria-live="polite"
             className={cn(
               'flex items-center gap-1 font-medium',
               passed ? 'text-success' : 'text-muted-foreground',
             )}
           >
-            <StatusIcon aria-hidden="true" className="size-4" />
-            {summary}
+            {generating ? (
+              <Badge variant="info">正在生成</Badge>
+            ) : generation?.kind === 'conflict' ? (
+              <Badge variant="warning">文件冲突</Badge>
+            ) : generation?.kind === 'unsaved' ? (
+              <Badge variant="warning">未保存</Badge>
+            ) : (
+              <>
+                <StatusIcon aria-hidden="true" className="size-4" />
+                {publication?.label ?? summary}
+                {retry && <Badge variant="success">已保存</Badge>}
+                {generation?.kind === 'updated' && (
+                  <Badge variant="success">交付产物已更新</Badge>
+                )}
+              </>
+            )}
           </span>
           <Button
             ref={triggerRef}
@@ -150,11 +190,34 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
             size="xs"
             variant="outline"
             onClick={onCheck}
-            disabled={checking}
+            loading={checking && !generating}
+            disabled={generating}
           >
             重新检查
           </Button>
+          {generation && generation.kind !== 'updated' && (
+            <Button
+              type="button"
+              size="xs"
+              variant="default"
+              loading={generating}
+              disabled={!retry?.run || checking}
+              onClick={retry?.run}
+            >
+              {generating ? '正在生成…' : '重新生成交付产物'}
+            </Button>
+          )}
         </div>
+        {generationMessage && (
+          <p className="pb-2 wrap-anywhere text-secondary-foreground">
+            {generationMessage}
+          </p>
+        )}
+        {retry?.error && (
+          <p role="alert" className="pb-2 wrap-anywhere text-destructive">
+            未能确认生成请求，请核对交付状态。{retry.error}
+          </p>
+        )}
         {error && (
           <p role="alert" className="pb-2 text-destructive">
             {error}
@@ -327,9 +390,7 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
                               <Button
                                 size="xs"
                                 variant="outline"
-                                disabled={
-                                  item.repair === 'retry' ? checking : busy
-                                }
+                                disabled={busy}
                                 onClick={() => onAction('repair', item)}
                               >
                                 {repairLabels[item.repair]}

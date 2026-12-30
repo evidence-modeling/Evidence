@@ -2550,6 +2550,91 @@ describe('EditorScreen', () => {
     ).toBeInTheDocument();
   });
 
+  it('regenerates both failed delivery products once, separately from rechecking the model', async () => {
+    const api = readyProject();
+    const schedule = deferred<void>();
+    const request = api.projects.request;
+    const retry = vi.fn();
+    api.projects.request = async (handle, method, params) => {
+      if (method !== 'workspace.regenerate')
+        return request(handle, method, params);
+      retry(handle, params);
+      await schedule.promise;
+      return {
+        sessionId: handle,
+        operationId: params?.operationId,
+        revision: 0,
+      };
+    };
+    const failed = {
+      kind: 'failed',
+      error: '无法写入 OpenAPI 文件。',
+    } as const;
+    const status = {
+      persistenceId: 'editor',
+      revision: 0,
+      sourceDigest: 'test',
+      delivery: failed,
+      acceptance: failed,
+      sensors: {
+        kind: 'checked',
+        report: healthyReport({ documentRevision: 0 }),
+      },
+    } as const;
+    vi.spyOn(api.projects, 'readArtifactStatus').mockResolvedValue(status);
+    render(<EditorScreen rootPath="/models/procurement" />);
+    await readyCanvas();
+    const hub = within(await openDeliveryFromToolbar());
+    const checks = within(hub.getByRole('region', { name: '交付前检查' }));
+    expect(await checks.findByText('交付产物生成失败')).toBeVisible();
+    expect(checks.getByText(failed.error)).toBeVisible();
+    const check = checks.getByRole('button', { name: '重新检查' });
+    await waitFor(() => expect(check).toBeEnabled());
+    fireEvent.click(check);
+    await waitFor(() => expect(api.calls.triggerSensors).toHaveLength(1));
+    await waitFor(() => expect(check).toBeEnabled());
+    expect(retry).not.toHaveBeenCalled();
+    const regenerate = checks.getByRole('button', {
+      name: '重新生成交付产物',
+    });
+    fireEvent.click(regenerate);
+    fireEvent.click(regenerate);
+    expect(retry).toHaveBeenCalledExactlyOnceWith('editor', {
+      expectedRevision: 0,
+      operationId: expect.any(String),
+    });
+    expect(
+      await checks.findByRole('button', { name: '正在生成…' }),
+    ).toBeDisabled();
+    expect(checks.queryByText(failed.error)).toBeNull();
+    await act(async () => schedule.resolve());
+    expect(checks.getByText('正在为已保存的版本生成交付产物。')).toBeVisible();
+    expect(hub.queryByText(/交付产物已更新/)).toBeNull();
+    act(() =>
+      api.emitArtifactStatus({
+        ...status,
+        delivery: { kind: 'running' },
+        acceptance: { kind: 'running' },
+        sensors: { kind: 'running' },
+      }),
+    );
+    await waitFor(() => expect(check).toBeDisabled());
+    act(() =>
+      api.emitArtifactStatus({
+        ...status,
+        delivery: { kind: 'synced', directory: '/release', issues: [] },
+        acceptance: { kind: 'synced', flows: 2 },
+      }),
+    );
+    expect(await hub.findByText(/交付产物已更新/)).toBeVisible();
+    expect(
+      checks.queryByRole('button', { name: '重新生成交付产物' }),
+    ).toBeNull();
+    expect(checks.queryByText('交付产物生成失败')).toBeNull();
+    expect(api.calls.triggerSensors).toHaveLength(1);
+    expect(api.calls.flushPersistence).toEqual([]);
+  });
+
   it('shows a write failure and offers a retry without claiming success', async () => {
     const api = readyProject();
     render(<EditorScreen rootPath="/models/procurement" />);
