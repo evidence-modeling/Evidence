@@ -76,6 +76,35 @@ function prepareExample(program: string) {
   return prepared.document;
 }
 
+it('publishes a standalone offer against the product without fabricating a buyer inquiry or a sale', () => {
+  const pricing = openPage('methods/first-draft').related.find(
+    ({ path }) => path === 'patterns/pricing',
+  );
+  if (!pricing) throw Error('Missing pricing guidance.');
+  const [program] = openPage(pricing.path).examples ?? [];
+  if (!program) throw Error('Missing standalone offer.');
+  const document = prepareExample(program);
+  expect(document.entities.filter((e) => e.category === 'evidence')).toEqual([
+    expect.objectContaining({ kind: 'proposal' }),
+  ]);
+  const offer = document.entities.find((e) => e.kind === 'proposal')!;
+  const product = document.entities.find((e) => e.kind === 'thing')!;
+  expect(document.relationships).toContainEqual(
+    expect.objectContaining({
+      kind: 'references',
+      sourceRef: offer.id,
+      targetRef: product.id,
+    }),
+  );
+  const [story] = document.stories;
+  if (!story) throw Error('Missing publication story.');
+  expect(rehearseStory(document, { storyId: story.id })).toMatchObject({
+    passed: true,
+    provenance: 'simulation',
+    gaps: [],
+  });
+});
+
 it('replays public browsing, a trial, payment, domain access and a receipt without manufacturing a negotiation', () => {
   const document = prepareExample(
     openPage('patterns/subscription').examples![0]!,
@@ -487,6 +516,8 @@ it.each([
   ['evidence.issuer', 'diagnostics/evidence'],
   ['confirmation.intermediate', 'diagnostics/evidence'],
   ['channel.subject', 'diagnostics/evidence'],
+  ['entity.channelEntry.subject', 'diagnostics/evidence'],
+  ['entity.channelRound.unreachable', 'diagnostics/evidence'],
   ['patch.matches', 'diagnostics/repair'],
   ['rehearsal.missing_as_of', 'diagnostics/repair'],
   ['rehearsal.missing', 'diagnostics/repair'],

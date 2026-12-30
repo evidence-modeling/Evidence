@@ -42,6 +42,50 @@ Assume(receipt, {impact: "high", category: "deadline_and_breach", summary: "何�
 Dispute(receipt, {title: "是否齐件返还", challengerRole: "送修方", claim: "送修两件，本次只返还了一件", field: "returnedUnits", evidence: [{step: handed, evidenceLabel: "送修交接单", field: "units", explanation: "对照本笔送修件数"}, {step: receipt, evidenceLabel: "维修返还单", field: "returnedUnits", explanation: "核对同笔返还单的件数"}], verdict: "演练的两张单均载明两件，符合齐件返还规则；不能据此证明实际签收。"})`;
 
 export const patternGuides = {
+  'patterns/pricing': {
+    title: '判断价格的来源与效力',
+    kind: 'guide',
+    text: `看到“定价、标价、按此购买、询价、成交”时，先查谁在何时对什么提出条件、对方能否据此成交。公开与否不是判断标准。
+- 仅供展示、估算或内部参考：确属标的属性才可记 Product.price；仅浏览、试用或看到数字不证明有报价，也不产生期限。
+- 卖方主动发布可被接受的交易条件：这是主动 Proposal，可面向不特定买方，无需先有询价。记录提出方、标的、适用价格和有依据的有效期；不要虚构 RFP。
+- 双方直接约定成交价，没有独立报价过程：直接签约，在合同记录当次条件，不倒造协商。
+- 确有征询并期待方案：用 RFP；回应时让 Proposal 对应本次征询和同一标的，分别核对双方时点、数量和期限。不能因“采购”自动补询报价。
+- 历史成交看当时合同、订单和实际采纳的报价版本，不能拿今天的目录价改写旧单。核对成交单价、数量、应付及实际收款各自来源。演练可以补相容样本，不自行认定调价追溯、过期可用或差额处理。验证改价后旧单依据不变；若影响既有付款请求，指出需要核实的处置口径。`,
+    related: [
+      { path: 'eml/fulfillment', when: '声明主动方案、征询与响应' },
+      { path: 'eml/money', when: '直接签约并从成交单价计算总额' },
+      { path: 'eml/time', when: '按各自发出时点推导有效期' },
+      { path: 'diagnostics/evidence', when: '渠道缺标的或签发方' },
+    ],
+    eml: [
+      {
+        program: `const d = Context("出版业务", {kind:"domain"})
+const book = Product("山水图册", {domain:d})
+const pre = Context("图册销售报价", {kind:"pre_contract"})
+const seller = Role(pre, "报价方", {kind:"party"})
+Assign(Party("示例书店", {domain:d}), seller)
+const offer = Channel(pre, "公开销售报价", {kind:"proposal",issuer:seller,unitPrice:{type:MoneyType("CNY"),label:"报价单价"}})
+Reference(offer, book)
+const publish = FulfillmentStory("主动发布图册报价", {context:pre,provenance:"simulation"})
+Perform(publish, offer, {id:"publish",actor:seller,activity:"发布报价",asOf:"2026-09-01T08:00:00Z",values:{unitPrice:CNY(3200),expiredAt:"2026-09-08T08:00:00Z"}})`,
+      },
+    ],
+  },
+  'patterns/third-party': {
+    title: '按责任识别外部系统',
+    kind: 'guide',
+    text: `遇到接口、支付、物流、通知或回调，先查谁承担什么责任、谁提供可核验的结果。不能按 API 数量、部署位置或系统名称划分业务。
+- 只传话、传图或转发数据，是办理方式，不新增义务。自己的公式仍是规则；独立可替换的内部计算才考虑领域能力。
+- 外部核验或回调提供独立结果，可用 third_party 能力或回调。核对输出、业务编号和对应请求；回调执行者不取代原责任方，也不凭通知自动认定到账或交付。
+- 另有承诺、当事方和交付凭证时，按独立服务合同表达并引用其结果。提供技术能力与承担服务义务可以并存。例如承运人承诺送达不同于只查询运单。
+演练可补外部输出样本，不能代作真实确认。核对缺回调、串单或核验失败时哪项请求仍缺证，未约定的不自动补成功、赔付或重试。`,
+    related: [
+      { path: 'concepts/roles', when: '区分经办人、业务角色和计算能力' },
+      { path: 'eml/roles', when: '参考内部计算、外部核验及回调示例' },
+      { path: 'eml/fulfillment', when: '核对签发人、回调和交付结果' },
+      { path: 'diagnostics/semantics', when: '能力输出没有绑定到具体凭证' },
+    ],
+  },
   'patterns/repair-return': {
     title: '首稿：器材送修与齐件返还',
     kind: 'example',
@@ -57,8 +101,9 @@ export const patternGuides = {
   'patterns/procurement': {
     title: '采购：交货与验收',
     kind: 'example',
-    text: '采购方发出交货请求，供货方交付，采购方另行验收。询价纪要只留存，不能代替交货或验收；留存原件仍要核对签发方。',
+    text: '本例采购方发出交货请求，供货方交付，采购方另行验收。另有询价纪要只作留存，不能代替交货或验收；没有纪要时不要补造。留存原件仍要核对签发方。',
     related: [
+      { path: 'patterns/pricing', when: '判断有无签约前的独立交易条件' },
       { path: 'eml/fulfillment', when: '核对采购请求、交付和验收三张凭证' },
       { path: 'diagnostics/evidence', when: '留存原件缺签发方' },
     ],
@@ -80,8 +125,9 @@ SupportingEvidence(agreement, "询价纪要", {archiveNo: Text()})`,
   'patterns/sales': {
     title: '销售：应付、付款与实收',
     kind: 'example',
-    text: '卖方应付账单、买方付款凭证与卖方实收是三张不同凭证。已知标价写 Product 的 price，不用常数 Derive。先核对买方付款，再记录卖方查得的交易号与实收金额，不能让卖方直接用自出账单确认到账。',
+    text: '本例图书目录价仅作参考。卖方出具账单，买方付款，卖方再核对交易号与实收金额。三张凭证分别取证，不能让卖方直接用自出账单确认到账。',
     related: [
+      { path: 'patterns/pricing', when: '判断参考价、报价和实际成交价' },
       { path: 'eml/money', when: '核对金额字段和结算依据' },
       { path: 'diagnostics/evidence', when: '确认链缺付款原件' },
     ],

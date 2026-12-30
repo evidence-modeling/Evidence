@@ -20,17 +20,19 @@ it('rejects a guide read between an invalid first submission and the corrected d
   ).toBe(false);
 });
 
-it.each(['eml/fulfillment', 'diagnostics/evidence'])(
-  'accepts applicable %s guidance in a generation before the first draft',
-  (path) => {
-    expect(
-      usedOrderGuide([
-        { kind: 'guide', path, generation: 2 },
-        { kind: 'draft', generation: 3 },
-      ]),
-    ).toBe(true);
-  },
-);
+it.each([
+  'eml/fulfillment',
+  'diagnostics/evidence',
+  'methods/fulfillment',
+  'patterns/subscription',
+])('accepts applicable %s guidance before the first draft', (path) => {
+  expect(
+    usedOrderGuide([
+      { kind: 'guide', path, generation: 2 },
+      { kind: 'draft', generation: 3 },
+    ]),
+  ).toBe(true);
+});
 
 it('rejects an index-only consultation before drafting', () => {
   expect(

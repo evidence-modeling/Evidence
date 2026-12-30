@@ -210,6 +210,8 @@ const ORDER_GUIDES: Record<string, true> = {
   'eml/money': true,
   'eml/time': true,
   'patterns/sales': true,
+  'patterns/subscription': true,
+  'methods/fulfillment': true,
 };
 
 export function usedOrderGuide(observations: readonly DraftingObservation[]) {

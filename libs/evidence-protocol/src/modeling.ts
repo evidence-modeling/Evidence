@@ -84,7 +84,7 @@ const tools = [
   ),
   tool(
     'read_guide',
-    'Read one bundled modeling guide. Omit path to start at the index; follow a related path when its description matches the task, or read the guide path supplied by a diagnostic. An unknown path returns a suggested next path.',
+    'Read one page of the bundled Business Modeling Skill. Omit path for the index; start drafts at methods/first-draft. Follow related paths or a diagnostic guide. Examples are not project facts or authorization. An unknown path returns a suggested next path.',
     allModes,
     ModelingReadGuideRequestSchema,
     ModelingReadGuideResponseSchema,
@@ -100,7 +100,7 @@ const tools = [
   ),
   tool(
     'execute',
-    'Submit local EML: {operationId,base,description,intent:"apply"|"preview",program}. Separate statements with newlines, never semicolons. For stories read eml/scenes: compose BusinessStory with Narrate and Scene, binding domain actions and fulfillment evidence separately. Preview and incomplete drafts are not verified evidence. Use requireRehearsal:true on apply to check for new gaps before approval or saving. For a failed draft replace program with editId,editVersion,edits:[{find,replace}]. Never resend an unknown write.',
+    'Submit local EML: {operationId,base,description,intent:"apply"|"preview",program}. Separate statements with newlines, never semicolons. For story syntax read eml/scenes. Preview and incomplete drafts are not verified evidence. Use requireRehearsal:true on apply to check for new gaps before approval or saving. For a failed draft replace program with editId,editVersion,edits:[{find,replace}]. Never resend an unknown write.',
     writeModes,
     ModelingExecuteRequestSchema,
     ModelingExecuteResponseSchema,

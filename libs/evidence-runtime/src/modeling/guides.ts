@@ -4,36 +4,28 @@ import type {
 } from '@evidence/protocol/modeling';
 import type { z } from 'zod';
 import { conceptGuides } from './guide-concepts.js';
-import type {
-  GuideDocument,
-  GuidePath,
-  GuideRequest,
+import {
+  guideIndex,
+  type GuideDocument,
+  type GuidePath,
+  type GuideRequest,
 } from './guide-content.js';
 import { diagnosticGuides } from './guide-diagnostics.js';
 import { patternGuides } from './guide-patterns.js';
 import { playbookGuides } from './guide-playbook.js';
 import { referenceGuides } from './guide-reference.js';
 
-export const MODELING_GUIDE_VERSION = 'modeling-guides-1';
+export const MODELING_GUIDE_VERSION = 'modeling-guides-2';
 
 type Response = z.infer<typeof ModelingReadGuideResponseSchema>;
 
 export const modelingGuides: Readonly<Record<GuidePath, GuideDocument>> = {
   index: {
-    title: 'Evidence 建模指南',
+    title: 'Evidence 建模指南 · Business Modeling Skill',
     kind: 'index',
-    text: '每次读一页。按当前业务目的或诊断选下面的路径，再按相关链接深入；示例是可独立运行的假定案例，不是当前项目的事实或授权。已知路径可以直接访问。',
-    related: [
-      { path: 'methods/first-draft', when: '把业务材料落成最小完整首稿' },
-      { path: 'methods/local-edit', when: '只改一个已知对象或追溯一张原件' },
-      { path: 'methods/evolution', when: '扩充已有领域、合同或履约链' },
-      { path: 'methods/alternative', when: '比较另一种做法或保存独立第二例' },
-      { path: 'methods/review', when: '处理指定实例的批注、假设或争议' },
-      { path: 'methods/rehearsal', when: '正式回放或只读推演' },
-      { path: 'concepts/context', when: '辨别业务域、义务、角色与凭证的边界' },
-      { path: 'eml/language', when: '查 EML 语句、引用与内置签名' },
-      { path: 'diagnostics/repair', when: '解释诊断、修稿、补事实或核对提交' },
-    ],
+    text: `从业务事实、权责和依据出发，形成一份可审核、可演练的模型。先分析，再用故事表达；让业务人员核对结果，不要求他们选择技术分类。商业常识只能补模拟方案，不能替代原件、已确认口径、宿主授权或实际校验。
+首稿从 methods/first-draft 开始。按任务查 methods，按概念边界查 concepts，按业务信号查 patterns，写程序查 eml，修正错误查 diagnostics。用 read_guide({path:"…"}) 直接读所需页。匹配和示例仅供参考，示例的主体、金额、期限和业务链不是当前项目事实。`,
+    related: guideIndex,
   },
   ...conceptGuides,
   ...playbookGuides,
@@ -41,6 +33,17 @@ export const modelingGuides: Readonly<Record<GuidePath, GuideDocument>> = {
   ...patternGuides,
   ...diagnosticGuides,
 };
+
+// Embed the same guidance available to read_guide without passing example data
+// or recording a tool consultation the assistant never made.
+export function guideInstructions(...paths: GuidePath[]): string {
+  return paths
+    .map((path) => {
+      const { title, text } = modelingGuides[path];
+      return `【${title} · ${path}】\n${text}`;
+    })
+    .join('\n');
+}
 
 // Paths select own bundled keys, never inherited properties or filesystem paths.
 function isGuidePath(path: string): path is GuidePath {
@@ -132,6 +135,11 @@ export function diagnosticGuide(code: string): string | undefined {
   ) {
     return 'diagnostics/repair';
   }
+  if (
+    code === 'entity.channelEntry.subject' ||
+    code === 'entity.channelRound.unreachable'
+  )
+    return 'diagnostics/evidence';
   if (
     code.startsWith('entity.roleRefs.') ||
     code.startsWith('entity.responsibleRole.') ||

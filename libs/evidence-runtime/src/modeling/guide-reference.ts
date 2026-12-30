@@ -103,10 +103,11 @@ Confirmation(bill, "付款确认", {issuer:b, callbacks:[gateway], paymentId:Cap
   'eml/fulfillment': {
     title: '合同、渠道、请求和确认签名',
     kind: 'guide',
-    text: `Product(label, {domain: domain, price?})；Contract(context, label, {buyer: buyer, seller: seller, subject: subject})；FindEvidence(context, label)。只有真实征询或报价才建 Channel(preContractContext, label, {kind: "rfp", issuer: issuer})，响应方案用 "proposal"；商品征询用 Reference(inquiry, product) 绑定标的，报价用 Reference(offer, inquiry) 回应原征询。Channel 不接受 subject。服务征询才写 subjectMatter:"service"。公开介绍、看价、试用走领域查询或叙述，不补渠道和期限。
+    text: `Product(label, {domain: domain, price?})；Contract(context, label, {buyer: buyer, seller: seller, subject: subject})；FindEvidence(context, label)。价格归属见 patterns/pricing。签约前用 Channel(preContractContext, label, {kind: "rfp", issuer: issuer}) 表达征询，主动或响应方案用 "proposal"。商品渠道入口用 Reference(offer, product) 或 Reference(inquiry, product)；仅响应时用 Reference(offer, inquiry) 并在 Perform 的 basedOn 指向该次征询。Channel 不接受 subject。服务入口写 subjectMatter:"service"。下例的征询和报价时长仅适用于示例，必须分别按原文取值。
 Request(entity, label, {issuer: issuer, debtor: debtor, basedOn?})；Confirmation(entity, label, {issuer: issuer, callbacks?, delivery?})；外部回调不代替确认的责任方。SupportingEvidence(anchor, label, {issuer?}) 留存原件定义，不替代履约确认；省略 issuer 会沿用锚点责任方，无责任方时须明确给出。卖方账单 → 买方付款 Confirmation(bill,...) → 卖方实收 Confirmation(payment,...)。不能由卖方对自己的账单直接确认。再申请开通时 Request 的 basedOn 是实收定义本身，不是数组；对应 Perform 的 basedOn 列出签约和实收步骤。跨幕确认用 basedOn:["input.request"] 及 uses:{access:"input.access"}，分别绑定原请求和生效记录。 若承诺交付资源，声明 delivery:{resource:right,requestUse:"request",resultUse:"access",sharedUses?:["beneficiary"],invariantRefs?:["rule.match"]}。写入的 uses.request 与确认的 basedOn 对应同一笔请求，uses.access 指向本次写入结果；普通付款回调不必声明交付。
 创建凭证或用 DeclareFields 增补字段时，写稳定字段键与用户能辨认的业务名称，例如 DeclareFields(evidence, {batchNo: {type: Text(), label: "批次号"}})。label 用业务语言；meaning 可另写口径，省略时沿用 label。取值、规则和 Perform 的 values 仍用 batchNo 等字段键。type 也可用 CapabilityOutput(...)；旧写法 {batchNo: Text()} 仍可用，但显示名默认是字段键。`,
     related: [
+      { path: 'patterns/pricing', when: '需要没有前置征询的主动报价样例' },
       { path: 'patterns/procurement', when: '需要交货与验收样例' },
       { path: 'patterns/sales', when: '需要付款与实收样例' },
       { path: 'patterns/service', when: '需要合同前征询与服务交付样例' },
@@ -155,9 +156,10 @@ Reference(review, post)`,
     title: '人民币最小单位与结算取数',
     kind: 'guide',
     text: `MoneyType("CNY") 声明金额字段，CNY(整数分) 构造金额，MinorUnits(金额) 取整数分。整数和金额可分别同型加减；Multiply(整数或金额, 整数) 与 Divide(整数或金额, 整数) 保留被运算值的类型。除数不可为零；整数除法向零截断，金额必须除尽到分。分摊有余款时先核对约定，不自行取整或改填结果。
-标价写 Product 的 price；Perform 的 values 只写确属输入的金额，不手填派生总额。Derive 读取业务字段，不用常数公式代替记录。分别核对实收、应付、实付和结转，缺原件不能按零填补。
+先按 patterns/pricing 核对金额来源。Perform 的 values 只写确属输入的金额，不手填派生总额。Derive 读取业务字段，不用常数公式代替记录。分别核对实收、应付、实付和结转，缺原件不能按零填补。
 Collection(凭证定义) 取凭证集合；用 Sum(集合, 金额字段名)、Percentage(金额, 基点) 和 Min(金额, 金额) 组合结算。3000 基点是 30%。Unique(集合, 字段)、SameCourse(集合, 课程字段) 和 AllConfirmed(确认集合) 核对唯一性、归属和到齐，沿派生结果追查原件并按交易去重。`,
     related: [
+      { path: 'patterns/pricing', when: '区分标的参考价、报价与签约成交价' },
       { path: 'eml/rules', when: '把结算式绑定到目标字段' },
       { path: 'patterns/sales', when: '区分应付、付款与实收原件' },
       { path: 'methods/local-edit', when: '追溯某个金额的派生来源' },
@@ -310,7 +312,7 @@ Variation(baseStory, secondStory, {}) 关联独立第二例；kind 可为 "pre_c
     title: '改动已有对象、规则或单个步骤',
     kind: 'guide',
     text: `Change(target, {label: label}) 改显示名，Remove(target) 只移除明确对象、不级联。目标用已核对的确切名称或本轮句柄定位。用 Ref("id") 定位已有领域，id 替换成实际领域句柄；确需新领域才用 Context(label, {kind:"domain"})。
-修改既有操作授权或交付关联先 inspect detail，核对完整现值和作用范围，再预览并请求批准。每条 Change 只改一项，整项替换，保留其他仍需的操作。复用 patterns/subscription 的示例：用 FindProduct("阅读权益") 定位已有资源，Change(right,{access:[{operation:"create",scope:"global",roles:[operator]},{operation:"read",scope:"own",roles:[reader]}]})；Change(receipt,{delivery:{request:access,resource:right,requestUse:"request",resultUse:"access"}})。更新回执须显式给出原申请，其他选项同 Confirmation。仅在明确要求撤销整项时用 access:false 或 delivery:false。不能用修改授权来掩盖演练缺少主体或权益事实。
+修改既有操作授权或交付关联先 inspect detail，核对完整现值和作用范围，按本轮意图提交，由宿主核对并审批，不能用预览替代授权。每条 Change 只改一项，整项替换，保留其他仍需的操作。复用 patterns/subscription 的示例：用 FindProduct("阅读权益") 定位已有资源，Change(right,{access:[{operation:"create",scope:"global",roles:[operator]},{operation:"read",scope:"own",roles:[reader]}]})；Change(receipt,{delivery:{request:access,resource:right,requestUse:"request",resultUse:"access"}})。更新回执须显式给出原申请，其他选项同 Confirmation。仅在明确要求撤销整项时用 access:false 或 delivery:false。不能用修改授权来掩盖演练缺少主体或权益事实。
 ChangeStep(Step(FindFulfillmentStory("故事标题"), "稳定步骤 ID"), {values?, asOf?, remove?, activity?, narration?}) 只修改指定步骤；例如 {values:{returnedUnits: 2}} 只改返还数量，不重写其他值。规则先按归属与名称用 FindRule 定位，再 ChangeRule；公式修订不是改样本。execute 的源码补丁是修退回的稿件，不是更改已保存模型的 JSON 补丁。`,
     related: [
       { path: 'methods/local-edit', when: '核对选区、实例或原件字段' },

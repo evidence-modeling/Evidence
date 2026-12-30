@@ -8,6 +8,7 @@ import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import {
   ModelingGetStateResponseSchema,
   ModelingInspectResponseSchema,
+  ModelingReadGuideResponseSchema,
 } from '@evidence/protocol/modeling';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { createWorkspace } from '../workspaces.js';
@@ -113,13 +114,30 @@ it.each([
 ])(
   'uses matcher signals for %s without dropping a no-match draft',
   async (turnId, text, matched) => {
-    const { task, runPi, grant, document } = await setup();
+    const { task, runPi, grant, document, host } = await setup();
     if (matched)
       grant.selection = document.entities.find(
         ({ key }) => key === 'contract.procurement',
       )!.id;
     await task.run({ turnId, text });
-    const input = runPi.mock.calls[0]?.[0].input;
+    const turn = runPi.mock.calls[0]![0];
+    // Even an unmatched brief must get the published method before any tool
+    // call; sample prices and deadlines must not arrive as project context.
+    for (const path of [
+      'methods/first-draft',
+      'methods/fulfillment',
+      'methods/storytelling',
+      'patterns/pricing',
+    ]) {
+      const page = ModelingReadGuideResponseSchema.parse(
+        await host.port.call('read_guide', { path }),
+      );
+      if (page.status !== 'ok') throw Error(page.status);
+      expect(turn.instructions).toContain(page.data.text);
+      for (const example of page.data.examples ?? [])
+        expect(turn.instructions).not.toContain(example);
+    }
+    const input = turn.input;
     expect(input?.draftingContext).toMatchObject({
       patternHints: matched
         ? {

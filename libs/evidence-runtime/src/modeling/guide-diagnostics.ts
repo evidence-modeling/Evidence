@@ -74,8 +74,9 @@ Resource("阅读权益", {domain:d, roles:[calculator]})`,
   'diagnostics/evidence': {
     title: '签发方、中间确认与渠道标的',
     kind: 'diagnostic',
-    text: 'evidence.issuer：查明实际签发角色，不能把查阅者当签发者。confirmation.intermediate：核对谁请求、谁履行、对方凭什么确认；例如卖方实收前要核对买方付款凭证，不用卖方自出账单代替。channel.subject：签约前渠道的 subjectMatter 只能显式写 "service"；不要用替换类型掩盖真实业务。缺可信原件、权责或授权时，问具体业务事实，不编造中间凭证。',
+    text: 'evidence.issuer：查明实际签发角色，不能把查阅者当签发者。confirmation.intermediate：核对谁请求、谁履行、对方凭什么确认；例如卖方实收前要核对买方付款凭证，不用卖方自出账单代替。channel.subject / entity.channelEntry.subject：商品入口引用标的，服务入口才显式写 subjectMatter:"service"。entity.channelRound.unreachable：从当前轮沿响应关系核对到本渠道入口，不补造征询。缺可信原件、权责或授权时，问具体业务事实，不编造中间凭证。',
     related: [
+      { path: 'patterns/pricing', when: '确认渠道从征询还是主动报价开始' },
       { path: 'eml/fulfillment', when: '修正签发角色、确认依据或渠道字段' },
       { path: 'patterns/procurement', when: '区分留存纪要、供货和验收' },
       { path: 'patterns/sales', when: '区分付款原件和到账确认' },

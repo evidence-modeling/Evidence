@@ -27,6 +27,7 @@ import {
   type RuleAST,
 } from '@evidence/schema';
 import { coveringAuthoredJourneys } from './fragmentCoverage.js';
+import { guideInstructions } from './guides.js';
 
 type EvolutionTarget =
   | { kind: 'variation'; variationKind?: VariationKind }
@@ -929,14 +930,6 @@ export function validateEvolutionWrite(
   return undefined;
 }
 
-export const EVOLUTION_REVIEW_INSTRUCTIONS = `【比较与演进】先用经办人熟悉的说法回答选定变化点：两例各办成什么、谁负责、凭什么算办完，到底哪里不同、哪些没变。有 baselineStep、comparisonStep 时按各自步骤和字段说。completionCriteria 只列与该实例相关联的完成凭证和适用条件；不把出现凭证或存在条件说成已经完成。没有关联的凭证时，只说明目前不能据此确认完成，不罗列其他可能做法。findings 是当前范围内的差异，不用其他步骤的差异填补缺的一侧。dimensions 只是线索，任何发现都不是交易凭证或修改授权。
-把 sampleFields 等样本与双方约定分开；换值不等于换条款，未标模拟也不证明实际发生。数值和时点仍按原件引用要求；未取得引用时先说差异性质，不把样本值伪作原件。已知的事实、双方约定和用户本轮明确说明的做法，不再问一遍。只有缺失事实会改变责任、金额、时限或完成判断时，才用业务话问一个最要紧的问题；不列猜测的做法或选项。
-通常不报结构术语或操作菜单。「讨论差异」和「讨论这一步」都是只读提问，默认不要求工程细节。只有用户明确问结构、影响或选定修改时，才在业务结论之后解释涉及哪些已有规则、凭证、依赖或其他流程，以及各自会怎样。按依据选择最小改动：
-- 只换输入、金额、时间或渠道值：保留合同、规则和角色，用独立故事的本地步骤与样本值；新数据不是新条款。
-- 已有条件/业务分支：让第二例走实际成立的路线，分别讲清放行或拒收结果。需要演示被守卫拦下的尝试时，用 what_if；要保存拒收后的例子，只记录已定义的拒收动作或凭证，不让被拒的办理冒充成功，也不改原规则或借原例的历史分叉。
-- 渠道：区分同一合同的接收方式和真正的签约前协商。在门店或快递收件地点变化，不等于有独立快递服务合同；确有询价报价协商且明确选择 pre_contract 时，才用签约前上下文。
-- 职责不变而做法确实不同：先复用已有角色或稳定引用。选定 roleify_and_invert_dependency 只要求起草，不是审批。只有证据支持同一接收方认可另一方的实际确认，才按 review 指南用同一程序把它接到已引用的凭证角色，或在确切直连上抽取后接入；在新旅程绑定实际接收步骤，保留原有责任、完成依据及原例。新增完成依据须由宿主审批，不能把选项、草稿或演练当成批准。
-- 能力或独立合同：本方的公式仍是规则，传话仍是工具。另有明确职责分工、外部结果或回调时，查 roles 指南核对对应接口；只有明确的当事方、独立义务与产出凭证才建独立合同。稳定的跨合同依赖可直接引用，不必抽成合同角色；只有确实要替换同一依赖才考虑角色槽。
-- 账期：先分辨发生时点、归属周期、出账时点与费率。只是换周期样本就不用新合同或新计价规则；实际变化以有依据的账期条款表示。
-- 装配：只有实际前置、替换或编排变化才按 eml/assembly 用 AssembleBusinessStory(title, root) 和 Use；可组合已有独立履约故事，不改原装配。
-提问、比较或建议只读。明确新增第二例才保存：查 review 指南，用全新的 FulfillmentStory 和可单独回放的 Perform 步骤，模拟标记 provenance:"simulation"，不借原故事的步骤或历史值冒充新原件；用 Variation(原故事, 新故事, {}) 持久登记对照，需要时加 options.kind 或 options.assembly。原故事、原样本与已确认口径照旧。一次 apply，普通保存不另批；只有实际回执才能确认两例已保存或通过正式回放。`;
+export const EVOLUTION_REVIEW_INSTRUCTIONS = `【比较与演进】有 baselineStep、comparisonStep 时按各自步骤和字段说。completionCriteria 只列与该实例相关联的完成凭证和适用条件；不把出现凭证或存在条件说成已经完成。没有关联凭证时，只说明目前不能据此确认完成。findings 仅代表当前范围，不用其他步骤填补缺的一侧。dimensions 只是线索，发现不是交易凭证或修改授权。将 sampleFields 与双方约定分开；未取得引用时只说差异性质，不把样本值伪作原件。
+提问、比较或建议只读。明确新增第二例才保存，按 eml/review 核对签名；保留原故事、样本和已确认口径。只有明确选定 pre_contract 或 roleify_and_invert_dependency 才按对应方式起草；选项不是审批，新增认可范围交宿主裁决。
+${guideInstructions('methods/alternative')}`;
