@@ -1061,7 +1061,7 @@
         {
           "id": "get-1",
           "activity": "查阅房间列表",
-          "actorRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
           "scope": "authorized",
           "sequence": 1,
           "operation": "list",
@@ -1071,7 +1071,7 @@
         {
           "id": "get-2",
           "activity": "查看户型图",
-          "actorRef": "727af65b-6e5e-4168-9cd0-51f1785a112e",
+          "actorRef": "66a59747-0508-452c-b3e9-97a2b1ec4e4c",
           "scope": "authorized",
           "sequence": 2,
           "operation": "read",
