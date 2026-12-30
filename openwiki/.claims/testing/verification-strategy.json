@@ -1,44 +1,18 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:e898c90cdc97cb6fa25ba4cf9db3a9834145c17adca96302e9f74801b88d6cee",
+  "pageVersion": "sha256:18f5e238e12efa7860498e4f59644b5627cb918fcbbdc772bfa52be76abd8778",
   "claims": [
     {
       "id": "claim_43d00c9569fe434d960f89fac57a8acd",
-      "statement": "Vitest多项目，cli/core node、desktop单jsdom，Nx test依^build，cli还需构建。",
+      "statement": "Choose the smallest test that observes the changed behavior. The root Vitest configuration discovers project configs under apps/ and libs/. Use the project configuration for a focused run so source resolution stays consistent.",
       "evidence": [
         {
-          "resource": "repo://apps/cli/vitest.config.mts",
-          "version": "repo-file-v1:sha256:62aa5b61c18c50eb307a223e17b3a7b38d34b38544f3708be65b05ca822bb19d"
+          "resource": "repo://ENVIRONMENT.md#L147-L149",
+          "version": "repo-lines-v1:sha256:e6cc3630709288642684127067eb384190841bf2055970c931b97091e6e52214:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGJlNmNlYTIxNzRhNTU1ZGZiMjU0Y2ZhMzg0ZGE1YmMzMjY0NTU4YTk3MGZmNWRkMGRmMGEyZDM1ODNjZDJlNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDZhMjkwZmE0OGQ5ZWNjZDFiMTdlYjY3MTc1OWMzNWVkOTRiMzk5YjBjNjYwYTk3OTY1YTU4ZmNlZDhkZjMwYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTNiZTBhNDQ3OTcwMzRlMDA3ZDkyNjY4N2MxNjY3ODI0ZmE5ZWI5YTBiNmZiYTVlNThhNDI0NjQ0ZjVjODhmOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNjMzExNDI0ODRlMDc4ODNjZTg2MWZlMWI0NzhhNTZiNTQwOGE4MzE5MGY0ZGFjZDA3MzliMjQxZGJmMDMwMiJ9"
         },
         {
-          "resource": "repo://apps/desktop/vitest.config.mts",
-          "version": "repo-file-v1:sha256:21ab7be75c9108a25f7cebf24016e38be631d2a5d617c5ce8272e3a70082f44e"
-        },
-        {
-          "resource": "repo://nx.json",
-          "version": "repo-file-v1:sha256:a47a1c2eecece23317c5aed42dea24616113c94f1d35c6d71c3c4c0491df32ca"
-        },
-        {
-          "resource": "repo://vitest.config.mts",
-          "version": "repo-file-v1:sha256:b97a3dbbb492c3d46addf2d9b7266673206188a2792b6066edc9b77dd5642725"
-        }
-      ]
-    },
-    {
-      "id": "claim_3b74ee517c6c4d9c9f81fbdee3d87f17",
-      "statement": "ACP 客户端与 Pi Harness 测试用本地子进程隔离依赖；renderer 用 scripted API，桌面组合测试注入 ACP 客户端。",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/tests/phase-3-loop.spec.ts",
-          "version": "repo-file-v1:sha256:a557bb7034f0818d16e5d2994a414925c70db6a943ff95c05b6b9fd9b58a872a"
-        },
-        {
-          "resource": "repo://libs/evidence-agent/src/client/acpAgentSession.spec.ts",
-          "version": "repo-file-v1:sha256:a6f748ed028fe7996e69a74b9ca968c2b1ca27618c9488c28e3478de96ccd799"
-        },
-        {
-          "resource": "repo://libs/evidence-agent/src/harness/piAcpHarnessAgent.spec.ts",
-          "version": "repo-file-v1:sha256:327fbed67f26702bebbbd7d3ea859881ce6d18fecddf3b11b61b500a90553355"
+          "resource": "repo://vitest.config.mts#L1-L7",
+          "version": "repo-lines-v1:sha256:b97a3dbbb492c3d46addf2d9b7266673206188a2792b6066edc9b77dd5642725:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjRhMTkyMTFjM2EwM2I5ODc5NDdmMjRiNjliZGNjNDY5ZjQ3OTQ4MjlhNWY1YTRhMTg4ZWEyZTE4MTY1NGI5YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZmNWI0MGIxNTg0NTdkMTc4NjRmMjE3OTA3ODZkZDVhMmVjZGI2NGI2NmE2NTFmNzg4ZDRlMjVjZDMzMDNkMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
         }
       ]
     },
@@ -54,203 +28,141 @@
     },
     {
       "id": "claim_eb318bc76ccc4f1d96d471ebb4806089",
-      "statement": "Static model tests use managed fixture trees; acceptance can reuse public testing builders and its HTTP runner tests bind a local ephemeral port.",
+      "statement": "strictValidate.storySources.spec.ts checks all three authored story types, prevents forward scene bindings and checks domain parents, writers and conflicting scopes. Those checks do not execute HTTP.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-acceptance/src/runner/httpRunner.spec.ts#L196-L220",
-          "version": "repo-lines-v1:sha256:9a7a7c56a3ac708a293c612590a376b937b130911aecf7e8f5feacbf5d0fdf9f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA4OTI0YTc4MzZmOWZkNWJmZTRiMzFiMTA5YjEyYzM2NGNlYjZmYTMwNjZhYjYwY2Y5NjcwZTQ1NWZiYWU3YWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJiY2E4ZjM0YTY0YWI4OGE2YzUyMmUwODkzZTY3MTllYjkyZTMzOGZjN2NlZWZiYzA0ZGNhMTY1YzNlZGQwODIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZhYzgxNGUzMmM4N2RjNzgwYTliZWQwYjUwMTE1Yzg1MDc3ZGRmZTg3NDEyYzhiYWFjMTE5YjIwYTM5MTE2MmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNkYWRiMDg2ZDI0MTRlNWIzNTQyY2MwZTY0ODMzZWE0NGVjYTc2MzcxMjhjMzUyODc3NDk5MDVlNTlhZjA3OTYifQ"
+          "resource": "repo://docs/workspace-layout.md#L259-L261",
+          "version": "repo-lines-v1:sha256:946ed97987246494fee23609a5c7f0730b79809aecfc97ca1727ab6633f8eb65:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTEzOWYxMzczZDM1MzI0YTMxN2ZmYjBjNjM1NzRkZDIzNmY2ODMxYjRkNGJkYmU0ODY3Mzk5NmU0ZjY3ZGZkZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGQ3NTliZTlmNDhlMjg1YzczZGM4MzYyODY3YmEwZmVlYzAyY2Y3MzA4ZmMzZWE5NWRhOGYyMTRkN2UzYjc2MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWUwNjIwMGU4NjEwOWQzN2JlZDczZGI0NTIwNTk0OTJiZjAzMjJjZmZkNzU3ZDk4MTk3OGZmNDRiOGYzZWI2OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmI3OTg1MmY5MDk0NTU2ZTM5MWFiMGRhOGRhZmZhMTgyM2MyN2JiMWIwNzE2ZmYxN2E4M2RmNjdjMGQ1ZGEwNCJ9"
         },
         {
-          "resource": "repo://libs/evidence-api/src/testing/index.ts",
-          "version": "repo-file-v1:sha256:a86ee72532631a1c5613ef25fb9c3c3105c2abd4dea3f2a19ed9956fcf1d0d06"
-        },
-        {
-          "resource": "repo://libs/evidence-model-core/tests/fixtures/README.md",
-          "version": "repo-file-v1:sha256:6a1b01753a97b29b34b485fee24d90fe7fc88abf9a422efa850cd70c06a43d60"
-        }
-      ]
-    },
-    {
-      "id": "claim_15fa5fbe2f75469f830c84ad87eee423",
-      "statement": "桌面组合测试验证采购源树解析、严格校验、泳道几何与一跳高亮。",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/tests/integration.spec.ts",
-          "version": "repo-file-v1:sha256:49fbc8590f56b49b8b5bd7cf31fef15441a91ed499fa0d7c69f54c4aac5911c4"
-        }
-      ]
-    },
-    {
-      "id": "claim_6b2371c68d2841f3ab3ff0af5a9ec093",
-      "statement": "integration保护双save零churn、再parse、50mutations/undo及稳定字节。",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/tests/integration.spec.ts",
-          "version": "repo-file-v1:sha256:49fbc8590f56b49b8b5bd7cf31fef15441a91ed499fa0d7c69f54c4aac5911c4"
-        }
-      ]
-    },
-    {
-      "id": "claim_6ee9f065dd9f48d78f5e88f9d40dc0c5",
-      "statement": "The desktop composition test injects an ACP client but runs the real session transaction and undo path.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/tests/phase-3-loop.spec.ts",
-          "version": "repo-file-v1:sha256:a557bb7034f0818d16e5d2994a414925c70db6a943ff95c05b6b9fd9b58a872a"
+          "resource": "repo://libs/evidence-model-core/src/validation/strictValidate.storySources.spec.ts#L190-L233",
+          "version": "repo-lines-v1:sha256:3a5f39f3a0d9d8e06a52f03ce2c46a3d4db494afb37e63bef372a4a388ed22af:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4NjgzNzc4OTQ1MDlhNmZiZGVjYjMyMmZjYWM2YWJmMjkyNWNiYzk5OGM5OTc1Y2E2NWRkZDdiMDYzNTcyOWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkzYmQxMzNmN2VkMmRhOTUyZDZmZjNkYmE5MThiZDU4Y2I2MTZlN2ViYzlkNjFmMWQyY2U0Y2NmMTdhYzZmNzEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI3ZmUxMDJhZTE4NjVlNTMyMDU5Y2ZkNmZiYWIwM2RiNjQxNGIyMjg4MGMyYjU2M2RlNzVmZDQ1MDRmNWRjMWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgxZTg5YmQyMDFjNjM1Y2RmOTVkMzhlNjljZTAwY2U3Mjc4ODZhOTcyYzRmMWRlZWJiYmQ1M2E0N2Q5MzBlOTEifQ"
         }
       ]
     },
     {
       "id": "claim_2116fbaf41cd494ba8dea82f3a19b295",
-      "statement": "桌面组合测试分别覆盖 ACP 写入及原生传感器；renderer 使用 scripted desktop API 隔离 Electron。",
+      "statement": "Desktop checks cover paired RPC, write interruption, read-only questions, stale rehearsal locations and CLI handoff. Offline workbench CI exercises the real modeling runtime without certifying a live gateway, performance or release approval.",
       "evidence": [
         {
-          "resource": "repo://apps/desktop/tests/phase-3-loop.spec.ts",
-          "version": "repo-file-v1:sha256:a557bb7034f0818d16e5d2994a414925c70db6a943ff95c05b6b9fd9b58a872a"
+          "resource": "repo://.github/workflows/agent-evals.yml#L56-L67",
+          "version": "repo-lines-v1:sha256:a8f2ef964d754f057e94e66c42ddcdb6fce24a46ea25b5b0f29fbb2c33c0badc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmMzljMDAxY2U0M2ZkNjE2NmYzNjcyZDZlMzcwNzExMDllNjhlZGZjNDg0NDIzMjlkZmFiZmE1OTRmZTRlYjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM5ZWVlMTRkYmY0MGVmNDlkYzBlMTU3NTNlMDE3NTAwN2M1NzBlMDgxZjk5NTJjNDJhMDFmM2Q0ODM5N2JmZGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI5ZGNmNWQ4OTZkOGY4OTQzYTIzNTcwODc2MDNlMWMzZWZmZjJlNjlhY2RkMTBiYzYzM2FlOTg0YWEwMTAwNjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU3NGFhZWE2NWJjMGYxN2UyYmJkY2FjNjY0NjA5YjVkYzE2M2RkMDMyMWYyNjVlMTBmMTMwZWNlM2JmZjhjNDcifQ"
         },
         {
-          "resource": "repo://libs/desktop/testing/src/desktopApi.ts",
-          "version": "repo-file-v1:sha256:b5095a739ae5b4433084306fd64a72f4db19f9df461788fb7d7fdea4966e0928"
-        }
-      ]
-    },
-    {
-      "id": "claim_d9424c530d5542e3acc771bb55f4dbdd",
-      "statement": "evidence-api/testing 的共享 fixture builder 经真实 FM 静态管线生成 check，acceptance tests 不复制或导入私有 fixtures。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-api/package.json",
-          "version": "repo-file-v1:sha256:242fbc44e8d0523a5f841f98374b98e89dcabdbd8780c42ea403b241b8c06f45"
-        },
-        {
-          "resource": "repo://libs/evidence-api/src/testing/fixtures.ts",
-          "version": "repo-file-v1:sha256:a4f7264d85ad275e52a9a6620d76502fd13275098b665eb4d7cf5c99095cf453"
-        }
-      ]
-    },
-    {
-      "id": "claim_27758567f1ba41178e90a35daa3e3137",
-      "statement": "测试用固定向量保护 canonical 模型摘要；目录来源摘要对路径和字节敏感。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/validation/fmCheck.spec.ts",
-          "version": "repo-file-v1:sha256:7c1c50eb4f3da85ace807fedb119fbd8a49e1e52b8776e4a9bd548ed30463a36"
-        },
-        {
-          "resource": "repo://libs/evidence-model-core/src/validation/modelDigest.spec.ts",
-          "version": "repo-file-v1:sha256:91e02323dbb7a16ed9489b764f31408f98c623caff74414489d0b11ddfa946c7"
+          "resource": "repo://.github/workflows/desktop.yml#L68-L83",
+          "version": "repo-lines-v1:sha256:d68072ad1bf3ad36fbf1c9314d395af3466c1a9c3bdabe7b17ce75c33f0705d9:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5Mjg3MWFjNTgzOGU2MjYyNjM3ZDZmNTc5MzkyNTE1Njk5ZDNhYThkM2U3M2QwZTBhNzcwNzU3MjI1MWFhN2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIxZjhlMGIwZDY3ZDUzMzVlZDc5YjNiYzNlYzQ3OTdmZWNlN2FlOTg5YzgzNmFiMmFhZGNhMzFmMmQwOWFmMjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhMzdkOTc4NWQ5ZGE0Mzg5NThmMDQ5MjlkY2Y5YTlhM2RlNGNlYzA0NGI5MTYzY2YyNjRiZDQ1ZjIxZjQyYjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNmYzY4OWRlMDAyZDMwNjA1MjMyY2U1NGY0N2UyZmUyYzUzYWYxNjIwMjBhNjliYzRiNDQ4MTMzYjE1NjZlYjUifQ"
         }
       ]
     },
     {
       "id": "claim_89885858d86c4b429fd598ac02e86f39",
-      "statement": "API and acceptance tests protect business routes, split contracts, HAL behavior and real compatibility checks; boundary tests prevent reverse dependencies.",
+      "statement": "The model-core and acceptance-compiler purity tests use Vite resolvers to reject Node built-ins. Keep these checks when moving logic between pure projections and Node adapters.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-acceptance/src/diff/oasdiffRunner.spec.ts",
-          "version": "repo-file-v1:sha256:1c229d17ec691250a07b57ffe928921949b9d20a3c09469bfba9fefc23541474"
+          "resource": "repo://libs/evidence-acceptance-compiler/src/purity.spec.ts#L1-L24",
+          "version": "repo-lines-v1:sha256:4c1b13834e5261057457896efffc76e22b9651f92ee90aef3992e6330767b5a7:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg5OTU2NWQ2NzE1OGZjYjQ0ZDY2NmFmMzg4YjQzNGJhMTAxYjgyOWM4ZDVhMWFkZGZkMzI4OTdiMjc2Zjk4ZTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI5NzhlMjUwM2I4Y2YzN2EwNmY3ZDZmMGEzYTZiNmZlMzU2OTFmYmNhYjUwYjg3NzVjYWI2ZmFiYzcxYzU5MmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImViOGM1NmFiOGM4MmMxYTQ4ZTM0MWEyZDE2Y2EyYWRjYTgxNDI5NDRjZWE3ZjdjMzRiMDRhMDAzNWZjZjViNGEifQ"
         },
         {
-          "resource": "repo://libs/evidence-api/src/openapi/openapi.spec.ts",
-          "version": "repo-file-v1:sha256:57ee6126ee9ad80776e3067e94c5db49fcb44420d397750b7e4b74fe0b8dc719"
-        },
-        {
-          "resource": "repo://libs/evidence-api/src/openapi/splitContract.spec.ts",
-          "version": "repo-file-v1:sha256:1dcf203fa599673ec54397c8753351bfda6fede3eca6a6e2947f49fea2d67481"
-        },
-        {
-          "resource": "repo://libs/evidence-api/src/projection/routes.spec.ts",
-          "version": "repo-file-v1:sha256:f6e27ceeaa8b314e9d016bb10f79e91539becd7a944bbe1b7be768bb01671e48"
-        },
-        {
-          "resource": "repo://tools/workspace-rules/boundary-drill.mjs",
-          "version": "repo-file-v1:sha256:26618af99eab7b8d65df7974f301059e2942a65a58aaba15eb0caf6e2955c21c"
+          "resource": "repo://libs/evidence-model-core/src/purity.spec.ts#L1-L24",
+          "version": "repo-lines-v1:sha256:834b3559c32c76a238fcec91688d14e217cfcd1b57f8793f121ff18ffbb793b1:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg5OTU2NWQ2NzE1OGZjYjQ0ZDY2NmFmMzg4YjQzNGJhMTAxYjgyOWM4ZDVhMWFkZGZkMzI4OTdiMjc2Zjk4ZTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI5NzhlMjUwM2I4Y2YzN2EwNmY3ZDZmMGEzYTZiNmZlMzU2OTFmYmNhYjUwYjg3NzVjYWI2ZmFiYzcxYzU5MmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImViOGM1NmFiOGM4MmMxYTQ4ZTM0MWEyZDE2Y2EyYWRjYTgxNDI5NDRjZWE3ZjdjMzRiMDRhMDAzNWZjZjViNGEifQ"
         }
       ]
     },
     {
       "id": "claim_763d7f2d33f1425c9fc023a66a14149f",
-      "statement": "HTTP runner tests bind local Node fixtures on ephemeral ports and use real HTTP via Playwright API Testing.",
+      "statement": "httpRunner.spec.ts rejects invalid suite references before POST, discards runs that encounter a development mock and enforces stage barriers. Contract stub cases cover caller-scoped replay keys, private agreement snapshots and versioned aggregate writes. Runtime prepares inputs; the executor must not discover workspaces or credentials.",
       "evidence": [
         {
-          "resource": "repo://ENVIRONMENT.md#L85-L93",
-          "version": "repo-lines-v1:sha256:6616ab652c37e0113d9ed6c36937f45ee3a99007fb82fef4ed524372723fd40b:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjJkOTdiYWRiYjUyYjBlMWYwZjM1MzFkNTEwZjA2OWViZjU3YjZkMWNiNjY2MTkxZWQ3YmI1OGI2NTk4NjNjYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2E3MWM3MmE2YzAxYjkwNWM5YzJlZTc0ZjA1OGU2MDY2NDZmYWQwZmU2ZDM4YWU3OTdkMzUwZjllZjU5NDBhMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWFjNjIxMjMyNjYzYzAyMjdlZDFjYjI2ZWRlMWQzOWEwYzcyZTgyMTM2YWM0N2YwMjdmYWJkNzBlMzE4OTRkMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGYxOTI4NTJiMmYxZDJkMTBhMDlhYTY2NzhiMTBhZmRiZTgwZDgwNjcwNmFmN2VlMzIyMjIxYjVjMzFhNTAyNCJ9"
+          "resource": "repo://docs/workspace-layout.md#L199-L199",
+          "version": "repo-lines-v1:sha256:92b7d7ad04e60ea226c8d8930eeb420b0674b43cfa940169eb82f4e1f81d21f0:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTJiN2Q3YWQwNGU2MGVhMjI2YzhkODkzMGVlYjQyMGIwNjc0YjQzY2ZhOTQwMTY5ZWI4MmY0ZTFmODFkMjFmMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTJiN2Q3YWQwNGU2MGVhMjI2YzhkODkzMGVlYjQyMGIwNjc0YjQzY2ZhOTQwMTY5ZWI4MmY0ZTFmODFkMjFmMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTZlZjJkYjZlYjJmYzRjODg2YWE0MGM5ZjVhMmVlZTU4MjVjZDU4NDY1MTQwY2M4ZmFlZWNjODY2ODY2OGExMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2QxNTdkYTY3MjE4MDg2YzVmNzFhZDNjMjQ0YWQ1YTM2ODgzNzBiYTY1YTA0ODliOTA1NmNiNDI2ZmQwMmY5NiJ9"
         },
         {
-          "resource": "repo://libs/evidence-acceptance/src/runner/httpRunner.spec.ts#L196-L220",
-          "version": "repo-lines-v1:sha256:9a7a7c56a3ac708a293c612590a376b937b130911aecf7e8f5feacbf5d0fdf9f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA4OTI0YTc4MzZmOWZkNWJmZTRiMzFiMTA5YjEyYzM2NGNlYjZmYTMwNjZhYjYwY2Y5NjcwZTQ1NWZiYWU3YWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJiY2E4ZjM0YTY0YWI4OGE2YzUyMmUwODkzZTY3MTllYjkyZTMzOGZjN2NlZWZiYzA0ZGNhMTY1YzNlZGQwODIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZhYzgxNGUzMmM4N2RjNzgwYTliZWQwYjUwMTE1Yzg1MDc3ZGRmZTg3NDEyYzhiYWFjMTE5YjIwYTM5MTE2MmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNkYWRiMDg2ZDI0MTRlNWIzNTQyY2MwZTY0ODMzZWE0NGVjYTc2MzcxMjhjMzUyODc3NDk5MDVlNTlhZjA3OTYifQ"
+          "resource": "repo://libs/evidence-acceptance/src/runner/executionBoundary.spec.ts#L5-L16",
+          "version": "repo-lines-v1:sha256:ae4a0654f4de634932a29e4226010b91bac985bac22ca3e18daa520ed2262b7d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlMWQyMGJjYjRmOGY0YTI4OWJlNGU4NDAzY2ViNTIxODU2MTg1OTFjY2M1MzZjMjg5ODYxMzQ4MmZmZDcwMjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljNTliOTMyMTU2NDBlNGQ5YzA0NGEzZmU4MGNkZmIyNTBhYmJlYjU2ZGFhYWI4NGUwOWU3MDFhOWU1NjA3OGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBhNjRlMGY1MDAzMGQ4MDRjNmNhZjlmNDk3NGMzZjFhZjU5ZmZiOGUwOGU4MDMwNzYwNmJmMTE5ZTIyOWVjZWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY4NmFkMjM4YjgyNjQ4Y2UyMGJjMmI2ODQzNzMyYjlkZTEzZTkxNDQyNmI2NDQ1ZDIyODVjYzkwNjMyNzAzMDQifQ"
+        },
+        {
+          "resource": "repo://libs/evidence-acceptance/src/runner/httpRunner.spec.ts#L238-L280",
+          "version": "repo-lines-v1:sha256:5ca89a0b4b073c24f1b61e03e15960ca70890fc51d3d5c7e63bd6a5b05772b6f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2ZGE1MjY5N2E1ZGI0Mzc3YzkzZDM5MmU0ZDJkMDIyYTIxMzY3ZmNjZWExOWQ1ZmQxMmIwZmEwZjkxNTNiNWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMwYmM3NTYwZDBjYWNkMGY4MmQ4YjZiNDE0M2ZjZDk1ZTgzYjk0NDAwYzYwZTUyMDNkMmRhYTIyNDZhODdjMzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiNTgwZTk2NGY4M2E0NzNmNDNkNDQzODQ2Mjk0OWQ2OGI1NjAwZmRhNzg3ZjE2Mzc0NWQwMGRlODljYmYzNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFlYzJiNjI0NWY4ZGZjNWQ5ZmU5Nzc1NTc2ZDQwNTAzNzY2Y2EyOWJiYzQ0YjE0ZGI0MTY3ZDQ5MTM4YjNmYjgifQ"
+        },
+        {
+          "resource": "repo://libs/evidence-acceptance/src/runner/httpRunner.spec.ts#L470-L477",
+          "version": "repo-lines-v1:sha256:2e1eb90bd0f28d5c2b627ac3254ef9ecb96eb2de82cfb5346d17d8181315ffdb:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjExNzMyZmVjNjg2MDBjMGQ2ODRkMzhjMDQ4YzRmMjljZTVkMTUwZTFlM2ExNGIyZDViMWUyNzdhNjIzMmI2ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzA2M2ExNTVlOTFkMWU1M2FhYjMxZDBhOTFhY2QwNTA5YmYzYTRkZjYyMzA2MjNjNzBkZmVkZmI4ZDRjNWY2MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzBhYTYxNWQwOTA0ZmU5NDY1OWQ2OTUxMzM1ZjcxMWQ1MGU4NDUyY2IwNGU4YTFmMjlkNmJhZDgxZjVlOWVkZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGQ0Y2UyMGFlNjQ3NjEzYjM1MTQ0Nzg3N2U4MWQxM2Q4ZWI2ZjYxNzc4M2MzYzg2ZmYzZWVkNzQ4NTFlZWE3ZiJ9"
+        },
+        {
+          "resource": "repo://libs/evidence-acceptance/src/runner/stubs/contractStubs.spec.ts#L281-L288",
+          "version": "repo-lines-v1:sha256:27c2b46c954299c33b577af5d6a410e1ca5680c77ebf0880282aefcddd92c0c4:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjI1ODE3NTY3MmMxY2YzMzJiYjE3OWIwNmUwNWIyOTdmN2ZlMzMxMjk4ZDgzYWI2MzM4YjI4ZGViNGQzMDNmNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWE5NDFkYzhiNjQ5ODU4OTAzMzAzMjJjZDEwNWNkZmIyMWJiZmNhYTFkMjc1NDQ5NWIwNjQyNDAyNGQ1ZDBmMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzBhYTYxNWQwOTA0ZmU5NDY1OWQ2OTUxMzM1ZjcxMWQ1MGU4NDUyY2IwNGU4YTFmMjlkNmJhZDgxZjVlOWVkZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2FiODA5MTNkNDQxZTdkN2YxMzY2NWNmMjAxOGRhZTk5OGFjZWRmM2RhNGZkMGQwMGE3NjI4NTcxYzAyNDM5MCJ9"
+        },
+        {
+          "resource": "repo://libs/evidence-acceptance/src/runner/stubs/contractStubs.spec.ts#L343-L350",
+          "version": "repo-lines-v1:sha256:f49609894294bf31919583c1f116235488e8ddf7c00b5305103d6ee2c1948c92:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWQ4NzkwYmMxZTQ0MjE3Y2M5NGJiOGI5NTUxZTkyYzUxMWI5MzJmYjI4NGU3OWYwNGZiYjQzNzFjMWE2NzAyNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTFhZjMwZjY5MjFjMzQ2ZTYyY2IwZTBjNmJkN2RmZTg0MTNhNzY4ZjI5YzNlMTFkNzkyZTEwZmMyNjg1OWY0MiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWIxZWExNWEwZjdiMWQ3NzQxYzA5MmRlODAyZDM5ZmRhNDQzNGVjZjA1Zjk0MzU4YzZmMzY5Y2E5MTE2ZTIyZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmQwNmY5MjU4NDZiOWFkMDBkYmY0YmQ4Y2I4YWYyMzgwMmM4MWRjMjgzZTY1Yzg4YTZjYmJmODA5ZjdmY2NhYiJ9"
+        },
+        {
+          "resource": "repo://libs/evidence-acceptance/src/runner/stubs/contractStubs.spec.ts#L396-L404",
+          "version": "repo-lines-v1:sha256:aeca3abdb8b4c3a888b5e991a6ec3f7106e5bda60c018518aac7cc99cfa55274:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDg2MDQyMDEwODg3NjYxOGY4NGE3NTM4OTJkMWFjY2IzZmFlODMyNzAzZWYxYTM3NjY4MjQyZTg2NjAyYjhmYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDY5MzVjMzI0M2EyYmM2MjY1YzhmNDVmYThkNDJiYTcxY2QxYjVlYmYxNGI0ZWM4NTM4MDBkYzI5YzFhMzg1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWIxZWExNWEwZjdiMWQ3NzQxYzA5MmRlODAyZDM5ZmRhNDQzNGVjZjA1Zjk0MzU4YzZmMzY5Y2E5MTE2ZTIyZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzJjOWRhZDFmNTFjZDczNzRlYjZiZmY2NTcyN2RhNjBjMzcxOTQzZmJhYTAzMzNkM2FkMDg0ZmEyNmYxMzY2NCJ9"
         }
       ]
     },
     {
       "id": "claim_55b9dd1ae23b4745964ac7a1c10041fe",
-      "statement": "工作区和桌面存储测试覆盖不接管不完整子工作区、不覆盖现有内容及外部编辑冲突。",
+      "statement": "The disk adapter tests refuse a second write from an old revision and recover interrupted multi-file publication. Runtime pipeline tests check that the same saved revision produces API and acceptance artifacts, bad CEL preserves earlier products and a superseded plan cannot publish late.",
       "evidence": [
         {
-          "resource": "repo://apps/desktop/src/main/projectIpc.spec.ts",
-          "version": "repo-file-v1:sha256:ab578168e58c27ca5cca26fee4b1f1952eacfac6766f1686b901e4e962b64c32"
+          "resource": "repo://libs/evidence-model-io/src/adapters/diskAdapter.spec.ts#L75-L103",
+          "version": "repo-lines-v1:sha256:e6293b08ef5436f18d50667758a7a1582b214cf92c442fc6d9fb1d78f9f02d8f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRiYjdkMDE3OTY2M2ViZTliMGM4YTEyZTlkMTExZGZjN2EwZjUxMDI0MzllMzVmMWIwNjRiNDYwYTg2MWZiMDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ5NWI4YzViZjg2Mzc0MzY3MWRlZjNmNjMwZWIyMzJkNTlhN2E2MzRhMDcwZmM0MzZlZWMzN2E4Njc0ZTZjMzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBiMDMwZDBlNTY5YTBjNTZkNmEyMzRiNDc5MmVlMGE3YjIxMDZhNDliMTFiMWQ2ZDQ4MDc0Yjk5NWE4ODQ5YWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRjYzhiMTViOTkxZjUwOWQ1NDhkNDUzY2E4YzZkNzNiMDZlMzk4NjI1MjAyZWYyNTJiYWJkZGVhMzYyZTE0ODIifQ"
         },
         {
-          "resource": "repo://libs/evidence-model-io/src/workspace.spec.ts",
-          "version": "repo-file-v1:sha256:89997d68f613b3f2a8a38d0f63d51291b01f3694dcbdd8c063340fe4b998b734"
+          "resource": "repo://libs/evidence-runtime/src/artifactPipelineService.spec.ts#L194-L204",
+          "version": "repo-lines-v1:sha256:4dd93c43689bb2d65ebdd46b003f1b3266984d25bccb63145e6a31b3983b0a96:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBiNzM4MDI3ZmEwZGM3NjNjMmQ5MDM2ZDMxZjhhMGM4NWI0OWU1YzIyMTQxNGEyODJkYjQ1MmY5ZDgyMDE5MzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhlZjEwMjNjZjA2MTM1NDBmZGZmOTcxODcwOWUwZjU4MTdiMTYxNTY1Y2ZmNWUwZWJhZDhjOGU1NDI2NzI0OGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE3ZDNkM2MzYjg4ZDAxNGNlZWRiZTU5YjdlZDYxNDQ0OTBiYjk5ZjZkZTJjYWE2YTMzNDJmYzViMzQ4N2UzZjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM2Y2E3M2NiODIyODFhN2I2NmI3NDZkZWI4M2Q2NzVjZTA1OGI2OTRlYjJmOTI4NzgwNjBhMTQ0M2RiZDJiOTcifQ"
+        },
+        {
+          "resource": "repo://libs/evidence-runtime/src/artifactPipelineService.spec.ts#L37-L47",
+          "version": "repo-lines-v1:sha256:1f7b2609763912be873eee7e1ae3d3ecedd619159ba8d29e50e85a778dfc338c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmNzJiNjUxNjljYTc5YjgxYTI0ZWNmN2I4MmNhYjBhOTg5ZTY3MWNjYWMyZGE3NzA1OTJjNzNkYzVjZDA5MTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhkZGE0ZDliMmYyMTk3ODE3ZGJkZGI5NjBiYTRhZDcyNTA3NmY5NGM2NTJlOTk2Y2ZhOWZkMGY2NGI2MDFmMjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE5YzE0ZGM5MWFkODQzMDViMTUwMmYyZmIyYWM2NzBlNWM1NzIwMDRiNTFlMWMyOWQ3MDM2NzUxNzJmOGNjNWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU2MjhjMDkwMTE3MWJjYmM1MDM5MTI0MzVhM2QxNDdlNTA1NjZhNTFiN2IxZWY3YjM1M2EwMjU2YTM5ODY5ZDIifQ"
         }
       ]
     },
     {
       "id": "claim_fa7edf7ea59b46bd8eaaa69ffcc05238",
-      "statement": "Compiler tests protect automatic negative flows for role, input and state failures and track authored transition and breach coverage.",
+      "statement": "businessStoryCompiler.spec.ts covers narrative-only selections, scene-specific bindings, missing fixtures and rejected mutations. projectSuite.spec.ts checks gap locations and prerequisite ordering. A correct plan is not proof that a service honors it.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-acceptance-compiler/src/deriveNegativeFlows.spec.ts",
-          "version": "repo-file-v1:sha256:4134ec6ec3c39eb95d5317419fe5e07605fc4b93864325eaac17fcf0474696c6"
+          "resource": "repo://libs/evidence-acceptance-compiler/src/businessStoryCompiler.spec.ts#L125-L170",
+          "version": "repo-lines-v1:sha256:410c94f84ae05f23401d333d3839bbe25b412e5655d1dec25eb5ca2ab4555089:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM5YzY1NGM0MzhhMzAyNDI1ZmM4MWI1NThjMjZjZDUxMmRlMjJkYzBjMTYwODliYzM5M2M1NWMzNzAzMWVmNTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3ZGJmZGYyY2FkZWFmMTg1YWU1Y2Y5ZWYwYjZkYzNiZTY0NjEwZGIyYzQ4NGQ4MDIxZjM1NDFiYzA4MTYyMDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY4MGQyZGQ0ZjI4OWQyNmRjNzU3YzJiNjVhMDZjMzkyMjdhNjcxN2M0YjQ4YjVhMzk3OTJjOWYxMWU0MWFlYTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY2OGQ5NzI4YzFhMTVkOWZiMTZmNjRmNTVlZjRlNTFjZTcwZWNlMWVhZmRlNzllMDdjYzhhZTQxMDNkZmJhZTcifQ"
         },
         {
-          "resource": "repo://libs/evidence-acceptance-compiler/src/networkCoverage.spec.ts",
-          "version": "repo-file-v1:sha256:00fc2a55408c196e0f3db36a289166e6955d1a96dc443bf1dc17b0b0448053eb"
-        }
-      ]
-    },
-    {
-      "id": "claim_9e8b3c990e3b4560928dccf864740127",
-      "statement": "Generated workspace CI uses official Schemathesis for contract checks; architecture tests independently verify SVG, translation and Nx graph drift.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-delivery-pipeline/src/githubWorkflows.ts",
-          "version": "repo-file-v1:sha256:3822ce5b8e38568f62108faf95f675b49c323203d2f4b8ae73f9de6750b68e8c"
+          "resource": "repo://libs/evidence-acceptance-compiler/src/businessStoryCompiler.spec.ts#L70-L95",
+          "version": "repo-lines-v1:sha256:674c92c95e2af59ac08e2b66fc0dd39da4aa498b68c4cf3738fa3029c45a3fdf:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjOGJiZmMzZmZiOGYzMWI4Mzg1YTdmOWZiMDRjMzI1OGY0YTA3NjdlZjU5ZmViMDg4MTI0ZGEwMGE1YTIyYzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxMDAyYzQ2ZmQ2NDAxYWE0M2I3OTk4ZGIyMDIxNjdhMjY1ODUwOTU1ZmY0MzkxZjJhMzIwZjY3NTYxNjAyYjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFiZWM3YjNmODExMTQyNjIyMWIxZDEyZmRlYTZkZjNjMTM1NTk0ODcwM2UwZjQyNDhmYTRhZDZlMTFiMjJkY2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxMWYzYmExZGZmMzU1MGM1YjQ1NjkxYzQ5MDRkM2U4OWU4ZmJkYzQzMjNlNGI0ZTk1OTdjNTA5YjY1YWQ4YWMifQ"
         },
         {
-          "resource": "repo://tools/architecture/check-c4-drift.test.mjs",
-          "version": "repo-file-v1:sha256:46a1b7f8fb6a726df492803803728aebf77f7f369ef8c188bd5186202e12f17b"
+          "resource": "repo://libs/evidence-acceptance-compiler/src/projectSuite.spec.ts#L109-L147",
+          "version": "repo-lines-v1:sha256:2ecacf6b4cf78ec8e0f178e8cd7988aa258e125d0ed17308028cf91b0d1e63c9:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYzMDZkMzY1Nzk3MjA4NTFiZDIyMDdjZjYxODBlMWNmYjIxNWRlZmM5ZTU1MWU2ZDM2OGQ5ZDY4MGJhNGU1MTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg0ZTQyMDhjZDZmZmI4YzRhMzU0N2IyZjU0YWRhMTk5NzhjM2YzNjVlNzhmOTUwMmVmNTE0NWNkZDJhYTg1NDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3NTlhMWJhNDE1MjMzMTc1YTNiYzlhOWI2NmVmMGQ1NThjOTRiZmY2Y2M5YjI4NjE0NzNhY2ExMjU3MDA4MTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIxNzAzMmQyZTE0OTBjMTZjNjM2OTg2ZmRhMDIwNGMxMjA1OGI3NzkxZWRjMjczNzNiZjI5MjI3YTZlNGM3MzYifQ"
+        },
+        {
+          "resource": "repo://libs/evidence-acceptance-compiler/src/projectSuite.spec.ts#L83-L92",
+          "version": "repo-lines-v1:sha256:af848f9a193c8e8d1687f1546c07cf258da0201e13bbf187985ae4a588b541fa:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNlZGQ3ZDNjOTRiMmY1N2Q1YjA0YmYwYjYxYjQ3YWE3ZGMxZDVjNjg0NWU1ZjJlZmJmYTkxMjc0NWU4YThkMDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI1MTdkN2JiOTI2ZWVjZDIxOTljYmU5M2RmZGYyOWQ0NGM3NzZjNTA1NmMzOGYyYWMzNWIxN2E3ODVhNWYwYjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU1MGUwNjBiM2M5ODQwZDg0ZDllY2RlYTE2NDA2NjVkYzllZTc3ZDRhZGRkYWI4NzA5MWY2NGViMDRhZjNkN2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNhNTliZjQ2MTI0NGM5ODRiYmIyYWE1NzVjOWI0ZjgwYTg3MGQ2ZmIyMWQ2ZGUxYmEwYTkxYjBjNDU5YmE3NjgifQ"
         }
       ]
     },
     {
       "id": "claim_5fba3113e33b452c83cb521a08630ca1",
-      "statement": "Session tests verify streamed checkpoint extension and graph authoring tests distinguish fulfillment pairs from channel responses.",
+      "statement": "changePlan.spec.ts distinguishes one undoable mixed-origin batch from a rejected prefix, a net no-op and a command with forged authority. Test user-visible document and history state after failure, not just a thrown error.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-session/src/mutations/graphAuthoring.spec.ts#L13-L128",
-          "version": "repo-lines-v1:sha256:5940e7acc7b003f9afd4051973d298341711701b7ba49f0fd7c9d37f44a8e9bc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTE2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI4ZTBlZjFkNDMxMjI0ZDJjNzlkMzNjYjkwMzExOWRhMTUyN2QyYzI4YTA5NDVkZDJhYWVkNDE2OWIwMDE1Y2JjIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwYzc5OWEyYzU0NmYxMzU5Y2JmMjYwMmNhMjA5Zjc1NTUwNzRhYmZmNmU4MjQzNjE0NTkyNzg5YzllNGQyYjI4IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIxNDYyZTJkNDJkNWY5YzVkNTg1ZGNmMTVjNGFlMTVkNDU3M2Y0NjVkMGIyN2QzYTAwOGMzMTk1ZWRhYTMzMTZjIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlY2UxMDRjNTg1N2I4YmQ1NzRhOTdlM2YwN2YyMmI4ZjkwMWQyZTFmNDYxZjU0NTg0MDFkZmU0NzViNmFhYjNiIn0"
+          "resource": "repo://libs/evidence-model-session/src/session/changePlan.spec.ts#L231-L241",
+          "version": "repo-lines-v1:sha256:d6e4657b84d6d5b100e53bee74cff006ed78c4478aa8814ac986a4bba9a84ef2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEwYjgwMzA3NjhlMzU2ZjhkM2JmM2JhM2VhZDFkZWRhZDhlNjY1NTUwODE5Yjc2NTZhZDZmMTgwYWE4NGU0ODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI5NzhlMjUwM2I4Y2YzN2EwNmY3ZDZmMGEzYTZiNmZlMzU2OTFmYmNhYjUwYjg3NzVjYWI2ZmFiYzcxYzU5MmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE4YjBmYThlYjY2ZTQwYjhhMzYzNTdiOGJkM2RjNDI1Y2UyMDI5NDY1ZGU2ZGRkNWEwMWI4NzkwODllMTVhMTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE5ZDhlNDYzYzZmMzY5MWQ4YzlhNTU3ZTc4NzU0Y2QyZTM2M2E4MjUyMGUyM2U2MGZjYTdjMDRiZjdmMDVmNjUifQ"
         },
         {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.spec.ts#L222-L263",
-          "version": "repo-lines-v1:sha256:7eb6ce099fccf5899be4d8fa464f72b4af4ff5e4970329fdb1f788251e93c9bf:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU4YmQ0NzBhZWYxZGIwYWUyNjcxYTg4MzMwYWI5ZDM3MWY1NmU0MWI5YTRkNzhhYWEwNWJlZjY5NzMzODljMWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM4Yjg2NzUzZjc1Zjg0ZmY4OWVlYjI4ZTMwNmY0NDUxZTU2MGZjZmYxZmFlMmE3OTUzYjlmYjJjMDJmNjhlYmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI3NzlkMTE4ZDZlM2NiZjQ1MDUzOTc0OGRlZTdhNDMwN2FjYmU2NDQ2Y2JhMjk3ZjI3NjBmYTVkMGJiYTFiYzIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE5MjdhNTk2ODE3ZjQzZDgyMzY5NGY4MzBlZDg1NjUzZGRlMWVlNTQyMmQzNGM4OGZlY2U5YWNiMzlkNzgwZGYifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_f7487343ab40452f982df4bbe529d056",
-      "statement": "The strict delivery verifier checks copied workspaces except business with full entry-scope sensors and refuses invalid FM or blockers before export.",
-      "evidence": [
+          "resource": "repo://libs/evidence-model-session/src/session/changePlan.spec.ts#L309-L346",
+          "version": "repo-lines-v1:sha256:c56a6662eab1facc7c9d1ebf43cd011f5ea430891889e9f22b1cf0eded279e97:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiOGI4YjYxZDg5MDE4NTgxODZkOGE2MWFkZmJmMDE1YTI3Mjk2ZjdkMjg5ZDU0YzU0YThjMDFkZTk2NWMwYTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE3NzU5ZmEwMTc1N2E5MjIwOGI5MTkxZGY1MzhhMjA4ZjBkNGM1ZGVhYjM1MzBkNzlhZTZjMmFiMjE2MTY5YjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjllZDk4MTVjYzBhOGZhMjA2ZjM1NjcxMjc2NjczZjM0ZDlhYmE3NDNlNGMzZmFjYjBlMWRiMWUwNTI0ZDJiNjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRlNGYzNzA5ZTZkNDdlN2EyOWFiYjIzNGIwODc3NWJiZjIxOWY0NDdiOWM3MGMxNjY0OGQyNzg4NWYyMjYxZGYifQ"
+        },
         {
-          "resource": "repo://tools/examples/verify-strict-delivery.mjs#L15-L54",
-          "version": "repo-lines-v1:sha256:963a75c51efcac0b6dd2f4ea5535caedfcfe729487ceaf598e369891abb80221:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0YTc5MjY2ZjZmYmI3ODQ3ZGM0N2FmN2VlZGJhZDE4ZjFmYmU3YTk0MWE3MTNkM2Q0MzczYTZhYzFjZmZmZWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyOGUzZDZmNjk0MTIzMDFiOTcwYzBlMjFkZTQ3OWI2YzE1ODI5MTkyMzEyZTNjODYwYzhjOGY1YzU2ZTcyYmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVjM2M2MzM2ZjhiMjAwNmE1Njc5MWNlODMyMDlmY2M5NmI1NWE5YTllMmNmOTBjMWJkZGFmNTU4MWQ4MjkyYjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAyMDdkNmQ0YjM1YTg0OTg5NzI4ODlhZGQ5ZDNmZjFmZTAwYTQzZGU0MjZkYWI1Mzk0Y2NiNjUzMzcwYTBmZTMifQ"
+          "resource": "repo://libs/evidence-model-session/src/session/changePlan.spec.ts#L377-L389",
+          "version": "repo-lines-v1:sha256:f2ff9fa7dd5ff027cc176a67ada7a00e63ca789b7c26ff92cc9497b8550474ee:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ5ZWVlMjYxZjY2MmEzMGI0MDIyMDc3ODdkYThiYmMzNmMxMTQyOTZiMDQ0MjBmODdiODA3NjE4MGVkN2M2YTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcyYmVkODkwZTM0NjY3ZDliMDU4YTFmNGZiM2EzMDI5Njk5MDExYmNkNzQ5MDlmOGQ0YzQ0ZDBkMjA5ZWI3ZDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjllZDk4MTVjYzBhOGZhMjA2ZjM1NjcxMjc2NjczZjM0ZDlhYmE3NDNlNGMzZmFjYjBlMWRiMWUwNTI0ZDJiNjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNlMmU3YjUwNTliZmUwNTlhYmE1ZTBhY2Y3MWQ2NWUyNDU0YmIxNWUwNzZlNzFkYjhmYTQ0NDY2YTM2MWJiN2QifQ"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.9.0",
-    "at": "2026-12-14T00:42:48.498Z"
+    "by": "openwiki/0.10.1",
+    "at": "2026-12-30T10:41:30.475Z"
   }
 }

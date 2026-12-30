@@ -1,142 +1,42 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:5bf520161199c4cb06727a73c460eb757d206213e999a2ee7d94018b57a64bd6",
+  "pageVersion": "sha256:f0c9749d5f706f68f8802c31c83ad0acf7f1e511c5dd52c22e1e5380f1e70cfe",
   "claims": [
     {
       "id": "claim_319186a606cf4eb5b41077fcdfadf0b8",
-      "statement": "Electron 隔离 renderer 且关闭 Node integration，preload 仅暴露 typed evidenceAPI。",
+      "statement": "Electron owns windows, authorized paths, keychain access, client registration and CLI supervision. The renderer has no filesystem, Node or raw IPC access. Only the shell reads window.evidenceAPI; features receive narrow typed ports.",
       "evidence": [
         {
-          "resource": "repo://apps/desktop/src/main/windows.ts",
-          "version": "repo-file-v1:sha256:8c0da10dcc3edff49141600337451709ab23eb7a1fa04ea6f466932c5f6a599e"
+          "resource": "repo://apps/desktop/README.md#L131-L145",
+          "version": "repo-lines-v1:sha256:393da78c06347c012a273d7a2d9e31510319372b146cbfc18822cdef2c80edfb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2ZjFmYTdiNTczMzdhZmJiNjY3NTRmMmVkMWU3ZWI3YzFhZmI4MzBlOWVmZWY1MGIzMzgxMDViZjk0OGJhYzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM3NDBjOGY0OTU3ODA2NGVlOWM4NWY0ODVmMWJjMzM2MTBhMTgzYWIxODlmYzc2NDJlNjFiYzQ1ZjZmOWRlMTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRlYzkwNjg1NjgxYjQxYzI2ZjQ3Yzg1M2RmYzljM2EzMjFhMGI0NDg2MWRmNTE3ZjZkMzQwNDdkZjcyNjVlNTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk5NjQyNjg1M2ZiYTRjNTk4YmYwNzJlOWE3MmI0NzE4OWY2NDgxZmZlOGJmNDIyNzVjNWMwYWI0MzMxMjEyMzcifQ"
         },
         {
-          "resource": "repo://apps/desktop/src/preload/index.ts",
-          "version": "repo-file-v1:sha256:39ad9b0516856175fb045e7a3089f16fbc908673e794b1da776632c1ff278c27"
-        }
-      ]
-    },
-    {
-      "id": "claim_05befca32a3f4158ae3b52cd6757edd6",
-      "statement": "Preload exposes eight typed groups including chainDebug, with event cleanup and one-way MCP responses.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/preload/index.ts#L30-L128",
-          "version": "repo-lines-v1:sha256:8dbfa0645175517e862f069469752e178dd13e4f3ca32deac4b7503640a38549:eyJzZWxlY3RlZExpbmVDb3VudCI6OTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyYTJjYjI1YTEyMmI0NDIyMWE2MjM0ZWM2NjBhN2I1ZmI3ZjliZGU3YjNiOWUyYjNjNTU5YTBkOTZmYWM3MzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhODJkYmNhYTJhOGZlMjc4MmJmNjU3MDRhOTc1MTE1OTlhOGRlNWIzZDkxOTI0MzA2N2FhMmY1ZTNmNzc1YmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ5YmRhZGUxNDcxMjVlOWViYWY1NGYxMDI0NWY1Zjg1NTdjMTgyMWUxZDEzMWIzNjQ5ZTdhMDFlYmIxNzExNDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://apps/desktop/README.md#L256-L257",
+          "version": "repo-lines-v1:sha256:39fb620d687a7be6d4698491ab0d838880d4c098064cae4043db1795d21e72fd:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjg5OTcxNGFhMDE2YWVmYzk1NzNkZjdlZDg4MmVlMTkzNjg2OGRkNzk2OTk3MWVlNTBlYjU4NzgyZjViNmYzYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDI0ZTU0Y2M5YWYyMjlkYjY4MWIzYjRhYzk5ZWFiYTE3NGI3OGM0YWEzOGMxY2FkZTk4MjYzNzk3ODQyNzA5MiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDNiOGU0MzFlZDlmMDIwODk0ZTFlNTExOWFjNWFjYmVhMGI1NTM3Y2ZlN2ZiYTYxZjk0M2U4ZjVlYmE1ZTJmZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjg4ZTJmNGY0MmZiNWI3NDZhY2Q0OTliNTFhZDU2YWQxNzE3ZGI1ZGI0NzhhZmY2NTM2NmIyMWVjYzhiYzA4ZiJ9"
         }
       ]
     },
     {
       "id": "claim_f56eb7c5fa72408f818137022475698a",
-      "statement": "Main composes project, story, AI, delivery, chain debugging, settings, agent and MCP services. Persistence must drain successfully before the artifact drain and quit.",
+      "statement": "Desktop launches the bundled CLI with app-server --stdio in Node mode and checks the host build and protocol. Each window gets an opaque handle. Edits include an expected revision and operation ID. Only Runtime holds the workspace write lock. Installing a newer terminal CLI does not change the embedded one.",
       "evidence": [
         {
-          "resource": "repo://apps/desktop/src/main/main.ts#L184-L216",
-          "version": "repo-lines-v1:sha256:2d651b4998335fd1d00cc2963df1c57699e1208e58348256ef48af425e8d9937:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFjYWFjZTE0ZTY1OGFiMzllZmY4NGI4MmM3ZDdjNWU5MmRiYzM5ZjIyOTVlNzk3YzJkNjY5NWVmNGMwZjhmMmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg2NGQwMTNiZDFmMDIwNmQzNTdhMmU1Y2EyMjg2MzliODVkYmYxOTRmNDA3YmNjYjQ2ODA3Mjk1YjZkMzYyZjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEzYTg3M2IwYTk5NTY4ZmExNDc4MTM3MTYwNzE0MDEyZTc0MzUxMDFkZDU3ZTRhNzE0ZTQxZjk3NGU1OTQwNmUifQ"
-        },
-        {
-          "resource": "repo://apps/desktop/src/main/main.ts#L99-L145",
-          "version": "repo-lines-v1:sha256:9cfa85f4ea31877c3942a3d238b8bf111a3778157a96a87d216d26f88a951d5d:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE3NWE0OGU0MmJhNWI5YzgzYTBkMWI0NzVmYmVmMWMyMDc0YjU4ZWI1MDVjMWJkYzM1OTNiZDVmMmNmNzU4MDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJiODNhODZmOThiMDNlNjE5NDJlYzc3NmY5NTFmYTFjNGJlYjhkMTNhNzU1YWE0NTg2ZGRiMjRlYjllNTBlYTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM5MWJmOTI2YTZkZjU0YThkMjkzMzc1ZGQxYmYzMGY2NDEyMzUwYzFkMzhhZGUxNDg0ZDQzYmVjNDcyMjRiZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE4YTJhYzJkZWU0NDAzNTU3MzRhY2Y5MmY5MmYyNzU3ZDU1OGMwZGY0NGE3YWRiOGYwYzE5YzZiNDE5ODBhMGEifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_7184af0e80b34578a7d71790053e16e0",
-      "statement": "The headless entry either starts built-in Pi ACP or forwards MCP stdio to an authenticated loopback HTTP endpoint without opening windows.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/main/headless.ts#L8-L23",
-          "version": "repo-lines-v1:sha256:26541737b15b4b504443c512d3e3072f517989992b82d54301c3e61eebf35f4c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkMDY2NzE3M2Y5NTdmMjJlZmRkY2YzZjFiYTZiMDI1OTBlODNjMTc5OThlNjllMDJjNzg3ZjMzYzBkMjNjMWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2ZjViNDBiMTU4NDU3ZDE3ODY0ZjIxNzkwNzg2ZGQ1YTJlY2RiNjRiNjZhNjUxZjc4OGQ0ZTI1Y2QzMzAzZDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYxZDJlYWI4OTdmYjI0Nzk2MWM2YTY1NThiYjAzZWRhNmRhMWUzZTU2YjE1MjVmN2FiNjI0MzQwYmI1YmIzZTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_df7500e168e945528ad7a506045c7f0a",
-      "statement": "The shell keeps one editor window per project root in a Map, focuses an existing window instead of opening a duplicate, removes the entry on close, and exposes the map through listEditorWindows for the MCP bridge.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/main/windows.ts#L176-L178",
-          "version": "repo-lines-v1:sha256:3b9ad72cc8d3f6732905a115c017ac1441c305827852958a6ce5228f445b2ba2:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiN2MzNjI0Mjk4ZGM1YTcyOGQ0MTJhNGVlODQ2NjgxYjRjYWM5ZmMwMGU5NzI1ZmMwNmM5MTFkN2Y0ZGJhNTlkYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjAyZDJjMGQ2ZGM1ZTc0ZDkyZmExNGI5MWRiZWEyNjQwOTBiZWIzNWZkYjkxODhkOWIzNDExODFkY2U5ZjRjZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjYyYzRmZmVkYzU3NjM1NmZjOWVkYTk3YTY1NjczNTVhMWI5NmQ3NDc1OTQxMTIxYzRlNzEwNjk4NjJkNDg2NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
-        },
-        {
-          "resource": "repo://apps/desktop/src/main/windows.ts#L97-L140",
-          "version": "repo-lines-v1:sha256:a69206898de5f9565b126f804d47b284e68e70ecec8f3e5a2ff8f045da9fa0a2:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkNzgxMjg1ZTNiNzdjYmJkOTcyZWM5ZjZlYWVlMTI0NTk4MTAzZWQwNGRjZjY1N2MyZjk1NmRjNDJkNjgzN2QiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA2NTk1ZjRlZTVmZjYzZDUwOTUwNDE5ZGMzNDQxNDUxMzg1MWRjOTczNmZkMTdhNGY3YmZhOTMwYjI2MWI2ZjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcyYWU0YjhlYzQ0ZmU0Y2I1YjdmNWFlN2I3ZTc4YzQ3NjNlNjA5ZGY0NDY4N2Y0YWUyMWZjZWM0OTFmNTBiYWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIyMWEzZjk2NWNiNDM0OTJjZmQxZDk0MmM4MjViMzcxNjA0N2M2NmQzYzJhZTZlODNhNzAzMWUzZjJkY2FlNGIifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_316bf19c1e854cd0ab852269c72053c8",
-      "statement": "Project opening reads the disk model and returns a managed-source digest rather than relying on cache.",
-      "evidence": [
-        {
-          "resource": "repo://libs/desktop/services/src/projectStoreService.ts#L227-L252",
-          "version": "repo-lines-v1:sha256:a6ad66cc93c1a5746cbb5be8f97b808ce1bf8f14ae2ec10c778ba22bb3958d26:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc4NmY5OWFjZjg5MzNjM2Q5ZGJkOTFhMzRlOGU2YzlkY2RiNmUxMmVjZWYyYWI1N2I3NWQ0MDIxZDJiODllZGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxZGY3ZmI2NTEyZjc4MDc0NTBkYWJiYjFmODNiY2QyNjlkNTVkYzM0NGJkMzkxYTZlMTkwMWI4NTcxYjJkZmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk3MWZhOTJjNTJmYzA4Y2UwZDMyM2VhNmI4ODk4YzcyMWJhNzg4ODQ5ZWJiYzg2MjljYTE3M2ViYmU0MTZiNzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY5MTE5NDlkZDBjZGU5MTFkYjczOTQ5OTMyZDQ2MTE3MjIyZTg2YTk1N2I4N2M4MzVjZmJmZWQ4NjllOTAzNjkifQ"
+          "resource": "repo://apps/desktop/README.md#L197-L217",
+          "version": "repo-lines-v1:sha256:0cb0a437a57f03014137ee37967ae01610e28872d81dbb355dcb6c5b728ff40e:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMyMjYzY2E5MjViMjdjOTliZTBlMDEwMzM3YzMwMDRiNTYyYWFkOGJhMmRiNTNiYTNmYjRjMWU1NjQxODQ4ODciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzOThmNjc1YjNjNGE0NmNjYjg2MTc5MmVkYjU0MGIyZWE4NmM2OGIzZGY3ZmE5Nzk3MWVkMjc5OGU0OTc1OWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY5N2NmNTU0YmNlZTAzYTJkYmM1OGNjMDljZDU3NDFhZjA1MzdmZjA4ZGFhYTI2MzRiNDNiNDkzNTJjZDM2YzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQzNzM3ZDg1OTRlZGE0YTIyYzVhZDcyYWE3OGM4ZThmNGFiNGJkNWY4OWRmYzJiNDY5M2I1NDI3MGNhN2I2YzMifQ"
         }
       ]
     },
     {
       "id": "claim_1d957d1aad50497b9e836ea2d465e18d",
-      "statement": "Model writes use the expected digest to block external changes, avoid rewriting unchanged bytes, and verify the commit.",
+      "statement": "Cmd/Ctrl+S flushes queued edits or regenerates artifacts for a saved revision. Normal close and quit drain writes. The runtime retains the lease until publication drains. Atomic replacement is per file, not a transaction across the tree. Unchanged bytes stay untouched.",
       "evidence": [
         {
-          "resource": "repo://libs/desktop/services/src/projectStoreService.ts#L257-L273",
-          "version": "repo-lines-v1:sha256:7bed9e60c3f6d484189fc963239cdd151a0f1b6f417fd4f29a7705700b5b7379:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBjYjJiNzgwNzE0OTIyZjg4MWU1YTZmNDY1MGIwZmMyN2Q3MDkxMjI0Y2I5NTJhZjEwZmY0NTZmNDAzZTdlMjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFmMGNkYjk3MmE3YmZiN2VkMjQ2ZjlmZjY3MjM4NWU1NWY0OTY4ZmMxMTA0M2RjNWI2ODRkNTFkZmEzMWRiY2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk3MWZhOTJjNTJmYzA4Y2UwZDMyM2VhNmI4ODk4YzcyMWJhNzg4ODQ5ZWJiYzg2MjljYTE3M2ViYmU0MTZiNzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJhMzFhNmZjNGE1ZGM1MDQwOGUyNzc5YzliNmE1ZTc3MGI1NDZhYTA3ZTIyMmNjMGMyOGM5YmJjMTBkODdkNTQifQ"
+          "resource": "repo://apps/desktop/README.md#L242-L251",
+          "version": "repo-lines-v1:sha256:f7dc5747d7450bc73e774e812bf931ff2709384e58b3d0291e6dbf332caf90d4:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVmNDg5NDAzY2RmMjI3ZDBkNjVkN2YzMmE3MTYyM2ZkZGNkMjU5ZWUzZWY1OTYyNTBmMDE5ZmI1NjI0NzA1ZTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhYmI5ZGU4NDRjYjVlNDZkYzQ3ZDMzMGI1NDU2YmQ5ZDQ5OGRhMmQ1NzA0MTQwMDRkYmIzNTM1YTkzY2NmZjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA1ZTdhOWRlMTI4MzA1MTYzMjcwZGMzMDFjMzc4MDE4NjE4MzI2ZDI2NDU4MjEwMTBjNDA2N2JmNDk5MjgyYzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFkZjFjMzRkZjQ3NTRjNmViYzQ1ZGYzN2FkNjI4MjI2NmNiYTRkMTgzNjM0MmI0ZWYzOGQ3YTBiZWM3MTg5NjYifQ"
         },
         {
-          "resource": "repo://libs/evidence-model-io/src/adapters/diskAdapter.ts",
-          "version": "repo-file-v1:sha256:5fdb5c3235a4e70337b1918d5ff24a77e1a0704a4dd81aee396bab5e83e22ab8"
-        },
-        {
-          "resource": "repo://libs/evidence-model-io/src/adapters/modelRoot.ts",
-          "version": "repo-file-v1:sha256:8eb035a1329686444ada117ee74a7348889576d3a5aac3c2da8c9fe1b4c7129a"
-        }
-      ]
-    },
-    {
-      "id": "claim_fafaa4c672524ad3bd5d91f0531d4924",
-      "statement": "Scaffolding claims a new workspace exclusively and refuses an existing .evidence root.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-io/src/workspace.ts#L282-L297",
-          "version": "repo-lines-v1:sha256:8ba7df882d87975c1181c597a57a7a7e5a9099ff84b8148f757bc7939adde27f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwNTFhYjVkODkzYzZlZDVmMmZjYmE5ODU5YzhmZGJhZGNjZWViMGI0YzFlZDI4NWFiNmE4YmJmYjc1ZDg3YmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA2NTk1ZjRlZTVmZjYzZDUwOTUwNDE5ZGMzNDQxNDUxMzg1MWRjOTczNmZkMTdhNGY3YmZhOTMwYjI2MWI2ZjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJkMGYyZDNhM2FhZGEyNzU4NjQ1NzhkMGE0MzkxNTYzOGQ1NDNmZWNhMmM5NDg1OGRiOTQxMjExZTg2Y2VmMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ0ZDAwZmY3Njg1NzQzMTdiZTc1MmMzNjE3ZWFiZDQxYmQzMWVlZWYyNjcwY2NkMzEwZWRhZTRmMjE3MTY5YjQifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_d2a2f471038546888af7443f9b36b1d3",
-      "statement": "Project fingerprint reads managed source bytes or returns null; the editor service compares it to the current lane after watcher events.",
-      "evidence": [
-        {
-          "resource": "repo://libs/desktop/services/src/projectEditorService.ts#L105-L127",
-          "version": "repo-lines-v1:sha256:107f507d280b84aa20c23f36e1d03b9b83b20116f257725a275931e0a078eb88:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlYTQ0M2FjNWQ1ZDY2NDRiNTdkNDQyM2E4NzIwMzVlM2IyN2UzMmU2Y2JhYjhhOGIyNjBhZGZhZGJmNzhhMTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlNzVjNzBkOTQ2MzYyNWUxMDc5ZmQ4ZmM4ZWU2MmFkMmU5MmM0MmJlYWFiZmQ4NWI3OGQ4ZTBhNDk3OWI5NGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM4NWYyNGY2ZTEyNjFiOTc4OTFjMDM4ZGI4ODA5MTUxZGJhMGE2YzVmY2JmMWM2ZjFjMzYyNDZiODRmZWVhY2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY1MmFmNmI4ZTk5YzlmZWZjMjEwM2RhNjVhMmIyMWRjNjRmNDhjZjczNTBhMjU4MDI4YTY2MWQ2ZTMxYTJmZmIifQ"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/projectStoreService.ts#L161-L168",
-          "version": "repo-lines-v1:sha256:af25f309f8c7c87ed930201668a5fe879230bcad1740130ee1a415808037c726:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmZkYjkyZmMxOGMzYTcwNmJjMTFlYjdjZDFiZmMxMWYwNjgwMzdlNzNjZDBlYTBkODI1MzkyMjM0N2M3MThkOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDJhMmNiMjVhMTIyYjQ0MjIxYTYyMzRlYzY2MGE3YjVmYjdmOWJkZTdiM2I5ZTJiM2M1NTlhMGQ5NmZhYzczOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDc0YjdiYTQ1NWNlZjFlZWY2ODM0YzY5MmQ1MzMyODY2NDY0MWNkMjUxNGUxYjQ1NWU5ODc4NTdkZWYxOWFhNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2ZlMWVlMzk0NjQ3NzYwOGJkNDI2YWI3NDA2MmEwM2I3ZTgwOGViNWNhOWZiMDNiNGJjNDg4NTc5MzM3OTk1NyJ9"
-        }
-      ]
-    },
-    {
-      "id": "claim_58372312502c40f8a48b1db1c8415b71",
-      "statement": "Workspace discovery derives the model directory as .evidence/model.",
-      "evidence": [
-        {
-          "resource": "repo://libs/desktop/services/src/projectStoreService.ts#L227-L235",
-          "version": "repo-lines-v1:sha256:846fbe0ac419da8d73df8f70c1a74816b7d50024c309ec1af1fe7ddcb853ce3f:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzg2Zjk5YWNmODkzM2MzZDlkYmQ5MWEzNGU4ZTZjOWRjZGI2ZTEyZWNlZjJhYjU3Yjc1ZDQwMjFkMmI4OWVkYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2RiZDE1MDM4YWFiNzk4ZmY0OTEwOTg2OGQ5NmY4OTQxMDk1M2E5YzA0ODNhZGYwZWU2MjdiY2ZjYjc5NjI5NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTcxZmE5MmM1MmZjMDhjZTBkMzIzZWE2Yjg4OThjNzIxYmE3ODg4NDllYmJjODYyOWNhMTczZWJiZTQxNmI3MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZWNkYmIxYzJmYTJlZGU5MDg5NGY4MmVhNTJiZDFmMDA5OGE5ZjViOTdmMjllMWM2OTM5MzkzMWZjZDI2OGUyYyJ9"
-        },
-        {
-          "resource": "repo://libs/evidence-model-io/src/workspace.ts#L17-L35",
-          "version": "repo-lines-v1:sha256:4bd605c984fc52616632ac58d8d901414b6ea59982b9f0817f22851fc4a4c0c3:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2ZTU4NGIxYzUyZWQ0MTBhY2RlMTZkMDY5NTdjMzkzYWRkZWQ4Zjc4YjYwNTQ5MDExMDUwYWRjMDI1YTBiMDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhMjY0MDE1OGNlZWQxN2FmYTk0M2JiNWFkZjRhM2YxMDc5YzMxMjE3YTZhN2FjNjhjYzg3NzYzMzViOGEyZmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZkYWI4MjhhNTFiYTQ5Nzk1NjVjOGM2MmI0ODJiNGZiMjU2OTY0ZjBiNzE3MWY0NWI4YWY0MTU3NTZmMzQ0NzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY3NTlmYTkwM2VhYzk4Yjg0YWNlYjhjYTRlMjUwNTk5Nzk0OWM3NjRmYjYyODRkNzUwZDAyYjI2YzM0YTYwMGQifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_a3e37c3946854343b0ac8bd881168da1",
-      "statement": "The watcher starts at an existing ancestor, filters managed sources, debounces stable writes and cleans pending events on close.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-io/src/watchModelSource.ts",
-          "version": "repo-file-v1:sha256:ff0cb5fb125769b0927ec11fc5cbc736a4dc563748de96fd1c2e86f3c71a1c80"
+          "resource": "repo://docs/workspace-layout.md#L197-L199",
+          "version": "repo-lines-v1:sha256:b7ba5fd7a5e27e7be3e093a80aab046db2688f90308d14fbcbcb2004c5c729eb:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGNjZWI2MmM4NzYxNDlkYWNjNDJiNDNjZGU0YzU1NTcwOTQ0Nzk5ZGNmY2RjZGIwMTg5YmRkYTk5YzljMDZkZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTJiN2Q3YWQwNGU2MGVhMjI2YzhkODkzMGVlYjQyMGIwNjc0YjQzY2ZhOTQwMTY5ZWI4MmY0ZTFmODFkMjFmMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjgyOGI5NjJlMjVkNjAwODRiYzFjNDU3OWQzOGJhMTYzODA3NzlmYzY3YmUzYmRiNjE4ZjY4NGI1MzNhOTA0MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2QxNTdkYTY3MjE4MDg2YzVmNzFhZDNjMjQ0YWQ1YTM2ODgzNzBiYTY1YTA0ODliOTA1NmNiNDI2ZmQwMmY5NiJ9"
         }
       ]
     },
@@ -155,188 +55,62 @@
       ]
     },
     {
-      "id": "claim_8e75a74905d64566808d036f732f56c4",
-      "statement": "Dashboard 独立加载最近工作区和模板；打开已有工作区或在目录中显式创建后进入编辑器。",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/renderer/components/dashboard/CreateProjectModal.tsx",
-          "version": "repo-file-v1:sha256:f47673e139bb6cca757dd6a1c4d3c2fc022f584eb1c96d2fa9bda15d9e87b9ff"
-        },
-        {
-          "resource": "repo://apps/desktop/src/renderer/screens/DashboardScreen.tsx",
-          "version": "repo-file-v1:sha256:bca875be88f307a7af80c63335724397b0efcc3ab2a90be42f6d4ba3183fad16"
-        }
-      ]
-    },
-    {
-      "id": "claim_6e0785eaec4b4816ae4d1a6e994dbab4",
-      "statement": "Recent projects are deduplicated by root, capped at 20 and persisted atomically; unreadable recents behave as empty.",
-      "evidence": [
-        {
-          "resource": "repo://libs/desktop/services/src/localConfig.ts",
-          "version": "repo-file-v1:sha256:7ca2420d8e8ce89eed1ba8f05179d0d495373539236dca48779d9c490badf8ce"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/projectStoreService.ts",
-          "version": "repo-file-v1:sha256:c481bdaa2c2d5f7bd75b21b9a52ae0704a1a4c6e62a9a7f700f565b504352a09"
-        }
-      ]
-    },
-    {
       "id": "claim_812211d75e194e05a13c596acf8c7f49",
-      "statement": "Digest checks ignore self-writes while external changes invalidate artifact work and require explicit reload to avoid overwriting local work.",
+      "statement": "Disk digests distinguish self-writes from outside edits. A conflict pauses writes and blocks retry. Reloading the external version discards queued local edits. If the host disconnects, the canvas locks; copy the draft and compare with disk before deciding to discard. Reconnection does not resend an uncertain write.",
       "evidence": [
         {
-          "resource": "repo://libs/desktop/services/src/projectEditorService.ts",
-          "version": "repo-file-v1:sha256:3c656d9368810a56b027be0fdceb0fa48c4094f52a02d2bc56fd4f2f399b8b9e"
-        }
-      ]
-    },
-    {
-      "id": "claim_7aa19dd4564b4b3ebc1186ef92520c79",
-      "statement": "Delivery preview IPC is read-only; background artifacts use persisted and still-current revisions.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/main/deliveryIpc.ts",
-          "version": "repo-file-v1:sha256:e9d68fedf6937c49ec748f2d890c106699f33075195a4cdeb2d41f9fca449815"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/artifactPipelineService.ts#L16-L54",
-          "version": "repo-lines-v1:sha256:45990b2220fcbb838faf548a47c6b0ecbc0ebe29928e21fa3e2da3e9ed9ca46b:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1NzE4ZDU2OGYxY2EzNmIxMjNjNzRmYTBjZjk1NDU3ZDJmMWMyMjdhY2RjNjk1M2RjYWU4NzkyYWI1MzM2M2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYwZjYyMjk1MzUyMGI0OTg5NTdlODYyYTc3OWNkNjBhZDJlM2JhNjU3ZTJlMDcxZTg3ZGYzMTBmNzU5NzBlMTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY5Nzg2ODkyZTVjN2QxNDlmZmQyNjRmMTViN2FjMGY2NzMzN2JiYzQ2MzYyYzk0MjZlYjc5OGY3NzFiNTFjMDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMyZDk3ZTgxMjQyMmY5ZmJjMzQyZDQzMzc2ZjIxMDEwMGNiYzRmNDcwNWU5NzJkM2FhZjc1MDAyNzliYWEzZmQifQ"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/liveDeliveryPreview.ts",
-          "version": "repo-file-v1:sha256:ce45fd26cd8665f34999411367d2890b20aea88afcb0dcc7d47ecce6a3080256"
-        }
-      ]
-    },
-    {
-      "id": "claim_a662b340e39445dab2d25119484e87e4",
-      "statement": "The dashboard source composer creates a blank model and forwards the text as a one-time editor handoff, with an explicit flag controlling whether to start AI drafting.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/main/projectIpc.ts#L173-L199",
-          "version": "repo-lines-v1:sha256:b0ea27f2be1d272131dc22487edbb0e1943a03775dd67f08029731029ce72494:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1ZGZkMDMxMGU3MjQzNTU3MjI0NTM5MjY4YWY1YWI5YzcxNjU3Yzk0MTE1ZGY2YmUyNmM3MDc2MzAyNTQ3NjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRhY2YyMTk0MzIxZmY4Y2ZhOGJjMjE5ZDdlYzY0NjJmNzc5MDA4Y2FkNzg1OTJhYTM4ODc4OWFiZjgyZjJjNmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgyMmZjYjE0NTViNjZmYmQ3NDJlZGE0OTk5MGZmMmZiMzM1ODFkZWJmNjYzZTFiOTBkNTMwMGJiYTFhNTBmNGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcyMTNhNjU0ZDM1NTMzYTlhMTUxMmUwYzc1NGRjNGJhM2E3MmZhZWI1ZTgyMjA0YTA3MDkxNjY3ZGE5MzhlYzcifQ"
-        },
-        {
-          "resource": "repo://apps/desktop/src/main/windows.ts#L130-L156",
-          "version": "repo-lines-v1:sha256:3d8635d039f3b1d37f700b9bbabaec262c37fcd4df3df768a35f697b59ad9758:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUyYjdkZWRiMjc1NGNkOTVhNThjNTU1NmIyMmIxNWU3MDBkMDhhOTJmZDQyMmQwYmE2NzAyYzMzZjg4ZjU3YjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkNzg1ZGIzMTlhZDQ3Njk0MTMwMjY1NmY0N2EzNzFkNWM3MThlNzI2NzUzZDBkYjIxN2EyZDY2ODg5NmI5ZTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNkZmEyMjZlMWQ5ZjE1MjEzZTQ0NjU1YWIwYzUwMjQ5OGM0MzE1MTg4YjVjNGU5YjRmODAwNWViMDUxZDdiY2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEyNmRjY2YwMWY3NGRlODAxYTllYjMyZmUxMWY3MGQ5Y2E3YmZkOTA0Mzg3NzBjNjg0Nzc5MzdiNjhkMWY1NjIifQ"
-        },
-        {
-          "resource": "repo://apps/desktop/src/renderer/components/dashboard/DashboardAiComposer.tsx#L91-L108",
-          "version": "repo-lines-v1:sha256:3d4f397452b2e8286cb4b01042745564f7090184998d34f82b86ca622b373d13:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0ZmM1Y2JhYWVhMWRmNmZjNGZmZTI5ZWQzNjc3MTg5MGM4M2Q5ODhjN2ZhMmRjMjJhNGMyNGVkMzEyZmI2ZGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlhMWQ5YjNiZDUxYTA5ZmU1OGFhYmZkYzdlMmFkMDA4YmViYWZjZDJhOTQzYmQ5NTRhNzNhZDg4ZGM0MjFlODIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg2MWFmYTg0Zjc5Njg1MmQzNTAyYTVlMzc1NTQ2YmZlNzQwNTUwOTYzMzlhMmIzYjI2ZTUwZWE4OWY4OGZlYjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgzOTc3ZmRlZjY4MGUyYTEzMmQwZGQ0MTc1ZDg3YzEyZWI2OTE2M2I2MmQxOTQ3MmQ3M2UyODA5Njk4NjE1MzEifQ"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/projectStoreService.ts#L173-L183",
-          "version": "repo-lines-v1:sha256:57b7365dc38d67e6049342bf81e3a60e5acfae5623c909c2f95b118d99d71101:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI3MzUyZTdmOWU1YTQ2ZjA5OGU4NmU5NzBjYjdkODk5ZGYyNzIzODdjZWVkMmM2N2MwMTY4M2EyNzEyMzcyZjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxZGY3ZmI2NTEyZjc4MDc0NTBkYWJiYjFmODNiY2QyNjlkNTVkYzM0NGJkMzkxYTZlMTkwMWI4NTcxYjJkZmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwMWIzZmI2ODhhYjViZjJjYWJjY2NiODUyZTIyNmM1ZTc4OGJjNmFlY2JkYmNlYzYzMDI1ODQ5NDE3ZGYxMmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY5MTE5NDlkZDBjZGU5MTFkYjczOTQ5OTMyZDQ2MTE3MjIyZTg2YTk1N2I4N2M4MzVjZmJmZWQ4NjllOTAzNjkifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_2eb643ca5d364091ba85e19041cb7471",
-      "statement": "Agent runtime 按规范化 root 绑定唯一 renderer owner，拒绝其他窗口，并在窗口销毁或 app 退出时清理。",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/main/agentIpcHandlers.ts",
-          "version": "repo-file-v1:sha256:23564b1e423f28a24f84217595226c12b2c52c7d44f4c5122928432b72e8874a"
-        }
-      ]
-    },
-    {
-      "id": "claim_aab9238b999e4f7f86a5fb7c767127eb",
-      "statement": "Main commits revision-checked agent changes and notifies the owning renderer without waiting for acknowledgement.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/main/agentIpcHandlers.ts#L103-L113",
-          "version": "repo-lines-v1:sha256:ee6b6484af378b1443aa5cc6dea8d251920da7da3957cee18667f297e6832767:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUzYTE4NjMwNjIzNWMxOGQ2Y2FhYmIyNmQ3ZTZiNTlhZTJhODg2MWYxZGYwYzg5NWQ1Yjg5NzIxMGJlOTNkNjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI5NzhlMjUwM2I4Y2YzN2EwNmY3ZDZmMGEzYTZiNmZlMzU2OTFmYmNhYjUwYjg3NzVjYWI2ZmFiYzcxYzU5MmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdmMzM3YjFjNzgwYTg4MTQ3MWQ1M2M3Y2ZjNmIxZjMyODE3MGZhZmYzOGEyODYxMjg2YWY2NTQyNjdhMmYwMDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk2YjBhMzhiMTUyOGFiZDE3MmRhMzg5YjI3ZTcyOTIxYjE5ZjhjM2JjMzEyOTE2NjcwZjYzNmU5YzAzOTIyNjIifQ"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/desktopMcpSession.ts#L353-L420",
-          "version": "repo-lines-v1:sha256:0ef61a3aa9cf30d2cf7eb5b41aa3bab57f964dab3e79edbd59c8fbc5bacf1fae:eyJzZWxlY3RlZExpbmVDb3VudCI6NjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdiNjhlYzhmZjUwYWQ1NmM0NGFhM2M0NjM1ZWY2YTI3ZGJlYTZjZmY4MTdkNjNkNDk2ZDViZmFlZjRlZTQxZGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliNjJmNjBkODU5MGE1NzljZjQ2ZjhkNjczNzhjNGM1NzJiOTYyY2VjY2RiOTBjN2E1ZjdiNDJiOTYwNzgyYTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ2MjU2NzUwNDY3ZDAxZDk4OWIzM2JjN2RkYTdlNDdmOGQ3YzgyM2E1MWE1OWRjYWE3YmI0MzNmMDQwNjllMmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBhZTNlYTUxNzRlYTEzNTZmY2Q2OTk2MmY0NjYxMWY0MmNmOWFlZjc3ZDc0MjNiMDgwMmQ3OWU2M2MyNTEwMGYifQ"
+          "resource": "repo://apps/desktop/README.md#L232-L251",
+          "version": "repo-lines-v1:sha256:d75a71bf8a6fca76fc4428bcedffcddbed42320d9426f7a043f073c3374c6927:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNkNjI5ZTg5MTBjMjAxYjA0NzA4ZGRmMDZkYWQ1MTZhOGQ2MTdmOTI1MWJiYmM5MWNhNWZmMDdkODIxY2RmODYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhYmI5ZGU4NDRjYjVlNDZkYzQ3ZDMzMGI1NDU2YmQ5ZDQ5OGRhMmQ1NzA0MTQwMDRkYmIzNTM1YTkzY2NmZjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkzODhkNmRkNTk4NmY2NWU3NGRkNDNiYzdkYjFmNTMyM2RmMDY1NWFjOTIxYTk1NjQ1NDRhNjdlOGZkNTcxMGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFkZjFjMzRkZjQ3NTRjNmViYzQ1ZGYzN2FkNjI4MjI2NmNiYTRkMTgzNjM0MmI0ZWYzOGQ3YTBiZWM3MTg5NjYifQ"
         }
       ]
     },
     {
       "id": "claim_b14275990da34d178d3e6cb865af7099",
-      "statement": "Global MCP calls use the first editor; ACP calls require the token-owning editor. Status is pushed to live windows and can be pulled.",
+      "statement": "Register MCP from the intended editor after previewing the configuration change. A connection is read-only and bound to the selected editor; reconnect after closure or expiry and register again after restarting Desktop.",
       "evidence": [
         {
-          "resource": "repo://apps/desktop/src/main/main.ts#L156-L190",
-          "version": "repo-lines-v1:sha256:0d32d7990ee5a679f86fc44201589710d8ec62e2a8ff01db34adc25f48459e32:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmN2Q0Yzk4ODI1M2U3YzMyZWU3ODJkOGNmZjVjNDIwOTFhZDg0NjU3ZjlhZTVjODAxNzQ4ZDU1ZWIxN2U5ODMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFmMGNkYjk3MmE3YmZiN2VkMjQ2ZjlmZjY3MjM4NWU1NWY0OTY4ZmMxMTA0M2RjNWI2ODRkNTFkZmEzMWRiY2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU4NGZmMjhkM2FmNjg0ZmUyMWM2YTgzNDRmNmQyYWFkM2UxMTY1ZTk3NDY2Y2Q5YTRmMGVjYTgzZjQxZmY5MjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE4NDRkNTg1NzU0MmJhMmI3MWQ5NjljN2E5YzY1OWNlYzAyODgxNjI4ZDQ1ZmY3MWVmOTY1MDgwN2EwMTI5ZGMifQ"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/mcpBridgeRuntime.ts#L211-L225",
-          "version": "repo-lines-v1:sha256:033c17d8391baff639fbf1bff59f9c97028702fdfc8107935a2830eb0d1c3928:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIzYjIxOWVlYjM4YTQzNDAyMjIwNzAxMTYyMWM1YzVhYmIxMzVjZjA1OWY5Mjk3MzhjZWFiYTYyNjczYjJkNTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJlNDdmNDZhYzVmMTJiYTUxMjE4MjZmOTdlMGQ5YjZkNDg1N2MxYTAwOTJjZjFjNTRiYTliYmEzYWYyOTZmNzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc1YWNkNjZiMTlkOGY5YTg0NjY3M2RjYzNmYjlmNzIyNTRjYzhkNzIxZmRmNDkzYWFiZmJhZmU2YzJkNWM5ZDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNjMWFkOTE2MmI3MDk5ODY5OThkOTJmNzkyM2NlMGJiODg2MDJiNDQ1ZGIyYjA2ZTkwMGUwNDE4OTFiOTk5MzYifQ"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/mcpIpcHandlers.ts",
-          "version": "repo-file-v1:sha256:004e669746533cc4bee5081d07061b1908d86a446a70ecaf7021baa1b4b816fc"
+          "resource": "repo://apps/desktop/README.md#L345-L355",
+          "version": "repo-lines-v1:sha256:b6b131bbbf8fb291b5dc8394cfa77e45475296c41af1d885c529e4cdcfe2bb25:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ3Mzk4N2ExNTZhMDRlNWZhNWY5ZmYwYTMyOGY4MjhjMThiMzcxYjA2NGY1N2M4YjA5ZjMxOGM2YmNhMWM2MTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3OWIzMDFlZDE2ZDJiZmQ4ZjIwN2ZmZDVkNGVhYWVkYzBkZTZkZWNiNjdlNDlmMWZkMTY2NmRjOTQxM2I0ZWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImExOWFiNmI3YmJjMGIyNzE0ZTYzMWQ4Y2Y5ZjUwYmY3YmI4ZmVhY2M0NWQ4NjkwZTJiOWYxMGRkMzNhN2NiYWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVlMTMwZTg2ZDMzODVjNjg3YmYyMzdmNWM1MTAzMzk5YTA3MDJiMjkyYjQ1NWNmYWQ4MWY3NjEzMzg5OWQzNWUifQ"
         }
       ]
     },
     {
       "id": "claim_b9a062d7fd7044279cad5beab2b936bf",
-      "statement": "AI configuration keeps credentials in main and can select built-in Pi or external ACP; changes reset active runtimes.",
+      "statement": "Pi settings live under userData/pi-agent. Electron safeStorage protects credentials; without a system keyring they remain in memory until exit. Removing a local key does not delete a provider key or clear an environment variable. Signing out does not activate environment credentials.",
       "evidence": [
         {
-          "resource": "repo://apps/desktop/src/main/ai/aiConfigService.ts",
-          "version": "repo-file-v1:sha256:4eda65b4df5cc2704e9479689e4e1fb75e5fa82e782f5ed242dfbeb7578e03a8"
-        },
-        {
-          "resource": "repo://apps/desktop/src/main/main.ts#L137-L154",
-          "version": "repo-lines-v1:sha256:33e83919c04985e82f7e69e5c2337ebdc5b07bd9d8ff8d83036b47526a5d7655:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkMjU0MWFiMjhjM2VlNTYxMTkyODhkY2RmN2YzOWVmNjVhYWZhODFmMjFiZmI3YzJjN2Y3YmI3MDcwNjhmODEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY0YzcwZTY2NGFjMjIyMDgyNTU2ZmI2Mzk4ZjY5YTFlMGI1NDlmZDhhMGYyMWQxOTk0MGZlNWRmZmU4NzNmNWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM4OTdhNGIxMWVkZDJlMGFjYzRlMGFiYmZkYTUxNjZiYzQ4NjAxY2VhMzUyZmU3OGQyMDU4NmJjMTgxOWFjMTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNkMDI0MzZjNTBhMDgwZDE3ZmMwM2M3NDFkMWJmNmUxNWNhOGYyYmRkY2MxZjEyMDdmYmI3YWNlOGY0MjQ3NzYifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_970288ca9b2f4d939c938aeaa3ae1e02",
-      "statement": "A 400 ms main-process debounce retains the latest pending edit and serializes writes, with an explicit flush on close or quit.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/main/main.ts#L123-L134",
-          "version": "repo-lines-v1:sha256:13f435d985150da3e1bddd3c21673abd5f22b101d1c273109a91ca705e8ea9a6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcyMjA1ZTEyMDVhZTlhNTg2MTc5YmJlNjRjOWZkNDU2ZjEzNGZiNWI5OGM1MDM3OWVhNmE1MjE0NTk3NDMyNmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNhM2U0NmY5NDI3NmI2ZjZmNGVkMWYwMmFmNzhiZWY2YTJlZTFjNDM5ZGQ1NTg0Yjk3Mzk0ODMxMzIxNGQyYjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhlYTU0YzFkZjUxY2I5MDg0OGExZjBjMWExOGM5OTVjYTE2NDQwNmRjZmY1OWY0NTE5ZDUwNzg0NGE1YzljZTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImViNzJkNGJmZTBjNGI3MzViMThjMTA3ZmE3NTYwZWZhZmMwNzMwZmMxN2E5MDllODBjMjJlZWIwMGY5NzBlZjIifQ"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/livePersistence.ts",
-          "version": "repo-file-v1:sha256:05cdd2c5846927b90f2d69f5731941695ec6a053c4974b1accab11629968940d"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/projectEditorService.ts#L156-L219",
-          "version": "repo-lines-v1:sha256:251b60142a9b878bbd618227727e4b15134245f806de112b07535b0f92a8ce49:eyJzZWxlY3RlZExpbmVDb3VudCI6NjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3ZGUxMzEyMWY1OWZhMDZmODZkYTQxNTgxMjBlMDU1YTdhMWIxMmIwOGY0NmQ0NTkzYzkwNDA2MDYwYzU0YTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyYTJjYjI1YTEyMmI0NDIyMWE2MjM0ZWM2NjBhN2I1ZmI3ZjliZGU3YjNiOWUyYjNjNTU5YTBkOTZmYWM3MzkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQyMjRjZDZjMzE2NzNhNmJmZWViNjIxYmRkOWJlNDBkMjA5Y2ExMzViZTliY2M5YzQ2NTQ1MDZmNTA1YmVkNDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+          "resource": "repo://apps/desktop/README.md#L105-L115",
+          "version": "repo-lines-v1:sha256:46951c6179a415a9bd958b3021ee41abfd1cf6bc7247454ca7905bc1d339e325:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxNjkxZTZjNjdmOTBkOWRmYWMxYjE4OTFkZDA4OWIzMDRiMjc5NzUyYWE5YTI3NWYzZDg0ZDFmZDRhZDVkOTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNkMTVkOGJjYjg0MzdlZjkxODk2YjI1YzA2YWRjNDY1MDI1MTBlNTk3Y2IyNDVkMDE5Nzk4MzFkODI5NjRmNzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM5ZTEzNjlmMjM1NzYwNmI1MTg5ZGU2MWRjZTBjZWZmNjc0NDY0NDI3ZGE4YWM0NTA3NDFkY2NkNzY3YmNhMzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkwZmM3NDcyOTAyMTRkZGQwZWIyZjUyOTY4ZTYzODhjMDdjYzJjMTEzM2JiOTAyMDBlZDk4NWM3MTU1MWIxZjkifQ"
         }
       ]
     },
     {
       "id": "claim_b7bd34403e3c4f21855ee1cd903dda62",
-      "statement": "Workspace settings checks project ownership and revision and serializes config writes before requesting regeneration; app preferences are persisted and broadcast separately.",
+      "statement": "Project delivery and acceptance settings are saved together. Machine preferences and the default model have separate save actions. Unsaved groups remain marked across tab changes, and closing asks before discarding changes.",
       "evidence": [
         {
-          "resource": "repo://apps/desktop/src/main/settingsIpc.ts",
-          "version": "repo-file-v1:sha256:eee6367796cb23bbc25b62f601a74ecf9da5873f7e914ddec397a6e98049dfb1"
+          "resource": "repo://apps/desktop/README.md#L109-L112",
+          "version": "repo-lines-v1:sha256:bcf3e15f576d737b20e155933c771dbbc38b23e1cda4e40ce8a09fa5fa74ae33:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWI3YzA1ZDZmMzdmMjFiM2QyOTFhNzM0NzczYjZiNTU1MmZmODQ3NTA5MzBjYzVhOGQ2Yzc4MjE3MzNkM2RkZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzg2ODRiYjBmY2YxODE1MzgyODEwMGVmNmE0ZTEwYTliZmIyMDVkZmFhMWVhNjVmNDRhN2Q1MDJmZTFkZTc0YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWE3NDVlYjg3ZmRkYjA0YWIzYzRmNzdjZmQ5NDA2OTM2NGE2MTBhMzY5Y2Y1MWQyMzIyMWUxMmExZDJkNWU0NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2ZlNWEyNmM3MTQxMjg1N2ZiZjkwYzEzMTQ1ZjZlNDJhNDVlZDUzNjkwYjM4Mzk3MzE4MzIyN2MzYzVjN2U0ZiJ9"
         },
         {
-          "resource": "repo://libs/desktop/services/src/workspaceSettingsService.ts",
-          "version": "repo-file-v1:sha256:fad0842ead0c7eb51d50d874ea6e1602c6566d2c26ee2160d2d7a07e2d1f6484"
+          "resource": "repo://apps/desktop/README.md#L95-L103",
+          "version": "repo-lines-v1:sha256:2c1ac2ba6f6d219d0d69e915cc7430dabfc5f43bfcbb871afd4ea00db33e185d:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWE2YjJjZDFlMDY5YmNiZGUyMzJjNmQ3MTMzOGM1OGMxMTcxNmVhYjg3YWJkYThjYjU3ZDc1ODkyZGIwODA4OCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzM3YzBlZWUxZmRkNjA2YzBhNzJlYTUxZmFlNWJhZjVjMjVlNzk0Y2UyOWMzNDE5YTc4NjRhMjYxYzU3NGMxYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmZkNmQ0OWZiYTljY2JkZTg0ZTI1YTgzMjZlYWI3M2U5NTQzY2ZlNWQwODVhMjEzZWEwZTIxZTA0YjQwMjU2NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmJjZDNkYWYzYjJlNGM4ZjhmYWJlNDc5MDA5OGRjMjZjNWQ4MWMwOWJhMDk2ZGI3ZTEyZTBjNWI1MTY2NGE0MiJ9"
         }
       ]
     },
     {
-      "id": "claim_034dc2b023604cb186132540bcc23102",
-      "statement": "Draft creation uses a UUID directory; saving checks draft ownership and reads the model without source issues before writing the destination.",
+      "id": "claim_a3a960b44908425386cd5b140835765d",
+      "statement": "A structurally valid model can be saved with unfinished CEL. Failed checks or blocked projections do not roll back the save or make old HTTP evidence current.",
       "evidence": [
         {
-          "resource": "repo://libs/desktop/services/src/projectStoreService.ts#L134-L139",
-          "version": "repo-lines-v1:sha256:4d688c8728bd48acfe4af116fc96b16a43039ff9be884bb8b6c4044652d29b38:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2Y1Njk4ZDI5MGRiZjgxZjYzYjQ4YjVlOWJjMGMzNzA3NWMxZDkwZWY3NmE4ZjU3MDgxZDI1ZjIxYTEwMjkyYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODRlNDIwOGNkNmZmYjhjNGEzNTQ3YjJmNTRhZGExOTk3OGMzZjM2NWU3OGY5NTAyZWY1MTQ1Y2RkMmFhODU0MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDZmNDc2YTQ4YjZlNzc0NTQ2OGU0YWI0MGZjZDJjZWE5ODE0MDNmN2NlOGM0Y2JjODgzMTZmY2ViOGIyYzY0ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTAzZTkwZDYyMDIwZDQzOTY5NDg4ZTE4NTQ5Nzg5YTk3ODFmYzE4OWE0NjlmM2Q1ZTljY2JhZTg5MGJhYTAyYiJ9"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/projectStoreService.ts#L173-L197",
-          "version": "repo-lines-v1:sha256:7e9a797a30ddb2c93255aaf97108caaf5dc90a7473c661fc4f6b7cf41d22f610:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI3MzUyZTdmOWU1YTQ2ZjA5OGU4NmU5NzBjYjdkODk5ZGYyNzIzODdjZWVkMmM2N2MwMTY4M2EyNzEyMzcyZjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliNjJmNjBkODU5MGE1NzljZjQ2ZjhkNjczNzhjNGM1NzJiOTYyY2VjY2RiOTBjN2E1ZjdiNDJiOTYwNzgyYTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEwMWIzZmI2ODhhYjViZjJjYWJjY2NiODUyZTIyNmM1ZTc4OGJjNmFlY2JkYmNlYzYzMDI1ODQ5NDE3ZGYxMmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQxYTkzNjg4NDIyODZiZTMwODE2Mzc5MTcxMDZjNzQwMThlOTczYWU2ZmMyNzRiNjNlMGE0ODk4NWRmMDc0MGUifQ"
+          "resource": "repo://apps/desktop/README.md#L252-L255",
+          "version": "repo-lines-v1:sha256:3d4279b156c7e6a9f78294a1c7c1efba0becb505391a75b9986e537adc5c2465:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjE4MWUzMDg3MGRmNzY5YzY3MzQzNDg5NDdkMzM5MDgwMjlhNjk0NjVhYzc2YWU4MGUxMTI0MzEyZDc1NTI5YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzVjMTJjMjZjMzI5MjczNDg1MzMxMDQ0NTk3NTgyNjdkNGE2OTkzMjFlODY2YTRmMmMzODg2OGQ5ZjlmN2E5ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWExN2MxYTI2ZmUzMGQyZDkxOGMxYmY1ZDkzYWQ2NzQxMGYwNDc5ZjgyYjllY2U3NjJhMjNjMmM0NzI4NWUwZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTg0MThkY2ZiYWI4ODYzYTI0Y2U1NDc1ZDdlY2RmNzZhZDBmOWFjYjhjOTZjN2RiZWQwZjVjMzFhMThlN2RhOSJ9"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.9.0",
-    "at": "2026-12-14T00:42:48.498Z"
+    "by": "openwiki/0.10.1",
+    "at": "2026-12-30T10:41:30.475Z"
   }
 }

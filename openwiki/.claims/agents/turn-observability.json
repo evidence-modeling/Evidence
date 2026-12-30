@@ -1,90 +1,98 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:90004e5897d11113dadc8e39fb3d61ac9c264ec927e39b2315894f6165a256fb",
+  "pageVersion": "sha256:60e32cadd99c341da50b2202a2ccd820248f95fbae0b36f2198be78e6d309138",
   "claims": [
     {
-      "id": "claim_e5d6aa527d794078b0ec31220d33771b",
-      "statement": "The thread groups tool progress, opening running groups and new findings automatically.",
-      "evidence": [
-        {
-          "resource": "repo://libs/desktop/ui-chat/src/assistant-ui/README.md#L15-L16",
-          "version": "repo-lines-v1:sha256:390e5bbd8c4f84c84d0db8851340acbc0d647cd8ffe93be32c680ee53593ee75:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTcyZmI0M2Y1NTIyOGE2OWViMTdkYjU2YTAzNzM3ZDhkMTE4NmY3MDc5NzVlMGEyNjhkNTFkMmJmMzNmOTRjMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2U5NzVkYjhhMTg1MDAyYzZmYTdiZGZkNGFmYzhmZTllZWU3NzM3NmIzOGE1NGZmYjhlZWI4M2YwNmU1MDUzZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2IwZTA5YmM5NGNkNzY2M2E1YzY0NTY2ZmE5ZjczMTZmNTg1MGRkODVmZTU4YjQ4OWUyMzU5ZmFhNWJlMTgyMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
-        }
-      ]
-    },
-    {
       "id": "claim_9550a5aeeefc478cb5121d26b6df650f",
-      "statement": "Pi traces each ACP prompt with a parent span and each MCP tool call with a child span, recording usage, repeated blocking codes and opt-in content summaries.",
+      "statement": "A workbench turn starts an invoke_agent evidence-pi span with session, task, turn and attempt identifiers. The workbench marks execute as the write tool. Individual calls have execute_tool spans.",
       "evidence": [
         {
-          "resource": "repo://docs/observability-langfuse.md#L3-L25",
-          "version": "repo-lines-v1:sha256:9149622fe930f08a1421371ccacd0361e732bedc4cb194989c7c3ae69c3190ae:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzNGVhMGQ0YzViZWI5NzBiNTE4N2E3MTExZDc1MzBkZWQ1OTRhNWFjYmY0NzVhMjQwNzVlZjA0MGMxOWFlZDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRhZTBiZDk1MTA4ZTZlMzFiNDE4ZTE1MzgwMmNhMDdkYTQ3ZmMyZDIwMWE1NTE0ODFhOTA5NzMzMWI0NGVjM2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRlZDI4OWM3NTY1ZjIxNTJkMGYxNTFlYWM3YTMxNDAxMjAwNDUxNWVjMjkwM2ZiYjg1OTc4M2Y0YWE1OGQ2NDkifQ"
+          "resource": "repo://libs/evidence-agent/src/telemetry/otelHarnessTracer.ts#L10-L12",
+          "version": "repo-lines-v1:sha256:64f9f12b4d3c0ff0c8669c2dc7322e32a75e6bd2e6f0dac3703b778718525d4e:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmU2ZjExNzc0ZGM3ZGRlYWU3OWJjMzg5NmY2YTI5MWE0NjA3ZmE0MDYxMTQ5ZWIzMTQ1OGNiYmFhOTkwZjIzYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWJjYTk3MTNjOTQ0NDAxZTMwMmJjMWE3OTc3NDZkOTk2Mjg0OWZmOTI4MjhiZDRlZDFmOGE1YjJkMjA1M2NmNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDE1ZWM5YmE0YjU5MDI1NDFjYjk3NTI1NjQzYzM1ZGRkZWQ4YjliODZlYTI2ZDVhMjg3ZjAwNzE4MWQ2MzA2NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2JmYzZlYjFiNmZmYTM3YzhkZTFmODZhYjlhM2NkNjQwZWZkNDdkOTE5ZWZmYTkzOTg2MzFlYTkwYzY2MGNjMSJ9"
         },
         {
-          "resource": "repo://libs/evidence-agent/src/telemetry/otlpTelemetry.ts",
-          "version": "repo-file-v1:sha256:f41adef6549e71e92a1d251f27185529cea4b394eff4c39f21747154038bf171"
+          "resource": "repo://libs/evidence-agent/src/telemetry/otlpTelemetry.ts#L485-L501",
+          "version": "repo-lines-v1:sha256:b006ee6afef5d6b82f151b0413b860955ba8f77ce54882e341e594b6ff3621de:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMxMWUxZWQ4MGQyYTI1NDZkMDg5YTY2YjI2NDE1ZDBhMmM1ZTljYmI5MDg2NmZlZWZhMzJkNWNmZTljNjU3OTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBiYjYxNjMwY2IyMmJkM2VkN2M5YzU3ZmFlZDUzNGJiYTg0ODYxYmFiZGY0MjAxZWUzMDlkNDczNzU5YWM3MGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFhNDFiZjEyNTU5YTNjMTkyNjI4YWQyNmFkNzEzNTU2NWVlMmRlMTNmYWUwZDhlZjY4ZDVhZjMzOTRkOGI5ZDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI1NDc4ZDhlMzNmZTI3ZmZhYzA2OTczMjI1NTM5YjllZjFlZTlhMjJkZjUxNzc1NGU3YTk4MGU1ZjY1NjFmZGIifQ"
+        },
+        {
+          "resource": "repo://libs/evidence-runtime/src/modeling/workbenchTrace.ts#L53-L68",
+          "version": "repo-lines-v1:sha256:a229892d8c22f8ee58f26bc04bb7c6d46d1c7899ca0a8e80076f137760afa481:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2NGMyYjBmYmY3M2I4YjAzNWFhZmRjZGE0NzMyOWNhMWIxMzAwYmJkMDQxMTc5YTE5NmUyZjU0ZTM2MjMzOGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI5NzhlMjUwM2I4Y2YzN2EwNmY3ZDZmMGEzYTZiNmZlMzU2OTFmYmNhYjUwYjg3NzVjYWI2ZmFiYzcxYzU5MmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJmOWEyN2FjYzFkNDE2OWFhMDlmZTQxZGM5OTFmMDAwYmIzNmQ2Zjk2ZDY1Mzk1ODA5MjBjYmRjZGY0NjI0MGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlmYjY2ODBmNDljODVlNDBkZTg1MzZiY2FlNjVjOWQzNmRjOTYxZDliMzlmM2E3ZWMzOTY2NDFmYzFiMWVjMGUifQ"
         }
       ]
     },
     {
       "id": "claim_e7d78c172716407a9442af507d3a1c07",
-      "statement": "内容采集需单独开启，脱敏文本限长 2048 字符。",
+      "statement": "EVIDENCE_OTEL_CAPTURE_CONTENT=1 opts eligible traces into content capture. Modeling turns still exclude content. The workbench sends empty prompt and user strings and the exporter checks the modeling flag before collecting input, tool arguments or output.",
       "evidence": [
         {
-          "resource": "repo://docs/observability-langfuse.md#L19-L24",
-          "version": "repo-lines-v1:sha256:c21a22c86d2bd0b32458db8be586cfdfdc33a4c617a5318ae1eb81614ae4d1f9:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODczNzk1NjZiY2IxMGI1NGY1OTIxODIzODlkOGYzZmE1NGYxNGVmMjY2NzRmODQ4NDRlMDEyYjhhNTU0MDBmZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzgxMjZhNDNkMmFlN2IzNjJhZWM3NzZkYzNlODhmNWJhMjNlYTczNzM5N2RjODU4NDQ0ZmQ3MWQ5M2ViM2Y5MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWE0OTkxMGE0N2I0NmE3ZWJmMTJlZDhiN2MxNzg0NzJjYmFlYmExNTI0ZjUyZTI3MmU2NDNhODhmNmI5ZmJkZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWJjYWUxODViMmEyYTg4NDljZjkzZTFiMDU2MmFiMzk0MzVmYTcwZDY3ZDI5MmM0ZDkxNWNkZDRiZTJmNTliNCJ9"
+          "resource": "repo://libs/evidence-agent/src/telemetry/otlpTelemetry.ts#L353-L363",
+          "version": "repo-lines-v1:sha256:34859711a7244ebdcdcf841f3a3bce02148fb2fa2212864f3e6c2a73f35ade1a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3YjYyMWJjY2NkOTBhNjU5NTQyZjZkNzcwNTMwNzAxZjUzYzVhNzk4MWQ1MzYzZjhhMjc2NmQ3ZWI0YmExMWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY4Y2Q2YTk0MTIyMDE3ZGY4YjVlZDUxMzhlYWU5YWUwZDZiMTQ2ZmY0MDU3MDQ2NDQ0OTU0NDc5YmYxMTk2MzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFiNzQzYjFkMGVhZWE5YTY2NWJkN2EyYmMwMDJhMDgxNTE3MmJiYWYyMDYzNmFlMmFjMDljZDk3NThiMzA3OGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNmNTJmZjNlODc2ZDI1OTM3ODI0MzVkNzcwZjE4MTJmY2UyNDNlNDljZWM3YmVkZjdmYmE1ZDg4N2M0ZDIxMTMifQ"
         },
         {
-          "resource": "repo://libs/evidence-agent/src/telemetry/redactTraceText.ts",
-          "version": "repo-file-v1:sha256:e891b0047c1f2a036ccdc6662d045958bea3cdd255cdd65344dc475834c7d9cd"
+          "resource": "repo://libs/evidence-agent/src/telemetry/otlpTelemetry.ts#L487-L492",
+          "version": "repo-lines-v1:sha256:ecb46590f85063317f539e9963f6d227e050a2d64c83823e42ac017eacb438d7:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDRiMTY2OGM0ODNkMjdhNzExMGRlYjBjMDViNDVmNjI1YjczOTEwOGNkZDgxMzlkOTEwOGI2NGIzODkzY2Q0NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTBjNzliZmMzMWI3OGQ4YjEzZmJlZmRhY2Y2MDVjZjMzZTI5YTVlZWZhZDBhNzE3ZWQxODk4MjA1YTk2MjdlNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDAwYjg5ODVhZmZlZDY2YjZlZGE4OTU4YmRlNWI4ZTQ1ZTIyYzVjZDJmMjEzYTdjNTU0M2EyOTE3YmZiMjAwYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmEzMDM5MmE1OWJkODBiYzQ4YTM4MjBkNDg4OWE0ZGYxZWFmNjA5OTkxYmM5ZGNjMTFhMDM3YTdjNWExYTQ1ZCJ9"
+        },
+        {
+          "resource": "repo://libs/evidence-agent/src/telemetry/otlpTelemetry.ts#L528-L535",
+          "version": "repo-lines-v1:sha256:eac3d091707e703a61ca5683e8cc7f55634f98f1ebcbc5317ea8ff5d84b607c9:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiN2I0ZTA4NGE3NWVjNzI3MGJjMmY2NjNlNmE3ZDliOGJjNTViNzgzOTdiNzIzZGExMjk0MjRlZmE0NmRjMmJjOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTUyMmM0MmNkMTljNmQwM2Q4MDhjNDUyNzIwNTUyODI1YjdlYTFjNWI0OTFiMjE4NTExY2FjNzQxNWNmOWQ5YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODJiZTZkOWZlODE3YzEzZTk2M2RmMjUwNzYyODY4ZmMwZjVlZmQxMDJjOWE4YWM0MWU0NmE0ODg1NTFmNTZkYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYWZmMTc3NTNlNWI3ODM4MjI2OTdmODQ4ZjUwMzA2Y2E4M2E5MmRiNWQ4ZWFjZmU5ODQwMDkzYTgzZWNhYWVkNCJ9"
+        },
+        {
+          "resource": "repo://libs/evidence-agent/src/telemetry/otlpTelemetry.ts#L70-L73",
+          "version": "repo-lines-v1:sha256:9722fdf922ee081249bc68d06141a51795d345970b70e0f0d611e24c2fac7100:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2EzZTQ2Zjk0Mjc2YjZmNmY0ZWQxZjAyYWY3OGJlZjZhMmVlMWM0MzlkZDU1ODRiOTczOTQ4MzEzMjE0ZDJiNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWI3NGRhMjFlOTRkMzFiZjZiODg2ZTVhZjY2ZGQ3YTcwYjYzODQwZmRmZTJiNmQwOGE4MzMxZGJmMzQxNTQxNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzcyZTIwMzBmYzliMjRlNzNjNWJjYjNmYmQ0MzUwMzllYmNiOWE1NTczODU0MDIwYWI4ZmQ0ZGEyMjEyMWIwOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYWQyMmM1N2RhOTc0MmRiZjQzYzExYjY3YjRhNTBhOTAzOWJjNzQ1ZWMxYTU4OTIzN2JkMDg2ZDU2ZjQzOThjMiJ9"
+        },
+        {
+          "resource": "repo://libs/evidence-runtime/src/modeling/workbenchTrace.ts#L54-L65",
+          "version": "repo-lines-v1:sha256:dba13babf77bb3116b76485f255419b84cb909343b20ded3a010c6cf8fc11afa:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdlY2I1ZjkzMmJkNDE5YzA1NDc1OTQ4MWZlZjBhNzlmMThiOTliZWVjOWJlOTdiNDYzMjMzMWM3OTI4NjkyNjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFmNjg3YTk2MWExYzBiZjA1ZDU1NWIzYzRjNTc3NzY4ODhmNjg0N2U4Y2MwYjgzOTU4NGU0ZmNmODI2ZDJkNmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJjYTc0MWMxM2VhZWViODI0OGU1MjQwYTg3ZDUyYzJkN2IwMzE2YTU1M2IzM2I3NDljMjRjYWQ5Mjc2Zjk3Y2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU2MzE0ZjlhYzdlMzk1YjYzNzU3MzVhNDAzM2E4YTRlMzQ1Zjg1Zjg1NTI5Njg2YTkwNjAyZjdkYTk3MmEyZTAifQ"
         }
       ]
     },
     {
       "id": "claim_48e44b8a02c34080b8dcbe1c869cc480",
-      "statement": "Desktop feedback is attached to its original turn and deduplicated per kind; undo and overwrite have a 60-second window measured from a write.",
+      "statement": "Feedback follows the committed checkpoint, not the latest visible conversation. Runtime keeps up to 256 checkpoint-to-trace mappings in memory, evicting the oldest when full. An unknown checkpoint is ignored. Undo and overwrite signals are recorded at most once per kind per checkpoint.",
       "evidence": [
         {
-          "resource": "repo://docs/observability-langfuse.md#L27-L38",
-          "version": "repo-lines-v1:sha256:886c8040b2b5283316b55f79dae7021c58c7be279316b319f74ac0b2bf84d591:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZhYWVhZWJmMmU4YTFmODdmYzUwMmQ4ZDNiYjdlYmEzMDE4YjIwYTJlZmE0ZTUyODY4ZDgxMmE5NmZhMjlmMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkzYThkODAyNGMwODk1ODM1NGNjNWRhZjFiZGU3N2FhNGM0NTY2MjI4Y2RmMTVhZGUxNjMwOTU2NGYyNmE4MWUifQ"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/agentRuntimeService.ts#L164-L178",
-          "version": "repo-lines-v1:sha256:14a330fd9e6a38464ed4a50b04b3f7c971fd8532bbe9b78fa97124ba798a97d6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNlMzU3OTU2M2E0MTVjZmNlNzFlZjAyNDJkNDg2NjM4MWQ4ZTkxYzgwNDc0YTJkNWI0YjViYTAzNzg0MWE4ODQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjNGQwMzdlYmY2ODAzYTE0NmFkMDM2ZmNlOTlkN2MzNWJlMTk3Mjg2ZDZiODgxZWMxYmIzNGM2NjEyMmZlOTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJmNzA2YTZkMmZiMzAzMzMzN2I5NWFhZjcxOTcwM2IzMmFjNzg1MGRhODI0NzE2Mzc4MDcxZjQ4YjJlZDA5MmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQyMzdlYjYwYzUwOGFjYjcwMTlhNTg4Njc1ODYwMTBiMDQ1NmFlNzI4NTJkMDFiNTAzNGI1ZjRlMzY2ZjM4MjEifQ"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/agentRuntimeService.ts#L309-L324",
-          "version": "repo-lines-v1:sha256:3d291ed9584f8275e050269fa48415fba8b74a68dbae9f7131e9b000cf24d278:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNmOTU1Y2FjZTUyM2EyNDhmZDY2YjlmMTE4M2NiMTY1OWJkZjBhYzljZWIxNWM5YzE5ZDE3NmQ2YTc5NTNlOTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkMTA2Y2U3OGU5MzdlMmFhNDkyNTcwZTVkY2U3NGNmMzE0MjI2NWM2MDBlNGY1NGM4ZWQwYjI0MDJiNTc5NzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk0ODcwNzI5MGRiZTIxZjQ2NzhhMjA5ODIyMTc2MjIzZjIyM2NhMWZiYmJhYWQzMTZmMjY4NDU1MzE4OTkyNTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFkZmUwZTliNWYzMzRlYWQwMzM2MTBmMDdiY2UyOWNjOWRlNDhkYzdmNDM1ZWE4NzE1ZDU5M2JjMTM4ODA3MzcifQ"
+          "resource": "repo://libs/evidence-runtime/src/modeling/feedback.ts#L8-L35",
+          "version": "repo-lines-v1:sha256:8f1b6dc0eb71765503c449e72013f9d01d34f74f07fa0efefd0a147867a92827:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzMGZhMmRjNjI3ZjZjYWYxNGFjYjcxYWMyNzZkNDMxN2JlM2MxMjkxYWIxYmFiM2MwY2MwN2U2MjQxOWNiMzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg3YTM1OTdjYTgwMzdhZjY0ZmNmZmUzMmYzYTc5M2MzN2QwNmJiZjJiZmU3NWM0Y2JmNzc0OWU3MTdkNGQ0YWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgyMGVhNDhjNTc1OTIyYmRkMWY3YTY4MTU0OGUzNmNjNWFhZDIxNTM4ZDMxMzVhMmNiODhiMTE0ZTY3Y2NmNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY3MDNmODNhNzdiNjUxOGE0MDRkMWU0NTFjOWYyZTY1ZWNjNWJlZDkyZWZkZWNiYzI4ZTYwM2YwYzY4MGIxOGQifQ"
         }
       ]
     },
     {
-      "id": "claim_f9916cf711564475a975056f97a87c74",
-      "statement": "Custom and default tool cards share a shell that can expose the raw call separately from the business summary.",
+      "id": "claim_a146c507768145f4a4137aa05e24980d",
+      "statement": "Without a configured OTLP endpoint, Langfuse credentials or a supplied processor, the harness returns a no-op tracer. It loads the exporter lazily and falls back to no tracing if initialization fails. An explicit OTLP endpoint selects the OTLP route.",
       "evidence": [
         {
-          "resource": "repo://libs/desktop/ui-chat/src/assistant-ui/README.md#L15-L15",
-          "version": "repo-lines-v1:sha256:972fb43f55228a69eb17db56a03737d8d1186f707975e0a268d51d2bf33f94c2:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTcyZmI0M2Y1NTIyOGE2OWViMTdkYjU2YTAzNzM3ZDhkMTE4NmY3MDc5NzVlMGEyNjhkNTFkMmJmMzNmOTRjMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTcyZmI0M2Y1NTIyOGE2OWViMTdkYjU2YTAzNzM3ZDhkMTE4NmY3MDc5NzVlMGEyNjhkNTFkMmJmMzNmOTRjMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2IwZTA5YmM5NGNkNzY2M2E1YzY0NTY2ZmE5ZjczMTZmNTg1MGRkODVmZTU4YjQ4OWUyMzU5ZmFhNWJlMTgyMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjEsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2U5NzVkYjhhMTg1MDAyYzZmYTdiZGZkNGFmYzhmZTllZWU3NzM3NmIzOGE1NGZmYjhlZWI4M2YwNmU1MDUzZCJ9"
+          "resource": "repo://libs/evidence-agent/src/telemetry/otelHarnessTracer.ts#L134-L148",
+          "version": "repo-lines-v1:sha256:e64b17be036b899129fdd8f92949cbdf76f5a704123af4c12875889c4d889473:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJjOWRiMjY4ZTRkNThkZGMxZmU1MDgzNjVjMDFlMmVkOGI0ZWVkOGY1YzM1YTZmZjYwMWY1YTY0ZjA4ZWJhMmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYyOWY5MDQ0M2FiZTc3YjUwNjU3NThjOGY3ODZjM2Y5NzE5YTYwZjI4NWJhMTExNmI5N2Y5NTMwZDlhNzgzYzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+        },
+        {
+          "resource": "repo://libs/evidence-agent/src/telemetry/otlpTelemetry.ts#L39-L56",
+          "version": "repo-lines-v1:sha256:a5d917b6b91d2a530b12434b3a653b2732ab59d3ecea664b7486b36dac080727:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUwMTA4NDQ3NzZjYTEwYTZiYmE3OTQ5NTdlYWQ1OTJkZWY4Yzg2NzQwN2UwZTdjYzczNDE0ZjNlNGM3MWEyNzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA0YjdhYTMzYjc3YTNlODNmOGJjZWM1ZTRhNTY5MjBiNGIxMTA3OGYxMTQyYzg0NGFiNWJjODk1NjQwOGEyM2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkyNDFkMjU0YjQ5NDhiYjA1YjFkM2JlZGVhODcxMjMwODk2MjIyYTliMmYzNTBmNDkwNDcyZDdhMDNiYmE4MWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRlMzgzNTJmZjU4MDUyM2ViN2Y1ZjVhMmI4NWRjNmE2YjBiMzMwODJiOTU3MmJjY2E0YjJiM2I1OTM5OGZmY2MifQ"
         }
       ]
     },
     {
-      "id": "claim_55c451f64784461da525fc9e456ea0e2",
-      "statement": "Undo and checkpoint retraction both report undo_ai_write; overwriting a field and retrying a turn use distinct feedback kinds.",
+      "id": "claim_7726ffd958a0449fa598598a217ee933",
+      "statement": "Recording runs asynchronously. Closing clears the mappings, waits for pending jobs and shuts down telemetry. A failed export does not reverse an editor action.",
       "evidence": [
         {
-          "resource": "repo://apps/desktop/src/renderer/state/useLiveModelBridge.ts#L235-L262",
-          "version": "repo-lines-v1:sha256:86d61288cf7a8f753a2fca925d578edb5fcb762250e311c173f2d984178ad278:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRhNTJlZWI0MGFhNWI1Nzg2NTVlMDIxMGFkMGI3NWJmMDBhYmQ2ZTBlNWMwMGNjYWU3MjhjNDdmYWU4YTMzMjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMyMDcwODcxOWQwNzMwYTY3MzEwOGE2YTE4OGJkN2QyNzQzYmY2OTIyNGYwYzk2MzVkZTI4N2ZiNTMzMWZjYTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFmZmVlMjc4Y2ZjY2E2Y2JhOTcxMzYxZjZiNmQzYTJlNzM2ODk5ODViM2Q5NWNmMjkwOTJiNDRhMTc2MDVlZjAifQ"
-        },
+          "resource": "repo://libs/evidence-runtime/src/modeling/feedback.ts#L28-L45",
+          "version": "repo-lines-v1:sha256:4663ee273fd727c77b55c577ec80817ab86505ea94a5219f8480ff86547369e8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVmYjFlZDM2ZDZkYmUwZGI2MDNmZjg1YjI5MjQ2NjJjOWMxOTJhZDU2YmNlNzM2MDhkOGE4NjU5MjE0NGE2MzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ0MDFmNjdlNDg0ZjlkOGI1NDdkMWYzMGI1MzQ1Mjg5ZGU0Nzc0MGVjYmVlNGQ0ZjUwNjNjYTdiN2MxOGU5ODYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a82f4c44db3041148538e9369e5cf736",
+      "statement": "For diagnosis, separate the local workbench campaign from a live gateway evaluation. The local campaign exercises Runtime, Protocol and the SDK adapter without evaluating a provider or authorizing a release.",
+      "evidence": [
         {
-          "resource": "repo://libs/desktop/services/src/agentRuntimeService.ts#L590-L595",
-          "version": "repo-lines-v1:sha256:641537ee7e79737ad16fd033a11e835926be824b8dac2fe4adc5432cec279227:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjVmMDY3MzBmOGFiM2VjMDYwYzYzMTYyZDVhZmE2YTc0ZjAwMjdmZDNlMGQ5MmI3MDI2YmFkODJjZDYwN2U0MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWQ5OTEyOTY3ZjY4NjQ1ZTg1ZTAzMTU0NTYyMDhlOTA2Njk3NWUzMmMyMjhiNTNkZDNjNmMyYjMwOTk0M2M4MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWYyM2RlYWZmNWJkOTA5MTgwMGQ0YWQ4YzU1NmNmYTBhOWE1ZDNmNjM1NTQ0NGFjYzRiNTgzZGZiNjFiYjk2NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmZlMzVlZjliN2I3OWZiN2U2NzZjYjExZjk1Mzc2ZjExMzcyMTRjMWMzOTY3YTA3MjdiN2ViNmExMjFmYzJiZSJ9"
+          "resource": "repo://docs/workspace-layout.md#L286-L287",
+          "version": "repo-lines-v1:sha256:aa7757118db9e9a777d268a0d911200f3dc3c1a832b54a6c809575465eaf0d97:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWJkZTkzOTJlNjVkMmM4NDcyMDdmNjczZjk2MmZkZGFjYTRkNjU0Y2UwNmNjMmIyOTIyZDYyNzk0ODdjOWIyOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTUwNDJiYmM4NTE3MjUyNzRmZDNlNTNmNWY1MGI2NTc1ZDhlMzMyZDFkYjBkZTY4ZDA2Y2I1MmI2ZTE4YWUxMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzc5MDUyMmQ0NTlmNTVkYzNjOWI5YThlM2U2ODQzMTkxMjFlODNkY2Y0NjZhYzIyNjM1OTU1Yjg1MTFhOTBkMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGM4OWIyZTZiYjU0ZWU3ZmRkMWRmMzQ2MzNjNjUyODIyZWVhOTBjNDc0NDA4ODNkNzdhNWYxNmZjMDdkZWZjYSJ9"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.9.0",
-    "at": "2026-12-14T00:57:49.838Z"
+    "by": "openwiki/0.10.1",
+    "at": "2026-12-30T10:41:30.475Z"
   }
 }

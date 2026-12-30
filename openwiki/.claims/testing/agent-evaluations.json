@@ -1,118 +1,100 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:c1091644dca0c714d1a81e52546418a2396b2e98c958a7e471841e0763fbbfc4",
+  "pageVersion": "sha256:40d28cd6f265e221c8d8d867e7c2cdbcbc0bfd9239f27498cca548d6581fb759",
   "claims": [
     {
       "id": "claim_8f09d2f9e00849f7b31f776628bec281",
-      "statement": "Pi evaluations share the in-process MCP model session and combine deterministic model and sensor assertions with an independent rubric judge.",
+      "statement": "Start with pnpm evals:workbench --local from the repository root. C01–C09 exercise the modeling runtime, transactions, rehearsal, transport authorization and guide navigation to a non-writing preview. The campaign uses no provider credentials. evidence-evals:eval-modeling-local adds isolated fixture changes and reads.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-evals/promptfoo/defaults.yaml",
-          "version": "repo-file-v1:sha256:cdcffdb8b39cee83bc47182782daa37692774d58e694e92d9e19004148dd18a2"
+          "resource": "repo://docs/workspace-layout.md#L286-L287",
+          "version": "repo-lines-v1:sha256:aa7757118db9e9a777d268a0d911200f3dc3c1a832b54a6c809575465eaf0d97:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWJkZTkzOTJlNjVkMmM4NDcyMDdmNjczZjk2MmZkZGFjYTRkNjU0Y2UwNmNjMmIyOTIyZDYyNzk0ODdjOWIyOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTUwNDJiYmM4NTE3MjUyNzRmZDNlNTNmNWY1MGI2NTc1ZDhlMzMyZDFkYjBkZTY4ZDA2Y2I1MmI2ZTE4YWUxMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzc5MDUyMmQ0NTlmNTVkYzNjOWI5YThlM2U2ODQzMTkxMjFlODNkY2Y0NjZhYzIyNjM1OTU1Yjg1MTFhOTBkMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGM4OWIyZTZiYjU0ZWU3ZmRkMWRmMzQ2MzNjNjUyODIyZWVhOTBjNDc0NDA4ODNkNzdhNWYxNmZjMDdkZWZjYSJ9"
         },
         {
-          "resource": "repo://libs/evidence-evals/src/harness/inMemoryMcpClient.ts",
-          "version": "repo-file-v1:sha256:978cdae5e759a16d5ccea457e1b0a06366c8e4f4036591940ac43ecb3fbf3dae"
-        },
-        {
-          "resource": "repo://libs/evidence-evals/src/promptfoo/evidenceProvider.ts",
-          "version": "repo-file-v1:sha256:064c92252e76952e3ec302a3d773730c87c1232347a635cce587d887a3936e5b"
+          "resource": "repo://libs/evidence-evals/README.md#L3-L13",
+          "version": "repo-lines-v1:sha256:d142ea42ec6887956f39098b0f214c6a78d2d8da24a17a2e586b741a7478de05:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM3MWM5NjA3NjA2OTdhZmNhZmQyMjhkYzVmYjMwNjllZTJiZmFkNWYyN2M1NDc2Yjc5MDliMDMzNGE1YjE0ZWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2ZGU2OWM0YTc3YzQzODg1ZWUyMWEyMjM5MmFhMTc5NWJjODZjNzJkMDM0MmY1MzU1ZmE5YTVkNzUwNjI1NGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQyZWFjMzVhMzFmNDIwNGEyMjliODc0MDNmZTAxNWE5M2I1ODVlNDQ5NDVjZjdhNWVkZWY0YzQ2Zjc0MzI0ZjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUxNDZkMDRiNGFiOGY1MWVjYjIwOWUwMDc5MmZkM2FmYmNhN2RjNWQxMzJmY2Q5ODFjMDcwYTk5MzdlOWFhZGIifQ"
         }
       ]
     },
     {
       "id": "claim_ade4666f75a14e3c93d01901dee23aaf",
-      "statement": "Regression repeats eight case groups three times; capability runs What-If and staged evolution, ablation removes prompt sections, and the model matrix includes material-injection controls.",
+      "statement": "For first drafts, build evidence-evals, then validate libs/evidence-evals/promptfoo/first-draft-quality.yaml with Promptfoo. It covers R01, A01, S06 and S07 plus FD01–FD04. Use a private output path and disable sharing and caching for live trials.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-evals/promptfoo/ablation.yaml",
-          "version": "repo-file-v1:sha256:150b0742b29008316b46b0680b2268c03958fdab515fc3837c5c5ee0a414d5b4"
-        },
-        {
-          "resource": "repo://libs/evidence-evals/promptfoo/capability.yaml",
-          "version": "repo-file-v1:sha256:956e734a378b11afb4044b79b1e1ff05ada9e906014691fcf385a18f19801abc"
-        },
-        {
-          "resource": "repo://libs/evidence-evals/promptfoo/models.yaml",
-          "version": "repo-file-v1:sha256:12adfd8106986b488ffebd6d0bcf95e7ca3bcac6cf9816a29e0c8241aba91674"
-        },
-        {
-          "resource": "repo://libs/evidence-evals/promptfoo/regression.yaml",
-          "version": "repo-file-v1:sha256:481eb3412e06297f2eaf4e73fbc8c8d304565ae95f95ac22173a17e163e3c564"
+          "resource": "repo://libs/evidence-evals/README.md#L23-L36",
+          "version": "repo-lines-v1:sha256:effe7cd398057800898427f122c177a11ca036b1281d11d49fd1e2973d5be0d7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYzYjAwM2JlN2I3NjQyZDEwZjJmMjAzMTc3ODU1OWI3M2ZiOWUzNTY0NmZiNTEwYjEwMjE1Y2Q4NDc2NTAyMmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE1NzVmNzMwOTY0YTAyNGRjYzFkNDczZDc0ZDllN2VlNDczYmYyNzAzNDY4NDYxODEzYWE1OTAwMzYzOWU0N2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjExYTg1MjgxZDcxNDkxZTE2YjlkMjdkM2FiOGJkZjcxMGUxMzI4ODAyMDE2N2NkMjFjZjNiOTQwMjA4M2ViYWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ0OWNiNjY2ODdlNzE1NWI0YTY3Y2EwZmYwZTBkMTJiZTIwM2Y0MWU2YjUxMDUwNzI4YzE2NmNjZDg2MDYxNjQifQ"
         }
       ]
     },
     {
       "id": "claim_e1d7f0bd58a1484d98a764b8af940bd8",
-      "statement": "CI uses Promptfoo exit codes and posts its native results plus available Langfuse run links; the native JSON remains available for local inspection.",
+      "statement": "The local CI job builds and tests the affected libraries, checks historical readers and requires a passing local report with findings and offline domain success. This is not proof of model quality, HTTP behavior, gateway performance or release approval.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/agent-evals.yml#L99-L146",
-          "version": "repo-lines-v1:sha256:542c244cbaa8ca6a2564ce7a109543a4ceafad5cf83bb497f122207de6a03982:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxYTFiNjVlZmZhZGU0YzAxODU3YzYzMDNmYTBlYTQwYmQxOWFiNzNhY2EyNTk5ZjI1MDlkNTdmYmFjYmVjYTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRjM2Q3MjQ0ODJkNGFmMTViMmUwYjk1MDdjOTI5MDY0N2UxZmFjNWM5MDFiOGRhZGRjYjA5Y2Q5NzA2MzkwMTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkwZWViODMzNDAyNDY2N2VlMmNkOGMwZjMyYWEwZDY5ZjIyODQ4ZjU5YmMyYzNjMjE1NGRkODhiYzY0MzEzYzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://.github/workflows/agent-evals.yml#L42-L67",
+          "version": "repo-lines-v1:sha256:7152fefb8213e48934741857bd220ded2383ae6813cdc9999ffc87e4e7b0f5bc:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNlMGJkZDI1OWYwNTMyZjQ0NzM3ZjEwM2QyOTU5NDIyNzMwNTEwNjY3OTMzMDg0ODk1MjM1MzE2Yjg3MGM2ZDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM5ZWVlMTRkYmY0MGVmNDlkYzBlMTU3NTNlMDE3NTAwN2M1NzBlMDgxZjk5NTJjNDJhMDFmM2Q0ODM5N2JmZGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQwNWMzOGNmZGJiMmE4ZDYyNmQyOTE5YmIxMjQwZTU5OWRhZTBiNTBlZGU5YTg1Y2Y1MGM2YzI5ZmVhMDIwZGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU3NGFhZWE2NWJjMGYxN2UyYmJkY2FjNjY0NjA5YjVkYzE2M2RkMDMyMWYyNjVlMTBmMTMwZWNlM2JmZjhjNDcifQ"
         },
         {
-          "resource": "repo://libs/evidence-evals/README.md#L47-L59",
-          "version": "repo-lines-v1:sha256:3b3aa227a10cede5bfb422b3168c8fe03964e79f70e397ec86abedb9756c981c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI1NmVjZjBjZDkwNjAwYmM5M2E0OTg1MmZhM2ZhODAzNWZhYWVjMDg2MTM1NGI1YmQzZDhmODQ3MTc0ZmQ0N2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMzNGZjMzRhYWE0Mzg2ODM5M2YyZmIyNmIxOWViYWMyZmEyZTRiY2Q0ZTkyNmZjMzE5ODk0OGFlZGJkNDMzYTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRjNmZlMzVhMzlmNGNhYzYyYWYzYmY0YTAwNWEzNzFjYjJhYzEwNDAwODRmNjJlYzFjMmJhMTIzN2I2MzY2NjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY4NGE2YmRjMWFhMWZkMzE3N2NiN2U0ZDc2MWM2MzUxYzMwZjE3MTAwYzc4MTQzNDRiNDkxNDUyZTUzMDI3MjYifQ"
+          "resource": "repo://libs/evidence-evals/README.md#L11-L15",
+          "version": "repo-lines-v1:sha256:0081a569fcbbe95847f423ea113f72b11a76ac9c5b4d325075b184cc2b16cf0f:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDJjZDI5YWM1NzY4OWU0ZTVkNDFkNTQwZTE2MDRmYmVkN2M3NjE2NDcwZWE0N2YwM2RmNjk0ZTU2Y2RlMTE0ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjIzMDFmOTE2M2NhMjIzZGVhYTBkYjcwNjMyNTQ2NzFhMDRhMzlmMDE3MTU5ZmY4MjBmNGM4ZTYxYjQ2MzFlMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGQwNjFjZGNmZWJhZWNiOGFlNjMxOTQ4NzUzMDhiODRmMmM5ZmY4M2YxYmVlZDE1ZDcwZDI5NWMzODA4NWIxMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTdkNTc4Y2MzZmM4NTViNjU4NzYwNDQ0YWQ1NzI4ZjU1ZjczNGE4ZjI1ZDQ2YTgwNDE5NDliNWVhZDk3ODA0NCJ9"
         }
       ]
     },
     {
       "id": "claim_ea87c9d7ff5a4dbeba9ee89ff74a54c8",
-      "statement": "Langfuse Datasets hold candidates for manual review; a repository eval still requires authored YAML with an independent criterion and checks.",
+      "statement": "An automatic failure or eval-candidate tag is a lead, not a verdict. Inspect task and turn metadata, minimize and redact evidence, and state independent expectations for facts, authorization, replay and sources. Adding a reviewed observation to a Langfuse dataset does not add a regression gate. Missing trace content cannot be reconstructed.",
       "evidence": [
         {
-          "resource": "repo://docs/observability-langfuse.md#L52-L61",
-          "version": "repo-lines-v1:sha256:05115ec3cc1ae9c944d2f16430121b21ecbf2a9ae73e8bd8cc8656a4de5b0e25:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFjNzJkZjA4MjFkYTJjNzNkZjlhYmI4NGRkMzBkMjBjODQ1ZjViYzllZjJkZTkyYmM2OGMyMjQ4MDQxYmQwODYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxNjZmMTNjNTY0M2Q3YjAxMzVlZjg3NDA3NGU0MTZjZDEwZGE2NWMwMzBjNDNiOTM1ODYwNTdiOGIzMTE0YjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjlmNTM5YWJjNTBiNjk4N2M3MjgzOWY2YzZkYjk2NThiZWI0NTFkY2M4NzdiNGZmZjk4YjkzNTk3ZDgwY2RiZjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoyLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc2NmExNTk2ODMzN2EzYWJmZWI5N2MzODU5M2RlMjdjMTg1OGU0ZTMwMDViMDkyNWZiMDZiYmEzNjU0NDg1MmUifQ"
+          "resource": "repo://docs/observability-langfuse.md#L31-L31",
+          "version": "repo-lines-v1:sha256:39fb53f43da2ae72f2e0af3d9003e3ce33538c705b7b2cc40aa243c1d6c92502:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzlmYjUzZjQzZGEyYWU3MmYyZTBhZjNkOTAwM2UzY2UzMzUzOGM3MDViN2IyY2M0MGFhMjQzYzFkNmM5MjUwMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzlmYjUzZjQzZGEyYWU3MmYyZTBhZjNkOTAwM2UzY2UzMzUzOGM3MDViN2IyY2M0MGFhMjQzYzFkNmM5MjUwMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDBlZjVkYzQ3ZjZhOTJmNTUxYmExNmMzYzFiZmNjNzNiNzgyYmFlYzI2Zjg0ZWE5NjZjY2RjZjI0NTY3YTdhMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjYwM2NkZjhjYWZkNDg0YWM3NWYwNDBkNGMzODViNDJjOGQ0OWM1NDM2NGI0MWY4NjY3YWVlNjE4NzVhYTc3MiJ9"
         },
         {
-          "resource": "repo://libs/evidence-evals/promptfoo/capability.yaml",
-          "version": "repo-file-v1:sha256:956e734a378b11afb4044b79b1e1ff05ada9e906014691fcf385a18f19801abc"
+          "resource": "repo://docs/observability-langfuse.md#L45-L53",
+          "version": "repo-lines-v1:sha256:a39caf547a9888b4ee44bccd3a8bc73ca373e2aee304a676b096bf4a244c5ea5:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDQ1MzYyNWEwNjMyYTExZDk4NmY3OWExMWRlNmU5YTI0MDA2NzcxYzhhMzdmYzg4NDNhMTE0NTUzYjcyZDYwZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDU5NmY2YjkzM2Q2YmEwMTg4NDY2ZjQwZWQ5YWEwNjlhM2FlNTlhNmNhMDYyZmE3ZGE0ZDhjMjEzOGM3YmM1NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODFkMzliZDdlZDAzMTMxMmJjYWM1N2ZjMjMzOWNhN2JmNzI3NGRmMDVhN2ZjNDMzZjM1MjgzMzE0MWZjOTY2MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODQ2M2NmOWFhZGI4NGZlODBlOTU4MWFlYmJhMGY1YjFmN2Q5ODYxMTgxYzYyN2U5NDQ1YWU5MjM3NTBiOTgyMyJ9"
         }
       ]
     },
     {
-      "id": "claim_984dd736265a4e99918e5c7031098857",
-      "statement": "With Langfuse credentials, one experiment trace represents a fresh Promptfoo trial, with model and tool spans grouped under it; the afterAll hook sends assertion scores and reasons on the root and prints the Experiment link.",
+      "id": "claim_815d2fe6bf1f444a885d6c5ac0f96d2a",
+      "statement": "Use pnpm evals:workbench --real-gateway only from an isolated interactive terminal with an approved provider and budget. The local check runs first. The model sees incremental materials, not the expected answers. Inspect the actual evidence and approvals; keep gateway artifacts private.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-agent/src/telemetry/otlpTelemetry.ts#L287-L345",
-          "version": "repo-lines-v1:sha256:c0bb6b60151b2248774e3b97ac85db9da0e4562b5972798af46e675c019de5dd:eyJzZWxlY3RlZExpbmVDb3VudCI6NTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4ZWQ0YmNkMzA0M2MzZjdhMmUzYjIyNTJlNzY1NzYzN2ZlNmU0ZjZhNzAyZWY3NjcxMzkxZDE2ODgyN2UwNzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkNGFiM2FiMjYxNGFkYjg3Mzg2NTFiMWMwMmQ0ZjdkOTIxZmI2YjllMTk5NWU4ZjY5YzY5ODMyOWMxM2NlODciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVlMTMyNzQ1ZTNlN2IyZGU2NTI1NTM5NTc1Y2NlNDE3ZmQwZjJhNTVkMjRkZDA1ODNlZjczYjE1NDA3ZDAyOTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjczOGNjMzQ5ZThhNTMzYWUwMTlkNDFmM2E3YjViNDI5ZWNjNTY3NjU2NThhZTNmNmI2NTNhYjA0ZmU2MWUwN2QifQ"
+          "resource": "repo://docs/observability-langfuse.md#L49-L55",
+          "version": "repo-lines-v1:sha256:3e8ed5d136f78ba255bd0e055d4f621aec31af3ce53ede5d2f0f572eea698154:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODEyYjJhNWVjYWI3ZjJlODlhYmM5ZGVjYTI3YTIzZjc3ZTFjODBjM2I1Y2ZjMmVkYmVjYTk2NjhhYzVlNWY1YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWI2ODYxNTVjZDQzMmYwZDlmNWJlOThlZGRhNzIyYmU4Zjc1MWFhMzlmNjVmZTZkZmUxNmZmMzQ5Yjk4OWE5OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjllZDk0ZGJiMDkyYmRlYzQxZGJlZjY0NTY3MjExYjg4OGMxMjRlYjIyNGQwYjg1YzNjOWI2OTRmYzdlNmIzMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjIsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmRjZTQxM2YxOWYxZDUxZTI5MDE5MGQ3NmVmYTMwNmMyYjFhMDI1ZmJjOGRlMmM2OTE1MDhjZmNlOGY1OTRiZCJ9"
         },
         {
-          "resource": "repo://libs/evidence-evals/src/promptfoo/evidenceProvider.ts#L215-L252",
-          "version": "repo-lines-v1:sha256:868016c4af8d084a1bc1805f22f21a2f938f25b1e9e526c33fe120e079965416:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNmODQ4Y2JkNDNhNTRhZWE4MGZkMzFjMjMzNzQyYjI3MzliODQyYjhjMWU3MDViMWZmMDRhMDlkZjhmYWI2ZTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2OTY5NDFkMjY4ZjFiNGFjOWJjODg5MDgxNGRmNTRlYTk4NWZlMDcyZWFmMDZlNTYxNmIwMDhiMTU1Yzc3YWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY2M2Q1YjYwNjVhM2I1ODRiMTE0YzFiM2EwNjAyZGY2NGI4ZmY2NzJjNDdjNDNjNjRhYzBkZDAwNDJlOWI1OWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxYWRiY2QwNGIyYjI1MWY3ODc3ZTE4YjcwY2QxMGRhYzg3YmEyMWQ2YTExM2RiY2Q0ZTZhM2Q2NWJiODhiYWYifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-evals/src/promptfoo/langfuseReporter.ts",
-          "version": "repo-file-v1:sha256:84a97542835b23d6d41bb9af9b8df292224fa683bcb646fdb540ff56766a9cd1"
+          "resource": "repo://libs/evidence-evals/README.md#L15-L21",
+          "version": "repo-lines-v1:sha256:1ae91b73eb6392d9eb3e5cbb3ef27fcc190e9f2e950b6bde8cb569ceeba61230:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjIzMDFmOTE2M2NhMjIzZGVhYTBkYjcwNjMyNTQ2NzFhMDRhMzlmMDE3MTU5ZmY4MjBmNGM4ZTYxYjQ2MzFlMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzc1NjE1Njg1NjRiZDcyZGNmMzY3Mzg4MzI4YmRmNzY4ODllYjUwOTIzNmYzYmYzMmNhYzBhNWJjNTcwNjI4NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2MzY2VjMmRkMzA5NmEzOTgxNjYyOTFlZmJjZmY2OWI5MmExMjFhZGJmYjMzZjZlMzg0MGIxM2ZiODNjMmQ0ZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmE0ODA4ZjczNjYzZGMyYzI2MzUzYTJkYTY4NmJjNjkyN2I5MGJjNDdjZDI2ZTkyZmI2NjEwYWU3ZGUxNjdhOCJ9"
         }
       ]
     },
     {
-      "id": "claim_ce4fccddda3f4b33a0364b8641e2de0b",
-      "statement": "The provider grades final fixed-clock sensors; expected frontier and assumption-review exceptions do not exempt unrelated blockers, and required reads must complete before writing.",
+      "id": "claim_56ef08ee3862413aa49902ba84b9140c",
+      "statement": "The review suite separates persisted behavior from the reply. A18–A23 exercise isolated workspaces rather than desktop controls. A19 is local-only: the host must actually edit between proposal and approval. The live review-workbench.yaml cases include a payment dispute and evidence-provider evolution.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-evals/src/graders/sensorAssertions.ts#L825-L862",
-          "version": "repo-lines-v1:sha256:e0278deaebcf72a6caf493c72da2c799bb5595e72cca3b4bc6281db383762946:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQxYjkzMTI4MDljNTQ5N2Y3MzE1NjBkZGZjN2ZiYjhjODMzMzVkM2VlMDRlYThlYzgyZDQ4YmQwYWRmZTFmNWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM0NGIzNGRjMzA2ZjIwNzRlMzNiNjRhNDEyMzkzNTkxNWRlNDQ5MTJiOWM3ZjA3YmUzN2NlZmUyZDU3NDdjNDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ2YzVjN2FjNTY3OTI4N2QzN2ZhOWUzNDNlZDViNDcwNDAzODY3MTAzN2E3MThlYThlMzhiMDg0ZWIzM2YzMmQifQ"
+          "resource": "repo://libs/evidence-evals/README.md#L38-L55",
+          "version": "repo-lines-v1:sha256:808eb44830ee065de27173719e3f66894d069da7d2dd2b65cdedaaeae049b1eb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkzNTM3NjYzYzMwNzMzNjliN2JkNGEyM2UyNDZjYjg1YTRkZmYyMTNjNjYzZDIyYmE5M2ZmODk3NWU2ODQ5MjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAyOGQ0NmM4ZGE5MTFkMjQ2MDJkOWRiMzkwOWRhOTMxZTVmYzQxNTI3MjBkM2MwYTgwNjkwYTEwYTU1OTQzNWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY1MWI5ZGJjMWU5MWM3ZWFkYzU1YmNmZTk1YWFkM2ViNDM2OWFmMmQyZDIxOTNjMzgyYjI4ZjdjOTkwYjIwNTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ4ZTEyYjNhZjk4ODg5OTcwYTA2YjU4ZWVmZTk5MDA2MTI4M2Y4ZDllOGYxMDJkNzFiOTIzYmJjOTQzNzcwYjkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d2362c5bcf4e4e69b0f6696822355cdb",
+      "statement": "pnpm nx run evidence-evals:replay-check verifies graders and readers without certifying a live provider. The frozen P5 matrix and ablations used a retired tool registry. Rescoring its 21-answer archive requires private read-only inputs and a fresh output file; it is not a fallback evaluation of the current agent.",
+      "evidence": [
+        {
+          "resource": "repo://libs/evidence-evals/README.md#L11-L13",
+          "version": "repo-lines-v1:sha256:33385bfa0cf8376d510abbdcf0447205ba7506a12bdb2d9e28f08eeff5a52157:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDJjZDI5YWM1NzY4OWU0ZTVkNDFkNTQwZTE2MDRmYmVkN2M3NjE2NDcwZWE0N2YwM2RmNjk0ZTU2Y2RlMTE0ZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZkZTY5YzRhNzdjNDM4ODVlZTIxYTIyMzkyYWExNzk1YmM4NmM3MmQwMzQyZjUzNTVmYTlhNWQ3NTA2MjU0YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGQwNjFjZGNmZWJhZWNiOGFlNjMxOTQ4NzUzMDhiODRmMmM5ZmY4M2YxYmVlZDE1ZDcwZDI5NWMzODA4NWIxMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTE0NmQwNGI0YWI4ZjUxZWNiMjA5ZTAwNzkyZmQzYWZiY2E3ZGM1ZDEzMmZjZDk4MWMwNzBhOTkzN2U5YWFkYiJ9"
         },
         {
-          "resource": "repo://libs/evidence-evals/src/harness/inMemoryMcpClient.ts#L15-L24",
-          "version": "repo-lines-v1:sha256:dba9887de051b73c427c00fa95d826a47e885ca5739b862a6d94228ca95b0eaf:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmMzVlMjExNDhjMWE5NGZiN2NlODUwMWRiN2ZkNDMyNTY4Mzg3NDIyMWUwOGYzZTNmNmVmYzg4NDdmMjIwZTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJmNzY2N2Q2NDdjMWRhY2VmNTdjNGQwODM2YmNjODI1YmFkZGQyNGU0N2I3MzU2MzA1OWY2Mzk1YmU4YTcxODgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjczNDJmNGJlZDVhNzhkNWQwNTUyMTc1MGMyOWM3NzA0ZjE1MzBjN2VlOTI0MmQ3YmVhYjdlNjc2OTI2NzZjZDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE0ZjU2M2RmMzYxMjk1ZGFjYzdlOTNjMGJhOGQzNGQ4MGYwOTk4OGIyZWY3OGE2MjZlZGI4N2MzMTkwMDdkZTQifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-evals/src/harness/inMemoryMcpClient.ts#L68-L91",
-          "version": "repo-lines-v1:sha256:1aad2b52f1ffb192fd1a6c758e087dfc9c54c51735125926103f7ce6141b8b0a:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YjA0NDkxNDY5NzIyZTgzNjNhOTRlNDA0NDUzOGUwMTNhMmEyMTdlMzZiMWU1NjhiYTYwYWNiN2I0YzhmMmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5NTgzNDViNjMwNzBiNzUzNGNjOTljMzgxOGZhZTIxOTg0NWVmNTMyZDg1NmY1NzQ1NTYyYWY4YjA4YzA4NWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVjMGFmNzI0ZjExNGZiYTM4NTMwMTljYWJiY2FjOTIyZmIzNGUzMTNmYmYwZGNhYjIzMmVmNWJlNDk4ZDU1ZDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoyLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEwMWJmMmE1NjhkYmY2MmM0ZTQ4MGNiMTliOGZjM2QxNTNjMzIzMmRjYjc1ZWQ1ZDE5MWIwZGMxODE4YzY3MzIifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-evals/src/promptfoo/evidenceProvider.ts#L421-L433",
-          "version": "repo-lines-v1:sha256:157f403af12684d98cf22b69f7d50cf77e9fe2039baefa31a8a702ad7e36c940:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNjZWYzNTFmMTAwYzQ4NTRiZjllNmNjNjU0ZTM5NjUwZTQ3MmZjOWNiODE4NWJkYzY4M2JhYjBhODMwNDZiZWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkOWUxMjU0NjQyNTU3NmQzZGVhZThjOWI5ZGJmMTI4ZDVkNmRkYWY1ZDdmZTg1NzkzNDkyN2RlZmZhM2I5ZGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYwNmZiY2U4ZWU4YTg0MTk3YjhkZjgyZGE4Y2JiNDlmYjY2MDY4NGE0OWNiMzVjNWM2ZTg1MTMzMDc0N2ZlMzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIzMTBhNDQ1NDQ4ZWI4MTBhN2M2OWVmMzY4NzdlZDA5ZTlmZDNmMGYzMWI5ZDZmYTA1MjAyNjBlMWQ5MzZiZGYifQ"
+          "resource": "repo://libs/evidence-evals/README.md#L57-L68",
+          "version": "repo-lines-v1:sha256:30f14281adfdd01b1128a707b27c25089964ef31a095f8458f1984f40ec19880:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdmNDUwMjI2YTg5ZWJlMjk5ZDQzZTI3ZmNjZWUyMDI0ZjVhOTg1ZjJiZWFkNTdkMTdmYTIyOGUxYjkxZDI0NzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMxMWNmMTFkYTNhY2Y3ZmEyYjkwOGQ1NWYxYjg5ODc0M2Q5MTJjYTBiOTQyZjI1YTgzZWNmODFmNWUwOWJjZGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJhZDY0ZjBlZjM5ZmIzMzk0MTU4YTQ2NzY0YTUxYjkyZTJiNThiNDBmNGRhMTI3ZTcxZjRhYTA1OTlkM2U0NjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNjYzg5M2U1NmU2YzMzMjBhNWM5NjJhYjJlYjY2ODViOWRhM2IzYmEzZmZjMTg0ZWQ3OTFiY2E1ZjA5M2M0Y2YifQ"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.9.0",
-    "at": "2026-12-15T12:03:42.663Z"
+    "by": "openwiki/0.10.1",
+    "at": "2026-12-30T10:41:30.475Z"
   }
 }

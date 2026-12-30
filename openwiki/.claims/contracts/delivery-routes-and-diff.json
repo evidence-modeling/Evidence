@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:3f2760a8a6b4542c0eec0dcb88c8d10a3636e49f20bc18b79f40b441e4cea51e",
+  "pageVersion": "sha256:469b0464764adb03dc229a59de75892b28f3c3cf021fc82aee383b262e59cda4",
   "claims": [
     {
       "id": "claim_5a482b78f8f34865acfedfb1f251ddba",
       "statement": "Each active Context projects one service with its stable ID, and exact routes and prefixes are derived from effective routes.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-api/src/projection/topology.ts#L416-L466",
+          "resource": "repo://libs/evidence-api/src/projection/topology.ts#L417-L467",
           "version": "repo-lines-v1:sha256:534f4eca702927de9efaefcd3adaf4862738fb82332e7841462f7aaeb26ced0a:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhOTBlMGU3ODEyM2Q0YTBiMTkwNzI3ZGZhYmFjZGRiN2ZiMmI5MjYwMThmYjViN2YxNTg5YTlhN2FlYjNjNDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyZDExY2FmNDNlOTdlZjM2OWU2YmVlZDFhMjY4YmQwNTgzOGYyOWI5ZGQyNTRiZjY5YmE2NDg4NDE0NzIzNGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdiODQ2NjAxYjg4MmM5YjhmZmI4YzVhMWVmYTVmYjg2MjZiMWMwOWNkNjIwYzI5ZGQ4OTE3M2ViNDliNDM2OWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUwNzYzNWI2ZGFmY2E2YjUxYzIwYzk4NjAxNjFjZTQ4YWZiOTk1ODhjOGI2MGU5NmQ1NTY0OWViZDMwOGUwNjYifQ"
         }
       ]
@@ -17,7 +17,7 @@
       "statement": "Cross-context evidence-slot supply yields a capability boundary before context type; otherwise the boundary is channel, domain or fulfillment.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-api/src/projection/topology.ts#L424-L433",
+          "resource": "repo://libs/evidence-api/src/projection/topology.ts#L425-L434",
           "version": "repo-lines-v1:sha256:9e14c248f4e7530ac9ebc33b9dc1db9225e2652b56f82556e05e9fd8794df63f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlZDQ0ZjllZWMwNWFkZjBhNGQxZTc0ZjE0YWEwMzYzOTY1MWM2MzZiZWY2YWRiMjgyMTBmMDM1MDEzNmQwMDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdiZWZlNTI3MjhhM2Q0ZjcyNGY0MDg3ZDM0NTk1MTQ5YWI5OWMyNzVjOWU4YmU0MGRlODE3MmQ3NzczMzE0OTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ0YmU4NjIwMjRiYzYyNzZiODUxMTkyOGNjMmM1ZTcxOTQ3MDdiM2Q0N2Q1NmE1NWI0YmE1NWJhNzE1NDBkMzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhhYjZmNzUwOTk0OGExYjVmMDZlYzIwYWZjYTE4YjNhYjY1MGJhZDhmMjQxOWMzMzViYTYwNWUxNTZmMjVkNzAifQ"
         }
       ]
@@ -27,36 +27,18 @@
       "statement": "Cross-context capability supply is an async topology edge and does not advertise a webhook.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-api/src/projection/topology.ts#L467-L482",
+          "resource": "repo://libs/evidence-api/src/projection/topology.ts#L468-L483",
           "version": "repo-lines-v1:sha256:eebb4488084fc10636bcb6a93087a2e0060ee6bbfcd50df97c52a940c5e2c495:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliNjJmNjBkODU5MGE1NzljZjQ2ZjhkNjczNzhjNGM1NzJiOTYyY2VjY2RiOTBjN2E1ZjdiNDJiOTYwNzgyYTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZiMjRhNGY4NzJiYjczODZhMTk1MjczNTRiYTAxMGU1ZTBkZTkxYzQ1ZjBjMjk0MTk1YjhiNmIzZDZhZDQ4NzIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBiZmY1ZTVkZjFkOGIzZWJkMGI3MDA4OWNlNzU0MjI4Y2UzMDlkYmI5YjIxYzM1MTU2NWIyZjk4ZjMxNTQwNjgifQ"
         }
       ]
     },
     {
-      "id": "claim_26a6bba00e0044f0927f3040d96a4ead",
-      "statement": "Domain reads and subject links are reference edges; selected channel signing routes form synchronous signs edges.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-api/src/projection/topology.ts#L470-L543",
-          "version": "repo-lines-v1:sha256:f78b7a3c6c577fec1da48a44ee851973e1c505ee4cbf4fed8b39263a3021d0cd:eyJzZWxlY3RlZExpbmVDb3VudCI6NzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliZWJjOGViNWI3NzZhNzU2MjkwOGRhYTUwM2FkOTVhYTI3N2JhZjk2ZjMxMmU5NTUwMDEwYjk3MzdhYWZiNTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYyMTg1NTkzN2IyYjdlYTBiNjBhY2MzOTFhODY3ZTFiZmFmYzRmMmU4YTdkMjgwYTI3MDhlMGM3YmY0NzY4MWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUwNzYzNWI2ZGFmY2E2YjUxYzIwYzk4NjAxNjFjZTQ4YWZiOTk1ODhjOGI2MGU5NmQ1NTY0OWViZDMwOGUwNjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY0ZTBhZmU1MjU1MDdiZWU2MzM5MzkwMjgwYTI5NThlODE1ZTk5YWMxYjM2ODA5YWQ2MmE3ZGU1M2FjYzMzMDMifQ"
-        }
-      ]
-    },
-    {
       "id": "claim_996603e15b324bad86d9e0548e979eb9",
-      "statement": "Model addressing binds create and primary read routes and separates collection views; proposal signing targets the canonical contract URI.",
+      "statement": "Evidence facts have a canonical top-level URI derived from their business key. Creation follows the authorizing relationship: POST /designs/{designId}/renovations can return /renovations/{contractId}. Domain resources retain their aggregate hierarchy. Internal UUIDs and deployment choices do not become public prefixes.",
       "evidence": [
         {
-          "resource": "repo://docs/api-projection.md#L235-L239",
-          "version": "repo-lines-v1:sha256:2bfa941ec46e996723ceb2c401cd461113f0ddc39a57e45161eb472984ff0d69:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjU0MjRkOWI3YjcyMTZmNmZjOTc5MjZlNDBlYzI4NDJmZDEyMjkyYmMyOTIzZjYzYWNkN2M3ZjM1ZjQyNWExMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTRmYmIwOTMxY2VlNjBlYzNkMTg5MWQ0ZGZhZDdlOGVjYjFmY2RkNjc2YTFhMzJjYzhhMDRlMWQwNGYxMTkwYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDkyMGQ4MWM3NWU1MjA3YmE0OGM3NDcwZTFkM2ZkZjk3ZTVjZmE1ODIzZTQ0MWNiMDY4MDcwYTg5Y2UxNjdkOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGE5NWU3OGQxMTg5MzJlMGExMDdkOTFkOTQ3ZTdlZWE5YjJmODg2Mzg0OWU2ZWE3ZTBkZDE4MjlhMDRhMDRhZSJ9"
-        },
-        {
-          "resource": "repo://libs/evidence-fulfillment/src/delivery/routeAddressing.ts#L404-L424",
-          "version": "repo-lines-v1:sha256:6f332d5a18b7d8adbac39d9b5139de828d4b20e4c9cab72749dfdced401e7bd0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlODFjNjZmMDcyZDY0NWY0OWE2YjQ2YmE3OWIyMjQ1NGY1YTQ2NjQwZTllMzRmMTI1MzgwOTkwNDU5M2NlMTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlODFjNjZmMDcyZDY0NWY0OWE2YjQ2YmE3OWIyMjQ1NGY1YTQ2NjQwZTllMzRmMTI1MzgwOTkwNDU5M2NlMTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE5MjY1ZDYwOWFhYWY2OGQ1ODhjZTRhNmJjM2ViMTExMmIyMzI1Zjc4NTA3MjU1NGM3ODdlZjk2ODE0N2UxMzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRiNTExZWY2NGJjMzQ1YzdjODVlODY3MWM3MjRjMGUzOTU4MThkNDU2YzM0NzRmOTA4NjZjZTJhNzdmOWQ2NTAifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-fulfillment/src/delivery/routeAddressing.ts#L740-L761",
-          "version": "repo-lines-v1:sha256:78fd7559e98bdc5f87dd9e0cc39cb33f3b90c802cea4ab02e8fea591764840c8:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxYzM1MWJlNGU5ZTJlYzJjZjhhZDY1OTc1MDkwMDlkZTA0Y2IwNjkxZDYyODdkYzRjMzAyMGExYmRjNWJjOWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2ZDViMzc3NWE0NThjNGI4MGQ3N2QyODdiOGE0NTMzZjE5MmUzMzljY2FhMmEyMWIwY2EwZDBkNDFlMWUyYjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZmODNiMDIwZWE3M2Q3M2NkNzk0ZTYzOWIzOTIyOGI3OTFjMzVjY2VhNWNhNTU0ZmZhODExNjQyMjIxNzk0YzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU4MmNhYmU5ZTM3M2Q0NTc0YmIzYzAyZTEzZTcwZjE3NzNmOTk2NDIxNGVlMGY0MjAyMDY5ZDIwZmEyMjU3MWQifQ"
+          "resource": "repo://docs/api-projection.md#L128-L143",
+          "version": "repo-lines-v1:sha256:d762c754582b5a5ebbe4c71707e54b1a2e905518dcca1b50f674b4457f8974b3:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhMzQ2ZTNmMWFlYWRmNjNlODJlM2U3YzI4NmJkZDg1YmUxM2Q1M2E3OTM2ZWI1ZGQyYTYyMmUyYzMyOTFjZGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjViMjI0OTFmOTk3YTVlMjUwOTdlOGQyOGRkOWJjZGQ4YTE3NTlkYjI5YjA4ZTk5Zjg4ZjIyZGE5OGJiMTg2ZDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFmZjVlZDQ2ZDJiMTNjMmI0NWI1NWFiMDUxMWVmNzhmOGFmMDI1NjBhNDZmN2NjZTllZTM5NjAyYjcwZWEzZjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjIwNDliMWU2OWEyYjA3YTk1NjZiNDY1YzEwM2Y1ZTBhMWJjOWMzNDllNDVjOGQ3NjE0MGJkNGE4YWJiZDdhOTcifQ"
         }
       ]
     },
@@ -65,11 +47,11 @@
       "statement": "Explicit domain roots and role grants permit aggregate writes; channel entries can anchor to a participant and responses to their predecessors.",
       "evidence": [
         {
-          "resource": "repo://docs/api-projection.md#L154-L163",
+          "resource": "repo://docs/api-projection.md#L189-L198",
           "version": "repo-lines-v1:sha256:19d18b839139ead88abee8cd87056f2bb7f863cd8db9de444984884daf32128f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4NTU1MjExNTI3NmYwMGM1NjYwNzg4M2NlZjg5MjBmOWY0NzJjYWEyM2UxYTY0Zjc5NzczYWUxZjY0OGVjMWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMwZDA0NDlkMjhiNWI5NzZhYzZlNmZhYzUwNmI1ZTkxMDIyNzY3OGMwY2U1NjljNjVjYjk0Mzc4NWE5MmQ1NzUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM4YzlmYjczNTllMDY2YTkxNWIxMGNlMTJmMmRjMzM3ZWVhYzgxN2RiYzAxZDNiNGFhZTFjMzg0NGY4Yzg4YmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM3NTY1YzlhNWFkZGEwNmQyZjU4NjU3NzhkNjBkNDhjZGZiZTNmYjdhYjM0YmE3MDBlMDhiZWY5NjIyYjQzYzcifQ"
         },
         {
-          "resource": "repo://docs/api-projection.md#L211-L233",
+          "resource": "repo://docs/api-projection.md#L253-L275",
           "version": "repo-lines-v1:sha256:5c79220bc9dc9385d10482d2bc733162d719f6ff818e47659e044e5159c902f5:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4NTcyODQzZmRmMDZhN2Y1MmQ3MDg4OGIzMmJmNGYzMTdiMWI3OWU0ZGE3YzVkYmE0YzViYTY0Y2YwNzg2NzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIxMzliMDE4NjEwNTE1ZDY3NWNkYTdhZTM3MWQ1OGUzMzgxYjgxZDE1MGE2ZDlmMzFmODE0NTVjMDczMzNkNGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUwMTZkMGJmNmQ3MWMwOWE0OTkzMGU0NGZmZTNiYTVmOWFlM2Q3YjI2N2ExMDY5N2I0YjE0OWMwYThiNGM5YzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJkMmJjODNmNjhmMWM4YjFiMDA3NTEzYzVhMzZlNDMzNTEwOWE3NGFmZmM5NjQ2NWE5YTM3M2JhOTBiZmZiNzUifQ"
         }
       ]
@@ -85,158 +67,42 @@
       ]
     },
     {
-      "id": "claim_ad46e7c2f1fc41d09789716df20deb38",
-      "statement": "Child-side cardinality, independent of reference arrow direction, determines whether a path can use singleton shape.",
-      "evidence": [
-        {
-          "resource": "repo://docs/api-projection.md#L130-L132",
-          "version": "repo-lines-v1:sha256:fceb73397c5b0c595b02bfe8f1ccf30bbb8711746eb28f072e64021d6e67bd25:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzNjYzU3MmI3NmIyZTNhMWI0YzI0OTVlYzIzYzQ4ODRmMThkNDFlNjRiODEwZWE1YTZlN2U5M2UxZTExOGUyZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGFiZTFiMTNkYTU3MmRjNTM5ZTQyNWI1ZDE0MmI2OWU3ZmQ2NGFjYjBlYTA3YzViZDY1MGI1MTlmZTBmOWEyNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTI3MDA1MmUwN2I0ZmUyNzBkYjFmNWViYmI3OGY5NjY0NzNhODI4Njc2NzZmZmQ5NTZmODlhNzhkNGNmMmY0NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODI1YTVmNGZjODgzZjY4ZjIyMmI1YmZlMjg0MTE3YzgxNTk5NjUzODA3NDE4YWMxY2Q4YTViMTUyZjA4NzI1NSJ9"
-        },
-        {
-          "resource": "repo://libs/evidence-fulfillment/src/delivery/routeAddressing.ts#L98-L120",
-          "version": "repo-lines-v1:sha256:92bd26278f96dab7cfc1411add60656af22ae58e3652288bfa0cad5762c963a2:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwM2M4NTk3ZWQ5MTM4NGQzZjRjNGVmOGY5Mjc1M2NlNzkyNTA2ZmRmZGFlNTRhMGYwNTNmNWY2ZTEzM2MwMTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNhMzdkNzAzZWQ2ZjNmYzEwN2UxZTBiMDY4NDRlNjY5OGNmMzgzMzExMGI5ODFhNGRkNWY2OWE4YTI2NTBhZjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY4MzJhMWFjMjM0ZjNjNjQ0NTQzMDBjNmRiOGVkNTVhZDc3YWJjZjk0Y2U2MTYyMmQzYTVkODZhMmUxYWRhNGIifQ"
-        }
-      ]
-    },
-    {
       "id": "claim_e33a40d5bc75461489d0aa269af21bab",
-      "statement": "合同读允许被扮演的合同两侧角色，履约写受责任角色限制；预合约使用渠道角色，签约在合同角色下执行，确认可以委托显式同上下文第三方回调；Domain GET 不声明业务角色限制。",
+      "statement": "Bound parties read a contract. Fulfillment and breach writes require the responsible role; an explicit local third-party callback may confirm fulfillment. Proposal signing normally uses a played channel party other than the responsible proposer, falling back to all played parties when there is no responsible role or no alternative. Domain writes use local grants and aggregate ownership.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-api/src/projection/addressing.ts",
-          "version": "repo-file-v1:sha256:6a3c3fbd35b7ca0e902b659365e1737f7ca67efaf196e5e4db2bbeab727a6010"
+          "resource": "repo://docs/api-projection.md#L501-L523",
+          "version": "repo-lines-v1:sha256:c26d11623ced9428eb3de31de7b521aa8f9a54382d346208f32b72d036099810:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJiZjY5NTY0N2UxY2I2MGJiMzIzM2Q0YzczM2VlZTZhOWRhNzljNDM5MDFlOWY5ODNiYzhiMTY0ODUzMDMxZDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc4YTYyMmE2OThiMzIyMDFlMGJkZGU0MTMyNWZkYWZiODFiNWIxOGJjODliZjI1YjBjNGU2YjI0YjMxODgzMmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIyYTkwMzFjZmU2MjRhYjllMGE4NWUyYTAwY2JmZmE3NzYyMmQxOWIzNWE1OWJhZDM5NDk3NzlmYTdlNzgyMDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU0NWJkYmVmZDhkN2M3M2FhNjg4MjdlNjYwMTNhZjNiYmUwMWFhZmIyZjBkNzNiZTYzNTlhNTQ1MGRhMzlhMDAifQ"
         }
       ]
     },
     {
       "id": "claim_de304ef32b6c4e759797cdf3a14aad37",
-      "statement": "Field origins classify derived, service-value, service-ID, service-time and caller; a broken derivation does not become caller input.",
+      "statement": "POST accepts caller fields only and rejects extra fields. The service allocates the ID before guards and derivations. Posting id returns 422 input.forbiddenField; a request with no caller fields uses {}. Derived and service-owned values are read-only.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-fulfillment/src/delivery/fieldOrigin.ts#L55-L146",
-          "version": "repo-lines-v1:sha256:f4f7aea8fda1cfaa72f9a4db317fe862b1d092b96f84e56459efd34fc40cd8ea:eyJzZWxlY3RlZExpbmVDb3VudCI6OTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmNjA2YWM4YzMwMTg2ZjdhNzZjMWEyNTMwZTc5YmUzNWI1ODU5MmNjOTE1OWE0OTQ0MzkyMWFlMzQxZGQzOWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhMWQxYTYzMzkwMjI5Yzc5ODM0N2U4M2EwNDA1NDQxYzk0MDAwMzUyODRhZDE2OGMxYmY2Y2RmMWQ3MGEzNzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFhZGVhZDU1MGJmMzgwODkyMzMyNjg1M2FlZGM2ZmJlMzNiMmJlZTRmMjZiNTRhZGQ1YmZkMDIwMzMzNTI1MTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_dcc377d372424075a6a0c7902a8c0e46",
-      "statement": "输入 schema 只允许调用方字段并拒绝额外属性，输出的非 caller 字段标为只读。",
-      "evidence": [
-        {
-          "resource": "repo://docs/api-projection.md#L431-L439",
-          "version": "repo-lines-v1:sha256:200bb79f0c264dbe36388a77d22be6de1c0a88a6d02c95b321f19dbcac78a245:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYmJhYWQ0NjY2MjFhOGZjMTBiNDM0YjNkM2E4ZTgxNWUyNjUwZmQxZDdjZTM3NjQ3ZDMwMTBjMDU2YjZlZjA0MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDYxYmI5NDJhOGM2MTA5YjU2YTIyYTQ4NWUzZWQwN2UyMWMyNTk5YzE5MDg0MjBiYzc3MzBiNjRmZTZhOTc5NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODgwOTE4YWM2NDMwNzA0MDMwMDQzMjc4YWJiMTY3MDAxYzY4MzQzZmM1YTNhZGY3ZjgyYjYxNjk1MjliODRhZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjg0YmM4YmFmMWI3MWJlOTZjOTFmOTcyNjkwNTQ0ZjI0YmYyYjE5MDI3NjQ3YTBiZjljNWRjMzM4YmJiOTk3YyJ9"
-        },
-        {
-          "resource": "repo://libs/evidence-api/src/openapi/contractSchemas.ts#L180-L190",
-          "version": "repo-lines-v1:sha256:ab9ae6b5cd98af6d0eb83e66d431c1c8ca5c32f0add19dd1b1c0e1f30b0b8e8e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk5YjhmMTNjNmUxZjdlN2MzMzRhZDZjNGMzNzgxNjY5MmE0ZGZhMmE4Y2M5ZjY0ODE5YTM0MjBkN2ZmNDFmMDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQzOTA5YWQ2NGRmOThjNjgwZTRjMjY0MmQ1NmM4ZjAxY2E4ZjZhMjBiOTk2Y2JmOTE1N2RmODk2N2RjZDJiN2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA5OWQwMmIzMjU4ZmZkMWViMGE3NzAwMzMzZTBmZDQ1OGUxMTdjNjYzMzExNjY0NmY0ZGQwZTQ4YmM5OGI1YjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNlNmIwYzUyZGI1M2Y5NzA0NGVlOWZkOTYxNjg1YjY3MTgwMmE4MmFhMzY2NzFhNjQ0NjQyZTFhZTRlZTBkYTIifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-api/src/openapi/contractSchemas.ts#L65-L96",
-          "version": "repo-lines-v1:sha256:3f9eaad372d3c070462afa56fc5ae43e63afa9bdb35c0f8c57eadccef9477853:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg0ZTc0YjI4OWYxYTI2MDQ1NDFiZmU5YWU2ZjJjYjA5OTliODg2M2IxNDc0YmM2ODk0YzczYjFkZjkzNzg4NzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEyNmU2NWVlNzhkMTM3MWEwYzAxNzY4ZDg5ZjY5NzdiMDMyM2ZmMWU2ZTdiNDY1ZTk1NzI2Y2NkNGZmNWNmZjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIwZmVlNTc4OGM3YTRhZmFiYWVjYzY1YTg1NjExZDVjODBlOTZiOTAxNGQwYWMzZGFhZjU5MTU4MTZkNjZiZWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNjMjA2Yjg3NTA4NDEzZWM0ODIwODQ3MjJiN2M2YzQxY2Q5NWYyY2NlZTc5NzFkN2UyNDcyMzgxMmQ2ZjdkMWMifQ"
+          "resource": "repo://docs/api-projection.md#L480-L495",
+          "version": "repo-lines-v1:sha256:95256ff250f28fe8538d9d2ace2288bacca6ad513035df13c6264b7bbe2cea0b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJiYWFkNDY2NjIxYThmYzEwYjQzNGIzZDNhOGU4MTVlMjY1MGZkMWQ3Y2UzNzY0N2QzMDEwYzA1NmI2ZWYwNDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg4MDkxOGFjNjQzMDcwNDAzMDA0MzI3OGFiYjE2NzAwMWM2ODM0M2ZjNWEzYWRmN2Y4MmI2MTY5NTI5Yjg0YWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAwOWM4OGMzOTgyOGU2MGU0MDExYWJiMDUxMTk5OTM4NmZjMDMxZTBhMDYwZjg1MmEwMzNiMWY3M2YxZjU5NDkifQ"
         }
       ]
     },
     {
       "id": "claim_0129d8dc286a4320b826f2f610569540",
-      "statement": "The release contract is split into OpenAPI entry and path/schema/example units with topology as a sidecar.",
+      "statement": "The release is one self-contained OpenAPI 3.1 file, not a tree of external references. evidence diff accepts exported workspaces or standalone contracts. Separate topology and interaction maps describe business seams, actions and problems.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-api/src/openapi/splitContract.ts",
-          "version": "repo-file-v1:sha256:3f133064b73629f40fd9c7a34f542aba40cfcef3976617f78f7701b0214afc52"
-        },
-        {
-          "resource": "repo://libs/evidence-api/src/publish/releaseFiles.ts",
-          "version": "repo-file-v1:sha256:d8b7bf70163c7bfa4b7070c7d1ccb793ceb48c90b70906b2884f975ce51fd837"
+          "resource": "repo://docs/api-projection.md#L568-L586",
+          "version": "repo-lines-v1:sha256:d9232e08ad62504aa720ebbe1d7dcc63f9dcf0a1bf436b49e720cdb7be157271:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMwMGQ4NjAxOWJlN2VkZWM5M2FmZWQ5NDdiMWI1NzY5Mjk2NGY4MDgxYWI1OTBmOTIyMDc3YzE0ZWEwYjE3NjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0YmY3OTkzOGE5Y2IxY2VjNDZmNTVlOTk5OWIxMjYxZjg5NzE4ZTFiYTAxYTk0ZjE5MDJjOTZiYjhhYTc4N2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjYTE2MGViOTRjYTMwYjljMzY0NDllY2MxMmJkNjU3NDc4YWU5MjFlMzYwYjBkNWIwZjAxZjU1ZmNjY2ViYTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZjOTI4NzI2M2FjY2RmNGFkYTI4ZmY5YzQxMzhkM2E0NjZkNGY2NDY5MmQ0YmYwNGM1YTQxNjRhNjk2ODE3MGUifQ"
         }
       ]
     },
     {
       "id": "claim_60b53ec8358e4fe082471f7c8ab39c96",
-      "statement": "模型契约比较对最终 OpenAPI 使用异步原生 oasdiff，拒绝 modelId 不同或错误投影，返回双摘要、changes/changelog/details，以 level>=2 为 breaking。",
+      "statement": "For model snapshots, compareContracts rejects different model IDs or error diagnostics, validates both final OpenAPI documents and includes both model digests with the comparison.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-acceptance/src/diff/compareContracts.ts",
-          "version": "repo-file-v1:sha256:258326ff91dc8519adb4b4d15e6c8e76b0920259971174a09e0fe917f554cf31"
-        },
-        {
-          "resource": "repo://libs/evidence-acceptance/src/diff/oasdiffRunner.ts",
-          "version": "repo-file-v1:sha256:bd0414ebce023341c204d6d3b90b7afe34a69d99561be202b847d8728380383b"
-        }
-      ]
-    },
-    {
-      "id": "claim_fede28319cd2440593e2301f785af7b1",
-      "statement": "The diff library distinguishes clean, breaking and error as 0, 1 and 2. The CLI defaults to Markdown and maps nonzero results to 1.",
-      "evidence": [
-        {
-          "resource": "repo://apps/cli/src/commands/diff.ts#L14-L24",
-          "version": "repo-lines-v1:sha256:9b4aa81abd99850b47ae1e5b1d2d361bddb6d3a96d1a640d37de7995f46272d6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMyNjgyNjRkNTNhMThlNWNjMThhYjE5ODQxNTFmZWI2NjBmOTRjZTEyM2Q5MzFhNzM3Nzk0YzFhZWMyYmNmZWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0ZDFhNjIyOTA5ZGMzZTgwNTgwN2M5NWVhZTllYTMxZDA0OTVjMmE4ZDcwYTlhMjQ2NGViNWVjZDdmN2IyNDUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJiMTZjYTljOWQwMzIxYzAyOTY0ZWUzYTQxYjVjMDQxNGE4ZGI4YzhiZWZlZTljNWUzMjRmZTczZTUyZjNlMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-acceptance/src/diff/diffCommand.ts#L84-L126",
-          "version": "repo-lines-v1:sha256:50e4d3457cae2a7a42718ec49ace45f63e67fcf584013ffd7c4d3f65b8eccc85:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg3MGYyODdmZmZmYWEwMTUzNzI3MDgwYTcyY2Y1YTM5YWRjNTU0NTJhMzE0YTNlZDQzZDQzZjM3OThjZTZiYzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2NzdmZTFmMWNkMWJhMmNmY2M3MGE2NjFlZWIxYWI4YTljMmY0ZTJkMTJhOWVmMjRkNTE5ODY2NDJjMDE3OWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI2MmY3NGQ5NDQ1ODRmZGRhOWMxZDU2YWVlN2VmYTNlNTE4M2I5MTliYmVjNmE4ZDM3Yzk0OGE3NDhmZTIzZDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhjZDRkOWZjZGNhMjlhZTM1MTI4NDAyMGQ1ZTdkZGQ4ZjlkM2I4ZmY2MjMxMWZiOWVmYmI1MWJiM2ViMWUyZDIifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_0ae58825767948c882c80995a01b0689",
-      "statement": "Desktop live preview compares the editor snapshot and its baseline without writing.",
-      "evidence": [
-        {
-          "resource": "repo://libs/desktop/feature-delivery/src/state/useDeliveryHub.ts",
-          "version": "repo-file-v1:sha256:b35f0b51e82566b820398620962252b64156afdd161cb4efc309d737705ef291"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/liveDeliveryPreview.ts",
-          "version": "repo-file-v1:sha256:ce45fd26cd8665f34999411367d2890b20aea88afcb0dcc7d47ecce6a3080256"
-        }
-      ]
-    },
-    {
-      "id": "claim_edabec8f8f2c493d998a4ccc0466d4bf",
-      "statement": "useDeliveryHub 按文档编辑防抖刷新只读预览，弃用过期修订的应答。",
-      "evidence": [
-        {
-          "resource": "repo://libs/desktop/feature-delivery/src/state/useDeliveryHub.ts",
-          "version": "repo-file-v1:sha256:b35f0b51e82566b820398620962252b64156afdd161cb4efc309d737705ef291"
-        }
-      ]
-    },
-    {
-      "id": "claim_1e68d04deabb4989950b04aff1c17cf3",
-      "statement": "The delivery sheet can copy OpenAPI while the read-only preview tracks the editor snapshot.",
-      "evidence": [
-        {
-          "resource": "repo://libs/desktop/feature-delivery/src/components/delivery/DeliverySheet.tsx#L145-L170",
-          "version": "repo-lines-v1:sha256:c63b495fe16c90a6081c3fbd6f6808d5585f39acbd77697a3ec60f02f151f572:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBjZGEzZjdkZmNjZTllNTMzZDAxOTA2NzMyZDBhYmNmY2QzYWI5YmYwMzQ4NTEzYmY1NTlkOTgzYzBhNzM5ZWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA4ODNlODNhNjM2NzFlMjhjOTVmZmVmZjA2NTA3ODE3MzU1Mzk3OTBlNTU4MTU1YTk1ZGZiYzJlYjA0ZTQ2NTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhmYzk5OTc4NTJmMTRlNzJmYjVhNjBjOTlhZTM0OTVjYzM5MGRmNWEzZWM2ZDFmMDMyMmUzMTg1MDAwZTg0ODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVmYWEzMWEwNjYxNGY1NWMyY2QwZDc3ODYxODhlMDk0YzBhNTJkODcyMDJkZjE5ZDI2MTA4YjE5NDViYzRkZTYifQ"
-        },
-        {
-          "resource": "repo://libs/desktop/feature-delivery/src/state/useDeliveryHub.ts#L81-L101",
-          "version": "repo-lines-v1:sha256:55b98c28d2d5837c8911546586e6dcf664228d54260f35de25384463c77aaa25:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFjMGE5YmU3MzIyYjJjZjY1YjlkZDU5YTIxMTFhYWM3ZjkzMzhiOWNmNTc2ZWQwZTcyN2RiZDE3M2ZjZDc2ZDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkOWUxMjU0NjQyNTU3NmQzZGVhZThjOWI5ZGJmMTI4ZDVkNmRkYWY1ZDdmZTg1NzkzNDkyN2RlZmZhM2I5ZGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNlNjUzMjY1ZTJhMmVjNDRjY2YwOWU3NDMyOTAyZTY4M2FhZDliMGY5MmNjMDdlN2IzMmZiYzliMjVmOWNkNTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg3MDQxNTcwOTAwMzQ0MjQ1OWMxNGRlN2VmOThmZjMwMzFiMjlhMWJkMmE5YWVmOTRjNmQzMTVlOTQyZjJlN2MifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_b885b8ed71c4448095c8912e1b94c7a2",
-      "statement": "The API sensor marks diagnostic errors as block and upgrades breaking changes from draft warnings to release blockers.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-sensors/src/native/nativeApiSensor.ts",
-          "version": "repo-file-v1:sha256:e73da25e6053e5d65436a334e82bb79bae0f1bd77fca5e6f245b847f742805d8"
-        }
-      ]
-    },
-    {
-      "id": "claim_1bee82d9bee44b17b1bc8045d8b107b3",
-      "statement": "Desktop external MCP delivery projections load the saved model rather than unsaved editor changes.",
-      "evidence": [
-        {
-          "resource": "repo://libs/desktop/services/src/desktopMcpSession.ts#L187-L196",
-          "version": "repo-lines-v1:sha256:81b6e35ca6bf0f482dcd811e44a56b461f33a15069bf869226dfa0164086138b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0MWZkMzAyOTM1M2M1ODhiYjk0ZmM4Mjg1MGExMWNhMTNiYmMzMjNjMjQ2MjdmMGY3YWYzZGZiZjAzYjViMmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhYmNjNWRmMmIwNzk4Yzk0ZmIzZjI2M2IzNGZiMWZkZTc2NDgyODUyNWVkMzlhNjNjYTMyMzY5OGExMzFhOTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI1YmY5ZjgwOTgxMjdjYmQyYTI1YzFjZTcyZGI2ODk1YzA3YTVjOWFhYjFlZDBmMGM5ZTc3YTRkODFkNTIzOTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMyNTRlM2Y5MThmNDBjZWNiNDJjZDY4ZDczZDM0N2JmNjlkNTI1ZWQ2OWE3ODg3MzNkNTMyMDQ2YzhmODRlMzMifQ"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/readDelivery.ts",
-          "version": "repo-file-v1:sha256:a7d52adebde07e5b5577d2c3fb9675d1dc9d3cedeaabf1a341627c3079156156"
+          "resource": "repo://libs/evidence-acceptance/src/diff/compareContracts.ts#L20-L46",
+          "version": "repo-lines-v1:sha256:bda68bf86b21a37063c230efa3d495593709937cefba97338cf779491498505b:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM2NzQ1MWU3MzQ1YWQ4MWQxZTA0NzgxODM2N2M2N2IxNTc2ZDJjY2QzZWVjZmZkZDQ5ZDA0YmI3YzdiZWE3YTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyYTJjYjI1YTEyMmI0NDIyMWE2MjM0ZWM2NjBhN2I1ZmI3ZjliZGU3YjNiOWUyYjNjNTU5YTBkOTZmYWM3MzkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVkNGE1MzE1MWE5ZWUwNWRkZjFjMTczMWY3YTJjOGMyNzM5MDhkMjU0NzBhYTNkY2U1ZjM0OWM4MDQ4MGJiNGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFhMWQxYTYzMzkwMjI5Yzc5ODM0N2U4M2EwNDA1NDQxYzk0MDAwMzUyODRhZDE2OGMxYmY2Y2RmMWQ3MGEzNzAifQ"
         }
       ]
     },
@@ -245,7 +111,7 @@
       "statement": "异步履约 POST 返回 202 和查询 Location，共享确认的 request_ids 要求非空且唯一。",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-api/src/openapi/contractBuilder.ts#L448-L464",
+          "resource": "repo://libs/evidence-api/src/openapi/contractBuilder.ts#L501-L517",
           "version": "repo-lines-v1:sha256:412e95a6c9335503dc02763bd260a4bed9618fe58d13ada57901c8c8b0b81b1b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJlZmVmYjQ4M2I4YWJjOTBiZDUyZWRlNGZlOGNkMmE3NDU2NmUxYzE3YTdiODRlNTQzYzA0YWE0NzZhZjgzMzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5ODFjYTNjNGI1MjgzZGZjMTMzZDY5MDBjNDUzNWVmOTZiY2JiNmVhMWM1NGQ3MGYyZjk2YWQ3YmM2MzFlZTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRiNzhhZjkyZTIwOWVkZTk4YjA5MmYyOTlkZWE5ZTM2ZGIyOGZhOGQxMTk0OWRkMGNmMzU4YTBlMWQ2ODAzMzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlhYTQ2NTE4Y2Y1NTEwMTdhZGI4NDliNTc4MDczYWNlNDdjNjkyYWUwZjA4YmZmMjdiZjdiNDUyMDM2NWQ2OTAifQ"
         },
         {
@@ -253,102 +119,56 @@
           "version": "repo-lines-v1:sha256:7ce15e7d97c2d29d3102d091a681ee34d9bbee818acde18ff1af0a9f051b480d:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODRkODU1M2U0YTU1MDQ3MGE3OWM0OTk4YjQ4MTI0MWJkMDQwMWEyNTVlN2QxZjkwMGU3OTYwNmEzZGI3MDk0YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjAyMzVlYTdhZDM2MjJjYTcwNzM1MzU1ZmYxMDFiMzIxMDU3OTk5OWY0NDQzZmJiMDgyZTYwZTYxNDZkMDg1NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzI2OTdiZmUyMjNkM2VkNjIzOWUyMzBhN2ZkMmQ2NTRkZWQ0NWI5NmZhMjI4ODAwMTk2ZTFiYWNjOTdjZjlhOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmY2NWFjZjZmNmNmNDQ1MTkyMDQ3MDRhYWNjMThiNmYyZTkyZmI3MDJiNmY2MmNjZjhkNzBjMWFkMDBkZjJjNCJ9"
         },
         {
-          "resource": "repo://libs/evidence-api/src/projection/routes.ts#L332-L346",
+          "resource": "repo://libs/evidence-api/src/projection/routes.ts#L412-L426",
           "version": "repo-lines-v1:sha256:438e4c900652ba4732f04715393cc5b87d921375058946cde3e2c77d124a021d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRlOWZjZTJmMDNkOTRmMzQxM2ZlMDBiODY0ZDNjMmRhYjVjOTY0ZjRjNDAzYzE0NjA1OGIzNmUyYzNmNjg5Y2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1ODE0MTcyOGFmYzBlZjM2MjIyNWMyYjNkMTllMDkyNzI5MDIzODRlNGVhNWI4ZDYwN2U2NzU4MDEwOTI5ZTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIwYTUyYmVlMjE5ZWY5NGI3ODdkMjkyODBkODlmMmQwMGEwNDRjNGEzMmIyYjY4ZWJhNzU0YmUwYTgxNTI2OWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA4ODAyNzEwZTIxNThjZDg5MGZhM2YxMjJiN2RmNjhlN2VmNDhiN2YwYTYxNTE5MTJjYmI5YWI4M2YwMTVmYmIifQ"
         }
       ]
     },
     {
       "id": "claim_dd9a8509b440455eacbeca5195a3fdc3",
-      "statement": "The desktop automatic artifact pipeline runs from verified persisted revisions, not the live preview.",
+      "statement": "Desktop and watch synchronization publish the latest verified disk revision. A blocked sync retains the previous release and suite. Replacement checks the prior acceptance tree for modifications and extra files. Files are replaced individually with the manifest and status last; verify digests and retry inconsistent reads.",
       "evidence": [
         {
-          "resource": "repo://libs/desktop/services/src/artifactPipelineService.ts#L16-L54",
-          "version": "repo-lines-v1:sha256:45990b2220fcbb838faf548a47c6b0ecbc0ebe29928e21fa3e2da3e9ed9ca46b:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1NzE4ZDU2OGYxY2EzNmIxMjNjNzRmYTBjZjk1NDU3ZDJmMWMyMjdhY2RjNjk1M2RjYWU4NzkyYWI1MzM2M2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYwZjYyMjk1MzUyMGI0OTg5NTdlODYyYTc3OWNkNjBhZDJlM2JhNjU3ZTJlMDcxZTg3ZGYzMTBmNzU5NzBlMTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY5Nzg2ODkyZTVjN2QxNDlmZmQyNjRmMTViN2FjMGY2NzMzN2JiYzQ2MzYyYzk0MjZlYjc5OGY3NzFiNTFjMDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMyZDk3ZTgxMjQyMmY5ZmJjMzQyZDQzMzc2ZjIxMDEwMGNiYzRmNDcwNWU5NzJkM2FhZjc1MDAyNzliYWEzZmQifQ"
+          "resource": "repo://docs/api-projection.md#L617-L622",
+          "version": "repo-lines-v1:sha256:92d97c84f5fd4f8afc88b26d093f74e6286e13e8dc731bfb1ea9755c91e56731:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmZhZmM4YTVkZGJmYTIxMzU2MjM3ZjVjOWVmMzllYzU0MWQxZTA4M2EwOGI0ZDA0YzQ3MGZkNzFjNGE0MmVmYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDViZmE3YTU4OTE2ZDFmOTk0ZWQ0NWNlZjdjODAyZDU0NWNjMWE3ZjVhMmFhNWVkNzQzYTA0YzU4OGIwNDgxZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGJlZTEwYTU2NzQ3NjRkYTI2ZDZlYzYzY2RhOGRhOWNjYWRjMTAxZjJkZjE5ZTMwOTEzZTRiNGE0YTk3OWY5OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGIzYjNmZGFmZTAxZjZjM2IxOThjNTQ0ODcwMzMyOTcxY2I5OTBhOGY0MDJhNDYyYTYwZWNkYzlhYzk5Y2VlOCJ9"
         },
         {
-          "resource": "repo://libs/desktop/services/src/syncDesktopArtifacts.ts",
-          "version": "repo-file-v1:sha256:2e5a5e702c933fe3e34acf14043d7b8a9848eba7303c9d30ad48a7894a842dd4"
-        }
-      ]
-    },
-    {
-      "id": "claim_6734eac2fc4f4ed489ad1013a761a6a8",
-      "statement": "Route selection locks story command and detail routes, 202 result read dependencies and fixture details; stale optional IDs emit a warning.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-api/src/projection/routeSelection.ts#L102-L116",
-          "version": "repo-lines-v1:sha256:2ac969d4a30d074a3d74cf65df1c2b9e8a7c8f7d7fb94968c9f39a5d13445bdf:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNhNTllYTZhODc2YWQ5YmU2MTMzMjI5MDgxNGFjNTI2NmU3ZTU3YzIzYWIxOTc4YjhkYzQyMTFjNjkyM2IwNGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmYjNjZDMwYmZjMzQ4MjI4MDBlMDcwYmViMzJjOTgzYjc2YzVmY2IxNmI1YjA1NWIwYmIxZjM1MDk4YzAyZDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRhZTYyZjAwMGRjOTUxMGVkOGVhZTlmNTU3ZDcxYzBiYzYyZjI4NzhjN2NlZDA0ZDZmYjY2YjA3MzM0OTVlODIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM0NDhhM2RiYjQwYjI3YWI2ZDM3YTk2OGNjMTJkZGU5YmVhMTg5YmJhMTkxMmRmNjFjMWZmZjkxMjc2Njg0ZDkifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-api/src/projection/routeSelection.ts#L36-L78",
-          "version": "repo-lines-v1:sha256:93ffe97ce8da855e1f842f5f34697f77cb65b0c00f21747b6a394b4028b126ec:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNlOWQ1OTFkODQ1ODM4YTZmZDljN2RjMTFhMDA5ZjJkY2E3ZDAxZGFhNmIxMDZlNzliNDlkMTAyM2MzYjhiZjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdlZGU5NzI2ZWQ2NjBhNjc0MDE4OWU2ZTEwM2E4MGZkMjlkN2NlYjgwODQwNzUxZjdjOGJkOGFlNTg3YmFmNzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg2ODIxNzhkYjFmNTU5MTQyYWIxZGUxMzNhN2VhYTRmMGMwYzQ2OTI0NWI2OTgzZTRiYzk3ODQzZTQwY2RlNTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNjYzkxNjAyNjQyMmZiZWQ5MDdiOTg0MWUxOGI2MGNhODQxYTEwZTI3OGQ4NzFkYjQxMTllMWU0OTIxYmQwMzkifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-api/src/projection/storyBinding.ts",
-          "version": "repo-file-v1:sha256:d1e86f400d396f971cd5e76a70149f57a5498b4fcd952ea55580abbe00ff6fd1"
-        }
-      ]
-    },
-    {
-      "id": "claim_2aa50f5a6dbc4b2c9797978cc8b69fd4",
-      "statement": "Fulfillment route addressing defines uniqueness slots, lineage and causal predecessors, reused by API route projection.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-api/src/projection/routes.ts#L243-L246",
-          "version": "repo-lines-v1:sha256:0ad0a99a792a5a8739b7ba68481d8397a364601ffac1d2c785a8b275d4975944:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWI5ZGQ0YzY4YjI5ZDNjNGY4YjJiNDMwMGRiNmE3NzU3ODhlMzk1MjZlY2Q4MGQ0ZDFiMjlmNjcxYTg5ZDFiMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGY5NTk0YjkwZmE0NTIxOWQxY2Y2NWYxODVhYzE1ODQ1ODNhZjg5NGNiOThiMzc4ZjYwN2EwMmVmODRhMTlkZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmRhYzRhZjg3MzU1YzQ5MGEzNTUxZTMzOTZkZmViMDU1YjY1YjE0ZDExZWMyMWFhMTJkNjEwMGFkZGZiMjY3YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGJhZjFiOTk2NDkxNGNhYjhmNGJhMGZmNWViZDQxNGZmMjJhODgxMGQ0NGUzM2YyODg3NjE4MDhkMTQwOGYwNiJ9"
-        },
-        {
-          "resource": "repo://libs/evidence-api/src/projection/routes.ts#L422-L428",
-          "version": "repo-lines-v1:sha256:f8c1b5c8cc5905bd572db6a3f5235137c3005a0a06c53e65190c99f6cdd8e6c9:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzBjMWYxODhmMTQyZWQ3YTgyNDY4MGIyMDcxNzJjNTUxOWJjNjE0YTQ4ZmRhN2NmMTY3ZWRiOGRkZjc5OTU2YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODk0MTkxMTk3OTlhNTA0NWY5Zjk5OTFjZjFmOTEwYTQ4ZmNiY2U0NTgyZGUwMTc2YzgzMmE2NGFiYzdmZjM2YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjZkZDA1ZmVjM2VmNjAxOWFjYWJhMWJmNGNkYjMzZDllZDY0OTJiMzUxMjg4M2YyOTcwMTBkMzU2NjY4OTc1NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjIsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODFlNjAxMGY5YzJjMDkzMzE0NWFiNzJjOGVjOWViYTk5ZmFjODI3NTI2OGNkNjhmOWI5NzRkMjMzNDgzNTU1ZCJ9"
-        },
-        {
-          "resource": "repo://libs/evidence-fulfillment/src/delivery/routeAddressing.ts#L351-L397",
-          "version": "repo-lines-v1:sha256:62ba657a733d66d532faf747904f3f83443701c932160ec42475b0c649afc9ea:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5YjQzODkwYjAyYTg0MGM1MzNkMDlhNjc2ZWM2MTBlZmMzOWFkZTk1N2VhYzUzMjAwN2EyZmE3Y2Y2MmRiOWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0ZGRlOTBjMzkxOTZhYTI1NGYwMzM4ZGVmYWQyOTMzOTcxMGFhOTRlNWUzNzIyMGRhZTdlOTAxOGFjZjllNmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUwYjJlNzI2Y2EyZTRiMDljYmE5YzFhYmIxZjhiYjFjMjBjODJlYTcyMTNhMGQ1ODU0MjgyM2YxOTFlMzNiNDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ5MmZlNWVkOGQ5YmY1MmU3YzY0MmNkZTI5MjIxM2E2YjcxODA5ZDdkZTBkMzM5NmNjODRiYzgwYWZkNjQxYTkifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_0889e01de1894cfcbcdf55fe27cbad25",
-      "statement": "GET caching distinguishes domain and evidence policies; eligible resources support ETags and a matching conditional request can yield 304.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-api/src/hypermedia/runtime/dispatcher.ts#L320-L332",
-          "version": "repo-lines-v1:sha256:72ece8ebf08e02abec615a91a3f937c90511d2d3966780bf71593535e33f3854:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhN2M2ODZhNDhjM2Q4OWQ5NTNkNDBjODA4YmJkY2E3NmQwY2VmZTFjNzJiMzI2MzUyNWFiNTliMWQyMGNlM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE1NTZmNmU5MWMzNGI4NDkzM2Q2YWYyMjM4NjMyODUwYTQ2YzlhYjcwMjgyOWVjZTcyZDNjOTliMjk0NmU1ZTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVhZjQyYjVhY2YwNzhhZTRhNGNiMmMxMjI3ODcwODYyZmM1YzVhOGM4OTJhYTkwM2Y4YjQyYjUzYjNmNjRhYTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhiMGFkNTU4NmZmZWM2OTI5M2UwODY0MmM0ZTJiZjg4NjQ3Y2U2YWNkMDhhMjBmMmJlOWUyYmQ1YWVkMWE3MWMifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-api/src/projection/cacheContract.ts#L34-L78",
-          "version": "repo-lines-v1:sha256:0a2ba5a984e7b97a062deec291a79ebc65a16057aa8c23fd5db37271b01531ce:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY2MzkyZGI2YzJiZGNhYjRjNmNmNGU1NmE2NDY1ZjY0NzE0MWQ4NDQ4NWU2NmU3NjUxZWM0NjA5MGJkYTYyOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ4ZjkwN2I1OTVkYjBjYzQzNWU3NmJkMGU0YzAyMDFmYmIwOGJjM2VlMzZlYzI1ZDA3YzcwNDM1MTUyZmY1NTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRmNWRkYjRkMDUyNWRiYzU1MDlkOGMzYzFlMjVhYzBkMDkzNGNlYmE2ZDE4NDU3MjE4NWY1NGNmZGRiMmY5NmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU2NDEyZGE5ZWIwNzYzNmNkZmRjMDRiMDFhYmVhMDkyNGU4MGE3MDg2NjNmYzA4NDhhYzczMzkwY2NjZjgzNzgifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_d9b816647235401f83c7e6175fbd21b8",
-      "statement": "The contract index follows method-specific references into the split OpenAPI graph.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-acceptance/src/renderers/bruno/contractIndexRenderer.ts#L166-L200",
-          "version": "repo-lines-v1:sha256:ac5712b44ffc5a6a5b4d4920fa39a6e8703edb0fc14a27cbef1830091d1e4c6f:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRiM2I3NTAzOWJhNjRkYjQ2MTFjZjJjNzU4ZDEzYzhjZDNhNjM0YjM0ODRhNDFkYWQ2YzUzYmYxN2Q4NWUzZTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI4MDlkNzJiYWQ5MWEzZGI0MjAzZmYxNWI1ZTc3NmI3ZjExYTM1YjQ4NzAyZWZhMDVhZjFkYzMyYzc5OWI4NTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYzMjcxYmU5YzlhZWJiM2Q0MmRjYzg4YjAxZjRkYTQ3ZGNkMWViYTA0NTFhYTUzYWUzZGE0YTRjZTUzOTVkNGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM5NjMzNzhkMDIzZDEyYjZmYTNhZDI5OTFkNTgxNjZhOGEyNjk5Yjg1YmJhZmFhOTE1ZTY1MGI3Y2U5MjgyYzQifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-api/src/openapi/splitContract.ts#L220-L240",
-          "version": "repo-lines-v1:sha256:b259e9858a7f7c86dddda5bc4367d102691d407f735c685b55ebdc1165039e03:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBjYThmZmZiNzVmOGVmZDc0YzZjZjBiOGNjN2JjMzlkM2M5NDU3OTU1Zjk0NjcwNGRkYjVjMDYxN2QzZDQ3NjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlYzg5ZGJmOWJjY2U5Njc2OTM3NGNjM2IwMWIzYTFjZWRhN2JmZGQyNmI4MTQ5NjlhYmExZDJmMzZkNGM1NDUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVhOTdhZWE4MDg5MmVhNzBmMjg2YzAzNWY1ZDBhYTU0Y2NiMDViZmM0ODU2NjdiMDBkZWQ1YmQxNmMzMWFjMWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQyMmVlMDM2YWI4MDFkMWFlMWIyM2ZlZTA4ZGJmNDUxZGM4YWI5ZTI1MTk2NzUxMjBkZjY0N2Q1NmU4MTFiZDIifQ"
+          "resource": "repo://docs/api-projection.md#L632-L641",
+          "version": "repo-lines-v1:sha256:ec2921f6457f27a232f313bfe6b63af468401cc989a75fe4e45ebf33fcd7e6f2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiMGE3NDk3YjQzZTM1OTE0NGMzYTU2MmQwYjMwNmZlNjBiYjgyNGUyMjgzOWNiNzg2YTU5MGEwOWUzM2MxMTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI1OTY1MGVlZjNjNzAyNWFhZDcxNTJiZjEzYTAxMTRiMDIxNmU0NTVhYzdmNDkzMmJlNTliMTg3MWRiNTJjNTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI0NjZhZGQyOTYyYTIxYTQzMjZkNzAzNGE5MDYzOTE5YmM3YzViOTZiYWIyZjRhNDVmMmRlM2RkMTQ5MGJhOTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNkOGRkMDRhOGE4Y2VmNDAyZGUyMTE0NjIxNGU1NzdjMzkxOGJmZmM0YmY3NzBkNTkyN2RmYzQ2NmRiNjZkYzMifQ"
         }
       ]
     },
     {
       "id": "claim_ca0052ee466c458aacfc60a2f024da75",
-      "statement": "The oasdiff runner uses pinned version 1.38.0, resolves a configured or already-installed binary, and does not download at runtime.",
+      "statement": "The native runner uses the installed oasdiff binary or an explicit executable such as EVIDENCE_OASDIFF_BIN. It checks the package version, writes canonical inputs in a temporary directory and disables external references for the changelog and structural diff.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-acceptance/src/diff/oasdiffRunner.ts",
-          "version": "repo-file-v1:sha256:bd0414ebce023341c204d6d3b90b7afe34a69d99561be202b847d8728380383b"
+          "resource": "repo://libs/evidence-acceptance/src/diff/oasdiffRunner.ts#L11-L12",
+          "version": "repo-lines-v1:sha256:906569e272966d0f1175eeaa628a4092262e114b980fc505ad79d5fcf97bf94c:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiN2JhZDI0N2Q1NWYzMGQ5YjJmOGUyZTk5ZjUxNTI1NjgyOTM3Y2QxYzVlZGJjNTE3ZTNkMTQ3NjAyZWFlN2ZiNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjM5NDkzNTI2YjAwNjlmYjhmNWQ3NGNlNjIyMmVlYzA0NjE3MzE5NzhjNTI4YjAxNjhiMzVmM2QzNjM5MDRlNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2M4NzNlNTVkYzZmZGJjNTUxNmZmN2FlMjhiNTc5NmMyOTUwM2VmYjBlZWQ4ZmNlYjMzYjM4ODgzZGViNDlkNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGE0ODgyY2NkOWZhMDA1YzA0Mzg1YzgzY2FhNjExMTBiYzIwZTBhZjM2ZDc5OTAzNGYxZTk0YWY4NWViNWE3MyJ9"
+        },
+        {
+          "resource": "repo://libs/evidence-acceptance/src/diff/oasdiffRunner.ts#L130-L156",
+          "version": "repo-lines-v1:sha256:de920b77fd8877aa1f842f41a08893f047b3e441cfe952723445ecec3cb0c306:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFiMTNmMGM3N2Q0ZGRjMTUzYzYwYjQwYWQ1OGMyMjhkYjNjZjk3NGRjMWRkYjUzMjFmZDBiZjg0ODNiZDk3NmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZjNjY5NmI5OWVhODJlOTVmZGI5MTU1NTBmNjRhYTRlNzgwOGYwZDFiODdhYzIyN2E2NmEyNGM4NGJjNTZhZWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk0ZjdkNTUwMjQ4Mzk1ZGNmNGJlMThjMzFlYzI5NzcwNDFiYjU0ZWE3YjUwOGE0MzY1YmUwMDhmMGRiMzdjNWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFlNzVkNjkwZGM0YmM3Mzc1NGQyZjFkMmI4NWY2YWQ4ZTcxZWNhNjhlYjMyMDhiOWZiOTViMWViMzRlMzdjN2IifQ"
+        },
+        {
+          "resource": "repo://libs/evidence-acceptance/src/diff/oasdiffRunner.ts#L94-L106",
+          "version": "repo-lines-v1:sha256:d7b714619e07fa1e8e89923c018fb9faf6d3022e5126e80b8795ba640c66b393:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgwMjAyZWZlOWEyZDdhZGQ0ZjZlMDViYTY2NzliY2E5YTA3YTM1MzA0Y2IwNGQ4MTkyNGMzZGIyMjc2Nzg4ZmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzNjA2ZmFmNmU3ZWZlZWExODMzZjMxYTZlM2U4YjE5NGY4MzBkMjk1ZmRiZTBjMWU4YzI0YWYxZmFmMWE1YTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc3Yzc5N2U2OWQ3NjkwOGVmOTVjNGQ2NjRhZDFiMjQxZDZlMDZiNjZlYTMwNTdiOTEzOTQ5MTc1N2M1ZDJmMzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM0NmEzMjM0NjhiYTYyZmM4ODc5Yjc1NzBmOGRiNTJhZGE4MDI5NTg0NmM3OGZiNzMyNzZhMzExOWIxMDRjMDQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6f5ba3a1f44e47f2928dba44383137ae",
+      "statement": "Automatic replacement stops at API_CONTRACT_STORY_REMOVED. Inspect evidence diff --review-removals, then approve only that change with evidence export --confirm-removal <digest>. Changing either contract invalidates the digest. For a transition period, --deprecate-removed <ISO-date> keeps the operations in OpenAPI but removes live HAL links. The service must still serve them until retirement.",
+      "evidence": [
+        {
+          "resource": "repo://docs/api-projection.md#L623-L630",
+          "version": "repo-lines-v1:sha256:b87d81324c5bfdad0c904a9d079cb663ba4db62e5c8d0de06bb72199b3f35619:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGY0MDkxNmM1ZmIxZDk1YzU1YmFhMWE0N2M3ZWRmYWQ4YjZiN2ZjZjgxZDE2OTU5NWI4YjdkZDY0Mzk5NzNmZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODJkOTMyYjc3ZDJhMDg0ZjY2M2NlMTE3OGNjZDc4MTA3NGIxOGYwYWMxYWMzMmI5Yjk2MDIwOWRmOWViMDY2ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDdhZGVmOWMxODZjZjAyNTdhYzAyMGZiZWYxMmY1NGFhMDkzYjk3Nzk3ZTFmZTIzYmNlY2Q2ZDhlM2YyNmMxMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjE3NjZlY2QxNzI4ZTM4NjdkNzQzNTA2OTkyNzI2OGRjMmYxMjY5ODA2ZDcxMTJmY2RlMTM0NDMzZmU0NjlhZSJ9"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.9.0",
-    "at": "2026-12-14T00:42:48.498Z"
+    "by": "openwiki/0.10.1",
+    "at": "2026-12-30T10:41:30.475Z"
   }
 }

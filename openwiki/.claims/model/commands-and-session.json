@@ -1,46 +1,18 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:4e9038adc50a1b1cb3f3f92af32714eda58222f21e00ffae0f3f39d11ef38161",
+  "pageVersion": "sha256:3f3c9354b501dd11206be22c0a231df362d3d065612537ef7039a17882aafe4b",
   "claims": [
     {
-      "id": "claim_d69b4a3b54db4f69a4cfa0a7b8a8e9d4",
-      "statement": "Transactions retain forward and inverse patches, but history travel switches between document snapshots.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/operators/execute.ts",
-          "version": "repo-file-v1:sha256:a2622218fda478b627d08388f9d275cd095405430eb08602334e74c0426d8368"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L181-L194",
-          "version": "repo-lines-v1:sha256:1bdff682525ba1d909a15b430bb9b26927afbf4cfb313ae3c24079088154d3b7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZiZGU3YzhiZTg1OWY1M2JmMTgyZWExNWEzNDdlNWMzYmIzMzQxYTQ1MmVjNWQwZDQxMGJlZWFiN2E1ODc5MjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjYWZhMTFmM2E1NjhhZTgwNTlkMDlmN2NhYzczZmZkNTcyZDJiMzkzZWVjNTg1OTIxMDYzNzJkZjEwNGYyMTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE2MTE2YmY0ODZhOTc5YTkwODgyYWJmMjU5NDc1MWM2YzQ0NzY2YTYyMWZmYjBhM2Q1YjVkNjAzMjMzYzA4NDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkwOTUwNTA5MzM5MWU5ZGQyYzczMmQxOGZiZjQ2OTU4ZmRjMzZlZmYwYTEyYjkxYzdmNWNjZjE2MmEyNDc0ZGUifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L303-L325",
-          "version": "repo-lines-v1:sha256:ac34acf70a87a91ba565a14457d5fccce64ce45ea08f4eab3f20fd0036a8f8c1:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZlZjY5MDA3YTdlNzVjY2RiMmMxOWVmYTlkOTVjNDNiZjc4N2YzM2EyYjljODI2NWM0YTVjZTY0MmZlNmRiZWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRmYWM0ZTQzNjMwYWJmNjhjM2E0YTc1NzNmZDRjNDMwMDhiYTc5OGRkNzZjMzc1OWVlZWY1M2U2Y2ZmOGQyZTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU3MGUyZTFlNTU1YmY5MGMzNDE1YzQ4MDdhOTNlYzYwNmRmMzkwMDJiMWYxNjkwNzc0NTJjOGZkOTM2Mzk4ZGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJiNTM4NmQ4Njk3ODcxMTZkY2UwYjJhYThmMTU2ZWY2NzQ1OTUzZTdmZTJlMWI4ZDUwMTNiNjcwOGZkOWJjZDYifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_3ec9051962c04842b21a69451bdd2527",
-      "statement": "领域guard拒绝以ModelMutationError稳定code/details表达，旧ModelCommandError已替换。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/errors.ts",
-          "version": "repo-file-v1:sha256:8924759120f91b8a3c1c222a1d3ad789b6854133554846e686b5e314f44cd746"
-        }
-      ]
-    },
-    {
       "id": "claim_31fa8b3be48c461a87c6ac22a9fff26f",
-      "statement": "Guarded typed edits reuse schema placement checks; the external host can only re-execute a registered operator.",
+      "statement": "Typed authoring and compiled EML share AuthoringPlan. The broader ChangePlan includes diagnostic origins and host-only commands. An origin is not authority. Host-only operations need both explicit host authority and full-model scope; neither a portable plan nor an MCP tool name grants it.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-session/src/mutations/guards.ts",
-          "version": "repo-file-v1:sha256:36de502eef9ae3a7527c913f2231e3716ad229e01b38a831d315a8bb9b814179"
+          "resource": "repo://docs/workspace-layout.md#L187-L193",
+          "version": "repo-lines-v1:sha256:a81e5f73d2bf674b73a67742bab6762bb1656312e90b4d81664ac8e3a4397a91:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDQyMWY5NzBlOWZkODNmMzYyNTJkZjkyNTUyYTE1N2U5NWVmMGNjMjBlMzA0ZDI2OGJkNzBjNTkzNzUxNDAxZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDIyYmE5OWEyM2RmNDQ4NTcwMGU0NjgxOTRlNTE1ZjQxZTMwMGVmZWNkYWE0NzM5MTY3MTc5MzliYjZkNGU3NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjVkNDU3M2E3M2Q0NGY4OTZmYTY5M2QxMDJmN2Q3YmVhZWRjOGE2NzM0MmRkYjZhZWFiM2U1N2VkZDEzYjdiMCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjgyOGI5NjJlMjVkNjAwODRiYzFjNDU3OWQzOGJhMTYzODA3NzlmYzY3YmUzYmRiNjE4ZjY4NGI1MzNhOTA0MSJ9"
         },
         {
-          "resource": "repo://libs/evidence-model-session/src/session/transactions.ts#L57-L103",
-          "version": "repo-lines-v1:sha256:9adad9f1783a20a88814693a43afc59df2a9585b997fe99aac4d4f4512ea3d74:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2MjY0YzM0ZDM4MmIyOThhMmNmZjQzZWYzNDFjMjg1NTA4Y2QxNmY3Y2E0OTUzZjRkODk0NmFiNDIzYmMyYTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://libs/evidence-model-session/src/session/changePlan.spec.ts#L338-L350",
+          "version": "repo-lines-v1:sha256:afadd778737bba7af2dbabccce88ab8a030bdfbd005d7c51a3ed30d335573bf2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyNGY5Mzk3YWYxYzU3ZmEyY2QyOWE0YTExODE0MWQ3NTAxZDgzZTUxYjQ5YjQwMDk1OTEwNzc2ZmE0NzcwZGMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFiMmFhN2IwNDdlMGJlNDg4NDc1MjczMTc1YThlZWI0MjQ5ZmQyNWZhNDcxODEwZjIyMDFkZjgwNmZiMzRhNzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRmM2Y1MjVhZDY2Mjg1NDdlZTRkYTBkZjU3MmMzMjRhZDY5YmUzM2E0MzZkMmVlNTY0ODU4ZjU0ZjQyOWZlOWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFjM2QwNzgyNmUwOGYxNGNkMjE0YmNhYTViZDNhMGNmMjU4MjU2NTI2ZWFkNTdkMTQyN2ZjYmI2NzEzZWJhOWUifQ"
         }
       ]
     },
@@ -49,162 +21,58 @@
       "statement": "mandatory business time guard在复合履约变更中要求required keyData timestamps，避免缺时刻对象。",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-session/src/mutations/derivationMutations.ts#L56-L83",
+          "resource": "repo://libs/evidence-model-session/src/mutations/derivationMutations.ts#L59-L86",
           "version": "repo-lines-v1:sha256:ceda73dc78298baf3791f1b99d04da10e551881680308749869328d9fcb0ab09:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE3Y2Q5YzE2ZTIyNzI1NmUzYmEzYTM3Y2I3MWFlMGI5MWE4NzZiYTQzZWU0ZDI3YzRlNTU4ODI2NTNiNzk5ZjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhMWQxYTYzMzkwMjI5Yzc5ODM0N2U4M2EwNDA1NDQxYzk0MDAwMzUyODRhZDE2OGMxYmY2Y2RmMWQ3MGEzNzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE2Y2I0ODE0NWU4ZWJiMDQ3ZDg0NGY0MmVlZDQyMWM5Y2MzNzQxYjAzZGM1ZmJiZmVmYzk5ODZhZDZmMDg4NDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         },
         {
-          "resource": "repo://libs/evidence-model-session/src/mutations/fulfillmentPairMutations.ts#L140-L165",
+          "resource": "repo://libs/evidence-model-session/src/mutations/fulfillmentPairMutations.ts#L187-L212",
           "version": "repo-lines-v1:sha256:51b0ae8d4d52fc9d22ebcbd2c6d15c31e556811a50e49c89f3aa9546771d85e6:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1ZWYwMWJjMDhkYmMzYjYzZTRlNzVlYTNkMjZhNWI5NDE4OTE4NzdlMjdhZDg5MTMyOWM4NDExZDdkOGRjNGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNmM2VlYTBmOTE5ZDVmMzg5MGYyYzY3NjFjYjcxZWViZGYxZmViYWQ1NjQ2MTBiMDQ4OGYyYjA1NTc0YWM0NDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFiZDk0ZTZlMmUyMGZkOWEwYzNlZGIyNzdjYzc4OGMyODk3ZmIzZmZjM2RlN2RjMDJhYWIxMjBmOGNiZjEzMTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE0NDI4MzhjYWQ0ZTYxYzdjMTdjNzYxOGFiYzY1ZDczNGI5Y2ExZmJhMjY3MmM3NTQzMGIyOWRkZDMwODE5MmYifQ"
         }
       ]
     },
     {
-      "id": "claim_3190ea62af234f83ab255412b979afc7",
-      "statement": "受控update限制实体/rule身份字段，派生目标属性不能盲目rename而不重写规则。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/attributeMutations.ts",
-          "version": "repo-file-v1:sha256:65d7076e13e29968a030a17f822b1bfc5e8b652b381ce606473ac615ea09ed59"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/entityMutations.ts",
-          "version": "repo-file-v1:sha256:ac2a794bb57210c2a4dbad4b246e3e084ac3abd1f2fbfc58e975f996bb1a9e6c"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/ruleMutations.ts",
-          "version": "repo-file-v1:sha256:337fdf11193ea8cb7826eef732e96ec3ebacf17795852f2d4b9ce7c3a41b1aad"
-        }
-      ]
-    },
-    {
-      "id": "claim_e64c4bcbfb3c4ccb9d554169646a98e1",
-      "statement": "复合mutators同步写合同root、派生双向或完整履约结构，在一个recipe形成一次历史。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/derivationMutations.ts",
-          "version": "repo-file-v1:sha256:cc1c02facd050a7c41358f8b56277058a0ddaa4abb3d56ecd335225fc6b0ff5e"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/entityMutations.ts",
-          "version": "repo-file-v1:sha256:ac2a794bb57210c2a4dbad4b246e3e084ac3abd1f2fbfc58e975f996bb1a9e6c"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/fulfillmentPairMutations.ts",
-          "version": "repo-file-v1:sha256:5d74554fa2027226b30e8c3c72f9ff9a7caeffb3441539a4031db5d1dc2f3e5b"
-        }
-      ]
-    },
-    {
       "id": "claim_e3f0904e962b4b85b02c6701f4c89cc5",
-      "statement": "算子在隔离 Immer 草稿执行，失败或空补丁不登记。",
+      "statement": "Manual dispatch plans an operation; preparePlan preflights an existing batch. Both run the ordered commands on an isolated draft. A later conflict rolls back a valid prefix. Edits that cancel one another leave revision and redo history intact.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-session/src/operators/execute.ts",
-          "version": "repo-file-v1:sha256:a2622218fda478b627d08388f9d275cd095405430eb08602334e74c0426d8368"
+          "resource": "repo://libs/evidence-model-session/README.md#L3-L5",
+          "version": "repo-lines-v1:sha256:2b9c56e4dc9533e173f2160e27d21bb1b995f831701c82d00e2a768faa51dcfc:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2NhY2UzMDlkMWQ2MDNhZDllN2FhOWI4MTEzNGIwOTIzYTM3NTM1YzBiOTMwNThkOTllY2NlNDFiODNiMjcyMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzA5MjY0NGQ3ZmIzYWM1Yzc0MWUzOGMwMzUyMWY0NDNjZGE2ZTYyMWZjNDE2ODY0ZDJiMTVlYTA4MDFhODcxMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjcwYjA2ODkxMmQ2OWExZDczYzM1ZjFhYWVmOGRiOWMxZGQ0NjlkZjZjNGEwNTdmZmY1YTM1NmNlOWJmODE5NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjIsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGFiYWIwMjNlYjM3NThkYWI5ZTMyNDk3YjZjMDE3N2FjMjk3OGNiOGMyZDM0YTVhNGVkOGUwOWYyMTBkZDM1ZSJ9"
         },
         {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L274-L310",
-          "version": "repo-lines-v1:sha256:55c7d535fc1f070e67939588a76d6c5617b0bd0fdeb67c159bbbc66dc689be96:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk5ODhlN2FhNzVhMzYxZmZmMzRjMTUzNzYxOGQ3NzcxOTlmNjZkNjI0MGFhNjcyMjg5YWFjOTlhY2FhY2RlYzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1YjkzZDFkMjYwMzE3ZGU3MzUwMzFkYTg5YTVhYjAwMGNhMDAyNGI0Yjc2MDhmYWViNDc5ZDJiZGNmYjEwMDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNjMDBkOWRhYjUwYWU0NDVjNjQwYTRlYmJkMDVhMzg2OGM1NmRmYTIyOTE4Mzk2NWI2OGM1MzkzNzg0OTk2MzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNhMDQ3YzcxODAxYWM5MDhkZWY4N2ZlNjU0NGYwOThlMDI1OGJjOTZjMzhjZjM3ODQ4N2ZmZjRiMmIzOWQwYmUifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_be4ca639bdba429d8a2f0284701fda99",
-      "statement": "Deletion refuses referenced entities without cascade and only removes allowed dependencies.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/entityMutations.spec.ts",
-          "version": "repo-file-v1:sha256:add66a5a6be5d054ac0ae30e50ee2df16f5b864984d639514fbf7dccc3354df7"
+          "resource": "repo://libs/evidence-model-session/src/session/changePlan.spec.ts#L309-L337",
+          "version": "repo-lines-v1:sha256:30fcf53bf17cbcd1433f9f0e8d4576d29e7186f4e7e1802016d278764a0757c9:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiOGI4YjYxZDg5MDE4NTgxODZkOGE2MWFkZmJmMDE1YTI3Mjk2ZjdkMjg5ZDU0YzU0YThjMDFkZTk2NWMwYTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjllZDk4MTVjYzBhOGZhMjA2ZjM1NjcxMjc2NjczZjM0ZDlhYmE3NDNlNGMzZmFjYjBlMWRiMWUwNTI0ZDJiNjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJhNGNmNjNmYjExMjQ3MGY2ZGE1YjU4MWNkYTI3MDk2ZDFiM2VjODU0Mjc3ZWNhZWI4YjBlM2Y3NmUyNWQ1YWYifQ"
         },
         {
-          "resource": "repo://libs/evidence-model-session/src/mutations/entityMutations.ts#L343-L376",
-          "version": "repo-lines-v1:sha256:56ace3e409ce5a64cbb3a33afea48b9a9b5235a8cf3bcbfae6eac3a33bc1a3fe:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwZmQ0ZTQ0YjBmMmRmZmYyNWM2MGIyZmYyNjg1MWFiZDk4Zjk0YWM2NjBiN2E0OWVlNzA3YjNhYTIzNjk4ZDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEzN2UyNzcxZjlhZWI2YzBkMTIxNGNiOGFmZjY3ODIwZmVhZWQxMjQ2ODZmNWMyYmZiZGU4NzhlYjVkNjIyZTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFlYmI5Yjk2YzVjZjdhMmQyYWExMmE3NTE4ZTNkMWY4OTEyYmQ1NTIzYTY3M2M1Y2QwODlkNGI1ZWE1OTI3ZTAifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_e05890b1127447868de09824cfe33878",
-      "statement": "移除派生属性需cascade处理rule或拒绝，不允许rule悬空写不存在属性。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/attributeMutations.spec.ts",
-          "version": "repo-file-v1:sha256:b3bde012c5e59fd1e1740346000f3b0b0c81f01dcb21dbcaf0a945441ec4c76d"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/attributeMutations.ts",
-          "version": "repo-file-v1:sha256:65d7076e13e29968a030a17f822b1bfc5e8b652b381ce606473ac615ea09ed59"
-        }
-      ]
-    },
-    {
-      "id": "claim_cef0a897ce784ff491bf550c35271579",
-      "statement": "Internal RFC 6902 replay bounds pointer segments and array indexes, validates move targets after removal and only returns a syntax-valid model.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/jsonPatches.ts",
-          "version": "repo-file-v1:sha256:c7ce1ee815979e88d0e4aae9d18008568f40b94f6c5639377d139a1638db61c6"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/src/primitives/jsonPatch.ts",
-          "version": "repo-file-v1:sha256:da79a1689db7d5a418745478601f28b95f21c230d3f0b386c26cb561f05031cd"
-        }
-      ]
-    },
-    {
-      "id": "claim_c2122fa4bf1b49db991ad993366f3097",
-      "statement": "External model commits require matching operator names and exact full baseline equality; only the host executes the command and generates patch pairs.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/transactions.ts#L57-L103",
-          "version": "repo-lines-v1:sha256:9adad9f1783a20a88814693a43afc59df2a9585b997fe99aac4d4f4512ea3d74:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2MjY0YzM0ZDM4MmIyOThhMmNmZjQzZWYzNDFjMjg1NTA4Y2QxNmY3Y2E0OTUzZjRkODk0NmFiNDIzYmMyYTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://libs/evidence-model-session/src/session/changePlan.spec.ts#L377-L391",
+          "version": "repo-lines-v1:sha256:016a9ec8485bbd9dcbd6d1cf39d24e30e34c53e64284ca84f19ce1c83df38d4e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ5ZWVlMjYxZjY2MmEzMGI0MDIyMDc3ODdkYThiYmMzNmMxMTQyOTZiMDQ0MjBmODdiODA3NjE4MGVkN2M2YTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI5NzhlMjUwM2I4Y2YzN2EwNmY3ZDZmMGEzYTZiNmZlMzU2OTFmYmNhYjUwYjg3NzVjYWI2ZmFiYzcxYzU5MmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjllZDk4MTVjYzBhOGZhMjA2ZjM1NjcxMjc2NjczZjM0ZDlhYmE3NDNlNGMzZmFjYjBlMWRiMWUwNTI0ZDJiNjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZmNGE2ZjlkNmIyNTgyNTkxZDIyMTE2NmZjN2QwMDRjZWI3YzI2Y2I4NDIyMjg3ZmI2OTk5YTBkYTlkOTZjODQifQ"
         }
       ]
     },
     {
       "id": "claim_416e70df503341bab0e244df0bb5f8f5",
-      "statement": "History defaults to 100 entries, uses snapshot travel and is cleared by reload.",
+      "statement": "The default history limit is 100. Undo and redo move entries between stacks and restore the before or after document rather than re-executing an operator. A write lock or empty stack prevents travel.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts",
-          "version": "repo-file-v1:sha256:cfc8be57ef41044348eee669d1f98401bd681de2557c8b7b40f29d75646977d3"
+          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L139-L148",
+          "version": "repo-lines-v1:sha256:999db12a379f3a7ece37c6d2e6e081276e61d4ccfaba3ad92eccf9af3e02d65a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4ZjhjOWU5OWRmZDM5NjdlZmYyYzkyYmI1OTQ5YzE3OWQ1Mjk4MTc5NjNmYmRlNzNhZWE4MzRkNDgzMjE1ZDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRlZDhmYzAwNzY1ODI3YWM3MDE5Yjk2YzgyNjQzZGU3MzkxMWM5YWI0NThmZTUyNDg2Mzc1ZmNiYTY4NmQ2ZDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZkMDE1ODQ1YWJlNzVlMzllNjM5Y2Y5MjQyOTExYWVhNjQyNGFkM2MxNTIyZmY2M2JmZTA0ZjhhZGVhM2IxMzEifQ"
         },
         {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L312-L325",
-          "version": "repo-lines-v1:sha256:42727c85f2744b1f59e98b2890ff5638f411d921861f73bda93643a1e602d4fc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmYmFhZDEwYTJlZjc1OTg2OWRjMGJiZGVhNmU0NzUzMGNjMzVkYzRiNzM1OGRmYzE4NzI1MTEzMWQ5YTBjYmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRmYWM0ZTQzNjMwYWJmNjhjM2E0YTc1NzNmZDRjNDMwMDhiYTc5OGRkNzZjMzc1OWVlZWY1M2U2Y2ZmOGQyZTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRkZmY2M2E1OTk4NGRiNWVhMDkzNmY2N2IxNGIwYWY3MTJkODY1NGRlMGMwYWUzYzg0YTA5MWQ4NTUyMjRjNjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJiNTM4NmQ4Njk3ODcxMTZkY2UwYjJhYThmMTU2ZWY2NzQ1OTUzZTdmZTJlMWI4ZDUwMTNiNjcwOGZkOWJjZDYifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L97-L108",
-          "version": "repo-lines-v1:sha256:df6a436da18c15057a6b7dc62493ccd1bb9b739e024f57416070e9f8a00b5df9:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM1YWE5MzdmOWRmNjEyZTA0OGJiODUyZTkzODZkMTg1ZGZhN2FhNGJjMjU3NmQ2MjI4ZTZhZjkxMTYyZjZkYmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhNzY5OTE2NDM3MGFiYjZhZDZjOTZkYWM1ZGZkYzkxMjc2OTBkNmIxOGVkNjBmZTc4MDcxOTQyZjJhNjdhZWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI2NWYzZjRjZTVmNzIyYmY3MTQzZDA5ZDljMjdlMTBhMzI4ODJiMzk5NjQ4Njg3NTRhNmMyOTY0NDczMzIyN2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxMzE5M2RhYTU2NjA3NTg2YzFiNmU1NTBjOTViYWRlNzViMjk3ZjFlYzAyOTE2N2JjZTBhNjQ1YTNiMzA3MTcifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_4cf159c2dc96403e92ec8d758e9d8640",
-      "statement": "换文档时选中对象消失清selection，仅属性消失清attributeName，Inspector不持过期选择。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts",
-          "version": "repo-file-v1:sha256:cfc8be57ef41044348eee669d1f98401bd681de2557c8b7b40f29d75646977d3"
-        }
-      ]
-    },
-    {
-      "id": "claim_a8453e39f57644388409c99b3477b406",
-      "statement": "createDomainGraph builds Map indexes once per document and is memoised by the session; fulfillment pairs are derived lazily and cached, collecting confirmations that reference the request, other_evidence proofs, the root Contract and the completion/breach rules bound to the request.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/model/graph.ts",
-          "version": "repo-file-v1:sha256:895b8e6bc66ed950234294b2ca0de478c9df0f3f2d3fbd039cd76253d89145cb"
+          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L393-L406",
+          "version": "repo-lines-v1:sha256:42727c85f2744b1f59e98b2890ff5638f411d921861f73bda93643a1e602d4fc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmYmFhZDEwYTJlZjc1OTg2OWRjMGJiZGVhNmU0NzUzMGNjMzVkYzRiNzM1OGRmYzE4NzI1MTEzMWQ5YTBjYmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRmYWM0ZTQzNjMwYWJmNjhjM2E0YTc1NzNmZDRjNDMwMDhiYTc5OGRkNzZjMzc1OWVlZWY1M2U2Y2ZmOGQyZTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIyOTBiMWUzMTMxMDA5MjdmMzY3Mzk0MGRkOTA2NGQ3NDJiMmM4OWU2NDEzMTQ3YWJiNjE4OTIwZDQ4NmUwYmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJiNTM4NmQ4Njk3ODcxMTZkY2UwYjJhYThmMTU2ZWY2NzQ1OTUzZTdmZTJlMWI4ZDUwMTNiNjcwOGZkOWJjZDYifQ"
         }
       ]
     },
     {
       "id": "claim_edc96125a4ad496eb6480d34cda9ed85",
-      "statement": "ModelSession 拥有文档、惰性图、选区、历史与订阅，历史默认 100；支持文档锁和已提交事务重放。",
+      "statement": "createModelSession owns the document, lazy graph, selection and undo/redo history. Submit typed OperatorCommand values through dispatch. Selection helpers adapt ordered selections to domain facts. The session does no file I/O and does not import the EML compiler.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts",
-          "version": "repo-file-v1:sha256:cfc8be57ef41044348eee669d1f98401bd681de2557c8b7b40f29d75646977d3"
+          "resource": "repo://apps/docs/en/libraries/evidence-model-session.md#L20-L26",
+          "version": "repo-lines-v1:sha256:83d4d8167b9008e9fbf044680921c4575c7371a9caf31f3a3f4127ea6b2efd6e:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGVlN2VjYzViMzFlYTNjZThmYmY2NmEwMTVkY2NkM2RmZjA2NTBmY2FkZDc2ZmNlMDI3ZjdkODFmMmRkNjA3YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2U0M2UxN2MzNDI1ZTY3YzYzNjRiYTkwNWRjMjcxNDI1MjQ4ZmZjOGZmZjIyMzU2ZmUzZjY3YWQ3MGJlN2QwNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTVjNmE4NzRlNWY1OWU1NzFjMTAyZjFkNGM1MjkxMWY0ZGJmNmI0Y2NkMzgwM2NmMzYyYWE3MTAxNTllZjU0NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmRjNjk2MWQyZTk0ZDI3OGRmZjU1Yzk1ODU4ZTE4NmQ3MmM3ZDA5ZDk3NGZjOWM1ZmNlNDI0MzcyMWJlZjcwMSJ9"
+        },
+        {
+          "resource": "repo://libs/evidence-model-session/README.md#L3-L5",
+          "version": "repo-lines-v1:sha256:2b9c56e4dc9533e173f2160e27d21bb1b995f831701c82d00e2a768faa51dcfc:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2NhY2UzMDlkMWQ2MDNhZDllN2FhOWI4MTEzNGIwOTIzYTM3NTM1YzBiOTMwNThkOTllY2NlNDFiODNiMjcyMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzA5MjY0NGQ3ZmIzYWM1Yzc0MWUzOGMwMzUyMWY0NDNjZGE2ZTYyMWZjNDE2ODY0ZDJiMTVlYTA4MDFhODcxMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjcwYjA2ODkxMmQ2OWExZDczYzM1ZjFhYWVmOGRiOWMxZGQ0NjlkZjZjNGEwNTdmZmY1YTM1NmNlOWJmODE5NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjIsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGFiYWIwMjNlYjM3NThkYWI5ZTMyNDk3YjZjMDE3N2FjMjk3OGNiOGMyZDM0YTVhNGVkOGUwOWYyMTBkZDM1ZSJ9"
         }
       ]
     },
@@ -213,250 +81,48 @@
       "statement": "Document changes for commit, undo and redo precede history notifications.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L167-L196",
+          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L183-L212",
           "version": "repo-lines-v1:sha256:bb4e3df3bddf911260999ec73a75f6207227a5fa4d33777e86920d0cd7f51c33:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUzZjMwMTc5OWFkZjA5ODVmNDEwYzUyZDUxMzExZTBiNzU4YzcwYTAwNzJhMTg0MjM1YjI3YjVhODYyZTE2YTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ3NGQ0NGE2YTU0ZDI0MDA5NTExZjEzMjRhNDc0ZWRiNjI1OTM5YjU1N2NmOTI5Y2Y2MjdjNzRmNTI5MDlkZmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhlZWFlNDA3OGZkZGU0ZDBhY2JiMmZiNzM5YjIzZTUzZDEyODkwYzY4YzI0MjIzNGNkNmE1N2ZkYWY1Nzg0MTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA5YjZkOTBiZWRkNTBkYTY1ZjQ0YTkyMzAzMTc0YmRmYTc3NzQzYWFiMzViNjY3NmNjZjA4ZjljYzdjZDljNDUifQ"
         }
       ]
     },
     {
-      "id": "claim_807d5fc4679a4421872e9bd7675fc169",
-      "statement": "listener Set同步顺序调用，抛错时文档已提交，不是回滚，后续listener可能未通知。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts",
-          "version": "repo-file-v1:sha256:cfc8be57ef41044348eee669d1f98401bd681de2557c8b7b40f29d75646977d3"
-        }
-      ]
-    },
-    {
-      "id": "claim_08aad0b44f804b2bbbb60b793314243a",
-      "statement": "选择修复同时处理删除实体和仅删除所选属性，后者清attributeName而保留实体。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts",
-          "version": "repo-file-v1:sha256:cfc8be57ef41044348eee669d1f98401bd681de2557c8b7b40f29d75646977d3"
-        }
-      ]
-    },
-    {
-      "id": "claim_93e2a06516ae469d86366e8d30effdd3",
-      "statement": "关系变更拒绝自引用并校验 plays_role 的端点类型和方向。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/relationshipMutations.ts",
-          "version": "repo-file-v1:sha256:589c13f470d3d687f64cd1ac11a583f073223f935ebe58774b7fbce453e10aa6"
-        }
-      ]
-    },
-    {
-      "id": "claim_bbe4908a1d184e16bb9f250ee7862632",
-      "statement": "Operators execute on isolated drafts and undo does not re-run an operator.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/operators/execute.ts#L52-L70",
-          "version": "repo-lines-v1:sha256:c73d5eb791f42d17c61083fccb8c3782f1f96a17bdc6cba4e8d5039e36d195b5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU3NGY0MTE3YmQ0ZTVhZGYxNGNhYTBjNGM0NzA2YmEzNTAxOTYzNTk4ZTAzZTk2MGE0OWU5Y2M1MTRmYmE1MGMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRlYmUzZDg1NjJjMWZiYzFiYTEzODZiNjMyNzE1MDNmOWU5YjYyYzhhYmEzMmY4MDcyNDUzMmQ0NzJmNzE0YzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNmZWY5OGQyMDkyOWZiY2ZkOTQwYjRmNTAzOWNiNTE0NjhiMTc3YzBjY2YxODY3NWY3YWQxYThjYTY2NDYwNDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYzOGQzOGExZGU4OGE1M2VmNDAxNTVmZDc3NDNlYTkyYTI0MzQwMzk3MzM1YzQ2MzQxMzgxMTVjOTRlNWJlYTEifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L312-L325",
-          "version": "repo-lines-v1:sha256:42727c85f2744b1f59e98b2890ff5638f411d921861f73bda93643a1e602d4fc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmYmFhZDEwYTJlZjc1OTg2OWRjMGJiZGVhNmU0NzUzMGNjMzVkYzRiNzM1OGRmYzE4NzI1MTEzMWQ5YTBjYmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRmYWM0ZTQzNjMwYWJmNjhjM2E0YTc1NzNmZDRjNDMwMDhiYTc5OGRkNzZjMzc1OWVlZWY1M2U2Y2ZmOGQyZTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRkZmY2M2E1OTk4NGRiNWVhMDkzNmY2N2IxNGIwYWY3MTJkODY1NGRlMGMwYWUzYzg0YTA5MWQ4NTUyMjRjNjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJiNTM4NmQ4Njk3ODcxMTZkY2UwYjJhYThmMTU2ZWY2NzQ1OTUzZTdmZTJlMWI4ZDUwMTNiNjcwOGZkOWJjZDYifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_e9f207ee1c4a41bebb06c36dac8e7799",
-      "statement": "Main computes transaction diagnostics and diffs; the renderer replays committed same-turn batches into history.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/renderer/state/useLiveModelBridge.ts#L69-L115",
-          "version": "repo-lines-v1:sha256:3757b98f03256f8aa3fae2f138bc549bc48af0e60384376720cc314f6e3f62e9:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkOWUxMjU0NjQyNTU3NmQzZGVhZThjOWI5ZGJmMTI4ZDVkNmRkYWY1ZDdmZTg1NzkzNDkyN2RlZmZhM2I5ZGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliNjJmNjBkODU5MGE1NzljZjQ2ZjhkNjczNzhjNGM1NzJiOTYyY2VjY2RiOTBjN2E1ZjdiNDJiOTYwNzgyYTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI3YWJiMzU4NGJlZjA0MDk0ZTljNjI1MmU1YWFmMDcyZDIwMGQwNGNjZjdhNWFlNmZkOTgwOGM2MjJiOWY0MWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgyNjExZWNiZjU1ZTVkYjNkMDU4NmZjZjMxMjkwZmViY2NhYjQ4ZDlmZjg1NmYzZGM2ZjlhM2NlMzJjZmM0NzAifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-mcp/src/runtime/inProcessMcpSession.ts#L118-L167",
-          "version": "repo-lines-v1:sha256:215350404d4f4babb6d330fd8a4f83b211eb578311f5d7c2d79c425c522f32f0:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNhM2U0NmY5NDI3NmI2ZjZmNGVkMWYwMmFmNzhiZWY2YTJlZTFjNDM5ZGQ1NTg0Yjk3Mzk0ODMxMzIxNGQyYjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlNjczYWJkNDU3YTk3ZWVhMTdhNjAwNjJlYjBmYWVhNmJkZjA5NDg2OGNjNmI4ZjhjMGViZGEyZjYxZWQ0MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRkYTBhYWVkNDUyMWZmNzk2OTcyZmY5YWIzMDBiMjkxOTZmYzM3NzhlOWRjMGNjMDYxZjQ0OTZiNWZmYjUyNDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYwNWI0NWJhNzQ3N2ExZGM1MzM5OWY4N2E3Mzg5NmEyM2FiMmUyYWE4MDU0ZmE1ZDBmM2FkMjQ1MmZlZWQxZTAifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L238-L266",
-          "version": "repo-lines-v1:sha256:12fcc715b04740697dfbeb628218ca502e1c9794632cda2e0874128e651ff75a:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE3ZDFiN2I2OGU2NTExOGI2MGQ1MjM3OGU1YzdhNGI2Y2U3ZGZjYWRlMWUwODE5ZTcxYmQyZjBkYWEyZmM1MTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc5NGQ4MDg5ZWZlZGNhNTk5NTEwYWQ1MzA5YjNmNDllMjdhY2Q5Y2I1YTRmNjE0MGU0OTVjYmZkNDY3N2Y3ZmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE4NTZmY2ViOWNiMzQxMWQyZDE5ZTZlMWRiNGI4ZDFkZjA0MDY3MzI5ZGFmMTMxMTI1YzkzNTNmYzI0YTQzMGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBmNzMxNjU2ZjdlNmMyMTExNTA1MjQ1OTcwYjVmMDVkNTg2NWI5MGI0NzQ1MmZlNjQxMjZmODFjNjU5YjE3N2QifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_2a18ed6317a54572a462706f362d9efe",
-      "statement": "live bridge 挂载及本地文档变更发布 editorId 和递增 revision；选区或事务重放不回发。",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/renderer/state/useLiveModelBridge.ts",
-          "version": "repo-file-v1:sha256:7461dc954f0888d933725504937ca9ef8676a1adf37ddc2c575c193eb9c0d5e8"
-        }
-      ]
-    },
-    {
-      "id": "claim_5378202300e542c396b3f603305a27d8",
-      "statement": "提示轮发送前等待最新文档镜像并锁定本地修改；主进程拒绝旧修订并保留首个基线，镜像更新使前一份手动诊断失效。",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/renderer/state/useLiveModelBridge.ts",
-          "version": "repo-file-v1:sha256:7461dc954f0888d933725504937ca9ef8676a1adf37ddc2c575c193eb9c0d5e8"
-        },
-        {
-          "resource": "repo://libs/evidence-mcp/src/runtime/inProcessMcpSession.ts#L396-L404",
-          "version": "repo-lines-v1:sha256:af8a5f0f2aa968210108204014162fdb02703bbf2661d5f37466bcc19d03b53d:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWEyNDQxYTg0YmI3NDJiZTFkYWQyZDM5ZmIwYmIxZTc3NmY3ZGVkNjdmODAzZTE3MThiMDc1NDhiMzk1N2UxZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWYwY2RiOTcyYTdiZmI3ZWQyNDZmOWZmNjcyMzg1ZTU1ZjQ5NjhmYzExMDQzZGM1YjY4NGQ1MWRmYTMxZGJjYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2RhMzhhOWFhNzVkOWQ5MzQ0ZjZiOGM3ODQ2ZDAxMGI4NGE2ZmE0NDU0M2Y1ZTk5YmJlMjQ0YTg1ODc5OTMxNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWExY2ZiNzM5MzhmZGViNmFmNTBhYWU1NjU1MWJkNzJiNDNjMjJjODJkY2YxN2MzNTgwZDg0ZDcyZDQ0MmQ3YiJ9"
-        }
-      ]
-    },
-    {
-      "id": "claim_a2b41247066745c99d93a73beefa940b",
-      "statement": "Model diffs include entities, relationships, rules and key data; checkpoint restore writes a before or after document as a new history entry.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/diff/modelDiff.ts",
-          "version": "repo-file-v1:sha256:b45198e15e50b244583bed5944c75d2fd4a9e6e8f1c05570e0756d4030a6ec81"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L353-L369",
-          "version": "repo-lines-v1:sha256:78997c6c310e242d8e123178ae6c038d0fc179b4aca416285f4edd0c8d4e0124:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwYTVlODE2YWFiM2ViNTZmYTExMjhiNGY5YTFlZjEzOGY3NGZkYjcxN2RhOTViMDBjMGRjNDU3MzY4MDJlZWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1NmE3NmZkZjI3ZGUxOGU3OWRjNWU2MDYwOWIxOTg2MTg4ZDc5N2VmZWQ0MGJjMDUxMTlkMDM3MTlkNWZhM2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVjMDNiOTU4ZWE1YWI4MDBhODNiNDAzNGFhMjIzMzM5ZDA2YmMzOTZjZDkyZWU1YjY0M2VlZWM5YTI5MTY1N2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFiNDNkYzAwODE4ZjI0ODU3MzZjMGVkNDJmZDg5ODg3ODhjYzI3ZDQ1Nzg3NDNkOTljOWY5YjdhMWZjNmQzMWYifQ"
-        }
-      ]
-    },
-    {
       "id": "claim_79ae6ef7ba6a47b39f4ae5c1126be439",
-      "statement": "MCP adapts shared registered model operators to the host commit port. Scenario evaluation can read and rehearse without applying a model change.",
+      "statement": "Desktop MCP uses a separate R grant. A standalone --edit binding can request changes but cannot approve its own proposal or undo edits. Inspect an uncertain operation by ID rather than resubmitting.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-mcp/src/server/modelTools.ts",
-          "version": "repo-file-v1:sha256:166231b700bcc58d678ecd4e1d3ed185218fe9c4d2ea81c9ad0eac2e5027036b"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/transactions.ts",
-          "version": "repo-file-v1:sha256:49780366124de3159a982f6ec807d7450f0f0f2c34dc79efaddd813d389f8bc5"
+          "resource": "repo://docs/workspace-layout.md#L220-L233",
+          "version": "repo-lines-v1:sha256:dc2ef3118fbc0ccc8b0b3dfe0eb94b8b629ddec6ae6235de4499c92eae4ea9e9:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNlNDNhYzI2Y2I3ZWU0Mzg4YWFiYzIwMTNjNDZiOWI4NWYxOWU0MGM1ZGI5NTM4NjYwYmNmMmJiNzNlZmY5NGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdjNTkyMTVkNjg5M2JkZTVjNWM5YmU3MjBlOTY3N2M5Mzk5ZDQ1NTMxOTgxMmYwZmIwY2Y1MDljZDRhZTg0YzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJmOGNjYTc5MmQ1ZDM5ZDM4MmViODJlMTFmOTUzNzhmZDliNjA5ODRkNDJhMDZhZjU5OTY5MTRhMjg5YTQ3NWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFjMzMzMjBlMjMwMjA5N2E0ZjhkZTY1MmRiMGU0N2E5OWQxNDM1MTgxNWZlM2I0ZDY0N2IxYjVhYzdhM2RmMGQifQ"
         }
       ]
     },
     {
-      "id": "claim_eccfaa9bf4a74f36975895615f3278d1",
-      "statement": "Browser purity tests reject Node built-ins from both model-core and model-session bundles.",
+      "id": "claim_b5adeb14c7c94044ab336a84f0d9756a",
+      "statement": "A missing baseline or command array is invalid. A revision or digest mismatch is stale. A prepared change still checks writability and the preparation revision at publication; a later edit can therefore invalidate a previously valid candidate.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-core/src/purity.spec.ts",
-          "version": "repo-file-v1:sha256:efa460fd1570d98eb6fb62b2285a131bb178b82cd0720ef21e061b15dc8b791b"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/purity.spec.ts",
-          "version": "repo-file-v1:sha256:5ddeec29cde3c14b4d6d95234dabc5754af15ddff0936692a6a1e916d7cd28ad"
+          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L289-L327",
+          "version": "repo-lines-v1:sha256:f381f3ab0a63b22ab350b3ce1bde442d3e130281dd441e922c97ad51b0400a16:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcyNzliODExNzFiNjQwNjhhMDA0MGUwZDk0MGE2NTZiN2VlMDI5OTRkMGNkNmZkZTY4NWFhMDJiOGRmZjQzN2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFiZjQ2YWEwNDdkOWMyODRjM2YzMTMzMjhhMTJjY2QxYTljOGU3MjllMmRhZmJiNDVmZDlmYThjM2U4OTRmZWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYzMTNhNzM1YjJjNTFhODM2ZGZkZDJhNWUzN2ZjMWEzZmM3N2UyNDQ5N2M4YTc2YmM0MmE0OGQ5OGZhYjUyMzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM1MDNiYTY5ZTUzY2Q0Y2Y3MDk2NjdlMjQ0NGExZmI4ZDdlMTA0MTkzNTVmMjczZDFjODJlM2Y4N2ZhOTYyOTIifQ"
         }
       ]
     },
     {
-      "id": "claim_463228922a184151bb7b07dc04078909",
-      "statement": "Batch fulfillment creation pairs a responsible request with a responsible confirmation or local evidence-role proof slot atomically.",
+      "id": "claim_2389f53ce8cb473ca7081c29c7bb4e0d",
+      "statement": "A CLI model apply array is a sequence of separately receipted editor operations, not one atomic change plan. Changed manual operations queue saves. Runtime checks workbench authorization and actual changes, verifies the save and adopts one undoable checkpoint. Manual and accepted workbench edits share the same editor history.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-session/src/mutations/evidenceGrowth.ts#L122-L149",
-          "version": "repo-lines-v1:sha256:b6c5670cd52809a9a82c0cdebbf263a347369931f000bfeabe9b30ae69c0c7af:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczNDA5YWFjNmYyYzFmOTdhYWYyYTA4YmEyZjc1OGYzNTVkZTM1MDM1MGM5ZDM4ZmZhMzFiYmEwMTc3ZDNmOWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZkMzEzMTJiNzYzZDY1ZTcwZTczNjFhOGE1OTU2OWEwNTM2ZmE3YjkzNTY4ZjFhZTBmOGZjNDQzNTNmMDA5OTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjliMzY1OWI2YTY4M2Q3ODlmYjc5YjdiYTQzMTc4NGQ5ZTNkYmE1MGQ4MjJhYjhkOWMyMzI0MzM2MDAyM2UzNzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk3NzAyNDJiNjU3YzE3NzE4OTY0MmMzMjkxNjRkMWI4OTQ0MTg5Y2EzNzRkZWE5MTk0YTJjOTYxNGNhYjM4YTQifQ"
+          "resource": "repo://docs/workspace-layout.md#L192-L193",
+          "version": "repo-lines-v1:sha256:c8b604f41e5ce9ad4b3af002014158b7fb70e57e35c21e21a9758f0f5901d081:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjA2ZGZjZGVkZWRjZTJmNmUzMjBmN2I0MGY0MzQ3YTAwZTU3MDE1NzgzNWM2YTJiY2RiZTI4NzgzYjliYWQxMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDIyYmE5OWEyM2RmNDQ4NTcwMGU0NjgxOTRlNTE1ZjQxZTMwMGVmZWNkYWE0NzM5MTY3MTc5MzliYjZkNGU3NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTVkZThhNmVmMzkwNDg1OWU1MTRmMzU1NDVjMGU4MzQyZjdhZTgyYjI2MjYxZDM3NGMxYjg5YjdjZWIyODhhYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjgyOGI5NjJlMjVkNjAwODRiYzFjNDU3OWQzOGJhMTYzODA3NzlmYzY3YmUzYmRiNjE4ZjY4NGI1MzNhOTA0MSJ9"
         },
         {
-          "resource": "repo://libs/evidence-model-session/src/mutations/evidenceGrowth.ts#L270-L310",
-          "version": "repo-lines-v1:sha256:dd6d9b3df82495404546d269985b88b9b829b5ddc9f29aa92ddf2e9d6af495de:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjExNzE0ZDVkNDU5ODc4ZTMzOTUzOWZiZDRlMGYxZTQ5NzE2NDgyMzhlMGExNjViMWI3YWEyNjAyM2M3MGRmYWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJjODc3MjNlNDFmNjhiNmFjYWY1ZTc2NTAyNjEzZjIyOTYwOTE5NDU3ZDkyNDJmMjIwNzRjOTU0NmE3ZDEzYzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM3M2IwZGJlMjE4Yzc4NWI4YWY4MDNhOGJlZDBlZWVmNTc3NmUxNTNkM2FjOTFlMzFiYzlhOTJmNTJlYTIxMDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMzMWRkMGY5YTdiY2YyZDQ1NGQ0MmU3MWU4MDE1MmQwMDc3ZjkzNDgwYTJiMTUyOGRiOTUyM2M5MWM1Y2FmYjcifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/src/contracts/evidenceGrowthToolInputs.ts#L127-L145",
-          "version": "repo-lines-v1:sha256:d0d5b3f4c8cf34ffdd6da720361b93742de3cf9887c76a39ac4b9385111d1ae5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMDI1ZmIwYmNkZDBlYjUyYTc5ZmRiNDBlZmE4NDI3MWNiYWZjMGYxY2RlNjc1ZWY3N2I0YjJlYjdmNzA1ZDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5Y2E4OTFiZmY3YWMxZjdjZWFhZTQwZWYwNTEwNjZiZTllZmU0N2I0ZTQyODFlODZjMzE5YmUyYzU1ZWJjZTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdmYzAzYjJiODAyOWNjODhmN2M5NzE5YzJiYmE5YjEyMDc2OTczOTEyY2Q3YWUyY2E4MTg1NjNiM2Q2NWYxM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjczMzAyMmU3OTBiYmU2M2MyMWMyYTM5NzFmYWJmZjMxMjBkNTExZmU4NTMxZGMzN2IwNWI5NWFmZmVhMTMyNWIifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_2e75923c22ab497e992bb87aa48b209b",
-      "statement": "自动传感器另由已落盘的产物流水线调度。",
-      "evidence": [
-        {
-          "resource": "repo://libs/desktop/services/src/artifactPipelineService.ts",
-          "version": "repo-file-v1:sha256:5ff7e3ac353b03ebc0fab264b055a2d204d44c6df4afe343c20a90bea157b78e"
-        }
-      ]
-    },
-    {
-      "id": "claim_125a86961f7942c59cc3f1a6ce085fd1",
-      "statement": "UI dispatch and MCP use the same modeled operation registry; the executor selects parsing and application together.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-mcp/src/server/modelTools.ts#L121-L148",
-          "version": "repo-lines-v1:sha256:a69d774823f297cc027a7bf36e6690a07576bf78dd0b597f7892d330234de1a7:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNmN2U5MTAxZWJlYTA0NzMwNDBmMDJkNWRhYWZlYTM2ZjcxMTZlOGRjMDgwNDE4YjI2NDU3NjEzMGNjOGY2YTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMjUzMzAxYTQxMmM2M2Y3MTY4YjQ3MzBhMGQzOTI4ZmEwYzM3OGQ5ZWNjNWVjM2M5MDMxNDM3ZDc0MmMwMzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJjNjE2OGRkNDk5NDgxNWE2OWJmZjg5OWYwMWMxZTlkZDkxZjg2MTQ0NTg4ODI2ZTY0ZTcyZTI5OWU0NDEyYjMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU4ZDcxMjVmZTAwOTZjZDI4MDliYzk3NTQ1N2QzOGEyNTUzM2QwZTY1NGY3OTdiNGM2Nzg4YWE5MmJkNDYyMGQifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/operators/execute.ts",
-          "version": "repo-file-v1:sha256:a2622218fda478b627d08388f9d275cd095405430eb08602334e74c0426d8368"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/operators/registry.ts",
-          "version": "repo-file-v1:sha256:f53dd155111342d4329343fdcce0cfb8ffb696bce2963c68c12747425d2d05f7"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L274-L310",
-          "version": "repo-lines-v1:sha256:55c7d535fc1f070e67939588a76d6c5617b0bd0fdeb67c159bbbc66dc689be96:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk5ODhlN2FhNzVhMzYxZmZmMzRjMTUzNzYxOGQ3NzcxOTlmNjZkNjI0MGFhNjcyMjg5YWFjOTlhY2FhY2RlYzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1YjkzZDFkMjYwMzE3ZGU3MzUwMzFkYTg5YTVhYjAwMGNhMDAyNGI0Yjc2MDhmYWViNDc5ZDJiZGNmYjEwMDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNjMDBkOWRhYjUwYWU0NDVjNjQwYTRlYmJkMDVhMzg2OGM1NmRmYTIyOTE4Mzk2NWI2OGM1MzkzNzg0OTk2MzkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNhMDQ3YzcxODAxYWM5MDhkZWY4N2ZlNjU0NGYwOThlMDI1OGJjOTZjMzhjZjM3ODQ4N2ZmZjRiMmIzOWQwYmUifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_c0474eb174bc403d9bd57a8149f20740",
-      "statement": "Boundary capabilities and capability-output fields use typed operators; authored primary and breach branches are validated before publishing.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/attributeMutations.ts",
-          "version": "repo-file-v1:sha256:65d7076e13e29968a030a17f822b1bfc5e8b652b381ce606473ac615ea09ed59"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/capabilityMutations.ts",
-          "version": "repo-file-v1:sha256:c9923b7eb27c331a1dcd2b49efae33225f8145cbc8f116c98bea50da79d4658d"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/fieldSource.ts",
-          "version": "repo-file-v1:sha256:c4ff1e2d4ba4063fbfe69fd2d9ff22801199535d2ab6f536e96a828e7d2d32f8"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/storyMutations.ts",
-          "version": "repo-file-v1:sha256:cd27b4850be76ed39aae15235c1301fbc22349931872b72fae6d465018ea5f03"
-        }
-      ]
-    },
-    {
-      "id": "claim_79a7ffde97c141ca8da7083f82ba28dd",
-      "statement": "bind_key_data_source uses AttributeSourceSchema for decision.source when decision.kind is direct, accepting fact, reference and capability-output.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-mcp/src/server/modelTools.spec.ts",
-          "version": "repo-file-v1:sha256:705436e5a6e4a22735e34b8d98c56eb8482cf4d8a60d3a5e9c048c8d63c451b9"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/operators/registry.ts",
-          "version": "repo-file-v1:sha256:f53dd155111342d4329343fdcce0cfb8ffb696bce2963c68c12747425d2d05f7"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/src/contracts/evidenceGrowthToolInputs.ts",
-          "version": "repo-file-v1:sha256:2f69ec6bb68a7a0b36c0e908ef2871503935f19f665cad6ae90c357aeb52730b"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/src/model/entity.ts",
-          "version": "repo-file-v1:sha256:d8ad4dc27ba8f3c6ce2c37d959ee1a37a63138a80567902b2e40d8d4f1fd870f"
-        }
-      ]
-    },
-    {
-      "id": "claim_4452cac5560c4a1d996cf482f989841a",
-      "statement": "Replay accepts external agent or MCP transactions, skips empty edits and extends only a same-turn checkpoint still at the undo tip.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L181-L194",
-          "version": "repo-lines-v1:sha256:1bdff682525ba1d909a15b430bb9b26927afbf4cfb313ae3c24079088154d3b7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZiZGU3YzhiZTg1OWY1M2JmMTgyZWExNWEzNDdlNWMzYmIzMzQxYTQ1MmVjNWQwZDQxMGJlZWFiN2E1ODc5MjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjYWZhMTFmM2E1NjhhZTgwNTlkMDlmN2NhYzczZmZkNTcyZDJiMzkzZWVjNTg1OTIxMDYzNzJkZjEwNGYyMTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE2MTE2YmY0ODZhOTc5YTkwODgyYWJmMjU5NDc1MWM2YzQ0NzY2YTYyMWZmYjBhM2Q1YjVkNjAzMjMzYzA4NDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkwOTUwNTA5MzM5MWU5ZGQyYzczMmQxOGZiZjQ2OTU4ZmRjMzZlZmYwYTEyYjkxYzdmNWNjZjE2MmEyNDc0ZGUifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/session/createModelSession.ts#L238-L267",
-          "version": "repo-lines-v1:sha256:49fbc5dbae64d53d10b79575b80c3415958e6b2fdc896e4205ad7fc99c3d03dc:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE3ZDFiN2I2OGU2NTExOGI2MGQ1MjM3OGU1YzdhNGI2Y2U3ZGZjYWRlMWUwODE5ZTcxYmQyZjBkYWEyZmM1MTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUzOWQwOWVjNWE4Njk5MjVmM2NjZTA2YmZjM2Y5NjQ3Yzk1MzVkNjAxN2Q2OGNmZjE4OGQ1MDhiYzlkMDE2NmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE4NTZmY2ViOWNiMzQxMWQyZDE5ZTZlMWRiNGI4ZDFkZjA0MDY3MzI5ZGFmMTMxMTI1YzkzNTNmYzI0YTQzMGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxMmEzZjgyODhkODA3YTI3MDA5ODQ5MTkxZjFhODdmYzg0NWU3NTM2NDFkYTI5YzI4Mjg1MWZmODZmNjI4N2QifQ"
+          "resource": "repo://docs/workspace-layout.md#L203-L218",
+          "version": "repo-lines-v1:sha256:835ae5753bf8be7a9e2fd326ef4437b021e2cab3850d3659e99cf852bca2d15e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2NTg4OTZkNTUwMGI2OWNkMmUzY2JkNDNiN2ZjMTRkMzNhODBjMDczM2ExNTg1NTE1MzZkMjhhZjkxMjg2MTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4NDViM2VjMzdlM2YxOTNkOTllMTY3ZDkyNGVkNGI5ZTExNjdlODc1NTVmNmRhNmJkMzEyNjIzZjI4ZjdhZmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNkMTU3ZGE2NzIxODA4NmM1ZjcxYWQzYzI0NGFkNWEzNjg4MzcwYmE2NWEwNDg5YjkwNTZjYjQyNmZkMDJmOTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjljY2Q3NWJlZjUxOWI0MWQwM2E4OTczOTA2MDQ0ZjBjZGQxN2Q2ZjY2NmNlYzhmY2M1NzNlZWM2YmQ3Y2E5YWUifQ"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.9.0",
-    "at": "2026-12-14T00:42:48.498Z"
+    "by": "openwiki/0.10.1",
+    "at": "2026-12-30T10:41:30.475Z"
   }
 }

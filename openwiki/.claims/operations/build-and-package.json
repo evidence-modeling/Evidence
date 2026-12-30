@@ -1,276 +1,96 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:944a3269836c55b61aac1e3c66c6dc04a28d3ce1e989235666d4020351919a55",
+  "pageVersion": "sha256:2aec86d824530b58f240e281ddbe4de5003bb4b304820aaf56537fb3494ce006",
   "claims": [
     {
       "id": "claim_567a05d269c14d5e97a102d43a9b3bcf",
-      "statement": "Nx provisions oasdiff for dependent tests. Direct compatibility or raw Vitest comparator runs need explicit setup; Playwright API acceptance needs no browser download.",
+      "statement": "Use Node 22 with the root-pinned pnpm 12.16.1 and Nx 24.2.1. Run pnpm install with optional dependencies enabled: @oasdiff/oasdiff supplies the native comparator. No Go or Docker setup is required. Playwright API acceptance does not need browser binaries.",
       "evidence": [
         {
-          "resource": "repo://ENVIRONMENT.md#L3-L6",
-          "version": "repo-lines-v1:sha256:ddd051ae5f97f501bd3bb7bcc7e7b2ad52ba48aa25e09949a2b3044b7de114ed:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTZhYzEwYmFhZTU1MWI1MWUyMTAyMWRhYTMwMTUwMjJjOWMwZmFmMDJjNjMxYjQ2YWZlMjhhMjdmMWY3MWFkMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDcyYjhmM2E4YmU2NTY0YWVmZDIyNzZkNWQ5Yzc5NjE5MDc1NmJjY2Q0NjFlYzMxOWZiOWE5NDhkMDQ0YTJhZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTQ2Y2NmNjYzNzg5YzFiNmExMDNlMTI3Yjk5ODVkN2EwZTI2NTE0NThmYmEwMWI2ZjAwMDhmMmFlZTk5MTEwNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWY3NGM0M2I4ZWUzOGExNTZhZTQ1ZTgyZjFkM2Y4M2Q4MjAxMGVkOWZiNTRhMjlhZDk0NzFjNmE3ZjZkZWEwYSJ9"
+          "resource": "repo://ENVIRONMENT.md#L3-L10",
+          "version": "repo-lines-v1:sha256:6c61bc3ef7b539a1ebe9789371ee5f921149b1c2b374918f1eda24416db1737c:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTZhYzEwYmFhZTU1MWI1MWUyMTAyMWRhYTMwMTUwMjJjOWMwZmFmMDJjNjMxYjQ2YWZlMjhhMjdmMWY3MWFkMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDdjMDZjNTYxZDVjMzI3MzQzNjg1MjY4YTQ2YjMzOTFmMzk5OGVlZTg5MGQyYmU1MWYwZDIxY2M0YTUzYWU2ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTQ2Y2NmNjYzNzg5YzFiNmExMDNlMTI3Yjk5ODVkN2EwZTI2NTE0NThmYmEwMWI2ZjAwMDhmMmFlZTk5MTEwNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDYzY2E4YWUwNjZmNTRjODc4MjIxZjM1ZWY1MDcxNDMxYWRiOTBmODZiNzc5Yjc1MjE1ZDNiMzhjYTBhY2I1MiJ9"
         },
         {
-          "resource": "repo://ENVIRONMENT.md#L88-L100",
-          "version": "repo-lines-v1:sha256:ff99e9e1a51391152f140d10061f7d9247d5c96fd9014a822706661f4cc938bc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhYzkxMzkxMDQ1YWFiYzhkNmQ4MGJjZGU2Mjg3M2E5NzBlOTZkZjk5MDNhODlkNjFkNzk1MTg0MTgzOTY3YWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRmM2QzNjA0YmFlOTNmZDM3ZDc1ZmUzNjFhYTI2ZDVlNDEyZjgyMDljNTM4NjFhYTkyMmIxZTdhNjBmOGUxNzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFjNmQ3ODVmNWM0ZjVhYWVhMDk0ZTcwMTVmYzE2NDEyNjQwNWYzMjVmM2ZkYTI0MjQ3ZWE2MWIxNTU4Zjk2OWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA3MzFmMzI4YTZiM2U0OTAwMjg2YjlkMTUwNmU5ZmVlYmFhYzNmOTI1ODQ3ZWE1MjFjNTllZGYxNGFkY2MzNWYifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_85547394beef40fa9a8013a860c10150",
-      "statement": "Workspace settings use a hoisted linker for Forge, allow the required Git subdependency, and explicitly gate lifecycle scripts and Pi SDK release-age exceptions.",
-      "evidence": [
-        {
-          "resource": "repo://pnpm-workspace.yaml",
-          "version": "repo-file-v1:sha256:29003e38b5ebffd91be4fabde3af7ff116dbbe96a591eff775985e0a5a13b8c8"
-        }
-      ]
-    },
-    {
-      "id": "claim_03967a4415be44018db98eb14b0ca4be",
-      "statement": "Nx infers build/typecheck, lint and test via TypeScript, ESLint and Vitest plugins; tests depend on upstream builds.",
-      "evidence": [
-        {
-          "resource": "repo://nx.json#L32-L68",
-          "version": "repo-lines-v1:sha256:9639519a0623ae1ae286c86b8bb890787b6efbe0e6da839b14788713732f058b:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc5NDY5YzkxZTViNjgyZjYxZWJiNjgzM2FmZjdhZmE2Y2JlNTdiZTZiOWNhNzQ2NWU4MmZlNmYzOWFmOWVjYTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFjMmYxMWMxODk2YTY5YjA4NmU2ODRkNGU4OGMwOTRiNjczYzU3ODNiMTdlMDZhYTQzYWUxODUyZGI0ZTJjNWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZiNGFhYzZmN2Q0MzE5MDQzMTdmYzQxNzM2NDRhNWZiZDUxODY2YTA0N2EzNGI5ZjQ1MDk5ZjM3NjMwNWVmNTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg1ZmZhMzAwMGE2Y2E3Y2I4MGU1ZTI0NDkzMTI4YTYzM2RlOTI3MGQxYTczODRiYWJmYjk3MTA0MjEyMTJiY2UifQ"
+          "resource": "repo://apps/docs/en/reference/cli.md#L247-L251",
+          "version": "repo-lines-v1:sha256:1e4d65a6d1954ed1de41493a0cfaa71f274eab00eac8764501c2bf75f7b90024:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzI1NDE0MGQzZWNmY2VlYmMyMTk0MTI1YWIzOTJiNjJlNjJhM2M0ZTliNzU1OWZlOTAwNTEwODI0YWU5ZjUyNiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNGIwOTdiZjAwZDVhMDEyYzE3YjlmMjgwYTA5NzEzZDhhODMyYWMyOWNmMzExMTM5MzUzNTdmMWNjMWMzNjI4NyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzdkOWQ2OTQzZDY2OGM0ZmVkYmQ4NmQxN2UzZTc4N2YxZDY5YTE0NDc5YjVhMWQyYjQzNGRlYTgzMjlhZTVjNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2JmOTRmODk2ZDRiNDYwMGY5YWVhYjFmODViOGNiM2EyYjA1NGYzYmI3ZjUxNTgxMGRiYWQzYTMxYmU5NzY1NiJ9"
         },
         {
-          "resource": "repo://nx.json#L81-L86",
-          "version": "repo-lines-v1:sha256:325a15b7077dd7289da9032803ceec175fe4ad0002e30a400e695fe8f347cfd2:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmE3Yzk2ZjUyYjM3ODE1MDM4MjliMTMyNWJkZWFjZjMxNTc0NzRkNWE3Y2QyMDU0YTJkYzU1ZjUxODk2ZjUxMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDg5M2Y0MGUzNzgxZWI4OTZjODJkMDQ2YTA4MDY3YTExZTM1Y2RmMmYxZGZhZjI2ZmVhOTBiOGRiNjY3NjQxMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmZkOTdjMjQ3ZWQwMzIyZGJjZTE4MGVhYThiMGZmMzZiMGQ1MDU1YzAyODhkNDVjZDEwYzJlODg4NTlmMTkwZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzY0MmI4ZDZmMDBiODc1MDVkMjhjZWQ2OTNlNmZiNzVlN2Q0MmJmNjdlZDU1MWJkNjk0YzYzYzY2NDU3NDI5ZSJ9"
+          "resource": "repo://package.json#L44-L44",
+          "version": "repo-lines-v1:sha256:3942d91b97a6cd05216da0261922741659bfe626d49596334f82ad8bcfde0f91:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzk0MmQ5MWI5N2E2Y2QwNTIxNmRhMDI2MTkyMjc0MTY1OWJmZTYyNmQ0OTU5NjMzNGY4MmFkOGJjZmRlMGY5MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzk0MmQ5MWI5N2E2Y2QwNTIxNmRhMDI2MTkyMjc0MTY1OWJmZTYyNmQ0OTU5NjMzNGY4MmFkOGJjZmRlMGY5MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTY1ZWYzMzM0YjczZGFmZDA2ZWYwNjAxZmEzOWNmNjE2ZGRlNzgwMDgwM2ZlYTBlNjU5NTgyNzU0ZmNkOWVlOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2UzZjc3MDY3Njc3MWRjMGE3NWUxYzlhZTI3NTc2YTFmZjRiMDYwMjczZjlmZTZkNjk3ZjRlMDMyYWMwM2QyZSJ9"
+        },
+        {
+          "resource": "repo://package.json#L76-L76",
+          "version": "repo-lines-v1:sha256:071627c9c98b239c41f7abc1def3d7e045ac78ae55d44be9b0b4fc1f0e74a5be:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDcxNjI3YzljOThiMjM5YzQxZjdhYmMxZGVmM2Q3ZTA0NWFjNzhhZTU1ZDQ0YmU5YjBiNGZjMWYwZTc0YTViZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDcxNjI3YzljOThiMjM5YzQxZjdhYmMxZGVmM2Q3ZTA0NWFjNzhhZTU1ZDQ0YmU5YjBiNGZjMWYwZTc0YTViZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzlkYTA3YzJiYWE4MzIzYzQzMTM2NzAxZmYyMzBmMTI1MGEwOGQ2MTcyN2M3OGVkNTJjMmZjN2RkMTAwZGQ5ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjMwYzU4MTA4NDhmZjFmZmVlZTliOWJlNDJmYjgzMjQ1OGZkYTYyY2U1YzQxZWU4MGFlYTI3M2FjY2E0MmFiMyJ9"
         }
       ]
     },
     {
       "id": "claim_2308ba6974a9490681deb937e6e3454f",
-      "statement": "The @evidence/source export condition maps to sources and TypeScript customConditions selects it before dist.",
+      "statement": "Set @evidence/source in TypeScript, bundlers and test runners. Otherwise a local import can resolve to an outdated dist build. Use package names in imports but Nx project names for targets.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-core/package.json",
-          "version": "repo-file-v1:sha256:19437e2d0858365fbd799c4b8f0323c2acef825ecaebec1285eab0adb7fd876a"
+          "resource": "repo://docs/workspace-layout.md#L134-L154",
+          "version": "repo-lines-v1:sha256:8847c981b9624fe1fb1897bc02b18a0a0a000f5e1f5deeed0f096055580a7391:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczMjJjYzA0NmExYjdjOGY3ZDU4NmYxZmI0NjM5Y2MzNTYyYzJmZWY0MzVkZWIyYTMwYTE3NmVlODkzMDE1N2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliN2ViYjVkZTE2MmJjMWVlNDdmZjQwZTU2YTk0MGE4ZTljYzQzOWEwM2I0MmU1NTE2MDBhZDlkYWY5YzQ4NWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRjZWY4NGIwMTg3YTYxYzIxM2YyZjBlNzdmZWJiMGI2YTRjZTIyZTc3ZWU0ZmYxZTA1MDg3NzNhYWE0MDIyM2MiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVmYTQ5ZGZiMWQwYjJjZDJhOGZkYTg4ZTRiNmQ0NzViN2M5YjQ0NGZmZWRjNGY2NTQzYzNjYWM2ZDMyMTg4NDUifQ"
         },
         {
-          "resource": "repo://tsconfig.base.json",
-          "version": "repo-file-v1:sha256:fdf323a30b7bf7a7751e45d4f43a07876bb72959640eb6db92fb7e69338e12a9"
-        }
-      ]
-    },
-    {
-      "id": "claim_92a9e851c42344dcb2eff6ed3e1fab8c",
-      "statement": "Shared Vitest presets select source with Node or browser conditions; desktop config also provides explicit SSR conditions.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/vitest.config.mts",
-          "version": "repo-file-v1:sha256:21ab7be75c9108a25f7cebf24016e38be631d2a5d617c5ce8272e3a70082f44e"
-        },
-        {
-          "resource": "repo://libs/evidence-model-core/vitest.config.mts",
-          "version": "repo-file-v1:sha256:e2dcc22c632bde52c91710ccf78abbf4f4550f16c22372eddbc25067736e79e3"
-        },
-        {
-          "resource": "repo://tools/vitest/project-config.mjs#L32-L60",
-          "version": "repo-lines-v1:sha256:6d578038257ef29baab1fefa934a27482bab4deb6bb522a140c261892b07871f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUyY2Q3MjE5ZWQwY2YxZmZmYzRjZDk4ZGVkODIxYmQzYmM0M2IyYTQ1NGE1NTdhYjlhMmM2YTlkODBlMGMwZTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEzZmI0ZGUzNjNmODE5ZDg4NzlmN2M3MmNiMWRhN2U0NWY5OTIzZDZjNjI2Mzc2Y2Y0ZjlhYmNkOGZiMDUxMWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNjZTE2YTExMjU4OGNhNmQ1ZTEwZTkxM2JkZGEyZThmMTQwNTZkMzhkNzVlZTk3OWRjN2JmYzJmOGE1Nzg2NmEifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_6d3a6f0b55984b848a11836e784b1561",
-      "statement": "@nx/enforce-module-boundaries allows type:app to depend only on type:lib and type:lib only on type:lib, which is what stops a library from importing the Electron main process after the hoisted linker made undeclared imports resolvable.",
-      "evidence": [
-        {
-          "resource": "repo://eslint.config.mjs",
-          "version": "repo-file-v1:sha256:047bc3d9417bc85159dc109c82db5cb41bf276edebc8c018d89af598fe906236"
-        }
-      ]
-    },
-    {
-      "id": "claim_336f26abf8494289ae4f9195ad46f878",
-      "statement": "desktop project.json 定义 prepare-oasdiff、build、package、make、verify-packaged 与串行双 tsc typecheck 等目标；forge-run.mjs 在打包前先调用 oasdiff setup 将对应平台可执行文件暂存到 resources 并设置 FORGE_OASDIFF_DIR。",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/project.json",
-          "version": "repo-file-v1:sha256:9b5fef2d72aa79c02780c8d9a46bb551dbfb333c97ff8117a4b3294d6704bccb"
-        },
-        {
-          "resource": "repo://apps/desktop/scripts/forge-run.mjs",
-          "version": "repo-file-v1:sha256:d7c213e0fd04b8059e35448e3b78c43643f3398592bc0d8c0cab9abb1ceb5123"
+          "resource": "repo://docs/workspace-layout.md#L166-L172",
+          "version": "repo-lines-v1:sha256:fa6a2960dad174f3ee62762ffc940a9dcdf6e8c04740573fa6df026eb0d7d430:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDI1ZjdmYmQxOGYwZjU5NDAzNjQ3MTM5ZjNkZWVkNjljM2ZiNzJmNzU2NDhhYWM4YjI2YjRlOWNmNTQwOTlkYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWJiMTYzMTMyNzc1NTUzMDY2ZmNlZjJlZTMwM2U1MDA1ZjIzOTgxNDJmNDRkYmZhOWQ5MTRiMmU4ZjQ2YWQwMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTJhOTQ3YTNkOTZjYzFlODhjMjdkOGVjY2JlM2I3ZmNlYmQ1Y2NmZjQ4ZDJiOWY2NDMyMjJmYzdjZDBhN2FlNCJ9"
         }
       ]
     },
     {
       "id": "claim_66e690a6fe8143baaf7529a4b3aea689",
-      "statement": "Forge 使用 asar、main/headless/preload/main_window 入口与 Squirrel/ZIP/DMG/RPM/DEB；存在 APPLE_ID 与签名身份时启用 macOS 签名和 notarize，postMake 使用 stageMakeResults 归档产物。",
+      "statement": "nx build desktop bundles main, preload and renderer through Forge. Forge uses ASAR and ships the staged CLI host as an extra resource. The packaged host is verified before distribution. Electron supervises the CLI over stdio and passes model configuration over a private channel.",
       "evidence": [
         {
-          "resource": "repo://apps/desktop/forge.config.mjs",
-          "version": "repo-file-v1:sha256:bfc99133a2eedbf3220ef1fdfef1115b47a27a79da900632fa89f8612f0895fa"
-        }
-      ]
-    },
-    {
-      "id": "claim_6350a203867246709e9d5c139f688533",
-      "statement": "The main Vite config sets rolldownOptions.platform to node so import.meta.url survives CJS output and createRequire works, and preload pins the emitted entry file name to preload.js because Forge names bundles after the entry.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/vite.main.config.mjs",
-          "version": "repo-file-v1:sha256:f5c59643b6c1fb5d1259f6221f99f03758ee6988ef5d5978806cb81c39f7b5a9"
+          "resource": "repo://ENVIRONMENT.md#L151-L157",
+          "version": "repo-lines-v1:sha256:2b91fb21295259856ddc0568f5a3997b5bb7b409e615353cf0d0adb6ad6801c3:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWM5YzlhZGI3OWIxZDk2OWYxYTIwZDY4NzYyMjFlNjFmZTU1MjhmZmM4MmU3NTIwMzI1OGRkZmMxZjVhZGY2MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODhhNmQwNTdhZmQxYWEwZDg0ZGQxZTFmMjhlZTM3ODAxYmU4ZGFlOGFhZGRkYTc3ZTYwYmZmYjI3YzA3MTZmYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiN2ViOGExZThkOTM4ZWQ0NjU4NGNlN2I5MWQ5MmIxN2I3NmZiNDU3OTVkZDEzYjA0MWJlNzk0NjExYTk0NjZlOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWJiM2M1MzFlNDBjNzJkNTNlNGNjZjYzMDkyYmQ1Mzk0NmE4YzA2NjgwNmU1MjMwMjIwMjlhYTI4MzcyNjljNSJ9"
         },
         {
-          "resource": "repo://apps/desktop/vite.preload.config.mjs",
-          "version": "repo-file-v1:sha256:0d84737fd08e33e0d0894334f7a68060e0476584ca9a7e31abbad4e332b7242e"
+          "resource": "repo://apps/desktop/forge.config.mjs#L50-L59",
+          "version": "repo-lines-v1:sha256:88e004feed2d6e9c6bc095de7b22ae9b6de238f8156861949725c9acfb9c34bc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE3ZTkzYTBkNmMzNzE1NGM2OGExMjJiYjkyM2I1NGY2NmVlNWNiODM0NDliOWViNGIyZDQxMjg4MGJiY2NjMjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmYmYzZGIwNDIwZWY4OWY0MjgzYjY2MTgwYWMwMWI0Y2MyZDVhYzE4ZTYyYWIwMzJiMTgyODk4YmJiZTJmNjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAwYzVlY2Q1MWJmMDBjYjA5NTdkOGE2NWZjZTU5MzQwNTRjM2FkODA5MDNjM2UwMGY4MjBiYWVhNGQ0MWNkNTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNkM2Y3MjQ2ZTI4ZDAzNmEwYTQ0ZDg5ODYzNTY0MGViNzdiN2IxZTlmZGZhMTNiMzYwZDIyOGE2YTVkZjFiNjYifQ"
+        },
+        {
+          "resource": "repo://apps/desktop/forge.config.mjs#L94-L110",
+          "version": "repo-lines-v1:sha256:ee600ec4a23635136bc8eaf7a1b18fd088f2890318cba5217528f4e0be3dbfff:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE0YzQyNzUzYjgzMjZiMDUxZDA5NDg0YjgwNmY4MWJjODg5MGYwOTQyMmQ1YWJiZGI2MjVmZDQ4ODJkMjY5NmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjMDY5ZmE1MDU3ZTkwOGQ4ZWFkNmJhZDQxZjFlNzU2MTUxZDQwYzEwYjQ0ZmRlNTlhYWIxN2I0ODg0MzA0YTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI1YjAyYjI4ZTNjODg5ZmNhYjE5Y2FkZGVlYjAxNjZkNmI2ZWI5MWU1OWMzOTNlODZlOTU0ODNjMGYyYzQ4MDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM4NTRiOGQ4MWNkZTQ4ZTZlMDcyZTYxMTViY2QwZTQyMGI0NjQ1MGQzN2IyYzRiMzFiZjAzMzNlMDc0MTc3NmEifQ"
         }
       ]
     },
     {
       "id": "claim_0e1b7fd9c34d400db2def9f076d9394c",
-      "statement": "release-desktop 工作流按 verify -> prepare-release -> 四平台矩阵（darwin-arm64/x64、win32-x64、linux-x64）打包并运行 verify-packaged 冒烟测试，再进入 finalize-release 生成校验和发布 GitHub Release。",
+      "statement": "Desktop and CLI tags advance independently. A shared-engine change requires publishing the CLI first. Public desktop releases verify the paired package version, checksums and host identity; installing a terminal CLI cannot change the embedded host.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/release-desktop.yml",
-          "version": "repo-file-v1:sha256:baea9edf2be63f149bf59f2d98509a156e42b3a161b931faef639fe91050bc40"
+          "resource": "repo://apps/desktop/README.md#L214-L230",
+          "version": "repo-lines-v1:sha256:e6a9ab0f46b318efb944febec153553d04fadc707f86d2c75011ac1918cc1bb4:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwY2EwMWQxNWU3YzllMjMzZTEwOGViZjdkZWVhZmM1ZDVmYTIzNTdjNjFlYjFmZmY2MmJlYWZmMTdiMjBlMjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYxNjg3Y2Y3NmE0Njk2NTJkN2JiMGQyNGQzZjA1MmVlYmJmOTg2ZWU3Y2RhOGI2NGYwY2MxN2U4NDY2YWMyOWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYwYTU1ZmFhODUxMDkwNTYyMTAwMGQ4YmI3ZmViYTVhYTVjOWIwMzY4MWQyMWJmOWNlNDQwY2Q4MzFjZjlkZjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQyNDk0ZGFlMmJmMTNkZTc3NjVkOWJmMjYxNTZhYjk0MGE3NjI0MzU1MDQ3Yjk0YzMzZGQ5Mjk2OTRmOGZmYTUifQ"
         }
       ]
     },
     {
       "id": "claim_33a144fa53d04b519982f70694598700",
-      "statement": "pnpm 工作区包含应用、领域库和嵌套桌面库，使用根 lockfile 与固定版本工具链。",
+      "statement": "Runnable projects live in apps/; libraries live in libs/. Package manager settings belong in pnpm-workspace.yaml. Declare runtime dependencies where they are imported and use workspace:* for local packages.",
       "evidence": [
         {
-          "resource": "repo://package.json",
-          "version": "repo-file-v1:sha256:a28550f18a5fcef68b4e717ca6c9d0bc72038943de714af64c4db279d616a11e"
+          "resource": "repo://ENVIRONMENT.md#L140-L145",
+          "version": "repo-lines-v1:sha256:b966ef38757872d1db457d50d7f68422950f6b9db119c7618646d087425a8586:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODFhMGY2YjY5ZTBhOWIzMDY0ZmNkM2ZlZTJmYjAyMTQ2MTJmNmZlYmU5OGVmY2E2OTk5NmRiNWZlOTdiNGZlNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOTU0NGM4MmRhYTk5MzA3OTA1NDQ2MjI4ODJkMmNkNmExYTRlNjQ1MWZjY2I3YjhhOTJkYjNlOTlkMjgwOGEwMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTA5ZTRkOGU3MTdhZWQyYmQwODkwMDFiNjI3MTMyOWZmODJiM2EzZDlkMTM5MTA3NmQ5OWQyNjYyYWJjZDFmZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTJmMjFmMDA2Mzc5MWE4ZDgyZmFlMzBhZWU1OTI3ODg5ZGIwOGExZDI5OWU2YjAxNDRiODhkN2RhNmEwMmZmZCJ9"
         },
         {
-          "resource": "repo://pnpm-workspace.yaml",
-          "version": "repo-file-v1:sha256:29003e38b5ebffd91be4fabde3af7ff116dbbe96a591eff775985e0a5a13b8c8"
-        }
-      ]
-    },
-    {
-      "id": "claim_23734e02d4c44c2db069d75a2ad103bb",
-      "statement": "workspace-layout 记录应用、桌面功能、共享工具与验收运行时的依赖边界，CLI 作为独立应用组合库。",
-      "evidence": [
-        {
-          "resource": "repo://apps/cli/package.json",
-          "version": "repo-file-v1:sha256:6495881418b63d9425bbcdc1ac53b25c2c553298d67302125e718d427fa8bb50"
-        },
-        {
-          "resource": "repo://docs/workspace-layout.md",
-          "version": "repo-file-v1:sha256:320b62adf67533ad1d65f3782b3428898fe02c6a5172c35bdc7436059b62af80"
+          "resource": "repo://docs/workspace-layout.md#L99-L113",
+          "version": "repo-lines-v1:sha256:df77db14f1a38d4a3ec32e7c644286901e43b1926e4a78b210fb1f9db9ccc616:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlNDU3YmZjNTQ1YzUwY2UyMTkyZDVkNDE3NzZjM2ZhYTBhNTczMTIwODYxMzE5Y2JiYTRmMThhMjRhY2MyYjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVkYmUzM2I2YTJkYzMwZGEzYWJjZDA0MjBiMjU4OTEwMjE0OThmNTUyNzk1OTYyNzBmOTA1MjIzZjQ0YmZmOTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjViNzlmMTQ0ZTE5YjNhMGViMWFmMDFlODhhNjg2YjM5MDFmYzNiNzU5ODg2ODM5YzBmMzc5NDVlOTUwNjg5NzIifQ"
         }
       ]
     },
     {
       "id": "claim_b471ed6e05f746beabf877475ac56ad5",
-      "statement": "边界由type/layer/platform/surface/scope tags决定，包含cli scope/app，browser-safe子入口仍是特例而非Node root许可。",
+      "statement": "Nx and ESLint enforce layer, platform and scope direction, including the browser-safe boundaries of Node projects. Check actual dependencies with pnpm graph, synchronize TypeScript references with pnpm exec nx sync and regenerate changed JSON Schema contracts with pnpm schemas:generate.",
       "evidence": [
         {
-          "resource": "repo://apps/cli/package.json",
-          "version": "repo-file-v1:sha256:6495881418b63d9425bbcdc1ac53b25c2c553298d67302125e718d427fa8bb50"
+          "resource": "repo://docs/workspace-layout.md#L173-L186",
+          "version": "repo-lines-v1:sha256:22c3247c3cd8736fd0e3f872c3afa339b3bc45fe522164dcb9c2c25b2b3f0e74:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjZjAyYWZjYTA2NjVmYTBhNjE4NjY1Nzg4MTE4MTQ4MjI0ODU2NjRjNmM0OGNiNTZlZGVjMGEwODE5OGZjYTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxZmVjYWViZDY2YThmOGYzN2E0N2UzYjBkZTI2MTcxYTQ2OGI0NTllMjY2MTk3OTVlZjI5OGYwOWE0MDRhODgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgwMzVkZjU3MDk4MzAzYjk3NmExZjk1MjFlOTQ4YWM0NTVkZmI0ZDI1YTkwY2YyYTAxYWY1OWVlNzc4OWJiNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxNjAyMzNiYTczZjY5ZjlhMzYwNzA1OTM1NTA4NmRkMjExNTgxMzA5NWI4YjRkODdhMTcyZjk4MTVjZDFhMzUifQ"
         },
         {
-          "resource": "repo://eslint.config.mjs",
-          "version": "repo-file-v1:sha256:047bc3d9417bc85159dc109c82db5cb41bf276edebc8c018d89af598fe906236"
-        },
-        {
-          "resource": "repo://libs/evidence-agent/package.json",
-          "version": "repo-file-v1:sha256:bdaec7d6c87a6ff64ec2cfee71df221e3eea9cd67a82ae8aa4747edb780d183f"
-        }
-      ]
-    },
-    {
-      "id": "claim_e7045d5663a44f37ac67c66dca2b342f",
-      "statement": "Project lint presets enforce dependency declarations despite workspace hoisting.",
-      "evidence": [
-        {
-          "resource": "repo://docs/workspace-layout.md#L70-L88",
-          "version": "repo-lines-v1:sha256:e12e26e4228c025c1235243fc1a6fe4ae27a481bc80934ddc26c9ba49e552258:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlkMGFkOGMyOWJlNTBiOWY1NWViMTQ0NWMyNzg0MGJkNmZkOTk4ZTA2ODkwZGNjYTk1MmIxMzY1NDNkMGE5NGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4Zjk4MzZiY2Q0NzlhOTM1M2IzYzZhMmRjMzc3ZTIzNDUyMGMzMzM4MjkzNjRiOTNmMzRmZWUxOTEyZDg2NWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJmNjViZjM4ZTc3OTFlYzcwZjM4ZDM5MTBlZTBiYzAyYzE4NjMyMTgxZWNlN2Q1MDU1MWFhMjA4MTIxMzlkMmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU0NDZmMDhhNTQzNWU3ZGY4MjA2MzJkNzRmYTJiM2Y0Y2JhM2FmODM5ZGM1NTBmYmE2Y2YxMTE0ZTEwOGY5MDAifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-api/eslint.config.mjs",
-          "version": "repo-file-v1:sha256:99f074913b087963e1c70db07ec2013e1a31d5b9e08270793b8221faeaa8d5c0"
-        },
-        {
-          "resource": "repo://tools/eslint/react-browser-project.mjs#L1-L24",
-          "version": "repo-lines-v1:sha256:3412c42f641f3d50fcee4fafa9aeefe58d78ba221b9eeb5116e16258483ba3cd:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJkYmY0YWEzOTcwYmE1NjczNTIwNzY5NTUzMWE2MjIwMDY3MDk1NzFiM2Y1YTdlZjg1MzYzN2U2ZDdhODY1NzIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg5NDE5MTE5Nzk5YTUwNDVmOWY5OTkxY2YxZjkxMGE0OGZjYmNlNDU4MmRlMDE3NmM4MzJhNjRhYmM3ZmYzNmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNlZmExNzAxYmE4MjNiMDE3MjI4MWQxMDI4OGNiMzUwOGI0OGM0NTdhZGUzOTIzNzQ4NzBlMTVlYjk0OTI0ODEifQ"
-        },
-        {
-          "resource": "repo://tools/eslint/standard-project.mjs#L1-L20",
-          "version": "repo-lines-v1:sha256:4b3f1856bdb9dac8d3d1fc8d46a6b44cc03acf5bc779c7153aa59f1358627d59:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0ZDE5ODIzNzlkOGE3ODE0NjcwZDQ4MGExOWVlMzZlOTRkZjU3MGM4YzFhOGM0MTAwMGVmNGRiZDI5YWJmMWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlNjczYWJkNDU3YTk3ZWVhMTdhNjAwNjJlYjBmYWVhNmJkZjA5NDg2OGNjNmI4ZjhjMGViZGEyZjYxZWQ0MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM2Yzg4NmE2NWQ0ZmU4YjY3ZmIyYjYzYzIwMmE0OWE3OWMwMjg4MTAxZGJhOTEwYTA2NWE2NjJlMWQzZmY2YWIifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_216c5f5bb606410b813752d1ead9ba8d",
-      "statement": "nx.json lists tools/eslint/**/* in namedInputs.sharedGlobals so an edit to a shared lint rule invalidates cached lint results, and its production input excludes specs, eslint configs, tsconfig.spec.json, test setup and src/test/** so test-only changes do not invalidate production builds.",
-      "evidence": [
-        {
-          "resource": "repo://nx.json",
-          "version": "repo-file-v1:sha256:a47a1c2eecece23317c5aed42dea24616113c94f1d35c6d71c3c4c0491df32ca"
-        }
-      ]
-    },
-    {
-      "id": "claim_dc97bb5e0738443d89ea04a6dfe4db95",
-      "statement": "desktop build 通过 forge-run.mjs package 执行 Vite+Forge 打包（输入追踪 tools/oasdiff/setup.mjs 与平台/架构运行时，Vite source condition 读取 src 而不等待 lib build）；make 与 verify-packaged 完成安装包产出与冒烟验证。",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/project.json",
-          "version": "repo-file-v1:sha256:9b5fef2d72aa79c02780c8d9a46bb551dbfb333c97ff8117a4b3294d6704bccb"
-        },
-        {
-          "resource": "repo://apps/desktop/scripts/forge-run.mjs",
-          "version": "repo-file-v1:sha256:d7c213e0fd04b8059e35448e3b78c43643f3398592bc0d8c0cab9abb1ceb5123"
-        }
-      ]
-    },
-    {
-      "id": "claim_7fe3832f553e4c3e92c53a1d0bb10889",
-      "statement": "Forge postPackage 钩子核验 resources/oasdiff 二进制与 LICENSE，以及 app.asar 内 main/headless/preload/main_window 入口、starter-models 与 libavoid WASM 精确字节。",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/forge.config.mjs#L77-L146",
-          "version": "repo-lines-v1:sha256:3a4f66c3d81dcdbe098c6e50cc323308371f7b92c53bc0e71af6e88afeb91a56:eyJzZWxlY3RlZExpbmVDb3VudCI6NzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4ZmI4ZjdmMTk3MzVhZjI4ODNmODJiOWJjYzEyZmNjM2I4NTU5M2EyMjlhNjY2ZjU5YTk5YjcyNGY5YjFjMzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE1MzQ0ZjU1NGVjZGQzZmFlMDVkOGQ1MThjYjNlM2E1OWNmYTA1ZTJmZjgwY2JhYjVlYWJhMzVjZTY5NWQzZWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVkMGY3NWRkZDBjYmU4ZTU3ODUzNGU5M2I2YzUzZTM0YWE0MjE5OWU2MTk2ODI2N2VhZTg5NTE4NjY0OTZiMzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFjZDBhOGM0ZTkyYTc4MzIwNTBjZTljZDllMDM1YTM5OTZmMjQ3NGNmZTYyNzgzOWM1ZDkxMWU1ZGU3ZWRjMmYifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_0bbcd231e18947418c209b399ab06312",
-      "statement": "The main Vite config must set rolldownOptions.platform to 'node' because Forge's Vite plugin emits CJS without build.ssr and Vite 8 would otherwise turn import.meta.url into undefined and break createRequire, and the preload config pins output.entryFileNames to preload.js because Forge names bundles after the entry file.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/vite.main.config.mjs",
-          "version": "repo-file-v1:sha256:f5c59643b6c1fb5d1259f6221f99f03758ee6988ef5d5978806cb81c39f7b5a9"
-        },
-        {
-          "resource": "repo://apps/desktop/vite.preload.config.mjs",
-          "version": "repo-file-v1:sha256:0d84737fd08e33e0d0894334f7a68060e0476584ca9a7e31abbad4e332b7242e"
-        }
-      ]
-    },
-    {
-      "id": "claim_0a64e80973344e2d91fa09eaffeb4e32",
-      "statement": "构建 CLI 后，根 evidence 与 inspect/export/diff 快捷脚本均运行 apps/cli/dist/cli.js；typecheck 通过 Nx target 执行。",
-      "evidence": [
-        {
-          "resource": "repo://apps/cli/package.json",
-          "version": "repo-file-v1:sha256:6495881418b63d9425bbcdc1ac53b25c2c553298d67302125e718d427fa8bb50"
-        },
-        {
-          "resource": "repo://package.json",
-          "version": "repo-file-v1:sha256:a28550f18a5fcef68b4e717ca6c9d0bc72038943de714af64c4db279d616a11e"
-        }
-      ]
-    },
-    {
-      "id": "claim_3479e8540a544e0297effd395dfb9028",
-      "statement": "browser-platform 规则拒绝 Node builtins 及 API/acceptance/Agent 的 Node roots，只允许明确 browser-safe 子入口；每个 browser 项目须导入规则，tag 本身不拦 builtin。",
-      "evidence": [
-        {
-          "resource": "repo://libs/desktop/feature-canvas/eslint.config.mjs",
-          "version": "repo-file-v1:sha256:65ca581b661d3827a6727b2a513880b3ac0e78848866670a79161d807ab91c2b"
-        },
-        {
-          "resource": "repo://tools/eslint/browser-platform.mjs",
-          "version": "repo-file-v1:sha256:a47b9ee998b86a7d0536a6a7b6d72454d4b87f0d698906e059a5a218fbf9439a"
+          "resource": "repo://docs/workspace-layout.md#L291-L297",
+          "version": "repo-lines-v1:sha256:9f651dc83a2782e669ae9d29647ae101b1efdd2311e49eec47fd3553ab143664:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWUxM2NhMmQwMGFiNzIwNzk1OTA1MTM3ZmUzOTViYTEzYWQ5NDhhMjJlZjE5ZDJhNjVkNTNhMGQyNzdhZjQ0YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWE3OTYxNzBmYTA4NTU0Mjk1MzcyNzE4MTZlYzczOWU5ZjEwYTgzZTE0ZWZiNDI1NjAzMTdhMjE3MzkzYWExYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGM4OWIyZTZiYjU0ZWU3ZmRkMWRmMzQ2MzNjNjUyODIyZWVhOTBjNDc0NDA4ODNkNzdhNWYxNmZjMDdkZWZjYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjQ4NDY1NTBmM2Y5YzAxMmVhZjE1OGI4NjgyN2IxNzgwNjZmNDcxZDBmOGM5MTViZWViNjZlNTNmOTJiYzgzOSJ9"
         }
       ]
     },
@@ -285,96 +105,48 @@
       ]
     },
     {
-      "id": "claim_3a7bc94101324d1b902dcdd7db624d7e",
-      "statement": "boundaries:drill 逐个植入违规导入、写入 API 或 UI 用法，运行 uncached lint 并检查指定错误，最后清 probe。",
-      "evidence": [
-        {
-          "resource": "repo://tools/workspace-rules/boundary-drill.mjs",
-          "version": "repo-file-v1:sha256:26618af99eab7b8d65df7974f301059e2942a65a58aaba15eb0caf6e2955c21c"
-        }
-      ]
-    },
-    {
       "id": "claim_f81a981b7cd042da8cdb894cc1fe3f61",
-      "statement": "CI separates static checks, Nx unit tests and a desktop build.",
+      "statement": "Desktop checks compare terminal and stdio behavior, interrupted writes, read-only questions and handoff. For performance sampling use separate idle runs of fresh, same, alternate and delivered to distinguish new workspaces, reopening, switching and publication.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/ci.yml#L36-L98",
-          "version": "repo-lines-v1:sha256:9c6bdef52055f0f3c3de47f82399c72c2c924a5575dc0a2686f8a6bd61cb956f:eyJzZWxlY3RlZExpbmVDb3VudCI6NjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZjMzZjOWYxYTNkMTU2OTJhY2ZkYjJhZTFhYWY1MmEyZjE0MDA0ZjQwYjViMDc0MWJmOGI1OGE1NDFiMTJlNGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1MTZhMTM3Y2ExYTgyMjk3MDcyNWI1NmJhYTljMzJiMzM2ZGIwNjAxNDcxMDJiZTk2NzIyZDcwMjI0MDBlZGMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ1ZDdiYjE0YTEwODRmOTJmMWIwODk3NzJlZjRkYjM4MzllNWU0ZDA5YWUwYThiZDBlMjFkZTI5ZjE2MzNkMzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+          "resource": "repo://.github/workflows/desktop.yml#L68-L87",
+          "version": "repo-lines-v1:sha256:c0fee7ebee50db6c05c87e0180c068cee53d1c52435bafb6ac984fd86235b560:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5Mjg3MWFjNTgzOGU2MjYyNjM3ZDZmNTc5MzkyNTE1Njk5ZDNhYThkM2U3M2QwZTBhNzcwNzU3MjI1MWFhN2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzMWM3YWE1NTM5NWEwZmQwMDY0ZWZhZTQ4OTllYTNiODUyZDI1Y2EzMzU2NTNkNzdlZTFkMjg1OWQxMTUzNDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhMzdkOTc4NWQ5ZGE0Mzg5NThmMDQ5MjlkY2Y5YTlhM2RlNGNlYzA0NGI5MTYzY2YyNjRiZDQ1ZjIxZjQyYjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjExOGZjYjU2NGZiZThlMWEyMjc3MTJlYjUxMjJjMWFhYjgxMTc3OTY2MTUzMmQyNWMxODcwNmZkMGYyYzc5MDYifQ"
         },
         {
-          "resource": "repo://ENVIRONMENT.md#L3-L6",
-          "version": "repo-lines-v1:sha256:ddd051ae5f97f501bd3bb7bcc7e7b2ad52ba48aa25e09949a2b3044b7de114ed:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTZhYzEwYmFhZTU1MWI1MWUyMTAyMWRhYTMwMTUwMjJjOWMwZmFmMDJjNjMxYjQ2YWZlMjhhMjdmMWY3MWFkMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDcyYjhmM2E4YmU2NTY0YWVmZDIyNzZkNWQ5Yzc5NjE5MDc1NmJjY2Q0NjFlYzMxOWZiOWE5NDhkMDQ0YTJhZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTQ2Y2NmNjYzNzg5YzFiNmExMDNlMTI3Yjk5ODVkN2EwZTI2NTE0NThmYmEwMWI2ZjAwMDhmMmFlZTk5MTEwNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWY3NGM0M2I4ZWUzOGExNTZhZTQ1ZTgyZjFkM2Y4M2Q4MjAxMGVkOWZiNTRhMjlhZDk0NzFjNmE3ZjZkZWEwYSJ9"
-        }
-      ]
-    },
-    {
-      "id": "claim_afb850a86a3849c387ef28586b66106d",
-      "statement": "release-desktop 在 Linux 下使用 xvfb-run 运行 desktop:verify-packaged，收集 apps/desktop/out/release/<target>/ 下的安装包并通过 finalize-release 产出校验和；签名凭据可选，缺失时产物未签名。",
-      "evidence": [
-        {
-          "resource": "repo://.github/workflows/release-desktop.yml",
-          "version": "repo-file-v1:sha256:baea9edf2be63f149bf59f2d98509a156e42b3a161b931faef639fe91050bc40"
+          "resource": "repo://ENVIRONMENT.md#L163-L175",
+          "version": "repo-lines-v1:sha256:5aa2df73de8af36e143c15de0348157ddd329b8923f4818962578361df4eb7e5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI0N2I1ZDVhMGM2YzViNDBlNTAzMWNhZGRmOThhOGNhOWE5ZmI3YmFjNjNjNDMwNjM2NzZhYWQxNjA4YjdhYTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0MmEyNGE0ZDQzZTE3MzQyMGQzMjQ3NWU2OTU4MjY5ZTQzYjljNzgwYTIyYTBkMWMzZWFlMjI5NzQwMTZhMDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU3YTk3YzA1YzQ1YWZjNTM3MWFjOWI4OWQwMDAxY2JjZTEzMWNmOWRmNDhhOWY4ODExZmVmYjE2YmU0NDkyYmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         }
       ]
     },
     {
       "id": "claim_cea7280d496c4f0c8365480465a69799",
-      "statement": "OpenWiki 工作流固定0.9.0，当前 schedule 暂停且无本地自动 hook；host 原生生命周期 begin→plan→逐页submit→finish 统一完成 Claims/index/provenance。",
+      "statement": "Run openwiki code --update --print or dispatch OpenWiki Update manually. The schedule is paused. The workflow fetches full history and installs OpenWiki 0.9.0. It removes transient run state before creating a PR; a failed run can still contain completed pages, so check the final outcome rather than assuming the PR means completion. Do not edit generated pages by hand.",
       "evidence": [
         {
-          "resource": "repo://.github/workflows/openwiki-update.yml",
-          "version": "repo-file-v1:sha256:f350485f3e6e88c2730bab2ba058406233b66eb812989ae0f1fa5f05b4b51289"
+          "resource": "repo://.github/workflows/openwiki-update.yml#L19-L37",
+          "version": "repo-lines-v1:sha256:522441ce0f818252469f68316a8ccedb9d63361a2b74b083da98224d0428e325:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBiMzJiOTg3MjYzZGYyMTYzZTcyNmQ0OGI5MmY2Zjk2NTE0OGNiNmI2ZDI4MzE3OTE1MTRjOTM5ZjgzN2ExNDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk0MWM2MGQ4MzU5N2M3NmNjYTY5NmFhYzc0ZGZiN2FjNWRjMzM2MmZlNjUxZjhjYWI1YTMwNDk5NjMwMTdkNDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUwMjYwNDVjMTc5MzkwMzA1NWIzYWQ1Y2RhYjRhNGY1ZjA0NzlhMTYwZTc3NWNiYWZmNjg5YTQ3NWI1ZWRmNTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhhMzZjOTA4YzVjNjliMzI3OTJjMTNmYzI0OTgwNjRiMDJiMDQ1YzNmMDc0ZWU5NDI3NWI3NTg5ZDZhMjQyZjAifQ"
         },
         {
-          "resource": "repo://AGENTS.md",
-          "version": "repo-file-v1:sha256:a56e602fb710efc94b337b99eb06a2c08d2a313d7a98f0e42714ad5975e18240"
-        }
-      ]
-    },
-    {
-      "id": "claim_4e0a3053156442609fd57308622c90fc",
-      "statement": "Architecture sync generates the snapshot and bilingual SVG assets; documentation CI checks the architecture and tutorial artifacts before building and publishing VitePress.",
-      "evidence": [
-        {
-          "resource": "repo://.github/workflows/docs.yml",
-          "version": "repo-file-v1:sha256:a8b42c729029e4b2ab9904ab7a8104bef32f531e942a255b17b1c4e4a4e0089b"
+          "resource": "repo://.github/workflows/openwiki-update.yml#L3-L7",
+          "version": "repo-lines-v1:sha256:a2f0568d7317187ebe1422e18931ba7e5619d2413741a26f4b2767ec9fdf64b9:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTk2ZGM0ODE0OWY1YTgzZDFlZDZkYmIzOWJiYzdlMmI5MDJhYTNkMzRkNmJkNWFlNGIyOTFiNjhkZjBjYTc5YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDNjMjc0MWRiMTZiNmM4ZDg1ZDFjZWFjYzY4Yzc1NmRjM2Q1M2JkODhiZWU1NGYzMGY3YjFkY2MxZDBkN2Y4OCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzViMWYyNGU2MTgwNWVlMWE5YmM3ODA0N2UxZTRiM2Q4NjE1N2Q2ZTM3ZDhhYzBiY2JlYmQ1ZTY1ZTVlZjFhYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzk0NjJkNWYyYzIwN2U2YjRmODI4NDNkOTE1NGZmMGJiYWQwMzQzOTI0YjJjM2M0YmFiZDk5Yjg3Y2NkNGI4MiJ9"
         },
         {
-          "resource": "repo://package.json",
-          "version": "repo-file-v1:sha256:a28550f18a5fcef68b4e717ca6c9d0bc72038943de714af64c4db279d616a11e"
+          "resource": "repo://.github/workflows/openwiki-update.yml#L60-L64",
+          "version": "repo-lines-v1:sha256:3cb118da0688c284cb3ee35f20a4491ccb42966d623ffe5ae3673870b652d10b:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGUwZGQ4MDE1ZWZmNGE3ZjA2ZTZiYzZlMzBiOGY5MDI2ZmEwYzNiZTZjZTg4MTgxMGQ2NTNmZWZjNjhiZjRjZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjc3OTAyNjYxYjdjNzdlZTczNWY3NWYwYTczMzE3Njk3N2M5YjAzNzlmMTM1MTc0ZmYxODZiZjFjZWYwZWYwNCJ9"
         },
         {
-          "resource": "repo://tools/architecture/check-c4-drift.mjs",
-          "version": "repo-file-v1:sha256:099791915da866d55d0b866cf1a3cec86415bcd577259fd42943b488087193ec"
+          "resource": "repo://.github/workflows/openwiki-update.yml#L75-L99",
+          "version": "repo-lines-v1:sha256:fbbef12bb7e53cd45d273d92670753d06be3e2c0a741ad3aaf6f9b8ab8fe088d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxY2ZmNGFkMzNiYTkxYjE0OGUxYjFiODI5MGI4ZmZmMjdiMjAzZmFiZmVlNTg3MDI4MmRlMzY3MzgzYjFiZTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM2NzE4ZjA2N2I1ZTVjMWYwOTkxYTZlNzQ3MjZmZTJhMjNkMjY0MzQ1ZTA4ZTRlYWQwNGZhZjczYzI3ZWQ0NDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBiZTFhZGFkYTE3YWUyZjRmM2Q4ZDQ3OTdkYjM2ZDUyNjc1OGJmNDlhOGM0YTc0OTg5ODY0YTQzY2NiMThlMTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
         },
         {
-          "resource": "repo://tools/architecture/sync-architecture.mjs",
-          "version": "repo-file-v1:sha256:c6eaa1243bc28a15b86b596c6a40c1eb5f9afa54dedd92e69c93ffe49b6a6185"
-        }
-      ]
-    },
-    {
-      "id": "claim_fe99d0e857b0491d89d6682d53ca9ba9",
-      "statement": "Generated workspace compatibility and fuzz gates use the official oasdiff and Schemathesis Actions, not a local evidence fuzz runner.",
-      "evidence": [
-        {
-          "resource": "repo://apps/cli/src/router.ts",
-          "version": "repo-file-v1:sha256:89f760b7a24c4390d4c1f250e2028dfa71387d4545305d29a6dae53a0c35a233"
-        },
-        {
-          "resource": "repo://libs/evidence-delivery-pipeline/src/githubWorkflows.ts#L237-L250",
-          "version": "repo-lines-v1:sha256:357b07755c31f0ced8d2f2fbfaa50ba6e223d91c94ad201709df06f01a2f93b8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQzNWRmMDRhMWQwNmQ3MmZiZTIwZGE1NDRiMDQ0YjRmOWExOTA5MDJkMzcwNzFmNDQ4MjE2ZDk5MzFkYjBmMjIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5MWFiYTRhYzE3YmM2OTJjODZmZTUxMDI0MWZlZWRkZjAxYTU1M2JiYzk3NTNkMTlkYjI3MDc4NDczNzI5YjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImExOWI2NGUxYzE3M2JlZGQ4OThjZWJmMzlmNWNiNjkxZjUwNGU0NGUyYTliZTdlYTkyMmFhNDIwYzMyMDA1YzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEwNTAwNGI0MDJmZWNlMTRkMjkxMTg1OThiNjQ5ZDdhYWQ4NmRiYTdjZmEwMTQyNjE3ODRkNDQ4NDYwNzM3OTgifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-delivery-pipeline/src/githubWorkflows.ts#L434-L451",
-          "version": "repo-lines-v1:sha256:909e66a66d1dedde03cb1420292575d66eb23267e98caa31a6e9525f2a67f2f5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkMjQ0Yjg3MTgwOGVkZWFhOTBiMzMxNmJjMDc1N2JkMmE3MmE0ZGZlNWEyMTE5NjU5ZDJlYzNhZWMyMmJhMTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVhNTA0NGFkZmJhNDBjOGExZTMzYWVkOTJmODI2N2NiYzBjZTJiMTg0Y2Q0NTAxNmQ0MTVmMjcwNzQ0ZGNlNDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg0ZjJjN2EzMGFjNDE1ZjgyMTdjNzlhZDMwZjFjNDA0ZjM2N2Y1YmM4YTcxZDA2MjFiZTRlNzk1Y2ZhZmE2MGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQwMWJlNzk5YzIzMmY3OTRhYTE0NGFiZmIzZWMzMTU5NmNkMTc3YjBkYTQ4YzRiOTcxZGEzOTc5NWE5M2I4MTcifQ"
+          "resource": "repo://CONTRIBUTING.en.md#L91-L94",
+          "version": "repo-lines-v1:sha256:8e0fa2d68847abad6fe84ca4fb2a6a31e0a89be3317a8bb1f3c048a1eacb3fcb:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYmEzYmZkZTJmOWVhZWI1NjkwNmM1YWJhODBiYjI1ODZkMzVkMDg0NjBlMzQ4MzJkYTM5ZWI5YWExYWI5ODk5MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTNhNmViNTMzMzU5MzM5OTI2YTZhODM2NmJiOTc0ODU0NGM5NzRlNDYyMjI1MDIwYTFiODY5NjllZDcxZTZkMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmE3ZjQyZDAyYjNmYmU4OWQ2NThhNTNlMDcxMDc3MjlmMjA3ODI1Yjg0MGZlZWNkYTI4MzA4YmQ2OWU0YzViMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDAxZjJlYzE3NTkzYzEwNTRlYjQ2MzY3ZDg0NTNlZjI0YTE3M2NlOTZiNzExN2Q5MWY5YTY4ZDQ0ZmVmOGIwMSJ9"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.9.0",
-    "at": "2026-12-14T00:42:48.498Z"
+    "by": "openwiki/0.10.1",
+    "at": "2026-12-30T10:41:30.475Z"
   }
 }

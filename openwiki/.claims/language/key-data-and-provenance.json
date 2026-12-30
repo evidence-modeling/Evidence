@@ -1,76 +1,56 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:63ca811ef0ed5c69165dbce3aa4d7969025b696a03487d3a205c19fe467fdb16",
+  "pageVersion": "sha256:8df3b8c89114b802e0d512b457b2dba05a53d90f27b4cf494fc6dd6346c644ac",
   "claims": [
     {
-      "id": "claim_ee126c5ec7e54e45ba574ec335210e21",
-      "statement": "The shared ten-category ledger vocabulary supplies labels and classification to the ledger and sensors. The persisted source shapes are fact, reference and capability-output.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataLedger.ts",
-          "version": "repo-file-v1:sha256:b20fab41f15640a499614a04edc59813ebcd0d283639c5a51064e1662f49d33e"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/src/queries/keyDataSource.ts",
-          "version": "repo-file-v1:sha256:715ce19cdbce207a5e79de754a2096e0da2b2a5d5a22a6ca67ab8b018b70eedf"
-        }
-      ]
-    },
-    {
       "id": "claim_9e7110013986451a81d51e64fe75caf6",
-      "statement": "The classifier prefers a derivation, then an explicit source, then entity and time-role defaults. It infers a fact’s display category from the owning evidence and a reference’s category from the target entity.",
+      "statement": "Derivations take precedence in classification, then capability outputs. A reference to a contract provides a contract term; a domain participant provides a domain source; other references point to preceding evidence. Contract, participant and negotiation fields also have category defaults.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataLedger.ts",
-          "version": "repo-file-v1:sha256:b20fab41f15640a499614a04edc59813ebcd0d283639c5a51064e1662f49d33e"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/src/queries/keyDataSource.ts",
-          "version": "repo-file-v1:sha256:715ce19cdbce207a5e79de754a2096e0da2b2a5d5a22a6ca67ab8b018b70eedf"
+          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataSource.ts#L47-L87",
+          "version": "repo-lines-v1:sha256:dfe42afdea70326f3d3aece8027d96f81fe36db7a5ecd6891f7353187a809eb8:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgzMWRkMTMxMjBmZmQxNGJmMzQxYzBkMTRlYjBkNjNlMWQ4NGZjYzdkNzJhZDZlNzkwZWU2NmMzYjZjM2EyZGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQyN2E5NjdhZjgwZjZkYjgwMTdiYTdmOTM5MWYzZWJiNWMzNDQyNjdhNmYzYzg0OTA4OWM5ZTdiN2Y1MmE2M2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdkNGExYTE5ZmI5ODUwNWRjZmY0ZmZhNDk4MTA4OWQ2MWYzMDRkOWZmMmRhMTFkZjBhNzdjZjkyODk2ZmI2OWIifQ"
         }
       ]
     },
     {
       "id": "claim_ecefa3973d3d4e1a8e9f6ca24eaa758f",
-      "statement": "请求默认仅 timeRole=start 归为 request-input，其余需要显式来源或派生，不再按名称白名单推断。",
+      "statement": "A source-free evidence field with a time role is handled before the category fallback. On a request it counts as request input; on a contract it is a term; otherwise it is a result fact. Without a qualifying source or time role, ordinary request and confirmation fields still need a decision.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-schema/src/queries/keyDataSource.ts",
-          "version": "repo-file-v1:sha256:715ce19cdbce207a5e79de754a2096e0da2b2a5d5a22a6ca67ab8b018b70eedf"
-        }
-      ]
-    },
-    {
-      "id": "claim_486e8c42fff14039b1d98ee0ced356d4",
-      "statement": "KEY_DATA_SOURCE_LABELS supplies the ledger labels, and isKeyDataDecisionOwed is true only for needs-decision.",
-      "evidence": [
+          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataSource.ts#L54-L65",
+          "version": "repo-lines-v1:sha256:bedb4cc3c7fa5d68542656a9d6767001acae3dea2c1e74662e7cd409207d1e5e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY4NzY1MzcxYWVhMWNjN2Q0NmVjNmVmY2NiYmU5ZTllNzNjOTE4OTRmMGQwNmM3MWYxMjVhYzhiZTI1NWI3YmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImViNzZjNmJiNTkyZTA5ZjUzMDI0MDI3YjgwNWM5OTFhMmVmYzlkYzA0ODlmNGQ5YTliNTJhNTc5ZGFkYzk5OGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY5NzJmYTU5MWIzMTBjZDU2N2RiYjhkMmY3NmUxNWFmYmFhMzZhYjMyOGY1YWQ5N2I5NDZhZDAzOGZlZTZkNDEifQ"
+        },
         {
-          "resource": "repo://libs/evidence-schema/src/queries/keyDataSource.ts",
-          "version": "repo-file-v1:sha256:715ce19cdbce207a5e79de754a2096e0da2b2a5d5a22a6ca67ab8b018b70eedf"
+          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataSource.ts#L89-L103",
+          "version": "repo-lines-v1:sha256:bfa242a20fc0eb48e27901c574f56e2d412215cb663a308bdd4e69a7f11ee563:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY4NzY1MzcxYWVhMWNjN2Q0NmVjNmVmY2NiYmU5ZTllNzNjOTE4OTRmMGQwNmM3MWYxMjVhYzhiZTI1NWI3YmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljN2MwMDYxYzUyYmU4ZTk1ZjJiMTAwZWNhM2VmMjcxZWUxMzY0OGRmOGNiMjZhMDRjZDRjMjU4NmU1NTI0M2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFjM2RmMDE0N2RkMzY0ODc2ODg1MTMxMTQ0NjczNTRiZmJhNTViYWJmZWI2ODg4NmM0NTdlMWMwZTBiN2I1M2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFhMWQxYTYzMzkwMjI5Yzc5ODM0N2U4M2EwNDA1NDQxYzk0MDAwMzUyODRhZDE2OGMxYmY2Y2RmMWQ3MGEzNzAifQ"
         }
       ]
     },
     {
       "id": "claim_a030335759e6420895e2eacb4a157203",
-      "statement": "台账只纳入显式 keyData=true，不按字段名推断。",
+      "statement": "buildKeyDataLedger includes only attributes explicitly marked keyData: true. It preserves document order and counts entries by source. The decision list and derived list are projections of those same rows, not independent stores.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataLedger.spec.ts",
-          "version": "repo-file-v1:sha256:8735e65819ce57a25fbbeacce10f5a4d365a0afacf865fe574afff9227e5fb19"
+          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataLedger.ts#L103-L122",
+          "version": "repo-lines-v1:sha256:f24385388a2f8502cbd411c3f109fb9e0a9dad90ad8ac4c70176636a548c999f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljNjcxNzBkZDA2OWRkZTE0MzMwMzZmNmQzZWY5ZTVlY2JjOTc5MGRhN2VlMGJmN2Q1MTYxOTI0MGJmNDI0NDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1MzJlMzE3OWQyNDAxNzRjNTliYjZjZTQxN2NmZjhiMzY1ZDliZTRkMDE2NWQ1YzUzNzNlMTI1OGM0MjZjNTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ1Y2VjYWQ4MDRjMTc5MWNhOWIwMTY4MTAxMDI4MjFkODhmMGJiZTkxZGRkZjBkNjljYTUwNmYwMWJhZmFmMWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRmNzVlNzgxN2JkMGFjMGZlZjc2NjNiMDY5ZTZmNDdlMzY5NzY0YmM4N2FjYjg0N2M3MDJhODRhN2ZlNWQ5ZDEifQ"
         },
         {
-          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataLedger.ts",
-          "version": "repo-file-v1:sha256:b20fab41f15640a499614a04edc59813ebcd0d283639c5a51064e1662f49d33e"
+          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataLedger.ts#L148-L177",
+          "version": "repo-lines-v1:sha256:c8f1e183f2545f7080b0581139ef8bcb04349186d4bfe522b88f3c7ddee6d2d9:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY4ZjM1MzEwNTk0N2Y3N2NkODE2YTlkMmU0MmNmZDc4MjQzZjEwM2E4ZmUxYjQ3MGI5NGZjMjUwODM4NDVmMzQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdmZTFjMjRlMGRiODgxODE3OGFlYTEwMGI3ZDY2N2QyZTczZGJlOWFlZjhjYTJmOTBmOWYxNTQ0YjA5MzlmYjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNhZjBmMTQ3ZDEzOGU2ZGFhMTdmZDk2ZGZlMThmNTkxZmI2MzUwMGRiOTgzMmExY2NhOGQ4MDQ5YTg2YjcxYWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM1YWQ1MWYxYWVhMTczZWQ0NWRkZjdjZGQ4ODc1YjRiNDJiMDJiZDJkNWZkZDM3NmZiYzVkYzVjMTIyMGNhN2QifQ"
         }
       ]
     },
     {
       "id": "claim_95a0b012be164a0a827fd90032c2abe1",
-      "statement": "A derived ledger entry carries its rule id, expression and providers derived from the rule bindings, where each alias resolves either to a modeled ref (with optional cardinality) or to a runtime value type.",
+      "statement": "A derived row records the rule ID, expression and binding providers. A reference row identifies its provider field, while a capability row records the role, operation and output. Only needs-decision contributes to the outstanding decision list.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataLedger.ts",
-          "version": "repo-file-v1:sha256:b20fab41f15640a499614a04edc59813ebcd0d283639c5a51064e1662f49d33e"
+          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataLedger.ts#L123-L168",
+          "version": "repo-lines-v1:sha256:611aa12f43f00cdf88446199278e1b71707fd12073357109ecf65e22db6832e2:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ2YTg2NzM2NzE2ZTQwZjI2NWU3YTRhYTY3OGFmYjZiOGIyNTQzNTFiMWNjMTI0ZWJjNzFmMGI0MDk4NzViNmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxN2FmMTEwMWM5N2I3YzJmNTI1NDA3ODJlNjM0Y2M0NDQwZjBlOTcwMzQxZTUyZjk3NTIzMTFkNzhiN2Q3ZDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMxMDU5ZjU0N2NmYjUzNDA1NGNmNDk2OGZiNzZmZTAxNTk3NDIwOTQyNjFmMjk3M2EzMzk5YjJjYjQ3NDQxYjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk3ZDg2MzJlNTRlOTI5OGFiYjk1ODcyN2UyZDUxNDA4YWJhZjEzNjYwMzUzNzkxMDE0MGFiZjY1YjMwYWI2MTMifQ"
+        },
+        {
+          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataSource.ts#L31-L33",
+          "version": "repo-lines-v1:sha256:5a62743d6358708f5495715523214e5b1127da54a440260b7753cb73481836c6:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDE1MzEyZWRlMjZhYjFhNWViZjcwN2ExODRkMzRmYzM3YTA1MDQ0M2RhNjJmZTZlNjYzMzM3ZmRkY2RhZGJiMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWRlNWQwNzUwOGMzMjMzZjZkYTY0NmQxODg1YmRiNzFkMWZjNjE1YjdlMjI4OTRjYzdmYzBmMzkyYTgxYTk2OSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzdlMzA2ZDU0ODIwODg5ZTQ0OGZjMjZmNjMzMTE0MjJmMTBjYWMyODFhODlmOGMxYTM3ZjM3MGMzY2Q1MTVmZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYWVmMDg3ZmUyZWQyNDc3MDA4ZjYzZTZmNDc0MGE2ODM0NmE3NGMwOGEzMjg4YmQ5ODIwY2U1YzI0ZTQ1OTUwMiJ9"
         }
       ]
     },
@@ -79,248 +59,82 @@
       "statement": "The report counts all owed decisions while capping displayed warnings; readiness separately requires no owed decisions, no blockers, a passing gate and clean API summary.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-core/src/diagnostics/sensorReport.ts#L220-L260",
+          "resource": "repo://libs/evidence-model-core/src/diagnostics/sensorReport.ts#L226-L266",
           "version": "repo-lines-v1:sha256:15b202541948684edb98066a8f22b1da77d942efd342f0f94a6cea01e7737e88:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk3MmE0MjkzODJiMmUxNDcxOGUwZTM3YjA1NzBhOGExNzAyOTkxZmNkODQ5OGNkODQwNjBhOGJmNGYwNTAxN2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM4N2M5MzU5ZDliOGJiOTgzZTkwMmRkOTZhZWM5YzQ3YzYxYjM2NWFiY2NiMDc1NGU1ZjViMThkNGY3NzMzNTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc4ODU4ODRhYmY0ZDdmZDA3MThlOTYyZWVlZjljNzFlOWQ5N2JhM2RiZTE5ZDMxMDcxYWUxZDAyNGQyM2IyM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE5MjViMTNjOGUzNzRmODkyNTQxNGQxNzViMGI2NGZjOWJmNWQyZjA5YzkyZWExZDk1Njc0NDU5MmI0NjJjYzIifQ"
         },
         {
-          "resource": "repo://libs/evidence-model-core/src/diagnostics/sensorReport.ts#L293-L315",
+          "resource": "repo://libs/evidence-model-core/src/diagnostics/sensorReport.ts#L299-L321",
           "version": "repo-lines-v1:sha256:303935ad990a4159bc06bd3779ad7fde051653b99aa56577b8acbd9e599c50c5:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEwMGY1NWU4ZGNhYzlhYzQ5NmZmYjdhZDUyNDUzODg0MjgyYjMyNmQ0M2NjNjg0MDc0ZDEyYjE2OTY5MjQxNzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkZjcwMzU0M2U1NzRhN2ExZGJkNWUxOTQwZmY3YzgyNTdhZDRlNDI4NTc5N2Q4ZDgzMzMxODFjZDJmNWIwYjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM5Y2M3YTE5NjNiMmIyNTUxMzBiZTZkNTk2NDg5MjE0ODI1OGQzMTM3NTM5YzIwNmE5YzliNzUyMTZjNWZjMDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI3ZmJhNzBlNzdlNmI5MTY0MGMyM2FkMzRjYjZlYzA5NjcyMzE0ZjNhYzc1MjExMjljM2JkOGMyZTliYmExZjcifQ"
         }
       ]
     },
     {
       "id": "claim_9129f6f7e61f42c1a5398a5a3b68ce98",
-      "statement": "Evidence syntax requires standard named timestamp key-data fields, not merely a scope-level check.",
+      "statement": "An attribute cannot declare both source and derivedByRuleRef. A fact is established by a request, confirmation or other evidence. A reference names a compatible entity field. A capability output names a role, operation and output.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-schema/src/model/entity.ts#L222-L241",
-          "version": "repo-lines-v1:sha256:3eb786f6c9d2ca33b9bc0d7ccc5b8eacbf01b881cab7df325568b6440a6dbaab:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2OTZiZDk5MDIwYTExY2RmM2JiODFkOGNlMjUzMTI5NzY2Mjg1ZTg0ODdmYTYyODUyZDEzOGZkOTU4YWQzMzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgzMzgxZGI3NGQ0ODk3M2ExODBlMjAxNDkxYzU1Yjg5ZGM2ODBjMTM2YjU5OGUyZTIxZDhhYmQ1ZDkzODFkNjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI4Zjg1ZGNjYzcwNjMzMzk2NjEzNzE2MzViZDc5MDVhNTk4MzFhZWYyZWJiMjVhMGQ5MWRlY2M2OWUxYmNlZjQifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/src/validation/validateAttribute.ts",
-          "version": "repo-file-v1:sha256:4561c13b99961c1ee03175b8448d79c36095061526779d9e4be88d836ba00e2a"
+          "resource": "repo://apps/docs/en/reference/dsl-schema.md#L66-L70",
+          "version": "repo-lines-v1:sha256:52afa373ca4e04b4a8ed3193549780beec3d1f7f631c88a3a6cdac503cffbd8e:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWI1NmUyMzgwMjg1YmZjNzc0NmYxM2NjOWVkMTM3ZGNmOWUwYTVkNjUzOWNlMDVlOGRmMjcxZTkwN2RlZTgyYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTdkMTI1MmZhZjA3ZDdkZTlhODE5MWY5MDFmZTU4MmNlMDMyMTIzYzMwNTdiNDlhOTlhMTNiYTU4ZDc0YWQ5NiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiY2NiZDkxNDkzZDdiNzIyOTE2Y2NhZjhiZThhMmE3ZjYyNGQ3YTc2NDhmNDgyNGY5ZjBmZjIwMWFkNzY5NTM0ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWY0NTE1ZjI5MzAxMDFlOWJjOGE0ZjZkZjMxY2NmZmMzZDU3NDExMjllYzQ2YTg5ZGY2ODM4ODk0MGU0MWRkNSJ9"
         }
       ]
     },
     {
       "id": "claim_a87ffc529da24bddbdd1148680358893",
-      "statement": "lineage直接walk native CEL scoped AST，静态dot/index成员解析到binding实体属性，many须macro，动态索引与one/many误用拒绝。",
+      "statement": "Lineage connects attribute reads to derivation targets and adds explicit reference edges. Dynamic attribute indices cannot identify a static field. Both directions of the field-to-rule declaration must agree, and cycles are reported as closed paths.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-core/src/validation/traceability.ts",
-          "version": "repo-file-v1:sha256:6a3bd4e3d7b41bbd1e78f0d9f9aada2d7aeeee5a864be0cbeaae09cb1af439c8"
-        }
-      ]
-    },
-    {
-      "id": "claim_9c5a8d4ccde141f9be6d12b1a3b90a55",
-      "statement": "追溯拒绝未知read、binding mismatch、多derivation target、反向声明不符及属性cycle，并稳定排序。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/validation/traceability.ts",
-          "version": "repo-file-v1:sha256:6a3bd4e3d7b41bbd1e78f0d9f9aada2d7aeeee5a864be0cbeaae09cb1af439c8"
-        }
-      ]
-    },
-    {
-      "id": "claim_c8a0c02cf0c645b88f8e8226406ed138",
-      "statement": "key derivation必须至少读一模型属性，实际使用的type-only scalar须建模；这并非禁止所有内联数值字面量。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/validation/traceability.ts",
-          "version": "repo-file-v1:sha256:6a3bd4e3d7b41bbd1e78f0d9f9aada2d7aeeee5a864be0cbeaae09cb1af439c8"
-        }
-      ]
-    },
-    {
-      "id": "claim_2f7906c8619d44cd9ec27064b2b6a1d3",
-      "statement": "Only needs-decision entries enter the decision-owed list. The other category does not establish a provider, so an empty list does not prove that every provider is resolved.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataLedger.ts",
-          "version": "repo-file-v1:sha256:b20fab41f15640a499614a04edc59813ebcd0d283639c5a51064e1662f49d33e"
+          "resource": "repo://libs/evidence-model-core/src/validation/traceability.ts#L173-L183",
+          "version": "repo-lines-v1:sha256:95a77b7b511b8d2b7699fce8c34d670d1701cac2ac69dabc1bf571eab59b68b0:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyZjEyNzYxOWJhYzQ2NmU0NjZiZjc2YmM0Y2U4YWViMTdhMzM0ZmI1MDdlNDhkNGVkN2NmMWFmZjg5MWMxMDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliNjJmNjBkODU5MGE1NzljZjQ2ZjhkNjczNzhjNGM1NzJiOTYyY2VjY2RiOTBjN2E1ZjdiNDJiOTYwNzgyYTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFhZDQ2NTJlYjkxNTliNjk5OWI0OTQzMzE0MzU1ZWY3MDZhNDUxNGQ0ZjZkMzc2ZWIxNjhkYTJiYzI0NWVlMmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMxZWNmNjFjYWViMWNhMDQwNGEwODgzYjFhZjdiMGVmZjg5NmY4ZGIyODIwNzU3NWI2YjFjZmY4ZDkxMDQzMWMifQ"
         },
         {
-          "resource": "repo://libs/evidence-schema/src/queries/keyDataSource.ts",
-          "version": "repo-file-v1:sha256:715ce19cdbce207a5e79de754a2096e0da2b2a5d5a22a6ca67ab8b018b70eedf"
+          "resource": "repo://libs/evidence-model-core/src/validation/traceability.ts#L291-L335",
+          "version": "repo-lines-v1:sha256:82547c597e16f7fac8602ddfee7360b0972341c6012290c771baefbba04fc676:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlN2EzMGIyNmUwN2Q3ZWVlOWUwNjVkMzg1YjRlOTRmNjIwODE0Yzc2NDM0NWI2YWI3NGE5ZDc4YTI5YzRkZjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY0NDA4ZmNjNTUzYWNmNmE4ZjVkN2YzODEyMzU4NTg1Y2UxZThkMjNhYTQ5N2M2NTg2OTk2YWM3MmZlMTQ1ZjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJkMGYyZDNhM2FhZGEyNzU4NjQ1NzhkMGE0MzkxNTYzOGQ1NDNmZWNhMmM5NDg1OGRiOTQxMjExZTg2Y2VmMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVlZWNhOWFmY2U1ZjIwMzVkOTdjYjgwNGEwNjI4MmE0YTEyMjM5ZWM1YTI0YWJiNmFlZmVlNzAzZTQ4YjhjODIifQ"
+        },
+        {
+          "resource": "repo://libs/evidence-model-core/src/validation/traceability.ts#L434-L475",
+          "version": "repo-lines-v1:sha256:1cc257ff03439f2fdea669031bbac8c4cdd46b138018dbf3c61b914a910e7be6:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMxOGI1Yjg4MzBmNWY4ZDNkNWRjYzg2ZWQxNGI5MzkyOTAzY2U5MWI2ZDg4Yzk1YTgwZTczYTI0NWRhNWFhODYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhiYmVkODUxYWIwNGMzOWI1MzVkMDg5OWFhZjVlZGY4YTdiMjRjZGZhNTgyZWM2MDc0NTMyNTBmMWQ5MGY0NWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc3NzViZDQ5NDAxMjI5Y2JjOWVkYWI5OTQ5NGY1MzJiMGUwYTRlMGQ0NWFhNWQ5NjQ3MjQ5NmVmNDZmZWE5NjEifQ"
+        },
+        {
+          "resource": "repo://libs/evidence-model-core/src/validation/traceability.ts#L509-L517",
+          "version": "repo-lines-v1:sha256:db977d4ba2e60ecb58b5f15e52b69b563fbbae43ca29a9dbb1a06f2c2effe27e:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWI2MmY2MGQ4NTkwYTU3OWNmNDZmOGQ2NzM3OGM0YzU3MmI5NjJjZWNjZGI5MGM3YTVmN2I0MmI5NjA3ODJhNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzlhNzgyNjc4YmQ4OGFjNjY0M2QwZGM5MjQ0OGY0MDAwZWFmZDEyOTM0Y2UyZjhiYjQ4YTVjM2EyNDVhNzJhOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjYzMDFlOTVlMWNmMmYxZTFhMTM4MzM4MWNjODM2NDU2YWZjODRkMTU5YmVlYWU5MDUzNDdiY2E5YzFhZGJhZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTJlYWY2YzAxYjllOGY0OGUyYmU3YzFlNDUwM2JjYmY4YTU4M2Y1MzA1MWU0OWY3MjFjM2UwOThlY2ViYjE1NiJ9"
+        },
+        {
+          "resource": "repo://libs/evidence-model-core/src/validation/traceability.ts#L548-L555",
+          "version": "repo-lines-v1:sha256:647762c47f19c144ae8e74aaccaf9117500b333a6c2162b91d3aa8d1ee6e1d8a:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODBkZWQxYmJlZGMxOGE2ODEyYmFhMzIwOGNkOGE5NjhkNjdiZWUyMjc1MDE1MWI4ZDFmNzBmZTlhNzRiYWUxOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjdlNTc4OGQ1ZDlkNzNkMjRhODFkYmMwYTVhNzRiZmE4MmM5YzNiM2FmOTllNTJhZjc5NmU5MGI0NjhhOGEzZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmZiMzNjNThjOGFlMDBjZGU4Nzg3MzcyZmM3ZGM2NmMyYjdmMzIyYjQ2YzMwYTE5Y2I0N2Y2NTlkMzA2NDVlNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmJkYTJhOWQyZjM0NzFjODU3OTM0Y2UzN2VlM2Q1ZGUwMTcyMDJmMjg3YTRkMGQ1MWFlNzdjZmE2OGU4OWZlMyJ9"
         }
       ]
     },
     {
       "id": "claim_3516bdca21d14f5c8381587278408cc8",
-      "statement": "Inspector and native audit share the ledger; editing field sources uses the typed model-session mutator.",
+      "statement": "To investigate a result in the desktop, open its receipt to see rehearsal inputs, follow earlier evidence, then expand the field in engineering view for its source locks and CEL rules.",
       "evidence": [
         {
-          "resource": "repo://libs/desktop/feature-inspector/src/inspector/AttributeDataGrid.tsx",
-          "version": "repo-file-v1:sha256:0717a45fbc3f759e8de23eb5c99ef3db5a7fc3aba67fcd8d33b89c317e78de80"
+          "resource": "repo://apps/desktop/README.md#L39-L42",
+          "version": "repo-lines-v1:sha256:5280a664d79e0e94c222fcff44db4f12a3bbb6dd95495168648f298b2f069963:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWU0YjAyOGM3MWZiN2ZlMjU0ZDdlNzcwMmMwYTU2YzYxNzgxMzdlMzI4MzVhN2M1NzE5ZTljMmRlMjJkZmZkZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmM0NDk5ZDdlZDYwZWI3OTM1MGQ0MDUwZDQxMTY0NDlkNDkwNmNjYWVhYWU1YzYxMzIxMGM0MzBjOTVlZTI2MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDAyZDU1NDgxZWQwYTU4NTlmNzIwYzYzYTQ2NWNlOTlmZWQwOGYxOTZiZjNlOTQxYzY5OTQ1MDE3MzUxYTQ4NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjlkZWY5OTE3NzRkMWY2OGJhYmVlODMzZjUwYmNlMzFkMWIzMjE0NGY2NWVlZGYwMTc3NWRmMTViN2M5ZmI3MCJ9"
         },
         {
-          "resource": "repo://libs/evidence-model-session/src/mutations/fieldSource.ts",
-          "version": "repo-file-v1:sha256:c4ff1e2d4ba4063fbfe69fd2d9ff22801199535d2ab6f536e96a828e7d2d32f8"
-        },
-        {
-          "resource": "repo://libs/evidence-sensors/src/native/nativeKeyDataAudit.ts",
-          "version": "repo-file-v1:sha256:8f8dac00c4093a22f73d23d8cfdc7840e0d71182b6f46540558c91758d4e96bb"
-        }
-      ]
-    },
-    {
-      "id": "claim_a27d8991ff0f49699333d5a5a5ad7e9b",
-      "statement": "deadline 不会自动视为请求输入；无显式来源或派生时列为 needs-decision。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-schema/src/queries/keyDataSource.ts",
-          "version": "repo-file-v1:sha256:715ce19cdbce207a5e79de754a2096e0da2b2a5d5a22a6ca67ab8b018b70eedf"
-        }
-      ]
-    },
-    {
-      "id": "claim_e6dcde41e5994c10ac86ddb59147b47d",
-      "statement": "Native key-data audit lists encountered source buckets, unresolved field paths and derived items with the attributes read by their rules.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-sensors/src/native/nativeKeyDataAudit.ts",
-          "version": "repo-file-v1:sha256:8f8dac00c4093a22f73d23d8cfdc7840e0d71182b6f46540558c91758d4e96bb"
-        }
-      ]
-    },
-    {
-      "id": "claim_26b24bf154014155883c2bb189c53c0f",
-      "statement": "Lineage errors block FM checks; unresolved ledger providers are warnings.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/diagnostics/sensorReport.ts#L148-L213",
-          "version": "repo-lines-v1:sha256:cda2fc562dc0f4bdae582cf7882f801c8d796faac6072cca64d38c0c8e123cd9:eyJzZWxlY3RlZExpbmVDb3VudCI6NjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0MGU1NzUyNGZmYWVlYzUzYTU5Mjg1N2I3NTI5MTk2NTFiZDcwYzEyMjc3ZGQ3YTBhMjkyNzBiMzQ1YWYxYmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhZjIyY2YwNzMyNTkyYzI0NzE0MWNiZTYxZWZhMTEwMTI2MTJmNWEzMTIyYjlhZjliYmFmNTJmNTcyNGQxOTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMyYzExOWVmY2Y2NjE2MGE4YjY5YWQ1NzI2NmE4MmEyZmNlNmZjNmM0YWE1Zjk5ZGI5NGRhMTc5YjJjZDRlNTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZlNDQ2ZDhjNWVhOTUxMWQ0NGFlM2I2YmVlODNhMWQ5NWJhYzRhMWNhZTcxMGQyMGY4MzZjNTBmOTJmOGY4NjkifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-model-core/src/diagnostics/sensorReport.ts#L220-L260",
-          "version": "repo-lines-v1:sha256:15b202541948684edb98066a8f22b1da77d942efd342f0f94a6cea01e7737e88:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk3MmE0MjkzODJiMmUxNDcxOGUwZTM3YjA1NzBhOGExNzAyOTkxZmNkODQ5OGNkODQwNjBhOGJmNGYwNTAxN2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM4N2M5MzU5ZDliOGJiOTgzZTkwMmRkOTZhZWM5YzQ3YzYxYjM2NWFiY2NiMDc1NGU1ZjViMThkNGY3NzMzNTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc4ODU4ODRhYmY0ZDdmZDA3MThlOTYyZWVlZjljNzFlOWQ5N2JhM2RiZTE5ZDMxMDcxYWUxZDAyNGQyM2IyM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE5MjViMTNjOGUzNzRmODkyNTQxNGQxNzViMGI2NGZjOWJmNWQyZjA5YzkyZWExZDk1Njc0NDU5MmI0NjJjYzIifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-model-core/src/validation/fmCheck.ts",
-          "version": "repo-file-v1:sha256:f865eb710bf09f080c0ce4b04621d43ddfe1c537ebb8cd7141e2f4699713f910"
-        }
-      ]
-    },
-    {
-      "id": "claim_08401049287a422482b5a38ad7de3c73",
-      "statement": "native lineage结合词法scope检查read/many、唯一目标和反向声明、cycle及key派生模型来源/type-only scalar纪律。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/validation/traceability.ts",
-          "version": "repo-file-v1:sha256:6a3bd4e3d7b41bbd1e78f0d9f9aada2d7aeeee5a864be0cbeaae09cb1af439c8"
-        }
-      ]
-    },
-    {
-      "id": "claim_0e61f60655b64c07b1e45d7f3899a7ec",
-      "statement": "Native sensors analyze model inputs from saved sources or a supplied in-memory document, not interviews or the business source material.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-sensors/src/native/nativeSensors.ts#L33-L68",
-          "version": "repo-lines-v1:sha256:bdc8290245a8f50354f564bde29e148d65e5c914a006601b7971b6dabbd99824:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxZDNiY2FjMjg4OGY0YjM1ODJjZmEyYWM3ZTRhNWM3YzEwNjI2YTcxZWFmMGMyMzBiM2Q5ZjhiMDhjYjMzM2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEyZjhiNmRkZmE1OGZmYTY4YmU5NmRiNmVkNzFkZWJkOTlkYTM1ZmI0ZmM1MzNiMGM2ZGMzZmY1NzQ5YTdjMTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIyOTAxODczNjEzNzY4N2Y0YWIzMTIyOTNmMGM5ZGVhZTk0NTc1MGY5NGM4NTUzOTU1MzY1YTY5YjIxMTVmNTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjliZDBhZjk3NGNhMjQ3MDQ4N2ZiN2UwMDQ4NjMwYzk3MGJiNWUyZjUzZDJjYmZhMzVkZDYzNjJiYWQ3YzljOTEifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_80cec428914440bdb580c5bfd89dbd7f",
-      "statement": "API and story presentation both project modeled business fields. Raw source documents and excerpts do not belong in the strict model manifest.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-api/src/openapi/contractSchemas.ts#L173-L192",
-          "version": "repo-lines-v1:sha256:47ebd44e0df145a48f3889cc2e4502dfbba3e44e0adc84a37eb259d3853593c2:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZiZjRiMDc5MDgwZjdkOGU0NDM4NTdkZmFjNzkxMGY1YmVlNjU2YTYwNzgwZGJkNjI0ODhmNGMxMjRjODljMjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkzY2YwN2ZiNzVlNzZkZGI4OWQ0MjJjNDA3NDRmYTlmNjcwZmFhMDNmY2ZlMTdmZThkNjk5NjMxYzM4MjRlNWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAwNzgxM2IyMmQ3OWI3NGY2NTVlN2FmMDE3NzRjOTBhMDFhMzJmNWIxNzMzYzM2ZDNlNWFjMDY3NGVlMzA2NTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdhZjk5MTcyNGI1Yzk1NzYwMTViN2U3ZjY1MDE4OWJjZWIxYTRkYzFlYmQ3MWNjYWViODczZGIxMzMzMjU2MjUifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-model-core/src/story/flowStoryProjector.ts#L690-L742",
-          "version": "repo-lines-v1:sha256:3ca53b243a8b74972413b37b481a906203f3795111a6743facc5800cdc77009f:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUyMmMwNzJmY2VmNGU5ZmQ0MTkyMzc0OWYxZGZlNDQxYTRkZjlhZmEzYTVjYmEyYTQ0OTFhY2FlOGZmMjhjNTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkODEzMTZiYjE2NWY0ZmYwZGRmN2U2NzI3MjZhNTVjN2YxNTA4ZWExYzc4MjdjMWIxMDQzN2YzMDVmZWQ3NzEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI5OWExOTM5OTFlMTE4MTY3OGQyODQ4NWYyNGE5MzA0MmUzNzM0MzRjYWM1OTI5NDhmYTkwNzRhNTdkYTRmYzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAxNjliY2RjZTNlMjUwMjgwYWQxNmI4YzM5N2FlN2UwODM4MDU5OTZlYjlhMjgzZDk4OTM1NmJiMzRhMjM4YmIifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/src/model/document.ts#L13-L37",
-          "version": "repo-lines-v1:sha256:bbbe288545cdb246603385658998d738cf2367b40b50a9e05526bfe6a4a5d990:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMwYzBkMTY2ODc0NjNkMmZhZTgwY2VmNTgyMDRmZjQyMmRhMjQ1MTk2NWUyMzJjM2E4M2MzMThiOTFhMTUxOTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3OTI1YzJiMTg0OWJhZTcwNjVjZDM2Y2Y5NzYwZWVjOGMyODY0N2NlMDc3MmU1NTU3NWY3OWU3NDdiY2I2NzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjkxZjI1NmVhMjdlNDg5ODcxZWMzM2Q0ZWNmYWM5NDQwNjBiYmRmMDQ4YWVkYzlmZGUwYTY3NmVjNTY4NjcyNzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZiMTUwZmI3ZDk2MGRlODgzM2EyYTNjZjcwYjU2OTcyMTJiN2JkZDQ3YzNjMDk2NTA1YzE0NzIyZTE2MDI2OWMifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_17f39bf93fdf4a2199e4e4eab845c0a9",
-      "statement": "diffDomainModels rebuilds the key-data ledger for both snapshots and reports each item whose source, rule or expression changed, together with hasKeyDataDrift and the owed-decision counts on each side, so a branch comparison shows which provider decisions were added, removed or carried across.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/diff/modelDiff.ts",
-          "version": "repo-file-v1:sha256:b45198e15e50b244583bed5944c75d2fd4a9e6e8f1c05570e0756d4030a6ec81"
-        }
-      ]
-    },
-    {
-      "id": "claim_461f192ad0f8426ca2d9987647b4d549",
-      "statement": "Focused tests cover ledger classification precedence, excluding fields without keyData, validating references and capability outputs, and rejecting invalid source-binding commands.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataLedger.spec.ts",
-          "version": "repo-file-v1:sha256:8735e65819ce57a25fbbeacce10f5a4d365a0afacf865fe574afff9227e5fb19"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/fieldSource.spec.ts",
-          "version": "repo-file-v1:sha256:dfbf962b18b5f0d183e1677697b25eb00f0dbd5e2aee33c11af0e5ff34f555e9"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/src/queries/keyDataSource.spec.ts",
-          "version": "repo-file-v1:sha256:f6f7708da26fa1f65323664d4f1e51534bd2f7427cd734e630984ca8bc3317e2"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/src/validation/strictValidate.capabilities.spec.ts",
-          "version": "repo-file-v1:sha256:799b757292167828d148a844164dbb5295bac68ddc7f84957b1f15829d916510"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/src/validation/validateAttributeSource.spec.ts",
-          "version": "repo-file-v1:sha256:41c92323b2dc5935f8e683b82ed0a736ebfe8b4d10ffc07fecef431183e5db4d"
-        }
-      ]
-    },
-    {
-      "id": "claim_cfdc6441077d4286aa47ac814cdc4580",
-      "statement": "The typed binding operator validates replacement sources before deleting old derivations and can create an attribute from a connected capability output.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-session/src/mutations/fieldSource.ts",
-          "version": "repo-file-v1:sha256:c4ff1e2d4ba4063fbfe69fd2d9ff22801199535d2ab6f536e96a828e7d2d32f8"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/src/validation/validateAttributeSource.ts",
-          "version": "repo-file-v1:sha256:e5810f4ba7a0abd45a6569cd5c3af929af7c5b331ef0c916cd02484e7f281373"
+          "resource": "repo://apps/desktop/README.md#L47-L47",
+          "version": "repo-lines-v1:sha256:be48a9c94f04fe593537e1bfca319f02ce376938554355ccac55979de36410eb:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYmU0OGE5Yzk0ZjA0ZmU1OTM1MzdlMWJmY2EzMTlmMDJjZTM3NjkzODU1NDM1NWNjYWM1NTk3OWRlMzY0MTBlYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYmU0OGE5Yzk0ZjA0ZmU1OTM1MzdlMWJmY2EzMTlmMDJjZTM3NjkzODU1NDM1NWNjYWM1NTk3OWRlMzY0MTBlYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWZlYzYwNjM1ODM5ODJjYTAxMzNkMjQ2ZmUwODkxMmY4NWEwZWQyNmEzMmQwYWY0ZmU4ZWE1OGEyNTNhZDlhNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTQ1Y2Y5YmI0MGZiMTg3MGE3NmRmYzZlN2M5OGE0NjQzZjM4OGY5NWMyNjdiMTliMWFkNjhhN2MzZjQzMjAyYSJ9"
         }
       ]
     },
     {
       "id": "claim_73b080c172214fbca99635fd6d903f50",
-      "statement": "buildKeyDataLedger 先执行 inspectAttributeSources 检查直接来源合法性与引用环；未通过校验的关键数据字段会被降级为 needs-decision 并发出 ATTRIBUTE_SOURCE_UNVERIFIED 建议。",
+      "statement": "Check ATTRIBUTE_SOURCE_UNVERIFIED before trusting a declaration. An ambiguous provider or repeated field can produce this advisory. The ledger treats the row as needs-decision and suppresses unverified providers and derivation details.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-core/src/keyData/attributeSources.ts",
-          "version": "repo-file-v1:sha256:e656208e00d3536f76b1ec2a40c1fc9299feab1f3819dc69a37527564daab084"
+          "resource": "repo://libs/evidence-model-core/src/keyData/attributeSources.ts#L23-L63",
+          "version": "repo-lines-v1:sha256:15b82a67bf849eb332cb929028918383452dcd841edc758a8b0cc7eddea107eb:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkOGNlMTIxMTMyM2I2OTExODdkY2FhODA1NjJhMjMzMDcyMmE4NTEzN2I4MmM5YWFhODA1ZmQ0NmJjMzk0ZjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmZWQ3MzIyNzAzMDBhYjBjZDFhNzk3ZTgwMWU2YjI4YzczZmI3Zjc5NzIyYmU4MmRlMDAwYTllZmY4NTFjNTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA5NGZjMGMxNzNkMWVjM2ZjNTAxZDdkZmE5Mjg1NTAxYzUyN2NmYjQ3MTI1ODNkYTNjYzM2MTgwNTY2YjRiZTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIyOTAzMjMzOTNmMGYwMTFmNGUyZjliYjFmOTgyMzkxYzc0YjkzOWEwOTEzODA2ZTlhNGI3ZTJlOWIzNzliY2EifQ"
         },
         {
-          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataLedger.ts#L88-L137",
-          "version": "repo-lines-v1:sha256:6f3e6f0526a67da8818e5e9dd0c95ea731e2ea7b6515e34d93d1b70560e1a003:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVhOGNiMDIzYzE5ZDQyYzRlNGY4NjkwNmE4NWM0Mzg5ZTFmNTQ3YzhlMzc3NzAzY2QxZDE3ZWY2ZTEwMzY1MDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVmZjQzZDhmMWRhNzAxZGU2M2VhYWI4YmRhMWVmNzBlMzM3YWVjYTg0YjkwYzNkYTA2ODllOTY1NGIwYTI3YzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJkZjQzZTUxOWViZTk1OTQwZGMzZTFkYTViZWM0ZmUxMjg2MGNhODFiYmMwYTUxZjU5MDkyOTI3NWZkYTQ3ZWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhiZDVkNzkwN2I1YmI1MmM1ZGUwZGI2OGJkOTY2YjY0NWYxZGY3Yjg0ZjkxZDFhMjkyYTBmMGVkNTE3ZjBkOTEifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_fa32e5affbc944dcbba28a1fea9734c4",
-      "statement": "Traceability emits sourceKind reference for direct edges and ruleRef for derivation edges.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/validation/traceability.ts",
-          "version": "repo-file-v1:sha256:6a3bd4e3d7b41bbd1e78f0d9f9aada2d7aeeee5a864be0cbeaae09cb1af439c8"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/src/schemaArtifacts.ts",
-          "version": "repo-file-v1:sha256:069e0df6d90dc7b1318a26cd0f8bf98c67c77e474bc93ea5273ea194d84d3704"
+          "resource": "repo://libs/evidence-model-core/src/keyData/keyDataLedger.ts#L119-L148",
+          "version": "repo-lines-v1:sha256:cd09af5fe66975290fc767ba8d617dc3100823fc06042fed77d28b7fc365912d:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlMjhlZGIwNWI3M2I0M2ExOTk1ZmJjZTY4M2YzMDViYWRiZTUxZTQxYTgxZjEwZjM3MWZiNjAzMDJiNTU5NWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY4ZjM1MzEwNTk0N2Y3N2NkODE2YTlkMmU0MmNmZDc4MjQzZjEwM2E4ZmUxYjQ3MGI5NGZjMjUwODM4NDVmMzQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc1MGQyYzcwMDcyNWM2YWNlZjVhYjVhYzhmN2YzZDZiMzMwZjViYjIzNTU5MDFlOTc5MWMzYjc2N2M2MWE3ODkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFjN2M0ZTFiMDliZWY5M2U2NzVkY2E2YzcxYWQwOTM4MjA0YTY0NjQyYTVmOTI2ODc3M2Y2YWJkM2FjYjU3MTUifQ"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.9.0",
-    "at": "2026-12-14T00:42:48.498Z"
+    "by": "openwiki/0.10.1",
+    "at": "2026-12-30T10:41:30.475Z"
   }
 }

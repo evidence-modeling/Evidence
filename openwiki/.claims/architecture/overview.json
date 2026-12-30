@@ -1,388 +1,104 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:b13d8575164fbe5bc78647947fffa68e651ba24a0b6cd3fce65cc6eb9511243a",
+  "pageVersion": "sha256:111dbdd1250feec0cbd5109dc37e41c21f4461fed57aeb637d2e65fe4c05a9f9",
   "claims": [
     {
       "id": "claim_164af37c15bd455a9db772d5a23f1eed",
-      "statement": "The workspace separates desktop, CLI and docs apps from shared libraries; CLI and desktop compose those libraries.",
+      "statement": "The CLI, desktop and docs are applications. Shared libraries own behavior; entry points adapt commands, IPC and modeling tools. The desktop owns presentation and native integration, while canvas-interaction projects the canvas. Production libraries cannot depend on evaluation code.",
       "evidence": [
         {
-          "resource": "repo://docs/workspace-layout.md#L10-L24",
-          "version": "repo-lines-v1:sha256:89f8de6d546df1e700151a1caabce043e00684a3eb853d2f047e71a97be17801:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIxMmYzNWFkNjAwN2Q5Mjk5YzJiNjU0YzVhZTdkMGU5OTMwNjc1ZTVjZDZmYmM4YTQ4YWEwYWMyNDBiOWUyZTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc5NTY2MTMzMTE1MjE2NDgzNTE4OGU2NDRkNTgwYjE5Nzk3ZDYyOTQ0YTA5NTg5NmQwZTFkNTAwMWMxNTAwMjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYwZDAyNWYzNTRlZDFmNThmNzgwM2Q3MGFkOGViODYzMWRlOGViN2UwY2Q4ZDQwNDVmNGZiNzA1ZDJjZWIwNWIifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_c552dd1e7d5d4dd7bc923d8dc22b8a96",
-      "statement": "The strict shared FM schema uses an unversioned manifest and supports stories, journeys and optional review records alongside graph data.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-schema/src/model/document.ts#L11-L37",
-          "version": "repo-lines-v1:sha256:9c2fc2a70b0d443a4eb3d80338737a5ff9e4204e042275bb9b2a70e0937ac855:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc0ZTAyYjZkYjUxNmQzMzU1MTNkMmMxMDQ3MGIyNTk5YzExN2ExMzcwNWM0MzBkNzFmYWY5NmVlMjJlZTkyOTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3OTI1YzJiMTg0OWJhZTcwNjVjZDM2Y2Y5NzYwZWVjOGMyODY0N2NlMDc3MmU1NTU3NWY3OWU3NDdiY2I2NzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZhMjg0YjJlYjI0MGRjOGJmNmYzOWFiM2U3YjQzNDQ2YWU0NjMxYTE0Zjc5MjBiZjhjMzkyMGEzYjE5MjJiYWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZiMTUwZmI3ZDk2MGRlODgzM2EyYTNjZjcwYjU2OTcyMTJiN2JkZDQ3YzNjMDk2NTA1YzE0NzIyZTE2MDI2OWMifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/src/validation/strictValidate.ts#L16-L38",
-          "version": "repo-lines-v1:sha256:131e44e8f05e30c42e01ba6561f5f41a697f4750cb9010cce63e032725d60fcd:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY0YzFkNGY3NTE1ODAzZjE3MmFiZGIzMjUzOTI1NDE5ZWMxNjdiNDFiYTAyM2JjM2Q2Yzc4ZGUxNTYyOWFiNWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQzOTA5NzVkZjBjY2Q4MDUzZGQ3ZGU5MGZmMzAyZmE2ZTRlYzY3ZjAxMmMyMjVjZTczMzA3OGZhM2NjMjNlZWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU4YTE0NDcwNWU3YjRlMzc3NGYxODdkY2ViODZiZGI5NzhmZmJhYzc0MDZhYzUwNTQ5YWNmMTkwMzE1YzRhODgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY5YWNhMDBkNWY5NWY5ZWE4ODM4MGQ0ZmRlZDgxYjAzODJmMDgxNGY0MzdhYmY2YzJkODRhOWJjYmIyMTE0ODQifQ"
+          "resource": "repo://docs/workspace-layout.md#L265-L270",
+          "version": "repo-lines-v1:sha256:86877e96d3eb3c7bb35b8bfface84b2b963874cee76248303c7dae7a54d2870b:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTdhYTc4OGM0YmVlMTBhMTE3OGU1YTY2YmU5YmU1NTNkNGE0OGQ2MmZhMzhmNWMyYTAyNWRhZWFjYzU4NDVlYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGRhODE0N2IwNjY4ZmI2ZmE0M2NmZDVkOTZkMDU4Yjc2ZmYyZmY2Mjk0YmU1N2YyMzQ4NWI5NTY0NjhlOGM0ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmI3OTg1MmY5MDk0NTU2ZTM5MWFiMGRhOGRhZmZhMTgyM2MyN2JiMWIwNzE2ZmYxN2E4M2RmNjdjMGQ1ZGEwNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmFhZGYxNjllYjJiZWZiYzZiZWZiYWU5YjVmMTFlZmUwMDg5YzkzOTkzODI3ZDE1M2MzNjJkN2JkNTUzNzY5NiJ9"
         }
       ]
     },
     {
       "id": "claim_7a69b77ead874995aa5e45fc419a0560",
-      "statement": "Core provides read-only model analysis with the CEL adapter; fulfillment owns delivery semantics and rehearsal, session owns the typed mutations and history, and disk I/O is separate.",
+      "statement": "schema defines data contracts, cel handles expressions and model-core owns graph facts, semantic validation, story provenance and typed planning. fulfillment consumes those facts for execution and What-If without owning editor history.",
       "evidence": [
         {
-          "resource": "repo://docs/workspace-layout.md#L147-L177",
-          "version": "repo-lines-v1:sha256:597885524e2226446eb8811508807222afbca7f9ab8ff6ce011318196a1ea079:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjZjAyYWZjYTA2NjVmYTBhNjE4NjY1Nzg4MTE4MTQ4MjI0ODU2NjRjNmM0OGNiNTZlZGVjMGEwODE5OGZjYTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgwMzVkZjU3MDk4MzAzYjk3NmExZjk1MjFlOTQ4YWM0NTVkZmI0ZDI1YTkwY2YyYTAxYWY1OWVlNzc4OWJiNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI3OTUyNjZhOTdhZmNlNDQ0Yzc4YmFkMDU5MzEyNDZlNWM5M2U5ZjkyN2QxNDdkMDEwZGU3MjQ1NzQ0YzUzNDEifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-fulfillment/package.json",
-          "version": "repo-file-v1:sha256:7dd82e80bc4690b55ddd2dcbdb7795c0f0449001464a413fa23dd52d885be36d"
-        },
-        {
-          "resource": "repo://libs/evidence-model-core/package.json",
-          "version": "repo-file-v1:sha256:19437e2d0858365fbd799c4b8f0323c2acef825ecaebec1285eab0adb7fd876a"
-        },
-        {
-          "resource": "repo://libs/evidence-model-io/package.json",
-          "version": "repo-file-v1:sha256:c19ff1973f355bee9404087e72318668bd67eab165247a6c415a496ccf5dd52a"
-        },
-        {
-          "resource": "repo://libs/evidence-model-session/package.json",
-          "version": "repo-file-v1:sha256:6ba2daab7d4e098a5187e9c81c66ca428c294c60b5e8fe86b566db2b7566cd89"
-        }
-      ]
-    },
-    {
-      "id": "claim_dc7d5d240e3e463a9fb5828e53267277",
-      "statement": "API projection checks saved FM evidence against the model digest, resolves selected delivery routes, and emits a draft projection with diagnostics.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-api/src/model/modelIndex.ts#L45-L84",
-          "version": "repo-lines-v1:sha256:588799fd7f1abe7debf52239bc810bb9727b887223af744b142c4c8ac2e1732d:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJiMjJlMmMwYzFjZGEyN2U5YWZkNWY4NzRkMWYyODcxZWFiYTVlMjg3OWZmNWJmYzFjMjMyOTFiNWM2OWMwZWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc5Y2FiZGJlYTQwNGQxZWNhZjU4ZmRhMTY0NWZlMjY2NDI4MzBiYWM3N2E0YjZlOWI0NDIwM2I2MDI0YTZhM2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVkNDI2MjZjYTJlZWMzOGU5ODM1YWYwYmUwNzUyZmRkZDVhNjJjM2MzMTQ3ZGYyY2NkYTVlNDA5MDIwYjNkYTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU4ODU2ODNiMTM2NTFmZTVjMmI0MzU1M2U2ZDE4ZTkxZDZhZDJkN2UzMjRjNjQxODUxZjUxNmExMzEzZDMwMmEifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-api/src/projection/projector.ts#L75-L120",
-          "version": "repo-lines-v1:sha256:cf4eb7b1ea67d64cb66455f32ce55ae650ad5a7dbe8f6c933ad78661b11d2c0b:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3MGFhNjY1N2E0YWZjZTI3ODhiZjA5MTI3NTY2NDllMzNjMGYxZDVhNDFhOGYwYWQzZjIxMDM5ZWE2OWI4NWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkzZjkyMjA1Mzg1ZmMyY2MwNjUzNzk1NTc0NjUzZGRhNjUyZTQwYzZiYmM5N2EzYzJlOGU5MmJkMGUxMGY4MDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAwMTA4NTlmMTdiMWEyM2M3MWYzNWIyOTlhOGU5OGMzMWM3NTljNWIxOTRmMTEwZDI3OGFkNjBjMjkwMDUzNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU1Y2Y5NTc1YWI1Y2M1NzVjYmE0Yzc0NmI0NDgwZWY3MGMxNzdhMmQxMGVlNGZlMzEwYjJiN2U0NGVlYWEwZjEifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_162804aee7cf4d8a86cc3212a92aa7fc",
-      "statement": "桌面 app 是组合根，renderer 拥有实时 ModelSession，main 负责文件操作、AI、传感器、交付和 MCP。",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/main/main.ts",
-          "version": "repo-file-v1:sha256:de596f34c6cd5cb9a476b0902ed4b8f507c28598154bc88074168b9373018497"
-        },
-        {
-          "resource": "repo://apps/desktop/src/renderer/state/useEditorSession.ts",
-          "version": "repo-file-v1:sha256:1cde42e3bd461c60c066037492f7a999cf1169a4be712bf5fc15af4da28492ff"
-        }
-      ]
-    },
-    {
-      "id": "claim_7f449bd660de4e96a278997d25dd8fa0",
-      "statement": "HTTP 验收由 Node 执行，Bruno 为调试输出；API 比较显式准备固定原生 oasdiff，无需 Go/Docker。",
-      "evidence": [
-        {
-          "resource": "repo://ENVIRONMENT.md#L1-L102",
-          "version": "repo-lines-v1:sha256:9d237fbe10b9137ef4f15e0020936d4e731c67cfe3aa0d0a93f94283b2ae4d95:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAyLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI4NGEzNGI0ODI1MDgyNTA4YzNmM2JkYTczNTJmYzEwY2EwYjc0ZjI5N2VhNzI4MzVlMmFlOWIyNmU2NDQ5MGI3IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MCwicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiIwOThlMGJjYWUyNDFiYzI0ZjMzZDIyYzM3ZTI5NmM4Nzg3MDJlNGU0MzhhNjA4NTJhNzU4NWM3ZDVjYmZiMzI4In0"
+          "resource": "repo://docs/workspace-layout.md#L256-L259",
+          "version": "repo-lines-v1:sha256:6f6c5c98838f67f0ccd474b0caabc68868e2ffa786bd120982515dc6018e0d28:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTUzYzVhMjVjYmZiZTdiZGRmNWE1NzNlMWY3MWJhNzZmZDM2NWQ2YTUyYzRjNTI1M2VkMWFmN2VjMWZkZTQ4MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTEzOWYxMzczZDM1MzI0YTMxN2ZmYjBjNjM1NzRkZDIzNmY2ODMxYjRkNGJkYmU0ODY3Mzk5NmU0ZjY3ZGZkZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDg4ZjEyMjcwOTQzNDE4NjdiOGI4ZmFjM2ViODE3NDYyNzgyZWRhN2ZlODJlNjFkN2Q1MTViNTcyZmI2YmQ4OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWIzNjhjODIyM2YzZmZjNmQzNjNlMzE2NTAyMTg2YjY4OThlNzljYmVlZWQ0NjEyM2Y5NGJlZWQ0ZDQyYWU3MCJ9"
         }
       ]
     },
     {
       "id": "claim_ba22f4322462498d9c80660903a5bfa7",
-      "statement": "TypeScript and Vite use the @evidence/source condition for source imports; absent the condition, resolution falls back to dist.",
+      "statement": "Use package names for imports and Nx project names for commands. TypeScript, bundlers and tests need @evidence/source to select workspace source rather than a distribution build.",
       "evidence": [
         {
-          "resource": "repo://apps/desktop/vite.main.config.mjs",
-          "version": "repo-file-v1:sha256:f5c59643b6c1fb5d1259f6221f99f03758ee6988ef5d5978806cb81c39f7b5a9"
+          "resource": "repo://docs/workspace-layout.md#L134-L154",
+          "version": "repo-lines-v1:sha256:8847c981b9624fe1fb1897bc02b18a0a0a000f5e1f5deeed0f096055580a7391:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczMjJjYzA0NmExYjdjOGY3ZDU4NmYxZmI0NjM5Y2MzNTYyYzJmZWY0MzVkZWIyYTMwYTE3NmVlODkzMDE1N2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliN2ViYjVkZTE2MmJjMWVlNDdmZjQwZTU2YTk0MGE4ZTljYzQzOWEwM2I0MmU1NTE2MDBhZDlkYWY5YzQ4NWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRjZWY4NGIwMTg3YTYxYzIxM2YyZjBlNzdmZWJiMGI2YTRjZTIyZTc3ZWU0ZmYxZTA1MDg3NzNhYWE0MDIyM2MiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVmYTQ5ZGZiMWQwYjJjZDJhOGZkYTg4ZTRiNmQ0NzViN2M5YjQ0NGZmZWRjNGY2NTQzYzNjYWM2ZDMyMTg4NDUifQ"
         },
         {
-          "resource": "repo://apps/desktop/vitest.config.mts",
-          "version": "repo-file-v1:sha256:21ab7be75c9108a25f7cebf24016e38be631d2a5d617c5ce8272e3a70082f44e"
-        },
-        {
-          "resource": "repo://docs/workspace-layout.md#L105-L130",
-          "version": "repo-lines-v1:sha256:bd4e6ce345ff702d2ba227c2318e95d862aef3c3f19e4e464e882e8435760df3:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRlYWM4MDBlNTk1MWI0MDU5NTI2NmZkMWNjZDQ5ZDI4NWNhZTVhYTY0Yzc0MjRjZTc5ODNmNjI3NzVjODkzNGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhYzE1ZjkxMTdjZDY2MTgzMjc2NmViNWU2ZmFlOWYxNWVhMjRjZWQ3MTU0MzA3NDJiOWQ5ZWU3NjUxNzA1YTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAyNTBjYTU5ZDQ4NDg1Y2NhMDZjYmE1MWNlZTg1YTMyOTkzMTkwYjFhYzAxOTMwYjJkN2Q1MjVlNGI3ZTA5ZmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE1NjYyYzA3MmU0YTkxNmVkOGZlZDc0MjI0YjQ0NTdjOTNmMzlmOTU1MmRmMThmYThkN2E3MmY0NzIzMWRhZDgifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-schema/package.json",
-          "version": "repo-file-v1:sha256:d9149d961f9dc1f2f4629db61c0783c4b745e3ff3906666465b9ea13b16f977b"
-        },
-        {
-          "resource": "repo://tsconfig.base.json",
-          "version": "repo-file-v1:sha256:fdf323a30b7bf7a7751e45d4f43a07876bb72959640eb6db92fb7e69338e12a9"
+          "resource": "repo://docs/workspace-layout.md#L168-L171",
+          "version": "repo-lines-v1:sha256:40954467a9a176a4b348a467c4193098ddf1dc2cb319b3c052d0d6779e9c031d:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmRiMDg1NTE4ZGQzODM5MDA1MDk0OWE1NTExN2VmYmQwOTE4ZGUxMmViMTE0YTQzYmY1MmIwZGZlYmQxMmIxYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTI3NDRmOWYxNjk4Zjg4NTJlNTJjODFiNjk5NGJjMThlYzViNjU4MmMwZGI3MmE0ZDAxZWY1M2E3MWY1MzIxMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTE3MDVjNGNiMDgyZWZhMzNlYWQxN2NiNjNlOTMyOWY5ZmM4NTA1YTlkY2RlOWU5YzA2Yjc1NDIxYTU1MWI4MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTQ1NDFiZjc2MTgxMGIyM2UzYzdiNzljMzhmNTdjNDBhZTVmZTRlZjgzZTExNjc1ZDlhZDIzNTFmMGFhNjAwMiJ9"
         }
       ]
     },
     {
       "id": "claim_92edae1ddaf64b4c9d6b72862a9ba94f",
-      "statement": "Nx 标签约束依赖环：schema→domain→I/O/projection→orchestration，contract/feature/testing 有显式依赖范围，app 组合库而库不可反向依赖 app。",
+      "statement": "Nx and ESLint restrict dependency direction by type, layer, platform and scope. Libraries cannot import applications. Universal code cannot depend on browser or Node projects; browser features can use only declared browser-safe Node surfaces.",
       "evidence": [
         {
-          "resource": "repo://eslint.config.mjs",
-          "version": "repo-file-v1:sha256:047bc3d9417bc85159dc109c82db5cb41bf276edebc8c018d89af598fe906236"
-        }
-      ]
-    },
-    {
-      "id": "claim_20a6a831dc0a4586bed3b34fd284f59f",
-      "statement": "ESLint 按 platform/scope 限制依赖，也禁止 UI 直接调用私有写入口；边界演练验证这些约束。",
-      "evidence": [
-        {
-          "resource": "repo://eslint.config.mjs",
-          "version": "repo-file-v1:sha256:047bc3d9417bc85159dc109c82db5cb41bf276edebc8c018d89af598fe906236"
-        },
-        {
-          "resource": "repo://tools/workspace-rules/boundary-drill.mjs",
-          "version": "repo-file-v1:sha256:26618af99eab7b8d65df7974f301059e2942a65a58aaba15eb0caf6e2955c21c"
-        }
-      ]
-    },
-    {
-      "id": "claim_afcd65a6f6764d1bbe6864277b2dd504",
-      "statement": "Node model-io 负责识别目录工作区并读取、写回和计算模型源文件的摘要。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-io/src/adapters/diskAdapter.ts",
-          "version": "repo-file-v1:sha256:5fdb5c3235a4e70337b1918d5ff24a77e1a0704a4dd81aee396bab5e83e22ab8"
-        },
-        {
-          "resource": "repo://libs/evidence-model-io/src/adapters/modelRoot.ts",
-          "version": "repo-file-v1:sha256:8eb035a1329686444ada117ee74a7348889576d3a5aac3c2da8c9fe1b4c7129a"
-        },
-        {
-          "resource": "repo://libs/evidence-model-io/src/workspace.ts",
-          "version": "repo-file-v1:sha256:d85624429bdb26740f94c975702199e86c7f0e1cd5886995aaa7ed4de7602394"
-        }
-      ]
-    },
-    {
-      "id": "claim_28b90e8c55c84621a47ef78b7e9cde9f",
-      "statement": "The agent browser entry is limited to projected configuration and event types; its process entry exposes ACP and Pi.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-agent/src/browser.ts",
-          "version": "repo-file-v1:sha256:3072eb16a5ae5c1a8da127ac16c2b3389f945f5ee41d9d778d41e7b153f43194"
-        },
-        {
-          "resource": "repo://libs/evidence-agent/src/index.ts",
-          "version": "repo-file-v1:sha256:fc95d2f20e945ca16c955cc5b1a4c068469642671dba5b017c0888515346c28c"
-        }
-      ]
-    },
-    {
-      "id": "claim_8b07171bc0ec434fa67b0e33c141d860",
-      "statement": "The main-process session commits MCP changes and broadcasts transactions for renderer review and undo.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/main/agentIpcHandlers.ts#L100-L114",
-          "version": "repo-lines-v1:sha256:d383dfdd465b840bf2664e9ff08a06a44d6b65a8bbaca457ad0d2afcec2f27f3:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRlNDVjZTU2MzNkZDcwNGZkOGQyYzAwOTllYTRjNDRhOGI4ZDVjOTZjMTBhZjlmNDEwMzllMTIxZDIxNWI0Y2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyZDExY2FmNDNlOTdlZjM2OWU2YmVlZDFhMjY4YmQwNTgzOGYyOWI5ZGQyNTRiZjY5YmE2NDg4NDE0NzIzNGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjU1NTExNTE4NDYxM2YzMWYzOWQ1YzdiZDcyNzZmMDY4N2NlNTAxZmI3MmIxOGEzYWExOWQ4ZWZjNWU2N2Q0MjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJjNjgzMDMwMWNhMGE5ODRmMzk1MDgzM2FmZmRjYmY1Yjc2YzU4Y2UzYzZhNTgxZTE1OGRkMTRjOTEzMzc5OWEifQ"
-        },
-        {
-          "resource": "repo://apps/desktop/src/renderer/screens/editor/useEditorModeling.ts#L71-L110",
-          "version": "repo-lines-v1:sha256:271ab6de58bca1349075d098a13c20b6df1cc916cbfb262b6c80d261b787118d:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3YWJkMjVlMDkwMDdhMTkyOTE4MDRmNDZhODMwMGY4MzExYzM4MDkzMTYyOWEyMzMyMTAxYzM1OTFlNzM4MzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ5N2Q5NmM4ODcxYTJlMzgxZjg2ZDE4ZGYzOTBkNzkwZTdhODY3YTE3OWU3YjAzNzI2NGViYmQwNDRmOGQ4OTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhiNzg1NGVkOTVhNDJlMWQ5YWZjOWYzODAwY2VlYzJhMDQ1ZmE0MmVhYWYwNzZhOWZlMWQ1ZjhhYWIxZWM3MzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRiODAyYjY0ZmJiMDI3NDY1Y2ZiMzU0NzU5MmYyMjMyOWRlNzUwMWRhYzE3NWZlOGY0ZTgyMDJiYmMwODcxYTEifQ"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/desktopMcpSession.ts#L353-L420",
-          "version": "repo-lines-v1:sha256:0ef61a3aa9cf30d2cf7eb5b41aa3bab57f964dab3e79edbd59c8fbc5bacf1fae:eyJzZWxlY3RlZExpbmVDb3VudCI6NjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdiNjhlYzhmZjUwYWQ1NmM0NGFhM2M0NjM1ZWY2YTI3ZGJlYTZjZmY4MTdkNjNkNDk2ZDViZmFlZjRlZTQxZGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliNjJmNjBkODU5MGE1NzljZjQ2ZjhkNjczNzhjNGM1NzJiOTYyY2VjY2RiOTBjN2E1ZjdiNDJiOTYwNzgyYTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ2MjU2NzUwNDY3ZDAxZDk4OWIzM2JjN2RkYTdlNDdmOGQ3YzgyM2E1MWE1OWRjYWE3YmI0MzNmMDQwNjllMmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBhZTNlYTUxNzRlYTEzNTZmY2Q2OTk2MmY0NjYxMWY0MmNmOWFlZjc3ZDc0MjNiMDgwMmQ3OWU2M2MyNTEwMGYifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_8dbf7451e1474945b5ac82276d2a37d0",
-      "statement": "Desktop main wires project, AI, settings, story, delivery and agent IPC; the headless entry supports ACP built-in and an MCP stdio adapter.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/main/headless.ts#L8-L23",
-          "version": "repo-lines-v1:sha256:26541737b15b4b504443c512d3e3072f517989992b82d54301c3e61eebf35f4c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkMDY2NzE3M2Y5NTdmMjJlZmRkY2YzZjFiYTZiMDI1OTBlODNjMTc5OThlNjllMDJjNzg3ZjMzYzBkMjNjMWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2ZjViNDBiMTU4NDU3ZDE3ODY0ZjIxNzkwNzg2ZGQ1YTJlY2RiNjRiNjZhNjUxZjc4OGQ0ZTI1Y2QzMzAzZDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYxZDJlYWI4OTdmYjI0Nzk2MWM2YTY1NThiYjAzZWRhNmRhMWUzZTU2YjE1MjVmN2FiNjI0MzQwYmI1YmIzZTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
-        },
-        {
-          "resource": "repo://apps/desktop/src/main/main.ts",
-          "version": "repo-file-v1:sha256:de596f34c6cd5cb9a476b0902ed4b8f507c28598154bc88074168b9373018497"
-        }
-      ]
-    },
-    {
-      "id": "claim_e179a21aee0245d9b36e08e23b09a81b",
-      "statement": "API hand-off requires scope-complete FM evidence bound to the current digest and a fresh release-mode sensor check.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-sensors/src/native/nativeStageGate.ts",
-          "version": "repo-file-v1:sha256:0b63fbb5bbbd9fd0847f0d7a6e3d65a69f9501f015656565fcbb373a4013bbc1"
-        },
-        {
-          "resource": "repo://libs/evidence-sensors/src/sensorsEngine.ts#L70-L119",
-          "version": "repo-lines-v1:sha256:a16567aed099123b5f4a86d2259ed6f80255ab18ab7b04b53db49ceccd4c0a3d:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRmMmEyZjk5NmYwOGU2ODBiZDI5MjEzNWE2ZmE0OTc4YmRhMjZlNjAyZDg0ZjMzY2IxZDU5NDc3NWQ0MzA0YjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkOWUxMjU0NjQyNTU3NmQzZGVhZThjOWI5ZGJmMTI4ZDVkNmRkYWY1ZDdmZTg1NzkzNDkyN2RlZmZhM2I5ZGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY5NTllNmVmYzk1MjE0YzZkYTcyM2JjMzVlMjQzNGU4ZDhkNWQ4NGQyZmRjOWEyOWY0N2ZiM2Q5MzgxZDFiN2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVlMTMyNzQ1ZTNlN2IyZGU2NTI1NTM5NTc1Y2NlNDE3ZmQwZjJhNTVkMjRkZDA1ODNlZjczYjE1NDA3ZDAyOTYifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_7a6fe659906343718c5dda31b182ac6c",
-      "statement": "Root TypeScript references shared libraries and CLI while desktop checks and Forge packaging use separate targets and docs build with VitePress.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/project.json",
-          "version": "repo-file-v1:sha256:9b5fef2d72aa79c02780c8d9a46bb551dbfb333c97ff8117a4b3294d6704bccb"
-        },
-        {
-          "resource": "repo://apps/docs/package.json",
-          "version": "repo-file-v1:sha256:4dae6f78c660af9c68c3c96efbca95d10e1dafb5b21036e68c4c7f171bd0c689"
-        },
-        {
-          "resource": "repo://tsconfig.json",
-          "version": "repo-file-v1:sha256:7ed51540b652874bd7f4c0dbf8d39c730319ac75be18c10e67a27f044ab022ab"
+          "resource": "repo://docs/workspace-layout.md#L173-L186",
+          "version": "repo-lines-v1:sha256:22c3247c3cd8736fd0e3f872c3afa339b3bc45fe522164dcb9c2c25b2b3f0e74:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjZjAyYWZjYTA2NjVmYTBhNjE4NjY1Nzg4MTE4MTQ4MjI0ODU2NjRjNmM0OGNiNTZlZGVjMGEwODE5OGZjYTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxZmVjYWViZDY2YThmOGYzN2E0N2UzYjBkZTI2MTcxYTQ2OGI0NTllMjY2MTk3OTVlZjI5OGYwOWE0MDRhODgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgwMzVkZjU3MDk4MzAzYjk3NmExZjk1MjFlOTQ4YWM0NTVkZmI0ZDI1YTkwY2YyYTAxYWY1OWVlNzc4OWJiNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxNjAyMzNiYTczZjY5ZjlhMzYwNzA1OTM1NTA4NmRkMjExNTgxMzA5NWI4YjRkODdhMTcyZjk4MTVjZDFhMzUifQ"
         }
       ]
     },
     {
       "id": "claim_83c0be99eab24e48b0f1b8adbb84f856",
-      "statement": "The compiler consumes API projection without Node I/O; acceptance executes HTTP suites and the separate delivery pipeline renders and publishes workspace artifacts.",
+      "statement": "The API library projects routes and HAL links. The acceptance compiler produces plans; the acceptance runner exercises HTTP. The delivery pipeline publishes the selected artifacts under a revision guard. Static diagnostics, rehearsal and target HTTP checks are separate evidence.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-acceptance-compiler/package.json",
-          "version": "repo-file-v1:sha256:de7c0905b963a5e0987e78760b024b53b971a56e3a9cdb0be1f6ed53486d74e2"
+          "resource": "repo://apps/docs/en/libraries/evidence-delivery-pipeline.md#L23-L32",
+          "version": "repo-lines-v1:sha256:64619cdfe74ce69fc65a1bb801673ca24aee5923962d01f019813862a459ed91:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1ZTc0NjU2YzdiZDEwNGQ1ZGEwYjliZTQ2Y2RhNGZmYTRkYzJjMWFiM2ZlZTRkYjFiOWJkMDQyMjQ3ZDQ1ZTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJlNWIyMGY4ZjA5NDMzMmRjYWI3MjJkMGY4NTkzZGExMGNkMWM3MmNkMmIyMjlmZTkzMjI1MmQ1YmI0ODhhY2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhmZTc5MDBmYjhiNWE5NjBlNGY0OGMxYTNlYjNmOWY1MzBmMWEwZDYxN2RlNmRhMDg5ZTQ3MTZiYTYxMmUwNzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMyZWY4MzBkMzJhOGY0YTZhNzJiYmFhYmI0M2ZiMTE5ZjA5ZmJkNmMxYzBmNTA0MzRlNTRmOTc0ZWQyNWZkOTEifQ"
         },
         {
-          "resource": "repo://libs/evidence-acceptance/package.json",
-          "version": "repo-file-v1:sha256:4adbb2e92b3e57f1bea540e0806ea74cdb0d2a83d2d951681c4310376c143ff7"
+          "resource": "repo://docs/workspace-layout.md#L259-L262",
+          "version": "repo-lines-v1:sha256:787b2d949089c3086a32b44cc677c86b50567bf7383cd2b53b4c136500fb6bd6:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTEzOWYxMzczZDM1MzI0YTMxN2ZmYjBjNjM1NzRkZDIzNmY2ODMxYjRkNGJkYmU0ODY3Mzk5NmU0ZjY3ZGZkZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGMxOGZmZmQ5OWQ3OTVjNWQ2ZGI1OWNlMDgyZDU3NTVkOGFmMTc0YmY5YTk1YmEwNDgxMzI3YTU1ZDQxYzVhNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWUwNjIwMGU4NjEwOWQzN2JlZDczZGI0NTIwNTk0OTJiZjAzMjJjZmZkNzU3ZDk4MTk3OGZmNDRiOGYzZWI2OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWZmMDZmMjQyNjNjY2EzYjFkOWFkM2ExNDMxOThiMGMzMzQyYzY5MGE5MmNjZjNiYjkzYmJkZjVhNzExZmFmYiJ9"
         },
         {
-          "resource": "repo://libs/evidence-delivery-pipeline/package.json",
-          "version": "repo-file-v1:sha256:f06da0b8c9bb3147261f976530451fbf41b6f8f8213382875a4bbe217a6c53f4"
-        },
-        {
-          "resource": "repo://libs/evidence-delivery-pipeline/src/index.ts",
-          "version": "repo-file-v1:sha256:50bfee3baa02741b9eb413c033949b96566ed9f90eb510d0a3809e6937e85297"
-        }
-      ]
-    },
-    {
-      "id": "claim_9bf8e2dd23d64ddea878f266919594af",
-      "statement": "Workspace commands use discovery or --workspace; diff accepts two model inputs or two OpenAPI JSON inputs and rejects mixed kinds.",
-      "evidence": [
-        {
-          "resource": "repo://apps/cli/src/model.ts#L11-L17",
-          "version": "repo-lines-v1:sha256:bbb4d14615e2ea3c50397cedf58f0a0c43b78f71e39d24ff7885386b16cc6813:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWQ2MGNlZTM5MTVhOGEwOGY0OTQ0M2ZkY2E0ZWFjYjZlNGUwMGI3ODhlN2Q0OWFiZmI0NDgyZWEyZDc4ZGE1YSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzM3ZGZmNmYwNmEyNTRiMTYyMmQ0ZTc5ZDg1MTgwNDdmMWU4OGI0NGNiZGZkMGIxMjE5YzlmZDA3NWUwMmY1NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzUwNDBiNjQ2NzAzMzMyYTI4YmRjY2VjZDg1NmYwNWU0MjMzZGU5MjE0MTkxNzQ4NGRhMjQxOGU2MzczZGE5YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZWI0MTgxOTAzZGQ4OGM0OTMxZDRlNmJjNzJjNTIzY2YzN2FlZDI3MmM0MzQ4MTFkZWFlZmMyNDM2ZjA0MDViYiJ9"
-        },
-        {
-          "resource": "repo://apps/cli/src/router.ts#L125-L138",
-          "version": "repo-lines-v1:sha256:9b9a75c96b3ba1bb88a9e3a80b40483df8bface4379f67e72e7857592edfa9da:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAwZjM1NmI2YjZiYzM5ZmQzNTYzMjhjMjkwYTFhMTg4NGQyNTViZTk4NzlkMjU2MjI4OTZjZTYzZDQwODZkOWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBhN2Q5MDc5MTE4Yjc4YzAwNTIyM2U4NTAzMjkwN2U2MDJlNGMxNjYxMTk3MTE2ZGU4NWQwMTdiZGM2NjI1MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZhOWZmMTY1NTg0ODgyYjM5NGE5MWMzNGI2YzJiODMxYzQ0Y2NhMWU5NjZlMmY4YzY5NmQ5NGNlZTQ2MDRiY2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBjZjdkY2Q5ZjcxNWVkMGI5MWRlMWM1Mzk1YjVlMmMwZGVkOWQ3YWMwMmIzOGYwYWZkODRlYjMyNjYyZmYwNjEifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-acceptance/src/diff/diffCommand.ts#L51-L73",
-          "version": "repo-lines-v1:sha256:290e35819bad987a51639b97d8810f9e6e7b0ffe50004fb7bde50204f613bb71:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZjYjhlMzZlMzdkNWE5NWI1MzdjODY1MzRiOWI2ZWYwN2U4MjBkMjBmYmQzYjM0NWRkNTM2MTUxNzhhMDY5OWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhkNThmYWE0MWRiOTMyN2NjODZkYTcyZTE0MzFmMmExMDJlZjdhNDEzY2FjNDcwZTJlMjE1NTdlZGVkN2NmNDQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY2NTYyYjQ3NmIxNWQyZWM5OWMxZWNiNDgwMTkxMmY5Y2FmZTk3NjhkYWVlNTQ1ZTYzOGQzZjQ1NDI0N2IwOTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYwZWYwZTRlNzI3M2U0MDhhN2M4ZjlkYzAzMWMzMzEzZWIyZTkzNTJhOWZkZjNhZDE1MzJlYTUzOGU0NGViN2YifQ"
+          "resource": "repo://docs/workspace-layout.md#L51-L59",
+          "version": "repo-lines-v1:sha256:5ebbc99f2441f27f6cd8d1cc200ecc8db6de489d23553546d6ba5eff44abc477:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWZjMzc0YjIyZGNiYzcyMTZjMDk2ZjAyZjNlNjFhM2E3OTFmMTJmMzc2N2I0MWY2ZmEwZGQyMWQxYTllMjI4NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmI2OGE1MTJlOTg2ODM3NDhhZWEyODY4MDViZmVhMzIxZjI2MDgwYzAyMmY1ZmU5OTNjZmZlOWM4NDAyNzNmOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGY0NjIyNGNlZWRjMzk4M2QyZDM1MjM5Mzc5YzNmZWE1MzJmMWEyMTFhODk1ZWNkM2QxYTA1NDFlMzkwNWRlZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjAzNjJjMTFjZjlkZGYzOGEzYzAxNDU1MTBlZjUzMGY4MmRmM2FmNjcxYzdhNTIwZWE3Nzg1M2U2N2Y2YWU0MSJ9"
         }
       ]
     },
     {
       "id": "claim_ea1300750d47470ca89710503002a148",
-      "statement": "Verified saved revisions drive the disk artifact pipeline, distinct from the live editor preview.",
+      "statement": "Manual edits commit in memory and queue saves. Workbench publication verifies the save before adopting one undoable checkpoint. Use persistedRevision for disk state, not the last visible edit.",
       "evidence": [
         {
-          "resource": "repo://libs/desktop/services/src/artifactPipelineService.ts#L16-L54",
-          "version": "repo-lines-v1:sha256:45990b2220fcbb838faf548a47c6b0ecbc0ebe29928e21fa3e2da3e9ed9ca46b:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1NzE4ZDU2OGYxY2EzNmIxMjNjNzRmYTBjZjk1NDU3ZDJmMWMyMjdhY2RjNjk1M2RjYWU4NzkyYWI1MzM2M2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYwZjYyMjk1MzUyMGI0OTg5NTdlODYyYTc3OWNkNjBhZDJlM2JhNjU3ZTJlMDcxZTg3ZGYzMTBmNzU5NzBlMTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY5Nzg2ODkyZTVjN2QxNDlmZmQyNjRmMTViN2FjMGY2NzMzN2JiYzQ2MzYyYzk0MjZlYjc5OGY3NzFiNTFjMDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMyZDk3ZTgxMjQyMmY5ZmJjMzQyZDQzMzc2ZjIxMDEwMGNiYzRmNDcwNWU5NzJkM2FhZjc1MDAyNzliYWEzZmQifQ"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/liveDeliveryPreview.ts",
-          "version": "repo-file-v1:sha256:ce45fd26cd8665f34999411367d2890b20aea88afcb0dcc7d47ecce6a3080256"
-        }
-      ]
-    },
-    {
-      "id": "claim_b790c81102d44887b92fa158a3d24508",
-      "statement": "canvas-interaction 按模型布置泳道几何，不依赖 DOM 或 React Flow；连线交给 libavoid。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-canvas-interaction/src/engine/fulfillmentLayout.ts",
-          "version": "repo-file-v1:sha256:f520ab4ac3b9ab08f6969465834652461de0a2347ef7816d7ea621820700ae7b"
-        },
-        {
-          "resource": "repo://libs/evidence-canvas-interaction/src/engine/libavoidRouter.ts",
-          "version": "repo-file-v1:sha256:2d7996bad4e1d158bad47d5e8c508a63520eb96e3cd3e5a77be7cce31e167f2a"
-        }
-      ]
-    },
-    {
-      "id": "claim_6804cfdcf5ee4985911056eb721dd51a",
-      "statement": "Desktop and CLI share deterministic story projection from model-core, which prefers authored narration.",
-      "evidence": [
-        {
-          "resource": "repo://apps/cli/src/commands/story.ts",
-          "version": "repo-file-v1:sha256:6ee1981fe3f56726fff2c599aa3b30c856c079899355d1a82226ff1551a987d0"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/storyService.ts",
-          "version": "repo-file-v1:sha256:1e1675e8daf9758b4a12701a5fae899daf41c56648e110305e2a2d7e231f0587"
-        },
-        {
-          "resource": "repo://libs/evidence-model-core/src/story/flowStoryProjector.ts",
-          "version": "repo-file-v1:sha256:8fb8893feae88ba3799315fa8e00c645f833fa828b26d4ea17644bcbb24702f6"
+          "resource": "repo://docs/workspace-layout.md#L203-L218",
+          "version": "repo-lines-v1:sha256:835ae5753bf8be7a9e2fd326ef4437b021e2cab3850d3659e99cf852bca2d15e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2NTg4OTZkNTUwMGI2OWNkMmUzY2JkNDNiN2ZjMTRkMzNhODBjMDczM2ExNTg1NTE1MzZkMjhhZjkxMjg2MTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4NDViM2VjMzdlM2YxOTNkOTllMTY3ZDkyNGVkNGI5ZTExNjdlODc1NTVmNmRhNmJkMzEyNjIzZjI4ZjdhZmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNkMTU3ZGE2NzIxODA4NmM1ZjcxYWQzYzI0NGFkNWEzNjg4MzcwYmE2NWEwNDg5YjkwNTZjYjQyNmZkMDJmOTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjljY2Q3NWJlZjUxOWI0MWQwM2E4OTczOTA2MDQ0ZjBjZGQxN2Q2ZjY2NmNlYzhmY2M1NzNlZWM2YmQ3Y2E5YWUifQ"
         }
       ]
     },
     {
       "id": "claim_57f8a1a448cc45cd8a3697f50222d417",
-      "statement": "The seven LikeC4 views feed Nx sync, which generates the snapshot and bilingual SVGs.",
+      "statement": "[LikeC4](../../docs/architecture/likec4.config.json) describes system, container and library boundaries. Compare them with pnpm graph; pnpm exec nx sync updates TypeScript project references.",
       "evidence": [
         {
-          "resource": "repo://docs/architecture/views.c4",
-          "version": "repo-file-v1:sha256:e7f5b7a4810319a6b6219b9ccf506534658c350b22bcbfd496681c256b131840"
-        },
-        {
-          "resource": "repo://tools/architecture/sync-architecture.mjs#L38-L76",
-          "version": "repo-lines-v1:sha256:2c1b1c12dd8366b9c43f8383b287f665b269af3f7db41cb6eab752207149161b:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5ZjlkNTE0ZjBhZGFmNjYzZjAwMjFmOTYwMGViMDMzMjM3MjRkZmE1ODM4MzZhMTlmODU5NDcyYThlMjU5ZGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4OTQzZTM3Y2NhNjkyNjc5YjU5N2I2ZGY2MjNlYTgzMmRhZjRmMmQ5ZmM0NGJkZjRiYmYwM2EwOGMwZmE3NTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImVkOTRhYWMwYzVjNzFlMjcyNGI4NDVkNDAyNTgwOTFiYzg4YTY1YjljMWE5NGY1OTFlNTFjMzdkOTI5NTAyNWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJiMDE5ZjYwYWMyODdlZDNlZmE5YTBjY2M4OWQ1OTE5ZjlmNDI5M2YwNzJjYTM1NTI5ODNhNDhhODIzNzJmNDkifQ"
-        },
-        {
-          "resource": "repo://tools/nx-plugin/sync-c4.mjs",
-          "version": "repo-file-v1:sha256:8b399a0a1aa448c45ec78fce0de62d4a6d8d82447175ff36c4e69e89f3dceab1"
-        }
-      ]
-    },
-    {
-      "id": "claim_0fef313713814834ac33aaba7e311bae",
-      "statement": "The C4 drift check verifies generated assets, graph/tag parity and external dependency inventory.",
-      "evidence": [
-        {
-          "resource": "repo://docs/workspace-layout.md#L180-L180",
-          "version": "repo-lines-v1:sha256:9e2c7ab2a290e84dedcf6b782c1a82e01df2c6779f90c2df1264620ed6e421f7:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWUyYzdhYjJhMjkwZTg0ZGVkY2Y2Yjc4MmMxYTgyZTAxZGYyYzY3NzlmOTBjMmRmMTI2NDYyMGVkNmU0MjFmNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWUyYzdhYjJhMjkwZTg0ZGVkY2Y2Yjc4MmMxYTgyZTAxZGYyYzY3NzlmOTBjMmRmMTI2NDYyMGVkNmU0MjFmNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjFiZmFlOWE0MjY4MGNkNmI5ODE3OGZjYzc1NjkyYTc5ZmJhMmYxYjFkMzA1ZmMxNDljZmViMDE3OTVkZDFkZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTViYTFhM2IwN2JiNzQ5NDAwNTJmZmRkYjBlNWI5ZjZhZjE4NDZlZmU2YzdhY2ExYTU1ZjFiNWI5NzZhYTYzZSJ9"
-        },
-        {
-          "resource": "repo://package.json#L55-L56",
-          "version": "repo-lines-v1:sha256:b6a503597bd7622981735d8e39dce4d76ee8b96e30f278624bdf371911819d63:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODE5MmI5MTE0MTZmN2FmYzM3YzJhMWI0ZTNhMTNlZGY0MTJjN2E2N2JiNWIyMzgyNDdlYWNlZWUxMzVjYjZkZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWIxMTZjZDNlMzE1ZTUwYThkMDk3NjQzZTJiNzQxYmU0Njk3MTdiZmUxYjZlZTA5ODY4MDY0N2M3MmVmOWNhYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWMwNTA4ZTAyYzdmY2FlMWE4NmMzMTdiYmMwZDcwZGUxZjFiNTQyMDkxZWY2ZmE0NGJkNDQ0NmY5ZDdlZGRmZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmE2MWQyN2Y3YzJkZDNiMWQ4NzcxMzM0MGIzMzhlN2ZiZDU4MGUxYTZlMDAzNzRlZjVmN2Q0YTVlMTliMmMxZCJ9"
-        },
-        {
-          "resource": "repo://tools/architecture/check-c4-drift.mjs",
-          "version": "repo-file-v1:sha256:099791915da866d55d0b866cf1a3cec86415bcd577259fd42943b488087193ec"
+          "resource": "repo://docs/workspace-layout.md#L291-L297",
+          "version": "repo-lines-v1:sha256:9f651dc83a2782e669ae9d29647ae101b1efdd2311e49eec47fd3553ab143664:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWUxM2NhMmQwMGFiNzIwNzk1OTA1MTM3ZmUzOTViYTEzYWQ5NDhhMjJlZjE5ZDJhNjVkNTNhMGQyNzdhZjQ0YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWE3OTYxNzBmYTA4NTU0Mjk1MzcyNzE4MTZlYzczOWU5ZjEwYTgzZTE0ZWZiNDI1NjAzMTdhMjE3MzkzYWExYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGM4OWIyZTZiYjU0ZWU3ZmRkMWRmMzQ2MzNjNjUyODIyZWVhOTBjNDc0NDA4ODNkNzdhNWYxNmZjMDdkZWZjYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjQ4NDY1NTBmM2Y5YzAxMmVhZjE1OGI4NjgyN2IxNzgwNjZmNDcxZDBmOGM5MTViZWViNjZlNTNmOTJiYzgzOSJ9"
         }
       ]
     },
     {
       "id": "claim_f930d349761945d1ac7adbd4640b4001",
-      "statement": "The Node sensor engine is separate from ACP/Pi and MCP provides an authenticated loopback bridge composed in the desktop.",
+      "statement": "Sensors aggregate diagnostics independently of the agent. Runtime supplies allowed tools and current context to a fresh Pi session. The desktop MCP grant is separate and read-only.",
       "evidence": [
         {
-          "resource": "repo://apps/desktop/src/main/main.ts#L156-L214",
-          "version": "repo-lines-v1:sha256:1f54e183466c3bb1877ba7135d76cd841dcb6770d614f2c9c71403f3f52be474:eyJzZWxlY3RlZExpbmVDb3VudCI6NTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmN2Q0Yzk4ODI1M2U3YzMyZWU3ODJkOGNmZjVjNDIwOTFhZDg0NjU3ZjlhZTVjODAxNzQ4ZDU1ZWIxN2U5ODMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyZDExY2FmNDNlOTdlZjM2OWU2YmVlZDFhMjY4YmQwNTgzOGYyOWI5ZGQyNTRiZjY5YmE2NDg4NDE0NzIzNGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU4NGZmMjhkM2FmNjg0ZmUyMWM2YTgzNDRmNmQyYWFkM2UxMTY1ZTk3NDY2Y2Q5YTRmMGVjYTgzZjQxZmY5MjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdhMDIxNWNkZDA0ODE1NGE5Y2NkYzU1MmY3NThhMWU4MjJhY2U2NzkwY2I5ZWYwODdiOTcyMmNjMjk4M2UxODAifQ"
+          "resource": "repo://docs/workspace-layout.md#L220-L225",
+          "version": "repo-lines-v1:sha256:26331d6dfe70b4fb7b1c3eb9a0d1641ef85a9fb530015fc340ec08ff6e108935:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2U0M2FjMjZjYjdlZTQzODhhYWJjMjAxM2M0NmI5Yjg1ZjE5ZTQwYzVkYjk1Mzg2NjBiY2YyYmI3M2VmZjk0ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWE4ZTcxMzNlZTBmZDU0YmQ3NWUyOGU0MWNiYTYyY2QwMGE1Nzg3MGRmYzNmZDEyZDYxMTc0OWU5NWUwZDYwNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmY4Y2NhNzkyZDVkMzlkMzgyZWI4MmUxMWY5NTM3OGZkOWI2MDk4NGQ0MmEwNmFmNTk5NjkxNGEyODlhNDc1ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODg5YjRhYzI0NzllMTk5YWE5MzZmYzgyYmZmOTIyM2EzYTA2ODNkMzcyMzU4OTkxMDY4ZGFjNzYwNDEyZTQyYiJ9"
         },
         {
-          "resource": "repo://libs/evidence-mcp/src/server/loopbackHttp.ts",
-          "version": "repo-file-v1:sha256:7b4195ce61ef490e95c2fc8892075037a3c8c4d6ae7a3cd382c368f010a908b2"
+          "resource": "repo://docs/workspace-layout.md#L261-L263",
+          "version": "repo-lines-v1:sha256:da5baddacae4177e029d1293a3d34f1d36d86cf1bae2e0139e67682e437133a6:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGQ3NTliZTlmNDhlMjg1YzczZGM4MzYyODY3YmEwZmVlYzAyY2Y3MzA4ZmMzZWE5NWRhOGYyMTRkN2UzYjc2MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDRmYzhkMmViZmNlMGFlNWQxZDRiZjUyYjJiNTMzM2U4ZTg5ODQxYmI5MDc1NzY0MWQ3YTY3OGM4YzBiZjUyZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTYyOWM1M2IyZjkyYTNjN2Y0NjU2YTJjNDZkYjFiZDhhZmNlYzEwNTUxMWRhOWM0ZTllYjUwZWY5MTM4MTMwNiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzA3YzBkNjNkZTJmMTFmN2FiMTg1ZWM3ZTIxYTNmYWE5ZmUwYTZlOWMzMWM5NGRkNzUzOThiYzFjYWY2NzYxOCJ9"
         },
         {
-          "resource": "repo://libs/evidence-sensors/package.json",
-          "version": "repo-file-v1:sha256:2c952dce08af38b1a5b6b9ad1bc73b17227e192747a4cee8f02da2cc7ed98b3b"
-        }
-      ]
-    },
-    {
-      "id": "claim_bab8f97071ca441f982b49d84d4cba74",
-      "statement": "The in-memory acceptance compiler root is browser-safe despite its Node tag for the API delivery dependency.",
-      "evidence": [
-        {
-          "resource": "repo://docs/workspace-layout.md#L26-L33",
-          "version": "repo-lines-v1:sha256:b27f1891f8e8416879bf623869122095c795d203c3b0915831b219373fd039eb:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWQwNWFkNDdhNTM3MGY3OGQwYjA1N2ExN2M0YzlmOWJlOTBhOTgyYjQyZDVjYzQ3NmYyN2M0ZThmZjNhZTBkZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjI1ODNhY2MxNGU4M2ZjODU4ODg2ZDJjYzk5YjY3NDlhOGZmODNhOTk3MzE3MWE2OTcwYzIyYWJlYjlhMDBjYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjc4MTk2YmVhOGU4Y2Q1ZjU5YzY0ZDBmOWZlZmFjNTE3NzA3Y2Y2YWRjNTE3NGE0MDQ4ODk2M2JmZTlkODIyMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTllOTNiMGUwNjA2MDhmMzgxZTUyZjJhM2ExZmJiMWQ3NzZmZTVlNjJhOWU2OWM0Y2JhNWQ3MDA4ODAyM2JkZiJ9"
+          "resource": "repo://libs/evidence-sensors/README.md#L3-L6",
+          "version": "repo-lines-v1:sha256:3d7d3043d3a299f7985403c1568369d39d8408b913921c3a4ca475aa5dd6ee99:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzkwNjEwZjA5ZTg3ZWYxODU3Zjc0ZGIwYTZlMmE5NzM2NDhlM2M4NzYyOGVmMGJiNGFjYWVlZjM1ZTEyNWYyYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWQzOTI2NWZhZGM0NWE2ZGFiMjA1ZDU4ZDMyNDRlMTc1MGNhYWMwMWNiNmRmMWEyNWUxODVlZDMzMDY0YmU4ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGJlM2QzYjJjYjNkM2U4NWUzYjVkMDY3NWIzYjA0YzRkYjM4YWJiYTQ3MmY2OTBlNWViOWZkMjc5OTBhZjkzMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGY0MjgzN2I0YmIzZWRlNTIzNGY2ZDUwMDE3NDZlNTA0MmFiZjQ5NDkzOTEzYjE5ZDk1YjNhOThhOTc3Njg5YiJ9"
         }
       ]
     },
@@ -391,18 +107,32 @@
       "statement": "The API projects navigation and actions as HAL links.",
       "evidence": [
         {
-          "resource": "repo://docs/api-projection.md#L290-L303",
+          "resource": "repo://docs/api-projection.md#L340-L353",
           "version": "repo-lines-v1:sha256:c8f4a35561b9fd8df110abdef69a68f3eaa35bbb3b66a655d6a4b4596a688dcf:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1ZjgxYTg0ODQzMWE3M2JiYzdlZDgzODZmNTU0M2IxOGJiOTNlODBiZjMwZDlkMWUzNGI1YzM5M2E3Y2MzM2EiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJiZWE1OTI5NDhhZGZhZDgxNWJiYTllNGZkOTMxNDQ2ZjhhMmI5N2Y0ZjdlMzNmMTU0ZTY0YTQ0ODBmNTA4NTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhmNDg3NzJmZWJlN2RlZTRmZDk2YTA3NDgxMGI2M2RjNzczMDY3NDFjYWZmYTdhMjZmZmFiMDdmNTkwZjFmYjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMxOWMyM2JkMDk3OWJhNWY3MzBkN2MyMWZiODgzZjNhNGZlYmFhNWUzZGZlNmI5MmJjMGVhODg4ZGFhYjdjZjAifQ"
         },
         {
-          "resource": "repo://docs/api-projection.md#L332-L335",
+          "resource": "repo://docs/api-projection.md#L381-L384",
           "version": "repo-lines-v1:sha256:d520ba5b8234f3b71b8a7414402f55f04e0ad355b3736eb140b092b7fb578226:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGQ5Zjk1ZDEzNWIwYmM1MzA5OTExNGFhMTNmZjRiODI5MmE3YmRlMjVmODI0YmVmN2RlYzlkNjY3MzQwZDUxYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNGVkMjQ2ZWY1YzgxYTcxZTlhZTA2OTEyMDY4OTExMzZlM2NiMzZhM2FkNDkwMjY1ZmNkMTJjN2I2ZWMyNDIzYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTQxNmFmNWQ3YTlmYTQ0NjkxNThhNjQzYjVkNmFkMjI2MjQ3YzY0MzI5Y2YzYjgyZTdmNTA1ZmY2ODVhYjlhMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNmMzRkZjg4OGY5NGMwYjYwMmFhYTFiODIyNTkxMTNlOTZhNmY0OWQwNTRhOWY1NzQwOGIyYjM3MDIwZDVjNyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_acee17f3ba4d4b8fb51fa5442fa55722",
+      "statement": "EML parsing and compilation lead to the same planning boundary as typed operations. model-session executes plans on an isolated draft. Runtime owns the editor, authorization, save queue and writer lease; model-io handles files.",
+      "evidence": [
+        {
+          "resource": "repo://docs/workspace-layout.md#L187-L198",
+          "version": "repo-lines-v1:sha256:2a83008e1276d0dcea24f971fbfc585c1b37b59a0f3d78c0252fbf5419011ef5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ0MjFmOTcwZTlmZDgzZjM2MjUyZGY5MjU1MmExNTdlOTVlZjBjYzIwZTMwNGQyNjhiZDcwYzU5Mzc1MTQwMWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVmMGQyYTUzNDEyOTIxNGQzY2M3Mjc3ZjdiNjgwZTQ4M2U5MGNlYTBhODUyMzQxZmFlMGYzZDVlYmE4MWRmZTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY1ZDQ1NzNhNzNkNDRmODk2ZmE2OTNkMTAyZjdkN2JlYWVkYzhhNjczNDJkZGI2YWVhYjNlNTdlZGQxM2I3YjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYwZWUxNTJiMWE0NGJkYTk2M2NjMGE4ZGY4Y2I1ZDQ3ZmM3OWFjNGQ3YzI2NmZjNDIzNDY5NDM5ZDc2MTMzYjUifQ"
+        },
+        {
+          "resource": "repo://docs/workspace-layout.md#L258-L262",
+          "version": "repo-lines-v1:sha256:2878a9708c4cc3c7d3bf747307944483ff7a9b7263361dcd1b59f396a296f8b2:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzI5NWY4MDQ4NDc2NTlkMDRmYWRmZWQ5NjA3NzQwNzU0MmM4YmVmNDkwZjEwODlhNjliNmJhYjc2MDFhMGYxNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGMxOGZmZmQ5OWQ3OTVjNWQ2ZGI1OWNlMDgyZDU3NTVkOGFmMTc0YmY5YTk1YmEwNDgxMzI3YTU1ZDQxYzVhNyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYmI5YjkxYTA1YTI5YTRkNzMyMGQwODdmNWQzZTViZWNiNDc2NTA2ZWMzN2I1Mjg3NThhODZhYWRkOTJlZWVmZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWZmMDZmMjQyNjNjY2EzYjFkOWFkM2ExNDMxOThiMGMzMzQyYzY5MGE5MmNjZjNiYjkzYmJkZjVhNzExZmFmYiJ9"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.9.0",
-    "at": "2026-12-14T00:57:49.838Z"
+    "by": "openwiki/0.10.1",
+    "at": "2026-12-30T10:41:30.475Z"
   }
 }

@@ -1,212 +1,118 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:e7aaeafc7144827ea23dd9ef772a43eb5e69d8e54bf10bd5fda3abec2c125fff",
+  "pageVersion": "sha256:ade2906ed99ec23d9b72ffac4015c92fc2edd2db140ad9c9ea865041556086dc",
   "claims": [
     {
       "id": "claim_4260686904514941808ef785c7ef5562",
-      "statement": "FM reports collect strict and story errors, lineage, scope, digest and advisories. testExampleCount counts authored steps, not executions.",
+      "statement": "The FM report is static evidence, not a signature or an HTTP result. buildFmCheckReport gathers source errors, strict model issues, story business-evidence errors, traceability and scope findings. A different ending digest sets inputChanged and makes the run inconsistent. Without a scope, complete is null even when whole-model gaps are listed; with one it requires consistency and no gaps. valid requires no errors and complete !== false. Advisories are separate, and testExampleCount counts declared story steps rather than executed examples.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-core/src/validation/fmCheck.ts#L146-L210",
-          "version": "repo-lines-v1:sha256:37fa4b4e097f7655274d103916cc9b35808a4d31b2b609633e82854b99e64bcb:eyJzZWxlY3RlZExpbmVDb3VudCI6NjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAwYThhYmM4YzRlZjk1ODRjY2Q1ZDJiZGZlOTY4NjJlMjkwZGNmZThlYzY1YjA2ZWIzNjhjMGQ1MTMyYjczY2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgxMTg1M2RmNWMxNDk4NGZkMTAzY2ExNWNjOGY5ZDIxMWU4MTM0YmFlZWE1ODQyM2IyMGM4MzAwODAxOTRjZTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRiNjk0OWY3MDc1MzFmNDE2ZDI3N2RlMmU0MWQ0NTcxY2U4NmY4ZDJkYmJkNjhhMTA1YTZmYmEwOTk4NmE3NjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVhZGU0YjU2MDE2NmNhMjhkNDkzYmZlYjlkYTk1ODJmODhiNjBhZTZhMWVmMmUwOWVjMjVlMjA3Y2VjYTg0ZTcifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_a19e3fcc789b41a38a9482a6c3a534a7",
-      "statement": "consistent须静态无错且摘要未变，inputChanged附错误。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/validation/fmCheck.ts",
-          "version": "repo-file-v1:sha256:f865eb710bf09f080c0ce4b04621d43ddfe1c537ebb8cd7141e2f4699713f910"
-        }
-      ]
-    },
-    {
-      "id": "claim_f4935a9473944cdeaa52601892a3c44d",
-      "statement": "complete无scope为null，有scope须无gap且consistent；valid无error且complete非false，机器不批准业务。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/validation/fmCheck.ts",
-          "version": "repo-file-v1:sha256:f865eb710bf09f080c0ce4b04621d43ddfe1c537ebb8cd7141e2f4699713f910"
+          "resource": "repo://libs/evidence-model-core/src/validation/fmCheck.ts#L194-L258",
+          "version": "repo-lines-v1:sha256:d1bf620ec02db35176ce0a1c473072d8098c3b662cc1dafbd64150a88ef00dd2:eyJzZWxlY3RlZExpbmVDb3VudCI6NjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAwYThhYmM4YzRlZjk1ODRjY2Q1ZDJiZGZlOTY4NjJlMjkwZGNmZThlYzY1YjA2ZWIzNjhjMGQ1MTMyYjczY2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFmMGNkYjk3MmE3YmZiN2VkMjQ2ZjlmZjY3MjM4NWU1NWY0OTY4ZmMxMTA0M2RjNWI2ODRkNTFkZmEzMWRiY2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRiNjk0OWY3MDc1MzFmNDE2ZDI3N2RlMmU0MWQ0NTcxY2U4NmY4ZDJkYmJkNjhhMTA1YTZmYmEwOTk4NmE3NjAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJlYmM3OWYxNjdiZTlhZTZmZWFmNGVjNTc3NTQ1Y2FjZGE5NzM1MDgxZWU1ZTA0MmE3NzM2Y2NhZWZiYzQzNzQifQ"
         }
       ]
     },
     {
       "id": "claim_1dc679ef7a3d42149ae41d1c893a835f",
-      "statement": "scope仅独立Context且不可重复，保留subtree/真实依赖，不因共享Party拖入其他合同。",
+      "statement": "Use distinct independent Context IDs. An empty list, repeated ID or fulfillment slice is not a valid scope. Selection keeps whole Contexts and real outbound dependencies; a shared participant alone must not bring in another contract.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-core/src/validation/scope/scopeSelection.ts",
-          "version": "repo-file-v1:sha256:1dfac06d98303c235085948510555b67f5055627daeca141791fb112e528dfbb"
-        }
-      ]
-    },
-    {
-      "id": "claim_fd060eff30ab4f45ab2690f19bacb6e4",
-      "statement": "Scope completeness checks for contract contexts lacking requests; strict evidence times, roles and fulfillment structure are schema constraints.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/validation/scope/completeness.ts",
-          "version": "repo-file-v1:sha256:701de0c42ed5d6da5bcf2b209aa89b7ac64c6c73e01cb2fa7c65816825fdb70a"
+          "resource": "repo://libs/evidence-model-core/src/validation/scope/scopeSelection.ts#L116-L132",
+          "version": "repo-lines-v1:sha256:2dfc1606cf1307750f6541744983fbdc9f0f6dbad3f97ae2e355e6e01106fb7c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg4NmRhM2ZkZDdhZmRmYzdhZDhmNGIwN2Y3ODIwNjM2NGU5ZDhkMWJkNmQ0M2JlNmFjYjhjY2Y4OGQwOTZjNGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZTU3ODhkNWQ5ZDczZDI0YTgxZGJjMGE1YTc0YmZhODJjOWMzYjNhZjk5ZTUyYWY3OTZlOTBiNDY4YThhM2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM4MDZjN2FjZTBmZjlkYmNhYmQxOTRkMmY2MGViMDZlZjhjMTE4MTcyYjA2N2JiYjNlM2FmYmQ5ZjdmMDg1YWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMwNGZiZWY4M2ZmMDNhNDUxNzVhNjhjZGI1ODkyNDJlOGIwZThhODU1YzBmNjFjYzRhODE3OGIyZDc2ZDJlZWYifQ"
         },
         {
-          "resource": "repo://libs/evidence-schema/src/model/entity.ts#L195-L240",
-          "version": "repo-lines-v1:sha256:6a2e02352e953fce1285b51b982f1956e243dc5a1e67dbe4fa4d8522ba489f7c:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJhNTkwNDI4NzFjZmI3MTIwZmIxNTcyY2RjMDcwNzU2OGFkMTI0YzMxOWZjMzJiZmY5M2Q2NzcwYjJmOTk5MjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhMWQxYTYzMzkwMjI5Yzc5ODM0N2U4M2EwNDA1NDQxYzk0MDAwMzUyODRhZDE2OGMxYmY2Y2RmMWQ3MGEzNzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM4NDc3YTgxMmFlMGM1MmFlYWMyOGMzNWJjOTQ3NzM5MTBkYzdlNTU0NjYxNjY0NWVkODdjZDgxYjVkYjEwNGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlhOTMzZWUzYWZlZTM4NjNiYWI4Y2I1YzlhM2FlOTZhODBkN2M4MjE2NTc2Njk5MDdkNTM3NDExZDU2YTNiZWQifQ"
+          "resource": "repo://libs/evidence-model-core/src/validation/scope/scopeSelection.ts#L13-L25",
+          "version": "repo-lines-v1:sha256:3940bd1aeb079cd84d63be7fa7f309f11f1d2dcb2e6cfa401f7bb8ed3ed94905:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1YzllMDMzMzA2ZDQ4MTkyNTgyYjc4ZDE5MzBkYTllYTE4YWM5NjFhOWViMTc3YTQwZDY0N2VkMzZkMmI3YjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBiNDAyMGU4MTBlOWI5ZjRiNDYyYWFhNjA2MThiMmUwMTJjNGRjY2ZjOGZjOWMyYTU4Mjk2MjNhMmRkNWZmZmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYyNjE0M2Q5MWFjMzg1YjBlYTczNGI2NTJhZTUwYjE0NDY4NzBiYmFjOGI2OTA1ZmI5OTRmNDY3MWI1MjliOWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZmNTIwMjY3Y2U5NzdlMjQ5MTMxMGE0NmYzNmZjMzYwZTQwZmYzMmFhMWIyMTFjNTc3NGQ0YzU3YjQ1OWFiY2UifQ"
         },
         {
-          "resource": "repo://libs/evidence-schema/src/validation/validateEvidenceGraph.ts#L51-L103",
-          "version": "repo-lines-v1:sha256:9f832a6504ee32dec5d457834dc7327c4b0300a068cda041ba0d89ba017425d4:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE1M2Q5NDU2NmEwMGYwYTBlYjY0N2FiMWZiNzUzMmNkNjY5YmU0MjE5NjhmNjJhMWVjYjkyZjQ3NTBlOTg4MzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFlNzVjNzBkOTQ2MzYyNWUxMDc5ZmQ4ZmM4ZWU2MmFkMmU5MmM0MmJlYWFiZmQ4NWI3OGQ4ZTBhNDk3OWI5NGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM2ZDM1NTNhZDQ1N2ZjZTQ4NTYwMzY3NmM1MTMwODRiNGU1Nzg4MzExYzkwMjUwYjA5NGZlN2Y2NzU0OGE1NmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg0ZWVlNjJmMjZlOWUwYjAxMzNiYmQ2ZDI1M2E2ZjVkMGI5YTAzN2VhZTM5OWY5OTk0M2JkOWFjMmE2YWE3YjkifQ"
+          "resource": "repo://libs/evidence-model-core/src/validation/scope/scopeSelection.ts#L89-L99",
+          "version": "repo-lines-v1:sha256:5e771ad42dfc8b974bdcd5ba344b7bbbf9bb61b77c81fcc034aad7f029be79a7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmYmUwMGRiOThhMGFkNjdmNWI5OTgwY2I2YmQ5ZWM2YzAyNjU2MjQzOTRlOWYzMGM1ODEzNjdiMzNhODIzMDQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzY2Q2MDE2MmUzZTRiNmIyNzA1N2VjYjFjN2VkNmIzZTE1MmM5ZjdkNzlkNDQwMmY5NzUxY2QwN2Q4MmZjMTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFmYjI4NTc0MzFlNmJhM2Q0NzkwNDUzOGRkMTdlMjQwOWQ3N2Q4ZjZmMzIzNDQyMWQwYWNhNzE3NGEzNDAwM2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ0Y2ExOGRjMjMxZDY3ZjQ5MTE4MGJiODA5ZDEzYzlkOTNlYzZiNTRhNWE4ZjUzM2JkZjU0Y2Q2ZjZhMTQ2MGEifQ"
         }
       ]
     },
     {
       "id": "claim_935c40cda3174925a5402f4d27f149b2",
-      "statement": "瞬态 oracle（evaluateRuleOnExample）仅以显式 typed bindings 与 RFC 3339 asOf 运行 native CEL 并验证返回值与纯 JSON 边界，无文件系统 I/O 与系统时钟，也不是 HTTP 模拟器。",
+      "statement": "Analyze expressions and rules for missing aliases, attributes and return-type mismatches. Iterate many bindings using CEL collection macros. When an example uses a clock, supply an explicit RFC 3339 asOf matching the binding. Convert runtime values with celValueToJson, not raw JSON serialization.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-cel/src/engine/exampleEvaluator.ts",
-          "version": "repo-file-v1:sha256:e8483a29abde507aace6e8abe95d82f2b55891e47f14d2f3dc12f80b1a7393e8"
+          "resource": "repo://apps/docs/en/libraries/evidence-cel.md#L116-L122",
+          "version": "repo-lines-v1:sha256:700cbf83d687d0bc7b477c1f1dcc03991efec93283d9c124a1d222b9b3d06c0e:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTk2MjJlZmYwNTJmNmUxZWI2MTg5Y2RmNGUzNjhlOWU1OTZkNzBlY2FhZmI2M2Q4NTVlZGRlMGQwZDAyZDkyMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTQzYTliNTllZWJhZDZkNzA1YzliYzI3MzZmYTMwNWZjNzQ3NDc5YWI4OTI4M2U2MjYzOGUxMWE0YzgyMDNhYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODJjZmE0YTYxZWUwMDdhYTJkZWM1YjRhNWQwZjFlYzVlODQxMGYzOTg5YTQzNDAwNzllZTVkNzc0MDM5N2YzMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGY0N2E2MDI1NTI1OGU2MThlZmZhMDMwYzY2NTliYzBmZjJiNmZkNjFiNzgxNmY4ZDRmYTNhOTI1MmYxNGNmZSJ9"
         },
         {
-          "resource": "repo://libs/evidence-cel/src/values/codec.ts",
-          "version": "repo-file-v1:sha256:cefc882afc7d1e4e786af68b974167b9f957fecf69c2fdb1fe06674a74ce6a60"
-        },
-        {
-          "resource": "repo://libs/evidence-cel/src/values/validate.ts",
-          "version": "repo-file-v1:sha256:052186e4267090d5fdae938605fa8cb8ced5afa5437cd08e568ef99b638911c7"
+          "resource": "repo://apps/docs/en/libraries/evidence-cel.md#L128-L135",
+          "version": "repo-lines-v1:sha256:9b28997b1dd3adccd3374985da8ab855189a8c6137a230f32c60b326f6fc3d79:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTkyMjgxOGVhODY4M2JhYjMzNmI1NDZhNjc2YjEyMTM3MDdiNjc4N2M2YTU3ODljYWJiOWU5NzE2NmVhM2FiOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzgwZDMzMzJhYzFmNzljMDEzNmU1ZGNhZGVmMzVkZGY5OWY0YzE1Njc0N2U0MzVlN2RlNzNjYWU3MzlhNGJhYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDc1NzY5ZDZjNjJmZTcwNDc4MWE4ZTI4ZjVmYjAzZDAyOGNiZWVkYzE5NzllZmU1MjMwNjUwNjRlZDIxMGJjZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzA5ZTg0NTU1NTFmMzE4ZmJjMDAzNzAyNmExYzE1ZDExZmI1YmM1ZmUzYTIxNjBkZThlNGYyYjIwNTgxMjU4ZCJ9"
         }
       ]
     },
     {
       "id": "claim_be8c673062904534a49db3ffdac53083",
-      "statement": "The gate checks FM report validity, completeness, required scopes and freshness against the new digest.",
+      "statement": "A saved report can be well-formed but stale. Its consumer checks the requested scope, consistency, validation, gaps and digest. The API stage gate reruns sensors; a mismatched supplied digest prevents hand-off. Strict assumption policy is applied by Runtime for both CLI and RPC.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-model-core/src/validation/fmCheck.ts#L99-L141",
-          "version": "repo-lines-v1:sha256:1954497481e461dc80d44f7b83a8ce591b4ceca212356b0f6da21f404457cb51:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc3Y2QxNzJmNjNkODAwNWNiNTk4MGU3OGIwZmE0YmQ4ZWVhNTBmMTI1YWYwNzQzMTBjMjNkZDQxMWM1N2I0YjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdmNmIwNWIyNWUyNjc1NmRiMWVhNWYzYzBkZmE2YjZmMDU5M2Y2NGU0ODc5ZWE3NjVlMzA0NzliNzk1Yjk0Y2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk4MzUxMGI3MGE3MWRkNTAzOTk3NjRlZjFmNzJmMWQ5NzMwZTFmNDBiNWE2OGM0MDEzODhmNTc5N2RhYWJlMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY0ZTI2YzE2NDVlYjJhYTEzYmEzMjE5OTI2MzY3YTg1ODAwMGQ5NGRkNmY1MDllMzc5Mjg0ZjllNTc3ZDFjOGMifQ"
+          "resource": "repo://docs/workspace-layout.md#L286-L289",
+          "version": "repo-lines-v1:sha256:546e80a7992e7d87eee4707f52ce5f019095c11afc141ab027b0096f21baee67:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNWJkZTkzOTJlNjVkMmM4NDcyMDdmNjczZjk2MmZkZGFjYTRkNjU0Y2UwNmNjMmIyOTIyZDYyNzk0ODdjOWIyOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjE3MTFlZjFiYjAxMjg4NmJlOWM2ODliOGEzYTFhMWMwMTljZDllMGMwZTUyYzJhYjZjMzFjNWZlY2EzODA2MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzc5MDUyMmQ0NTlmNTVkYzNjOWI5YThlM2U2ODQzMTkxMjFlODNkY2Y0NjZhYzIyNjM1OTU1Yjg1MTFhOTBkMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzZkMjM1NDcyNzNlM2M5OWQxZWU5ZTg0M2E2NGZlOGI4MTc2OGM2NjVhOGJhOGJlNGNlMjNmMGY3MjVmMjAwMyJ9"
         },
         {
-          "resource": "repo://libs/evidence-sensors/src/sensorsEngine.ts#L75-L119",
-          "version": "repo-lines-v1:sha256:5f5a4bfbb652d6acb11c0299d84a7b1487618bd4841f4d9d0214e3e59e8d5ac5:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3M2I2MGJhNTdlMDg2OTVhNWM0YWZlMDUwYmFiMDIzOTExMmY5NzBiMWQ3ZGEwNzUwYjFhNWNkMDAxODVlYTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkOWUxMjU0NjQyNTU3NmQzZGVhZThjOWI5ZGJmMTI4ZDVkNmRkYWY1ZDdmZTg1NzkzNDkyN2RlZmZhM2I5ZGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJmNWIzZWZlNWI3MzlkZWU4Y2IyYjQ3OTI4NmMwNmIwMTllOTBlMGNiYjU1NGUyNTYzNTMwMmYyNDg2NjU0MWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVlMTMyNzQ1ZTNlN2IyZGU2NTI1NTM5NTc1Y2NlNDE3ZmQwZjJhNTVkMjRkZDA1ODNlZjczYjE1NDA3ZDAyOTYifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_0a0b129fc4aa43909ac992044409146c",
-      "statement": "evidence check 从目录工作区读取模型，可重复传入 Context scope 并输出共享的 JSON 静态报告。",
-      "evidence": [
-        {
-          "resource": "repo://apps/cli/src/commands/check.ts",
-          "version": "repo-file-v1:sha256:854e288695cdbc07dab44edbb2ed381bc7cac6bca02aea04359b588f27a18dc0"
+          "resource": "repo://libs/evidence-model-core/src/validation/fmCheck.ts#L117-L190",
+          "version": "repo-lines-v1:sha256:480a9790f7eaaf31e0af84c55d4ca4295101f2a196d39da283704f30fb2c9f7f:eyJzZWxlY3RlZExpbmVDb3VudCI6NzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcxYTNlN2ZkYTk3NTliMzUyYzExZGEyNDYzMGYzNGVlNjNiNmM0OTQ2NzVlZjQ0Y2I2NDQxMDE0NGU3ODk5ZDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUzYTg2NTRhMDhmZGQzZjQxN2ZhYmYzZTZmOGE2NjJhODE1MmY5MDBlMmIxZGMxNjc1NWY1YjIxOGYxNWI2YzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMzYjljZGFjYWFmYTI3NzExYWNjMmFjMzhmNTU2OGViZjliY2FiM2RlZjM3MzllMWI1NmJhMjJhY2E3ZmM3ODUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRiNjk0OWY3MDc1MzFmNDE2ZDI3N2RlMmU0MWQ0NTcxY2U4NmY4ZDJkYmJkNjhhMTA1YTZmYmEwOTk4NmE3NjAifQ"
         },
         {
-          "resource": "repo://apps/cli/src/router.ts",
-          "version": "repo-file-v1:sha256:89f760b7a24c4390d4c1f250e2028dfa71387d4545305d29a6dae53a0c35a233"
-        }
-      ]
-    },
-    {
-      "id": "claim_3bd253f859c64a069b89082f0f31908a",
-      "statement": "名称与合约连通性提示列于独立 advisories，不参与 consistent、complete 或 valid 判定。",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/validation/fmCheck.ts#L173-L213",
-          "version": "repo-lines-v1:sha256:93609ea329d858b19857af9899c6c991885f034471d990d2a3152c83b90d8ef1:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM1N2FjNTFlNDY1YmIyZmJkZjNmZmE0YzY2NGZlOWQ3YzllZDJhM2M3NWUxZjdkZDFiNTg3YmIwOTFkM2U2NDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhMWQxYTYzMzkwMjI5Yzc5ODM0N2U4M2EwNDA1NDQxYzk0MDAwMzUyODRhZDE2OGMxYmY2Y2RmMWQ3MGEzNzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjllYmRjYzJlMmRlZTNlZmM0ZGZlYzU2NTE3OWEwZGExZjIwMTI2N2RmNDk5Njg4NzMyYWE0ZTczYzA3ZDA0M2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-model-core/src/validation/lintRules.ts#L77-L135",
-          "version": "repo-lines-v1:sha256:70d70d49d2a52a1b776858028a39cc20477228ed8a2aab1e0b14266af6af474d:eyJzZWxlY3RlZExpbmVDb3VudCI6NTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ2NmFlNTQ1MWFkNGM3NzZkYTdjNzcxOGIyNGJhNGQ0MDUwZWQyZGZkYmE5NDUyZDMwMmIyODIwMTFjMjRhZGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJjNzQ2ZWEyODM0MTgzOTIzYjViNGIxY2EwOThmMmM0MWE1NWMyY2NkNGVkZWRiZjMyZWM1OTQ1MWUxYWE5NzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJiMWYyNjljOWU5MmY4ZTRlZmY0MGZlNzliM2E3YjFkMGQ1ODFkMDBmMzU5OTdkZGE2YWNlMDgyYmY3ZWFmOWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_8a4a8f65e4e94932bd9ff2a1e53528f6",
-      "statement": "Sensor issue folding treats FM errors as block and gaps, input drift and advisories as warnings.",
-      "evidence": [
-        {
-          "resource": "repo://libs/evidence-model-core/src/diagnostics/sensorReport.ts#L148-L213",
-          "version": "repo-lines-v1:sha256:cda2fc562dc0f4bdae582cf7882f801c8d796faac6072cca64d38c0c8e123cd9:eyJzZWxlY3RlZExpbmVDb3VudCI6NjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0MGU1NzUyNGZmYWVlYzUzYTU5Mjg1N2I3NTI5MTk2NTFiZDcwYzEyMjc3ZGQ3YTBhMjkyNzBiMzQ1YWYxYmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhZjIyY2YwNzMyNTkyYzI0NzE0MWNiZTYxZWZhMTEwMTI2MTJmNWEzMTIyYjlhZjliYmFmNTJmNTcyNGQxOTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMyYzExOWVmY2Y2NjE2MGE4YjY5YWQ1NzI2NmE4MmEyZmNlNmZjNmM0YWE1Zjk5ZGI5NGRhMTc5YjJjZDRlNTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZlNDQ2ZDhjNWVhOTUxMWQ0NGFlM2I2YmVlODNhMWQ5NWJhYzRhMWNhZTcxMGQyMGY4MzZjNTBmOTJmOGY4NjkifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_c9ec0c65c3954f72842c4a7e2b0c41e8",
-      "statement": "The top-level evidence compile and evidence lineage commands require a valid check before writing the derived model and lineage files.",
-      "evidence": [
-        {
-          "resource": "repo://apps/cli/src/commands/model.ts#L32-L51",
-          "version": "repo-lines-v1:sha256:84af460c516820c3a0f05cfc7e51dda64203852768020f081455ee058303822e:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg0ZTQyMDhjZDZmZmI4YzRhMzU0N2IyZjU0YWRhMTk5NzhjM2YzNjVlNzhmOTUwMmVmNTE0NWNkZDJhYTg1NDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI5NThiZDI2YTc1NWZkZDM2NGYxYjIxNGY5OTNkYTY4OTc1ZTY3MDM5ODM5ODBlMDE0ZTUzMjAwYjAzZDZjYmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc4NTZlNzlmMDRhYjhhOWJmMDA4MWRjZWVlODk5ODhiMDVlYTc5ZDlhYWFiNWJmMWNiYzQyZTE4MjQzMWI5ZTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEifQ"
-        },
-        {
-          "resource": "repo://apps/cli/src/router.ts#L130-L142",
-          "version": "repo-lines-v1:sha256:7b8efa66caef0922af18cc228136d2fc0fb1608ed564b945cb32282e4596ddbd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFjNjE4YTBmY2I4OWI1NjQ5YTNjN2M4MmM2YWIyOGRkMThjODFjOTJmZjBkOWFhYzk5NjA1MGFjM2MyMjJmMjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU1M2NhODQyZTlmNzVkMmIxNzA3YTg5YWQwNjE1ODQ1YWNkNjg0YWYzMDMyYmNjNzlhYzNiZjg1NmM2ZmNlNWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZiYjQzNmMwMjNhZDE1YTViOTE2NjIwYTdlZTYzZTU5MmMyZDU5NGYyMjdhYjA4YjY2NjFjMDE2MzE0Mjc3MGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk2ZjEwZGJmN2FiNjU3ZDE5NmE5NjQxMzYzYWU1MWI2NDk5ZjJiMmZhYWZkZDVjOGMxZDgwNmJmMzIzNjVhM2IifQ"
+          "resource": "repo://libs/evidence-sensors/src/sensorsEngine.ts#L80-L124",
+          "version": "repo-lines-v1:sha256:79c27c6feb7ebe68fe00d6bab5965c6558f70480dd59cb9ae6b92f191415e8f7:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgyYzFlNjE5YjBkMDRlMGJiNDBiODEwMmVkZWJlMWMxMzBkNzc4MmNjOGE2MDRiYjNmNzc2OGI5ZTFjZDI3MDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkOWUxMjU0NjQyNTU3NmQzZGVhZThjOWI5ZGJmMTI4ZDVkNmRkYWY1ZDdmZTg1NzkzNDkyN2RlZmZhM2I5ZGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFmYjJjYzgzOTU2OWExOTI4MzhiYmRmYjUwOThlOWRjZGIxYzE2ZDM2Zjk0MmVhNzg5NDI4NjA0NTIzZWNmMWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVlMTMyNzQ1ZTNlN2IyZGU2NTI1NTM5NTc1Y2NlNDE3ZmQwZjJhNTVkMjRkZDA1ODNlZjczYjE1NDA3ZDAyOTYifQ"
         }
       ]
     },
     {
       "id": "claim_0d862b3a6ec34d158415621b8ef2be5f",
-      "statement": "Story resolution combines fork lineage, explicit prerequisites and fixtures; local previews rehearse the applicable facts while the acceptance compiler produces executable HTTP cases.",
+      "statement": "@evidence/fulfillment consumes a model snapshot and rule primitives without a live editor or filesystem. Its execution ports include an explicit clock and capability providers. It owns dynamic drift detection; a static model comparison instead uses diffDomainModels in core.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-delivery-pipeline/src/renderDeliverables.ts#L45-L87",
-          "version": "repo-lines-v1:sha256:6040cb710a142c0a07f34b32bbc9a783ad9f26d2782cfee8b4630358ea752914:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRmZjkzMGY2ZTY4OGQzNjJlZmIxZDdlMjhlZTIyMzg1MjhmMmY4OGY3ZDMxMjU3ZWNkODcyNzVlZWUxYTdkYTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk2NTJmZTY0YzUzYzFiZThmZTZlZDAzYzkwYjZjNTk0ZTkwMmJiZmZlYzFjMzFjNDhhZTcxNDg5MmQ1YTA3ZDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBmNGJiZjM1ZTFhNDJjYjZhN2JlYTYxZjYyMDlmNjEzMjVhOWE4ZDQ3MTdkZWVlZDA5YTRmNDM4YjJjZDliYmMifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-model-core/src/trace/journeyPreview.ts#L33-L65",
-          "version": "repo-lines-v1:sha256:e5fa38b399b3d9007b8e721077c50f32dbdcf6f0a41340f66346b08979c01595:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1NmVlMGE2MmZlMzEzNTQ3NjAwY2Y1MGM1NmEwMWFhOTMzNmI2MDUxMTlmOTZiMGM2ZmVjMjI4NDY3YmUyNjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyY2UxNjA0NmRmZmNiMDljOTllZGQyM2ZiYzY3NTg4YzZlYWM5YWI4NGY3YmY0OWY3NjUwNjAyOGUzZDRiZTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRkZDAzOGQzZWFkNTM2MGYxMDljYzM1OWNjYTY0N2MzYmFhZGIzNDJjMzM3ZTkwYTQ5YTA4OWNlOGZiYjUzM2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdjYTlmNTY0Yzg1YTFlMTg2NzgwMjcxMjE2Zjg0ZTkxYzEzNjA4ZmMyNTMxOTc3ODIxZjQyNTU0ZmRjYzY0MTUifQ"
-        },
-        {
-          "resource": "repo://libs/evidence-model-core/src/trace/storyResolver.ts",
-          "version": "repo-file-v1:sha256:710ad3505d5827a819c9014f445408afed26bf8cecc1684fee82f3744c54497e"
-        }
-      ]
-    },
-    {
-      "id": "claim_9b1387f5de6748ad822f4572ed6f71b5",
-      "statement": "Desktop trigger selection is read-only; an authorized breach branch write validates the anchor and trigger time in the main session.",
-      "evidence": [
-        {
-          "resource": "repo://libs/desktop/feature-story/src/state/useStoryPlayback.ts#L277-L305",
-          "version": "repo-lines-v1:sha256:c1d871b935e2ae492f4de3a4160cb0bcef4bb97d93ded31dbd39a3dae5de0673:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUxMTU1YzVhNGZmNjEyZjM5YzA1M2EwNzcyYzZjYzBiN2E2YTFmMTg5ZGM1N2JlY2UzYzQyNmM1MWQ3Njc5ZTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg5Nzk3N2JhZTQxOTU4MDM2MDIwZDUxYWM5MjYxZTdiMDBhZjg1YzM1N2UwYTViMzI0ZmJjY2Q3ZmEwMTQ4M2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFjZWIzMTY2NzNkNWY5YjcyNjMwMzI4MGI3MGYxYmNiN2Y3YjdhZTI4NTFlNzFiZjRiZWY5MGMxNzdmMDAyYWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkzMWZjOWMzZTYwZjcyZjFkNjRmMWQyYjYxZTQzNzJlYmU2MzU5Y2EwMmEyNTlhY2RjYzZhYjJiZGM4MmY2NTMifQ"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/desktopMcpSession.ts#L325-L349",
-          "version": "repo-lines-v1:sha256:2257bd3bee2f301adfe9e94acd3395301021acd71de307ef6fb5b3b951d15480:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIzZGY3NDQ2Y2VkZjI0M2UyZWVhNjM2ZWY0YWUzODM4NWM4MjQxYzMwZmVjZDNkYWIzYzA2YjdmZmQzYjQwM2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQwOTNkY2UwMmZhM2U1YzBiOGMxYzg2YWM2N2U4NzYzZTNhMjQ5YWFhZDAxZjlhOGVkZTJkNjcyNzE1MGJkNzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjliYmE3NjY2OGZlMTg2YTMxZGQzZjRmNmI0ZTA0MzlkMzM3NGNjODA2NTY4MzVjY2JlOGVkZjI3YThjNDFhOTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ2MjU2NzUwNDY3ZDAxZDk4OWIzM2JjN2RkYTdlNDdmOGQ3YzgyM2E1MWE1OWRjYWE3YmI0MzNmMDQwNjllMmMifQ"
-        }
-      ]
-    },
-    {
-      "id": "claim_7273158da38c4c2e8769a6a0eaf46f43",
-      "statement": "Desktop automatic diagnostics run against persisted revisions; explicit canvas refresh can check the editor snapshot.",
-      "evidence": [
-        {
-          "resource": "repo://apps/desktop/src/renderer/state/useSensorsState.ts",
-          "version": "repo-file-v1:sha256:02a0841d56ea71ffe1539d66f2f96d742f494997e15b2677cedcbf429ac0b200"
-        },
-        {
-          "resource": "repo://libs/desktop/services/src/artifactPipelineService.ts",
-          "version": "repo-file-v1:sha256:5ff7e3ac353b03ebc0fab264b055a2d204d44c6df4afe343c20a90bea157b78e"
+          "resource": "repo://apps/docs/en/libraries/evidence-fulfillment.md#L20-L29",
+          "version": "repo-lines-v1:sha256:1d52e26e92fc2de4d12e15d57c4305e893cdb86bd3b62090428e6875d9e0e12f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEwZTQzZWNlZTRiYjQ3M2EwM2Q4N2ZiNDFmMDEyYTM1NDVjNTRhYThjNDNiOGIzMjNhODNmNGJkZTU4YTE1YmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVmMDJjNmJiY2U2MTIxNmY2N2U5YTA3NDAyN2Y3NTVhOTc2OTM3NGMxOTE4NDVlNTkwYjZiNjAwNmUzZmM1ZDUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRlYTY4YWMxMmYxMGRmMmQ1YjdiMmM1Y2I3NGFlMDVkN2E4YjJjZWUwYWI1NWI0YmIyNmJiZDc4ZTFmZTg2ZmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdhNjEwYmQxZDhiZjhlYTJiNjlmNGFlMmRlZmUyMTRhNzRiNDg2Mzk0N2JhODUwMTZjZTY5Y2ZkNmY5NDEwMzgifQ"
         }
       ]
     },
     {
       "id": "claim_12a98eedec06424dbebff4cdb00b07d9",
-      "statement": "What-If supports overrides and omitted proofs to derive request state and gaps, while story drift tracks static, derivation, required-input and dependency changes.",
+      "statement": "A selected system step replays through that occurrence, inclusive. What-If can omit an issue step and show downstream effects. Hypotheses such as overdue non-delivery or a missing proof are read-only; recording a remedy needs a separate edit. Neither local operation contacts the backend.",
       "evidence": [
         {
-          "resource": "repo://libs/evidence-fulfillment/src/diff/storyDrift.ts",
-          "version": "repo-file-v1:sha256:f67ac000a164c622e9f6b119133435a2df36f3d451e336c6a39a7e05649fcac0"
+          "resource": "repo://apps/desktop/README.md#L317-L317",
+          "version": "repo-lines-v1:sha256:6548788e8f024573877aa3f51249a523ab02c644092fb0e1a39f88585f60c2cc:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjU0ODc4OGU4ZjAyNDU3Mzg3N2FhM2Y1MTI0OWE1MjNhYjAyYzY0NDA5MmZiMGUxYTM5Zjg4NTg1ZjYwYzJjYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjU0ODc4OGU4ZjAyNDU3Mzg3N2FhM2Y1MTI0OWE1MjNhYjAyYzY0NDA5MmZiMGUxYTM5Zjg4NTg1ZjYwYzJjYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWI4MTQ5MTcwN2Y0YTQyMGQzOTE0YzAxOTNjZGU0ZDYyNTY5MDkwNzBkMzMyYmRlYjIwYzAwOGE0YzljYjY3MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2I1ZWU5MTYwZTA3MjczYWU1ZWYwZjM3NjVkNjE2MjEzNzhlYjFmYTM1Zjc5NzFhMWU4MDM0MDk5YzVmNzBlZSJ9"
         },
         {
-          "resource": "repo://libs/evidence-fulfillment/src/whatIf/whatIfScenario.ts",
-          "version": "repo-file-v1:sha256:8c8669428c973bf964d65b43a106c89770b6bb8f1759804e16f0f54d74cdda3d"
+          "resource": "repo://apps/desktop/README.md#L54-L66",
+          "version": "repo-lines-v1:sha256:ed50946ad89d43928122a94ad7ca1e8a207297e0c8646f3b27a37c0a2c698363:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliODg2MDhlOWI3YzEwNmRhZjdjNDM0MGVlM2UzM2RkMDc2YTJmNjgxMTNjOWJlYTQ0YTlhZjFiNzczYjdkOGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFhNDYzMTE4NmU1YzY4NzNlNDhiNDNlMTg4NmNiYWRiZTJjZWRmZDU1MzdkNjc5M2I0ZjQxZTAwZTNiYjJhYzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk4ZTAwMDUxMThlNGE2ZDY3OGMwMWQ4YTZhOTg5Yjk1YTdlMzNlMWVmZmJjYTgyMjU1Mzk4ZmM0ODQzZmRmN2EiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjczYTI3ZDFjNzlmN2FjOGIwOTQzZTc5YWE4MDVmNjZiYzQ0YjE4ZjA3YTMxZTFlZjQxY2YyMGM1MDIzYTVjODIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4408781ae59a40d4aae1d9ccde97a25d",
+      "statement": "Rehearsal can accept canonical decimal strings for 64-bit CEL integers. JSON integer fields in HTTP requests and responses still require safe integers. The acceptance compiler flags incompatible examples before execution.",
+      "evidence": [
+        {
+          "resource": "repo://docs/workspace-layout.md#L274-L274",
+          "version": "repo-lines-v1:sha256:b030b955dada7c0c6d79136414fbbf96efb1fabfeecb226d8811a060bb1870a3:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjAzMGI5NTVkYWRhN2MwYzZkNzkxMzY0MTRmYmJmOTZlZmIxZmFiZmVlY2IyMjZkODgxMWEwNjBiYjE4NzBhMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjAzMGI5NTVkYWRhN2MwYzZkNzkxMzY0MTRmYmJmOTZlZmIxZmFiZmVlY2IyMjZkODgxMWEwNjBiYjE4NzBhMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmFhZGYxNjllYjJiZWZiYzZiZWZiYWU5YjVmMTFlZmUwMDg5YzkzOTkzODI3ZDE1M2MzNjJkN2JkNTUzNzY5NiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjljNjZkNWQyNDUzY2MwMjk4M2UzZTI2Zjg3MzE3M2FlYzJjOTllNTBlYjU3ODQ4ZGZiNjJjM2M2YzdiZmM0YSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_54f5ceb436cc453694f39042a84ce2a7",
+      "statement": "A preview exercises the unsaved candidate and distinguishes new gaps from existing ones. Verify the saved revision with workbench replay --flow <id> and run HTTP acceptance separately. A save receipt proves neither.",
+      "evidence": [
+        {
+          "resource": "repo://apps/desktop/README.md#L319-L323",
+          "version": "repo-lines-v1:sha256:b2892ba2711a8a124817366f5289d2e187a0d50fbfb38fa69d331ca7c530774f:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjY0YjY3Zjg1YmUxMjU5ZjMwZTUyZTQ4NGZmMzNlOGFjMzkzOGI0NjhjYWFlNGZmYzViYjY3OTkwMDlhYjc2ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMmY2ZWZiNTM2MzdkMTYwNmRjY2I3MjdlMzMwMWUzMWEwYjcyN2ZlNGEyNjk2ZmE0OGM0ZWIyZjk0MDc4NzhiMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDgzNmUyOWJlNDM3Y2IzZGQ0NDE1NzUxN2M5MWVmMDYwNDQ3NDQ2OTlmMjY1ZmNmNmZlNmQwNTY1ZDdmOWZhMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDFlYjJlNDQyNjEzMWE2YmRlMzk1OTE2NWU5ZjYwYTUzOWE0OWJiMTllNWJiNjUwZjQ0MTRiMmE4ZTc5NmNiYSJ9"
+        },
+        {
+          "resource": "repo://docs/workspace-layout.md#L209-L218",
+          "version": "repo-lines-v1:sha256:84ce798d739224313ae3d6d9a4a6dc8b66810b8a849e8d4c2339c4a8f596d907:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI3YmRlMjdiMzQwYmM4YjlhNTcxMjM5YzgwNjAwNzVlZmQzOTY0NDcwNDgzNjYxNTg3ODM0MDJmZTVhYjZhMDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4NDViM2VjMzdlM2YxOTNkOTllMTY3ZDkyNGVkNGI5ZTExNjdlODc1NTVmNmRhNmJkMzEyNjIzZjI4ZjdhZmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc5MTA5Yzg0NGVkMTk4NjQ2NzAwZDA0NmM3ZmZjMTVlMDg0NzIyOWZlOGMyZDllMzg2ODJjM2RiMDQ0OWYyMDkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjljY2Q3NWJlZjUxOWI0MWQwM2E4OTczOTA2MDQ0ZjBjZGQxN2Q2ZjY2NmNlYzhmY2M1NzNlZWM2YmQ3Y2E5YWUifQ"
         }
       ]
     }
   ],
   "verification": {
-    "by": "openwiki/0.9.0",
-    "at": "2026-12-14T00:57:49.838Z"
+    "by": "openwiki/0.10.1",
+    "at": "2026-12-30T10:41:30.475Z"
   }
 }
