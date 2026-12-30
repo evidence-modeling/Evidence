@@ -16,7 +16,7 @@ covers:
 
 Describe a transaction or import material on the dashboard. When online with [AI configured](./ai-and-mcp), **整理成业务故事** sends the text to AI and the workbench saves the first draft locally. When offline, unconfigured or unable to read configuration, **带入工作台** opens the text without sending it. You can configure AI or retry loading its settings. `Cmd/Ctrl+Enter` follows the displayed action and is inactive while settings load.
 
-Use **看看例子** for sample descriptions, **从模板开始** for an offline template, or open an existing `.evidence/` workspace. Dashboard matches are suggestions only; check actual terms and records for amounts, deadlines, roles and acceptance results.
+Use **填入示例原文** or **填入原文** to populate the input without sending. Under **业务模板**, **在浏览器中查看案例** opens a web page and **用模板新建项目** lets you name and save a local project. Use **打开本地项目** for an existing `.evidence/` workspace. Dashboard matches are suggestions only; check actual terms and records for amounts, deadlines, roles and acceptance results.
 
 The dashboard and each project keep separate unsent text on this computer, outside the model. Reopening restores the text without sending it. Saving a temporary draft as a local project moves the text to that project. Windows on the same project share the text. If edits conflict, compare the two versions before keeping or replacing your input. Clearing or sending removes that local copy. If synchronization fails, copy the text before closing the window.
 

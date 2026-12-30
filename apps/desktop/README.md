@@ -289,7 +289,7 @@ Preserve unsaved material and keep a separate copy before validating an upgrade.
 Type a business example on an empty canvas to sketch evidence cards in
 lifecycle order. Command search is available from the header or **Cmd/Ctrl+K**.
 Paste material into the dashboard composer, or drop a Markdown, plain text or
-Word (.docx) document. On a return visit, press **Cmd/Ctrl+I** to expand the
+Word (.docx) document. On a return visit, press **Cmd/Ctrl+I** to focus the
 composer. Local matching suggests business patterns; you do not have to pick one.
 **整理成业务故事** sends the material to the configured AI to create a temporary draft.
 **带入工作台** brings it into the editor without sending, including when offline or
@@ -303,11 +303,11 @@ The inbox also lists disputes. Delivery preflight covers the entire project,
 including decisions without a step. After confirming, return and recheck.
 Prefilling a repair request neither sends it nor changes the model.
 
-Browse **从模板开始** to open a complete offline model with **使用模板** or
-prepare an editable outline with **填入主线**. Expand the catalog to filter by
-one or more fulfillment patterns. **按所选模式起草** works even when no single
-archetype covers the whole combination. **查看案例** opens the reference in the
-system browser. **Cmd/Ctrl+N** opens the template picker.
+Browse **业务模板** and select **用模板新建项目** to choose a name and location, or
+prepare editable text with **填入原文**. Expand the catalog to filter by
+one or more fulfillment patterns. **按所选模式填入原文** works even when no single
+archetype covers the whole combination. **在浏览器中查看案例** opens the reference in the
+system browser. **Cmd/Ctrl+N** opens **新建项目**. **填入示例原文** fills the input without sending or creating a project. **Cmd/Ctrl+F** searches recent projects. **从最近项目中移除** leaves files on disk.
 
 The dashboard closes when the workbench opens by default. Reopen it from
 **文件 → 打开首页** (**Cmd/Ctrl+Shift+H**). The **工作台与通用** settings include

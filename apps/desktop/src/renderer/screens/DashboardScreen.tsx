@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type {
   EvidenceProjectSummary,
   ProjectTemplateId,
@@ -44,8 +51,11 @@ export function DashboardScreen() {
   const [projects, setProjects] = useState<readonly EvidenceProjectSummary[]>(
     [],
   );
+  const [recentsAttempt, setRecentsAttempt] = useState(0);
   const [recentsLoading, setRecentsLoading] = useState(true);
   const [recentsError, setRecentsError] = useState<string>();
+  const retryRecent = useRef<HTMLButtonElement>(null);
+  const focusAfterUpdate = useRef(false);
   const [templates, setTemplates] = useState<readonly ProjectTemplateMeta[]>();
   const [templatesError, setTemplatesError] = useState<string>();
   const [error, setError] = useState<string>();
@@ -59,6 +69,7 @@ export function DashboardScreen() {
   const [openRequest, setOpenRequest] = useState<{
     rootPath: string;
     open: boolean;
+    returnToSource?: boolean;
   }>();
   const modalOpen = createRequest?.open || openRequest?.open;
   const setCreateTemplate = (template: ProjectTemplateId) =>
@@ -77,27 +88,44 @@ export function DashboardScreen() {
 
   useEffect(() => {
     let active = true;
-    const { projects: api, settings } = window.evidenceAPI;
-    void api
+    void window.evidenceAPI.projects
       .listRecent()
       .then((result) => {
         if (!active) return;
-        if (!result.success) setRecentsError(result.error);
-        else
-          setProjects((current) => [
-            ...current,
-            ...result.projects.filter(
-              ({ rootPath }) =>
-                !current.some((item) => item.rootPath === rootPath),
-            ),
-          ]);
+        if (!result.success) throw new Error(result.error);
+        focusAfterUpdate.current =
+          document.activeElement === retryRecent.current;
+        setProjects((current) => [
+          ...current,
+          ...result.projects.filter(
+            ({ rootPath }) =>
+              !current.some((item) => item.rootPath === rootPath),
+          ),
+        ]);
         setRecentsLoading(false);
       })
-      .catch(() => {
+      .catch((cause) => {
         if (!active) return;
-        setRecentsError('无法读取最近项目。');
+        setRecentsError(messageOf(cause, '') || '无法读取最近项目。');
         setRecentsLoading(false);
       });
+    return () => {
+      active = false;
+    };
+  }, [recentsAttempt]);
+
+  useLayoutEffect(() => {
+    if (!focusAfterUpdate.current) return;
+    focusAfterUpdate.current = false;
+    // Only recover focus when the control disappeared, not if the user moved on.
+    if (document.activeElement !== document.body) return;
+    if (recentList.current) recentList.current.focusSearch();
+    else composer.current?.focus();
+  }, [projects]);
+
+  useEffect(() => {
+    let active = true;
+    const { projects: api, settings } = window.evidenceAPI;
     void api
       .listTemplates()
       .then((result) => {
@@ -106,7 +134,7 @@ export function DashboardScreen() {
         else setTemplatesError(result.error);
       })
       .catch(() => {
-        if (active) setTemplatesError('无法读取起点模板。');
+        if (active) setTemplatesError('无法读取业务模板。');
       });
     let changed = false;
     const unsubscribe = settings.onAppPreferencesChanged((next) => {
@@ -176,6 +204,7 @@ export function DashboardScreen() {
     try {
       const result = await window.evidenceAPI.projects.removeRecent(rootPath);
       if (!result.success) throw new Error(result.error);
+      focusAfterUpdate.current = true;
       setProjects((current) =>
         current.filter((project) => project.rootPath !== rootPath),
       );
@@ -282,7 +311,7 @@ export function DashboardScreen() {
                 讲讲你的业务
               </h1>
               <p className="text-sm text-muted-foreground">
-                从一笔真实的生意讲起。谁做了什么，后来发生了什么？
+                写下谁做了什么、留下了什么凭证，再到工作台整理成业务故事。
               </p>
             </div>
             {error && (
@@ -301,10 +330,23 @@ export function DashboardScreen() {
               onBusyChange={setComposerBusy}
             />
             <details>
-              <summary className="cursor-pointer rounded-sm text-sm font-medium text-secondary-foreground focus-visible:outline-2 focus-visible:outline-ring">
-                从模板开始
+              <summary
+                id="business-starters-title"
+                className="cursor-pointer rounded-sm text-sm font-medium text-secondary-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                业务模板
               </summary>
               <div className="pt-2">
+                {templates && catalog.unavailable.length > 0 && (
+                  <p
+                    role="status"
+                    className="mb-2 text-xs wrap-anywhere text-warning"
+                  >
+                    以下模板未通过校验，暂不能新建项目：
+                    {catalog.unavailable.join('、')}
+                    。仍可填入原文，不会创建项目。
+                  </p>
+                )}
                 <BusinessStarters
                   catalog={catalog}
                   disabled={busy}
@@ -325,23 +367,43 @@ export function DashboardScreen() {
                     role="status"
                     className="mt-2 text-xs text-muted-foreground"
                   >
-                    正在读取起点模板…
+                    正在读取业务模板…
                   </p>
                 )}
               </div>
             </details>
-            {recentsError && (
-              <p
-                role="alert"
-                className="text-xs wrap-anywhere text-destructive"
-              >
-                {recentsError}
-              </p>
-            )}
-            {recentsLoading && (
-              <p role="status" className="text-xs text-muted-foreground">
-                正在读取最近项目…
-              </p>
+            {(recentsError || recentsLoading) && (
+              <div className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3 text-xs">
+                {recentsLoading ? (
+                  <p role="status" className="text-muted-foreground">
+                    正在读取最近项目…
+                  </p>
+                ) : (
+                  <p role="alert" className="wrap-anywhere text-destructive">
+                    无法读取最近项目。
+                    {recentsError !== '无法读取最近项目。' && recentsError}
+                  </p>
+                )}
+                {(recentsError || recentsAttempt > 0) && (
+                  <Button
+                    ref={retryRecent}
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    className="ml-auto"
+                    aria-label="重试读取最近项目"
+                    aria-disabled={recentsLoading}
+                    onClick={() => {
+                      if (recentsLoading) return;
+                      setRecentsError(undefined);
+                      setRecentsLoading(true);
+                      setRecentsAttempt((n) => n + 1);
+                    }}
+                  >
+                    重试
+                  </Button>
+                )}
+              </div>
             )}
             {returning && (
               <RecentProjectsSection
@@ -396,18 +458,25 @@ export function DashboardScreen() {
           open={openRequest.open}
           busy={false}
           title="尚有未发送的原文"
-          description="首页将关闭。首页原文不会带入项目或发送。若原文未同步，请返回首页先复制原文。"
+          description="打开工作台后首页将关闭。首页原文不会带入项目或发送给 AI。若原文未同步，请先返回并复制原文。"
           onClose={() => setOpenRequest({ ...openRequest, open: false })}
-          onExited={() =>
-            setOpenRequest((request) => (request?.open ? request : undefined))
-          }
+          onExited={() => {
+            if (openRequest.returnToSource) composer.current?.focus();
+            setOpenRequest((request) => (request?.open ? request : undefined));
+          }}
         >
           <div className="flex justify-end gap-2">
             <Button
               type="button"
               variant="outline"
               data-dialog-autofocus=""
-              onClick={() => setOpenRequest({ ...openRequest, open: false })}
+              onClick={() =>
+                setOpenRequest({
+                  ...openRequest,
+                  open: false,
+                  returnToSource: true,
+                })
+              }
             >
               返回原文
             </Button>

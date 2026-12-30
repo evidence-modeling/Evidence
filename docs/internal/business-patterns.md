@@ -87,7 +87,7 @@ v2 保留这一行的四个字段。仅凭询价不选择有效期模式，另�
 
 - 维护原文示例时修改 `libs/evidence-model-core/src/archetypes/presets.ts`。`patternIds` 标记原文支持的结构，允许为空。首页和 Promptfoo 按同一个 ID 取得原文。评测标准保留在 `libs/evidence-evals/promptfoo/cases/homepage-presets.yaml`。
 - 增加可直接创建的模板时，在 `libs/evidence-model-core/src/starterModelRegistry.ts` 登记资源并将同名 JSON 放入 `apps/desktop/starter-models/`。保留案例来源与许可。桌面和 CLI 共用这份清单。运行 `apps/desktop/src/main/starterModels.spec.ts` 校验模板，核对业务对象、关系、规则和故事。
-- 需要「查看案例」入口时，在 `libs/desktop/contracts/src/projectExamples.ts` 用范式 ID 登记锁定提交的 GitHub 地址。不要从显示名称或旧版 `example` 字段生成链接。
+- 需要「在浏览器中查看案例」入口时，在 `libs/desktop/contracts/src/projectExamples.ts` 用范式 ID 登记锁定提交的 GitHub 地址。不要从显示名称或旧版 `example` 字段生成链接。
 
 ## 回归口径
 

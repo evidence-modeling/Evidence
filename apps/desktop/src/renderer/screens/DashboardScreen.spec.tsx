@@ -12,10 +12,12 @@ import { AiConfigurationProvider } from '../state/AiConfiguration';
 import { DashboardScreen } from './DashboardScreen';
 import {
   aiConfigStatus,
+  defaultTemplates,
   installDesktopApi,
   projectSummary,
 } from '@evidence/desktop-testing/desktopApi';
 import { createEmptyDomainModel } from '@evidence/schema';
+import type { RecentProjectsResult } from '@evidence/desktop-contracts/projects';
 
 const source = '客户提交开通申请，服务商出具开通确认函。';
 const unconfigured = aiConfigStatus({
@@ -123,7 +125,9 @@ it('starts with the business composer and discloses examples and templates only 
     }),
   ).toBeVisible();
   expect(
-    screen.getByText('从一笔真实的生意讲起。谁做了什么，后来发生了什么？'),
+    screen.getByText(
+      '写下谁做了什么、留下了什么凭证，再到工作台整理成业务故事。',
+    ),
   ).toBeVisible();
   const form = within(screen.getByRole('form', { name: '业务原文' }));
   expect(form.getByRole('textbox', { name: '业务原文' })).toBeVisible();
@@ -134,8 +138,8 @@ it('starts with the business composer and discloses examples and templates only 
   expect(
     screen.queryByRole('region', { name: '最近打开的项目' }),
   ).not.toBeInTheDocument();
-  const examples = screen.getByText('看看例子', { exact: true });
-  const templateDisclosure = screen.getByText('从模板开始', { exact: true });
+  const examples = screen.getByText('填入示例原文', { exact: true });
+  const templateDisclosure = screen.getByText('业务模板', { exact: true });
   expect(examples.closest('details')).not.toHaveAttribute('open');
   expect(templateDisclosure.closest('details')).not.toHaveAttribute('open');
   fireEvent.click(examples);
@@ -170,7 +174,7 @@ it('previews evidence, conflicts and missing terms without changing the source o
   const rental = '先询价租设备，按月结算用量，退租检查后退押金';
   fireEvent.change(input, { target: { value: rental } });
   expect(screen.queryByRole('region', { name: '本地匹配建议' })).toBeNull();
-  fireEvent.click(screen.getByText('看看例子', { exact: true }));
+  fireEvent.click(screen.getByText('填入示例原文', { exact: true }));
   const preview = within(
     await screen.findByRole('region', { name: '本地匹配建议' }),
   );
@@ -199,7 +203,7 @@ it('filters by several patterns, offers related examples and opens a combined dr
   const start = vi.spyOn(api.projects, 'startDraft');
   api.aiConfig.getStatus = async () => unconfigured;
   renderWithAi();
-  fireEvent.click(screen.getByText('从模板开始', { exact: true }));
+  fireEvent.click(screen.getByText('业务模板', { exact: true }));
   fireEvent.click(
     await screen.findByRole('button', { name: /全部 .* 个范式/ }),
   );
@@ -208,11 +212,11 @@ it('filters by several patterns, offers related examples and opens a combined dr
   fireEvent.click(catalog.getByRole('button', { name: '询价报价' }));
   expect(catalog.queryByRole('article', { name: '货运派单' })).toBeNull();
   expect(
-    catalog.getByRole('button', { name: /填入示例 · 设计外包结款/ }),
+    catalog.getByRole('button', { name: /填入示例原文 · 设计外包结款/ }),
   ).toBeVisible();
   fireEvent.click(catalog.getByRole('button', { name: '周期计费' }));
-  expect(catalog.getByText(/可直接组合起草/)).toBeVisible();
-  fireEvent.click(catalog.getByRole('button', { name: '按所选模式起草' }));
+  expect(catalog.getByText(/仍可按所选模式填入原文/)).toBeVisible();
+  fireEvent.click(catalog.getByRole('button', { name: '按所选模式填入原文' }));
   const input = screen.getByRole<HTMLTextAreaElement>('textbox', {
     name: '业务原文',
   });
@@ -235,12 +239,12 @@ it('keeps typed material until replacement is confirmed and opens only the chose
   render(<DashboardScreen />);
   const input = await screen.findByRole('textbox', { name: '业务原文' });
   fireEvent.change(input, { target: { value: source } });
-  fireEvent.click(screen.getByText('从模板开始', { exact: true }));
+  fireEvent.click(screen.getByText('业务模板', { exact: true }));
   const card = within(await screen.findByRole('article', { name: '保险理赔' }));
-  expect(card.queryByRole('button', { name: /使用模板/ })).toBeNull();
-  fireEvent.click(card.getByRole('button', { name: /查看案例/ }));
+  expect(card.queryByRole('button', { name: /用模板新建项目/ })).toBeNull();
+  fireEvent.click(card.getByRole('button', { name: /在浏览器中查看案例/ }));
   expect(api.calls.openExample).toEqual(['insurance-settlement']);
-  const fill = card.getByRole('button', { name: /填入主线/ });
+  const fill = card.getByRole('button', { name: /填入原文/ });
   fireEvent.click(fill);
   fireEvent.click(screen.getByRole('button', { name: '保留原文' }));
   expect(input).toHaveValue(source);
@@ -257,11 +261,11 @@ it('preselects a business template and lets the user change the starting model',
     createResult: created(suggestedPath),
   });
   render(<DashboardScreen />);
-  fireEvent.click(screen.getByText('从模板开始', { exact: true }));
+  fireEvent.click(screen.getByText('业务模板', { exact: true }));
   fireEvent.click(
-    await screen.findByRole('button', { name: /使用模板 · 专栏订阅/ }),
+    await screen.findByRole('button', { name: /用模板新建项目 · 专栏订阅/ }),
   );
-  const picker = screen.getByRole('combobox', { name: '起点模板' });
+  const picker = screen.getByRole('combobox', { name: '业务模板' });
   expect(picker).toHaveTextContent('专栏订阅');
   fireEvent.keyDown(picker, { key: 'ArrowDown' });
   fireEvent.click(await screen.findByRole('option', { name: /服务蓝图起点/ }));
@@ -312,7 +316,7 @@ it('keeps unsent text unless opening a project that closes the homepage is confi
   });
   const input = screen.getByRole('textbox', { name: '业务原文' });
   fireEvent.change(input, { target: { value: source } });
-  fireEvent.keyDown(screen.getByText('看看例子', { exact: true }), {
+  fireEvent.keyDown(screen.getByText('填入示例原文', { exact: true }), {
     key: 'Enter',
   });
   expect(api.calls.open).toEqual([]);
@@ -329,6 +333,7 @@ it('keeps unsent text unless opening a project that closes the homepage is confi
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
   );
   expect(input).toHaveValue(source);
+  expect(input).toHaveFocus();
 
   fireEvent.click(recent);
   fireEvent.click(screen.getByRole('button', { name: '继续打开' }));
@@ -343,9 +348,9 @@ it('allows a template to be reviewed without replacing unsent text, but warns be
   render(<DashboardScreen />);
   const input = screen.getByRole('textbox', { name: '业务原文' });
   fireEvent.change(input, { target: { value: source } });
-  fireEvent.click(screen.getByText('从模板开始', { exact: true }));
+  fireEvent.click(screen.getByText('业务模板', { exact: true }));
   fireEvent.click(await screen.findByRole('button', { name: '空白模型' }));
-  const dialog = within(screen.getByRole('dialog', { name: '新建履约模型' }));
+  const dialog = within(screen.getByRole('dialog', { name: '新建项目' }));
   expect(dialog.getByText(/首页原文不会带入新项目或发送/)).toBeVisible();
   await waitFor(() =>
     expect(dialog.getByRole('button', { name: '继续创建项目' })).toBeEnabled(),
@@ -388,21 +393,96 @@ it('filters by name and path, and navigates usable projects from the search box'
   await waitFor(() => expect(api.calls.open).toEqual([warehouse.rootPath]));
 });
 
+it('distinguishes same-name drafts in searches, shortcuts and menus without showing internal paths', async () => {
+  const first = projectSummary({
+    name: '采购合同',
+    rootPath: '/drafts/a',
+    draft: true,
+  });
+  const second = { ...first, rootPath: '/drafts/b' };
+  const api = installDesktopApi({ projects: [first, second] });
+  const remove = vi.spyOn(api.projects, 'removeRecent');
+  render(<DashboardScreen />);
+  const search = await screen.findByRole('searchbox', { name: '搜索最近项目' });
+  expect(
+    screen.getByRole('button', { name: '打开工作台：采购合同 · 草稿 01' }),
+  ).toHaveTextContent('草稿 01');
+  expect(screen.queryByText(/\/drafts\//)).toBeNull();
+  fireEvent.change(search, { target: { value: '草稿 02' } });
+  expect(
+    screen.getByRole('button', { name: '打开工作台：采购合同 · 草稿 02' }),
+  ).toHaveTextContent('草稿 02');
+  const actions = screen.getByRole('button', {
+    name: '项目操作：采购合同 · 草稿 02',
+  });
+  actions.focus();
+  fireEvent.keyDown(actions, { key: 'Enter' });
+  const item = await screen.findByRole('menuitem', {
+    name: '从最近项目中移除',
+  });
+  expect(item).toHaveAccessibleDescription('不会删除文件。');
+  fireEvent.click(item);
+  await waitFor(() => expect(remove).toHaveBeenCalledWith(second.rootPath));
+  await waitFor(() => expect(search).toHaveFocus());
+  expect(api.calls.open).toEqual([]);
+  fireEvent.change(search, { target: { value: '' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  await waitFor(() => expect(api.calls.open).toEqual([first.rootPath]));
+});
+
+it('retries failed history reads independently without losing input or duplicating pending reads', async () => {
+  const api = installDesktopApi({ projects: [projectSummary()] });
+  const retry = Promise.withResolvers<RecentProjectsResult>();
+  const read = vi
+    .spyOn(api.projects, 'listRecent')
+    .mockResolvedValueOnce({ success: false, error: '无法读取最近项目。' })
+    .mockReturnValueOnce(retry.promise);
+  const templates = vi.spyOn(api.projects, 'listTemplates');
+  render(<DashboardScreen />);
+  const input = screen.getByRole('textbox', { name: '业务原文' });
+  fireEvent.change(input, { target: { value: source } });
+  const button = await screen.findByRole('button', {
+    name: '重试读取最近项目',
+  });
+  expect(screen.getByRole('alert')).toHaveTextContent('无法读取最近项目。');
+  button.focus();
+  fireEvent.click(button);
+  expect(screen.getByText('正在读取最近项目…')).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(button);
+  expect(read).toHaveBeenCalledTimes(2);
+  await act(async () =>
+    retry.resolve({ success: true, projects: [projectSummary()] }),
+  );
+  expect(screen.getByRole('searchbox', { name: '搜索最近项目' })).toHaveFocus();
+  expect(
+    screen.getByRole('button', { name: /打开工作台：商品采购/ }),
+  ).toBeEnabled();
+  expect(templates).toHaveBeenCalledOnce();
+  expect(input).toHaveValue(source);
+});
+
 it('removes an invalid directory without opening it and returns to cold start when the list is empty', async () => {
   const api = installDesktopApi({
     projects: [projectSummary({ exists: false })],
   });
   const remove = vi.spyOn(api.projects, 'removeRecent');
   render(<DashboardScreen />);
-  expect(await screen.findByText('目录不存在')).toBeVisible();
+  expect(await screen.findByText('找不到模型目录')).toBeVisible();
   expect(
     screen.queryByRole('button', { name: /打开工作台：/ }),
   ).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /一键清理/ }));
+  const button = screen.getByRole('button', {
+    name: /从最近项目中移除：商品采购/,
+  });
+  expect(button).toHaveAccessibleDescription('不会删除文件。');
+  button.focus();
+  fireEvent.click(button);
   await waitFor(() =>
     expect(screen.queryByRole('region', { name: '最近打开的项目' })).toBeNull(),
   );
   expect(screen.getByRole('heading', { name: '讲讲你的业务' })).toBeVisible();
+  expect(screen.getByRole('textbox', { name: '业务原文' })).toHaveFocus();
   expect(remove).toHaveBeenCalledOnce();
   expect(remove).toHaveBeenCalledWith('/models/procurement');
   expect(api.calls.open).toEqual([]);
@@ -627,6 +707,34 @@ it('drops a document anywhere to load it, without creating a project', async () 
   expect(api.calls.create).toEqual([]);
 });
 
+it('keeps the source editable after a failed import and appends to restored text on retry', async () => {
+  const api = installDesktopApi();
+  const read = Promise.withResolvers<{ text: string; version: string }>();
+  vi.spyOn(api.projects, 'readSource').mockReturnValueOnce(read.promise);
+  const { container } = render(<DashboardScreen />);
+  const input = screen.getByRole('textbox', { name: '业务原文' });
+  const picker =
+    container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  expect(
+    screen.getByRole('button', { name: '添加资料' }),
+  ).toHaveAccessibleDescription(/一个文件.*20 MB/);
+  fireEvent.change(picker, {
+    target: { files: [new File([source], 'bad.pdf')] },
+  });
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /不支持此文件格式/,
+  );
+  expect(input).toHaveFocus();
+  fireEvent.change(picker, {
+    target: { files: [new File([source], 'terms.txt')] },
+  });
+  await act(async () => read.resolve({ text: '已保存内容', version: '' }));
+  await screen.findByText('已载入原文：terms.txt');
+  expect(input).toHaveValue(`已保存内容\n\n${source}`);
+  expect(input).toHaveFocus();
+  expect(api.calls.create).toEqual([]);
+});
+
 it('starts modeling with the edited document text, not the original file contents', async () => {
   const api = installDesktopApi({ createResult: created(suggestedPath) });
   const startDraft = vi.spyOn(api.projects, 'startDraft');
@@ -671,7 +779,7 @@ it('adds material without losing typed text and requires confirmation to replace
   expect(await screen.findByText('已载入原文：terms.txt')).toBeVisible();
   expect(input).toHaveValue(`${existing}\n\n${source}`);
 
-  fireEvent.click(screen.getByText('看看例子', { exact: true }));
+  fireEvent.click(screen.getByText('填入示例原文', { exact: true }));
   const softwarePurchase = screen.getByRole('button', { name: '软件采购开通' });
   const designOutsourcing = screen.getByRole('button', {
     name: '设计外包结款',
@@ -725,7 +833,7 @@ it.each([
     const startDraft = vi.spyOn(api.projects, 'startDraft');
     renderWithAi();
     await screen.findByText(/原文会发送给已配置的 AI/);
-    fireEvent.click(screen.getByText('看看例子', { exact: true }));
+    fireEvent.click(screen.getByText('填入示例原文', { exact: true }));
     const preset = screen.getByRole('button', { name: label });
     fireEvent.click(preset);
     const input = screen.getByRole<HTMLTextAreaElement>('textbox', {
@@ -788,13 +896,13 @@ it('preselects the card template and creates directly at the suggested path for 
     createResult: created(baseDir + '/采购履约模型'),
   });
   render(<DashboardScreen />);
-  fireEvent.click(screen.getByText('从模板开始', { exact: true }));
+  fireEvent.click(screen.getByText('业务模板', { exact: true }));
   fireEvent.click(await screen.findByRole('button', { name: /空白模型/ }));
-  const dialog = within(screen.getByRole('dialog', { name: '新建履约模型' }));
-  expect(dialog.getByRole('combobox', { name: '起点模板' })).toHaveTextContent(
+  const dialog = within(screen.getByRole('dialog', { name: '新建项目' }));
+  expect(dialog.getByRole('combobox', { name: '业务模板' })).toHaveTextContent(
     '空白模型',
   );
-  fireEvent.change(dialog.getByLabelText('模型名称'), {
+  fireEvent.change(dialog.getByLabelText('项目名称'), {
     target: { value: '采购履约模型' },
   });
   expect(
@@ -822,11 +930,11 @@ it('opens the directory dialog only on change-location and blocks other app shor
     createResult: created(targetPath),
   });
   renderWithAi();
-  fireEvent.click(screen.getByText('从模板开始', { exact: true }));
-  await screen.findByRole('button', { name: '自定义新建' });
-  fireEvent.click(screen.getByText('从模板开始', { exact: true }));
+  fireEvent.click(screen.getByText('业务模板', { exact: true }));
+  await screen.findByRole('button', { name: '新建项目' });
+  fireEvent.click(screen.getByText('业务模板', { exact: true }));
   fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
-  const modal = screen.getByRole('dialog', { name: '新建履约模型' });
+  const modal = screen.getByRole('dialog', { name: '新建项目' });
   fireEvent.keyDown(modal, { key: 'o', metaKey: true });
   fireEvent.keyDown(modal, { key: ',', metaKey: true });
   expect(api.calls.showOpenDialog).toBe(0);
@@ -845,6 +953,29 @@ it('opens the directory dialog only on change-location and blocks other app shor
   expect(api.calls.showCreateDialog).toBe(1);
 });
 
+it('names unavailable templates without blocking creation from a valid template', async () => {
+  installDesktopApi({
+    templates: defaultTemplates().filter(({ id }) => id !== 'procurement'),
+  });
+  renderWithAi();
+  fireEvent.click(screen.getByText('业务模板', { exact: true }));
+  expect(
+    await screen.findByText(
+      /以下模板未通过校验，暂不能新建项目：公对公商品采购履约/,
+    ),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: /用模板新建项目 · 公对公/ }),
+  ).toBeNull();
+  fireEvent.click(
+    screen.getByRole('button', { name: /用模板新建项目 · 专栏订阅/ }),
+  );
+  expect(screen.getByRole('combobox', { name: '业务模板' })).toHaveTextContent(
+    '专栏订阅',
+  );
+  expect(await screen.findByTitle(suggestedPath)).toBeVisible();
+});
+
 it('displays starter load errors and saves the footer launch preference', async () => {
   const api = installDesktopApi({ projects: [projectSummary()] });
   api.projects.listTemplates = async () => ({
@@ -853,7 +984,7 @@ it('displays starter load errors and saves the footer launch preference', async 
   });
   const update = vi.spyOn(api.settings, 'updateAppPreferences');
   renderWithAi();
-  fireEvent.click(screen.getByText('从模板开始', { exact: true }));
+  fireEvent.click(screen.getByText('业务模板', { exact: true }));
   expect(await screen.findByRole('alert')).toHaveTextContent('模板不可用。');
   expect(
     screen.getByRole('button', { name: /打开工作台：商品采购/ }),

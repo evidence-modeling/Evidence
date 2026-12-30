@@ -37,6 +37,21 @@ it('extracts Word paragraphs and table text without importing the rest of the ar
   });
 });
 
+it('distinguishes unsupported extensions, invalid encoding and multiple files', async () => {
+  const file = new File([new Uint8Array([0xff])], 'terms.txt');
+  await expect(readIngestionFile([file])).rejects.toThrow(/另存为 UTF-8/);
+  await expect(readIngestionFile([file, file])).rejects.toThrow(/一个文件/);
+  await expect(
+    readIngestionFile([new File(['text'], 'terms.pdf')]),
+  ).rejects.toThrow(/不支持此文件格式.*\.txt.*\.docx/);
+});
+
+it('explains the limit on decompressed Word content', async () => {
+  await expect(
+    readIngestionFile([wordFile('a'.repeat(20_000_001))]),
+  ).rejects.toThrow(/Word 正文超过 20 MB.*拆分/);
+});
+
 it('rejects a malformed or empty Word document instead of treating it as text', async () => {
   await expect(
     readIngestionFile([new File(['plain text'], 'fake.docx')]),

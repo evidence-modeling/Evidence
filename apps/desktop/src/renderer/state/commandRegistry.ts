@@ -283,7 +283,7 @@ export const commandDefinitions = {
   'story.review-fields': { title: '字段审阅', icon: FileText },
   'story.diagnostics': { title: '交付诊断', icon: ListChecks },
   'dashboard.open': {
-    title: '打开项目',
+    title: '打开本地项目',
     keys: commandKeys.openProject,
     scope: 'editing',
   },

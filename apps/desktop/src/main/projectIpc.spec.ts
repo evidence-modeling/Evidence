@@ -306,6 +306,38 @@ Represent(editor,platform,role)`;
     await rm(root, { recursive: true, force: true });
   }
 }, 25000);
+it('distinguishes unreadable recent history from an empty list across IPC retries', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'dashboard-recents-'));
+  const recentProjectsFile = path.join(root, 'recents.json');
+  const projectCatalog = createProjectCatalog({
+    starterModelsDirectory,
+    recentProjectsFile,
+  });
+  registerProjectIpc({
+    isDashboard: () => true,
+    projects: connect(projectCatalog, root),
+    projectCatalog,
+    userData: root,
+    preferences: createAppPreferences(root, root),
+    openEditorWindow: vi.fn(),
+  });
+  const sender = editor(1);
+  try {
+    await writeFile(recentProjectsFile, '{');
+    expect(await invoke(channels.recent, sender)).toEqual({
+      success: false,
+      error: '无法读取最近项目。',
+    });
+    await writeFile(recentProjectsFile, '[]');
+    expect(await invoke(channels.recent, sender)).toEqual({
+      success: true,
+      projects: [],
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it('suggests safe unused paths and only reveals known projects', async () => {
   const root = await realpath(
     await mkdtemp(path.join(tmpdir(), 'dashboard-ipc-')),

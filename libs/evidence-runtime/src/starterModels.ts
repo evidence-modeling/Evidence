@@ -7,6 +7,7 @@ import {
 } from '@evidence/model-core';
 import { readRegularFile } from '@evidence/model-io';
 import { resolve } from 'node:path';
+import { ZodError } from 'zod';
 import type { DomainModelDocument } from '@evidence/schema';
 export type {
   ProjectTemplateId,
@@ -46,8 +47,16 @@ export function createStarterModels(templateDirectory: string) {
   };
 
   const listProjectTemplates = (): readonly ProjectTemplateMeta[] =>
-    starterModelTemplates.map((template) => {
-      const document = templateDocument(template.id);
+    starterModelTemplates.flatMap((template) => {
+      let document: DomainModelDocument;
+      try {
+        document = templateDocument(template.id);
+      } catch (error) {
+        // A rejected model cannot be offered for creation. Keep other validated
+        // templates available; the dashboard reports missing registry entries.
+        if (!(error instanceof ZodError)) throw error;
+        return [];
+      }
       return {
         ...template,
         name: 'name' in template ? template.name : document.manifest.name,

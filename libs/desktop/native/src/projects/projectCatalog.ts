@@ -75,18 +75,17 @@ export const createProjectCatalog = ({
     recentProjectsFile,
     recentProjectsSchema,
     [],
-    undefined,
-    true,
+    '无法读取最近项目。',
   );
-  const readRecent = () => {
-    try {
-      return recentProjectsStore.read();
-    } catch {
-      return [];
-    }
-  };
   const remember = (project: EvidenceProjectSummary) => {
-    const previous = readRecent();
+    // Opening a workspace must not overwrite unreadable history with one entry.
+    let previous;
+    try {
+      previous = recentProjectsStore.read();
+    } catch (error) {
+      console.warn('[recent projects]', error);
+      return;
+    }
     const next = [
       project,
       ...previous.filter((item) => item.rootPath !== project.rootPath),
@@ -121,7 +120,7 @@ export const createProjectCatalog = ({
     isDraft,
     remember: created,
     async listRecent() {
-      return readRecent().map((project) => ({
+      return recentProjectsStore.read().map((project) => ({
         ...project,
         exists: modelDirectoryExists(project.rootPath),
       }));

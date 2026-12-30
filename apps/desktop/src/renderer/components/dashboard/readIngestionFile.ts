@@ -4,6 +4,8 @@ export const ingestionFileAccept = extensions
   .join(',');
 
 const maxFileBytes = 20_000_000;
+const invalidEncoding = '无法读取文本。请将文件另存为 UTF-8 编码后重试。';
+class WordBodyTooLarge extends Error {}
 
 const readBytes = (file: File) =>
   new Promise<ArrayBuffer>((resolve, reject) => {
@@ -25,7 +27,7 @@ async function readWordDocument(bytes: Uint8Array): Promise<string> {
     filter: (entry) => {
       if (entry.name !== documentPath) return false;
       if (entry.originalSize > maxFileBytes)
-        throw new Error('Word 正文超过 20 MB。');
+        throw new WordBodyTooLarge('Word 正文超过 20 MB，请拆分后重试。');
       return true;
     },
   });
@@ -66,26 +68,34 @@ export const readIngestionFile = async (files: readonly File[]) => {
   if (!file || rest.length) throw new Error('每次请选择一个文件。');
   const extension = /\.([^.]+)$/.exec(file.name.toLowerCase())?.[1] ?? '';
   if (!extensions.includes(extension))
-    throw new Error('不支持此文件格式。请选择纯文本或 .docx 文件。');
+    throw new Error(
+      `不支持此文件格式。请选择以下格式：${ingestionFileAccept.replaceAll(',', '、')}。`,
+    );
   if (file.size > maxFileBytes)
     throw new Error('文件超过 20 MB，请拆分后重试。');
 
+  const bytes = new Uint8Array(
+    await readBytes(file).catch(() => {
+      throw new Error('无法读取文件。请重新选择文件或直接粘贴原文。');
+    }),
+  );
   let content: string;
   try {
-    const bytes = new Uint8Array(await readBytes(file));
     content =
       extension === 'docx'
         ? await readWordDocument(bytes)
         : new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
+  } catch (error) {
+    if (error instanceof WordBodyTooLarge) throw error;
     throw new Error(
       extension === 'docx'
-        ? '无法读取 Word 正文，请确认是有效的 .docx 文档，且正文不超过 20 MB。'
-        : '无法读取这个文件，请确认它是 UTF-8 文本。',
+        ? '无法读取 Word 正文。请另存为有效的 .docx 文档或直接粘贴原文。'
+        : invalidEncoding,
     );
   }
-  if (content.includes('\0')) throw new Error('请选择 UTF-8 纯文本文件。');
-  if (!content.trim()) throw new Error('文件没有可读取的文本。');
+  if (content.includes('\0')) throw new Error(invalidEncoding);
+  if (!content.trim())
+    throw new Error('文件没有可读取的文本。请选择其他文件或直接粘贴原文。');
 
   return { content, name: file.name };
 };

@@ -43,7 +43,7 @@ export function BusinessStarters({
     try {
       await window.evidenceAPI.projects.openExample(id);
     } catch {
-      setError('无法打开参考案例，请检查系统浏览器设置。');
+      setError('无法在浏览器中打开案例。请检查默认浏览器设置后重试。');
     }
   };
 
@@ -53,12 +53,6 @@ export function BusinessStarters({
       aria-labelledby="business-starters-title"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <h2
-          id="business-starters-title"
-          className="mr-auto text-sm font-semibold"
-        >
-          业务模板
-        </h2>
         {standalone.map(({ id, name }) => (
           <Button
             type="button"
@@ -80,7 +74,7 @@ export function BusinessStarters({
             onClick={() => onSelect(suggested.id)}
             aria-keyshortcuts={ariaShortcuts(commandKeys.createProject)}
           >
-            自定义新建{' '}
+            新建项目{' '}
             <Kbd aria-hidden="true">
               {shortcutLabel(
                 commandKeys.createProject[0],
@@ -93,6 +87,7 @@ export function BusinessStarters({
           type="button"
           size="xs"
           variant="ghost"
+          className="ml-auto"
           aria-expanded={expanded}
           aria-controls="business-catalog"
           onClick={() => {
@@ -112,6 +107,10 @@ export function BusinessStarters({
         </Button>
       </div>
       <div id="business-catalog" className="flex flex-col gap-3">
+        <p className="text-xs text-muted-foreground">
+          选择模板新建项目，或把原文填入首页继续修改。填入原文不会创建项目或发送给
+          AI。
+        </p>
         {expanded && (
           <div className="flex flex-col gap-2 rounded-lg bg-muted px-3 py-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -149,7 +148,7 @@ export function BusinessStarters({
                   disabled={disabled}
                   onClick={() => onDraft(selected.brief)}
                 >
-                  按所选模式起草
+                  按所选模式填入原文
                 </Button>
                 {selected.examples.map(({ id, label, content }) => (
                   <Button
@@ -160,13 +159,13 @@ export function BusinessStarters({
                     disabled={disabled}
                     onClick={() => onDraft(content)}
                   >
-                    填入示例 · {label}
+                    填入示例原文 · {label}
                   </Button>
                 ))}
                 <p role="status" className="text-xs text-muted-foreground">
                   {visible.length
                     ? `${visible.length} 个相关范式`
-                    : '没有同时包含这些模式的范式，可直接组合起草。'}
+                    : '没有同时包含这些模式的范式。仍可按所选模式填入原文。'}
                 </p>
               </div>
             )}
@@ -191,11 +190,11 @@ export function BusinessStarters({
                     type="button"
                     size="xs"
                     variant="ghost"
-                    aria-label={`查看案例 · ${title}`}
+                    aria-label={`在浏览器中查看案例 · ${title}`}
                     disabled={disabled}
                     onClick={() => void openExample(archetypeId)}
                   >
-                    查看案例 <ArrowUpRight aria-hidden="true" />
+                    在浏览器中查看案例 <ArrowUpRight aria-hidden="true" />
                   </Button>
                 )}
               </div>
@@ -207,23 +206,23 @@ export function BusinessStarters({
                   <Button
                     type="button"
                     size="xs"
-                    variant="outline"
+                    variant="default"
                     disabled={disabled}
                     onClick={() => onSelect(template.id)}
-                    aria-label={`使用模板 · ${template.name} · ${template.entityCount} 业务对象 · ${template.ruleCount} 规则`}
+                    aria-label={`用模板新建项目 · ${template.name} · ${template.entityCount} 业务对象 · ${template.ruleCount} 规则`}
                   >
-                    使用模板
+                    用模板新建项目
                   </Button>
                 )}
                 <Button
                   type="button"
                   size="xs"
-                  variant="ghost"
+                  variant="outline"
                   disabled={disabled}
-                  aria-label={`填入主线 · ${title}`}
+                  aria-label={`填入原文 · ${title}`}
                   onClick={() => onDraft(brief)}
                 >
-                  填入主线
+                  填入原文
                 </Button>
               </div>
             </article>

@@ -105,13 +105,7 @@ export function ProjectLocation({
         ) : (
           <Folder aria-hidden="true" className="size-4 shrink-0" />
         )}
-        <span className="shrink-0">
-          {rootPath
-            ? '已保存至'
-            : location.destination?.createDirectory === true
-              ? '自动保存至'
-              : '保存位置'}
-        </span>
+        <span className="shrink-0">{rootPath ? '已保存至' : '保存位置'}</span>
         <span
           className="truncate font-mono text-[11px] text-secondary-foreground"
           title={path}

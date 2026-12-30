@@ -1,4 +1,10 @@
-import { useImperativeHandle, useRef, useState, type Ref } from 'react';
+import {
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from 'react';
 import { Search } from 'lucide-react';
 import {
   ariaShortcuts,
@@ -41,10 +47,23 @@ export function RecentProjectsSection({
   const [query, setQuery] = useState('');
   const [selectedPath, setSelectedPath] = useState<string>();
   const term = query.trim().toLowerCase();
+  // Number drafts before filtering so a search never renames a result.
+  const draftLabels = useMemo(() => {
+    const counts = new Map<string, number>();
+    const labels = new Map<string, string>();
+    for (const { name, rootPath, draft } of projects) {
+      if (!draft) continue;
+      const number = (counts.get(name) ?? 0) + 1;
+      counts.set(name, number);
+      labels.set(rootPath, `草稿 ${String(number).padStart(2, '0')}`);
+    }
+    return labels;
+  }, [projects]);
   const filtered = projects.filter(
     ({ name, rootPath }) =>
       name.toLowerCase().includes(term) ||
-      rootPath.toLowerCase().includes(term),
+      rootPath.toLowerCase().includes(term) ||
+      draftLabels.get(rootPath)?.includes(term),
   );
   const openable = filtered.filter(({ exists }) => exists !== false);
   const activeIndex = Math.max(
@@ -103,7 +122,8 @@ export function RecentProjectsSection({
           最近打开的项目
         </h2>
         <p className="mr-auto text-[11px] text-muted-foreground">
-          {projects.length} 个工作区 · ↑ ↓ 选择，Enter 打开
+          <span className="tabular-nums">{filtered.length} 个项目</span>
+          {openable.length > 0 && ' · ↑ ↓ 选择，Enter 打开'}
         </p>
         <div className="relative w-[270px] max-w-full">
           <Search
@@ -120,7 +140,7 @@ export function RecentProjectsSection({
             }}
             aria-label="搜索最近项目"
             aria-keyshortcuts={ariaShortcuts(commandKeys.focusRecent)}
-            placeholder="过滤名称或路径…"
+            placeholder="搜索名称、草稿编号或路径…"
             className="h-8 bg-surface pr-12 pl-8"
           />
           <Kbd
@@ -147,6 +167,7 @@ export function RecentProjectsSection({
           <RecentProjectCard
             key={project.rootPath}
             project={project}
+            draftLabel={draftLabels.get(project.rootPath)}
             active={activePath === project.rootPath}
             mostRecent={mostRecentPath === project.rootPath}
             disabled={disabled}

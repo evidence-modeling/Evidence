@@ -7,8 +7,7 @@ export const starterModelTemplates = [
   {
     id: 'blank',
     name: '空白模型',
-    description:
-      '只有 model.json 的空源树，适合已经想清楚业务边界的建模者从零开始。',
+    description: '从空白模型开始，自己添加业务对象、关系和规则。',
   },
   {
     id: 'procurement',

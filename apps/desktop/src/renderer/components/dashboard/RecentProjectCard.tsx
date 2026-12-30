@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { EvidenceProjectSummary } from '@evidence/desktop-contracts/projects';
 import {
   Badge,
@@ -12,10 +13,22 @@ import { ArrowRight, Folder, FolderX, MoreHorizontal } from 'lucide-react';
 import { abbreviatePath } from './projectLocation';
 
 const relativeTime = new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto' });
-const formatTime = (timestamp: string) => {
+const clock = new Intl.DateTimeFormat('zh-CN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+const formatTime = (timestamp: string, draft?: boolean) => {
   const opened = new Date(timestamp);
   if (Number.isNaN(opened.getTime())) return '';
   const now = new Date();
+  if (draft) {
+    const day =
+      opened.toDateString() === now.toDateString()
+        ? '今天'
+        : opened.toLocaleDateString('zh-CN');
+    return `${day} ${clock.format(opened)}`;
+  }
   const minutes = Math.max(
     0,
     Math.floor((now.getTime() - opened.getTime()) / 60_000),
@@ -33,6 +46,7 @@ const formatTime = (timestamp: string) => {
 
 export function RecentProjectCard({
   project,
+  draftLabel,
   active,
   mostRecent,
   disabled,
@@ -44,6 +58,7 @@ export function RecentProjectCard({
   onReveal,
 }: {
   project: EvidenceProjectSummary;
+  draftLabel?: string;
   active: boolean;
   mostRecent: boolean;
   disabled: boolean;
@@ -54,6 +69,17 @@ export function RecentProjectCard({
   onRemove: () => void;
   onReveal: () => void;
 }) {
+  const removeHint = useId();
+  const label = draftLabel ? `${project.name} · ${draftLabel}` : project.name;
+  const time = (
+    <time
+      className="shrink-0 text-[11px] text-muted-foreground tabular-nums"
+      dateTime={project.lastOpenedAt}
+      title={project.lastOpenedAt}
+    >
+      {formatTime(project.lastOpenedAt, project.draft)}
+    </time>
+  );
   const missing = project.exists === false;
   const Icon = missing ? FolderX : Folder;
   const details = (
@@ -75,28 +101,30 @@ export function RecentProjectCard({
             <span className="shrink-0 text-[11px] text-primary">上次打开</span>
           )}
           {missing && (
-            <Badge variant="destructive" className="shrink-0">
-              目录不存在
+            <Badge variant="warning" className="shrink-0">
+              找不到模型目录
             </Badge>
           )}
         </span>
         <span className="flex min-w-0 gap-2 text-[11px] text-muted-foreground">
-          <span title={project.rootPath} className="truncate font-mono">
-            {abbreviatePath(project.rootPath, homeDirectory)}
-          </span>
-          <span className="shrink-0">
-            {project.entityCount} 对象 · {project.relationshipCount} 关系 ·{' '}
-            {project.ruleCount} 规则
-          </span>
+          {draftLabel ? (
+            <span title={project.rootPath} className="shrink-0 tabular-nums">
+              {draftLabel} · {time}
+            </span>
+          ) : (
+            <span title={project.rootPath} className="truncate font-mono">
+              {abbreviatePath(project.rootPath, homeDirectory)}
+            </span>
+          )}
+          {!missing && (
+            <span className="shrink-0 tabular-nums">
+              {project.entityCount} 对象 · {project.relationshipCount} 关系 ·{' '}
+              {project.ruleCount} 规则
+            </span>
+          )}
         </span>
       </span>
-      <time
-        className="shrink-0 text-[11px] text-muted-foreground"
-        dateTime={project.lastOpenedAt}
-        title={project.lastOpenedAt}
-      >
-        {formatTime(project.lastOpenedAt)}
-      </time>
+      {!draftLabel && time}
     </>
   );
   return (
@@ -114,7 +142,7 @@ export function RecentProjectCard({
         <button
           type="button"
           data-recent-open
-          aria-label={(opening ? '正在打开：' : '打开工作台：') + project.name}
+          aria-label={(opening ? '正在打开：' : '打开工作台：') + label}
           disabled={disabled}
           onClick={onOpen}
           onFocus={onFocus}
@@ -139,43 +167,58 @@ export function RecentProjectCard({
         </button>
       )}
       <div className="flex shrink-0 items-center gap-1.5 pr-2 pl-1">
-        {missing && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="border-destructive-border bg-destructive-subtle text-destructive"
-            disabled={disabled}
-            onClick={onRemove}
-            aria-label={'一键清理：' + project.name}
-          >
-            一键清理
-          </Button>
-        )}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+        {missing ? (
+          <>
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
               disabled={disabled}
-              className="px-1.5 text-muted-foreground"
-              aria-label={'项目操作：' + project.name}
+              onClick={onRemove}
+              aria-label={'从最近项目中移除：' + label}
+              aria-describedby={removeHint}
             >
-              <MoreHorizontal aria-hidden="true" className="size-4" />
+              从最近项目中移除
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled={missing} onSelect={onReveal}>
-              {window.evidenceAPI.system.platform === 'darwin'
-                ? '在 Finder 中显示'
-                : '在文件管理器中显示'}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onRemove}>
-              从最近列表移除
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            <span id={removeHint} className="text-xs text-muted-foreground">
+              不会删除文件。
+            </span>
+          </>
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={disabled}
+                className="px-1.5 text-muted-foreground"
+                aria-label={'项目操作：' + label}
+              >
+                <MoreHorizontal aria-hidden="true" className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={onReveal}>
+                {window.evidenceAPI.system.platform === 'darwin'
+                  ? '在 Finder 中显示'
+                  : '在文件管理器中显示'}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={onRemove}
+                aria-describedby={removeHint}
+              >
+                从最近项目中移除
+              </DropdownMenuItem>
+              <p
+                id={removeHint}
+                className="px-2 pb-1 text-xs text-muted-foreground"
+              >
+                不会删除文件。
+              </p>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
     </li>
   );

@@ -1,4 +1,4 @@
-import { History, Square, SquareCheck } from 'lucide-react';
+import { Square, SquareCheck } from 'lucide-react';
 import { Button } from '@evidence/desktop-ui-kit';
 import type { AppPreferences } from '@evidence/desktop-contracts/settings';
 import { version } from '../../../../package.json';
@@ -13,6 +13,7 @@ export function DashboardFooter({
   onChange: (patch: Partial<AppPreferences>) => void;
 }) {
   const CloseIcon = preferences?.closeDashboardOnOpen ? SquareCheck : Square;
+  const ReopenIcon = preferences?.reopenLastProject ? SquareCheck : Square;
   return (
     <footer className="flex min-h-dashboard-footer-height shrink-0 flex-wrap items-center gap-x-3 border-t border-border bg-surface px-4 text-[11px] text-muted-foreground">
       <span className="mr-auto">v{version}</span>
@@ -43,17 +44,16 @@ export function DashboardFooter({
             size="xs"
             disabled={disabled}
             aria-pressed={preferences.reopenLastProject}
-            aria-label="启动时恢复上次项目"
             onClick={() =>
               onChange({ reopenLastProject: !preferences.reopenLastProject })
             }
           >
-            <History
+            <ReopenIcon
               aria-hidden="true"
-              className="size-3.5"
+              className="size-3.5 text-primary"
               data-icon="inline-start"
             />
-            启动恢复：{preferences.reopenLastProject ? '开' : '关'}
+            启动时恢复上次项目
           </Button>
         </div>
       )}

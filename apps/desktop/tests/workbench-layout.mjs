@@ -201,7 +201,7 @@ async function checkSettings(page, workspace, width, height) {
 
 export async function checkDraft(dashboard, context) {
   await dashboard.emulateMedia({ reducedMotion: 'reduce' });
-  await dashboard.getByText('看看例子', { exact: true }).click();
+  await dashboard.getByText('填入示例原文', { exact: true }).click();
   for (const [width, height] of [
     [900, 600],
     [1024, 680],

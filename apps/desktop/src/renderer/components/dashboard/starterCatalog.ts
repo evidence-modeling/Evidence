@@ -1,4 +1,8 @@
-import { businessCatalog, businessPresets } from '@evidence/model-core';
+import {
+  businessCatalog,
+  businessPresets,
+  starterModelTemplates,
+} from '@evidence/model-core';
 import type { ProjectTemplateMeta } from '@evidence/desktop-contracts/projects';
 
 // This is the only editorial choice. Unfeatured archetypes remain discoverable.
@@ -22,6 +26,7 @@ export interface StarterCatalog {
   })[];
   suggested?: ProjectTemplateMeta;
   standalone: readonly ProjectTemplateMeta[];
+  unavailable: readonly string[];
 }
 
 export function businessStarters(
@@ -44,6 +49,14 @@ export function businessStarters(
     cards,
     suggested: cards.find(({ template }) => template)?.template ?? templates[0],
     standalone: templates.filter(({ archetypeId }) => !archetypeId),
+    unavailable: starterModelTemplates.flatMap((entry) => {
+      if (templates.some(({ id }) => id === entry.id)) return [];
+      if ('name' in entry) return entry.name;
+      return (
+        cards.find(({ archetypeId }) => archetypeId === entry.archetypeId)
+          ?.title ?? entry.id
+      );
+    }),
   };
 }
 

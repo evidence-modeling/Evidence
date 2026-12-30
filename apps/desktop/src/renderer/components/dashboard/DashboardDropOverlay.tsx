@@ -58,9 +58,9 @@ export function DashboardDropOverlay({
       try {
         const rootPath = window.evidenceAPI.system.getPathForFile(files[0]);
         if (rootPath) onFolder(rootPath);
-        else onError('无法读取拖入的项目目录。');
+        else onError('无法读取拖入的项目目录。请用“打开本地项目”选择目录。');
       } catch {
-        onError('无法读取拖入的项目目录。');
+        onError('无法读取拖入的项目目录。请用“打开本地项目”选择目录。');
       }
     };
     window.addEventListener('dragenter', enter);
@@ -99,7 +99,8 @@ export function DashboardDropOverlay({
         <Upload aria-hidden="true" className="size-8 text-primary" />
         <p className="text-lg font-semibold">放下业务文档或项目目录</p>
         <p className="text-sm text-muted-foreground">
-          文档会添加到原文，项目目录可在工作台中打开。
+          每次拖入一个文件（≤ 20
+          MB）或一个项目目录。文件内容会追加到原文，项目会在工作台打开。
         </p>
       </div>
     </div>

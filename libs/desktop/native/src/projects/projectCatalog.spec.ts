@@ -75,13 +75,25 @@ it('checks availability at read time and removes history without deleting projec
   expect(await store().listRecent()).toEqual([]);
   expect(await readFile(manifest, 'utf8')).toBe('owner content');
 });
-it.each(['', '{', '[{}]'])('recovers invalid history %j', async (text) => {
-  await writeFile(path.join(root, RECENT_PROJECTS_FILE), text);
-  const catalog = store();
-  expect(await catalog.listRecent()).toEqual([]);
-  catalog.remember({ root, document });
-  expect(await store().listRecent()).toHaveLength(1);
-});
+it.each(['', '{', '[{}]'])(
+  'reports invalid history %j without overwriting it and retries after repair',
+  async (text) => {
+    const file = path.join(root, RECENT_PROJECTS_FILE);
+    const catalog = store();
+    expect(await catalog.listRecent()).toEqual([]);
+    catalog.remember({ root, document });
+    const valid = await readFile(file, 'utf8');
+    await writeFile(file, text);
+    await expect(catalog.listRecent()).rejects.toThrow('无法读取最近项目。');
+    catalog.remember({ root: path.join(root, 'other'), document });
+    await expect(catalog.removeRecent(root)).rejects.toThrow(
+      '无法读取最近项目。',
+    );
+    expect(await readFile(file, 'utf8')).toBe(text);
+    await writeFile(file, valid);
+    expect(await catalog.listRecent()).toMatchObject([{ rootPath: root }]);
+  },
+);
 it('lists shipped models with their public template and archetype IDs', () => {
   const starterModelsDirectory = path.resolve(
     import.meta.dirname,

@@ -36,7 +36,7 @@ export const ProjectLoader = ({
   if (!state || state.status === 'active' || state.status === 'stopped') {
     return (
       <div className="flex h-full items-center justify-center bg-background text-[12px] text-muted-foreground">
-        正在读取 .evidence/model 源树…
+        正在读取项目模型…
       </div>
     );
   }

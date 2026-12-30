@@ -81,7 +81,7 @@ export const CreateProjectModal = ({
       await api.openEditorWindow(project.rootPath);
       onClose();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '无法新建模型。');
+      setError(caught instanceof Error ? caught.message : '请重试。');
     } finally {
       setBusy(false);
     }
@@ -92,8 +92,8 @@ export const CreateProjectModal = ({
       size="md"
       open={open}
       onExited={onExited}
-      title="新建履约模型"
-      description="选择起点模板和保存位置。模型将写入 .evidence/model/，随后在工作台打开。"
+      title="新建项目"
+      description="选择业务模板和保存位置。创建后在工作台打开。"
       busy={blocked}
       onClose={onClose}
     >
@@ -105,7 +105,7 @@ export const CreateProjectModal = ({
         }}
       >
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="create-project-name">模型名称</Label>
+          <Label htmlFor="create-project-name">项目名称</Label>
           <Input
             id="create-project-name"
             name="modelName"
@@ -117,7 +117,7 @@ export const CreateProjectModal = ({
           />
         </div>
         <div className="flex min-w-0 flex-col gap-1.5">
-          <Label htmlFor="create-template">起点模板</Label>
+          <Label htmlFor="create-template">业务模板</Label>
           <SelectField
             id="create-template"
             value={templateId}
@@ -152,18 +152,19 @@ export const CreateProjectModal = ({
             role="alert"
             className="rounded-md border border-destructive-border bg-destructive-subtle px-3 py-2 text-xs whitespace-pre-wrap text-destructive"
           >
-            {created ? '模型已创建。' : ''}
+            {created ? '项目已创建，但未能打开工作台。' : '无法新建项目。'}
             {error}
           </p>
         )}
         {warnUnsentSource && (
           <p className="text-xs text-muted-foreground">
-            首页将关闭。首页原文不会带入新项目或发送。若原文未同步，请返回首页先复制原文。
+            打开工作台后首页将关闭。首页原文不会带入新项目或发送给
+            AI。若原文未同步，请先返回首页复制原文。
           </p>
         )}
         <div className="flex justify-end gap-2">
           <Button type="button" disabled={blocked} onClick={onClose}>
-            取消
+            {created ? '关闭' : '取消'}
           </Button>
           <Button
             type="submit"

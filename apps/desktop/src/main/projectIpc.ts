@@ -174,8 +174,8 @@ export function registerProjectIpc({
   ipcMain.handle(EVIDENCE_IPC_CHANNELS.showOpenDialog, async (event) => {
     const parent = BrowserWindow.fromWebContents(event.sender);
     const options: OpenDialogOptions = {
-      title: '选择包含 .evidence/model 的工作区目录',
-      buttonLabel: '打开工作区',
+      title: '选择包含 .evidence/model 的项目目录',
+      buttonLabel: '打开本地项目',
       properties: ['openDirectory'],
     };
     const result = parent
@@ -196,8 +196,8 @@ export function registerProjectIpc({
     async (event): Promise<CreateProjectDialogResult> => {
       const parent = BrowserWindow.fromWebContents(event.sender);
       const options: OpenDialogOptions = {
-        title: '选择要初始化 .evidence 的工作区目录',
-        buttonLabel: '在此新建模型',
+        title: '选择新项目的保存位置',
+        buttonLabel: '选择此目录',
         properties: ['openDirectory', 'createDirectory'],
       };
       const result = parent
@@ -498,7 +498,7 @@ export function registerProjectIpc({
     EVIDENCE_IPC_CHANNELS.projectsResolveDefaultPath,
     async (_event, name: unknown) => {
       if (typeof name !== 'string' || !name.trim())
-        throw new Error('请填写模型名称。');
+        throw new Error('请填写项目名称。');
       const { defaultProjectsDir } = await preferences.get();
       return resolveSuggestedPath(defaultProjectsDir, name);
     },

@@ -5,9 +5,19 @@ import {
   useState,
   useSyncExternalStore,
   type Ref,
+  type SetStateAction,
 } from 'react';
 import { Paperclip, Sparkles } from 'lucide-react';
-import { Badge, Button, Card, Textarea } from '@evidence/desktop-ui-kit';
+import {
+  ariaShortcuts,
+  Badge,
+  Button,
+  Card,
+  commandKeys,
+  Kbd,
+  shortcutLabel,
+  Textarea,
+} from '@evidence/desktop-ui-kit';
 import type { EvidenceProjectSummary } from '@evidence/desktop-contracts/projects';
 import { businessPresets } from '@evidence/model-core';
 import { BusinessMatchPreview } from './BusinessMatchPreview';
@@ -82,7 +92,7 @@ export function DashboardAiComposer({
   const canSubmit = !loading && !blocked && hasSource && !lengthError;
   const focus = () => source.current?.focus();
 
-  const updateSource = (text: string, originName?: string) => {
+  const updateSource = (text: SetStateAction<string>, originName?: string) => {
     setContent(text);
     setSuggestion(undefined);
     setFileName(originName);
@@ -103,7 +113,10 @@ export function DashboardAiComposer({
     try {
       const imported = await readIngestionFile(files);
       updateSource(
-        hasSource ? `${content}\n\n${imported.content}` : imported.content,
+        (current) =>
+          current.trim()
+            ? `${current}\n\n${imported.content}`
+            : imported.content,
         imported.name,
       );
     } catch (cause) {
@@ -166,6 +179,12 @@ export function DashboardAiComposer({
             >
               业务原文
             </label>
+            <Kbd aria-hidden="true">
+              {shortcutLabel(
+                commandKeys.focusDashboardComposer[0],
+                shortcut === '⌘',
+              ).replace('⌘+', '⌘')}
+            </Kbd>
             {action.kind === 'configure' && (
               <>
                 <Badge variant="warning">{action.label}</Badge>
@@ -185,6 +204,9 @@ export function DashboardAiComposer({
             ref={source}
             id={sourceId}
             name="business-source"
+            aria-keyshortcuts={ariaShortcuts(
+              commandKeys.focusDashboardComposer,
+            )}
             aria-describedby={
               lengthError ? `${sourceHintId} ${sourceId}-length` : sourceHintId
             }
@@ -237,7 +259,7 @@ export function DashboardAiComposer({
           )}
           {suggestion && (
             <SourceReplacement
-              title="用示例替换当前原文？"
+              title="用新内容替换当前原文？"
               text={suggestion}
               disabled={blocked}
               onKeep={() => {
@@ -280,11 +302,18 @@ export function DashboardAiComposer({
               variant="outline"
               size="sm"
               disabled={blocked}
+              aria-describedby={`${sourceId}-file`}
               onClick={() => picker.current?.click()}
             >
               <Paperclip aria-hidden="true" data-icon="inline-start" />
               添加资料
             </Button>
+            <span
+              id={`${sourceId}-file`}
+              className="text-xs text-muted-foreground"
+            >
+              每次选择一个文件，单个文件 ≤ 20 MB
+            </span>
             <LocalSourceStatus
               root={null}
               text={content}
@@ -356,7 +385,7 @@ export function DashboardAiComposer({
       </Card>
       <details onToggle={(event) => setExamplesOpen(event.currentTarget.open)}>
         <summary className="cursor-pointer rounded-sm text-sm font-medium text-secondary-foreground focus-visible:outline-2 focus-visible:outline-ring">
-          看看例子
+          填入示例原文
         </summary>
         <div className="flex flex-col gap-2 pt-2">
           <div className="flex flex-wrap items-center gap-1.5">

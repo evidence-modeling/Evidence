@@ -9,7 +9,14 @@ import {
   type ProjectTemplateId,
 } from '@evidence/model-core';
 import { createStarterModels } from '@evidence/runtime';
-import { readdirSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
 const templateDirectory = resolve(import.meta.dirname, '../../starter-models');
@@ -99,6 +106,38 @@ describe('starter models', () => {
       });
     },
   );
+
+  it('keeps validated cards available without permitting creation from a rejected model', () => {
+    const directory = mkdtempSync(resolve(tmpdir(), 'starter-catalog-'));
+    try {
+      for (const { id } of starterModelTemplates)
+        copyFileSync(
+          resolve(templateDirectory, 'blank.json'),
+          resolve(directory, `${id}.json`),
+        );
+      writeFileSync(
+        resolve(directory, 'blank.json'),
+        JSON.stringify({
+          manifest: {},
+          entities: [],
+          relationships: [],
+          rules: [],
+          businessStories: [],
+          domainStories: [],
+          fulfillmentStories: [],
+        }),
+      );
+      const starters = createStarterModels(directory);
+      expect(starters.listProjectTemplates().map(({ id }) => id)).toEqual(
+        nonBlankTemplates,
+      );
+      expect(() =>
+        starters.createStarterDocument('blank', starterContext),
+      ).toThrow();
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
 
   it('keeps the blank template empty on purpose', () => {
     const document = createStarterDocument('blank', starterContext);
