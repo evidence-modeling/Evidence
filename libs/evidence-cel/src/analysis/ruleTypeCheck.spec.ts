@@ -117,21 +117,20 @@ describe('analyzeRule', () => {
 
   it('accepts valid entity bindings, timestamps, and collection macros', () => {
     expect(analyzeRule(model, baseRule)).toBeUndefined();
-    expect(
-      analyzeRule(model, {
-        ...common,
-        kind: 'breach',
-        trigger: { event: 'on_deadline', subjectRef: REQUEST_ID },
-        bindings: {
-          request: { ref: REQUEST_ID },
-          confirmations: { ref: CONFIRMATION_ID, cardinality: 'many' },
-          now: { type: 'timestamp' },
-        },
-        expression:
-          'now > request.expired_at && !confirmations.exists(c, c.confirmed_at <= request.expired_at)',
-        resultType: 'bool',
-      }),
-    ).toBeUndefined();
+    const breach: RuleAST = {
+      ...common,
+      kind: 'breach',
+      trigger: { event: 'on_deadline', subjectRef: REQUEST_ID },
+      bindings: {
+        request: { ref: REQUEST_ID },
+        confirmations: { ref: CONFIRMATION_ID, cardinality: 'many' },
+        now: { type: 'timestamp' },
+      },
+      expression:
+        'now > request.expired_at && !confirmations.exists(c, c.confirmed_at <= request.expired_at)',
+      resultType: 'bool',
+    };
+    expect(analyzeRule(model, breach)).toBeUndefined();
   });
 
   it('allows int/uint promotion to decimal/double and entity results for map', () => {
