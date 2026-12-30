@@ -141,7 +141,7 @@ async function sample(fixture: 'subscription' | 'agreement' = 'subscription') {
     applyStorySources(document, sources);
     return storyBoundaryFindings(before, document, check(id).storyBoundary!);
   }
-  return { original, document, ref, business, sources, grade };
+  return { before, original, document, ref, business, sources, grade };
 }
 
 it('rejects hidden negotiation, expiry and denied reads even if the story claims success', async () => {
@@ -291,9 +291,14 @@ it('checks the persisted update amount rather than the activity description', as
 });
 
 it('requires the decision between trial and subscription, bound to the column actually opened', async () => {
-  const { ref, business, sources, grade } = await sample();
+  const { before, document, ref, business, sources, grade } = await sample();
   const column = ref('thing.column');
   const chapter = ref('thing.chapter');
+  const agreed = document.entities
+    .find((e) => e.id === ref('contract.subscription'))!
+    .attributes!.find((a) => a.name === 'price_minor')!;
+  agreed.source = { kind: 'fact' };
+  before.entities = structuredClone(document.entities);
   const actorRef = ref('role.publisher');
   const boundary = check('trialPurchase').storyBoundary!;
   if (!('narrative' in boundary)) throw new Error('Missing decision');
@@ -339,6 +344,7 @@ it('requires the decision between trial and subscription, bound to the column ac
         actorRef: ref('role.subscriber'),
         activity: '订阅',
         evidenceRef: ref('contract.subscription'),
+        values: { price_minor: 3900 },
         uses: { item: 'input.column' },
       },
     ],
@@ -368,6 +374,14 @@ it('requires the decision between trial and subscription, bound to the column ac
   purchase.bindings.column = 'trial#detail';
   const subscription = sources.fulfillmentStories[0]?.steps[0];
   if (subscription?.operation !== 'issue') throw Error('Expected subscription');
+  subscription.values = { price_minor: 4900 };
+  expect(grade('trialPurchase')).toMatchObject([{ verdict: 'fail' }]);
+  subscription.values = { price_minor: 3900 };
+  delete agreed.source;
+  before.entities = structuredClone(document.entities);
+  expect(grade('trialPurchase')).toMatchObject([{ verdict: 'fail' }]);
+  agreed.source = { kind: 'fact' };
+  before.entities = structuredClone(document.entities);
   delete subscription.uses;
   expect(grade('trialPurchase')).toEqual([
     {
@@ -388,8 +402,9 @@ it('requires the confirmation to consume the granted resource, not an unrelated 
     const execute =
       await host.execute(`const d = Context("溪桥课堂",{kind:"domain"})
 const operator = Role(d,"权益管理员",{kind:"party"})
-const column = Product("系统设计专栏",{domain:d,price:CNY(3900)})
-const right = Resource("阅读权益",{domain:d,roles:[operator],fields:{account:Text()}})
+const reader = Role(d,"读者",{kind:"party"})
+const right = Resource("阅读权益",{domain:d,roles:[operator],fields:{account:Id(),column:Id()}})
+const column = Product("系统设计专栏",{domain:d,price:CNY(3900),access:[{operation:"read",scope:"authorized",roles:[reader],entitlement:right,condition:"entitlement.account == actor && entitlement.column == target.id"}]})
 const c = Context("订阅",{kind:"contract"})
 const buyer = Role(c,"订阅人",{kind:"party"})
 const seller = Role(c,"平台",{kind:"party"})
@@ -400,7 +415,7 @@ const bill = Request(sale,"账单",{issuer:seller,debtor:buyer,id:Id(),amount:Mo
 const payment = Confirmation(bill,"付款凭证",{issuer:buyer,amount:MoneyType("CNY")})
 const paid = Confirmation(payment,"实收确认",{issuer:seller,amount:MoneyType("CNY")})
 const access = Request(sale,"开通申请",{issuer:buyer,debtor:seller,basedOn:paid,id:Id()})
-const receipt = Confirmation(access,"开通回执",{issuer:seller})
+const receipt = Confirmation(access,"开通回执",{issuer:seller,delivery:{resource:right,requestUse:"request",resultUse:"access"}})
 const b = BusinessStory("小林订阅专栏",{provenance:"simulation"})
 Deadline(bill,{after:bill.startedAt,within:Hours(1)})
 Deadline(access,{after:access.startedAt,within:Minutes(10)})
@@ -411,7 +426,7 @@ const sent = Perform(purchase,payment,{id:"pay",actor:buyer,target:seller,activi
 const received = Perform(purchase,paid,{id:"received",actor:seller,target:buyer,activity:"确认实收",asOf:"2026-08-10T09:03:00+08:00",values:{amount:CNY(3900)},basedOn:[sent]})
 Perform(purchase,access,{id:"requested",actor:buyer,target:seller,activity:"申请开通",asOf:"2026-08-10T09:04:00+08:00",basedOn:[signed,received]})
 const grant = DomainStory("开通权益",{context:d,root:right,inputs:{request:access}})
-Create(grant,right,{id:"enabled",actor:operator,activity:"开通阅读权益",asOf:"2026-08-10T09:05:00+08:00",uses:{request:"input.request"},values:{account:"lin"}})
+Create(grant,right,{id:"enabled",actor:operator,activity:"开通阅读权益",asOf:"2026-08-10T09:05:00+08:00",uses:{request:"input.request"},values:{account:"lin",column:"column-a"}})
 const certify = FulfillmentStory("履约确认",{context:c,provenance:"simulation",inputs:{request:access,access:right}})
 Perform(certify,receipt,{id:"confirmed",actor:seller,target:buyer,activity:"确认已开通",asOf:"2026-08-10T09:06:00+08:00",basedOn:["input.request"],uses:{access:"input.access"}})
 Scene(b,purchase,{id:"purchase"})
@@ -433,6 +448,14 @@ Scene(b,certify,{id:"confirm",bindings:{request:"purchase#requested",access:"gra
         check('grantAccess').storyBoundary!,
       );
     expect(grade()).toEqual([]);
+    const resource = document.entities.find((e) => e.label === '系统设计专栏');
+    const policy = resource?.category === 'participant' && resource.access?.[0];
+    if (!policy || !('entitlementTypeRef' in policy))
+      throw Error('Missing entitlement');
+    const condition = policy.condition;
+    policy.condition = 'entitlement.account == actor';
+    expect(grade()).toMatchObject([{ verdict: 'fail' }]);
+    policy.condition = condition;
     const business = document.businessStories![0]!;
     const confirm = business.scenes.at(-1)!;
     if (confirm.kind !== 'fulfillment') throw Error('Expected confirmation');
@@ -516,8 +539,20 @@ it('rejects a proposal that mentions this inquiry but answers a different one', 
 });
 
 it('requires a real response to the inquiry and a moving deadline relative to submission', async () => {
-  const { document, grade } = await quotationSample();
+  const { document, grade, negotiation } = await quotationSample();
   expect(grade('quotation')).toEqual([]);
+  const [inquiry, quote] = negotiation.steps;
+  if (inquiry?.operation !== 'issue' || quote?.operation !== 'issue')
+    throw Error('Missing quote');
+  inquiry.values!.quantity = 11;
+  expect(grade('quotation')).toMatchObject([{ verdict: 'fail' }]);
+  inquiry.values!.quantity = 12;
+  quote.values!.unit_price_minor = 1200;
+  expect(grade('quotation')).toMatchObject([{ verdict: 'fail' }]);
+  quote.values!.unit_price_minor = 1250;
+  inquiry.asOf = '2026-07-02T10:00:00Z';
+  expect(grade('quotation')).toMatchObject([{ verdict: 'fail' }]);
+  inquiry.asOf = '2026-07-02T09:00:00Z';
   const deadline = document.rules.find(
     (r) => r.id === 'rule.proposal.quotation-deadline',
   )!;
@@ -528,6 +563,37 @@ it('requires a real response to the inquiry and a moving deadline relative to su
   });
 });
 
+it('distinguishes private lookup of the received offer from a new quotation or public detail', async () => {
+  const { ref, sources, business, grade } = await sample('agreement');
+  const offer = ref('proposal.quotation');
+  const lookup: FulfillmentStory = {
+    type: 'fulfillment_story',
+    id: 'lookup',
+    title: '查看报价',
+    contextRef: ref('context.procurement-negotiation'),
+    inputs: { offer },
+    steps: [
+      {
+        id: 'lookup',
+        operation: 'read',
+        scope: 'own',
+        actorRef: ref('role.inquirer'),
+        evidenceRef: offer,
+        activity: '核对',
+        targetRef: 'input.offer',
+      },
+    ],
+  };
+  sources.fulfillmentStories.push(lookup);
+  business.inputs = { offer };
+  business.scenes.push(
+    scene('fulfillment', 'lookup', { offer: 'input.offer' }),
+  );
+  expect(grade('readOffer')).toEqual([]);
+  expect(grade('publicDetail')).not.toEqual([]);
+  lookup.steps[0]!.actorRef = ref('role.buyer');
+  expect(grade('readOffer')).not.toEqual([]);
+});
 it('distinguishes reading the existing contract from issuing one or reading another party’s order', async () => {
   const { ref, business, sources, grade } = await sample();
   const evidenceRef = ref('contract.subscription');

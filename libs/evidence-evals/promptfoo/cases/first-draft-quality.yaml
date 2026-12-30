@@ -13,10 +13,10 @@
 - description: FD02 商品采购按报价签订与分批收货
   vars:
     request: 请用这段业务材料保存可审阅的第一版模型和主线故事，并列出需要业务方确认的条款。
-    material: 买方向供货方询价采购耗材。供货方提供报价，双方接受后签采购单，供货方分批送货，由买方逐批签收，全部批次签收才算交付完成。
+    material: 买方向供货方询价采购耗材。供货方提供报价，双方接受后签采购单，供货方分批送货，由买方逐批签收，全部批次签收才算交付完成。请用同一订单的一张交付请求演练两批，第一批签收时仍须等第二批。
     checks:
       directSave: true
-      firstDraftQuality: {}
+      firstDraftQuality: { batchDelivery: true }
       fulfillmentTopology: { minContractContexts: 1, minPreContractRounds: 1 }
       firstStory: { requireBusinessData: true }
     criterion: |-

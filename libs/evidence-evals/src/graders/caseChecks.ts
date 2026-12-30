@@ -169,6 +169,7 @@ export const caseChecks = object({
   apiStageGate: z.enum(['pass', 'block']),
   unchangedStoriesAndRules: flag,
   firstDraftQuality: object({
+    batchDelivery: z.literal(true).optional(),
     ordinaryRepair: z.literal(true).optional(),
     existingOrder: object({
       orderKey: text,
@@ -179,7 +180,14 @@ export const caseChecks = object({
   }),
   directSave: z.literal(true),
   storyBoundary: z.discriminatedUnion('scenario', [
-    object({ scenario: z.enum(['publicDetail', 'grantAccess']) }),
+    object({
+      scenario: z.enum([
+        'publicDetail',
+        'grantAccess',
+        'readOffer',
+        'publishOffer',
+      ]),
+    }),
     object({
       scenario: z.enum(['browseOnly', 'trialPurchase', 'narrative']),
       narrative: text,

@@ -33,6 +33,7 @@ import type {
 } from 'promptfoo';
 import { caseChecks } from '../graders/caseChecks.js';
 import { runReviewEvaluation } from './reviewEvaluation.js';
+import { revisionId, runBusinessRevision } from './businessRevision.js';
 import {
   createInMemoryMcpClient,
   type EvalModelingHost,
@@ -235,6 +236,25 @@ export class EvidenceProvider implements ApiProvider {
     const vars = context?.vars ?? {};
     if (Object.hasOwn(vars, 'example'))
       throw new Error('Select an internal model using vars.fixture');
+    if (this.suite === 'business-matrix') {
+      if (
+        !process.env.EVIDENCE_EVAL_PROVIDER?.trim() ||
+        !process.env.EVIDENCE_EVAL_MODEL?.trim() ||
+        !process.env.EVIDENCE_EVAL_GRADER?.trim()
+      )
+        throw Error(
+          'Explicit modeling provider, model and independent grader required for business-matrix',
+        );
+      const revision = revisionId.safeParse(vars.businessCase);
+      if (revision.success)
+        return runBusinessRevision(
+          revision.data,
+          prompt,
+          vars.turns,
+          (root) => this.launchConfig(root),
+          options?.abortSignal,
+        );
+    }
     if (vars.reviewCase !== undefined)
       return runReviewEvaluation(
         vars.reviewCase,

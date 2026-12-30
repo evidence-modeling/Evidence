@@ -80,7 +80,11 @@ const providerSettings = z.object({
 });
 
 /** Serialize once so retries and independent reviewers can verify the frozen input. */
-export function judgeInput(answer: string, vars: unknown) {
+export function judgeInput(
+  answer: string,
+  vars: unknown,
+  instructions = system,
+) {
   const { request, turns, material, criterion } = projection.parse(vars);
   if (
     [request, criterion, material, ...turns].some((value) =>
@@ -96,7 +100,7 @@ export function judgeInput(answer: string, vars: unknown) {
     answer: text.parse(answer),
   };
   const messages = JSON.stringify([
-    { role: 'system', content: system },
+    { role: 'system', content: instructions },
     { role: 'user', content: JSON.stringify(input) },
   ]);
   return { ...input, messages };
@@ -181,6 +185,7 @@ export async function judgeFrozenReply(
   output: unknown,
   context: Pick<AssertionValueFunctionContext, 'vars' | 'test'>,
   maxAttempts: 1 | 2 | 3,
+  instructions?: string,
 ): Promise<GradingResult> {
   const expected = context.test?.metadata?.expectedJudgeVerdict;
   let input: ReturnType<typeof judgeInput>;
@@ -198,7 +203,11 @@ export async function judgeFrozenReply(
       z.object({ answer: text }).parse(frozen).answer !== output
     )
       throw new Error('Frozen answer changed');
-    input = judgeInput(z.string().parse(output), frozen ?? context.vars);
+    input = judgeInput(
+      z.string().parse(output),
+      frozen ?? context.vars,
+      instructions,
+    );
     settings = providerSettings.parse(context.test.options?.provider);
     provider = await loadApiProvider(settings.id, { options: settings });
   } catch {

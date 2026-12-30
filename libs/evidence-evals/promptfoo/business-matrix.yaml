@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+tags: { suite: &suite business-matrix }
+description: Evidence saved business models, counterfactuals and revision decisions
+prompts: [file://request.txt]
+providers:
+  - id: file://../dist/promptfoo/modelingProvider.js
+    config: { suite: *suite, captureTrace: false }
+sharing: false
+evaluateOptions:
+  maxConcurrency: 1
+defaultTest:
+  options:
+    disableVarExpansion: true
+    provider:
+      id: '{{ env.EVIDENCE_EVAL_GRADER }}'
+      config: { temperature: 0, store: false, maxRetries: 0 }
+  assert:
+    - type: javascript
+      value: file://../dist/promptfoo/businessAssert.js
+      metric: Persisted behavior
+    - type: javascript
+      value: file://../dist/promptfoo/businessJudge.js
+      metric: Business fit of saved evidence
+tests:
+  - file://businessCases.mjs

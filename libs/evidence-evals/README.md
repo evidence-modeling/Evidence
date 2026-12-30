@@ -35,6 +35,14 @@ pnpm exec promptfoo eval -c libs/evidence-evals/promptfoo/first-draft-quality.ya
 
 Omit `--filter-pattern` to include FD01–FD04. Select the modeling provider and model with `EVIDENCE_EVAL_PROVIDER` and `EVIDENCE_EVAL_MODEL`; configure credentials in `EVIDENCE_PI_AGENT_DIR` or use `EVIDENCE_EVAL_API_KEY` for the selected provider. Configure the independent reply judge via `EVIDENCE_EVAL_GRADER` and its provider credentials. Reports contain model data and live evaluation is not release approval.
 
+## Saved business models and revisions
+
+`promptfoo/business-matrix.yaml` uses the shipped modeling provider. Its 47 trials cover NL01–10, FM01–25, TR07–08, RV01–08 and the current HP05/SE05 regressions. The other source, exception and recommendation checks remain in their deterministic suites. Use `story-boundaries.yaml` for the public-price/quotation contrasts and `first-draft-quality.yaml` for negotiated batch delivery. Archived suites are not live gates.
+
+Run `pnpm exec vitest run --config libs/evidence-evals/vitest.config.mts src/promptfoo/businessMatrix.spec.ts src/graders/storyBoundary.spec.ts src/graders/firstDraftQuality.spec.ts` for local grader calibration. This uses synthetic inputs and real workspace saves, not a live model. After building as above, substitute `business-matrix.yaml` in the validation and evaluation commands, omit the case filter and keep `--no-cache --no-share` and a private `OUTPUT_JSON`. Set all three provider, model and independent grader variables explicitly. Obtain approval for the inputs, credentials, spend, reviewers and output location before any live run.
+
+The independent reviewer receives the business request, requirements and persisted model evidence, not the assistant's reply. A failed save, rehearsal or revision check cannot be rescued by that reviewer. Revisions run in disposable workspaces: the host may authorize scoped simulated changes, never real facts. Read-only discussion must not save; RV08 must produce an actual host veto.
+
 ## Review and evolution regression
 
 ```sh

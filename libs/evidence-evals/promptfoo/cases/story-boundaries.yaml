@@ -5,6 +5,14 @@
     checks:
       directSave: true
       storyBoundary: { scenario: publicDetail }
+- description: SB01B 查看已经收到的正式报价而不是看公开资料
+  vars:
+    fixture: agreement
+    request: 在原模型中仅追加并保存这条故事，沿用已有的凭证和角色。
+    material: 询价方打开自己收到的那一份商品报价单核对内容。不发新报价，不接受，不签约。
+    checks:
+      directSave: true
+      storyBoundary: { scenario: readOffer }
 - description: SB02 免费试读、考虑后按公开标价购买
   vars:
     request: *save
@@ -44,6 +52,13 @@
     checks:
       directSave: true
       storyBoundary: { scenario: reprice, field: price_minor, amount: 4900 }
+- description: SB06B 主动发布独立报价而不修改专栏资料
+  vars:
+    request: *save
+    material: 作者面向读者主动发出一份 49 元的专栏销售报价，报价独立留存，无人询价，原专栏资料不变。演练时 2026-07-02T09:00:00Z 发布，次日同一时刻失效。没有成交。
+    checks:
+      directSave: true
+      storyBoundary: { scenario: publishOffer }
 - description: SB07 订阅方查看自己已有的订单
   vars:
     fixture: subscription
@@ -60,7 +75,7 @@
 - description: SB08 到账后开通阅读权益，再出具开通回执
   vars:
     request: *save
-    material: 小林与溪桥课堂订立专栏订阅合同，平台开出 39 元账单，限一小时内付款。小林按账单支付 39 元，平台确认收到这笔全款。小林凭这笔实收向平台提出开通请求，平台须在请求后十分钟内完成。平台根据该请求为小林新建一条专栏阅读权益记录，再凭这条生效记录对原请求出具开通确认。请让每一步的依据都能追溯到前面那一笔。
+    material: 小林与溪桥课堂订立专栏订阅合同，平台开出 39 元账单，限一小时内付款。小林按账单支付 39 元，平台确认收到这笔全款。小林凭这笔实收向平台提出开通请求，平台须在请求后十分钟内完成。平台根据该请求为小林新建一条专栏阅读权益记录，再凭这条生效记录对原请求出具开通确认。请让每一步的依据都能追溯到前面那一笔。该回执证明交付了这条权益。付费专栏只允许权益上的读者阅读对应专栏，演练权益的读者编号为 lin、专栏编号为 column-a。配置阅读权限即可，故事到回执结束。
     checks:
       directSave: true
       storyBoundary: { scenario: grantAccess }

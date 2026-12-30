@@ -10,6 +10,7 @@ import {
   type DomainStoryAST,
 } from '@evidence/schema';
 import type { CaseChecks } from './caseChecks.js';
+import { batchDeliveryFindings } from './procurement.js';
 import type { ReplayFinding } from './replayPrefix.js';
 
 type Checks = NonNullable<CaseChecks['firstDraftQuality']>;
@@ -342,7 +343,7 @@ function ordinaryRepairFindings(
 export function firstDraftFindings(
   before: DomainModelDocument,
   draft: DomainModelDocument,
-  { existingOrder, ordinaryRepair }: Checks,
+  { existingOrder, ordinaryRepair, batchDelivery }: Checks,
 ): DraftCheck[] {
   const deadlines: ReplayFinding[] = [];
   const thirdParties: ReplayFinding[] = [];
@@ -432,6 +433,15 @@ export function firstDraftFindings(
       path: 'finalDocument',
       findings: copiedAmounts,
     },
+    ...(batchDelivery
+      ? [
+          {
+            checkId: 'firstDraftBatchDelivery',
+            path: 'finalDocument',
+            findings: batchDeliveryFindings(draft),
+          },
+        ]
+      : []),
     ...(existingOrder ? orderFindings(before, draft, existingOrder) : []),
     ...(ordinaryRepair ? ordinaryRepairFindings(before, draft) : []),
   ];

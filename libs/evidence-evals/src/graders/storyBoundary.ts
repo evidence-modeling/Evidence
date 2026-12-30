@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { rehearseStory } from '@evidence/fulfillment';
 import {
   createDomainGraph,
+  decideParticipantRead,
+  extractRuleAttributeAccesses,
   resolveStory,
   storySources,
 } from '@evidence/model-core';
@@ -14,6 +16,8 @@ import {
   type FulfillmentStory,
 } from '@evidence/schema';
 import { shift } from './businessClock.js';
+import { hasAmount, minorUnits, price, quantity } from './procurement.js';
+import { declaredPrice } from './businessReplay.js';
 import type { CaseChecks } from './caseChecks.js';
 import { replayPrefix, type ReplayFinding } from './replayPrefix.js';
 
@@ -26,6 +30,8 @@ type Action = {
 // Match observable operations, not generated IDs, activity labels or tool order.
 const expected: Record<Check['scenario'], string[]> = {
   publicDetail: ['public read'],
+  readOffer: ['own evidence read'],
+  publishOffer: ['proposal'],
   browseOnly: ['public list', 'public read', 'narrative'],
   trialPurchase: ['public read', 'public read', 'narrative', 'contract'],
   narrative: ['narrative'],
@@ -45,14 +51,18 @@ const expected: Record<Check['scenario'], string[]> = {
 
 // A declared input of the correct type isn't enough. It must be bound to the
 // actual earlier instance, and the consumer must use that specific input.
-function consumes({ scene, step }: Action, prior: Action) {
-  const refs = [
-    ...(step.operation === 'issue' ? (step.basedOn ?? []) : []),
-    ...('uses' in step &&
-    (step.operation !== 'issue' || prior.step.operation !== 'issue')
-      ? Object.values(step.uses ?? {})
-      : []),
-  ];
+function consumes({ scene, step }: Action, prior: Action, use?: string) {
+  const refs = use
+    ? 'uses' in step && step.uses?.[use]
+      ? [step.uses[use]]
+      : []
+    : [
+        ...(step.operation === 'issue' ? (step.basedOn ?? []) : []),
+        ...('uses' in step &&
+        (step.operation !== 'issue' || prior.step.operation !== 'issue')
+          ? Object.values(step.uses ?? {})
+          : []),
+      ];
   return refs.some((ref) => {
     if (!ref.startsWith('input.'))
       return (
@@ -75,12 +85,14 @@ function correctQuotationWindow(
   document: DomainModelDocument,
   { scene, step }: Action,
   hours: number,
+  start?: string,
 ) {
   const story = resolveStory(document, scene.storyRef);
   const quote = story.steps.find(
     ({ ref }) => ref === `${scene.storyRef}#${step.id}`,
   );
   if (!quote || !isTimestampText(quote.asOf)) return false;
+  if (start && Date.parse(quote.asOf) !== Date.parse(start)) return false;
   const { prefix, emit } = replayPrefix(
     createDomainGraph(document),
     story,
@@ -110,7 +122,7 @@ export function draftExpectation(
       frontier?: { ref: string; message: string };
     }
   | undefined {
-  if (check.scenario === 'quotation' || check.scenario === 'grantAccess')
+  if (['quotation', 'publishOffer', 'grantAccess'].includes(check.scenario))
     return;
   const added = document.businessStories?.filter(
     (story) => !before.businessStories?.some((s) => s.id === story.id),
@@ -177,12 +189,13 @@ export function storyBoundaryFindings(
   const rules = additions(before.rules, document.rules);
   const edges = additions(before.relationships, document.relationships);
   if (
-    (check.scenario === 'narrative' || check.scenario === 'orderLookup') &&
+    ['narrative', 'orderLookup', 'readOffer'].includes(check.scenario) &&
     (entities.length || rules.length || edges.length)
   )
     report('invented graph changes');
   if (
     check.scenario !== 'quotation' &&
+    check.scenario !== 'publishOffer' &&
     entities.some(
       ({ kind }) =>
         kind === 'pre_contract' || kind === 'rfp' || kind === 'proposal',
@@ -191,6 +204,7 @@ export function storyBoundaryFindings(
     report('unexpected negotiation');
   if (
     check.scenario !== 'quotation' &&
+    check.scenario !== 'publishOffer' &&
     check.scenario !== 'grantAccess' &&
     (entities.some((entity) =>
       entity.attributes?.some(
@@ -218,6 +232,9 @@ export function storyBoundaryFindings(
     return findings;
   }
   if (business.length !== 1) report('expected one complete story');
+  if (story.provenance !== 'simulation')
+    report('expected a simulated business story');
+  const graph = createDomainGraph(document);
   const types = new Map(document.entities.map((entity) => [entity.id, entity]));
   const actions: Action[] = [];
   const sequence: string[] = [];
@@ -279,6 +296,48 @@ export function storyBoundaryFindings(
   const first = actions[0]?.step;
   const second = actions[1]?.step;
   switch (check.scenario) {
+    case 'readOffer':
+      if (
+        first?.operation !== 'read' ||
+        !('evidenceRef' in first) ||
+        types.get(first.evidenceRef)?.key !== 'proposal.quotation' ||
+        types.get(first.actorRef)?.key !== 'role.inquirer' ||
+        !first.targetRef
+      )
+        report('expected the inquirer reading an existing quotation');
+      break;
+    case 'publishOffer': {
+      if (
+        first?.operation !== 'issue' ||
+        first.basedOn?.length ||
+        !hasAmount(graph, first.evidenceRef, first.values ?? {}, 4900) ||
+        !graph.subjectMattersOf(first.evidenceRef).length
+      )
+        report('expected an unsolicited offer for this column at CNY 49');
+      else {
+        const main = resolveStory(document, actions[0]!.scene.storyRef);
+        const offer = main.steps.find((s) => s.id === first.id);
+        if (
+          !offer ||
+          !offer.asOf ||
+          Date.parse(offer.asOf) !== Date.parse('2026-07-02T09:00:00Z')
+        )
+          report('wrong publication time');
+        else
+          try {
+            const { prefix, emit } = replayPrefix(graph, main, offer);
+            const expiry = emit(prefix, offer).values.expired_at;
+            if (
+              !isTimestampText(expiry) ||
+              Date.parse(expiry) !== Date.parse('2026-07-03T09:00:00Z')
+            )
+              report('wrong offer deadline');
+          } catch (error) {
+            report(`cannot replay offer: ${String(error)}`, 'uncertain');
+          }
+      }
+      break;
+    }
     case 'trialPurchase':
       if (
         first &&
@@ -290,6 +349,53 @@ export function storyBoundaryFindings(
         report('trial must open the article, not reread the column');
       if (!consumes(actions[2]!, actions[0]!))
         report('subscription does not use the viewed column');
+      else {
+        const order = actions[2]!.step;
+        if (
+          first?.operation !== 'read' ||
+          !('entityRef' in first) ||
+          order.operation !== 'issue' ||
+          !graph
+            .subjectMattersOf(order.evidenceRef)
+            .some((s) => s.id === first.entityRef) ||
+          !graph.attributesOf(order.evidenceRef).some((field) => {
+            if (!price.test(`${field.name} ${field.label}`)) return false;
+            const amount = minorUnits(field, order.values?.[field.name]);
+            if (amount !== undefined && amount !== 3900) return false;
+            const source = field.source;
+            if (source?.kind === 'fact')
+              return (
+                amount === 3900 &&
+                (!graph.attributesOf(first.entityRef).some((a) => {
+                  if (!price.test(`${a.name} ${a.label}`)) return false;
+                  const rule = graph.derivationRule(first.entityRef, a.name);
+                  return rule?.kind === 'derivation' && rule.declaredValue;
+                }) ||
+                  declaredPrice(graph, first.entityRef, 3900))
+              );
+            const rule = graph.derivationRule(order.evidenceRef, field.name);
+            const origins =
+              source?.kind === 'reference'
+                ? [source]
+                : rule
+                  ? extractRuleAttributeAccesses(rule).accesses
+                  : [];
+            return (
+              origins.some(
+                (origin) =>
+                  origin.entityRef === first.entityRef &&
+                  price.test(
+                    `${origin.attribute} ${graph.attribute(origin.entityRef, origin.attribute)?.label}`,
+                  ),
+              ) &&
+              (amount === 3900 || declaredPrice(graph, first.entityRef, 3900))
+            );
+          })
+        )
+          report(
+            'missing CNY 39 agreed price or its source on the viewed subject',
+          );
+      }
       break;
     case 'browseOnly':
       if (
@@ -316,6 +422,7 @@ export function storyBoundaryFindings(
     case 'reprice':
       if (
         first?.operation !== 'update' ||
+        !first.targetRef ||
         first.values?.[check.field] !== check.amount ||
         !types
           .get(first.entityRef)
@@ -330,7 +437,46 @@ export function storyBoundaryFindings(
       )
         report('expected the supplier to answer this inquiry');
       try {
-        if (!correctQuotationWindow(document, actions[1]!, check.hours))
+        if (
+          first?.operation !== 'issue' ||
+          !graph
+            .attributesOf(first.evidenceRef)
+            .some(
+              (field) =>
+                field.valueType === 'int' &&
+                quantity.test(`${field.name} ${field.label}`) &&
+                first.values?.[field.name] === 12,
+            )
+        )
+          report('expected 12 units on this inquiry');
+        if (
+          second?.operation !== 'issue' ||
+          !hasAmount(
+            graph,
+            second.evidenceRef,
+            second.values ?? {},
+            1250,
+            /unit.*price|单价|每件|^price\b/iu,
+          )
+        )
+          report('expected CNY 12.50 per item on this offer');
+        if (
+          !correctQuotationWindow(
+            document,
+            actions[0]!,
+            72,
+            '2026-07-02T09:00:00Z',
+          )
+        )
+          report('expected the inquiry at 09:00 UTC open for 72 hours');
+        if (
+          !correctQuotationWindow(
+            document,
+            actions[1]!,
+            check.hours,
+            '2026-07-02T11:00:00Z',
+          )
+        )
           report(`proposal must expire ${check.hours} hours after submission`);
       } catch (error) {
         report(`cannot replay proposal: ${String(error)}`, 'uncertain');
@@ -339,7 +485,7 @@ export function storyBoundaryFindings(
     case 'grantAccess': {
       const [contract, bill, payment, receipt, request, grant, confirmation] =
         actions;
-      const pairs = createDomainGraph(document).fulfillmentPairs();
+      const pairs = graph.fulfillmentPairs();
       const checkPair = (start: Action, end: Action) => {
         const issue = start.step;
         const result = end.step;
@@ -373,6 +519,112 @@ export function storyBoundaryFindings(
         report('access must follow receipt of payment on this agreement');
       if (!consumes(grant!, request!) || !consumes(confirmation!, grant!))
         report('confirmation must use the resource granted for this request');
+      // Report the broken binding, not the downstream consequences of
+      // replaying an unrelated (and possibly unavailable) instance.
+      if (findings.length) break;
+      const write = grant!.step;
+      const proof = confirmation!.step;
+      const application = request!.step;
+      const agreement = contract!.step;
+      const entity =
+        proof.operation === 'issue' && types.get(proof.evidenceRef);
+      const delivery =
+        entity && entity.category === 'evidence' && entity.delivery;
+      if (
+        !delivery ||
+        write.operation !== 'create' ||
+        application.operation !== 'issue' ||
+        proof.operation !== 'issue' ||
+        delivery.resourceRef !== write.entityRef ||
+        delivery.requestRef !== application.evidenceRef ||
+        !consumes(grant!, request!, delivery.requestUse) ||
+        !consumes(confirmation!, grant!, delivery.resultUse)
+      )
+        report('no delivery binding for this entitlement and opening request');
+      const replay = rehearseStory(document, {
+        storyId: story.id,
+        kind: 'business',
+      });
+      if (!replay.passed)
+        report('cannot rehearse the payment and entitlement chain');
+      if (
+        ![bill!, payment!, receipt!].every(({ scene, step }) => {
+          const value = replay.results.find(
+            (r) => r.sceneId === scene.id && r.stepId === step.id,
+          )?.result;
+          return (
+            step.operation === 'issue' &&
+            value &&
+            'id' in value &&
+            hasAmount(
+              graph,
+              step.evidenceRef,
+              value.data ?? {},
+              3900,
+              /amount|paid|received|due|金额|实收|应付|实付/iu,
+            )
+          );
+        })
+      )
+        report('expected CNY 39 billed, paid and acknowledged');
+      try {
+        if (
+          !correctQuotationWindow(document, bill!, 1) ||
+          !correctQuotationWindow(document, request!, 1 / 6)
+        )
+          report('expected an hour for payment and ten minutes for opening');
+      } catch (error) {
+        report(
+          `cannot verify payment or opening window: ${String(error)}`,
+          'uncertain',
+        );
+      }
+      if (agreement.operation === 'issue' && write.operation === 'create') {
+        const authorized = graph
+          .subjectMattersOf(agreement.evidenceRef)
+          .some((column) => {
+            const reads = column.access?.filter(
+              (grant) => grant.operation === 'read',
+            );
+            if (!reads?.length) return false;
+            return reads.every((grant) => {
+              if (
+                !('entitlementTypeRef' in grant) ||
+                grant.entitlementTypeRef !== write.entityRef
+              )
+                return false;
+              const allows = (actor: string, id: string, withRight = true) =>
+                decideParticipantRead(
+                  column,
+                  {
+                    operation: 'read',
+                    scope: 'authorized',
+                    roleRef: grant.roleRefs[0]!,
+                    actor,
+                    target: { type: column.id, id },
+                    ...(withRight && {
+                      entitlement: {
+                        type: write.entityRef,
+                        id: 'right',
+                        data: write.values,
+                      },
+                    }),
+                  },
+                  (ref) => types.get(ref),
+                );
+              return (
+                allows('lin', 'column-a') &&
+                !allows('other', 'column-a') &&
+                !allows('lin', 'other-column') &&
+                !allows('lin', 'column-a', false)
+              );
+            });
+          });
+        if (!authorized)
+          report(
+            'reading must require this reader and this column on the granted entitlement',
+          );
+      }
       break;
     }
   }
