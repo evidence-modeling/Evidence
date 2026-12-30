@@ -20,6 +20,7 @@ import {
 import {
   acceptancePlanKind,
   acceptancePlanSchema,
+  resolvedAcceptancePlanSchema,
   type AcceptanceObligation,
   type AcceptanceOccurrence,
   type AcceptancePlan,
@@ -27,8 +28,13 @@ import {
   type AcceptancePlanSource,
   type AcceptancePlanStep,
   type AcceptanceSnapshot,
+  type PublishedAcceptancePlan,
 } from './acceptancePlanSchema.js';
 import { validateSuiteReferences } from './suiteProtocol.js';
+import {
+  resolvePublication,
+  packAcceptancePlan,
+} from './acceptancePublication.js';
 import {
   matchesNegativeExecution,
   sameAuthor,
@@ -65,11 +71,21 @@ function policyDigest(
   return digestOf({ execution: { ...execution, auth }, routePolicy, stages });
 }
 
+export function serializeAcceptancePlan(
+  plan: AcceptancePlan,
+): PublishedAcceptancePlan {
+  const compiled = compiledPlans.get(plan);
+  if (!compiled) return packAcceptancePlan(plan);
+  return (compiled.publication ??= freezeContractData(
+    packAcceptancePlan(plan),
+  ));
+}
+
 /** Transport identity for the complete published plan, including example bytes. */
 export function acceptancePlanDigest(plan: AcceptancePlan): string {
   const compiled = compiledPlans.get(plan);
-  if (!compiled) return digestOf(plan);
-  return (compiled.digest ??= digestOf(plan));
+  if (!compiled) return digestOf(serializeAcceptancePlan(plan));
+  return (compiled.digest ??= digestOf(serializeAcceptancePlan(plan)));
 }
 
 /** Bind the runner to executable requests, checks and contract bindings only. */
@@ -258,6 +274,84 @@ function obligationsOf(
   return rows;
 }
 
+export function resolveFlow(
+  plan: AcceptancePlan,
+  flowId: string,
+): AcceptancePlanFlow {
+  const flow = plan.data.flows.find(({ id }) => id === flowId);
+  if (!flow)
+    throw new AcceptancePlanError('REFERENCE', `Unknown flow ${flowId}`);
+  return flow;
+}
+
+export function iterateSteps(plan: AcceptancePlan, flowId: string) {
+  return resolveFlow(plan, flowId).steps.values();
+}
+
+export function resolveStepOrigin(
+  plan: AcceptancePlan,
+  flowId: string,
+  occurrenceId: string,
+) {
+  const step = resolveFlow(plan, flowId).steps.find(
+    (item) => item.occurrenceId === occurrenceId,
+  );
+  if (!step)
+    throw new AcceptancePlanError(
+      'REFERENCE',
+      `Unknown occurrence ${flowId}/${occurrenceId}`,
+    );
+  return step.provenance;
+}
+
+/** Assertion identities are logical: two uses of a shared prefix have different flow IDs. */
+export function* iterateObligations(
+  plan: AcceptancePlan,
+  selection: {
+    flowId?: string;
+    occurrenceId?: string;
+    occurrences?: ReadonlyMap<string, ReadonlySet<string>>;
+  } = {},
+): Generator<AcceptanceObligation> {
+  for (const flow of plan.data.flows) {
+    if (selection.flowId !== undefined && flow.id !== selection.flowId)
+      continue;
+    const selected = selection.occurrences?.get(flow.id);
+    if (selection.occurrences && !selected) continue;
+    for (const step of flow.steps) {
+      if (
+        selection.occurrenceId !== undefined &&
+        step.occurrenceId !== selection.occurrenceId
+      )
+        continue;
+      if (selected && !selected.has(step.occurrenceId)) continue;
+      yield* obligationsOf(flow, step);
+    }
+  }
+}
+
+export function resolveObligation(plan: AcceptancePlan, id: string) {
+  const selection = acceptanceObligationOccurrence(id);
+  if (selection)
+    for (const row of iterateObligations(plan, selection)) {
+      if (row.obligationId === id) return row;
+    }
+  throw new AcceptancePlanError('OBLIGATION', `Unknown obligation ${id}`);
+}
+
+export function summarizeCoverage(plan: AcceptancePlan) {
+  let steps = 0;
+  let obligations = 0;
+  const count = () => {
+    obligations++;
+  };
+  for (const flow of plan.data.flows) {
+    steps += flow.steps.length;
+    for (const step of flow.steps) acceptanceChecksOf(step, count);
+  }
+  return { flows: plan.data.flows.length, steps, obligations };
+}
+
 function acceptanceChecksOf(
   step: Omit<SuiteStep, 'ref' | 'route'> & {
     route: Pick<SuiteStep['route'], 'method'>;
@@ -359,7 +453,11 @@ export type CompiledAcceptancePlan = PlanInputs & {
 };
 const compiledPlans = new WeakMap<
   object,
-  { handle: CompiledAcceptancePlan; digest?: string }
+  {
+    handle: CompiledAcceptancePlan;
+    digest?: string;
+    publication?: PublishedAcceptancePlan;
+  }
 >();
 
 /** Reuse the checked plan and suite across internal consumers. Only the
@@ -456,7 +554,6 @@ function buildPlan(
     routePolicy: { cache, idempotency, pagination, hypermedia },
     openApiResponses: {},
     examples: Object.fromEntries(examples),
-    obligations: [],
     flows: flows.map(({ id, steps, dependsOnFlows, ...flow }) => ({
       ...flow,
       id,
@@ -525,7 +622,7 @@ function buildPlan(
     })),
   };
   assertJson(compiled, true);
-  const shape = acceptancePlanSchema.shape.data.safeParse(compiled);
+  const shape = resolvedAcceptancePlanSchema.shape.data.safeParse(compiled);
   if (!shape.success) throw shapeError(shape.error);
   const { data: checked } = shape;
   normalizeData(checked);
@@ -541,15 +638,11 @@ function buildPlan(
   assertJson(source);
   const parsedSource = acceptancePlanSchema.shape.source.safeParse(source);
   if (!parsedSource.success) throw shapeError(parsedSource.error);
-  return finishPlan(
-    {
-      kind: acceptancePlanKind,
-      source: parsedSource.data,
-      data: checked,
-    },
-    undefined,
-    true,
-  );
+  return finishPlan({
+    kind: acceptancePlanKind,
+    source: parsedSource.data,
+    data: checked,
+  });
 }
 
 function shapeError(error: {
@@ -569,12 +662,12 @@ export function validateAcceptancePlan(
 }
 
 function executionSuite(data: AcceptancePlan['data']): SuiteProjection {
+  const executable = new Map<AcceptancePlanStep, SuiteStep>();
   const {
     examples: _examples,
     storyReadiness: _readiness,
     routePolicy: _policy,
     openApiResponses: _openApiResponses,
-    obligations: _obligations,
     flows,
     ...projection
   } = data;
@@ -588,29 +681,32 @@ function executionSuite(data: AcceptancePlan['data']): SuiteProjection {
         ...flow
       }) => ({
         ...flow,
-        steps: steps.map(
-          ({
+        steps: steps.map((definition) => {
+          const previous = executable.get(definition);
+          if (previous) return previous;
+          const {
             occurrenceId,
             exampleRef: _example,
             provenance: _origin,
             route,
             fields: _fields,
             ...step
-          }) => {
-            const {
-              id: _routeId,
-              entityRef: _entity,
-              itemPath: _itemPath,
-              parameterEntityRefs: _parameters,
-              ...binding
-            } = route;
-            return {
-              ...step,
-              ref: occurrenceId,
-              route: binding,
-            } satisfies SuiteStep;
-          },
-        ),
+          } = definition;
+          const {
+            id: _routeId,
+            entityRef: _entity,
+            itemPath: _itemPath,
+            parameterEntityRefs: _parameters,
+            ...binding
+          } = route;
+          const result = {
+            ...step,
+            ref: occurrenceId,
+            route: binding,
+          } satisfies SuiteStep;
+          executable.set(definition, result);
+          return result;
+        }),
       }),
     ),
   };
@@ -635,16 +731,22 @@ export function consumeAcceptancePlan(
   assertJson(raw);
   if (
     isRecord(raw.data) &&
-    (Object.hasOwn(raw.data, 'exampleValues') ||
+    (Object.hasOwn(raw.data, 'obligations') ||
+      Object.hasOwn(raw.data, 'exampleValues') ||
       !Object.hasOwn(raw.data, 'examples'))
   )
     throw new AcceptancePlanError(
       'SHAPE',
       'Obsolete acceptance plan. Run evidence export to regenerate the complete delivery.',
     );
-  const result = acceptancePlanSchema.safeParse(raw);
-  if (!result.success) throw shapeError(result.error);
-  return finishPlan(result.data, expected);
+  if (isRecord(raw.data) && Object.hasOwn(raw.data, 'stepDefinitions')) {
+    const result = acceptancePlanSchema.safeParse(raw);
+    if (!result.success) throw shapeError(result.error);
+    return finishPlan(resolvePublication(result.data), expected);
+  }
+  const resolved = resolvedAcceptancePlanSchema.safeParse(raw);
+  if (!resolved.success) throw shapeError(resolved.error);
+  return finishPlan(resolved.data, expected);
 }
 
 function checkSource(
@@ -661,7 +763,6 @@ function checkSource(
 function finishPlan(
   plan: AcceptancePlan,
   expected?: AcceptancePlanSource,
-  building = false,
 ): PlanInputs {
   const { data, source } = plan;
   checkSource(source, expected);
@@ -707,14 +808,11 @@ function finishPlan(
       error instanceof Error ? error.message : String(error),
     );
   }
-  validatePlanBindings(data, building);
+  validatePlanBindings(data);
   return { plan, suite };
 }
 
-function validatePlanBindings(
-  data: AcceptancePlan['data'],
-  building: boolean,
-): void {
+function validatePlanBindings(data: AcceptancePlan['data']): void {
   const flows = new Map<
     string,
     { flow: AcceptancePlanFlow; steps: Map<string, AcceptancePlanStep> }
@@ -722,15 +820,6 @@ function validatePlanBindings(
   const unusedExamples = new Set(Object.keys(data.examples));
   const routeBindings = new Map<string, string>();
   const operationBindings = new Map<string, string>();
-  const obligations = new Map<string, AcceptanceObligation>();
-  for (const obligation of data.obligations) {
-    if (obligations.has(obligation.obligationId))
-      throw new AcceptancePlanError(
-        'OBLIGATION',
-        `Duplicate obligation ${obligation.obligationId}`,
-      );
-    obligations.set(obligation.obligationId, obligation);
-  }
   for (const flow of data.flows) {
     const { id, parentFlowId, dependsOnFlows, derivation, counterexample } =
       flow;
@@ -1028,40 +1117,22 @@ function validatePlanBindings(
           'BINDING',
           `Contradictory problem status or type in ${context}`,
         );
-      const rows = obligationsOf(flow, step);
-      if (building) {
-        if (
-          new Set(rows.map(({ obligationId }) => obligationId)).size !==
-          rows.length
-        )
+      const checks = new Set<string>();
+      acceptanceChecksOf(step, (_, kind, _expected, target) => {
+        const key = target === undefined ? kind : `${kind}/${target}`;
+        if (checks.has(key))
           throw new AcceptancePlanError(
             'OBLIGATION',
             `Duplicate obligations in ${context}`,
           );
-        data.obligations.push(...rows);
-        continue;
-      }
-      for (const obligation of rows) {
-        if (
-          !equalJsonData(obligations.get(obligation.obligationId), obligation)
-        )
-          throw new AcceptancePlanError(
-            'OBLIGATION',
-            `Missing or inconsistent obligation ${obligation.obligationId}`,
-          );
-        obligations.delete(obligation.obligationId);
-      }
+        checks.add(key);
+      });
     }
   }
   if (unusedExamples.size)
     throw new AcceptancePlanError(
       'REFERENCE',
       'Unreferenced example in acceptance plan',
-    );
-  if (obligations.size)
-    throw new AcceptancePlanError(
-      'OBLIGATION',
-      'Obligation references an unknown flow or occurrence',
     );
   const readinessIds = new Set<string>();
   for (const report of data.storyReadiness) {

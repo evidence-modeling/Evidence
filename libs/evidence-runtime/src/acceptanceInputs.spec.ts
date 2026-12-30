@@ -20,7 +20,10 @@ import {
   readAcceptanceSuite,
   suiteManifest,
 } from '@evidence/acceptance';
-import { acceptancePlanDigest } from '@evidence/acceptance-compiler';
+import {
+  acceptancePlanDigest,
+  serializeAcceptancePlan,
+} from '@evidence/acceptance-compiler';
 import {
   readPublishedContract,
   deliveryStatusFile,
@@ -58,11 +61,14 @@ it('checks the complete disk plan and single OpenAPI independently of Bruno and 
   const manifest = resolve(w.acceptance, suiteManifest);
   const current = await acceptanceInputs(w.root);
   writeFileSync(resolve(w.acceptance, 'collection.bru'), 'modified');
-  rmSync(resolve(w.acceptance, 'evidence-output-digests.json'));
+  writeFileSync(
+    resolve(w.acceptance, 'evidence-output-digests.json'),
+    'modified',
+  );
   await current.verify();
   expect(current.current.identity.contractMode).toBe('published');
   const diskPlan = parseSuite(readFileSync(manifest, 'utf8'));
-  const equivalent = JSON.stringify(diskPlan, null, 2);
+  const equivalent = JSON.stringify(serializeAcceptancePlan(diskPlan), null, 2);
   writeFileSync(manifest, equivalent);
   const reformatted = (await acceptanceInputs(w.root)).current;
   expect(reformatted.identity).toEqual(current.current.identity);
@@ -81,15 +87,14 @@ it('checks the complete disk plan and single OpenAPI independently of Bruno and 
       /^ACCEPTANCE_INPUT_INVALID: .*Run evidence export --tests/,
     );
   }
-  const changed = structuredClone(diskPlan);
+  const changed = structuredClone(serializeAcceptancePlan(diskPlan));
   const [original, sample] = Object.entries(changed.data.examples)[0]!;
   sample.value.total = 123;
   const replacement = digestOf(sample);
   changed.data.examples[replacement] = sample;
   delete changed.data.examples[original];
-  for (const flow of changed.data.flows)
-    for (const step of flow.steps)
-      if (step.exampleRef === original) step.exampleRef = replacement;
+  for (const step of changed.data.stepDefinitions)
+    if (step.exampleRef === original) step.exampleRef = replacement;
   // This is valid plan data, but it was never generated from this model.
   expect(
     parseSuite(JSON.stringify(changed)).data.examples[replacement],

@@ -1,6 +1,8 @@
 """Read P4 fixture facts from an AcceptancePlan JSON document on stdin."""
 
 import json
+import runpy
+from pathlib import Path
 import sys
 
 
@@ -149,7 +151,8 @@ def main():
     if (plan['kind'] != 'AcceptancePlan' or set(plan) != {'kind', 'source', 'data'}
             or 'exampleValues' in plan['data'] or 'examples' not in plan['data']):
         raise ValueError('Expected current AcceptancePlan. Run evidence export.')
-    data = plan["data"]
+    resolve = runpy.run_path(str(Path(__file__).with_name('acceptance_plan.py')))['resolve_plan']
+    data = resolve(plan)['data']
     if sys.argv[1:] == ["procurement"]:
         scenarios = [
             signing_scenario(data, flow_id)

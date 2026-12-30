@@ -365,6 +365,7 @@ it.each(['singleton', 'collection'])(
     const files = renderCompiledAcceptancePlan(
       compileAcceptancePlan(model, suite),
       delivery,
+      true,
     );
     const requests = Object.entries(files)
       .filter(([path]) => path.endsWith('.bru'))

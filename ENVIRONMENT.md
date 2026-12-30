@@ -11,6 +11,8 @@ npx nx start desktop
 
 Use your own workspace for the commands below. Find public model repositories in the [example index](docs/examples.en.md).
 
+To refresh installed example repositories with the matching source CLI, run `node .github/scripts/refresh-examples.mjs`. The script exports each model, verifies the published bytes and reports file counts and sizes. Pass `--verify` for a read-only check or list workspace names relative to `examples/`, for example `column-subscription workflows/order-evolution/v2`. Run each repository's README checks separately for its business and HTTP scenarios.
+
 ## Local environment variables
 
 From the repository root, copy the template to create your local settings file.

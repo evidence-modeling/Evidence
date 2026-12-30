@@ -1,4 +1,5 @@
 import { problemAssertions } from './problemAssertions.js';
+import { copyAcceptancePrefix } from './acceptancePrefix.js';
 import {
   prepareAggregateRuntime,
   type AggregateCommand,
@@ -236,7 +237,7 @@ export function deriveDomainNegativeFlows(
               }
             : { counterexample: checked!.counterexample }),
           steps: [
-            ...structuredClone(flow.steps.slice(0, length)),
+            ...copyAcceptancePrefix(flow.steps, length),
             {
               ...rejectionStep(
                 source,

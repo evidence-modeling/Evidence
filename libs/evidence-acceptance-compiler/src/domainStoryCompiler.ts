@@ -413,7 +413,7 @@ export function prependDomainStories(
     )
       continue;
     read.seedFallbackPath = read.navigation.path;
-    read.navigation.path = read.route.path;
+    read.navigation = { kind: 'entry', path: read.route.path };
     read.parameters = { ...source.step.parameters };
     for (const [, name] of read.route.path.matchAll(/\{([^{}]+)\}/g)) {
       if (read.route.parameterEntityRefs[name!] === source.step.route.entityRef)

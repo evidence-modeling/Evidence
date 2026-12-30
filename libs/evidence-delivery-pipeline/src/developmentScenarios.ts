@@ -5,6 +5,7 @@ import {
   expandPath,
   openApiResponseDigests,
   validateAcceptancePlan,
+  iterateObligations,
   type AcceptancePlan,
   type AcceptancePlanFlow,
   type AcceptanceObligation,
@@ -637,7 +638,7 @@ export function projectDevelopmentScenarios(
   contract: DeliveryContract,
   plan: AcceptancePlan,
 ): DevelopmentScenarios {
-  validateAcceptancePlan(plan);
+  plan = validateAcceptancePlan(plan);
   if (
     !equalJsonData(
       plan.data.openApiResponses,
@@ -649,7 +650,7 @@ export function projectDevelopmentScenarios(
     );
   const validate = validator(contract);
   const obligations = new Map<string, AcceptanceObligation[]>();
-  for (const obligation of plan.data.obligations) {
+  for (const obligation of iterateObligations(plan)) {
     const key = implementationOccurrenceKey(obligation);
     const group = obligations.get(key) ?? [];
     group.push(obligation);

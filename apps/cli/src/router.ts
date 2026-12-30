@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { cac, type CAC, type Command } from 'cac';
 import { workbenchCommand } from './commands/workbench.js';
+import { inspectPlanCommand } from './commands/inspectPlan.js';
 import {
   stringOption,
   type CommandContext,
@@ -143,6 +144,15 @@ function createCli(context: CommandContext): CAC {
     .action(async (options: CommandOptions) =>
       (await import('./commands/init.js')).initCommand(options, context),
     );
+  cli
+    .command(
+      'inspect-plan',
+      'Read resolved calls and assertions from a published acceptance plan',
+    )
+    .option('--input <file>', 'Read the plan from a file or - for stdin')
+    .option('--flow <id>', 'Select an exact flow ID (repeatable)', { type: [] })
+    .option('--summary', 'Only print flow, step and obligation counts')
+    .action((options: CommandOptions) => inspectPlanCommand(options, context));
   cli
     .command(
       'context <capability>',
@@ -491,6 +501,12 @@ export async function dispatch(
 ): Promise<number> {
   try {
     const args = [...argv];
+    // The option parser otherwise treats the stdin sentinel as another flag.
+    if (args[0] === 'inspect-plan') {
+      const input = args.indexOf('--input');
+      if (input >= 0 && args[input + 1] === '-')
+        args.splice(input, 2, '--input=-');
+    }
     if (args.length === 0 || args[0] === 'help') args.splice(0, 1, '--help');
     const cli = createCli(context);
     cli.parse(['node', 'evidence', ...args], { run: false });

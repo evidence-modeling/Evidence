@@ -5,6 +5,7 @@ import {
   acceptancePlanDigest,
   AcceptancePlanError,
   suiteAcceptanceObligations,
+  iterateObligations,
   validateSuiteReferences,
   type AcceptanceExecutionObligation,
   type AcceptancePlan,
@@ -424,9 +425,7 @@ function selectedObligations(
   const occurrences = new Map(
     flows.map(({ id, steps }) => [id, new Set(steps.map(({ ref }) => ref))]),
   );
-  return plan.data.obligations.filter(({ flowId, occurrenceId }) =>
-    occurrences.get(flowId)?.has(occurrenceId),
-  );
+  return Array.from(iterateObligations(plan, { occurrences }));
 }
 
 async function prepareVerification(

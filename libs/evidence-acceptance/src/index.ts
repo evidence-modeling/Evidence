@@ -1,6 +1,9 @@
 export {
   projectAcceptanceTests,
   projectCompiledExample,
+  iterateObligations,
+  summarizeCoverage,
+  resolveFlow,
   type StoryExecutionInputs,
 } from '@evidence/acceptance-compiler';
 export {

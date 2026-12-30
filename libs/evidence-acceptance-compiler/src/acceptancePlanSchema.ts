@@ -113,7 +113,7 @@ export const acceptanceCapabilities = [
   'response.poll',
 ] as const;
 
-const obligation = z.strictObject({
+export const acceptanceObligationSchema = z.strictObject({
   obligationId: name,
   flowId: acceptanceOccurrenceSchema.shape.flowId,
   occurrenceId: acceptanceOccurrenceSchema.shape.occurrenceId,
@@ -312,7 +312,7 @@ const execution = suiteProjectionSchema.shape.execution.extend({
   acceptance: resolvedPolicy(workspaceConfigSchema.shape.acceptance),
 });
 
-export const acceptancePlanSchema = z.strictObject({
+export const resolvedAcceptancePlanSchema = z.strictObject({
   kind: z.literal(acceptancePlanKind),
   source,
   data: suiteProjectionSchema.extend({
@@ -329,14 +329,44 @@ export const acceptancePlanSchema = z.strictObject({
         value: z.record(z.string(), z.json()),
       }),
     ),
-    obligations: z.array(obligation),
   }),
 });
 
-export type AcceptancePlan = z.infer<typeof acceptancePlanSchema>;
+const operationFields = { route: true, fields: true } as const;
+const checkFields = {
+  assertions: true,
+  requiredLinkRels: true,
+  forbiddenLinkRels: true,
+} as const;
+const stepDefinition = step
+  .omit({ ...operationFields, ...checkFields })
+  .extend({
+    operationRef: count,
+    assertionSetRef: count,
+  });
+
+/** References are zero-based and local to one immutable publication. */
+export const acceptancePlanSchema = resolvedAcceptancePlanSchema.extend({
+  data: resolvedAcceptancePlanSchema.shape.data.extend({
+    operations: z.array(step.pick(operationFields)),
+    assertionSets: z.array(step.pick(checkFields)),
+    stepDefinitions: z.array(stepDefinition),
+    flows: z.array(
+      flow.extend({
+        prefix: z
+          .strictObject({ flowRef: name, stepCount: sequence })
+          .optional(),
+        steps: z.array(count).nonempty(),
+      }),
+    ),
+  }),
+});
+
+export type PublishedAcceptancePlan = z.infer<typeof acceptancePlanSchema>;
+export type AcceptancePlan = z.infer<typeof resolvedAcceptancePlanSchema>;
 export type AcceptancePlanFlow = z.infer<typeof flow>;
 export type AcceptancePlanStep = z.infer<typeof step>;
-export type AcceptanceObligation = z.infer<typeof obligation>;
+export type AcceptanceObligation = z.infer<typeof acceptanceObligationSchema>;
 
 /** Generate the reusable, tool-independent assertion and execution wire schema. */
 export function generateAcceptancePlanSchema() {

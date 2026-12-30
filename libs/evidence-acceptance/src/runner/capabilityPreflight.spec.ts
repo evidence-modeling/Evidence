@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import {
   acceptanceTiers,
+  iterateObligations,
   buildAcceptancePlan,
   type SuiteProjection,
 } from '@evidence/acceptance-compiler';
@@ -173,7 +174,7 @@ it('names the real procurement amount obligation when capability preflight block
   });
   const flowId = 'payment';
   const occurrenceId = 'payment#confirmed';
-  const amount = plan.data.obligations.find(
+  const amount = [...iterateObligations(plan, { flowId, occurrenceId })].find(
     (item) =>
       item.flowId === flowId &&
       item.occurrenceId === occurrenceId &&

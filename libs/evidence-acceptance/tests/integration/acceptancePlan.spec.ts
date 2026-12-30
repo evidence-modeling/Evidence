@@ -17,6 +17,11 @@ import {
   acceptanceObligationPrefix,
   acceptancePlanDigest,
   acceptancePlanSchemaId,
+  serializeAcceptancePlan,
+  iterateObligations,
+  resolveObligation,
+  summarizeCoverage,
+  type PublishedAcceptancePlan,
   buildAcceptancePlan,
   compileAcceptancePlan,
   consumeAcceptancePlan,
@@ -44,6 +49,7 @@ import {
   renderCompiledAcceptancePlan,
 } from '../../src/renderers/suiteRenderer.js';
 import { suiteManifest } from '../../src/suite/schema.js';
+import { resolveBrunoFlows } from '../../src/renderers/bruno/packedBrunoBindings.js';
 import { readAcceptanceSuite } from '../../src/suite/io.js';
 import * as acceptance from '../../src/index.js';
 import {
@@ -86,13 +92,14 @@ function readOrderTotals(input: unknown) {
   // A reader needs no HTTP response, tool scripting, or release directory to
   // resolve distinct occurrences and their expected business values.
   return examples.map(({ id }) => {
-    const { obligationId, assertion, origin, occurrenceId, operationId } =
-      original.data.obligations.find(
-        (item) =>
-          item.flowId === id &&
-          item.assertion.target === key &&
-          item.occurrenceId === `${id}#sign`,
-      )!;
+    const { obligationId, assertion, origin, occurrenceId, operationId } = [
+      ...iterateObligations(original),
+    ].find(
+      (item) =>
+        item.flowId === id &&
+        item.assertion.target === key &&
+        item.occurrenceId === `${id}#sign`,
+    )!;
     return {
       obligationId,
       expected: assertion.expected,
@@ -107,7 +114,7 @@ it('persists a canonical plan and validates the generated JSON Schema with Ajv',
   const directory = await mkdtemp(join(tmpdir(), 'evidence-acceptance-plan-'));
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, 'plan.json');
-  await writeFile(path, JSON.stringify(plan));
+  await writeFile(path, JSON.stringify(serializeAcceptancePlan(plan)));
   const persisted: unknown = JSON.parse(await readFile(path, 'utf8'));
   const schema = generateAcceptancePlanSchema();
   const checkedIn = await readFile(
@@ -164,7 +171,9 @@ it('persists a canonical plan and validates the generated JSON Schema with Ajv',
     value: { id: sign.generatedId, total_amount_minor: 4500 },
   });
   expect([
-    ...new Set(restored.data.obligations.flatMap(({ requires }) => requires)),
+    ...new Set(
+      [...iterateObligations(restored)].flatMap(({ requires }) => requires),
+    ),
   ]).toEqual(
     expect.arrayContaining([
       'request.conditional-get',
@@ -184,7 +193,7 @@ it('persists a canonical plan and validates the generated JSON Schema with Ajv',
         ...restored.data,
         obligations: [
           {
-            ...restored.data.obligations[0],
+            ...[...iterateObligations(restored)][0],
             requires: ['unregistered.capability'],
           },
         ],
@@ -198,12 +207,48 @@ it('persists a canonical plan and validates the generated JSON Schema with Ajv',
   }
 });
 
+it('resolves shared checks under each branch identity and rejects invalid publication references', () => {
+  const wire = serializeAcceptancePlan(plan);
+  const branch = wire.data.flows.find((flow) => flow.prefix)!;
+  const restored = validateAcceptancePlan(wire);
+  const prefix = branch.prefix!;
+  const source = restored.data.flows.find(
+    (flow) => flow.id === prefix.flowRef,
+  )!;
+  const occurrenceId = source.steps[0]!.occurrenceId;
+  const [check] = iterateObligations(restored, {
+    flowId: branch.id,
+    occurrenceId,
+  });
+  expect(resolveObligation(restored, check!.obligationId)).toMatchObject({
+    flowId: branch.id,
+    occurrenceId,
+    assertion: { kind: 'status' },
+  });
+  expect(summarizeCoverage(restored)).toEqual(summarizeCoverage(plan));
+  for (const invalid of [
+    { ...prefix, flowRef: branch.id },
+    { ...prefix, flowRef: 'missing' },
+    { ...prefix, stepCount: source.steps.length + 1 },
+  ]) {
+    branch.prefix = invalid;
+    expect(() => validateAcceptancePlan(wire)).toThrow(
+      'ACCEPTANCE_PLAN_REFERENCE',
+    );
+  }
+  branch.prefix = prefix;
+  branch.steps[0] = wire.data.stepDefinitions.length;
+  expect(() => validateAcceptancePlan(wire)).toThrow(
+    'ACCEPTANCE_PLAN_REFERENCE',
+  );
+});
+
 it('checks compiled readiness against the expanded occurrence and authored step', () => {
   const validate = new Ajv2020({
     strict: false,
     validateFormats: false,
   }).compile(generateAcceptancePlanSchema());
-  const firstStep = (wire: AcceptancePlan) =>
+  const firstStep = (wire: AcceptancePlan | PublishedAcceptancePlan) =>
     wire.data.storyReadiness.find(({ storyId }) => storyId === 'direct-order')!
       .steps[0]!;
   expect(firstStep(plan)).toMatchObject({
@@ -212,7 +257,7 @@ it('checks compiled readiness against the expanded occurrence and authored step'
     stepSequence: 1,
   });
 
-  const missing = structuredClone(plan);
+  const missing = structuredClone(serializeAcceptancePlan(plan));
   Reflect.deleteProperty(firstStep(missing), 'stepKey');
   expect(validate(missing)).toBe(false);
   expect(() => validateAcceptancePlan(missing)).toThrow(
@@ -225,7 +270,7 @@ it('checks compiled readiness against the expanded occurrence and authored step'
     { stepSequence: 2 },
     { status: 'frontier' },
   ]) {
-    const invalid = structuredClone(plan);
+    const invalid = structuredClone(serializeAcceptancePlan(plan));
     Object.assign(firstStep(invalid), changes);
     expect(validate(invalid), JSON.stringify(changes)).toBe(true);
     expect(
@@ -234,7 +279,7 @@ it('checks compiled readiness against the expanded occurrence and authored step'
     ).toThrow('ACCEPTANCE_PLAN_PROVENANCE');
   }
 
-  const exceeded = structuredClone(plan);
+  const exceeded = structuredClone(serializeAcceptancePlan(plan));
   const report = exceeded.data.storyReadiness.find(
     ({ storyId }) => storyId === 'direct-order',
   )!;
@@ -288,7 +333,7 @@ it('rejects missing resolved policy fields and out-of-range values at both wire 
   ]);
   requiredFields(routePolicy, ['routePolicy']);
   for (const path of fields) {
-    const invalid = structuredClone(policyPlan);
+    const invalid = structuredClone(serializeAcceptancePlan(policyPlan));
     let parent: object = invalid.data;
     for (const segment of path.slice(0, -1))
       parent = Reflect.get(parent, segment);
@@ -299,7 +344,7 @@ it('rejects missing resolved policy fields and out-of-range values at both wire 
     );
   }
   for (const concurrency of [0, -1, 1.5, 33, '4', null]) {
-    const invalid = structuredClone(policyPlan);
+    const invalid = structuredClone(serializeAcceptancePlan(policyPlan));
     Reflect.set(invalid.data.execution.acceptance, 'concurrency', concurrency);
     expect(validate(invalid)).toBe(false);
     expect(() => validateAcceptancePlan(invalid)).toThrow(
@@ -313,7 +358,7 @@ it('rejects unknown nested wire fields while retaining arbitrary example JSON', 
     strict: false,
     validateFormats: false,
   }).compile(generateAcceptancePlanSchema());
-  const wire = structuredClone(plan);
+  const wire = structuredClone(serializeAcceptancePlan(plan));
   const smoke = wire.data.stages.find(({ tier }) => tier === 'smoke')!;
   const [original, example] = Object.entries(wire.data.examples).find(
     ([, fact]) =>
@@ -326,9 +371,8 @@ it('rejects unknown nested wire fields while retaining arbitrary example JSON', 
   const updated = digestOf(example);
   delete wire.data.examples[original];
   wire.data.examples[updated] = example;
-  for (const flow of wire.data.flows)
-    for (const step of flow.steps)
-      if (step.exampleRef === original) step.exampleRef = updated;
+  for (const step of wire.data.stepDefinitions)
+    if (step.exampleRef === original) step.exampleRef = updated;
   expect(validate(wire), JSON.stringify(validate.errors)).toBe(true);
   const parsed = validateAcceptancePlan(wire);
   expect(parsed.data.examples).toEqual(wire.data.examples);
@@ -351,8 +395,8 @@ it('rejects unknown nested wire fields while retaining arbitrary example JSON', 
     candidate,
   );
 
-  const navigations = wire.data.flows.flatMap(({ steps }) =>
-    steps.map(({ navigation }) => navigation),
+  const navigations = wire.data.stepDefinitions.map(
+    ({ navigation }) => navigation,
   );
   const records: [object, string, unknown][] = [
     [smoke, 'maxConcurreny', 1],
@@ -494,11 +538,10 @@ it('rejects incorrect references, identities and contradictory bindings before e
             ({ occurrenceId }) => occurrenceId === 'direct-order#sign',
           )!.assertions['$.total_amount_minor'] = 4501),
     ],
-    ['OBLIGATION', ({ data }) => data.obligations.push(data.obligations[0]!)],
-    ['OBLIGATION', ({ data }) => (data.obligations[0]!.occurrenceId = 'wrong')],
     [
       'OBLIGATION',
-      ({ data }) => (data.obligations[0]!.requires = ['response.etag']),
+      ({ data }) =>
+        data.flows[0]!.steps[0]!.requiredLinkRels.push('same', 'same'),
     ],
     [
       'PROVENANCE',
@@ -752,7 +795,9 @@ it('reuses compiler-owned input while public readers reject later mutations to w
       modelId: 'different-model',
     }),
   ).toThrow('ACCEPTANCE_PLAN_SNAPSHOT');
-  expect(acceptancePlanDigest(compiled.plan)).toBe(digestOf(plan));
+  expect(acceptancePlanDigest(compiled.plan)).toBe(
+    digestOf(serializeAcceptancePlan(plan)),
+  );
   const mutable = Object.freeze(structuredClone(plan));
   const before = acceptancePlanDigest(mutable);
   renderAcceptancePlan(mutable);
@@ -777,16 +822,14 @@ it('binds published operations and required obligations to exact Bruno occurrenc
     ['direct-order__neg__bill__state-duplicate-singleton', 'reject'],
   ].map(([flowId, suffix]) => {
     const occurrenceId = `${flowId}#${suffix}`;
-    const mapped = binding.data.flows
+    const mapped = resolveBrunoFlows(binding.data)
       .find((flow) => flow.flowId === flowId)!
       .steps.find((step) => step.occurrenceId === occurrenceId)!;
     const operation =
       fixture.snapshot.openapi.paths[mapped.path]![
         mapped.method.toLowerCase() as 'get' | 'post'
       ]!;
-    const obligations = plan.data.obligations.filter(
-      (item) => item.flowId === flowId && item.occurrenceId === occurrenceId,
-    );
+    const obligations = [...iterateObligations(plan, { flowId, occurrenceId })];
     const prefix = acceptanceObligationPrefix(flowId, occurrenceId);
     return { operation, mapped, obligations, prefix };
   });
@@ -821,7 +864,7 @@ it('rejects a separate Bruno suite and derives the collection target from the ve
     bruno.result.data.files[bruno.result.data.binding.data.environmentFile];
   expect(environment).toContain(host);
   expect(environment).not.toContain(differentHost);
-  const direct = bruno.result.data.binding.data.flows.find(
+  const direct = resolveBrunoFlows(bruno.result.data.binding.data).find(
     ({ flowId }) => flowId === 'direct-order',
   );
   const sign = direct?.steps.find(
@@ -956,10 +999,12 @@ it.each([
       errored: false,
     });
     expect(confirmation.failureDetails).toBeUndefined();
-    const obligations = plan.data.obligations.filter(
-      ({ flowId, occurrenceId }) =>
-        flowId === 'payment' && occurrenceId === confirmation.occurrenceId,
-    );
+    const obligations = [
+      ...iterateObligations(plan, {
+        flowId: 'payment',
+        occurrenceId: confirmation.occurrenceId,
+      }),
+    ];
     const idEquality = obligations.find(
       ({ assertion }) =>
         assertion.kind === 'json-equal' && assertion.target === '$["id"]',
@@ -1263,7 +1308,10 @@ it('runs a published payment plan and its HTTP defenses after reading the Bruno 
     clock,
     fixture.deliveryPolicy,
   );
-  const files = renderAcceptancePlan(plan, { delivery: fixture.snapshot });
+  const files = renderAcceptancePlan(plan, {
+    delivery: fixture.snapshot,
+    bruno: true,
+  });
   const suitePath = await mkdtemp(join(tmpdir(), 'evidence-payment-plan-'));
   onTestFinished(() => rm(suitePath, { recursive: true, force: true }));
   writeDirectoryAtomically(suitePath, files);
@@ -1289,7 +1337,9 @@ it('runs a published payment plan and its HTTP defenses after reading the Bruno 
     expect(meta?.name, file).toBeTruthy();
     expect(http?.url, file).toMatch(/^\{\{[A-Za-z_][A-Za-z0-9_]*\}\}/);
   }
-  const payment = binding.data.flows.find(({ flowId }) => flowId === 'payment');
+  const payment = resolveBrunoFlows(binding.data).find(
+    ({ flowId }) => flowId === 'payment',
+  );
   assert(payment?.entry.status === 'available');
   const confirmation = payment.steps.find(
     ({ occurrenceId }) => occurrenceId === 'payment#confirmed',
@@ -1439,7 +1489,7 @@ it('attributes a failed named payment read to the initiating poll obligation', a
   const result = submit.asyncPoll!.results.find(
     ({ name }) => name === 'confirmation.payment',
   )!;
-  const obligation = compiled.plan.data.obligations.find(
+  const obligation = [...iterateObligations(compiled.plan)].find(
     ({ flowId, occurrenceId, assertion }) =>
       flowId === flow.id &&
       occurrenceId === submit.ref &&
@@ -1548,7 +1598,7 @@ it('preserves async result bindings, version checks, counterexamples and skipped
   request.asyncAcceptance = true;
   const asyncPlan = buildAcceptancePlan(model, projectAcceptanceTests(model));
   const restored = validateAcceptancePlan(
-    JSON.parse(JSON.stringify(asyncPlan)),
+    JSON.parse(JSON.stringify(serializeAcceptancePlan(asyncPlan))),
   );
   const flow = restored.data.flows.find(({ id }) => id === 'payment')!;
   const submit = flow.steps.find(({ asyncPoll }) => asyncPoll)!;
@@ -1560,7 +1610,7 @@ it('preserves async result bindings, version checks, counterexamples and skipped
     }),
   ]);
   expect(
-    restored.data.obligations.find(
+    [...iterateObligations(restored)].find(
       ({ flowId, occurrenceId, assertion }) =>
         flowId === flow.id &&
         occurrenceId === submit.occurrenceId &&
@@ -1597,14 +1647,12 @@ it('preserves async result bindings, version checks, counterexamples and skipped
     },
   );
   const subscriptionPlan = validateAcceptancePlan(
-    JSON.parse(
-      JSON.stringify(
-        buildAcceptancePlan(
-          subscription.document,
-          compiled,
-          undefined,
-          subscription.deliveryPolicy,
-        ),
+    serializeAcceptancePlan(
+      buildAcceptancePlan(
+        subscription.document,
+        compiled,
+        undefined,
+        subscription.deliveryPolicy,
       ),
     ),
   );
@@ -1616,7 +1664,7 @@ it('preserves async result bindings, version checks, counterexamples and skipped
     sourceStepRef: expect.any(String),
   });
   expect(
-    subscriptionPlan.data.obligations.some(
+    [...iterateObligations(subscriptionPlan)].some(
       ({ assertion }) =>
         assertion.kind === 'if-match' && assertion.expected === 'stale',
     ),
@@ -1628,7 +1676,7 @@ it('preserves async result bindings, version checks, counterexamples and skipped
     purpose: 'negative',
   });
   expect(
-    subscriptionPlan.data.obligations.find(
+    [...iterateObligations(subscriptionPlan)].find(
       ({ flowId, origin }) => flowId === counterexample.id && origin.caseId,
     ),
   ).toMatchObject({

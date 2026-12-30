@@ -36,7 +36,8 @@ import {
   readPublishedContract,
   assertOpenApiContract,
 } from '@evidence/api';
-import { pointerTarget } from '@evidence/api/delivery';
+import { excerptOpenApiOperation, pointerTarget } from '@evidence/api/delivery';
+import { digestOf } from '@evidence/model-core';
 import {
   acceptanceObligationId,
   compileAcceptancePlan,
@@ -439,8 +440,8 @@ it('runs HAL exports against a monolith, a split gateway, and scoped HTTP depend
         'operationId',
         operation.operationId,
       );
-      for (const [pointer, schema] of Object.entries(operation.references))
-        expect(pointerTarget(published, pointer)).toEqual(schema);
+      const excerpt = excerptOpenApiOperation(published, operation);
+      expect(digestOf(excerpt)).toBe(operation.openApiDigest);
     }
     for (const { id, source } of data.rules) {
       const definition = JSON.parse(

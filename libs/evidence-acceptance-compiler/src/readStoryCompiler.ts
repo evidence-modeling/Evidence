@@ -77,10 +77,18 @@ function prefixOf(
       if (item.entitlementRef)
         item.entitlementRef = rename(item.entitlementRef);
       if (item.factBindings)
-        for (const [alias, ref] of Object.entries(item.factBindings))
-          item.factBindings[alias] = rename(ref);
+        item.factBindings = Object.fromEntries(
+          Object.entries(item.factBindings).map(([alias, ref]) => [
+            alias,
+            rename(ref),
+          ]),
+        );
       if (item.navigation.kind !== 'entry')
-        item.navigation.fromStepRef = rename(item.navigation.fromStepRef);
+        item.navigation = {
+          ...item.navigation,
+          fromStepRef: rename(item.navigation.fromStepRef),
+        };
+      item.parameters = { ...item.parameters };
       if (item.ifMatchFrom) item.ifMatchFrom = rename(item.ifMatchFrom);
       if (item.asyncPoll)
         item.asyncPoll = {
@@ -88,6 +96,7 @@ function prefixOf(
           results: item.asyncPoll.results.map((result) => ({
             ...result,
             afterStepRef: rename(result.afterStepRef),
+            parameters: { ...result.parameters },
           })),
         };
       occurrences.add(ref);

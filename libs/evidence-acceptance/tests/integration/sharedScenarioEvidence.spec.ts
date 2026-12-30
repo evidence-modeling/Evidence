@@ -6,6 +6,8 @@ import {
   buildAcceptancePlan,
   projectAcceptanceTests,
   validateAcceptancePlan,
+  serializeAcceptancePlan,
+  iterateObligations,
   type AcceptancePlan,
 } from '@evidence/acceptance-compiler';
 import { beforeAll, expect, it } from 'vitest';
@@ -25,11 +27,13 @@ let procurement: string;
 beforeAll(async () => {
   const fixture = await loadExample('commodity-rfp');
   procurement = JSON.stringify(
-    buildAcceptancePlan(
-      fixture.document,
-      fixture.projection,
-      undefined,
-      fixture.deliveryPolicy,
+    serializeAcceptancePlan(
+      buildAcceptancePlan(
+        fixture.document,
+        fixture.projection,
+        undefined,
+        fixture.deliveryPolicy,
+      ),
     ),
   );
 });
@@ -61,9 +65,7 @@ function obligationsOf(
   flowId: string,
   occurrenceId: string,
 ) {
-  return plan.data.obligations.filter(
-    (item) => item.flowId === flowId && item.occurrenceId === occurrenceId,
-  );
+  return [...iterateObligations(plan, { flowId, occurrenceId })];
 }
 
 it('reads procurement inputs, raw amounts, navigation and rejection obligations from the same JSON offline', () => {
@@ -222,7 +224,10 @@ it.each([
       break;
     }
   }
-  const result = readOffline(JSON.stringify(plan), 'procurement');
+  const result = readOffline(
+    JSON.stringify(serializeAcceptancePlan(plan)),
+    'procurement',
+  );
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(diagnostic);
   expect(result.stdout).toBe('');
@@ -233,13 +238,10 @@ it('keeps the whole problem when the plan declares no field pointer', () => {
   const negative = flowOf(plan, forbiddenFlowId(flowIds[0]));
   const rejection = stepOf(negative, `${negative.id}#reject`);
   delete rejection.assertions[pointer];
-  plan.data.obligations = plan.data.obligations.filter(
-    ({ flowId, occurrenceId, assertion }) =>
-      flowId !== negative.id ||
-      occurrenceId !== rejection.occurrenceId ||
-      assertion.target !== pointer,
+  const result = readOffline(
+    JSON.stringify(serializeAcceptancePlan(plan)),
+    'procurement',
   );
-  const result = readOffline(JSON.stringify(plan), 'procurement');
   expect(result.status, result.stderr).toBe(0);
   const receipt = JSON.parse(result.stdout).scenarios[0].rejection;
   expect(receipt.problem).toEqual({
@@ -258,7 +260,9 @@ it('resolves the 202 polling and confirmation evidence and exposes missing compl
     throw new Error('Missing async request fixture');
   request.asyncAcceptance = true;
   const json = JSON.stringify(
-    buildAcceptancePlan(model, projectAcceptanceTests(model)),
+    serializeAcceptancePlan(
+      buildAcceptancePlan(model, projectAcceptanceTests(model)),
+    ),
   );
   const plan = validateAcceptancePlan(JSON.parse(json));
   const flow = flowOf(plan, 'payment');
@@ -294,7 +298,10 @@ it('resolves the 202 polling and confirmation evidence and exposes missing compl
     ],
   });
   delete accepted.asyncPoll;
-  const missing = readOffline(JSON.stringify(plan), 'async-payment');
+  const missing = readOffline(
+    JSON.stringify(serializeAcceptancePlan(plan)),
+    'async-payment',
+  );
   expect(missing.status, missing.stderr).toBe(0);
   expect(JSON.parse(missing.stdout)).toEqual({
     source: plan.source,
