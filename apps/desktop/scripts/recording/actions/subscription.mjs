@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { enterBusiness, enterEngineering } from '../runtime/desktop.mjs';
+import { enterBusiness } from '../runtime/desktop.mjs';
 import { readAcceptancePlan } from '../runtime/workspace.mjs';
-import { focusStep, waitForStory } from './story.mjs';
+import { focusStep, openJourneyProjection, waitForStory } from './story.mjs';
 
 // The desk abbreviates references to document names. Check the exact source
 // steps separately, without presenting the exported plan as an HTTP result.
@@ -34,9 +34,7 @@ export async function selectJourney(d, id, title, expected) {
     journeyLinks(await readAcceptancePlan(d.workspace), id, expected),
   );
   await d.check(title, async () => {
-    await enterEngineering(d.page);
-    const rail = d.page.getByRole('region', { name: '履约详情导航' });
-    await d.click(rail.getByTitle(title, { exact: true }));
+    await openJourneyProjection(d, title);
     await waitForStory(d, id, title);
     try {
       const steps = d.story.locator('[data-story-step]');

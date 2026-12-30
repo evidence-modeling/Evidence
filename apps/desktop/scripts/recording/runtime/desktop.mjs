@@ -128,6 +128,21 @@ export async function enterEngineering(page) {
   }
 }
 
+export async function expandNavigatorGroup(page, name) {
+  const toggle = page.getByRole('button', {
+    name: new RegExp(`^${name} \\d+$`),
+  });
+  if ((await toggle.getAttribute('aria-expanded')) === 'false')
+    await toggle.click();
+  return page.getByRole('region', { name, exact: true });
+}
+
+export async function openFulfillmentNavigation(page) {
+  await enterEngineering(page);
+  const stories = await expandNavigatorGroup(page, '履约故事');
+  return stories.getByRole('region', { name: '履约详情导航', exact: true });
+}
+
 export async function enterBusiness(page) {
   if (
     (await workbenchLens(page, 'business')

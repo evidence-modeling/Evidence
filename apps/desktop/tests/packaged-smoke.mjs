@@ -32,8 +32,8 @@ import {
   checkDirectOrder,
   checkEmptyBusinessRail,
   checkTouchTargets,
-  graphStory,
   openChainCommand,
+  openFulfillmentNavigation,
   resizeWorkbench,
   enterEngineering,
   enterBusiness,
@@ -1234,8 +1234,10 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   );
 
   // Renderer and delivery waits are independent of the stdio session timeout.
-  await enterEngineering(editor);
-  const story = graphStory(editor, /^主线 · 签署采购协议 · /);
+  const flows = await openFulfillmentNavigation(editor);
+  const story = flows.getByRole('treeitem', {
+    name: /^主线 · 签署采购协议 · /,
+  });
   await story.click();
   await enterBusiness(editor);
   const navigation = await checkEmptyBusinessRail(editor);
@@ -1356,7 +1358,7 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
 
   // Removing the last story retires published routes. The old synced manifest
   // must survive this blocked revision and cannot itself prove recovery.
-  await enterEngineering(editor);
+  await openFulfillmentNavigation(editor);
   await story.waitFor();
   const [removal] = await Promise.all([
     nextDelivery('blocked', saved.revision),
@@ -1375,8 +1377,9 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   const [restored] = await Promise.all([
     nextDelivery('synced', removal.revision),
     editor.keyboard.press('ControlOrMeta+Shift+Z'),
-    story.waitFor(),
   ]);
+  await openFulfillmentNavigation(editor);
+  await story.waitFor();
   checkpoint(
     'signing story redone and delivery synced at revision ' + restored.revision,
   );

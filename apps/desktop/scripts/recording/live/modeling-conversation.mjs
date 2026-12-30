@@ -9,6 +9,8 @@ import {
   withDesktop,
   enterEngineering,
   enterBusiness,
+  expandNavigatorGroup,
+  openFulfillmentNavigation,
 } from '../runtime/desktop.mjs';
 import { checkEncoder, encode } from '../runtime/media.mjs';
 import { copyFixture, withRecordingTemp } from '../runtime/workspace.mjs';
@@ -788,15 +790,17 @@ async function selectSavedStory(page, disk, classroom) {
     const reading = page.getByRole('region', { name: '业务故事复述' });
     await reading.locator('[data-story-timeline]').waitFor();
     await enterEngineering(page);
-    for (const name of ['领域故事', '履约故事'])
-      await page.getByRole('region', { name, exact: true }).waitFor();
+    for (const name of ['领域故事', '履约故事']) {
+      const group = await expandNavigatorGroup(page, name);
+      await group.waitFor();
+    }
     return { id: story.id, steps: operations.length };
   }
   await enterEngineering(page);
   const lease = [...disk.sources.values()].find(
     (s) => s.type === 'fulfillment_story' && s.title === '社团租用望远镜',
   );
-  const nav = page.getByRole('region', { name: '履约故事', exact: true });
+  const nav = await expandNavigatorGroup(page, '履约故事');
   await button(nav, lease.title).click();
   const detail = page.getByRole('region', { name: '履约故事详情' });
   await detail.getByRole('heading', { name: lease.title, level: 1 }).waitFor();
@@ -887,9 +891,10 @@ async function perform({
   ].includes(config.scenario);
   const proposalOnly = config.scenario.endsWith('-proposal');
   report.stage = 'select';
-  await enterEngineering(page);
-  if (!defaultSelection) {
-    const step = page
+  if (defaultSelection) await enterEngineering(page);
+  else {
+    const flows = await openFulfillmentNavigation(page);
+    const step = flows
       .getByRole('region', { name: '当前流程步骤', exact: true })
       .getByRole('button', { name: /^货款支付申请/ });
     await step.click();

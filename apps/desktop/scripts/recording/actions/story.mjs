@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   enterBusiness,
   enterEngineering,
+  openFulfillmentNavigation,
   showStoryDetails,
 } from '../runtime/desktop.mjs';
 
@@ -15,9 +16,21 @@ export async function waitForStory(d, id, title) {
     .waitFor({ timeout: 60000 });
 }
 
-export async function selectStory(d, id, title) {
+export async function openJourneyProjection(d, title) {
   await enterEngineering(d.page);
-  const flows = d.page.getByRole('region', { name: '履约详情导航' });
+  const stories = d.page.getByRole('region', {
+    name: '业务故事导航',
+    exact: true,
+  });
+  const source = stories.getByRole('button', { name: title, exact: true });
+  if ((await source.getAttribute('aria-expanded')) === 'false')
+    await d.click(source);
+  await d.click(d.story.getByRole('button', { name: '装配旅程', exact: true }));
+  await stories.getByRole('list', { name: '装配分幕', exact: true }).waitFor();
+}
+
+export async function selectStory(d, id, title) {
+  const flows = await openFulfillmentNavigation(d.page);
   const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   await d.click(
     flows.getByRole('treeitem', { name: new RegExp(`^[^·]+ · ${escaped} · `) }),

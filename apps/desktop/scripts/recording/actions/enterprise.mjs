@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
-import { focusStep, waitForStory } from './story.mjs';
-import { deliveryButton, enterEngineering } from '../runtime/desktop.mjs';
+import { focusStep, openJourneyProjection, waitForStory } from './story.mjs';
+import {
+  deliveryButton,
+  openFulfillmentNavigation,
+} from '../runtime/desktop.mjs';
 export { cuesFor } from './enterprise-cues.mjs';
 
 const parents = {
@@ -68,10 +71,9 @@ async function synchronized(d) {
 }
 
 export async function openFlow(d, id, title) {
-  await enterEngineering(d.page);
-  const rail = d.page.getByRole('region', { name: '履约详情导航' });
   const agreement = parents[id];
   if (agreement) {
+    const rail = await openFulfillmentNavigation(d.page);
     const group = rail.getByRole('button', {
       name: new RegExp(`^${agreement} [0-9]+$`),
     });
@@ -79,10 +81,7 @@ export async function openFlow(d, id, title) {
       await d.click(group);
     const item = rail.getByRole('treeitem', { name: ` · ${title} · ` });
     await d.click(item);
-  } else
-    await d.click(
-      rail.getByRole('button', { name: new RegExp(`^${title} [0-9]+ 幕$`) }),
-    );
+  } else await openJourneyProjection(d, title);
   await waitForStory(d, id, title);
   await d.check(title, () => ready(d));
   // The initial editor shell can appear before the selected story is projected.

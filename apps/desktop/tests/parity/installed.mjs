@@ -121,7 +121,7 @@ try {
       const page = await openEditor(dashboard, root);
       const story = {
         page,
-        story: page.getByRole('region', { name: '业务故事' }),
+        story: page.getByRole('region', { name: '业务故事', exact: true }),
         click: (button) => button.click(),
       };
       await selectStory(story, 'payment', 'payment');

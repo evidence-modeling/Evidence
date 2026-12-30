@@ -9,18 +9,14 @@ import {
   deliveryButton,
   enterBusiness,
   enterEngineering,
+  expandNavigatorGroup,
+  openFulfillmentNavigation,
   showStoryDetails,
   workbenchAction,
   workbenchMenu,
 } from '../scripts/recording/runtime/desktop.mjs';
 
-export { enterBusiness, enterEngineering };
-
-export function graphStory(page, name) {
-  return page
-    .getByRole('region', { name: '履约详情导航' })
-    .getByRole('treeitem', { name });
-}
+export { enterBusiness, enterEngineering, openFulfillmentNavigation };
 
 export async function checkEmptyBusinessRail(page) {
   const rail = page.getByRole('navigation', { name: '业务故事' });
@@ -40,11 +36,13 @@ async function directOrderGraph(page) {
     0,
   );
   await review.getByRole('button', { name: '在工程视角查看操作' }).click();
-  await page
-    .getByRole('region', { name: '履约故事', exact: true })
+  const stories = await expandNavigatorGroup(page, '履约故事');
+  await stories
     .getByRole('button', { name: '直接签约', exact: true })
     .waitFor();
-  return graphStory(page, /^主线 · 直接签约 · /);
+  return stories
+    .getByRole('region', { name: '履约详情导航', exact: true })
+    .getByRole('treeitem', { name: /^主线 · 直接签约 · / });
 }
 
 // Check rendered geometry against the active theme, not the default pixel
@@ -518,9 +516,13 @@ export async function checkDirectOrder(editor, context, temp) {
   const search = rail.getByRole('searchbox', {
     name: '搜索故事、角色、字段或金额',
   });
+  const filters = rail.getByRole('button', { name: '筛选故事', exact: true });
   const unready = rail.getByRole('button', { name: '仅未就绪' });
   const type = rail.getByRole('combobox', { name: '流程类型' });
   await checkControl(search, 'md');
+  assert.equal(await type.isVisible(), false);
+  assert.equal(await unready.isVisible(), false);
+  await filters.click();
   for (const filter of [type, unready])
     assert.equal((await filter.boundingBox()).height, 30);
   await checkControl(
@@ -532,6 +534,8 @@ export async function checkDirectOrder(editor, context, temp) {
   await rail.getByText('没有匹配的业务流').waitFor();
   await search.fill('直接签约');
   await search.press('Tab');
+  assert(await filters.evaluate((el) => el === document.activeElement));
+  await filters.press('Tab');
   assert(await type.evaluate((el) => el === document.activeElement));
   await type.press('Tab');
   assert(await unready.evaluate((el) => el === document.activeElement));
@@ -547,6 +551,7 @@ export async function checkDirectOrder(editor, context, temp) {
   await page.getByRole('listbox').waitFor({ state: 'hidden' });
   await rail.getByRole('button', { name: '清除筛选' }).click();
   assert.equal(await search.inputValue(), '');
+  await expandNavigatorGroup(page, '履约故事');
   await story.click();
   const review = page.getByRole('region', { name: '业务故事', exact: true });
   await review.getByText('直接签约', { exact: true }).first().waitFor();
@@ -827,7 +832,7 @@ export async function checkDirectOrder(editor, context, temp) {
   await routes.click();
   await focus.click();
   await sheet.waitFor({ state: 'detached' });
-  await enterEngineering(page);
+  await openFulfillmentNavigation(page);
   await story.click();
   await enterEngineering(page);
   await review.getByRole('region', { name: '工程契约 X 光' }).first().waitFor();
@@ -1342,8 +1347,8 @@ export async function checkSourceStory(editor, context, temp) {
 
   const before = await headings();
   await enterEngineering(page);
-  await page
-    .getByRole('region', { name: '履约故事', exact: true })
+  const fulfillments = await expandNavigatorGroup(page, '履约故事');
+  await fulfillments
     .getByRole('button', { name: '会员首期充值和权益开通', exact: true })
     .waitFor();
   await reading

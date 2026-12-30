@@ -5,7 +5,6 @@ import {
   summary,
 } from './performance-metrics.mjs';
 import assert from 'node:assert/strict';
-import { enterBusiness } from '../../scripts/recording/runtime/desktop.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
@@ -22,6 +21,8 @@ import { openRenameForm } from './rename.mjs';
 import {
   withDesktop,
   openEditor,
+  enterBusiness,
+  openFulfillmentNavigation,
   checkBuild,
   isolatedEnvironment,
 } from '../../scripts/recording/runtime/desktop.mjs';
@@ -87,7 +88,7 @@ async function measureStories(dashboard, root, sampleIndex) {
         .waitFor({ state: 'visible', timeout: 30000 })
         .then(() => performance.now());
     const [tree, first, analyzed] = await Promise.all([
-      visible(direct),
+      openFulfillmentNavigation(page).then(() => visible(direct)),
       visible(step('direct-order')),
       visible(story.and(page.locator('[data-story-analysis="ready"]'))),
     ]);
@@ -196,9 +197,13 @@ try {
         const page = await openEditor(dashboard, root);
         const storyReady = performance.now();
         try {
-          const story = page.getByRole('region', { name: '业务故事' });
+          const story = page.getByRole('region', {
+            name: '业务故事',
+            exact: true,
+          });
           const d = { page, story, click: (button) => button.click() };
-          await page
+          const flows = await openFulfillmentNavigation(page);
+          await flows
             .getByRole('treeitem', { name: /主线 · payment/ })
             .waitFor();
           const opened = performance.now();
