@@ -165,7 +165,7 @@ export function AcceptanceSettings({ saved, ranges }: Props) {
         <FormSettingsToggle
           name="acceptance.allowDrift"
           label="允许响应 Schema 漂移"
-          description="仅将响应与契约不一致降为警告，状态码、业务断言和执行错误仍按原规则判定。"
+          description="仅影响 CLI 验收。开启后，响应 Schema 漂移默认只警告，状态码、业务断言和执行错误仍按原规则判定。工作台联调仍严格检查响应。"
         />
         <FormSettingsToggle
           name="acceptance.allowPending"

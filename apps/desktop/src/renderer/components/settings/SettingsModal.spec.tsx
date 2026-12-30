@@ -286,8 +286,18 @@ describe('subscription authentication', () => {
     fireEvent.change(screen.getByLabelText('粘贴完整回调地址'), {
       target: { value: 'unsubmitted-code' },
     });
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+      /取消正在进行的订阅登录/,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '继续编辑' }));
+    expect(screen.getByLabelText('粘贴完整回调地址')).toHaveValue(
+      'unsubmitted-code',
+    );
+    expect(api.cancelSubscriptionLogin).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '取消' }));
+      fireEvent.click(screen.getByRole('button', { name: '放弃更改' }));
     });
     expect(onClose).toHaveBeenCalledOnce();
     expect(
@@ -390,7 +400,7 @@ describe('managed AI settings', () => {
     const dialog = screen.getByRole('dialog', { name: '设置' });
     expect(dialog).toHaveAccessibleDescription(/为内置 Pi 配置 API 密钥/);
     expect(dialog).toHaveTextContent('当前生效：OpenAI · OpenAI Fixture');
-    expect(within(dialog).getByText('Pi · 已就绪')).toBeVisible();
+    expect(within(dialog).getByText('Pi · 已配置')).toBeVisible();
     expect(
       within(dialog).getByRole('form', { name: 'AI 模型服务' }),
     ).toBeVisible();
@@ -402,13 +412,14 @@ describe('managed AI settings', () => {
     expect(
       within(tabs).getByRole('tab', { name: '工作台与通用' }),
     ).toBeVisible();
-    const save = within(dialog).getByRole('button', { name: '保存并应用' });
+    const save = within(dialog).getByRole('button', { name: '保存默认模型' });
+    expect(save).toHaveAccessibleDescription(/不保存密钥或端点/);
     const footer = save.closest('[data-slot="dialog-footer"]');
     expect(footer).toContainElement(
       within(dialog).getByRole('button', { name: '刷新配置' }),
     );
     expect(save).toBeEnabled();
-    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
     expect(onClose).toHaveBeenCalledOnce();
     expect(api.selectModel).not.toHaveBeenCalled();
   });
@@ -449,18 +460,121 @@ describe('managed AI settings', () => {
     );
     expect(api.saveProviderKey).not.toHaveBeenCalled();
     expect(api.selectModel).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: '保存并应用' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存默认模型' }));
     expect(await screen.findByText('已应用默认模型。')).toBeVisible();
     expect(api.selectModel).toHaveBeenCalledExactlyOnceWith({
       providerId: 'openai',
       modelId: 'gpt-fixture',
       thinkingLevel: 'low',
     });
-    expect(api.saveProviderKey).toHaveBeenCalledWith({
+    expect(api.saveProviderKey).not.toHaveBeenCalled();
+    expect(key).toHaveValue(draftKey);
+    fireEvent.click(screen.getByRole('button', { name: '保存密钥' }));
+    expect(await screen.findByText('已保存 API Key。')).toBeVisible();
+    expect(api.saveProviderKey).toHaveBeenCalledExactlyOnceWith({
       providerId: 'openai',
       apiKey: draftKey,
     });
     expect(key).toHaveValue('');
+    expect(
+      screen.getByRole('tab', { name: 'AI 模型服务' }),
+    ).not.toHaveAccessibleDescription();
+  });
+
+  it('protects a key-only draft on outside click, Escape and close, returning focus without revealing the draft', async () => {
+    const user = userEvent.setup();
+    const { api, onClose } = setup();
+    const key = screen.getByLabelText(/^API Key/);
+    await user.click(key);
+    fireEvent.change(key, { target: { value: 'private-key-draft' } });
+    await user.keyboard('{Escape}');
+    const prompt = screen.getByRole('alertdialog', {
+      name: '放弃未保存的更改？',
+    });
+    expect(prompt).toHaveAccessibleDescription(/API 密钥尚未保存/);
+    expect(prompt).not.toHaveTextContent('private-key-draft');
+    expect(
+      within(prompt).getByRole('button', { name: '继续编辑' }),
+    ).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(key).toHaveFocus());
+    const overlay = document.querySelector('[data-slot="dialog-overlay"]');
+    if (!overlay) throw Error('Expected the modal backdrop');
+    await user.click(overlay);
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '关闭设置' }));
+    await user.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '关闭设置' })).toHaveFocus(),
+    );
+    expect(key).toHaveValue('private-key-draft');
+    fireEvent.change(key, { target: { value: '' } });
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(api.saveProviderKey).not.toHaveBeenCalled();
+  });
+
+  it('keeps other providers’ draft keys masked and unsaved after a key save and a refresh', async () => {
+    const { api, onStatus, updateStatus, onClose } = setup(withGateway);
+    onStatus.mockImplementation(updateStatus);
+    fireEvent.change(screen.getByLabelText('API Key'), {
+      target: { value: 'team-draft' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '显示 API Key' }));
+    await selectSetting('模型提供商', 'OpenAI');
+    const other = screen.getByLabelText(/^API Key ·/);
+    expect(other).toHaveAttribute('type', 'password');
+    expect(other).toHaveValue('');
+    fireEvent.change(other, { target: { value: 'second-key' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存密钥' }));
+    await screen.findByText('已保存 API Key。');
+    expect(api.saveProviderKey).toHaveBeenCalledExactlyOnceWith({
+      providerId: 'openai',
+      apiKey: 'second-key',
+    });
+    fireEvent.click(screen.getByRole('button', { name: '刷新配置' }));
+    await screen.findByText('已刷新模型配置。');
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+      /API 密钥尚未保存/,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '继续编辑' }));
+    await selectSetting('模型提供商', '团队网关 · 密钥未保存');
+    const restored = screen.getByLabelText('API Key');
+    expect(restored).toHaveAttribute('type', 'password');
+    expect(restored).toHaveValue('team-draft');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('keeps unsaved endpoint values when saving a model, including after an immediate key write fails', async () => {
+    const { api, onStatus, onClose } = setup(withGateway);
+    vi.mocked(api.saveProviderKey).mockRejectedValueOnce(
+      new Error('private-draft'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '编辑端点' }));
+    const key = screen.getByLabelText('端点 API Key（可选）');
+    fireEvent.change(key, { target: { value: 'private-draft' } });
+    fireEvent.click(save());
+    expect(await screen.findByText('已应用默认模型。')).toBeVisible();
+    expect(api.saveCustomEndpoint).not.toHaveBeenCalled();
+    expect(key).toHaveValue('private-draft');
+    fireEvent.click(screen.getByRole('button', { name: '保存端点' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '端点已保存，但密钥未保存',
+    );
+    expect(onStatus).toHaveBeenLastCalledWith(withGateway);
+    expect(document.body).not.toHaveTextContent('private-draft');
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+      /自定义端点尚未保存/,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '继续编辑' }));
+    expect(key).toHaveValue('private-draft');
+    fireEvent.click(screen.getByRole('button', { name: '保存端点' }));
+    expect(await screen.findByText('已保存自定义端点。')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(api.deleteCustomEndpoint).not.toHaveBeenCalled();
   });
 
   it('uses a valid default thinking level when switching to another model', async () => {
@@ -494,7 +608,7 @@ describe('managed AI settings', () => {
     const { api } = setup(configuration);
     expect(screen.getByRole('radio', { name: '高' })).toBeChecked();
     fireEvent.click(screen.getByRole('option', { name: 'Model B' }));
-    fireEvent.click(screen.getByRole('button', { name: '保存并应用' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存默认模型' }));
     expect(await screen.findByText('已应用默认模型。')).toBeVisible();
     expect(api.selectModel).toHaveBeenCalledExactlyOnceWith({
       providerId: 'openai',
@@ -521,10 +635,15 @@ describe('managed AI settings', () => {
     expect(key).toHaveAttribute('type', 'password');
     expect(key).toHaveValue(draftKey);
     expect(screen.getByRole('radio', { name: '低' })).toBeChecked();
-    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+      /默认模型、API 密钥尚未保存/,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '放弃更改' }));
     expect(onClose).toHaveBeenCalledOnce();
     expect(key).toHaveValue('');
-    expect(api.saveProviderKey).toHaveBeenCalledOnce();
+    expect(api.saveProviderKey).not.toHaveBeenCalled();
     expect(api.selectModel).toHaveBeenCalledOnce();
   });
 
@@ -848,7 +967,8 @@ const setupWorkspace = () => {
 };
 const selectTab = (name: string) =>
   fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
-const save = () => screen.getByRole('button', { name: '保存并应用' });
+const save = () =>
+  screen.getByRole('button', { name: /^保存(项目设置|本机偏好|默认模型)$/ });
 const selectSetting = async (label: string, option: string) => {
   fireEvent.keyDown(await screen.findByRole('combobox', { name: label }), {
     key: 'ArrowDown',
@@ -879,10 +999,94 @@ it('opens the two local tabs without a workspace and saves machine preferences i
   expect(read).not.toHaveBeenCalled();
   selectTab('工作台与通用');
   fireEvent.click(await screen.findByRole('radio', { name: '工程视角' }));
-  expect(screen.getByText('有未保存的更改')).toBeVisible();
-  fireEvent.click(save());
+  expect(
+    screen.getByRole('tab', { name: '工作台与通用' }),
+  ).toHaveAccessibleDescription('未保存');
+  const business = screen.getByRole('radio', { name: '业务视角' });
+  expect(business).toHaveAccessibleDescription(/业务故事/);
+  expect(
+    screen.getByRole('radio', { name: '工程视角' }),
+  ).toHaveAccessibleDescription(/核对字段、约束和 API/);
+  fireEvent.click(screen.getByRole('button', { name: '保存本机偏好' }));
   expect(await screen.findByText('本机偏好已保存。')).toBeVisible();
   expect(update).toHaveBeenCalledExactlyOnceWith({ canvasLens: 'engineering' });
+  fireEvent.click(business);
+  expect(screen.queryByText('本机偏好已保存。')).toBeNull();
+  expect(save()).toBeEnabled();
+});
+
+it('groups both project tabs and protects independent local, model, key and endpoint drafts across saves', async () => {
+  const { api, update } = setupWorkspace();
+  const preferences = vi.spyOn(api.settings, 'updateAppPreferences');
+  const model = vi.spyOn(api.aiConfig, 'selectModel');
+  const key = vi
+    .spyOn(api.aiConfig, 'saveProviderKey')
+    .mockResolvedValue(status);
+  const tab = (name: string) => screen.getByRole('tab', { name });
+  fireEvent.click(
+    await screen.findByRole('switch', { name: '发布 API 根入口' }),
+  );
+  selectTab('验收与门禁');
+  const drift = screen.getByRole('switch', { name: '允许响应 Schema 漂移' });
+  expect(drift).toHaveAccessibleDescription(
+    /仅影响 CLI 验收.*工作台联调仍严格检查/,
+  );
+  fireEvent.click(drift);
+  selectTab('工作台与通用');
+  fireEvent.click(await screen.findByRole('radio', { name: '工程视角' }));
+  selectTab('AI 模型服务');
+  fireEvent.click(screen.getByRole('radio', { name: '低' }));
+  const input = screen.getByLabelText(/^API Key/);
+  fireEvent.change(input, { target: { value: 'fixture-draft' } });
+  fireEvent.click(screen.getByRole('button', { name: '添加自定义端点' }));
+  const url = screen.getByLabelText('API 端点 URL');
+  fireEvent.change(url, {
+    target: { value: 'https://models.example.test/v1' },
+  });
+  for (const name of [
+    '交付与契约',
+    '验收与门禁',
+    '工作台与通用',
+    'AI 模型服务',
+  ]) {
+    expect(tab(name)).toHaveAccessibleDescription('未保存');
+  }
+  selectTab('交付与契约');
+  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+  expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+    /当前项目、本机偏好、默认模型、API 密钥、自定义端点尚未保存.*不会撤销/,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '继续编辑' }));
+  expect(save()).toHaveAccessibleDescription(/交付与验收一起保存/);
+  fireEvent.click(screen.getByRole('button', { name: '保存项目设置' }));
+  await screen.findByText(/项目设置已保存/);
+  expect(update.mock.calls[0]?.[0].config.acceptance.allowDrift).toBe(true);
+  expect(
+    update.mock.calls[0]?.[0].config.delivery.hypermedia.exposeApiRoot,
+  ).toBe(false);
+  expect(preferences).not.toHaveBeenCalled();
+  expect(model).not.toHaveBeenCalled();
+  expect(tab('验收与门禁')).not.toHaveAccessibleDescription();
+  expect(tab('工作台与通用')).toHaveAccessibleDescription('未保存');
+  selectTab('工作台与通用');
+  expect(screen.getByRole('radio', { name: '工程视角' })).toBeChecked();
+  fireEvent.click(save());
+  await screen.findByText('本机偏好已保存。');
+  expect(tab('工作台与通用')).not.toHaveAccessibleDescription();
+  selectTab('AI 模型服务');
+  expect(input).toHaveValue('fixture-draft');
+  expect(url).toHaveValue('https://models.example.test/v1');
+  fireEvent.click(screen.getByRole('button', { name: '保存密钥' }));
+  await screen.findByText('已保存 API Key。');
+  expect(key).toHaveBeenCalledOnce();
+  expect(screen.getByRole('radio', { name: '低' })).toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
+  expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+    /默认模型、自定义端点尚未保存/,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '放弃更改' }));
+  expect(key).toHaveBeenCalledOnce();
+  expect(model).not.toHaveBeenCalled();
 });
 
 it('previews delivery policy, warns before saving and notifies the workspace after IPC succeeds', async () => {
@@ -924,7 +1128,7 @@ it('previews delivery policy, warns before saving and notifies the workspace aft
   const preview = screen.getByRole('region', { name: '工作区配置预览' });
   expect(preview).toHaveTextContent('"scheme": "bearer"');
   fireEvent.click(save());
-  expect(await screen.findByText(/工作区设置已保存/)).toBeVisible();
+  expect(await screen.findByText(/项目设置已保存/)).toBeVisible();
   expect(update).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       rootPath: workspace.rootPath,
@@ -961,7 +1165,7 @@ it('independently saves and disables development products without a contract war
     types: ['typescript'],
     mock: ['msw'],
   });
-  await screen.findByText(/工作区设置已保存/);
+  await screen.findByText(/项目设置已保存/);
   expect(msw).toBeChecked();
   expect(http).not.toBeChecked();
   fireEvent.click(types);
@@ -1203,7 +1407,7 @@ it('revalidates a form-level header conflict across pages', async () => {
   );
   expect(update).not.toHaveBeenCalled();
   fireEvent.click(save());
-  expect(await screen.findByText(/工作区设置已保存/)).toBeVisible();
+  expect(await screen.findByText(/项目设置已保存/)).toBeVisible();
   expect(update).toHaveBeenCalledOnce();
 });
 
@@ -1224,7 +1428,7 @@ it('retains workspace edits across tabs and focuses an out-of-range field withou
   expect(update).not.toHaveBeenCalled();
   fireEvent.change(invalid, { target: { value: '8' } });
   fireEvent.click(save());
-  expect(await screen.findByText(/工作区设置已保存/)).toBeVisible();
+  expect(await screen.findByText(/项目设置已保存/)).toBeVisible();
   expect(update).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       config: expect.objectContaining({
@@ -1236,6 +1440,7 @@ it('retains workspace edits across tabs and focuses an out-of-range field withou
 
 it('preserves both project pages on save failure and uses the returned settings and revision as the next baseline', async () => {
   const { api, update, saved } = setupWorkspace();
+  await screen.findByRole('combobox', { name: '认证方案' });
   const initial = await api.settings.getWorkspace(workspace.rootPath);
   if (!initial.success) throw Error(initial.error);
   update.mockResolvedValueOnce({ success: false, error: '设置文件无法写入。' });
@@ -1248,7 +1453,9 @@ it('preserves both project pages on save failure and uses the returned settings 
   fireEvent.click(save());
   expect(await screen.findByText('设置文件无法写入。')).toBeVisible();
   expect(saved).not.toHaveBeenCalled();
-  expect(screen.getByText('有未保存的更改')).toBeVisible();
+  expect(
+    screen.getByRole('tab', { name: '交付与契约' }),
+  ).toHaveAccessibleDescription('未保存');
   selectTab('交付与契约');
   expect(screen.getByRole('combobox', { name: '集合分页' })).toHaveTextContent(
     '游标',
@@ -1265,8 +1472,10 @@ it('preserves both project pages on save failure and uses the returned settings 
     },
   }));
   fireEvent.click(save());
-  expect(await screen.findByText(/工作区设置已保存/)).toBeVisible();
-  expect(screen.queryByText('有未保存的更改')).toBeNull();
+  expect(await screen.findByText(/项目设置已保存/)).toBeVisible();
+  expect(
+    screen.getByRole('tab', { name: '验收与门禁' }),
+  ).not.toHaveAccessibleDescription();
   expect(screen.queryByText(/Breaking Change/)).toBeNull();
   selectTab('验收与门禁');
   const concurrency = screen.getByRole('spinbutton', {
@@ -1350,7 +1559,9 @@ it('isolates a late save receipt from a new project and discards canceled edits 
   expect(onWorkspaceSaved).not.toHaveBeenCalled();
   expect(read).toHaveBeenLastCalledWith(other.rootPath);
   fireEvent.change(await concurrency(), { target: { value: '13' } });
-  fireEvent.click(screen.getByRole('button', { name: '取消' }));
+  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '放弃更改' }));
   expect(onClose).toHaveBeenCalledOnce();
   expect(await concurrency()).toHaveValue(12);
   expect(update).toHaveBeenCalledOnce();

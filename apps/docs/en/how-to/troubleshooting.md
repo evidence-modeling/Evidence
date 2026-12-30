@@ -75,7 +75,7 @@ From the bottom **AI 指令** (AI Instructions), expand **画布 AI 对话** (Ca
 
 - Pull a model with reliable **tool calling / function calling** support;
 - Use protocol `openai-completions` with base URL `http://127.0.0.1:11434/v1`;
-- Run **Test Connection** inside Settings to confirm the streaming tool-call probe passes before saving.
+- Run **Test Connection** inside Settings to make a live streaming tool call. Save the key or endpoint separately from the default model.
 
 ### 9. Cursor or Claude Desktop does not list `evidence-desktop` tools
 

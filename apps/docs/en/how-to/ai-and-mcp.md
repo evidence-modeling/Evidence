@@ -32,7 +32,7 @@ covers:
      - **Base URL**: `http://127.0.0.1:11434/v1`
      - **Model ID**: exact pulled local model ID
    - Local endpoints may leave the API key blank.
-4. Click **Test Connection** to exercise the draft configuration with a live streaming tool call. Once verified, select your default model and click **Save & Apply**.
+4. Click **Test Connection** to exercise the draft configuration with a live streaming tool call. Save keys and endpoints separately with **保存密钥** and **保存端点**. **保存默认模型** saves only the model and thinking level. Configured does not mean tested. Closing Settings does not undo saved keys, endpoints or completed sign-ins.
 5. Select a story or step and ask a question below it. To revise the story, describe what actually happens and confirm the scope of this change.
 
 ::: info Credential & Config Storage

@@ -6,38 +6,20 @@ import type {
 } from '@evidence/desktop-contracts/aiConfig';
 import {
   customEndpointSchema,
-  modelSelectionSchema,
+  type modelSelectionSchema,
   providerKeySchema,
 } from '@evidence/desktop-contracts/aiConfigSchema';
 
-export const builtinSettingsSchema = modelSelectionSchema
-  .extend({
-    apiKeys: z.record(z.string(), z.string().optional()),
-  })
-  .superRefine(({ providerId, apiKeys }, context) => {
-    if (!providerKeySchema.safeParse(apiKeys[providerId] ?? '').success) {
-      context.addIssue({
-        code: 'custom',
-        path: ['apiKeys', providerId],
-        message: '请输入有效的 API Key。',
-      });
-    }
-  });
-export type BuiltinSettingsValues = z.input<typeof builtinSettingsSchema>;
+export type BuiltinSettingsValues = z.input<typeof modelSelectionSchema>;
+export type KeyDrafts = { apiKeys: Record<string, string> };
 
 export function builtinSettingsDefaults(
   status: AiConfigStatus | null,
 ): BuiltinSettingsValues {
-  const providerId = status?.activeProviderId ?? 'openai';
-  const apiKeys: BuiltinSettingsValues['apiKeys'] = { [providerId]: '' };
-  for (const credential of status?.providerCredentials ?? []) {
-    apiKeys[credential.providerId] = '';
-  }
   return {
-    providerId,
+    providerId: status?.activeProviderId ?? 'openai',
     modelId: status?.activeModelId ?? '',
     thinkingLevel: status?.thinkingLevel,
-    apiKeys,
   };
 }
 

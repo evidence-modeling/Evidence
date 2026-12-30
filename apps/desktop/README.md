@@ -93,9 +93,9 @@ The dashboard and each workspace restore unsent text separately on this computer
 
 ## Settings
 
-Open **设置** from the gear in the header or press **Cmd/Ctrl+,**. With a project open, **项目与交付** edits the shared settings in `.evidence/config.json`. The footer previews the pending JSON before saving. Saving schedules a refresh of the release contracts, acceptance suite, and enabled workflows from the latest saved model. The delivery sheet still owns optional API route selection. See the [workspace settings reference](../docs/en/reference/workspace-layout.md#shared-settings).
+Open **设置** from the gear in the header or press **Cmd/Ctrl+,**. With a project open, **保存项目设置** saves delivery and acceptance together in the shared settings in `.evidence/config.json`. The footer previews the pending JSON before saving. Saving schedules a refresh of the release contracts, acceptance suite, and enabled workflows from the latest saved model. The delivery sheet still owns optional API route selection. See the [workspace settings reference](../docs/en/reference/workspace-layout.md#shared-settings).
 
-**本机与应用** is also available on the dashboard. **工作台与通用** stores the startup workbench mode and automatic-update preference in `userData/preferences.json`. The startup mode applies when opening the editor. Automatic-update changes apply after restart on supported packaged builds. `EVIDENCE_DISABLE_AUTO_UPDATE` takes precedence when present.
+**保存本机偏好** affects only this computer. Unsaved groups remain marked when you switch tabs or save another group. Closing Settings asks before discarding any of them. **保存默认模型** saves only the model and thinking level. Key, endpoint and sign-in actions take effect separately and closing Settings cannot undo them. **工作台与通用** stores the startup workbench mode and automatic-update preference in `userData/preferences.json`. The startup mode applies when opening the editor. Automatic-update changes apply after restart on supported packaged builds. `EVIDENCE_DISABLE_AUTO_UPDATE` takes precedence when present.
 
 ### AI configuration
 
@@ -107,7 +107,7 @@ The AI badge opens **AI 模型服务** directly. The model and thinking level ap
   `safeStorage`. Without a system keyring, credentials stay in memory until exit.
   API key mode also supports provider environment variables. Signing out of a
   subscription never activates those keys. **测试连接** exercises the current draft
-  with a streaming tool call before **保存并应用**. Local endpoints such as
+  with a streaming tool call before **保存默认模型**. Local endpoints such as
   Ollama can be used without entering a key.
 - **清除本机密钥** removes the local API key, not an environment variable or the provider's key. **移除端点** removes the custom endpoint and its saved key. Check the named provider or endpoint before confirming; cancel to keep it.
 

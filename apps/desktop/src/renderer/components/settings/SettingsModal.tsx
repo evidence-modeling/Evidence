@@ -35,6 +35,13 @@ import {
 import {
   Alert,
   AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
   AlertTitle,
   Badge,
   Button,
@@ -51,6 +58,7 @@ import type {
   AiConfigStatus,
   EvidenceAiConfigApi,
 } from '@evidence/desktop-contracts/aiConfig';
+import { modelSelectionSchema } from '@evidence/desktop-contracts/aiConfigSchema';
 import type {
   AppPreferences,
   AppPreferencesSnapshot,
@@ -70,10 +78,7 @@ import {
   workspaceFormDefaults,
   workspaceFormSchema,
 } from './workspaceSettingsForm';
-import {
-  builtinSettingsDefaults,
-  builtinSettingsSchema,
-} from './settingsForms';
+import { builtinSettingsDefaults, type KeyDrafts } from './settingsForms';
 import { McpStatusPill } from '../McpStatusPill';
 import { GeneralSettings } from './GeneralSettings';
 import { loadAppPreferences } from '../../state/appPreferences';
@@ -195,6 +200,9 @@ const SettingsModalSession = ({
     null,
   );
   const [endpointEditor, setEndpointEditor] = useState<EndpointEditor>(null);
+  const [endpointDirty, setEndpointDirty] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const closeInvoker = useRef<HTMLElement | null>(null);
   const inFlight = useRef(false);
   const active = useRef(false);
   const [workspaceError, setWorkspaceError] = useState<string>();
@@ -228,7 +236,7 @@ const SettingsModalSession = ({
     },
   } = workspaceForm;
   const builtinForm = useForm({
-    resolver: zodResolver(builtinSettingsSchema, undefined, { mode: 'sync' }),
+    resolver: zodResolver(modelSelectionSchema, undefined, { mode: 'sync' }),
     defaultValues: builtinSettingsDefaults(status),
   });
   const {
@@ -239,6 +247,12 @@ const SettingsModalSession = ({
       isSubmitting: builtinSubmitting,
     },
   } = builtinForm;
+  const keyForm = useForm<KeyDrafts>({ defaultValues: { apiKeys: {} } });
+  const pendingKeys = useWatch({
+    control: keyForm.control,
+    name: 'apiKeys',
+    compute: (keys) => Object.keys(keys).filter((id) => keys[id]),
+  });
   const [providerId, modelId] = useWatch({
     control: builtinForm.control,
     name: ['providerId', 'modelId'],
@@ -353,8 +367,24 @@ const SettingsModalSession = ({
     workspaceValues,
   ]);
   const localDirty =
-    localDraft &&
-    JSON.stringify(localDraft) !== JSON.stringify(local?.preferences);
+    localDraft !== null && !equalJsonData(localDraft, local?.preferences);
+  const modelDirty = builtinDirty && Boolean(modelId);
+  const aiDirty = modelDirty || pendingKeys.length > 0 || endpointDirty;
+  const scopeDirty = workspaceTab
+    ? workspaceDirty
+    : aiTab
+      ? modelDirty
+      : localDirty;
+  useEffect(() => {
+    if (scopeDirty) setFeedback(null);
+  }, [scopeDirty]);
+  const dirtyScopes = [
+    workspaceDirty && '当前项目',
+    localDirty && '本机偏好',
+    modelDirty && '默认模型',
+    pendingKeys.length > 0 && 'API 密钥',
+    endpointDirty && '自定义端点',
+  ].filter(Boolean);
   const saveWorkspace = workspaceForm.handleSubmit(
     async (config) => {
       if (!snapshot || !rootPath || busy) return;
@@ -372,7 +402,7 @@ const SettingsModalSession = ({
         onWorkspaceSaved?.();
         return {
           tone: 'success',
-          title: '工作区设置已保存，正在同步交付产物。',
+          title: '项目设置已保存，正在同步交付产物。',
         };
       });
     },
@@ -385,7 +415,7 @@ const SettingsModalSession = ({
     },
   );
   const saveGeneral = () => {
-    if (!local || !localDraft) return;
+    if (!local || !localDraft || !localDirty || busy) return;
     void run('apply', async () => {
       const result = await settings.updateAppPreferences({
         ...(localDraft.canvasLens !== local.preferences.canvasLens && {
@@ -444,21 +474,37 @@ const SettingsModalSession = ({
     </WorkspaceSettingsForm>
   );
   const nav = ({
-    id,
+    id: value,
     label,
     Icon,
-  }: (typeof workspaceTabs | typeof localTabs)[number]) => (
-    <TabsTrigger
-      key={id}
-      value={id}
-      disabled={controlsBusy}
-      data-dialog-autofocus={tab === id ? '' : undefined}
-      className="h-8 w-full justify-start gap-2.5 rounded-md px-2.5 text-[13px] font-medium text-secondary-foreground hover:bg-muted data-[state=active]:bg-accent data-[state=active]:font-semibold"
-    >
-      <Icon aria-hidden="true" className="size-4 shrink-0" />
-      {label}
-    </TabsTrigger>
-  );
+  }: (typeof workspaceTabs | typeof localTabs)[number]) => {
+    const project = isWorkspaceTab(value);
+    const dirty = project
+      ? workspaceDirty
+      : value === 'builtin'
+        ? aiDirty
+        : localDirty;
+    const statusId = project ? `${id}-project-dirty` : `${id}-${value}-dirty`;
+    return (
+      <TabsTrigger
+        key={value}
+        value={value}
+        disabled={controlsBusy}
+        aria-label={label}
+        aria-describedby={dirty ? statusId : undefined}
+        data-dialog-autofocus={tab === value ? '' : undefined}
+        className="h-8 w-full justify-start gap-2 rounded-md px-2.5 text-[13px] font-medium text-secondary-foreground hover:bg-muted data-[state=active]:bg-accent data-[state=active]:font-semibold"
+      >
+        <Icon aria-hidden="true" className="size-4 shrink-0" />
+        {label}
+        {!project && dirty && (
+          <Badge id={statusId} variant="warning" className="ms-auto">
+            未保存
+          </Badge>
+        )}
+      </TabsTrigger>
+    );
+  };
   const activeForm = workspaceTab
     ? `${workspaceFormId}-${tab}`
     : tab === 'general'
@@ -468,19 +514,36 @@ const SettingsModalSession = ({
     ? snapshot !== null
     : tab === 'general'
       ? localDirty
-      : Boolean(model) && !endpointEditor;
-  const dirty = workspaceDirty || localDirty;
+      : Boolean(model);
+  const scope = workspaceTab
+    ? '交付与验收一起保存到当前项目。'
+    : aiTab
+      ? '仅保存提供商、默认模型和思考深度，不保存密钥或端点。'
+      : '仅保存本机的工作台与通用偏好。';
   const close = () => {
+    closeInvoker.current = null;
     void subscriptionLogin.cancel();
     resetWorkspace();
     resetBuiltin();
+    keyForm.reset();
     setAuthModeOverride(null);
     setEndpointEditor(null);
+    setEndpointDirty(false);
     setPreview(false);
     setFocusRequest(undefined);
     setFeedback(null);
     setLocalDraft(local?.preferences ?? null);
     onClose();
+  };
+  const requestClose = () => {
+    if (busy || confirming) return;
+    if (!dirtyScopes.length && !subscriptionLogin.progress) {
+      close();
+      return;
+    }
+    const current = document.activeElement;
+    closeInvoker.current = current instanceof HTMLElement ? current : null;
+    setConfirming(true);
   };
 
   return (
@@ -491,7 +554,8 @@ const SettingsModalSession = ({
       title="设置"
       description="管理项目交付、AI 模型服务和本机应用偏好。为内置 Pi 配置 API 密钥、订阅登录、自定义端点和默认模型。"
       busy={busy}
-      onClose={close}
+      closeLabel="关闭设置"
+      onClose={requestClose}
       headerAccessory={
         <>
           {workspace && (
@@ -525,11 +589,16 @@ const SettingsModalSession = ({
           {workspace && (
             <div
               role="group"
-              aria-label="项目与交付（当前工作区）"
+              aria-label="当前项目"
               className="flex flex-col gap-1"
             >
-              <div className="px-3 pt-1 pb-1 text-xs font-semibold text-muted-foreground">
-                项目与交付 <span className="font-normal">· 当前工作区</span>
+              <div className="flex min-h-7 items-center justify-between px-2.5 text-xs font-semibold text-muted-foreground">
+                当前项目
+                {workspaceDirty && (
+                  <Badge id={`${id}-project-dirty`} variant="warning">
+                    未保存
+                  </Badge>
+                )}
               </div>
               {workspaceTabs.map(nav)}
             </div>
@@ -594,7 +663,15 @@ const SettingsModalSession = ({
               providerId={providerId}
               model={model}
               endpointEditor={endpointEditor}
-              setEndpointEditor={setEndpointEditor}
+              setEndpointEditor={(next) => {
+                setEndpointEditor(next);
+                setEndpointDirty(false);
+              }}
+              onEndpointDirtyChange={setEndpointDirty}
+              modelDirty={modelDirty}
+              keyForm={keyForm}
+              pendingKeys={pendingKeys}
+              maskKey={confirming || !aiTab}
             />
           </div>
         </TabsContent>
@@ -614,11 +691,13 @@ const SettingsModalSession = ({
             }}
           >
             {local && localDraft ? (
-              <GeneralSettings
-                value={localDraft}
-                updateOverride={local.autoUpdateDisabledByEnvironment}
-                onChange={setLocalDraft}
-              />
+              <fieldset disabled={busy} className="contents">
+                <GeneralSettings
+                  value={localDraft}
+                  updateOverride={local.autoUpdateDisabledByEnvironment}
+                  onChange={setLocalDraft}
+                />
+              </fieldset>
             ) : localError ? (
               <SettingsFeedback
                 tone="destructive"
@@ -696,32 +775,72 @@ const SettingsModalSession = ({
               刷新配置
             </Button>
           )}
-          {dirty && (
-            <span role="status" className="text-xs font-medium text-warning">
-              有未保存的更改
-            </span>
-          )}
+          <span
+            id={`${id}-scope`}
+            aria-live="polite"
+            className="text-xs text-muted-foreground"
+          >
+            {scopeDirty && <span className="sr-only">未保存。</span>}
+            {scope}
+          </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Button
             type="button"
             variant="outline"
             disabled={busy}
-            onClick={close}
+            onClick={requestClose}
           >
-            取消
+            关闭
           </Button>
           <Button
             type="submit"
             variant="default"
             form={activeForm}
+            aria-describedby={`${id}-scope`}
             disabled={controlsBusy || !canSave}
-            loading={submitting || pending === 'apply'}
+            loading={(submitting && !pending) || pending === 'apply'}
           >
-            保存并应用
+            {workspaceTab
+              ? '保存项目设置'
+              : aiTab
+                ? '保存默认模型'
+                : '保存本机偏好'}
           </Button>
         </div>
       </DialogFooter>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent
+          className="flex max-h-[calc(100dvh-2rem)] w-[min(27rem,calc(100%-2rem))] flex-col gap-3 overflow-y-auto p-4"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            closeInvoker.current?.focus();
+            closeInvoker.current = null;
+          }}
+        >
+          <AlertDialogTitle>放弃未保存的更改？</AlertDialogTitle>
+          <AlertDialogDescription className="flex flex-col gap-2 leading-5">
+            <span className="text-foreground">
+              {dirtyScopes.length > 0 && `${dirtyScopes.join('、')}尚未保存。`}
+              {subscriptionLogin.progress &&
+                '关闭设置会取消正在进行的订阅登录。'}
+            </span>
+            <span>已保存的密钥和端点、已完成的登录操作不会撤销。</span>
+          </AlertDialogDescription>
+          <AlertDialogFooter className="border-0 p-0">
+            <AlertDialogCancel asChild>
+              <Button type="button" variant="outline">
+                继续编辑
+              </Button>
+            </AlertDialogCancel>
+            <AlertDialogAction asChild>
+              <Button type="button" variant="destructive" onClick={close}>
+                放弃更改
+              </Button>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </WorkbenchDialog>
   );
 };
@@ -772,7 +891,11 @@ const ModelStatusBanner = ({ status }: { status: AiConfigStatus | null }) => {
     status?.isConfigured && provider && model
       ? `${aiProviderLabel(provider, status.customEndpoints)} · ${model}`
       : null;
-  const label = currentModel ?? '尚未配置';
+  const label = !status
+    ? '正在读取配置…'
+    : status.error
+      ? '配置异常'
+      : (currentModel ?? '尚未配置');
 
   return (
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted px-3 py-2 text-sm">
@@ -781,7 +904,7 @@ const ModelStatusBanner = ({ status }: { status: AiConfigStatus | null }) => {
           aria-hidden="true"
           className={cn(
             'size-[7px] shrink-0 rounded-full',
-            currentModel ? 'bg-success' : 'bg-neutral-dot',
+            currentModel && !status?.error ? 'bg-info' : 'bg-neutral-dot',
           )}
         />
         <span className="shrink-0 text-muted-foreground">当前生效：</span>
@@ -789,9 +912,11 @@ const ModelStatusBanner = ({ status }: { status: AiConfigStatus | null }) => {
           {label}
         </strong>
       </div>
-      <Badge variant={currentModel ? 'success' : 'secondary'}>
-        {currentModel ? 'Pi · 已就绪' : '待配置'}
-      </Badge>
+      {status && !status.error && (
+        <Badge variant={currentModel ? 'info' : 'secondary'}>
+          {currentModel ? 'Pi · 已配置' : '待配置'}
+        </Badge>
+      )}
     </div>
   );
 };

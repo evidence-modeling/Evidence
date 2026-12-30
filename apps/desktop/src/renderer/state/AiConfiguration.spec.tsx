@@ -44,8 +44,8 @@ describe('AI application shell', () => {
         <Retry />
       </AiConfigurationProvider>,
     );
-    const model = screen.getByRole('button', { name: '配置大模型' });
     const retryButton = await screen.findByRole('button', { name: '重试' });
+    const model = screen.getByRole('button', { name: '配置 AI：配置异常' });
     expect(model).toHaveTextContent('AI · 配置异常');
     fireEvent.click(retryButton);
     expect(model).toHaveTextContent('AI · 正在检测');

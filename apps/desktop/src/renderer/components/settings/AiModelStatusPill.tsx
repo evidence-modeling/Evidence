@@ -11,51 +11,35 @@ export const AiModelStatusPill = ({
 }) => {
   const ai = useAiConfiguration();
   if (!ai) return null;
-  const label = ai.readError
-    ? 'AI · 配置异常'
+  const model = ai.aiConfigured
+    ? (ai.status?.activeModelName ?? ai.status?.activeModelId)
+    : null;
+  const state = ai.readError
+    ? '配置异常'
     : ai.status === null
-      ? 'AI · 正在检测'
-      : ai.aiConfigured
-        ? (ai.status.activeModelName ?? ai.status.activeModelId)
-        : 'AI · 未配置';
-
-  if (compact) {
-    return (
-      <Button
-        type="button"
-        onClick={ai.openSettings}
-        aria-label={`配置大模型：${label}`}
-        title={`配置大模型：${label}`}
-        className="max-w-40 rounded-full border-border bg-background px-2.5 font-medium hover:bg-muted"
-        size="xs"
-      >
-        {ai.aiConfigured ? (
-          <span
-            aria-hidden="true"
-            className="size-1.5 shrink-0 rounded-full bg-success"
-          />
-        ) : null}
-        <span className="truncate">{label}</span>
-      </Button>
-    );
-  }
-
+      ? '正在检测'
+      : '未配置';
+  const action = `配置 AI：${model ?? state}`;
   return (
     <Button
       type="button"
-      size={size}
+      size={compact ? 'xs' : size}
       onClick={ai.openSettings}
-      aria-label="配置大模型"
-      title="打开 AI 模型服务设置"
-      className="max-w-48 rounded-md border-border px-2.5 font-medium hover:bg-muted"
+      aria-label={action}
+      title={action}
+      className={
+        compact
+          ? 'max-w-40 rounded-full border-border bg-background px-2.5 font-medium hover:bg-muted'
+          : 'max-w-48 rounded-md border-border px-2.5 font-medium hover:bg-muted'
+      }
     >
-      {ai.aiConfigured ? (
+      {model && (
         <span
           aria-hidden="true"
-          className="size-1.5 shrink-0 rounded-full bg-success"
+          className="size-1.5 shrink-0 rounded-full bg-info"
         />
-      ) : null}
-      <span className="truncate">{label}</span>
+      )}
+      <span className="truncate">{model ?? `AI · ${state}`}</span>
     </Button>
   );
 };

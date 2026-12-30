@@ -69,7 +69,7 @@ describe('AI model onboarding integration', () => {
     const send = screen.getByRole('button', { name: '发送' });
     expect(send).toBeDisabled();
     expect(screen.getByLabelText('业务场景')).toHaveValue('澄清付款条件');
-    fireEvent.click(screen.getByRole('button', { name: '配置 AI 模型' }));
+    fireEvent.click(screen.getByRole('button', { name: '配置 AI' }));
     expect(await screen.findByText(/没有可用模型/)).toBeVisible();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     act(() =>
@@ -96,7 +96,7 @@ describe('AI model onboarding integration', () => {
     });
     await showEngineering();
     expect(
-      screen.getByRole('button', { name: '配置大模型' }),
+      screen.getByRole('button', { name: '配置 AI：Flash Gateway' }),
     ).toHaveTextContent('Flash Gateway');
     expect(api.calls.open).toHaveLength(1);
     expect(api.calls.persistence).toEqual([]);
@@ -123,7 +123,7 @@ describe('AI model onboarding integration', () => {
     fireEvent.change(screen.getByRole('combobox'), {
       target: { value: 'AI Settings' },
     });
-    fireEvent.click(await screen.findByRole('option', { name: /配置大模型/ }));
+    fireEvent.click(await screen.findByRole('option', { name: /配置 AI/ }));
     expect(
       await screen.findByRole('dialog', { name: '设置' }),
     ).toHaveTextContent('当前生效：尚未配置');

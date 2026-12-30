@@ -207,13 +207,13 @@ export const commandDefinitions = {
     keywords: ['键盘快捷键'],
   },
   'view.settings': {
-    title: '打开工作台设置',
+    title: '打开设置',
     category: 'agent',
     keys: commandKeys.settings,
     scope: 'editing',
   },
   'ai-settings': {
-    title: '配置大模型 / AI Settings',
+    title: '配置 AI',
     category: 'agent',
     keywords: ['Pi', '模型', 'provider'],
   },

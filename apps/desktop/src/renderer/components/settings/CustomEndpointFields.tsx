@@ -1,7 +1,8 @@
-import { useId } from 'react';
+import { useEffect, useId } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  Badge,
   Button,
   Input,
   Label,
@@ -28,25 +29,30 @@ export function CustomEndpointFields({
   onSave,
   onTest,
   onCancel,
+  onDirtyChange,
 }: {
   endpoint: CustomProviderEndpoint | null;
   disabled: boolean;
   onSave: EndpointAction;
   onTest: EndpointAction;
   onCancel: () => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const id = useId();
   const {
     register,
     control,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors, isDirty, isSubmitting },
   } = useForm({
     defaultValues: customEndpointDefaults(endpoint),
     resolver: zodResolver(customEndpointFormSchema, undefined, {
       mode: 'sync',
     }),
   });
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
   const submit = (action: EndpointAction) =>
     handleSubmit(({ apiKey, ...endpoint }) => action(endpoint, apiKey));
   const messages = {
@@ -64,6 +70,12 @@ export function CustomEndpointFields({
         className="flex flex-col gap-3 rounded-md border border-border p-3"
       >
         <legend className="px-1 text-sm font-medium">自定义端点</legend>
+        <div className="flex items-center justify-between gap-2">
+          <p id={`${id}-scope`} className="text-xs text-muted-foreground">
+            仅保存当前端点和在此填写的密钥，立即生效。关闭设置不会撤销。
+          </p>
+          {isDirty && <Badge variant="warning">未保存</Badge>}
+        </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${id}-id`}>提供商 ID</Label>
@@ -182,6 +194,7 @@ export function CustomEndpointFields({
             type="button"
             size="sm"
             disabled={isSubmitting}
+            aria-describedby={`${id}-scope`}
             onClick={submit(onSave)}
           >
             保存端点

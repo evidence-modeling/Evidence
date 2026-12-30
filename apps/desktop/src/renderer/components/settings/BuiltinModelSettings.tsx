@@ -10,6 +10,7 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
   AlertDialogTrigger,
+  Badge,
   Button,
   Command,
   CommandEmpty,
@@ -28,6 +29,7 @@ import type {
   AiModelDescriptor,
   CustomProviderEndpoint,
 } from '@evidence/desktop-contracts/aiConfig';
+import { providerKeySchema } from '@evidence/desktop-contracts/aiConfigSchema';
 import { CustomEndpointFields } from './CustomEndpointFields';
 import { SubscriptionSettings } from './SubscriptionSettings';
 import type { SubscriptionLogin } from './useSubscriptionLogin';
@@ -41,6 +43,7 @@ import {
   builtinSettingsDefaults,
   modelThinkingLevel,
   type BuiltinSettingsValues,
+  type KeyDrafts,
 } from './settingsForms';
 
 export type EndpointEditor = CustomProviderEndpoint | 'new' | null;
@@ -125,8 +128,13 @@ export const BuiltinModelSettings = ({
   form,
   providerId,
   model,
+  modelDirty,
+  keyForm,
+  pendingKeys,
+  maskKey,
   endpointEditor,
   setEndpointEditor,
+  onEndpointDirtyChange,
 }: AiSettingsTabProps & {
   formId: string;
   busy: boolean;
@@ -137,6 +145,11 @@ export const BuiltinModelSettings = ({
   form: UseFormReturn<BuiltinSettingsValues>;
   providerId: string;
   model: AiModelDescriptor | undefined;
+  modelDirty: boolean;
+  keyForm: UseFormReturn<KeyDrafts>;
+  pendingKeys: string[];
+  maskKey: boolean;
+  onEndpointDirtyChange: (dirty: boolean) => void;
   endpointEditor: EndpointEditor;
   setEndpointEditor: (endpoint: EndpointEditor) => void;
 }) => {
@@ -146,14 +159,22 @@ export const BuiltinModelSettings = ({
   const [showKey, setShowKey] = useState(false);
   const keyPath = `apiKeys.${providerId}` as const;
   const { field: key, fieldState: keyState } = useController({
-    control: form.control,
+    control: keyForm.control,
     name: keyPath,
     defaultValue: '',
+    rules: {
+      validate: (value) =>
+        providerKeySchema.safeParse(value).success || '请输入有效的 API Key。',
+    },
   });
   const { field: level } = useController({
     control: form.control,
     name: 'thinkingLevel',
   });
+
+  useEffect(() => {
+    if (maskKey) setShowKey(false);
+  }, [maskKey]);
 
   // Confirmation can remove the trigger before or after the dialog exits.
   const focusWhenReady = (field: 'provider' | 'key') => {
@@ -201,16 +222,16 @@ export const BuiltinModelSettings = ({
     setAuthMode(null);
   };
   const clearKeyDraft = () => {
-    form.resetField(keyPath, { defaultValue: '' });
+    keyForm.resetField(keyPath, { defaultValue: '' });
     setShowKey(false);
   };
   const saveKey = (apiKey: string | null) =>
     run(
-      'key',
+      apiKey === null ? 'clear-key' : 'save-key',
       async () => {
         if (
           apiKey !== null &&
-          !(await form.trigger(keyPath, { shouldFocus: true }))
+          !(await keyForm.trigger(keyPath, { shouldFocus: true }))
         ) {
           return null;
         }
@@ -230,7 +251,7 @@ export const BuiltinModelSettings = ({
         ? '无法切换为 API Key 认证，请重试。'
         : apiKey === null
           ? '无法清除本机 API Key，请刷新配置后重试。'
-          : undefined,
+          : '无法保存 API Key，请重试。',
     );
   const removeEndpoint = () => {
     void run(
@@ -268,36 +289,27 @@ export const BuiltinModelSettings = ({
       },
       subscription ? '连接测试失败' : undefined,
     );
-  const apply = form.handleSubmit(
-    ({ providerId, modelId, thinkingLevel, apiKeys }) => {
-      if (!model || endpointEditor || busy) return;
-      return run(
-        null,
-        async () => {
-          const apiKey = useSubscription ? undefined : apiKeys[providerId];
-          if (apiKey?.trim())
-            onStatus(await api.saveProviderKey({ providerId, apiKey }));
-          const saved = await api.selectModel({
-            providerId,
-            modelId,
-            thinkingLevel:
-              model.thinkingLevels.length > 1
-                ? modelThinkingLevel(model.thinkingLevels, thinkingLevel)
-                : undefined,
-          });
-          onStatus(saved);
-          form.reset(builtinSettingsDefaults(saved));
-          for (const [id, value] of Object.entries(apiKeys)) {
-            if (id !== providerId && value)
-              form.setValue(`apiKeys.${id}`, value, { shouldDirty: true });
-          }
-          setShowKey(false);
-          return { tone: 'success', title: '已应用默认模型。' };
-        },
-        useSubscription ? '无法应用默认模型，请重试。' : undefined,
-      );
-    },
-  );
+  const apply = form.handleSubmit(({ providerId, modelId, thinkingLevel }) => {
+    if (!model || busy) return;
+    return run(
+      null,
+      async () => {
+        const saved = await api.selectModel({
+          providerId,
+          modelId,
+          thinkingLevel:
+            model.thinkingLevels.length > 1
+              ? modelThinkingLevel(model.thinkingLevels, thinkingLevel)
+              : undefined,
+        });
+        onStatus(saved);
+        form.reset(builtinSettingsDefaults(saved));
+        setShowKey(false);
+        return { tone: 'success', title: '已应用默认模型。' };
+      },
+      useSubscription ? '无法应用默认模型，请重试。' : undefined,
+    );
+  });
   const providerName = endpoint
     ? `「${endpoint.name}」`
     : ` ${aiProviderLabel(providerId, status.customEndpoints)} `;
@@ -323,6 +335,9 @@ export const BuiltinModelSettings = ({
         <p className="text-sm text-muted-foreground">{status.notice}</p>
       ) : null}
       <div className="flex flex-col gap-4 rounded-md border border-border p-3">
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          保存或清除密钥、保存或移除端点、登录或退出登录都立即生效。关闭设置不会撤销这些操作。
+        </p>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-provider`}>模型提供商</Label>
           <SelectField
@@ -336,6 +351,7 @@ export const BuiltinModelSettings = ({
             {providerOptions.map(({ providerId }) => (
               <SelectItem key={providerId} value={providerId}>
                 {aiProviderLabel(providerId, status.customEndpoints)}
+                {pendingKeys.includes(providerId) && ' · 密钥未保存'}
               </SelectItem>
             ))}
           </SelectField>
@@ -354,7 +370,7 @@ export const BuiltinModelSettings = ({
                     value={mode}
                     checked={authMode === mode}
                     onChange={() => {
-                      if (mode === 'subscription') clearKeyDraft();
+                      setShowKey(false);
                       setAuthMode(mode);
                     }}
                   />
@@ -379,7 +395,6 @@ export const BuiltinModelSettings = ({
             onLogin={() =>
               void subscriptionLogin.start(providerId, (saved) => {
                 const previous = form.getValues('modelId');
-                clearKeyDraft();
                 if (
                   saved.availableModels.some(
                     ({ provider, id }) =>
@@ -399,7 +414,6 @@ export const BuiltinModelSettings = ({
                 'logout',
                 async () => {
                   onStatus(await api.logoutSubscription(providerId));
-                  clearKeyDraft();
                   setAuthMode(null);
                   return { tone: 'success', title: '已退出订阅登录。' };
                 },
@@ -421,6 +435,9 @@ export const BuiltinModelSettings = ({
                 : credentials?.hasEnvKey
                   ? `已检测到 ${environment}，可直接测试。`
                   : '密钥按提供商单独保存。'}
+              {keyDraft &&
+                !authBlocked &&
+                ' 测试连接会使用输入的密钥，但不会保存。'}
               {status.credentialsPersisted
                 ? ''
                 : ' 系统密钥环不可用，密钥仅在本次运行中生效。'}
@@ -471,7 +488,9 @@ export const BuiltinModelSettings = ({
               <Button
                 type="button"
                 variant="outline"
+                aria-describedby={`${id}-key-hint`}
                 disabled={busy || !keyDraft.trim()}
+                loading={pending === 'save-key'}
                 onClick={() => void saveKey(keyDraft)}
               >
                 {switchingToKey ? '切换并保存 API Key' : '保存密钥'}
@@ -535,7 +554,10 @@ export const BuiltinModelSettings = ({
       >
         {models.length ? (
           <div className="flex flex-col gap-2">
-            <Label htmlFor={`${id}-model`}>默认模型</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor={`${id}-model`}>默认模型</Label>
+              {modelDirty && <Badge variant="warning">未保存</Badge>}
+            </div>
             <Command
               label="搜索模型"
               className="rounded-md border border-border"
@@ -672,13 +694,15 @@ export const BuiltinModelSettings = ({
               variant="outline"
               disabled={busy || !model}
               loading={pending === 'test'}
-              onClick={form.handleSubmit(({ modelId, providerId, apiKeys }) => {
+              onClick={form.handleSubmit(async ({ modelId, providerId }) => {
                 if (!model || busy) return;
+                if (!useSubscription && !(await keyForm.trigger(keyPath)))
+                  return;
                 return test(
                   modelId,
                   providerId,
                   undefined,
-                  useSubscription ? undefined : apiKeys[providerId],
+                  useSubscription ? undefined : keyDraft,
                   useSubscription,
                 );
               })}
@@ -694,24 +718,34 @@ export const BuiltinModelSettings = ({
           endpoint={endpointEditor === 'new' ? null : endpointEditor}
           disabled={busy}
           onCancel={() => setEndpointEditor(null)}
+          onDirtyChange={onEndpointDirtyChange}
           onTest={(draft, apiKey) =>
             test(
               draft.modelIds[0],
               draft.id,
               draft,
-              apiKey || form.getValues(`apiKeys.${draft.id}`),
+              apiKey || keyForm.getValues(`apiKeys.${draft.id}`),
             )
           }
           onSave={(draft, apiKey) =>
             run('endpoint', async () => {
               let saved = await api.saveCustomEndpoint(draft);
-              if (apiKey)
-                saved = await api.saveProviderKey({
-                  providerId: draft.id,
-                  apiKey,
-                });
+              if (apiKey) {
+                try {
+                  saved = await api.saveProviderKey({
+                    providerId: draft.id,
+                    apiKey,
+                  });
+                } catch {
+                  onStatus(saved);
+                  return {
+                    tone: 'destructive',
+                    title: '端点已保存，但密钥未保存。请重新保存端点。',
+                  };
+                }
+              }
               onStatus(saved);
-              selectProvider(draft.id, saved);
+              if (!modelDirty) selectProvider(draft.id, saved);
               setEndpointEditor(null);
               return { tone: 'success', title: '已保存自定义端点。' };
             })

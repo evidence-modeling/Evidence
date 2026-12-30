@@ -27,6 +27,7 @@ export const WorkbenchDialog = ({
   description,
   busy,
   headerAccessory,
+  closeLabel = '关闭',
   onClose,
   children,
 }: {
@@ -37,6 +38,7 @@ export const WorkbenchDialog = ({
   description: string;
   busy: boolean;
   headerAccessory?: ReactNode;
+  closeLabel?: string;
   onClose: () => void;
   children: ReactNode;
 }) => {
@@ -99,7 +101,7 @@ export const WorkbenchDialog = ({
               {headerAccessory}
               <DialogClose asChild>
                 <Button
-                  aria-label="关闭"
+                  aria-label={closeLabel}
                   disabled={busy}
                   size={size === 'settings' ? 'icon' : 'icon-xs'}
                   type="button"

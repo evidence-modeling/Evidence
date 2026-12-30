@@ -13,13 +13,13 @@ import {
 const startupModes = [
   {
     value: 'business',
-    label: '业务审阅（默认）',
-    description: '打开全景剧本和伴随画布。',
+    label: '业务视角',
+    description: '先阅读业务故事，按需查看依据。',
   },
   {
     value: 'engineering',
     label: '工程视角',
-    description: '保留属性与约束，在画布直接运行 HATEOAS 请求和负向用例。',
+    description: '在同一故事中核对字段、约束和 API。',
   },
 ] as const;
 
@@ -36,11 +36,11 @@ export function GeneralSettings({
     <>
       <SettingsSection
         title="工作台与通用"
-        description="设置项目保存位置、首页行为、工作台启动模式和桌面端更新。"
+        description="仅保存在本机。下次打开工作台时使用所选视角。"
         file="preferences.json"
       />
       <SettingsChoices
-        title="工作台启动模式"
+        title="启动视角"
         choices={startupModes}
         value={value.canvasLens}
         onChange={(canvasLens) => onChange({ ...value, canvasLens })}

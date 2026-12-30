@@ -75,7 +75,7 @@ evidence story --system --export
 
 - 确认拉取的模型支持 **Function Calling / Tool Calling**；
 - 协议必须选择 `openai-completions`，地址一般为 `http://127.0.0.1:11434/v1`；
-- 先在配置弹窗点击 **「测试连接」** 确认流式工具调用测试通过，再点击「保存并应用」。
+- 先在配置弹窗点击 **「测试连接」** 确认流式工具调用测试通过，单独保存密钥或端点后再点「保存默认模型」。
 
 ### 9. Cursor 或 Claude Desktop 看不到 `evidence-desktop` 工具
 

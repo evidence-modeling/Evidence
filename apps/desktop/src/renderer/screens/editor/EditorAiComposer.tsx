@@ -1238,7 +1238,7 @@ export const EditorAiComposer = ({
                   size="xs"
                   onClick={() => ai?.openSettings()}
                 >
-                  配置 AI 模型
+                  配置 AI
                 </Button>
               </div>
             )}

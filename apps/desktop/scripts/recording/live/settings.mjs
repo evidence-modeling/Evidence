@@ -19,7 +19,7 @@ export async function configure(dashboard, modelId = model) {
   await dialog.getByLabel('模型 ID（逗号分隔）').fill(modelId);
   await button(dialog, '保存端点').click();
   await dialog.getByRole('option', { name: modelId }).click();
-  await button(dialog, '保存并应用').click();
+  await button(dialog, '保存默认模型').click();
   await dialog.getByText('已应用默认模型。', { exact: true }).waitFor();
   await dialog.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
