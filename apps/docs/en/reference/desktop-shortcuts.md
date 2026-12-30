@@ -36,7 +36,7 @@ Use `Cmd/Ctrl+I` to focus the original text or `Cmd/Ctrl+N` to open New Project.
 | `←` / `→`                   | Previous or next step                  | Use in the story reading area. Trees and tab groups use their own arrow navigation.                                   |
 | `Cmd/Ctrl+Enter`            | Run through the selected step          | Focus the positive run panel outside text fields and tabs. This sends requests to the selected environment.           |
 
-In flow navigation, delete the last search character or press `Esc` to clear the query while keeping the type and readiness filters. **清除筛选** also resets those filters. Selecting a destination in a temporary pane moves focus to the story; canceling returns it to the opener.
+In engineering view, choose **筛选故事** next to search to filter by story type or readiness. Delete the last search character or press `Esc` to clear the query while keeping the filters. **清除筛选** also resets those filters. Selecting a destination in a temporary pane moves focus to the story; canceling returns it to the opener.
 
 Delivery and acceptance save together. Local preferences and the default model save separately. Closing checks all remaining drafts and does not roll back saved keys, endpoints or completed sign-ins.
 
