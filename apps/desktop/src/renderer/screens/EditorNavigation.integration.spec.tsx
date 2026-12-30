@@ -364,10 +364,16 @@ describe('EditorScreen stage navigation', () => {
         stepRef: `${story.id}#${story.steps[1]!.id}`,
       }),
     );
+    const input = screen.getByPlaceholderText('继续讲，或者告诉我哪里不对…');
+    const original = '先梳理正常流中的验收凭证';
+    fireEvent.change(input, { target: { value: original } });
     fireEvent.click(
       within(trial).getByRole('button', { name: '和 AI 一起续写异常分支' }),
     );
-    const input = screen.getByPlaceholderText('继续讲，或者告诉我哪里不对…');
+    expect(input).toHaveValue(original);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '替换原文' }));
+    });
     expect((input as HTMLTextAreaElement).value).toContain('交付请求');
     expect(api.calls.persistence).toHaveLength(0);
   });

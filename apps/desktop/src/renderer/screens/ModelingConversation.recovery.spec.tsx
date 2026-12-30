@@ -77,6 +77,7 @@ async function setup(
     ) => Promise<void>;
     editor?: WorkspaceEditor;
     selectFlow?: boolean;
+    submitEml?: boolean;
     startReplyLost?: boolean;
     snapshot?: 'blocked-read' | 'reject';
   } = {},
@@ -170,7 +171,11 @@ async function setup(
         target: { value: options.program },
       },
     );
-    fireEvent.click(composer.getByRole('button', { name: '预检（未保存）' }));
+    fireEvent.click(
+      composer.getByRole('button', {
+        name: options.submitEml ? '申请提交' : '预检（未保存）',
+      }),
+    );
   } else {
     type(startText);
     send();
@@ -286,6 +291,205 @@ it('restores a failed read-only startup from a snapshot without locking the next
     action: { kind: 'prompt', text: '核对原查询以外的另一项条件' },
   });
 });
+
+it.each(['preview', 'apply'] as const)(
+  'keeps the manual repair intent of a failed EML %s until explicit submission',
+  async (intent) => {
+    const root = await mkdtemp(join(tmpdir(), 'evidence-eml-repair-'));
+    let task: ModelingWorkbench | undefined;
+    let editor: WorkspaceEditor | undefined;
+    try {
+      await createWorkspace(root, createDesktopStoryFixture(), {
+        githubWorkflows: false,
+      });
+      const before = (await readWorkspaceSnapshot(root)).sourceDigest;
+      const workspace = await openEditor(root);
+      editor = workspace;
+      const program = `const d = Context("课程业务",{kind:"domain"})
+Party("溪桥课堂",{domain:missing})`;
+      const { composer, starts } = await setup('W', undefined, {
+        editor,
+        program,
+        submitEml: intent === 'apply',
+        async runEml(start, notify) {
+          task ??= await openModelingWorkbench(workspace, {
+            taskId: start.taskId,
+            notify,
+            authorize: () => ({
+              task: start.taskId,
+              client: 'desktop',
+              subject: 'fixture',
+              mode: 'W',
+              contexts: 'all',
+              createContexts: true,
+              expires: Number.MAX_SAFE_INTEGER,
+            }),
+          });
+          await task.run(start.turnId, start.action);
+        },
+      });
+      fireEvent.click(await composer.findByText('局部修正原工作稿'));
+      const repair = composer.getByRole('button', {
+        name: intent === 'preview' ? '修正并重新预检' : '修正并申请提交',
+      });
+      const find = composer.getByRole('textbox', { name: /精确查找/ });
+      fireEvent.change(find, { target: { value: 'domain' } });
+      fireEvent.change(composer.getByRole('textbox', { name: '替换为' }), {
+        target: { value: 'd' },
+      });
+      fireEvent.click(repair);
+      expect(composer.getByText(/只出现一次的原文/)).toBeVisible();
+      expect(starts).toHaveLength(1);
+      fireEvent.change(find, { target: { value: 'missing' } });
+      fireEvent.click(repair);
+      expect(starts[1]?.action).toEqual({
+        kind: 'repair',
+        intent,
+        edits: [{ find: 'missing', replace: 'd' }],
+      });
+      if (intent === 'preview') {
+        const submit = await composer.findByRole('button', {
+          name: '提交变更',
+        });
+        expect(submit).toBeEnabled();
+        expect(composer.getByText('预检差异 · 未保存')).toBeVisible();
+        expect(
+          composer.queryByRole('button', { name: '批准本次修改' }),
+        ).toBeNull();
+        expect(workspace.snapshot().canUndo).toBe(false);
+        expect((await readWorkspaceSnapshot(root)).sourceDigest).toBe(before);
+        expect(starts).toHaveLength(2);
+        fireEvent.click(
+          composer.getByRole('button', { name: '继续编辑工作稿' }),
+        );
+        const revised = program.replace('missing', 'd');
+        expect(
+          composer.getByRole('textbox', { name: 'EML 工作稿' }),
+        ).toHaveValue(revised);
+        fireEvent.click(composer.getByRole('button', { name: '关闭工具' }));
+        fireEvent.click(composer.getByRole('button', { name: '提交变更' }));
+        expect(starts[2]?.action).toMatchObject({
+          kind: 'eml',
+          intent: 'apply',
+          program: revised,
+          expectedBase: { revision: 0 },
+        });
+      }
+      expect(
+        await composer.findByRole('region', { name: '已保存版本 1' }),
+      ).toBeVisible();
+      expect(workspace.snapshot().canUndo).toBe(true);
+      expect(
+        (await readWorkspaceSnapshot(root)).document.entities,
+      ).toContainEqual(expect.objectContaining({ label: '溪桥课堂' }));
+    } finally {
+      await task?.close();
+      await editor?.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+it('does not offer to repair an outdated EML draft after further edits', async () => {
+  const { composer, publish, starts } = await setup('W', undefined, {
+    program: 'FindContext("草稿")',
+  });
+  publish({ kind: 'task.blocked', reason: 'invalid' }, blocked);
+  fireEvent.click(
+    await composer.findByRole('button', { name: '继续编辑工作稿' }),
+  );
+  const revised = 'FindContext("已修正")';
+  fireEvent.change(composer.getByRole('textbox', { name: 'EML 工作稿' }), {
+    target: { value: revised },
+  });
+  fireEvent.click(composer.getByRole('button', { name: '关闭工具' }));
+  expect(composer.queryByText('局部修正原工作稿')).toBeNull();
+  expect(composer.queryByRole('button', { name: '提交变更' })).toBeNull();
+  fireEvent.click(composer.getByRole('button', { name: '继续编辑工作稿' }));
+  expect(composer.getByRole('textbox', { name: 'EML 工作稿' })).toHaveValue(
+    revised,
+  );
+  expect(starts).toHaveLength(1);
+});
+
+it.each(['preview', 'apply'] as const)(
+  'restores a W task with EML %s intent without replaying or inventing a write',
+  async (emlIntent) => {
+    const handle = 'editor';
+    const taskId = crypto.randomUUID();
+    sessionStorage.setItem(
+      `modeling-task:${handle}`,
+      JSON.stringify({ id: taskId, mode: 'W' }),
+    );
+    const base = { revision: 0, digest: 'a'.repeat(64) };
+    const turnId = crypto.randomUUID();
+    const envelope = { version: 1, base, taskId, turnId } as const;
+    const operationId = crypto.randomUUID();
+    const proposal = {
+      operationId,
+      base,
+      expires: Date.now() + 60_000,
+      proposalRef: { kind: 'proposal', id: 'eml-approval' },
+      digest: 'b'.repeat(64),
+      diff: [],
+      impact: [],
+    } as const;
+    const events = [
+      { ...envelope, sequence: 1, kind: 'task.started', mode: 'W', emlIntent },
+      {
+        ...envelope,
+        sequence: 2,
+        kind: 'task.blocked',
+        ...(emlIntent === 'apply'
+          ? { reason: 'approval', operationId, proposal }
+          : { reason: 'denied', code: 'workspace.uncertain' }),
+      },
+      { ...envelope, sequence: 3, ...blocked },
+    ];
+    const request = vi.fn().mockResolvedValue({
+      sessionId: handle,
+      data: { taskId, sequence: 3, active: false, revision: 0, events },
+    });
+    const decideModeling = vi.fn().mockResolvedValue(true);
+    const scope: ConversationScope = {
+      handle,
+      connected: true,
+      revision: 0,
+      steps: [],
+      projects: { request, onRuntimeEvent: () => vi.fn(), decideModeling },
+      stepAttribute: () => undefined,
+      sourceAttribute: () => undefined,
+      storyFiltered: false,
+      onSourceFilter: vi.fn(),
+      onLocate: vi.fn(),
+    };
+    const { result } = renderHook(() =>
+      useModelingConversation(scope, 'R', vi.fn()),
+    );
+    await waitFor(() => expect(result.current.latest).toBe(turnId));
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      handle,
+      'modeling.snapshot',
+      { taskId },
+    );
+    expect(decideModeling).not.toHaveBeenCalled();
+    expect(result.current.unknown).toBe(false);
+    expect(result.current.emlPrechecked).toBe(false);
+    expect(result.current.repairIntent).toBeUndefined();
+    if (emlIntent === 'apply') {
+      expect(result.current.approvalCurrent).toBe(true);
+      await act(() => result.current.decide(true));
+      expect(decideModeling).toHaveBeenCalledExactlyOnceWith(handle, taskId, {
+        proposalRef: proposal.proposalRef,
+        digest: proposal.digest,
+        approved: true,
+      });
+    } else {
+      expect(result.current.approvalCurrent).toBe(false);
+      expect(result.current.unavailable).toBe(false);
+    }
+  },
+);
 
 it.each(['directly', 'after replay', 'after what-if'] as const)(
   'prechecks a revised complete EML draft %s in a fresh task without submitting',
@@ -413,6 +617,43 @@ Assign(editor,writer)`;
     }
   },
 );
+
+it('requires a choice before replacing user input with a candidate and drops stale offers', async () => {
+  const { composer, input, type, publish, starts } = await setup('W');
+  const candidate = '买方负责验收';
+  publish(
+    {
+      kind: 'task.blocked',
+      reason: 'facts',
+      questions: ['由谁负责验收？'],
+      candidates: [candidate],
+    },
+    blocked,
+  );
+  const original = '还需核实合同原件';
+  type(original);
+  fireEvent.click(await composer.findByRole('button', { name: candidate }));
+  expect(input).toHaveValue(original);
+  expect(composer.getByRole('button', { name: '发送' })).toBeDisabled();
+  fireEvent.click(composer.getByRole('button', { name: '保留原文' }));
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue(original);
+  fireEvent.click(composer.getByRole('button', { name: candidate }));
+  fireEvent.click(composer.getByRole('radio', { name: '仅讨论' }));
+  expect(composer.queryByRole('button', { name: '替换原文' })).toBeNull();
+  expect(input).toHaveValue(original);
+  fireEvent.click(composer.getByRole('radio', { name: '编辑模型' }));
+  fireEvent.click(composer.getByRole('button', { name: candidate }));
+  fireEvent.click(composer.getByRole('button', { name: '替换原文' }));
+  expect(input).toHaveValue(candidate);
+  expect(input).toHaveFocus();
+  await act(async () => {
+    type(`${candidate}，仓库复核`);
+    fireEvent.click(composer.getByRole('radio', { name: '仅讨论' }));
+  });
+  expect(input).toHaveValue(`${candidate}，仓库复核`);
+  expect(starts).toHaveLength(1);
+});
 
 it('explains why a supplemental question cannot continue outside its original mode', async () => {
   const { composer, publish, starts } = await setup('W');
@@ -585,8 +826,10 @@ it('takes back the original write request without overwriting a draft or sending
   recover();
   expect(input).toHaveValue('另一个还没写完的问题');
   expect(starts).toHaveLength(1);
-  type('');
+  fireEvent.click(composer.getByRole('button', { name: '保留原文' }));
+  expect(input).toHaveValue('另一个还没写完的问题');
   recover();
+  fireEvent.click(composer.getByRole('button', { name: '替换原文' }));
   expect(input).toHaveValue(startText);
   expect(input).toHaveFocus();
   expect(starts).toHaveLength(1);

@@ -19,6 +19,7 @@ const workspaceUnavailable = '暂时无法核实工作区状态';
 const resultByCode: Record<string, string> = {
   selection_conflict: '当前选区和原请求指向的内容不同。',
   'selection.stale': '原选区已不可用。',
+  'eml.baseline_changed': '模型版本已变化，请重新预检工作稿。',
   'review.revision_stale': staleVersion,
   'review.target_stale': '原审阅对象已不可用。请从模型重新打开需要审阅的内容。',
   'review.scope_changed': '审阅范围已变化。请从当前对象重新发起任务。',
@@ -209,12 +210,15 @@ function FactQuestions({
 function LocalRepair({ chat }: { chat: ModelingConversationState }) {
   const [repair, setRepair] = useState({ find: '', replace: '' });
   const fieldId = useId();
+  const intent = chat.repairIntent;
+  if (!intent) return null;
+  const preview = intent === 'preview';
   return (
     <details>
       <summary className="min-h-6 cursor-pointer">局部修正原工作稿</summary>
       <div className="mt-2 space-y-2">
         <label htmlFor={`${fieldId}-find`} className="block">
-          精确查找
+          原文（精确查找）
         </label>
         <textarea
           id={`${fieldId}-find`}
@@ -239,13 +243,22 @@ function LocalRepair({ chat }: { chat: ModelingConversationState }) {
             setRepair({ ...repair, replace: event.target.value })
           }
         />
-        <Button
-          size="sm"
-          disabled={chat.unavailable || !repair.find}
-          onClick={() => chat.begin({ kind: 'repair', edits: [repair] })}
-        >
-          应用局部修正
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p id={`${fieldId}-effect`} className="text-xs text-muted-foreground">
+            {preview ? '不会写入模型' : '提交后可能需要批准。'}
+          </p>
+          <Button
+            size="sm"
+            type="button"
+            aria-describedby={`${fieldId}-effect`}
+            disabled={chat.unavailable || !repair.find}
+            onClick={() =>
+              chat.begin({ kind: 'repair', intent, edits: [repair] })
+            }
+          >
+            {preview ? '修正并重新预检' : '修正并申请提交'}
+          </Button>
+        </div>
       </div>
     </details>
   );
@@ -282,15 +295,10 @@ function BlockedNotice({
   const canRepair =
     latest &&
     engineering &&
-    chat.canContinue &&
     !chat.unavailable &&
     !turn.saved &&
-    !proposal &&
-    chat.sameSelection &&
-    chat.mode === 'W' &&
-    editableDraft &&
-    blocked.base.revision === chat.scope.revision &&
-    reason === 'invalid';
+    blocked === turn.blocked &&
+    !!chat.repairIntent;
   const recovery =
     latest && !unknown && blocked === turn.blocked ? chat.recovery : undefined;
   let notice = resultByReason[reason];
@@ -302,7 +310,10 @@ function BlockedNotice({
   else if (code && Object.hasOwn(resultByCode, code))
     notice = resultByCode[code];
   else if (reason === 'invalid' && latest && editableDraft)
-    notice = 'EML 工作稿未通过检查。';
+    notice =
+      chat.repairIntent === 'preview'
+        ? 'EML 工作稿预检未通过。'
+        : 'EML 工作稿未通过检查。';
 
   return (
     <section
@@ -349,7 +360,11 @@ function BlockedNotice({
           {liveProposal && (
             <>
               {!chat.approvalScopeCurrent ? (
-                <p>请回到原来的审阅范围，或拒绝这项修改。</p>
+                <p>
+                  {editableDraft
+                    ? '工作稿的范围已变化。请拒绝本次修改，再重新预检。'
+                    : '请回到原来的审阅范围，或拒绝这项修改。'}
+                </p>
               ) : null}
               <div className="flex flex-wrap justify-end gap-2">
                 <Button
@@ -655,14 +670,21 @@ export function modelingRenderers(
               (turn.blocked.reason === 'facts' &&
                 chat.canContinue &&
                 turn.blocked.base.revision === chat.scope.revision)) ? (
-            <Button
-              className="mt-2"
-              variant="outline"
-              size="xs"
-              onClick={onEditDraft}
-            >
-              继续编辑工作稿
-            </Button>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Button variant="outline" size="xs" onClick={onEditDraft}>
+                继续编辑工作稿
+              </Button>
+              {chat.emlPrechecked && !!turn.preview?.diff.length && (
+                <>
+                  <Button size="xs" onClick={chat.submitPrecheckedEml}>
+                    提交变更
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    提交后才会写入模型。
+                  </p>
+                </>
+              )}
+            </div>
           ) : null;
         default:
           return null;

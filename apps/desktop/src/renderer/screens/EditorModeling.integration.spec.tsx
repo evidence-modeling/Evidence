@@ -105,6 +105,69 @@ describe('modeling conversation', () => {
   afterEach(() => {
     sessionStorage.removeItem('modeling-task:editor');
   });
+  it('restores only the matching step’s EML after navigation and requires a fresh preview', async () => {
+    const model = createDesktopStoryFixture();
+    const primary = model.stories[0]!;
+    model.stories.push({
+      ...structuredClone(primary),
+      id: 'alternate',
+      title: '另一条采购故事',
+    });
+    const api = readyProject(model);
+    const modeling = spyModelingRequests(api);
+    render(<EditorScreen rootPath="/models/procurement" />);
+    await selectCanvasFlow();
+    const region = composer();
+    const selectStep = async (number: number) => {
+      const step = await waitFor(() => {
+        const element = screen
+          .getByRole('region', { name: '业务故事' })
+          .querySelector<HTMLElement>(`[data-story-step="${number}"]`);
+        assert(element);
+        return element;
+      });
+      if (!step.hasAttribute('aria-current'))
+        fireEvent.click(step.querySelector('[data-story-step-toggle]')!);
+      await waitFor(() => expect(step).toHaveAttribute('aria-current', 'step'));
+    };
+    const openDraft = async () => {
+      fireEvent.keyDown(region.getByRole('button', { name: '工具' }), {
+        key: 'Enter',
+      });
+      fireEvent.click(
+        await screen.findByRole('menuitem', { name: 'EML 工作稿' }),
+      );
+      return region.findByRole('textbox', { name: 'EML 工作稿' });
+    };
+    await selectStep(2);
+    fireEvent.click(region.getByRole('radio', { name: '编辑模型' }));
+    const program = 'evidence 差异单\n  quantity: integer\n';
+    fireEvent.change(await openDraft(), { target: { value: program } });
+    await selectStep(3);
+    const third = await openDraft();
+    expect(third).toHaveValue('');
+    fireEvent.change(third, { target: { value: 'evidence 签收单' } });
+    await selectCanvasFlow(/另一条采购故事/);
+    await selectStep(2);
+    expect(await openDraft()).toHaveValue('');
+    await selectCanvasFlow();
+    await selectStep(2);
+    expect(await openDraft()).toHaveValue(program);
+    expect(region.getByText(/已恢复这一步的工作稿/)).toBeVisible();
+    expect(region.getByRole('button', { name: '申请提交' })).toBeDisabled();
+    expect(modeling.starts).toHaveLength(0);
+    fireEvent.click(region.getByRole('button', { name: '预检工作稿' }));
+    await waitFor(() => expect(modeling.starts).toHaveLength(1));
+    expect(modeling.starts[0]).toMatchObject({
+      mode: 'W',
+      selection: {
+        flowId: primary.id,
+        stepRef: canonicalStepRef(primary.id, primary.steps[1]!.id),
+      },
+      action: { kind: 'eml', intent: 'preview', program },
+    });
+  });
+
   it('keeps the literal composer tokens and sends the current story selection through modeling.start', async () => {
     const { modeling, modelDocument } = await openEditor();
     const story = modelDocument.stories[0]!;
@@ -401,10 +464,14 @@ describe('modeling conversation', () => {
       });
       const chosen = choice === '候选回答';
       const text = chosen ? '从确认日开始' : '从签收次日开始';
+      if (chosen) fireEvent.change(input, { target: { value: '另一个问题' } });
       fireEvent.click(
         await region.findByRole('button', { name: chosen ? text : '自己填写' }),
       );
-      if (!chosen) fireEvent.change(input, { target: { value: text } });
+      if (chosen) {
+        expect(input).toHaveValue('另一个问题');
+        fireEvent.click(region.getByRole('button', { name: '替换原文' }));
+      } else fireEvent.change(input, { target: { value: text } });
       expect(input).toHaveValue(text);
       fireEvent.click(prose.getByRole('button', { name: '上一句' }));
       expect(region.getByText(/交付请求 · 第 2 步/)).toBeVisible();

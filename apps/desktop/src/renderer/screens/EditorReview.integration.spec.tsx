@@ -48,6 +48,7 @@ function publishEvents(
   { taskId, turnId, handle }: ModelingRequestSpy['starts'][number],
   revision: number,
   events: readonly LocalEvent[],
+  offset = 0,
 ) {
   const base = { revision, digest: 'a'.repeat(64) };
   act(() =>
@@ -62,7 +63,7 @@ function publishEvents(
             taskId,
             turnId,
             base,
-            sequence: index + 1,
+            sequence: offset + index + 1,
           },
         },
       }),
@@ -96,16 +97,18 @@ async function setup(model = createDesktopStoryFixture()) {
   render(<EditorScreen rootPath="/models/procurement" />);
   await readyCanvas();
   chooseWorkbenchAction('工程视角');
+  await screen.findByRole('button', { name: '返回业务视角' });
   const card = async (name: string) =>
     within(await screen.findByRole('article', { name }));
   const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
   const input = composer.getByRole('textbox', { name: '业务场景' });
-  const publish = (index: number, events: readonly LocalEvent[]) =>
+  const publish = (index: number, events: readonly LocalEvent[], offset = 0) =>
     publishEvents(
       emit,
       requests.starts[index]!,
       api.agentMock.liveModel()!.revision,
       events,
+      offset,
     );
   const finish = (
     index: number,
@@ -181,7 +184,7 @@ it('sends questions read-only and applies an explicit natural-language correctio
   expect(assumption.getByText('待确认（发版卡口）')).toBeVisible();
 });
 
-it('discards the previous target’s unsent correction when switching assumptions', async () => {
+it('isolates unsent corrections when switching assumptions and restores the original on return', async () => {
   const { requests, card, composer, input, selection, revision } =
     await setup();
   fireEvent.click(
@@ -194,6 +197,14 @@ it('discards the previous target’s unsent correction when switching assumption
   expect(input).toHaveValue('');
   fireEvent.click(composer.getByRole('button', { name: '按此修订' }));
   expect(requests.starts).toHaveLength(0);
+  fireEvent.click(
+    (await card(firstName)).getByRole('button', { name: '继续讨论' }),
+  );
+  expect(input).toHaveValue(correction);
+  fireEvent.click(
+    (await card(secondName)).getByRole('button', { name: '继续讨论' }),
+  );
+  expect(input).toHaveValue('');
   fireEvent.click(
     (await card(secondName)).getByRole('button', {
       name: `采用「${alternative}」`,
@@ -349,8 +360,24 @@ it.each(['W', 'R'] as const)(
     fireEvent.click(await fields.findByRole('button', { name: '交付数量' }));
     const derive = await fields.findByRole('button', { name: 'AI 设为派生' });
     await waitFor(() => expect(derive).toBeEnabled());
-    fireEvent.click(derive);
     const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
+    const original = '仍在确认是否需要派生';
+    const input = composer.getByRole('textbox', { name: '业务场景' });
+    if (mode === 'W') fireEvent.change(input, { target: { value: original } });
+    fireEvent.click(derive);
+    if (mode === 'W') {
+      expect(input).toHaveValue(original);
+      expect(composer.getByRole('radio', { name: '仅讨论' })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      );
+      fireEvent.click(composer.getByRole('button', { name: '保留原文' }));
+      expect(composer.queryByRole('button', { name: '退出审阅' })).toBeNull();
+      expect(input).toHaveValue(original);
+      fireEvent.click(derive);
+      fireEvent.click(composer.getByRole('button', { name: '替换原文' }));
+      expect(input).not.toHaveValue(original);
+    }
     if (mode === 'R')
       fireEvent.click(composer.getByRole('radio', { name: '仅讨论' }));
     fireEvent.click(composer.getByRole('button', { name: '发送' }));
@@ -629,14 +656,12 @@ it.each([false, true])(
 );
 
 it('keeps submitted opinions without a commit receipt, then removes only the committed batch', async () => {
-  const { requests, composer, publish } = await setup(
+  const { requests, composer, input, publish } = await setup(
     createReadyChainStoryFixture(),
   );
-  const reading = within(
-    await screen.findByRole('region', { name: '业务故事' }),
-  );
   const opinion = '交付日期按签字后的第二个工作日计算。';
-  fireEvent.click(await reading.findByRole('button', { name: '添加修改意见' }));
+  fireEvent.click(await screen.findByRole('button', { name: '添加修改意见' }));
+  const reading = within(screen.getByRole('region', { name: '业务故事' }));
   fireEvent.change(reading.getByRole('textbox'), {
     target: { value: opinion },
   });
@@ -645,8 +670,17 @@ it('keeps submitted opinions without a commit receipt, then removes only the com
     await selectStoryTool('修改意见');
     return within(await screen.findByRole('dialog', { name: '修改意见' }));
   };
+  fireEvent.change(input, { target: { value: '另一份修改还没写完' } });
   let queue = await openComments();
   fireEvent.click(queue.getByRole('button', { name: '生成 AI 修订草稿' }));
+  fireEvent.click(await composer.findByRole('button', { name: '保留原文' }));
+  expect(input).toHaveValue('另一份修改还没写完');
+  expect(composer.queryByText('发送后按原始意见修订')).toBeNull();
+  expect(requests.starts).toHaveLength(0);
+  queue = await openComments();
+  expect(await queue.findByText(opinion)).toBeVisible();
+  fireEvent.click(queue.getByRole('button', { name: '生成 AI 修订草稿' }));
+  fireEvent.click(await composer.findByRole('button', { name: '替换原文' }));
   fireEvent.click(composer.getByRole('button', { name: '发送' }));
   await waitFor(() => expect(requests.starts).toHaveLength(1));
   publish(0, [
@@ -713,6 +747,130 @@ it('retries a failed review question under its original read-only target', async
     selection: original.selection,
     action: original.action,
   });
+});
+
+it('starts a new task with only the EML text after a new conversation and removes the draft on commit', async () => {
+  const { requests, composer, publish, finish } = await setup();
+  const program = 'evidence 差异单';
+  const openDraft = async () => {
+    fireEvent.keyDown(composer.getByRole('button', { name: '工具' }), {
+      key: 'Enter',
+    });
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'EML 工作稿' }),
+    );
+    return composer.findByRole('textbox', { name: 'EML 工作稿' });
+  };
+  fireEvent.click(await composer.findByRole('radio', { name: '编辑模型' }));
+  fireEvent.change(await openDraft(), { target: { value: program } });
+  fireEvent.click(composer.getByRole('button', { name: '预检（未保存）' }));
+  await waitFor(() => expect(requests.starts).toHaveLength(1));
+  finish(0);
+  fireEvent.keyDown(composer.getByRole('button', { name: '会话菜单' }), {
+    key: 'Enter',
+  });
+  fireEvent.click(await screen.findByRole('menuitem', { name: '新对话' }));
+  expect(await openDraft()).toHaveValue(program);
+  expect(composer.getByRole('button', { name: '申请提交' })).toBeDisabled();
+  expect(requests.starts).toHaveLength(1);
+  fireEvent.click(composer.getByRole('button', { name: '预检工作稿' }));
+  await waitFor(() => expect(requests.starts).toHaveLength(2));
+  expect(requests.starts[1]?.taskId).not.toBe(requests.starts[0]?.taskId);
+  expect(requests.starts[1]?.action).toEqual({
+    kind: 'eml',
+    program,
+    intent: 'preview',
+  });
+  publish(1, [
+    { kind: 'task.started', mode: 'W' },
+    {
+      kind: 'draft.checked',
+      operationId: crypto.randomUUID(),
+      diff: [],
+      gaps: [],
+      impact: [],
+      requiredApprovals: [],
+    },
+    {
+      kind: 'task.finished',
+      status: 'completed',
+      saved: false,
+      verified: true,
+    },
+  ]);
+  expect(await openDraft()).toHaveValue(program);
+  fireEvent.click(composer.getByRole('button', { name: '申请提交' }));
+  await waitFor(() => expect(requests.starts).toHaveLength(3));
+  expect(requests.starts[2]?.action).toMatchObject({
+    kind: 'eml',
+    program,
+    intent: 'apply',
+  });
+  publish(
+    2,
+    [
+      { kind: 'task.started', mode: 'W' },
+      {
+        kind: 'model.committed',
+        operationId: crypto.randomUUID(),
+        checkpoint: { kind: 'checkpoint', id: 'committed-eml' },
+        changes: [{ kind: 'story', id: 'revised-story' }],
+        checks: [],
+      },
+      {
+        kind: 'task.finished',
+        status: 'completed',
+        saved: true,
+        verified: true,
+      },
+    ],
+    requests.starts[1]?.taskId === requests.starts[2]?.taskId ? 3 : 0,
+  );
+  expect(await openDraft()).toHaveValue('');
+});
+
+it('does not restore a pending EML approval on returning to its step', async () => {
+  const { api, requests, composer, publish, revision } = await setup();
+  const decide = vi.spyOn(api.projects, 'decideModeling');
+  fireEvent.click(await composer.findByRole('radio', { name: '编辑模型' }));
+  fireEvent.click(await screen.findByRole('button', { name: '下一步' }));
+  const reading = within(screen.getByRole('region', { name: '业务故事' }));
+  fireEvent.keyDown(composer.getByRole('button', { name: '工具' }), {
+    key: 'Enter',
+  });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'EML 工作稿' }));
+  fireEvent.change(composer.getByRole('textbox', { name: 'EML 工作稿' }), {
+    target: { value: 'evidence 差异单' },
+  });
+  fireEvent.click(composer.getByRole('button', { name: '申请提交' }));
+  await waitFor(() => expect(requests.starts).toHaveLength(1));
+  const operationId = crypto.randomUUID();
+  publish(0, [
+    { kind: 'task.started', mode: 'W' },
+    {
+      kind: 'task.blocked',
+      reason: 'approval',
+      operationId,
+      proposal: {
+        operationId,
+        proposalRef: { kind: 'proposal', id: 'pending-eml' },
+        digest: 'b'.repeat(64),
+        base: { revision, digest: 'a'.repeat(64) },
+        expires: Date.now() + 60000,
+        diff: [],
+        impact: [],
+      },
+    },
+    { kind: 'task.finished', status: 'blocked', saved: false, verified: false },
+  ]);
+  const approve = { name: '批准本次修改' };
+  expect(await composer.findByRole('button', approve)).toBeEnabled();
+  fireEvent.click(reading.getByRole('button', { name: '上一步' }));
+  fireEvent.click(reading.getByRole('button', { name: '下一步' }));
+  expect(composer.getByRole('button', approve)).toBeDisabled();
+  expect(composer.getByRole('button', { name: '拒绝本次修改' })).toBeEnabled();
+  expect(composer.getByText(/拒绝本次修改，再重新预检/)).toBeVisible();
+  expect(decide).not.toHaveBeenCalled();
 });
 
 it('keeps an approval actionable after collapsing and reopening the conversation', async () => {

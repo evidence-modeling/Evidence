@@ -94,6 +94,7 @@ type LocalTurn = {
   id: string;
   mode: Task['mode'];
   onResult?: ReviewPromptRequest['onResult'];
+  onEmlCommitted?: () => void;
   committed?: boolean;
   readAfterSave?: boolean;
 };
@@ -144,6 +145,7 @@ function continuationScope(
 }
 
 type Action = ModelingWorkbenchAction;
+type EmlDraft = Pick<Extract<Action, { kind: 'eml' }>, 'program' | 'intent'>;
 type Request = {
   id: string;
   kind: Action['kind'];
@@ -159,7 +161,7 @@ function describe(action: Action, steps: ConversationScope['steps']) {
         ? '预检 EML 工作稿'
         : '申请提交 EML 工作稿';
     case 'repair':
-      return '局部修正工作稿';
+      return action.intent === 'preview' ? '修正并重新预检' : '修正并申请提交';
     case 'undo':
       return '撤销本次修改';
     case 'replay':
@@ -309,7 +311,7 @@ function transcript(
       group,
       busy && id === latest,
       hasDraft && id === latest,
-      request?.kind === 'eml' && id === latest,
+      (request?.kind === 'eml' || request?.kind === 'repair') && id === latest,
     );
     turns.set(id, turn);
     if (request)
@@ -329,6 +331,12 @@ export function useModelingConversation(
   initialMode: Task['mode'],
   open: () => void,
   engineering = true,
+  emlEditor?: {
+    program: string;
+    setProgram(value: string): void;
+    restored?: boolean;
+    onCommitted?(program: string): void;
+  },
 ) {
   const {
     handle,
@@ -393,12 +401,17 @@ export function useModelingConversation(
     setBusinessEdit(undefined);
   }, []);
   useLayoutEffect(discardBusinessEdit, [businessScopeKey, discardBusinessEdit]);
-  const submittedEml = useRef<{
-    taskId: string;
-    turnId: string;
-    program: string;
-    factsRevision?: number;
-  }>(undefined);
+  const submittedEml = useRef<
+    EmlDraft & {
+      taskId: string;
+      turnId: string;
+      factsRevision?: number;
+    }
+  >(undefined);
+  // Going back to an earlier selection restores text, not the old precheck.
+  useLayoutEffect(() => {
+    submittedEml.current = undefined;
+  }, [handle, selection?.flowId, selection?.stepRef, graphKey, viewedReview]);
   const streamRef = useRef<ModelingEventStream>({
     taskId: task?.id ?? '',
     sequence: 0,
@@ -422,10 +435,10 @@ export function useModelingConversation(
     selection: ConversationScope['selection'];
     mode: Task['mode'];
   }>();
-  const discardRecoveryDraft = useCallback(
-    () => setRecoveryDraft(undefined),
-    [],
-  );
+  const discardInputOffer = useCallback(() => {
+    setSupplement(undefined);
+    setRecoveryDraft(undefined);
+  }, []);
   function clearDraft() {
     if (streamRef.current.draft) {
       streamRef.current = { ...streamRef.current, draft: undefined };
@@ -509,6 +522,7 @@ export function useModelingConversation(
       )
         return;
       turn.committed = true;
+      turn.onEmlCommitted?.();
       live.current.onModelCommitted?.(event);
     };
     const refresh = async (id: string) => {
@@ -675,8 +689,16 @@ export function useModelingConversation(
   const proposalStale = !!card && card.base.revision !== revision;
   const proposal = proposalExpired || proposalStale ? undefined : card;
   const request = requests.at(-1);
+  const recoveredStart = !request
+    ? stream.events.findLast(
+        (event): event is TurnEvent<'task.started'> =>
+          event.kind === 'task.started' && event.turnId === latest,
+      )
+    : undefined;
   const mayWrite =
-    request?.id === latest ? request?.mayWrite : task?.mode === 'W';
+    request && request.id === latest
+      ? request.mayWrite
+      : task?.mode === 'W' && recoveredStart?.emlIntent !== 'preview';
   const hasOperationRef = !!active?.blockers.some(
     (block) => block.operationRef,
   );
@@ -749,12 +771,15 @@ export function useModelingConversation(
     (!task.context?.review || !!continuation) &&
     (!viewedReview || viewedReview === task.reviewKey);
   const canContinue = bound && !unknown && !missingReceipt;
+  const isManualEml = request?.kind === 'eml' || request?.kind === 'repair';
   const approvalScopeCurrent =
     canContinue &&
+    (!isManualEml || submittedEml.current?.turnId === latest) &&
     (!readingSelection ||
       sameReviewSelection(task?.selection, readingSelection));
   const approvalCurrent =
     !!proposal &&
+    mayWrite &&
     approvalScopeCurrent &&
     !busy &&
     !deciding &&
@@ -774,7 +799,37 @@ export function useModelingConversation(
   const emlFactsOwner = submitted?.taskId === task?.id ? submitted : undefined;
   const emlNeedsFacts = bound && emlFactsOwner?.factsRevision === revision;
   function canPrecheckEml(program: string) {
-    return !emlNeedsFacts || program.trim() !== emlFactsOwner?.program;
+    return !emlNeedsFacts || program.trim() !== emlFactsOwner?.program.trim();
+  }
+  const currentEml =
+    engineering &&
+    canContinue &&
+    mode === 'W' &&
+    emlFactsOwner &&
+    emlFactsOwner.turnId === latest &&
+    emlFactsOwner.program === emlEditor?.program
+      ? emlFactsOwner
+      : undefined;
+  const emlPrechecked =
+    currentEml?.intent === 'preview' &&
+    active?.finished?.status === 'completed' &&
+    !active.saved &&
+    !blocker &&
+    active.preview?.base.revision === revision;
+  const repairIntent =
+    blocker?.reason === 'invalid' && blocker.base.revision === revision
+      ? currentEml?.intent
+      : undefined;
+  function canApplyEml(program: string) {
+    return (
+      !emlNeedsFacts &&
+      (!emlEditor?.restored ||
+        (emlPrechecked && currentEml.program === program))
+    );
+  }
+  function submitPrecheckedEml() {
+    if (!emlPrechecked || !active.preview?.diff.length) return;
+    begin({ kind: 'eml', intent: 'apply', program: currentEml.program });
   }
   const recheck =
     factsStale ||
@@ -853,6 +908,7 @@ export function useModelingConversation(
       active?.finished?.base.revision !== revision
     )
       return;
+    setRecoveryDraft(undefined);
     setSupplement({
       text,
       id: crypto.randomUUID(),
@@ -870,14 +926,18 @@ export function useModelingConversation(
       (requestedMode === 'W' || action.kind === 'undo'),
   ) {
     const recheckEml =
-      action.kind === 'eml' && emlFactsOwner?.factsRevision !== undefined;
-    if (
-      emlNeedsFacts &&
-      (action.kind === 'repair' ||
-        (action.kind === 'eml' &&
-          (action.intent !== 'preview' || !canPrecheckEml(action.program))))
-    )
-      return false;
+      action.kind === 'eml' &&
+      (emlFactsOwner?.factsRevision !== undefined ||
+        (emlEditor?.restored && !emlPrechecked));
+    if (action.kind === 'eml') {
+      if (action.intent === 'preview') {
+        if (!canPrecheckEml(action.program)) return false;
+      } else {
+        if (!canApplyEml(action.program)) return false;
+        if (emlPrechecked && currentEml.program === action.program)
+          action = { ...action, expectedBase: active.preview?.base };
+      }
+    }
     const checkpoint = active?.commit;
     const undoOwner = action.kind === 'undo' ? task : undefined;
     if (
@@ -907,6 +967,34 @@ export function useModelingConversation(
           action.review !== context?.review))
     )
       return false;
+    let eml: EmlDraft | undefined;
+    if (action.kind === 'eml') eml = action;
+    if (action.kind === 'repair') {
+      if (
+        !emlEditor ||
+        !repairIntent ||
+        repairIntent !== action.intent ||
+        requestedMode !== 'W' ||
+        emlNeedsFacts
+      )
+        return false;
+      let repaired = emlEditor.program;
+      for (const { find, replace } of action.edits) {
+        const at = repaired.indexOf(find);
+        if (!find || at < 0 || at !== repaired.lastIndexOf(find)) {
+          setError('请填写在原工作稿中只出现一次的原文。');
+          return false;
+        }
+        repaired =
+          repaired.slice(0, at) + replace + repaired.slice(at + find.length);
+        if (new TextEncoder().encode(repaired).length > 65536) {
+          setError('修正后的工作稿超过 64 KiB，请缩短替换内容。');
+          return false;
+        }
+      }
+      eml = { program: repaired, intent: repairIntent };
+      emlEditor.setProgram(repaired);
+    }
     setSupplement(undefined);
     setRecoveryDraft(undefined);
     setUnconfirmed(undefined);
@@ -972,12 +1060,13 @@ export function useModelingConversation(
         scopeKey: businessScopeKey,
       };
     }
-    if (action.kind === 'eml') {
-      submittedEml.current = {
-        taskId: nextTask.id,
-        turnId,
-        program: action.program.trim(),
-      };
+    let onEmlCommitted: LocalTurn['onEmlCommitted'];
+    if (eml) {
+      const { program, intent } = eml;
+      submittedEml.current = { taskId: nextTask.id, turnId, intent, program };
+      const onCommitted = emlEditor?.onCommitted;
+      if (intent === 'apply' && onCommitted)
+        onEmlCommitted = () => onCommitted(program);
     } else if (
       nextTask !== task ||
       (action.kind !== 'replay' && action.kind !== 'what_if')
@@ -989,14 +1078,14 @@ export function useModelingConversation(
       id: turnId,
       mode: nextTask.mode,
       onResult: context?.onResult,
+      onEmlCommitted,
       readAfterSave,
     };
     const mayWrite =
       nextTask.mode === 'W' &&
       (action.kind === 'prompt' ||
-        action.kind === 'repair' ||
         action.kind === 'undo' ||
-        (action.kind === 'eml' && action.intent === 'apply'));
+        eml?.intent === 'apply');
     const request = {
       id: turnId,
       kind: action.kind,
@@ -1111,6 +1200,7 @@ export function useModelingConversation(
       );
       return;
     }
+    setSupplement(undefined);
     setRecoveryDraft({
       id: crypto.randomUUID(),
       text: request.label,
@@ -1295,8 +1385,13 @@ export function useModelingConversation(
     recover,
     emlNeedsFacts,
     canPrecheckEml,
+    emlRestored: !!emlEditor?.restored,
+    emlPrechecked,
+    repairIntent,
+    canApplyEml,
+    submitPrecheckedEml,
     recoveryDraft: validRecoveryDraft ? recoveryDraft : undefined,
-    discardRecoveryDraft,
+    discardInputOffer,
     cancel,
     reset,
     verify,
@@ -1315,7 +1410,7 @@ export function useModelingConversation(
     sameSelection,
     continuation,
     dismissReview: () => setDiscardedReview(task?.id),
-    action: request?.kind,
+    action: request?.kind ?? (recoveredStart?.emlIntent ? 'eml' : undefined),
   };
 }
 export type ModelingConversationState = ReturnType<

@@ -8,6 +8,7 @@ import {
 import { useTurnCheckpoints } from '@evidence/desktop-feature-agent';
 import type {
   StageStoryComments,
+  StoryCommentBatch,
   StoryCommentStageResult,
   StoryReviewComments,
 } from '@evidence/desktop-feature-story';
@@ -134,6 +135,11 @@ export const useEditorModeling = (
   }, [commandBarRef, composerFocusToken]);
 
   const [stagedDraft, setComposerDraft] = useState<ComposerDraft>();
+  const [offer, setOffer] = useState<{
+    draft: ComposerDraft;
+    origin?: EditorSessionState['selection'];
+    batch?: StoryCommentBatch;
+  }>();
   const [graphFocus, setGraphFocus] = useState<GraphReviewTarget>();
   const liveGraphFocus = graphReviewTarget(state.selection);
   const graphReview =
@@ -149,22 +155,56 @@ export const useEditorModeling = (
       ? undefined
       : (sourceSelection ??
         flowSelection(state.flows, selectedFlowId, activeFlowStep));
+  const isCurrent = (draft: ComposerDraft) =>
+    draft.workspace === persistenceId &&
+    draft.revision === state.persistenceRevision &&
+    sameReviewSelection(draft.selection, selection);
+  const draftOffer =
+    offer &&
+    isCurrent(offer.draft) &&
+    (!offer.origin ||
+      matchesCanvasFocus(
+        offer.origin.kind === 'none' ? { kind: 'canvas' } : offer.origin,
+        state.selection,
+      ))
+      ? offer.draft
+      : undefined;
   const composerDraft =
-    stagedDraft?.workspace === persistenceId &&
-    stagedDraft.revision === state.persistenceRevision &&
-    sameReviewSelection(stagedDraft.selection, selection) &&
+    stagedDraft &&
+    isCurrent(stagedDraft) &&
     (!stagedDraft.focus ||
       !graphReviewTarget(stagedDraft.focus) ||
       matchesCanvasFocus(stagedDraft.focus, state.selection))
       ? stagedDraft
       : undefined;
   useLayoutEffect(() => {
+    if (offer && !draftOffer) setOffer(undefined);
     if (stagedDraft && !composerDraft) {
       setComposerDraft(undefined);
       if (stagedDraft.context?.batchId)
         dismissStoryComments(stagedDraft.context.batchId);
     }
-  }, [composerDraft, dismissStoryComments, stagedDraft]);
+  }, [composerDraft, dismissStoryComments, draftOffer, offer, stagedDraft]);
+
+  // An invitation to replace the input is not a change of review target.
+  // Activate the batch and graph focus only after the composer accepts it.
+  function acceptDraftOffer() {
+    if (!draftOffer || session.revision() !== draftOffer.revision) return false;
+    if (offer?.batch) {
+      if (
+        !prepareStoryComments(offer.batch, draftOffer.revision, draftOffer.text)
+      )
+        return false;
+    } else dismissStoryComments();
+    const focus = draftOffer.focus;
+    if (focus && !matchesCanvasFocus(focus, session.getSelection())) {
+      if (focus.kind === 'entities') session.selectNodes(focus.nodeIds);
+      else if (focus.kind === 'relationship') session.selectEdge(focus.edgeId);
+    }
+    setComposerDraft(draftOffer);
+    setOffer(undefined);
+    return true;
+  }
 
   const scopeForIntent = useCallback(
     (
@@ -256,35 +296,33 @@ export const useEditorModeling = (
           intent.focus.nodeIds.some((id) => !graph.getEntity(id))
         )
           return { accepted: false, reason: '草稿目标已变化，请重新选择。' };
-        if (!matchesCanvasFocus(intent.focus, session.getSelection()))
-          session.selectNodes(intent.focus.nodeIds);
       }
-      if (intent.focus.kind === 'relationship') {
-        if (!graph.getRelationship(intent.focus.edgeId))
-          return { accepted: false, reason: '草稿目标已变化，请重新选择。' };
-        if (!matchesCanvasFocus(intent.focus, session.getSelection()))
-          session.selectEdge(intent.focus.edgeId);
-      }
-      dismissStoryComments();
-      setComposerDraft({
-        workspace: persistenceId,
-        text,
-        focus: intent.focus,
-        mode:
-          intent.readOnly ||
-          ('readOnly' in intent.focus && intent.focus.readOnly)
-            ? 'R'
-            : 'W',
-        context,
-        selection: viewSelection,
-        revision: session.revision(),
+      if (
+        intent.focus.kind === 'relationship' &&
+        !graph.getRelationship(intent.focus.edgeId)
+      )
+        return { accepted: false, reason: '草稿目标已变化，请重新选择。' };
+      setOffer({
+        origin: session.getSelection(),
+        draft: {
+          workspace: persistenceId,
+          text,
+          focus: intent.focus,
+          mode:
+            intent.readOnly ||
+            ('readOnly' in intent.focus && intent.focus.readOnly)
+              ? 'R'
+              : 'W',
+          context,
+          selection: viewSelection,
+          revision: session.revision(),
+        },
       });
       focusComposer();
       return { accepted: true };
     },
     [
       allowModelAction,
-      dismissStoryComments,
       focusComposer,
       modelActionsBlocked,
       persistenceId,
@@ -316,15 +354,16 @@ export const useEditorModeling = (
         focus.flowId !== selectedFlowId
       )
         return { accepted: false, reason: '意见目标已变化，请重新核对。' };
-      if (!prepareStoryComments(batch, revision, prompt))
-        return { accepted: false, reason: '当前无法整理意见，请重试。' };
-      setComposerDraft({
-        workspace: persistenceId,
-        revision,
-        context: { ...context, batchId: batch.id },
-        selection: flowSelection(state.flows, selectedFlowId, activeFlowStep),
-        text: prompt,
-        mode: 'W',
+      setOffer({
+        batch,
+        draft: {
+          workspace: persistenceId,
+          revision,
+          context: { ...context, batchId: batch.id },
+          selection: flowSelection(state.flows, selectedFlowId, activeFlowStep),
+          text: prompt,
+          mode: 'W',
+        },
       });
       return { accepted: true, onListExited: focusComposer };
     },
@@ -334,7 +373,6 @@ export const useEditorModeling = (
       focusComposer,
       modelActionsBlocked,
       persistenceId,
-      prepareStoryComments,
       selectedFlowId,
       session,
       state.flows,
@@ -349,6 +387,7 @@ export const useEditorModeling = (
   }, []);
 
   const discardComposerDraft = () => {
+    setOffer(undefined);
     if (stagedDraft?.context?.batchId)
       dismissStoryComments(stagedDraft.context.batchId);
     completeComposerDraft(stagedDraft);
@@ -440,6 +479,9 @@ export const useEditorModeling = (
     focusComposer,
     dispatchIntent,
     composerDraft,
+    draftOffer,
+    acceptDraftOffer,
+    discardDraftOffer: () => setOffer(undefined),
     stageComposerDraft,
     stageStoryComments,
     runReviewPrompt,

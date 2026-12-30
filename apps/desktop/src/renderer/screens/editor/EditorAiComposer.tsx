@@ -42,6 +42,7 @@ import {
 import { AiModelStatusPill } from '../../components/settings/AiModelStatusPill';
 import { LocalSourceStatus } from '../../components/LocalSourceStatus';
 import { sourceLimit, sourceLimitError } from '../../../businessSource';
+import { SourceReplacement } from '../../components/SourceReplacement';
 import { useAiConfiguration } from '../../state/AiConfiguration';
 import { useModelingHistory } from '../../state/useModelingHistory';
 import type { ModelingHistorySession } from '../../state/modelingHistoryTypes';
@@ -143,95 +144,132 @@ function InitialPromptSync({
   );
 }
 
+type DraftInput = { text: string; context?: ReviewPromptScope };
+
 function DraftSync({
-  modeling,
-  supplement,
-  recovery,
-  onRecoveryConflict,
+  offer,
+  applied,
+  title,
+  onKeep,
+  onApply,
   root,
-  onMode,
-  scopeKey,
+  blocked,
+  assumptionKey,
 }: {
-  modeling: EditorModeling;
-  supplement?: { id: string; text: string };
-  recovery?: { id: string; text: string };
-  onRecoveryConflict: () => void;
+  offer?: DraftInput;
+  applied?: DraftInput;
+  title: string;
+  onKeep: () => void;
+  onApply: () => boolean;
   root: EditorSurfaces['commandBarRef'];
-  onMode: (mode: Mode) => void;
-  scopeKey?: string;
+  blocked: boolean;
+  assumptionKey?: string;
 }) {
   const aui = useAui();
-  const draft = modeling.composerDraft;
-  const applied = useRef<typeof draft>(undefined);
-  const activeSupplement = useRef<string | undefined>(undefined);
-  const appliedRecovery = useRef<{ id: string; seededText?: string }>(
-    undefined,
-  );
-  const previousScope = useRef(scopeKey);
-  const previousBatch = useRef(draft?.context?.batchId);
-  useLayoutEffect(() => {
+  const previous = useRef(applied);
+  const previousAssumption = useRef(assumptionKey);
+  const corrections = useRef<Map<string, string>>(undefined);
+  const offered = useRef<DraftInput>(undefined);
+  const focus = () =>
+    root.current?.querySelector<HTMLElement>('[data-canvas-composer]')?.focus();
+  function apply(input: DraftInput) {
+    if (!onApply()) return;
     const composer = aui.composer();
-    const lostScope =
-      previousScope.current !== undefined && previousScope.current !== scopeKey;
-    previousScope.current = scopeKey;
-    const lostBatch = lostScope && !!previousBatch.current;
-    previousBatch.current = draft?.context?.batchId;
-    if (draft && applied.current !== draft) {
-      applied.current = draft;
-      if (composer.getState().text !== draft.text) composer.setText(draft.text);
-      onMode(draft.mode);
-    } else if (
-      (lostScope || (!supplement && activeSupplement.current)) &&
-      composer.getState().text
-    ) {
-      composer.setText('');
-      if (lostScope)
-        toast.info(
-          lostBatch
-            ? '审阅对象或版本已变化。修改意见仍在列表中，请重新核对后生成草稿。'
-            : '审阅对象或版本已变化，未发送的草稿已清除。',
-        );
-    }
-    if (supplement && activeSupplement.current !== supplement.id) {
-      if (supplement.text) composer.setText(supplement.text);
-      root.current
-        ?.querySelector<HTMLElement>('[data-canvas-composer]')
-        ?.focus({ preventScroll: true });
-    }
-    activeSupplement.current = supplement?.id;
-    if (!recovery && appliedRecovery.current) {
-      if (composer.getState().text === appliedRecovery.current.seededText)
+    if (input.text && composer.getState().text !== input.text)
+      composer.setText(input.text);
+    focus();
+  }
+  useLayoutEffect(() => {
+    const old = previous.current;
+    const oldAssumption = previousAssumption.current;
+    if (
+      old === applied &&
+      oldAssumption === assumptionKey &&
+      offered.current === offer
+    )
+      return;
+    const composer = aui.composer();
+    const text = composer.getState().text;
+    previous.current = applied;
+    previousAssumption.current = assumptionKey;
+    if (!offer) {
+      offered.current = undefined;
+      // Corrections belong to one assumption; switching targets must not make
+      // the previous correction actionable against the newly selected one.
+      if (oldAssumption && assumptionKey && oldAssumption !== assumptionKey) {
+        const saved = (corrections.current ??= new Map());
+        if (text && text !== old?.text) saved.set(oldAssumption, text);
+        composer.setText(saved.get(assumptionKey) ?? '');
+        saved.delete(assumptionKey);
+      } else if (!applied && text && old?.text === text) {
+        // Only discard generated text that the user hasn't edited.
         composer.setText('');
-      appliedRecovery.current = undefined;
-    } else if (recovery && appliedRecovery.current?.id !== recovery.id) {
-      const existing = composer.getState().text;
-      if (existing && existing !== recovery.text) {
-        onRecoveryConflict();
-        toast.info('输入框已有草稿。请先处理现有草稿，再取回原请求。');
-      } else {
-        if (!existing) composer.setText(recovery.text);
-        appliedRecovery.current = {
-          id: recovery.id,
-          seededText: existing
-            ? appliedRecovery.current?.seededText
-            : recovery.text,
-        };
+        if (old.context?.batchId)
+          toast.info('修改意见仍在列表中，请重新核对后生成草稿。');
       }
-      root.current
-        ?.querySelector<HTMLElement>('[data-canvas-composer]')
-        ?.focus({ preventScroll: true });
+      return;
     }
-  }, [
-    aui,
-    draft,
-    onMode,
-    onRecoveryConflict,
-    recovery,
-    root,
-    scopeKey,
-    supplement,
-  ]);
-  return null;
+    if (offered.current === offer) return;
+    offered.current = offer;
+    if (!text || !offer.text) apply(offer);
+  });
+  if (!offer) return null;
+  return (
+    <SourceReplacement
+      title={title}
+      text={offer.text}
+      disabled={blocked}
+      onKeep={() => {
+        onKeep();
+        focus();
+      }}
+      onReplace={() => apply(offer)}
+    />
+  );
+}
+
+// Text belongs to a story step, not to a task, preview, or approval.
+function useEmlEditor(key: string) {
+  const [editor, setEditor] = useState(() => ({
+    key,
+    program: '',
+    restored: false,
+    parked: new Map<string, string>(),
+  }));
+  if (editor.key !== key) {
+    const program = editor.parked.get(key) ?? '';
+    let parked = editor.parked;
+    if (editor.program || program) {
+      parked = new Map(parked);
+      if (editor.program) parked.set(editor.key, editor.program);
+      parked.delete(key);
+    }
+    setEditor({ key, program, restored: !!program, parked });
+  }
+  const setProgram = (program: string) =>
+    setEditor((current) =>
+      current.key === key ? { ...current, program } : current,
+    );
+  function onCommitted(program: string) {
+    setEditor((current) => {
+      if (current.key === key)
+        return current.program === program
+          ? { ...current, program: '', restored: false }
+          : current;
+      if (current.parked.get(key) !== program) return current;
+      const parked = new Map(current.parked);
+      parked.delete(key);
+      return { ...current, parked };
+    });
+  }
+  return {
+    program: editor.program,
+    restored: editor.restored,
+    setProgram,
+    onCommitted,
+    restart: () =>
+      setEditor((current) => ({ ...current, restored: !!current.program })),
+  };
 }
 
 type ComposerStageSlots = {
@@ -297,9 +335,15 @@ export const EditorAiComposer = ({
   );
   const [engineeringTool, setTool] = useState<Tool>();
   const tool = showEngineeringControls ? engineeringTool : undefined;
-  const [program, setProgram] = useState('');
+  const emlScope = JSON.stringify([
+    scope.selection?.flowId ?? surfaces.selectedFlowId,
+    scope.selection ? scope.selection.stepRef : surfaces.activeFlowStep,
+  ]);
+  const eml = useEmlEditor(emlScope);
+  const { program, setProgram } = eml;
   const [storyToolOpen, setStoryToolOpen] = useState(false);
   const [storyFocusCleared, setStoryFocusCleared] = useState(false);
+  const [acceptedAnswerId, setAcceptedAnswerId] = useState<string>();
   const draft = modeling.composerDraft;
   const explicitContext = draft ? draft.context : review.prompt;
   const explicitKey = reviewScopeKey(explicitContext);
@@ -314,8 +358,7 @@ export const EditorAiComposer = ({
       )?.label ?? target.id,
   };
   const selectionKey = JSON.stringify([
-    scope.selection?.flowId,
-    scope.selection?.stepRef,
+    emlScope,
     explicitContext?.selection?.flowId,
     explicitContext?.selection?.stepRef,
     explicitKey,
@@ -325,7 +368,6 @@ export const EditorAiComposer = ({
   if (selectionKey !== draftScope) {
     setDraftScope(selectionKey);
     setTool(undefined);
-    setProgram('');
     setStoryToolOpen(false);
     setStoryFocusCleared(false);
   }
@@ -349,10 +391,16 @@ export const EditorAiComposer = ({
       modeling.openCanvasAi();
     },
     showEngineeringControls,
+    eml,
   );
   const { mode, setMode } = chat;
+  const answer = chat.supplementDraft ?? chat.recoveryDraft;
+  const acceptedAnswer = answer?.id === acceptedAnswerId ? answer : undefined;
+  const offer = modeling.draftOffer ?? (acceptedAnswer ? undefined : answer);
   const continuation = chat.continuation;
-  const context = explicitContext ?? continuation ?? graphContext;
+  const context = draft
+    ? draft.context
+    : (explicitContext ?? continuation ?? graphContext);
   const discussion =
     !!context?.readOnly ||
     (!draft &&
@@ -381,7 +429,7 @@ export const EditorAiComposer = ({
   const aiConfigured = ai?.aiConfigured !== false;
   const online = scope.connected;
   const blocked = modeling.modelActionsBlocked || !online;
-  const sendDisabled = blocked || !aiConfigured || chat.unavailable;
+  const sendDisabled = blocked || !aiConfigured || chat.unavailable || !!offer;
   const requestModelingPrompt: RequestModelingPrompt = (
     text,
     permission,
@@ -494,6 +542,7 @@ export const EditorAiComposer = ({
     setStoryToolOpen(false);
   }
   function changeMode(value: Mode) {
+    if (modeling.draftOffer) modeling.discardDraftOffer();
     setMode(value);
     closeTool();
     setShowHistory(false);
@@ -506,7 +555,7 @@ export const EditorAiComposer = ({
   function reset() {
     closeTool();
     setShowHistory(false);
-    setProgram('');
+    eml.restart();
     clearReview();
     chat.reset();
   }
@@ -637,15 +686,6 @@ export const EditorAiComposer = ({
       adapter={adapter}
       dataPartNames={historyVisible ? undefined : modelingDataNames}
     >
-      <DraftSync
-        modeling={modeling}
-        supplement={chat.supplementDraft}
-        recovery={chat.recoveryDraft}
-        onRecoveryConflict={chat.discardRecoveryDraft}
-        root={surfaces.commandBarRef}
-        onMode={setMode}
-        scopeKey={composerScope}
-      />
       <ComposerStage
         renderStage={renderStage}
         storyMenuItems={
@@ -883,6 +923,40 @@ export const EditorAiComposer = ({
                   : (chat.activity ?? '正在准备核对…')}
               </Button>
             )}
+            <DraftSync
+              root={surfaces.commandBarRef}
+              assumptionKey={assumption && composerScope}
+              offer={offer}
+              applied={draft ?? acceptedAnswer}
+              blocked={blocked}
+              title={
+                modeling.draftOffer
+                  ? '输入框已有内容，是否用新草稿替换原文？'
+                  : chat.supplementDraft
+                    ? '输入框已有内容，是否用候选回答替换原文？'
+                    : '输入框已有内容，是否用原请求替换原文？'
+              }
+              onKeep={() => {
+                if (modeling.draftOffer) modeling.discardDraftOffer();
+                else chat.discardInputOffer();
+              }}
+              onApply={() => {
+                if (modeling.draftOffer) {
+                  if (!modeling.acceptDraftOffer()) {
+                    modeling.discardDraftOffer();
+                    toast.error('无法载入草稿，请重新核对后生成。');
+                    return false;
+                  }
+                  chat.discardInputOffer();
+                  chat.dismissReview();
+                  setMode(modeling.draftOffer.mode);
+                } else {
+                  if (draft) modeling.discardComposerDraft();
+                  setAcceptedAnswerId(answer?.id);
+                }
+                return true;
+              }}
+            />
             <div
               data-slot="editor-ai-input-row"
               className="flex min-h-11 min-w-0 items-center gap-1.5 py-1.5 pr-1.5 pl-3"

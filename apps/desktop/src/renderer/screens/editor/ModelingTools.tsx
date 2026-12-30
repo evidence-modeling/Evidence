@@ -188,7 +188,8 @@ export function ToolEditor({
   const disabled =
     unavailable || (eml ? mode !== 'W' || !program.trim() : !omitted.length);
   const previewDisabled = disabled || !chat.canPrecheckEml(program);
-  const applyDisabled = disabled || (eml && chat.emlNeedsFacts);
+  const restored = eml && chat.emlRestored && !chat.emlPrechecked;
+  const applyDisabled = disabled || (eml && !chat.canApplyEml(program));
   function submit(intent: 'preview' | 'apply') {
     if (intent === 'preview' ? previewDisabled : applyDisabled) return;
     begin(
@@ -258,6 +259,13 @@ export function ToolEditor({
             ))}
         </fieldset>
       )}
+      {restored && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {chat.scope.selection?.stepRef
+            ? '已恢复这一步的工作稿。请重新预检。'
+            : '已恢复未提交的工作稿。请重新预检。'}
+        </p>
+      )}
       {eml && chat.emlNeedsFacts && (
         <p className="text-xs text-muted-foreground">
           请补齐工作稿中的业务依据，再重新预检。
@@ -271,7 +279,7 @@ export function ToolEditor({
             disabled={previewDisabled}
             onClick={() => submit('preview')}
           >
-            预检（未保存）
+            {restored ? '预检工作稿' : '预检（未保存）'}
           </Button>
         )}
         <Button

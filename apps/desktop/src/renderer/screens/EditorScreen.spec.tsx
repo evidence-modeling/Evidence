@@ -2208,6 +2208,9 @@ describe('EditorScreen', () => {
       'data-story-step',
       '2',
     );
+    fireEvent.change(screen.getByRole('textbox', { name: '业务场景' }), {
+      target: { value: '还在整理交付条件' },
+    });
     fireEvent.click(suggestion);
     const details = within(
       await screen.findByRole('dialog', { name: '本步诊断建议' }),
@@ -2218,9 +2221,17 @@ describe('EditorScreen', () => {
     fireEvent.click(diagnostics.getByRole('button', { name: 'AI 修复规则' }));
     const draft =
       await screen.findByPlaceholderText('继续讲，或者告诉我哪里不对…');
+    expect(draft).toHaveValue('还在整理交付条件');
+    fireEvent.click(await screen.findByRole('button', { name: '替换原文' }));
     expect((draft as HTMLTextAreaElement).value).toContain(
       'rule.delivery-guard',
     );
+    await act(async () => {
+      fireEvent.change(draft, { target: { value: '我的修复建议' } });
+      fireEvent.click(review.getByRole('button', { name: '上一步' }));
+    });
+    expect(draft).toHaveValue('我的修复建议');
+    expect(screen.queryByRole('button', { name: '退出审阅' })).toBeNull();
     expect(screen.queryByRole('dialog', { name: '模型检查' })).toBeNull();
   });
 
