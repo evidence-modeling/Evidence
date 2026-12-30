@@ -29,6 +29,7 @@ import {
 import { equalJsonData } from '@evidence/schema';
 import {
   fixedProblem,
+  type ProblemResponse,
   type FixedProblemCode,
   type OwnershipRejectionStatus,
 } from '@evidence/delivery-contracts';
@@ -306,8 +307,12 @@ export async function startContractStubs(
     ...new Set(step.dependencies.flatMap((ref) => ids.get(ref) ?? [])),
   ];
   const app = new Hono();
-  const problem = (http: HttpContext, code: FixedProblemCode) => {
-    const { status } = fixedProblem(code);
+  const problem = (
+    http: HttpContext,
+    failure: FixedProblemCode | ProblemResponse<'idempotency.conflict'>,
+  ) => {
+    const { status, code } =
+      typeof failure === 'string' ? fixedProblem(failure) : failure;
     return new Response(
       JSON.stringify(
         problemBody(status, code, http.req.path.replace(/^\/[^/]+\//, '/')),
@@ -338,6 +343,16 @@ export async function startContractStubs(
       operationKey(step.contextRef, step.route.method, step.route.path),
     );
     const stepsByRef = Map.groupBy(flow.steps, ({ ref }) => ref);
+    // A prepared contract is shared; a replay belongs only to this flow's ledger.
+    const replays = new Map<
+      string,
+      {
+        inputs: unknown;
+        body: string;
+        status: number;
+        headers: Record<string, string>;
+      }
+    >();
     function stepFor(
       key: string,
       ref: string | undefined,
@@ -450,6 +465,22 @@ export async function startContractStubs(
       if (route.requiresAuth && !role)
         return problem(http, 'auth.unauthenticated');
       const inputs = hasBody ? body : {};
+      const actor = req.header('x-evidence-actor');
+      const policy = route.idempotencyHeader;
+      const key = policy && req.header(policy.name);
+      const replayKey =
+        key && JSON.stringify([contextId, request.path, role, actor, key]);
+      if (policy && replayKey) {
+        const previous = replays.get(replayKey);
+        if (previous) {
+          if (!equalJsonData(previous.inputs, inputs))
+            return problem(http, {
+              code: 'idempotency.conflict',
+              status: policy.payloadMismatchStatus,
+            });
+          return new Response(previous.body, previous);
+        }
+      }
       const step = stepFor(
         operationKey(contextId, req.method, route.path),
         req.header('x-evidence-step'),
@@ -470,7 +501,6 @@ export async function startContractStubs(
         (flow.steps.length
           ? runtime.clock()
           : (req.header('x-evidence-asof') ?? runtime.clock()));
-      const actor = req.header('x-evidence-actor');
       if (step?.actor && actor !== bindEvidenceIds(step.actor, evidenceIds))
         return problem(http, 'role.forbidden');
       if (typeof asOf !== 'string') return problem(http, 'input.invalid');
@@ -510,6 +540,12 @@ export async function startContractStubs(
           if (address)
             remember(step.ref, route.entityRef, address, !!route.domainWrite);
         }
+      }
+      if (replayKey && (response.status === 201 || response.status === 202)) {
+        const { status, headers } = response;
+        const body = JSON.stringify(response.body);
+        replays.set(replayKey, { inputs, body, status, headers });
+        return new Response(body, { status, headers });
       }
       return response.status === 304 || response.status === 204
         ? new Response(null, {

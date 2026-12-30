@@ -278,6 +278,68 @@ it.for(['private', 'id', 'key', 'kind'] as const)(
   },
 );
 
+it('scopes optional replay keys to the caller and preserves the first successful receipt', async () => {
+  const model = createAcceptanceModel();
+  const { delivery: policy } = workspaceConfigSchema.parse({
+    delivery: {
+      idempotency: {
+        collectionWriteMode: 'optional',
+        headerName: 'X-Write-Key',
+        payloadMismatchStatus: 409,
+      },
+    },
+  });
+  const delivery = buildDelivery(model, policy);
+  const route = delivery.routes.find(({ purpose }) => purpose === 'sign')!;
+  const stubs = await startContractStubs(
+    {
+      ...delivery,
+      model,
+      document: delivery.openapi,
+      contextIds: [route.contextRef],
+    },
+    { domainSeeds: [], steps: [] },
+  );
+  try {
+    const sign = (actor: string, key?: string, body = '{}') =>
+      fetch(stubs.address(route.contextRef, route.path, ''), {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-evidence-role': model.stories[0]!.steps[0]!.actorRef,
+          'x-evidence-actor': actor,
+          'x-evidence-asof': EXAMPLE_AS_OF,
+          ...(key && { 'x-write-key': key }),
+        },
+        body,
+      });
+    const first = await sign('buyer-a', 'order');
+    expect(first.status).toBe(201);
+    const conflict = await sign('buyer-a', 'order', '{"extra":1}');
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({
+      code: 'idempotency.conflict',
+    });
+    const replay = await sign('buyer-a', 'order', '{ }');
+    expect(replay.status).toBe(201);
+    expect(replay.headers.get('location')).toBe(first.headers.get('location'));
+    expect(await replay.json()).toEqual(await first.json());
+    const locations = new Set([first.headers.get('location')]);
+    for (const response of [
+      await sign('buyer-b', 'order'),
+      await sign('buyer-a', 'another'),
+      await sign('buyer-a'),
+      await sign('buyer-a'),
+    ]) {
+      expect(response.status).toBe(201);
+      locations.add(response.headers.get('location'));
+    }
+    expect(locations.size).toBe(5);
+  } finally {
+    await stubs.close();
+  }
+});
+
 it('keeps a supplied agreement snapshot private to its recorded owner', async () => {
   const model = createAcceptanceModel();
   const agreement = model.readStories[0]!.steps[0]!;
