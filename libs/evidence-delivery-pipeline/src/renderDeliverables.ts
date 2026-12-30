@@ -243,7 +243,10 @@ export async function projectWorkspaceImplementation(
   return options.publication
     ? {
         kind: 'publication' as const,
-        artifacts: projectImplementationArtifacts(input),
+        artifacts: projectImplementationArtifacts({
+          ...input,
+          bruno: options.effectiveConfig?.delivery.bruno,
+        }),
       }
     : {
         kind: 'live' as const,
@@ -319,9 +322,10 @@ export async function renderDeliverables(
   if (options.openapi) {
     const outputs = registeredReleaseFiles(delivery, contract);
     for (const { path, content } of outputs) releaseFiles[path] = content;
-    documentationFiles = (
-      options.documentationProjector ?? renderRegisteredDocumentation
-    )(releaseFiles[openApiEntry]!);
+    if (options.effectiveConfig?.delivery.docs)
+      documentationFiles = (
+        options.documentationProjector ?? renderRegisteredDocumentation
+      )(releaseFiles[openApiEntry]!);
     releaseFiles[deliveryStatusFile] = renderDeliveryStatus({
       status: 'synced',
       modelId: delivery.modelId,
@@ -359,6 +363,7 @@ export async function renderDeliverables(
       model,
       plan: readCompiledAcceptancePlan(compiledAcceptance).plan,
       delivery: implementationDelivery,
+      bruno: options.effectiveConfig?.delivery.bruno,
       sourcePaths: options.sourcePaths,
       openApiPublication: openapiPublished ? 'release' : 'projection',
     } satisfies ImplementationPublicationInput);

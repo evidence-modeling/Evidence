@@ -51,6 +51,12 @@ export const defaultDeliveryAssets = {
     acceptancePlan,
     `${acceptance}/evidence-output-digests.json`,
   ],
+  navigation: ['.evidence/INDEX.md', '.evidence/markdown.json'],
+  workflows: Object.keys(workflowStages),
+  agents: ['AGENTS.md'],
+};
+
+export const optionalDeliveryAssets = {
   binding: [brunoBinding, `${acceptance}/README.md`],
   bruno: [
     `${acceptance}/bruno.json`,
@@ -67,9 +73,6 @@ export const defaultDeliveryAssets = {
     `${docs}/scalar.js`,
     `${docs}/scalar.LICENSE.txt`,
   ],
-  navigation: ['.evidence/INDEX.md', '.evidence/markdown.json'],
-  workflows: Object.keys(workflowStages),
-  agents: ['AGENTS.md'],
 };
 
 export const defaultDeliveryCases = [
@@ -163,6 +166,9 @@ const navigation = [
   `${implementation}/plan.json`,
   `${implementation}/manifest.json`,
   `${implementation}/triage.json`,
+  acceptancePlan,
+];
+const optionalNavigation = [
   `${acceptance}/README.md`,
   brunoBinding,
   `${docs}/index.html`,
@@ -217,7 +223,7 @@ const within = (base, file) => {
 /** Assert a complete story-bearing default publication, then return comparable evidence. */
 export async function assertDefaultDelivery(
   root,
-  { workflows = true, agents = true, authoredFlow } = {},
+  { workflows = true, agents = true, authoredFlow, config, resolvedPlan },
 ) {
   const files = {};
   const read = async (file, text = true) => {
@@ -234,7 +240,7 @@ export async function assertDefaultDelivery(
     if (!known) files[file] = hashBytes(bytes);
     if (text) return bytes.toString('utf8');
   };
-  for (const [key, paths] of Object.entries(defaultDeliveryAssets)) {
+  for (const [key, paths] of Object.entries(assets)) {
     if ((key === 'workflows' && !workflows) || (key === 'agents' && !agents))
       continue;
     for (const file of paths) await read(file, false);
@@ -276,10 +282,11 @@ export async function assertDefaultDelivery(
   }
   assert(operations.size > 0, 'Expected documented API operations');
 
-  const { data: plan, source: planSource } = await json(acceptancePlan);
-  const { data: binding, source: bindingSource } = await json(brunoBinding);
+  const wire = await json(acceptancePlan);
+  const { data: plan, source: planSource } = resolvedPlan;
+  assert.deepEqual(planSource, wire.source);
+  assert(!Object.hasOwn(wire.data, 'obligations'));
   const manifest = await json(`${implementation}/manifest.json`);
-  assert.deepEqual(bindingSource, planSource);
   assert.deepEqual(manifest.source, planSource);
   assert.equal(binding.planDigest, manifest.data.planDigest);
   assert.equal(binding.environmentFile, 'environments/test.bru');
@@ -297,10 +304,7 @@ export async function assertDefaultDelivery(
     ),
     `Missing authored acceptance flow: ${authoredFlow ?? '(any)'}`,
   );
-  assert.deepEqual(
-    binding.flows.map(({ flowId, tier }) => [flowId, tier]),
-    plan.flows.map(({ id, tier }) => [id, tier]),
-  );
+
   const byOccurrence = new Map();
   const obligations = {};
   for (const obligation of plan.obligations) {
@@ -317,33 +321,17 @@ export async function assertDefaultDelivery(
   assert(plan.obligations.some(({ assertion }) => assertion.kind === 'status'));
   assert(plan.obligations.some(({ assertion }) => assertion.kind === 'schema'));
   let request;
-  for (const [flowIndex, flow] of binding.flows.entries()) {
+  if (binding) {
+    const unmatched = new Set(byOccurrence.keys());
     assert.deepEqual(
-      flow.steps.map(({ occurrenceId }) => occurrenceId),
-      plan.flows[flowIndex].steps.map(({ occurrenceId }) => occurrenceId),
+      binding.flows.map(({ flowId, tier }) => [flowId, tier]),
+      plan.flows.map(({ id, tier }) => [id, tier]),
     );
-    if (flow.entry.status === 'available') {
-      for (const file of flow.entry.configFiles)
-        await read(within(acceptance, file), false);
-      for (const name of flow.entry.requestFiles) {
-        const file = within(acceptance, `${flow.entry.folder}/${name}`);
-        await read(file, false);
-        request ??= file;
-      }
-    }
-    for (const step of flow.steps) {
-      const key = JSON.stringify([flow.flowId, step.occurrenceId]);
-      const prefix = `${encodeURIComponent(flow.flowId)}/${encodeURIComponent(step.occurrenceId)}/`;
-      const expected = byOccurrence.get(key) ?? [];
+    for (const [flowIndex, flow] of binding.flows.entries()) {
+      const steps = flow.steps.map((ref) => binding.steps[ref]);
       assert.deepEqual(
-        step.obligations.toSorted(),
-        expected
-          .map((id) => {
-            assert(id.startsWith(prefix), `Invalid obligation identity: ${id}`);
-            return id.slice(prefix.length);
-          })
-          .sort(),
-        `Bruno obligation coverage: ${key}`,
+        steps.map(({ occurrenceId }) => occurrenceId),
+        plan.flows[flowIndex].steps.map(({ occurrenceId }) => occurrenceId),
       );
       const native = expected.filter(
         (id) =>
@@ -364,22 +352,23 @@ export async function assertDefaultDelivery(
       );
       byOccurrence.delete(key);
     }
+    assert.equal(
+      unmatched.size,
+      0,
+      'All acceptance obligations must locate a bound occurrence',
+    );
+    assert(request, 'Expected at least one runnable Bruno request');
+    assert.deepEqual(
+      Object.keys(binding.bySlice).sort(),
+      manifest.data.slices.map(({ sliceKey }) => sliceKey).sort(),
+      'Bruno must provide navigation for every capability card',
+    );
   }
-  assert.equal(
-    byOccurrence.size,
-    0,
-    'All acceptance obligations must locate a bound occurrence',
-  );
-  assert(request, 'Expected at least one runnable Bruno request');
 
   let card;
   assert.equal(manifest.data.openApi.file, 'openapi.json');
   assert.equal(manifest.data.openApi.byteDigest, `sha256:${files[openApi]}`);
-  assert.deepEqual(
-    Object.keys(binding.bySlice).sort(),
-    manifest.data.slices.map(({ sliceKey }) => sliceKey).sort(),
-    'Bruno must provide navigation for every capability card',
-  );
+
   const cardObligations = new Set();
   for (const slice of manifest.data.slices) {
     const file = within(implementation, slice.file);
@@ -420,10 +409,19 @@ export async function assertDefaultDelivery(
           `Missing Bruno prefix command for ${pair.join('/')}`,
         );
       }
-      for (const obligation of item.obligations) {
-        assert.deepEqual(obligation, obligations[obligation.obligationId]);
-        cardObligations.add(obligation.obligationId);
-      }
+      const key = JSON.stringify([item.flowId, item.occurrenceId]);
+      const expected = byOccurrence.get(key) ?? [];
+      assert.equal(item.checkRefs.length, expected.length, key);
+      const checks = expected.map((id) => {
+        const { assertion, origin, requires } = obligations[id];
+        cardObligations.add(id);
+        return { assertion, origin, requires };
+      });
+      assert.deepEqual(
+        new Set(item.checkRefs.map((ref) => document.data.prefixChecks[ref])),
+        new Set(checks),
+        `Capability obligation coverage: ${key}`,
+      );
     }
     card ??= file;
   }
@@ -470,31 +468,33 @@ export async function assertDefaultDelivery(
     [...operations.keys()].some((id) => interactions.includes(`\`${id}\``)),
     'Interaction guide must locate at least one published operation',
   );
-  const html = await read(`${docs}/index.html`);
-  assert.deepEqual(
-    JSON.parse(
-      html.match(
-        /<script type="application\/json" id="openapi">([\s\S]*?)<\/script>/,
-      )?.[1],
-    ),
-    contract,
-    'Offline documentation embeds the same contract',
-  );
-  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map(
-    ([, source]) => source,
-  );
-  assert.deepEqual(scripts, ['./scalar.js', './reference.js']);
   const status = await json(`${release}/delivery-status.json`);
   assert.equal(status.outputs['openapi.json'], files[openApi]);
-  assert.deepEqual(
-    status.documentation,
-    Object.fromEntries(
-      defaultDeliveryAssets.documentation.map((file) => [
-        path.basename(file),
-        files[file],
-      ]),
-    ),
-  );
+  if (optional) {
+    const html = await read(`${docs}/index.html`);
+    assert.deepEqual(
+      JSON.parse(
+        html.match(
+          /<script type="application\/json" id="openapi">([\s\S]*?)<\/script>/,
+        )?.[1],
+      ),
+      contract,
+      'Offline documentation embeds the same contract',
+    );
+    const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map(
+      ([, source]) => source,
+    );
+    assert.deepEqual(scripts, ['./scalar.js', './reference.js']);
+    assert.deepEqual(
+      status.documentation,
+      Object.fromEntries(
+        optionalDeliveryAssets.documentation.map((file) => [
+          path.basename(file),
+          files[file],
+        ]),
+      ),
+    );
+  } else assert(!Object.hasOwn(status, 'documentation'));
   if (workflows) {
     for (const [file, stage] of Object.entries(workflowStages)) {
       const workflow = await read(file);
@@ -522,7 +522,7 @@ export async function assertDefaultDelivery(
   return {
     files,
     summary,
-    navigation,
+    navigation: selectedNavigation,
     obligations,
     examples: { card, request },
   };

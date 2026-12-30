@@ -286,10 +286,11 @@ export async function checkXiqiaoDelivery(workspace, disk) {
     ),
     operations.map((op) => op.key),
   );
+  const plan = await readAcceptancePlan(workspace);
   const { summary } = await assertDefaultDelivery(workspace, {
     authoredFlow: story.id,
+    resolvedPlan: plan,
   });
-  const plan = await readAcceptancePlan(workspace);
   const contract = JSON.parse(
     await readFile(path.join(workspace, openApi), 'utf8'),
   );

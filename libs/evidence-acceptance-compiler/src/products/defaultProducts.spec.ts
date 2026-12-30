@@ -75,7 +75,7 @@ it('freezes the independently maintained product inventory at its cutover bounda
   expect(wire).toEqual(defaultProductInventory);
   expect(wire).toMatchObject({
     kind: 'DefaultProductInventory',
-    withoutConfig: 'all-applicable',
+    withoutConfig: 'lightweight',
   });
   const { products } = defaultProductInventory;
   expect(products.map(({ id, cutover }) => [id, cutover])).toEqual(
@@ -99,7 +99,7 @@ it('freezes the independently maintained product inventory at its cutover bounda
   });
   expect(byId.get('implementation.slices')?.implementation).toEqual({
     id: 'implementation-slices',
-    version: '2',
+    version: '3',
   });
   expect(byId.get('implementation.slices')?.output).toEqual({
     kind: 'ImplementationContext',

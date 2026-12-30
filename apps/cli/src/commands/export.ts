@@ -44,7 +44,7 @@ export async function exportCommand(
       );
     if (values.github !== undefined || values.agentsMd !== undefined)
       throw new Error(
-        '--watch uses workspace settings; remove the GitHub or agent entry flags',
+        '--watch uses workspace settings; remove optional export, GitHub or agent entry flags',
       );
     return watchDelivery(workspace.root, context);
   }
@@ -58,6 +58,8 @@ export async function exportCommand(
     verify,
     removal: confirm ? { confirm } : sunset ? { sunset } : undefined,
     overrides: {
+      ...(bruno && { bruno: true }),
+      ...(docs && { docs: true }),
       ...(typeof values.agentsMd === 'boolean' && {
         agentsMd: values.agentsMd,
       }),

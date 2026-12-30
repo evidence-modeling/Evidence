@@ -55,7 +55,7 @@ const context = () => ({
   color: false,
 });
 
-it.each(['full', 'openapi', 'tests'])(
+it.each(['full', 'openapi', 'tests', 'all'])(
   'rebuilds %s Markdown from JSON alone and rejects broken inputs before writing',
   async (scope) => {
     const args = scope === 'full' ? [] : [`--${scope}`];
@@ -94,7 +94,7 @@ it.each(['full', 'openapi', 'tests'])(
         : [
             '.evidence/delivery/implementation/tasks.md',
             '.evidence/delivery/implementation/interactions.md',
-            '.evidence/acceptance/README.md',
+            ...(scope === 'all' ? ['.evidence/acceptance/README.md'] : []),
           ]),
     ];
     for (const file of selected)
@@ -144,15 +144,6 @@ it('exports validated contracts and native acceptance together, deterministicall
   );
   const out = paths.acceptance;
   expect(readdirSync(out).sort()).toEqual([
-    '00-smoke',
-    '10-happy-path',
-    '20-rule-counterexamples',
-    '30-derived-neg',
-    'README.md',
-    'bruno-tool-binding.json',
-    'bruno.json',
-    'collection.bru',
-    'environments',
     'evidence-acceptance.json',
     'evidence-output-digests.json',
   ]);
@@ -183,6 +174,9 @@ it('exports validated contracts and native acceptance together, deterministicall
     '.evidence/delivery/implementation/manifest.json',
   );
   expect(navigation).not.toContain('.evidence/acceptance/index/');
+  expect(navigation).not.toContain('Bruno');
+  expect(navigation).not.toContain('delivery/docs');
+  expect(existsSync(paths.documentation)).toBe(false);
   expect(readFileSync(path.join(root, 'AGENTS.md'), 'utf8')).toContain(
     '<!-- EVIDENCE:START -->',
   );
@@ -216,6 +210,8 @@ it('selects individual artifacts without stale mixed generations', async () => {
   expect(
     await dispatch(['export', '--tests', '--format', 'bruno'], context()),
   ).toBe(1);
+  expect(existsSync(paths.documentation)).toBe(false);
+  expect(await dispatch(['export', '--openapi', '--docs'], context())).toBe(0);
   const documentation = path.join(paths.documentation, 'index.html');
   const before = statSync(documentation).mtimeMs;
   expect(await dispatch(['export', '--tests'], context())).toBe(0);
@@ -233,15 +229,6 @@ it('selects individual artifacts without stale mixed generations', async () => {
   expect(await dispatch(['export'], context())).toBe(0);
   expect(await dispatch(['export', '--verify'], context())).toBe(0);
   expect(readdirSync(paths.acceptance).sort()).toEqual([
-    '00-smoke',
-    '10-happy-path',
-    '20-rule-counterexamples',
-    '30-derived-neg',
-    'README.md',
-    'bruno-tool-binding.json',
-    'bruno.json',
-    'collection.bru',
-    'environments',
     'evidence-acceptance.json',
     'evidence-output-digests.json',
   ]);
@@ -297,7 +284,7 @@ it('leaves previous output intact if acceptance compilation fails', async () => 
 });
 
 it('verifies exact artifacts without writes and diagnoses missing, changed and orphan files', async () => {
-  const args = ['export'];
+  const args = ['export', '--bruno'];
   const errors: string[] = [];
   const ctx = { ...context(), stderr: (text: string) => errors.push(text) };
   expect(await dispatch([...args, '--verify'], ctx)).toBe(1);
@@ -340,13 +327,16 @@ it('verifies exact artifacts without writes and diagnoses missing, changed and o
   expect(await dispatch([...args, '--verify'], ctx)).toBe(1);
 });
 
-it('verifies current default files one by one without repairing them or requesting HTTP', async () => {
+it('verifies selected files one by one without repairing them or requesting HTTP', async () => {
   const fetch = vi.spyOn(globalThis, 'fetch');
   try {
     // Exercise a missing config and an existing config with unrelated settings.
     rmSync(paths.config, { force: true });
-    expect(await dispatch(['export'], context())).toBe(0);
-    await writeWorkspaceConfig(root, { acceptance: { timeoutMs: 5000 } });
+    expect(await dispatch(['export', '--all'], context())).toBe(0);
+    await writeWorkspaceConfig(root, {
+      delivery: { docs: true, bruno: true },
+      acceptance: { timeoutMs: 5000 },
+    });
     expect(await dispatch(['export', '--verify'], context())).toBe(0);
     const files = [
       '.evidence/delivery/release/topology.json',
@@ -829,7 +819,7 @@ it('reports retired release artifacts as EXTRA and preserves unowned files', asy
 });
 
 it('protects acceptance edits and regenerates missing artifacts with workflows disabled', async () => {
-  expect(await dispatch(['export'], context())).toBe(0);
+  expect(await dispatch(['export', '--bruno'], context())).toBe(0);
   const collection = path.join(paths.acceptance, 'collection.bru');
   const workflow = path.join(paths.workflows, 'evidence-contract-gate.yml');
   const previous = readFileSync(workflow, 'utf8');

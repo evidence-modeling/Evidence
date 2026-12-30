@@ -216,7 +216,9 @@ it('refuses every missing staged resource before touching the previous delivery'
   try {
     const { document } = await readModelRoot(fileURLToPath(fixturePath));
     const workspace = await initializeWorkspace(root, document);
-    const inputs = readWorkspaceDeliverableInputs(workspace);
+    const inputs = readWorkspaceDeliverableInputs(workspace, {
+      overrides: { bruno: true, docs: true },
+    });
     const sync = (model: typeof document, tools?: WorkspacePipelineTools) =>
       syncWorkspacePipeline({
         workspace,

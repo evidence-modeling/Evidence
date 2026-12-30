@@ -57,7 +57,7 @@ function handoff(sliceKey: string, out: string) {
 }
 
 async function publish() {
-  await deliverWorkspace(project, { tests: true });
+  await deliverWorkspace(project, { tests: true, overrides: { bruno: true } });
   const workspace = workspacePaths(project);
   const implementation = path.join(workspace.delivery, 'implementation');
   const manifest: {
@@ -119,20 +119,16 @@ it('refuses an unpublished workspace without writing handoff or acceptance files
   ).toBe(false);
 });
 
-it('refuses a changed prefix command even when the acceptance file digest agrees', async () => {
+it('refuses a changed occurrence mapping even when the acceptance file digest agrees', async () => {
   const { workspace, sliceKey } = await publish();
   const filename = 'bruno-tool-binding.json';
   const bindingPath = path.join(workspace.acceptance, filename);
   const binding: {
     data: {
-      bySlice: Record<string, { prefixCommands: Record<string, string> }>;
+      bySlice: Record<string, { cases: { binding: [number, number] }[] }>;
     };
   } = JSON.parse(readFileSync(bindingPath, 'utf8'));
-  const { prefixCommands } = binding.data.bySlice[sliceKey]!;
-  const key = Object.keys(prefixCommands)[0]!;
-  const command = prefixCommands[key]!;
-  prefixCommands[key] = command.replace(' --bail', '');
-  expect(prefixCommands[key]).not.toBe(command);
+  binding.data.bySlice[sliceKey]!.cases[0]!.binding = [999, 999];
   const altered = prettyCanonicalJson(binding);
   writeFileSync(bindingPath, altered);
   const digestFile = path.join(

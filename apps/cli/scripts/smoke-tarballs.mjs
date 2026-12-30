@@ -64,6 +64,8 @@ try {
     JSON.stringify({
       delivery: {
         auth: { scheme: 'header' },
+        docs: true,
+        bruno: true,
         development: { types: ['typescript'], mock: ['http', 'msw'] },
       },
     }),
@@ -265,7 +267,7 @@ async function smokeInstalledCli() {
 
 async function smokeOfficialBruno(env) {
   const version = '4.3.0';
-  const workspace = path.join(scratch, 'legacy-config');
+  const workspace = path.join(scratch, 'optional-products');
   const { data } = await readJson(path.join(workspace, brunoBinding));
   const flow = data.flows.find(
     ({ flowId, tier }) => flowId === 'payment' && tier === 'smoke',

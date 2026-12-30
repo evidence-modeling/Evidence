@@ -21,6 +21,8 @@ export const verificationTaskIds = [
 export const exportScopes = [
   'openapi',
   'tests',
+  'bruno',
+  'docs',
   'navigation',
   'agents',
   'typescript',
@@ -79,10 +81,12 @@ const productFields = {
 };
 const inventorySchema = z.strictObject({
   kind: z.literal('DefaultProductInventory'),
-  withoutConfig: z.literal('all-applicable'),
+  withoutConfig: z.literal('lightweight'),
   selection: z.strictObject({
     openapi: z.literal('default-unless-tests-only'),
     tests: z.literal('default-unless-openapi-only'),
+    bruno: z.literal('explicit-with-tests'),
+    docs: z.literal('explicit-with-openapi'),
     github: z.literal('default-unless-disabled'),
     development: z.literal('explicit-targets-only'),
     navigation: z.literal('selected-model-outputs'),
@@ -265,10 +269,12 @@ function formatReport(
 /** The publication requirements and their cutover stages are independent of registered code. */
 export const defaultProductInventory = freezeContractData({
   kind: 'DefaultProductInventory',
-  withoutConfig: 'all-applicable',
+  withoutConfig: 'lightweight',
   selection: {
     openapi: 'default-unless-tests-only',
     tests: 'default-unless-openapi-only',
+    bruno: 'explicit-with-tests',
+    docs: 'explicit-with-openapi',
     github: 'default-unless-disabled',
     development: 'explicit-targets-only',
     navigation: 'selected-model-outputs',
@@ -326,6 +332,8 @@ export const defaultProductInventory = freezeContractData({
       [file(`${acceptance}/evidence-acceptance.json`)],
       [],
       'P2',
+      undefined,
+      '2',
     ),
     deliver(
       'development.typescript',
@@ -365,12 +373,12 @@ export const defaultProductInventory = freezeContractData({
     ),
     deliver(
       'bruno.collection',
-      'tests',
+      'bruno',
       'bruno',
       [plan, api],
       contractOf('ProjectionResult'),
       brunoFiles,
-      [],
+      ['acceptance.plan'],
       'K2.1',
       {
         kind: 'projector',
@@ -383,7 +391,7 @@ export const defaultProductInventory = freezeContractData({
     ),
     deliver(
       'bruno.handoff',
-      'tests',
+      'bruno',
       'bruno',
       [plan, api],
       contractOf('ProjectionResult'),
@@ -422,7 +430,7 @@ export const defaultProductInventory = freezeContractData({
         dependencies: [],
         authorized: true,
       },
-      '2',
+      '3',
     ),
     deliver(
       'implementation.shared',
@@ -438,7 +446,7 @@ export const defaultProductInventory = freezeContractData({
       ['implementation.slices'],
       'P3',
       undefined,
-      '2',
+      '3',
     ),
     deliver(
       'implementation.plan',
@@ -452,21 +460,21 @@ export const defaultProductInventory = freezeContractData({
       ['implementation.slices'],
       'C3',
       undefined,
-      '2',
+      '3',
     ),
     deliver(
       'acceptance.plan-digests',
       'tests',
       'pipeline.withAcceptanceDigests',
-      [plan, contractOf('ProjectionResult')],
+      [plan],
       contractOf('OutputDigests'),
       [file(`${acceptance}/evidence-output-digests.json`)],
-      ['acceptance.plan', 'bruno.handoff'],
+      ['acceptance.plan'],
       'P4',
     ),
     deliver(
       'documentation.offline',
-      'openapi',
+      'docs',
       'pipeline.documentationProjector',
       [openApi],
       contractOf('OfflineDocumentation'),
@@ -593,7 +601,7 @@ export const defaultProductInventory = freezeContractData({
         input: contractOf('ImplementationPublication'),
         capabilities: ['publication.integrity'],
         outputPaths: [],
-        dependencies: ['bruno', 'implementation-slices'],
+        dependencies: ['implementation-slices'],
         authorized: false,
       },
     ),
@@ -693,6 +701,7 @@ export function bindDefaultProduct<Args extends unknown[], Result>(
   id: string,
   implementationId: string,
   entry: (...args: Args) => Result,
+  implementationVersion = '1',
 ) {
   return (...args: Args): Result => {
     requireDefaultProduct(phase, id, implementationId);

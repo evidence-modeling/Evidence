@@ -1153,7 +1153,9 @@ it('independently saves and disables development products without a contract war
   const types = await screen.findByRole('switch', { name: 'TypeScript 类型' });
   const http = screen.getByRole('switch', { name: '本地 HTTP Mock' });
   const msw = screen.getByRole('switch', { name: 'MSW 处理器' });
-  for (const input of [types, http, msw]) {
+  const bruno = screen.getByRole('switch', { name: '生成 Bruno 集合' });
+  const docs = screen.getByRole('switch', { name: '生成离线 API 文档' });
+  for (const input of [types, http, msw, bruno, docs]) {
     expect(input).not.toBeChecked();
     fireEvent.click(input);
   }
@@ -1161,6 +1163,10 @@ it('independently saves and disables development products without a contract war
   expect(screen.queryByText(/Breaking Change/)).toBeNull();
   fireEvent.click(save());
   await waitFor(() => expect(update).toHaveBeenCalledOnce());
+  expect(update.mock.calls[0]![0].config.delivery).toMatchObject({
+    bruno: true,
+    docs: true,
+  });
   expect(update.mock.calls[0]![0].config.delivery.development).toEqual({
     types: ['typescript'],
     mock: ['msw'],
@@ -1170,6 +1176,8 @@ it('independently saves and disables development products without a contract war
   expect(http).not.toBeChecked();
   fireEvent.click(types);
   fireEvent.click(msw);
+  fireEvent.click(bruno);
+  fireEvent.click(docs);
   fireEvent.click(save());
   await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
   expect(update.mock.calls[1]![0].config.delivery).not.toHaveProperty(

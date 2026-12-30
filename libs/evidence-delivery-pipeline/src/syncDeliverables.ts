@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { z } from 'zod';
 import { simulationReadPolicy } from './simulationReadPolicy.js';
 import {
   assertAcceptanceDelivery,
@@ -6,6 +7,7 @@ import {
   implementationByteDigest,
   validateImplementationManifest,
   verifyImplementationArtifacts,
+  type ImplementationManifest,
   type ImplementationPublicationInput,
 } from '@evidence/acceptance';
 import {
@@ -51,7 +53,11 @@ import {
 import type { ValidationReport } from '@evidence/acceptance-compiler/verification';
 import type { githubActionsProjector } from './githubActionsProjector.js';
 import { agentEntriesOf } from './publication/agentEntries.js';
-import { includesPublication, markdownFile } from './publishedMarkdown.js';
+import {
+  includesPublication,
+  markdownFile,
+  publishedInputDigests,
+} from './publishedMarkdown.js';
 import { renderDeliverables } from './renderDeliverables.js';
 import {
   developmentChanges,
@@ -299,6 +305,7 @@ export async function planWorkspaceDeliverables(
       rendered.acceptanceInput.compiled,
       rendered.files,
       rendered.acceptanceInput.context,
+      bruno,
     );
     if (!rendered.implementationInput || !rendered.implementationFiles)
       throw new Error(
@@ -448,13 +455,15 @@ export function verifyWorkspaceImplementation(
 
 function outputsOf(workspace: Workspace, plan: WorkspaceDeliverablesPlan) {
   const outputs: { directory: string; files: Files }[] = [];
-  if (plan.releaseFiles)
+  if (plan.releaseFiles) {
     outputs.push({ directory: workspace.release, files: plan.releaseFiles });
-  if (plan.documentationFiles)
+    // Include the old tree in drift detection and atomic retirement even when
+    // the projector is disabled. An absent directory needs no swap.
     outputs.push({
       directory: workspace.documentation,
-      files: plan.documentationFiles,
+      files: plan.documentationFiles ?? {},
     });
+  }
   if (plan.acceptanceFiles)
     outputs.push({
       directory: workspace.acceptance,
@@ -735,7 +744,6 @@ export async function commitWorkspaceDeliverables(
   const acceptance = changed.find(
     ({ directory }) => directory === workspace.acceptance,
   );
-  if (acceptance) checkAcceptanceOutput(workspace, acceptance.files);
   const implementationDirectory = implementationDirectoryOf(workspace);
   if (changed.some(({ directory }) => directory === implementationDirectory))
     checkImplementationOutput(
@@ -795,8 +803,6 @@ function checkDocumentationPlan(plan: WorkspaceDeliverablesPlan) {
   const contract = releaseFiles[openApiEntry];
   if (
     !contract ||
-    !documentationFiles ||
-    documentationFiles['index.html'] !== offlineDocumentationPage(contract) ||
     !isRecord(status) ||
     !isRecord(status.outputs) ||
     status.outputs[openApiEntry] !== digestBytes(contract) ||
@@ -819,14 +825,9 @@ function checkDocumentationOutput(
     root,
     path.join(release, deliveryStatusFile),
   );
-  const prior = isRecord(status) && status.documentation;
+  const prior = isRecord(status) ? status.documentation : undefined;
   const digests = readOfflineDocumentationDigests(prior);
   const next = plan.documentationFiles;
-  if (digests && !next)
-    throw Error(
-      'DOCUMENTATION_ASSETS_MISSING: existing offline documentation requires its projector',
-    );
-  if (!next && !prior) return;
   checkWorkspacePath(root, documentation, 'directory');
   const diff = verifyDirectoryOutput(documentation, digests ?? next ?? {}, {
     ...(digests && { encode: digestBytes }),
@@ -947,21 +948,16 @@ function checkImplementationOutput(
   { root }: Workspace,
   directory: string,
   next: Files,
-  modelId: string,
+  previous: PreviousImplementation | undefined,
 ) {
   const readImplementation = (file: string) =>
     readWorkspaceFile(root, path.join(directory, file));
-  const previous = readImplementation('manifest.json');
-  const unowned =
-    'IMPLEMENTATION_OUTPUT_UNOWNED: Preserve edited or unmanaged implementation files before exporting again.';
+  const unowned = implementationUnowned;
   if (!previous) {
     const { staleFiles, extraFiles } = verifyDirectoryOutput(directory, next);
     if (!staleFiles.length && !extraFiles.length) return;
   } else {
-    const previousManifest: unknown = JSON.parse(previous.toString('utf8'));
-    const manifest = validateImplementationManifest(previousManifest);
-    const { data, source } = manifest;
-    if (source.modelId !== modelId) throw new Error(unowned);
+    const { data, manifest } = previous;
     const digests = Object.fromEntries(
       [...data.slices, ...Object.values(data.shared)].map(
         ({ file, byteDigest }) => [file, byteDigest],
@@ -973,13 +969,12 @@ function checkImplementationOutput(
       directory,
       {
         ...digests,
-        'manifest.json': implementationByteDigest(
-          compactCanonicalJson(previousManifest) + '\n',
-        ),
+        'manifest.json': previous.byteDigest,
       },
       { encode: implementationByteDigest },
     );
     if (!staleFiles.length && !extraFiles.length) {
+      if (!manifest) return;
       try {
         checkPublishedImplementationAssets(
           { readImplementation },
@@ -996,7 +991,11 @@ function checkImplementationOutput(
 }
 
 /** Verify all surviving files before replacing the acceptance tree. */
-function checkAcceptanceOutput(workspace: Workspace, next: Files) {
+function checkAcceptanceOutput(
+  workspace: Workspace,
+  next: Files,
+  products: z.infer<typeof ownedInventory>['data']['products'] | undefined,
+) {
   const { root, acceptance: directory } = workspace;
   const bytes = readWorkspaceFile(
     root,
@@ -1023,15 +1022,8 @@ function checkAcceptanceOutput(workspace: Workspace, next: Files) {
     )
       throw new Error(`${unowned}\n${acceptanceDigests}`);
     // The implementation manifest independently records the previous acceptance publication.
-    const previous = readWorkspaceFile(
-      root,
-      path.join(implementationDirectoryOf(workspace), 'manifest.json'),
-    );
-    if (previous) {
-      const { data } = validateImplementationManifest(
-        JSON.parse(previous.toString('utf8')),
-      );
-      for (const { base, files } of Object.values(data.products)) {
+    if (products) {
+      for (const { base, files } of Object.values(products)) {
         if (base !== 'acceptance-root') continue;
         for (const [file, digest] of Object.entries(files)) {
           if (digest !== `sha256:${digests[file]}`)

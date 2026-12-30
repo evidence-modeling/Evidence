@@ -12,6 +12,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import {
   implementationByteDigest,
+  serializeImplementationManifest,
   validateImplementationManifest,
 } from '@evidence/acceptance';
 import {
@@ -66,7 +67,7 @@ beforeEach(async () => {
     path.join(tmpdir(), 'evidence-implementation-delivery-'),
   );
   ({ document } = await readModelRoot(fixture));
-  await initializeWorkspace(root, document);
+  await initializeWorkspace(root, document, { delivery: { bruno: true } });
 });
 
 afterEach(async () => rm(root, { recursive: true, force: true }));
@@ -141,7 +142,7 @@ it.each(assets)(
     expect(await readFile(manifestPath())).toEqual(originalManifest);
 
     delete reference.files[file];
-    const withoutReference = `${compactCanonicalJson(manifest)}\n`;
+    const withoutReference = `${compactCanonicalJson(serializeImplementationManifest(manifest))}\n`;
     await writeFile(manifestPath(), withoutReference);
     const missingFromManifest = await verifyMissing();
     expect(missingFromManifest?.findings).toContainEqual(

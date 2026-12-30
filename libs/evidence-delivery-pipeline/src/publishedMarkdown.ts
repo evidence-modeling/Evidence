@@ -23,6 +23,7 @@ import {
   equalJsonData,
   isRecord,
 } from '@evidence/schema';
+import { validateAcceptancePlan } from '@evidence/acceptance-compiler';
 import { renderStoryReports } from './storyReferences.js';
 import {
   renderAgentsEntryBlock,
@@ -121,6 +122,19 @@ function readPublication(bytes: string): Publication {
   )
     throw new Error('invalid publication or digest');
   return data as unknown as Publication;
+}
+
+/** Read publication evidence without interpreting retired artifact formats. */
+export function publishedInputDigests(root: string, modelId: string) {
+  const bytes = readWorkspaceFile(root, path.join(root, markdownFile));
+  if (!bytes) return;
+  try {
+    const data = readPublication(bytes.toString('utf8'));
+    if (data.modelId === modelId) return data.inputs;
+  } catch {
+    // A damaged or partial publication cannot attest to the manifest.
+  }
+  return undefined;
 }
 
 /** A scoped verify may omit managed agent sections or select part of a full publication. */
@@ -251,14 +265,15 @@ export async function rebuildMarkdown(
     outputs[`${implementationDir}/interactions.md`] = interactions;
     const plan = json(
       `${acceptanceDir}/evidence-acceptance.json`,
-      (value) => value,
+      validateAcceptancePlan,
     );
-    if (!isRecord(plan) || !equalJsonData(plan.source, manifest.source))
+    if (!equalJsonData(plan.source, manifest.source))
       throw new Error('evidence-acceptance.json: source differs');
-    outputs[`${acceptanceDir}/README.md`] = json(
-      `${acceptanceDir}/bruno-tool-binding.json`,
-      (binding) => renderBrunoReadme(plan, binding),
-    );
+    if (manifest.data.products['bruno.collection'])
+      outputs[`${acceptanceDir}/README.md`] = json(
+        `${acceptanceDir}/bruno-tool-binding.json`,
+        (binding) => renderBrunoReadme(plan, binding),
+      );
     for (const { base, files } of Object.values(manifest.data.products)) {
       const directory =
         base === 'implementation-root' ? implementationDir : acceptanceDir;

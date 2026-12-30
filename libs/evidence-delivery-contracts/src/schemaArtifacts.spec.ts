@@ -20,10 +20,14 @@ describe('published workspace configuration', () => {
     expect(
       validate({
         delivery: {
+          bruno: true,
+          docs: false,
           development: { types: ['typescript'], mock: ['msw', 'http'] },
         },
       }),
     ).toBe(true);
+    expect(validate({ delivery: { docs: 'yes' } })).toBe(false);
+    expect(validate({ delivery: { bruno: ['collection'] } })).toBe(false);
     for (const development of [
       { types: ['typescript', 'typescript'] },
       { mock: ['http', 'http'] },

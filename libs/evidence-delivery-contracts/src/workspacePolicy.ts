@@ -114,6 +114,8 @@ export const workspaceConfigSchema = z
       .strictObject({
         agentsMd: z.boolean().default(true),
         githubWorkflows: z.boolean().default(true),
+        bruno: z.boolean().default(false),
+        docs: z.boolean().default(false),
         development: development.optional(),
         auth: deliveryAuthSchema.prefault({}),
         idempotency: deliveryIdempotencySchema.prefault({}),

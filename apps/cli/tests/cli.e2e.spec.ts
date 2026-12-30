@@ -88,6 +88,7 @@ it('watches saved model and settings changes, preserving the last valid release 
     'implementation',
     'protocol.json',
   );
+  writeAtomic(workspace.config, JSON.stringify({ delivery: { bruno: true } }));
   const child = spawn(process.execPath, [cli, 'export', '--watch'], {
     cwd: root,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -178,6 +179,7 @@ it('watches saved model and settings changes, preserving the last valid release 
     writeAtomic(
       workspace.config,
       JSON.stringify({
+        delivery: { bruno: true },
         acceptance: { clockHeader: 'x-test-clock' },
       }),
     );
@@ -216,7 +218,7 @@ describe('built evidence binary full lifecycle', () => {
     const check = await invoke(['check', '--json']);
     expect(check.code, check.stderr).toBe(0);
     expect(JSON.parse(check.stdout).valid).toBe(true);
-    const exported = await invoke(['export']);
+    const exported = await invoke(['export', '--bruno']);
     expect(exported.code, exported.stderr).toBe(0);
     expect(exported.stdout).toMatch(
       /Acceptance: [1-9]\d* flows, [1-9]\d* steps/,

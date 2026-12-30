@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { constants, createReadStream } from 'node:fs';
 import {
@@ -6,7 +8,6 @@ import {
   lstat,
   mkdtemp,
   readdir,
-  readFile,
   readlink,
   realpath,
   rm,
@@ -23,16 +24,12 @@ export async function readAcceptancePlan(workspace) {
     workspace,
     '.evidence/acceptance/evidence-acceptance.json',
   );
-  const plan = JSON.parse(await readFile(file, 'utf8'));
-  assert.ok(
-    plan?.kind === 'AcceptancePlan' &&
-      Object.keys(plan).length === 3 &&
-      Object.hasOwn(plan, 'source') &&
-      Object.hasOwn(plan, 'data') &&
-      Array.isArray(plan.data?.flows),
-    `${file}: expected current AcceptancePlan`,
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    [path.join(root, 'apps/cli/dist/cli.js'), 'inspect-plan', '--input', file],
+    { maxBuffer: 128 * 1024 * 1024 },
   );
-  return plan;
+  return JSON.parse(stdout);
 }
 
 export async function fileDigest(file, signal) {

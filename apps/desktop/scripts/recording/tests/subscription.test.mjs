@@ -26,9 +26,7 @@ test('a royalty request must use two distinct earlier payment confirmations', ()
   assert.throws(() => check([first, second], true), assert.AssertionError);
 });
 
-test('the exported deadline rejection is a prepaid expectation only', async (t) => {
-  const example = await mkdtemp(path.join(tmpdir(), 'recording-current-plan-'));
-  t.after(() => rm(example, { recursive: true, force: true }));
+test('the exported deadline rejection is a prepaid expectation only', () => {
   const late = {
     id: 'prepaid-expired',
     derivation: {
@@ -47,17 +45,7 @@ test('the exported deadline rejection is a prepaid expectation only', async (t) 
       },
     ],
   };
-  const dir = path.join(example, '.evidence/acceptance');
-  await mkdir(dir, { recursive: true });
-  await writeFile(
-    path.join(dir, 'evidence-acceptance.json'),
-    JSON.stringify({
-      kind: 'AcceptancePlan',
-      source: {},
-      data: { flows: [late] },
-    }),
-  );
-  const plan = await readAcceptancePlan(example);
+  const plan = { data: { flows: [late] } };
   const result = prepaidDeadline(plan);
   assert.deepEqual(result.target, ['仅清单']);
   assert.equal(result.sourceFlowId, 'journey-subscribe-prepaid');
@@ -102,6 +90,6 @@ test('recording rejects the old projection even when it contains flows', async (
   );
   await assert.rejects(
     readAcceptancePlan(example),
-    /expected current AcceptancePlan/,
+    /Invalid generated acceptance plan|ACCEPTANCE_PLAN|AcceptancePlan/,
   );
 });

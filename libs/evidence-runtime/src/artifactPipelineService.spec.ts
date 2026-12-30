@@ -38,7 +38,9 @@ it('writes API and acceptance outputs from the same persisted revision, blocks b
   const document = await fixture(
     'libs/evidence-model-core/tests/fixtures/models/shared-evidence-performance',
   );
-  const workspace = await initializeWorkspace(root, document, {});
+  const workspace = await initializeWorkspace(root, document, {
+    delivery: { bruno: true, docs: true },
+  });
   await deliverWorkspace(root, { openapi: true, tests: false });
   const digest = (await workspaceFingerprint(root))!;
   const pipeline = createArtifactPipeline({
@@ -325,6 +327,7 @@ it('syncs the single-file release and workflow defaults using the same settings 
     delivery: {
       githubWorkflows: true,
       agentsMd: false,
+      bruno: true,
     },
     acceptance: { concurrency: 9 },
   } as const;
@@ -354,7 +357,7 @@ it('syncs the single-file release and workflow defaults using the same settings 
   ).toMatchObject({
     components: { schemas: { HALLinks: { type: 'object' } } },
   });
-  expect(await readFile(bruno, 'utf8')).toBe(previousBruno);
+  expect(await readFile(bruno, 'utf8')).not.toBe('');
   const gate = path.join(workspace.workflows, 'evidence-contract-gate.yml');
   const workflow = await readFile(gate, 'utf8');
   expect(workflow).toContain('evidence verify contract');

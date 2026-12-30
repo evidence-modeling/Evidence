@@ -31,11 +31,13 @@ import {
   implementationByteDigest,
   parseSuite,
   readPublishedImplementation,
+  serializeImplementationManifest,
   validateImplementationManifest,
 } from '@evidence/acceptance';
 import { createScalarDocumentationProjector } from './documentationProjector.js';
 import {
   readImplementationContext,
+  serializeImplementationSlice,
   validateImplementationSlice,
 } from '@evidence/acceptance-compiler/implementation';
 import { buildDelivery } from '@evidence/api';
@@ -102,7 +104,7 @@ it('exposes the versioned implementation projection to both readers without publ
 it('detects a missing capability card and rebuilds the implementation tree from source', async () => {
   const { document } = await readFixture();
   const output = path.join(workspace.delivery, 'implementation');
-  const scope = { openapi: true, tests: true };
+  const scope = { openapi: true, tests: true, overrides: { bruno: true } };
   const plan = await planWorkspaceDeliverables(workspace, document, scope);
   expect(await commitWorkspaceDeliverables(workspace, plan)).toBe(true);
   expect(verifyWorkspaceDeliverables(workspace, plan)).toEqual([]);
@@ -199,9 +201,9 @@ it.each(['business data', 'verification inputs'] as const)(
     );
     if (change === 'business data') card.data.summary = 'Local business edit';
     else card.source.policyDigest = `sha256:${'1'.repeat(64)}`;
-    const bytes = `${compactCanonicalJson(card)}\n`;
+    const bytes = `${compactCanonicalJson(serializeImplementationSlice(card))}\n`;
     entry.byteDigest = implementationByteDigest(bytes);
-    const manifestBytes = `${compactCanonicalJson(manifest)}\n`;
+    const manifestBytes = `${compactCanonicalJson(serializeImplementationManifest(manifest))}\n`;
     await writeFile(file, bytes);
     await writeFile(manifestPath, manifestBytes);
 
@@ -262,7 +264,7 @@ it.each([
     for (const asset of mutations) {
       const bytes = format(asset);
       entry.byteDigest = implementationByteDigest(bytes);
-      const manifestBytes = `${compactCanonicalJson(manifest)}\n`;
+      const manifestBytes = `${compactCanonicalJson(serializeImplementationManifest(manifest))}\n`;
       await writeFile(file, bytes);
       await writeFile(manifestPath, manifestBytes);
       expect(
@@ -377,6 +379,7 @@ it('publishes, verifies, and repairs documentation against the same release snap
   const options = {
     openapi: true,
     tests: true,
+    overrides: { docs: true },
   };
   const first = await planWorkspaceDeliverables(workspace, document, options);
   await commitWorkspaceDeliverables(workspace, first);
@@ -462,7 +465,7 @@ it('publishes, verifies, and repairs documentation against the same release snap
 it('rejects older documentation even with matching documentation digests and operation IDs', async () => {
   const { document } = await readFixture();
   await initializeWorkspace(workspace.root, document);
-  const options = { openapi: true };
+  const options = { openapi: true, overrides: { docs: true } };
   const first = await planWorkspaceDeliverables(workspace, document, options);
   await commitWorkspaceDeliverables(workspace, first);
   const draft = structuredClone(document);
@@ -524,7 +527,7 @@ it('rejects older documentation even with matching documentation digests and ope
 
 it('blocks missing and corrupted installed Scalar resources without modifying the prior release', async () => {
   const { document } = await readFixture();
-  const options = { openapi: true };
+  const options = { openapi: true, overrides: { docs: true } };
   const first = await planWorkspaceDeliverables(workspace, document, options);
   await commitWorkspaceDeliverables(workspace, first);
   const directory = path.join(workspace.root, 'installed-scalar') + path.sep;
@@ -551,9 +554,7 @@ it('blocks missing and corrupted installed Scalar resources without modifying th
 
 it('aborts the release if documentation changes while replacement is staged', async () => {
   const { document } = await readFixture();
-  const options = {
-    openapi: true,
-  };
+  const options = { openapi: true, overrides: { docs: true } };
   const first = await planWorkspaceDeliverables(workspace, document, options);
   await commitWorkspaceDeliverables(workspace, first);
   const release = path.join(workspace.release, 'openapi.json');
@@ -588,7 +589,7 @@ it('represents an empty selected implementation scope explicitly', async () => {
   expect(staged.artifacts.manifest.data).toMatchObject({
     slices: [],
     emptyReason: expect.any(String),
-    products: { 'bruno.collection': { files: expect.any(Object) } },
+    products: { 'implementation.plan': { files: expect.any(Object) } },
   });
   expect(
     Object.keys(staged.artifacts.files).some((file) =>
@@ -739,6 +740,7 @@ it.each([1, 2])(
     const partial = await planWorkspaceDeliverables(workspace, document, {
       openapi: true,
       tests: true,
+      overrides: { bruno: true },
     });
     const release = Object.entries(partial.releaseFiles ?? {})
       .filter(([file]) => file !== 'delivery-status.json')
@@ -811,6 +813,7 @@ it('publishes all steps with pending assumptions without serializing the review 
     planWorkspaceDeliverables(workspace, document, {
       openapi: true,
       tests: true,
+      overrides: { bruno: true },
     });
   const deadline = document.entities
     .find(({ id }) => id === second!.workObjectRef)!
@@ -860,6 +863,7 @@ it('replaces generated acceptance and implementation artifacts, but preserves ed
     planWorkspaceDeliverables(workspace, document, {
       openapi: true,
       tests: true,
+      overrides: { bruno: true },
     });
   const initial = await plan();
   await commitWorkspaceDeliverables(workspace, initial);
@@ -1151,6 +1155,7 @@ it('preserves changes made to a previously generated contract while its replacem
     planWorkspaceDeliverables(workspace, document, {
       openapi: true,
       tests: true,
+      overrides: { bruno: true },
     });
   const first = await plan();
   await commitWorkspaceDeliverables(workspace, first);

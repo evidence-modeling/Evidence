@@ -8,6 +8,8 @@ const current = resolveDefaultProducts('export').filter(
 export function resolveExportProducts({
   openapi,
   tests,
+  bruno = false,
+  docs = false,
   agentsMd,
   githubWorkflows,
   autoSyncWithoutStories = false,
@@ -15,6 +17,8 @@ export function resolveExportProducts({
 }: {
   openapi?: boolean;
   tests?: boolean;
+  bruno?: boolean;
+  docs?: boolean;
   agentsMd: boolean;
   githubWorkflows: boolean;
   autoSyncWithoutStories?: boolean;
@@ -27,6 +31,8 @@ export function resolveExportProducts({
   const scopes = {
     openapi: release,
     tests: acceptance,
+    bruno: acceptance && bruno,
+    docs: release && docs,
     typescript,
     scenarios,
     msw: scenarios && !!development?.mock?.includes('msw'),

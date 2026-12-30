@@ -23,6 +23,7 @@ import {
   WORKSPACE_RELATIVE_PATHS as paths,
   workspacePaths,
   writeModelDirectory,
+  writeWorkspaceConfig,
 } from '@evidence/model-io';
 import { digestBytes } from '@evidence/schema';
 import { deliverWorkspace } from './delivery.js';
@@ -345,6 +346,8 @@ it('reports unresolved assumptions and stops before checking outputs or comparin
 
 it('binds the actual candidate publication and locates the changed Bruno binding', async () => {
   const root = checkout();
+  await writeWorkspaceConfig(root, { delivery: { bruno: true } });
+  await deliverWorkspace(root, {});
   const before = await verifyContract(root, {});
   const binding = `${paths.acceptanceDir}/bruno-tool-binding.json`;
   for (const file of [binding, openApiFile]) {

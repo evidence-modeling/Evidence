@@ -10,6 +10,7 @@ import {
   assertDefaultDelivery,
   configFile,
   defaultDeliveryAssets,
+  optionalDeliveryAssets,
   defaultDeliveryCases,
   hashBytes,
   modelManifest,
@@ -44,7 +45,7 @@ export async function smokeDefaultDelivery({
   const target = `http://127.0.0.1:${sink.address().port}`;
   try {
     for (const testCase of defaultDeliveryCases) {
-      const { id, authoredFlow } = testCase;
+      const { id } = testCase;
       const root = path.join(scratch, id);
       const watched = `${root}-watch`;
       const initialized = async (destination) => {
@@ -57,8 +58,11 @@ export async function smokeDefaultDelivery({
         target,
       });
       await cp(root, watched, { recursive: true });
-      const assertCase = (workspace) =>
-        assertDefaultDelivery(workspace, { authoredFlow });
+      const assertCase = async (workspace) =>
+        assertDefaultDelivery(workspace, {
+          ...testCase,
+          resolvedPlan: JSON.parse(await offline(workspace, 'inspect-plan')),
+        });
       const initialOutput = await offline(root, 'export');
       const initial = await assertCase(root);
       assertExportSummary(initialOutput, initial.summary);
@@ -110,7 +114,7 @@ export async function smokeDefaultDelivery({
     );
     report.disabled = evidenceOf(disabled);
     report.faults = await smokePackagedFaults(
-      path.join(scratch, 'legacy-config'),
+      path.join(scratch, 'optional-products'),
       installedRoot,
       offline,
     );
@@ -286,13 +290,13 @@ async function smokeExplicitDisable(scratch, evidence, cli, env) {
   await writeFile(path.join(root, 'AGENTS.md'), instructions);
   await withWatcher(cli, root, env, async (nextSync) => {
     // The no-config and disabled cases use the same model and acceptance policy.
-    await nextSync(
-      (await assertDefaultDelivery(path.join(scratch, 'no-config'))).summary
-        .flows,
-    );
+    const noConfig = path.join(scratch, 'no-config');
+    const plan = JSON.parse(await evidence(noConfig, 'inspect-plan'));
+    await nextSync(plan.data.flows.length);
   });
   const before = await snapshotFiles(root);
   const publication = await assertDefaultDelivery(root, {
+    resolvedPlan: JSON.parse(await evidence(root, 'inspect-plan')),
     workflows: false,
     agents: false,
     authoredFlow: 'payment',

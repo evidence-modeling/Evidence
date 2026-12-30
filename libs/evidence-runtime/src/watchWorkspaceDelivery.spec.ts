@@ -133,6 +133,7 @@ const synced = expect.objectContaining({
 });
 
 it('waits for readiness, publishes initially, and syncs only effective config changes', async () => {
+  await writeWorkspaceConfig(workspace.root, { delivery: { docs: true } });
   const watcher = start();
   expect(readStableModelRoot).not.toHaveBeenCalled();
   watcher.ready();
@@ -157,6 +158,7 @@ it('waits for readiness, publishes initially, and syncs only effective config ch
   await rm(path.join(workspace.documentation, 'scalar.js'));
   const manifest = path.join(workspace.acceptance, 'evidence-acceptance.json');
   await writeWorkspaceConfig(workspace.root, {
+    delivery: { docs: true },
     acceptance: { clockHeader: 'x-watch-clock' },
   });
   watcher.changed(workspace.config);
@@ -177,6 +179,7 @@ it('waits for readiness, publishes initially, and syncs only effective config ch
 });
 
 it('coalesces changes in flight and discards an old publication after newer saves', async () => {
+  await writeWorkspaceConfig(workspace.root, { delivery: { docs: true } });
   const gate = pausePublication();
   const watcher = start();
   watcher.ready();

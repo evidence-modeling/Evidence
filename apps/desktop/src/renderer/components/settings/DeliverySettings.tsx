@@ -53,7 +53,7 @@ export function DeliverySettings({ saved, ranges }: Props) {
     <>
       <SettingsSection
         title="交付产物与协议"
-        description="模型变更时自动同步 OpenAPI 契约、原生验收清单、Bruno 集合与契约索引和输出摘要。"
+        description="模型变更时自动同步 OpenAPI 契约、故事报告、原生验收计划和研发任务。"
         file=".evidence/config.json"
       />
       {breaking && (
@@ -322,6 +322,16 @@ export function DeliverySettings({ saved, ranges }: Props) {
         ))}
       </SettingsGroup>
       <SettingsGroup title="交付辅助文件">
+        <FormSettingsToggle
+          name="delivery.bruno"
+          label="生成 Bruno 集合"
+          description="供第三方工具回放验收请求。关闭后，下次同步会移除未修改的集合和工具映射，不影响原生验收。"
+        />
+        <FormSettingsToggle
+          name="delivery.docs"
+          label="生成离线 API 文档"
+          description="使用 Scalar 离线浏览已发布的 OpenAPI。关闭后，下次同步会移除未修改的文档和运行库。"
+        />
         <FormSettingsToggle
           name="delivery.agentsMd"
           label="同步 AI 助手的工作区指引"

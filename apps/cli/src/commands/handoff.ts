@@ -39,7 +39,11 @@ export async function handoffCommand(
   const workspace = getWorkspace(context, values);
   const requestedOutput = path.resolve(context.cwd, directory);
   const { plan, differences, implementationValidation } =
-    await deliverWorkspace(workspace.root, { verify: true, tests: true });
+    await deliverWorkspace(workspace.root, {
+      verify: true,
+      tests: true,
+      overrides: { bruno: true },
+    });
   if (
     differences.length ||
     implementationValidation?.data.conclusion !== 'passed' ||
@@ -47,7 +51,7 @@ export async function handoffCommand(
     !plan.acceptanceFiles
   ) {
     context.stderr(
-      'HANDOFF_PUBLICATION: Re-export the workspace before handing off a slice.',
+      'HANDOFF_PUBLICATION: Run evidence export --bruno before handing off a slice.',
     );
     for (const { kind, path } of differences)
       context.stderr(`${kind}: ${path}`);

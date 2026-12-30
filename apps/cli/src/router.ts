@@ -360,6 +360,9 @@ function createCli(context: CommandContext): CAC {
       'Retain deprecated operations until the specified ISO sunset date',
     )
     .option('--tests', 'Export acceptance and implementation files only')
+    .option('--bruno', 'Also export the Bruno acceptance collection')
+    .option('--docs', 'Also export the offline Scalar API reference')
+    .option('--all', 'Export the standard package plus Bruno and Scalar')
     .option(
       '--agents-md, --no-agents-md',
       'Synchronize the root AGENTS.md evidence entry (default: enabled)',

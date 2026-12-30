@@ -462,7 +462,7 @@ async function checkDesktopDefaults(context, editor) {
     const desktop = await assertDefaultDelivery(root, testCase);
     await cli(root, 'export', '--verify');
     await cli(root, 'export');
-    assert.deepEqual(await assertDefaultDelivery(root, testCase), desktop);
+    assert.deepEqual(await inspect(), desktop);
     checkpoint(`${testCase.id}: desktop sync matches the bundled CLI`);
   }
   await editor.bringToFront();
@@ -646,6 +646,17 @@ async function run() {
     if (!result.success) throw new Error(result.error);
     return result.document;
   }, workspace);
+  // This workspace exercises Scalar explicitly. checkDesktopDefaults also
+  // verifies unspecialized workspaces without the optional products.
+  const configFile = path.join(workspace, '.evidence', 'config.json');
+  const workspaceConfig = JSON.parse(await readFile(configFile, 'utf8'));
+  await writeFile(
+    configFile,
+    JSON.stringify({
+      ...workspaceConfig,
+      delivery: { ...workspaceConfig.delivery, docs: true },
+    }),
+  );
   await dashboard.reload();
   const [editor] = await Promise.all([
     context.waitForEvent('page'),

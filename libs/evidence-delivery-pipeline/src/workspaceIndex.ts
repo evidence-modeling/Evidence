@@ -17,6 +17,7 @@ interface NavigationScope {
   openapi: boolean;
   tests: boolean;
   documentation?: boolean;
+  bruno?: boolean;
   development?: DevelopmentSummary;
 }
 const fullScope = { openapi: true, tests: true };
@@ -120,9 +121,9 @@ ${documentation ? `| Browse the published API offline | \`${documentationDir}/in
 | Assign work by role or batch | [Tasks](delivery/implementation/tasks.md) (\`${implementationDir}/tasks.md\`) and \`${implementationDir}/plan.json\` | Unrelated batches |
 | Implement a client | \`${implementationDir}/tasks.md\` → \`${implementationDir}/interactions.md\` → the linked capability card | Inferring display requirements from HTTP examples |
 | Client requests, service rules or acceptance obligations | \`${implementationDir}/manifest.json\` → one \`slices/<sliceKey>.json\` | All capability cards at once |
-| Scope incremental implementation changes (C ∪ D) | Compare \`slices[].semanticDigest\` and follow reverse \`dependsOn\` in both versions; use \`evidence diff\` for API compatibility | Full Bruno on every edit |
-| Run Bruno or trace a failed assertion | \`${indexPaths.acceptanceDir}/README.md\` → \`${implementationDir}/triage.json\` | Guessing protocol error codes |
-| Inspect model rules or domain stories | \`${modelDir}/\` and \`${storiesDir}/\` (published story reports) | \`${cacheDir}/\` |
+| Scope incremental implementation changes (C ∪ D) | Compare \`slices[].semanticDigest\` and follow reverse \`dependsOn\` in both versions; use \`evidence diff\` for API compatibility | Full replay on every edit |
+| Trace a failed assertion | \`${implementationDir}/triage.json\` → \`evidence context <operationId> --audience testing\` | Guessing protocol error codes |
+${bruno ? `| Replay a Bruno collection | \`${indexPaths.acceptanceDir}/README.md\` and \`${indexPaths.acceptanceDir}/bruno-tool-binding.json\` | Treating replay as formal acceptance |\n` : ''}| Inspect model rules or domain stories | \`${modelDir}/\` and \`${storiesDir}/\` (published story reports) | \`${cacheDir}/\` |
 
 Run \`evidence render\` to restore Markdown from the published JSON and \`${evidenceDir}/markdown.json\`. Maintain display requirements and UI tests in the client project.
 
@@ -138,12 +139,10 @@ Find the operation or story in \`${implementationDir}/manifest.json\` and open i
 
 ${development ? `${developmentGuide(development, true)}\n\n` : ''}## Verification Rhythm
 
-1. From the project root, follow the selected occurrence in \`${indexPaths.acceptanceDir}/bruno-tool-binding.json\` under \`data.bySlice[sliceKey]\` and use its command under \`prefixCommands\`. Check the canonical GET separately when the prefix omits it.
-2. Use the smoke or full command under \`data.gates\` in that same mapping.
-3. Run \`evidence export --verify\` for publication integrity and \`evidence verify acceptance --target "$TEST_URL"\` for formal HTTP acceptance.
-4. Check the conclusion and executed count in \`${evidenceDir}/reports/acceptance.json\`. This report covers service behavior only.
-
-Keep request order within each flow and reset or isolate its ledger before each independent run. For another server, add \`--env-var host=http://127.0.0.1:<port>\` inside the generated command's parentheses.
+1. Run \`evidence export${bruno ? ' --bruno' : ''}${documentation ? ' --docs' : ''} --verify\` to check the published files without changing them.
+2. Inspect the selected flow in \`${indexPaths.acceptanceDir}/evidence-acceptance.json\` with \`evidence inspect-plan --flow <flowId>\`. Keep request order and isolate each run's ledger.
+3. Run \`evidence verify acceptance --target "$TEST_URL"\` for formal HTTP acceptance. Check the conclusion and executed count in \`${evidenceDir}/reports/acceptance.json\`. This report covers service behavior only.
+${bruno ? '\nFor a separate replay package, run `evidence handoff <sliceKey> --out <new-directory>`. Bruno covers only its mapped assertions.\n' : ''}
 `;
 }
 
@@ -160,12 +159,12 @@ Start at \`${indexPaths.workspaceIndexFile}\` for the assets selected by the las
 
 ## Evidence
 
-This repository maintains its domain model, OpenAPI contracts, and Bruno acceptance suite under \`${evidenceDir}/\`. Treat it as just-in-time reference context, not required startup reading.
+This repository maintains its domain model, OpenAPI contracts, and native acceptance plan under \`${evidenceDir}/\`. Treat it as just-in-time reference context, not required startup reading.
 
 - Do not recursively scan or preload \`${evidenceDir}/\` at task start. Avoid preloading \`${indexPaths.acceptanceDir}/evidence-acceptance.json\` or \`${cacheDir}/\`.
 - Start at \`${indexPaths.workspaceIndexFile}\` and choose a task in \`${implementationDir}/tasks.md\` or a capability card in \`${implementationDir}/manifest.json\`. Read its operation excerpts for client inputs, rules and prerequisites for service implementation, or instances and obligations for testing.
 - Follow operation pointers, model sources and instance references from the card. For a live snapshot use \`evidence context <operationId> --audience full\` or select \`frontend\`, \`backend\` or \`testing\`.
-- Use the current OpenAPI contract and service reports. Bruno replay covers only its mapped assertions. Keep UI tests in the client project. Never run live checks during export or saving. When changing endpoints, run only affected slices (C ∪ D) before wider gates.
+- Use the current OpenAPI contract and service reports. Keep UI tests in the client project. Never run live checks during export or saving. When changing endpoints, run only affected slices (C ∪ D) before wider gates.
 - Do not hand-edit generated files under \`${deliveryDir}/\` or \`${indexPaths.acceptanceDir}/\`; update the model and regenerate with \`evidence export\`.
 
 <!-- EVIDENCE:END -->`;
