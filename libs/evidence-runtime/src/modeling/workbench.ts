@@ -44,6 +44,7 @@ import {
   type ModelingTaskPause,
   type ModelingWriteTurn,
 } from './agent.js';
+import { discussionRequest } from './draftingContext.js';
 import { beginWorkbenchTrace } from './workbenchTrace.js';
 import { createAnswerDraft } from './answerDraft.js';
 import {
@@ -1081,7 +1082,9 @@ export async function openModelingWorkbench(
               reviewScope = scope;
               if (!runner) throw Error('AI_NOT_CONFIGURED');
               const discussionOnly =
-                mode === 'R' || resolved?.context.intent === 'discussion';
+                mode === 'R' ||
+                resolved?.context.intent === 'discussion' ||
+                (!review && discussionRequest(action.text));
               const business = mode === 'R' && !review && action.business;
               // Never carry a submitted choice forward as the previous task goal.
               const followPrevious =

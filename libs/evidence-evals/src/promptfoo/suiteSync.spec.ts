@@ -16,11 +16,15 @@ function yaml(file: string) {
 }
 it('keeps all six homepage cases aligned with the catalog and matcher', async () => {
   const expected = [
-    ['HP01', 'saas_purchase', ['request-quote', 'conditional-refund']],
-    ['HP02', 'design_outsourcing', ['request-quote', 'staged-delivery']],
+    [
+      'HP01',
+      'saas_purchase',
+      ['proactive-quote', 'entitlement-grant', 'conditional-refund'],
+    ],
+    ['HP02', 'design_outsourcing', ['proactive-quote', 'staged-delivery']],
     ['HP03', 'coaching_booking', []],
     ['HP04', 'batch_delivery', ['itemized-delivery']],
-    ['HP05', 'monthly_settlement', ['periodic-billing']],
+    ['HP05', 'monthly_settlement', ['price-lock', 'periodic-billing']],
     [
       'HP06',
       'escrow_payment',

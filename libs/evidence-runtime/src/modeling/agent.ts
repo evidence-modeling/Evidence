@@ -21,7 +21,7 @@ import { digestBytes, digestCanonicalJson } from '@evidence/schema';
 import {
   MODELING_ACTIVE_GAP_INSTRUCTIONS,
   MODELING_BUSINESS_DISCUSSION_INSTRUCTIONS,
-  MODELING_FIRST_DRAFT_INSTRUCTIONS,
+  firstDraftInstructions,
   MODELING_REVIEW_INSTRUCTIONS,
   MODELING_STORY_INTENT_INSTRUCTIONS,
   MODELING_TASK_INSTRUCTIONS,
@@ -30,6 +30,7 @@ import {
   type ModelingTaskRecord,
 } from './agentTurnPreparation.js';
 import {
+  discussionRequest,
   draftPatternHints,
   firstDraftBrief,
   type DraftContextReader,
@@ -410,7 +411,9 @@ export function createModelingTask({
       const { mode: boundMode, model: boundModel } = state.data;
       const boundBase = state.base;
       const mode =
-        input.discussionOnly || input.review?.context.intent === 'discussion'
+        input.discussionOnly ||
+        input.review?.context.intent === 'discussion' ||
+        (!input.review && discussionRequest(text))
           ? 'R'
           : boundMode;
       const names = new Set<string>(
@@ -602,6 +605,7 @@ export function createModelingTask({
               input.followPrevious,
             )
           : undefined;
+      const patternHints = brief ? draftPatternHints(brief) : undefined;
       const reuse = brief
         ? await port.readDraftContext?.(
             { base: boundBase, model: boundModel, brief },
@@ -632,7 +636,7 @@ export function createModelingTask({
           MODELING_TASK_INSTRUCTIONS,
           input.review && MODELING_REVIEW_INSTRUCTIONS,
           evolutionReview && EVOLUTION_REVIEW_INSTRUCTIONS,
-          brief && MODELING_FIRST_DRAFT_INSTRUCTIONS,
+          patternHints && firstDraftInstructions(patternHints.guides),
           MODELING_ACTIVE_GAP_INSTRUCTIONS,
           business && MODELING_BUSINESS_DISCUSSION_INSTRUCTIONS,
           canSuggestStoryChange && MODELING_STORY_INTENT_INSTRUCTIONS,
@@ -661,9 +665,9 @@ export function createModelingTask({
           decisions: record.decisions,
           materials: input.materials,
           ...(input.review && { reviewContext: input.review.context }),
-          ...(brief && {
+          ...(patternHints && {
             draftingContext: {
-              patternHints: draftPatternHints(brief),
+              patternHints,
               ...(reuse?.status === 'ok' && { existing: reuse.reuse }),
             },
           }),

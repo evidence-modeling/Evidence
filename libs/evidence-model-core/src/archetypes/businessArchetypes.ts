@@ -2,6 +2,7 @@ import {
   archetypes,
   catalogVersion,
   clarificationRules,
+  generalQuoteTerms,
   patterns,
 } from './catalog.js';
 import { compileSignal } from './signals.js';
@@ -20,12 +21,45 @@ function rank<T extends { id: string; evidence: string[] }>(a: T, b: T) {
   );
 }
 
+function localSignals(text: string) {
+  const signals = new Map(
+    patternSignals.map(({ entry, match }) => {
+      const signal = match(text, (phrase, start, end) => {
+        // A quotation version is not itself an offer; 分成两批 is not a revenue share.
+        if (phrase === '报价')
+          return !text.startsWith('版本', end) && text[start - 1] !== '询';
+        if (phrase === '分成')
+          return !/^[数几多一二两三四五六七八九十\d]+(?:批|份|段|组|步|期|类|个)/u.test(
+            text.slice(end),
+          );
+        return true;
+      });
+      return [entry.patternId, signal] as const;
+    }),
+  );
+  const inquiry = signals.get('request-quote')!;
+  const offer = signals.get('proactive-quote')!;
+  // A bare quote in an RFQ is evidence for the response, not a second offer.
+  // A denial of an independent offer does not rule out responding to an RFQ.
+  if (generalQuoteTerms.some((term) => offer.negative.has(term)))
+    inquiry.denied = true;
+  if (inquiry.evidence.length) {
+    offer.evidence = offer.evidence.filter((phrase) => {
+      if (!generalQuoteTerms.includes(phrase.toLowerCase())) return true;
+      inquiry.evidence.push(phrase);
+      return false;
+    });
+  }
+  return signals;
+}
+
 function suggestions(text: string) {
   const questions = new Set<string>();
   const denied = new Set<string>();
   const candidates = [];
-  for (const { entry, match } of patternSignals) {
-    const signal = match(text);
+  const signals = localSignals(text);
+  for (const entry of patterns) {
+    const signal = signals.get(entry.patternId)!;
     if (signal.denied) {
       denied.add(entry.patternId);
       if (signal.evidence.length) {
@@ -54,6 +88,14 @@ function suggestions(text: string) {
   const ranked = [];
   for (const { entry, match } of archetypeSignals) {
     if (entry.excludeWhenDenied?.some((id) => denied.has(id))) continue;
+    if (
+      entry.archetypeId === 'goods-procurement' &&
+      !signals.get('request-quote')!.evidence.length &&
+      candidates.some(
+        ({ id }) => id === 'proactive-quote' || id === 'direct-contract',
+      )
+    )
+      continue;
     const { evidence, denied: excluded } = match(text);
     if (!evidence.length) continue;
     if (excluded) {

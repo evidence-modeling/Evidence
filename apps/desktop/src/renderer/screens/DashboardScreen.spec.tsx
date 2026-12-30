@@ -209,8 +209,14 @@ it('filters by several patterns, offers related examples and opens a combined dr
   );
   const catalog = within(screen.getByRole('region', { name: '业务模板' }));
   expect(catalog.getByRole('article', { name: '货运派单' })).toBeVisible();
-  fireEvent.click(catalog.getByRole('button', { name: '询价报价' }));
+  const inquiry = catalog.getByRole('button', { name: '询价报价' });
+  fireEvent.click(inquiry);
   expect(catalog.queryByRole('article', { name: '货运派单' })).toBeNull();
+  expect(
+    catalog.queryByRole('button', { name: /填入示例原文 · 设计外包结款/ }),
+  ).toBeNull();
+  fireEvent.click(inquiry);
+  fireEvent.click(catalog.getByRole('button', { name: '主动报价' }));
   expect(
     catalog.getByRole('button', { name: /填入示例原文 · 设计外包结款/ }),
   ).toBeVisible();
@@ -221,7 +227,7 @@ it('filters by several patterns, offers related examples and opens a combined dr
     name: '业务原文',
   });
   expect(input).toHaveFocus();
-  expect(input.value).toMatch(/询价报价.*\n周期计费/);
+  expect(input.value).toMatch(/主动报价.*\n周期计费/);
   expect(start).not.toHaveBeenCalled();
   const original = input.value;
   fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });

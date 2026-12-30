@@ -42,6 +42,75 @@ Assume(receipt, {impact: "high", category: "deadline_and_breach", summary: "何�
 Dispute(receipt, {title: "是否齐件返还", challengerRole: "送修方", claim: "送修两件，本次只返还了一件", field: "returnedUnits", evidence: [{step: handed, evidenceLabel: "送修交接单", field: "units", explanation: "对照本笔送修件数"}, {step: receipt, evidenceLabel: "维修返还单", field: "returnedUnits", explanation: "核对同笔返还单的件数"}], verdict: "演练的两张单均载明两件，符合齐件返还规则；不能据此证明实际签收。"})`;
 
 export const patternGuides = {
+  'patterns/negotiation': {
+    title: '按同一次征询核对报价',
+    kind: 'guide',
+    text: `仅在确有征询时区分提出需求、报价和接受。每次回应都要指向这一次征询，核对标的、所报数量、计价单位和版本；不能拿同类另一笔询价作依据。多轮报价保留各轮条件，成交只引用实际采纳的一版。
+询价和报价的时限分别按各自约定起算。到期未回应、过期后接受或只接受部分条件是否有效，按原约定处理，不能从一个期限推断另一个。`,
+    related: [
+      { path: 'patterns/pricing', when: '只有卖方提出条件，未见征询' },
+      { path: 'eml/fulfillment', when: '声明征询和对应报价' },
+      { path: 'eml/time', when: '核对不同渠道各自的有效期' },
+    ],
+  },
+  'patterns/direct-contract': {
+    title: '直接确认成交条件',
+    kind: 'guide',
+    text: '没有独立的征询或报价时，不补签约前的单据。确认谁在何时以什么方式接受了哪项条件：提交订单未必等于对方已接单。保留本笔标的、数量、成交价及其依据；已有生效条件的，不提前发起后续履约。',
+    related: [
+      { path: 'patterns/pricing', when: '区分接受既有报价与直接约定' },
+      { path: 'eml/money', when: '按成交条件计算金额' },
+    ],
+  },
+  'patterns/delivery': {
+    title: '分项、分批与阶段交付',
+    kind: 'guide',
+    text: '按原文确定是一次请求多次交付，还是各有独立请求。每份交付指向对应请求和明细或批次，验收引用本批交付；区分交付方出具、接收方签收和质量判定。按约定范围去重后核对累计与未完成部分，不拿同批两张凭证抵两批。仅在约定了前置条件时，用上阶段的实际结果决定下一阶段能否启动或结算。',
+    related: [
+      { path: 'methods/fulfillment', when: '辨认各项请求与确认责任' },
+      { path: 'eml/assembly', when: '指向具体批次和前置步骤' },
+      { path: 'eml/rules', when: '验证重复、缺项与阶段放行' },
+    ],
+  },
+  'patterns/settlement': {
+    title: '按账期或收入核算',
+    kind: 'guide',
+    text: `先确定结算双方、依据的约定和可计入的原件。周期计费按实际期间、用量和当时适用的价格核算，区分账单、付款和到账。合并付款仍要逐笔对应被核销的申请，不重复计入，不自行另开汇总申请。
+分成先查分成约定与可分配收入，区分下单金额和已确认收入。逐笔核对受益人、计入期间、退款与扣减，再按适用规则计算份额。分成应付不等于已付；结算周期、比例、舍入与退款追溯均不能从示例继承。`,
+    related: [
+      { path: 'patterns/cross-contract', when: '结算依赖另一份约定的实收' },
+      { path: 'patterns/sales', when: '区别应付和实际到账' },
+      { path: 'eml/money', when: '表达金额和分摊规则' },
+    ],
+  },
+  'patterns/refund': {
+    title: '退款资格与实际退回',
+    kind: 'guide',
+    text: '取消不等于退款，退还押金也不等于退货款。先定位本次请求、原付款与实收，核对触发条件、已退金额及允许扣减的依据。区分应退、发起退回和实际收到；未到账不能结清。是否需要收回权益、调整分成或释放预约，按本次约定判断。',
+    related: [
+      { path: 'eml/time', when: '按申请或收到时点核对退改条件' },
+      { path: 'eml/money', when: '计算可退余额' },
+      { path: 'methods/fulfillment', when: '查明退回与确认责任' },
+    ],
+  },
+  'patterns/cross-contract': {
+    title: '让同一原件在另一份约定中作证',
+    kind: 'guide',
+    text: '指出原件由谁为哪笔业务出具，在另一份约定中用于哪个判断。按业务编号、标的、归属和适用范围关联实际实例，保留原始签发人与来源，不重新签发或把原合同责任搬过去。原件能证明交付时，不当然证明另一方已经验收或已完成结算。',
+    related: [
+      { path: 'concepts/evidence', when: '区分原件与引用用途' },
+      { path: 'eml/scenes', when: '传入其他场景的实际结果' },
+    ],
+  },
+  'patterns/performance': {
+    title: '内部目标与考核',
+    kind: 'guide',
+    text: '先区分内部目标约定和外部买卖。明确目标承担者、核对者、考核周期与达成标准，按实际工作成果及验收记录判断可计入范围。跨团队或跨期汇总时核对归属和重复计入。达成目标不自动产生奖金、交易或付款义务。',
+    related: [
+      { path: 'concepts/context', when: '区分内部职责与对外承诺' },
+      { path: 'concepts/rules', when: '核对成果计入与累计依据' },
+    ],
+  },
   'patterns/pricing': {
     title: '判断价格的来源与效力',
     kind: 'guide',

@@ -10,14 +10,14 @@ export const businessPresets: readonly BusinessPreset[] = [
   {
     id: 'saas_purchase',
     label: '软件采购开通',
-    patternIds: ['request-quote', 'conditional-refund'],
+    patternIds: ['proactive-quote', 'entitlement-grant', 'conditional-refund'],
     content:
       '我们给企业客户卖年费软件。销售谈好价格发报价单，客户确认后签合同，一般要求先付首款才给开账号。客户打完款会把转账截图发给财务，财务核对到账后通知实施同事开企业空间和管理员账号。要是我们这边拖太久没开通，客户可以要求退款。',
   },
   {
     id: 'design_outsourcing',
     label: '设计外包结款',
-    patternIds: ['request-quote', 'staged-delivery'],
+    patternIds: ['proactive-quote', 'staged-delivery'],
     content:
       '客户找我们做官网改版，先聊需求出报价和排期。谈拢后客户先付一半定金我们才开工，设计稿做完发给客户看，最多免费大改两轮，客户确认定稿后再结尾款，我们再交源文件。如果做到一半客户说不做了，定金不退；要是我们延期交稿，就按天扣尾款。',
   },
@@ -38,7 +38,7 @@ export const businessPresets: readonly BusinessPreset[] = [
   {
     id: 'monthly_settlement',
     label: '协议价月结对账',
-    patternIds: ['periodic-billing'],
+    patternIds: ['price-lock', 'periodic-billing'],
     content:
       '客户从我们的企业商品目录里选品下月结采购单，下单时按当时的目录单价锁定订单金额。当月每笔发货签收后，客户都提交一张独立的付款核销申请。月底客户财务把多笔款项合并打一笔银行转账，我们财务核对银行回执后出一张月度合并到账确认单，逐笔核销原来的申请，不另开汇总申请。逾期未结清的按天加收滞纳金。',
   },

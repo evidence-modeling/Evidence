@@ -7,13 +7,14 @@ import {
 import type { PlanScope } from '@evidence/model-core/change-plan';
 import type { ModelingBase, ModelingRef } from '@evidence/protocol/modeling';
 import type { DomainModelDocument, EntityAST } from '@evidence/schema';
+import { guideIndex } from './guide-content.js';
 import { entityKind, type References } from './inspect.js';
 
 const briefLimit = 8_000;
 const entriesPerGroup = 6;
 const starterBriefs = new Set(businessPresets.map(({ content }) => content));
 const draftRequest =
-  /^(?:(?:请|麻烦|能否|可以)\s*)?(?:(?:帮我|给我|为我)\s*)?(?:起草|建模|落图|(?:创建|生成|制作|保存|写|做)(?:一份|一个)?(?:首稿|初稿|第一版|草稿|模型|(?:可审阅的)?业务故事)|把[^。！？?!]{1,48}(?:落图|建模)|(?:please\s+|(?:can|could) you\s+)?(?:draft|model)\s+\S)/iu;
+  /^(?:(?:请|麻烦|能否|可以)\s*)?(?:(?:帮我|给我|为我)\s*)?(?:起草|建模|落图|(?:(?:把|将|根据|按|用)[^。！？?!]{1,80})?(?:整理成|起草|生成)(?:一份|一个|可审阅的)?(?:首稿|初稿|第一版|业务故事)|(?:创建|生成|制作|保存|写|做)(?:一份|一个)?(?:首稿|初稿|第一版|草稿|模型|(?:可审阅的)?业务故事)|把[^。！？?!]{1,48}(?:落图|建模)|(?:please\s+|(?:can|could) you\s+)?(?:draft|model)\s+\S)/iu;
 const readOpening =
   /^(?:(?:请|麻烦)?\s*(?:帮我|给我)?\s*(?:查(?:看|询|一下|查)?|看(?:看|一下)|核对|解释|介绍|告诉我|提取|总结|追溯|体检|回放|复盘)|(?:please\s+)?(?:explain|show|summari[sz]e|review|inspect|list)\b)/iu;
 const noWrite =
@@ -23,11 +24,16 @@ const factualOpening =
 const historical =
   /(?:补(?:录|记)(?:一笔|原有|过去|历史|此前|实际|已|到|付款|收款|交易|履约)|历史(?:业务|记录|交易|事实)|真实(?:发生|交易|记录)|实际发生(?:的|了)|last (?:week|month|year)|historical (?:record|transaction)|backfill|already (?:happened|paid|signed))/iu;
 const localEdit =
-  /(?:修改|改成|改为|删除|移除|重命名|改名|仅新增|只新增|只保存|只登记|原样保留|继续完善|\b(?:rename|remove|delete|replace|update)\b)/iu;
+  /(?:修改|改成|改为|只改|仅改|改一下|删除|移除|重命名|改名|仅新增|只新增|只保存|只登记|原样保留|继续完善|\b(?:rename|remove|delete|replace|update)\b)/iu;
 const initiation =
   /(?:想(?:做|开|把|要)|打算|准备|计划|拟开展|要做|要开|做个|做一个|做一套|创建|构建|设计一套|我们要|we (?:want|plan|intend) to|(?:start|launch|build) (?:a|an|our)\b)/iu;
-const businessOutline =
-  /(?:交易|流程|合同|协议|服务蓝图|采购|销售|零售|租赁|退款|押金|验收|报价|交付|结算|履约|维修|退货|绩效|工作流|约课|预约|\b(?:contract|agreement|procurement|delivery|workflow|service blueprint)\b)/iu;
+// Explicit discussion narrows a writable task. Never infer a grant from text,
+// and keep requests for a preview distinct: those still need execute(preview).
+export function discussionRequest(text: string) {
+  return /(?:^|[。！？!?；;，,：:\n])\s*(?:请|麻烦)?(?:先|暂时|这次|本次|本轮|我们|我)?(?:只(?:读(?!权限|账号)|想?讨论|分析|解释|回答)|仅(?:讨论|分析|解释|回答)|先讨论|(?:only|just) (?:discuss|explain|review)\b|read[ -]only\b)/iu.test(
+    text,
+  );
+}
 
 export function firstDraftBrief(
   text: string,
@@ -42,6 +48,7 @@ export function firstDraftBrief(
   if (
     !opening ||
     readOpening.test(opening) ||
+    discussionRequest(request) ||
     noWrite.test(request) ||
     historical.test(opening) ||
     localEdit.test(opening)
@@ -53,14 +60,9 @@ export function firstDraftBrief(
     const first = opening.match(/^[^。！？!?]*[。！？!?]?/u)?.[0] ?? opening;
     if (continuing || factualOpening.test(first) || /[?？]/u.test(request))
       return;
-    if (!initiation.test(first)) {
-      if (focused) return;
-      if (
-        !businessOutline.test(opening) &&
-        !materials?.some((part) => /\S/u.test(part.slice(0, briefLimit)))
-      )
-        return;
-    }
+    // The homepage sends the original brief, not a command or an attachment.
+    // Do not require a known industry or matching catalog entry for that turn.
+    if (focused && !initiation.test(first)) return;
   }
 
   let brief = request;
@@ -73,10 +75,61 @@ export function firstDraftBrief(
   return brief;
 }
 
+type IndexedGuide = (typeof guideIndex)[number];
+
+// Only directly matched IDs route to knowledge. Never expand a spine's
+// patternIds, related questions or sample names into implicit matches.
+export const guidesByBusinessId: Readonly<
+  Record<string, readonly IndexedGuide['path'][]>
+> = {
+  'goods-procurement': ['patterns/procurement', 'patterns/pricing'],
+  'freight-transport': ['methods/fulfillment', 'concepts/obligations'],
+  'insurance-settlement': ['concepts/evidence', 'concepts/rules'],
+  'iterative-delivery': ['patterns/delivery'],
+  'video-entitlement': ['patterns/subscription', 'concepts/roles'],
+  'content-subscription': ['patterns/subscription'],
+  'goal-assessment': ['patterns/performance'],
+  'retail-order': ['patterns/sales', 'patterns/pricing'],
+  'venue-reservation': ['patterns/refund', 'eml/time'],
+  'metered-billing': ['patterns/settlement'],
+  'renovation-project': ['patterns/delivery'],
+  'laboratory-service': ['methods/fulfillment', 'concepts/evidence'],
+  'request-quote': ['patterns/negotiation', 'patterns/pricing'],
+  'proactive-quote': ['patterns/pricing', 'eml/fulfillment'],
+  'price-version': ['patterns/pricing', 'eml/time'],
+  'price-lock': ['patterns/pricing', 'eml/money'],
+  'direct-contract': ['patterns/direct-contract'],
+  'validity-window': ['patterns/pricing', 'eml/time'],
+  'itemized-delivery': ['patterns/delivery'],
+  'staged-delivery': ['patterns/delivery'],
+  'async-fulfillment': ['methods/fulfillment', 'eml/fulfillment'],
+  'entitlement-grant': ['patterns/subscription', 'eml/scenes'],
+  'internal-performance': ['patterns/performance'],
+  'revenue-share': ['patterns/settlement', 'eml/money'],
+  'periodic-billing': ['patterns/settlement'],
+  'conditional-refund': ['patterns/refund'],
+  'third-party-verification': ['patterns/third-party'],
+  'cross-contract-reference': ['patterns/cross-contract'],
+};
+
 export function draftPatternHints(brief: string) {
   const { matchVersion, catalogVersion, matches, patterns, questions } =
     matchBusinessPatterns(brief);
-  return { matchVersion, catalogVersion, matches, patterns, questions };
+  const sources = new Map<IndexedGuide['path'], string[]>();
+  for (const candidate of [...patterns, ...matches]) {
+    const id =
+      'patternId' in candidate ? candidate.patternId : candidate.archetypeId;
+    for (const path of guidesByBusinessId[id]!) {
+      const ids = sources.get(path);
+      if (ids) ids.push(id);
+      else sources.set(path, [id]);
+    }
+  }
+  const guides = guideIndex.flatMap(({ path, when }) => {
+    const matchedBy = sources.get(path);
+    return matchedBy ? [{ path, when, matchedBy }] : [];
+  });
+  return { matchVersion, catalogVersion, matches, patterns, questions, guides };
 }
 
 type ReuseEntry = {

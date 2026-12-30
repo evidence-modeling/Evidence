@@ -109,7 +109,30 @@ const samples: Sample[] = [
   ],
   ['视频会员权益', ['video-entitlement'], [], /时点/],
   ['专栏订阅', ['content-subscription'], [], /已开放内容/],
-  ['绩效考核', ['goal-assessment'], [], /重复计入/],
+  ['绩效考核', ['goal-assessment'], ['internal-performance'], /重复计入/],
+  [
+    '按标价下单，调价后旧单不变',
+    [],
+    ['proactive-quote', 'price-version', 'price-lock'],
+    /有效期/,
+  ],
+  ['订阅后授予使用权，按收入分成', [], ['entitlement-grant', 'revenue-share']],
+  ['不需要开通权益，不做收入分成，不考虑内部绩效', [], []],
+  ['分成两批验收，分成三个阶段', [], []],
+  [
+    '不主动报价，只响应询价',
+    ['goods-procurement'],
+    ['request-quote'],
+    /有效期/,
+  ],
+  ['No RFQ, proactive quote', [], ['proactive-quote'], /有效期/],
+  ['没有前置询价，由商家发布报价', [], ['proactive-quote'], /有效期/],
+  ['不走询报价，直接签约', [], ['direct-contract']],
+  ['走询报价，不做主动报价', [], ['request-quote'], /有效期/],
+  ['场地预约，不退款', [], []],
+  ['无需询价，采购方接受卖方主动报价', [], ['proactive-quote'], /有效期/],
+  ['采购直接签约', [], ['direct-contract']],
+  ['报价版本，暂不锁价', [], ['price-version']],
   ['retail store', ['retail-order'], [], /发货方/],
   ['场地预约取消后退款', ['venue-reservation'], ['conditional-refund'], /可退/],
   ['SaaS 按月计费用量', ['metered-billing'], ['periodic-billing'], /账期/],
@@ -224,7 +247,7 @@ it('does not turn a service quotation into a goods purchase', () => {
   );
   expect(result.matches).toEqual([]);
   expect(result.patterns.map(({ patternId }) => patternId)).toEqual([
-    'request-quote',
+    'proactive-quote',
     'staged-delivery',
   ]);
 });
@@ -273,7 +296,7 @@ it('recognizes negated document actions without denying mentions in other clause
   ]);
   expect(
     matchBusinessPatterns('设备照常报价，不用另外提交费用表。').patterns,
-  ).toMatchObject([{ patternId: 'request-quote', evidence: ['报价'] }]);
+  ).toMatchObject([{ patternId: 'proactive-quote', evidence: ['报价'] }]);
 });
 
 it('asks about conflicting deposit terms without suggesting a refund', () => {

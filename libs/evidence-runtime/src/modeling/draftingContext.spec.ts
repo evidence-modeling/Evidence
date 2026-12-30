@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PiModelingTurn } from '@evidence/agent';
-import { businessPresets } from '@evidence/model-core';
+import { businessCatalog, businessPresets } from '@evidence/model-core';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import {
   ModelingGetStateResponseSchema,
@@ -16,7 +16,9 @@ import { createModelingTask } from './agent.js';
 import {
   collectDraftReuse,
   type DraftContextResult,
+  guidesByBusinessId,
 } from './draftingContext.js';
+import type { GuidePath } from './guide-content.js';
 import { openModelingWorkspace, type ModelingGrant } from './index.js';
 import { References } from './inspect.js';
 
@@ -41,7 +43,7 @@ async function setup(access: Partial<ModelingGrant> = {}) {
   const call = vi.fn(host.port.call);
   const runPi = vi.fn(async (_turn: PiModelingTurn) => ({
     stopReason: 'end_turn' as const,
-    text: '{"answer":"好。","citations":[],"unresolved":[]}',
+    text: '{"answer":"由谁确认结果？","citations":[],"unresolved":["由谁确认结果？"]}',
   }));
   const task = createModelingTask({
     port: { ...host.port, call, readDraftContext },
@@ -54,16 +56,162 @@ async function setup(access: Partial<ModelingGrant> = {}) {
   return { task, grant, runPi, host, readDraftContext, call, document };
 }
 
-it('adds grounded matcher hints and verifies reusable subjects, evidence, rules and stories in a first draft', async () => {
+it('resolves every business ID through the published read_guide index', async () => {
+  const { host } = await setup({ mode: 'R' });
+  const ids = [
+    ...businessCatalog.archetypes.map(({ archetypeId }) => archetypeId),
+    ...businessCatalog.patterns.map(({ patternId }) => patternId),
+  ];
+  expect(Object.keys(guidesByBusinessId).sort()).toEqual(ids.sort());
+  const index = ModelingReadGuideResponseSchema.parse(
+    await host.port.call('read_guide', {}),
+  );
+  if (index.status !== 'ok') throw Error(index.status);
+  for (const id of ids) {
+    const paths = guidesByBusinessId[id]!;
+    expect(paths.length, id).toBeGreaterThan(0);
+    expect(new Set(paths).size, id).toBe(paths.length);
+    for (const path of paths) {
+      const page = ModelingReadGuideResponseSchema.parse(
+        await host.port.call('read_guide', { path }),
+      );
+      if (page.status !== 'ok') throw Error(page.status);
+      expect(index.data.related).toContainEqual(
+        expect.objectContaining({ path, title: page.data.title }),
+      );
+    }
+  }
+});
+
+it.each([
+  {
+    id: 'PM01',
+    text: '我们承运货物，交接后收取签收单。',
+    archetypes: ['freight-transport'],
+    patterns: [],
+    paths: ['concepts/obligations', 'methods/fulfillment'],
+  },
+  {
+    id: 'PM02',
+    text: '我们按月结算，按收入分成，分成结算。',
+    materials: ['付款后开通权益，开通权益。'],
+    archetypes: [],
+    patterns: ['periodic-billing', 'revenue-share', 'entitlement-grant'],
+    paths: [
+      'patterns/settlement',
+      'eml/money',
+      'patterns/subscription',
+      'eml/scenes',
+    ],
+  },
+  {
+    id: 'PM03',
+    text: '采购无需报价，直接签约，不做第三方核验。',
+    archetypes: [],
+    patterns: ['direct-contract'],
+    paths: ['patterns/direct-contract'],
+  },
+  {
+    id: 'PM04',
+    text: '先起草内部绩效协议，按收入分成。',
+    materials: ['补充说明：不做收入分成。'],
+    archetypes: ['goal-assessment'],
+    patterns: ['internal-performance'],
+    paths: ['patterns/performance'],
+  },
+  {
+    id: 'PM05',
+    text: '书店主动报价，不需要先询价；目录调价后，已成交订单仍按原价结算。',
+    archetypes: [],
+    patterns: ['proactive-quote', 'price-version', 'price-lock'],
+    paths: ['patterns/pricing', 'eml/time', 'eml/money', 'eml/fulfillment'],
+  },
+  {
+    id: 'PM06',
+    text: '我帮邻居照看寄养的寄居蟹。',
+    archetypes: [],
+    patterns: [],
+    paths: [],
+  },
+])(
+  '$id routes only grounded candidates to Pi: $text',
+  async ({ id, text, materials, archetypes, patterns, paths }) => {
+    const { task, runPi, host, call } = await setup();
+    const result = await task.run({ turnId: id, text, materials });
+    expect(result.status).toBe('completed');
+    expect(result.progress).toEqual([]);
+    const turn = runPi.mock.calls[0]![0];
+    expect(turn.input.question).toBe(text);
+    expect(turn.tools.map(({ name }) => name)).toContain('read_guide');
+    expect(call.mock.calls.map(([name]) => name)).not.toContain('read_guide');
+    const { patternHints } = turn.input.draftingContext as {
+      patternHints: {
+        matches: { archetypeId: string }[];
+        patterns: { patternId: string; evidence: string[] }[];
+        guides: {
+          path: Exclude<GuidePath, 'index'>;
+          when: string;
+          matchedBy: string[];
+        }[];
+        questions: string[];
+      };
+    };
+    expect(patternHints.matches.map((m) => m.archetypeId)).toEqual(archetypes);
+    expect(patternHints.patterns.map((p) => p.patternId).sort()).toEqual(
+      patterns.toSorted(),
+    );
+    expect(patternHints.guides.map((g) => g.path).sort()).toEqual(
+      paths.toSorted(),
+    );
+    for (const { path, when, matchedBy } of patternHints.guides) {
+      expect(when.trim()).not.toBe('');
+      expect(matchedBy.toSorted()).toEqual(
+        [...patterns, ...archetypes]
+          .filter((id) => guidesByBusinessId[id]!.includes(path))
+          .sort(),
+      );
+      const page = ModelingReadGuideResponseSchema.parse(
+        await host.port.call('read_guide', { path }),
+      );
+      if (page.status !== 'ok') throw Error(page.status);
+      if (path.startsWith('patterns/') && page.data.kind === 'guide')
+        expect(turn.instructions.split(page.data.text)).toHaveLength(2);
+      for (const example of page.data.examples ?? [])
+        expect(turn.instructions).not.toContain(example);
+    }
+    if (id === 'PM02')
+      expect(
+        patternHints.patterns.find(
+          ({ patternId }) => patternId === 'entitlement-grant',
+        )?.evidence,
+      ).toEqual(['开通权益']);
+    if (id === 'PM04') {
+      expect(patternHints.questions).toEqual([
+        expect.stringMatching(/分成.*不一致/),
+      ]);
+      expect(turn.instructions).not.toContain('patterns/settlement');
+    }
+    if (id === 'PM05')
+      expect(patternHints.questions.join('')).not.toMatch(/不一致/);
+    if (id === 'PM06')
+      expect(turn.instructions).toContain('methods/first-draft');
+  },
+);
+
+it('PM07 keeps grounded pattern hints alongside verified reusable subjects, evidence, rules and stories', async () => {
   const { task, runPi, host, readDraftContext } = await setup();
   await task.run({
     turnId: 'first',
-    text: '请把这份合同落图：采购不用提交报价。',
+    text: '请把这份合同落图：采购不用提交报价，分批发货。',
     materials: ['沿用采购合同和 request.payment，不用出具银行回单。'],
   });
   const input = runPi.mock.calls[0]?.[0].input;
   expect(input?.draftingContext).toMatchObject({
-    patternHints: { matches: [], patterns: [] },
+    patternHints: {
+      matches: [],
+      patterns: [{ patternId: 'itemized-delivery' }],
+      guides: [{ path: 'patterns/delivery' }],
+    },
     existing: {
       subjects: expect.arrayContaining([
         expect.objectContaining({ title: '商品', matchedBy: 'related' }),
@@ -154,6 +302,37 @@ it.each([
   },
 );
 
+it.each([
+  { mode: 'R' as const, text: '帮我起草商品询价采购。' },
+  { mode: 'W' as const, text: '只讨论：我们分批发货，客户要求退款。' },
+  { mode: 'W' as const, text: '按月结算，先只讨论，不修改模型。' },
+  { mode: 'W' as const, text: '我只想讨论主动报价和调价。' },
+])('PM08 keeps $mode discussion read-only: $text', async ({ mode, text }) => {
+  const { task, runPi, readDraftContext, call } = await setup({ mode });
+  const result = await task.run({ turnId: 'discuss', text });
+  expect(result.status).toBe('completed');
+  const turn = runPi.mock.calls[0]![0];
+  expect(turn.input.state).toMatchObject({ mode: 'R' });
+  expect(turn.input.draftingContext).toBeUndefined();
+  expect(turn.input.operationId).toBeUndefined();
+  expect(turn.tools.map(({ name }) => name)).not.toContain('execute');
+  expect(readDraftContext).not.toHaveBeenCalled();
+  expect(call.mock.calls.map(([name]) => name)).not.toContain('execute');
+});
+
+it('takes an explicit new draft even on a focused follow-up with no attachment or known domain', async () => {
+  const { task, grant, document, runPi } = await setup();
+  grant.selection = document.entities[0]!.id;
+  await task.run({
+    turnId: 'explicit',
+    followPrevious: true,
+    text: '请把寄养寄居蟹整理成业务故事，谁来照看还没确定。',
+  });
+  expect(runPi.mock.calls[0]?.[0].input.draftingContext).toMatchObject({
+    patternHints: { matches: [], patterns: [], guides: [] },
+  });
+});
+
 it.each(businessPresets)(
   'passes grounded drafting context for the verbatim $id desktop starter',
   async ({ id, content, patternIds }) => {
@@ -177,6 +356,7 @@ it.each(businessPresets)(
 it.each([
   { text: '简短解释一下采购合同是什么。' },
   { text: '采购合同第一版是谁签发的？' },
+  { text: '谁生成第一版采购合同？' },
   { text: '这是采购合同第一版。是谁签发的？' },
   { text: '这是采购合同的初稿。\n谁签发了这份合同？' },
   { text: '采购合同首稿是哪天写的' },
@@ -184,6 +364,8 @@ it.each([
   { text: `只总结，不要写入模型。\n${businessPresets[0]!.content}` },
   { text: '请解释这份采购合同如何建模，不需要举例。' },
   { text: '把采购合同的备注改为“本次仅备查”。', selected: true },
+  { text: '只修改分成结算的标题，按月结算的规则原样保留。' },
+  { text: '只改主动报价这一步的名称。' },
   { text: '帮我查采购合同有没有真实付款。', selected: true },
   { text: '补录过去实际发生的付款，采购合同已签。' },
   { text: '以采购合同起草第一版。\n先不保存，先讨论。' },
