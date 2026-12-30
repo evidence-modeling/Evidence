@@ -106,16 +106,9 @@ export function validateAttributeSource(
     return { reason: 'A direct source conflicts with the derivation rule.' };
   }
   if (source.kind === 'fact') {
-    return entity.category === 'evidence' &&
-      (entity.kind === 'contract' ||
-        entity.kind === 'fulfillment_request' ||
-        entity.kind === 'fulfillment_confirmation' ||
-        entity.kind === 'other_evidence')
+    return entity.category === 'evidence'
       ? null
-      : {
-          reason:
-            "'fact' must describe a Contract term, Fulfillment Request, Fulfillment Confirmation, or Other Evidence.",
-        };
+      : { reason: "'fact' must describe an evidence field." };
   }
 
   const provider = entities.get(source.entityRef);

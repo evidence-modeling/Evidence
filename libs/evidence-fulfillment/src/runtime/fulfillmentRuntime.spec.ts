@@ -676,6 +676,20 @@ it('inherits and chains evidence fields from the nearest contract without accept
       callerInputs: { ...requestInputs, agreed_amount: 200 },
     }),
   ).toMatchObject({ status: 422, code: 'input.forbiddenField' });
+  // TR09: identical amounts on distinct contracts are not an identity match.
+  expect(
+    runtime.dispatch({ ...command, injectedInstanceId: 'another' }).ok,
+  ).toBe(true);
+  expect(
+    runtime.dispatch({
+      ...requested,
+      parentInstanceIds: ['another', 'contract'],
+    }),
+  ).toMatchObject({
+    status: 422,
+    code: 'input.invalid',
+    message: expect.stringContaining('多份前置原件'),
+  });
   expect(runtime.dispatch(requested)).toMatchObject({
     ok: true,
     instance: { values: { agreed_amount: 300 } },

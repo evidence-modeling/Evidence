@@ -1,7 +1,9 @@
 import {
   createPaymentStory,
   createProcurementModel,
+  createRehearsablePaymentModel,
 } from '../testing/modelFixture.js';
+import { storyBusinessEvidenceErrors } from '../validation/storyBusinessEvidence.js';
 import {
   computeStepHash,
   resolveStoryTraces,
@@ -9,6 +11,49 @@ import {
   resolveStorySteps,
   resolveStory,
 } from './storyResolver.js';
+
+it('TR09 traces equal amounts by causal order, refusing ties and future evidence', () => {
+  const model = createRehearsablePaymentModel();
+  const story = model.stories[0]!;
+  const [signed, request] = story.steps;
+  const due = model.entities
+    .find((entity) => entity.id === request!.workObjectRef)!
+    .attributes!.find((field) => field.name === 'requested_minor_units')!;
+  due.source = {
+    kind: 'reference',
+    entityRef: signed!.workObjectRef,
+    attribute: 'total_minor_units',
+  };
+  delete request!.values[due.name];
+  const another = {
+    ...signed!,
+    sequence: 2,
+    id: 'another',
+    values: { ...signed!.values, id: 'order-2' },
+  };
+  story.steps = [signed!, another, request!];
+  request!.sequence = 3;
+  request!.basedOn = [another.id];
+  const invoice = () => resolveStoryTraces(model)[0]!.steps[2]!;
+  expect(invoice()).toMatchObject({
+    values: { requested_minor_units: 200 },
+    receiptFields: {
+      requested_minor_units: {
+        kind: 'reference',
+        source: { ref: 'payment#another', attribute: 'total_minor_units' },
+      },
+    },
+  });
+  expect(storyBusinessEvidenceErrors(model)).toEqual([]);
+  request!.basedOn.push(signed!.id);
+  expect(invoice().values).not.toHaveProperty(due.name);
+  expect(storyBusinessEvidenceErrors(model)).toContainEqual(
+    expect.stringMatching(/payment#request: 多份前置原件.*请求金额/),
+  );
+  request!.basedOn = [another.id];
+  another.asOf = '2026-01-02T00:00:00Z';
+  expect(invoice().values).not.toHaveProperty(due.name);
+});
 
 it('resolves prerequisite and fork visits with their source and keeps only one instance per alias', () => {
   const model = createProcurementModel();

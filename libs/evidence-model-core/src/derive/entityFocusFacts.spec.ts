@@ -70,15 +70,14 @@ describe('evidence focus facts', () => {
       expect(fallback?.hasUnresolvedKeyDataLineage).toBe(true);
       expect(ledger).toHaveBeenCalledExactlyOnceWith(document);
 
-      ledger.mockClear();
-      const request = document.entities.find(
-        ({ key }) => key === 'request.payment',
+      const contract = document.entities.find(
+        ({ key }) => key === 'contract.procurement',
       );
-      assert(request);
+      assert(contract);
       expect(
-        analyzeEntityFocusFacts(graph, request.id)?.hasUnresolvedKeyDataLineage,
-      ).toBe(true);
-      expect(ledger).not.toHaveBeenCalled();
+        analyzeEntityFocusFacts(graph, contract.id)
+          ?.hasUnresolvedKeyDataLineage,
+      ).toBe(false);
     } finally {
       ledger.mockRestore();
     }

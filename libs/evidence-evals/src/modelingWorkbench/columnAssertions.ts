@@ -212,6 +212,7 @@ const ORDER_GUIDES: Record<string, true> = {
   'patterns/sales': true,
   'patterns/subscription': true,
   'methods/fulfillment': true,
+  'methods/four-color': true,
 };
 
 export function usedOrderGuide(observations: readonly DraftingObservation[]) {

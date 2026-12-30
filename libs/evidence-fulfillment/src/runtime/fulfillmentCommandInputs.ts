@@ -1,4 +1,8 @@
-import { isChannelEvidence, type DomainGraph } from '@evidence/model-core';
+import {
+  isChannelEvidence,
+  nearestSourceFact,
+  type DomainGraph,
+} from '@evidence/model-core';
 import { validateTypedValue } from '@evidence/cel';
 import { isAttributeSourceReference, isTimestampText } from '@evidence/schema';
 import type { FulfillmentFactStore } from './fulfillmentFactStore.js';
@@ -148,6 +152,24 @@ export function assembleFulfillmentCommand(
     }
     if (field.capability) continue;
     const source = graph.attribute(entityRef, field.name)?.source;
+    let inherited: unknown;
+    if (
+      field.reason === 'service-value' &&
+      isAttributeSourceReference(source)
+    ) {
+      const provider = nearestSourceFact(
+        source.entityRef,
+        parents,
+        facts.get,
+        (fact) => fact.parentRefs,
+      );
+      if (provider === null)
+        return failFixed(
+          'input.invalid',
+          `多份前置原件可提供【${entity.label}.${field.label}】，请明确引用哪一份。`,
+        );
+      inherited = provider?.values[source.attribute];
+    }
     const value =
       field.reason === 'caller'
         ? callerInputs[field.name]
@@ -155,11 +177,7 @@ export function assembleFulfillmentCommand(
           ? id
           : field.reason === 'service-time'
             ? asOf
-            : isAttributeSourceReference(source)
-              ? ancestors.find((f) => f.entityRef === source.entityRef)?.values[
-                  source.attribute
-                ]
-              : undefined;
+            : inherited;
     if (value === undefined) {
       if (field.required)
         return failFixed(

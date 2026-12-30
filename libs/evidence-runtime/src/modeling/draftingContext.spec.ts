@@ -273,6 +273,11 @@ it.each([
     // call; sample prices and deadlines must not arrive as project context.
     for (const path of [
       'methods/first-draft',
+      'methods/four-color',
+      'concepts/evidence',
+      'concepts/obligations',
+      'concepts/rules',
+      'concepts/simulation',
       'methods/fulfillment',
       'methods/storytelling',
       'patterns/pricing',

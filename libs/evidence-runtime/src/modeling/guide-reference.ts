@@ -19,15 +19,18 @@ Deadline(bill, {after: bill.startedAt, within: Hours(24)})
 const flow = FulfillmentStory("购课", {context: c, provenance: "simulation"})
 const signed = Perform(flow, contract, {id: "signed", actor: b, target: s, activity: "签购", asOf: "2026-08-10T09:00:00+08:00"})`;
 const settlement = `${payable}
-const receipt = Confirmation(payment, "平台实收", {issuer: s, amount: MoneyType("CNY"), transaction: Text()})
-const summary = Request(contract, "结算", {issuer: s, debtor: b, payable: MoneyType("CNY")})
-Reference(summary, receipt)
-Confirmation(summary, "结算付款", {issuer: b})
+const receipt = Confirmation(payment, "平台实收", {issuer:s, amount:{type:MoneyType("CNY"),label:"实收金额"}, transaction:{type:Text(),label:"交易号"}, course:{type:Text(),label:"课程编号"}})
+const editorial = Context("课程创作", {kind:"contract"})
+const platform = Role(editorial, "约稿平台", {kind:"party"})
+const author = Role(editorial, "授课老师", {kind:"party"})
+const terms = Contract(editorial, "创作协议", {buyer:platform, seller:author, subject:product, course:{type:Text(),label:"课程编号"}, basisPoints:{type:Integer(),label:"协议分成比例（基点）"}})
+const summary = Request(terms, "分成结算", {issuer:author, debtor:platform, payable:{type:MoneyType("CNY"),label:"应付分成"}})
+Confirmation(summary, "结算付款", {issuer:platform, paid:{type:MoneyType("CNY"),label:"实付分成"}})
 const receipts = Collection(receipt)
 Require("交易唯一", {kind: "precondition", event: "before_emit", subject: summary}, Unique(receipts, "transaction"))
+Require("同课实收", {kind:"precondition",event:"before_emit",subject:summary}, SameCourse(receipts, terms.course))
 Require("核对实收", {kind: "precondition", event: "before_emit", subject: summary}, AllConfirmed(receipts))
-const earned = Percentage(Sum(receipts, "amount"), 3000)
-Derive(summary.payable, earned - Min(earned, CNY(1500)))`;
+Derive(summary.payable, Percentage(Sum(receipts, "amount"), terms.basisPoints))`;
 
 export const referenceGuides = {
   'eml/language': {
@@ -162,6 +165,7 @@ Collection(凭证定义) 取凭证集合；用 Sum(集合, 金额字段名)、Pe
       { path: 'patterns/pricing', when: '区分标的参考价、报价与签约成交价' },
       { path: 'eml/rules', when: '把结算式绑定到目标字段' },
       { path: 'patterns/sales', when: '区分应付、付款与实收原件' },
+      { path: 'methods/four-color', when: '核对所有上游输入和终点' },
       { path: 'methods/local-edit', when: '追溯某个金额的派生来源' },
     ],
     eml: [
@@ -171,10 +175,16 @@ Collection(凭证定义) 取凭证集合；用 Sum(集合, 金额字段名)、Pe
 Assign(Person("小林", {domain: d}), b)
 Assign(Party("平台", {domain: d}), s)
 const course = Product("入门课", {domain: d})
-const order = Contract(c, "购课协议", {buyer: b, seller: s, subject: course, quantity: Integer(), unitPrice: MoneyType("CNY"), total: MoneyType("CNY")})
+const order = Contract(c, "购课协议", {buyer: b, seller: s, subject: course, quantity: {type:Integer(), label:"份数"}, unitPrice: {type:MoneyType("CNY"), label:"成交单价"}, total: {type:MoneyType("CNY"), label:"订单总额"}})
 Derive(order.total, Multiply(order.unitPrice, order.quantity))
+const bill = Request(order, "购课账单", {issuer:s, debtor:b, due:{type:MoneyType("CNY"), label:"应付金额"}})
+Derive(bill.due, order.total)
+const payment = Confirmation(bill, "付款凭证", {issuer:b, paid:{type:MoneyType("CNY"), label:"实付金额"}})
 const flow = FulfillmentStory("按份购课", {context: c, provenance: "simulation"})
-Perform(flow, order, {id: "sign", actor: b, target: s, activity: "签购", asOf: "2026-08-10T09:00:00+08:00", values: {quantity: 3, unitPrice: CNY(1500)}})`,
+const signed = Perform(flow, order, {id: "sign", actor: b, target: s, activity: "签购", asOf: "2026-08-10T09:00:00+08:00", values: {quantity: 3, unitPrice: CNY(1500)}})
+const billed = Perform(flow, bill, {id:"bill", actor:s, target:b, activity:"按订单出账", asOf:"2026-08-10T09:01:00+08:00", basedOn:[signed], values:{expiredAt:"2026-08-11T09:01:00+08:00"}})
+Perform(flow, payment, {id:"pay", actor:b, target:s, activity:"支付课款", asOf:"2026-08-10T09:05:00+08:00", basedOn:[billed], values:{paid:CNY(4500)}})
+Assume(billed,{impact:"high",category:"pricing_and_derivation",summary:"暂按订单全额出账",rationale:"尚未明确是否分期",currentChoice:"本例一次付清",alternatives:[{id:"installments",label:"分期付款",businessEffect:"本期只需支付首期金额"}]})`,
       },
       {
         program: 'MoneyType("EUR")',

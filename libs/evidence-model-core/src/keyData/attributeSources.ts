@@ -6,6 +6,7 @@ import {
 } from '@evidence/schema';
 import { validateAttributeSource } from '../validation/validateAttributeSource.js';
 import type { ModelAdvisory } from '../validation/lintRules.js';
+import { classifyKeyDataSource } from './keyDataSource.js';
 
 const pathOf = (ref: string, attribute: string) => `${ref}#${attribute}`;
 
@@ -20,7 +21,7 @@ function hasRepeatedName(
   );
 }
 
-/** Unverified source declarations must not resolve lineage. */
+/** Validate direct declarations before combining references and rule reads. */
 export const inspectAttributeSources = (model: DomainModelDocument) => {
   const entities = new Map<string, DomainModelDocument['entities'][number]>();
   const repeatedEntities = new Set<string>();
@@ -35,7 +36,9 @@ export const inspectAttributeSources = (model: DomainModelDocument) => {
       ({ sourceRef }) => sourceRef,
     )).get(ref) ?? [];
   const warnings = new Map<string, ModelAdvisory>();
-  const links = new Map<string, { entityId: string; provider: string }>();
+  const links = new Map<string, string>();
+  const unresolved = new Set<string>();
+  const ambiguous = new Set<string>();
   const warn = (path: string, entityId: string, reason: string) => {
     warnings.set(path, {
       code: 'ATTRIBUTE_SOURCE_UNVERIFIED',
@@ -45,11 +48,26 @@ export const inspectAttributeSources = (model: DomainModelDocument) => {
   };
 
   for (const entity of model.entities) {
+    const names = new Set<string>();
     for (const attribute of entity.attributes ?? []) {
+      const path = pathOf(entity.id, attribute.name);
+      if (repeatedEntities.has(entity.id) || names.has(attribute.name))
+        ambiguous.add(path);
+      names.add(attribute.name);
       const source = attribute.source;
+      // Undeclared key inputs owe a decision only on carriers that require it.
+      // Ordinary inputs, signing terms, business clocks and quotes are roots.
+      if (source === undefined) {
+        if (
+          attribute.keyData &&
+          classifyKeyDataSource(entity, attribute, entities) ===
+            'needs-decision'
+        )
+          unresolved.add(path);
+        continue;
+      }
       // Syntax errors are reported by document validation, not lineage analysis.
       if (source === null || typeof source !== 'object') continue;
-      const path = pathOf(entity.id, attribute.name);
       if (source.kind === 'reference') {
         const provider = entities.get(source.entityRef);
         if (
@@ -94,34 +112,10 @@ export const inspectAttributeSources = (model: DomainModelDocument) => {
       );
       if (issue !== null) warn(path, entity.id, issue.reason);
       else if (isAttributeSourceReference(source)) {
-        links.set(path, {
-          entityId: entity.id,
-          provider: pathOf(source.entityRef, source.attribute),
-        });
+        links.set(path, pathOf(source.entityRef, source.attribute));
       }
     }
   }
 
-  const checked = new Set<string>();
-  for (const path of links.keys()) {
-    const chain = new Set<string>();
-    let current = path;
-    while (!checked.has(current) && links.has(current)) {
-      chain.add(current);
-      const { provider } = links.get(current)!;
-      const reason = chain.has(provider)
-        ? `Source chain reaches a cycle at '${provider}'.`
-        : warnings.has(provider)
-          ? `Source chain reaches an unverified declaration at '${provider}'.`
-          : undefined;
-      if (reason) {
-        for (const item of [...chain].reverse())
-          warn(item, links.get(item)!.entityId, reason);
-        break;
-      }
-      current = provider;
-    }
-    for (const item of chain) checked.add(item);
-  }
-  return { warnings };
+  return { warnings, links, unresolved, ambiguous, warn };
 };

@@ -4,10 +4,6 @@ import {
   type KeyDataEntry,
 } from '../keyData/keyDataLedger.js';
 import {
-  hasDeclaredLineage,
-  quantitativeKeyDataKind,
-} from '../keyData/quantitativeKeyData.js';
-import {
   isContextEntity,
   isEvidenceEntity,
   isFulfillmentConfirmation,
@@ -174,15 +170,8 @@ export const analyzeEntityFocusFacts = (
     ),
     // Consumers can read the other facts without building a key data ledger.
     get hasUnresolvedKeyDataLineage() {
-      return (
-        entity.attributes?.some(
-          (attribute) =>
-            quantitativeKeyDataKind(attribute) &&
-            !hasDeclaredLineage(attribute),
-        ) === true ||
-        (keyData ?? buildKeyDataLedger(graph.document).decisionOwed).some(
-          (entry) => entry.entityRef === entity.id && entry.decisionOwed,
-        )
+      return (keyData ?? buildKeyDataLedger(graph.document).decisionOwed).some(
+        (entry) => entry.entityRef === entity.id && entry.decisionOwed,
       );
     },
   };

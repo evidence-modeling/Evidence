@@ -43,7 +43,7 @@ export const classifyKeyDataSource = (
   attribute: Pick<
     AttributeAST,
     'name' | 'derivedByRuleRef' | 'source' | 'timeRole'
-  >,
+  > & { valueType?: AttributeAST['valueType'] },
   entities?: Pick<ReadonlyMap<string, EntityAST>, 'get'>,
 ): KeyDataSourceKind => {
   if (attribute.derivedByRuleRef !== undefined) {
@@ -52,10 +52,17 @@ export const classifyKeyDataSource = (
   const source = attribute.source;
   if (source?.kind === 'capability-output') return 'capability-output';
   if (
+    entity.category === 'evidence' &&
+    (entity.kind === 'rfp' || entity.kind === 'proposal') &&
+    (!source || source.kind === 'fact')
+  )
+    return 'negotiation-source';
+  if (
     source?.kind === 'fact' ||
     (source === undefined &&
       entity.category === 'evidence' &&
-      attribute.timeRole !== undefined)
+      (attribute.timeRole !== undefined ||
+        (attribute.name === 'id' && attribute.valueType === 'id')))
   ) {
     if (entity.category === 'evidence' && entity.kind === 'contract')
       return 'contract-term';
@@ -77,13 +84,6 @@ export const classifyKeyDataSource = (
 
   if (entity.category === 'participant') {
     return 'domain-source';
-  }
-
-  if (
-    entity.category === 'evidence' &&
-    (entity.kind === 'rfp' || entity.kind === 'proposal')
-  ) {
-    return 'negotiation-source';
   }
 
   if (

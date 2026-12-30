@@ -3,6 +3,7 @@ import type {
   BoundStoryStep,
   DeliveryRoute,
 } from '@evidence/api/delivery';
+import { nearestSourceFact } from '@evidence/model-core';
 import { compilerFail } from './storyCompilationDiagnostics.js';
 import type { DomainSeed } from './types.js';
 
@@ -12,6 +13,11 @@ export interface CausalFact {
   parentRefs: readonly string[];
   values: Record<string, unknown>;
   order: number;
+}
+
+export interface CausalInputs {
+  facts: readonly CausalFact[];
+  sourceOf(entityRef: string): CausalFact | null | undefined;
 }
 
 export interface StoryCase {
@@ -78,7 +84,7 @@ export interface StoryLineage {
     route: DeliveryRoute,
     values: StoryCase['source']['values'],
     parentInstanceIds: readonly string[],
-  ): CausalFact[];
+  ): CausalInputs;
 }
 
 export function createStoryLineage(
@@ -119,7 +125,8 @@ export function createStoryLineage(
     });
     // Like runtime lineage: visit all direct parents before their parents, in
     // the dispatch order. Use emitted instance IDs so aliases do not repeat facts.
-    const causalIds = new Set([...parentInstanceIds, ...subjectIds]);
+    const roots = [...parentInstanceIds, ...subjectIds];
+    const causalIds = new Set(roots);
     const causalFacts: CausalFact[] = [];
     for (const id of causalIds) {
       const fact = facts.get(id);
@@ -127,7 +134,16 @@ export function createStoryLineage(
       causalFacts.push(fact);
       for (const parent of fact.parentRefs) causalIds.add(parent);
     }
-    return causalFacts;
+    return {
+      facts: causalFacts,
+      sourceOf: (entityRef: string) =>
+        nearestSourceFact(
+          entityRef,
+          roots,
+          (id) => facts.get(id),
+          (fact) => fact.parentRefs,
+        ),
+    };
   }
   return { cases, seeds, facts, emitted, ancestors, entityOf, causalFacts };
 }

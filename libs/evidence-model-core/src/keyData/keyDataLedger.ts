@@ -7,11 +7,14 @@ import {
   ownerContextOf,
   isContextEntity,
   type DomainModelDocument,
-  type RuleBinding,
+  type RuleAST,
   type ValueType,
   isAttributeSourceReference,
 } from '@evidence/schema';
-import { inspectAttributeSources } from './attributeSources.js';
+import {
+  inspectFieldLineage,
+  type AttributeAccess,
+} from '../validation/traceability.js';
 import type { ModelAdvisory } from '../validation/lintRules.js';
 
 /** One modeled input that provides a derived value. */
@@ -55,7 +58,7 @@ export interface KeyDataLedger {
   /** Items the checker lists as still owed, in document order. */
   decisionOwed: readonly KeyDataEntry[];
   derived: readonly KeyDataEntry[];
-  /** Invalid direct declarations, including on attributes outside the key-data ledger. */
+  /** Broken direct or derived chains, including fields outside the key-data ledger. */
   sourceIssueOf(
     entityRef: string,
     attribute: string,
@@ -75,20 +78,30 @@ const emptyCounts = (): Record<KeyDataSourceKind, number> => ({
   other: 0,
 });
 
-const bindingProviders = (
-  bindings: Readonly<Record<string, RuleBinding>>,
-): KeyDataProvider[] =>
-  Object.entries(bindings).map(([alias, binding]) =>
-    'ref' in binding
-      ? {
-          alias,
-          ref: binding.ref,
-          ...(binding.cardinality === undefined
-            ? {}
-            : { cardinality: binding.cardinality }),
-        }
-      : { alias, ref: '', valueType: binding.type },
-  );
+function bindingProviders(
+  rule: RuleAST,
+  reads: readonly AttributeAccess[],
+  used: ReadonlySet<string> | undefined,
+): KeyDataProvider[] {
+  const providers: KeyDataProvider[] = [];
+  for (const [alias, binding] of Object.entries(rule.bindings)) {
+    if ('type' in binding) {
+      if (used?.has(alias))
+        providers.push({ alias, ref: '', valueType: binding.type });
+      continue;
+    }
+    for (const input of reads) {
+      if (input.binding !== alias) continue;
+      providers.push({
+        alias,
+        ref: binding.ref,
+        attribute: input.attribute,
+        ...(binding.cardinality && { cardinality: binding.cardinality }),
+      });
+    }
+  }
+  return providers;
+}
 
 /**
  * Builds the key data ledger for one document.
@@ -103,7 +116,7 @@ export const buildKeyDataLedger = (
   const entities = new Map(
     document.entities.map((entity) => [entity.id, entity]),
   );
-  const { warnings } = inspectAttributeSources(document);
+  const { warnings, derivations } = inspectFieldLineage(document);
   const counts = emptyCounts();
   const entries: KeyDataEntry[] = [];
 
@@ -125,9 +138,10 @@ export const buildKeyDataLedger = (
           ? undefined
           : ruleById.get(attribute.derivedByRuleRef);
       const declared = unverified ? undefined : attribute.source;
+      const reads = rule && derivations.get(rule);
       const providers: KeyDataProvider[] =
-        rule !== undefined
-          ? bindingProviders(rule.bindings)
+        rule && reads
+          ? bindingProviders(rule, reads.accesses, reads.free)
           : isAttributeSourceReference(declared)
             ? [
                 {

@@ -20,8 +20,3 @@ export const quantitativeKeyDataKind = (attribute: AttributeAST) => {
   if (QUANTITY.test(text)) return 'quantity';
   return undefined;
 };
-
-export const hasDeclaredLineage = ({
-  source,
-  derivedByRuleRef,
-}: AttributeAST) => source !== undefined || derivedByRuleRef !== undefined;

@@ -439,6 +439,42 @@ describe('native story acceptance projection', () => {
     });
   });
 
+  it('TR09 refuses ambiguous same-value orders instead of generating a passing assertion', () => {
+    const { model, story, signed, request } = modelWithInheritedQuantity();
+    story.steps = [
+      signed,
+      {
+        ...signed,
+        id: 'another',
+        sequence: 2,
+        values: { ...signed.values, id: 'another' },
+      },
+      { ...request, sequence: 3, basedOn: [signed.id, 'another'] },
+    ];
+    model.readStories = [];
+    const projection = projectAcceptanceTests(
+      model,
+      undefined,
+      undefined,
+      undefined,
+      {
+        isolatePrefixes: true,
+      },
+    );
+    expect(
+      projection.storyReadiness.find(({ storyId }) => storyId === story.id)
+        ?.steps[2],
+    ).toMatchObject({
+      status: 'frontier',
+      ownGaps: expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'missing_causal_dependency',
+          fieldName: 'quantity',
+        }),
+      ]),
+    });
+  });
+
   it('prefers a directly referenced renewal to an older contract on another branch', () => {
     const { model, story, signed, request } = modelWithInheritedQuantity();
     story.steps = [

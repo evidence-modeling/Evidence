@@ -65,6 +65,37 @@ export function collectStoryDependencyRefs(
   return refs;
 }
 
+/** A reference inherits the nearest causal instance, never the first equal
+ * value. A tie (null) differs from an absent optional provider (undefined). */
+export function nearestSourceFact<T extends { entityRef: string }>(
+  entityRef: string,
+  roots: readonly string[],
+  factOf: (ref: string) => T | undefined,
+  parentsOf: (fact: T) => readonly string[],
+): T | null | undefined {
+  const seen = new Set<string>();
+  let level = roots;
+  while (level.length) {
+    let match: T | undefined;
+    const next: string[] = [];
+    for (const ref of level) {
+      if (seen.has(ref)) continue;
+      seen.add(ref);
+      const fact = factOf(ref);
+      if (!fact) continue;
+      if (fact.entityRef === entityRef) {
+        if (match) return null;
+        match = fact;
+      } else if (!match) {
+        for (const parent of parentsOf(fact)) next.push(parent);
+      }
+    }
+    if (match) return match;
+    level = next;
+  }
+  return undefined;
+}
+
 export function matchesStoryLocation(
   actual: StoryStepLocation,
   expected: Pick<StoryStepLocation, 'flowId' | 'stepKey'> &

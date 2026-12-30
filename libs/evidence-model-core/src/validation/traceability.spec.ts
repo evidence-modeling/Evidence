@@ -107,13 +107,14 @@ it.each([false, true])(
           valueType: 'int',
           required: false,
           keyData: true,
-          ...(index + 1 < length && {
-            source: {
-              kind: 'reference',
-              entityRef: ref(index + 1),
-              attribute: 'amount',
-            },
-          }),
+          source:
+            index + 1 < length
+              ? {
+                  kind: 'reference',
+                  entityRef: ref(index + 1),
+                  attribute: 'amount',
+                }
+              : { kind: 'fact' },
         },
       ],
     }));

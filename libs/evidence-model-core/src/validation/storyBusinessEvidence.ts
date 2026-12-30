@@ -1,7 +1,5 @@
-import {
-  buildStoryDependencyGraph,
-  storyLineage,
-} from '../queries/storyLineage.js';
+import { resolveStory } from '../trace/storyResolver.js';
+import { nearestSourceFact } from '../trace/storyLocations.js';
 import { equalJsonData, type DomainModelDocument } from '@evidence/schema';
 import { quantitativeKeyDataKind } from '../keyData/quantitativeKeyData.js';
 
@@ -9,60 +7,48 @@ import { quantitativeKeyDataKind } from '../keyData/quantitativeKeyData.js';
 export function storyBusinessEvidenceErrors(
   model: DomainModelDocument,
 ): string[] {
-  const stories = new Map(model.stories.map((story) => [story.id, story]));
   const entities = new Map(model.entities.map((entity) => [entity.id, entity]));
-  const graph = buildStoryDependencyGraph(stories.values());
   return model.stories.flatMap((story) => {
-    const { steps, fixtures } = storyLineage(stories, story.id, graph);
-    const facts = new Map([
-      ...fixtures.map(
-        ({ ref, fixture }) =>
-          [
-            ref,
-            {
-              entityId: fixture.workObjectRef,
-              values: fixture.values,
-              causes: fixture.dependsOn ?? [],
-            },
-          ] as const,
-      ),
-      ...steps.map(
-        ({ ref, step }) =>
-          [
-            ref,
-            {
-              entityId: step.workObjectRef,
-              values: step.values,
-              causes: step.basedOn,
-            },
-          ] as const,
-      ),
-    ]);
-    return steps.flatMap(({ ref, step, origin }) => {
-      if (origin !== 'local') return [];
+    const { steps, fixtures } = resolveStory(model, story.id);
+    const facts = new Map(
+      [...fixtures, ...steps].map((item) => [
+        item.ref,
+        {
+          entityRef: item.workObjectRef,
+          values: item.values,
+          causes: [
+            ...('basedOn' in item ? item.basedOn : item.dependsOn),
+            ...Object.values(item.pathParameters ?? {}).map(
+              ({ stepRef }) => stepRef,
+            ),
+          ],
+        },
+      ]),
+    );
+    return steps.flatMap((step) => {
+      const { ref } = step;
+      if (step.origin !== 'local') return [];
       const fields = entities.get(step.workObjectRef)?.attributes ?? [];
       const references = fields.filter(
         (field) =>
           field.source?.kind === 'reference' && quantitativeKeyDataKind(field),
       );
       if (!references.length) return [];
-      const lineage = new Set(step.basedOn);
-      for (const prior of lineage)
-        for (const ancestor of facts.get(prior)?.causes ?? [])
-          lineage.add(ancestor);
       return references.flatMap(({ name, label, source }) => {
-        if (source?.kind !== 'reference' || !Object.hasOwn(step.values, name))
-          return [];
-        const values = [...lineage].flatMap((prior) => {
-          const fact = facts.get(prior);
-          return fact?.entityId === source.entityRef &&
-            Object.hasOwn(fact.values, source.attribute)
-            ? [fact.values[source.attribute]]
-            : [];
-        });
+        if (source?.kind !== 'reference') return [];
+        const provider = nearestSourceFact(
+          source.entityRef,
+          facts.get(ref)!.causes,
+          (id) => facts.get(id),
+          (fact) => fact.causes,
+        );
+        if (provider === null)
+          return [`${ref}: 多份前置原件可提供「${label}」，请明确引用哪一份。`];
         if (
-          !values.length ||
-          values.some((value) => equalJsonData(value, step.values[name]))
+          !provider ||
+          !Object.hasOwn(step.values, name) ||
+          !Object.hasOwn(provider.values, source.attribute) ||
+          equalJsonData(provider.values[source.attribute], step.values[name])
         )
           return [];
         return [`${ref}: 「${label}」和用于核对的前置单据数值不一致。`];

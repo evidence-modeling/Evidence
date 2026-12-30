@@ -1,6 +1,7 @@
 import {
-  isAttributeSourceReference,
   isRuleClockBinding,
+  ownerContextOf,
+  ruleTargetsAttribute,
   type AttributeAST,
   type DomainModelDocument,
   type RuleAST,
@@ -102,7 +103,18 @@ const bindingSources = (bindings: RuleAST['bindings']): Map<string, Source> => {
 
 type RuleExpression = Pick<RuleAST, 'id' | 'expression' | 'bindings'>;
 
-const inspectRuleReads = (rule: RuleExpression, includeUnresolved = false) => {
+interface RuleReads {
+  accesses: AttributeAccess[];
+  errors: string[];
+  verified: Map<string, AttributeAccess>;
+  unresolved: Set<string>;
+  free: Set<string> | undefined;
+}
+
+const inspectRuleReads = (
+  rule: RuleExpression,
+  includeUnresolved = false,
+): RuleReads | null => {
   let compiled;
   try {
     compiled = compileCelExpression(rule.expression);
@@ -224,6 +236,7 @@ const inspectRuleReads = (rule: RuleExpression, includeUnresolved = false) => {
     errors: dedupe(errors),
     verified,
     unresolved,
+    free,
   };
 };
 
@@ -288,19 +301,10 @@ export function ruleReadsClock(rule: RuleAST): boolean {
   });
 }
 
-/** Cycles in the lineage graph, printed as the path that closes them. */
-const lineageCycleErrors = (edges: readonly TraceabilityEdge[]): string[] => {
-  const adjacency = new Map<string, Set<string>>();
-
-  for (const edge of edges) {
-    const targets = adjacency.get(edge.source) ?? new Set<string>();
-    targets.add(edge.target);
-    adjacency.set(edge.source, targets);
-  }
-
+/** Walk without recursion: long chains and shared parents are common in imports. */
+function* lineageCycles(adjacency: ReadonlyMap<string, Set<string>>) {
   const active = new Map<string, number>();
   const complete = new Set<string>();
-  const cycles = new Set<string>();
   const frame = (node: string) => ({
     node,
     targets: [...(adjacency.get(node) ?? [])].sort().values(),
@@ -322,18 +326,108 @@ const lineageCycleErrors = (edges: readonly TraceabilityEdge[]): string[] => {
           active.set(target, stack.length);
           stack.push(frame(target));
         } else {
-          cycles.add(
-            [...stack.slice(start).map(({ node }) => node), target].join(
-              ' -> ',
-            ),
-          );
+          yield stack.slice(start).map(({ node }) => node);
         }
       }
     }
   }
+}
 
-  return [...cycles].sort().map((cycle) => `attribute lineage cycle: ${cycle}`);
-};
+/** Share the same field graph between the ledger, health checks and FM diagnostics. */
+export function inspectFieldLineage(model: DomainModelDocument) {
+  const { warnings, links, unresolved, ambiguous, warn } =
+    inspectAttributeSources(model);
+  const fields = new Map<string, AttributeAST>();
+  const consumers = new Map<string, Set<string>>();
+  function connect(source: string, target: string) {
+    const targets = consumers.get(source) ?? new Set<string>();
+    targets.add(target);
+    consumers.set(source, targets);
+  }
+  for (const [target, source] of links) connect(source, target);
+  const byId = Map.groupBy(model.rules, (rule) => rule.id);
+  const derivations = new Map<RuleAST, RuleReads | null>();
+  const targets = new Set<string>();
+  const repeated = new Set<string>();
+  for (const rule of model.rules) {
+    if (rule.kind !== 'derivation' || !rule.target) continue;
+    const path = attributePath(rule.target.entityRef, rule.target.attribute);
+    if (targets.has(path)) repeated.add(path);
+    targets.add(path);
+    const reads = inspectRuleReads(rule, true);
+    derivations.set(rule, reads);
+    for (const input of reads?.accesses ?? [])
+      connect(attributePath(input.entityRef, input.attribute), path);
+  }
+  for (const entity of model.entities) {
+    for (const field of entity.attributes ?? []) {
+      const path = attributePath(entity.id, field.name);
+      fields.set(path, field);
+      const id = field.derivedByRuleRef;
+      if (id === undefined && !targets.has(path)) continue;
+      const rules = id === undefined ? undefined : byId.get(id);
+      const rule = rules?.length === 1 ? rules[0] : undefined;
+      if (
+        rule?.kind !== 'derivation' ||
+        !ruleTargetsAttribute(rule, entity.id, field.name) ||
+        rule.contextRef !== ownerContextOf(entity) ||
+        (field.valueType !== undefined &&
+          rule.resultType !== field.valueType) ||
+        repeated.has(path) ||
+        ambiguous.has(path)
+      ) {
+        warn(path, entity.id, 'Missing or ambiguous derivation target.');
+        continue;
+      }
+      const reads = derivations.get(rule);
+      if (!reads) {
+        warn(path, entity.id, `Cannot parse derivation '${id}'.`);
+        continue;
+      }
+      const missing = [...reads.unresolved];
+      for (const alias of reads.free ?? []) {
+        const binding = rule.bindings[alias];
+        if (binding && 'type' in binding && !isRuleClockBinding(alias, binding))
+          missing.push(alias);
+      }
+      if (missing.length || reads.errors.length)
+        warn(
+          path,
+          entity.id,
+          `Unresolved inputs of '${id}': ${missing.join(', ') || reads.errors[0]}.`,
+        );
+      else if (field.keyData && !reads.accesses.length)
+        warn(path, entity.id, `No modeled input for derivation '${id}'.`);
+    }
+  }
+
+  const errors: string[] = [];
+  const mark = (path: string, reason: string) => {
+    if (!warnings.has(path) && fields.has(path))
+      warn(path, path.slice(0, path.indexOf('#')), reason);
+  };
+  for (const cycle of lineageCycles(consumers)) {
+    // Pure reference cycles remain advisory in editable drafts. A derivation
+    // cycle is still a hard error, even when one edge is a direct reference.
+    if (cycle.some((path) => targets.has(path)))
+      errors.push(
+        `attribute lineage cycle: ${[...cycle, cycle[0]].join(' -> ')}`,
+      );
+    for (const path of cycle)
+      mark(path, `Source chain reaches a cycle at '${cycle[0]}'.`);
+  }
+  for (const path of consumers.keys())
+    if (!fields.has(path) || ambiguous.has(path)) unresolved.add(path);
+  for (const path of warnings.keys()) unresolved.add(path);
+  // One unresolved operand is sufficient, even if a sibling branch resolves.
+  for (const source of unresolved) {
+    for (const target of consumers.get(source) ?? []) {
+      mark(target, `Source chain reaches an unverified field at '${source}'.`);
+      unresolved.add(target);
+    }
+  }
+  return { warnings, links, derivations, errors: errors.sort() };
+}
 
 /**
  * Builds the lineage document and the problems that make it inconsistent.
@@ -348,7 +442,12 @@ export const analyzeTraceability = (
   errors: readonly string[];
   advisories: readonly ModelAdvisory[];
 } => {
-  const { warnings: sourceWarnings } = inspectAttributeSources(model);
+  const {
+    warnings: sourceWarnings,
+    links,
+    derivations,
+    errors,
+  } = inspectFieldLineage(model);
   const rules = new Map(model.rules.map((rule) => [rule.id, rule] as const));
   const aggregateCollections = new Map<string, Set<string>>();
   for (const { entity, parentRef } of aggregateTree(model).values()) {
@@ -359,7 +458,6 @@ export const analyzeTraceability = (
   }
   const attributes = new Map<string, Map<string, AttributeAST>>();
   const accessesByRule = new Map<string, readonly AttributeAccess[]>();
-  const errors: string[] = [];
 
   for (const entity of model.entities) {
     const names = new Map<string, AttributeAST>();
@@ -376,7 +474,9 @@ export const analyzeTraceability = (
 
   for (const rule of model.rules) {
     const { accesses, errors: accessErrors } =
-      extractRuleAttributeAccesses(rule);
+      rule.kind === 'derivation'
+        ? (derivations.get(rule) ?? { accesses: [], errors: [] })
+        : extractRuleAttributeAccesses(rule);
     accessesByRule.set(rule.id, accesses);
     errors.push(...accessErrors);
 
@@ -462,17 +562,11 @@ export const analyzeTraceability = (
     });
   }
 
-  for (const entity of model.entities) {
-    for (const attribute of entity.attributes ?? []) {
-      const source = attribute.source;
-      if (!isAttributeSourceReference(source)) continue;
-      const target = attributePath(entity.id, attribute.name);
-      if (sourceWarnings.has(target)) continue;
-      const sourcePath = attributePath(source.entityRef, source.attribute);
-      accessedPaths.add(sourcePath);
-      accessedPaths.add(target);
-      edges.push({ source: sourcePath, target, sourceKind: 'reference' });
-    }
+  for (const [target, source] of links) {
+    if (sourceWarnings.has(target)) continue;
+    accessedPaths.add(source);
+    accessedPaths.add(target);
+    edges.push({ source, target, sourceKind: 'reference' });
   }
 
   const nodes: TraceabilityNode[] = [];
@@ -524,10 +618,10 @@ export const analyzeTraceability = (
       }
 
       if (attribute.keyData === true && derivation !== undefined) {
-        const used = new Set(freeIdentifiers(derivation));
+        const used = derivations.get(derivation)?.free;
         const scalarInputs = Object.entries(derivation.bindings)
           .filter(
-            ([variable, binding]) => used.has(variable) && 'type' in binding,
+            ([variable, binding]) => used?.has(variable) && 'type' in binding,
           )
           .map(([variable]) => variable)
           .sort();
@@ -553,8 +647,6 @@ export const analyzeTraceability = (
       );
     }
   }
-
-  errors.push(...lineageCycleErrors(edges));
 
   return {
     advisories: [...sourceWarnings.values()],

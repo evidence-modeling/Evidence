@@ -1,6 +1,10 @@
 import { compileSource } from '@evidence/compiler';
 import { rehearseStory } from '@evidence/fulfillment';
-import { storySources } from '@evidence/model-core';
+import {
+  buildKeyDataLedger,
+  resolveStoryTraces,
+  storySources,
+} from '@evidence/model-core';
 import { createModelSession } from '@evidence/model-session';
 import {
   ModelingReadGuideRequestSchema,
@@ -89,6 +93,15 @@ it('publishes a standalone offer against the product without fabricating a buyer
   ]);
   const offer = document.entities.find((e) => e.kind === 'proposal')!;
   const product = document.entities.find((e) => e.kind === 'thing')!;
+  // TR05: a price first set by the responsible issuer ends at this proposal.
+  expect(buildKeyDataLedger(document).entries).toContainEqual(
+    expect.objectContaining({
+      entityRef: offer.id,
+      attribute: 'unit_price',
+      source: 'negotiation-source',
+      decisionOwed: false,
+    }),
+  );
   expect(document.relationships).toContainEqual(
     expect.objectContaining({
       kind: 'references',
@@ -354,6 +367,64 @@ it.each([
     });
   },
 );
+
+it('TR01/03/07 traces a simulated invoice to the order and keeps the inferred terms pending', () => {
+  const document = prepareExample(openPage('eml/money').examples![1]!);
+  const [flow] = resolveStoryTraces(document);
+  const [order, bill, payment] = flow!.steps;
+  expect(document.assumptions).toMatchObject([
+    {
+      status: 'ai_assumed',
+      targetRefs: [{ storyId: flow!.flowId, stepId: bill!.stepId }],
+    },
+  ]);
+  expect(bill).toMatchObject({
+    provenance: 'simulation',
+    values: { due: { minorUnits: 4500 } },
+    receiptFields: {
+      due: {
+        kind: 'derivation',
+        operands: [{ ref: order!.ref, attribute: 'total' }],
+      },
+    },
+  });
+  expect(order!.receiptFields?.total).toMatchObject({
+    kind: 'derivation',
+    operands: [{ attribute: 'quantity' }, { attribute: 'unit_price' }],
+  });
+  expect(payment!.receiptFields?.paid).toBeUndefined();
+  expect(rehearseStory(document, { storyId: flow!.flowId })).toMatchObject({
+    passed: true,
+    provenance: 'simulation',
+    gaps: [],
+  });
+  const amended = structuredClone(document);
+  amended.stories[0]!.steps[0]!.values.quantity = 4;
+  const [, nextBill, originalPayment] = resolveStoryTraces(amended)[0]!.steps;
+  expect(nextBill!.values.due).toMatchObject({ minorUnits: 6000 });
+  expect(originalPayment!.values.paid).toMatchObject({ minorUnits: 4500 });
+});
+
+it('TR04 traces each collection member and the rate on the agreement', () => {
+  const [program] = openPage('eml/money').examples!;
+  const document = prepareExample(program!);
+  const entry = buildKeyDataLedger(document).derived.find(
+    (item) => item.attribute === 'payable',
+  );
+  expect(entry?.providers).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        ref: document.entities.find((e) => e.label === '平台实收')!.id,
+        cardinality: 'many',
+        attribute: 'amount',
+      }),
+      expect.objectContaining({
+        ref: document.entities.find((e) => e.label === '创作协议')!.id,
+        attribute: 'basis_points',
+      }),
+    ]),
+  );
+});
 
 it('rehearses the shipped end-to-end draft and rejects its recorded short return at the same guard', () => {
   const firstDraft = openPage().related.find(

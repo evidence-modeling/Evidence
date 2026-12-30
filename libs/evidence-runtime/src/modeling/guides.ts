@@ -15,7 +15,7 @@ import { patternGuides } from './guide-patterns.js';
 import { playbookGuides } from './guide-playbook.js';
 import { referenceGuides } from './guide-reference.js';
 
-export const MODELING_GUIDE_VERSION = 'modeling-guides-3';
+export const MODELING_GUIDE_VERSION = 'modeling-guides-4';
 
 type Response = z.infer<typeof ModelingReadGuideResponseSchema>;
 

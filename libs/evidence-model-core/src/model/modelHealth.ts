@@ -9,10 +9,8 @@ import {
   type RelationshipAST,
 } from '@evidence/schema';
 import { isAllowedPlaysRoleEndpoints } from '../validation/validateRelationship.js';
-import {
-  hasDeclaredLineage,
-  quantitativeKeyDataKind,
-} from '../keyData/quantitativeKeyData.js';
+import { buildKeyDataLedger } from '../keyData/keyDataLedger.js';
+import { quantitativeKeyDataKind } from '../keyData/quantitativeKeyData.js';
 import type { DomainGraph } from './graph.js';
 import {
   negativeCoverageGaps,
@@ -192,6 +190,11 @@ export const inspectModelHealth = (graph: DomainGraph): ModelHealthReport => {
     isEvidenceEntity(entity) &&
     entity.contextRef !== undefined &&
     isContractContext(graph.getEntity(entity.contextRef));
+  const unresolved = new Set(
+    buildKeyDataLedger(graph.document).decisionOwed.map(
+      ({ entityRef, attribute }) => `${entityRef}#${attribute}`,
+    ),
+  );
   const subjects = new Set<string>();
   const evidenceWithSubject = new Set<string>();
   for (const entity of graph.entities()) {
@@ -314,7 +317,7 @@ export const inspectModelHealth = (graph: DomainGraph): ModelHealthReport => {
         check(
           'untraced_key_amount',
           entity,
-          amounts.some((attribute) => !hasDeclaredLineage(attribute)),
+          amounts.some(({ name }) => unresolved.has(`${entity.id}#${name}`)),
           {
             inquiry: { nodeId: entity.id, kind: 'trace' },
           },

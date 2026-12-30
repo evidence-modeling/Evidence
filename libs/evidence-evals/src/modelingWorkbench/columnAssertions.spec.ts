@@ -24,6 +24,7 @@ it.each([
   'eml/fulfillment',
   'diagnostics/evidence',
   'methods/fulfillment',
+  'methods/four-color',
   'patterns/subscription',
 ])('accepts applicable %s guidance before the first draft', (path) => {
   expect(

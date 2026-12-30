@@ -205,12 +205,27 @@ describe('履约建模法 health advisories', () => {
           ...result,
           attributes: [
             { ...amount, source: { kind: 'fact' } },
-            { ...rate, derivedByRuleRef: 'rule.fee-rate' },
+            { ...rate, source: { kind: 'fact' } },
             { ...amount, name: 'other_amount', keyData: false },
           ],
         },
       ]),
     ).toEqual([]);
+  });
+
+  it('keeps a missing derivation visible despite a declared rule ID', () => {
+    const amount = {
+      name: 'amount',
+      label: '应付金额',
+      meaning: '按本单数量和成交价计算',
+      valueType: 'money',
+      required: true,
+      keyData: true,
+      derivedByRuleRef: 'rule.missing',
+    } as const;
+    expect(
+      ids(scan([contractContext, { ...request, attributes: [amount] }])),
+    ).toContain(`untraced_key_amount:${request.id}`);
   });
 
   it('does not score an empty board, channel responses or evidence notes', () => {

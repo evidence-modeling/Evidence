@@ -50,6 +50,7 @@ export {
   type StoryReferenceIssue,
 } from './trace/storyBindings.js';
 export { storyStepInstanceId } from './trace/storyStepInstanceId.js';
+export { nearestSourceFact } from './trace/storyLocations.js';
 export {
   deriveContextMapGraph,
   orderContractContexts,

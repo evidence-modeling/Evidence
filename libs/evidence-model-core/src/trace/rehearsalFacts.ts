@@ -6,6 +6,7 @@ import type { DomainGraph } from '../model/graph.js';
 import { deriveValues, type RuleFact } from './ruleEvaluation.js';
 import { traceReceiptDerivation } from '../story/storyReceiptRuleTrace.js';
 import type { StoryReceiptFieldTrace } from './types.js';
+import { nearestSourceFact } from './storyLocations.js';
 import type {
   ResolvedStoryFixture,
   ResolvedStoryStep,
@@ -35,10 +36,16 @@ export function projectRehearsalFacts(
         entityRef: fixture.workObjectRef,
         stepRef: fixture.ref,
         values: fixture.values,
-        parents: fixture.dependsOn,
+        parents: [
+          ...fixture.dependsOn,
+          ...Object.values(fixture.pathParameters ?? {}).map(
+            ({ stepRef }) => stepRef,
+          ),
+        ],
       },
     ]),
   );
+  const clocks = new Map<string, number>();
   for (const step of steps) {
     const entityRef = step.workObjectRef;
     const parents = [
@@ -62,10 +69,14 @@ export function projectRehearsalFacts(
       (current.receiptFields ??= Object.create(null))[name] = provenance;
     };
     if (step.asOf) {
+      const now = Date.parse(step.asOf);
+      clocks.set(step.ref, now);
+      const prior = (ref: string) =>
+        (clocks.get(ref) ?? now) <= now ? facts.get(ref) : undefined;
       const seen = new Set(parents);
       const upstream: RehearsalFact[] = [];
       for (const ref of seen) {
-        const fact = facts.get(ref);
+        const fact = prior(ref);
         if (!fact) continue;
         if (fact.entityRef !== entityRef) upstream.push(fact);
         for (const parent of fact.parents) seen.add(parent);
@@ -75,7 +86,12 @@ export function projectRehearsalFacts(
           continue;
         if (attr.source?.kind === 'reference') {
           const { entityRef: sourceRef, attribute } = attr.source;
-          const source = upstream.find((fact) => fact.entityRef === sourceRef);
+          const source = nearestSourceFact(
+            sourceRef,
+            parents,
+            prior,
+            (fact) => fact.parents,
+          );
           const value = source?.values[attribute];
           if (value !== undefined && source) {
             values[attr.name] = value;

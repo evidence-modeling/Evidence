@@ -22,7 +22,7 @@ import {
   type DiagnoseStoryStep,
   type StoryReadinessGapKind,
 } from './storyCompilationDiagnostics.js';
-import type { CausalFact, StoryCase } from './storyCompilationLineage.js';
+import type { CausalInputs, StoryCase } from './storyCompilationLineage.js';
 
 export function storyStepValueGap(
   kind: StoryStepValueIssue['kind'],
@@ -169,7 +169,7 @@ export function deriveStoryRequest(
     values,
     instanceIdForWrite,
   }: { values: Record<string, unknown>; instanceIdForWrite: string },
-  causalFacts: readonly CausalFact[],
+  { facts: causalFacts, sourceOf }: CausalInputs,
   diagnose: DiagnoseStoryStep,
 ) {
   if (route.method === 'POST') {
@@ -178,9 +178,15 @@ export function deriveStoryRequest(
       if (field.capability) continue;
       const source = graph.attribute(route.entityRef, field.name)?.source;
       if (!isAttributeSourceReference(source)) continue;
-      const inherited = causalFacts.find(
-        (fact) => fact.entityRef === source.entityRef,
-      )?.values[source.attribute];
+      const provider = sourceOf(source.entityRef);
+      if (provider === null)
+        compilerFail(
+          ref,
+          `ambiguous upstream reference '${source.entityRef}.${source.attribute}' for '${field.name}'`,
+          'missing_causal_dependency',
+          field.name,
+        );
+      const inherited = provider?.values[source.attribute];
       if (inherited === undefined) {
         if (field.required)
           compilerFail(
