@@ -285,7 +285,7 @@ These 4 colors encode Peter Coad's 4-color archetype model across both the **Com
   - **TopBar (`WorkbenchTopBar`)**: Fixed `56px` height (`h-topbar-height`), `bg-surface`, `1px` bottom `$border`, macOS traffic-light safe inset (`86px` left). Three-column grid:
     1. Left: Evidence mark + `ProjectName` + `[◧ SidebarToggle]` + `SaveStatus` (+ optional `保存到本地项目…` for drafts)
     2. Center: Segmented `ToggleGroup` (`业务视角` | `工程视角 ⇧D`)
-    3. Right: pending assumptions, search, shortcut help, graph visibility, settings, then the dark delivery action.
+    3. Right: pending assumptions, search, more actions (shortcut help, graph visibility, settings), then the dark delivery action. Keep the lens, pending count and delivery outside the menu. On constrained widths shorten labels before wrapping the project and save status onto a separate line.
   - **Left Rail (`FlowNavigatorRail`)**: Default `clamp(254px, 19vw, 300px)` width (resizable), `bg-surface`, `1px` right `$border`.
     - Header (`52px`): `流程导航` + `折叠全部` / `展开全部` (ghost/icon-xs). Search and quick commands share destinations for flows, step instances, review items and fields. Clearing filters restores the tree.
     - `Workbench.Rail` → `FlowNavigatorRail` → two-row `FlowFilterBar`. Full-width search sits above the type selector and readiness filter. Never move these into a popover.
@@ -297,7 +297,7 @@ These 4 colors encode Peter Coad's 4-color archetype model across both the **Com
     - Body: The reference timeline has a numbered gutter, a 380px expanded card and 60px collapsed cards with 12px gaps. Let longer content grow naturally. At 1440 × 900 the first four headings should be visible in both lenses. Place the timestamp in the receipt header, business values in a responsive grid, source in the receipt footer and review actions in one row. Expandable Story Step Cards with a shared `PictogramSentenceRow`. The active card places the receipt and `StepEngineeringXRay` in the same slot. The receipt determines its height. Engineering details scroll within that height. Only the visible lens accepts focus. Preserve all step heading positions, selected field, reading offset and camera on each switch.
     - Bottom dock: Pin `EditorAiComposer` to the bottom with `bg-surface` and a 1px top `$border`. Keep one line when collapsed. In `CanvasConversationDock`, let the input grow upward to `min(6.75rem, 16dvh)`, then scroll inside the input. Keep the story in place.
     - `AI 指令` is the entry point for modeling tasks. Focusing `业务场景` or selecting `展开对话` opens `画布 AI 对话`. Keep `新对话` and `收起对话` in the conversation header. Keep the reader’s position when the thread grows. Put sources, pending decisions and rehearsal results with the relevant turn. Show the first two sources that can be opened, with `全部来源` for the full list.
-    - Keep `仅讨论` (the default for existing projects) and `编辑模型` next to the input. Sending after a story, step or permission change starts a new task without reusing approval. The `工具` menu offers `回放当前选区`, `回放全流程` when a step is selected, and `假设推演`. `EML 工作稿` is available in `编辑模型` and opens within the conversation for preview and submission.
+    - Default to read-only discussion. In business view distinguish `先讨论`, `生成第一版故事` and `提出修改`. Engineering view keeps `仅讨论` and `编辑模型` next to the input. Sending after a story, step or permission change starts a new task without reusing approval. The `工具` menu offers `回放当前选区`, `回放全流程` when a step is selected, and `假设推演`. `EML 工作稿` is available in `编辑模型` and opens within the conversation for preview and submission.
   - **Right Pane (`CompanionGraphPane`)**: Default `clamp(330px, 27vw, 480px)` width, collapsible/resizable, `bg-background`, `1px` left `$border`.
     - Header (`54px`): `伴随四色图` + `[概念词典 ⌘1]` button. The graph scope switches between `当前步` and `全故事`. Rehearsal belongs to the story title.
     - Overlays: Scope and current step at the top, four-color legend at the bottom, compact party, role and receipt nodes with directed relationships above the bottom-center `FloatingCanvasDock` (`- 100% + ⛶ 🗺`).
@@ -381,7 +381,7 @@ Motion in Evidence Studio is **calm, fast, and strictly functional** — closer 
 
 ## 8. Interaction States & Keyboard Shortcuts
 
-- **Draft**: an unconfigured composer opens an unsent local draft with the original text. Only explicit saving invokes the system directory picker.
+- **Draft**: `整理成业务故事` sends the text to configured AI. `带入工作台` opens an unsent draft when unconfigured, offline or unable to read configuration. The shortcut follows the active action; neither submits during configuration loading. Only explicit saving invokes the system directory picker.
 - **Independent indicators**: hide successful autosaves. `待确认 N` counts navigable pending assumptions and hides at zero. The review inbox includes disputes and remains available when empty. Delivery preflight checks the whole project.
 - **Focus Ring**: `2px solid rgb(47 93 143 / 35%)` (`--color-ring`) with `focus-visible` only.
 - **Paired States**: If an element has hover motion or tint, provide matching `focus-visible` and `:active` feedback (`active:scale-[0.985]` only on tactile primary CTAs, never on dense list rows or cards).
@@ -419,6 +419,7 @@ Motion in Evidence Studio is **calm, fast, and strictly functional** — closer 
    - Row 2 (`02a`–`02n`): Core Workbench Views (Business Lens, Engineering Lens, Delivery Center, Overlays, Domain Zoom, Variation Comparison, Chain Debug, Delivery artifacts and the four Business Glossary views)
    - Row 3 (`03a`–`03e`): Unified Settings (5 Tabs)
    - Row 4 (`04a`–`04f`): Local draft & save, conversation, confirmation, provenance, chain debug and Bruno review. `04c` uses the procurement assumption fixture, not the `02a` story. Example counts are not product constants.
+   - First modeling loop (`06j`–`06l`): source handoff and permissions, reading the same sentence across lenses, delivery recheck and failure recovery. A repair prefill is not a send, and neither a passed model check nor generated artifacts establish a service test result.
 3. **Verification**: Review token changes alongside renderer CSS and Pencil. Packaged Chromium smoke tests run both motion preferences.
 4. **Sync Rule**: When updating a visual or motion token, update `DESIGN.md`, `styles.css` (or `categoryVisuals.ts` / `dev-mode.css`), and `docs/ui.lib.pen` variables together. Reopen a relocated copy with the consumer before replacing a pair; verify both changed styles and unchanged local labels.
 

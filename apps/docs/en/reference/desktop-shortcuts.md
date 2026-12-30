@@ -56,4 +56,6 @@ At the bottom of the editor, focus **业务场景** (Business Scenario) or selec
 | Click a cardinality label                | Cycle relationship cardinality under Engineering Lens.                                   |
 | `Delete` / `Backspace`                   | Delete a selected relationship when references allow it.                                 |
 
-Ask below the story without choosing a mode first. Open replay and what-if actions from the story. For manual EML, use `Shift+D` to enter engineering view. See [Tell and revise a story](../how-to/ingestion-and-progressive-modeling).
+In the dashboard text area, `Cmd/Ctrl+Enter` invokes the current primary button. **整理成业务故事** sends the text; **带入工作台** does not. Submission is disabled while configuration loads.
+
+Business view defaults to read-only discussion. Explicitly choose to generate a first story or propose changes. Open replay and what-if actions from the story. For manual EML, use `Shift+D` to enter engineering view. See [Tell and revise a story](../how-to/ingestion-and-progressive-modeling).

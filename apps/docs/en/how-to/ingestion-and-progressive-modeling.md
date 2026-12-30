@@ -14,7 +14,9 @@ covers:
 
 # Draft business and system stories from source material
 
-Describe a transaction or import material on the dashboard and select **帮我整理** (Organize My Story). You don't need to choose a mode. The workbench saves the first draft locally. Read the business story by scene or press `Shift+D` to inspect domain and fulfillment system stories. Without [built-in Pi configuration](./ai-and-mcp), the text stays in the editor's input box without being sent. Use **看看例子** for sample descriptions, **从模板开始** for an offline template, or open an existing `.evidence/` workspace. Dashboard matches are suggestions only; check actual terms and records for amounts, deadlines, roles and acceptance results.
+Describe a transaction or import material on the dashboard. When online with [AI configured](./ai-and-mcp), **整理成业务故事** sends the text to AI and the workbench saves the first draft locally. When offline, unconfigured or unable to read configuration, **带入工作台** opens the text without sending it. You can configure AI or retry loading its settings. `Cmd/Ctrl+Enter` follows the displayed action and is inactive while settings load.
+
+Use **看看例子** for sample descriptions, **从模板开始** for an offline template, or open an existing `.evidence/` workspace. Dashboard matches are suggestions only; check actual terms and records for amounts, deadlines, roles and acceptance results.
 
 The dashboard and each project keep separate unsent text on this computer, outside the model. Reopening restores the text without sending it. Saving a temporary draft as a local project moves the text to that project. Windows on the same project share the text. If edits conflict, compare the two versions before keeping or replacing your input. Clearing or sending removes that local copy. If synchronization fails, copy the text before closing the window.
 
@@ -42,6 +44,10 @@ If the story, model revision or included comments change, generate a fresh draft
 Choose a question under **需要我确认 → 待讨论** (Business Questions) in the navigator. Select **回答** (Answer), enter the business answer and select **记录回答** (Record Answer). Use **查看回答** (View Answer) to read it again. If you aren't ready, use **稍后讨论** (Defer) and return with **继续回答** (Resume). **向 AI 核对** (Check with AI) is read-only and stays on the same gap or object. Answers and deferrals are local to the workspace and apply only while the gap is unchanged. They don't change the model or evidence, approve a proposal or clear a model-check blocker.
 
 ## Choose a task and its permissions
+
+Business view defaults to **先讨论** (read-only). Choose **生成第一版故事** to send the first story request or **提出修改** to propose changes to an existing story. Switching lenses (`Shift+D`) keeps your reading position and selected field without granting edit permission. Narration has no corresponding operation. Without AI you can still review assumptions, confirm evidence or report gaps manually.
+
+If opening fails, copy the details, reopen the project or return home. Use **重试同步** to retry a failed sync. An explicitly rejected request can be retrieved without overwriting other input. If startup or write status is unknown, check the task and saved model before sending anything again.
 
 1. In business view, read the business story by scene. Select a sentence and choose **查看依据** to check its domain resources and fulfillment evidence. Plain narration may have no corresponding operation. Asking a question below the story neither edits it nor runs a replay.
 2. Enter a question or supply facts in **业务场景**, then select **发送** (Send). For example, from a course-access confirmation, ask “Which receipt proves the platform received payment? How long after that was access granted?” The reply shows up to two cited sources. Select **全部来源** (All Sources) to inspect the other fields that were read. Follow a source to verify the amount, time and original record, then select **返回原选区** (Return to Original Selection). Do not assume a missing field means zero or no activity.
@@ -90,6 +96,8 @@ Selecting a proposal option only puts an unsent task into the conversation. It n
 - Choose a business or standalone system story with a saved example and select **回放当前选区** (Replay selection). Selecting a system step replays through that specific occurrence, inclusive. Use **回放全流程** (Replay whole flow) to include later steps. Check the actual execution range and first gap. Narration alone has no executable steps.
 - Choose **假设推演** (What-If) from the story actions, select which in-scope evidence issuance steps to omit temporarily in the conversation, and run the simulation. For example, keep only one platform receipt and compare the settlement. This does not change the original records, settlement or story. Rerun when the model revision changes.
 - Use `Shift+D` to inspect rules, field sources and negative cases for the selected step. Use `Cmd/Ctrl+E` to open the Delivery Center. Static checks, formal story replay and HTTP acceptance are [three independent gates](../concepts/three-gates). A save receipt confirms only that the model was written; strict contract verification still checks pending assumptions. A replay pass confirms only that the example ran on the model. Verify your deployed service with [HTTP acceptance against that target](./ci-gates), not with a built-in stub or simulation result.
+
+The header counts pending assumptions with a destination, not disputes. The inbox includes both. Delivery preflight covers the whole project. Warnings do not block delivery. Use **查看并确认口径** even when no step is linked, then **返回交付并重新检查** to get a fresh result. Prefilling a single or bulk repair request neither sends it nor modifies the model.
 
 **重新检查** only reruns diagnostics. When generation fails, resolve the reported problem and choose **重新生成交付产物** on the same saved revision with no pending conflicts. Wait for **交付产物已更新** before reviewing the output.
 

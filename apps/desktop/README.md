@@ -291,9 +291,17 @@ lifecycle order. Command search is available from the header or **Cmd/Ctrl+K**.
 Paste material into the dashboard composer, or drop a Markdown, plain text or
 Word (.docx) document. On a return visit, press **Cmd/Ctrl+I** to expand the
 composer. Local matching suggests business patterns; you do not have to pick one.
-**帮我整理** opens a temporary draft and submits the material. The workbench
-shows the saved business story by scene. Use engineering view to inspect standalone system stories. Without AI, the same button
-brings the material into the workbench without sending it.
+**整理成业务故事** sends the material to the configured AI to create a temporary draft.
+**带入工作台** brings it into the editor without sending, including when offline or
+when configuration cannot be read. **Cmd/Ctrl+Enter** follows the displayed action.
+In business view, **先讨论** is read-only. Use **生成第一版故事** for a new story
+or **提出修改** for changes. A different story, step or permission requires a new task.
+
+Switch lenses in the header or use **Shift+D**. The reading position and companion
+view stay in place. **待确认** counts only pending assumptions with a destination.
+The inbox also lists disputes. Delivery preflight covers the entire project,
+including decisions without a step. After confirming, return and recheck.
+Prefilling a repair request neither sends it nor changes the model.
 
 Browse **从模板开始** to open a complete offline model with **使用模板** or
 prepare an editable outline with **填入主线**. Expand the catalog to filter by

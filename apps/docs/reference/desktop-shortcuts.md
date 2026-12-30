@@ -56,4 +56,6 @@ covers:
 | 点击关系基数                         | 在工程透视下循环调整关系基数。                             |
 | `Delete` / `Backspace`               | 在引用允许时删除选中的关系。                               |
 
-在故事下方提问，不必先选模式。回放与假设推演从故事中打开；要手写 EML，按 `Shift+D` 切换到工程视角。详见[讲述与修订故事](../how-to/ingestion-and-progressive-modeling)。
+在首页原文框按 `Cmd/Ctrl+Enter` 等同于点击当前主按钮：「整理成业务故事」会发送原文，「带入工作台」不发送。正在读取配置时不能提交。
+
+业务视角默认「先讨论」，不会修改模型。生成首稿或提出修改需明确选择。回放与假设推演从故事中打开；要手写 EML，按 `Shift+D` 切换到工程视角。详见[讲述与修订故事](../how-to/ingestion-and-progressive-modeling)。
