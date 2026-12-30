@@ -1127,6 +1127,107 @@ it.each([true, false])(
     expect(await workspaceFingerprint(root)).toBe(before);
   },
 );
+it('keeps a failed EML precheck read-only through retries, recovery and approval', async () => {
+  const { root } = await workspace();
+  const editor = await openEditor(root);
+  cleanups.push(() => editor.close(true));
+  const taskId = randomUUID();
+  const task = await openModelingWorkbench(editor, {
+    taskId,
+    authorize: () => ({
+      task: taskId,
+      client: taskId,
+      subject: 'desktop-modeler',
+      mode: 'W',
+      contexts: 'all',
+      approver: taskId,
+      createContexts: true,
+      expires: Number.MAX_SAFE_INTEGER,
+    }),
+    notify: vi.fn(),
+  });
+  cleanups.push(() => task.close());
+  async function run(action: ModelingWorkbenchAction) {
+    const turnId = randomUUID();
+    await task.run(turnId, action);
+    return task.snapshot().events.filter((event) => event.turnId === turnId);
+  }
+  await run({
+    kind: 'eml',
+    program: `${seed}\nContext("闲置目录",{kind:"pre_contract"})`,
+    intent: 'apply',
+  });
+  const before = await workspaceFingerprint(root);
+  const preview = await run({
+    kind: 'eml',
+    program: 'Remove(FindContext("错误目录"))',
+    intent: 'preview',
+  });
+  expect(preview.find((e) => e.kind === 'task.blocked')).toMatchObject({
+    reason: 'invalid',
+  });
+  const edits = [{ find: '错误目录', replace: '闲置目录' }];
+  const escalation = await run({ kind: 'repair', edits, intent: 'apply' });
+  expect(escalation.find((e) => e.kind === 'task.blocked')).toMatchObject({
+    reason: 'stale',
+  });
+  const missed = await run({
+    kind: 'repair',
+    intent: 'preview',
+    edits: [{ find: '不存在', replace: '闲置目录' }],
+  });
+  expect(missed.find((e) => e.kind === 'task.blocked')).toMatchObject({
+    diagnostics: [{ code: 'patch.matches' }],
+  });
+  // Even a repair with no renderer intent must inherit the actual draft's mode.
+  const repaired = await run({ kind: 'repair', edits });
+  expect(repaired[0]).toMatchObject({
+    kind: 'task.started',
+    emlIntent: 'preview',
+  });
+  const checked = repaired.find((e) => e.kind === 'draft.checked');
+  if (!checked) throw Error('Expected a preview of the removal');
+  expect(checked.diff).toContainEqual(
+    expect.objectContaining({ kind: 'removed' }),
+  );
+  expect(repaired.findLast((e) => e.kind === 'task.activity')).toMatchObject({
+    category: 'check',
+    outcome: 'previewed',
+  });
+  expect(repaired.at(-1)).toMatchObject({ status: 'completed', saved: false });
+  expect(
+    repaired.some(
+      (e) => e.kind === 'task.blocked' || e.kind === 'model.committed',
+    ),
+  ).toBe(false);
+  expect(await workspaceFingerprint(root)).toBe(before);
+  expect(editor.snapshot().revision).toBe(1);
+  const apply = {
+    kind: 'eml',
+    program: 'Remove(FindContext("闲置目录"))',
+    intent: 'apply',
+  } as const;
+  const stale = await run({
+    ...apply,
+    expectedBase: { ...checked.base, revision: 0 },
+  });
+  expect(stale.find((e) => e.kind === 'task.blocked')).toMatchObject({
+    reason: 'stale',
+    code: 'eml.baseline_changed',
+  });
+  const submitted = await run({ ...apply, expectedBase: checked.base });
+  const proposal = submitted.find((e) => e.kind === 'task.blocked')?.proposal;
+  if (!proposal) throw Error('Expected approval only after submission');
+  expect(proposal.operationId).not.toBe(checked.operationId);
+  expect(await workspaceFingerprint(root)).toBe(before);
+  await task.decide({ ...proposal, approved: true });
+  expect(task.snapshot().events.at(-1)).toMatchObject({
+    status: 'completed',
+    saved: true,
+  });
+  expect(editor.snapshot().revision).toBe(2);
+});
+
 it('keeps proposals read-only to tools and revokes an old version after concurrent manual editing', async () => {
   const { root } = await workspace();
   const editor = await openEditor(root);

@@ -138,9 +138,9 @@ export async function withToolActivity<T extends object>(
       : undefined;
   const label = view ? views[view] : title ? `查阅${title}` : tools[tool];
   const category =
-    tool === 'execute' && view !== 'preview'
+    tool === 'execute' && field(args, 'intent') !== 'preview'
       ? 'write'
-      : tool === 'rehearse' || view === 'report' || view === 'preview'
+      : tool === 'rehearse' || view === 'report' || tool === 'execute'
         ? 'check'
         : view &&
             ['topology', 'next_hops', 'implementation', 'openapi'].includes(

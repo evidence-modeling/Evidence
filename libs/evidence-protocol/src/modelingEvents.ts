@@ -156,6 +156,7 @@ export const ModelingWorkbenchDurableEventSchema = z.discriminatedUnion(
       ...envelope,
       kind: z.literal('task.started'),
       mode: ModelingModeSchema,
+      emlIntent: z.enum(['preview', 'apply']).optional(),
       selection: ModelingWorkbenchSelectionSchema.optional(),
       title: text.optional(),
     }),
@@ -373,9 +374,12 @@ export const ModelingWorkbenchActionSchema = z.discriminatedUnion('kind', [
     kind: z.literal('eml'),
     program: text,
     intent: z.enum(['preview', 'apply']),
+    expectedBase: ModelingBaseSchema.optional(),
   }),
   z.strictObject({
     kind: z.literal('repair'),
+    /** An assertion about the failed draft, never permission to upgrade it. */
+    intent: z.enum(['preview', 'apply']).optional(),
     edits: z
       .array(z.strictObject({ find: text, replace: z.string().max(64 * 1024) }))
       .min(1)

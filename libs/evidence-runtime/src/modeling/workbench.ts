@@ -934,6 +934,7 @@ export async function openModelingWorkbench(
           : '';
     const reason =
       code === 'SOURCE_CHANGED' ||
+      code === 'eml.baseline_changed' ||
       code === 'selection.stale' ||
       code === 'proposal.unavailable' ||
       code === 'review.revision_stale' ||
@@ -1014,11 +1015,14 @@ export async function openModelingWorkbench(
           const snapshot = editor.snapshot();
           beforeDocument = snapshot.document;
           base = at;
+          const draft =
+            action.kind === 'repair' ? host.repairTarget(at) : undefined;
           emit({
             kind: 'task.started',
             mode,
             selection,
             title: focus?.title,
+            emlIntent: action.kind === 'eml' ? action.intent : draft?.intent,
           });
           started = true;
           if (selection && !focus && action.kind !== 'undo')
@@ -1310,25 +1314,27 @@ export async function openModelingWorkbench(
                 operationId: randomUUID(),
                 description: '工作台模型修改',
               };
-              const draft =
-                action.kind === 'repair' ? host.repairTarget(at) : undefined;
-              if (action.kind === 'repair' && !draft)
-                throw Error('selection.stale');
+              let change;
+              if (action.kind === 'eml') {
+                if (
+                  action.expectedBase &&
+                  !sameModelingBase(action.expectedBase, at)
+                )
+                  throw Error('eml.baseline_changed');
+                change = { program: action.program, intent: action.intent };
+              } else {
+                if (!draft || (action.intent && action.intent !== draft.intent))
+                  throw Error('selection.stale');
+                change = {
+                  editId: draft.editId,
+                  editVersion: draft.editVersion,
+                  edits: action.edits,
+                  intent: draft.intent,
+                };
+              }
               const result = await port.call(
                 'execute',
-                action.kind === 'eml'
-                  ? {
-                      ...common,
-                      program: action.program,
-                      intent: action.intent,
-                    }
-                  : {
-                      ...common,
-                      editId: draft!.editId,
-                      editVersion: draft!.editVersion,
-                      edits: action.edits,
-                      intent: 'apply',
-                    },
+                { ...common, ...change },
                 signal,
               );
               if (result.status === 'denied' && !('operationId' in result)) {
@@ -1380,7 +1386,16 @@ export async function openModelingWorkbench(
             }
           }
         } catch (error) {
-          if (!started) emit({ kind: 'task.started', mode, selection });
+          if (!started)
+            emit({
+              kind: 'task.started',
+              mode,
+              selection,
+              emlIntent:
+                action.kind === 'eml' || action.kind === 'repair'
+                  ? action.intent
+                  : undefined,
+            });
           failed(error);
         } finally {
           if (controller?.signal.aborted) status = 'cancelled';

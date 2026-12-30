@@ -25,6 +25,7 @@ export type Draft = {
 
 type Entry = {
   draft: Draft;
+  intent: ExecuteArgs['intent'];
   evidenceVersion: string;
   expiresAt: number;
   supplement?: { turnId: string; text: string };
@@ -352,7 +353,12 @@ export class Drafts {
     // Only an accepted submission consumes the supplement. Keep its evidence epoch,
     // not the user's text, to distinguish a new attempt based on new facts.
     if (supplement) this.#evidenceTurn = supplement.turnId;
-    this.#active = { draft, evidenceVersion, expiresAt: now + IDLE_TTL_MS };
+    this.#active = {
+      draft,
+      intent: args.intent,
+      evidenceVersion,
+      expiresAt: now + IDLE_TTL_MS,
+    };
     return { ok: true, draft };
   }
 
@@ -452,6 +458,7 @@ export class Drafts {
     return {
       editId: active.draft.editId,
       editVersion: active.draft.editVersion,
+      intent: active.intent,
       needsFacts: this.#failure?.kind === 'needs_facts',
       userSupplement: active.supplement?.text,
     };
