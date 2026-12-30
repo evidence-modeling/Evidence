@@ -216,6 +216,9 @@ export function FlowNavigatorSearchControls({
     ? '搜索故事、角色、字段或金额…'
     : '搜索故事、角色或凭证…';
   const helpId = useId();
+  const filtersId = useId();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtering = filter !== 'all' || onlyUnready;
   return (
     <div
       role="search"
@@ -235,7 +238,7 @@ export function FlowNavigatorSearchControls({
             type="search"
             aria-label={label}
             aria-describedby={helpId}
-            placeholder={`${label}…`}
+            placeholder="搜索故事…"
             size="md"
             className="w-full min-w-0 border-border bg-muted/50 pl-8"
             value={query}
@@ -248,9 +251,28 @@ export function FlowNavigatorSearchControls({
             用上下方向键选择结果，按回车键定位，按 Esc 清空搜索词。
           </span>
         </div>
+        {engineering && (
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-label="筛选故事"
+            aria-expanded={filtersOpen}
+            aria-controls={filtersOpen ? filtersId : undefined}
+            title={
+              filtering
+                ? `${filters[filter]}${onlyUnready ? ' · 仅未就绪' : ''}`
+                : '筛选故事'
+            }
+            className={cn('shrink-0', filtering && 'bg-accent text-primary')}
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            <ListFilter aria-hidden="true" size={16} />
+          </Button>
+        )}
       </div>
-      {engineering && (
-        <div className="grid min-w-0 grid-cols-2 gap-2">
+      {engineering && filtersOpen && (
+        <div id={filtersId} className="grid min-w-0 grid-cols-2 gap-2">
           <SelectField
             aria-label="流程类型"
             value={filter}
@@ -272,7 +294,6 @@ export function FlowNavigatorSearchControls({
             aria-pressed={onlyUnready}
             onClick={onToggleUnready}
           >
-            <ListFilter size={14} aria-hidden="true" />
             仅未就绪
           </Button>
         </div>
