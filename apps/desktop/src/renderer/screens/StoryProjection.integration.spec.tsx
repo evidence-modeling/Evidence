@@ -58,16 +58,9 @@ it('opens the assembly only from its own business story, not another presentatio
   expect(source.getByRole('group', { name: '流程分析' })).not.toHaveTextContent(
     /HTTP 绑定|编译/,
   );
-  fireEvent.click(source.getByRole('button', { name: '收藏故事' }));
   await showEngineering();
-  expect(source.getByRole('button', { name: '取消收藏故事' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
   fireEvent.click(source.getByRole('button', { name: '装配旅程' }));
   expect(await rail.findByRole('list', { name: '装配分幕' })).toBeVisible();
-  fireEvent.click(await screen.findByRole('button', { name: '取消收藏流程' }));
-  expect(screen.queryByRole('region', { name: '收藏' })).toBeNull();
 });
 
 it('shows HTTP coverage separately from compilation and opens only a matching fulfillment projection', async () => {

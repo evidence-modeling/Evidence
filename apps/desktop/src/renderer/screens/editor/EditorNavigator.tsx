@@ -72,7 +72,6 @@ export function EditorNavigator({
             sectionId: sources.sectionId,
             stepRef: sources.stepRef,
             open: search.openSource,
-            favoriteStep: sources.favoriteStep,
           }}
           searchRef={overlay.searchRef}
           focusedReading={layout.focusedReading}
@@ -103,7 +102,6 @@ export function EditorNavigator({
             if (located) annotations.showLocatedStory();
             return located;
           }}
-          favorites={sources.favorites}
           location={storyLocation}
           activeDomainRef={stage.domain?.contextRef}
           activeDomainStoryId={stage.domain?.domainStoryId}

@@ -29,7 +29,6 @@ const sourceLabels: Record<StoryLocation['source'], string> = {
   draft_landing: '首稿已保存',
   tree: '流程树',
   act: '故事分幕',
-  favorite: '收藏',
   search: '流程搜索',
   command: '快速命令',
   review: '待确认',

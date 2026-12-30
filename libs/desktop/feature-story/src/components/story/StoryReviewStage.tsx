@@ -99,8 +99,6 @@ export const StoryReviewStage = ({
   reviewJump,
   onReviewLocated,
   assumptionStepKeys,
-  favorite,
-  onToggleFavorite,
   nextTriage,
   stepBlockLabel,
   renderDiagnostics,
@@ -209,8 +207,6 @@ export const StoryReviewStage = ({
   reviewJump?: StoryLocationRequest;
   onReviewLocated?: (nonce: number) => void;
   assumptionStepKeys?: ReadonlyMap<string, string>;
-  favorite?: boolean;
-  onToggleFavorite?: () => void;
   nextTriage?: TriageItem;
   stepBlockLabel?: (sequence: number) => string | undefined;
   renderDiagnostics: (scene: StoryScene, blocking: boolean) => ReactNode;
@@ -642,8 +638,6 @@ export const StoryReviewStage = ({
       reviewJump={
         reviewJump?.workspace === source.rootPath ? reviewJump : undefined
       }
-      favorite={favorite}
-      onToggleFavorite={onToggleFavorite}
       assumptions={assumptions}
       reviewStrip={
         <div className="flex flex-wrap items-center gap-1">

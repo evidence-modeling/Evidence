@@ -971,56 +971,26 @@ describe('FlowNavigatorRail', () => {
     expect(screen.getByRole('list', { name: '故事分幕' })).toBeVisible();
   });
 
-  it('keeps only visible favorites and preserves manual groups across lenses', () => {
+  it('preserves manual groups across lenses', () => {
     const { graph, set } = sourceNavigationFixture();
-    const favorites = new Map<string, 'flow' | 'source'>([
-      ['sale', 'source'],
-      ['customer', 'source'],
-      [graph.id, 'flow'],
-    ]);
-    const open = vi.fn(() => true);
-    const onLocate = vi.fn();
-    const index = buildStorySearchIndex({
-      sources: set,
-      engineering: true,
-      records: createWorkspaceSearchRecords(
-        createDomainGraph(createDesktopStoryFixture()),
-        [storyFlow(graph.id)],
-      ),
-      progress: new Map(),
-      diagnostics: new Map(),
-      inbox: [],
-      contexts: new Map(),
-    });
     const rail = (engineering: boolean) => (
       <FlowNavigatorRail
         engineering={engineering}
         sources={{
           set,
-          open,
+          open: vi.fn(),
           current: set.businessStories[0],
           sectionId: 'after',
         }}
         stories={[graph]}
-        favorites={favorites}
-        searchIndex={index}
         selectedStoryId={null}
         onSelectFlow={vi.fn()}
-        onLocate={onLocate}
         onPreviewStep={vi.fn()}
         contextKinds={new Map([['profile', 'domain']])}
         onOpenDomain={vi.fn()}
       />
     );
     const { rerender } = render(rail(false));
-    const saved = () => within(screen.getByRole('region', { name: '收藏' }));
-    expect(
-      saved()
-        .getAllByRole('button')
-        .map((button) => button.textContent),
-    ).toEqual(['收藏', '销售']);
-    fireEvent.click(saved().getByRole('button', { name: '销售' }));
-    expect(open).toHaveBeenCalledWith('sale');
     rerender(rail(true));
     for (const name of ['领域故事 1', '履约故事 1', '支撑域 1'])
       expect(
@@ -1030,11 +1000,6 @@ describe('FlowNavigatorRail', () => {
       screen.getByRole('button', { current: 'step' }),
     ).toHaveAccessibleName('02 后续回访');
     expandGroup('领域故事');
-    fireEvent.click(saved().getByRole('button', { name: graph.title }));
-    expect(onLocate).toHaveBeenCalledWith({
-      flowId: graph.id,
-      source: 'favorite',
-    });
     rerender(rail(false));
     expect(screen.queryByText('顾客档案')).toBeNull();
     expect(screen.queryByText(graph.title)).toBeNull();

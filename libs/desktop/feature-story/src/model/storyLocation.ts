@@ -3,7 +3,6 @@ export type StoryLocationSource =
   | 'draft_landing'
   | 'tree'
   | 'act'
-  | 'favorite'
   | 'search'
   | 'command'
   | 'review'

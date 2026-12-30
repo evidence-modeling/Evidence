@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Button, toast } from '@evidence/desktop-ui-kit';
-import { BookOpen, Star } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import {
   StoryDrawerBody,
   StoryDrawerFrame,
@@ -216,7 +216,6 @@ export function SourceStoryCards({
         ? '领域故事'
         : '履约故事';
   const progress = health.storyProgress.get(source.id);
-  const favoriteLabel = sources.favorite ? '取消收藏故事' : '收藏故事';
   const projection = useMemo(() => {
     if (!engineering || source.type === 'domain_story') return;
     // Presentations can share a root. Only the assembly owns the journey ID.
@@ -611,25 +610,10 @@ export function SourceStoryCards({
               ref={heading}
               tabIndex={-1}
               title={source.title}
-              className="min-w-0 truncate text-[22px] leading-tight font-bold"
+              className="me-auto min-w-0 truncate text-[22px] leading-tight font-bold"
             >
               {source.title}
             </h1>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="me-auto"
-              aria-label={favoriteLabel}
-              aria-pressed={sources.favorite}
-              title={favoriteLabel}
-              onClick={sources.toggleFavorite}
-            >
-              <Star
-                aria-hidden="true"
-                className={sources.favorite ? 'size-4 fill-current' : 'size-4'}
-              />
-            </Button>
             {projection && (
               <Button
                 type="button"

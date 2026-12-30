@@ -1398,7 +1398,7 @@ describe('EditorScreen stage navigation', () => {
     expect(api.calls.persistence).toHaveLength(0);
   });
 
-  it('shares field search with quick commands and restores a favorite’s remembered step', async () => {
+  it('shares field search with quick commands and restores the step when reopening a flow', async () => {
     const model = createDesktopStoryFixture();
     const primary = model.stories[0]!;
     const alternate = {
@@ -1421,7 +1421,6 @@ describe('EditorScreen stage navigation', () => {
         rail.getByRole('treeitem', { name: new RegExp(primary.title) }),
       );
     await review.findByRole('heading', { name: primary.title });
-    fireEvent.click(review.getByRole('button', { name: '收藏流程' }));
     const search = rail.getByRole('searchbox');
     fireEvent.change(search, { target: { value: 'expired_at' } });
     fireEvent.keyDown(search, { key: 'Enter' });
@@ -1441,9 +1440,7 @@ describe('EditorScreen stage navigation', () => {
     fireEvent.click(rail.getByRole('treeitem', { name: /另一个采购故事/ }));
     await review.findByRole('heading', { name: alternate.title });
     fireEvent.click(
-      within(rail.getByRole('region', { name: '收藏' })).getByRole('button', {
-        name: primary.title,
-      }),
+      rail.getByRole('treeitem', { name: new RegExp(primary.title) }),
     );
     await waitFor(() =>
       expect(
@@ -1460,9 +1457,6 @@ describe('EditorScreen stage navigation', () => {
     const results = within(screen.getByRole('group', { name: '流程与步骤' }));
     fireEvent.click(results.getByRole('option', { name: /expired_at/ }));
     await waitFor(() => expect(field()).toHaveFocus());
-    fireEvent.click(review.getByRole('button', { name: '取消收藏流程' }));
-    expect(rail.queryByRole('region', { name: '收藏' })).toBeNull();
-    expect(field()).toBeInTheDocument();
   });
 
   it('opens one glossary above the same canvas and remains available with the graph closed', async () => {

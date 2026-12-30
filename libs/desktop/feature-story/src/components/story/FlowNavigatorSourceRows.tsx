@@ -23,7 +23,6 @@ export type NavigatorSources = {
   sectionId?: string;
   stepRef?: string;
   open: (id: string, sectionId?: string, stepRef?: string) => boolean;
-  favoriteStep?: (id: string) => string | undefined;
 };
 
 export function FlowNavigatorSections({

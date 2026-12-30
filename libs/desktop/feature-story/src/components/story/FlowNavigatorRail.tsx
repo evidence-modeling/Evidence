@@ -18,17 +18,10 @@ import {
   type FlowScenarioTrace,
   type FlowPrefixProgress,
 } from '@evidence/model-core';
-import {
-  ChevronRight,
-  ChevronsDown,
-  ChevronsUp,
-  ListTree,
-  Workflow,
-} from 'lucide-react';
+import { ChevronsDown, ChevronsUp, ListTree, Workflow } from 'lucide-react';
 import {
   Button,
   cn,
-  DisclosureContent,
   Empty,
   EmptyTitle,
   FLOW_SECTION_LABELS,
@@ -53,11 +46,7 @@ import {
   FlowNavigatorSourceRows,
   type NavigatorSources,
 } from './FlowNavigatorSourceRows';
-import {
-  rowClass,
-  chevronClass,
-  headingClass,
-} from './flowNavigatorRailStyles';
+import { rowClass, headingClass } from './flowNavigatorRailStyles';
 import { fulfillmentNavigation } from './flowNavigatorNodeModel';
 import { FlowNavigatorGroup } from './FlowNavigatorGroup';
 
@@ -68,7 +57,6 @@ type FlowNavigatorRailProps = {
   detailsLoading?: boolean;
   onOpenSearchResult?: (result: StorySearchResult) => boolean | void;
   onLocate?: (location: StoryLocation) => boolean;
-  favorites?: ReadonlyMap<string, 'source' | 'flow'>;
   location?: StoryLocationRequest;
   searchRef?: React.Ref<HTMLInputElement>;
   focusedReading?: boolean;
@@ -119,7 +107,6 @@ export function FlowNavigatorRail({
   detailsLoading,
   onOpenSearchResult,
   onLocate,
-  favorites,
   location,
   searchRef,
   focusedReading,
@@ -189,16 +176,6 @@ export function FlowNavigatorRail({
     () => new Map(stories.map(({ id, title }) => [id, title])),
     [stories],
   );
-  const [favoritesClosed, setFavoritesClosed] = useState(false);
-  const previousFavorites = useRef(favorites);
-  useLayoutEffect(() => {
-    if (
-      favorites &&
-      [...favorites.keys()].some((id) => !previousFavorites.current?.has(id))
-    )
-      setFavoritesClosed(false);
-    previousFavorites.current = favorites;
-  }, [favorites]);
   const listRef = useRef<HTMLDivElement>(null);
   const search = useFlowNavigatorSearch({
     searchIndex,
@@ -224,27 +201,6 @@ export function FlowNavigatorRail({
           ),
     [searchIndex, selectedStoryId],
   );
-  const favoriteRows = favorites?.size
-    ? searchIndex.filter(({ destination, type, breach }) => {
-        if (
-          browseFilter !== 'all' &&
-          !(browseFilter === 'breach' ? breach : type === browseFilter)
-        )
-          return false;
-        if (destination.kind === 'source') {
-          if (destination.sectionId || destination.stepRef) return false;
-          return engineering
-            ? favorites.get(destination.id) === 'source'
-            : type === 'business' && favorites.has(destination.id);
-        }
-        return (
-          engineering &&
-          destination.kind === 'flow' &&
-          !destination.location.stepKey &&
-          favorites.get(destination.location.flowId) === 'flow'
-        );
-      })
-    : noResults;
   const showAll = engineering && browseFilter === 'all';
   const business =
     browseFilter === 'all' || browseFilter === 'business'
@@ -450,7 +406,6 @@ export function FlowNavigatorRail({
     setExpandedBranches(new Map());
     setJourneyOverrides(new Map());
     setReopened(undefined);
-    setFavoritesClosed(!expanded);
     controls.onPreviewStep(null);
   };
   const onContextToggle = (id: string, expanded: boolean) => {
@@ -518,54 +473,6 @@ export function FlowNavigatorRail({
       </div>
     );
   }
-  const favoritesSection = favoriteRows.length > 0 && (
-    <section aria-label="收藏" className="mb-2">
-      <Button
-        variant="ghost"
-        size="xs"
-        aria-expanded={!favoritesClosed}
-        onClick={() => setFavoritesClosed((closed) => !closed)}
-      >
-        <ChevronRight
-          className={cn(chevronClass, !favoritesClosed && 'rotate-90')}
-          aria-hidden="true"
-        />
-        收藏
-      </Button>
-      <DisclosureContent open={!favoritesClosed}>
-        {favoriteRows.map(
-          ({ id, label, destination }) =>
-            (destination.kind === 'flow' || destination.kind === 'source') && (
-              <button
-                key={id}
-                type="button"
-                className={cn(
-                  rowClass,
-                  'block truncate aria-pressed:bg-accent',
-                )}
-                title={label}
-                aria-pressed={
-                  destination.kind === 'source'
-                    ? destination.id === currentSource?.id
-                    : destination.location.flowId === selectedStoryId
-                }
-                onClick={() => {
-                  if (destination.kind === 'flow') {
-                    onLocate?.({ ...destination.location, source: 'favorite' });
-                    return;
-                  }
-                  const ref = sources?.favoriteStep?.(destination.id);
-                  if (!ref || !sources?.open(destination.id, undefined, ref))
-                    sources?.open(destination.id);
-                }}
-              >
-                {label}
-              </button>
-            ),
-        )}
-      </DisclosureContent>
-    </section>
-  );
   return (
     <div
       role={railRole}
@@ -656,7 +563,6 @@ export function FlowNavigatorRail({
           />
         )}
         <div hidden={showingResults}>
-          {favoritesSection}
           {sourceControls && business.length > 0 && (
             <section aria-label="业务故事导航">
               <h3 className={headingClass}>业务故事</h3>

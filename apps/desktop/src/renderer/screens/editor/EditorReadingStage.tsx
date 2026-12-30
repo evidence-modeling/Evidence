@@ -735,12 +735,6 @@ function ProjectedStoryReview({
           ),
         )
       }
-      favorite={!!selectedFlowId && sources.favorites.has(selectedFlowId)}
-      onToggleFavorite={
-        selectedFlowId && stage.activeStory
-          ? () => sources.toggleFlowFavorite(selectedFlowId)
-          : undefined
-      }
       nextTriage={triage.nextInStory}
       stepBlockLabel={(sequence) => {
         const items =

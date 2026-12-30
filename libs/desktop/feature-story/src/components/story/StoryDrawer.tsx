@@ -1,4 +1,4 @@
-import { BookOpen, ChevronRight, Star } from 'lucide-react';
+import { BookOpen, ChevronRight } from 'lucide-react';
 import type { StoryLocationRequest } from '../../model/storyLocation';
 import type { RenameSemanticTerm } from './SemanticTermChip';
 import {
@@ -155,8 +155,6 @@ interface StoryDrawerProps {
   reviewJump?: StoryLocationRequest;
   onReviewLocated?: (nonce: number) => void;
   assumptionStepKeys?: ReadonlyMap<string, string>;
-  favorite?: boolean;
-  onToggleFavorite?: () => void;
   onReview?: (focus: StoryReviewFocus) => Promise<boolean>;
   reviewComments: StoryReviewComments;
   commentFlowLabels?: ReadonlyMap<string, string>;
@@ -254,8 +252,6 @@ export const StoryDrawer = ({
   reviewJump,
   onReviewLocated,
   assumptionStepKeys,
-  favorite,
-  onToggleFavorite,
   onReview,
   reviewComments: comments,
   commentFlowLabels,
@@ -470,22 +466,6 @@ export const StoryDrawer = ({
               >
                 {kind.label}
               </Badge>
-            )}
-            {onToggleFavorite && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={favorite ? '取消收藏流程' : '收藏流程'}
-                aria-pressed={!!favorite}
-                title={favorite ? '取消收藏流程' : '收藏流程'}
-                onClick={onToggleFavorite}
-              >
-                <Star
-                  aria-hidden="true"
-                  className={favorite ? 'size-4 fill-current' : 'size-4'}
-                />
-              </Button>
             )}
             {title &&
               (engineering || analysisPending || analysisError || examples) && (
