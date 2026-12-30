@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -10,11 +11,16 @@ import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
 import { aiConfigStatus } from '@evidence/desktop-testing/desktopApi';
 import { AiConfigurationProvider } from '../state/AiConfiguration';
 import { previewDelivery } from '@evidence/runtime';
+import type { RuleAST } from '@evidence/schema';
 import {
   createReadyChainStoryFixture,
+  commandPatch,
   readyProject,
 } from '../../../tests/editorScreenFixture';
-import { spyModelingRequests } from '../../../tests/modelingFixture';
+import {
+  captureRuntimeEvents,
+  spyModelingRequests,
+} from '../../../tests/modelingFixture';
 import { openProcurementReview } from '../../../tests/fulfillmentReview';
 import { EditorScreen } from './EditorScreen';
 
@@ -27,7 +33,7 @@ afterEach(() => {
   sessionStorage.removeItem('modeling-task:editor');
 });
 
-it('defers and records a business answer locally, then checks it in a separate read-only turn', async () => {
+it('EX09 defers and records an unresolved business answer, then checks it in a separate read-only turn', async () => {
   const fixture = createDesktopStoryFixture();
   fixture.relationships = fixture.relationships.filter(
     ({ id }) => id !== 'relation.confirmation-references-request',
@@ -76,7 +82,7 @@ it('defers and records a business answer locally, then checks it in a separate r
   expect(api.calls.persistence).toHaveLength(0);
   expect(requests.starts).toHaveLength(0);
 
-  expect((await row()).getByText(/已回答$/)).toBeVisible();
+  expect((await row()).getByText(/已回答 · 异常仍待处理/)).toBeVisible();
   fireEvent.click((await row()).getByRole('button', { name: /^查看回答/ }));
   const saved = within(await dialog());
   expect(saved.getByRole('textbox', { name: /^回答/ })).toHaveValue(answer);
@@ -90,7 +96,11 @@ it('defers and records a business answer locally, then checks it in a separate r
       text: expect.stringContaining(answer),
       review: {
         revision: api.agentMock.liveModel()!.revision,
-        target: { kind: 'entity', id: request.workObjectRef },
+        target: {
+          kind: 'gap',
+          id: `dead_end_request:${request.workObjectRef}`,
+          entityIds: [request.workObjectRef],
+        },
       },
     },
   });
@@ -127,6 +137,7 @@ it('records a local business answer without an AI service or a disabled AI revie
     }),
   );
   expect(dialog.queryByText(/向 AI 核对/)).toBeNull();
+  expect(dialog.queryByRole('button', { name: '按此修订' })).toBeNull();
   expect(dialog.getByRole('button', { name: '配置 AI' })).toBeEnabled();
   expect(dialog.getByRole('button', { name: '定位依据' })).toBeEnabled();
   const answer = '到期后仍需继续交付。';
@@ -138,6 +149,257 @@ it('records a local business answer without an AI service or a disabled AI revie
   expect(requests.starts).toHaveLength(0);
   expect(api.calls.persistence).toHaveLength(0);
 });
+
+const deliveryQuestion = '「交付请求」超过约定期限仍未履行时，双方如何处理？';
+async function openException() {
+  const fixture = createReadyChainStoryFixture();
+  const api = readyProject(fixture);
+  const emit = captureRuntimeEvents(api);
+  const requests = spyModelingRequests(api);
+  render(<EditorScreen rootPath={workspace} />);
+  await openProcurementReview();
+  fireEvent.click(await screen.findByRole('button', { name: '完整清单' }));
+  const inbox = within(
+    await screen.findByRole('dialog', { name: '审阅收件箱' }),
+  );
+  const row = (await inbox.findByText(deliveryQuestion)).closest('li')!;
+  fireEvent.click(within(row).getByRole('button', { name: /^回答/ }));
+  const dialog = within(
+    await screen.findByRole('dialog', { name: /业务问题 · 履约请求/ }),
+  );
+  return { fixture, api, emit, requests, dialog };
+}
+
+it('locates the request and returns to the same row in the inbox', async () => {
+  const { dialog } = await openException();
+  fireEvent.click(dialog.getByRole('button', { name: '定位依据' }));
+  fireEvent.click(await screen.findByRole('button', { name: '返回审阅记录' }));
+  const list = within(
+    await screen.findByRole('dialog', { name: '审阅收件箱' }),
+  );
+  const row = (await list.findByText(deliveryQuestion)).closest('li')!;
+  await waitFor(() =>
+    expect(within(row).getByRole('button', { name: /^回答/ })).toHaveFocus(),
+  );
+});
+
+it('keeps the unsaved text and starts no edit when local storage fails', async () => {
+  const { dialog, requests, api } = await openException();
+  const input = dialog.getByRole('textbox', { name: /回答/ });
+  fireEvent.change(input, { target: { value: '逾期协商' } });
+  const write = vi
+    .spyOn(Storage.prototype, 'setItem')
+    .mockImplementationOnce(() => {
+      throw Error('quota');
+    });
+  try {
+    fireEvent.click(dialog.getByRole('button', { name: '按此修订' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('未能发起修订');
+    expect(input).toHaveValue('逾期协商');
+    expect(requests.starts).toEqual([]);
+    expect(api.calls.persistence).toEqual([]);
+  } finally {
+    write.mockRestore();
+  }
+  fireEvent.click(dialog.getByRole('button', { name: '记录回答' }));
+  expect(localStorage.getItem(key)).toContain('逾期协商');
+});
+
+it.each(['denied', 'saved', 'partial', 'failed'] as const)(
+  'EX10 retains the answer and rechecks the persisted request after %s',
+  async (outcome) => {
+    const { api, fixture, requests, emit, dialog } = await openException();
+    const decide = vi
+      .spyOn(api.projects, 'decideModeling')
+      .mockResolvedValue(true);
+    const answer = '到期后仍需继续交付。';
+    const step = fixture.stories[0]!.steps[1]!;
+    const subjectRef = step.workObjectRef;
+    fireEvent.change(dialog.getByRole('textbox', { name: /回答/ }), {
+      target: { value: answer },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: '按此修订' }));
+    await waitFor(() => expect(requests.starts).toHaveLength(1));
+    expect(localStorage.getItem(key)).toContain(answer);
+    const { taskId, turnId, handle } = requests.starts[0]!;
+    const revision = api.agentMock.liveModel()!.revision;
+    const base = { revision, digest: 'a'.repeat(64) };
+    expect(requests.starts[0]).toMatchObject({
+      mode: 'W',
+      selection: {
+        flowId: fixture.stories[0]!.id,
+        stepRef: `${fixture.stories[0]!.id}#${step.id}`,
+      },
+      action: {
+        kind: 'prompt',
+        text: expect.stringContaining(answer),
+        review: {
+          revision,
+          target: {
+            kind: 'gap',
+            id: `dead_end_request:${subjectRef}`,
+            entityIds: [subjectRef],
+          },
+        },
+      },
+    });
+    let sequence = 0;
+    const publish = (...events: object[]) =>
+      act(() => {
+        for (const event of events)
+          emit({
+            type: 'modeling',
+            sessionId: handle,
+            data: {
+              event: {
+                version: 1,
+                taskId,
+                turnId,
+                base,
+                sequence: ++sequence,
+                ...event,
+              },
+            },
+          });
+      });
+    const done = {
+      kind: 'task.finished',
+      status: 'blocked',
+      saved: false,
+      verified: false,
+    };
+    const operationId = crypto.randomUUID();
+    const proposalRef = { kind: 'proposal', id: 'request-change' };
+    const digest = 'b'.repeat(64);
+    if (outcome === 'failed') {
+      publish(
+        { kind: 'task.started', mode: 'W' },
+        { ...done, status: 'failed' },
+      );
+      expect(await screen.findByText(/操作中断了。/)).toBeVisible();
+    } else {
+      publish(
+        {
+          kind: 'task.blocked',
+          reason: 'approval',
+          operationId,
+          proposal: {
+            operationId,
+            base,
+            digest,
+            expires: Date.now() + 60000,
+            proposalRef,
+            diff: [],
+            impact: [],
+          },
+        },
+        done,
+      );
+      const confirm = await screen.findByRole('button', {
+        name: outcome === 'denied' ? '拒绝本次修改' : '批准本次修改',
+      });
+      expect(api.calls.persistence).toHaveLength(0);
+      expect(decide).not.toHaveBeenCalled();
+      fireEvent.click(confirm);
+      await waitFor(() =>
+        expect(decide).toHaveBeenCalledWith(handle, taskId, {
+          approved: outcome !== 'denied',
+          proposalRef,
+          digest,
+        }),
+      );
+      if (outcome === 'denied') {
+        publish(
+          {
+            kind: 'task.blocked',
+            reason: 'denied',
+            code: 'proposal.rejected',
+            operationId,
+          },
+          done,
+        );
+        expect(await screen.findByText(/已拒绝此项修改/)).toBeVisible();
+      } else {
+        const rule: RuleAST = {
+          type: 'rule',
+          kind: 'breach',
+          id: 'rule.continue',
+          label: outcome === 'partial' ? '已逾期' : '到期后继续交付',
+          description: answer,
+          contextRef: fixture.stories[0]!.primaryContextRef,
+          resultType: 'bool',
+          trigger: { event: 'on_deadline', subjectRef },
+          bindings:
+            outcome === 'partial'
+              ? {
+                  asOf: { type: 'timestamp' },
+                  request: { ref: subjectRef },
+                }
+              : {},
+          expression:
+            outcome === 'partial' ? 'asOf > request.expired_at' : 'false',
+        };
+        const saved = { ...base, revision: revision + 1 };
+        act(() => {
+          api.agentMock.commitPatch(
+            commandPatch(fixture, {
+              operator: 'mutate_rules',
+              input: { upsert: [{ rule }] },
+            }),
+          );
+        });
+        publish(
+          {
+            kind: 'model.committed',
+            operationId,
+            base: saved,
+            checkpoint: { kind: 'checkpoint', id: 'changed' },
+            changes: [{ kind: 'rule', id: rule.id }],
+            checks: [],
+          },
+          { ...done, status: 'completed', base: saved, saved: true },
+        );
+        expect(
+          await screen.findByRole('button', {
+            name: outcome === 'partial' ? '待讨论 1' : '待讨论 0',
+          }),
+        ).toBeVisible();
+        expect(api.calls.persistence[0]?.document.rules).toContainEqual(
+          expect.objectContaining({ id: rule.id }),
+        );
+      }
+    }
+    fireEvent.click(
+      await screen.findByRole('button', { name: '返回审阅记录' }),
+    );
+    const inbox = within(
+      await screen.findByRole('dialog', { name: '审阅收件箱' }),
+    );
+    if (outcome === 'saved') {
+      expect(inbox.queryByText(deliveryQuestion)).toBeNull();
+    } else if (outcome === 'partial') {
+      const row = (await inbox.findByText(/出现「已逾期」时/)).closest('li')!;
+      fireEvent.click(within(row).getByRole('button', { name: /^回答/ }));
+      const pending = within(
+        await screen.findByRole('dialog', { name: /业务问题 · 履约请求/ }),
+      );
+      expect(pending.getByText(/历史回答/)).toHaveTextContent(answer);
+      expect(pending.getByRole('textbox', { name: /回答/ })).toHaveValue('');
+    } else {
+      const row = (await inbox.findByText(deliveryQuestion)).closest('li')!;
+      expect(row).toHaveTextContent('已回答 · 异常仍待处理');
+      fireEvent.click(within(row).getByRole('button', { name: /^查看回答/ }));
+      const restored = within(
+        await screen.findByRole('dialog', { name: /业务问题 · 履约请求/ }),
+      );
+      expect(restored.getByRole('textbox', { name: /回答/ })).toHaveValue(
+        answer,
+      );
+      expect(api.calls.persistence).toHaveLength(0);
+    }
+    expect(localStorage.getItem(key)).toContain(answer);
+  },
+);
 
 it('EX12 moves a real gap to preflight, retaining historical text without applying it', async () => {
   const fixture = createReadyChainStoryFixture();

@@ -111,6 +111,7 @@ type LocalTurn = {
   mode: Task['mode'];
   mayWrite: boolean;
   onResult?: ReviewPromptRequest['onResult'];
+  onSaved?: ReviewPromptRequest['onSaved'];
   onEmlCommitted?: () => void;
   committed?: boolean;
   readAfterSave?: boolean;
@@ -582,6 +583,7 @@ export function useModelingConversation(
       )
         return;
       turn.committed = true;
+      turn.onSaved?.(event.base.revision);
       turn.onEmlCommitted?.();
       live.current.onModelCommitted?.(event);
     };
@@ -1017,6 +1019,14 @@ export function useModelingConversation(
   ) {
     if (sourceReadOnly && (requestedMode === 'W' || action.kind === 'undo'))
       return false;
+    // Don't start an edit whose approval would already be out of scope.
+    if (
+      requestedMode === 'W' &&
+      context?.review?.target.kind === 'gap' &&
+      readingSelection &&
+      !sameReviewSelection(context.selection, readingSelection)
+    )
+      return false;
     const recheckEml =
       action.kind === 'eml' &&
       (emlFactsOwner?.factsRevision !== undefined ||
@@ -1179,6 +1189,7 @@ export function useModelingConversation(
       mode: nextTask.mode,
       mayWrite,
       onResult: context?.onResult,
+      onSaved: context?.onSaved,
       onEmlCommitted,
       readAfterSave,
     };

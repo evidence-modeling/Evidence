@@ -1,6 +1,11 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import type { WorkbenchBusinessQuestion } from '@evidence/desktop-feature-delivery';
+import {
+  deriveWorkbenchBusinessQuestions,
+  type WorkbenchBusinessQuestion,
+} from '@evidence/desktop-feature-delivery';
+import { createDomainGraph } from '@evidence/model-core';
+import { createDesktopArchitectureFixture } from '@evidence/desktop-testing';
 import {
   recommendBusinessQuestion,
   useBusinessDiscussions,
@@ -69,6 +74,71 @@ it('reopens a material change without carrying forward a prior answer or deferra
   expect(reopened.result.current.pending).toEqual([changed]);
 });
 
+it('EX11 preserves legacy answers across unrelated edits and reopens only the changed request in its own contract', () => {
+  const document = createDesktopArchitectureFixture();
+  const carrier = document.entities.find(
+    ({ key }) => key === 'request.carriage',
+  )!;
+  carrier.label = '交付请求';
+  const questions = () =>
+    deriveWorkbenchBusinessQuestions(createDomainGraph(document));
+  const items = questions();
+  const purchase = items.find(({ entityId }) => entityId !== carrier.id)!;
+  const other = items.find(({ entityId }) => entityId === carrier.id)!;
+  const text = '采购合同下到期后继续履约';
+  localStorage.setItem(
+    key,
+    JSON.stringify([
+      {
+        id: purchase.id,
+        fingerprint: purchase.legacyFingerprint,
+        decision: 'answered',
+        text,
+      },
+    ]),
+  );
+  const { result, rerender } = renderHook(() =>
+    useBusinessDiscussions(questions(), root, model),
+  );
+  expect(result.current.answered).toEqual([purchase]);
+  expect(result.current.pending).toEqual([other]);
+  act(() => {
+    result.current.postpone(other);
+  });
+  document.entities.find(({ key }) => key === 'thing.inventory')!.label =
+    '库存目录';
+  rerender();
+  expect(result.current.answered).toEqual([purchase]);
+  expect(result.current.later).toEqual([other]);
+  document.rules[0]!.expression =
+    'confirmation.confirmed_at < request.expired_at';
+  rerender();
+  expect(result.current.later).toEqual([other]);
+  expect(result.current.pending).toMatchObject([{ id: purchase.id }]);
+  const changed = result.current.pending[0]!;
+  act(() => {
+    result.current.start(changed);
+  });
+  expect(result.current.previous?.text).toBe(text);
+  expect(result.current.answerDraft).toBeUndefined();
+  act(() => {
+    result.current.postpone(changed);
+  });
+  expect(localStorage.getItem(key)).toContain(text);
+});
+
+it('does not replace unreadable history when the user tries to record an answer', () => {
+  const truncated = '[{"id":"prior"';
+  localStorage.setItem(key, truncated);
+  const { result } = renderHook(() =>
+    useBusinessDiscussions([question], root, model),
+  );
+  act(() => {
+    expect(result.current.answer(question, '继续履约')).toBe(false);
+  });
+  expect(localStorage.getItem(key)).toBe(truncated);
+  expect(result.current.pending).toEqual([question]);
+});
 it('recommends only questions grounded in the selected story and its exact step occurrence', () => {
   const step = {
     storyId: 'purchase',

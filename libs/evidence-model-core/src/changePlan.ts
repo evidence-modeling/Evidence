@@ -121,6 +121,13 @@ export type AuthoringEntityCreation =
       capabilities?: Omit<CapabilityOperationAST, 'storyStateChanges'>[];
     });
 
+export interface ReferenceOutcome {
+  flowKind: 'automatic_expiry' | 'breach_compensation' | 'escalation';
+  terminalRemedyKind?: RelationshipAST['terminalRemedyKind'];
+  breachRule: string;
+  notes: string;
+}
+
 /** A reference is an existing UUID or an earlier creation's business key.
  * Only a model session can bind the latter to a permanent UUID. */
 export type AuthoringCommand =
@@ -135,6 +142,8 @@ export type AuthoringCommand =
       kind: RelationshipAST['kind'];
       sourceRef: string;
       targetRef: string;
+      /** Resolve only against this Request, including rules created earlier in the plan. */
+      outcome?: ReferenceOutcome;
     }
   | {
       op: 'represent';

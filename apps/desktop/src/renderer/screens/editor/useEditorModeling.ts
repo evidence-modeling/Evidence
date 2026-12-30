@@ -388,20 +388,22 @@ export const useEditorModeling = (
     completeComposerDraft(stagedDraft);
   };
 
+  const startReviewPrompt = useCallback(
+    (text: string, mode: ModelingTaskMode, context: ReviewPromptRequest) =>
+      !modelActionsBlocked &&
+      allowModelAction() &&
+      (!context.review || context.review.revision === session.revision()) &&
+      requestModelingPrompt(text, mode, context),
+    [allowModelAction, modelActionsBlocked, requestModelingPrompt, session],
+  );
   const runReviewPrompt = useCallback(
     (text: string, mode: ModelingTaskMode, context: ReviewPromptScope) => {
-      if (
-        modelActionsBlocked ||
-        !allowModelAction() ||
-        (context.review && context.review.revision !== session.revision())
-      )
-        return Promise.resolve(false);
       const { promise, resolve } = Promise.withResolvers<boolean>();
-      if (!requestModelingPrompt(text, mode, { ...context, onResult: resolve }))
+      if (!startReviewPrompt(text, mode, { ...context, onResult: resolve }))
         resolve(false);
       return promise;
     },
-    [allowModelAction, modelActionsBlocked, requestModelingPrompt, session],
+    [startReviewPrompt],
   );
 
   const dispatchIntent = useCallback(
@@ -479,6 +481,7 @@ export const useEditorModeling = (
     discardDraftOffer: () => setOffer(undefined),
     stageComposerDraft,
     stageStoryComments,
+    startReviewPrompt,
     runReviewPrompt,
     submitStoryComments: reviewComments.submit,
     completeComposerDraft,

@@ -1,8 +1,10 @@
 import type { Position } from '@evidence/language';
-import type {
-  ContextEntityAST,
-  EvidenceEntityAST,
-  ParticipantAccess,
+import type { ReferenceOutcome } from '@evidence/model-core/change-plan';
+import {
+  TerminalRemedyKindSchema,
+  type ContextEntityAST,
+  type EvidenceEntityAST,
+  type ParticipantAccess,
 } from '@evidence/schema';
 import {
   createProduct,
@@ -123,6 +125,74 @@ export function channel(
     fields: fields(pos, options, ['kind', 'issuer', 'subjectMatter']),
   });
 }
+export function referenceOutcome(
+  plan: PlanBuilder,
+  pos: Position,
+  source: Value,
+  request: EvidenceEntityAST,
+  value: Value,
+) {
+  const options = record(pos, value, [
+    'flowKind',
+    'terminalRemedyKind',
+    'breachRule',
+    'notes',
+    'issuer',
+  ]);
+  const flowKind = options.get('flowKind');
+  if (
+    flowKind !== 'automatic_expiry' &&
+    flowKind !== 'escalation' &&
+    flowKind !== 'breach_compensation'
+  )
+    reject(
+      pos,
+      'relationship.flowKind',
+      '请选择自动失效、终局处置或违约补偿。',
+    );
+  const remedy = options.get('terminalRemedyKind');
+  const terminal = TerminalRemedyKindSchema.safeParse(remedy);
+  if (
+    flowKind === 'escalation'
+      ? !terminal.success || terminal.data === 'auto_expire'
+      : remedy !== undefined
+  )
+    reject(
+      pos,
+      'relationship.remedy',
+      '仅 escalation 需指定非自动失效的终局处置。',
+    );
+  const outcome: ReferenceOutcome = {
+    flowKind,
+    breachRule: text(pos, options.get('breachRule')),
+    notes: text(pos, options.get('notes')),
+    ...(flowKind === 'automatic_expiry'
+      ? { terminalRemedyKind: 'auto_expire' }
+      : terminal.success && { terminalRemedyKind: terminal.data }),
+  };
+  const issuer = options.get('issuer');
+  if (typeof source === 'string' && flowKind !== 'breach_compensation') {
+    createSupportingEvidence(plan, origin(pos), {
+      anchor: request,
+      label: text(pos, source),
+      issuer: issuer === undefined ? undefined : partyRole(pos, issuer),
+      outcome,
+    });
+    return;
+  }
+  if (issuer !== undefined)
+    reject(pos, 'relationship.issuer', '已有凭证沿用原责任角色。');
+  const from = entityAt(
+    pos,
+    source,
+    'evidence',
+    flowKind === 'breach_compensation'
+      ? 'fulfillment_request'
+      : 'other_evidence',
+  );
+  plan.link(origin(pos), 'references', from, request, outcome);
+}
+
 export function supportingEvidence(
   plan: PlanBuilder,
   pos: Position,

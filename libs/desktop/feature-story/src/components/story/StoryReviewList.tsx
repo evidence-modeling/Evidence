@@ -11,7 +11,7 @@ import type { TriageItem } from '../../model/triageItems';
 type ReviewQuestion = {
   item: Pick<
     BusinessQuestion,
-    'id' | 'fingerprint' | 'question' | 'title' | 'entityLabel'
+    'id' | 'fingerprint' | 'question' | 'title' | 'entityLabel' | 'contextLabel'
   >;
   status: 'pending' | 'later' | 'answered';
 };
@@ -391,12 +391,13 @@ export function StoryReviewList({
                     <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
                       <p>{item.question}</p>
                       <p className="text-muted-foreground">
+                        {item.contextLabel && `${item.contextLabel} · `}
                         {item.entityLabel} ·{' '}
                         {
                           {
                             pending: '待讨论',
                             later: '稍后讨论',
-                            answered: '已回答',
+                            answered: '已回答 · 异常仍待处理',
                           }[status]
                         }
                       </p>

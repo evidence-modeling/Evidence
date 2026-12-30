@@ -203,6 +203,14 @@ Require("课程相同",{kind:"precondition",event:"before_emit",subject:settleme
 
 it.each([
   ['Derive(settlement.payable, CNY(840))', 'rule.constant'],
+  [
+    'Require("永不签发",{kind:"precondition",event:"before_emit",subject:claim},false)',
+    'rule.constant',
+  ],
+  [
+    'Require("总是违约",{kind:"breach",event:"on_deadline",subject:claim},true)',
+    'rule.constant',
+  ],
   ['Derive(settlement.payable, settlement.payable)', 'rule.cycle'],
   ['Derive(settlement.payable, Clock())', 'rule.type'],
   ['Equal(Clock(), claim.basisPoints)', 'rule.type'],

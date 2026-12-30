@@ -2,7 +2,7 @@ import {
   deriveWorkbenchBusinessQuestions,
   useDeliveryFindings,
 } from '@evidence/desktop-feature-delivery';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useBusinessDiscussions } from './useBusinessDiscussions';
 import type { EditorSurfaces } from './useEditorSurfaces';
 import type { EditorSessionState } from '../../state/useEditorSession';
@@ -41,9 +41,22 @@ export function useWorkbenchHealth({
     ? running
     : (artifacts?.delivery ?? currentAnalysis?.savedDelivery);
   const acceptance = regeneration?.pending ? running : artifacts?.acceptance;
+  // An applied projection can still be queued or fail to save. Until the
+  // runtime acknowledges persistence keep the last checked inbox intact.
+  const [saved, setSaved] = useState({
+    handle: state.persistenceId,
+    graph: state.graph,
+  });
+  const savedGraph =
+    saved.handle !== state.persistenceId ||
+    (!checks.pendingPersistence && !state.reloadError)
+      ? state.graph
+      : saved.graph;
+  if (savedGraph !== saved.graph || saved.handle !== state.persistenceId)
+    setSaved({ handle: state.persistenceId, graph: savedGraph });
   const businessQuestions = useMemo(
-    () => deriveWorkbenchBusinessQuestions(state.graph),
-    [state.graph],
+    () => deriveWorkbenchBusinessQuestions(savedGraph),
+    [savedGraph],
   );
   const discussions = useBusinessDiscussions(
     businessQuestions,

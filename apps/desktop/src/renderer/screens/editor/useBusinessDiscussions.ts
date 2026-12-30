@@ -16,7 +16,7 @@ type SelectedDiscussion = {
 const workspaceKey = (rootPath: string, modelId: string) =>
   JSON.stringify([rootPath, modelId]);
 
-function readDecisions(key: string): StoredDecision[] {
+function readDecisions(key: string): StoredDecision[] | undefined {
   try {
     const entries: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
     if (Array.isArray(entries)) {
@@ -32,11 +32,21 @@ function readDecisions(key: string): StoredDecision[] {
   } catch {
     // Discussion history is independent of the model and may be unavailable.
   }
-  return [];
+  return undefined;
 }
 
 function matches(a: QuestionIdentity, b: QuestionIdentity) {
   return a.id === b.id && a.fingerprint === b.fingerprint;
+}
+
+function applies(
+  entry: StoredDecision,
+  item: QuestionIdentity & { legacyFingerprint?: string },
+) {
+  return (
+    matches(entry, item) ||
+    (entry.id === item.id && entry.fingerprint === item.legacyFingerprint)
+  );
 }
 
 function sameDecision(a?: StoredDecision, b?: StoredDecision) {
@@ -100,16 +110,17 @@ export function recommendBusinessQuestion(
   return result;
 }
 
-function useStoredDecisions(key: string) {
+function useStoredDecisions(key: string, retainHistory = false) {
   const [stored, setStored] = useState(() => ({
     key,
-    decisions: readDecisions(key),
+    decisions: readDecisions(key) ?? [],
   }));
-  if (stored.key !== key) setStored({ key, decisions: readDecisions(key) });
+  if (stored.key !== key)
+    setStored({ key, decisions: readDecisions(key) ?? [] });
   useEffect(() => {
     const receive = (event: StorageEvent) => {
       if (event.key === key || event.key === null)
-        setStored({ key, decisions: readDecisions(key) });
+        setStored({ key, decisions: readDecisions(key) ?? [] });
     };
     window.addEventListener('storage', receive);
     return () => window.removeEventListener('storage', receive);
@@ -120,7 +131,7 @@ function useStoredDecisions(key: string) {
   );
   const displayedDecision = (item: QuestionIdentity) => {
     const entry = decisions.get(item.id);
-    return entry && matches(entry, item) ? entry : undefined;
+    return entry && applies(entry, item) ? entry : undefined;
   };
   const save = (
     item: QuestionIdentity,
@@ -130,13 +141,22 @@ function useStoredDecisions(key: string) {
     notifyConflict = true,
   ) => {
     const entries = readDecisions(key);
-    const latest = entries.find((entry) => matches(entry, item));
-    if (!sameDecision(latest, baseline)) {
+    if (!entries) {
+      toast.error('无法读取原有记录，未写入新回答。请检查工作台存储。');
+      return false;
+    }
+    const latest = entries.findLast((entry) => entry.id === item.id);
+    if (
+      latest?.fingerprint !== baseline?.fingerprint ||
+      !sameDecision(latest, baseline)
+    ) {
       setStored({ key, decisions: entries });
       if (notifyConflict) toast.info('讨论状态已变化，请重新核对。');
       return false;
     }
-    const current = entries.filter((entry) => entry.id !== item.id);
+    const current = entries.filter((entry) =>
+      retainHistory ? !applies(entry, item) : entry.id !== item.id,
+    );
     current.push({
       id: item.id,
       fingerprint: item.fingerprint,
@@ -167,7 +187,8 @@ export function useReviewReminders(rootPath: string, modelId: string) {
       );
     },
     postpone: (item: QuestionIdentity) =>
-      !displayedDecision(item) && save(item, 'later'),
+      !displayedDecision(item) &&
+      save(item, 'later', undefined, decisions.get(item.id)),
   };
 }
 
@@ -177,7 +198,7 @@ export function useBusinessDiscussions(
   modelId: string,
 ) {
   const key = `evidence.businessDiscussions.v1:${workspaceKey(rootPath, modelId)}`;
-  const stored = useStoredDecisions(key);
+  const stored = useStoredDecisions(key, true);
   const { decisions, displayedDecision } = stored;
   const [selected, setSelected] = useState<SelectedDiscussion>();
   const { pending, later, answered } = useMemo(() => {
@@ -187,7 +208,7 @@ export function useBusinessDiscussions(
     for (const question of questions) {
       const entry = decisions.get(question.id);
       const status =
-        entry && matches(entry, question) ? entry.decision : undefined;
+        entry && applies(entry, question) ? entry.decision : undefined;
       (status === 'later'
         ? later
         : status === 'answered'
@@ -202,10 +223,18 @@ export function useBusinessDiscussions(
   const active = selected?.key === key ? findCurrent(selected.item) : undefined;
   if (selected && !active) setSelected(undefined);
   const save = (item: QuestionIdentity, decision: Decision, text?: string) => {
-    if (!findCurrent(item)) return false;
+    const current = findCurrent(item);
+    if (!current) return false;
     const opened = selected?.key === key && matches(selected.item, item);
-    const baseline = opened ? selected.baseline : displayedDecision(item);
-    return stored.save(item, decision, text, baseline, !opened);
+    const baseline = opened ? selected.baseline : decisions.get(item.id);
+    if (!stored.save(current, decision, text, baseline, !opened)) return false;
+    if (opened)
+      setSelected({
+        ...selected,
+        baseline: { ...selected.item, decision, text },
+        answerDraft: text,
+      });
+    return true;
   };
   return {
     pending,
@@ -215,8 +244,13 @@ export function useBusinessDiscussions(
     // Reclassified checks can show the previous text, never use it as model evidence.
     history: decisions,
     activeConflict:
-      !!active && !sameDecision(selected?.baseline, displayedDecision(active)),
-    activeDecision: active && selected?.baseline?.decision,
+      !!active &&
+      (selected?.baseline?.fingerprint !==
+        decisions.get(active.id)?.fingerprint ||
+        !sameDecision(selected?.baseline, decisions.get(active.id))),
+    activeDecision: active && displayedDecision(active)?.decision,
+    previous:
+      active && !displayedDecision(active) ? selected?.baseline : undefined,
     answerDraft: active && selected?.answerDraft,
     findCurrent,
     start: (item: QuestionIdentity, answerId?: string) => {
@@ -231,7 +265,7 @@ export function useBusinessDiscussions(
       setSelected({
         key,
         item: { id, fingerprint },
-        baseline,
+        baseline: decisions.get(id),
         answerDraft: answer?.label ?? baseline?.text,
       });
       return true;

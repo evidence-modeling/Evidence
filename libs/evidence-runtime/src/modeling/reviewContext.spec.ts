@@ -2,7 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createDomainGraph, inspectModelHealth } from '@evidence/model-core';
+import {
+  createDomainGraph,
+  deriveBusinessQuestions,
+  inspectModelHealth,
+  resolveStoryTraces,
+  strictValidateDomainModel,
+} from '@evidence/model-core';
+import {
+  buildDeterministicWhatIfTriggers,
+  evaluateWhatIfTrigger,
+  rehearseStory,
+} from '@evidence/fulfillment';
 import { createRehearsablePaymentModel } from '@evidence/model-core/testing';
 import {
   MODELING_WORKBENCH_VERSION,
@@ -23,7 +34,7 @@ import type {
 import { afterEach, expect, it } from 'vitest';
 import { openEditor } from '../editor.js';
 import { createRuntimeHost } from '../host.js';
-import { createWorkspace } from '../workspaces.js';
+import { createWorkspace, readWorkspaceSnapshot } from '../workspaces.js';
 import { createModelingTask } from './agent.js';
 import { resolveReviewContext } from './reviewContext.js';
 import {
@@ -114,7 +125,7 @@ async function openReview(
     prompt,
   });
   cleanups.push(() => workbench.close());
-  return { workbench, editor, events };
+  return { root, workbench, editor, events };
 }
 
 it('rejects stale, misplaced and untrusted review requests before reaching Pi; binds later prompts to the target', async () => {
@@ -568,6 +579,119 @@ it('denies a write from a discussion even when the workbench grant permits ordin
   expect(result).toMatchObject({ status: 'denied' });
   expect(editor.state().revision).toBe(revision);
 });
+
+it.each(['read', 'reject', 'approve'] as const)(
+  'EX09/10 %s: only an approved exception revision changes the saved request',
+  async (decision) => {
+    const document = createRehearsablePaymentModel();
+    const request = document.stories[0]!.steps[1]!.workObjectRef;
+    const id = `dead_end_request:${request}`;
+    const before = deriveBusinessQuestions(createDomainGraph(document));
+    const amount = before.find((item) => item.question.includes('金额不足'))!;
+    let execution: unknown;
+    const { root, workbench, editor, events } = await openReview(
+      ({ port }) => ({
+        async run() {
+          const state = ModelingGetStateResponseSchema.parse(
+            await port.call('get_state', {}),
+          );
+          if (state.status !== 'ok') throw Error(state.status);
+          execution = await port.call('execute', {
+            operationId: randomUUID(),
+            base: state.base,
+            intent: 'apply',
+            requireRehearsal: true,
+            description: '付款请求到期未付时自动失效',
+            program: `const request = FindEvidence(FindContext("采购合同上下文"), "付款请求")
+const receipt = FindEvidence(FindContext("采购合同上下文"), "付款确认")
+Require("到期未付",{kind:"breach",event:"on_deadline",subject:request},And(GreaterOrEqual(Clock(),request.expiredAt),Not(HasAny(Collection(receipt)))))
+Reference("自动失效记录",request,{flowKind:"automatic_expiry",breachRule:"到期未付",notes:"到期未付自动失效"})`,
+          });
+          return {
+            status: 'blocked',
+            blocked: decision === 'read' ? 'denied' : 'approval',
+          };
+        },
+      }),
+      true,
+      document,
+      { flowId: 'payment', stepRef: 'payment#request' },
+      decision === 'read' ? 'R' : 'W',
+    );
+    const revision = editor.state().revision;
+    const original = await readWorkspaceSnapshot(root);
+    await workbench.run(
+      randomUUID(),
+      {
+        kind: 'prompt',
+        text: '付款请求到期未付时自动失效',
+        review: { revision, target: { kind: 'gap', id, entityIds: [request] } },
+      },
+      { trustedUserInput: true },
+    );
+    expect(execution).toMatchObject({
+      status: decision === 'read' ? 'denied' : 'needs_approval',
+    });
+    expect((await readWorkspaceSnapshot(root)).sourceDigest).toBe(
+      original.sourceDigest,
+    );
+    if (decision !== 'read') {
+      const blocked = events.find(
+        (event) => event.kind === 'task.blocked' && event.proposal,
+      );
+      if (blocked?.kind !== 'task.blocked' || !blocked.proposal)
+        throw Error(JSON.stringify(events));
+      await workbench.decide({
+        ...blocked.proposal,
+        approved: decision === 'approve',
+      });
+    }
+    const after = await readWorkspaceSnapshot(root);
+    const graph = createDomainGraph(after.document);
+    if (decision !== 'approve') {
+      expect(events.some((event) => event.kind === 'model.committed')).toBe(
+        false,
+      );
+      expect(after.sourceDigest).toBe(original.sourceDigest);
+      expect(deriveBusinessQuestions(graph)).toContainEqual(
+        expect.objectContaining({ id }),
+      );
+      return;
+    }
+    expect(events.at(-1)).toMatchObject({ kind: 'task.finished', saved: true });
+    expect(strictValidateDomainModel(after.document).issues).toEqual([]);
+    expect(graph.automaticExpirationsOf(request)).toMatchObject([
+      {
+        edge: {
+          breachRuleRef: after.document.rules.find(
+            (rule) => rule.label === '到期未付',
+          )!.id,
+        },
+      },
+    ]);
+    expect(deriveBusinessQuestions(graph)).toMatchObject([
+      { id: amount.id, fingerprint: amount.fingerprint },
+    ]);
+    expect(rehearseStory(after.document, { storyId: 'payment' })).toMatchObject(
+      { passed: true },
+    );
+    const [flow] = resolveStoryTraces(after.document);
+    const issued = flow.steps.find(({ entityId }) => entityId === request)!;
+    const [late] = buildDeterministicWhatIfTriggers(graph, flow, issued);
+    const simulation = evaluateWhatIfTrigger(graph, flow, issued, late);
+    expect(simulation.breached).toBe(true);
+    expect(simulation.ruleOutcomes).toContainEqual(
+      expect.objectContaining({
+        kind: 'breach',
+        label: '到期未付',
+        result: true,
+      }),
+    );
+    expect((await readWorkspaceSnapshot(root)).sourceDigest).toBe(
+      after.sourceDigest,
+    );
+  },
+);
 
 it('provides a scoped first occurrence when a journey is added around an existing story', async () => {
   const { workbench, events } = await openReview(() => ({

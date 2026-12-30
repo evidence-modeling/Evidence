@@ -124,15 +124,39 @@ export function EditorReviewDialogs({
           item={question}
           decision={discussions.activeDecision}
           initialAnswer={discussions.answerDraft}
+          previous={discussions.previous}
           blocked={inquiries.discussionBlocked || discussions.activeConflict}
           conflict={discussions.activeConflict}
           followUpUnavailable={inquiries.followUpUnavailable}
           onRecord={(text) => inquiries.recordBusinessAnswer(question, text)}
           onDefer={() => inquiries.deferBusinessQuestion(question)}
-          onLocate={() => inquiries.locateBusinessQuestion(question)}
+          onLocate={() =>
+            inquiries.locateBusinessQuestion(question, (location) => {
+              triage.reviewAnchor.current = questionReturn.current ?? {};
+              tool.open({
+                source: 'review',
+                target: location
+                  ? {
+                      kind: 'story',
+                      flowId: location.flowId,
+                      stepRef: location.stepKey,
+                    }
+                  : { kind: 'entity', entityId: question.entityId },
+              });
+            })
+          }
           onFollowUp={
             review.aiAvailable
-              ? (text) => inquiries.followUpBusinessQuestion(question, text)
+              ? (text, mode) => {
+                  if (!inquiries.followUpBusinessQuestion(question, text, mode))
+                    return false;
+                  triage.reviewAnchor.current = questionReturn.current ?? {};
+                  tool.open({
+                    source: 'review',
+                    target: { kind: 'conversation' },
+                  });
+                  return true;
+                }
               : undefined
           }
           onConfigureAi={reviews.configureAi}

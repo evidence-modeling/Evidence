@@ -419,6 +419,7 @@ export function DiscussionInboxSection({
         </p>
         <p className="mt-0.5 text-[11px] text-muted-foreground wrap-anywhere">
           {location}
+          {tab === 'answered' && ' · 异常仍待处理'}
         </p>
         {showAnswers && (
           <div className="mt-1">

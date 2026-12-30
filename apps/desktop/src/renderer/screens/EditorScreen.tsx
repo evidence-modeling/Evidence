@@ -276,6 +276,7 @@ const EditorWorkspace = ({
   const inquiries = useWorkbenchDiscussions({
     surfaces,
     state,
+    refreshProjection: session.refreshProjection,
     modeling,
     annotations,
     playback,

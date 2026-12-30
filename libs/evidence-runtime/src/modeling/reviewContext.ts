@@ -672,6 +672,15 @@ export function resolveReviewContext(
           title: short(health.title),
           question: short(health.question),
           objects,
+          ...(health.exception && {
+            exception: health.exception,
+            contract: short(
+              graph.fulfillmentPair(health.targetNodeId)?.contract?.label,
+            ),
+            rules: ruleLabels(
+              health.exception.ruleId ? [health.exception.ruleId] : [],
+            ),
+          }),
         };
         break;
       }

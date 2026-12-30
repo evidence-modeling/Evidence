@@ -8,6 +8,7 @@ import type {
 import {
   entityKindLabel,
   isRecord,
+  RELATIONSHIP_FLOW_LABELS,
   type DomainModelDocument as Document,
 } from '@evidence/schema';
 import type { References } from './inspect.js';
@@ -465,8 +466,12 @@ export function describePlan(
       case 'link':
         items.push(
           write(
-            '建立业务关系',
-            `${name(c.sourceRef)} ${relation[c.kind]} ${name(c.targetRef)}`,
+            c.outcome
+              ? RELATIONSHIP_FLOW_LABELS[c.outcome.flowKind]
+              : '建立业务关系',
+            c.outcome
+              ? `${name(c.targetRef)} · ${c.outcome.breachRule} → ${name(c.sourceRef)}：${c.outcome.notes}`
+              : `${name(c.sourceRef)} ${relation[c.kind]} ${name(c.targetRef)}`,
           ),
         );
         break;

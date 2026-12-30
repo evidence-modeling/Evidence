@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { inspectModelHealth } from '@evidence/model-core';
 import { primaryNodeIdOf } from '@evidence/model-session/view';
 import type { WorkbenchBusinessQuestion } from '@evidence/desktop-feature-delivery';
 import { toast } from '@evidence/desktop-ui-kit';
@@ -17,13 +18,14 @@ import type { WorkbenchCanvas } from './useWorkbenchCanvas';
 import type { WorkbenchChecks } from './useWorkbenchChecks';
 import type { WorkbenchStage } from './useWorkbenchStage';
 import type { WorkbenchHealth } from './useWorkbenchHealth';
-import type { ReviewPromptScope } from './reviewRouting';
+import type { ReviewPromptRequest } from './reviewRouting';
 
 type QuestionIdentity = Pick<WorkbenchBusinessQuestion, 'id' | 'fingerprint'>;
 
 export function useWorkbenchDiscussions({
   surfaces,
   state,
+  refreshProjection,
   modeling,
   annotations,
   playback,
@@ -34,6 +36,7 @@ export function useWorkbenchDiscussions({
 }: {
   surfaces: EditorSurfaces;
   state: EditorSessionState;
+  refreshProjection: () => Promise<void>;
   modeling: EditorModeling;
   annotations: WorkbenchReading;
   playback: EditorPlayback;
@@ -48,18 +51,60 @@ export function useWorkbenchDiscussions({
   const { pendingPersistence, externalConflict } = checks;
   const { domain, activeStory } = stage;
   const { discussions } = health;
+  const [receipt, setReceipt] = useState<{
+    handle: string;
+    revision: number;
+    entityId: string;
+    id: string;
+  }>();
+  useEffect(() => {
+    if (
+      !receipt ||
+      receipt.handle !== state.persistenceId ||
+      pendingPersistence ||
+      state.reloadError ||
+      state.persistenceRevision < receipt.revision
+    )
+      return;
+    setReceipt(undefined);
+    const remaining = inspectModelHealth(state.graph).issues.filter(
+      (issue) => issue.targetNodeId === receipt.entityId && issue.exception,
+    );
+    if (
+      state.persistenceRevision !== receipt.revision ||
+      !state.graph.getEntity(receipt.entityId) ||
+      !state.validation.valid
+    )
+      toast.info('修订已保存。请在交付前检查中核对模型变更。');
+    else if (remaining.some(({ id }) => id === receipt.id))
+      toast.info('修订已保存。复检后，这项异常仍需处理，请返回收件箱核对。');
+    else if (remaining.length)
+      toast.info(
+        `修订已保存。复检后，这项请求还有 ${remaining.length} 项异常需要核对。`,
+      );
+    else toast.success('修订已保存。复检未发现这项请求有未处理的异常。');
+  }, [
+    receipt,
+    state.persistenceId,
+    state.persistenceRevision,
+    state.graph,
+    state.validation.valid,
+    pendingPersistence,
+    state.reloadError,
+  ]);
   const discussionBlocked =
     modelActionsBlocked ||
     pendingPersistence ||
     !!externalConflict ||
     !!state.reloadError;
-  const followUpUnavailable = modeling.composerDraft
-    ? '请先处理 AI 指令中的草稿。'
-    : !state.runtimeConnected || modeling.ai?.aiConfigured === false
-      ? '连接运行时并配置 AI 后可发起核对。'
-      : discussionBlocked
-        ? '模型正在更新，请稍后核对。'
-        : undefined;
+  const followUpUnavailable =
+    modeling.composerDraft || modeling.draftOffer
+      ? '请先处理 AI 指令中的草稿。'
+      : !state.runtimeConnected || modeling.ai?.aiConfigured === false
+        ? '连接运行时并配置 AI 后可发起核对。'
+        : discussionBlocked
+          ? '模型正在更新，请稍后核对。'
+          : undefined;
   const discussionStep = activeStory?.steps.find(
     ({ sequence }) => sequence === surfaces.activeFlowStep,
   );
@@ -141,6 +186,17 @@ export function useWorkbenchDiscussions({
   ): StoryLocation | undefined => {
     if (!item.steps.length) return;
     const refs = new Set(item.steps.map(({ stepRef }) => stepRef));
+    if (
+      activeStory?.source === 'authored' &&
+      focusedDiscussionStep?.entityId === item.entityId &&
+      discussionFocus.stepRef &&
+      refs.has(discussionFocus.stepRef)
+    )
+      return {
+        flowId: activeStory.flowId,
+        stepKey: focusedDiscussionStep.ref,
+        source: 'review',
+      };
     let fallback: StoryLocation | undefined;
     for (const flow of [activeStory, ...playback.localFlows]) {
       if (flow?.source !== 'authored') continue;
@@ -161,56 +217,67 @@ export function useWorkbenchDiscussions({
     }
     return ownOnly ? undefined : fallback;
   };
-  const locateBusinessQuestion = (identity: QuestionIdentity) => {
+  const locateBusinessQuestion = (
+    identity: QuestionIdentity,
+    onLocated?: (location?: StoryLocation) => void,
+  ) => {
     const item = currentQuestion(identity);
     if (!item) return false;
     const location = questionLocation(item);
     if (location && playback.locate(location)) {
       showLocatedStory();
+      onLocated?.(location);
       return true;
     }
     if (!state.graph.getEntity(item.entityId)) return false;
     showLocatedStory();
     revealOnGraph(item.entityId);
+    onLocated?.();
     return true;
   };
-  const followUpBusinessQuestion = async (
+  const followUpBusinessQuestion = (
     identity: QuestionIdentity,
     text: string,
+    mode: 'R' | 'W',
   ) => {
-    if (followUpUnavailable) return false;
+    if (followUpUnavailable || discussions.activeConflict) return false;
     const item = currentQuestion(identity);
     if (!item) return false;
+    const answer = text.trim();
+    const revise = mode === 'W';
+    if (revise && !discussions.answer(item, answer)) return false;
     const location = questionLocation(item, true);
-    const scope: ReviewPromptScope = {
-      label: `核对业务问题 · ${item.title}`,
+    const { entityId, id } = item;
+    const scope: ReviewPromptRequest = {
+      label: `${revise ? '修订' : '核对'} · ${item.question}`,
+      // The explicit action applies only to this turn. Continuations are read-only.
+      readOnly: true,
       selection: location && {
         flowId: location.flowId,
         stepRef: location.stepKey,
       },
       review: {
         revision: state.persistenceRevision,
-        target: { kind: 'entity', id: item.entityId },
+        target: { kind: 'gap', id, entityIds: [entityId] },
       },
+      onSaved: revise
+        ? async (revision) => {
+            await refreshProjection();
+            setReceipt({ handle: state.persistenceId, revision, entityId, id });
+          }
+        : undefined,
     };
-    const answer = text.trim();
-    const started = await modeling.dispatchIntent(
-      {
-        focus: { kind: 'entities', nodeIds: [item.entityId] },
-        readOnly: true,
-        prompt: [
-          '请只读核对以下业务问题。说明已有依据、仍缺少的事实和建议核对的下一步。不要修改模型、确认口径或将回答视为凭证。',
-          `业务问题：${item.question}`,
-          answer && `我的回答（待核对）：${answer}`,
-        ]
-          .filter(Boolean)
-          .join('\n'),
-      },
-      '',
-      scope,
-    );
-    if (!started) toast.info('当前无法发起核对，请稍后重试。');
-    return started;
+    const prompt = [
+      revise
+        ? '请按下方业务做法修订本次审阅的请求和异常条件。先读 eml/breach，核对所属合同、触发规则和影响，实际修改需要的期限、判定、处置和相关模拟故事，不改其他请求或真实凭证。用 requireRehearsal:true 提交，遵守宿主审批，核对正常和异常回放。依据不足时先问，不把回答当原件、批准或已解决。'
+        : '请只读核对以下业务问题。说明已有依据、仍缺少的事实和建议核对的下一步。不要修改模型、确认口径或将回答视为凭证。',
+      `业务问题：${item.question}`,
+      answer &&
+        `${revise ? '业务做法' : '我的回答（待核对）'}：${JSON.stringify(answer)}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    return modeling.startReviewPrompt(prompt, mode, scope);
   };
 
   return {

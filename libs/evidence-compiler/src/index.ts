@@ -39,6 +39,7 @@ import {
   deliveryOf,
   fulfillment,
   product,
+  referenceOutcome,
   supportingEvidence,
 } from './fulfillment.js';
 import { Composition, compositionArity } from './composition.js';
@@ -311,6 +312,16 @@ function builtin(
     case 'Assign':
     case 'Reference':
     case 'Sign': {
+      if (call.name === 'Reference' && c !== undefined) {
+        referenceOutcome(
+          plan,
+          call,
+          a,
+          entityAt(call.args[1], b, 'evidence', 'fulfillment_request'),
+          c,
+        );
+        return effect;
+      }
       const source = entityAt(call.args[0], a),
         target = entityAt(call.args[1], b);
       if (call.name === 'Assign') plan.assign(origin(call), source, target);
@@ -475,8 +486,15 @@ export function compile({
         const arity = arityOf(expr.name);
         if (arity === undefined)
           reject(expr, 'builtin.unknown', `未知内置操作 ${expr.name}。`);
-        if (expr.args.length !== arity)
-          reject(expr, 'builtin.arity', `${expr.name} 需要 ${arity} 个参数。`);
+        if (
+          expr.args.length !== arity &&
+          !(expr.name === 'Reference' && expr.args.length === 3)
+        )
+          reject(
+            expr,
+            'builtin.arity',
+            `${expr.name} 需要 ${expr.name === 'Reference' ? '2 或 3' : arity} 个参数。`,
+          );
         const args = expr.args.map(evaluate);
         if (expr.name === 'Ref') {
           const handle = scope.handles?.get(text(expr, args[0]));

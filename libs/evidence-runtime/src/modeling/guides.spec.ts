@@ -2,6 +2,8 @@ import { compileSource } from '@evidence/compiler';
 import { rehearseStory } from '@evidence/fulfillment';
 import {
   buildKeyDataLedger,
+  createDomainGraph,
+  deriveBusinessQuestions,
   resolveStoryTraces,
   storySources,
 } from '@evidence/model-core';
@@ -79,6 +81,41 @@ function prepareExample(program: string) {
   if (prepared.status !== 'prepared') throw Error(JSON.stringify(prepared));
   return prepared.document;
 }
+
+it('binds each exception to its own request and never infers a waiver from an ordinary reference', () => {
+  const expiry = openPage('eml/breach').examples![1]!;
+  const intro = expiry.slice(0, expiry.indexOf('Reference("账单失效记录"'));
+  const waived = prepareExample(`${intro}
+Reference("不再追偿确认",bill,{flowKind:"escalation",terminalRemedyKind:"no_further_remedy",breachRule:"账单到期",notes:"到期无额外责任"})`);
+  expect(deriveBusinessQuestions(createDomainGraph(waived))).toEqual([]);
+  const refund = `${intro}
+const refund = Request(contract,"退款请求",{issuer:b,debtor:s})
+Confirmation(refund,"退款回执",{issuer:s})`;
+  const compensated = prepareExample(`${refund}
+Reference(refund,bill,{flowKind:"breach_compensation",breachRule:"账单到期",notes:"逾期退款"})`);
+  expect(deriveBusinessQuestions(createDomainGraph(compensated))).toMatchObject(
+    [{ code: 'unhedged_breach_chain', entityLabel: '退款请求' }],
+  );
+  expect(() =>
+    prepareExample(`${refund}
+Reference("退款失效",refund,{flowKind:"automatic_expiry",breachRule:"账单到期",notes:"逾期失效"})`),
+  ).toThrow(/relationship.shape/);
+  expect(
+    deriveBusinessQuestions(
+      createDomainGraph(
+        prepareExample(`${intro}
+SupportingEvidence(bill,"另行协商",{})`),
+      ),
+    ),
+  ).toMatchObject([{ entityLabel: '购课账单' }]);
+  const continueAfterDeadline = `${intro.slice(0, intro.indexOf('Require("账单到期"'))}
+Require("到期后仍须付款",{kind:"breach",event:"on_deadline",subject:bill},false)`;
+  expect(
+    deriveBusinessQuestions(
+      createDomainGraph(prepareExample(continueAfterDeadline)),
+    ),
+  ).toEqual([]);
+});
 
 it('publishes a standalone offer against the product without fabricating a buyer inquiry or a sale', () => {
   const pricing = openPage('methods/first-draft').related.find(

@@ -270,7 +270,15 @@ function lower(
   pos: Position,
   expression: RuleExpression,
   target?: DefinitionField,
+  continueAfterDeadline = false,
 ) {
+  // This explicit decision keeps the obligation open, not a constant guard.
+  if (
+    continueAfterDeadline &&
+    expression.kind === 'literal' &&
+    expression.value === false
+  )
+    return { expression: 'false', bindings: {} };
   const aliases = new Map<string, string>();
   const bindings: Record<string, RuleBinding> = {};
   const alias = (owner: EntityAST, many: boolean) => {
@@ -464,7 +472,13 @@ function requireRule(plan: PlanBuilder, call: Call, args: Value[]) {
       ...(requestRef !== undefined && { requestRef }),
     },
     resultType: 'bool',
-    ...lower(plan, predicateAt, predicate.expression),
+    ...lower(
+      plan,
+      predicateAt,
+      predicate.expression,
+      undefined,
+      kind === 'breach' && event.data === 'on_deadline',
+    ),
   } as const;
   const examples = counterexamplesAt(
     optionsAt,
@@ -631,6 +645,7 @@ export function ruleBuiltin(
             ? { kind: 'exact', value: result.expression }
             : result.expression,
           targetField,
+          rule.kind === 'breach' && rule.trigger.event === 'on_deadline',
         );
         plan.changeRule(origin(call), rule.id, {
           ...lowered,

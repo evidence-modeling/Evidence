@@ -180,14 +180,14 @@ export function useToolReturn(
   const [snapshot, setSnapshot] = useState<SnapshotFrom<typeof navigation>>();
   const origin = useRef<{
     handle: typeof handle;
-    target: Extract<Destination, { kind: 'story' }>;
+    target: Extract<Destination, { kind: 'story' | 'conversation' }>;
   }>(undefined);
   useLayoutEffect(() => {
     const saved = origin.current;
     origin.current = undefined;
     const target = saved?.handle === handle ? saved?.target : undefined;
     const confirmed =
-      target &&
+      target?.kind === 'story' &&
       client
         .getDocument()
         .assumptions?.some(
@@ -196,7 +196,12 @@ export function useToolReturn(
             (status === 'user_confirmed' || status === 'user_overridden'),
         );
     const next = createActor(navigation, {
-      input: confirmed ? { source: 'check', target } : undefined,
+      input:
+        target?.kind === 'conversation'
+          ? { source: 'review', target }
+          : confirmed
+            ? { source: 'check', target }
+            : undefined,
     });
     const subscription = next.subscribe(setSnapshot);
     actor.current = next.start();
@@ -205,9 +210,10 @@ export function useToolReturn(
       // must not inherit the previous check, approvals or nested tools.
       const visit = next.getSnapshot().context.visit;
       if (
-        visit?.source === 'check' &&
-        visit.target.kind === 'story' &&
-        visit.target.assumptionId
+        (visit?.source === 'check' &&
+          visit.target.kind === 'story' &&
+          visit.target.assumptionId) ||
+        (visit?.source === 'review' && visit.target.kind === 'conversation')
       )
         origin.current = { handle, target: visit.target };
       actor.current = null;

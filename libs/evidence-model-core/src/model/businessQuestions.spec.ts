@@ -361,6 +361,29 @@ describe('business questions', () => {
     ]);
   });
 
+  it('EX11 ignores repeated occurrences and reopens only the condition whose facts changed', () => {
+    const model = createRehearsablePaymentModel();
+    const story = model.stories[0]!;
+    const questions = () => deriveBusinessQuestions(createDomainGraph(model));
+    const fingerprints = () =>
+      questions().map(({ id, fingerprint }) => ({ id, fingerprint }));
+    const original = fingerprints();
+    model.stories.push({
+      ...structuredClone(story),
+      id: 'copy',
+      title: '另一笔付款',
+    });
+    expect(fingerprints()).toEqual(original);
+    model.stories[1]!.steps[1]!.values.requested_minor_units = 300;
+    const changed = questions();
+    for (const { id, fingerprint } of original) {
+      const next = changed.find((item) => item.id === id)!;
+      if (next.question.includes('金额不足'))
+        expect(next.fingerprint).not.toBe(fingerprint);
+      else expect(next.fingerprint).toBe(fingerprint);
+    }
+  });
+
   it('shares a decision across stories, scopes pending reviews to the right issue and reopens on relevant change', () => {
     const model = createRehearsablePaymentModel();
     const story = model.stories[0]!;

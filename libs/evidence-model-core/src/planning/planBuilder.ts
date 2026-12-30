@@ -766,6 +766,7 @@ export class PlanBuilder {
     kind: RelationshipAST['kind'],
     source: EntityAST,
     target: EntityAST,
+    outcome?: Payload<'link'>['outcome'],
   ) {
     source = this.resolve(pos, source.id);
     target = this.resolve(pos, target.id);
@@ -777,11 +778,19 @@ export class PlanBuilder {
           ? `请用原 Party 或 Person 担任「${target.label}」，不要把其他角色、权益资源或计算能力当作主体。`
           : `「${source.label}」不能以 ${kind} 指向「${target.label}」。`,
       );
-    if (this.linked(source.id, kind, target.id)) return;
-    this.links.add(triple(source.id, kind, target.id));
+    if (!outcome) {
+      if (this.linked(source.id, kind, target.id)) return;
+      this.links.add(triple(source.id, kind, target.id));
+    }
     this.emit(
       pos,
-      { op: 'link', kind, sourceRef: source.id, targetRef: target.id },
+      {
+        op: 'link',
+        kind,
+        sourceRef: source.id,
+        targetRef: target.id,
+        ...(outcome && { outcome }),
+      },
       source.id,
       target.id,
     );

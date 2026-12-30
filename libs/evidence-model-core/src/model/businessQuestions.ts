@@ -1,6 +1,7 @@
 import {
   canonicalStepRef,
   compareText,
+  decisionRequestRef,
   digestCanonicalJson,
   isFulfillmentRequest,
   ownerContextOf,
@@ -74,6 +75,7 @@ export interface BusinessQuestion {
   readonly contextLabel?: string;
   readonly steps: readonly BusinessQuestionStep[];
   readonly fingerprint: string;
+  readonly legacyFingerprint?: string;
 }
 
 /** Review owns the same decision only while it is pending, not every field on a step. */
@@ -202,9 +204,7 @@ export function deriveBusinessQuestions(
     );
     const trigger = exception.ruleId && graph.getRule(exception.ruleId);
     if (trigger) rules.set(trigger.id, trigger);
-    // Retain the v1 fingerprint for existing Request decisions. A new condition
-    // has a distinct ID; unrelated changes elsewhere do not reopen the answer.
-    const fingerprint = digestCanonicalJson({
+    const evidence = {
       id,
       entities: refs.map((ref) => graph.getEntity(ref)),
       context,
@@ -213,6 +213,59 @@ export function deriveBusinessQuestions(
       steps: facts
         .sort((a, b) => compareText(a.stepRef, b.stepRef))
         .map(({ stepRef, step }) => [stepRef, step]),
+    };
+    const pair = graph.fulfillmentPair(entity.id);
+    const legacyFingerprint = digestCanonicalJson(evidence);
+    for (const rule of pair?.completionRules ?? []) rules.set(rule.id, rule);
+    // The decision belongs to the obligation, not to the location where it
+    // was reviewed. Repeating the same facts in a second story adds no terms.
+    const occurrences = new Set(
+      facts.map(({ step }) =>
+        digestCanonicalJson({
+          entity: step.workObjectRef,
+          actor: step.actorRef,
+          recipient: step.targetActorRef,
+          fields: exception.fields
+            .filter(({ entityRef }) => entityRef === step.workObjectRef)
+            .map(({ attribute }) => [attribute, step.values[attribute]]),
+        }),
+      ),
+    );
+    // A separate remedy (e.g. late payment) must not reopen an answer about
+    // another condition (e.g. underpayment) on the same request.
+    const relevantRules = [...rules.values()].filter((rule) => {
+      if (rule.kind === 'completion')
+        return decisionRequestRef(rule) === entity.id;
+      if (rule.kind !== 'breach') return true;
+      return exception.kind === 'trigger'
+        ? decisionRequestRef(rule) === entity.id
+        : rule.id === exception.ruleId;
+    });
+    const relevantEdges = evidence.edges.filter(
+      (edge) =>
+        edge.targetRef !== entity.id ||
+        !edge.flowKind ||
+        edge.flowKind === 'primary' ||
+        exception.kind === 'trigger' ||
+        (edge.breachRuleRef
+          ? edge.breachRuleRef === exception.ruleId
+          : edge.flowKind !== 'automatic_expiry' ||
+            exception.kind === 'deadline'),
+    );
+    const fingerprint = digestCanonicalJson({
+      id,
+      entities: evidence.entities,
+      context: contextRef,
+      obligor: pair?.obligorRoleRef,
+      occurrences: [...occurrences].sort(compareText),
+      rules: relevantRules.sort((a, b) => compareText(a.id, b.id)),
+      edges: relevantEdges,
+      exception: {
+        kind: exception.kind,
+        ruleId: exception.ruleId,
+        fields: exception.fields,
+      },
+      contract: pair?.contract,
     });
     questions.push({
       id,
@@ -227,6 +280,7 @@ export function deriveBusinessQuestions(
       contextLabel: context?.label,
       steps,
       fingerprint,
+      legacyFingerprint,
     });
   }
   const priority = {

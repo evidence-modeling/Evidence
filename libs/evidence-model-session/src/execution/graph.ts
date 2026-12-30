@@ -1,16 +1,100 @@
-import { AttributeASTSchema, RelationshipKindSchema } from '@evidence/schema';
+import {
+  AttributeASTSchema,
+  RelationshipKindSchema,
+  decisionRequestRef,
+  isFulfillmentRequest,
+  RELATIONSHIP_FLOW_LABELS,
+} from '@evidence/schema';
 import {
   hasGrant,
   type AuthoringCommand,
+  type ReferenceOutcome,
 } from '@evidence/model-core/change-plan';
 import { addAttributeMutator } from '../mutations/attributeMutations.js';
 import {
   renameEntityMutator,
   updateEntityMutator,
 } from '../mutations/entityMutations.js';
-import { createTypedRelationshipMutator } from '../mutations/relationshipMutations.js';
+import {
+  createTypedRelationshipMutator,
+  updateRelationshipMutator,
+} from '../mutations/relationshipMutations.js';
 import { fail } from '../mutations/guards.js';
 import type { ExecutionContext } from './context.js';
+
+function bindRemedy(
+  ctx: ExecutionContext,
+  cmd: Extract<AuthoringCommand, { op: 'link' }>,
+  { flowKind, terminalRemedyKind, notes, breachRule }: ReferenceOutcome,
+) {
+  const {
+    draft,
+    locations: { positions, at },
+  } = ctx;
+  const source = ctx.resolve(cmd.sourceRef);
+  const request = ctx.resolve(cmd.targetRef);
+  if (cmd.kind !== 'references' || !isFulfillmentRequest(request))
+    fail('relationship.endpoint', '异常处置必须指向原履约请求。');
+  if (flowKind === 'breach_compensation') {
+    if (!isFulfillmentRequest(source) || terminalRemedyKind)
+      fail('relationship.endpoint', '请用另一项履约请求承担补偿。');
+  } else {
+    if (source.category !== 'evidence' || source.kind !== 'other_evidence')
+      fail('relationship.endpoint', '请指定记录终局处置的其他凭证。');
+    if (
+      !terminalRemedyKind ||
+      (flowKind === 'automatic_expiry') !==
+        (terminalRemedyKind === 'auto_expire')
+    )
+      fail('relationship.flowKind', '终局处置与异常方式不匹配。');
+  }
+  const rules = draft.rules.filter(
+    (rule) =>
+      rule.kind === 'breach' &&
+      rule.contextRef === request.contextRef &&
+      rule.label === breachRule &&
+      decisionRequestRef(rule) === request.id,
+  );
+  const [rule] = rules;
+  if (
+    rules.length !== 1 ||
+    (flowKind === 'automatic_expiry' && rule.trigger?.event !== 'on_deadline')
+  )
+    fail(
+      'relationship.shape',
+      '请指定该请求唯一匹配的违约规则；自动失效须绑定到期规则。',
+    );
+  const matching = draft.relationships.filter(
+    (edge) =>
+      edge.kind === 'references' &&
+      edge.sourceRef === source.id &&
+      edge.targetRef === request.id &&
+      edge.flowKind === flowKind,
+  );
+  const [edge] = matching;
+  if (edge) {
+    if (
+      matching.length !== 1 ||
+      edge.breachRuleRef ||
+      edge.terminalRemedyKind !== terminalRemedyKind
+    )
+      fail('relationship.shape', '已有处置不能重复绑定或改作其他用途。');
+    updateRelationshipMutator(draft, edge, { breachRuleRef: rule.id, notes });
+    positions.set(edge.id, at);
+    return;
+  }
+  const { createdIds } = createTypedRelationshipMutator(draft, {
+    kind: 'references',
+    sourceRef: source.id,
+    targetRef: request.id,
+    label: RELATIONSHIP_FLOW_LABELS[flowKind],
+    flowKind,
+    notes,
+    ...(terminalRemedyKind && { terminalRemedyKind }),
+    breachRuleRef: rule.id,
+  });
+  positions.set(createdIds[0], at);
+}
 
 export function applyGraphEdit(
   ctx: ExecutionContext,
@@ -32,6 +116,10 @@ export function applyGraphEdit(
   const { positions, at } = locations;
   switch (cmd.op) {
     case 'link': {
+      if (cmd.outcome) {
+        bindRemedy(ctx, cmd, cmd.outcome);
+        break;
+      }
       const { createdIds } = createTypedRelationshipMutator(draft, {
         kind: RelationshipKindSchema.parse(cmd.kind),
         sourceRef: id(cmd.sourceRef),

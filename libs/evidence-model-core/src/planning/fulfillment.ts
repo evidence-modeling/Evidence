@@ -9,7 +9,7 @@ import {
   type EvidenceEntityAST,
   type ValueType,
 } from '@evidence/schema';
-import type { CommandOrigin } from '../changePlan.js';
+import type { CommandOrigin, ReferenceOutcome } from '../changePlan.js';
 import type { PlanBuilder } from './planBuilder.js';
 import { reject } from './diagnostics.js';
 
@@ -246,11 +246,13 @@ export function createSupportingEvidence(
     anchor,
     label,
     issuer,
+    outcome,
     fields = [],
   }: {
     anchor: EvidenceEntityAST;
     label: string;
     issuer?: RoleEntityAST;
+    outcome?: ReferenceOutcome;
     fields?: Fields;
   },
 ) {
@@ -266,7 +268,8 @@ export function createSupportingEvidence(
     responsibleRoleRef,
     attributes,
   });
-  plan.link(pos, 'references', anchor, original);
+  if (outcome) plan.link(pos, 'references', original, anchor, outcome);
+  else plan.link(pos, 'references', anchor, original);
   currencies(plan, pos, original, attributes);
   return original;
 }

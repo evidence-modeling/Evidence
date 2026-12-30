@@ -285,7 +285,9 @@ Counterexample(step, {id: "short-return", title: "只返还一件不能结单", 
     title: '欠付、超期与故事支线',
     kind: 'guide',
     text: `FulfillmentStory(title, {context: context, provenance:"simulation", fork: Step(story, stableId), asOf: asOf}) 以确切步骤建立支线，保留原交接依据。只问有无凭证或指定时点的结果时，用 rehearse 的 what_if，不写新故事。
-分开核对约定截止与确认回执。未见确认不等于已处罚；退回余额不等于课程已重新上架；免付资格不自动转给其他账号或课程。`,
+分开核对约定截止与确认回执。未见确认不等于已处罚；退回余额不等于课程已重新上架；免付资格不自动转给其他账号或课程。
+明确要求修订时，先定位原请求。Require(规则名,{kind:"breach",event:"on_deadline",subject:原请求},GreaterOrEqual(Clock(),原请求.expiredAt)) 表示到期触发；明确约定到期继续履行、不因到期违约时，判定用 false 并核对完成条件仍允许后续履行。收到不合格回执时用 event:"on_emit",subject:确认,request:原请求，按具体字段判定。
+Reference(处置凭证,原请求,{flowKind:"automatic_expiry",breachRule:规则名,notes:处置条件}) 逐项绑定该请求已有或本稿先声明的唯一违约规则，不能传内部 ID。automatic_expiry 仅绑定到期规则；breach_compensation 的处置凭证是另一项有履约人和完成凭据的 Request。escalation 还须填 terminalRemedyKind（如 arbitration、contract_termination、no_further_remedy）。后者仅用于明确无额外责任。自动失效或终局处置可传已有其他凭证或新凭证名称，新增时可指定 issuer，默认沿用原请求责任方。不要仅写说明或用普通二参数引用代替处置。`,
     related: [
       { path: 'eml/time', when: '核对推演时钟和截止字段' },
       { path: 'methods/rehearsal', when: '只读比较有无凭证或超期差异' },
@@ -296,6 +298,13 @@ Counterexample(step, {id: "short-return", title: "只返还一件不能结单", 
 const issued = Perform(flow, bill, {id: "bill", actor: s, activity: "开票", asOf: "2026-08-10T09:01:00+08:00", values: {amount: CNY(3900)}, basedOn: [signed]})
 const branch = FulfillmentStory("付款超期支线", {context: c, provenance: "simulation", fork: issued, asOf: "2026-08-11T09:02:00+08:00"})
 Perform(branch, payment, {id: "late", actor: b, activity: "逾期付款", asOf: "2026-08-11T09:03:00+08:00", basedOn: [issued]})`,
+      },
+      {
+        program: `${signed}
+const issued = Perform(flow, bill, {id:"bill", actor:s, activity:"开票", asOf:"2026-08-10T09:01:00+08:00", values:{amount:CNY(3900)}, basedOn:[signed]})
+Perform(flow, payment, {id:"paid", actor:b, activity:"付款", asOf:"2026-08-10T09:30:00+08:00", basedOn:[issued]})
+Require("账单到期",{kind:"breach",event:"on_deadline",subject:bill},And(GreaterOrEqual(Clock(),bill.expiredAt),Not(HasAny(Collection(payment)))))
+Reference("账单失效记录",bill,{flowKind:"automatic_expiry",breachRule:"账单到期",notes:"到期未支付的账单自动失效"})`,
       },
     ],
   },

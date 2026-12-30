@@ -24,6 +24,7 @@ export type ReviewPromptRequest = ReviewPromptScope & {
   /** User input before adding quoted prose for a read-only discussion. */
   originalText?: string;
   onResult?: (committed: boolean) => void;
+  onSaved?: (revision: number) => void;
 };
 
 export function reviewScopeKey(

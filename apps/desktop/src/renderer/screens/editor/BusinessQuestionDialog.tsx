@@ -7,6 +7,7 @@ export function BusinessQuestionDialog({
   item,
   decision,
   initialAnswer,
+  previous,
   blocked,
   conflict,
   followUpUnavailable,
@@ -21,13 +22,14 @@ export function BusinessQuestionDialog({
   item: WorkbenchBusinessQuestion;
   decision?: 'later' | 'answered';
   initialAnswer?: string;
+  previous?: { decision: 'later' | 'answered'; text?: string };
   blocked: boolean;
   conflict: boolean;
   followUpUnavailable?: string;
   onRecord: (text: string) => boolean;
   onDefer: () => boolean;
   onLocate: () => boolean;
-  onFollowUp?: (text: string) => Promise<boolean>;
+  onFollowUp?: (text: string, mode: 'R' | 'W') => boolean;
   onConfigureAi?: () => void;
   onExitToConversation: () => void;
   onClose: (restore?: boolean) => void;
@@ -36,8 +38,23 @@ export function BusinessQuestionDialog({
   const field = useRef<HTMLTextAreaElement>(null);
   const sending = useRef(false);
   const exitFocus = useRef<'conversation' | 'list'>(undefined);
-  const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState(initialAnswer ?? '');
+  const [error, setError] = useState('');
+  const followUp = (mode: 'R' | 'W') => {
+    if (sending.current || blocked || followUpUnavailable || !onFollowUp)
+      return;
+    if (!onFollowUp(answer, mode)) {
+      setError(
+        mode === 'W'
+          ? '未能发起修订。请检查本地记录和 AI 任务。若正在复述其他步骤，请先定位依据再重试。'
+          : '未能发起核对。请处理当前 AI 任务后重试。',
+      );
+      return;
+    }
+    sending.current = true;
+    exitFocus.current = 'conversation';
+    onClose(false);
+  };
   const story = item.steps[0];
   const source = [
     item.contextLabel,
@@ -50,9 +67,9 @@ export function BusinessQuestionDialog({
   return (
     <WorkbenchDialog
       size="md"
+      busy={false}
       title={`业务问题 · ${item.title}`}
       description={source}
-      busy={busy}
       onClose={() => onClose()}
       onExited={() => {
         if (exitFocus.current === 'conversation') onExitToConversation();
@@ -76,7 +93,18 @@ export function BusinessQuestionDialog({
             field.current?.reportValidity();
             return;
           }
-          if (!onRecord(answer)) return;
+          if (
+            (event.nativeEvent as SubmitEvent).submitter?.getAttribute(
+              'value',
+            ) === 'revise'
+          ) {
+            followUp('W');
+            return;
+          }
+          if (!onRecord(answer)) {
+            setError('未能记录回答，请检查本地存储后重试。');
+            return;
+          }
           exitFocus.current = 'list';
           onClose();
         }}
@@ -84,20 +112,29 @@ export function BusinessQuestionDialog({
         <div>
           <p className="text-xs text-muted-foreground">
             {decision === 'answered'
-              ? '已回答'
+              ? '已回答 · 异常仍待处理'
               : decision === 'later'
                 ? '稍后讨论'
-                : '待讨论'}
+                : previous
+                  ? '条件已变化 · 需要重新核对'
+                  : '待讨论'}
           </p>
           <p id={`${id}-question`} className="mt-1 font-medium wrap-anywhere">
             {item.question}
           </p>
         </div>
+        {previous && (
+          <p className="text-xs text-muted-foreground wrap-anywhere">
+            {previous.decision === 'later'
+              ? '此前已暂缓讨论。'
+              : `历史回答（未核对）：${previous.text}`}
+          </p>
+        )}
         {!!item.answers.length && (
           <BusinessAnswerChoices
             item={item}
             questionId={`${id}-question`}
-            blocked={blocked || busy}
+            blocked={blocked}
             onChoose={(_, answerId) => {
               const choice = item.answers.find(({ id }) => id === answerId);
               if (!choice) return;
@@ -112,8 +149,9 @@ export function BusinessQuestionDialog({
             回答（记录时必填）
           </label>
           <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-            回答仅记录在本地，不确认口径、不批准修改，也不改变模型或检查结果。
-            {onFollowUp && '向 AI 核对会发送当前问题和输入内容，只读核对。'}
+            记录回答只保存在本地，不改模型。
+            {onFollowUp &&
+              '向 AI 核对只读。按此修订会先记录回答，再发送问题和回答给 AI 编辑模型。受保护的修改仍需批准，保存后重新检查。'}
           </p>
           <Textarea
             ref={field}
@@ -125,9 +163,9 @@ export function BusinessQuestionDialog({
             value={answer}
             maxLength={4000}
             required
-            readOnly={busy}
             onChange={(event) => {
               event.currentTarget.setCustomValidity('');
+              setError('');
               setAnswer(event.currentTarget.value);
             }}
           />
@@ -138,15 +176,26 @@ export function BusinessQuestionDialog({
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" size="sm" disabled={blocked || busy}>
+          <Button type="submit" size="sm" disabled={blocked}>
             记录回答
           </Button>
+          {onFollowUp && (
+            <Button
+              type="submit"
+              value="revise"
+              size="sm"
+              variant="outline"
+              disabled={blocked || !!followUpUnavailable}
+            >
+              按此修订
+            </Button>
+          )}
           {decision === undefined && (
             <Button
               type="button"
               variant="outline"
               size="sm"
-              disabled={blocked || busy}
+              disabled={blocked}
               onClick={() => {
                 if (!onDefer()) return;
                 exitFocus.current = 'list';
@@ -160,7 +209,7 @@ export function BusinessQuestionDialog({
             type="button"
             variant="ghost"
             size="sm"
-            disabled={blocked || busy}
+            disabled={blocked}
             onClick={() => {
               if (onLocate()) onClose(false);
             }}
@@ -172,21 +221,8 @@ export function BusinessQuestionDialog({
               type="button"
               variant="outline"
               size="sm"
-              disabled={conflict || !!followUpUnavailable || busy}
-              onClick={async () => {
-                if (sending.current) return;
-                sending.current = true;
-                setBusy(true);
-                try {
-                  if (await onFollowUp(answer)) {
-                    exitFocus.current = 'conversation';
-                    onClose(false);
-                  }
-                } finally {
-                  sending.current = false;
-                  setBusy(false);
-                }
-              }}
+              disabled={blocked || !!followUpUnavailable}
+              onClick={() => followUp('R')}
             >
               向 AI 核对
             </Button>
@@ -202,6 +238,11 @@ export function BusinessQuestionDialog({
             </Button>
           )}
         </div>
+        {error && !conflict && (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
         {onFollowUp && followUpUnavailable && (
           <p className="text-xs text-muted-foreground">{followUpUnavailable}</p>
         )}
