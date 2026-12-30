@@ -786,7 +786,7 @@ async function selectSavedStory(page, disk, classroom) {
     const nav = page.getByRole('region', { name: '业务故事导航' });
     await button(nav, story.title).click();
     const reading = page.getByRole('region', { name: '业务故事复述' });
-    await reading.getByRole('list', { name: '故事概览' }).waitFor();
+    await reading.locator('[data-story-timeline]').waitFor();
     await enterEngineering(page);
     for (const name of ['领域故事', '履约故事'])
       await page.getByRole('region', { name, exact: true }).waitFor();

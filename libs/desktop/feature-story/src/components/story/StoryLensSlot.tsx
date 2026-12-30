@@ -38,7 +38,7 @@ export function StoryLensSlot({
   engineering: boolean;
   selectedField?: string;
   trace?: { field?: string };
-  onTraceComplete: () => void;
+  onTraceComplete?: () => void;
   business: ReactNode;
   contract: ReactNode;
 }) {
@@ -90,7 +90,7 @@ export function StoryLensSlot({
     const target = field ?? contract ?? panel;
     if (field) revealContractField(field);
     target.focus({ preventScroll: true });
-    onTraceComplete();
+    onTraceComplete?.();
   }, [engineering, trace, onTraceComplete]);
   return (
     <div className="grid min-h-40 min-w-0 grid-cols-[minmax(0,1fr)]">

@@ -71,7 +71,6 @@ const setup = async ({
   withDeadline = true,
   aiConfigured = true,
   engineering = false,
-  detailsVisible = true,
   reviewJump = undefined as React.ComponentProps<
     typeof StoryDrawer
   >['reviewJump'],
@@ -197,7 +196,6 @@ const setup = async ({
           }
           playback={drawerPlayback(playback)}
           deliveryProgress={deliveryProgress}
-          detailsVisible={detailsVisible}
           reviewJump={jump}
           activeReviewStep={
             jump && jump !== reviewJump
@@ -278,11 +276,10 @@ const currentStep = () =>
 
 describe('StoryDrawer', () => {
   it.each(['initial', 'draft_landing'] as const)(
-    'keeps the first asynchronously loaded story in prose on %s navigation',
+    'opens the selected receipt and keeps the timeline during retelling on %s navigation',
     async (source) => {
       const flow = storyFlow();
       await setup({
-        detailsVisible: false,
         initialFlow: flow,
         reviewJump: {
           source,
@@ -295,18 +292,11 @@ describe('StoryDrawer', () => {
       const prose = within(
         screen.getByRole('region', { name: '业务故事复述' }),
       );
-      expect(prose.getByRole('button', { name: '从头讲一遍' })).toBeVisible();
-      expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
+      const receipt = screen.getByRole('article', { name: '业务单据' });
+      expect(receipt).toHaveTextContent(flow.steps[0]!.entityLabel);
       fireEvent.click(prose.getByRole('button', { name: '从头讲一遍' }));
-      expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
-      fireEvent.click(prose.getByRole('button', { name: '结束复述' }));
-      fireEvent.click(prose.getByText('故事操作'));
-      fireEvent.click(prose.getByRole('button', { name: '详细过程' }));
-      expect(screen.getByRole('article', { name: '业务单据' })).toBeVisible();
-      fireEvent.click(prose.getByRole('button', { name: '返回故事正文' }));
-      const rows = within(prose.getByRole('list', { name: '故事概览' }));
-      fireEvent.click(rows.getAllByRole('button')[1]!);
-      expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
+      fireEvent.click(prose.getByRole('button', { name: '下一句' }));
+      expect(screen.getByRole('article', { name: '业务单据' })).toBe(receipt);
       fireEvent.click(prose.getByRole('button', { name: '查看依据' }));
       await act(async () => vi.advanceTimersByTimeAsync(20));
       expect(
@@ -314,8 +304,8 @@ describe('StoryDrawer', () => {
       ).toHaveTextContent(flow.steps[1]!.entityLabel);
     },
   );
-  it('focuses the requested receipt field on first navigation from prose and allows returning', async () => {
-    const { flow, locate } = await setup({ detailsVisible: false });
+  it('focuses a requested receipt field only on a fresh navigation', async () => {
+    const { flow, locate } = await setup();
     const step = flow.steps[1]!;
     const title = {
       workspace: '/models/test',
@@ -326,7 +316,9 @@ describe('StoryDrawer', () => {
       nonce: 1,
     };
     locate(title);
-    expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
+    expect(screen.getByRole('article', { name: '业务单据' })).toHaveTextContent(
+      step.entityLabel,
+    );
 
     const source = {
       workspace: title.workspace,
@@ -344,23 +336,24 @@ describe('StoryDrawer', () => {
     locate(source);
     expectSourceFocus();
 
-    const prose = within(screen.getByRole('region', { name: '业务故事复述' }));
-    fireEvent.click(prose.getByText('故事操作'));
-    fireEvent.click(prose.getByRole('button', { name: '返回故事正文' }));
-    expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
+    const start = screen.getByRole('button', { name: '从头讲一遍' });
+    act(() => start.focus());
     locate({ ...source });
-    expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
+    expect(start).toHaveFocus();
     locate({ ...source, nonce: 3 });
     expectSourceFocus();
   });
 
-  it('keeps a hidden reading anchor while correcting an overview and returns to detail on replay', async () => {
+  it('keeps the selected step during retelling and ends retelling on rehearsal', async () => {
     const { updateAnalysis } = await setup();
-    fireEvent.click(screen.getByRole('button', { name: '返回故事正文' }));
+    const anchor = currentStep();
+    fireEvent.click(screen.getByRole('button', { name: '从头讲一遍' }));
     updateAnalysis(undefined);
-    expect(screen.getByRole('list', { name: '故事概览' })).toBeVisible();
+    expect(currentStep()).toBe(anchor);
+    expect(screen.getByRole('button', { name: '结束复述' })).toBeVisible();
     expect(screen.queryByText('原阅读步骤已删除，请重新选择。')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '开始演练' }));
+    expect(screen.queryByRole('button', { name: '结束复述' })).toBeNull();
     await act(async () =>
       vi.advanceTimersByTimeAsync(STORY_REHEARSAL_INTERVAL),
     );

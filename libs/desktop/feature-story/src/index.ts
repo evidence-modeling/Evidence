@@ -6,13 +6,23 @@ export { useStoryComparisonRetention } from './state/useStoryComparison';
 export { useStoryQueryScope } from './state/storyQueries';
 export { disputeStepIn } from './state/disputeStepIn';
 export { DomainBoundaryZoomView } from './components/story/DomainBoundaryZoomView';
-export { StoryVerdict } from './components/story/StoryRetelling';
+export {
+  StoryVerdict,
+  StoryRetellingControls,
+} from './components/story/StoryRetelling';
 export type { DomainStorySource } from './components/story/StorySourceList';
 export { SupportingSourceDialog } from './components/story/SupportingSourceDialog';
 export { FlowNavigatorRail } from './components/story/FlowNavigatorRail';
 export { BusinessAnswerChoices } from './components/story/TriageInboxSection';
 export type { StoryEngineeringNavigation } from './components/story/StoryScriptView';
 export { StoryReviewStage } from './components/story/StoryReviewStage';
+export {
+  StoryDrawerFrame,
+  StoryDrawerHeader,
+  StoryDrawerBody,
+  StoryTimeline,
+} from './components/story/StoryDrawerFrame';
+export { StoryOperationCard } from './components/story/StoryOperationCard';
 export { StoryVariationComparison } from './components/story/StoryVariationComparison';
 export { useStoryNavigation } from './state/useStoryNavigation';
 export {

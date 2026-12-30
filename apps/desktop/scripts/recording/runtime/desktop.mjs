@@ -150,12 +150,7 @@ export async function showStoryDetails(page) {
     exact: true,
   });
   if (await endRetelling.isVisible()) await endRetelling.click();
-  const operations = prose
-    .getByText('故事操作', { exact: true })
-    .and(prose.locator('summary'));
-  const details = prose.getByRole('button', { name: '详细过程', exact: true });
-  if (!(await details.isVisible())) await operations.click();
-  await details.click();
+  await story.locator('[data-story-timeline]').waitFor();
   return story;
 }
 

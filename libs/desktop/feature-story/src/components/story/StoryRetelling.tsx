@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import {
   storyProjectionStepKey,
   type StoryScene,
@@ -9,7 +15,17 @@ import {
   type StoryActivity,
   type Storytelling,
 } from '@evidence/schema';
-import { Button, Input, Textarea, toast } from '@evidence/desktop-ui-kit';
+import {
+  Button,
+  Input,
+  Textarea,
+  toast,
+  Select,
+  SelectTrigger,
+  SelectContent,
+  SelectItem,
+  SelectValue,
+} from '@evidence/desktop-ui-kit';
 
 export type Correction =
   | { activity: StoryActivity }
@@ -170,59 +186,6 @@ function CorrectionForm({
   );
 }
 
-function Overview({
-  lines,
-  onSelect,
-}: {
-  lines: Sentence[];
-  onSelect: (line: Sentence) => void;
-}) {
-  const groups: { name?: string; rows: Sentence[] }[] = [];
-  for (const line of lines) {
-    const previous = groups.at(-1);
-    if (line.group && previous?.name === line.group) previous.rows.push(line);
-    else groups.push({ name: line.group, rows: [line] });
-  }
-  return (
-    <ol className="grid gap-2" aria-label="故事概览">
-      {groups.map(({ name, rows }) => {
-        const content = rows.map((line) => (
-          <button
-            key={line.key}
-            type="button"
-            className="block w-full rounded px-2 py-1.5 text-start hover:bg-accent focus-visible:outline-primary"
-            onClick={() => onSelect(line)}
-          >
-            {line.text}
-            {line.annotation && (
-              <span className="block text-xs text-muted-foreground">
-                {line.annotation}
-              </span>
-            )}
-          </button>
-        ));
-        return (
-          <li
-            key={rows[0].key}
-            className="rounded-lg border border-border bg-surface p-2"
-          >
-            {name ? (
-              <details>
-                <summary className="cursor-pointer px-2 py-1 font-medium">
-                  {name} · {rows.length} 句
-                </summary>
-                {content}
-              </details>
-            ) : (
-              content
-            )}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 export interface RetellingReview {
   workspace: string;
   modelId: string;
@@ -335,8 +298,6 @@ export function StoryRetelling({
   onLocate,
   onInteraction,
   onSentenceFocus,
-  overview,
-  onOverview,
   storyMenuItems,
 }: {
   scope: Storytelling;
@@ -348,19 +309,13 @@ export function StoryRetelling({
   onLocate: (line: Sentence) => void;
   onInteraction?: () => void;
   onSentenceFocus?: (focus?: StorySentenceFocus) => void;
-  overview: boolean;
-  onOverview: (active: boolean) => void;
   /** Secondary replay and story actions supplied by the workbench. */
   storyMenuItems?: ReactNode;
 }) {
   const [current, setCurrent] = useState<string>();
   const [editing, setEditing] = useState(false);
-  if (!overview && current !== undefined) {
-    setCurrent(undefined);
-    setEditing(false);
-  }
-  const index = lines.findIndex((line) => line.key === current);
-  const line = overview ? lines[index] : undefined;
+  const index = current ? lines.findIndex((line) => line.key === current) : -1;
+  const line = lines[index];
   const anchor = line?.scene ?? line?.anchorScene;
   const stepRef = anchor && storyProjectionStepKey(anchor);
   const sentence = line?.text;
@@ -370,9 +325,14 @@ export function StoryRetelling({
     return () => onSentenceFocus(undefined);
   }, [flowId, onSentenceFocus, sentence, stepRef]);
   const reading = !!line;
+  const startButton = useRef<HTMLButtonElement>(null);
   const sentenceText = useRef<HTMLParagraphElement>(null);
+  const wasReading = useRef(false);
   useLayoutEffect(() => {
     if (reading) sentenceText.current?.focus();
+    else if (wasReading.current)
+      startButton.current?.focus({ preventScroll: true });
+    wasReading.current = reading;
   }, [reading]);
   const go = (next?: Sentence) => {
     onInteraction?.();
@@ -387,80 +347,16 @@ export function StoryRetelling({
             按模型推演 · 仅预览
           </span>
         )}
-        {!line && (
-          <>
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() => {
-                onOverview(true);
-                go(lines[0]);
-              }}
-            >
-              从头讲一遍
-            </Button>
-            <details className="relative">
-              <summary className="cursor-pointer list-none rounded px-2 py-1 text-xs hover:bg-accent focus-visible:outline-primary">
-                故事操作
-              </summary>
-              <div className="absolute end-0 z-10 mt-1 grid min-w-36 gap-1 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md">
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  aria-pressed={overview}
-                  onClick={() => {
-                    onInteraction?.();
-                    onOverview(true);
-                  }}
-                >
-                  返回故事正文
-                </Button>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  aria-pressed={!overview}
-                  onClick={() => onOverview(false)}
-                >
-                  详细过程
-                </Button>
-                {storyMenuItems}
-              </div>
-            </details>
-          </>
-        )}
-        {line && (
-          <>
-            <span className="tabular-nums">
-              {index + 1} / {lines.length}
-            </span>
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={editing || index === 0}
-              onClick={() => go(lines[index - 1])}
-            >
-              上一句
-            </Button>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={editing || index === lines.length - 1}
-              onClick={() => go(lines[index + 1])}
-            >
-              下一句
-            </Button>
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={editing}
-              onClick={() => go()}
-            >
-              结束复述
-            </Button>
-          </>
-        )}
+        <StoryRetellingControls
+          lines={lines}
+          index={index}
+          go={go}
+          editing={editing}
+          startButton={startButton}
+          storyMenuItems={!line && storyMenuItems}
+        />
       </div>
-      {line ? (
+      {line && (
         <div className="grid gap-2 rounded-lg border border-primary/50 bg-surface p-3">
           {line.group && <p className="text-xs text-primary">{line.group}</p>}
           {editing && onCorrect ? (
@@ -549,9 +445,105 @@ export function StoryRetelling({
             </>
           )}
         </div>
-      ) : (
-        overview && <Overview lines={lines} onSelect={go} />
       )}
     </section>
+  );
+}
+
+export function StoryRetellingControls<
+  T extends Pick<StorySentence, 'key' | 'text'>,
+>({
+  lines,
+  index,
+  go,
+  editing = false,
+  startButton,
+  storyMenuItems,
+}: {
+  lines: readonly T[];
+  index: number;
+  go: (line?: T) => void;
+  editing?: boolean;
+  startButton?: Ref<HTMLButtonElement>;
+  storyMenuItems?: ReactNode;
+}) {
+  return (
+    <>
+      {index < 0 ? (
+        <Button
+          ref={startButton}
+          size="xs"
+          variant="outline"
+          disabled={!lines.length}
+          onClick={() => go(lines[0])}
+        >
+          从头讲一遍
+        </Button>
+      ) : (
+        <>
+          <Select
+            value={String(index)}
+            disabled={editing}
+            onValueChange={(value) => go(lines[Number(value)])}
+          >
+            <SelectTrigger
+              aria-label="选择复述句子"
+              size="xs"
+              className="tabular-nums"
+            >
+              <SelectValue>
+                {index + 1} / {lines.length}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent className="max-w-[min(28rem,90vw)]">
+              {lines.map((item, position) => (
+                <SelectItem
+                  key={item.key}
+                  value={String(position)}
+                  className="wrap-anywhere"
+                >
+                  {position + 1} / {lines.length} · {item.text}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={editing || index === 0}
+            onClick={() => go(lines[index - 1])}
+          >
+            上一句
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={editing || index === lines.length - 1}
+            onClick={() => go(lines[index + 1])}
+          >
+            下一句
+          </Button>
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={editing}
+            onClick={() => go()}
+          >
+            结束复述
+          </Button>
+        </>
+      )}
+      {storyMenuItems && (
+        <details className="relative">
+          <summary className="cursor-pointer list-none rounded px-2 py-1 text-xs hover:bg-accent focus-visible:outline-primary">
+            故事操作
+          </summary>
+          <div className="absolute end-0 z-10 mt-1 grid min-w-36 gap-1 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md">
+            {storyMenuItems}
+          </div>
+        </details>
+      )}
+    </>
   );
 }

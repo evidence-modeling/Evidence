@@ -33,13 +33,11 @@ import {
 
 const composer = () => within(screen.getByRole('region', { name: 'AI 指令' }));
 
-async function openProcurementOverview() {
-  const prose = await openProcurementReview();
-  const menu = prose.getByText('故事操作', { selector: 'summary' });
-  fireEvent.click(menu);
-  fireEvent.click(prose.getByRole('button', { name: '返回故事正文' }));
-  fireEvent.click(menu);
-  return prose;
+function selectSecondSentence(
+  prose: Awaited<ReturnType<typeof openProcurementReview>>,
+) {
+  fireEvent.click(prose.getByRole('button', { name: '从头讲一遍' }));
+  fireEvent.click(prose.getByRole('button', { name: '下一句' }));
 }
 
 function requestCall(api: DesktopApiMock, method: string) {
@@ -252,7 +250,7 @@ describe('modeling conversation', () => {
     const emit = captureRuntimeEvents(api);
     const requests = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
-    await openProcurementOverview();
+    await openProcurementReview();
     const region = composer();
     const input = region.getByRole('textbox', { name: '业务场景' });
     const select = (name: string) =>
@@ -327,30 +325,28 @@ describe('modeling conversation', () => {
     const emit = captureRuntimeEvents(api);
     const modeling = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
-    const prose = await openProcurementOverview();
-    const lines = within(
-      prose.getByRole('list', { name: '故事概览' }),
-    ).getAllByRole('button');
-    const sentence = lines[1]!.textContent!;
+    const prose = await openProcurementReview();
     const region = composer();
     const input = region.getByRole('textbox', { name: '业务场景' });
     fireEvent.change(input, { target: { value: '这一句呢？' } });
     const expectFirstPlaybackStep = () => {
-      const menu = prose.getByText('故事操作', { selector: 'summary' });
-      fireEvent.click(menu);
-      const transport = prose.getByRole('group', { name: '故事演练' });
+      const transport = screen.getByRole('group', { name: '故事演练' });
       expect(transport).toBeVisible();
       expect(transport).toHaveTextContent('01 / 03');
-      fireEvent.click(menu);
     };
     expectFirstPlaybackStep();
     expect(region.getByText(/采购协议 · 第 1 步/)).toBeVisible();
 
-    fireEvent.click(lines[1]!);
+    selectSecondSentence(prose);
+    const sentence = prose.getByText(/交付请求/, {
+      selector: 'p[aria-live="polite"]',
+    }).textContent;
     expect(region.getByText(/交付请求 · 第 2 步/)).toBeVisible();
     expect(input).toHaveValue('这一句呢？');
-    expect(prose.getByText('2 / 3')).toBeVisible();
-    expect(screen.queryByRole('article', { name: '业务单据' })).toBeNull();
+    expect(
+      prose.getByRole('combobox', { name: '选择复述句子' }),
+    ).toHaveTextContent('2 / 3');
+    expect(screen.getByRole('article', { name: '业务单据' })).toBeVisible();
     expect(modeling.starts).toHaveLength(0);
 
     fireEvent.click(prose.getByRole('button', { name: '结束复述' }));
@@ -411,7 +407,7 @@ describe('modeling conversation', () => {
       .spyOn(api.projects, 'decideModeling')
       .mockResolvedValue(undefined as never);
     render(<EditorScreen rootPath="/models/procurement" />);
-    const prose = await openProcurementOverview();
+    const prose = await openProcurementReview();
     const region = composer();
     fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
       target: { value: '把采购协议改成当面签署。' },
@@ -451,10 +447,7 @@ describe('modeling conversation', () => {
       await region.findByRole('button', { name: '按这条修改故事' }),
     );
     expect(region.getByRole('button', { name: '确认修改' })).toBeEnabled();
-    const lines = within(
-      prose.getByRole('list', { name: '故事概览' }),
-    ).getAllByRole('button');
-    fireEvent.click(lines[1]!);
+    selectSecondSentence(prose);
     expect(region.getByText(/范围：采购协议 · 第 1 步/)).toBeVisible();
     expect(region.getByRole('button', { name: '确认修改' })).toBeDisabled();
     expect(modeling.starts).toHaveLength(1);
@@ -508,12 +501,7 @@ describe('modeling conversation', () => {
     });
     const approve = await region.findByRole('button', { name: '批准本次修改' });
     expect(approve).toBeEnabled();
-    const selectSecond = () =>
-      fireEvent.click(
-        within(prose.getByRole('list', { name: '故事概览' })).getAllByRole(
-          'button',
-        )[1]!,
-      );
+    const selectSecond = () => selectSecondSentence(prose);
     selectSecond();
     expect(approve).toBeDisabled();
     expect(
@@ -543,12 +531,8 @@ describe('modeling conversation', () => {
       const emit = captureRuntimeEvents(api);
       const modeling = spyModelingRequests(api);
       render(<EditorScreen rootPath="/models/procurement" />);
-      const prose = await openProcurementOverview();
-      fireEvent.click(
-        within(prose.getByRole('list', { name: '故事概览' })).getAllByRole(
-          'button',
-        )[1]!,
-      );
+      const prose = await openProcurementReview();
+      selectSecondSentence(prose);
       const region = composer();
       const input = region.getByRole('textbox', { name: '业务场景' });
       fireEvent.change(input, { target: { value: '这句的交付时间怎么算？' } });

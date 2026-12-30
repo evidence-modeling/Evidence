@@ -32,7 +32,8 @@ import {
 } from './StoryRetelling';
 import { AssumptionCard, type LocalAssumptionAction } from './AssumptionCard';
 import type { ObserveStoryTraceHop } from './StoryAmountTrace';
-import { StoryScriptSceneCard } from './StoryScriptSceneCard';
+import { ProjectedSceneCard } from './StoryScriptSceneCard';
+import { StoryTimeline } from './StoryDrawerFrame';
 import { useStoryScriptFieldTracing } from './useStoryScriptFieldTracing';
 import { useStoryScriptReceiptNavigation } from './useStoryScriptReceiptNavigation';
 
@@ -55,7 +56,6 @@ export function StoryScriptView({
   retellingReview,
   storyMenuItems,
   onSentenceFocus,
-  detailsVisible,
   activeStep,
   stepFocusVersion,
   jumpStep,
@@ -106,8 +106,6 @@ export function StoryScriptView({
   retellingReview?: RetellingReview;
   storyMenuItems?: ReactNode;
   onSentenceFocus?: (focus?: StorySentenceFocus) => void;
-  /** Explicit technical detail mode; persisted storytelling granularity is not a user choice. */
-  detailsVisible?: boolean;
   activeStep?: number;
   stepFocusVersion?: number;
   jumpStep?: number;
@@ -171,46 +169,8 @@ export function StoryScriptView({
   const [collapsed, setCollapsed] = useState<number>();
   const expandStep = useCallback(() => setCollapsed(undefined), []);
   const { scenes, acts } = projection;
-  const locationNonce = location?.nonce;
-  const [showOverview, setOverview] = useState(
-    !engineering &&
-      !detailsVisible &&
-      jumpStep === undefined &&
-      locationNonce === undefined,
-  );
-  const [previousRequest, setPreviousRequest] = useState({
-    jumpStep,
-    locationNonce,
-    fieldReviewRequest,
-    revealVersion,
-  });
-  if (
-    previousRequest.jumpStep !== jumpStep ||
-    previousRequest.locationNonce !== locationNonce ||
-    previousRequest.fieldReviewRequest !== fieldReviewRequest ||
-    previousRequest.revealVersion !== revealVersion
-  ) {
-    setPreviousRequest({
-      jumpStep,
-      locationNonce,
-      fieldReviewRequest,
-      revealVersion,
-    });
-    // Render the detail targets before the drawer's location layout effect runs.
-    // A request that remains in props must not undo returning to the prose.
-    if (
-      (jumpStep !== undefined && jumpStep !== previousRequest.jumpStep) ||
-      (locationNonce !== undefined &&
-        locationNonce !== previousRequest.locationNonce) ||
-      (fieldReviewRequest &&
-        fieldReviewRequest !== previousRequest.fieldReviewRequest) ||
-      revealVersion !== previousRequest.revealVersion
-    )
-      setOverview(false);
-  }
   const scope =
-    !engineering && scenes.length ? (storytelling ?? {}) : undefined;
-  const overview = !!scope && showOverview;
+    !sourceStepRefs && scenes.length ? (storytelling ?? {}) : undefined;
   const lines = scope ? narrativeLines(scenes, scope, acts) : [];
   const following = new Map<number, ReactNode[]>();
   const before: ReactNode[] = [];
@@ -254,7 +214,7 @@ export function StoryScriptView({
   }
   const [locate, setLocate] = useState<string>();
   useLayoutEffect(() => {
-    if (!locate || overview) return;
+    if (!locate) return;
     const element = Array.from(
       timeline.current?.querySelectorAll<HTMLElement>(
         '[data-story-activity], [data-story-step]',
@@ -267,7 +227,7 @@ export function StoryScriptView({
     element?.scrollIntoView?.({ block: 'nearest' });
     element?.focus({ preventScroll: true });
     setLocate(undefined);
-  }, [locate, overview]);
+  }, [locate]);
   const actByStep = new Map(
     acts?.flatMap((act) => act.stepIndexes.map((step) => [step, act] as const)),
   );
@@ -406,15 +366,16 @@ export function StoryScriptView({
       />
     ));
   return (
-    <div ref={timeline} className="grid gap-3" data-story-timeline="">
+    <StoryTimeline ref={timeline}>
       {projection.provenance === 'simulation' && (
         <p className="text-sm text-muted-foreground">
           本故事包含模拟样例，不代表实际业务记录。
         </p>
       )}
       {cards()}
-      {scope && !sourceStepRefs && (
+      {scope && (
         <StoryRetelling
+          key={`${currentStep}:${revealVersion}:${fieldReviewRequest}`}
           scope={scope}
           flowId={projection.flowId}
           preview={projection.source === 'structural'}
@@ -422,12 +383,9 @@ export function StoryScriptView({
           storyMenuItems={storyMenuItems}
           onSentenceFocus={onSentenceFocus}
           lines={lines}
-          overview={overview}
-          onOverview={setOverview}
           onInteraction={onInteraction}
           onCorrect={onCorrect}
           onLocate={(line) => {
-            setOverview(false);
             if (line.scene) {
               setCollapsed(undefined);
               onActiveStep?.(line.scene.stepIndex);
@@ -436,82 +394,85 @@ export function StoryScriptView({
           }}
         />
       )}
-      {!overview && !sourceStepRefs && before}
-      {(sourceStepRefs || !overview) &&
-        scenes.map((scene, index) => {
-          const key = storyProjectionStepKey(scene);
-          if (sourceStepRefs && !sourceStepRefs.has(key)) return null;
-          const act = actByStep.get(scene.stepIndex);
-          const previousAct = actByStep.get(scenes[index - 1]?.stepIndex);
-          const open = expandedStep === scene.stepIndex;
-          const needsDecision = assumptionsByScene
-            .get(scene)
-            ?.some(({ status }) => status === 'ai_assumed');
-          return (
-            <Fragment key={key}>
-              {act && act !== previousAct && (
-                <h3 className="flex flex-wrap items-center justify-between gap-1 pt-2 text-sm font-semibold">
-                  {act.storyTitle}
-                  {act.alias && (engineering || !act.instanceLabel)
-                    ? ` [${act.alias}]`
-                    : ''}
-                  {act.instanceLabel ? ` · ${act.instanceLabel}` : ''}
-                </h3>
-              )}
-              <StoryScriptSceneCard
-                scene={scene}
-                index={index}
-                last={index === scenes.length - 1}
-                id={`${contentId}-${scene.stepIndex}`}
-                flowId={projection.flowId}
-                source={projection.source}
-                frontier={projection.prefixProgress?.frontierStepSequence}
-                current={currentStep === scene.stepIndex}
-                open={open}
-                summaryRef={
-                  activeStep === scene.stepIndex ? activeSummary : undefined
-                }
-                onToggle={() => {
-                  onInteraction?.();
-                  resetReceiptNavigation();
-                  setCollapsed(open ? scene.stepIndex : undefined);
-                  if (!open && activeStep !== scene.stepIndex)
-                    onActiveStep?.(scene.stepIndex);
-                }}
-                tracing={sceneTracing(scene, open)}
-                preview={open && !engineering ? previewReceipt : undefined}
-                stepLabel={stepLabel}
-                receiptTrace={receiptTrace}
-                assumptionCards={cards(scene)}
-                needsDecision={needsDecision}
-                disputeCount={disputeCounts?.get(scene.stepIndex)?.length}
-                diff={diff}
-                revealField={revealField}
-                onInteraction={onInteraction}
-                onOpenBusiness={onOpenBusiness}
-                onViewConcept={onViewConcept}
-                hasConceptField={hasConceptField}
-                glossaryOpen={glossaryOpen}
-                onTraceHop={onTraceHop}
-                onComment={onComment}
-                onQuestion={onQuestion}
-                onDispute={onDispute}
-                onRename={onRename}
-                engineering={engineering}
-                renderEngineering={renderEngineering}
-                stepBlockLabel={stepBlockLabel}
-                renderDiagnostics={renderDiagnostics}
-                renderDisputes={renderDisputes}
-                renderWhatIf={renderWhatIf}
-                onGapSlot={onGapSlot}
-                exampleGapRange={exampleGapRange}
-                systemFields={systemFields}
-                onSystemFieldsChange={onSystemFieldsChange}
-              />
-              {following.get(scene.stepIndex)}
-            </Fragment>
-          );
-        })}
+      {before}
+      {scenes.map((scene, index) => {
+        const key = storyProjectionStepKey(scene);
+        if (sourceStepRefs && !sourceStepRefs.has(key)) return null;
+        const act = actByStep.get(scene.stepIndex);
+        const previousAct = actByStep.get(scenes[index - 1]?.stepIndex);
+        const open = expandedStep === scene.stepIndex;
+        const needsDecision = assumptionsByScene
+          .get(scene)
+          ?.some(({ status }) => status === 'ai_assumed');
+        return (
+          <Fragment key={key}>
+            {act && act !== previousAct && (
+              <h3 className="truncate pt-2 text-sm font-semibold">
+                {act.storyTitle}
+                {act.alias && (engineering || !act.instanceLabel)
+                  ? ` [${act.alias}]`
+                  : ''}
+                {act.instanceLabel ? ` · ${act.instanceLabel}` : ''}
+              </h3>
+            )}
+            <ProjectedSceneCard
+              scene={scene}
+              index={index}
+              last={
+                index === scenes.length - 1 ||
+                actByStep.get(scenes[index + 1]?.stepIndex) !== act ||
+                !!following.get(scene.stepIndex)?.length
+              }
+              id={`${contentId}-${scene.stepIndex}`}
+              flowId={projection.flowId}
+              source={projection.source}
+              frontier={projection.prefixProgress?.frontierStepSequence}
+              current={currentStep === scene.stepIndex}
+              open={open}
+              summaryRef={
+                activeStep === scene.stepIndex ? activeSummary : undefined
+              }
+              onToggle={() => {
+                onInteraction?.();
+                resetReceiptNavigation();
+                setCollapsed(open ? scene.stepIndex : undefined);
+                if (!open && activeStep !== scene.stepIndex)
+                  onActiveStep?.(scene.stepIndex);
+              }}
+              tracing={sceneTracing(scene, open)}
+              preview={open && !engineering ? previewReceipt : undefined}
+              stepLabel={stepLabel}
+              receiptTrace={receiptTrace}
+              assumptionCards={cards(scene)}
+              needsDecision={needsDecision}
+              disputeCount={disputeCounts?.get(scene.stepIndex)?.length}
+              diff={diff}
+              revealField={revealField}
+              onInteraction={onInteraction}
+              onOpenBusiness={onOpenBusiness}
+              onViewConcept={onViewConcept}
+              hasConceptField={hasConceptField}
+              glossaryOpen={glossaryOpen}
+              onTraceHop={onTraceHop}
+              onComment={onComment}
+              onQuestion={onQuestion}
+              onDispute={onDispute}
+              onRename={onRename}
+              engineering={engineering}
+              renderEngineering={renderEngineering}
+              stepBlockLabel={stepBlockLabel}
+              renderDiagnostics={renderDiagnostics}
+              renderDisputes={renderDisputes}
+              renderWhatIf={renderWhatIf}
+              onGapSlot={onGapSlot}
+              exampleGapRange={exampleGapRange}
+              systemFields={systemFields}
+              onSystemFieldsChange={onSystemFieldsChange}
+            />
+            {following.get(scene.stepIndex)}
+          </Fragment>
+        );
+      })}
       {!!diff?.removedScenes.length && (
         <ul
           aria-label="本轮删除的步骤"
@@ -525,6 +486,6 @@ export function StoryScriptView({
           ))}
         </ul>
       )}
-    </div>
+    </StoryTimeline>
   );
 }

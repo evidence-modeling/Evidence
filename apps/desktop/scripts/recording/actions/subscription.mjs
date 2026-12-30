@@ -34,17 +34,9 @@ export async function selectJourney(d, id, title, expected) {
     journeyLinks(await readAcceptancePlan(d.workspace), id, expected),
   );
   await d.check(title, async () => {
-    await enterBusiness(d.page);
-    const rail = d.page.getByRole('region', { name: '业务故事导航' });
-    await d.click(rail.getByRole('button', { name: title, exact: true }));
-    await d.story
-      .getByRole('heading', { level: 1, name: title, exact: true })
-      .waitFor();
-    await d.story.getByRole('list', { name: '故事概览' }).waitFor();
-    await d.click(
-      d.story.getByRole('button', { name: '详细过程', exact: true }),
-    );
     await enterEngineering(d.page);
+    const rail = d.page.getByRole('region', { name: '履约详情导航' });
+    await d.click(rail.getByTitle(title, { exact: true }));
     await waitForStory(d, id, title);
     try {
       const steps = d.story.locator('[data-story-step]');

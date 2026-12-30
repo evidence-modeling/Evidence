@@ -65,8 +65,12 @@ export function StepEngineeringXRay({
   onOpenDomain,
   onOpenDiagnostics,
   onOpenDeliveryRoute,
+  operationDetails,
+  sourceValues,
   ...actions
 }: ContractFieldActions & {
+  operationDetails?: React.ReactNode;
+  sourceValues?: Record<string, unknown>;
   scene: Pick<
     StoryScene,
     'storyId' | 'stepId' | 'stepIndex' | 'stepRef' | 'engineeringXRay'
@@ -166,6 +170,14 @@ export function StepEngineeringXRay({
     ? (route?.responseFields ?? route?.outputFields ?? [])
     : undefined;
   const example = route && deliveryOccurrenceExample(route, flowId, stepRef);
+  const sourceField =
+    operationDetails && selectedField
+      ? graph?.attribute(entityId, selectedField)
+      : undefined;
+  const showSourceField =
+    sourceField &&
+    !(output ?? inputs).some(({ name }) => name === selectedField) &&
+    (isRead || !serverFields.some(({ name }) => name === selectedField));
   const xray = scene.engineeringXRay;
   const stepEntity = graph?.getEntity(entityId);
   const request =
@@ -377,7 +389,12 @@ export function StepEngineeringXRay({
               receipt={
                 boundEntityRef === entityId ? scene.documentCard : undefined
               }
-              example={example}
+              example={
+                example ??
+                (!isRead && sourceValues
+                  ? { requestBody: sourceValues, value: sourceValues }
+                  : undefined)
+              }
               graph={graph}
               entity={entity}
               onViewConcept={
@@ -394,6 +411,21 @@ export function StepEngineeringXRay({
               revision={revision}
             />
           </section>
+          {showSourceField && (
+            <div
+              tabIndex={-1}
+              data-story-field={sourceField.name}
+              aria-current="true"
+              className="rounded-md bg-accent p-2 text-xs wrap-anywhere"
+            >
+              模型字段 · {sourceField.label} <code>{sourceField.name}</code> ·{' '}
+              {sourceField.valueType}{' '}
+              {sourceValues && (
+                <code>{JSON.stringify(sourceValues[sourceField.name])}</code>
+              )}
+            </div>
+          )}
+          {operationDetails}
         </TabsContent>
         <TabsContent
           value="rules"

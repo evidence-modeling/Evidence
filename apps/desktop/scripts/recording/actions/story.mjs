@@ -17,13 +17,11 @@ export async function waitForStory(d, id, title) {
 
 export async function selectStory(d, id, title) {
   await enterEngineering(d.page);
-  const systems = d.page.getByRole('region', { name: '履约故事', exact: true });
-  await d.click(systems.getByRole('button', { name: title, exact: true }));
-  const detail = d.page.getByRole('region', { name: '履约故事详情' });
-  await detail
-    .getByRole('heading', { level: 1, name: title, exact: true })
-    .waitFor();
-  await d.click(detail.getByRole('button', { name: '详细过程', exact: true }));
+  const flows = d.page.getByRole('region', { name: '履约详情导航' });
+  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await d.click(
+    flows.getByRole('treeitem', { name: new RegExp(`^[^·]+ · ${escaped} · `) }),
+  );
   await waitForStory(d, id, title);
   await enterBusiness(d.page);
 }

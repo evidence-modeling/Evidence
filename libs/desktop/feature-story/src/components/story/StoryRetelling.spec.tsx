@@ -55,7 +55,7 @@ it('retells old stories, limits confirmation to one workspace and invalidates ch
   expect(onCompare).toHaveBeenCalledOnce();
 });
 
-it('lets a reviewer jump back from the outcome to amend the opening activity', () => {
+it('lets a reviewer jump back from the outcome to amend the opening activity', async () => {
   const onCorrect = vi.fn(async () => true);
   const onCompare = vi.fn();
   const trial = {
@@ -97,6 +97,9 @@ it('lets a reviewer jump back from the outcome to amend the opening activity', (
     target: { value: '可预订日期' },
   });
   click('保存纠正');
+  expect(
+    await panel().findByRole('button', { name: '这里不对' }),
+  ).toBeVisible();
   expect(onCorrect).toHaveBeenCalledWith({
     activity: { ...trial, workObject: '可预订日期' },
   });

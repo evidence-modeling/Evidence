@@ -110,11 +110,6 @@ export async function showStoryDetails() {
   );
   const endRetelling = reading.queryByRole('button', { name: '结束复述' });
   if (endRetelling) fireEvent.click(endRetelling);
-  const operations = await reading.findByText('故事操作', {
-    selector: 'summary',
-  });
-  if (!operations.closest('details')?.open) fireEvent.click(operations);
-  fireEvent.click(reading.getByRole('button', { name: '详细过程' }));
   return story;
 }
 

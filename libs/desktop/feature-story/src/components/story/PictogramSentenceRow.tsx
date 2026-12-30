@@ -16,6 +16,8 @@ import { SemanticTermChip, type RenameSemanticTerm } from './SemanticTermChip';
 
 export function PictogramSentenceRow({
   scene,
+  label,
+  current,
   open,
   contentId,
   needsDecision,
@@ -29,6 +31,8 @@ export function PictogramSentenceRow({
   engineering = false,
 }: {
   scene: StoryScene;
+  label?: string;
+  current?: boolean;
   open: boolean;
   contentId: string;
   needsDecision?: boolean;
@@ -50,7 +54,8 @@ export function PictogramSentenceRow({
       <button
         ref={buttonRef}
         type="button"
-        aria-label={storyStepHeading(scene, engineering)}
+        aria-label={label ?? storyStepHeading(scene, engineering)}
+        aria-current={current ? 'step' : undefined}
         aria-describedby={provenanceId}
         data-story-step-toggle=""
         aria-expanded={open}
