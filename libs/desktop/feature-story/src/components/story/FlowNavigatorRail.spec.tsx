@@ -635,7 +635,7 @@ describe('FlowNavigatorRail', () => {
     );
   });
 
-  it('groups consecutive scenes into numbered sections and keeps narrative-only sections reachable', () => {
+  function sourceNavigationFixture() {
     const graph = createDesktopStoryFixture().stories[0]!;
     const set: StorySet = {
       businessStories: [
@@ -706,10 +706,22 @@ describe('FlowNavigatorRail', () => {
               activity: '下单',
               evidenceRef: 'contract',
             },
+            {
+              operation: 'issue',
+              id: 'confirm',
+              actorRef: 'seller',
+              activity: '确认订单',
+              evidenceRef: 'receipt',
+            },
           ],
         },
       ],
     };
+    return { graph, set };
+  }
+
+  it('groups consecutive scenes into numbered sections and keeps narrative-only sections reachable', () => {
+    const { graph, set } = sourceNavigationFixture();
     const open = vi.fn(() => true);
     const sources = {
       set,
@@ -759,6 +771,111 @@ describe('FlowNavigatorRail', () => {
     );
     expect(props.onSelectFlow).toHaveBeenCalledWith(graph.id);
     expect(engineering.queryByText(/查阅故事|端到端旅程/)).toBeNull();
+  });
+
+  it('selects canonical system steps once and reopens the destination after collapsing all', () => {
+    const { graph, set } = sourceNavigationFixture();
+    const domain = set.domainStories[0]!;
+    const fulfillment = set.fulfillmentStories[0]!;
+    const open = vi.fn(() => true);
+    const props = {
+      engineering: true,
+      stories: [graph],
+      selectedStoryId: graph.id,
+      onSelectFlow: vi.fn(),
+      onPreviewStep: vi.fn(),
+      activeStep: 1,
+      searchIndex: buildStorySearchIndex({
+        sources: set,
+        engineering: true,
+        records: createWorkspaceSearchRecords(
+          createDomainGraph(createDesktopStoryFixture()),
+          [storyFlow(graph.id)],
+        ),
+        progress: new Map(),
+        diagnostics: new Map(),
+        inbox: [],
+        contexts: new Map(),
+      }),
+    };
+    const { rerender } = render(
+      <FlowNavigatorRail {...props} sources={{ set, open, current: domain }} />,
+    );
+    const rail = within(screen.getByRole('complementary', { name: '业务流' }));
+    const domainRow = rail.getByRole('button', {
+      name: domain.title,
+      expanded: true,
+      current: 'page',
+    });
+    const fulfillmentRow = rail.getByRole('button', {
+      name: fulfillment.title,
+      expanded: false,
+    });
+    fireEvent.click(rail.getByRole('button', { name: '01 查询顾客' }));
+    expect(open).toHaveBeenCalledWith(domain.id, undefined, 'customer#find');
+    rerender(
+      <FlowNavigatorRail
+        {...props}
+        sources={{ set, open, current: domain, stepRef: 'customer#find' }}
+      />,
+    );
+    expect(domainRow).not.toHaveAttribute('aria-current');
+    expect(rail.getByRole('button', { current: 'step' })).toHaveAccessibleName(
+      '01 查询顾客',
+    );
+    expect(rail.queryByRole('region', { name: '当前流程步骤' })).toBeNull();
+    fireEvent.click(rail.getByRole('button', { name: '折叠全部' }));
+    expect(domainRow).toHaveAttribute('aria-expanded', 'false');
+    expect(rail.queryByRole('list', { name: '故事步骤' })).toBeNull();
+    fireEvent.click(fulfillmentRow);
+    expect(open).toHaveBeenLastCalledWith(fulfillment.id);
+    const sources = { set, open, current: fulfillment };
+    rerender(<FlowNavigatorRail {...props} sources={sources} />);
+    expect(fulfillmentRow).toHaveAttribute('aria-expanded', 'true');
+    const stepRef = `${fulfillment.id}#confirm`;
+    fireEvent.click(rail.getByRole('button', { name: '02 确认订单' }));
+    expect(open).toHaveBeenLastCalledWith(fulfillment.id, undefined, stepRef);
+    rerender(
+      <FlowNavigatorRail {...props} sources={{ ...sources, stepRef }} />,
+    );
+    expect(rail.getByRole('button', { current: 'step' })).toHaveAccessibleName(
+      '02 确认订单',
+    );
+    fireEvent.click(fulfillmentRow);
+    expect(fulfillmentRow).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(fulfillmentRow);
+    expect(fulfillmentRow).toHaveAttribute('aria-expanded', 'true');
+    expect(open).toHaveBeenCalledTimes(3);
+    expect(props.onSelectFlow).not.toHaveBeenCalled();
+    fireEvent.click(rail.getByRole('button', { name: '展开全部' }));
+    expect(rail.getAllByRole('list', { name: '故事步骤' })).toHaveLength(2);
+    expect(rail.getByRole('button', { current: 'step' })).toHaveAccessibleName(
+      '02 确认订单',
+    );
+    rerender(
+      <FlowNavigatorRail
+        {...props}
+        sources={{ ...sources, stepRef }}
+        focusedReading
+      />,
+    );
+    fireEvent.click(rail.getByRole('button', { name: '01 下单' }));
+    expect(open).toHaveBeenLastCalledWith(
+      fulfillment.id,
+      undefined,
+      `${fulfillment.id}#sign`,
+    );
+    rerender(
+      <FlowNavigatorRail
+        {...props}
+        engineering={false}
+        sources={{ ...sources, stepRef }}
+        focusedReading
+      />,
+    );
+    expect(screen.queryByText(fulfillment.title)).toBeNull();
+    expect(screen.queryByRole('list', { name: '故事步骤' })).toBeNull();
+    expect(screen.getByRole('list', { name: '故事分幕' })).toBeVisible();
   });
 
   it('navigates from a narrative match and clears the search only after opening', () => {

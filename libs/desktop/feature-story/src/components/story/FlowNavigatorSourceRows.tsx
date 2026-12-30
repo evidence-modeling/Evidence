@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { cn, DisclosureContent } from '@evidence/desktop-ui-kit';
 import {
@@ -15,11 +15,12 @@ import {
   rowClass,
   selectionClass,
 } from './flowNavigatorRailStyles';
-import type { FlowNavigatorDisclosure } from './FlowNavigatorStoryTree';
+
+type SourceStory = BusinessStory | DomainStory | FulfillmentStory;
 
 export type NavigatorSources = {
   set: StorySet;
-  current?: BusinessStory | DomainStory | FulfillmentStory;
+  current?: SourceStory;
   sectionId?: string;
   stepRef?: string;
   open: (id: string, sectionId?: string, stepRef?: string) => boolean;
@@ -29,32 +30,30 @@ export function FlowNavigatorSections({
   story,
   sources,
 }: {
-  story: BusinessStory | DomainStory | FulfillmentStory;
+  story: SourceStory;
   sources: NavigatorSources;
 }) {
   const business = story.type === 'business_story';
-  const items = business
-    ? businessSections(story)
-    : story.steps.map((step) => ({
-        sectionId: canonicalStepRef(story.id, step.id),
-        title: step.activity,
-      }));
+  const items = business ? businessSections(story) : story.steps;
+  const activeKey = business
+    ? (sources.sectionId ?? story.scenes[0]?.sectionId)
+    : sources.stepRef;
   const selected = sources.current?.id === story.id;
-  const activeSection = selected
-    ? business
-      ? (sources.sectionId ?? items[0]?.sectionId)
-      : sources.stepRef
-    : undefined;
   return (
     <ol
       aria-label={business ? '故事分幕' : '故事步骤'}
       className="ms-4 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 border-s border-border ps-1.5"
     >
-      {items.map(({ sectionId, title }, index) => {
-        const active = sectionId === activeSection;
+      {items.map((item, index) => {
+        const section = 'sectionId' in item;
+        const key = section
+          ? item.sectionId
+          : canonicalStepRef(story.id, item.id);
+        const title = section ? item.title : item.activity;
+        const active = selected && key === activeKey;
         const number = String(index + 1).padStart(2, '0');
         return (
-          <li key={sectionId}>
+          <li key={key}>
             <button
               type="button"
               data-navigator-step=""
@@ -67,9 +66,9 @@ export function FlowNavigatorSections({
               aria-label={`${number} ${title}`}
               title={title}
               onClick={() =>
-                business
-                  ? sources.open(story.id, sectionId)
-                  : sources.open(story.id, undefined, sectionId)
+                section
+                  ? sources.open(story.id, key)
+                  : sources.open(story.id, undefined, key)
               }
             >
               <span className="shrink-0 text-[11px] tabular-nums">
@@ -84,51 +83,37 @@ export function FlowNavigatorSections({
   );
 }
 
-function BusinessRow({
+function SourceRow({
   story,
   sources,
-  disclosure,
+  expanded,
+  onToggleCurrent,
 }: {
-  story: BusinessStory;
+  story: SourceStory;
   sources: NavigatorSources;
-  disclosure?: FlowNavigatorDisclosure;
+  expanded: boolean;
+  onToggleCurrent: () => void;
 }) {
   const sectionListId = useId();
   const selected = sources.current?.id === story.id;
-  const [toggle, setToggle] = useState<{
-    disclosure?: FlowNavigatorDisclosure;
-    open: boolean;
-    sectionId?: string;
-  }>();
-  const expanded =
+  const current =
     selected &&
-    toggle &&
-    toggle.disclosure === disclosure &&
-    toggle.sectionId === sources.sectionId
-      ? toggle.open
-      : (disclosure?.expanded ?? selected);
+    (!expanded || (story.type !== 'business_story' && !sources.stepRef));
   return (
     <li>
       <button
         type="button"
         className={cn(
           rowClass,
-          'flex min-h-9 items-center gap-2 text-[13px]',
+          'flex min-h-9 items-center gap-2 border border-transparent text-[13px]',
           selected && 'font-semibold',
+          current && selectionClass,
         )}
         title={story.title}
+        aria-current={current ? 'page' : undefined}
         aria-expanded={expanded}
         aria-controls={sectionListId}
-        onClick={() => {
-          if (selected)
-            setToggle({
-              disclosure,
-              sectionId: sources.sectionId,
-              open: !expanded,
-            });
-          else if (sources.open(story.id))
-            setToggle({ disclosure, open: true });
-        }}
+        onClick={selected ? onToggleCurrent : () => sources.open(story.id)}
       >
         <ChevronRight
           className={cn(chevronClass, expanded && 'rotate-90')}
@@ -136,7 +121,7 @@ function BusinessRow({
         />
         <span className="min-w-0 truncate">{story.title}</span>
       </button>
-      <DisclosureContent id={sectionListId} open={expanded}>
+      <DisclosureContent id={sectionListId} open={expanded} unmount>
         <FlowNavigatorSections story={story} sources={sources} />
       </DisclosureContent>
     </li>
@@ -149,65 +134,47 @@ export function FlowNavigatorSourceRows({
   domains,
   fulfillments,
   engineering,
-  disclosure,
+  expandAll,
+  currentExpanded,
+  onToggleCurrent,
 }: {
   sources: NavigatorSources;
   business: readonly BusinessStory[];
   domains: readonly DomainStory[];
   fulfillments: readonly FulfillmentStory[];
   engineering: boolean;
-  disclosure?: FlowNavigatorDisclosure;
+  expandAll: boolean;
+  currentExpanded: boolean;
+  onToggleCurrent: () => void;
 }) {
-  const systems = (
+  const group = (
     heading: string,
-    stories: readonly (DomainStory | FulfillmentStory)[],
+    stories: readonly SourceStory[],
+    label = heading,
   ) =>
     stories.length > 0 && (
-      <section aria-label={heading}>
-        <h3 className={headingClass}>{heading}</h3>
+      <section aria-label={label}>
+        {engineering && <h3 className={headingClass}>{heading}</h3>}
         <ul>
-          {stories.map(({ id, title }) => {
-            const selected = sources.current?.id === id;
-            return (
-              <li key={id}>
-                <button
-                  type="button"
-                  className={cn(
-                    rowClass,
-                    'block min-h-8 truncate border border-transparent',
-                    selected && selectionClass,
-                  )}
-                  title={title}
-                  aria-current={selected ? 'page' : undefined}
-                  onClick={() => sources.open(id)}
-                >
-                  {title}
-                </button>
-              </li>
-            );
-          })}
+          {stories.map((story) => (
+            <SourceRow
+              key={story.id}
+              story={story}
+              sources={sources}
+              expanded={
+                sources.current?.id === story.id ? currentExpanded : expandAll
+              }
+              onToggleCurrent={onToggleCurrent}
+            />
+          ))}
         </ul>
       </section>
     );
   return (
     <>
-      {business.length > 0 && (
-        <section aria-label="业务故事导航">
-          {engineering && <h3 className={headingClass}>业务故事</h3>}
-          <ul>
-            {business.map((story) => (
-              <BusinessRow
-                key={story.id}
-                story={story}
-                sources={sources}
-                disclosure={disclosure}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
-      {systems('领域故事', domains)}
-      {systems('履约故事', fulfillments)}
+      {group('业务故事', business, '业务故事导航')}
+      {group('领域故事', domains)}
+      {group('履约故事', fulfillments)}
     </>
   );
 }

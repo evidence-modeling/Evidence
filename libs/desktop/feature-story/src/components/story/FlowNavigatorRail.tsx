@@ -152,6 +152,27 @@ export function FlowNavigatorRail({
   ...controls
 }: FlowNavigatorRailProps) {
   const [disclosure, setDisclosure] = useState<FlowNavigatorDisclosure>();
+  const currentSource =
+    engineering || sources?.current?.type === 'business_story'
+      ? sources?.current
+      : undefined;
+  const selectedStoryId = currentSource ? null : controls.selectedStoryId;
+  const sourcePosition = currentSource && {
+    id: currentSource.id,
+    key:
+      currentSource.type === 'business_story'
+        ? sources?.sectionId
+        : sources?.stepRef,
+  };
+  const [collapsedSource, setCollapsedSource] =
+    useState<typeof sourcePosition>();
+  // A fold applies only to the reading position where it was requested.
+  if (
+    collapsedSource &&
+    (collapsedSource.id !== sourcePosition?.id ||
+      collapsedSource.key !== sourcePosition?.key)
+  )
+    setCollapsedSource(undefined);
   const [inboxCollapseCount, setInboxCollapseCount] = useState(0);
   const [contextOverrides, setContextOverrides] = useState(
     new Map<string, boolean>(),
@@ -186,16 +207,18 @@ export function FlowNavigatorRail({
   const { filter: browseFilter } = search.controls;
   const steps = useMemo(
     () =>
-      searchIndex.filter(
-        ({ step, destination }) =>
-          step &&
-          destination.kind === 'flow' &&
-          destination.location.flowId === controls.selectedStoryId &&
-          !destination.location.fieldName &&
-          !destination.location.engineering &&
-          !destination.location.item,
-      ),
-    [searchIndex, controls.selectedStoryId],
+      selectedStoryId === null
+        ? noResults
+        : searchIndex.filter(
+            ({ step, destination }) =>
+              step &&
+              destination.kind === 'flow' &&
+              destination.location.flowId === selectedStoryId &&
+              !destination.location.fieldName &&
+              !destination.location.engineering &&
+              !destination.location.item,
+          ),
+    [searchIndex, selectedStoryId],
   );
   const favoriteRows = searchIndex.filter(
     ({ destination, type, breach }) =>
@@ -249,7 +272,6 @@ export function FlowNavigatorRail({
     }
     return counts;
   }, [coverage, engineering]);
-  const selectedStoryId = controls.selectedStoryId;
   const byContext = useMemo(() => {
     const byContext = new Map<string, FlowNavigatorTreeRow[]>();
     if (browseFilter === 'business' || browseFilter === 'domain')
@@ -294,7 +316,7 @@ export function FlowNavigatorRail({
   const followSelection =
     !location || location.source === 'initial' || location.source === 'tree';
   const currentJourney = journeys.find(
-    ({ flowId }) => flowId === controls.selectedStoryId,
+    ({ flowId }) => flowId === selectedStoryId,
   );
   const currentStep =
     activeStep == null
@@ -374,13 +396,14 @@ export function FlowNavigatorRail({
     );
   };
   const renderSteps = (id: string) =>
-    controls.selectedStoryId === id &&
+    selectedStoryId === id &&
     (disclosure?.expanded !== false || reopened === id)
       ? selectedSteps
       : null;
   const toggleAll = () => {
     const expanded = disclosure?.expanded === false;
     setDisclosure({ expanded });
+    setCollapsedSource(expanded ? undefined : sourcePosition);
     setContextOverrides(new Map());
     setJourneyOverrides(new Map());
     setReopened(undefined);
@@ -406,16 +429,17 @@ export function FlowNavigatorRail({
   }, [
     activeStep,
     selectedStoryId,
-    sources?.current?.id,
+    currentSource?.id,
     sources?.sectionId,
     sources?.stepRef,
+    collapsedSource,
     focusedReading,
     showingResults,
     contextOverrides,
     journeyOverrides,
   ]);
   const currentTitle =
-    sources?.current?.title ??
+    currentSource?.title ??
     (engineering ? (currentJourney?.flowTitle ?? steps[0]?.group) : undefined);
   const Rail = engineering ? 'aside' : 'nav';
   const railLabel = engineering ? '业务流' : '业务故事';
@@ -440,8 +464,8 @@ export function FlowNavigatorRail({
           <h2 className="px-2 py-3 text-sm font-semibold wrap-anywhere">
             {currentTitle}
           </h2>
-          {sources?.current ? (
-            <FlowNavigatorSections story={sources.current} sources={sources} />
+          {sources && currentSource ? (
+            <FlowNavigatorSections story={currentSource} sources={sources} />
           ) : currentJourney ? (
             renderActs(currentJourney)
           ) : (
@@ -572,7 +596,11 @@ export function FlowNavigatorRail({
               domains={domains}
               fulfillments={fulfillments}
               engineering={engineering}
-              disclosure={disclosure}
+              expandAll={disclosure?.expanded === true}
+              currentExpanded={!collapsedSource}
+              onToggleCurrent={() =>
+                setCollapsedSource(collapsedSource ? undefined : sourcePosition)
+              }
             />
           )}
           {engineering && favoritesSection}
@@ -581,7 +609,7 @@ export function FlowNavigatorRail({
               <h3 className={headingClass}>履约详情</h3>
               <FlowNavigatorJourneyRows
                 journeys={visibleJourneys}
-                selectedStoryId={controls.selectedStoryId}
+                selectedStoryId={selectedStoryId}
                 onSelectFlow={(id) => {
                   setReopened(id);
                   controls.onSelectFlow(id);
@@ -604,7 +632,7 @@ export function FlowNavigatorRail({
                 contextOverrides={contextOverrides}
                 onContextToggle={onContextToggle}
                 disclosure={disclosure}
-                selectedStoryId={controls.selectedStoryId}
+                selectedStoryId={selectedStoryId}
                 onSelectFlow={controls.onSelectFlow}
                 selectedSteps={selectedSteps}
                 coverage={countsByFlow}
@@ -631,7 +659,7 @@ export function FlowNavigatorRail({
                       'flex items-center gap-2 aria-pressed:bg-accent',
                     )}
                     title={trace.flowTitle}
-                    aria-pressed={controls.selectedStoryId === trace.flowId}
+                    aria-pressed={selectedStoryId === trace.flowId}
                     onClick={() => {
                       setReopened(trace.flowId);
                       controls.onSelectFlow(trace.flowId);
