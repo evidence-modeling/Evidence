@@ -42,7 +42,7 @@ if (import.meta.main) {
         name: '业务原文',
         exact: true,
       });
-      const start = button(dashboard, '帮我整理');
+      const start = button(dashboard, '整理成业务故事');
       await input.waitFor();
       const opening = direct(dashboard);
       await opening.take(scene.cues[0], async () => {

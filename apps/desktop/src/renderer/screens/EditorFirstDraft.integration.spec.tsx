@@ -88,7 +88,10 @@ async function openDraft(
   await readyCanvas();
   const send = async (text: string) => {
     const expected = modeling.starts.length + 1;
-    const inBusiness = !screen.queryByRole('button', { name: '返回业务视角' });
+    const inBusiness = screen.queryByRole('radio', {
+      name: '业务视角',
+      checked: true,
+    });
     await showEngineering();
     const composer = within(screen.getByRole('region', { name: 'AI 指令' }));
     fireEvent.click(composer.getByRole('radio', { name: '编辑模型' }));

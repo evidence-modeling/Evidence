@@ -7,7 +7,7 @@ import {
   waitForDeliveryCheck,
   enterEngineering,
   withDesktop,
-  workbenchAction,
+  deliveryButton,
 } from '../runtime/desktop.mjs';
 import { director } from '../runtime/director.mjs';
 import { createRun, summary } from '../runtime/manifest.mjs';
@@ -231,7 +231,7 @@ try {
       ])
         assert(m.journeys.includes(id));
       for (const j of selected) await selectJourney(d, j.id, j.title, {});
-      await (await workbenchAction(page, '交付 · 模型检查通过')).click();
+      await deliveryButton(page, '交付 · 模型检查通过').click();
       await page
         .getByRole('dialog', { name: '交付中心', exact: true })
         .waitFor();

@@ -12,7 +12,7 @@ function resize(width: number) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('useWorkspaceLayoutState', () => {
-  it('defaults to two business panes and keeps each lens’s explicit graph choice', () => {
+  it('keeps the graph closed or open across both lenses', () => {
     resize(1440);
     const { result, rerender } = renderHook(
       ({ lens }: { lens: WorkbenchLens }) => useWorkspaceLayoutState(lens),
@@ -21,16 +21,13 @@ describe('useWorkspaceLayoutState', () => {
     expect(result.current.sidebarDocked).toBe(true);
     expect(result.current.companionGraphOpen).toBe(false);
     rerender({ lens: 'engineering' });
+    expect(result.current.companionGraphOpen).toBe(false);
+    act(result.current.openCompanionGraph);
+    rerender({ lens: 'business' });
     expect(result.current.companionDocked).toBe(true);
     act(result.current.toggleCompanionGraph);
-    expect(result.current.companionGraphOpen).toBe(false);
-    rerender({ lens: 'business' });
-    act(result.current.openCompanionGraph);
-    expect(result.current.companionDocked).toBe(true);
     rerender({ lens: 'engineering' });
     expect(result.current.companionGraphOpen).toBe(false);
-    rerender({ lens: 'business' });
-    expect(result.current.companionDocked).toBe(true);
   });
 
   it('opens a narrow business graph temporarily without changing the docked layout', () => {
@@ -67,7 +64,9 @@ describe('useWorkspaceLayoutState', () => {
   );
   it('releases the companion graph before navigation and restores pinned widths', () => {
     resize(1180);
-    const { result } = renderHook(() => useWorkspaceLayoutState('engineering'));
+    const { result } = renderHook(() =>
+      useWorkspaceLayoutState('engineering', false, 'engineering'),
+    );
     expect(result.current.companionDocked).toBe(true);
     expect(result.current.sidebarDocked).toBe(true);
     act(() => result.current.setCompanionWidth(390));
@@ -94,7 +93,9 @@ describe('useWorkspaceLayoutState', () => {
 
   it('temporarily narrows the navigator without losing custom widths or reopening a hidden graph', () => {
     resize(1440);
-    const { result } = renderHook(() => useWorkspaceLayoutState('engineering'));
+    const { result } = renderHook(() =>
+      useWorkspaceLayoutState('engineering', false, 'engineering'),
+    );
     act(() => result.current.setNavigatorWidth(342));
     act(result.current.toggleCompanionGraph);
     act(result.current.toggleFocusedReading);
@@ -108,7 +109,9 @@ describe('useWorkspaceLayoutState', () => {
 
   it('keeps an explicitly closed pane closed after narrow layout', () => {
     resize(1440);
-    const { result } = renderHook(() => useWorkspaceLayoutState('engineering'));
+    const { result } = renderHook(() =>
+      useWorkspaceLayoutState('engineering', false, 'engineering'),
+    );
     act(result.current.toggleCompanionGraph);
     resize(390);
     act(result.current.openCompanionGraph);

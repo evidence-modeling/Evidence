@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { focusStep, waitForStory } from './story.mjs';
-import { enterEngineering, workbenchAction } from '../runtime/desktop.mjs';
+import { deliveryButton, enterEngineering } from '../runtime/desktop.mjs';
 export { cuesFor } from './enterprise-cues.mjs';
 
 const parents = {
@@ -48,7 +48,7 @@ export async function ready(d) {
 
 async function synchronized(d) {
   await d.check('交付中心已同步', async () => {
-    await d.click(await workbenchAction(d.page, /^交付/));
+    await d.click(deliveryButton(d.page));
     const status = d.page.getByRole('button', { name: /^交付状态，/ });
     await status.waitFor({ timeout: 30000 });
     try {

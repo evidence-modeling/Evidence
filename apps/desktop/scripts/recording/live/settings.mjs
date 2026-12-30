@@ -6,7 +6,7 @@ export const button = (page, name) =>
 // Only called with a fresh withDesktop profile. The built-in loopback provider
 // requires no user credentials. Do not run a billed connection test.
 export async function configure(dashboard, modelId = model) {
-  await button(dashboard, '立即配置').click();
+  await button(dashboard, '配置 AI').click();
   const dialog = dashboard.getByRole('dialog', { name: '设置', exact: true });
   await button(dialog, '添加自定义端点').click();
   await dialog.getByLabel('提供商 ID').fill('magpie');

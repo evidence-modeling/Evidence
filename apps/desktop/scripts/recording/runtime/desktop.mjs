@@ -105,14 +105,13 @@ export async function workbenchAction(page, name) {
   return page.getByRole('menuitem', { name, exact: true });
 }
 
-export async function waitForDeliveryCheck(page, timeout) {
-  const status = await workbenchAction(page, '交付 · 模型检查通过');
-  try {
-    await status.waitFor({ timeout });
-  } finally {
-    await page.keyboard.press('Escape');
-    await page.getByRole('menu').waitFor({ state: 'hidden' });
-  }
+export const deliveryButton = (page, name = /^交付/) =>
+  page
+    .getByRole('banner', { name: '工作台顶栏', exact: true })
+    .getByRole('button', { name, exact: true });
+
+export function waitForDeliveryCheck(page, timeout) {
+  return deliveryButton(page, '交付 · 模型检查通过').waitFor({ timeout });
 }
 
 export const workbenchLens = (page, lens) =>
@@ -124,7 +123,7 @@ export async function enterEngineering(page) {
       .or(workbenchLens(page, 'engineering'))
       .getAttribute('data-workbench-lens')) === 'business'
   ) {
-    await (await workbenchAction(page, '工程视角')).click();
+    await page.getByRole('radio', { name: '工程视角', exact: true }).click();
     await workbenchLens(page, 'engineering').waitFor();
   }
 }
@@ -135,9 +134,7 @@ export async function enterBusiness(page) {
       .or(workbenchLens(page, 'engineering'))
       .getAttribute('data-workbench-lens')) === 'engineering'
   ) {
-    await page
-      .getByRole('button', { name: '返回业务视角', exact: true })
-      .click();
+    await page.getByRole('radio', { name: '业务视角', exact: true }).click();
     await workbenchLens(page, 'business').waitFor();
   }
 }

@@ -312,12 +312,8 @@ async function checkAssumptionMotion(editor, context) {
   const review = page.getByRole('region', { name: '业务故事', exact: true });
   const assumption = review.getByRole('article', { name: '现付不计折扣' });
   const topBar = page.getByRole('banner', { name: '工作台顶栏' });
-  const more = topBar.getByRole('button', {
-    name: '更多工作台操作',
-    exact: true,
-  });
-  const pending = page.getByRole('menuitem', { name: '待确认 1', exact: true });
-  const blockedDelivery = page.getByRole('menuitem', {
+  const pending = topBar.getByRole('button', { name: '待确认 1', exact: true });
+  const blockedDelivery = topBar.getByRole('button', {
     name: /^交付 · [1-9]\d* 项阻断$/,
   });
   const disclosure = inbox
@@ -326,10 +322,9 @@ async function checkAssumptionMotion(editor, context) {
   for (const reducedMotion of ['no-preference', 'reduce']) {
     await page.emulateMedia({ reducedMotion });
     await enterEngineering(page);
-    await more.click();
     await blockedDelivery.waitFor();
     await pending.click();
-    // Locating an assumption routes to business after the menu closes.
+    // Locating an assumption routes to business.
     // Wait for that navigation before returning to the engineering inbox.
     await page.locator('[data-workbench-lens="business"]').waitFor();
     const confirm = assumption.getByRole('button', { name: '沿用当前口径' });
@@ -376,9 +371,7 @@ async function checkAssumptionMotion(editor, context) {
         { state: 'closed', duration: '0.16s, 0.16s' },
       );
     await inbox.getByText('暂无待确认项').waitFor();
-    await more.click();
     assert.equal(await pending.count(), 0);
-    await page.keyboard.press('Escape');
     const confirmed = review.getByRole('button', { name: /已审阅 1\/1/ });
     await confirmed.waitFor();
     if (reducedMotion === 'reduce') {
@@ -697,7 +690,9 @@ async function run() {
   );
   assert.equal(
     await topBar
-      .getByRole('button', { name: /待确认|待拍板|模型检查|重新检查|建模任务/ })
+      .getByRole('button', {
+        name: /^(待确认|待拍板|模型检查|重新检查|建模任务)/,
+      })
       .count(),
     0,
   );
@@ -827,9 +822,9 @@ async function run() {
   );
   const preflight = deliveryView.getByRole('region', { name: '交付前检查' });
   await preflight.waitFor();
-  const blocked = (await preflight.getByRole('status').textContent()).match(
-    /^(\d+) 项阻断交付$/,
-  );
+  const verdict = await preflight.getByRole('status').innerText();
+  assert.match(verdict, /全项目[\s\S]*交付产物[\s\S]*服务实测/);
+  const blocked = verdict.match(/(\d+) 项阻断/);
   if (blocked)
     await topBar
       .getByRole('button', {
@@ -866,6 +861,8 @@ async function run() {
       .evaluate((element) => document.activeElement === element),
   );
   await enterEngineering(editor);
+  assert.equal(await companion.getAttribute('data-state'), 'closed');
+  await toggleCompanion('展开伴随图');
   await canvasTools.waitFor();
   assert.equal(await selection.getAttribute('aria-pressed'), 'true');
   assert.equal(
@@ -887,7 +884,7 @@ async function run() {
     if (questionsOnly) await checkQuestions(editor, context, temp, questions);
     else {
       await enterBusiness(editor);
-      await toggleCompanion('展开伴随图');
+      await canvasTools.waitFor();
       try {
         await checkMotion(editor);
       } catch (error) {

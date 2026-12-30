@@ -6,6 +6,7 @@ import {
   treeDigest,
 } from '../scripts/recording/runtime/workspace.mjs';
 import {
+  deliveryButton,
   enterBusiness,
   enterEngineering,
   showStoryDetails,
@@ -207,7 +208,7 @@ export async function checkDraft(dashboard, context) {
   ]) {
     await dashboard.setViewportSize({ width, height });
     const project = dashboard.getByRole('button', { name: '打开本地项目' });
-    const draft = dashboard.getByRole('button', { name: '帮我整理' });
+    const draft = dashboard.getByRole('button', { name: '带入工作台' });
     assert(await project.getAttribute('aria-keyshortcuts'));
     assert(await draft.isDisabled());
     const medium = await checkControl(project, 'md');
@@ -241,7 +242,7 @@ export async function checkDraft(dashboard, context) {
     pressed: false,
   });
   await keepOpen.waitFor();
-  const open = dashboard.getByRole('button', { name: '帮我整理' });
+  const open = dashboard.getByRole('button', { name: '带入工作台' });
   await open.waitFor();
   assert(await open.isDisabled());
   await dashboard.getByRole('button', { name: '软件采购开通' }).click();
@@ -551,8 +552,8 @@ export async function checkDirectOrder(editor, context, temp) {
     .getByRole('region', { name: '待确认收件箱' })
     .getByText('暂无待确认项')
     .waitFor();
-  const openDelivery = async () =>
-    (await workbenchAction(page, '交付 · 模型检查通过')).click();
+  const openDelivery = () =>
+    deliveryButton(page, '交付 · 模型检查通过').click();
   await checkControl(workbenchMenu(page), 'sm', true);
   await enterBusiness(page);
   await showStoryDetails(page);
@@ -1128,8 +1129,8 @@ export async function checkBreakpoints(editor) {
         .waitFor();
       assert.deepEqual(await bounds(), before);
     }
-    const trigger = workbenchMenu(editor);
-    await (await workbenchAction(editor, /^交付/)).click();
+    const trigger = deliveryButton(editor);
+    await trigger.click();
     await sheet.waitFor();
     await sheet
       .getByRole('button', { name: '交付前检查', expanded: true })
@@ -1396,10 +1397,10 @@ export async function checkQuestions(editor, context, temp, requests) {
   const send = composer.getByRole('button', { name: '发送', exact: true });
   await composer.getByRole('button', { name: '展开对话', exact: true }).click();
   await thread.waitFor();
-  assert.equal(
-    await composer.getByRole('radio', { name: /仅讨论|编辑模型/ }).count(),
-    0,
-  );
+  await composer
+    .getByRole('radio', { name: '先讨论', checked: true })
+    .waitFor();
+  await composer.getByRole('radio', { name: '提出修改' }).waitFor();
   assert.equal(
     await page.getByPlaceholder('继续讲，或者告诉我哪里不对…').count(),
     1,

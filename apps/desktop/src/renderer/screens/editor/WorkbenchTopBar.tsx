@@ -1,13 +1,10 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  BookOpen,
   ChevronDown,
   CircleHelp,
-  CodeXml,
   Ellipsis,
   FolderOpen,
   Network,
-  Package,
   PanelLeft,
   Presentation,
   Search,
@@ -22,6 +19,9 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  Kbd,
+  ToggleGroup,
+  ToggleGroupItem,
   toast,
 } from '@evidence/desktop-ui-kit';
 import type { CommandItem } from '../../state/commandRegistry';
@@ -69,6 +69,14 @@ export const WorkbenchTopBar = ({
   const deliveryLabel = deliveryStatus ? `交付 · ${deliveryStatus}` : '交付';
   const [saving, setSaving] = useState(false);
   const moreTrigger = useRef<HTMLButtonElement>(null);
+  const lenses = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (lenses.current?.contains(document.activeElement)) {
+      lenses.current
+        .querySelector<HTMLButtonElement>('[aria-checked="true"]')
+        ?.focus({ preventScroll: true });
+    }
+  }, [surfaces.canvasLens]);
   const menuAction = useRef<() => void>(undefined);
 
   // Start the action after the menu has relinquished focus. Dialogs and
@@ -98,7 +106,6 @@ export const WorkbenchTopBar = ({
     }
   };
   const { layout } = surfaces;
-  const engineering = surfaces.canvasLens === 'engineering';
   const isMac = window.evidenceAPI.system.platform === 'darwin';
   return (
     <header
@@ -115,11 +122,11 @@ export const WorkbenchTopBar = ({
           return;
         void window.evidenceAPI.system.toggleWindowMaximize();
       }}
-      className="evidence-drag-region flex min-h-topbar-height shrink-0 items-center gap-x-3 border-b border-border bg-surface px-2 @min-[760px]/workspace:px-[18px]"
+      className="evidence-drag-region flex min-h-topbar-height shrink-0 items-center justify-between gap-x-1 border-b border-border bg-surface px-2 @max-[620px]/workspace:flex-wrap @max-[620px]/workspace:gap-y-1 @max-[620px]/workspace:py-1 @min-[760px]/workspace:gap-x-3 @min-[760px]/workspace:px-[18px]"
     >
       <div
         className={cn(
-          'flex min-w-0 flex-1 items-center gap-2',
+          'flex min-w-0 flex-1 items-center gap-2 @max-[620px]/workspace:basis-full',
           isMac &&
             'pl-[calc(var(--evidence-traffic-light-space)-8px)] @min-[760px]/workspace:pl-[calc(var(--evidence-traffic-light-space)-18px)]',
         )}
@@ -186,24 +193,60 @@ export const WorkbenchTopBar = ({
         </DropdownMenu>
         {saveStatus}
       </div>
-      <div className="flex shrink-0 items-center justify-end gap-1">
-        {engineering && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="evidence-no-drag"
-            aria-label="返回业务视角"
-            aria-keyshortcuts={lens?.keys && ariaShortcuts(lens.keys)}
-            onClick={() => {
-              surfaces.toggleCanvasLens();
-              moreTrigger.current?.focus({ preventScroll: true });
-            }}
+      <ToggleGroup
+        ref={lenses}
+        type="single"
+        role="radiogroup"
+        data-workbench-trigger="lens"
+        segmented
+        className="evidence-no-drag"
+        onKeyDownCapture={(event) => {
+          if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)
+            return;
+          if (
+            ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(
+              event.key,
+            )
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            surfaces.toggleCanvasLens();
+          }
+        }}
+        aria-label="工作台视角"
+        value={surfaces.canvasLens}
+        onValueChange={(value) => {
+          if (value && value !== surfaces.canvasLens)
+            surfaces.toggleCanvasLens();
+        }}
+      >
+        <ToggleGroupItem value="business" aria-label="业务视角">
+          <span>
+            业务
+            <span className="hidden @min-[760px]/workspace:inline">视角</span>
+          </span>
+        </ToggleGroupItem>
+        <ToggleGroupItem
+          value="engineering"
+          aria-label="工程视角"
+          aria-keyshortcuts={lens?.keys && ariaShortcuts(lens.keys)}
+        >
+          <span>
+            工程
+            <span className="hidden @min-[760px]/workspace:inline">视角</span>
+          </span>
+          <Kbd
+            aria-hidden="true"
+            className="hidden @min-[1000px]/workspace:inline-flex"
           >
-            <BookOpen aria-hidden="true" className="size-4" />
-            <span className="hidden @min-[620px]/workspace:inline">
-              返回业务视角
-            </span>
+            ⇧D
+          </Kbd>
+        </ToggleGroupItem>
+      </ToggleGroup>
+      <div className="evidence-no-drag flex shrink-0 items-center justify-end gap-1 @min-[1000px]/workspace:flex-1">
+        {pendingAssumptionCount > 0 && onNextAssumption && (
+          <Button size="xs" variant="outline" onClick={onNextAssumption}>
+            待确认 {pendingAssumptionCount}
           </Button>
         )}
         <Button
@@ -243,15 +286,6 @@ export const WorkbenchTopBar = ({
               action();
             }}
           >
-            {!engineering && (
-              <DropdownMenuItem
-                aria-keyshortcuts={lens?.keys && ariaShortcuts(lens.keys)}
-                onSelect={afterMenuClose(surfaces.toggleCanvasLens)}
-              >
-                <CodeXml aria-hidden="true" />
-                工程视角
-              </DropdownMenuItem>
-            )}
             <DropdownMenuItem
               data-workbench-trigger="companion"
               aria-controls="workbench-canvas"
@@ -277,29 +311,6 @@ export const WorkbenchTopBar = ({
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              disabled={!delivery || delivery.disabled}
-              aria-haspopup="dialog"
-              data-workbench-trigger="delivery"
-              aria-keyshortcuts={delivery?.keys && ariaShortcuts(delivery.keys)}
-              title={
-                deliveryProgress
-                  ? `${deliveryLabel} · 当前流程示例数据齐备 ${deliveryProgress} 步`
-                  : deliveryLabel
-              }
-              onSelect={afterMenuClose(delivery?.perform)}
-            >
-              <Package aria-hidden="true" />
-              {deliveryLabel}
-            </DropdownMenuItem>
-            {pendingAssumptionCount > 0 && (
-              <DropdownMenuItem
-                disabled={!onNextAssumption}
-                onSelect={afterMenuClose(onNextAssumption)}
-              >
-                待确认 {pendingAssumptionCount}
-              </DropdownMenuItem>
-            )}
             {recheck && (
               <DropdownMenuItem
                 disabled={recheck.disabled}
@@ -328,6 +339,27 @@ export const WorkbenchTopBar = ({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <Button
+          variant="delivery"
+          disabled={!delivery || delivery.disabled}
+          aria-haspopup="dialog"
+          data-workbench-trigger="delivery"
+          aria-keyshortcuts={delivery?.keys && ariaShortcuts(delivery.keys)}
+          aria-label={deliveryLabel}
+          title={
+            deliveryProgress
+              ? `${deliveryLabel} · 当前流程示例数据齐备 ${deliveryProgress} 步`
+              : deliveryLabel
+          }
+          onClick={delivery?.perform}
+        >
+          交付
+          {deliveryStatus && (
+            <span className="hidden @min-[1000px]/workspace:inline">
+              · {deliveryStatus}
+            </span>
+          )}
+        </Button>
       </div>
     </header>
   );

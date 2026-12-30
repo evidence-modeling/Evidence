@@ -62,7 +62,12 @@ export const useEditorShortcuts = (
 
             const typing = !!target?.closest(commandEditor);
             const inDrawer = !!target?.closest(drawer);
-            const local = !!target?.closest(commandLocalNavigation);
+            const local =
+              !!target?.closest(commandLocalNavigation) &&
+              !(
+                command.id === 'view.canvas-lens' &&
+                target?.closest('[data-workbench-trigger="lens"]')
+              );
             const inCanvas = !!target?.closest('[data-region="canvas-stage"]');
             const inStory =
               !!target?.closest(storyReading) &&

@@ -1082,7 +1082,7 @@ describe('EditorScreen stage navigation', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     await waitFor(() => expect(commandTrigger).toHaveFocus());
 
-    chooseWorkbenchAction('待确认 1');
+    fireEvent.click(top.getByRole('button', { name: '待确认 1' }));
     const assumption = await review.findByRole('article', {
       name: '签署即生效',
     });
@@ -1099,9 +1099,12 @@ describe('EditorScreen stage navigation', () => {
     expect(
       screen.getByRole('button', { name: /^需要我确认/ }),
     ).not.toHaveTextContent('1 项需决定');
+    expect(top.queryByRole('button', { name: /^待确认/ })).toBeNull();
     const more = openWorkbenchMenu();
-    expect(more.queryByRole('menuitem', { name: /^待确认/ })).toBeNull();
-    fireEvent.keyDown(more.getByRole('menuitem', { name: '工程视角' }), {
+    expect(
+      more.queryByRole('menuitem', { name: /^待确认|工程视角/ }),
+    ).toBeNull();
+    fireEvent.keyDown(more.getByRole('menuitem', { name: '打开设置' }), {
       key: 'Escape',
     });
     await showEngineering();

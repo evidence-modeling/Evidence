@@ -20,7 +20,6 @@ import {
   type ModelingRequestSpy,
 } from '../../../tests/modelingFixture';
 import {
-  chooseWorkbenchAction,
   createReadyChainStoryFixture,
   readyCanvas,
   readyProject,
@@ -98,8 +97,7 @@ async function setup(model = createDesktopStoryFixture()) {
   const requests = spyModelingRequests(api);
   render(<EditorScreen rootPath="/models/procurement" />);
   await readyCanvas();
-  chooseWorkbenchAction('工程视角');
-  await screen.findByRole('button', { name: '返回业务视角' });
+  await showEngineering();
   const card = async (name: string) =>
     within(await screen.findByRole('article', { name }));
   const composer = within(screen.getByRole('region', { name: 'AI 指令' }));

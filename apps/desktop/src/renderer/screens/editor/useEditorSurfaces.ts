@@ -62,13 +62,12 @@ export const useEditorSurfaces = (
   >({});
   const restoring = useRef(true);
   const chainFallback = useRef<string>(undefined);
-  const layout = useWorkspaceLayoutState(lens.canvasLens, chainDebugOpen);
-  const { workspaceRef, closeOverlay } = layout;
-  const switchLens = lens.toggleCanvasLens;
-  const toggleCanvasLens = useCallback(() => {
-    closeOverlay();
-    switchLens();
-  }, [closeOverlay, switchLens]);
+  const layout = useWorkspaceLayoutState(
+    lens.canvasLens,
+    chainDebugOpen,
+    lens.startupLens,
+  );
+  const { workspaceRef } = layout;
   const rememberFocus = useCallback((surface: keyof typeof origins.current) => {
     const active = document.activeElement;
     // Reversing a closing sheet can leave focus on one of its own tabs.
@@ -134,7 +133,7 @@ export const useEditorSurfaces = (
       reading?.querySelector<HTMLElement>('[aria-current="step"]') ??
       reading?.querySelector<HTMLElement>('h1[tabindex]') ??
       workspace.querySelector<HTMLElement>(
-        `[data-workbench-trigger="${surface === 'delivery' ? 'more' : surface}"]:not(:disabled)`,
+        `[data-workbench-trigger="${surface}"]:not(:disabled)`,
       );
     fallback?.focus({ preventScroll: true });
     if (!fallback || document.activeElement !== fallback)
@@ -442,7 +441,6 @@ export const useEditorSurfaces = (
   useLayoutEffect(() => setPreviewFlowStep(null), [layout.sidebarOpen]);
   return {
     ...lens,
-    toggleCanvasLens,
     showDelivery,
     showDeliveryWorkspace,
     restoreDelivery,

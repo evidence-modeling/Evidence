@@ -24,6 +24,7 @@ import { readModelDirectory } from '@evidence/model-io';
 import type { DomainModelDocument } from '@evidence/schema';
 
 import { procurementReviewRoot } from '../../../tests/fixtures/storyLensCutover';
+import { chooseWorkbenchAction } from '../../../tests/editorScreenFixture';
 import { EditorScreen } from './EditorScreen';
 import {
   editorClientForTest,
@@ -64,6 +65,7 @@ describe('EditorScreen with product-procurement', () => {
     );
 
     expect(await screen.findByText(document.manifest.name)).toBeInTheDocument();
+    chooseWorkbenchAction('展开伴随图');
     await waitFor(() =>
       expect(container.querySelectorAll('[data-context-id]')).toHaveLength(
         contextCount(),
@@ -72,7 +74,7 @@ describe('EditorScreen with product-procurement', () => {
     expect(container.querySelectorAll('[data-node-id]')).toHaveLength(
       document.entities.length - contextCount(),
     );
-    expect(screen.queryByText('已保存')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: '业务视角' })).toBeChecked();
   });
 
   it('shows the request window and reference cardinality while keeping the companion graph geometry', async () => {
@@ -90,6 +92,7 @@ describe('EditorScreen with product-procurement', () => {
     );
 
     await screen.findByText(document.manifest.name);
+    chooseWorkbenchAction('展开伴随图');
 
     await waitFor(() =>
       expect(container.querySelectorAll('[data-context-id]')).toHaveLength(
@@ -135,6 +138,7 @@ describe('EditorScreen with product-procurement', () => {
     );
 
     await screen.findByText(document.manifest.name);
+    chooseWorkbenchAction('展开伴随图');
 
     await waitFor(() =>
       expect(

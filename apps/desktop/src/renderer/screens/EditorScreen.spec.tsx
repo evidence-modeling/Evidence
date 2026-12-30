@@ -81,7 +81,7 @@ function stubChainStep(
 const deliveryEntry = /^交付(?: · (?:模型检查通过|\d+ 项阻断))?$/;
 
 async function openDeliveryFromToolbar(name: string | RegExp = deliveryEntry) {
-  fireEvent.click(await openWorkbenchMenu().findByRole('menuitem', { name }));
+  fireEvent.click(await screen.findByRole('button', { name }));
   return screen.findByRole('dialog', { name: '交付中心' });
 }
 
@@ -436,7 +436,7 @@ describe('EditorScreen', () => {
     });
     readyProject();
     render(<EditorScreen rootPath="/models/layout-retry" />);
-    await showEngineering();
+    await readyEngineeringCanvas();
     await screen.findByText(/画布布局失败：routing unavailable/);
 
     const scope = screen.getByLabelText('业务边界');
@@ -525,6 +525,7 @@ describe('EditorScreen', () => {
     );
     await readyCanvas();
     fireEvent.keyDown(window, { key: 'D', shiftKey: true });
+    await openCompanionGraph();
     const confirmationPosition = () =>
       container.querySelector<HTMLElement>(
         '.react-flow__node[data-id="6f95bdde-3c9e-530c-a110-0eb3b699638a"]',
@@ -598,16 +599,37 @@ describe('EditorScreen', () => {
     expect(api.calls.persistence).toHaveLength(0);
   });
 
+  it('keeps keyboard focus on the selected lens without moving the story', async () => {
+    readyProject();
+    render(<EditorScreen rootPath="/models/procurement" />);
+    const lenses = within(
+      await screen.findByRole('radiogroup', { name: '工作台视角' }),
+    );
+    const business = lenses.getByRole('radio', { name: '业务视角' });
+    const engineering = lenses.getByRole('radio', { name: '工程视角' });
+    business.focus();
+    fireEvent.keyDown(business, { key: 'ArrowRight' });
+    expect(engineering).toBeChecked();
+    expect(engineering).toHaveFocus();
+    fireEvent.keyDown(engineering, { key: 'D', code: 'KeyD', shiftKey: true });
+    expect(business).toBeChecked();
+    expect(business).toHaveFocus();
+    fireEvent.click(business);
+    expect(business).toBeChecked();
+  });
+
   it('uses the saved startup mode and keeps in-session mode switches independent', async () => {
     const api = readyProject();
     await api.settings.updateAppPreferences({ canvasLens: 'engineering' });
     const editor = <EditorScreen rootPath="/models/procurement" />;
     const { container, unmount } = render(editor);
     expect(
-      await screen.findByRole('button', { name: '返回业务视角' }),
+      await screen.findByRole('radio', { name: '工程视角', checked: true }),
     ).toBeVisible();
     expect(screen.getByRole('button', { name: '故事工具' })).toBeVisible();
-    const graph = container.querySelector('[data-region="canvas-viewport"]');
+    const graph = container.querySelector<HTMLElement>(
+      '[data-region="canvas-viewport"]',
+    );
     expect(graph).toHaveClass('bg-background');
     showBusiness();
     expect(container.firstElementChild).toHaveAttribute(
@@ -616,12 +638,12 @@ describe('EditorScreen', () => {
     );
     expect(screen.queryByRole('region', { name: '链式联调' })).toBeNull();
     expect(
-      screen.queryByRole('complementary', { name: '伴随四色图' }),
-    ).toBeNull();
+      screen.getByRole('complementary', { name: '伴随四色图' }),
+    ).toContainElement(graph);
     unmount();
     render(editor);
     expect(
-      await screen.findByRole('button', { name: '返回业务视角' }),
+      await screen.findByRole('radio', { name: '工程视角', checked: true }),
     ).toBeVisible();
     expect(api.calls.persistence).toHaveLength(0);
   });
@@ -1047,7 +1069,7 @@ describe('EditorScreen', () => {
     const invoke = vi.spyOn(api.chainDebug, 'invoke');
     render(<EditorScreen rootPath="/models/procurement" />);
     await readyCanvas();
-    chooseWorkbenchAction('工程视角');
+    await showEngineering();
     const input = screen.getByRole('textbox', { name: '业务场景' });
     fireEvent.change(input, { target: { value: '待补充的意图' } });
     fireEvent.keyDown(window, { key: 'D', shiftKey: true });
@@ -1332,8 +1354,7 @@ describe('EditorScreen', () => {
     const { container } = render(
       <EditorScreen rootPath="/models/procurement" />,
     );
-    await readyCanvas();
-    fireEvent.keyDown(window, { key: 'D', shiftKey: true });
+    await readyEngineeringCanvas();
     const drawer = await openChainWorkbench();
     chooseOption(
       drawer.getByRole('combobox', { name: '联调步骤' }),
@@ -1443,7 +1464,7 @@ describe('EditorScreen', () => {
     expect(fields.getByText('total').closest('tr')).toHaveTextContent(
       '规则计算',
     );
-    fireEvent.click(screen.getByRole('button', { name: '返回业务视角' }));
+    showBusiness();
     await waitFor(() =>
       expect(api.chainDebug.stopSession).toHaveBeenCalledTimes(1),
     );
@@ -1707,8 +1728,7 @@ describe('EditorScreen', () => {
       const { container } = render(
         <EditorScreen rootPath="/models/procurement" />,
       );
-      await readyCanvas();
-      fireEvent.keyDown(window, { key: 'D', shiftKey: true });
+      await readyEngineeringCanvas();
       const canvas = within(
         container.querySelector<HTMLElement>(
           '[data-region="canvas-viewport"]',
@@ -2143,21 +2163,17 @@ describe('EditorScreen', () => {
     render(<EditorScreen rootPath="/models/procurement" />);
     await readyCanvas();
     const top = within(screen.getByRole('banner', { name: '工作台顶栏' }));
-    expect(
-      top.queryByRole('button', { name: /交付|模型检查|重新检查|待确认/ }),
-    ).toBeNull();
-    const menu = openWorkbenchMenu();
-    const entries = menu.getAllByRole('menuitem', { name: deliveryEntry });
-    expect(entries).toHaveLength(1);
-    fireEvent.click(entries[0]!);
+    const trigger = top.getByRole('button', { name: deliveryEntry });
+    trigger.focus();
+    fireEvent.click(trigger);
     const delivery = await screen.findByRole('dialog', { name: '交付中心' });
     expect(
       within(delivery).getByRole('region', { name: '交付前检查' }),
     ).toBeVisible();
     closeWorkbenchDialog('交付中心');
-    expect(
-      screen.getByRole('button', { name: '更多工作台操作' }),
-    ).toBeVisible();
+    await waitFor(() => expect(trigger).toHaveFocus());
+    const menu = openWorkbenchMenu();
+    expect(menu.queryByRole('menuitem', { name: deliveryEntry })).toBeNull();
   });
 
   it('opens a rule-counterexample authoring prompt from a coverage finding', async () => {
@@ -3100,11 +3116,8 @@ describe('EditorScreen sensors', () => {
     await runCheck();
     await act(async () => finish(healthyReport({ documentRevision: 0 })));
     closeWorkbenchDialog('交付中心');
-    const menu = openWorkbenchMenu();
     const passed = '交付 · 模型检查通过';
-    expect(
-      await menu.findByRole('menuitem', { name: passed }),
-    ).toHaveTextContent(passed);
+    expect(await screen.findByRole('button', { name: passed })).toBeVisible();
     act(() =>
       api.emitPersistenceStatus({
         persistenceId: 'editor',
@@ -3113,7 +3126,7 @@ describe('EditorScreen sensors', () => {
         error: '外部源文件已更新',
       }),
     );
-    expect(menu.getByRole('menuitem', { name: '交付' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '交付' })).toBeVisible();
     expect(api.calls.persistence).toHaveLength(0);
   });
 
@@ -3152,13 +3165,12 @@ describe('EditorScreen sensors', () => {
       expect(
         document.querySelector('[data-workbench-lens="business"]'),
       ).toBeTruthy();
-      const menu = openWorkbenchMenu();
-      const diagnostics = await menu.findByRole('menuitem', {
+      const diagnostics = await screen.findByRole('button', {
         name: '交付 · 1 项阻断',
       });
       if (coverage === 'partial') {
         expect(
-          menu.queryByRole('menuitem', { name: '交付 · 模型检查通过' }),
+          screen.queryByRole('button', { name: '交付 · 模型检查通过' }),
         ).toBeNull();
       }
       expect(api.calls.triggerSensors).toEqual([]);

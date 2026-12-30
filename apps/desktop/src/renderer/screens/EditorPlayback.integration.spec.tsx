@@ -198,7 +198,7 @@ describe('Editor playback', () => {
         expect(
           drawer.getByRole('region', { name: '字段契约与来源锁' }),
         ).toBeVisible();
-        fireEvent.click(screen.getByRole('button', { name: '返回业务视角' }));
+        showBusiness();
         const restored = within(
           screen.getByRole('region', { name: '业务故事' }),
         );
@@ -225,7 +225,7 @@ describe('Editor playback', () => {
       });
       expect(screen.queryByRole('dialog', { name: '链式联调' })).toBeNull();
       expect(screen.getByRole('region', { name: '业务故事' })).toBeVisible();
-      fireEvent.click(screen.getByRole('button', { name: '返回业务视角' }));
+      showBusiness();
       expect(
         screen.getByRole('button', { name: '流程上下文与走查历史' }),
       ).toBeVisible();
@@ -241,7 +241,7 @@ describe('Editor playback', () => {
         reading.scrollTop = 130;
         fireEvent.scroll(reading);
         await selectCanvasFlow();
-        fireEvent.click(screen.getByRole('button', { name: '返回业务视角' }));
+        showBusiness();
         fireEvent.click(
           screen.getByRole('button', { name: '流程上下文与走查历史' }),
         );
@@ -347,7 +347,7 @@ describe('Editor playback', () => {
     ).toBeVisible();
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(container.querySelector('.react-flow__pane')!);
-    fireEvent.click(screen.getByRole('button', { name: '返回业务视角' }));
+    showBusiness();
     expect(screen.getByRole('article', { name: '业务单据' })).toHaveTextContent(
       '交付确认',
     );
@@ -355,7 +355,7 @@ describe('Editor playback', () => {
     expect(
       story.getByRole('region', { name: '字段契约与来源锁' }),
     ).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: '返回业务视角' }));
+    showBusiness();
     fireEvent.click(confirmation);
     expect(screen.getByRole('region', { name: '业务故事' })).toBeVisible();
     expect(canvas.queryByRole('region', { name: '当前步叙事' })).toBeNull();
@@ -697,12 +697,14 @@ describe('Editor playback', () => {
     fireEvent.click(chain.getByRole('button', { name: '查看中央契约 ↗' }));
     await waitFor(() => expect(central).toHaveFocus());
     expect(screen.queryByRole('dialog', { name: '链式联调' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '返回业务视角' }));
+    showBusiness();
     const story = await screen.findByRole('region', { name: '业务故事' });
     expect(
       screen.getByRole('button', { name: '流程上下文与走查历史' }),
     ).toBeVisible();
-    chooseWorkbenchAction('展开伴随图');
+    expect(
+      screen.getByRole('complementary', { name: '伴随四色图' }),
+    ).toBeVisible();
     expect(
       await screen.findByRole('button', { name: /^交付请求（/ }),
     ).toHaveAttribute('aria-pressed', 'false');
@@ -1220,7 +1222,7 @@ describe('Editor playback', () => {
   it('reveals a command-palette target and reopens the companion graph at the pinned step', async () => {
     readyProject(createDesktopStoryFixture());
     render(<EditorScreen rootPath="/models/procurement" />);
-    await readyCanvas();
+    await readyEngineeringCanvas();
     await selectCanvasFlow();
     fireEvent.click(screen.getByRole('button', { name: '下一步' }));
     expect(screen.getByRole('group', { name: '故事演练' })).toHaveTextContent(
@@ -1323,7 +1325,7 @@ describe('Editor playback', () => {
     model.domainStories = support.domainStories;
     readyProject(model);
     render(<EditorScreen rootPath="/models/procurement" />);
-    await readyCanvas();
+    await readyEngineeringCanvas();
     await selectCanvasFlow();
     const stage = within(
       await screen.findByRole('region', { name: '业务故事' }),

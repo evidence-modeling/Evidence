@@ -213,7 +213,7 @@ describe('direct manipulation in the desktop editor', () => {
     fireEvent.click(
       await screen.findByRole('menuitem', { name: /采购履约流 · 第 2 步/ }),
     );
-    expect(screen.getByRole('button', { name: '返回业务视角' })).toBeVisible();
+    expect(screen.getByRole('radio', { name: '工程视角' })).toBeChecked();
     expect(
       screen
         .getByRole('region', { name: '业务故事' })

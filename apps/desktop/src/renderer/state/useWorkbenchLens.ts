@@ -6,6 +6,7 @@ export type WorkbenchLens = 'business' | 'engineering';
 
 export const useWorkbenchLens = (preferences: EvidenceSettingsApi) => {
   const [lens, setLens] = useState<WorkbenchLens>('business');
+  const [startupLens, setStartupLens] = useState<WorkbenchLens>('business');
   const [deliveryOpen, setDeliveryOpen] = useState(false);
   const lensChosen = useRef(false);
 
@@ -13,8 +14,10 @@ export const useWorkbenchLens = (preferences: EvidenceSettingsApi) => {
     let active = true;
     void loadAppPreferences(preferences)
       .then((result) => {
-        if (active && !lensChosen.current && result.success)
+        if (active && !lensChosen.current && result.success) {
+          setStartupLens(result.data.preferences.canvasLens);
           setLens(result.data.preferences.canvasLens);
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -43,6 +46,7 @@ export const useWorkbenchLens = (preferences: EvidenceSettingsApi) => {
 
   return {
     canvasLens: lens,
+    startupLens,
     setCanvasLens,
     toggleCanvasLens,
     showReview,

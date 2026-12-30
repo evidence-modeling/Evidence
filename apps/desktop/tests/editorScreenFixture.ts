@@ -65,15 +65,13 @@ export const chooseWorkbenchAction = (name: string | RegExp) =>
   fireEvent.click(openWorkbenchMenu().getByRole('menuitem', { name }));
 
 export async function showEngineering() {
-  if (!screen.queryByRole('button', { name: '返回业务视角' })) {
-    await screen.findByRole('button', { name: '更多工作台操作' });
-    chooseWorkbenchAction('工程视角');
-  }
-  return screen.findByRole('button', { name: '返回业务视角' });
+  const lens = await screen.findByRole('radio', { name: '工程视角' });
+  if (lens.getAttribute('aria-checked') !== 'true') fireEvent.click(lens);
+  return screen.findByRole('radio', { name: '工程视角', checked: true });
 }
 
 export const showBusiness = () =>
-  fireEvent.click(screen.getByRole('button', { name: '返回业务视角' }));
+  fireEvent.click(screen.getByRole('radio', { name: '业务视角' }));
 
 export async function readyCanvas() {
   const story = await screen.findByRole('region', {
@@ -84,6 +82,8 @@ export async function readyCanvas() {
 
 export async function readyEngineeringCanvas() {
   await showEngineering();
+  if (!screen.queryByRole('complementary', { name: '伴随四色图' }))
+    chooseWorkbenchAction('展开伴随图');
   return screen.findByRole('group', { name: '画布工具' });
 }
 

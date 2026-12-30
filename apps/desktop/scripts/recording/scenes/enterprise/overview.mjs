@@ -4,6 +4,7 @@ import {
   sheet,
   sourceFor,
 } from '../../actions/enterprise.mjs';
+import { workbenchAction } from '../../runtime/desktop.mjs';
 const id = 'enterprise-overview';
 const ids = ['o1', 'o2', 'o3', 'o4'];
 const cues = cuesFor(...ids);
@@ -40,6 +41,12 @@ export default {
   async run(d) {
     sourceFor(d, flow, ids, '桌面实录');
     await openFlow(d, flow, '从筹资到整批设备销售验收');
+    if (
+      !(await d.page
+        .getByRole('complementary', { name: '伴随四色图' })
+        .isVisible())
+    )
+      await d.click(await workbenchAction(d.page, '展开伴随图'));
     await d.take(cues[0], () =>
       show(
         d,

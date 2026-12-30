@@ -4,7 +4,7 @@ import {
   withPaymentServer,
 } from '../../../../../libs/evidence-acceptance/tests/support/paymentServer.mjs';
 import { focusStep, selectStory } from '../actions/story.mjs';
-import { enterEngineering, workbenchMenu } from '../runtime/desktop.mjs';
+import { deliveryButton, enterEngineering } from '../runtime/desktop.mjs';
 import {
   configurePayment,
   observedConfirmation,
@@ -237,13 +237,7 @@ export default {
     );
     await d.click(chain.getByRole('button', { name: '关闭', exact: true }));
     await d.take(cues[4], async () => {
-      await d.click(workbenchMenu(d.page));
-      await d.click(
-        d.page.getByRole('menuitem', {
-          name: '交付 · 模型检查通过',
-          exact: true,
-        }),
-      );
+      await d.click(deliveryButton(d.page, '交付 · 模型检查通过'));
       const sheet = d.page.getByRole('dialog', {
         name: '交付中心',
         exact: true,

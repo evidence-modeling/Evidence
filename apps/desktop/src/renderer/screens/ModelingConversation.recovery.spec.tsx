@@ -54,7 +54,7 @@ it('replays the selected business story read-only from its operations menu', asy
   const modeling = spyModelingRequests(api);
   render(<EditorScreen rootPath="/models/procurement" />);
   const prose = await openProcurementReview();
-  expect(screen.queryByRole('button', { name: '返回业务视角' })).toBeNull();
+  expect(screen.getByRole('radio', { name: '业务视角' })).toBeChecked();
   fireEvent.click(prose.getByText('故事操作', { selector: 'summary' }));
   fireEvent.click(prose.getByRole('button', { name: '回放当前选区' }));
   await waitFor(() => expect(modeling.starts).toHaveLength(1));

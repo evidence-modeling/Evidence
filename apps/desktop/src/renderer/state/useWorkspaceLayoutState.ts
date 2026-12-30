@@ -47,6 +47,7 @@ type Side = 'navigator' | 'companion';
 export const useWorkspaceLayoutState = (
   lens: WorkbenchLens = 'business',
   chainDebugOpen = false,
+  startupLens: WorkbenchLens = 'business',
 ) => {
   const { width, workspaceRef } = useWorkspaceWidth();
   const navigatorTemporary = width < NAVIGATOR_BREAKPOINT;
@@ -65,11 +66,10 @@ export const useWorkspaceLayoutState = (
   const [navigatorPins, setNavigatorPins] = useState<
     Partial<Record<WorkbenchLens, boolean>>
   >({});
-  const [companionPins, setCompanionPins] = useState<
-    Partial<Record<WorkbenchLens, boolean>>
-  >({});
+  // The saved startup preference seeds the pane once. Changing views is not a pane command.
+  const [companionChoice, setCompanionChoice] = useState<boolean>();
+  const companionPinned = companionChoice ?? startupLens === 'engineering';
   const navigatorPinned = navigatorPins[lens] ?? true;
-  const companionPinned = companionPins[lens] ?? lens === 'engineering';
 
   useLayoutEffect(() => {
     setOverlay((current) => {
@@ -118,22 +118,16 @@ export const useWorkspaceLayoutState = (
   }, [focusedReading, lens, navigatorTemporary, sidebarOpen]);
   const openCompanionGraph = useCallback(() => {
     if (companionTemporary) setOverlay('companion');
-    else
-      setCompanionPins((pins) =>
-        (pins[lens] ?? lens === 'engineering')
-          ? pins
-          : { ...pins, [lens]: true },
-      );
-  }, [companionTemporary, lens]);
+    else setCompanionChoice(true);
+  }, [companionTemporary]);
   const toggleCompanionGraph = useCallback(() => {
     if (companionTemporary)
       setOverlay((current) => (current === 'companion' ? null : 'companion'));
     else
-      setCompanionPins((pins) => ({
-        ...pins,
-        [lens]: !(pins[lens] ?? lens === 'engineering'),
-      }));
-  }, [companionTemporary, lens]);
+      setCompanionChoice(
+        (pinned) => !(pinned ?? startupLens === 'engineering'),
+      );
+  }, [companionTemporary, startupLens]);
   const closeOverlay = useCallback(() => setOverlay(null), []);
 
   const navigatorReserve =
