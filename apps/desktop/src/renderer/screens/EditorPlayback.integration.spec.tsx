@@ -893,7 +893,7 @@ describe('Editor playback', () => {
         'true',
       );
     expect(
-      palette.getByRole('option', { name: '待确认收件箱 · 业务口径与争议' }),
+      palette.getByRole('option', { name: '收件箱 · 待确认与待讨论' }),
     ).toHaveAttribute('aria-disabled', 'false');
   });
 

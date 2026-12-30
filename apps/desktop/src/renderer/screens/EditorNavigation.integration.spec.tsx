@@ -56,7 +56,7 @@ async function openStoryOperations() {
 
 async function locateFromBusinessInbox(title: string) {
   const rail = within(screen.getByRole('navigation', { name: '业务故事' }));
-  const trigger = rail.getByRole('button', { name: /^需要我确认/ });
+  const trigger = rail.getByRole('button', { name: '完整清单' });
   trigger.focus();
   fireEvent.click(trigger);
   const inbox = await screen.findByRole('dialog', { name: '审阅收件箱' });
@@ -1049,15 +1049,18 @@ describe('EditorScreen stage navigation', () => {
     );
     const review = within(screen.getByRole('region', { name: '业务故事' }));
     const confirmation = await businessNav.findByRole('button', {
-      name: /^需要我确认/,
+      name: '待确认 2',
+      expanded: false,
     });
-    expect(confirmation).toHaveTextContent('1 项需决定');
+    fireEvent.click(confirmation);
     await showEngineering();
+    expect(confirmation).toHaveAttribute('aria-expanded', 'true');
+    expect(top.getByRole('button', { name: '待核实假设 1' })).toBeVisible();
     expect(
       await review.findByRole('button', { name: /本故事待确认 1 项/ }),
     ).toBeVisible();
     showBusiness();
-    await screen.findByRole('button', { name: /^需要我确认/ });
+    expect(confirmation).toHaveAccessibleName('待确认 2');
     const commandTrigger = top.getByRole('button', { name: '打开快速命令' });
     commandTrigger.focus();
     fireEvent.click(commandTrigger);
@@ -1068,7 +1071,7 @@ describe('EditorScreen stage navigation', () => {
       palette.getByRole('option', { name: /处理下一项待确认/ }),
     ).not.toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(
-      palette.getByRole('option', { name: '待确认收件箱 · 业务口径与争议' }),
+      palette.getByRole('option', { name: '收件箱 · 待确认与待讨论' }),
     );
     const allReviews = await screen.findByRole('dialog', {
       name: '审阅收件箱',
@@ -1084,7 +1087,7 @@ describe('EditorScreen stage navigation', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     await waitFor(() => expect(commandTrigger).toHaveFocus());
 
-    fireEvent.click(top.getByRole('button', { name: '待确认 1' }));
+    fireEvent.click(top.getByRole('button', { name: '待核实假设 1' }));
     const assumption = await review.findByRole('article', {
       name: '签署即生效',
     });
@@ -1098,13 +1101,11 @@ describe('EditorScreen stage navigation', () => {
         review.getByRole('article', { name: '签署即生效' }),
       ).toHaveAttribute('data-pending', 'false'),
     );
-    expect(
-      screen.getByRole('button', { name: /^需要我确认/ }),
-    ).not.toHaveTextContent('1 项需决定');
-    expect(top.queryByRole('button', { name: /^待确认/ })).toBeNull();
+    expect(confirmation).toHaveAccessibleName('待确认 1');
+    expect(top.queryByRole('button', { name: /^待核实假设/ })).toBeNull();
     const more = openWorkbenchMenu();
     expect(
-      more.queryByRole('menuitem', { name: /^待确认|工程视角/ }),
+      more.queryByRole('menuitem', { name: /^待核实假设|工程视角/ }),
     ).toBeNull();
     fireEvent.keyDown(more.getByRole('menuitem', { name: '打开设置' }), {
       key: 'Escape',
@@ -1113,7 +1114,7 @@ describe('EditorScreen stage navigation', () => {
     const rail = within(
       await screen.findByRole('complementary', { name: '业务流' }),
     );
-    const inbox = within(rail.getByRole('region', { name: '待确认收件箱' }));
+    const inbox = within(rail.getByRole('region', { name: '待确认' }));
     expect(
       await review.findByRole('button', { name: /已审阅 1\/1/ }),
     ).toBeVisible();
@@ -1158,7 +1159,7 @@ describe('EditorScreen stage navigation', () => {
       await screen.findByRole('complementary', { name: '业务流' }),
     );
     expect(
-      engineeringRail.getByRole('region', { name: '待确认收件箱' }),
+      engineeringRail.getByRole('region', { name: '待确认' }),
     ).toHaveTextContent('暂无待确认项');
     await selectStoryTool('审阅记录');
     const records = within(
@@ -1212,9 +1213,12 @@ describe('EditorScreen stage navigation', () => {
       await screen.findByRole('region', { name: '业务故事' }),
     );
     const rail = within(screen.getByRole('navigation', { name: '业务故事' }));
-    const scroller = rail.getByRole('button', {
-      name: /^需要我确认/,
+    const scroller = rail.getByRole('region', {
+      name: '收件箱',
     }).parentElement!;
+    fireEvent.click(
+      rail.getByRole('button', { name: /^待确认 /, expanded: false }),
+    );
     await locateFromBusinessInbox('付款口径');
     const payment = () =>
       review.getByRole('heading', { name: '付款口径' }).closest('article');
@@ -1256,7 +1260,7 @@ describe('EditorScreen stage navigation', () => {
       await screen.findByRole('complementary', { name: '业务流' }),
     );
     const inbox = within(
-      engineeringRail.getByRole('region', { name: '待确认收件箱' }),
+      engineeringRail.getByRole('region', { name: '待确认' }),
     );
     expect(inbox.getByRole('button', { name: /付款口径/ })).toHaveAttribute(
       'aria-current',

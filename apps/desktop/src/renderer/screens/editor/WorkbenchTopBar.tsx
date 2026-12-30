@@ -251,7 +251,7 @@ export const WorkbenchTopBar = ({
       <div className="evidence-no-drag flex shrink-0 items-center justify-end gap-1 @min-[1000px]/workspace:flex-1">
         {pendingAssumptionCount > 0 && onNextAssumption && (
           <Button size="xs" variant="outline" onClick={onNextAssumption}>
-            待确认 {pendingAssumptionCount}
+            待核实假设 {pendingAssumptionCount}
           </Button>
         )}
         <Button

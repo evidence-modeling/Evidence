@@ -308,11 +308,14 @@ async function checkAssumptionMotion(editor, context) {
     ),
   ]);
   await resizeWorkbench(page, 1440, 900);
-  const inbox = page.getByRole('region', { name: '待确认收件箱' });
+  const inbox = page.getByRole('region', { name: '待确认', exact: true });
   const review = page.getByRole('region', { name: '业务故事', exact: true });
   const assumption = review.getByRole('article', { name: '现付不计折扣' });
   const topBar = page.getByRole('banner', { name: '工作台顶栏' });
-  const pending = topBar.getByRole('button', { name: '待确认 1', exact: true });
+  const pending = topBar.getByRole('button', {
+    name: '待核实假设 1',
+    exact: true,
+  });
   const blockedDelivery = topBar.getByRole('button', {
     name: /^交付 · [1-9]\d* 项阻断$/,
   });
@@ -330,6 +333,9 @@ async function checkAssumptionMotion(editor, context) {
     const confirm = assumption.getByRole('button', { name: '确认业务口径' });
     await confirm.waitFor();
     await enterEngineering(page);
+    const group = inbox.getByRole('button', { name: '待确认 1', exact: true });
+    if ((await group.getAttribute('aria-expanded')) !== 'true')
+      await group.click();
     await disclosure.waitFor();
     if (reducedMotion === 'reduce') {
       await checkTouchTargets(
@@ -707,16 +713,15 @@ async function run() {
   assert.equal(
     await topBar
       .getByRole('button', {
-        name: /^(待确认|模型检查|重新检查|建模任务)/,
+        name: /^(待核实假设|模型检查|重新检查|建模任务)/,
       })
       .count(),
     0,
   );
   const businessRail = await checkEmptyBusinessRail(editor);
-  assert.equal(
-    await businessRail.getByRole('button', { name: /待确认/ }).count(),
-    0,
-  );
+  await businessRail
+    .getByRole('button', { name: '待确认 0', exact: true, expanded: false })
+    .waitFor();
   const graph = editor.getByRole('complementary', { name: '伴随四色图' });
   await graph.evaluate(async (element) => {
     await document.fonts.ready;
@@ -1237,7 +1242,7 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   checkpoint('editor synchronized the signing story');
   const inbox = editor.getByRole('dialog', { name: '审阅收件箱' });
   const openInbox = () =>
-    navigation.getByRole('button', { name: /^需要我确认/ }).click();
+    navigation.getByRole('button', { name: '完整清单', exact: true }).click();
   const closeInbox = () =>
     inbox.getByRole('button', { name: '关闭', exact: true }).click();
   const assumptionRow = (group) =>

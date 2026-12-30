@@ -111,10 +111,17 @@ export const commandDefinitions = {
     keywords: ['chain', 'debug', 'Bruno'],
   },
   'triage.inbox': {
-    title: '待确认收件箱 · 业务口径与争议',
+    title: '收件箱 · 待确认与待讨论',
     category: 'view',
     icon: Inbox,
-    keywords: ['review inbox', '待确认清单', '审阅收件箱', '假设'],
+    keywords: [
+      'review inbox',
+      '完整清单',
+      '审阅收件箱',
+      '假设',
+      '业务口径',
+      '争议',
+    ],
   },
   'story.comments': {
     title: '修改意见',
