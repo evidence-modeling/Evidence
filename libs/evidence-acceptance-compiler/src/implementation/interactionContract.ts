@@ -70,24 +70,15 @@ export function interactionId({
 export interface ImplementationTaskIdentity {
   responsibility: (typeof implementationResponsibilities)[number];
   sliceKey: string;
-  operationRefs: readonly string[];
-  interactionRefs: readonly string[];
-  occurrences: readonly ImplementationOccurrence[];
 }
 
 export function implementationTaskId({
   responsibility,
   sliceKey,
-  operationRefs,
-  interactionRefs,
-  occurrences,
 }: ImplementationTaskIdentity): string {
   const digest = digestOf({
     responsibility,
     sliceKey,
-    operationRefs: [...operationRefs].sort(),
-    interactionRefs: [...interactionRefs].sort(),
-    occurrences: occurrences.map(implementationOccurrenceKey).sort(),
   });
   return `implementation-task-${digest.slice('sha256:'.length)}`;
 }

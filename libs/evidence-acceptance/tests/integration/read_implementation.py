@@ -71,6 +71,7 @@ class ReleasedPublication:
         check_source(self.manifest, self.protocol)
         assert self.data['openApiBase'] == 'release-root'
         self.openapi = self.read_asset(self.data['openApi'], root=self.release_root)
+        self.reader.openapi = self.openapi
 
     def read_asset(self, entry, *, root=None):
         return self.reader.read(entry['file'], entry['byteDigest'], root=root)
@@ -181,22 +182,24 @@ class SigningHandoff:
         client = one(self.plan['tasks'], sliceKey=slice_key, responsibility='client')
         service = one(self.plan['tasks'], sliceKey=slice_key, responsibility='service')
         verification = one(self.plan['tasks'], sliceKey=slice_key, responsibility='verification')
-        requirements = [ref for row in client['scenarioPrerequisites']
-                        if row['occurrence'] == identity for ref in row['requires']]
-        assert [ref['occurrenceId'] for ref in requirements] == prerequisites, 'task scenario prerequisites'
-        expected_scenarios = [dict(occurrence=identity, requires=requirements)] if requirements else []
+        reader = self.publication.reader
+        flow = reader.flows[case['flowId']]
+        requirements = []
+        for ref in prerequisites:
+            owner = next(flow_id for flow_id in [flow['id'], *flow['dependsOnFlows']]
+                         if any(step['occurrenceId'] == ref for step in reader.flows[flow_id]['steps']))
+            reader.occurrence_operation(owner, ref)
+            requirements.append(target(owner, ref))
         for task in (client, service, verification):
-            assert (identity in task['occurrences'] and operation_id in task['operationRefs']
-                    and interaction_id in task['interactionRefs']), 'task scope'
-            scenarios = [row for row in task['scenarioPrerequisites'] if row['occurrence'] == identity]
-            assert scenarios == expected_scenarios, 'task prerequisite identity'
-        for ref in requirements:
-            self.publication.reader.occurrence_operation(ref['flowId'], ref['occurrenceId'])
-        assert not client['obligationRefs'] and operation_id in client['completionCriteria'], 'integration criteria'
+            assert (operation_id in task['operationRefs'] and interaction_id in task['interactionRefs']), 'task scope'
+        assert 'obligationSelector' not in client, 'integration criteria'
         rejected = obligation(negative, 'json-equal', '$.errors[0].pointer')['obligationId']
         for task in (service, verification):
+            assert task['obligationSelector'] == {'sliceKey': slice_key}, 'task HTTP selector'
             for http_id in (obligation(case, 'status')['obligationId'], total['obligationId'], rejected):
-                assert {'kind': 'acceptance', 'obligationId': http_id} in task['obligationRefs'], 'task HTTP obligation'
+                check = reader.obligations[http_id]
+                _, owner, _, _ = reader.row(check['flowId'], check['occurrenceId'])
+                assert reader.inventory['slices'][owner]['sliceKey'] == slice_key, 'task HTTP obligation'
         assert verification['requires'] == [service['taskId']], 'verification dependencies'
         batch = one(item for item in self.plan['batches'] if slice_key in item['sliceKeys'])
         assert all(task['taskId'] in batch['taskIds'] for task in (client, service, verification)), 'batch membership'

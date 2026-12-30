@@ -47,8 +47,7 @@ function operation(
     path,
     itemPath: '/commodity-orders/{id}',
     pointer: `#/paths/${path.replaceAll('/', '~1')}/${method.toLowerCase()}`,
-    operation: {},
-    references: {},
+    openApiDigest: 'sha256:' + 'a'.repeat(64),
     contextRef: 'purchase',
     entityRef: 'commodity-order',
     purpose: method === 'POST' ? 'sign' : 'read',
@@ -289,16 +288,8 @@ function fixture() {
           objective: '实现采购签约',
           operationRefs: interaction.operationRefs,
           interactionRefs: [interactionId],
-          occurrences: [direct, quoted],
           requires: [],
-          resources: [],
-          scenarioPrerequisites: [
-            { occurrence: quoted, requires: [quotedPrerequisite] },
-          ],
-          completionCriteria: interaction.operationRefs,
-          obligationRefs: [],
           gaps: [],
-          sources: interaction.sources,
         },
         {
           taskId: approvalTaskId,
@@ -307,12 +298,8 @@ function fixture() {
           objective: '完成审批',
           operationRefs: [],
           interactionRefs: [],
-          occurrences: [],
           requires: [],
-          resources: [],
-          scenarioPrerequisites: [],
-          completionCriteria: [],
-          obligationRefs: [],
+          obligationSelector: { sliceKey },
           gaps: [
             {
               kind: 'uncompiled',
@@ -320,7 +307,6 @@ function fixture() {
               refs: ['purchase-approval#approve'],
             },
           ],
-          sources: [],
         },
       ],
       batches: [
@@ -355,6 +341,7 @@ function fixture() {
             operation(itemRead, 'GET', '/commodity-orders/{id}'),
           ],
           cases: [directCase, quotedCase],
+          derivedPrefixes: [],
           requestLifecycles:
             [] as ImplementationSlice['data']['requestLifecycles'],
         },
@@ -433,11 +420,7 @@ describe('interaction delivery', () => {
       responsibility: 'verification' as const,
       objective: '验收采购签约',
       requires: [approvalTaskId],
-      completionCriteria: ids,
-      obligationRefs: ids.map((obligationId) => ({
-        kind: 'acceptance' as const,
-        obligationId,
-      })),
+      obligationSelector: { sliceKey },
     };
     data.tasks.push(verify);
     data.batches[0]!.taskIds.push(verify.taskId);

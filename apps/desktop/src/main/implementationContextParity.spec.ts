@@ -218,18 +218,13 @@ it('D5: keeps CLI and Desktop implementation context in parity across all four v
         }),
       );
       for (const task of view.tasks) {
-        expect(task.obligationRefs).toEqual([]);
-        expect(task.completionCriteria).toContain(operationId);
+        expect(task.obligationSelector).toBeUndefined();
+        expect(task.operationRefs).toContain(operationId);
       }
     } else {
-      expect(view.tasks.flatMap((task) => task.obligationRefs)).toEqual(
-        expect.arrayContaining(
-          signingCase.obligations.map(({ obligationId }) => ({
-            kind: 'acceptance',
-            obligationId,
-          })),
-        ),
-      );
+      for (const task of view.tasks)
+        expect(task.obligationSelector).toEqual({ sliceKey: view.sliceKey });
+      expect(view.data.obligations).toEqual(signingCase.obligations);
     }
     if (view.audience === 'backend') {
       expect(view.data.cases).toEqual([signingCase]);
@@ -317,9 +312,15 @@ it('D5: keeps CLI and Desktop implementation context in parity across all four v
       verificationDigest,
     }),
   );
-  expect(manifest.data.rules).toContainEqual(
-    expect.objectContaining({ source: { file: movedRule, pointer: '#' } }),
-  );
+  expect(manifest.data.rules).toContainEqual([
+    'rule.order-total',
+    movedRule,
+    expect.arrayContaining([
+      manifest.data.slices.findIndex(
+        (entry: { sliceKey: string }) => entry.sliceKey === sliceKey,
+      ),
+    ]),
+  ]);
   await expect(
     request('delivery.verify', { sessionId, revision }),
   ).resolves.toMatchObject({
@@ -330,9 +331,9 @@ it('D5: keeps CLI and Desktop implementation context in parity across all four v
   });
   const formerPath = 'rules/rule--order-total.json';
   const moved = manifest.data.rules.find(
-    ({ source }: { source: { file: string } }) => source.file === movedRule,
+    ([, file]: [string, string, number[]]) => file === movedRule,
   );
-  moved.source.file = formerPath;
+  moved[1] = formerPath;
   const manifestPath = path.join(
     rootPath,
     WORKSPACE_RELATIVE_PATHS.implementationDir,

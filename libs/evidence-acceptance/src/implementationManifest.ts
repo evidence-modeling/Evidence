@@ -9,6 +9,7 @@ import {
 import {
   implementationSliceKeySchema,
   implementationTaskSchema,
+  implementationTaskId,
   implementationSliceSchema,
   implementationSourceLocationSchema,
   type ImplementationTarget,
@@ -21,6 +22,9 @@ import type {
 } from '@evidence/acceptance-compiler/implementation';
 import {
   implementationOccurrenceIndexSchema,
+  packedOccurrenceIndexSchema,
+  packOccurrenceIndex,
+  resolveOccurrenceIndex,
   indexedImplementationSlice,
   validateImplementationOccurrenceIndex,
 } from './implementationOccurrenceIndex.js';
@@ -127,7 +131,7 @@ const manifestData = z.strictObject({
   ),
 });
 
-export const implementationManifestSchema = z.strictObject({
+const resolvedManifestSchema = z.strictObject({
   kind: z.literal('ImplementationManifest'),
   source: acceptancePlanSchema.shape.source,
   data: z.discriminatedUnion('openApiBase', [
@@ -211,6 +215,7 @@ export function checkImplementationManifest(
     if (
       !taskIds.includes(serviceTaskId) ||
       new Set(taskIds).size !== taskIds.length ||
+      new Set(dependsOn).size !== dependsOn.length ||
       dependsOn.some((key) => key === sliceKey || !sliceKeys.has(key))
     )
       throw new Error(`IMPLEMENTATION_MANIFEST_DEPENDENCY: ${sliceKey}`);

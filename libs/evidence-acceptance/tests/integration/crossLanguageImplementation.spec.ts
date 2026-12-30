@@ -10,6 +10,7 @@ import { WORKSPACE_RELATIVE_PATHS } from '@evidence/model-io';
 import { expect, it } from 'vitest';
 import {
   implementationByteDigest,
+  serializeImplementationManifest,
   projectImplementationArtifacts,
   readPublishedImplementation,
   renderAcceptanceManifest,

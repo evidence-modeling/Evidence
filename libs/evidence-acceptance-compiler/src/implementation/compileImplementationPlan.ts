@@ -1,7 +1,4 @@
-import type {
-  AcceptanceObligation,
-  AcceptancePlan,
-} from '../acceptancePlanSchema.js';
+import type { AcceptancePlan } from '../acceptancePlanSchema.js';
 import { interactionPrerequisites } from './compileInteractions.js';
 import { implementationBatches } from './implementationDependencies.js';
 import type {
@@ -26,7 +23,6 @@ export function compileImplementationPlan(
     'planDigest' | 'slices' | 'excludedOperations'
   >,
   plan: AcceptancePlan,
-  obligations: ReadonlyMap<string, readonly AcceptanceObligation[]>,
 ): ImplementationPlan {
   const flows = new Map(plan.data.flows.map((flow) => [flow.id, flow]));
   const stepIndexes = new Map(
@@ -96,28 +92,11 @@ export function compileImplementationPlan(
 
   const tasksBySlice = new Map(
     context.slices.map(({ data }) => {
-      const { sliceKey, operations, supportingReads } = data;
+      const { sliceKey, operations } = data;
       const interactionRefs = data.interactions.map(
         ({ interactionId }) => interactionId,
       );
-      const verificationOccurrences = [
-        ...data.cases,
-        ...data.derivedPrefixes,
-      ].map(occurrenceOf);
       const operationRefs = operations.map(({ operationId }) => operationId);
-      const taskSources: InteractionSourceSummary[] = [
-        { kind: 'implementation', ref: sliceKey },
-        ...operations.map(({ routeId, pointer }) => ({
-          kind: 'implementation' as const,
-          ref: routeId,
-          pointer,
-        })),
-      ];
-      const acceptanceRefs = verificationOccurrences.flatMap((occurrence) =>
-        (obligations.get(implementationOccurrenceKey(occurrence)) ?? []).map(
-          ({ obligationId }) => ({ kind: 'acceptance' as const, obligationId }),
-        ),
-      );
       const gaps: PlanGap[] = data.coverage.unexercisedRouteIds.map((ref) => ({
         kind: 'uncompiled',
         message: `No authored acceptance occurrence for ${ref}.`,
@@ -130,25 +109,14 @@ export function compileImplementationPlan(
           refs: [sliceKey],
         });
       planGaps.push(...gaps);
-      const resources = [
-        ...new Set([
-          ...data.entityRefs,
-          ...supportingReads.map(({ routeId }) => routeId),
-          ...data.cases.flatMap(({ seeds }) =>
-            seeds.map(({ instanceId }) => instanceId),
-          ),
-        ]),
-      ];
       const service = task(
         'service',
         operationRefs,
-        data.cases.map(occurrenceOf),
         `Implement ${data.summary}`,
       );
       const verification = task(
         'verification',
         operationRefs,
-        verificationOccurrences,
         `Verify ${data.summary}`,
       );
       verification.requires.push(service.taskId);
@@ -160,7 +128,6 @@ export function compileImplementationPlan(
                 data.interactions.flatMap(({ operationRefs }) => operationRefs),
               ),
             ],
-            data.interactions.flatMap(({ occurrences }) => occurrences),
             `Implement client interactions for ${data.summary}`,
           )
         : undefined;
@@ -169,7 +136,6 @@ export function compileImplementationPlan(
       function task(
         responsibility: ImplementationTask['responsibility'],
         operationRefs: string[],
-        occurrences: ImplementationOccurrence[],
         objective: string,
       ): ImplementationTask {
         const identity = {
@@ -177,7 +143,6 @@ export function compileImplementationPlan(
           sliceKey,
           operationRefs,
           interactionRefs,
-          occurrences,
         };
         return {
           ...identity,
@@ -188,17 +153,7 @@ export function compileImplementationPlan(
             const requires = dependenciesOf(occurrence);
             return requires.length ? [{ occurrence, requires }] : [];
           }),
-          resources,
-          completionCriteria:
-            responsibility === 'verification'
-              ? acceptanceRefs.map(({ obligationId }) => obligationId)
-              : operationRefs,
-          obligationRefs: responsibility === 'client' ? [] : acceptanceRefs,
           gaps,
-          sources:
-            responsibility === 'verification'
-              ? [...taskSources, acceptanceSource]
-              : taskSources,
         };
       }
     }),
@@ -207,9 +162,9 @@ export function compileImplementationPlan(
     context.slices.map(({ data }) => [data.sliceKey, data.dependsOn]),
   );
   const tasksByOccurrence = new Map<string, ImplementationTask>();
-  for (const { client } of tasksBySlice.values()) {
-    if (!client) continue;
-    for (const occurrence of client.occurrences)
+  for (const { sliceKey, occurrences } of interactions) {
+    const client = tasksBySlice.get(sliceKey)!.client!;
+    for (const occurrence of occurrences)
       tasksByOccurrence.set(implementationOccurrenceKey(occurrence), client);
   }
   for (const [sliceKey, { service, client }] of tasksBySlice) {
@@ -218,8 +173,9 @@ export function compileImplementationPlan(
       service.requires.push(tasksBySlice.get(dependency)!.service.taskId);
     if (client) {
       const dependencies = new Set<string>();
-      for (const { requires } of client.scenarioPrerequisites)
-        for (const prior of requires) {
+      for (const { occurrences } of interactionsBySlice.get(sliceKey)!)
+        for (const occurrence of occurrences)
+          for (const prior of dependenciesOf(occurrence)) {
           const dependency = tasksByOccurrence.get(
             implementationOccurrenceKey(prior),
           );
@@ -275,9 +231,3 @@ export function compileImplementationPlan(
   }
 }
 
-function occurrenceOf({
-  flowId,
-  occurrenceId,
-}: ImplementationOccurrence): ImplementationOccurrence {
-  return { flowId, occurrenceId };
-}

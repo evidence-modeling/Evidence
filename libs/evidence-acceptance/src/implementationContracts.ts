@@ -15,6 +15,7 @@ export {
   generateImplementationManifestSchema,
   implementationManifestSchema,
   lookupImplementationSlices,
+  serializeImplementationManifest,
   type ImplementationLookup,
   validateImplementationManifest,
   type ImplementationManifest,

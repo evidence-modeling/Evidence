@@ -8,12 +8,13 @@ import { interactionSchema, checkInteractions } from './interactionSpec.js';
 import { z } from 'zod';
 import { digestOf } from '@evidence/model-core';
 import {
-  excerptOpenApiOperation,
+  openApiOperationPointer,
   operationUseSchema,
 } from '@evidence/api/delivery';
 import { acceptanceObligationId } from '../acceptancePlan.js';
 import {
-  acceptancePlanSchema,
+  acceptanceObligationSchema,
+  resolvedAcceptancePlanSchema,
   type AcceptanceObligation,
 } from '../acceptancePlanSchema.js';
 import {
@@ -31,7 +32,7 @@ import { entryPath, name } from '../suiteProtocol.js';
 import { domainSeedResourceId } from '../pathValues.js';
 import { sameAuthor } from '../negativePlanBindings.js';
 
-const planData = acceptancePlanSchema.shape.data.shape;
+const planData = resolvedAcceptancePlanSchema.shape.data.shape;
 const flow = planData.flows.element.shape;
 const step = flow.steps.element;
 const jsonObject = z.record(z.string(), z.json());
@@ -65,9 +66,7 @@ const route = z.strictObject({
   path: entryPath,
   itemPath: entryPath,
   pointer: z.string().regex(/^#\/paths\//),
-  operation: jsonObject,
-  parameters: z.array(z.json()).optional(),
-  references: z.record(z.string().regex(/^#\//), z.json()),
+  openApiDigest: contractDigestSchema,
   contextRef: name,
   entityRef: name,
   purpose: name,
@@ -135,7 +134,7 @@ const implementationCaseSchema = implementationOccurrenceSchema.extend({
   parentFlowId: flow.parentFlowId,
   initialCredentials: flow.initialCredentials,
   step,
-  obligations: planData.obligations,
+  obligations: z.array(acceptanceObligationSchema),
   calculations: z.array(
     z.strictObject({ ruleRef: name, field: name, display: name }),
   ),
@@ -161,7 +160,7 @@ export const implementationDerivedPrefixSchema =
 const prefixCheck = implementationPrefixCheckSchema;
 const derivedPrefix = implementationDerivedPrefixSchema;
 
-export const implementationSliceSchema = z.strictObject({
+const resolvedSliceSchema = z.strictObject({
   kind: z.literal('ImplementationSlice'),
   source: z.strictObject({
     kind: z.literal('model'),
@@ -422,13 +421,9 @@ export function validateImplementationSlice(
       `SLICE_LIFECYCLE: missing ${lifecycleEntities.values().next().value}`,
     );
   for (const {
-    operation,
     path,
     method,
-    operationId,
     pointer,
-    parameters,
-    references,
     canonicalReadRouteId,
     routeId,
     entityRef,
@@ -449,15 +444,7 @@ export function validateImplementationSlice(
       )
         throw new Error(`SLICE_RULE: ${routeId}/${category}`);
     }
-    const excerpt = excerptOpenApiOperation(
-      { paths: { [path]: { [method.toLowerCase()]: operation, parameters } } },
-      { path, method, operationId },
-      (ref) => (Object.hasOwn(references, ref) ? references[ref] : undefined),
-    );
-    if (
-      excerpt.pointer !== pointer ||
-      !equalJsonData(excerpt.references, references)
-    )
+    if (pointer !== openApiOperationPointer(path, method))
       throw new Error(`SLICE_OPENAPI_REF: ${pointer}`);
     if (canonicalReadRouteId) {
       const read =

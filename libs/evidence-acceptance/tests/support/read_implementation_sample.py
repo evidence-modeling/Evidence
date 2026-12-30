@@ -3,9 +3,10 @@
 import hashlib
 import json
 import sys
+import runpy
 from decimal import Decimal
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 
 def require(condition, issue):
@@ -46,6 +47,34 @@ def canonical_json(value):
 def plan_digest(plan):
     return 'sha256:' + hashlib.sha256((canonical_json(plan) + '\n').encode()).hexdigest()
 
+def at(rows, index):
+    require(type(index) is int and 0 <= index < len(rows), 'invalid publication reference')
+    return rows[index]
+
+
+def pointer(document, ref):
+    require(ref.startswith('#/'), 'OpenAPI pointer')
+    for token in ref[2:].split('/'):
+        key = unquote(token).replace('~1', '/').replace('~0', '~')
+        document = document[int(key) if isinstance(document, list) else key]
+    return document
+
+
+def resolve_checks(data, case):
+    flow, occurrence = case['flowId'], case['occurrenceId']
+    prefix = f'{encoded(flow)}/{encoded(occurrence)}/'
+    checks = []
+    for ref in case.pop('checkRefs'):
+        check = at(data['prefixChecks'], ref)
+        assertion = check['assertion']
+        key = prefix + encoded(assertion['kind'])
+        if 'target' in assertion:
+            key += '/' + encoded(assertion['target'])
+        checks.append(dict(check, obligationId=key, flowId=flow, occurrenceId=occurrence,
+                           operationId=case['step']['route']['operationId']))
+    case['obligations'] = checks
+
+
 class Publication:
     def __init__(self, root):
         self.root = root
@@ -56,6 +85,23 @@ class Publication:
         require('sliceVersion' not in self.inventory and 'bruno' not in self.inventory,
                 'inventory shape')
         self.index = self.inventory['occurrenceIndex']
+        for flow in self.index['flows']:
+            flow['steps'] = [at(self.index['steps'], ref) for ref in flow['steps']]
+        self.index['obligationSets'] = [[at(self.index['suffixes'], ref) for ref in refs]
+                                       for refs in self.index['obligationSets']]
+        slices = self.inventory['slices']
+        def entry(identity, file, refs, path='#'):
+            return dict(id=identity, source=dict(file=file, pointer=path),
+                        sliceKeys=[at(slices, ref)['sliceKey'] for ref in refs])
+        self.inventory['rules'] = [entry(*row) for row in self.inventory['rules']]
+        self.inventory['entities'] = [dict(entry(identity, file, refs), fields=[
+            entry(name, file, owners, path) for name, path, owners in fields])
+            for identity, file, refs, fields in self.inventory['entities']]
+        for item in slices:
+            for op in item['operations']:
+                path = encoded(op['path'].replace('~', '~0').replace('/', '~1'))
+                op['pointer'] = f"#/paths/{path}/{op['method'].lower()}"
+        self.openapi = None
         self.flows = None
         self.obligations = None
 
@@ -102,6 +148,15 @@ class Publication:
                 and card['source']['contentDigest'] == entry['semanticDigest'], 'card identity')
         data = card['data']
         require(data['sliceKey'] == entry['sliceKey'], 'slice key')
+        for item in data['cases']:
+            resolve_checks(data, item)
+        if self.openapi is None:
+            api = self.inventory['openApi']
+            self.openapi = self.read(api['file'], api['byteDigest'])
+        for op in data['operations'] + data['supportingReads']:
+            op['operation'] = pointer(self.openapi, op['pointer'])
+            require(op['operation']['operationId'] == op['operationId'], 'OpenAPI operation reference')
+            op['openapi'] = self.openapi
         rule_ids = {rule['id'] for rule in data['rules']}
         indexed_rules = [rule['id'] for rule in self.inventory['rules'] if data['sliceKey'] in rule['sliceKeys']]
         require(len(data['rules']) == len(rule_ids) == len(indexed_rules)
@@ -129,6 +184,8 @@ class Publication:
         require(plan['kind'] == 'AcceptancePlan'
                 and set(plan) == {'kind', 'source', 'data'}
                 and plan['source'] == self.manifest['source'], 'plan source or shape')
+        require(plan_digest(plan) == self.inventory['planDigest'], 'acceptance plan digest')
+        plan = runpy.run_path(str(Path(__file__).with_name('acceptance_plan.py')))['resolve_plan'](plan)
         data = plan['data']
         require('examples' in data and 'exampleValues' not in data, 'Obsolete plan. Run evidence export.')
         examples = data['examples']
@@ -145,7 +202,6 @@ class Publication:
                 if 'exampleRef' in step:
                     fact = examples.get(step['exampleRef'])
                     require(fact and fact['origin'] == step['provenance'], 'example origin')
-        require(plan_digest(plan) == self.inventory['planDigest'], 'acceptance plan digest')
         self.flows = {flow['id']: flow for flow in plan['data']['flows']}
         self.obligations = {item['obligationId']: item for item in plan['data']['obligations']}
 
@@ -247,7 +303,7 @@ def schema_of(operation, content):
         ref = schema['$ref']
         require(ref not in visited, 'cyclic root schema')
         visited.add(ref)
-        schema = operation['references'][ref]
+        schema = pointer(operation['openapi'], ref)
     return schema
 
 

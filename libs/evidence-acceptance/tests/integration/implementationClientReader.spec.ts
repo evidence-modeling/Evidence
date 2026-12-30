@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   acceptancePlanDigest,
+  serializeAcceptancePlan,
   buildAcceptancePlan,
   projectAcceptanceTests,
   projectCompiledExample,
@@ -21,11 +22,14 @@ import {
 } from '@evidence/acceptance-compiler';
 import {
   implementationSemanticDigest,
+  serializeImplementationSlice,
+  validateImplementationSlice,
   type ImplementationSlice,
 } from '@evidence/acceptance-compiler/implementation';
 import { buildDeliveryWithExamples, createHttpDispatcher } from '@evidence/api';
 import {
   allowedCallerRoleRefs,
+  excerptOpenApiOperation,
   type EvidenceApiSnapshot,
 } from '@evidence/api/delivery';
 import { createAcceptanceModel } from '@evidence/api/testing';
@@ -34,6 +38,7 @@ import { createFulfillmentRuntime } from '@evidence/fulfillment';
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
 import {
   implementationByteDigest,
+  serializeImplementationManifest,
   projectImplementationArtifacts,
   readPublishedImplementation,
   type ImplementationArtifacts,
@@ -90,6 +95,7 @@ function publishSample(
   });
   expect(acceptancePlanDigest(plan)).toBe(output.manifest.data.planDigest);
   writeBytes(directory, 'acceptance-plan.json', planBytes);
+  writeBytes(directory, 'openapi.json', output.openApi);
   writeBytes(directory, 'manifest.json', output.files['manifest.json']!);
   for (const { file } of output.manifest.data.slices)
     writeBytes(directory, file, output.files[file]!);
@@ -246,14 +252,15 @@ function asynchronous(
   const responses = operation.operation.responses as {
     '202': { headers: { Location: object } };
   };
-  const detailResponses = detail.operation.responses as {
+  const excerpt = excerptOpenApiOperation(sample.snapshot.openapi, detail);
+  const detailResponses = excerpt.operation.responses as {
     '200': {
       content: { 'application/hal+json': { schema: { $ref: string } } };
     };
   };
   const ref =
     detailResponses['200'].content['application/hal+json'].schema.$ref;
-  const schema = detail.references[ref] as {
+  const schema = excerpt.references[ref] as {
     properties: Record<string, unknown>;
   };
   return {
@@ -558,6 +565,7 @@ it('reads the same procurement and asynchronous JSON independently through Pytho
   const directFile = commodity.output.manifest.data.slices.find(
     ({ sliceKey }) => sliceKey === direct.sliceKey,
   )!.file;
+  writeBytes(requestOnly, 'openapi.json', commodity.output.openApi);
   for (const file of ['manifest.json', directFile])
     writeBytes(requestOnly, file, commodity.output.files[file]!);
   const audit = `
@@ -665,7 +673,7 @@ print(json.dumps({'reads': reads, 'socketEvents': sockets}))
         rawDirect.data,
         rawDirect.source.policyDigest,
       );
-    const bytes = JSON.stringify(rawDirect);
+    const bytes = JSON.stringify(serializeImplementationSlice(rawDirect));
     entry.byteDigest = implementationByteDigest(bytes);
     entry.verificationDigest = implementationVerificationDigest(rawDirect);
     writeBytes(requestOnly, directFile, bytes);
@@ -746,7 +754,7 @@ function rejectsMutation(
     raw.source.policyDigest,
   );
   entry.semanticDigest = raw.source.contentDigest;
-  const bytes = JSON.stringify(raw);
+  const bytes = JSON.stringify(serializeImplementationSlice(raw));
   entry.byteDigest = implementationByteDigest(bytes);
   entry.verificationDigest = implementationVerificationDigest(raw);
   mutateManifest?.(manifest);
@@ -790,9 +798,9 @@ it('rejects rebound procurement obligations, negatives, and rule categories', ()
     (data) => {
       data.cases.find(
         ({ flowId }) => flowId === direct.flowId,
-      )!.obligations[0]!.obligationId += '-forged';
+      )!.obligations[0]!.assertion.target = 'forged';
     },
-    'SLICE_OBLIGATION',
+    'SLICE_SEMANTIC_DIGEST',
     'obligation index',
   );
   rejectsMutation(

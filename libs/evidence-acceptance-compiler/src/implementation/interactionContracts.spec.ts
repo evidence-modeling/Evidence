@@ -43,9 +43,7 @@ const taskIdentity = {
   sliceKey,
   operationRefs: ['order.sign'],
   interactionRefs: [sign],
-  occurrences: [occurrence],
 };
-const httpTotal = 'direct-order/order%23sign/json-equal/%2Ftotal';
 
 function interactionSpec(): InteractionSpec {
   return {
@@ -96,18 +94,8 @@ function implementationPlan(): ImplementationPlan {
       responsibility === 'verification'
         ? [implementationTaskId({ ...taskIdentity, responsibility: 'service' })]
         : [],
-    scenarioPrerequisites: [],
-    resources: [],
-    completionCriteria:
-      responsibility === 'verification'
-        ? [httpTotal]
-        : taskIdentity.operationRefs,
-    obligationRefs:
-      responsibility === 'client'
-        ? []
-        : [{ kind: 'acceptance', obligationId: httpTotal }],
+    ...(responsibility !== 'client' && { obligationSelector: { sliceKey } }),
     gaps: [],
-    sources: [sourceSummary],
   }));
   return {
     kind: 'ImplementationPlan',
@@ -165,12 +153,7 @@ it('keeps business identities stable as references reorder', () => {
     interactionId(action),
   );
   const task = { ...taskIdentity, operationRefs: ['order.sign', 'order.read'] };
-  expect(
-    implementationTaskId({
-      ...task,
-      operationRefs: ['order.read', 'order.sign'],
-    }),
-  ).toBe(implementationTaskId(task));
+  expect(implementationTaskId(taskIdentity)).toBe(implementationTaskId(task));
   expect(implementationTaskId({ ...task, responsibility: 'service' })).not.toBe(
     implementationTaskId(task),
   );
@@ -238,7 +221,7 @@ it('keeps client work outside the direct and transitive service verification dep
 it('does not assign executable HTTP obligations to frontend tasks', () => {
   const plan = implementationPlan();
   const [client, service] = plan.data.tasks;
-  client!.obligationRefs = service!.obligationRefs;
+  client!.obligationSelector = service!.obligationSelector;
   expect(() => validateImplementationPlan(plan)).toThrow(
     /cannot own HTTP obligations/,
   );
@@ -254,7 +237,7 @@ it('rejects invalid field and source JSON Pointer escapes', () => {
   expect(() => validateInteractionSpec(spec)).toThrow(/pointer/);
 });
 
-it('requires business gaps for empty verification tasks and plans', () => {
+it('requires slice-bound verification selectors and business gaps for empty plans', () => {
   const plan = implementationPlan();
   const verification = plan.data.tasks[2]!;
   verification.obligationRefs = [];

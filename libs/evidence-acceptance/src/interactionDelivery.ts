@@ -22,6 +22,7 @@ type Slice = Pick<
   | 'operations'
   | 'supportingReads'
   | 'cases'
+  | 'derivedPrefixes'
   | 'requestLifecycles'
   | 'interactions'
 >;
@@ -224,7 +225,7 @@ function renderTasks(
   const lines = [
     '# 研发任务',
     '',
-    `[实现计划](plan.json) · [业务调用说明](interactions.md) · [HTTP 验收计划](${acceptance}) · [执行说明](../../acceptance/README.md)`,
+    `[实现计划](plan.json) · [业务调用说明](interactions.md) · [HTTP 验收计划](${acceptance}) · [执行协议](protocol.json)`,
     '',
   ];
   const taskById = (id: string) =>
@@ -264,7 +265,6 @@ function renderTasks(
           .map(({ method, path }) => code(`${method} ${path}`));
         details(lines, '调用入口', routes);
         if (responsibility === 'client') {
-          const assigned = new Set(task.occurrences.map(occurrenceKey));
           const scenarios = task.interactionRefs.flatMap((id) => {
             const anchor = interactionAnchor(sliceKey, id);
             return interactions
@@ -283,14 +283,9 @@ function renderTasks(
             `[${text(slice.summary)}](interactions.md#${sliceKey})`,
           ]);
         }
-        const checks = new Set(
-          task.obligationRefs.map((ref) => ref.obligationId),
-        );
-        const criteria = task.completionCriteria
-          .filter((value) => !checks.has(value) && !operations.has(value))
-          .map(text);
-        if (task.completionCriteria.some((value) => operations.has(value)))
-          criteria.unshift(
+        const criteria: string[] = [];
+        if (responsibility !== 'verification' && operations.size)
+          criteria.push(
             responsibility === 'client'
               ? '按场景中的角色、前置和字段责任发起调用，处理可读取的结果与拒绝响应。'
               : '按能力卡实现上述操作的请求、响应与拒绝条件。',

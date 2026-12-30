@@ -25,6 +25,7 @@ import {
 import {
   acceptanceObligationOccurrence,
   acceptancePlanDigest,
+  iterateObligations,
   validateAcceptancePlan,
 } from '../acceptancePlan.js';
 import type {
@@ -48,7 +49,7 @@ import {
   implementationPrefixObligations,
   implementationSemanticDigest,
   implementationSliceKey,
-  validateImplementationSlice,
+  checkImplementationSlice,
   type ImplementationCase,
   type ImplementationDerivedPrefix,
   type ImplementationOperation,
@@ -296,10 +297,6 @@ export function buildImplementationContext({
       reason: 'Service discovery has no separate domain implementation.',
     });
   }
-  const obligationGroups = Map.groupBy(
-    plan.data.obligations,
-    implementationOccurrenceKey,
-  );
   const authoredCases = new Map<string, ImplementationCase>();
   const cases = new Map<string, ImplementationCase[]>();
   const prefixes = new Map<
@@ -373,7 +370,7 @@ export function buildImplementationContext({
       if (!sliceKey && route.id !== 'api.root')
         throw new Error(`SLICE_OPERATION: plan uses unknown route ${route.id}`);
       const key = implementationOccurrenceKey({ flowId, occurrenceId });
-      const checked = obligationGroups.get(key) ?? [];
+      const checked = obligationGroups.get(occurrenceId) ?? [];
       if (failure && step !== failure) {
         // Root discovery has no card. Index its replay on the failure's card.
         const owner = sliceKey ?? failureSlice;
@@ -389,7 +386,7 @@ export function buildImplementationContext({
             occurrenceId,
             routeId: route.id,
             failureOccurrenceId: failure.occurrenceId,
-            checkRefs: [...checked]
+            checkRefs: checked
               .sort((a, b) => compareText(a.obligationId, b.obligationId))
               .map(({ assertion, origin, requires }) => {
                 const check = { assertion, origin, requires };
@@ -463,7 +460,7 @@ export function buildImplementationContext({
         origin,
         step,
         initialCredentials: [...credentials.values()],
-        obligations: [...checked].sort((a, b) =>
+        obligations: checked.sort((a, b) =>
           compareText(a.obligationId, b.obligationId),
         ),
         calculations,
@@ -547,6 +544,7 @@ export function buildImplementationContext({
         breachBranch,
       } = route;
       const forbiddenFields = implementationForbiddenFields(route);
+      const excerpt = excerptOpenApiOperation(openapi, route);
       return [
         routeId,
         {
@@ -558,7 +556,8 @@ export function buildImplementationContext({
           purpose,
           contextRef,
           entityRef,
-          ...excerptOpenApiOperation(openapi, route),
+          pointer: excerpt.pointer,
+          openApiDigest: digestOf(excerpt),
           status: exercise.has(routeId) ? 'exercised' : 'unexercised',
           allowedRoles: unique(allowedCallerRoleRefs(route)),
           activatedByStories: unique(route.activatedByStories ?? []),
@@ -782,7 +781,7 @@ export function buildImplementationContext({
         cache: plan.data.routePolicy.cache,
       }),
     });
-    return validateImplementationSlice(
+    return checkImplementationSlice(
       {
         kind: 'ImplementationSlice',
         source: {
@@ -843,7 +842,7 @@ export function buildImplementationContext({
   return {
     ...context,
     implementationPlan: validateImplementationPlan(
-      compileImplementationPlan(context, plan, obligationGroups),
+      compileImplementationPlan(context, plan),
     ),
   };
 }

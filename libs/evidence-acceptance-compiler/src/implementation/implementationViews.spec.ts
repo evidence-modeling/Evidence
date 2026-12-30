@@ -236,41 +236,20 @@ const tasks: ImplementationTask[] = (
     sliceKey,
     operationRefs: [signOperation.operationId],
     interactionRefs: [interaction.interactionId],
-    occurrences:
-      responsibility === 'verification'
-        ? [direct, quoted, prefix]
-        : [direct, quoted],
   };
   return {
     ...scope,
     taskId: implementationTaskId(scope),
     objective: 'Sign an order',
-    scenarioPrerequisites: [{ occurrence: quoted, requires: [quote, check] }],
     requires: [],
-    resources: ['order'],
-    completionCriteria:
-      responsibility === 'verification'
-        ? [directHttp!.obligationId, quotedHttp!.obligationId]
-        : scope.operationRefs,
-    obligationRefs:
-      responsibility === 'client'
-        ? []
-        : [directHttp!, quotedHttp!].map(({ obligationId }) => ({
-            kind: 'acceptance',
-            obligationId,
-          })),
+    ...(responsibility !== 'client' && { obligationSelector: { sliceKey } }),
     gaps: [],
-    sources: [storySource],
   };
 });
 const readTask = {
   ...tasks[1]!,
-  occurrences: [],
   operationRefs: [readOperation.operationId],
-  completionCriteria: [readOperation.operationId],
   interactionRefs: [],
-  scenarioPrerequisites: [],
-  obligationRefs: [],
 };
 readTask.taskId = implementationTaskId(readTask);
 
@@ -325,11 +304,7 @@ it('scopes shared tasks, prerequisites, results and gaps by the exact instance p
     expect.objectContaining({
       taskId: tasks[0]!.taskId,
       responsibility: 'client',
-      occurrences: [direct],
-      scenarioPrerequisites: [],
-      completionCriteria: [signOperation.operationId],
-      obligationRefs: [],
-      sources: [storySource],
+      operationRefs: [signOperation.operationId],
     }),
   ]);
   expect(frontend.interactions).toEqual([
@@ -353,8 +328,7 @@ it('scopes shared tasks, prerequisites, results and gaps by the exact instance p
   expect(backend.tasks).toEqual([
     expect.objectContaining({
       responsibility: 'service',
-      occurrences: [quoted],
-      scenarioPrerequisites: [{ occurrence: quoted, requires: [quote, check] }],
+      obligationSelector: { sliceKey },
     }),
   ]);
   expect(testing.tasks.map(({ responsibility }) => responsibility)).toEqual([
@@ -362,10 +336,7 @@ it('scopes shared tasks, prerequisites, results and gaps by the exact instance p
   ]);
   expect(testing.data.obligations).toEqual([quotedHttp]);
   expect(testing.tasks[0]).toMatchObject({
-    completionCriteria: [quotedHttp!.obligationId],
-    obligationRefs: [
-      { kind: 'acceptance', obligationId: quotedHttp!.obligationId },
-    ],
+    obligationSelector: { sliceKey },
   });
   expect(testing.interactions[0]).toMatchObject({
     outcomes: [expect.objectContaining({ kind: 'pending' })],
@@ -471,8 +442,7 @@ it('retains exact derived-prefix obligations and uncompiled step details', () =>
     tasks: [
       expect.objectContaining({
         responsibility: 'service',
-        occurrences: [],
-        scenarioPrerequisites: [],
+        obligationSelector: { sliceKey },
       }),
     ],
     data: { obligations: [{ ...prefix, obligationId: prefixId }] },

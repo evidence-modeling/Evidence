@@ -410,6 +410,7 @@ it('runs HAL exports against a monolith, a split gateway, and scoped HTTP depend
   writeDirectoryAtomically(workspace.release, releaseFiles);
   writeDirectoryAtomically(workspace.acceptance, files);
   const published = readPublishedContract(workspaceRoot);
+  assert.isDefined(published);
   await assertOpenApiContract(published);
   const topology = JSON.parse(releaseFiles['topology.json']!);
   expect(topology.asyncSeams).toEqual(

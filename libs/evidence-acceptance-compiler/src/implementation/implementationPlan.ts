@@ -5,8 +5,6 @@ import {
   readContract,
 } from '@evidence/schema';
 import {
-  implementationOccurrenceKey,
-  implementationOccurrenceSchema,
   implementationSliceKeySchema,
 } from './implementationIdentity.js';
 import {
@@ -18,25 +16,14 @@ import {
   interactionIdSchema,
   interactionRefSchema,
   interactionSourceSummarySchema,
-  occurrenceKeys,
 } from './interactionContract.js';
 import { name } from '../suiteProtocol.js';
 
 const refs = z.array(name);
-export const implementationScenarioPrerequisiteSchema = z.strictObject({
-  occurrence: implementationOccurrenceSchema,
-  requires: z.array(implementationOccurrenceSchema).min(1),
-});
-
 export const implementationGapSchema = z.strictObject({
   kind: z.enum(['missing-source', 'unsupported', 'uncompiled']),
   message: name,
   refs,
-});
-
-export const implementationObligationRefSchema = z.strictObject({
-  kind: z.literal('acceptance'),
-  obligationId: name,
 });
 
 export const implementationTaskSchema = z.strictObject({
@@ -46,14 +33,12 @@ export const implementationTaskSchema = z.strictObject({
   objective: name,
   operationRefs: refs,
   interactionRefs: z.array(interactionIdSchema),
-  occurrences: z.array(implementationOccurrenceSchema),
   requires: z.array(implementationTaskIdSchema),
   scenarioPrerequisites: z.array(implementationScenarioPrerequisiteSchema),
   resources: refs,
   completionCriteria: refs,
   obligationRefs: z.array(implementationObligationRefSchema),
   gaps: z.array(implementationGapSchema),
-  sources: z.array(interactionSourceSummarySchema),
 });
 export type ImplementationTask = z.infer<typeof implementationTaskSchema>;
 
@@ -103,7 +88,7 @@ export function validateImplementationPlan(input: unknown): ImplementationPlan {
   );
   let hasVerification = false;
   for (const task of tasks.values()) {
-    const { taskId, responsibility, obligationRefs, requires } = task;
+    const { taskId, responsibility, obligationSelector, requires } = task;
     if (taskId !== implementationTaskId(task))
       throw new Error(`IMPLEMENTATION_PLAN_IDENTITY: ${taskId}`);
     if (!slices.has(task.sliceKey))
@@ -119,19 +104,7 @@ export function validateImplementationPlan(input: unknown): ImplementationPlan {
         throw new Error(
           `${referenceCode}: unknown interaction ${interactionId} in ${task.sliceKey}`,
         );
-    const occurrences = occurrenceKeys(task.occurrences, referenceCode);
-    const prerequisites = new Set<string>();
-    for (const { occurrence, requires } of task.scenarioPrerequisites) {
-      const key = implementationOccurrenceKey(occurrence);
-      if (!occurrences.has(key) || prerequisites.has(key))
-        throw new Error(
-          `${referenceCode}: invalid prerequisite occurrence ${key} in ${taskId}`,
-        );
-      prerequisites.add(key);
-      if (occurrenceKeys(requires, referenceCode).has(key))
-        throw new Error(`${referenceCode}: occurrence ${key} requires itself`);
-    }
-    if (responsibility === 'client' && obligationRefs.length)
+    if (responsibility === 'client' && obligationSelector)
       throw new Error(
         `${referenceCode}: client task ${taskId} cannot own HTTP obligations`,
       );
@@ -141,7 +114,7 @@ export function validateImplementationPlan(input: unknown): ImplementationPlan {
       !task.gaps.length
     )
       throw new Error(
-        `${referenceCode}: no HTTP obligations or business gaps in ${taskId}`,
+        `${referenceCode}: invalid HTTP obligation selector in ${taskId}`,
       );
     if (responsibility === 'verification') {
       if (
@@ -151,7 +124,7 @@ export function validateImplementationPlan(input: unknown): ImplementationPlan {
         throw new Error(
           `IMPLEMENTATION_PLAN_DEPENDENCY: ${taskId} requires its service task`,
         );
-      if (obligationRefs.length) hasVerification = true;
+      hasVerification = true;
     }
     for (const dependency of requires) {
       const required = tasks.get(dependency);

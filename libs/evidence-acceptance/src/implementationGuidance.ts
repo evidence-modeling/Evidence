@@ -42,7 +42,7 @@ export function protocolContract(
       'concurrency.singleton_race',
     ],
     credentials:
-      'Set the auth_* secret variables locally in Bruno (never commit credentials). Use evidence test with EVIDENCE_ACCEPTANCE_AUTH_PROFILES for the full suite.',
+      'Use evidence test with EVIDENCE_ACCEPTANCE_AUTH_PROFILES when credentials are required. Never commit credentials.',
     problemDetails: {
       mediaType: 'application/problem+json',
       fields: ['type', 'title', 'status', 'detail', 'instance', 'code'],
@@ -134,7 +134,7 @@ export const triageCatalog = {
       symptom: 'Missing ev:... target / Unbound URI variable',
       cause:
         'An earlier response omitted a link, returned an ID inconsistent with Location/self, or earlier prefix steps were skipped.',
-      fix: 'Check the source operation’s navigation and response identity, then run the full ordered prefix from the card.',
+      fix: 'Check the source operation’s navigation and response identity, then replay the full ordered prefix from the acceptance plan.',
     },
     {
       id: 'auth-after-validation',
@@ -166,10 +166,10 @@ export const triageCatalog = {
     },
     {
       id: 'zero-requests-executed',
-      symptom: 'Bruno reports 0 requests executed',
+      symptom: 'No HTTP requests were executed',
       cause:
-        'A tier was run without -r, or the command ran outside the Bruno collection root.',
-      fix: 'From the project root, use data.gates or the selected data.bySlice prefix in .evidence/acceptance/bruno-tool-binding.json.',
+        'The selected flow has no executable requests or a preflight check failed.',
+      fix: 'Check the selected flow and preflight diagnostics, then run evidence test. For an optional Bruno collection, run the matching gate from the workspace root.',
     },
   ],
 } as const;

@@ -57,13 +57,10 @@ it('retains purchase branch constraints, HTTP totals and business prerequisites 
   const verification = tasks.find(
     (task) => task.responsibility === 'verification',
   )!;
-  expect(client.completionCriteria).toEqual(client.operationRefs);
-  expect(client.obligationRefs).toEqual([]);
+  expect(client.obligationSelector).toBeUndefined();
   expect(verification.requires).toEqual([service.taskId]);
-  expect(verification.obligationRefs).toEqual(service.obligationRefs);
-  expect(verification.completionCriteria).toEqual(
-    verification.obligationRefs.map(({ obligationId }) => obligationId),
-  );
+  expect(verification.obligationSelector).toEqual({ sliceKey });
+  expect(service.obligationSelector).toEqual({ sliceKey });
   const signFor = (occurrence: typeof direct) =>
     interactions.find(({ occurrences }) =>
       occurrences.some(
@@ -91,8 +88,8 @@ it('retains purchase branch constraints, HTTP totals and business prerequisites 
         implementationOccurrenceKey(item) ===
         implementationOccurrenceKey(occurrence),
     )!;
-    expect(client.occurrences).toContainEqual(occurrence);
-    expect(client.completionCriteria).toContain(item.step.route.operationId);
+    expect(client.interactionRefs).toContain(sign.interactionId);
+    expect(client.operationRefs).toContain(item.step.route.operationId);
     expect(sign.roleRefs).toEqual([item.step.actingRoleRef]);
     expect(sign.inputs).toContainEqual(
       expect.objectContaining({
@@ -126,10 +123,6 @@ it('retains purchase branch constraints, HTTP totals and business prerequisites 
       kind: 'json-equal',
       expected: total,
     });
-    expect(verification.obligationRefs).toContainEqual({
-      kind: 'acceptance',
-      obligationId: amount.obligationId,
-    });
   }
   const issue = implementationOccurrenceKey({
     flowId: direct.flowId,
@@ -142,7 +135,7 @@ it('retains purchase branch constraints, HTTP totals and business prerequisites 
     }),
   );
   expect(
-    verification.occurrences.some(({ flowId }) =>
+    card.data.cases.some(({ flowId }) =>
       plan.data.flows.some(
         (flow) => flow.id === flowId && flow.origin === 'derived',
       ),

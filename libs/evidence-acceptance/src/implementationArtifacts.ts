@@ -14,6 +14,7 @@ import type {
 import {
   buildImplementationContext,
   validateImplementationSlice,
+  serializeImplementationSlice,
   type ImplementationContext,
   type ImplementationContextInput,
   type ImplementationSlice,
@@ -43,6 +44,8 @@ import {
   implementationManifestTarget,
   checkImplementationManifest,
   implementationManifestSchema,
+  resolveImplementationManifest,
+  serializeImplementationManifest,
   implementationVerificationDigest,
   assignmentIndex,
   validateImplementationManifest,
@@ -69,6 +72,7 @@ export interface ImplementationArtifacts {
 export interface ImplementationPublicationInput
   extends ImplementationContextInput {
   openApiPublication?: 'release' | 'projection';
+  bruno?: boolean;
 }
 
 export interface ImplementationArtifactReader {
@@ -102,15 +106,15 @@ export const implementationSliceProjector: Projector<
   descriptor: {
     kind: 'projector',
     id: 'implementation-slices',
-    implementationVersion: '2',
+    implementationVersion: '3',
     input: { kind: 'ImplementationContext' },
     output: { kind: 'ImplementationContext' },
     capabilities: ['implementation.slice'],
     capabilityEvidence: [
       {
         capability: 'implementation.slice',
-        fixtureId: 'implementation-slices-v2',
-        fixtureVersion: '2',
+        fixtureId: 'implementation-slices-v3',
+        fixtureVersion: '3',
       },
     ],
     dependencies: [],
@@ -134,7 +138,7 @@ export const implementationSliceProjector: Projector<
       kind: 'ExtensionProjection',
       descriptor: {
         id: 'implementation-slices',
-        implementationVersion: '2',
+        implementationVersion: '3',
         output: { kind: 'ImplementationContext' },
       },
       input: context.input,
@@ -161,7 +165,7 @@ export const implementationAssetsValidator: Validator<ImplementationValidationIn
           fixtureVersion: '1',
         },
       ],
-      dependencies: ['bruno', 'implementation-slices'],
+      dependencies: ['implementation-slices'],
       outputPaths: [],
       stateGroups: ['implementation-publication'],
       environments: [],
@@ -374,6 +378,7 @@ export function assembleImplementationArtifacts(
     context,
     'publish',
     tool,
+    input.bruno,
   );
   const files: Record<string, string> = { ...products.implementationFiles };
   const assignments = assignmentIndex(context);
@@ -411,7 +416,7 @@ export function assembleImplementationArtifacts(
   const occurrenceIndex = indexImplementationOccurrences(context.slices, plan);
   const projectedOpenApi = input.openApiPublication === 'projection';
   const openApiDigest = implementationByteDigest(openApi);
-  const manifest = validateImplementationManifest({
+  const manifest: ImplementationManifest = {
     kind: 'ImplementationManifest',
     source: plan.source,
     data: {
@@ -798,6 +803,9 @@ function verifyImplementationArtifactsCore(
       );
     }
   }
+  const expectedSlices = new Map(
+    context.slices.map((slice) => [slice.data.sliceKey, slice]),
+  );
   const inventory = readChecked(
     'manifest.json',
     () => reader.readImplementation('manifest.json'),
@@ -817,9 +825,6 @@ function verifyImplementationArtifactsCore(
       finding('manifest.json', error);
     }
   }
-  const expectedSlices = new Map(
-    context.slices.map((slice) => [slice.data.sliceKey, slice]),
-  );
   const publishedSlices = new Map(
     inventory?.data.slices.map((slice) => [slice.sliceKey, slice]) ?? [],
   );
@@ -891,19 +896,6 @@ function verifyImplementationArtifactsCore(
           ),
         );
     }
-    for (const key of expectedSlices.keys())
-      if (!publishedSlices.has(key)) {
-        const cardFile = `slices/${key}.json`;
-        finding(
-          'manifest.json',
-          new Error(`IMPLEMENTATION_ASSET_MISSING: ${cardFile}`),
-        );
-        if (reader.readImplementation(cardFile) === undefined)
-          finding(
-            cardFile,
-            new Error(`IMPLEMENTATION_ASSET_MISSING: ${cardFile}`),
-          );
-      }
     for (const key of publishedSlices.keys())
       if (!expectedSlices.has(key))
         finding(
@@ -918,6 +910,8 @@ function verifyImplementationArtifactsCore(
       input.delivery,
       context,
       'verify',
+      undefined,
+      input.bruno,
     );
     if (!equalJsonData(products.inventory, manifest.data.products))
       finding(

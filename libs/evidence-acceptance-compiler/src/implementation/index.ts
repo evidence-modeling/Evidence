@@ -16,6 +16,7 @@ export {
   implementationNavigationSchema,
   implementationSeedSchema,
   validateImplementationSlice,
+  serializeImplementationSlice,
   type ImplementationCase,
   type ImplementationOperation,
   type ImplementationSeed,

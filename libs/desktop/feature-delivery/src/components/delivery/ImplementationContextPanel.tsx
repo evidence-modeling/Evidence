@@ -114,12 +114,10 @@ function FrontendCalls({
 
 function AvailableContext({ view }: { view: AvailableView }) {
   const sources = new Map<string, InteractionSourceSummary>();
-  for (const items of [view.tasks, view.interactions]) {
-    for (const item of items) {
-      for (const source of item.sources) {
-        const key = JSON.stringify([source.kind, source.ref, source.pointer]);
-        sources.set(key, source);
-      }
+  for (const item of view.interactions) {
+    for (const source of item.sources) {
+      const key = JSON.stringify([source.kind, source.ref, source.pointer]);
+      sources.set(key, source);
     }
   }
 
@@ -131,7 +129,7 @@ function AvailableContext({ view }: { view: AvailableView }) {
             <p>
               {responsibilityLabels[task.responsibility]} · {task.objective}
             </p>
-            {task.completionCriteria.length > 0 ? (
+            {task.operationRefs.length > 0 ? (
               <p className="text-muted-foreground">
                 完成条件 · {task.completionCriteria.join('、')}
               </p>

@@ -1,5 +1,6 @@
 import type { ImplementationQuery } from '@evidence/delivery-contracts';
 import type { AcceptanceObligation } from '../acceptancePlanSchema.js';
+import { acceptanceObligationOccurrence } from '../acceptancePlan.js';
 import {
   interactionOutcomes,
   interactionPrerequisites,
@@ -345,11 +346,9 @@ export function implementationView(
   const plan = context.implementationPlan.data;
   const cardTasks = plan.tasks.filter((task) => task.sliceKey === sliceKey);
   const scopedTasks = cardTasks.filter((task) => {
-    if (wholeCard || task.occurrences.some(matchesOccurrence)) return true;
-    const includesOperation = task.operationRefs.some(matchesOperation);
-    if (prefixOccurrence && task.responsibility === 'service')
-      return includesOperation;
-    if (selected && task.occurrences.length) return false;
+    if (wholeCard) return true;
+    if (task.responsibility === 'client')
+      return task.interactionRefs.some((ref) => interactionIds.has(ref));
     return (
       includesOperation ||
       task.interactionRefs.some((ref) => interactionIds.has(ref))
@@ -419,18 +418,7 @@ export function implementationView(
         interactionRefs: task.interactionRefs.filter((ref) =>
           interactionIds.has(ref),
         ),
-        occurrences: task.occurrences.filter(matchesOccurrence),
-        scenarioPrerequisites: task.scenarioPrerequisites.filter(
-          ({ occurrence }) => matchesOccurrence(occurrence),
-        ),
-        completionCriteria: task.completionCriteria.filter((ref) =>
-          matchesGap([ref], true),
-        ),
-        obligationRefs: task.obligationRefs.filter(({ obligationId }) =>
-          obligationIds.has(obligationId),
-        ),
         gaps: task.gaps.filter(({ refs }) => matchesGap(refs, true)),
-        sources: task.sources.filter(({ ref }) => matchesGap([ref], true)),
       }));
   const gaps = new Map<string, ViewGap>();
   function addGap(gap: ImplementationPlan['data']['gaps'][number]) {
