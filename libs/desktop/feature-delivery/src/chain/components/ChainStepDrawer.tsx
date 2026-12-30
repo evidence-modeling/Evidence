@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   Button,
-  Kbd,
+  KbdChord,
+  shortcutLabel,
   SheetTitle,
   SelectField,
   SelectItem,
@@ -504,8 +505,10 @@ export function ChainStepDrawer({
     onRehearsalPrefix,
     onGenerateScenario,
   };
+  const runStep =
+    mode === 'positive' && !chain.busy && !chain.resultUnknown && step;
   useCommandHotkeys(
-    step && mode === 'positive' && !chain.busy && !chain.resultUnknown
+    runStep
       ? [
           {
             keys: commandKeys.runChainStep,
@@ -519,7 +522,7 @@ export function ChainStepDrawer({
               )
                 return;
               event.preventDefault();
-              chain.runTo(step.ref);
+              chain.runTo(runStep.ref);
             },
           },
         ]
@@ -879,9 +882,10 @@ export function ChainStepDrawer({
       </Tabs>
       {!glossaryPreview && (
         <footer className="flex min-h-[43px] shrink-0 flex-wrap items-center gap-x-2 border-t border-border px-[14px] py-1 text-muted-foreground">
-          {mode === 'positive' && (
+          {runStep && (
             <span className="flex items-center gap-1">
-              <Kbd>⌘ / Ctrl + Enter</Kbd> 运行至此
+              <KbdChord chord={shortcutLabel(commandKeys.runChainStep[0])} />
+              {chain.runLabel(runStep)}
             </span>
           )}
           <Button

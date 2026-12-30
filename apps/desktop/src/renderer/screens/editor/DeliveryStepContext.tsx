@@ -80,7 +80,7 @@ export function DeliveryStepContext({
               ` · 此步待前序第 ${frontier} 步补齐`}
           </span>
         )}
-        <span>本流程待确认口径 {pending} 项</span>
+        <span>本流程待确认的业务口径 {pending} 项</span>
         {frontier !== undefined && <span>流程验收前沿在第 {frontier} 步</span>}
         {onLocate && (
           <Button size="xs" variant="outline" onClick={onLocate}>

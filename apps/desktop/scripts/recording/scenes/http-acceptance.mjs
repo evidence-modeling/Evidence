@@ -96,7 +96,9 @@ async function inspectConfirmation(d, chain, target) {
     .getByLabel('请求 URL', { exact: true })
     .filter({ hasText: /\/confirmation$/ })
     .waitFor();
-  await d.click(panel.getByTitle('运行当前步骤', { exact: true }));
+  await d.click(
+    panel.getByRole('button', { name: /^(运行当前步骤|运行至此)$/ }),
+  );
   await panel.getByText(/^201 · /).waitFor({ timeout: 30000 });
   await panel.getByText('OpenAPI 3.1 · 通过', { exact: true }).waitFor();
   const passed = await panel

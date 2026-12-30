@@ -64,15 +64,15 @@ export function AssumptionCard({
         <h4 id={titleId} className="min-w-0 flex-1 font-semibold">
           {assumption.summary}
         </h4>
-        {pending && <Badge variant="warning">待确认（发版卡口）</Badge>}
+        {pending && <Badge variant="warning">待确认（交付条件）</Badge>}
         {changed && !pending && <span className="text-success">本轮更新</span>}
       </div>
       <p>
         {pending
-          ? '当前口径'
+          ? '业务口径'
           : assumption.status === 'dismissed'
             ? '已搁置'
-            : '已拍板'}{' '}
+            : '已确认'}{' '}
         · {assumption.currentChoice}
       </p>
       {current && (
@@ -130,7 +130,7 @@ export function AssumptionCard({
             void run(() => onResolve?.(pending ? 'confirm' : 'reopen'))
           }
         >
-          {pending ? '沿用当前口径' : '重新审阅'}
+          {pending ? '确认业务口径' : '重新审阅'}
         </Button>
         {pending && onDiscuss && (
           <Button

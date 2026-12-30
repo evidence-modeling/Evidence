@@ -247,7 +247,7 @@ export function NegativeCasesTable({
                       disabled={blocked}
                       onClick={() => run([item.id])}
                     >
-                      {receipt ? '↻ 重跑' : '▶ 运行'}
+                      {receipt ? '重跑' : '运行'}
                     </Button>
                   </div>
                   <div className="grid gap-1 px-2 pb-1.5 wrap-anywhere text-muted-foreground">

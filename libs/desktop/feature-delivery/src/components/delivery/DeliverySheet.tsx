@@ -248,7 +248,7 @@ export function DeliverySheet<Finding extends PreflightFinding>({
   return (
     <DeliverySurface {...{ open, onOpenChange, onCloseAutoFocus }}>
       <Tabs
-        aria-label="交付中枢"
+        aria-label="交付中心"
         activationMode="manual"
         value={tab}
         onValueChange={changeTab}
@@ -262,6 +262,7 @@ export function DeliverySheet<Finding extends PreflightFinding>({
           status={status}
           current={current}
           allowDebug={allowDebug}
+          projection={hub}
           revealEntity={revealEntity}
           onDismissChecks={() => checks.onExpandedChange(false)}
         />

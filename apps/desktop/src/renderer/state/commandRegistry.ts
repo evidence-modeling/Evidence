@@ -111,7 +111,7 @@ export const commandDefinitions = {
     keywords: ['chain', 'debug', 'Bruno'],
   },
   'triage.inbox': {
-    title: '待确认收件箱 · 口径与争议',
+    title: '待确认收件箱 · 业务口径与争议',
     category: 'view',
     icon: Inbox,
     keywords: ['review inbox', '待确认清单', '审阅收件箱', '假设'],
@@ -149,7 +149,7 @@ export const commandDefinitions = {
     keywords: ['lifecycle', '聚合生命周期', '领域边界'],
   },
   'triage.next': {
-    title: '处理下一项待确认（假设 / 争议）',
+    title: '处理下一项待确认（业务口径或争议）',
     category: 'view',
     icon: Inbox,
     keywords: ['triage', '收件箱', '口径'],
@@ -277,7 +277,8 @@ export const commandDefinitions = {
     scope: 'history',
   },
   'chain.run-step': {
-    title: '在正向联调抽屉运行至当前步骤',
+    title: '正向联调：运行或重跑至当前步骤',
+    help: '正向联调：焦点离开输入框和选项卡后，运行或重跑至当前步骤',
     keys: commandKeys.runChainStep,
   },
   'story.review-step': { title: '核对本步', icon: MessageSquare },

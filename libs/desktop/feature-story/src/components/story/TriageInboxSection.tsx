@@ -167,7 +167,7 @@ export function TriageInboxSection({
                       : 'bg-info-subtle text-info',
                   )}
                 >
-                  {item.kind === 'assumption' ? '口径' : '争议'}
+                  {item.kind === 'assumption' ? '业务口径' : '争议'}
                 </span>
                 <span className="truncate" title={item.flowTitle}>
                   {item.flowTitle} · 第 {item.sequence} 步

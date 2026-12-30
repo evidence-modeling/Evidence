@@ -1066,7 +1066,7 @@ describe('EditorScreen stage navigation', () => {
       palette.getByRole('option', { name: /处理下一项待确认/ }),
     ).not.toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(
-      palette.getByRole('option', { name: '待确认收件箱 · 口径与争议' }),
+      palette.getByRole('option', { name: '待确认收件箱 · 业务口径与争议' }),
     );
     const allReviews = await screen.findByRole('dialog', {
       name: '审阅收件箱',
@@ -1089,7 +1089,7 @@ describe('EditorScreen stage navigation', () => {
     await waitFor(() => expect(assumption).toHaveFocus());
     expect(review.queryByRole('navigation', { name: '争议待核对' })).toBeNull();
     fireEvent.click(
-      within(assumption).getByRole('button', { name: '沿用当前口径' }),
+      within(assumption).getByRole('button', { name: '确认业务口径' }),
     );
     await waitFor(() =>
       expect(

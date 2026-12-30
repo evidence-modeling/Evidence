@@ -279,7 +279,7 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 text-muted-foreground">
             <span>
-              {assumptionCount} 条待确认口径 · {exampleCount} 项示例缺口 ·{' '}
+              {assumptionCount} 条待确认的业务口径 · {exampleCount} 项示例缺口 ·{' '}
               {ruleCount} 项规则问题
             </span>
             {suggestions.length > 0 && (
@@ -401,7 +401,7 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
                           )}
                           {item.category === 'assumption' && (
                             <Badge variant="warning" className="mr-1.5">
-                              待确认口径
+                              待确认的业务口径
                             </Badge>
                           )}
                           {item.label}
@@ -426,7 +426,7 @@ export function DeliveryPreflightBar<Finding extends PreflightFinding>({
                               disabled={reviewDisabled}
                               onClick={() => onReviewAssumption(item)}
                             >
-                              查看并确认口径
+                              查看并确认业务口径
                             </Button>
                           )}
                         {onAction && (

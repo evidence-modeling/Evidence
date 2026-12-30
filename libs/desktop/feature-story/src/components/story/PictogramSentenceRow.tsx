@@ -72,7 +72,7 @@ export function PictogramSentenceRow({
           variant="outline"
           className="border-warning-border bg-warning-subtle text-warning"
         >
-          待拍板
+          待确认
         </Badge>
       ) : disputeCount ? (
         <Badge variant="warning">争议 {disputeCount}</Badge>

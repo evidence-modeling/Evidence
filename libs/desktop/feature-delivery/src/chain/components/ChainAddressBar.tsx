@@ -85,7 +85,6 @@ export function ChainAddressBar({
           className="ml-auto h-9 shrink-0 px-3.5 font-semibold"
           variant="default"
           disabled={chain.busy || chain.resultUnknown}
-          title="运行当前步骤"
           aria-keyshortcuts={ariaShortcuts(commandKeys.runChainStep)}
           onClick={() => chain.runTo(step.ref)}
         >

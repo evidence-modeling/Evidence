@@ -82,7 +82,7 @@ evidence test --workspace "$MODEL_DIR" --target "$TEST_URL" --verbose
 
 以下旧录屏用于说明业务示例，按钮和任务操作以本页步骤为准。
 
-<DemoFilm scene="draft-review" title="从采购原文起草并拍板">
+<DemoFilm scene="draft-review" title="从采购原文起草并确认业务口径">
   这份直签草稿的总价是 3 × 1,500 = 4,500 分。核对交付申请的时间和 72 小时后的截止时间，再确认 AI 提出的待定事项。
 </DemoFilm>
 

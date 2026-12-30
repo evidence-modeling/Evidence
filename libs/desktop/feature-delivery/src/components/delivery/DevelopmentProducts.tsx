@@ -11,21 +11,61 @@ import { DeliveryCopyButton } from './DeliveryCopyButton';
 
 type Props = {
   publication: DevelopmentStatus;
-  current: boolean;
+  blockedReason?: string;
+  loading: boolean;
+  projectionError: string | null;
+  onRetry?: () => void;
 };
 
-export function DevelopmentProducts({ publication, current }: Props) {
-  const unavailable = !current || 'error' in publication || publication.stale;
+export function DevelopmentProducts({
+  publication,
+  blockedReason,
+  loading,
+  projectionError,
+  onRetry,
+}: Props) {
+  let label: string;
+  let detail;
+  if (loading) {
+    label = '检查中';
+    detail = <p role="status">正在检查开发产物…</p>;
+  } else if (projectionError) {
+    label = '检查失败';
+    detail = (
+      <div role="alert" className="grid justify-items-start gap-2">
+        <p>无法核对当前模型与开发产物。{projectionError}</p>
+        {onRetry && (
+          <Button size="sm" variant="outline" onClick={onRetry}>
+            重新检查
+          </Button>
+        )}
+      </div>
+    );
+  } else if (blockedReason) {
+    label = '待核对';
+    detail = <p role="status">{blockedReason}。暂时无法核对开发产物。</p>;
+  } else if ('error' in publication || publication.stale) {
+    label = 'error' in publication ? '读取失败' : '已过期';
+    detail = (
+      <p role="alert" className="text-warning">
+        {'error' in publication
+          ? `无法读取开发产物。${publication.error} 请检查清单，必要时在工作区重新导出。`
+          : '开发产物与当前模型不同步。请保存模型并在工作区重新完整导出。'}
+        <code className="block">evidence export --workspace .</code>
+      </p>
+    );
+  } else {
+    label =
+      publication.mock.length > 0
+        ? `${publication.flows.length} 可回放 · ${publication.unsupported.length} 缺口`
+        : 'TypeScript';
+    detail = <PublishedProducts publication={publication} />;
+  }
   return (
     <Dialog>
       <DialogTrigger asChild>
         <Button type="button" size="xs" variant="outline">
-          开发产物
-          {unavailable
-            ? ' · 待同步'
-            : publication.mock.length > 0
-              ? ` · ${publication.flows.length} 可回放 · ${publication.unsupported.length} 缺口`
-              : ' · TypeScript'}
+          开发产物 · {label}
         </Button>
       </DialogTrigger>
       <DialogContent className="flex max-h-[85vh] w-[min(90vw,42rem)] max-w-none flex-col">
@@ -36,17 +76,7 @@ export function DevelopmentProducts({ publication, current }: Props) {
           </DialogDescription>
         </header>
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-4 text-sm [overflow-wrap:anywhere]">
-          {unavailable ? (
-            <p role="alert" className="text-warning">
-              {'error' in publication
-                ? publication.error
-                : '开发产物与当前模型不同步。'}{' '}
-              请保存模型并在工作区重新完整导出。
-              <code className="block">evidence export --workspace .</code>
-            </p>
-          ) : (
-            <PublishedProducts publication={publication} />
-          )}
+          {detail}
         </div>
       </DialogContent>
     </Dialog>

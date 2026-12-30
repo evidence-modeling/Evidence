@@ -976,7 +976,9 @@ async function checkEngineeringJourney(page, review, rail, openDelivery) {
   assert.deepEqual(JSON.parse(await body.textContent()), expected);
   await snapshot(page, 'debug-1440');
   await checkChainSplit(page, chain);
-  await chain.getByTitle('运行当前步骤', { exact: false }).click();
+  await chain
+    .getByRole('button', { name: /^(运行当前步骤|运行至此)$/ })
+    .click();
   await chain.getByText(/^201 · /).waitFor();
   await chain.getByText('OpenAPI 3.1 · 通过', { exact: true }).waitFor();
   const response = chain.getByRole('tablist', { name: '响应' });

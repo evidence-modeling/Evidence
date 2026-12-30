@@ -853,10 +853,13 @@ describe('EditorScreen', () => {
     ).toHaveTextContent('补齐验收前沿');
     fireEvent.click(drawer.getByRole('button', { name: '切到前沿前一步联调' }));
     const forward = within(drawer.getByRole('tabpanel', { name: '正向联调' }));
-    fireEvent.keyDown(await forward.findByRole('button', { name: '▶ 运行' }), {
-      key: 'Enter',
-      metaKey: true,
-    });
+    fireEvent.keyDown(
+      await forward.findByRole('button', { name: '运行当前步骤' }),
+      {
+        key: 'Enter',
+        metaKey: true,
+      },
+    );
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ stepRef: step.ref }),
@@ -922,7 +925,7 @@ describe('EditorScreen', () => {
     expect(
       await chain.findByText('补齐验收前沿后，才能联调当前步骤。'),
     ).toBeVisible();
-    expect(chain.queryByRole('button', { name: '▶ 运行' })).toBeNull();
+    expect(chain.queryByRole('button', { name: '运行当前步骤' })).toBeNull();
     expect(chain.queryByRole('button', { name: '返回 Bruno 验收' })).toBeNull();
     fireEvent.keyDown(chain.getByRole('tab', { name: '正向联调' }), {
       key: 'Enter',
@@ -1032,7 +1035,9 @@ describe('EditorScreen', () => {
     await readyCanvas();
     fireEvent.keyDown(window, { key: 'D', shiftKey: true });
     const drawer = await openChainWorkbench();
-    fireEvent.click(await drawer.findByRole('button', { name: '▶ 运行' }));
+    fireEvent.click(
+      await drawer.findByRole('button', { name: '运行当前步骤' }),
+    );
     expect(invoke).toHaveBeenCalledOnce();
     await act(async () => {
       api.disconnectRuntime();
@@ -1042,7 +1047,7 @@ describe('EditorScreen', () => {
       /执行结果未知.*核对后端记录/,
     );
     expect(drawer.queryByRole('button', { name: '重新连接' })).toBeNull();
-    expect(drawer.queryByRole('button', { name: '▶ 运行' })).toBeNull();
+    expect(drawer.queryByRole('button', { name: '运行当前步骤' })).toBeNull();
     expect(stop).toHaveBeenCalledOnce();
     expect(invoke).toHaveBeenCalledOnce();
   });
@@ -1377,7 +1382,9 @@ describe('EditorScreen', () => {
       screen.getByRole('complementary', { name: '伴随四色图' }),
     ).toBeVisible();
     expect(screen.queryByRole('button', { name: /导出 \.bru/ })).toBeNull();
-    fireEvent.click(await drawer.findByRole('button', { name: '▶ 运行' }));
+    fireEvent.click(
+      await drawer.findByRole('button', { name: '运行当前步骤' }),
+    );
     expect(await drawer.findByText('201 · 5 ms')).toBeVisible();
     const divider = drawer.getByRole('separator', {
       name: '调整请求和响应面板高度',
@@ -1754,7 +1761,7 @@ describe('EditorScreen', () => {
       expect(
         drawer.getByRole('button', { name: /来源接口：POST 交付请求/ }),
       ).toHaveAccessibleName(/等待上游链接/);
-      const run = drawer.getByRole('button', { name: '▶ 运行至此' });
+      const run = drawer.getByRole('button', { name: '运行至此' });
       expect(run).toBeEnabled();
       fireEvent.click(run);
 
@@ -1779,11 +1786,13 @@ describe('EditorScreen', () => {
         });
         expect(invokedRefs()).toEqual([audit.ref, upstream.ref, target.ref]);
         fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
-        const rerun = drawer.getByRole('button', { name: '↻ 重跑' });
+        const rerun = drawer.getByRole('button', { name: '重跑当前步骤' });
         rerun.focus();
         fireEvent.keyDown(rerun, { key: 'Enter', ctrlKey: true });
         await waitFor(() =>
-          expect(drawer.getByRole('button', { name: '↻ 重跑' })).toBeEnabled(),
+          expect(
+            drawer.getByRole('button', { name: '重跑当前步骤' }),
+          ).toBeEnabled(),
         );
         expect(invokedRefs()).toEqual([
           audit.ref,
@@ -1905,7 +1914,7 @@ describe('EditorScreen', () => {
           fireEvent.click(drawer.getByRole('button', { name: '重跑原目标' }));
           expect(await drawer.findByText(/沿用回执/)).toBeVisible();
           expect(invokedRefs()).toEqual([audit.ref, upstream.ref]);
-          fireEvent.click(drawer.getByRole('button', { name: '↻ 重跑' }));
+          fireEvent.click(drawer.getByRole('button', { name: '重跑当前步骤' }));
           await waitFor(() =>
             expect(invoke).toHaveBeenLastCalledWith({
               id: expect.any(String),
@@ -2003,7 +2012,7 @@ describe('EditorScreen', () => {
         drawer.getByRole('combobox', { name: '联调步骤' }),
         /交付请求/,
       );
-      fireEvent.click(drawer.getByRole('button', { name: '▶ 运行' }));
+      fireEvent.click(drawer.getByRole('button', { name: '运行当前步骤' }));
       await drawer.findByRole('button', retry);
 
       const edit = async (steps = initialSnapshot.steps) => {
@@ -2636,17 +2645,17 @@ describe('EditorScreen', () => {
       await readyCanvas();
       const delivery = await openDeliveryFromToolbar();
       const review = await within(delivery).findByRole('button', {
-        name: '查看并确认口径',
+        name: '查看并确认业务口径',
       });
       await waitFor(() => expect(review).toBeEnabled());
       fireEvent.click(review);
       const decision = linked
         ? await screen.findByRole('article', { name: summary })
-        : await screen.findByRole('dialog', { name: '查看并确认口径' });
+        : await screen.findByRole('dialog', { name: '查看并确认业务口径' });
       expect(decision).toHaveTextContent('允许按实收数量部分签收。');
       expect(api.calls.persistence).toHaveLength(0);
       fireEvent.click(
-        within(decision).getByRole('button', { name: '沿用当前口径' }),
+        within(decision).getByRole('button', { name: '确认业务口径' }),
       );
       const back = await screen.findByRole('button', {
         name: '返回交付并重新检查',

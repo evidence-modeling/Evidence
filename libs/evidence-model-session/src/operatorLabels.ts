@@ -16,7 +16,7 @@ const labels = Object.freeze({
   delete_entities: '删除对象',
   roleify_and_invert_dependency: '反转依赖并隔离变化点',
   record_assumptions: '登记业务假设',
-  resolve_assumptions: '拍板业务假设',
+  resolve_assumptions: '审阅业务口径',
   upsert_dispute_playbacks: '登记争议举证',
   review_dispute: '核对争议举证',
   spawn_variation_story: '新增第二例子',

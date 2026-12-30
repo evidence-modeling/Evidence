@@ -312,11 +312,11 @@ export function StoryReviewList({
                       <div className="min-w-0 flex-1 space-y-1 break-words">
                         <p className="font-medium">{row.title}</p>
                         <p className="tabular-nums text-muted-foreground">
-                          {row.kind === 'assumption' ? '口径' : '争议'} ·{' '}
+                          {row.kind === 'assumption' ? '业务口径' : '争议'} ·{' '}
                           {row.flowTitle} · 第 {row.sequence} 步
                         </p>
                         {assumption && (
-                          <p>当前口径 · {assumption.currentChoice}</p>
+                          <p>业务口径 · {assumption.currentChoice}</p>
                         )}
                         {assumption && assumption.status !== 'ai_assumed' && (
                           <p>决议 · {assumptionDecisions[assumption.status]}</p>

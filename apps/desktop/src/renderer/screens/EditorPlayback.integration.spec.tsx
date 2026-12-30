@@ -899,7 +899,7 @@ describe('Editor playback', () => {
         'true',
       );
     expect(
-      palette.getByRole('option', { name: '待确认收件箱 · 口径与争议' }),
+      palette.getByRole('option', { name: '待确认收件箱 · 业务口径与争议' }),
     ).toHaveAttribute('aria-disabled', 'false');
   });
 
@@ -1055,7 +1055,7 @@ describe('Editor playback', () => {
     expect(next).toBeDisabled();
     expect(api.calls.persistence).toHaveLength(0);
     expect(sandbox.queryByRole('button', { name: /手动登记/ })).toBeNull();
-    expect(sandbox.getByRole('button', { name: '配置大模型' })).toBeEnabled();
+    expect(sandbox.getByRole('button', { name: '配置 AI' })).toBeEnabled();
     fireEvent.click(
       sandbox.getByRole('button', { name: '查看分支「仲裁移交」' }),
     );

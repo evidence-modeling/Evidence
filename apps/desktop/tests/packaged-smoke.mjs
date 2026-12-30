@@ -327,7 +327,7 @@ async function checkAssumptionMotion(editor, context) {
     // Locating an assumption routes to business.
     // Wait for that navigation before returning to the engineering inbox.
     await page.locator('[data-workbench-lens="business"]').waitFor();
-    const confirm = assumption.getByRole('button', { name: '沿用当前口径' });
+    const confirm = assumption.getByRole('button', { name: '确认业务口径' });
     await confirm.waitFor();
     await enterEngineering(page);
     await disclosure.waitFor();
@@ -360,7 +360,7 @@ async function checkAssumptionMotion(editor, context) {
       });
     }
     await confirm.click();
-    await assumption.getByText('已拍板 · 不计折扣', { exact: true }).waitFor();
+    await assumption.getByText('已确认 · 不计折扣', { exact: true }).waitFor();
     if (reducedMotion === 'no-preference')
       assert.deepEqual(
         await until(
@@ -395,7 +395,7 @@ async function checkAssumptionMotion(editor, context) {
       '[data-assumption-id="assumption.motion"][data-pending="false"]',
     );
     await card.locator(':scope:focus').waitFor();
-    await card.getByText(/已拍板.*不计折扣/).waitFor();
+    await card.getByText(/已确认.*不计折扣/).waitFor();
     await card.getByRole('button', { name: '重新审阅' }).click();
     await enterEngineering(page);
     await more.click();
@@ -691,14 +691,14 @@ async function run() {
   assert.equal(
     await topBar
       .getByRole('button', {
-        name: /^(待确认|待拍板|模型检查|重新检查|建模任务)/,
+        name: /^(待确认|模型检查|重新检查|建模任务)/,
       })
       .count(),
     0,
   );
   const businessRail = await checkEmptyBusinessRail(editor);
   assert.equal(
-    await businessRail.getByRole('button', { name: /待确认|待拍板/ }).count(),
+    await businessRail.getByRole('button', { name: /待确认/ }).count(),
     0,
   );
   const graph = editor.getByRole('complementary', { name: '伴随四色图' });
@@ -1236,7 +1236,7 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   });
   await openInbox();
   await pending.getByRole('button', { name: '定位', exact: true }).click();
-  await card.getByText('待确认（发版卡口）', { exact: true }).waitFor();
+  await card.getByText('待确认（交付条件）', { exact: true }).waitFor();
   checkpoint('pending assumption visible in the story');
 
   const delivery = path.join(workspace, '.evidence', 'delivery', 'release');
@@ -1290,8 +1290,8 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   const changed = await waitForPending();
   assert.notEqual(changed.modelDigest, preview.analysis.modelDigest);
   checkpoint('pending assumption persisted in delivery');
-  await card.getByRole('button', { name: '沿用当前口径' }).click();
-  await card.getByText('已拍板 · 不计折扣', { exact: true }).waitFor();
+  await card.getByRole('button', { name: '确认业务口径' }).click();
+  await card.getByText('已确认 · 不计折扣', { exact: true }).waitFor();
   await openInbox();
   await assumptionRow('审阅记录')
     .getByText('决议 · 已确认', { exact: true })
@@ -1300,7 +1300,7 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   await closeInbox();
   checkpoint('assumption confirmed');
   await editor.keyboard.press('ControlOrMeta+Z');
-  await card.getByText('待确认（发版卡口）', { exact: true }).waitFor();
+  await card.getByText('待确认（交付条件）', { exact: true }).waitFor();
   await openInbox();
   await pending.waitFor();
   await closeInbox();

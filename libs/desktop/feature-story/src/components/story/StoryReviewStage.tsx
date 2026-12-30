@@ -349,17 +349,17 @@ export const StoryReviewStage = ({
         { operator: 'resolve_assumptions', input: { resolutions } },
         { expectedRevision: revision },
       );
-      if (!saved) throw Error('未能保存业务拍板。');
+      if (!saved) throw Error('未能保存业务口径。');
       if (resolutions.every(({ action }) => action === 'confirm'))
         toast.success(
           resolutions.length > 1
-            ? `已确认 ${resolutions.length} 项当前口径，发版卡口已更新`
-            : '已确认当前口径，发版卡口已更新',
+            ? `已确认 ${resolutions.length} 项业务口径，请重新检查交付条件。`
+            : '已确认业务口径，请重新检查交付条件。',
         );
       return true;
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : '未能保存业务拍板。',
+        error instanceof Error ? error.message : '未能保存业务口径。',
       );
       return false;
     }

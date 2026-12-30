@@ -66,7 +66,7 @@ const cues = [
   [
     'confirm-choice',
     9,
-    ['在演练副本中确认当前口径。', '只确认这一个判断，其他事实保持原样。'],
+    ['在演练副本中确认业务口径。', '只确认这一个判断，其他事实保持原样。'],
     [
       'Confirm the current choice in the demo copy.',
       'Only this decision changes.\nThe other facts stay intact.',
@@ -75,7 +75,7 @@ const cues = [
   [
     'reopen-copy',
     9,
-    ['重新打开刚才保存的副本。', '拍板结果已保留，订单总价仍为 45 元。'],
+    ['重新打开刚才保存的副本。', '确认结果已保留，订单总价仍为 45 元。'],
     [
       'Reopen the saved copy.',
       'The decision persists.\nThe order still totals ¥45.',

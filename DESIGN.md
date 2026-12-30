@@ -306,7 +306,7 @@ These 4 colors encode Peter Coad's 4-color archetype model across both the **Com
   - **Variation comparison** opens a centered dialog up to 940px wide over the current story. Keep both examples on the same field rows, highlight differences across both columns and pin draft actions below the scrolling steps.
   - **Delivery Center (`DeliverySheet`)** opens a centered sheet up to 1180px wide. Keep the three artifact tabs (`OpenAPI 3.1 契约` | `会话变更` | `Bruno 黑盒验收`) and the selected artifact visible while toggling the preflight summary. Show story progress and acceptance links inside the expanded summary.
   - **Chain Debug Drawer (`ChainDebugDrawer`)**: Non-modal sheet from right (`top-topbar-height`), width `min(94vw, 760px)`, tabs `正向联调` | `负向用例`. Opening below 1360 collapses the rail; closing leaves it collapsed until manually reopened.
-  - **Unified Settings (`SettingsModal`)**: Centered modal (`960 × 680` maximum with 16px viewport gutters; `960 × 648` / `868 × 568` on Dashboard), left sidebar grouped into `项目与交付 · 当前工作区` (`交付与契约`, `验收与门禁`) and `本机与应用 · 仅本机生效` (`AI 模型服务`, `工作台与通用`), scrollable content, fixed footer with independent actions (`预览 config.json` whenever a workspace draft exists, **plus** `刷新配置` on AI). Open on delivery in a workspace; on Dashboard show only the local tabs, starting on AI. Keep `取消` / `保存并应用`.
+  - **Unified Settings (`SettingsModal`)**: Centered modal (`960 × 680` maximum with 16px viewport gutters; `960 × 648` / `868 × 568` on Dashboard), left sidebar grouped into `当前项目` (`交付与契约`, `验收与门禁`) and `本机与应用 · 仅本机生效` (`AI 模型服务`, `工作台与通用`), scrollable content, fixed footer with independent actions (`预览 config.json` whenever a workspace draft exists, **plus** `刷新配置` on AI). Open on delivery in a workspace; on Dashboard show only the local tabs, starting on AI. Use `关闭` and one scoped save (`保存项目设置`, `保存本机偏好`, `保存默认模型`). Mark unsaved groups, including keys and endpoint drafts. Closing checks all groups; it cannot undo actions already applied.
   - **Business Glossary (`ConceptGlossaryDialog`)** opens at `min(94vw, 1120px)` by `min(80vh, 720px)`. Keep a single title `业务概念词典`, search and category controls, `词典` / `列表` and a local `工程信息` toggle. The grouped index (240–264px) and definition scroll independently. Put the source beside the meaning and keep examples separate. Object comparison retains both names and their boundaries. Keep Ask AI beside the term actions and pin navigation below the reader. Only the virtual object list offers boundary filtering and CSV export. At 730px and below, switch between the index and the article.
 
 ---
@@ -393,7 +393,7 @@ Motion in Evidence Studio is **calm, fast, and strictly functional** — closer 
   - `⌘L`: Focus Canvas AI Composer
   - `⌘B`: Toggle Flow Navigator Rail
   - `⌘,`: Open Unified Settings Modal
-  - `⌘O` / `⌘N` / `⌘I`: Dashboard Open / New Project / AI Draft
+  - `⌘O` / `⌘N` / `⌘I` / `⌘F`: Home — Open Local Project / New Project / Focus Original Text / Search Recent Projects
 
 ---
 
@@ -417,9 +417,10 @@ Motion in Evidence Studio is **calm, fast, and strictly functional** — closer 
    - Row 0: `00 · Evidence Studio / Design System & Tokens`
    - Row 1 (`01a`–`01e`): Dashboard states & Create Project / Drop Overlay
    - Row 2 (`02a`–`02n`): Core Workbench Views (Business Lens, Engineering Lens, Delivery Center, Overlays, Domain Zoom, Variation Comparison, Chain Debug, Delivery artifacts and the four Business Glossary views)
-   - Row 3 (`03a`–`03e`): Unified Settings (5 Tabs)
+   - Row 3 (`03a`–`03e`): Unified Settings (delivery and acceptance share a project save; local preferences and the default model save separately)
    - Row 4 (`04a`–`04f`): Local draft & save, conversation, confirmation, provenance, chain debug and Bruno review. `04c` uses the procurement assumption fixture, not the `02a` story. Example counts are not product constants.
    - First modeling loop (`06j`–`06l`): source handoff and permissions, reading the same sentence across lenses, delivery recheck and failure recovery. A repair prefill is not a send, and neither a passed model check nor generated artifacts establish a service test result.
+   - First-use states (`06m`–`06o`): filling text versus creating projects, recent entries, unsaved settings by scope, keyboard navigation and development product status.
 3. **Verification**: Review token changes alongside renderer CSS and Pencil. Packaged Chromium smoke tests run both motion preferences.
 4. **Sync Rule**: When updating a visual or motion token, update `DESIGN.md`, `styles.css` (or `categoryVisuals.ts` / `dev-mode.css`), and `docs/ui.lib.pen` variables together. Reopen a relocated copy with the consumer before replacing a pair; verify both changed styles and unchanged local labels.
 

@@ -454,11 +454,11 @@ export function WhatIfSection({
           ) : (
             <>
               <p className="text-muted-foreground">
-                配置大模型后，即可和 AI 一起续写异常分支。
+                配置 AI后，即可和 AI 一起续写异常分支。
               </p>
               {onConfigureAi && (
                 <Button type="button" size="xs" onClick={onConfigureAi}>
-                  配置大模型
+                  配置 AI
                 </Button>
               )}
             </>

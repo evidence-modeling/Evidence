@@ -44,7 +44,7 @@ export function DeliveryAssumptionDialog({
         session.getDocument().assumptions?.find(({ id }) => id === item.id),
       )
     ) {
-      setError('口径已变化，请返回交付重新核对。');
+      setError('业务口径已变化，请返回交付重新核对。');
       return;
     }
     pending.current = true;
@@ -58,7 +58,7 @@ export function DeliveryAssumptionDialog({
         },
         { expectedRevision: revision },
       );
-      if (!saved) setError('未能确认保存，请返回交付核对当前口径。');
+      if (!saved) setError('未能确认保存，请返回交付核对业务口径。');
     } catch (reason) {
       setError(
         `未能确认保存。${reason instanceof Error ? reason.message : String(reason)}`,
@@ -75,7 +75,7 @@ export function DeliveryAssumptionDialog({
   return (
     <WorkbenchDialog
       size="md"
-      title="查看并确认口径"
+      title="查看并确认业务口径"
       description={[location, '尚未关联步骤'].filter(Boolean).join(' · ')}
       busy={saving}
       onClose={close}
@@ -91,7 +91,7 @@ export function DeliveryAssumptionDialog({
     >
       <div className="flex min-h-0 flex-col gap-2 overflow-y-auto text-sm wrap-anywhere">
         <h3 className="font-semibold">{item.summary}</h3>
-        <p>当前口径 · {item.currentChoice}</p>
+        <p>业务口径 · {item.currentChoice}</p>
         {confirmed ? (
           <div role="status" className="flex flex-col gap-2">
             <Badge variant="success">已确认</Badge>
@@ -103,14 +103,14 @@ export function DeliveryAssumptionDialog({
             {item.alternatives.map(({ id, label, businessEffect }) => (
               <p key={id}>
                 {label === item.currentChoice
-                  ? '当前口径的影响'
+                  ? '业务口径的影响'
                   : `备选口径 · ${label}`}
                 ：{businessEffect}
               </p>
             ))}
             {(error || stale) && (
               <p role="alert" className="text-destructive">
-                {error ?? '口径已变化，请返回交付重新核对。'}
+                {error ?? '业务口径已变化，请返回交付重新核对。'}
               </p>
             )}
           </>
@@ -126,7 +126,7 @@ export function DeliveryAssumptionDialog({
             disabled={unavailable || stale}
             onClick={() => void confirm()}
           >
-            沿用当前口径
+            确认业务口径
           </Button>
         )}
         <Button

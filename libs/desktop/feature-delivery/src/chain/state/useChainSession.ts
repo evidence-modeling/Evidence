@@ -385,7 +385,7 @@ export type ChainSession = ReturnType<typeof useChainSession>;
 
 const chainRunLabel = (step: ChainStep) =>
   !step.url
-    ? '▶ 运行至此'
+    ? '运行至此'
     : step.receipt || step.writeAttempted
-      ? '↻ 重跑'
-      : '▶ 运行';
+      ? '重跑当前步骤'
+      : '运行当前步骤';

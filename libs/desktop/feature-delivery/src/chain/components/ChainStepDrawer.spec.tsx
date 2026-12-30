@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { useState } from 'react';
 import type {
   CallReceipt,
@@ -120,7 +126,7 @@ it('shows the failed isolated prerequisite and prevents positive, single and bat
     key: 'Enter',
   });
   const panel = within(screen.getByRole('tabpanel', { name: '正向联调' }));
-  const run = panel.getByTitle('运行当前步骤');
+  const run = panel.getByRole('button', { name: '运行当前步骤' });
   expect(run).toBeDisabled();
   fireEvent.keyDown(run, { key: 'Enter', ctrlKey: true });
   expect(invoke).toHaveBeenCalledExactlyOnceWith({
@@ -129,7 +135,14 @@ it('shows the failed isolated prerequisite and prevents positive, single and bat
     caseId: check.id,
   });
   fireEvent.click(screen.getByRole('button', { name: '已核对，重新连接' }));
-  expect(await screen.findByTitle('运行当前步骤')).toBeEnabled();
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole('tabpanel', { name: '正向联调' })).getByRole(
+        'button',
+        { name: '运行当前步骤' },
+      ),
+    ).toBeEnabled(),
+  );
   expect(invoke).toHaveBeenCalledOnce();
 });
 

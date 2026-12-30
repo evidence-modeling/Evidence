@@ -842,7 +842,7 @@ describe('StoryDrawer', () => {
     });
     expect(screen.queryByRole('textbox', { name: /异常故事/ })).toBeNull();
     expect(
-      sandbox.queryByRole('button', { name: /手动登记|配置大模型/ }),
+      sandbox.queryByRole('button', { name: /手动登记|配置 AI/ }),
     ).toBeNull();
   });
 
@@ -1141,13 +1141,13 @@ describe('StoryDrawer', () => {
     await act(async () => undefined);
     showWhatIf();
     expect(
-      drawer.getByText(/配置大模型后，即可和 AI 一起续写异常分支/),
+      drawer.getByText(/配置 AI后，即可和 AI 一起续写异常分支/),
     ).toBeVisible();
     expect(
       drawer.queryByRole('button', { name: '和 AI 一起续写异常分支' }),
     ).toBeNull();
     expect(drawer.queryByRole('button', { name: /手动登记/ })).toBeNull();
-    fireEvent.click(drawer.getByRole('button', { name: '配置大模型' }));
+    fireEvent.click(drawer.getByRole('button', { name: '配置 AI' }));
     expect(onConfigureAi).toHaveBeenCalledOnce();
   });
 

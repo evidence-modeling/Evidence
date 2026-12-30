@@ -31,7 +31,7 @@ it('opens discussion or defers without resolving and confirms only the shown cho
       onDefer={onDefer}
     />,
   );
-  expect(screen.getByText(/当前口径 · 周五交付/)).toBeVisible();
+  expect(screen.getByText(/业务口径 · 周五交付/)).toBeVisible();
   expect(screen.getByText('周末前完成收货。')).toBeVisible();
   expect(screen.getByText(assumption.rationale)).toBeVisible();
   expect(screen.queryByRole('button', { name: /下周一交付/ })).toBeNull();
@@ -42,7 +42,7 @@ it('opens discussion or defers without resolving and confirms only the shown cho
   expect(onDefer).toHaveBeenCalledOnce();
   expect(onResolve).not.toHaveBeenCalled();
   await act(async () =>
-    fireEvent.click(screen.getByRole('button', { name: '沿用当前口径' })),
+    fireEvent.click(screen.getByRole('button', { name: '确认业务口径' })),
   );
   expect(onResolve).toHaveBeenCalledExactlyOnceWith('confirm');
 });
@@ -60,7 +60,7 @@ it('shows historical decisions and only offers reopening', async () => {
       onDiscuss={vi.fn()}
     />,
   );
-  expect(screen.getByText('已拍板 · 周二交付')).toBeVisible();
+  expect(screen.getByText('已确认 · 周二交付')).toBeVisible();
   expect(screen.queryByRole('button', { name: '继续讨论' })).toBeNull();
   await act(async () =>
     fireEvent.click(screen.getByRole('button', { name: '重新审阅' })),
@@ -88,7 +88,7 @@ it('shows the business effect and keeps the decision pending until the model is 
   expect(adopt).toHaveBeenCalledExactlyOnceWith('下周一交付');
   expect(choice).toBeDisabled();
   expect(screen.getByRole('status')).toHaveTextContent('保存后才会更新口径');
-  expect(screen.getByText('当前口径 · 周五交付')).toBeVisible();
+  expect(screen.getByText('业务口径 · 周五交付')).toBeVisible();
   await act(async () => finish(false));
   expect(screen.getByRole('alert')).toHaveTextContent('未能确认保存');
   expect(choice).toBeEnabled();

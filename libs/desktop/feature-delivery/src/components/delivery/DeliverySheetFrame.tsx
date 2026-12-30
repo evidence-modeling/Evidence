@@ -102,6 +102,7 @@ export function DeliverySheetHeader({
   status,
   current,
   allowDebug,
+  projection,
   revealEntity,
   onDismissChecks,
 }: Pick<DeliverySheetProps, 'returnAction' | 'sync' | 'acceptance'> & {
@@ -109,6 +110,7 @@ export function DeliverySheetHeader({
   status: string;
   current: boolean;
   allowDebug: boolean;
+  projection: DeliverySheetProps['hub'];
   revealEntity?: (entityRef: string, lens?: 'engineering') => void;
   onDismissChecks: () => void;
 }) {
@@ -161,7 +163,10 @@ export function DeliverySheetHeader({
         {sync?.kind === 'synced' && sync.development && (
           <DevelopmentProducts
             publication={sync.development}
-            current={allowDebug}
+            blockedReason={allowDebug ? undefined : status}
+            loading={projection.loading}
+            projectionError={projection.error}
+            onRetry={projection.refresh}
           />
         )}
         <Popover>

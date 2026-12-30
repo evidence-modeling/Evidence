@@ -318,6 +318,51 @@ describe('DeliverySheet', () => {
     expect(products.queryByText(/--flow external-payment/)).toBeNull();
   });
 
+  it('keeps replay unavailable through a projection retry and distinguishes unsaved changes', () => {
+    const refresh = vi.fn();
+    const sheet = (
+      hub: DeliveryHubController,
+      dirty = false,
+      conflict = false,
+    ) => (
+      <DeliveryHarness
+        hub={hub}
+        pendingPersistence={dirty}
+        externalChange={conflict}
+        sync={{
+          kind: 'synced',
+          directory: 'release',
+          issues: [],
+          development: {
+            types: [],
+            mock: ['http'],
+            flows: ['direct-order'],
+            unsupported: [],
+            stale: false,
+          },
+        }}
+      />
+    );
+    const { rerender } = render(sheet(controller({ loading: true })));
+    fireEvent.click(screen.getByRole('button', { name: '开发产物 · 检查中' }));
+    const products = within(screen.getByRole('dialog', { name: '开发产物' }));
+    expect(products.getByRole('status')).toHaveTextContent('正在检查开发产物');
+    expect(products.queryByText(/evidence (mock|export)/)).toBeNull();
+    rerender(sheet(controller({ error: '预览失败', refresh })));
+    expect(products.getByRole('alert')).toHaveTextContent('预览失败');
+    fireEvent.click(products.getByRole('button', { name: '重新检查' }));
+    expect(refresh).toHaveBeenCalledOnce();
+    rerender(sheet(controller(), true));
+    expect(products.getByRole('status')).toHaveTextContent('尚未写入磁盘');
+    rerender(sheet(controller(), true, true));
+    expect(products.getByRole('status')).toHaveTextContent('磁盘变更');
+    expect(products.queryByText(/evidence (mock|export)/)).toBeNull();
+    rerender(sheet(controller()));
+    expect(
+      products.getByRole('button', { name: '复制启动命令' }),
+    ).toBeVisible();
+  });
+
   it.each([
     { error: '清单无法读取' },
     {
@@ -336,8 +381,16 @@ describe('DeliverySheet', () => {
         issues: [],
         development,
       });
-      fireEvent.click(screen.getByRole('button', { name: /开发产物/ }));
+      const failed = 'error' in development;
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: failed ? '开发产物 · 读取失败' : '开发产物 · 已过期',
+        }),
+      );
       const products = within(screen.getByRole('dialog', { name: '开发产物' }));
+      expect(products.getByRole('alert')).toHaveTextContent(
+        failed ? '清单无法读取' : '与当前模型不同步',
+      );
       expect(products.getByText('evidence export --workspace .')).toBeVisible();
       expect(products.queryByText(/evidence mock/)).toBeNull();
       expect(products.queryByRole('button', { name: /启动命令/ })).toBeNull();

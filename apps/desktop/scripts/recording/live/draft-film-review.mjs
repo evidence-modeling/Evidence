@@ -177,7 +177,7 @@ async function record(runId, id) {
         }),
       );
       const card = page.locator(`[data-assumption-id=${JSON.stringify(id)}]`);
-      const confirm = button(card, '沿用当前口径');
+      const confirm = button(card, '确认业务口径');
       await d.take(cues[5], async () => {
         await d.click(page.getByRole('button', { name: /需要我确认/ }));
         const inbox = page.getByRole('dialog', { name: '审阅收件箱' });
@@ -196,7 +196,7 @@ async function record(runId, id) {
         await d.hold(2000);
         await d.click(confirm);
         await card
-          .getByText('已拍板 · ' + target.currentChoice, { exact: true })
+          .getByText('已确认 · ' + target.currentChoice, { exact: true })
           .waitFor();
         await page.screenshot({
           path: path.join(runDir, 'evidence/confirmed.png'),
@@ -226,7 +226,7 @@ async function record(runId, id) {
         return checkReview(before, await facts(dir), id);
       });
       await d.take(cues[7], () =>
-        d.check('拍板后总价未变', async () =>
+        d.check('确认后总价未变', async () =>
           verifyOrder(await inspect(d, /^采购方.*《采购订单》$/, true)),
         ),
       );

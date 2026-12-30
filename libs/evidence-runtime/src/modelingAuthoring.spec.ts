@@ -262,7 +262,7 @@ it('preserves a human decision on a repeated EML proposal and rejects a manual b
       operator: 'record_assumptions',
       input: { assumptions: [assumption, { ...assumption, id }] },
     }),
-  ).toThrow('已拍板');
+  ).toThrow('已审阅的业务口径');
   expect(session.version()).toEqual(version);
   expect(session.getDocument()).toEqual(confirmed);
 

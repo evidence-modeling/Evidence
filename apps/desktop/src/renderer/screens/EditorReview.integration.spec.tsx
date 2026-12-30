@@ -175,13 +175,13 @@ it('sends questions read-only and applies an explicit natural-language correctio
     },
   });
   expect(requests.starts[1]?.taskId).not.toBe(requests.starts[0]?.taskId);
-  expect(assumption.getByText(`当前口径 · ${currentChoice}`)).toBeVisible();
+  expect(assumption.getByText(`业务口径 · ${currentChoice}`)).toBeVisible();
   expect(api.calls.persistence).toHaveLength(0);
   finish(1, 'failed');
   expect(
     await composer.findByText('未能确认保存，请核对模型与对话。'),
   ).toBeVisible();
-  expect(assumption.getByText('待确认（发版卡口）')).toBeVisible();
+  expect(assumption.getByText('待确认（交付条件）')).toBeVisible();
 });
 
 it('isolates unsent corrections when switching assumptions and restores the original on return', async () => {

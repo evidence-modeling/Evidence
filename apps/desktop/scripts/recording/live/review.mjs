@@ -93,11 +93,11 @@ export async function reviewCopy({ runId, id, choice, signal }) {
         .getByRole('button', { name: '定位', exact: true })
         .click();
       const card = page.locator(`[data-assumption-id=${JSON.stringify(id)}]`);
-      const confirm = button(card, '沿用当前口径');
+      const confirm = button(card, '确认业务口径');
       await confirm.scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(runDir, 'evidence/before.png') });
       await confirm.click();
-      await card.getByText('已拍板 · ' + choice, { exact: true }).waitFor();
+      await card.getByText('已确认 · ' + choice, { exact: true }).waitFor();
       const model = path.join(copy, '.evidence/model');
       // The workbench updates before its asynchronous disk save completes.
       const changed = Object.keys(before).find(

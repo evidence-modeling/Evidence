@@ -25,7 +25,7 @@ export function recordAssumptions(
   for (const item of assumptions) {
     const previous = current.get(item.id);
     if (previous && previous.status !== 'ai_assumed')
-      fail('operator.rejected', '已拍板的假设须经业务方重新选择。');
+      fail('operator.rejected', '已审阅的业务口径须经业务方重新选择。');
     if (!previous) createdIds.push(item.id);
     current.set(item.id, { ...item, status: 'ai_assumed' });
   }
