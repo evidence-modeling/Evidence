@@ -26,6 +26,7 @@ import {
 } from './ChainRailContent';
 
 import type { ChainRunReport, ChainRunRow } from '../state/useChainSession';
+import { failureLabel } from '../state/receiptOutcome';
 
 const filters = [
   ['all', '全部'],
@@ -64,6 +65,9 @@ function RunReceipts({
   });
   const target = report.rows.find(({ ref }) => ref === report.targetRef);
   const blocked = report.stop;
+  const stoppedReceipt = report.rows.find(
+    ({ ref }) => ref === blocked?.stepRef,
+  )?.receipt;
   return (
     <div className="grid gap-1.5">
       <p className="wrap-anywhere text-muted-foreground">
@@ -73,11 +77,14 @@ function RunReceipts({
       {blocked && (
         <div role="status" className="flex flex-wrap items-center gap-1.5">
           <p className="wrap-anywhere text-destructive">
-            {blocked.kind === 'preflight'
-              ? '预检阻断'
-              : blocked.resultUnknown
-                ? '未确认执行结果'
-                : '验收阻断'}{' '}
+            {blocked.resultUnknown
+              ? '结果未知'
+              : blocked.kind === 'preflight' || !stoppedReceipt
+                ? '预检阻断'
+                : failureLabel(
+                    stoppedReceipt,
+                    blocked.stepRef !== report.targetRef,
+                  )}{' '}
             · {blocked.message}
           </p>
           {onDiagnostics && (
@@ -135,8 +142,13 @@ function RunReceipts({
                   </button>
                 </TableCell>
                 <TableCell>
-                  {filters.find(([id]) => id === status)?.[1]}
+                  {blocked?.stepRef === row.ref && blocked.resultUnknown
+                    ? '结果未知'
+                    : row.receipt?.passed === false
+                      ? failureLabel(row.receipt, row.ref !== report.targetRef)
+                      : filters.find(([id]) => id === status)?.[1]}
                   {row.reused && ' · 沿用回执'}
+                  {row.receipt?.roleLabel && ` · ${row.receipt.roleLabel}`}
                 </TableCell>
                 <TableCell>
                   {row.receipt &&
@@ -158,6 +170,9 @@ const pane = 'min-h-0 min-w-0 flex-1 overflow-y-auto p-2.5';
 
 export function ChainResponseDock({
   receipt,
+  prerequisite = false,
+  executionRole,
+  previousRole = false,
   busy = false,
   localSimulation,
   onViewSample,
@@ -172,6 +187,9 @@ export function ChainResponseDock({
   onTabChange,
 }: {
   receipt?: CallReceipt;
+  prerequisite?: boolean;
+  executionRole?: string;
+  previousRole?: boolean;
   busy?: boolean;
   localSimulation?: boolean;
   onViewSample?: () => void;
@@ -220,19 +238,31 @@ export function ChainResponseDock({
               <Badge variant="outline">
                 {receipt.status ?? '未收到响应'} · {receipt.durationMs} ms
               </Badge>
-              <Badge variant={receipt.passed ? 'success' : 'destructive'}>
+              <Badge
+                variant={
+                  receipt.resultUnknown
+                    ? 'warning'
+                    : receipt.passed
+                      ? 'success'
+                      : 'destructive'
+                }
+              >
                 {receipt.passed
                   ? localSimulation === true
                     ? '模拟通过'
                     : localSimulation === false
                       ? '验收通过'
                       : '断言通过'
-                  : receipt.status === undefined
-                    ? receipt.resultUnknown
-                      ? '结果未知'
-                      : '调用失败'
-                    : '断言未通过'}
+                  : failureLabel(receipt, prerequisite)}
               </Badge>
+              {executionRole && (
+                <Badge
+                  variant={previousRole ? 'warning' : 'outline'}
+                  className="max-w-full wrap-anywhere whitespace-normal"
+                >
+                  {previousRole && '上次回执 · '}执行身份：{executionRole}
+                </Badge>
+              )}
               <Badge
                 variant={
                   drift.length ? 'warning' : checked ? 'success' : 'outline'

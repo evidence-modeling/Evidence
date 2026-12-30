@@ -270,15 +270,18 @@ export const forbiddenRoleDefense = {
   status: 403,
   title: '无权角色尝试调用',
   actingRoleLabel: '访客',
+  contextRef: 'context.trade',
   reusedSteps: [
     {
       ref: 'purchase#sign',
+      contextRef: 'context.trade',
       summary: '签署采购合同',
       method: 'POST',
       path: '/agreement',
     },
     {
       ref: 'purchase#ship',
+      contextRef: 'context.trade',
       summary: '发起发货',
       method: 'POST',
       path: '/ship',
@@ -488,6 +491,7 @@ export function flowReviewPreview(): LiveDeliveryPreview {
             status: 409,
             title: '退款时效已过',
             actingRoleLabel: '采购方',
+            contextRef: 'context.trade',
             reusedSteps: [],
             counterexample: {
               ruleRef: 'rule.refund-window',

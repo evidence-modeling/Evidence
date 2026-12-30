@@ -14,7 +14,14 @@ export type LiveChainStatus =
   | 'passed'
   | 'async'
   | 'failed'
+  | 'unknown'
   | 'guard';
+
+interface LiveChainReceipt {
+  readonly status?: number;
+  readonly passed: boolean;
+  readonly resultUnknown?: boolean;
+}
 
 export interface LiveChainStepState {
   readonly ref: string;
@@ -25,15 +32,13 @@ export interface LiveChainStepState {
     | { kind: 'entry' }
     | { kind: 'follow-location'; fromStepRef: string }
     | { kind: 'follow-hal'; fromStepRef: string; rel: string };
-  readonly receipt?: { readonly status?: number; readonly passed: boolean };
+  readonly receipt?: LiveChainReceipt;
   readonly caseIds: readonly string[];
 }
 
 export interface LiveChainState {
   readonly steps: readonly LiveChainStepState[];
-  readonly caseReceipts: Readonly<
-    Record<string, { status?: number; passed: boolean }>
-  >;
+  readonly caseReceipts: Readonly<Record<string, LiveChainReceipt>>;
 }
 
 export interface LiveChainEdge {

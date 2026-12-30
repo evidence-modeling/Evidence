@@ -59,6 +59,7 @@ function stubChainStep(
   return {
     ref: `${story.id}#${first.id}`,
     routeId: `route.contract.${first.workObjectRef}`,
+    contextRef: story.primaryContextRef,
     entityId: first.workObjectRef,
     roleRef: first.actorRef,
     allowedRoles: [],
@@ -1133,6 +1134,9 @@ describe('EditorScreen', () => {
         }),
       ),
     );
+    expect(
+      await drawer.findByText(/^实际目标 .*内置 Stub \/contracts$/),
+    ).toBeVisible();
     config = await openConfig(url);
     expect(config.getByRole('radio', { name: '真实后端' })).toBeChecked();
     expect(baseUrl()).toHaveValue(url);
@@ -1207,6 +1211,7 @@ describe('EditorScreen', () => {
           ref: stepRef,
           routeId,
           entityId: request.workObjectRef,
+          contextRef: story.primaryContextRef,
           roleRef: request.actorRef,
           allowedRoles: [{ ref: request.actorRef, label: '卖方' }],
           method: 'POST',
@@ -1388,7 +1393,7 @@ describe('EditorScreen', () => {
       key: 'Enter',
     });
     expect(drawer.queryByRole('tabpanel', { name: '正向联调' })).toBeNull();
-    fireEvent.click(drawer.getByRole('button', { name: '▶ 运行全部' }));
+    fireEvent.click(drawer.getByRole('button', { name: '运行筛选结果 (1)' }));
     expect(await drawer.findByText('500 · 5 ms')).toBeVisible();
     expect(
       drawer.getByRole('status', { name: '负向用例统计' }),
@@ -1484,7 +1489,7 @@ describe('EditorScreen', () => {
       }),
     ).toBeVisible();
     expect(api.chainDebug.invoke).toHaveBeenCalledTimes(runCount);
-    fireEvent.click(reopened.getByRole('button', { name: '▶ 运行全部' }));
+    fireEvent.click(reopened.getByRole('button', { name: '运行筛选结果 (1)' }));
     await waitFor(() =>
       expect(api.chainDebug.invoke).toHaveBeenLastCalledWith(
         expect.objectContaining({ caseId, stepRef }),
@@ -1539,6 +1544,7 @@ describe('EditorScreen', () => {
       ): ChainSnapshot['steps'][number] => ({
         ref: `${story.id}#${modelStep.id}`,
         routeId: `route.${modelStep.workObjectRef}`,
+        contextRef: story.primaryContextRef,
         entityId: modelStep.workObjectRef,
         roleRef: modelStep.actorRef,
         allowedRoles: [{ ref: modelStep.actorRef, label: '默认角色' }],
@@ -1666,7 +1672,7 @@ describe('EditorScreen', () => {
         async () => (snapshot = initialSnapshot),
       );
       const invoke = vi.fn<typeof api.chainDebug.invoke>(
-        async ({ stepRef }) => {
+        async ({ stepRef, roleRef }) => {
           const invoked = snapshot.steps.find(({ ref }) => stepRef === ref)!;
           expect(invoked.url).toBeDefined();
           const receipt = receiptOf(
@@ -1677,7 +1683,12 @@ describe('EditorScreen', () => {
             ...snapshot,
             steps: snapshot.steps.map((step) => {
               if (step.ref === stepRef)
-                return { ...step, receipt, writeAttempted: true };
+                return {
+                  ...step,
+                  roleRef: roleRef ?? step.roleRef,
+                  receipt,
+                  writeAttempted: true,
+                };
               if (
                 stepRef === upstream.ref &&
                 step.ref === target.ref &&
@@ -1730,11 +1741,15 @@ describe('EditorScreen', () => {
       if (outcome === 'passed') {
         expect(await drawer.findByText('201 · 5 ms')).toBeVisible();
         expect(invokedRefs()).toEqual([audit.ref, upstream.ref, target.ref]);
-        fireEvent.click(drawer.getByRole('button', { name: '默认角色' }));
+        fireEvent.click(
+          drawer.getByRole('button', { name: '当前身份：默认角色' }),
+        );
         chooseOption(
           drawer.getByRole('combobox', { name: '调用身份' }),
           '备选角色',
         );
+        expect(drawer.getByText('上次回执 · 执行身份：默认角色')).toBeVisible();
+        expect(drawer.getByTitle('当前身份：备选角色')).toBeVisible();
         fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
         fireEvent.keyDown(drawer.getByRole('combobox', { name: '调用身份' }), {
           key: 'Enter',
@@ -1760,6 +1775,8 @@ describe('EditorScreen', () => {
             roleRef: alternateRole,
           }),
         );
+        expect(drawer.getByText('执行身份：备选角色')).toBeVisible();
+        expect(drawer.queryByText(/上次回执/)).toBeNull();
         expect(drawer.getByLabelText('请求 URL')).toHaveTextContent(
           '/requests/req-7/confirmations',
         );
@@ -1799,7 +1816,7 @@ describe('EditorScreen', () => {
         fireEvent.click(drawer.getByRole('button', { name: '重置会话' }));
         await waitFor(() =>
           expect(
-            drawer.getByRole('button', { name: '默认角色' }),
+            drawer.getByRole('button', { name: '当前身份：默认角色' }),
           ).toBeVisible(),
         );
         expect(drawer.getByText('尚未运行')).toBeVisible();
@@ -1819,6 +1836,7 @@ describe('EditorScreen', () => {
           const receipts = await drawer.findByRole('tabpanel', {
             name: '步骤回执',
           });
+          expect(receipts).toHaveTextContent('前置失败');
           expect(within(receipts).getByRole('table')).toHaveTextContent(
             '500 · 5 ms',
           );

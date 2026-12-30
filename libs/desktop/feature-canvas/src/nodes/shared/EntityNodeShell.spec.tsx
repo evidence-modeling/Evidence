@@ -105,6 +105,7 @@ it('renders the live step state and runs the selected step without selecting the
   > = {
     ref: 'delivery#confirm',
     routeId: 'confirm',
+    contextRef: 'delivery',
     entityId: id,
     roleRef: 'supplier',
     allowedRoles: [],

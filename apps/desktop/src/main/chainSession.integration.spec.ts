@@ -261,6 +261,12 @@ it.each(['close', 'disconnect', 'lost response', 'missing profile'] as const)(
         stepRef: sign,
         resultUnknown: true,
       });
+      expect(result.current.chain.canReset).toBe(false);
+      act(() => {
+        result.current.chain.runTo(sign);
+        result.current.chain.runTo(requestPayment);
+      });
+      expect(timeline).toEqual(firstRun);
       act(() => result.current.chain.reconnect());
     } else if (interruption === 'close') {
       hook.rerender({ open: false });

@@ -519,6 +519,7 @@ describe('Editor playback', () => {
           .steps.map((step) => ({
             ref: `${flowId}#${step.id}`,
             routeId: step.id,
+            contextRef: primary.primaryContextRef,
             entityId: step.workObjectRef,
             roleRef: step.actorRef,
             allowedRoles: [],

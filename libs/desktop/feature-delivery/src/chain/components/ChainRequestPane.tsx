@@ -29,7 +29,7 @@ export function ChainRequestPane({
 }: {
   chain: Pick<
     ChainSession,
-    'roleOf' | 'snapshot' | 'busy' | 'focusStep' | 'setRole'
+    'roleOf' | 'snapshot' | 'busy' | 'focusStep' | 'setRole' | 'resultUnknown'
   >;
   step: ChainStep;
   entityLabel: EntityLabel;
@@ -157,7 +157,7 @@ export function ChainRequestPane({
               className="max-w-full"
               aria-label="调用身份"
               value={role}
-              disabled={chain.busy}
+              disabled={chain.busy || chain.resultUnknown}
               onValueChange={(ref) => chain.setRole(step.ref, ref)}
             >
               {step.allowedRoles.map(({ ref, label }) => (

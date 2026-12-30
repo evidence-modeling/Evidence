@@ -6,5 +6,6 @@ export const chainStatusStyle = {
   passed: ['通过', 'var(--color-success)'],
   async: ['202 Async', 'var(--color-chart-4)'],
   failed: ['未通过', 'var(--color-destructive)'],
+  unknown: ['结果未知', 'var(--color-warning)'],
   guard: ['防线命中', 'var(--color-destructive)'],
 } satisfies Record<LiveChainStatus, readonly [string, string]>;

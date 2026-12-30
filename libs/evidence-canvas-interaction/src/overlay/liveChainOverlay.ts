@@ -12,6 +12,11 @@ export function liveChainStatus(
   step: LiveChainStepState,
   cases: LiveChainState['caseReceipts'],
 ): LiveChainStatus {
+  if (
+    step.receipt?.resultUnknown ||
+    step.caseIds.some((id) => cases[id]?.resultUnknown)
+  )
+    return 'unknown';
   if (step.receipt && !step.receipt.passed) return 'failed';
   if (
     step.caseIds.some(

@@ -13,19 +13,25 @@ export function LiveChainBar({
   status: LiveChainStatus;
 }) {
   const chain = useCanvasChainPresentation();
-  const guard =
-    status === 'guard'
-      ? step.caseIds
-          .map((id) => chain.snapshot?.caseReceipts[id])
-          .find((result) => result?.passed && (result.status ?? 0) >= 400)
+  const caseId =
+    status === 'guard' || status === 'unknown'
+      ? step.caseIds.find((id) => {
+          const receipt = chain.snapshot?.caseReceipts[id];
+          return status === 'unknown'
+            ? receipt?.resultUnknown
+            : receipt?.passed && (receipt.status ?? 0) >= 400;
+        })
       : undefined;
-  const runReceipt = guard ?? step.receipt;
+  const runReceipt = caseId
+    ? chain.snapshot?.caseReceipts[caseId]
+    : step.receipt;
   const capturedId =
-    typeof step.receipt?.body === 'object' &&
-    step.receipt.body !== null &&
-    'id' in step.receipt.body &&
-    typeof step.receipt.body.id === 'string'
-      ? step.receipt.body.id
+    !caseId &&
+    typeof runReceipt?.body === 'object' &&
+    runReceipt.body !== null &&
+    'id' in runReceipt.body &&
+    typeof runReceipt.body.id === 'string'
+      ? runReceipt.body.id
       : undefined;
   return (
     <div

@@ -150,7 +150,7 @@ describe('chain session', () => {
       expect(
         missingAuth.receipt,
         JSON.stringify(missingAuth.receipt),
-      ).toMatchObject({ passed: true, status: 401 });
+      ).toMatchObject({ passed: true, status: 401, roleLabel: '未认证' });
       expect((await session.reset()).steps[1]!.url).toBeUndefined();
       expect(session.snapshot().caseReceipts).toEqual({});
     } finally {
@@ -233,6 +233,11 @@ it('keeps a lost response after sibling POSTs finish in a four-way singleton rac
       ),
       resultUnknown: true,
     });
+    await expect(session.invoke({ stepRef, caseId: race.id })).rejects.toThrow(
+      '结果未知',
+    );
+    await expect(session.invoke({ stepRef })).rejects.toThrow('结果未知');
+    expect(replies).toHaveLength(4);
   } finally {
     fetchSpy.mockRestore();
     await session.close();
@@ -665,6 +670,7 @@ it.each(['', '/gateway', '/services/contracts'])(
         const [entry, discovery, next] = session.snapshot().steps;
         expect(calls).toEqual([]);
         expect(entry?.url).toBe(`${backend}/agreements`);
+        expect(entry?.contextRef).toBe(context);
         const { receipt, snapshot } = await session.invoke({
           stepRef: entry!.ref,
         });

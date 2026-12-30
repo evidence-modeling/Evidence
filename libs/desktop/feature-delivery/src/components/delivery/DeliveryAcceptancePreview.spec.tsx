@@ -172,6 +172,7 @@ function snapshot(caseIds: string[]): ChainSnapshot {
       {
         ...compiled('late#3', '/refund', 202),
         routeId: 'refund',
+        contextRef: 'context.trade',
         entityId: 'refund',
         url: 'http://stub.example/refund',
         dependencies: [],

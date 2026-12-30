@@ -17,7 +17,8 @@ import {
 type ChainStep = ChainSnapshot['steps'][number];
 type Invocation = Omit<Parameters<EvidenceChainDebugApi['invoke']>[0], 'id'>;
 
-const unknownResult = '执行结果未知，请先核对后端记录。';
+const unknownResult =
+  '执行结果未知。请求可能已生效，请先核对后端记录，避免重复写入。';
 
 export type ChainRunRow = Pick<
   ChainStep,
@@ -168,15 +169,16 @@ export function useChainSession({
               caseId: request.caseId,
               id: session.id,
             });
-            if (!session.active()) return;
+            const { resultUnknown } = result.receipt;
+            if (!session.active() && !resultUnknown) return;
             snapshot = result.snapshot;
-            const error = result.receipt.resultUnknown
-              ? unknownResult
-              : undefined;
-            session.publish({ snapshot, error });
-            if (focusDestination.current.focusScope === focusScope)
+            session.publish({ snapshot, resultUnknown });
+            if (
+              session.active() &&
+              focusDestination.current.focusScope === focusScope
+            )
               onResult?.(request, result.receipt);
-            if (error) return;
+            if (resultUnknown) return;
           }
         },
       });
@@ -237,7 +239,7 @@ export function useChainSession({
             session.publish({
               snapshot,
               report: { ...report, rows: [...rows], stop },
-              error: stop?.resultUnknown ? unknownResult : undefined,
+              resultUnknown: stop?.resultUnknown,
             });
           };
           updateReport();
@@ -276,7 +278,7 @@ export function useChainSession({
                   kind === 'error' || rows[index]?.receipt?.resultUnknown,
                 reveal: focusDestination.current.focusScope === focusScope,
               });
-              focusStep(ref, step.entityId);
+              if (session.active()) focusStep(ref, step.entityId);
             };
             if (ref !== targetRef && step.writeAttempted) {
               const receipt = step.receipt;
@@ -318,13 +320,18 @@ export function useChainSession({
                 ...(ref !== targetRef && { prerequisite: true }),
                 ...(roleRef && { roleRef }),
               });
-              if (!session.active()) return;
+              if (!session.active() && !result.receipt.resultUnknown) return;
               snapshot = result.snapshot;
               rows[index] = { ...row, receipt: result.receipt };
               if (!result.receipt.passed) {
                 stop(
                   'receipt',
-                  result.receipt.failureDetails ?? '调用或验收断言失败。',
+                  result.receipt.failureDetails ??
+                    (result.receipt.status === undefined
+                      ? '未收到响应。'
+                      : result.receipt.status !== result.receipt.expectedStatus
+                        ? `预期 HTTP ${result.receipt.expectedStatus}，收到 ${result.receipt.status}。`
+                        : '响应未通过验收，请查看「断言与漂移」。'),
                 );
                 return;
               }
@@ -341,7 +348,10 @@ export function useChainSession({
   );
   const snapshot = activeView?.snapshot;
   const busy = !!input && (!activeView || activeView.busy);
-  const error = activeView?.error;
+  const resultUnknown = activeView?.resultUnknown ?? false;
+  const error = resultUnknown
+    ? unknownResult + (activeView?.error ?? '')
+    : activeView?.error;
   const roles = activeView?.roles;
   const roleOf = useCallback(
     (step: ChainStep) => roles?.get(step.ref) ?? step.roleRef,
@@ -351,6 +361,7 @@ export function useChainSession({
     enabled,
     busy,
     canReset: activeView?.canReset ?? false,
+    resultUnknown,
     error,
     report: activeView?.report,
     resetVersion,

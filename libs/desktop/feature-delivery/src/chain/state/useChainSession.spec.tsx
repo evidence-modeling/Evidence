@@ -13,6 +13,7 @@ const stepOf = (ref: string): ChainSnapshot['steps'][number] => ({
   ref,
   entityId: 'order',
   routeId: 'route',
+  contextRef: 'trade',
   allowedRoles: [{ ref: 'alternate', label: 'alternate' }],
   roleRef: 'default',
   method: 'POST',
@@ -529,7 +530,47 @@ it('stops a negative batch if one concurrent request has an unknown result', asy
   await act(async () => hook.result.current.invoke([missingCase, deniedCase]));
   expect(api.invoke).toHaveBeenCalledTimes(1);
   expect(hook.result.current.error).toContain('结果未知');
+  expect(hook.result.current.canReset).toBe(false);
+  await act(async () => {
+    hook.result.current.invoke([missingCase]);
+    hook.result.current.invoke([deniedCase, missingCase]);
+    hook.result.current.reset();
+  });
+  expect(api.invoke).toHaveBeenCalledTimes(1);
+  expect(api.resetSession).not.toHaveBeenCalled();
 });
+
+it('keeps an unknown result when reset was requested before a write settled', async () => {
+  const { api, render } = setup();
+  const response = deferred<{
+    receipt: CallReceipt;
+    snapshot: ChainSnapshot;
+  }>();
+  api.invoke.mockReturnValueOnce(response.promise);
+  const hook = render();
+  await waitFor(() => expect(hook.result.current.snapshot).toEqual(empty));
+  act(() => hook.result.current.runTo(step.ref));
+  act(() => hook.result.current.reset());
+  const receipt: CallReceipt = {
+    ...failed,
+    status: undefined,
+    errored: true,
+    resultUnknown: true,
+  };
+  await act(async () =>
+    response.resolve({
+      receipt,
+      snapshot: { ...empty, steps: [{ ...step, receipt }] },
+    }),
+  );
+  expect(api.resetSession).not.toHaveBeenCalled();
+  expect(hook.result.current.report?.stop?.resultUnknown).toBe(true);
+  expect(hook.result.current.busy).toBe(false);
+  expect(hook.result.current.canReset).toBe(false);
+  await act(async () => hook.result.current.runTo(step.ref));
+  expect(api.invoke).toHaveBeenCalledOnce();
+});
+
 it('continues a negative batch after a local preflight error without claiming an unknown result', async () => {
   const { api, render } = setup('negative');
   api.startSession.mockResolvedValue(negativeSnapshot);
@@ -658,9 +699,18 @@ it.each([
     await waitFor(() => expect(hook.result.current.snapshot).toBeDefined());
     await act(async () => hook.result.current.runTo(target.ref));
     expect(hook.result.current.snapshot).toEqual(attempted);
-    if (receipt.errored)
+    if (receipt.resultUnknown) {
       expect(hook.result.current.error).toContain('结果未知');
-    else expect(hook.result.current.error).toBeUndefined();
+      const report = hook.result.current.report;
+      await act(async () => {
+        hook.result.current.runTo(step.ref);
+        hook.result.current.runTo(target.ref);
+      });
+      expect(hook.result.current.report).toBe(report);
+      expect(api.invoke).toHaveBeenCalledOnce();
+      return;
+    }
+    expect(hook.result.current.error).toBeUndefined();
 
     await act(async () => hook.result.current.runTo(target.ref));
     expect(hook.result.current.report).toMatchObject({

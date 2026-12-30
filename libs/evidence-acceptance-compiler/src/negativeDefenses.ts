@@ -30,8 +30,10 @@ interface NegativeDefenseEvidence {
   readonly status: number;
   readonly title: string;
   readonly actingRoleLabel: string;
+  readonly contextRef: string;
   readonly reusedSteps: readonly {
     readonly ref: string;
+    readonly contextRef: string;
     readonly summary: string;
     readonly method: DeliveryRoute['method'];
     readonly path: string;
@@ -211,11 +213,15 @@ export function acceptanceReviewOf(
         ),
         ...meta,
         status,
-        actingRoleLabel: labels.get(actingRoleRef) ?? '未授权角色',
+        actingRoleLabel: step.omitAuth
+          ? '未认证'
+          : (labels.get(actingRoleRef) ?? '未授权角色'),
+        contextRef: step.contextRef,
         reusedSteps: steps
           .slice(0, check)
-          .map(({ ref, route: { summary, method, path } }) => ({
+          .map(({ ref, contextRef, route: { summary, method, path } }) => ({
             ref,
+            contextRef,
             summary,
             method,
             path,

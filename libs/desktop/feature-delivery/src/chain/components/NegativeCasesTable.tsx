@@ -9,7 +9,12 @@ import {
   groupRouteNegativeCases,
   type RouteNegativeCase,
 } from '@evidence/acceptance-compiler';
-import type { CallReceipt } from '@evidence/desktop-contracts/chainDebug';
+import type {
+  CallReceipt,
+  ChainTarget,
+} from '@evidence/desktop-contracts/chainDebug';
+import { describeDestination } from '../state/chainDestination';
+import { failureLabel } from '../state/receiptOutcome';
 import {
   Badge,
   Button,
@@ -22,6 +27,7 @@ import {
 
 const filters = [
   ['all', '全部'],
+  ['pending', '未运行'],
   ['failed', '仅失败'],
   ['rule_counterexample', '规则反例'],
   ['derived', '自动派生'],
@@ -35,11 +41,15 @@ export interface NegativeCasesView {
 }
 
 function verdict(receipt?: CallReceipt) {
-  return !receipt ? 'pending' : receipt.passed ? 'passed' : 'failed';
+  if (!receipt) return 'pending';
+  if (receipt.resultUnknown) return 'unknown';
+  return receipt.passed ? 'passed' : 'failed';
 }
 
 export function NegativeCasesTable({
   cases,
+  target,
+  contextLabel,
   initialCaseId,
   view,
   onViewChange,
@@ -49,6 +59,8 @@ export function NegativeCasesTable({
   renderReceipt,
 }: {
   cases: readonly RouteNegativeCase[];
+  target: ChainTarget;
+  contextLabel: (ref: string) => string;
   initialCaseId?: string;
   view?: NegativeCasesView;
   onViewChange?: Dispatch<SetStateAction<NegativeCasesView>>;
@@ -58,7 +70,7 @@ export function NegativeCasesTable({
     ids: readonly string[],
     onResult: (id: string, receipt: CallReceipt) => void,
   ) => void;
-  renderReceipt: (receipt: CallReceipt) => ReactNode;
+  renderReceipt: (receipt: CallReceipt, item: RouteNegativeCase) => ReactNode;
 }) {
   const [localView, setLocalView] = useState<NegativeCasesView>(() => ({
     filter: 'all',
@@ -66,16 +78,29 @@ export function NegativeCasesTable({
   }));
   const { filter, expandedIds } = view ?? localView;
   const setView = onViewChange ?? setLocalView;
-  if (!cases.length)
-    return <p className="text-muted-foreground">此步骤没有负向用例。</p>;
-
-  const counts = { passed: 0, failed: 0, pending: 0 };
+  const counts = { passed: 0, failed: 0, pending: 0, unknown: 0 };
   const ordered = groupRouteNegativeCases(cases).flatMap(({ items }) => items);
   const visible = ordered.filter((item) => {
     const status = verdict(receipts?.[item.id]);
     counts[status] += 1;
     return filter === 'all' || filter === status || filter === item.origin;
   });
+  const blocked = busy || counts.unknown > 0;
+  const scopes = visible.map(({ occurrence, contextRef, reusedSteps }) => ({
+    destination:
+      occurrence &&
+      describeDestination(target, contextLabel, { ...occurrence, contextRef }),
+    prefix: reusedSteps.length
+      ? `独立重放前置 ${reusedSteps.length} 步：${reusedSteps
+          .map((step) => describeDestination(target, contextLabel, step))
+          .join(' · ')}`
+      : '无前置步骤',
+  }));
+  const first = scopes[0];
+  const commonTarget =
+    first && scopes.every((scope) => scope.destination === first.destination);
+  const commonPrefix =
+    first && scopes.every((scope) => scope.prefix === first.prefix);
   const expand = (id: string, open: boolean) =>
     setView((previous) => ({
       ...previous,
@@ -84,23 +109,31 @@ export function NegativeCasesTable({
         : previous.expandedIds.filter((item) => item !== id),
     }));
   function run(ids: readonly string[]) {
+    if (blocked || !ids.length) return;
     let revealed = false;
     onRun(ids, (id, receipt) => {
-      if (receipt.passed || revealed) return;
+      if (receipt.passed || (revealed && !receipt.resultUnknown)) return;
       revealed = true;
       expand(id, true);
-      const origin = cases.find((item) => item.id === id)?.origin;
-      setView((previous) => ({
-        ...previous,
-        filter:
-          previous.filter === 'failed' || previous.filter === origin
-            ? previous.filter
-            : 'all',
-      }));
+      // Never broaden a pending-only batch to include completed writes.
+      if (receipt.resultUnknown)
+        setView((previous) => ({ ...previous, filter: 'all' }));
     });
   }
   return (
     <>
+      {first && (
+        <div className="grid gap-1 wrap-anywhere">
+          <p className="font-medium">
+            实际目标 {commonTarget ? first.destination : '按用例分别列出'}
+          </p>
+          <p className="text-muted-foreground">
+            {commonPrefix
+              ? `每条用例${first.prefix}`
+              : '各用例独立重放，前置范围见下方列表。'}
+          </p>
+        </div>
+      )}
       <div className="sticky top-0 z-10 flex min-w-0 flex-col gap-1.5 border-b border-border bg-canvas-dev-bg pb-2">
         <div className="flex min-w-0 items-center justify-between gap-1">
           <div
@@ -112,16 +145,18 @@ export function NegativeCasesTable({
             <Badge variant={counts.failed ? 'destructive' : 'outline'}>
               失败 {counts.failed}
             </Badge>
-            <Badge variant="outline">未跑 {counts.pending}</Badge>
+            {counts.unknown > 0 && (
+              <Badge variant="warning">结果未知 {counts.unknown}</Badge>
+            )}
+            <Badge variant="outline">未运行 {counts.pending}</Badge>
           </div>
           <Button
             type="button"
             size="xs"
-            variant="outline"
-            disabled={busy}
-            onClick={() => run(ordered.map(({ id }) => id))}
+            disabled={blocked || visible.length === 0}
+            onClick={() => run(visible.map(({ id }) => id))}
           >
-            ▶ 运行全部
+            运行筛选结果 ({visible.length})
           </Button>
         </div>
         <ToggleGroup
@@ -137,16 +172,22 @@ export function NegativeCasesTable({
           {filters.map(([value, label]) => (
             <ToggleGroupItem key={value} value={value}>
               {label}
+              {value === 'pending' && ` (${counts.pending})`}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
       </div>
       {visible.length === 0 ? (
-        <p className="text-muted-foreground">没有匹配的负向用例。</p>
+        <p className="text-muted-foreground">
+          {cases.length ? '没有匹配的负向用例。' : '此步骤没有负向用例。'}
+        </p>
       ) : (
         <ul aria-label="负向用例列表" className="flex min-w-0 flex-col gap-1">
-          {visible.map((item) => {
+          {visible.map((item, index) => {
+            const scope = scopes[index]!;
             const receipt = receipts?.[item.id];
+            const prerequisite =
+              receipt?.name !== item.occurrence?.occurrenceId;
             const open = expandedIds.includes(item.id);
             return (
               <Collapsible
@@ -183,12 +224,18 @@ export function NegativeCasesTable({
                           variant={
                             !receipt
                               ? 'outline'
-                              : receipt.passed
-                                ? 'success'
-                                : 'destructive'
+                              : receipt.resultUnknown
+                                ? 'warning'
+                                : receipt.passed
+                                  ? 'success'
+                                  : 'destructive'
                           }
                         >
-                          {!receipt ? '未跑' : receipt.passed ? '通过' : '失败'}
+                          {!receipt
+                            ? '未运行'
+                            : receipt.passed
+                              ? '通过'
+                              : failureLabel(receipt, prerequisite)}
                         </Badge>
                       </Button>
                     </CollapsibleTrigger>
@@ -197,26 +244,25 @@ export function NegativeCasesTable({
                       size="xs"
                       variant="outline"
                       aria-label={`${receipt ? '重跑' : '运行'}：${item.title}`}
-                      disabled={busy}
+                      disabled={blocked}
                       onClick={() => run([item.id])}
                     >
                       {receipt ? '↻ 重跑' : '▶ 运行'}
                     </Button>
                   </div>
+                  <div className="grid gap-1 px-2 pb-1.5 wrap-anywhere text-muted-foreground">
+                    <p>
+                      用例身份：{item.actingRoleLabel} · 预期 HTTP {item.status}
+                    </p>
+                    {!commonTarget && <p>实际目标 {scope.destination}</p>}
+                    {!commonPrefix && <p>{scope.prefix}</p>}
+                  </div>
                   <CollapsibleContent className="min-w-0 border-t border-border">
-                    <p className="px-2 py-1.5 wrap-anywhere text-muted-foreground">
-                      {item.actingRoleLabel} · 预期 {item.status}{' '}
+                    <p className="px-2 py-1.5 wrap-anywhere">
+                      {item.title} · 预期 HTTP {item.status}{' '}
                       {item.responseBody.code}
                     </p>
-                    {!!item.reusedSteps.length && (
-                      <p className="px-2 pb-1 wrap-anywhere text-muted-foreground">
-                        前置范围{' '}
-                        {item.reusedSteps
-                          .map(({ method, path }) => `${method} ${path}`)
-                          .join(' → ')}
-                      </p>
-                    )}
-                    {open && receipt && renderReceipt(receipt)}
+                    {open && receipt && renderReceipt(receipt, item)}
                   </CollapsibleContent>
                 </li>
               </Collapsible>

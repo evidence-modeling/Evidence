@@ -21,7 +21,7 @@ type Owner = {
 type Progress = {
   snapshot: ChainSnapshot;
   report?: ChainRunReport;
-  error?: string;
+  resultUnknown?: boolean;
 };
 type Execution = (session: {
   id: string;
@@ -42,6 +42,7 @@ type Context = {
   report?: ChainRunReport;
   roles: ReadonlyMap<string, string>;
   error?: string;
+  resultUnknown: boolean;
   resetPending: boolean;
 };
 
@@ -58,6 +59,7 @@ const initial = (owner: Owner): Context => ({
   desired: owner,
   roles: new Map(),
   resetPending: false,
+  resultUnknown: false,
   snapshot: undefined,
   report: undefined,
   error: undefined,
@@ -135,7 +137,7 @@ const sessionMachine = setup({
       states: {
         ready: {
           on: {
-            RUN: { target: 'running', actions: assign({ error: undefined }) },
+            RUN: 'running',
             RESET: 'resetting',
             ROLE: {
               guard: ({ context, event }) =>
@@ -170,11 +172,19 @@ const sessionMachine = setup({
                     active: () =>
                       !signal.aborted &&
                       !self.getSnapshot().context.resetPending,
-                    publish: (value) => self.send({ type: 'PROGRESS', value }),
+                    publish: (value) => {
+                      if (!signal.aborted)
+                        self.send({ type: 'PROGRESS', value });
+                    },
                   }),
               };
             },
             onDone: [
+              // A queued reset must not erase an unconfirmed write.
+              {
+                guard: ({ context }) => context.resultUnknown,
+                target: 'review',
+              },
               {
                 guard: ({ context }) => context.resetPending,
                 target: 'resetting',
@@ -185,12 +195,14 @@ const sessionMachine = setup({
               target: '#release',
               actions: assign({
                 snapshot: undefined,
-                error: ({ event }) =>
-                  `执行结果未知，请先核对后端记录。${chainErrorMessage(event.error)}`,
+                resultUnknown: true,
+                error: ({ event }) => chainErrorMessage(event.error),
               }),
             },
           },
         },
+        // Keep receipts inspectable. Only an explicit new connection can resume.
+        review: {},
         resetting: {
           invoke: {
             src: 'reset',
@@ -261,7 +273,7 @@ type SessionActor = ActorRefFrom<typeof sessionMachine>;
 const sessions = new Map<EvidenceChainDebugApi, SessionActor>();
 export type SessionView = Pick<
   Context,
-  'snapshot' | 'roles' | 'report' | 'error'
+  'snapshot' | 'roles' | 'report' | 'error' | 'resultUnknown'
 > & {
   busy: boolean;
   canReset: boolean;
@@ -301,8 +313,12 @@ export function connectChain(
         report,
         roles,
         error,
+        resultUnknown: state.context.resultUnknown,
         send,
-        busy: !ready && !state.matches('failed'),
+        busy:
+          !ready &&
+          !state.matches({ connected: 'review' }) &&
+          !state.matches('failed'),
         canReset:
           ready || (state.matches({ connected: 'running' }) && !resetPending),
       });

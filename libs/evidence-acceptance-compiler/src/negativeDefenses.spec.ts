@@ -124,10 +124,19 @@ it('groups compiled rejections by their effective HTTP route', async () => {
   for (const item of cases) {
     const origin =
       item.origin === 'derived' ? item.derivation : item.counterexample;
-    const checks = review.flows
-      .find(({ id }) => id === item.id)
-      ?.steps.filter(({ provenance }) => provenance?.purpose === 'negative');
+    const steps = review.flows.find(({ id }) => id === item.id)!.steps;
+    const checks = steps.filter(
+      ({ provenance }) => provenance?.purpose === 'negative',
+    );
     expect(checks).toHaveLength(1);
+    expect(item.contextRef).toBe(checks[0]!.contextRef);
+    expect(
+      item.reusedSteps.map(({ ref, contextRef }) => [ref, contextRef]),
+    ).toEqual(
+      steps
+        .slice(0, steps.indexOf(checks[0]!))
+        .map(({ ref, contextRef }) => [ref, contextRef]),
+    );
     expect(item.occurrence).toEqual(
       acceptanceOccurrenceOf(item.id, checks![0]!, item.id),
     );

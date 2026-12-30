@@ -9,20 +9,30 @@ import {
 } from '@evidence/desktop-ui-kit';
 import type { ChainSession } from '../state/useChainSession';
 import { stepsThrough } from '../state/stepsThrough';
+import { describeDestination } from '../state/chainDestination';
 import type { ChainStep, EntityLabel } from './ChainRailContent';
 
 export function ChainAddressBar({
   step,
   entityLabel,
+  contextLabel,
   onIdentity,
   chain,
 }: {
   chain: Pick<
     ChainSession,
-    'snapshot' | 'roleOf' | 'busy' | 'runTo' | 'runLabel' | 'focusStep'
+    | 'snapshot'
+    | 'roleOf'
+    | 'busy'
+    | 'runTo'
+    | 'runLabel'
+    | 'focusStep'
+    | 'target'
+    | 'resultUnknown'
   >;
   step: ChainStep;
   entityLabel: EntityLabel;
+  contextLabel: EntityLabel;
   onIdentity: () => void;
 }) {
   const nav = step.navigation;
@@ -32,11 +42,13 @@ export function ChainAddressBar({
       : chain.snapshot?.steps.find(({ ref }) => ref === nav.fromStepRef);
   const parentLabel =
     parent && `${parent.method} ${entityLabel(parent.entityId)}`;
-  const planned = stepsThrough(chain.snapshot?.steps ?? [], step.ref);
+  const prefix = stepsThrough(chain.snapshot?.steps ?? [], step.ref);
+  prefix.pop(); // The selected step is the target, not a prerequisite.
   const role = chain.roleOf(step);
   const roleLabel =
     step.allowedRoles.find(({ ref }) => ref === role)?.label ?? '无需角色';
   const address = step.url ? new URL(step.url) : undefined;
+  const destination = describeDestination(chain.target, contextLabel, step);
   const relation = nav.kind === 'follow-hal' ? nav.rel : 'Location';
   return (
     <div className="flex min-w-0 shrink-0 flex-col gap-1.5">
@@ -46,7 +58,7 @@ export function ChainAddressBar({
           <code
             className="min-w-0 flex-1 overflow-x-auto py-1 whitespace-nowrap"
             aria-label="请求 URL"
-            title={address ? address.origin + address.pathname : step.path}
+            title={destination}
             tabIndex={0}
           >
             {step.path.split(/(\{[^}]+\})/g).map((part, index) => {
@@ -72,7 +84,7 @@ export function ChainAddressBar({
           size="sm"
           className="ml-auto h-9 shrink-0 px-3.5 font-semibold"
           variant="default"
-          disabled={chain.busy}
+          disabled={chain.busy || chain.resultUnknown}
           title="运行当前步骤"
           aria-keyshortcuts={ariaShortcuts(commandKeys.runChainStep)}
           onClick={() => chain.runTo(step.ref)}
@@ -90,11 +102,9 @@ export function ChainAddressBar({
           onClick={onIdentity}
         >
           <UserRound aria-hidden="true" className="size-3" />
-          <span className="truncate">{roleLabel}</span>
+          <span className="truncate">当前身份：{roleLabel}</span>
         </Button>
-        <span className="tabular-nums text-muted-foreground">
-          {planned.length > 0 && `重放范围 ${planned.length} 步`}
-        </span>
+        <span className="min-w-0 wrap-anywhere">实际目标 {destination}</span>
         {parent ? (
           <Button
             type="button"
@@ -119,6 +129,21 @@ export function ChainAddressBar({
           <span className="text-muted-foreground">等待上游链接</span>
         ) : null}
       </div>
+      <p className="wrap-anywhere text-muted-foreground">
+        {prefix.length
+          ? `前置范围 ${prefix.length} 步：${prefix
+              .map((request) => {
+                const reused =
+                  request.receipt?.passed &&
+                  chain.roleOf(request) === request.roleRef;
+                return (
+                  describeDestination(chain.target, contextLabel, request) +
+                  (reused ? '（复用）' : '')
+                );
+              })
+              .join(' · ')}`
+          : '无前置步骤'}
+      </p>
     </div>
   );
 }

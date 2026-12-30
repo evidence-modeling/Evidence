@@ -1,9 +1,137 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import type {
+  CallReceipt,
+  ChainSnapshot,
+  EvidenceChainDebugApi,
+} from '@evidence/desktop-contracts/chainDebug';
 import { expect, it, vi } from 'vitest';
-import { flowReviewPreview } from '@evidence/desktop-testing/liveDelivery';
+import {
+  flowReviewPreview,
+  forbiddenRoleDefense,
+  reviewAcceptanceStep,
+  reviewNegativeAcceptanceFlow,
+} from '@evidence/desktop-testing/liveDelivery';
 import { Sheet } from '@evidence/desktop-ui-kit';
 import { ChainStepDrawer, type ChainConceptState } from './ChainStepDrawer';
-import type { ChainSession } from '../state/useChainSession';
+import { useChainSession, type ChainSession } from '../state/useChainSession';
+
+it('shows the failed isolated prerequisite and prevents positive, single and batch replay on a lost response', async () => {
+  const flowId = 'purchase';
+  const ref = 'purchase#ship';
+  const base = flowReviewPreview();
+  const check = forbiddenRoleDefense;
+  const compiled = reviewAcceptanceStep(base, flowId, ref, 'ship', 201);
+  const authored = { id: flowId, steps: [compiled] };
+  const analysis = {
+    ...base,
+    acceptanceFlows: [authored],
+    preview: { ...base.preview, negativeDefenses: { ship: [check] } },
+  };
+  const negative = reviewNegativeAcceptanceFlow(analysis, check);
+  const step = {
+    ...compiled,
+    inputs: {},
+    entityId: 'ship',
+    routeId: 'ship',
+    contextRef: 'context.trade',
+    roleRef: 'buyer',
+    allowedRoles: [{ ref: 'buyer', label: '买方' }],
+    url: 'http://stub.evidence.invalid/ship',
+    dependencies: [],
+    callback: false,
+    variables: {},
+    receipt: undefined,
+    caseIds: [check.id],
+  };
+  const initial: ChainSnapshot = { flowId, steps: [step], caseReceipts: {} };
+  const receipt: CallReceipt = {
+    id: 'check/1',
+    flow: check.id,
+    name: check.reusedSteps[0]!.ref,
+    roleLabel: '买方',
+    tier: 'derived_negative',
+    method: 'POST',
+    url: 'http://stub.evidence.invalid/agreement',
+    passed: false,
+    expectedStatus: 201,
+    skipped: false,
+    errored: true,
+    resultUnknown: true,
+    durationMs: 7,
+    assertions: [],
+    captures: {},
+    navigation: [],
+    body: undefined,
+  };
+  const invoke = vi.fn(async () => ({
+    receipt,
+    snapshot: { ...initial, caseReceipts: { [check.id]: receipt } },
+  }));
+  const api: EvidenceChainDebugApi = {
+    startSession: vi.fn(async () => initial),
+    stopSession: vi.fn(async () => undefined),
+    invoke,
+    resetSession: vi.fn(async () => initial),
+  };
+  function Drawer() {
+    const [mode, setMode] = useState<'positive' | 'negative' | 'sample'>(
+      'negative',
+    );
+    const chain = useChainSession({
+      api,
+      enabled: true,
+      mode,
+      request: { rootPath: '/model', revision: analysis.revision, flowId },
+      focusEntity: vi.fn(),
+    });
+    return (
+      <Sheet open>
+        <ChainStepDrawer
+          analysis={{ ...analysis, acceptanceFlows: [authored, negative] }}
+          chain={chain}
+          flowId={flowId}
+          target={{ ref, sequence: 2, entityId: 'ship' }}
+          chooseFlow={vi.fn()}
+          selectStep={vi.fn()}
+          stale={false}
+          entityLabel={(id) => id}
+          mode={mode}
+          onModeChange={setMode}
+          revision={analysis.revision}
+          canRetryAcrossRevisions={false}
+        />
+      </Sheet>
+    );
+  }
+  render(<Drawer />);
+  const batch = await screen.findByRole('button', { name: '运行筛选结果 (1)' });
+  fireEvent.click(batch);
+  expect(await screen.findByRole('alert')).toHaveTextContent('避免重复写入');
+  expect(screen.getByText(/^前置请求/)).toHaveTextContent(
+    '内置 Stub /agreement。未执行目标断言',
+  );
+  expect(screen.getByText('执行身份：买方')).toBeVisible();
+  expect(screen.getByText(/用例身份：访客/)).toBeVisible();
+  expect(batch).toBeDisabled();
+  expect(screen.getByRole('button', { name: /^重跑：/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '重置会话' })).toBeDisabled();
+  fireEvent.keyDown(screen.getByRole('tab', { name: '正向联调' }), {
+    key: 'Enter',
+  });
+  const panel = within(screen.getByRole('tabpanel', { name: '正向联调' }));
+  const run = panel.getByTitle('运行当前步骤');
+  expect(run).toBeDisabled();
+  fireEvent.keyDown(run, { key: 'Enter', ctrlKey: true });
+  expect(invoke).toHaveBeenCalledExactlyOnceWith({
+    id: expect.any(String),
+    stepRef: ref,
+    caseId: check.id,
+  });
+  fireEvent.click(screen.getByRole('button', { name: '已核对，重新连接' }));
+  expect(await screen.findByTitle('运行当前步骤')).toBeEnabled();
+  expect(invoke).toHaveBeenCalledOnce();
+});
 
 it('looks up the exact chain sample field without executing, and restores the original focus and scroll', () => {
   const analysis = flowReviewPreview();

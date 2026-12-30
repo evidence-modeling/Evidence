@@ -64,4 +64,12 @@ it('projects runnable transitions by step, without unlocking edges from the stat
   expect(liveChainStatus(open, { denied: { status: 403, passed: true } })).toBe(
     'guard',
   );
+  const lost = { passed: false, resultUnknown: true };
+  expect(liveChainStatus({ ...open, receipt: lost }, {})).toBe('unknown');
+  expect(
+    liveChainStatus(
+      { ...open, receipt: { status: 201, passed: true } },
+      { denied: lost },
+    ),
+  ).toBe('unknown');
 });

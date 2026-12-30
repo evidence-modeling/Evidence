@@ -982,7 +982,14 @@ async function checkEngineeringJourney(page, review, rail, openDelivery) {
   await snapshot(page, 'debug-executed-1440');
   await response.getByRole('tab', { name: /捕获变量 \([1-9]\d*\)/ }).waitFor();
   await chain.getByRole('tab', { name: /负向用例/ }).click();
-  await chain.getByRole('radio', { name: '仅失败' }).waitFor();
+  await chain.getByRole('radio', { name: '仅失败' }).click();
+  const emptyRun = chain.getByRole('button', { name: '运行筛选结果 (0)' });
+  await emptyRun.waitFor();
+  assert.equal(await emptyRun.isDisabled(), true);
+  await chain.getByRole('radio', { name: '自动派生' }).click();
+  await chain
+    .getByRole('button', { name: /^运行筛选结果 \([1-9]\d*\)$/ })
+    .waitFor();
   const negative = chain
     .getByRole('listitem')
     .filter({ hasText: '提交只读字段「total_amount_minor」' });

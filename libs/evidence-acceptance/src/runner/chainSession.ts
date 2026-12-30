@@ -18,6 +18,8 @@ type Executor = ReturnType<typeof createFlowExecutor>;
 export type CallReceipt = Awaited<ReturnType<Executor['run']>> & {
   /** Transport started but did not return a usable response. */
   resultUnknown?: true;
+  /** Identity of the executed request, not the currently selected caller. */
+  roleLabel?: string;
 };
 export type ChainInvocation = {
   stepRef: string;
@@ -132,6 +134,7 @@ export async function startChainSession(
         )
       : undefined;
   const attemptedWrites = new Set<string>();
+  let resultUnknown = false;
   let invokingStepRef: string | undefined;
   let invocationSignal = signal;
   const transport: HttpTransport = async (
@@ -233,11 +236,15 @@ export async function startChainSession(
     ): Promise<CallReceipt> {
       outcome = { lostResponse: false };
       const receipt = await executor.run(step, index);
-      return outcome.lostResponse &&
-        receipt.errored &&
-        receipt.status === undefined
-        ? { ...receipt, resultUnknown: true }
-        : receipt;
+      resultUnknown =
+        outcome.lostResponse && receipt.errored && receipt.status === undefined;
+      return {
+        ...receipt,
+        roleLabel: step.omitAuth
+          ? '未认证'
+          : (labelOf.get(step.actingRoleRef) ?? step.actingRoleRef),
+        ...(resultUnknown && { resultUnknown: true as const }),
+      };
     }
     return { executor, run, close: stubs.close };
   }
@@ -267,6 +274,7 @@ export async function startChainSession(
         return {
           ref: step.ref,
           routeId: step.route.id,
+          contextRef: step.contextRef,
           entityId: step.route.entityRef,
           method: step.route.method,
           path: step.route.path,
@@ -321,6 +329,8 @@ export async function startChainSession(
       task?: AbortSignal,
     ) {
       return exclusive(async () => {
+        if (resultUnknown)
+          throw new Error('执行结果未知，请先核对后端记录，再重新连接。');
         const index = flow.steps.findIndex(({ ref }) => ref === stepRef);
         const step = flow.steps[index];
         if (!step) throw new Error('Unknown chain step.');
@@ -389,6 +399,7 @@ export async function startChainSession(
         active = replacement;
         receipts.clear();
         attemptedWrites.clear();
+        resultUnknown = false;
         caseReceipts.clear();
         roleOverrides.clear();
         await retired.close();

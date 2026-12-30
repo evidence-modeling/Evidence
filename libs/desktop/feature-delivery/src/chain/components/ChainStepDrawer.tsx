@@ -1,11 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
-  Badge,
   Button,
   Kbd,
   SheetTitle,
-  httpMethodStyle,
   SelectField,
   SelectItem,
   Tabs,
@@ -44,7 +42,7 @@ import { activeChainStepOf } from '../state/activeChainStep';
 import type { ChainStep, EntityLabel } from './ChainRailContent';
 import { ChainRequestPane, type RequestTab } from './ChainRequestPane';
 import { ChainStepSample } from './ChainStepSample';
-import { stepsThrough } from '../state/stepsThrough';
+import { backendOf, describeDestination } from '../state/chainDestination';
 import type { ChainRunReport } from '../state/useChainSession';
 import { ChainResponseDock } from './ChainResponseDock';
 import { ChainIoSplit } from './ChainIoSplit';
@@ -83,6 +81,7 @@ function ForwardPane({
   chain,
   step,
   entityLabel,
+  contextLabel,
   localSimulation,
   report,
   onRetry,
@@ -98,6 +97,7 @@ function ForwardPane({
   chain: ChainSession;
   step: ChainStep;
   entityLabel: EntityLabel;
+  contextLabel: EntityLabel;
   localSimulation?: boolean;
   report?: ChainRunReport;
   onRetry?: () => void;
@@ -116,6 +116,7 @@ function ForwardPane({
         chain={chain}
         step={step}
         entityLabel={entityLabel}
+        contextLabel={contextLabel}
         onIdentity={() => onRequestTabChange('identity')}
       />
       <ChainIoSplit
@@ -132,6 +133,15 @@ function ForwardPane({
         response={
           <ChainResponseDock
             receipt={step.receipt}
+            executionRole={
+              step.receipt?.roleLabel ??
+              step.allowedRoles.find(({ ref }) => ref === step.roleRef)?.label
+            }
+            previousRole={chain.roleOf(step) !== step.roleRef}
+            prerequisite={
+              report?.stop?.stepRef === step.ref &&
+              report.targetRef !== step.ref
+            }
             busy={chain.busy}
             localSimulation={localSimulation}
             onViewSample={onViewSample}
@@ -393,14 +403,11 @@ export function ChainStepDrawer({
   const lookupRouteId =
     domain && compiled?.occurrence?.routeId !== routeId ? undefined : routeId;
   const lookupRoute = lookupRouteId && occurrences?.routes.get(lookupRouteId);
-  const executionContext =
-    step && occurrences?.routes.get(step.routeId)?.contextRef;
-  const localSimulation =
-    chain.target.mode === 'stub'
-      ? true
-      : executionContext
-        ? chain.target.stubMap?.[executionContext] === null
-        : undefined;
+  const contextLabel = (ref: string) =>
+    analysis?.domainContexts.find(({ contextId }) => contextId === ref)
+      ?.label ??
+    analysis?.contractFlows.find(({ contextId }) => contextId === ref)?.label ??
+    entityLabel(ref);
   const viewConcept =
     onViewConcept &&
     !glossaryPreview &&
@@ -476,6 +483,7 @@ export function ChainStepDrawer({
   const retry =
     report?.stop &&
     !report.stop.resultUnknown &&
+    !chain.resultUnknown &&
     !chain.busy &&
     (report.revision === revision || canRetryAcrossRevisions) &&
     originalTarget &&
@@ -497,7 +505,7 @@ export function ChainStepDrawer({
     onGenerateScenario,
   };
   useCommandHotkeys(
-    step && mode === 'positive' && !chain.busy
+    step && mode === 'positive' && !chain.busy && !chain.resultUnknown
       ? [
           {
             keys: commandKeys.runChainStep,
@@ -663,12 +671,13 @@ export function ChainStepDrawer({
               )}
               {(chain.error || chain.report?.stop?.kind === 'error') && (
                 <Button
+                  type="button"
                   size="xs"
                   variant="outline"
                   disabled={chain.busy}
                   onClick={chain.reconnect}
                 >
-                  重新连接
+                  {chain.resultUnknown ? '已核对，重新连接' : '重新连接'}
                 </Button>
               )}
             </div>
@@ -688,16 +697,6 @@ export function ChainStepDrawer({
         )}
         {mode !== 'sample' && chain.target.mode === 'backend' && (
           <p className="wrap-anywhere text-warning">
-            实际目标 {chain.target.baseUrl}（含已配置的上下文映射）。
-            {step &&
-              (mode === 'positive'
-                ? `本次最多涉及 ${stepsThrough(
-                    chain.snapshot?.steps ?? [],
-                    step.ref,
-                  )
-                    .map(({ method, path }) => `${method} ${path}`)
-                    .join(' → ')}。`
-                : `反例将独立重放 ${step.method} ${step.path} 所需的前置请求。`)}
             运行与重跑可能写入测试后端。切换环境或重置不会回滚。
           </p>
         )}
@@ -748,7 +747,10 @@ export function ChainStepDrawer({
                   chain={chain}
                   step={step}
                   entityLabel={entityLabel}
-                  localSimulation={localSimulation}
+                  contextLabel={contextLabel}
+                  localSimulation={
+                    backendOf(chain.target, step.contextRef) === null
+                  }
                   report={report}
                   capturePaths={compiled?.captures}
                   requestTab={requestTab}
@@ -796,64 +798,76 @@ export function ChainStepDrawer({
               className="flex min-w-0 flex-1 flex-col gap-2.5"
             >
               {step ? (
-                <>
-                  <div className="flex min-h-9 items-center gap-2 rounded-md border border-border bg-background px-2.5">
-                    <Badge style={httpMethodStyle(step.method)}>
-                      {step.method}
-                    </Badge>
-                    <code className="wrap-anywhere">{step.path}</code>
-                  </div>
-                  <NegativeCasesTable
-                    key={JSON.stringify([
-                      flowId,
-                      targetKey,
-                      openingVersion,
-                      chain.resetVersion,
-                      chain.target,
-                    ])}
-                    cases={cases}
-                    view={negativeCases}
-                    onViewChange={(update) =>
-                      setNegativeView((previous) => ({
-                        owner: negativeOwner,
-                        view:
-                          typeof update === 'function'
-                            ? update(
-                                previous?.owner === negativeOwner
-                                  ? previous.view
-                                  : negativeCases,
-                              )
-                            : update,
-                      }))
-                    }
-                    receipts={chain.snapshot?.caseReceipts}
-                    busy={chain.busy}
-                    onRun={(ids, onResult) =>
-                      chain.invoke(
-                        ids.map((caseId) => ({ stepRef: step.ref, caseId })),
-                        ({ caseId }, receipt) => {
-                          if (caseId) onResult(caseId, receipt);
-                        },
-                      )
-                    }
-                    renderReceipt={(receipt) => (
-                      <ChainResponseDock
-                        receipt={receipt}
-                        fill={false}
-                        localSimulation={
-                          chain.target.mode === 'stub' ||
-                          cases.some(
-                            (item) =>
-                              item.id === receipt.flow &&
-                              item.occurrence?.occurrenceId === receipt.name,
-                          )
-                            ? localSimulation
-                            : undefined
-                        }
-                      />
-                    )}
-                  />
-                </>
+                <NegativeCasesTable
+                  target={chain.target}
+                  contextLabel={contextLabel}
+                  key={JSON.stringify([
+                    flowId,
+                    targetKey,
+                    openingVersion,
+                    chain.resetVersion,
+                    chain.target,
+                  ])}
+                  cases={cases}
+                  view={negativeCases}
+                  onViewChange={(update) =>
+                    setNegativeView((previous) => ({
+                      owner: negativeOwner,
+                      view:
+                        typeof update === 'function'
+                          ? update(
+                              previous?.owner === negativeOwner
+                                ? previous.view
+                                : negativeCases,
+                            )
+                          : update,
+                    }))
+                  }
+                  receipts={chain.snapshot?.caseReceipts}
+                  busy={chain.busy || chain.resultUnknown}
+                  onRun={(ids, onResult) =>
+                    chain.invoke(
+                      ids.map((caseId) => ({ stepRef: step.ref, caseId })),
+                      ({ caseId }, receipt) => {
+                        if (caseId) onResult(caseId, receipt);
+                      },
+                    )
+                  }
+                  renderReceipt={(receipt, item) => {
+                    const prerequisite =
+                      receipt.name !== item.occurrence?.occurrenceId;
+                    const request = prerequisite
+                      ? item.reusedSteps.find(({ ref }) => ref === receipt.name)
+                      : item;
+                    return (
+                      <>
+                        {prerequisite && (
+                          <p className="px-2 py-1 wrap-anywhere text-warning">
+                            前置请求：
+                            {request && 'method' in request
+                              ? describeDestination(
+                                  chain.target,
+                                  contextLabel,
+                                  request,
+                                )
+                              : receipt.name}
+                            。未执行目标断言。
+                          </p>
+                        )}
+                        <ChainResponseDock
+                          receipt={receipt}
+                          prerequisite={prerequisite}
+                          executionRole={receipt.roleLabel}
+                          fill={false}
+                          localSimulation={
+                            request &&
+                            backendOf(chain.target, request.contextRef) === null
+                          }
+                        />
+                      </>
+                    );
+                  }}
+                />
               ) : (
                 <p className="text-muted-foreground">
                   当前步骤暂无可运行的负向用例。
