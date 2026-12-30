@@ -1,4 +1,4 @@
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import {
   indexPaths,
@@ -14,7 +14,13 @@ import {
   type CommandOptions,
 } from '../context.js';
 import { getWorkspace } from '../model.js';
-import { readWorkspaceFile } from '@evidence/model-io';
+import { readRegularFile } from '@evidence/model-io';
+
+function planText(file: string) {
+  const bytes = readRegularFile(file);
+  if (!bytes) throw new Error(`INSPECT_PLAN_INPUT_NOT_FOUND: ${file}`);
+  return bytes.toString('utf8');
+}
 
 /** An artifact-only checkout does not need a source model or a live server. */
 export async function inspectPlanCommand(
@@ -27,13 +33,7 @@ export async function inspectPlanCommand(
     ? parseSuite(
         input === '-'
           ? await text(process.stdin)
-          : (readWorkspaceFile(
-              dirname(resolve(context.cwd, input)),
-              resolve(context.cwd, input),
-            )?.toString('utf8') ??
-              (() => {
-                throw new Error(`INSPECT_PLAN_INPUT_NOT_FOUND: ${input}`);
-              })()),
+          : planText(resolve(context.cwd, input)),
       )
     : await readAcceptanceSuite(
         resolve(
