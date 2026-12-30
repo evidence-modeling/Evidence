@@ -13,7 +13,8 @@ return <DeliverySheet hub={delivery} sync={currentSyncResult} {...presentationPr
 
 The hook reads the current model through `deliveryLivePreview`. The browser
 links primary stories, breach branches, domain lifecycles and read stories to
-their published operations, HAL relations, OpenAPI and compiled Bruno steps.
+their published operations, HAL relations, OpenAPI and preview steps. The preview
+does not require a Bruno collection on disk.
 Editing a reader promotes the scenario to `authored`. Removing a reader
 adds a 403 assertion and keeps at least one allowed reader.
 The gap list is limited to active entities. Deletion previews dependencies and

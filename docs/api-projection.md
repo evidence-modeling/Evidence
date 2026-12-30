@@ -2,11 +2,16 @@
 
 Evidence generates delivery artifacts from the workspace sources and verifies
 them byte for byte with `evidence export --verify`.
-`.evidence/acceptance/evidence-acceptance.json` stores the HTTP `AcceptancePlan`.
-Read `data.flows` for execution tiers and flow lineage. Select authored flows with
-`--tier smoke --tier happy` and derived flows with
-`--tier derived_negative`. The Bruno collection places derived requests under
-`30-derived-neg/` (Derived negative).
+`.evidence/acceptance/evidence-acceptance.json` stores a compact `AcceptancePlan`.
+`data.flows[].steps` indexes `data.stepDefinitions`. Operations, assertion sets
+and flow prefixes are shared. Use `evidence inspect-plan --flow <id>` for resolved
+steps and obligations, or `evidence inspect-plan --summary` for counts. The
+[plan resolver](../apps/docs/en/libraries/evidence-acceptance.md) preserves execution
+order, including prerequisites. Never write this expanded view back to disk.
+
+For HTTP acceptance, select authored flows with `--tier smoke --tier happy` and
+derived flows with `--tier derived_negative`. The optional Bruno collection
+places derived requests under `30-derived-neg/` (Derived negative).
 
 `evidence export` writes `.evidence/INDEX.md`, a map to the model, story
 reports, OpenAPI release, and acceptance artifacts. It also creates or
@@ -27,8 +32,11 @@ corresponding entry in `interactions.md`. Tools can read the batches and task
 references in `plan.json`. Frontend tasks use `operationRefs` to identify calls.
 Use story prerequisites, request field ownership, role-specific readable results
 and current HAL links to write UI tests in your product repository. The product
-team decides when and how to display values. Service and verification tasks
-reference HTTP obligations in `.evidence/acceptance/evidence-acceptance.json`.
+team decides when and how to display values. Service and verification tasks use
+`obligationSelector.sliceKey` to select checks, including prerequisites. Read
+`evidence context <sliceKey> --audience testing` for resolved obligations.
+Each case’s `checkRefs` points into the card’s shared `data.prefixChecks`.
+Find operation details through the card's `pointer` into the published OpenAPI.
 Verify the service on an authorized test deployment with isolated data.
 
 Keep the publication JSON at its original relative paths. The scope and input
@@ -37,15 +45,19 @@ can rebuild offline. Both story reports come from `.evidence/stories/stories.jso
 Use `evidence render --workspace <dir> --report <stage>` for a saved report.
 
 For incremental changes, compare `data.slices[].semanticDigest` by `sliceKey`
-and follow reverse `dependsOn` edges in both manifests. `verificationDigest`
-tracks verification inputs, `toolDigests["bruno.collection"]` tracks Bruno bindings, and
+and follow reverse `dependsOn` edges in both manifests. Resolve each index in
+its own manifest’s `data.slices` before comparing keys. Filter `data.tasks`
+by `sliceKey` in `plan.json`. `verificationDigest` tracks verification inputs,
+`toolDigests["bruno.collection"]` tracks Bruno bindings when selected, and
 `byteDigest` identifies the published file bytes. Use `evidence diff` to check
 API compatibility separately.
 
-From the project root, copy the selected case’s command from the mapping’s
-`data.bySlice[sliceKey].prefixCommands`, keyed by the JSON-encoded pair
-`[flowId, occurrenceId]`. Find negative cases in `data.bySlice[sliceKey].negatives`
-and map requests to obligations in `.evidence/acceptance/bruno-tool-binding.json`.
+For Bruno replay, run `evidence export --bruno` first. Follow the generated
+`.evidence/acceptance/README.md`. In `bruno-tool-binding.json`, each
+`data.bySlice[sliceKey].cases[].binding` is a pair `[flowIndex, stepIndex]`.
+Read `flow = data.flows[flowIndex]`, then `data.steps[flow.steps[stepIndex]]`.
+Read `requestFiles` for each step through the target in order, relative to
+`flow.entry.folder`. Empty lists provide no Bruno coverage for that step.
 Keep each flow isolated. Use `evidence test` for formal acceptance, including
 idempotency replay and concurrent requests. See the
 [one-card workflow](../apps/docs/en/how-to/ai-coding-workflow.md) for handoff and troubleshooting.
@@ -556,8 +568,8 @@ relations. Both reports are generated and checked with the OpenAPI release.
 ## Published contract and business topology
 
 `evidence export --openapi` publishes a self-contained OpenAPI 3.1 contract at
-`.evidence/delivery/release/openapi.json` and an offline Scalar reference at
-`.evidence/delivery/docs/index.html`. Keep the Scalar assets beside its entry
+`.evidence/delivery/release/openapi.json`. Add `--docs` for an offline Scalar
+reference at `.evidence/delivery/docs/index.html`. Keep the Scalar assets beside its entry
 page. The release directory also contains these business maps.
 
 - `interaction-map.json` records role capabilities, resource states and the problem catalog.
@@ -604,8 +616,10 @@ raises `UNPAIRED_FULFILLMENT_REQUEST`.
 
 The desktop and `evidence export --watch` synchronize the latest verified disk
 revision, including draft, release and acceptance artifacts.
-Both publish the self-contained contract, offline reference, capability cards,
-and acceptance artifacts.
+Both publish the self-contained contract, capability cards and HTTP plan.
+Set `delivery.docs` or `delivery.bruno` in `.evidence/config.json` to sync
+Scalar or Bruno, respectively. Both default to `false`. One-off CLI options
+`--docs`, `--bruno` and `--all` (both) must be repeated with `--verify`.
 If the new draft removes a published operation, `API_CONTRACT_STORY_REMOVED`
 blocks automatic replacement. Run `evidence diff --review-removals` to review
 the exact method and path list. Use `evidence export --confirm-removal <digest>`

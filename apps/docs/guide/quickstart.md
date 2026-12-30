@@ -36,7 +36,7 @@ evidence export --verify
 - `story` 只列业务故事。`story --system` 查看系统故事和操作绑定。两者都可用 `--flow <id>` 选中对应类别的故事。
 - `export` 写入发布契约和验收计划。`export --verify` 逐字节核对已发布文件。
 
-从 `.evidence/INDEX.md` 查看产物索引。接口契约在 `.evidence/delivery/release/openapi.json`，HTTP 验收计划在 `.evidence/acceptance/evidence-acceptance.json`。
+从 `.evidence/INDEX.md` 查看产物索引。接口契约在 `.evidence/delivery/release/openapi.json`，HTTP 验收计划在 `.evidence/acceptance/evidence-acceptance.json`。用 `evidence inspect-plan --summary` 查看流程、步骤和检查数量。标准导出不含 Scalar 或 Bruno；如需这些工具，见[导出选项](../reference/cli#export)。
 
 ## 运行完整采购应用
 

@@ -37,7 +37,7 @@ features:
     details: 逐句核对业务故事的依据，切到工程视角查看领域和履约系统故事的操作绑定。离线回放示例，推演缺少凭证或超时的影响。
     link: /how-to/story-and-whatif
   - title: OpenAPI 3.1 与切片化黑盒验收
-    details: 导出 HAL OpenAPI 3.1、离线 Scalar、能力卡和实现任务。用 oasdiff 查兼容性，用 HTTP 验收测试部署上的服务。
+    details: 导出 HAL OpenAPI 3.1、能力卡、实现任务和验收计划。用 oasdiff 查兼容性，用 HTTP 验收测试部署上的服务。
     link: /how-to/ai-coding-workflow
   - title: 可选 OTLP / Langfuse 轨迹观测
     details: 默认关闭。按轮次查看模型请求、工具与任务结果的元数据，不导出业务正文。

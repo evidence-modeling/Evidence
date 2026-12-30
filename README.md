@@ -46,7 +46,7 @@
 | **1. 底层核心协议**         | 底层 `.pen` UI DSL 契约规范                    | 底层 **Schema 核心协议**：严格定义记录哪些核心凭证、跨单据引用链与 CEL 计算规则                                            |
 | **2. 可视化导览与 AI 共创** | 画布按 DSL 渲染；AI 修改 DSL 间接调整设计稿    | **React Flow** 确定性渲染业务全景导览，人类通过空间选区与对话开展 AI 建模与问答（不手改底层 JSON）                         |
 | **3. 下游工程契约**         | 基于 DSL 生成前端 UI 代码                      | 标准 **OpenAPI 3.1**，可选 TypeScript 类型和基于故事的 HTTP、MSW 场景回放                                                  |
-| **4. 端到端验证闭环**       | 用视觉模型对比截图与设计稿，迭代修到像素级还原 | 编译为黑盒 **HTTP 验收流水线**（借鉴 Hurl 声明式验证思路，内置 `evidence test` 与自动生成的 Bruno 集合），驱动实现迭代校准 |
+| **4. 端到端验证闭环**       | 用视觉模型对比截图与设计稿，迭代修到像素级还原 | 编译为黑盒 **HTTP 验收流水线**（借鉴 Hurl 声明式验证思路，内置 `evidence test`，可按需生成 Bruno 集合），驱动实现迭代校准 |
 
 ## 为什么选择 Evidence？
 
@@ -84,7 +84,7 @@ flowchart LR
 - **故事回放与 What-If 异常推演**：在业务视角逐句核对业务故事的依据，按 `Shift+D` 切到工程视角，查看领域系统故事对资源的读写、履约系统故事对凭证的签发与查询，以及各步绑定的接口。离线回放示例，推演缺少凭证或超时会影响哪些步骤。[故事与异常推演](https://evidence-modeling.github.io/Evidence/how-to/story-and-whatif)
 - **当事方、权益与能力**：同一主体可跨情境担任不同角色。读者可以是订阅买方，会员权益是领域资源，计算有效期不等于开通会员。拒绝名单也只填可发起调用的角色，不填计算器。[角色与系统故事](https://evidence-modeling.github.io/Evidence/reference/dsl-schema)
 - **CEL 派生与能力输出**：故事只填原始事实和必要的外部观察值。改动数量或单价后，回放按 CEL 规则重算总额，无须 AI 再填一次。`reference` 追溯上游字段，`capability-output` 记录外部能力结果。接口排除派生与能力输出入参，验收覆盖 HTTP 422 / 409、能力错误与规则 `counterexamples`。[锁定派生与能力输出](https://evidence-modeling.github.io/Evidence/how-to/cel-derivation)
-- **前后端交接与服务验收**。从 `.evidence/INDEX.md` 领取任务，按能力卡和业务调用说明实现。用离线 Scalar 查阅 HAL OpenAPI 3.1 契约，用官方 Bruno CLI 回放已映射的请求，用 `evidence test` 验收服务。桌面保存与 `evidence export --watch` 会同步发布物。[工作区布局与迁移](https://evidence-modeling.github.io/Evidence/reference/workspace-layout)
+- **前后端交接与服务验收**。从 `.evidence/INDEX.md` 领取任务，按能力卡和业务调用说明实现。用 `evidence inspect-plan --summary` 查看验收规模，用 `evidence test` 验收服务。标准导出包含 HAL OpenAPI 3.1 契约。需要离线 Scalar 文档时用 `evidence export --docs`，需要 Bruno 回放时用 `--bruno`，两者都需要时用 `--all`。核验时沿用相同选项。桌面保存与 `evidence export --watch` 会同步发布物。[工作区布局与迁移](https://evidence-modeling.github.io/Evidence/reference/workspace-layout)
 - **可选 OTLP / Langfuse 观测与 Promptfoo 评测**：默认关闭遥测，支持按 `gen_ai.conversation.id` 与 `evidence.turn.id` 追踪内置 Pi 用量和工具轨迹，将审阅撤回、撤销、覆盖等隐式反馈回流至 Promptfoo 评测套件。[可观测性说明](https://evidence-modeling.github.io/Evidence/how-to/observability)
 
 ---

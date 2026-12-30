@@ -20,7 +20,8 @@ covers:
 
 使用 `@evidence/acceptance-compiler` 在内存中编译已校验模型。根入口可直接用于浏览器，不读写磁盘、不启动进程，也不执行 HTTP 测试。Nx 标记为 `layer:projection` 和 `surface:browser-safe`；由于依赖 Node 包的浏览器安全入口 `evidence-api/delivery`，仍保留 `platform:node`。
 
-- `compileAcceptancePlan` 从已校验模型和生效的交付策略编译工具无关的计划，保留完整执行步骤、前置链路、导航、断言和覆盖情况。`validateAcceptancePlan` 校验序列化版本及引用绑定。
+- `compileAcceptancePlan` 从已校验模型和生效策略编译与工具无关的内存计划。用 `serializeAcceptancePlan(plan)` 生成紧凑发布格式，用 `validateAcceptancePlan(raw)` 校验并解析引用。`consumeAcceptancePlan` 接受发布格式或已解析的计划。
+- 用 `resolveFlow`、`iterateSteps` 读取含前置的完整流程，用 `iterateObligations` 按流程或调用实例枚举检查。`resolveObligation` 按 ID 定位检查，`summarizeCoverage` 汇总覆盖。见[验收计划读取示例](./evidence-acceptance)。
 - `negativeDefensesOf` 和 `routeNegativeCasesOf` 为桌面提供路由级检查；`byNegativeStatus` 和 `groupRouteNegativeCases` 供界面分组展示。
 - `acceptanceTiers` 与 `negativeDerivationRules` 定义阶段与规则的规范顺序；`expandPath` 和 `domainSeedResourceId` 让编译与执行使用同一套路径与资源寻址方式。
 

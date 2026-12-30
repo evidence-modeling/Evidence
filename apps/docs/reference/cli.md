@@ -188,13 +188,23 @@ evidence export --verify
 | `--github` / `--no-github` / `--github-only` | 启用或跳过受管工作流。`--github-only` 仅生成或校验工作流。                                                    |
 | `--watch`                                    | 持续自动同步唯一一套 OpenAPI 与完整验收产物，使用工作区设置；不可与其他导出范围、配置覆盖或 `--verify` 组合。 |
 
-完整导出会生成自包含 OpenAPI、离线 Scalar 文档、HTTP 验收计划、Bruno 集合、能力卡和三个受管 GitHub Actions 工作流。`--tests` 包含 `delivery/implementation/` 下的 `plan.json`、`tasks.md`、`interactions.md` 及 `acceptance/` 下的 HTTP 计划、Bruno 集合和映射。`--openapi` 发布契约、故事报告和 Scalar，跳过验收与实现交付。`--verify` 逐字节核验所选范围，缺文件时退出失败。导出、监听和静态核验都只处理本地文件。查阅 [工作区布局与迁移](./workspace-layout) 并从 `.evidence/INDEX.md` 进入交付物。
+默认导出包括自包含 OpenAPI、故事报告、能力卡、实现任务、紧凑 HTTP 验收计划和三个受管 GitHub Actions 工作流。`--openapi` 只选发布范围（契约和故事报告），可加 `--docs`。`--tests` 只选实现和验收范围（含 `delivery/implementation/` 下的 `plan.json`、`tasks.md`、`interactions.md` 和 `acceptance/` 下的计划），可加 `--bruno`。不指定范围时同时导出两者。运行 `evidence test` 无需 Scalar 或 Bruno。
+
+三个附加选项都不写回配置。一次性导出时，核验要带上相同选项，例如 `evidence export --all` 后运行 `evidence export --all --verify`。不能将这些选项与 `--watch`、`--github-only` 或不匹配的单一范围组合。需要桌面、监听和 CI 保持一致时，在[工作区设置](./workspace-layout)中启用 `delivery.docs` 或 `delivery.bruno`。导出、监听和静态核验只处理本地文件。入口为 `.evidence/INDEX.md`。
 
 导出会在需要时创建 `AGENTS.md`，仅当 `CLAUDE.md` 已存在时同步其中的区块。`--verify` 只比较这两个文件中的受管区块；`--no-agents-md` 不影响对 `.evidence/INDEX.md` 的校验。
 
 ---
 
 完整导出还会刷新[选中的开发产物](./workspace-layout#可选开发产物)。`--openapi` 随契约更新选中的类型，`--tests` 不更新类型。两种部分导出都不重建 Mock 场景。输入发生变化时旧场景失效，完整导出后才能再次使用。`--github-only` 不改动开发产物。
+
+## `inspect-plan`
+
+```sh
+evidence inspect-plan --workspace . --flow direct-order | jq '.data.flows[].steps[].occurrenceId'
+```
+
+在采购模型工作区运行上例。命令读取已发布的紧凑计划，向标准输出写入 JSON，`data.flows[].steps` 已按执行顺序展开，包含共享前置，`data.obligations` 列出对应检查。重复 `--flow` 可选多条流程，省略则查看全部。`--input -` 从标准输入读取计划。只看流程、步骤和检查数量时，用 `evidence inspect-plan --summary`（`flows`、`steps`、`obligations`）。此视图不写回工作区，也不发 HTTP 请求。不要用输出覆盖计划。参见[按流程和调用实例读取计划](../libraries/evidence-acceptance)。
 
 ## `mock`
 
@@ -219,7 +229,7 @@ evidence render --workspace <dir> --report <stage>
 
 `<dir>` 指包含 `.evidence/` 的目录。若要在空目录重建，按原相对路径放入同一次导出的 `.evidence/markdown.json` 及其所列的全部 JSON 输入。清单记录导出范围和输入摘要。完整导出、`--tests` 和 `--openapi` 各自提供所需输入，无需从其他版本补文件。
 
-默认重建本次发布范围内的 Markdown，包括工作区索引与受管导航区块。业务故事和系统故事报告取自 `.evidence/stories/stories.json`，任务与调用说明取自计划、能力卡和共享契约，Bruno 交接说明取自 HTTP 计划和映射。版本、语言和配置相同时，重建结果与导出逐字节一致。若缺少输入、摘要不符或引用跨越不同发布来源，先按报错路径恢复同次导出的文件。检查通过后才写入受管内容，保留区块外的文字。
+默认重建本次发布范围内的 Markdown，包括工作区索引与受管导航区块。业务故事和系统故事报告取自 `.evidence/stories/stories.json`，任务与调用说明取自计划、能力卡和共享契约。选择 Bruno 后，交接说明取自 HTTP 计划和映射。版本、语言和配置相同时，重建结果与导出逐字节一致。若缺少输入、摘要不符或引用跨越不同发布来源，先按报错路径恢复同次导出的文件。检查通过后才写入受管内容，保留区块外的文字。
 
 `--report` 只重建指定报告。用已有报告文件名去掉扩展名作为阶段，例如 `evidence render --workspace . --report dod` 从 `.evidence/reports/dod.json` 生成 `dod.md`。输入是该次运行已脱敏的报告，重建不会发起新请求或产生新的验收结论。
 

@@ -35,17 +35,17 @@ my-business-project/
 │   │   └── fulfillment-stories/fulfillment-story--<slug>.json # Evidence issuance, queries and breach branches
 │   ├── delivery/
 │   │   ├── release/                    # openapi.json, topology.json, interaction-map.json, delivery-status.json
-│   │   ├── docs/                       # index.html and bundled Scalar assets
+│   │   ├── docs/                       # Optional: index.html and local Scalar assets
 │   │   ├── development/                # Optional manifest.json, types/ and mock/
 │   │   └── implementation/             # manifest.json, slices/, shared protocol and triage
-│   │       ├── plan.json               # Tasks, batches, and scenario prerequisites
+│   │       ├── plan.json               # Tasks, batches and obligation selectors
 │   │       ├── tasks.md                # Task assignments
 │   │       └── interactions.md         # Operations by role and occurrence
 │   ├── acceptance/
-│   │   ├── evidence-acceptance.json    # HTTP acceptance plan
+│   │   ├── evidence-acceptance.json    # Compact HTTP acceptance plan
 │   │   ├── evidence-output-digests.json # Managed acceptance output digests
-│   │   ├── bruno-tool-binding.json     # Flow, occurrence and obligation mapping
-│   │   └── bruno.json / *.bru          # Bruno collection and generated README.md
+│   │   ├── bruno-tool-binding.json     # Optional: Bruno step and coverage mapping
+│   │   └── bruno.json / *.bru          # Optional: Bruno collection and generated README.md
 │   ├── stories/                        # stories.json feeds story.md and system.md
 │   ├── derived/                        # Snapshots & lineage from `compile` / `lineage`
 │   ├── reports/                        # Run reports from verify and test --write-reports
@@ -62,7 +62,7 @@ Only the three directories above hold story sources; the file name patterns are 
 
 1. Stop `export --watch` and close the desktop workspace. Back up the model, configuration, publication, workflows, handwritten bindings and historical reports. Record the running CLI and desktop versions. Keep credentials in secure storage.
 2. Work with the model owner to migrate story sources using the [DSL reference](./dsl-schema). Preserve breach branches, acting roles, issuance grounds, query permissions, and assembly bindings. Once the new files capture those semantics, move the retired files out of the model tree and run `evidence check` at the workspace root. Update consumers, templates and tests together against the [current delivery contracts](./stability-and-versioning). On `WORKFLOW_NOT_MANAGED`, local edits or unclear ownership, preserve the originals and resolve conflicts first. Clean up only unchanged managed files with verifiable ownership.
-3. Run a full `evidence export` and `evidence export --verify`. Review the changes and use [`render`](./cli#render) in a copy containing only JSON from this publication. Check `data.examples` and `step.exampleRef` against the [acceptance reader guide](../libraries/evidence-acceptance). Keep files from different publications separate.
+3. Old formats are neither read nor converted. Enable the shared settings below for offline docs or Bruno if you need them. Run `evidence export` and `evidence export --verify` from each revision’s own model, including any published baseline. Rebuild plans, manifests, cards and selected tool outputs together. Do not mix publications. Review the changes, check counts with `evidence inspect-plan --summary`, then [inspect examples and checks by flow](../libraries/evidence-acceptance). Use [`render`](./cli#render) to rebuild Markdown in a copy containing only JSON from this publication.
 4. Run [HTTP acceptance](../how-to/ci-gates) in an authorized, isolated environment and check execution counts and verdicts. If interrupted, stop writes and retain diagnostics. Correct the current consumer or model, then export and verify again.
 
 ## Shared settings
@@ -73,7 +73,9 @@ With a workspace open in the desktop app, press `Cmd/Ctrl+,` and choose **项目
 {
   "delivery": {
     "agentsMd": true,
-    "githubWorkflows": true
+    "githubWorkflows": true,
+    "docs": false,
+    "bruno": false
   },
   "acceptance": {
     "timeoutMs": 5000,
@@ -86,13 +88,17 @@ With a workspace open in the desktop app, press `Cmd/Ctrl+,` and choose **项目
 
 `timeoutMs` accepts integers from 500 to 120000 and `concurrency` accepts integers from 1 to 32. `allowPending` applies only to the `dod` gate. Successful representations use `application/hal+json`; OpenAPI 3.1 declares operation methods and input schemas.
 
-The release contains a self-contained `openapi.json` with document-local references. `topology.json` identifies business context links, async seams and variation points. `interaction-map.json` lists roles, entry relations, transitions and problem categories. Read business scenes in `stories/story.md` and check system story operation bindings in `stories/system.md`. Open `.evidence/delivery/docs/index.html` with its sibling assets intact to browse the published contract offline using Scalar.
+The release contains a self-contained `openapi.json` with document-local references. `topology.json` identifies business context links, async seams and variation points. `interaction-map.json` lists roles, entry relations, transitions and problem categories. Read business scenes in `stories/story.md` and check system story operation bindings in `stories/system.md`.
+
+Offline docs and Bruno are off by default. Set `delivery.docs` to `true` to browse Scalar in `.evidence/delivery/docs/index.html` with its sibling assets intact. Set `delivery.bruno` to `true` to replay requests using `acceptance/README.md`. `evidence test` requires neither.
+
+For one export, use `evidence export --docs`, `--bruno` or `--all` (both) and repeat the same options for verification. Desktop, watch and CI use the shared settings. If you disable an output in the selected scope, `--verify` reports leftover files. The next export removes unchanged files with verifiable ownership. Local edits block replacement; back them up and move handwritten content out of managed directories first.
 
 Explicit CLI flags override shared settings. Unknown configuration fields fail validation. Omitted settings use built-in defaults, not values inferred from published artifacts. `evidence init --no-github` records the workflow opt-out.
 
 Set `delivery.agentsMd` to `false` to disable synchronization and verification of the root agent sections in the CLI. The workspace index is still generated.
 
-Turning off GitHub workflows stops updating and verifying those files. GitHub continues to recognize committed workflows. Desktop and `evidence export --watch` refresh release contracts and all acceptance artifacts from valid saved models. Model validation failures or external edits to the acceptance tree preserve the last valid contract and suite. Compilation records pending assumptions in `release/delivery-status.json` and continues. CI requires zero pending assumptions with `evidence verify contract`.
+Turning off GitHub workflows stops updating and verifying those files. GitHub continues to recognize committed workflows. Desktop and `evidence export --watch` refresh release contracts and selected acceptance artifacts from valid saved models. Model validation failures or external edits to the acceptance tree preserve the last valid contract and suite. Compilation records pending assumptions in `release/delivery-status.json` and continues. CI requires zero pending assumptions with `evidence verify contract`.
 
 ### Optional development outputs
 

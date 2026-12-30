@@ -35,8 +35,8 @@ evidence export --workspace "$MODEL_DIR"
 将以下文件随模型改动一并审阅并提交到业务仓库。
 
 - `.evidence/model/` 存放领域模型源文件。
-- `.evidence/delivery/` 存放自包含 OpenAPI、业务拓扑、实现卡与离线 Scalar 文档。
-- `.evidence/acceptance/` 存放 HTTP 验收计划、Bruno 映射和集合。
+- `.evidence/delivery/` 存放自包含 OpenAPI、业务拓扑和实现卡。`--docs` 另生成离线 Scalar 文档。
+- `.evidence/acceptance/` 存放紧凑 HTTP 验收计划。`--bruno` 另生成 Bruno 映射和集合。要让 CI 核验这两类可选产物，按需启用[共享设置](../reference/workspace-layout#共享设置)中的 `delivery.docs` 或 `delivery.bruno`。
 - `.evidence/stories/` 中，`story.md` 按幕列出业务故事，`system.md` 列出系统故事及操作绑定。用 `stories.json` 的 `businessStories` 和 `systemStories` 分别核对两份报告。
 - `.evidence/markdown.json` 记录导出范围和输入摘要。保留 `.evidence/stories/stories.json` 和同次发布的其他 JSON 以便[离线重建](../reference/cli#render)。
 - `.github/workflows/evidence-*.yml` 存放完整导出默认生成的三个 GitHub Actions 工作流。GitHub 根据提交后的工作流事件调度。只刷新 YAML 时用 `evidence export --workspace "$MODEL_DIR" --github-only`，加 `--verify` 可只读校验。
@@ -137,7 +137,7 @@ evidence verify contract-fuzz --workspace "$MODEL_DIR" --target "$TEST_URL" --mo
 
 1. **离线核验发布。** 将[选中的开发产物](../reference/workspace-layout#可选开发产物)随契约和计划一并提交。使用前运行 `evidence export --verify`。核验会离线重算，不写文件、不启动服务、不访问外部注册表。发现受管文件缺失、被修改、已过期、应退役或生成选项变化时，先审阅，再完整导出。
 2. **单独运行客户端测试。** 对照 `types/api.d.ts` 做类型检查，用 [HTTP 或 MSW](../guide/examples#采购签约与场景回放) 回放已声明场景。客户端结果和场景覆盖都不写入 `.evidence/reports/acceptance.json`。OpenAPI 样例说明报文形状。有序回放所需的前置和拒绝用例由场景包提供。
-3. **验收授权部署。** 停止拦截，将 `--target` 指向受控测试部署，保留 Prism 响应检查。用隔离数据分别运行 Bruno 和 `evidence test` 或 `evidence verify acceptance`。发现 `X-Evidence-Mock: 1` 时目标无效，即使传入 `--allow-drift` 或策略允许零执行，CLI 仍以非零状态退出。生成的 Bruno 检查也拒绝带标记的响应。标记只能防误用，CI 仍要独立限定目标地址。
+3. **验收授权部署。** 停止拦截，将 `--target` 指向受控测试部署，保留 Prism 响应检查。用隔离数据运行 `evidence test` 或 `evidence verify acceptance`。需要时可另行回放 Bruno 请求。发现 `X-Evidence-Mock: 1` 时目标无效，即使传入 `--allow-drift` 或策略允许零执行，CLI 仍以非零状态退出。生成的 Bruno 检查也拒绝带标记的响应。标记只能防误用，CI 仍要独立限定目标地址。
 
 <span id="演示-·-核对产物并验收逾期付款"></span>
 

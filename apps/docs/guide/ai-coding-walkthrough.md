@@ -44,11 +44,12 @@ covers:
 ```sh
 evidence check
 evidence export --verify
+evidence inspect-plan --flow direct-order --summary
 evidence context 'direct-order#sign' --flow direct-order --audience frontend
 evidence context 'order-from-quotation#sign' --flow order-from-quotation --audience testing
 ```
 
-从 `.evidence/INDEX.md` 导航，打开 `.evidence/delivery/docs/index.html` 离线浏览接口。若使用旧工作区，请先按[迁移说明](../reference/workspace-layout#迁移已有工作区)重建发布产物。
+从 `.evidence/INDEX.md` 打开发布契约。需要离线浏览时，运行 `evidence export --docs` 并打开 `.evidence/delivery/docs/index.html`。若使用旧工作区，请先按[迁移说明](../reference/workspace-layout#迁移已有工作区)重建发布产物。
 
 ### 第二步：查阅两条签约用例
 
@@ -70,7 +71,7 @@ evidence test --target "$TEST_URL" --auth-profiles "$AUTH_PROFILES" --rule input
 
 ### 第四步：回放完整计划并核验产物
 
-按角色、HAL 动作与字段责任在[产品仓库编写测试](../how-to/ai-coding-workflow)，核对提交字段及金额展示格式。沿用第三步的服务地址与凭据，从 `test` 命令中去掉 `--rule input.forbidden_field`，即可执行完整的 HTTP 计划。用 `evidence export --verify` 离线核对发布产物。
+按角色、HAL 动作与字段责任在[产品仓库编写测试](../how-to/ai-coding-workflow)，核对提交字段及金额展示格式。沿用第三步的服务地址与凭据，从 `test` 命令中去掉 `--rule input.forbidden_field`，即可执行完整的 HTTP 计划。用 `evidence export --verify` 离线核对发布产物。若临时导出了可选产物，核验时加上相同选项。
 
 ## 3. 两种方式实测对比
 

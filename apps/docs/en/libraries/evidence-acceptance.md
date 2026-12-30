@@ -20,7 +20,7 @@ covers:
 
 # `evidence-acceptance` Library
 
-The Node-only `@evidence/acceptance` library serializes HTTP acceptance manifests and Bruno collections, runs Playwright API gates without a browser, and compares OpenAPI contracts with native `oasdiff`. It owns `layer:orchestration`, `platform:node`, and `scope:acceptance`.
+The Node-only `@evidence/acceptance` library serializes compact HTTP plans, optionally renders Bruno collections, runs Playwright API gates without a browser, and compares OpenAPI contracts with native `oasdiff`. It owns `layer:orchestration`, `platform:node`, and `scope:acceptance`.
 
 - The root exposes delivery helpers and contract comparison. The `./runner` entry exposes HTTP execution and validation.
 - For in-memory compilation and renderer previews, use [`evidence-acceptance-compiler`](/en/libraries/evidence-acceptance-compiler). For joint OpenAPI and suite export, workspace setup, or managed workflows, use [`evidence-delivery-pipeline`](/en/libraries/evidence-delivery-pipeline).
@@ -58,31 +58,36 @@ The runtime checks the saved model, effective settings, plan and self-contained 
 
 ### 3.1 Read a Published Acceptance Plan
 
-`.evidence/acceptance/evidence-acceptance.json` is an `AcceptancePlan`. Read `data.flows` for flow selection and each flow’s complete `steps` for execution order. `data.execution` carries effective acceptance and authentication policy. Credentials come from the test environment. Use `data.obligations` and each step’s occurrence and provenance to trace planned checks, including negative cases for a system step reused in multiple business stories or scenes. Check the source flow, scene instance and step together.
+`.evidence/acceptance/evidence-acceptance.json` has kind `AcceptancePlan`. The file stores shared operations, assertion sets and step definitions in `data.operations`, `data.assertionSets` and `data.stepDefinitions`. Each flow’s `steps` contains definition indices, not complete requests. If a flow has `prefix: {flowRef, stepCount}`, replay the first `stepCount` steps of the referenced flow before the flow’s own steps. Definitions are shared, not execution state. `data.execution` records acceptance and authentication policy. Credentials come from the test environment.
+
+In TypeScript, validate and resolve the file with `validateAcceptancePlan`. This procurement example reads steps in execution order and selects checks for one occurrence. Neither the file nor the resolved plan stores an expanded table of obligations.
 
 ```ts
 import { readFile } from 'node:fs/promises';
-import { validateAcceptancePlan } from '@evidence/acceptance-compiler';
+import { iterateObligations, iterateSteps, validateAcceptancePlan } from '@evidence/acceptance-compiler';
 
 const json = await readFile('.evidence/acceptance/evidence-acceptance.json', 'utf8');
 const plan = validateAcceptancePlan(JSON.parse(json));
-for (const flow of plan.data.flows) {
-  console.log(
-    flow.id,
-    flow.steps.map((step) => step.occurrenceId),
-  );
+const flowId = 'direct-order';
+for (const step of iterateSteps(plan, flowId)) {
+  console.log(flowId, step.occurrenceId);
+}
+for (const check of iterateObligations(plan, { flowId, occurrenceId: 'direct-order#sign' })) {
+  console.log(check);
 }
 ```
 
-Readers in other languages can use the [AcceptancePlan JSON Schema](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-acceptance-compiler/schemas/acceptance-plan.schema.json) and follow the same fields. Regenerate older derived files from the saved model. See the [Bruno handoff](../how-to/ai-coding-workflow) for the occurrence-to-request mapping.
+The [AcceptancePlan JSON Schema](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-acceptance-compiler/schemas/acceptance-plan.schema.json) describes the disk format. Do not cast the JSON to the in-memory type. `resolveFlow(plan, flowId)` returns a resolved flow, `resolveObligation(plan, id)` looks up a check, and `summarizeCoverage(plan)` summarizes coverage. `iterateObligations(plan)` yields every check; filter by `flowId`, `occurrenceId` or both. Trace a negative case by source flow, scene instance and step together. See the [optional Bruno handoff](../how-to/ai-coding-workflow) for request mapping.
 
-After schema validation, a Python reader can resolve example facts as follows. Use a JSON decoder that rejects duplicate keys at the validation boundary. Plans with the retired `data.exampleValues` require a [full re-export](../reference/workspace-layout#migrate-an-existing-workspace).
+Readers in Python or other languages can call [`evidence inspect-plan`](../reference/cli#inspect-plan) for a transient view with complete steps and `data.obligations`. This example looks up facts without manually expanding prefixes or writing back to the plan. [Re-export](../reference/workspace-layout#migrate-an-existing-workspace) older publications from each revision’s model.
 
 ```py
 import json
-from pathlib import Path
+import subprocess
 
-plan = json.loads(Path('.evidence/acceptance/evidence-acceptance.json').read_text(encoding='utf-8'))
+plan = json.loads(subprocess.check_output([
+    'evidence', 'inspect-plan', '--workspace', '.', '--flow', 'direct-order'
+]))
 data = plan['data']
 examples = data['examples']
 seen = set()
@@ -112,7 +117,7 @@ Treat `exampleRef` as an opaque lookup key. It identifies the digest of the comp
 - **`runAcceptanceSuite(options)`**: Tier-ordered concurrent runner (default concurrency `4`, `--bail` ancestor/stage pruning), supporting `gate: 'regression' | 'dod'`, `scope` + `stubMap` contract stubs, `asyncPoll` polling, and HAL navigation.
 - **`validateAsOf` / `validateTargetUrl`**: Strict UTC RFC 3339 timestamp validation and credential/query-free HTTP(S) target URL validation.
 
-When the compiler skips a derived check, `suites[].skippedDerivations` in the JSON report records the `rule`, `reason`, and source. Look up `sourceFlowId` under `data.flows`, then find `sourceStepRef` within that flow. Multiple scenes can reuse the same system step. A skipped check provides no evidence of a pass. Run `evidence export` again if an older manifest lacks the source flow for a skipped check.
+When the compiler skips a derived check, `suites[].skippedDerivations` in the JSON report records the `rule`, `reason`, and source. Pass `sourceFlowId` to `evidence inspect-plan --flow` and locate `sourceStepRef` in the resolved steps. Multiple scenes can reuse the same system step. A skipped check provides no evidence of a pass.
 
 ### 3.3 Contract Comparison (`.`)
 

@@ -73,7 +73,7 @@ confirmations.filter(c, c.confirmed_at <= request.expired_at).map(c, c.paid_mino
 
 导出契约后，`total_amount_minor` 仅出现在查询与响应体中，不会出现在签约请求的合法入参里。为了防止后端实现「允许请求体顺带传一个 `total_amount_minor` 并直接落库」，验收编译器会从故事中的成功步骤自动派生 `input.forbidden_field` 负向用例（无需手写拒收步骤）。
 
-在 `.evidence/acceptance/evidence-acceptance.json` 中，`direct-order__neg__sign__input-forbidden-field-total_amount_minor` 专门测试客户端覆盖攻击：
+用 `evidence inspect-plan --flow direct-order__neg__sign__input-forbidden-field-total_amount_minor` 展开派生流程，核对客户端覆盖反例：
 
 - **`inputs`**：提交 `quantity: 3`、`unit_price_minor: 1500`、`sku: "cotton-01"`，同时故意携带只读派生字段 `total_amount_minor`；
 - **`status`**：`422`；

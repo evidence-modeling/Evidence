@@ -20,7 +20,8 @@ covers:
 
 Use `@evidence/acceptance-compiler` to compile a validated model in memory. The root entry is browser-safe: it does not touch files, start processes, or run HTTP tests. Nx tags it `layer:projection` and `surface:browser-safe` (with `platform:node` because it depends on the browser-safe `evidence-api/delivery` entry of a Node-tagged package).
 
-- `compileAcceptancePlan` produces a tool-neutral plan from the validated model and effective delivery policy. It includes complete steps, bound flow prefixes, navigation, assertions and coverage. `validateAcceptancePlan` checks the versioned wire contract and bindings.
+- `compileAcceptancePlan` compiles a tool-neutral in-memory plan from the validated model and effective policy. `serializeAcceptancePlan(plan)` produces the compact publication. `validateAcceptancePlan(raw)` validates and resolves references. `consumeAcceptancePlan` accepts the publication or an already resolved plan.
+- Use `resolveFlow` and `iterateSteps` for complete sequences including prefixes, and `iterateObligations` to select checks by flow or occurrence. `resolveObligation` looks up a check by ID and `summarizeCoverage` summarizes coverage. See the [reader examples](./evidence-acceptance).
 - `negativeDefensesOf` and `routeNegativeCasesOf` power route-level checks in the desktop; `byNegativeStatus` and `groupRouteNegativeCases` summarize them for display.
 - `acceptanceTiers` and `negativeDerivationRules` define the canonical tier and rule order. `expandPath` and `domainSeedResourceId` keep compilation and execution aligned.
 

@@ -6,6 +6,12 @@ and network coverage. `negativeDefensesOf` projects route-level checks for
 review tools. The compiler does not read files, render suites, or run HTTP tests.
 
 Use the root entry for acceptance plans, story readiness and delivery occurrences.
+`serializeAcceptancePlan(plan)` produces the compact publication. On disk a flow
+can reuse a prefix and stores step definition indices. `validateAcceptancePlan(raw)`
+checks and resolves the publication before `resolveFlow(plan, flowId)` or
+`iterateSteps(plan, flowId)`. Use `iterateObligations(plan, { flowId, occurrenceId })`
+for selected checks, or omit either filter. `resolveObligation(plan, id)` looks up
+one check. No obligation list is stored in the plan. See the [reader examples](../../apps/docs/en/libraries/evidence-acceptance.md).
 The other browser-safe entries each serve a separate consumer.
 
 | Entry                                          | Use                                                                               |

@@ -12,7 +12,7 @@ nxTargets:
 
 Use the desktop’s built-in templates or open a model from one of the repositories below. Follow the repository’s README for application acceptance tests.
 
-For a published example, use **Code → Download ZIP** or clone its repository. In the desktop app, open the folder containing `.evidence/`. Open `v1` and `v2` separately in the order evolution repository.
+For a published example, use **Code → Download ZIP** or clone its repository. In the desktop app, open the folder containing `.evidence/`. Open `v1` and `v2` separately in the order evolution repository. Use the repository’s pinned CLI to reproduce that revision. To try the compact format with the current CLI, [re-export in a working copy](../reference/workspace-layout#migrate-an-existing-workspace) first. Do not mix new plans with cards or mappings from the original publication.
 
 ## Patterns by example {#patterns-by-example}
 
@@ -100,7 +100,10 @@ This offline replay uses the published procurement model. Open that model’s wo
 ```sh
 evidence export
 evidence export --verify
+evidence inspect-plan --flow direct-order --summary
 ```
+
+`inspect-plan` resolves the compact plan without changing the publication. The `jq` and MSW examples below read replayable requests from the development output `mock/scenarios.json`. Do not apply these queries directly to the step indices in `acceptance/evidence-acceptance.json`.
 
 ### Read the TypeScript types
 
@@ -191,7 +194,7 @@ Find flows in `data.flows` in `mock/scenarios.json` and check `data.unsupported`
 - For `direct-order__neg__sign__input-forbidden-field-total_amount_minor`, the first request supplies a forbidden total. Expect `422`, `input.forbiddenField` and `errors[0].pointer` set to `/total_amount_minor` in both adapters. In `direct-order`, changing the quantity or skipping a step gives a development diagnostic and leaves the session in place.
 - For other flows, send each step in prerequisite order. In `order-from-quotation` first request and receive a quote, then follow the signing link for 12 units at 1,250 each, totaling 15,000. In `direct-order__neg__bill__state-duplicate-singleton`, repeat billing after the first bill to get `409` and `state.conflict`.
 
-To switch to the real service, stop the mock or interception, remove development headers and use the test deployment’s address and credentials. Verify the service with Bruno and [Evidence HTTP acceptance](../how-to/ci-gates). Keep UI tests in the product repository.
+To switch to the real service, stop the mock or interception, remove development headers and use the test deployment’s address and credentials. Verify the service with [Evidence HTTP acceptance](../how-to/ci-gates). For optional Bruno replay, run `evidence export --bruno`. Keep UI tests in the product repository.
 
 ## Recommended Study Path
 

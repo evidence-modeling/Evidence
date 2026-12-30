@@ -36,7 +36,7 @@ evidence export --verify
 - `story` lists business stories only. `story --system` shows system stories and their operation bindings. Add `--flow <id>` to select a story within either category.
 - `export` writes the release contract and acceptance plan. `export --verify` compares published files byte for byte.
 
-Start at `.evidence/INDEX.md`. Open `.evidence/delivery/release/openapi.json` for the contract and `.evidence/acceptance/evidence-acceptance.json` for the HTTP test plan.
+Start at `.evidence/INDEX.md`. Open `.evidence/delivery/release/openapi.json` for the contract and `.evidence/acceptance/evidence-acceptance.json` for the HTTP test plan. Run `evidence inspect-plan --summary` for flow, step and check counts. The standard export omits Scalar and Bruno; see [export options](../reference/cli#export) to include them.
 
 ## Run the full procurement application
 

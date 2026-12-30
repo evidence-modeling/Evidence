@@ -42,4 +42,4 @@ covers:
 
 例如，仅修改模型名称后，`evidence export --verify` 返回 1，报告 `MODIFIED: .evidence/delivery/release/openapi.json`，不改动已发布文件。重新导出后再核验。
 
-`evidence test` 和 `evidence verify acceptance` 会检查候选工作区和基线中已有的验收计划。旧的内联清单或未声明的顶层字段会触发 `ACCEPTANCE_INPUT_INVALID`，诊断中的 `candidate` 或 `baseline` 指明需要重新导出的工作区。请从对应版本的模型重建，不要把候选版的计划复制到基线。只有模型、从未导出过计划的基线仍可用于比较。
+`evidence test` 和 `evidence verify acceptance` 会检查候选工作区和基线中已有的验收计划。含内联步骤或预展开义务的旧计划或未声明的顶层字段会触发 `ACCEPTANCE_INPUT_INVALID`，诊断中的 `candidate` 或 `baseline` 指明需要重新导出的工作区。请从对应版本的模型重建，不要把候选版的计划复制到基线。只有模型、从未导出过计划的基线仍可用于比较。

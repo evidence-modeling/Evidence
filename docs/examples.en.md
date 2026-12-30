@@ -2,7 +2,7 @@
 
 [中文](examples.md) · [Back to Home](../README.en.md) · [Online Handbook](https://evidence-modeling.github.io/Evidence/en/guide/examples)
 
-Each business workspace has its model and exported story report. A full export publishes self-contained OpenAPI 3.1, an offline Scalar reference, one card per capability, tasks, operation guidance, an HTTP acceptance plan and a Bruno handoff. Start at the workspace’s `.evidence/INDEX.md`.
+Each business workspace has its model and exported story report. The standard export publishes self-contained OpenAPI 3.1, one card per capability, tasks, operation guidance and a compact HTTP acceptance plan. Use `evidence export --docs` for offline Scalar, `--bruno` for a Bruno handoff, or `--all` for both. Start at the workspace’s `.evidence/INDEX.md`.
 
 For verified story steps and applicability, use the online handbook to [browse patterns by business intent](https://evidence-modeling.github.io/Evidence/en/concepts/business-patterns#patterns) or [look up patterns by example](https://evidence-modeling.github.io/Evidence/en/guide/examples#patterns-by-example).
 

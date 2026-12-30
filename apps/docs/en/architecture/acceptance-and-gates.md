@@ -28,8 +28,10 @@ import { withBase } from 'vitepress'
 Three packages take a validated model and its projected contract from in-memory stories to published artifacts and executable HTTP gates:
 
 - [`evidence-acceptance-compiler`](/en/libraries/evidence-acceptance-compiler) is a browser-safe projection. It compiles story flows, rule counterexamples, and technical rejection checks without I/O or subprocesses.
-- [`evidence-acceptance`](/en/libraries/evidence-acceptance) is Node-only. It publishes plans and Bruno collections, runs HTTP gates, and compares contracts.
+- [`evidence-acceptance`](/en/libraries/evidence-acceptance) is Node-only. It publishes plans and optional Bruno collections, runs HTTP gates, and compares contracts.
 - [`evidence-delivery-pipeline`](/en/libraries/evidence-delivery-pipeline) is Node-only. It composes OpenAPI and acceptance exports, guards workspace revisions, and manages CI and navigation files for the CLI and desktop services.
+
+The published plan shares operations, assertion sets, steps and flow prefixes. A derived negative case can reference its prerequisites and store only the changed suffix. The runner uses the [plan resolver](../libraries/evidence-acceptance) to read complete steps in order and derive checks by flow and occurrence. Each flow still executes its own prefix, without sharing another run’s ledger or captures.
 
 ---
 

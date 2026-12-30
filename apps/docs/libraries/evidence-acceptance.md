@@ -20,7 +20,7 @@ covers:
 
 # `evidence-acceptance` 黑盒验收与契约比对库
 
-仅供 Node 使用的 `@evidence/acceptance` 负责序列化 HTTP 验收清单、Bruno 集合、用 Playwright API 执行黑盒门禁，以及调用原生 `oasdiff` 比对契约。包标签为 `layer:orchestration`、`platform:node`、`scope:acceptance`。
+仅供 Node 使用的 `@evidence/acceptance` 负责发布紧凑的 HTTP 验收计划、按需生成 Bruno 集合、用 Playwright API 执行黑盒门禁，以及调用原生 `oasdiff` 比对契约。包标签为 `layer:orchestration`、`platform:node`、`scope:acceptance`。
 
 - 根入口提供交付辅助函数及契约比对，`./runner` 提供 HTTP 执行与参数校验。
 - 纯内存编译与渲染进程预览使用 [`evidence-acceptance-compiler`](/libraries/evidence-acceptance-compiler)。联合导出 OpenAPI 和验收产物、初始化工作区或生成受管工作流使用 [`evidence-delivery-pipeline`](/libraries/evidence-delivery-pipeline)。
@@ -58,31 +58,36 @@ console.log(report.input?.executedSide, report.passed);
 
 ### 3.1 读取发布的验收计划
 
-`.evidence/acceptance/evidence-acceptance.json` 是 `AcceptancePlan`。从 `data.flows` 选择流程，再读取每个流程中按执行顺序列出的完整 `steps`。`data.execution` 记录生效的验收与认证策略，凭据由测试环境提供。用 `data.obligations`、步骤实例及其来源追溯每项检查。同一系统故事可以出现在多个业务故事或同一故事的多幕中。定位反例时同时核对来源流程、幕实例和步骤。
+`.evidence/acceptance/evidence-acceptance.json` 的 `kind` 为 `AcceptancePlan`。文件只保存一次共用的操作、断言集和步骤定义（`data.operations`、`data.assertionSets`、`data.stepDefinitions`）。`data.flows[].steps` 是步骤定义索引，不是完整的请求。若流程含 `prefix: {flowRef, stepCount}`，执行时先回放所引用流程的前 `stepCount` 步，再执行本流程的步骤。共享的是定义，不是运行状态。`data.execution` 记录验收和认证策略，凭据由测试环境提供。
+
+在 TypeScript 中，用 `validateAcceptancePlan` 校验并解析文件。下面的采购示例按执行顺序读取步骤，并只取某次调用的检查。义务由解析器按需生成，文件和解析后的计划都没有预展开的义务表。
 
 ```ts
 import { readFile } from 'node:fs/promises';
-import { validateAcceptancePlan } from '@evidence/acceptance-compiler';
+import { iterateObligations, iterateSteps, validateAcceptancePlan } from '@evidence/acceptance-compiler';
 
 const json = await readFile('.evidence/acceptance/evidence-acceptance.json', 'utf8');
 const plan = validateAcceptancePlan(JSON.parse(json));
-for (const flow of plan.data.flows) {
-  console.log(
-    flow.id,
-    flow.steps.map((step) => step.occurrenceId),
-  );
+const flowId = 'direct-order';
+for (const step of iterateSteps(plan, flowId)) {
+  console.log(flowId, step.occurrenceId);
+}
+for (const check of iterateObligations(plan, { flowId, occurrenceId: 'direct-order#sign' })) {
+  console.log(check);
 }
 ```
 
-其他语言可使用 [AcceptancePlan JSON Schema](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-acceptance-compiler/schemas/acceptance-plan.schema.json) 并读取相同字段。应从已保存的模型重新生成旧派生产物。调用到请求的映射另见 [Bruno 交接](../how-to/ai-coding-workflow)。
+[AcceptancePlan JSON Schema](https://github.com/evidence-modeling/Evidence/blob/main/libs/evidence-acceptance-compiler/schemas/acceptance-plan.schema.json) 描述磁盘格式。不要把 JSON 强制转换为内存类型。`resolveFlow(plan, flowId)` 返回解析后的流程，`resolveObligation(plan, id)` 按 ID 查检查，`summarizeCoverage(plan)` 汇总覆盖。`iterateObligations(plan)` 枚举全部检查，也可传 `flowId`、`occurrenceId` 或二者。定位反例时同时核对来源流程、幕实例和步骤。请求映射见[可选 Bruno 交接](../how-to/ai-coding-workflow)。
 
-校验时使用能拒绝重复键的 JSON 解析器。含旧字段 `data.exampleValues` 的计划须[完整重导出](../reference/workspace-layout#迁移已有工作区)。通过 Schema 校验后，Python 可以这样读取样例事实。
+Python 等外部工具可调用 [`evidence inspect-plan`](../reference/cli#inspect-plan)，直接读取临时视图中的完整步骤和 `data.obligations`。以下示例按引用读取样例事实，不手工展开前置，也不写回计划。旧产物须用对应版本的模型[重新导出](../reference/workspace-layout#迁移已有工作区)。
 
 ```py
 import json
-from pathlib import Path
+import subprocess
 
-plan = json.loads(Path('.evidence/acceptance/evidence-acceptance.json').read_text(encoding='utf-8'))
+plan = json.loads(subprocess.check_output([
+    'evidence', 'inspect-plan', '--workspace', '.', '--flow', 'direct-order'
+]))
 data = plan['data']
 examples = data['examples']
 seen = set()
@@ -112,7 +117,7 @@ for flow in data['flows']:
 - **`runAcceptanceSuite(options)`**：按 Tier 顺序并发执行（默认并发 `4`、`--bail` 失败剪枝祖先/后续阶段），支持 `gate: 'regression' | 'dod'`、`scope` + `stubMap` 外部契约 Stub 路由、`asyncPoll` 异步结果轮询与超媒体跟踪。
 - **`validateAsOf` / `validateTargetUrl`**：严格校验 UTC RFC 3339 时间戳与无 query/fragment/凭据的 HTTP(S) URL。
 
-如果编译器无法生成某项派生检查，JSON 报告的 `suites[].skippedDerivations` 会记录规则 `rule`、原因 `reason` 和来源。用 `sourceFlowId` 在 `data.flows` 中找到对应流程，再用 `sourceStepRef` 定位该流程中的步骤。不同幕可以复用同一个系统步骤。此类记录表示检查未生成，不能计为验收通过。旧清单若缺少来源流程，请重新运行 `evidence export`。
+如果编译器无法生成某项派生检查，JSON 报告的 `suites[].skippedDerivations` 会记录规则 `rule`、原因 `reason` 和来源。把 `sourceFlowId` 作为 `evidence inspect-plan --flow` 的参数，再用 `sourceStepRef` 定位展开后的步骤。不同幕可以复用同一个系统步骤。此类记录表示检查未生成，不能计为验收通过。
 
 ### 3.3 契约比对（`.`）
 

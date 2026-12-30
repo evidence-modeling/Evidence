@@ -44,11 +44,12 @@ Run the installed CLI from the procurement model’s workspace root.
 ```sh
 evidence check
 evidence export --verify
+evidence inspect-plan --flow direct-order --summary
 evidence context 'direct-order#sign' --flow direct-order --audience frontend
 evidence context 'order-from-quotation#sign' --flow order-from-quotation --audience testing
 ```
 
-Open `.evidence/INDEX.md` and browse `.evidence/delivery/docs/index.html` offline. If you are migrating an older checkout, [rebuild the publication](../reference/workspace-layout#migrate-an-existing-workspace) before checking it.
+Follow `.evidence/INDEX.md` to the published contract. For offline browsing, run `evidence export --docs` and open `.evidence/delivery/docs/index.html`. If you are migrating an older checkout, [rebuild the publication](../reference/workspace-layout#migrate-an-existing-workspace) before checking it.
 
 ### Step 2: Read the Two Signing Cases
 
@@ -70,7 +71,7 @@ In the desktop Engineering Lens (`Shift+D`), select the matching story step and 
 
 ### Step 4: Replay the Full Plan and Verify Export Integrity
 
-Use role-specific HAL links and field ownership to [write tests in the product repository](../how-to/ai-coding-workflow) for submitted fields and amount formatting. Run the complete HTTP plan with the same test service and credentials from step 3 and omit `--rule input.forbidden_field`. Use `evidence export --verify` for offline publication verification.
+Use role-specific HAL links and field ownership to [write tests in the product repository](../how-to/ai-coding-workflow) for submitted fields and amount formatting. Run the complete HTTP plan with the same test service and credentials from step 3 and omit `--rule input.forbidden_field`. Use `evidence export --verify` for offline publication verification. Repeat any one-off export options when verifying.
 
 ## 3. Side-by-Side Comparison
 

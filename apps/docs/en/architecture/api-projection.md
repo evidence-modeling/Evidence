@@ -77,7 +77,7 @@ Projection follows a fixed order.
 
 ## 5. Single contract and slice references
 
-The release is a self-contained `openapi.json`. Paths, schemas and examples live in that file and use document-local references. The implementation manifest locates operations by their pointers in this document and links the corresponding cards to model sources. Scalar uses the same release for offline browsing.
+The release is a self-contained `openapi.json`. Paths, schemas and examples live in that file and use document-local references. Look up a card in the implementation manifest, then follow its operation `pointer` into this document. `evidence export --docs` uses the same release for the optional offline Scalar reference.
 
 ## 6. Minimal Verification
 

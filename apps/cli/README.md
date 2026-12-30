@@ -59,12 +59,13 @@ Use `missing_evidence` when offered for an `issue` step to see which operations 
 ## Read the publication
 
 Run `evidence export` and start at `.evidence/INDEX.md`. Give code generators
-`.evidence/delivery/release/openapi.json`. Open `.evidence/delivery/docs/index.html`
-with its Scalar assets for offline browsing. Find a capability in
+`.evidence/delivery/release/openapi.json`. Find a capability in
 `.evidence/delivery/implementation/manifest.json` and open its card and shared
 protocol or triage file as needed. In the same directory, `tasks.md` groups work by
 responsibility and links to `interactions.md`. Read `plan.json` for stable task IDs,
-prerequisites and obligations. Regenerate these files from each revision's sources
+and prerequisites. Service and verification tasks select checks by
+`obligationSelector.sliceKey`; query `evidence context <sliceKey> --audience testing`
+for resolved obligations. Regenerate these files from each revision's sources
 before comparing revisions. Keep historical reports separate.
 
 ```sh
@@ -73,11 +74,23 @@ evidence export --verify
 ```
 
 Set `OPERATION_ID` to the operation ID from OpenAPI before running the command. It queries the saved
-model and also accepts `full`, `backend` and `testing`. For offline readers,
-`.evidence/acceptance/evidence-acceptance.json` stores `AcceptancePlan` with
-complete steps under `data.flows` and policy under `data.execution`. The generated
-`.evidence/acceptance/README.md` explains how to run mapped cases with the official
-Bruno CLI. See [workspace migration](https://evidence-modeling.github.io/Evidence/en/reference/workspace-layout#migrate-an-existing-workspace)
+model and also accepts `full`, `backend` and `testing`.
+
+`.evidence/acceptance/evidence-acceptance.json` stores a compact `AcceptancePlan`.
+Its flow steps are indices, and derived flows can reference a shared prefix.
+Use `evidence inspect-plan --summary` for counts or `evidence inspect-plan --flow <id>`
+for resolved steps and obligations as JSON. Repeat `--flow` to select several
+flows, or omit it to read all. `--input -` reads the plan from stdin. Do not
+write the resolved view back to the publication.
+
+The standard export and `evidence test` do not require Bruno or Scalar.
+`evidence export --docs` adds `.evidence/delivery/docs/index.html` and local
+Scalar assets. `evidence export --bruno` adds the collection, mapping and
+`.evidence/acceptance/README.md` for the official Bruno CLI. Use `--all` for
+both. Repeat the same flags for `--verify`, or set `delivery.docs` and
+`delivery.bruno` in `.evidence/config.json` for desktop, watch and CI.
+Unselected managed extras are retired on export if unchanged.
+See [workspace migration](https://evidence-modeling.github.io/Evidence/en/reference/workspace-layout#migrate-an-existing-workspace)
 for upgrading existing releases and preserving local edits.
 
 The frontend view identifies caller inputs, role-specific readable results and
@@ -97,7 +110,7 @@ evidence mock --workspace ./example-commodity-rfp --flow direct-order --port 401
 
 Use `http://127.0.0.1:4010` with `X-Evidence-Session: demo` and the step’s `roleRef` as `X-Evidence-Role`. Send `POST /__evidence/reset` with the session header to reset. Keep credentials out of replay. Stop with `Ctrl+C` and point acceptance at an authorized test deployment. Responses marked `X-Evidence-Mock: 1` fail verification.
 
-For the request body, TypeScript and MSW examples, see the [procurement walkthrough](https://evidence-modeling.github.io/Evidence/en/guide/examples#procurement-with-typescript-http-and-msw). Readers of older plans must switch to `data.examples[step.exampleRef]` for steps with a reference and run a full export, even when replay is disabled.
+For the request body, TypeScript and MSW examples, see the [procurement walkthrough](https://evidence-modeling.github.io/Evidence/en/guide/examples#procurement-with-typescript-http-and-msw). Re-export older plans from the matching model even when replay is disabled. In the resolved view, look up each referenced fact in `data.examples[step.exampleRef]`.
 
 ## Rebuild Markdown offline
 

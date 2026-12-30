@@ -28,8 +28,10 @@ import { withBase } from 'vitepress'
 三个包把已校验模型与投影契约依次变成内存验收用例、工作区交付物和可执行的 HTTP 门禁：
 
 - [`evidence-acceptance-compiler`](/libraries/evidence-acceptance-compiler) 是浏览器安全的投影层；在内存中编译故事流程、规则反例和技术拒收检查，不访问磁盘或子进程。
-- [`evidence-acceptance`](/libraries/evidence-acceptance) 只供 Node 使用，负责发布验收计划与 Bruno 集合、执行 HTTP 门禁及比对契约。
+- [`evidence-acceptance`](/libraries/evidence-acceptance) 只供 Node 使用，负责发布验收计划、按需渲染 Bruno 集合、执行 HTTP 门禁及比对契约。
 - [`evidence-delivery-pipeline`](/libraries/evidence-delivery-pipeline) 只供 Node 使用，为 CLI 与桌面服务联合导出 OpenAPI 和验收产物、保护工作区修订并管理 CI 与导航文件。
+
+验收计划在磁盘上复用操作、断言集、步骤和流程前置。派生反例只需引用前置并记录差异。执行器通过[计划解析器](../libraries/evidence-acceptance)按顺序读取完整步骤，按流程和调用实例生成检查。即使两个流程共享前置，运行时也各自执行，不能复用另一个流程的账本或捕获结果。
 
 ---
 

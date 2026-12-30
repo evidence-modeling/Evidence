@@ -56,8 +56,8 @@ evidence export --workspace "$MODEL_DIR" --verify
 将生成的入口与切片索引（而非冗长的自然语言 Spec）交给前后端开发者或编码助手：
 
 - 从 `.evidence/INDEX.md` 进入 `tasks.md` 领取三类任务，按链接查阅能力卡和 `interactions.md`。发布清单提供单卡的稳定入口。
-- `.evidence/delivery/release/openapi.json` 是用于代码生成的自包含 OpenAPI 3.1 契约。保留 Scalar 资源并打开 `.evidence/delivery/docs/index.html` 即可离线查阅。
-- `.evidence/acceptance/evidence-acceptance.json` 是 `evidence test` 使用的完整 `AcceptancePlan`。用 Bruno 生成的 README 查找已映射检查，用 `.evidence/delivery/implementation/triage.json` 排查失败。
+- `.evidence/delivery/release/openapi.json` 是用于代码生成的自包含 OpenAPI 3.1 契约。运行 `evidence export --docs` 后，保留 Scalar 资源并打开 `.evidence/delivery/docs/index.html` 即可离线查阅。
+- `.evidence/acceptance/evidence-acceptance.json` 是 `evidence test` 使用的紧凑计划。用 `evidence inspect-plan --summary` 查看数量，用 `.evidence/delivery/implementation/triage.json` 排查失败。如需回放请求，运行 `evidence export --bruno`；两项都需要时用 `--all`。核验时沿用导出选项。
 
 你可以给编码助手下达明确提示：
 

@@ -49,6 +49,7 @@ pnpm nx build cli
 1. **修改了模型却未重新导出**：运行 `pnpm evidence export --workspace <dir>` 刷新 `.evidence/delivery/` 与 `.evidence/acceptance/` 并检查 Git 差异。
 2. **超媒体契约不一致**：重新运行 `evidence export` 刷新交付与验收文件，确认后端成功响应使用 `application/hal+json`，动作由 `_links` 和 OpenAPI 操作描述。
 3. **受管工作流未同步**。核对 `delivery.githubWorkflows` 并在校验时沿用导出范围。只有 YAML 过期时，运行 `evidence export --github-only`。遇到 `WORKFLOW_NOT_MANAGED` 时先备份并移开改动过的工作流，再重新生成。详见 [CI 工作流升级](./ci-gates)。
+4. **可选产物与导出范围不符**。若上次用 `--docs`、`--bruno` 或 `--all`，请在 `--verify` 时重复相同选项。需要长期保留时改用[共享设置](../reference/workspace-layout#共享设置)。若要停用，先备份手写改动，再按新范围导出。
 
 ### 5. 案例中的故事报告已过期
 

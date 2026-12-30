@@ -2,7 +2,7 @@
 
 [English](examples.en.md) · [返回首页](../README.md) · [在线文档](https://evidence-modeling.github.io/Evidence/guide/examples)
 
-业务案例包含完整模型与导出的故事报告。完整导出生成自包含 OpenAPI 3.1、离线 Scalar 文档、按能力组织的实现卡、研发任务、业务调用说明、HTTP 验收计划及 Bruno 交接材料。从各工作区的 `.evidence/INDEX.md` 开始。
+业务案例包含完整模型与导出的故事报告。标准导出生成自包含 OpenAPI 3.1、按能力组织的实现卡、研发任务、业务调用说明和紧凑 HTTP 验收计划。`evidence export --docs` 另生成离线 Scalar 文档，`--bruno` 另生成 Bruno 交接材料，`--all` 同时启用两项。从各工作区的 `.evidence/INDEX.md` 开始。
 
 查看已核对的故事步骤与适用边界，可在在线文档[按业务意图查找模式](https://evidence-modeling.github.io/Evidence/concepts/business-patterns#patterns)，也可[按案例反查模式](https://evidence-modeling.github.io/Evidence/guide/examples#patterns-by-example)。
 

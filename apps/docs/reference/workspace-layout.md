@@ -35,17 +35,17 @@ my-business-project/
 │   │   └── fulfillment-stories/fulfillment-story--<slug>.json # 凭证签发、查阅与违约分支
 │   ├── delivery/
 │   │   ├── release/                    # openapi.json、topology.json、interaction-map.json、delivery-status.json
-│   │   ├── docs/                       # index.html 与本地 Scalar 资源
+│   │   ├── docs/                       # 按需：index.html 与本地 Scalar 资源
 │   │   ├── development/                # 按需发布 manifest.json、types/ 与 mock/
 │   │   └── implementation/             # manifest.json、slices/、共用协议和排查依据
-│   │       ├── plan.json               # 任务、批次与场景前置
+│   │       ├── plan.json               # 任务、批次与验收选择器
 │   │       ├── tasks.md                # 分派任务
 │   │       └── interactions.md         # 按角色和调用实例组织的业务说明
 │   ├── acceptance/
-│   │   ├── evidence-acceptance.json     # HTTP 验收计划
+│   │   ├── evidence-acceptance.json     # 紧凑 HTTP 验收计划
 │   │   ├── evidence-output-digests.json # 受管验收产物摘要
-│   │   ├── bruno-tool-binding.json      # 流程、调用实例和义务映射
-│   │   └── bruno.json / *.bru           # Bruno 集合和生成的 README.md
+│   │   ├── bruno-tool-binding.json      # 按需：Bruno 步骤与覆盖映射
+│   │   └── bruno.json / *.bru           # 按需：Bruno 集合和生成的 README.md
 │   ├── stories/                        # stories.json 及据此重建的 story.md、system.md
 │   ├── derived/                        # compile / lineage 生成的快照与溯源图
 │   ├── reports/                        # verify 与 test --write-reports 写出的运行报告
@@ -62,7 +62,7 @@ my-business-project/
 
 1. 停止 `export --watch`，关闭桌面工作区。备份模型、配置、发布目录、工作流、手写绑定和历史报告，记录实际运行的 CLI 和桌面端版本。凭据保留在安全存储中。
 2. 按 [DSL 参考](./dsl-schema)与模型维护者迁移故事源：保留履约分支、参与角色、签发依据、查阅权限和装配绑定。确认新文件承接原意后，再将旧源文件移出模型目录。在工作区根运行 `evidence check`。按[当前交付协议](./stability-and-versioning)同步更新消费者、模板和测试。遇到 `WORKFLOW_NOT_MANAGED`、本地修改或归属不明的文件时，先保留原件并解决冲突。仅清理归属可核验且未被修改的受管文件。
-3. 运行完整的 `evidence export` 和 `evidence export --verify`。审阅差异，用 [`render`](./cli#render) 在只含本次发布 JSON 的副本中重建文档。按[验收计划读取说明](../libraries/evidence-acceptance)核对 `data.examples` 与 `step.exampleRef`。不要拼接不同发布的文件。
+3. 旧格式不再读取，也不自动转换。为需要保留的离线文档或 Bruno 集合启用下列共享设置。从当前版本和基线各自的模型重新运行 `evidence export` 和 `evidence export --verify`，一次重建计划、清单、能力卡与所选工具产物。不要拼接不同发布的文件。审阅差异，按[读取说明](../libraries/evidence-acceptance)用 `evidence inspect-plan --summary` 核对数量，再按流程核对样例与检查。可用 [`render`](./cli#render) 在只含本次发布 JSON 的副本中重建 Markdown。
 4. 在获授权的隔离环境运行 [HTTP 验收](../how-to/ci-gates)，核对执行数和结论。中途失败时停止写入，保留诊断并修复当前消费者或模型，再重新导出和验收。
 
 ## 共享设置
@@ -73,7 +73,9 @@ my-business-project/
 {
   "delivery": {
     "agentsMd": true,
-    "githubWorkflows": true
+    "githubWorkflows": true,
+    "docs": false,
+    "bruno": false
   },
   "acceptance": {
     "timeoutMs": 5000,
@@ -86,13 +88,17 @@ my-business-project/
 
 `timeoutMs` 必须为 500–120000 的整数，`concurrency` 必须为 1–32 的整数。`allowPending` 仅作用于 `dod` 门禁。成功响应使用固定媒体类型 `application/hal+json`，操作方法和输入 Schema 由 OpenAPI 3.1 声明。
 
-发布目录中的 `openapi.json` 是自包含文档，所有引用均指向文件内部。`topology.json` 记录业务上下文、异步缝隙与变化点，`interaction-map.json` 列出角色、入口关系、状态迁移和错误分类。从 `stories/story.md` 按幕阅读业务故事，在 `stories/system.md` 核对系统故事的操作绑定。保留同目录资源，打开 `.evidence/delivery/docs/index.html` 即可用 Scalar 离线浏览发布契约。
+发布目录中的 `openapi.json` 是自包含文档，所有引用均指向文件内部。`topology.json` 记录业务上下文、异步缝隙与变化点，`interaction-map.json` 列出角色、入口关系、状态迁移和错误分类。从 `stories/story.md` 按幕阅读业务故事，在 `stories/system.md` 核对系统故事的操作绑定。
+
+默认不生成离线文档或 Bruno 集合。将 `delivery.docs` 设为 `true` 后，保留同目录资源并打开 `.evidence/delivery/docs/index.html` 即可离线浏览 Scalar。将 `delivery.bruno` 设为 `true` 后，可按 `acceptance/README.md` 回放请求。两者都不是 `evidence test` 的前提。
+
+只用一次时，可运行 `evidence export --docs`、`--bruno` 或 `--all`（两者），核验时重复相同选项。桌面、监听和 CI 读取共享设置。若在本次导出范围内停用某项，`--verify` 会报告遗留产物，下次导出会清理可确认归属且未经修改的文件。遇到本地修改时，先备份并将手写内容移出受管目录。
 
 CLI 显式参数优先于共享设置。配置中的未知字段会导致校验失败；未指定的字段采用内置默认值，不从发布产物推断。`evidence init --no-github` 会写入工作流关闭设置。
 
 将 `delivery.agentsMd` 设为 `false` 可关闭 CLI 对根目录 Agent 文件中 Evidence 区块的同步和校验；仍会生成工作区索引。
 
-关闭 GitHub Actions 工作流会停止该类文件的同步与校验；GitHub 会继续识别已提交的工作流。桌面端及 `evidence export --watch` 在已保存模型通过校验后刷新发布契约和全部验收产物。模型校验阻断或验收目录存在外部修改时保留上一版契约与验收套件。待确认假设只记入 `release/delivery-status.json`，不会截断编译。CI 通过 `evidence verify contract` 严格检查。
+关闭 GitHub Actions 工作流会停止该类文件的同步与校验；GitHub 会继续识别已提交的工作流。桌面端及 `evidence export --watch` 在已保存模型通过校验后刷新发布契约和所选验收产物。模型校验阻断或验收目录存在外部修改时保留上一版契约与验收套件。待确认假设只记入 `release/delivery-status.json`，不会截断编译。CI 通过 `evidence verify contract` 严格检查。
 
 ### 可选开发产物
 

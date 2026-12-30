@@ -56,8 +56,8 @@ To compare with a complete model, open the procurement workspace from the [examp
 Hand the generated index and slice artifacts (rather than a long natural-language spec) to your frontend/backend team or coding agent:
 
 - Follow `tasks.md` from `.evidence/INDEX.md` to pick up a client, service or verification task, then follow its card and `interactions.md` links. The manifest indexes individual cards.
-- `.evidence/delivery/release/openapi.json` provides the self-contained OpenAPI 3.1 contract for code generation. Open `.evidence/delivery/docs/index.html` with its Scalar assets to browse offline.
-- `.evidence/acceptance/evidence-acceptance.json` holds the complete `AcceptancePlan` used by `evidence test`. Use the generated Bruno README for mapped checks and `.evidence/delivery/implementation/triage.json` for failure lookup.
+- `.evidence/delivery/release/openapi.json` provides the self-contained OpenAPI 3.1 contract for code generation. After `evidence export --docs`, open `.evidence/delivery/docs/index.html` with its Scalar assets to browse offline.
+- `.evidence/acceptance/evidence-acceptance.json` holds the compact plan for `evidence test`. Use `evidence inspect-plan --summary` for counts and `.evidence/delivery/implementation/triage.json` for failures. For replay, run `evidence export --bruno`; use `--all` for both extras. Repeat the export options when verifying.
 
 Prompt your coding agent clearly:
 

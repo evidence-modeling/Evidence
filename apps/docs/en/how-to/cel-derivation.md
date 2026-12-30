@@ -73,7 +73,7 @@ For a request of 100, an initial 40 plus 60 at the deadline settles the balance.
 
 Once exported, `total_amount_minor` appears in response payloads and story expectations, never as an accepted request input. To verify that the backend actively rejects tampering without authoring redundant negative steps inside stories, the acceptance compiler automatically derives `input.forbidden_field` flows from positive steps.
 
-In `.evidence/acceptance/evidence-acceptance.json`, the derived flow `direct-order__neg__sign__input-forbidden-field-total_amount_minor` tests override rejection:
+Run `evidence inspect-plan --flow direct-order__neg__sign__input-forbidden-field-total_amount_minor` to resolve the derived flow and inspect its override rejection:
 
 - **`inputs`**: submits `quantity: 3`, `unit_price_minor: 1500`, `sku: "cotton-01"`, and an adversarial read-only `total_amount_minor`;
 - **`status`**: `422`;

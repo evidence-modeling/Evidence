@@ -12,7 +12,7 @@ nxTargets:
 
 可以从桌面内置模板开始建模，也可以打开下表中的业务模型。运行应用验收时，请按各案例仓库的 README 操作。
 
-在示例仓库选择 **Code → Download ZIP** 或克隆仓库，再在桌面端打开包含 `.evidence/` 的目录。订单演进的 `v1` 和 `v2` 在同一仓库，可以分别打开。
+在示例仓库选择 **Code → Download ZIP** 或克隆仓库，再在桌面端打开包含 `.evidence/` 的目录。订单演进的 `v1` 和 `v2` 在同一仓库，可以分别打开。 复现锁定的案例请使用该仓库指定的 CLI。要在当前 CLI 中试用紧凑计划，请先在工作副本中[重新导出](../reference/workspace-layout#迁移已有工作区)，不要把新计划与原发布的卡片或映射混用。
 
 ## 按案例反查模式 {#patterns-by-example}
 
@@ -100,7 +100,10 @@ import DemoFilm from '../.vitepress/theme/DemoFilm.vue'
 ```sh
 evidence export
 evidence export --verify
+evidence inspect-plan --flow direct-order --summary
 ```
+
+`inspect-plan` 从紧凑计划还原流程，不改动发布文件。下文的 `jq` 和 MSW 示例读取的是开发产物 `mock/scenarios.json`，其中的步骤是可回放报文。不要对 `acceptance/evidence-acceptance.json` 中的步骤索引直接使用这些查询。
 
 ### 读取 TypeScript 类型
 
@@ -191,7 +194,7 @@ try {
 - 在 `direct-order__neg__sign__input-forbidden-field-total_amount_minor` 中，第一步请求包含禁填的总价。两种入口均应返回 `422`、`input.forbiddenField` 和 `errors[0].pointer` 值 `/total_amount_minor`。换回 `direct-order` 后任意改数量或跳步只会得到开发诊断，会话不会前进。
 - 其他流程须按前置顺序发送各步请求。`order-from-quotation` 先询价、报价，再沿签约链接提交 12 件 × 1,250 分，总价为 15,000 分。`direct-order__neg__bill__state-duplicate-singleton` 完成首次请款后再次请款，返回 `409` 和 `state.conflict`。
 
-切换到真实服务时，停止 Mock 或关闭拦截，移除开发请求头，使用测试部署的地址和授权方式。用 Bruno 和 [Evidence HTTP 验收](../how-to/ci-gates) 核对服务，页面测试留在产品仓库。
+切换到真实服务时，停止 Mock 或关闭拦截，移除开发请求头，使用测试部署的地址和授权方式。用 [Evidence HTTP 验收](../how-to/ci-gates) 核对服务。需要 Bruno 时，另用 `evidence export --bruno` 生成请求集合。页面测试留在产品仓库。
 
 ## 重点推荐学习路线
 

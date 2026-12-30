@@ -84,9 +84,10 @@ The dashboard and each workspace restore unsent text separately on this computer
   remote data; switching targets or stopping a session does not undo them.
   Transport checks such as ownership, idempotency and caching should be verified
   against the real test backend.
-- Saved model changes automatically synchronize the OpenAPI release and the complete acceptance
-  suite under `.evidence/acceptance/`, including the native manifest, Bruno collection,
-  contract index and output digests.
+- Saved model changes synchronize the OpenAPI release and the compact HTTP
+  plan under `.evidence/acceptance/`. The Bruno preview does not require a
+  published collection. Set `delivery.bruno` or `delivery.docs` to `true` in
+  `.evidence/config.json` to also sync Bruno replay files or offline Scalar docs.
   Review local edits and run `evidence export` once to upgrade older generated
   trees before autosync can replace them.
 - **Cmd/Ctrl+Shift+R** reruns model checks. Automatic checks run after edits reach disk.
@@ -250,7 +251,7 @@ Preserve unsaved material and keep a separate copy before validating an upgrade.
   the external version and discards queued local edits.
 - Unfinished CEL in a structurally valid model can be written. Failed diagnostics
   or blocked API/acceptance projections do not roll back that model. Blocked
-  context files and the previous Bruno collection are not marked current.
+  context files and the previous HTTP plan are not marked current.
   A successful projection also refreshes the release contract. Run `evidence test` against a deployed service to execute HTTP acceptance.
 - The renderer sees only the typed `window.evidenceAPI`; it has no `fs`, Node,
   or raw Electron IPC access.

@@ -26,7 +26,7 @@ the [CLI release runbook](../.github/cli-release.md).
 `@evidence/delivery-contracts` defines workspace policy, HTTP values and errors, and implementation queries for Node and browser consumers. It publishes `workspace-config.schema.json` with the same schema ID used by existing workspaces. `evidence-acceptance-compiler`
 compiles stories, route checks, and coverage in memory. It is browser-safe at
 the root, though tagged `platform:node` because it consumes `evidence-api/delivery`.
-The Node library `evidence-acceptance` serializes native suites, renders Bruno,
+The Node library `evidence-acceptance` publishes HTTP plans, optionally renders Bruno,
 runs HTTP acceptance, and compares contracts. `evidence-delivery-pipeline`
 composes OpenAPI, story reports and acceptance output, coordinates revision guards,
 and publishes artifacts and workflows via model I/O. Runtime calls the pipeline for terminal commands and desktop sessions.
@@ -53,8 +53,14 @@ self-contained `openapi.json`, `topology.json`, `interaction-map.json` and
 `delivery-status.json`. The interaction map describes role entry points,
 lifecycle transitions, HAL relations and problem categories. The implementation
 cards and `plan.json` describe service, frontend integration and verification
-work. `.evidence/acceptance/` holds the HTTP plan, Bruno collection, mapping,
-contract index and output digests.
+work. `.evidence/acceptance/` holds the compact HTTP plan and output digests.
+Resolve the plan with `evidence inspect-plan --flow <id>` before reading steps
+and obligations. Use `--summary` for counts. Neither HTTP acceptance nor the
+standard export requires Bruno or Scalar. `evidence export --docs` adds Scalar
+under `delivery/docs/`; `--bruno` adds the collection, mapping and replay notes
+under `acceptance/`. `--all` adds both. Repeat these flags with `--verify` or
+set `delivery.docs` and `delivery.bruno` in `.evidence/config.json` for shared
+publishing and verification, including desktop, watch and CI.
 
 [Optional development targets](../apps/docs/en/reference/workspace-layout.md#optional-development-outputs)
 publish `.evidence/delivery/development/manifest.json`, `types/api.d.ts` for

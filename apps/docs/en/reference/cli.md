@@ -188,13 +188,23 @@ evidence export --verify
 | `--github` / `--no-github` / `--github-only` | Enable or skip managed workflows. Use `--github-only` to generate or verify workflows alone.                                                                                        |
 | `--watch`                                    | Continuously sync the single OpenAPI contract and all acceptance artifacts using workspace settings; cannot combine with output selections, configuration overrides, or `--verify`. |
 
-A full export publishes the self-contained OpenAPI contract, offline Scalar reference, the HTTP acceptance plan, the Bruno collection, capability cards, and three managed GitHub Actions workflows. `--tests` includes implementation and acceptance assets. Under `delivery/implementation/`, it writes `plan.json`, `tasks.md`, and `interactions.md`. Under `acceptance/`, it writes the HTTP plan, Bruno collection and mapping. `--openapi` publishes the release, story reports and Scalar reference and skips implementation and acceptance assets. `--verify` checks the selected scope by bytes and fails on missing files. Export, watch, and static verification only work with local files. See [workspace layout and migration](./workspace-layout) and start at `.evidence/INDEX.md`.
+The standard export includes self-contained OpenAPI, story reports, capability cards, implementation tasks, a compact HTTP plan and three managed GitHub Actions workflows. `--openapi` selects the release scope (contract and story reports); add `--docs` for Scalar. `--tests` selects implementation and acceptance, including `plan.json`, `tasks.md` and `interactions.md` under `delivery/implementation/` and the plan under `acceptance/`; add `--bruno` for replay. With no scope flags, both scopes are selected. `evidence test` needs neither Scalar nor Bruno.
+
+These three add-ons do not change configuration. Repeat one-off options when verifying, for example `evidence export --all` followed by `evidence export --all --verify`. Do not combine them with `--watch`, `--github-only` or a single scope that excludes the requested output. To keep desktop, watch and CI in sync, enable `delivery.docs` or `delivery.bruno` in [workspace settings](./workspace-layout). Export, watch and static verification use local files only. Start at `.evidence/INDEX.md`.
 
 The export creates `AGENTS.md` if needed and syncs `CLAUDE.md` only when it already exists. `--verify` compares only the managed sections in these files; it still checks all of `.evidence/INDEX.md` with `--no-agents-md`.
 
 ---
 
 A full export also updates [selected development outputs](./workspace-layout#optional-development-outputs). `--openapi` updates selected types with the contract. `--tests` leaves types alone. Neither partial scope rebuilds mock scenarios. A change to their inputs invalidates the old scenarios until a full export. `--github-only` leaves development files untouched.
+
+## `inspect-plan`
+
+```sh
+evidence inspect-plan --workspace . --flow direct-order | jq '.data.flows[].steps[].occurrenceId'
+```
+
+Run the example in the procurement workspace. The command reads the compact publication and prints JSON to stdout. `data.flows[].steps` includes shared prerequisites in execution order and `data.obligations` lists the corresponding checks. Repeat `--flow` to select several flows or omit it for all flows. `--input -` reads a plan from stdin. Use `evidence inspect-plan --summary` for counts only (`flows`, `steps`, `obligations`). This view sends no HTTP requests and writes no files. Do not replace the published plan with its output. See [reading by flow and occurrence](../libraries/evidence-acceptance).
 
 ## `mock`
 
@@ -219,7 +229,7 @@ evidence render --workspace <dir> --report <stage>
 
 Use the directory containing `.evidence/`. To rebuild in an empty directory, copy `.evidence/markdown.json` and all JSON inputs it lists from the same export, preserving their relative paths. The manifest records the export scope and input digests. Full, `--tests` and `--openapi` exports each supply the inputs for their own scope.
 
-By default the command rebuilds the publication’s Markdown, including the index and managed navigation blocks. Business and system story reports come from `.evidence/stories/stories.json`. Task and interaction guides use the plan, cards and shared contracts. Bruno handoff notes use the HTTP plan and mapping. With the same version, language and configuration, output matches the export byte for byte. If an input is missing, has the wrong digest or references another publication, restore the reported path from the same export. Checks run before writes. Text outside managed blocks is preserved.
+By default the command rebuilds the publication’s Markdown, including the index and managed navigation blocks. Business and system story reports come from `.evidence/stories/stories.json`. Task and interaction guides use the plan, cards and shared contracts. When selected, Bruno handoff notes use the HTTP plan and mapping. With the same version, language and configuration, output matches the export byte for byte. If an input is missing, has the wrong digest or references another publication, restore the reported path from the same export. Checks run before writes. Text outside managed blocks is preserved.
 
 `--report` rebuilds a single report. Use the existing filename without its extension as the stage. For example, `evidence render --workspace . --report dod` writes `dod.md` from the redacted `.evidence/reports/dod.json` saved by that run. It sends no requests and produces no new verdict.
 
