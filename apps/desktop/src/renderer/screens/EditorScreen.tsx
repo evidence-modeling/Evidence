@@ -533,6 +533,9 @@ const EditorWorkspace = ({
             draft={state.project.draft}
             runtimeConnected={state.runtimeConnected}
             reloadError={state.reloadError}
+            onRetrySync={
+              state.syncFailed ? session.refreshProjection : undefined
+            }
             key={state.persistenceId}
             workspace={state}
             onReload={reloadFromDisk}

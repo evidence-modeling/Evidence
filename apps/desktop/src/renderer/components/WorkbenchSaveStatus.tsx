@@ -30,6 +30,7 @@ interface WorkbenchSaveStatusProps {
   >;
   onReload: (sourceDigest: string) => void;
   onRetryPersistence: () => void;
+  onRetrySync?: () => Promise<void>;
 }
 
 function DiskComparison({
@@ -134,6 +135,27 @@ function DiskComparison({
   );
 }
 
+function RetrySync({ retry }: { retry: () => Promise<void> }) {
+  const [pending, setPending] = useState(false);
+  return (
+    <Button
+      size="xs"
+      variant="outline"
+      disabled={pending}
+      onClick={async () => {
+        setPending(true);
+        try {
+          await retry();
+        } finally {
+          setPending(false);
+        }
+      }}
+    >
+      {pending ? '正在同步…' : '重试同步'}
+    </Button>
+  );
+}
+
 export const WorkbenchSaveStatus = ({
   persistence,
   draft,
@@ -142,6 +164,7 @@ export const WorkbenchSaveStatus = ({
   workspace,
   onReload,
   onRetryPersistence,
+  onRetrySync,
 }: WorkbenchSaveStatusProps) =>
   runtimeConnected && persistence.kind === 'persisted' && !reloadError ? (
     <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground">
@@ -149,7 +172,7 @@ export const WorkbenchSaveStatus = ({
       {draft ? '模型已暂存' : '已保存'}
     </span>
   ) : (
-    <div className="flex min-w-0 flex-wrap items-center gap-1 rounded-lg bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+    <div className="flex shrink-0 items-center gap-1 rounded-lg bg-muted px-2 py-0.5 text-[11px] whitespace-nowrap text-muted-foreground">
       <span
         role="status"
         title={
@@ -166,14 +189,17 @@ export const WorkbenchSaveStatus = ({
       >
         {!runtimeConnected
           ? 'CLI 连接中断'
-          : reloadError
-            ? '重新加载失败'
-            : persistence.kind === 'failed'
-              ? '保存失败'
-              : persistence.kind === 'conflict'
-                ? '文件已在外部更新'
-                : '正在保存…'}
+          : onRetrySync
+            ? '同步失败'
+            : reloadError
+              ? '重新加载失败'
+              : persistence.kind === 'failed'
+                ? '保存失败'
+                : persistence.kind === 'conflict'
+                  ? '文件已在外部更新'
+                  : '正在保存…'}
       </span>
+      {runtimeConnected && onRetrySync && <RetrySync retry={onRetrySync} />}
       {runtimeConnected && persistence.kind === 'failed' && (
         <Button size="xs" variant="ghost" onClick={onRetryPersistence}>
           重试保存

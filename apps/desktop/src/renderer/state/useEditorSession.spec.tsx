@@ -434,6 +434,20 @@ describe('editor live persistence', () => {
     },
   );
 
+  it('locks the current draft when a sync retry loses its workspace binding', async () => {
+    const { api, projection, hook } = await setup();
+    const before = hook.result.current.state.document;
+    api.projects.request = async () => {
+      throw Error('CLI_DISCONNECTED_RESULT_UNKNOWN');
+    };
+    await act(() => hook.result.current.refreshProjection());
+    expect(hook.result.current.state.document).toBe(before);
+    expect(hook.result.current.state.runtimeConnected).toBe(false);
+    expect(hook.result.current.state.syncFailed).toBe(false);
+    expect(projection.client.isDocumentLocked()).toBe(true);
+    expect(api.calls.flushPersistence).toEqual([]);
+  });
+
   it('keeps the current canvas when disk reload fails', async () => {
     const { api, edit, hook } = await setup();
     await edit('本地修改');
@@ -442,5 +456,6 @@ describe('editor live persistence', () => {
     await act(async () => hook.result.current.reloadFromDisk('test'));
     expect(hook.result.current.state.document).toBe(before);
     expect(hook.result.current.state.reloadError).toBe('Git 冲突标记');
+    expect(hook.result.current.state.syncFailed).toBe(false);
   });
 });

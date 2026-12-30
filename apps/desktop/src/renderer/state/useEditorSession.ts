@@ -9,6 +9,7 @@ import {
   editorPersistence,
   errorMessage,
   initialStatus,
+  lostBinding,
 } from './editorPersistence';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
@@ -52,6 +53,7 @@ export interface EditorSessionState {
   persistenceRevision: number;
   runtimeConnected: boolean;
   reloadError: string | null;
+  syncFailed: boolean;
 }
 
 export interface EditorSessionController {
@@ -101,7 +103,8 @@ export const useEditorSession = (
   }, [projection, session, project.rootPath]);
   const status = save?.context.status ?? initialStatus(projection);
   const connected = status.kind !== 'unknown';
-  const reloadError = save?.context.error ?? null;
+  const syncError = connected ? save?.context.syncError : null;
+  const reloadError = syncError ?? save?.context.error ?? null;
   const revision = session.revision();
   const flush = useCallback(
     () => actor.current?.send({ type: 'FLUSH', handle: persistenceId }),
@@ -126,8 +129,16 @@ export const useEditorSession = (
       return;
     try {
       await projection.refresh();
+      if (projection.handle !== persistenceId) return;
+      const status =
+        await window.evidenceAPI.projects.readPersistenceStatus(persistenceId);
+      if (status) current.send({ type: 'STATUS', status });
       current.send({ type: 'REFRESH', handle: persistenceId, error: null });
     } catch (error) {
+      if (lostBinding(error)) {
+        current.send({ type: 'DISCONNECT', handle: persistenceId });
+        return;
+      }
       current.send({
         type: 'REFRESH',
         handle: persistenceId,
@@ -177,6 +188,7 @@ export const useEditorSession = (
       persistenceRevision: revision,
       runtimeConnected: connected,
       reloadError,
+      syncFailed: syncError != null,
     },
     flush,
     reloadFromDisk,

@@ -57,6 +57,7 @@ export const EVIDENCE_IPC_CHANNELS = {
   projectsRemoveRecent: 'evidence:projects:remove-recent',
   projectsRevealInFinder: 'evidence:projects:reveal-in-finder',
   projectsResolveDefaultPath: 'evidence:projects:resolve-default-path',
+  openDashboard: 'evidence:project:open-dashboard',
   openEditorWindow: 'evidence:project:open-editor-window',
   openSecondEditor: 'evidence:project:open-second-editor',
   toggleWindowMaximize: 'evidence:window:toggle-maximize',
@@ -128,6 +129,7 @@ export interface EvidenceDesktopApi {
       rootPath: string;
       baseDir: string;
     }>;
+    openDashboard: () => Promise<void>;
     openEditorWindow: (rootPath: string) => Promise<void>;
     /** Read-only authoring preview; it never triggers disk sync. */
     deliveryLivePreview: (

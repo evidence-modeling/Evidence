@@ -2685,16 +2685,56 @@ describe('EditorScreen', () => {
     await waitFor(() => expect(api.calls.flushPersistence).toEqual(['editor']));
   });
 
-  it('surfaces an unreadable model tree', async () => {
-    installDesktopApi({
-      openResult: { success: false, error: 'model.json 无法解析。' },
+  it('surfaces an unreadable model tree and reopens the original project after repair', async () => {
+    const api = readyProject();
+    const detail = 'model.json 无法解析。';
+    const open = vi
+      .spyOn(api.projects, 'open')
+      .mockResolvedValueOnce({ success: false, error: detail });
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
     });
-
     render(<EditorScreen rootPath="/models/broken" />);
 
-    expect(
-      await screen.findByText('model.json 无法解析。'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('无法打开项目')).toBeVisible();
+    fireEvent.click(screen.getByText('错误详情'));
+    expect(screen.getByText(detail)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '复制详情' }));
+    expect(await screen.findByText('已复制错误详情')).toBeVisible();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(detail);
+    fireEvent.click(screen.getByRole('button', { name: '返回首页' }));
+    expect(api.calls.openDashboard).toBe(1);
+    expect(open).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: '重新打开' }));
+    await screen.findByRole('region', { name: 'AI 指令' });
+    expect(open).toHaveBeenNthCalledWith(2, '/models/broken');
+    expect(screen.queryByText('无法打开项目')).toBeNull();
+  });
+
+  it('retries failed model sync from the business toolbar without reopening or saving', async () => {
+    const api = readyProject(createDesktopStoryFixture());
+    const read = vi
+      .spyOn(api.projects, 'readPersistenceStatus')
+      .mockRejectedValueOnce(Error('状态不可用'))
+      .mockRejectedValueOnce(Error('同步仍不可用'));
+    render(<EditorScreen rootPath="/models/procurement" />);
+    const retry = await screen.findByRole('button', { name: '重试同步' });
+    expect(screen.getByText('同步失败')).toHaveAttribute('title', '状态不可用');
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(screen.getByText('同步失败')).toHaveAttribute(
+        'title',
+        '同步仍不可用',
+      ),
+    );
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByText('同步失败')).toBeNull());
+    expect(read).toHaveBeenLastCalledWith('editor');
+    expect(api.calls.open).toEqual(['/models/procurement']);
+    expect(api.calls.flushPersistence).toEqual([]);
   });
 });
 

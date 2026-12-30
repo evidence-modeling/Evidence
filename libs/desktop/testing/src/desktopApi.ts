@@ -199,6 +199,7 @@ export interface DesktopApiMock extends EvidenceDesktopApi {
     openExample: string[];
     persistence: LivePersistenceInput[];
     flushPersistence: string[];
+    openDashboard: number;
     openEditorWindow: string[];
     showOpenDialog: number;
     showCreateDialog: number;
@@ -267,6 +268,7 @@ export const installDesktopApi = ({
     openExample: [],
     persistence: [],
     flushPersistence: [],
+    openDashboard: 0,
     openEditorWindow: [],
     showOpenDialog: 0,
     showCreateDialog: 0,
@@ -720,6 +722,9 @@ export const installDesktopApi = ({
       resolveDefaultPath: async (name) => {
         const baseDir = preferences.preferences.defaultProjectsDir;
         return { rootPath: baseDir + '/' + name, baseDir };
+      },
+      openDashboard: async () => {
+        calls.openDashboard++;
       },
       openEditorWindow: async (rootPath) => {
         calls.openEditorWindow.push(rootPath);

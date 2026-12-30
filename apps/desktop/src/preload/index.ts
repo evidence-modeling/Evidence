@@ -129,6 +129,7 @@ const api: EvidenceDesktopApi = {
     removeRecent: request(WORKSPACE.projectsRemoveRecent),
     revealInFinder: request(WORKSPACE.projectsRevealInFinder),
     resolveDefaultPath: request(WORKSPACE.projectsResolveDefaultPath),
+    openDashboard: query(WORKSPACE.openDashboard),
     openEditorWindow: request(WORKSPACE.openEditorWindow),
     deliveryLivePreview: queries.preview,
     deliveryImplementationContext: queries.implementationContext,

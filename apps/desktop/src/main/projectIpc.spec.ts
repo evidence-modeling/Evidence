@@ -501,9 +501,22 @@ it('keeps a singleton dashboard and closes only the sending dashboard after a su
     await preferences.update({ closeDashboardOnOpen: true });
     await invoke(channels.openEditorWindow, dashboard.webContents, root);
     expect(dashboard.isDestroyed()).toBe(true);
-    const reopened = openOrFocusDashboardWindow();
-    expect(reopened).not.toBe(dashboard);
-    reopened.destroy();
+    const failedEditor = await openEditorWindow(root);
+    try {
+      await expect(invoke(channels.openDashboard, editor(5))).rejects.toThrow(
+        'INVALID_WORKSPACE_HANDLE',
+      );
+      const loads = mocks.loadURL.mock.calls.length;
+      await invoke(channels.openDashboard, failedEditor.webContents);
+      expect(mocks.loadURL).toHaveBeenLastCalledWith(
+        expect.stringContaining('#/dashboard'),
+      );
+      await invoke(channels.openDashboard, failedEditor.webContents);
+      expect(mocks.loadURL).toHaveBeenCalledTimes(loads + 1);
+    } finally {
+      failedEditor.destroy();
+      openOrFocusDashboardWindow().destroy();
+    }
   } finally {
     if (!dashboard.isDestroyed()) dashboard.destroy();
     vi.unstubAllGlobals();

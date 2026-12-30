@@ -15,6 +15,7 @@ type Context = Binding & {
   status: PersistenceState;
   seq: number;
   error: string | null;
+  syncError: string | null;
 };
 type Event =
   | { type: 'STATUS'; status: PersistenceStatus }
@@ -29,13 +30,13 @@ export const errorMessage = (cause: unknown) =>
 
 const unknown =
   'CLI 连接中断，未确认操作的结果未知。请核对磁盘内容后再恢复编辑。';
-const lostBinding = (cause: unknown) =>
+export const lostBinding = (cause: unknown) =>
   /CLI_DISCONNECTED|RESULT_UNKNOWN|SESSION_CLOSED|INVALID_WORKSPACE_HANDLE|INVALID_SNAPSHOT|INVALID_RECEIPT/.test(
     errorMessage(cause),
   );
 
 export async function openEditor(root: string, reload?: ReloadProjectInput) {
-  if (!root) throw Error('缺少项目路径：请从仪表盘重新打开项目。');
+  if (!root) throw Error('未提供工作区路径。');
   const projects = window.evidenceAPI.projects;
   const result = await (reload
     ? projects.open(root, reload)
@@ -183,6 +184,7 @@ export const editorPersistence = setup({
     status: initialStatus(input.projection),
     seq: -1,
     error: null,
+    syncError: null,
   }),
   initial: 'connected',
   states: {
@@ -197,7 +199,7 @@ export const editorPersistence = setup({
         },
         REFRESH: {
           guard: ({ context, event }) => context.handle === event.handle,
-          actions: assign({ error: ({ event }) => event.error }),
+          actions: assign({ syncError: ({ event }) => event.error }),
         },
         DOCUMENT: {
           actions: assign({
@@ -314,6 +316,7 @@ export const editorPersistence = setup({
               seq: -1,
               status: initialStatus(context.projection),
               error: null,
+              syncError: null,
             })),
             'unlock',
           ],

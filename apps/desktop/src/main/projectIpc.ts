@@ -14,7 +14,11 @@ import {
   getProjectExampleUrl,
   type LocalSource,
 } from '@evidence/desktop-contracts/ipc';
-import { listEditorWindows, type openEditorWindow } from './windows';
+import {
+  listEditorWindows,
+  openOrFocusDashboardWindow,
+  type openEditorWindow,
+} from './windows';
 import type { WorkspaceWindows } from './workspaceWindows';
 import type {
   CreateProjectDialogResult,
@@ -398,6 +402,21 @@ export function registerProjectIpc({
       )
         return { success: false, error: '当前窗口无法核对此工作区。' };
       return projects.inspectDisk(sender, root);
+    },
+  );
+  ipcMain.handle(
+    EVIDENCE_IPC_CHANNELS.openDashboard,
+    ({ sender, senderFrame }) => {
+      // The editor window exists even when opening its workspace failed.
+      if (
+        !senderFrame ||
+        senderFrame !== sender.mainFrame ||
+        !listEditorWindows().some(
+          (window) => !window.isDestroyed() && window.webContents === sender,
+        )
+      )
+        throw Error('INVALID_WORKSPACE_HANDLE');
+      openOrFocusDashboardWindow();
     },
   );
   ipcMain.handle(
