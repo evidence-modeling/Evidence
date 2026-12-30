@@ -145,12 +145,11 @@ const implementationCaseSchema = implementationOccurrenceSchema.extend({
   counterexample: flow.counterexample,
 });
 
-export const implementationPrefixCheckSchema =
-  planData.obligations.element.pick({
-    assertion: true,
-    origin: true,
-    requires: true,
-  });
+export const implementationPrefixCheckSchema = acceptanceObligationSchema.pick({
+  assertion: true,
+  origin: true,
+  requires: true,
+});
 export const implementationDerivedPrefixSchema =
   implementationOccurrenceSchema.extend({
     routeId: name,
@@ -236,12 +235,109 @@ const resolvedSliceSchema = z.strictObject({
   }),
 });
 
-export type ImplementationSlice = z.infer<typeof implementationSliceSchema>;
+export const implementationSliceSchema = resolvedSliceSchema.extend({
+  data: resolvedSliceSchema.shape.data.extend({
+    cases: z.array(
+      implementationCaseSchema.omit({ obligations: true }).extend({
+        checkRefs: z.array(z.int().nonnegative()),
+      }),
+    ),
+  }),
+});
+export type ImplementationSlice = z.infer<typeof resolvedSliceSchema>;
+type PublishedSlice = z.infer<typeof implementationSliceSchema>;
 export type ImplementationCase = z.infer<typeof implementationCaseSchema>;
 export type ImplementationSeed = z.infer<typeof implementationSeedSchema>;
 export type ImplementationOperation = z.infer<typeof route>;
 export type ImplementationDerivedPrefix = z.infer<typeof derivedPrefix>;
 export type ImplementationPrefixCheck = z.infer<typeof prefixCheck>;
+
+/** Intern each assertion and its origin once per card, never its execution identity. */
+export function serializeImplementationSlice({
+  kind,
+  source,
+  data,
+}: ImplementationSlice): PublishedSlice {
+  const prefixChecks = [...data.prefixChecks];
+  const indices = new Map(prefixChecks.map((check, i) => [digestOf(check), i]));
+  const cases = data.cases.map(({ obligations, ...item }) => ({
+    ...item,
+    checkRefs: obligations.map(({ assertion, origin, requires }) => {
+      const check = { assertion, origin, requires };
+      const key = digestOf(check);
+      let index = indices.get(key);
+      if (index === undefined) {
+        index = prefixChecks.length;
+        indices.set(key, index);
+        prefixChecks.push(check);
+      }
+      return index;
+    }),
+  }));
+  return { kind, source, data: { ...data, cases, prefixChecks } };
+}
+
+function resolveSlice({
+  kind,
+  source,
+  data,
+}: PublishedSlice): ImplementationSlice {
+  // Reindex by first logical use. Digest identity never depends on dictionary positions.
+  const prefixChecks: ImplementationPrefixCheck[] = [];
+  const refs = new Map<number, number>();
+  const used = new Set<number>();
+  const checkAt = (index: number) => {
+    const check = data.prefixChecks[index];
+    if (!check) throw Error(`SLICE_PREFIX_CHECKS: invalid index ${index}`);
+    used.add(index);
+    return check;
+  };
+  const derivedPrefixes = data.derivedPrefixes.map((prefix) => ({
+    ...prefix,
+    checkRefs: prefix.checkRefs.map((ref) => {
+      let index = refs.get(ref);
+      if (index === undefined) {
+        index = prefixChecks.length;
+        prefixChecks.push(checkAt(ref));
+        refs.set(ref, index);
+      }
+      return index;
+    }),
+  }));
+  const cases = data.cases.map(({ checkRefs, ...item }) => {
+    const { flowId, occurrenceId, step } = item;
+    return {
+      ...item,
+      obligations: checkRefs.map((ref) => {
+        const check = checkAt(ref);
+        return {
+          ...check,
+          flowId,
+          occurrenceId,
+          operationId: step.route.operationId,
+          obligationId: acceptanceObligationId(
+            flowId,
+            occurrenceId,
+            check.assertion,
+          ),
+        };
+      }),
+    };
+  });
+  if (
+    used.size !== data.prefixChecks.length ||
+    new Set(data.prefixChecks.map((check) => digestOf(check))).size !==
+      used.size
+  )
+    throw Error(
+      `SLICE_PREFIX_CHECKS: unused or duplicate entry in ${data.sliceKey}`,
+    );
+  return {
+    kind,
+    source,
+    data: { ...data, cases, derivedPrefixes, prefixChecks },
+  };
+}
 
 /** Resolve the exact formal obligations of a replayed prefix request. */
 export function implementationPrefixObligations(
@@ -300,7 +396,16 @@ export function validateImplementationSlice(
   input: unknown,
   commandsByEntity?: ReadonlyMap<string, readonly { operationId: string }[]>,
 ): ImplementationSlice {
-  const slice = readContract(implementationSliceSchema, input, 'SLICE_SHAPE');
+  const slice = resolveSlice(
+    readContract(implementationSliceSchema, input, 'SLICE_SHAPE'),
+  );
+  return checkImplementationSlice(slice, commandsByEntity);
+}
+
+export function checkImplementationSlice(
+  slice: ImplementationSlice,
+  commandsByEntity?: ReadonlyMap<string, readonly { operationId: string }[]>,
+) {
   const { data, source } = slice;
   if (
     data.sliceKey !== implementationSliceKey(data.identity) ||

@@ -75,7 +75,9 @@ export function readPublishedDocumentation(
   const expected =
     isRecord(status) && readOfflineDocumentationDigests(status.documentation);
   if (!isRecord(status) || !expected)
-    throw Error('未找到完整的已发布离线 API 文档。');
+    throw Error(
+      '未找到完整的已发布离线 API 文档。请在项目设置的「交付与契约」中开启「生成离线 API 文档」，或运行 evidence export --docs。',
+    );
   const modelBytes = readWorkspaceFile(root, manifest);
   const model: unknown = modelBytes && JSON.parse(modelBytes.toString('utf8'));
   const contractBytes = readWorkspaceFile(

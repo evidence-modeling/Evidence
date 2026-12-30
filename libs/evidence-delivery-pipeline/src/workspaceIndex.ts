@@ -72,7 +72,13 @@ function developmentGuide(info: DevelopmentSummary, full: boolean) {
 
 function workspaceIndex(
   hasDomainStories = false,
-  { openapi, tests, documentation, development }: NavigationScope = fullScope,
+  {
+    openapi,
+    tests,
+    documentation,
+    bruno,
+    development,
+  }: NavigationScope = fullScope,
 ) {
   if (!openapi || !tests) {
     const entries = [
@@ -90,7 +96,11 @@ function workspaceIndex(
       ...(tests
         ? [
             `- Acceptance suite: \`${indexPaths.acceptanceDir}/evidence-acceptance.json\``,
-            `- Bruno setup and assertion coverage: \`${indexPaths.acceptanceDir}/README.md\``,
+            ...(bruno
+              ? [
+                  `- Bruno setup and assertion coverage: \`${indexPaths.acceptanceDir}/README.md\``,
+                ]
+              : []),
             `- Work by responsibility: \`${implementationDir}/tasks.md\` and \`${implementationDir}/plan.json\``,
             `- API inputs, readable results and failure handling: \`${implementationDir}/interactions.md\`.`,
             `- Implementation cards: \`${implementationDir}/manifest.json\``,

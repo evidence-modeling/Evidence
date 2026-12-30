@@ -459,7 +459,12 @@ async function checkDesktopDefaults(context, editor) {
       page.waitForEvent('close'),
       page.close({ runBeforeUnload: true }),
     ]);
-    const desktop = await assertDefaultDelivery(root, testCase);
+    const inspect = async () =>
+      assertDefaultDelivery(root, {
+        ...testCase,
+        resolvedPlan: JSON.parse((await cli(root, 'inspect-plan')).stdout),
+      });
+    const desktop = await inspect();
     await cli(root, 'export', '--verify');
     await cli(root, 'export');
     assert.deepEqual(await inspect(), desktop);
@@ -1336,7 +1341,8 @@ const signed = Perform(s, agreement, {id: "signed", actor: FindRole(c, ${label(c
   const openapi = await readContract();
   assert.equal(openapi.openapi, '3.1.0');
   assert(openapi.paths['/procurements']?.post);
-  const readPlan = () => readJson(path.join(workspace, acceptancePlan));
+  const readPlan = async () =>
+    JSON.parse((await cli('inspect-plan', '--workspace', workspace)).stdout);
   const signedPlan = await readPlan();
   checkDelivery(signedPlan, openapi, storyId, [
     { ref: `${storyId}#signed`, step: issue },

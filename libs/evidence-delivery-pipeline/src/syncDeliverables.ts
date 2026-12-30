@@ -251,18 +251,19 @@ export async function planWorkspaceDeliverables(
   } = options;
   const { config, effectiveConfig } = inputs;
   const { agentsMd } = effectiveConfig.delivery;
-  const { openapi, tests, agents, github, products } = resolveExportProducts({
-    ...effectiveConfig.delivery,
-    openapi: options.openapi,
-    tests: options.tests,
-    autoSyncWithoutStories:
-      clearAcceptance &&
-      !(
-        document.stories.length ||
-        document.readStories.length ||
-        document.domainStories?.length
-      ),
-  });
+  const { openapi, tests, bruno, agents, github, products } =
+    resolveExportProducts({
+      ...effectiveConfig.delivery,
+      openapi: options.openapi,
+      tests: options.tests,
+      autoSyncWithoutStories:
+        clearAcceptance &&
+        !(
+          document.stories.length ||
+          document.readStories.length ||
+          document.domainStories?.length
+        ),
+    });
   const published = openapi
     ? releaseBaseline(workspace, document.manifest.id, verify, options.removal)
     : undefined;
@@ -394,6 +395,14 @@ export async function planWorkspaceDeliverables(
               {
                 openapi: true,
                 tests: true,
+                bruno: tests
+                  ? bruno
+                  : !!publishedInputDigests(
+                      workspace.root,
+                      document.manifest.id,
+                    )?.[
+                      `${WORKSPACE_RELATIVE_PATHS.acceptanceDir}/bruno-tool-binding.json`
+                    ],
                 documentation:
                   !!rendered?.documentationFiles ||
                   existingRelease?.documentation,
@@ -745,13 +754,25 @@ export async function commitWorkspaceDeliverables(
     ({ directory }) => directory === workspace.acceptance,
   );
   const implementationDirectory = implementationDirectoryOf(workspace);
-  if (changed.some(({ directory }) => directory === implementationDirectory))
-    checkImplementationOutput(
-      workspace,
-      implementationDirectory,
-      plan.implementationFiles!,
-      plan.modelId,
-    );
+  const implementationChanged = changed.some(
+    ({ directory }) => directory === implementationDirectory,
+  );
+  if (acceptance || implementationChanged) {
+    const previous = previousImplementation(workspace, plan.modelId);
+    if (acceptance)
+      checkAcceptanceOutput(
+        workspace,
+        acceptance.files,
+        previous?.data.products,
+      );
+    if (implementationChanged)
+      checkImplementationOutput(
+        workspace,
+        implementationDirectory,
+        plan.implementationFiles!,
+        previous,
+      );
+  }
   const files = publicationFiles(workspace, plan);
   const changedFiles = files.flatMap(({ file, content, previous }) =>
     content !== undefined &&
@@ -806,10 +827,15 @@ function checkDocumentationPlan(plan: WorkspaceDeliverablesPlan) {
     !isRecord(status) ||
     !isRecord(status.outputs) ||
     status.outputs[openApiEntry] !== digestBytes(contract) ||
-    !equalJsonData(
-      status.documentation,
-      documentationDigests(documentationFiles),
-    )
+    !!documentationFiles !== plan.effectiveConfig.delivery.docs ||
+    (documentationFiles
+      ? documentationFiles['index.html'] !==
+          offlineDocumentationPage(contract) ||
+        !equalJsonData(
+          status.documentation,
+          documentationDigests(documentationFiles),
+        )
+      : Object.hasOwn(status, 'documentation'))
   )
     throw Error(
       'DOCUMENTATION_RELEASE_MISMATCH: documentation does not match the release plan',
@@ -834,7 +860,11 @@ function checkDocumentationOutput(
   });
   // A missing file can be rebuilt. Surviving files require prior ownership or
   // an exact match with the newly projected bytes during status recovery.
-  if (diff.staleFiles.length || diff.extraFiles.length || (prior && !digests))
+  if (
+    diff.staleFiles.length ||
+    diff.extraFiles.length ||
+    (prior !== undefined && !digests)
+  )
     throw Error(
       'DOCUMENTATION_UNOWNED: preserve edited or unmanaged documentation before regenerating',
     );
@@ -941,6 +971,58 @@ function checkReleaseOutput(
     }
   }
   throw new Error(unowned);
+}
+
+const implementationUnowned =
+  'IMPLEMENTATION_OUTPUT_UNOWNED: Preserve edited or unmanaged implementation files before exporting again.';
+const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
+const ownedFile = z.object({ file: z.string(), byteDigest: digest });
+// Only digest inventory participates in retirement. No old contract is executed,
+// projected, or accepted for verification, even if its bytes were published here.
+const ownedInventory = z.object({
+  kind: z.literal('ImplementationManifest'),
+  source: z.object({ modelId: z.string() }),
+  data: z.object({
+    slices: z.array(ownedFile),
+    shared: z.record(z.string(), ownedFile),
+    products: z.record(
+      z.string(),
+      z.object({
+        base: z.enum(['implementation-root', 'acceptance-root']),
+        files: z.record(z.string(), digest),
+      }),
+    ),
+  }),
+});
+
+interface PreviousImplementation {
+  data: z.infer<typeof ownedInventory>['data'];
+  byteDigest: string;
+  manifest?: ImplementationManifest;
+}
+
+function previousImplementation(
+  workspace: Workspace,
+  modelId: string,
+): PreviousImplementation | undefined {
+  const bytes = readWorkspaceFile(
+    workspace.root,
+    path.join(implementationDirectoryOf(workspace), 'manifest.json'),
+  );
+  if (!bytes) return;
+  const raw: unknown = JSON.parse(bytes.toString('utf8'));
+  const inventory = ownedInventory.parse(raw);
+  if (inventory.source.modelId !== modelId) throw Error(implementationUnowned);
+  const sealed =
+    publishedInputDigests(workspace.root, modelId)?.[
+      `${WORKSPACE_RELATIVE_PATHS.implementationDir}/manifest.json`
+    ] === digestBytes(bytes);
+  return {
+    data: inventory.data,
+    byteDigest: implementationByteDigest(compactCanonicalJson(raw) + '\n'),
+    // Without independent publication proof, require current semantic validation.
+    manifest: sealed ? undefined : validateImplementationManifest(raw),
+  };
 }
 
 /** A missing generated asset may be rebuilt, while edits and unmanaged files are preserved. */

@@ -322,7 +322,10 @@ it('syncs the single-file release and workflow defaults using the same settings 
   expect(result.differences).toEqual([]);
   await writeFile(instructions, 'Owner only.\n');
   const bruno = path.join(workspace.acceptance, 'collection.bru');
-  const previousBruno = await readFile(bruno, 'utf8');
+  await expect(readFile(bruno)).rejects.toMatchObject({ code: 'ENOENT' });
+  await expect(lstat(workspace.documentation)).rejects.toMatchObject({
+    code: 'ENOENT',
+  });
   const config = {
     delivery: {
       githubWorkflows: true,

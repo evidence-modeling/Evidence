@@ -237,7 +237,12 @@ async function verifyRemovalAndRecovery(
   const representatives = Object.entries(defaultDeliveryAssets).flatMap(
     ([category, files]) => (category === 'workflows' ? files : files[0]),
   );
-  representatives.push(publication.examples.card, publication.examples.request);
+  representatives.push(publication.examples.card);
+  if (publication.examples.request) {
+    representatives.push(publication.examples.request);
+    for (const files of Object.values(optionalDeliveryAssets))
+      representatives.push(files[0]);
+  }
   for (const file of representatives) {
     await rm(path.join(root, file));
     const remaining = await snapshotFiles(root, '', writeMetadata);
@@ -366,7 +371,12 @@ async function smokePackagedFaults(root, installedRoot, evidence) {
   await evidence(root, 'export');
   await evidence(root, 'export', '--verify');
   assert.equal(
-    (await assertDefaultDelivery(root)).summary.model,
+    (
+      await assertDefaultDelivery(root, {
+        config: JSON.parse(await readFile(path.join(root, configFile), 'utf8')),
+        resolvedPlan: JSON.parse(await evidence(root, 'inspect-plan')),
+      })
+    ).summary.model,
     `${prior.name} (${faults.at(-1).file})`,
   );
   return observed;

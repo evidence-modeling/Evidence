@@ -135,7 +135,11 @@ it('checks Bruno handoff and runnable requests without a separate index', () => 
 
 it('refuses expanded, mixed, unknown-version and incomplete plans at the disk boundary', () => {
   const model = createAcceptanceModel();
-  const plan = compileAcceptancePlan(model, projectAcceptanceTests(model)).plan;
+  const expanded = compileAcceptancePlan(
+    model,
+    projectAcceptanceTests(model),
+  ).plan;
+  const plan = serializeAcceptancePlan(expanded);
   const indexed = { projection: plan.data, stepDefinitions: [] };
   const missingStep = structuredClone(plan);
   Reflect.deleteProperty(missingStep.data.stepDefinitions[0]!, 'provenance');
@@ -149,7 +153,12 @@ it('refuses expanded, mixed, unknown-version and incomplete plans at the disk bo
     [{ ...plan, schemaVersion: 18 }, 'Invalid plan field'],
     [missingStep, 'provenance'],
     [wrongSchema, 'Unknown response schema'],
-    [ordinalStep, 'data.flows.0.steps.0'],
+    [ordinalStep, 'Unknown step'],
+    [expanded, 'Run evidence export'],
+    [
+      { ...plan, data: { ...plan.data, obligations: [] } },
+      'Run evidence export',
+    ],
   ] as const;
   for (const [raw, error] of invalid)
     expect(() => parseSuite(JSON.stringify(raw))).toThrow(error);
@@ -302,8 +311,13 @@ it('validates and round-trips skipped derivation sources in manifest and report 
   }
   const manifest = serializeAcceptancePlan(parsed);
   for (const [changes, error] of invalid) {
-    manifest.data.skippedDerivations = [{ ...deadline, ...changes }];
-    expect(() => parseSuite(JSON.stringify(manifest))).toThrow(error);
+    const data = {
+      ...manifest.data,
+      skippedDerivations: [{ ...deadline, ...changes }],
+    };
+    expect(() => parseSuite(JSON.stringify({ ...manifest, data }))).toThrow(
+      error,
+    );
   }
 }, 45_000);
 

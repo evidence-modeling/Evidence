@@ -149,7 +149,7 @@ if (result.kind === 'compared') {
 
 | 错误 / 报错信息                                                 | 典型触发原因                                                                               | 修复方向                                                                 |
 | :-------------------------------------------------------------- | :----------------------------------------------------------------------------------------- | :----------------------------------------------------------------------- |
-| `Invalid generated acceptance suite`                            | 目录下缺少 `evidence-acceptance.json`，或清单结构不符合 Schema / 步骤捕获顺序有误          | 重新执行 `pnpm evidence export --tests` 刷新交付物                       |
+| `Invalid generated acceptance suite`                            | 目录下缺少 `evidence-acceptance.json`，或清单结构不符合 Schema / 步骤捕获顺序有误          | 重新执行 `pnpm evidence export` 刷新交付物                               |
 | `validateAsOf` / `validateTargetUrl` 抛错                       | `--as-of` 非严格 UTC `Z` 时间戳（如无效日历日期或带偏移），或 `--target` 含 query/fragment | 传入合法 UTC 时间（如 `2026-03-31T10:00:00Z`）与纯净基础 URL             |
 | `OasdiffError`                                                  | 缺少原生包、版本不匹配或比较超时                                                           | 保留可选依赖重装，或用 `EVIDENCE_OASDIFF_BIN` 指定所需版本的可执行文件   |
 | `API_MODEL_MISMATCH` / `API_DIFF_INPUT_MISMATCH`                | 两侧的模型标识不同，或一侧解析为模型、另一侧解析为 OpenAPI 契约                            | 确认模型标识相同，且两边同为模型或同为 OpenAPI 契约                      |

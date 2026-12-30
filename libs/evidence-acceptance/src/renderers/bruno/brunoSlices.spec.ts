@@ -54,6 +54,50 @@ beforeAll(async () => {
   )!.data.sliceKey;
 });
 
+it('keeps subscription delivery within budget without dropping a branch or capability', async () => {
+  const { document, snapshot, projection, deliveryPolicy } = await loadExample(
+    'column-subscription',
+  );
+  const plan = buildAcceptancePlan(
+    document,
+    projection,
+    { kind: 'workspace' },
+    deliveryPolicy,
+  );
+  const context = buildImplementationContext({
+    model: document,
+    delivery: snapshot,
+    plan,
+  });
+  const wire = serializeAcceptancePlan(plan);
+  const bytes = compactCanonicalJson(wire) + '\n';
+  expect(Buffer.byteLength(bytes)).toBeLessThanOrEqual(6_000_000);
+  const restored = validateAcceptancePlan(JSON.parse(bytes));
+  expect(summarizeCoverage(restored)).toEqual(summarizeCoverage(plan));
+  expect(restored.data.flows).toEqual(plan.data.flows);
+  const { files } = projectImplementationArtifacts({
+    model: document,
+    delivery: snapshot,
+    plan,
+  });
+  expect(Buffer.byteLength(files['plan.json']!)).toBeLessThanOrEqual(1_000_000);
+  expect(Buffer.byteLength(files['manifest.json']!)).toBeLessThanOrEqual(
+    300_000,
+  );
+  const { data } = projectBrunoImplementation(
+    plan,
+    snapshot,
+    undefined,
+    context,
+  );
+  expect(Object.keys(data.binding.data.bySlice).sort()).toEqual(
+    context.slices.map(({ data }) => data.sliceKey).sort(),
+  );
+  expect(
+    Buffer.byteLength(data.files['bruno-tool-binding.json']!),
+  ).toBeLessThanOrEqual(500_000);
+}, 45_000);
+
 it('keeps slice digests stable when unrelated global indexes change and includes prerequisite bytes', () => {
   const { binding, files } = projection.data;
   const digests = Object.fromEntries(

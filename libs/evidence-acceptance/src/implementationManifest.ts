@@ -146,16 +146,187 @@ const resolvedManifestSchema = z.strictObject({
   ]),
 });
 
-export type ImplementationManifest = z.infer<
-  typeof implementationManifestSchema
->;
+export type ImplementationManifest = z.infer<typeof resolvedManifestSchema>;
+
+const indices = z.array(z.int().nonnegative()).describe('Indices into slices');
+const lookup = z.tuple([name, location.shape.file, indices]);
+const packedData = manifestData.extend({
+  contexts: z.array(
+    manifestData.shape.contexts.element.extend({ sliceKeys: indices }),
+  ),
+  stories: z.array(lookup),
+  rules: z.array(lookup),
+  entities: z.array(
+    z.tuple([
+      name,
+      location.shape.file,
+      indices,
+      z.array(z.tuple([name, location.shape.pointer, indices])),
+    ]),
+  ),
+  slices: z.array(
+    manifestData.shape.slices.element
+      .omit({ taskIds: true, serviceTaskId: true })
+      .extend({
+        client: z.boolean(),
+        dependsOn: indices,
+        operations: z
+          .array(operationAddress.omit({ pointer: true }))
+          .nonempty(),
+      }),
+  ),
+  occurrenceIndex: packedOccurrenceIndexSchema,
+});
+export const implementationManifestSchema = resolvedManifestSchema.extend({
+  data: z.discriminatedUnion('openApiBase', [
+    packedData.extend({
+      openApiBase: z.literal('release-root'),
+      openApi: sharedFile,
+    }),
+    packedData.extend({
+      openApiBase: z.literal('model-projection'),
+      openApi: sharedFile.omit({ file: true }),
+    }),
+  ]),
+});
+type PublishedManifest = z.infer<typeof implementationManifestSchema>;
+
+export function serializeImplementationManifest({
+  kind,
+  source,
+  data,
+}: ImplementationManifest): PublishedManifest {
+  const index = new Map(data.slices.map(({ sliceKey }, i) => [sliceKey, i]));
+  const refs = (keys: string[]) =>
+    keys.map((key) => {
+      const ref = index.get(key);
+      if (ref === undefined)
+        throw Error(`IMPLEMENTATION_MANIFEST_INDEX: ${key}`);
+      return ref;
+    });
+  const row = ({
+    id,
+    source,
+    sliceKeys,
+  }: z.infer<typeof searchEntry>): z.infer<typeof lookup> => [
+    id,
+    source.file,
+    refs(sliceKeys),
+  ];
+  return {
+    kind,
+    source,
+    data: {
+      ...data,
+      contexts: data.contexts.map((item) => ({
+        ...item,
+        sliceKeys: refs(item.sliceKeys),
+      })),
+      stories: data.stories.map(row),
+      rules: data.rules.map(row),
+      entities: data.entities.map(({ id, source, sliceKeys, fields }) => [
+        id,
+        source.file,
+        refs(sliceKeys),
+        fields.map((field) => [
+          field.id,
+          field.source.pointer,
+          refs(field.sliceKeys),
+        ]),
+      ]),
+      slices: data.slices.map(
+        ({
+          taskIds,
+          serviceTaskId: _service,
+          dependsOn,
+          operations,
+          ...slice
+        }) => ({
+          ...slice,
+          client: taskIds.length === 3,
+          dependsOn: refs(dependsOn),
+          operations: operations.map(({ pointer: _pointer, ...op }) => op),
+        }),
+      ),
+      occurrenceIndex: packOccurrenceIndex(data.occurrenceIndex),
+    },
+  };
+}
+
+export function resolveImplementationManifest({
+  kind,
+  source,
+  data,
+}: PublishedManifest): ImplementationManifest {
+  const keys = (refs: number[]) =>
+    refs.map((ref) => {
+      const slice = data.slices[ref];
+      if (!slice) throw Error(`IMPLEMENTATION_MANIFEST_INDEX: ${ref}`);
+      return slice.sliceKey;
+    });
+  const row = ([id, file, refs]: z.infer<typeof lookup>) => ({
+    id,
+    source: { file, pointer: '#' },
+    sliceKeys: keys(refs),
+  });
+  return {
+    kind,
+    source,
+    data: {
+      ...data,
+      contexts: data.contexts.map((item) => ({
+        ...item,
+        sliceKeys: keys(item.sliceKeys),
+      })),
+      stories: data.stories.map(row),
+      rules: data.rules.map(row),
+      entities: data.entities.map(([id, file, refs, fields]) => ({
+        ...row([id, file, refs]),
+        fields: fields.map(([id, pointer, refs]) => ({
+          id,
+          source: { file, pointer },
+          sliceKeys: keys(refs),
+        })),
+      })),
+      slices: data.slices.map(({ client, dependsOn, operations, ...slice }) => {
+        const { sliceKey } = slice;
+        const serviceTaskId = implementationTaskId({
+          sliceKey,
+          responsibility: 'service',
+        });
+        const taskIds = [serviceTaskId];
+        if (client)
+          taskIds.push(
+            implementationTaskId({ sliceKey, responsibility: 'client' }),
+          );
+        taskIds.push(
+          implementationTaskId({ sliceKey, responsibility: 'verification' }),
+        );
+        return {
+          ...slice,
+          taskIds,
+          serviceTaskId,
+          dependsOn: keys(dependsOn),
+          operations: operations.map((op) => ({
+            ...op,
+            pointer: openApiOperationPointer(op.path, op.method),
+          })),
+        };
+      }),
+      occurrenceIndex: resolveOccurrenceIndex(data.occurrenceIndex),
+    },
+  };
+}
+
 export function validateImplementationManifest(
   input: unknown,
 ): ImplementationManifest {
-  const manifest = readContract(
-    implementationManifestSchema,
-    input,
-    'IMPLEMENTATION_MANIFEST_SHAPE',
+  const manifest = resolveImplementationManifest(
+    readContract(
+      implementationManifestSchema,
+      input,
+      'IMPLEMENTATION_MANIFEST_SHAPE',
+    ),
   );
   checkImplementationManifest(manifest);
   return manifest;

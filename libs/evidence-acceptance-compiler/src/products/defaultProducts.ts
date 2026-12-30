@@ -704,7 +704,13 @@ export function bindDefaultProduct<Args extends unknown[], Result>(
   implementationVersion = '1',
 ) {
   return (...args: Args): Result => {
-    requireDefaultProduct(phase, id, implementationId);
+    requireDefaultProduct(
+      phase,
+      id,
+      implementationId,
+      undefined,
+      implementationVersion,
+    );
     if (typeof entry !== 'function')
       throw new Error(
         `DEFAULT_PRODUCT_REGISTRATION: ${id} has no production entry`,

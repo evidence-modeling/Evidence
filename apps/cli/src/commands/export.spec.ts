@@ -850,21 +850,63 @@ it('protects acceptance edits and regenerates missing artifacts with workflows d
   ).toContain('default: 7');
 });
 
-it.each(['--bruno', '--no-bruno'])(
-  'rejects the retired %s option',
-  async (flag) => {
-    expect(await dispatch(['export', flag], context())).toBe(1);
-    expect(existsSync(paths.acceptance)).toBe(false);
-  },
-);
+it('checks explicit outputs without persisting flags and retires only untouched managed files', async () => {
+  const args = ['export', '--all'];
+  const config = readFileSync(paths.config);
+  expect(await dispatch(args, context())).toBe(0);
+  expect(await dispatch([...args, '--verify'], context())).toBe(0);
+  expect(readFileSync(paths.config)).toEqual(config);
+  const reference = path.join(paths.documentation, 'index.html');
+  const collection = path.join(paths.acceptance, 'collection.bru');
+  const before = readFileSync(reference);
+  const requests = readFileSync(collection);
+  const messages: string[] = [];
+  const ctx = {
+    ...context(),
+    stderr: (message: string) => messages.push(message),
+  };
+  expect(await dispatch(['export', '--verify'], ctx)).toBe(1);
+  expect(messages.join('\n')).toContain(
+    'EXTRA: .evidence/delivery/docs/index.html',
+  );
+  expect(messages.join('\n')).toContain(
+    'EXTRA: .evidence/acceptance/collection.bru',
+  );
+  writeFileSync(reference, 'owner edit');
+  expect(await dispatch(['export'], ctx)).toBe(1);
+  expect(readFileSync(reference, 'utf8')).toBe('owner edit');
+  expect(readFileSync(collection)).toEqual(requests);
+  writeFileSync(reference, before);
+  expect(await dispatch(['export'], ctx)).toBe(0);
+  expect(existsSync(collection)).toBe(false);
+  expect(existsSync(reference)).toBe(false);
+  expect(await dispatch(['export', '--verify'], ctx)).toBe(0);
+  expect(await dispatch([...args, '--verify'], ctx)).toBe(1);
+});
 
-it.each(['--verify', '--tests', '--openapi', '--no-github', '--agents-md'])(
-  'rejects combining --watch with %s',
-  async (flag) => {
-    expect(await dispatch(['export', '--watch', flag], context())).toBe(1);
-    expect(existsSync(paths.acceptance)).toBe(false);
-  },
-);
+it.each([
+  ['--no-bruno'],
+  ['--bruno', '--openapi'],
+  ['--docs', '--tests'],
+  ['--all', '--github-only'],
+])('rejects incompatible selections %s %s', async (...args) => {
+  expect(await dispatch(['export', ...args], context())).toBe(1);
+  expect(existsSync(paths.acceptance)).toBe(false);
+});
+
+it.each([
+  '--verify',
+  '--tests',
+  '--openapi',
+  '--no-github',
+  '--agents-md',
+  '--bruno',
+  '--docs',
+  '--all',
+])('rejects combining --watch with %s', async (flag) => {
+  expect(await dispatch(['export', '--watch', flag], context())).toBe(1);
+  expect(existsSync(paths.acceptance)).toBe(false);
+});
 
 it('records the GitHub opt-out during initialization', async () => {
   const child = path.join(root, 'no-github');

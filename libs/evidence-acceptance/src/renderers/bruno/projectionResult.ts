@@ -133,10 +133,7 @@ export function readProjectionResult(
   if (flows.length !== plan.data.flows.length)
     throw new Error('BRUNO_BINDING_OCCURRENCE: flow inventory differs');
   const tiers = new Map<AcceptanceTier, number>();
-  for (const [
-    flowIndex,
-    { entry, flowId, steps, tier },
-  ] of binding.data.flows.entries()) {
+  for (const [flowIndex, { entry, flowId, steps, tier }] of flows.entries()) {
     const expected = plan.data.flows[flowIndex]!;
     const runnable = !expected.steps.some(
       ({ idempotencyMode, raceCount }) => idempotencyMode || raceCount,

@@ -29,13 +29,13 @@ Run `evidence export` and follow `tasks.md` from `.evidence/INDEX.md`. Client im
 
 A full export or `--tests` generates the following files in eligible workspaces. Paths are relative to `.evidence/`. An `--openapi` export skips these files.
 
-| File                                      | Purpose                                                                                |
-| ----------------------------------------- | -------------------------------------------------------------------------------------- |
-| `delivery/implementation/plan.json`       | `ImplementationPlan` with tasks, implementation batches, and scenario prerequisites.   |
-| `delivery/implementation/tasks.md`        | Pick up work by batch and responsibility, then follow links to cards and interactions. |
-| `delivery/implementation/interactions.md` | Look up input ownership, actions, outcomes, and recovery by capability and occurrence. |
-| `acceptance/evidence-acceptance.json`     | Find HTTP steps, assertions and execution policy by flow and occurrence.               |
-| `acceptance/bruno-tool-binding.json`      | Find mapped requests, commands and uncovered obligations.                              |
+| File                                      | Purpose                                                                                                   |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `delivery/implementation/plan.json`       | `ImplementationPlan` with tasks, implementation batches, and obligation selectors.                        |
+| `delivery/implementation/tasks.md`        | Pick up work by batch and responsibility, then follow links to cards and interactions.                    |
+| `delivery/implementation/interactions.md` | Look up input ownership, actions, outcomes, and recovery by capability and occurrence.                    |
+| `acceptance/evidence-acceptance.json`     | Use [`inspect-plan`](../reference/cli#inspect-plan) to resolve HTTP steps, assertions and checks by flow. |
+| `acceptance/bruno-tool-binding.json`      | With `--bruno`, look up requests and coverage.                                                            |
 
 The `ImplementationManifest` at `.evidence/delivery/implementation/manifest.json` indexes cards in `data.slices` and records product paths, their resolution bases, and byte digests in `data.products`. Find a card by `sliceKey`, operation ID, or HTTP method and path. Resolve `file` from the implementation directory. Each card embeds its interaction specification in `data.interactions`. Use `protocol.json` for shared request, error and HAL conventions, `domain-resources.json` for seed and lookup requirements, and `triage.json` for failure diagnosis.
 

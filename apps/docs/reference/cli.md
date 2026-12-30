@@ -36,7 +36,9 @@ covers:
 | `story`                | `--system`、`--flow <id>`、`--format markdown\|json\|text`、`--export`、`--compact` | 离线查看业务故事或系统故事、操作绑定与回放结果。                      |
 | `test`                 | 详见 [`test`](#test)                                                                | 对运行中的服务执行已发布的验收计划。                                  |
 | `verify <stage>`       | 详见 [`verify`](#verify)                                                            | 运行正式验证并写出适用的报告。                                        |
-| `export`               | 详见 [`export`](#export)                                                            | 生成或逐字节校验发布契约、离线文档、实现卡和验收产物。                |
+| `export`               | 详见 [`export`](#export)                                                            | 生成或逐字节校验发布契约、实现卡、验收计划及所选产物。                |
+| `inspect-plan`         | `--flow <id>`（可重复）、`--summary`、`--input -`                                   | [展开已发布的验收计划](#inspect-plan)，输出 JSON。                    |
+| `handoff`              | `<sliceKey> --out <新目录>`                                                         | 从已发布的 Bruno 集合中[交接单项能力](../how-to/ai-coding-workflow)。 |
 | `mock`                 | `--flow <id>`、`--port <number>`                                                    | 在回环地址上[回放已发布流程](#mock)。                                 |
 | `render`               | 详见 [`render`](#render)                                                            | 仅从发布 JSON 或指定阶段的报告 JSON 离线重建 Markdown。               |
 | `context <capability>` | 详见 [`context`](#context)                                                          | 从已保存的模型查询单项能力。                                          |
@@ -179,14 +181,17 @@ evidence export
 evidence export --verify
 ```
 
-| 参数                                         | 作用                                                                                                          |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `--verify`                                   | 只读校验模式：在内存中重新投影并与已提交交付物逐字节比对，有缺失、差异或工作流过期时退出码为 `1`。            |
-| `--strict`                                   | 与 `--verify` 一起使用，另要求所有业务假设已确认；有待确认项时列出编号、影响与所属故事并退出 `1`。            |
-| `--openapi` / `--tests`                      | 分别选择发布或验收范围，默认同时导出。                                                                        |
-| `--agents-md` / `--no-agents-md`             | 启用或跳过同步与校验根目录 Agent 文件中的 Evidence 区块（默认启用）。                                         |
-| `--github` / `--no-github` / `--github-only` | 启用或跳过受管工作流。`--github-only` 仅生成或校验工作流。                                                    |
-| `--watch`                                    | 持续自动同步唯一一套 OpenAPI 与完整验收产物，使用工作区设置；不可与其他导出范围、配置覆盖或 `--verify` 组合。 |
+| 参数                                         | 作用                                                                                                 |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `--verify`                                   | 只读校验模式：在内存中重新投影并与已提交交付物逐字节比对，有缺失、差异或工作流过期时退出码为 `1`。   |
+| `--strict`                                   | 与 `--verify` 一起使用，另要求所有业务假设已确认；有待确认项时列出编号、影响与所属故事并退出 `1`。   |
+| `--openapi` / `--tests`                      | 分别选择发布或验收范围，默认同时导出。                                                               |
+| `--docs`                                     | 随发布契约生成离线 Scalar 文档及本地资源。                                                           |
+| `--bruno`                                    | 随验收计划生成 Bruno 请求集合、映射与交接说明。                                                      |
+| `--all`                                      | 同时启用 `--docs` 和 `--bruno`，不改变 `delivery.development` 的选择。                               |
+| `--agents-md` / `--no-agents-md`             | 启用或跳过同步与校验根目录 Agent 文件中的 Evidence 区块（默认启用）。                                |
+| `--github` / `--no-github` / `--github-only` | 启用或跳过受管工作流。`--github-only` 仅生成或校验工作流。                                           |
+| `--watch`                                    | 持续自动同步OpenAPI 与所选验收产物，使用工作区设置；不可与其他导出范围、配置覆盖或 `--verify` 组合。 |
 
 默认导出包括自包含 OpenAPI、故事报告、能力卡、实现任务、紧凑 HTTP 验收计划和三个受管 GitHub Actions 工作流。`--openapi` 只选发布范围（契约和故事报告），可加 `--docs`。`--tests` 只选实现和验收范围（含 `delivery/implementation/` 下的 `plan.json`、`tasks.md`、`interactions.md` 和 `acceptance/` 下的计划），可加 `--bruno`。不指定范围时同时导出两者。运行 `evidence test` 无需 Scalar 或 Bruno。
 

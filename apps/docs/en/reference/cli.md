@@ -29,29 +29,31 @@ Examples use an installed CLI. Run each command from the workspace root or pass 
 
 ## Command Summary
 
-| Command                | Key Options                                                                          | Purpose                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `init`                 | `--name <name>`, `--no-github`                                                       | Initialize `.evidence/` in an existing directory (fails if already initialized).                |
-| `check`                | `--scope <id>` (repeatable), `--json`, `--strict`                                    | Run in-memory static model consistency and scoped responsibility checks.                        |
-| `story`                | `--system`, `--flow <id>`, `--format markdown\|json\|text`, `--export`, `--compact`  | Inspect business or system stories, operation bindings and offline replay results.              |
-| `test`                 | See [`test`](#test)                                                                  | Execute the published acceptance plan against `--target`.                                       |
-| `verify <stage>`       | See [`verify`](#verify)                                                              | Run formal verification and write applicable reports.                                           |
-| `export`               | See [`export`](#export)                                                              | Generate or byte-verify the published contract, offline reference, cards and acceptance assets. |
-| `mock`                 | `--flow <id>`, `--port <number>`                                                     | [Replay one published flow](#mock) on the loopback interface.                                   |
-| `render`               | See [`render`](#render)                                                              | Rebuild Markdown offline from publication JSON or a single report JSON file.                    |
-| `context <capability>` | See [`context`](#context)                                                            | Query one capability against the saved model.                                                   |
-| `impact`               | `--baseline-workspace <dir>`                                                         | Compare implementation and regression scope across saved models.                                |
-| `diff <base> <target>` | `--format markdown\|json`                                                            | Compare two workspaces or OpenAPI specs using pinned `oasdiff`.                                 |
-| `compile`              | `--compact`                                                                          | Check and write `.evidence/derived/model.json`.                                                 |
-| `inspect`              | `--json` / `--digest`                                                                | Print model name and entity, relationship, and rule counts.                                     |
-| `lineage`              | `--compact`                                                                          | Write `.evidence/derived/lineage.json` attribute provenance report.                             |
-| `model apply`          | `--input <file>` `--if-digest <sha>` `--json`                                        | Apply a single operator or a JSON batch and print receipts.                                     |
-| `assumption resolve`   | `--input <file>` `--if-digest <sha>` `--json`                                        | Record decisions about pending assumptions.                                                     |
-| `story simulate`       | `--flow <id>` `--step <ref>`, optional `--system`, `--trigger <id>`, `--json`        | List available hypotheses or simulate one for this step occurrence.                             |
-| `agent`                | `exec --prompt <text>`, optional `--edit`, `--flow`, `--step`, `--json`              | Run a short modeling task, read-only by default.                                                |
-| `workbench`            | `ask`, `preview`, `apply`, `replay`, `what-if`, `verify`                             | Use the modeling workbench from the terminal.                                                   |
-| `mcp`                  | `--stdio`, with `--workspace <dir>` (optional `--edit`, `--flow <id>`) or `--bridge` | Serve an independent workspace or connect read-only to an authorized desktop session.           |
-| `app-server`           | `--stdio`                                                                            | Serve paired desktop JSON-RPC over local pipes.                                                 |
+| Command                | Key Options                                                                          | Purpose                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `init`                 | `--name <name>`, `--no-github`                                                       | Initialize `.evidence/` in an existing directory (fails if already initialized).           |
+| `check`                | `--scope <id>` (repeatable), `--json`, `--strict`                                    | Run in-memory static model consistency and scoped responsibility checks.                   |
+| `story`                | `--system`, `--flow <id>`, `--format markdown\|json\|text`, `--export`, `--compact`  | Inspect business or system stories, operation bindings and offline replay results.         |
+| `test`                 | See [`test`](#test)                                                                  | Execute the published acceptance plan against `--target`.                                  |
+| `verify <stage>`       | See [`verify`](#verify)                                                              | Run formal verification and write applicable reports.                                      |
+| `export`               | See [`export`](#export)                                                              | Generate or byte-verify the published contract, cards, HTTP plan and selected outputs.     |
+| `inspect-plan`         | `--flow <id>` (repeatable), `--summary`, `--input -`                                 | [Resolve a published plan](#inspect-plan) and print JSON.                                  |
+| `handoff`              | `<sliceKey> --out <new-directory>`                                                   | [Hand off one capability](../how-to/ai-coding-workflow) from a published Bruno collection. |
+| `mock`                 | `--flow <id>`, `--port <number>`                                                     | [Replay one published flow](#mock) on the loopback interface.                              |
+| `render`               | See [`render`](#render)                                                              | Rebuild Markdown offline from publication JSON or a single report JSON file.               |
+| `context <capability>` | See [`context`](#context)                                                            | Query one capability against the saved model.                                              |
+| `impact`               | `--baseline-workspace <dir>`                                                         | Compare implementation and regression scope across saved models.                           |
+| `diff <base> <target>` | `--format markdown\|json`                                                            | Compare two workspaces or OpenAPI specs using pinned `oasdiff`.                            |
+| `compile`              | `--compact`                                                                          | Check and write `.evidence/derived/model.json`.                                            |
+| `inspect`              | `--json` / `--digest`                                                                | Print model name and entity, relationship, and rule counts.                                |
+| `lineage`              | `--compact`                                                                          | Write `.evidence/derived/lineage.json` attribute provenance report.                        |
+| `model apply`          | `--input <file>` `--if-digest <sha>` `--json`                                        | Apply a single operator or a JSON batch and print receipts.                                |
+| `assumption resolve`   | `--input <file>` `--if-digest <sha>` `--json`                                        | Record decisions about pending assumptions.                                                |
+| `story simulate`       | `--flow <id>` `--step <ref>`, optional `--system`, `--trigger <id>`, `--json`        | List available hypotheses or simulate one for this step occurrence.                        |
+| `agent`                | `exec --prompt <text>`, optional `--edit`, `--flow`, `--step`, `--json`              | Run a short modeling task, read-only by default.                                           |
+| `workbench`            | `ask`, `preview`, `apply`, `replay`, `what-if`, `verify`                             | Use the modeling workbench from the terminal.                                              |
+| `mcp`                  | `--stdio`, with `--workspace <dir>` (optional `--edit`, `--flow <id>`) or `--bridge` | Serve an independent workspace or connect read-only to an authorized desktop session.      |
+| `app-server`           | `--stdio`                                                                            | Serve paired desktop JSON-RPC over local pipes.                                            |
 
 ## Editing a saved workspace
 
@@ -179,14 +181,17 @@ evidence export
 evidence export --verify
 ```
 
-| Flag                                         | Effect                                                                                                                                                                              |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--verify`                                   | Read-only byte comparison against committed deliverables; exits `1` on missing, stale, or modified files.                                                                           |
-| `--strict`                                   | Use with `--verify` to also require no pending business assumptions. Lists pending IDs, impacts and stories and exits `1`.                                                          |
-| `--openapi` / `--tests`                      | Select the release or acceptance scope. By default export both.                                                                                                                     |
-| `--agents-md` / `--no-agents-md`             | Enable or skip synchronizing and verifying the Evidence sections in root agent files (enabled by default).                                                                          |
-| `--github` / `--no-github` / `--github-only` | Enable or skip managed workflows. Use `--github-only` to generate or verify workflows alone.                                                                                        |
-| `--watch`                                    | Continuously sync the single OpenAPI contract and all acceptance artifacts using workspace settings; cannot combine with output selections, configuration overrides, or `--verify`. |
+| Flag                                         | Effect                                                                                                                                                               |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--verify`                                   | Read-only byte comparison against committed deliverables; exits `1` on missing, stale, or modified files.                                                            |
+| `--strict`                                   | Use with `--verify` to also require no pending business assumptions. Lists pending IDs, impacts and stories and exits `1`.                                           |
+| `--openapi` / `--tests`                      | Select the release or acceptance scope. By default export both.                                                                                                      |
+| `--docs`                                     | Include the offline Scalar reference and local assets with the release.                                                                                              |
+| `--bruno`                                    | Include the Bruno collection, mapping and handoff notes with acceptance.                                                                                             |
+| `--all`                                      | Enable both `--docs` and `--bruno`. This does not change `delivery.development` selections.                                                                          |
+| `--agents-md` / `--no-agents-md`             | Enable or skip synchronizing and verifying the Evidence sections in root agent files (enabled by default).                                                           |
+| `--github` / `--no-github` / `--github-only` | Enable or skip managed workflows. Use `--github-only` to generate or verify workflows alone.                                                                         |
+| `--watch`                                    | Continuously sync OpenAPI and selected acceptance artifacts using workspace settings; cannot combine with output selections, configuration overrides, or `--verify`. |
 
 The standard export includes self-contained OpenAPI, story reports, capability cards, implementation tasks, a compact HTTP plan and three managed GitHub Actions workflows. `--openapi` selects the release scope (contract and story reports); add `--docs` for Scalar. `--tests` selects implementation and acceptance, including `plan.json`, `tasks.md` and `interactions.md` under `delivery/implementation/` and the plan under `acceptance/`; add `--bruno` for replay. With no scope flags, both scopes are selected. `evidence test` needs neither Scalar nor Bruno.
 

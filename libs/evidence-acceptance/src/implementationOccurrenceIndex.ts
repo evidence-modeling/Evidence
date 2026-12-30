@@ -51,6 +51,84 @@ export const implementationOccurrenceIndexSchema = z.strictObject({
 });
 type OccurrenceIndex = z.infer<typeof implementationOccurrenceIndexSchema>;
 
+export const packedOccurrenceIndexSchema =
+  implementationOccurrenceIndexSchema.extend({
+    suffixes: names,
+    obligationSets: z.array(z.array(index)),
+    steps: z.array(step),
+    flows: z.array(flow.extend({ steps: z.array(index).nonempty() })),
+  });
+type PackedIndex = z.infer<typeof packedOccurrenceIndexSchema>;
+
+export function packOccurrenceIndex(data: OccurrenceIndex): PackedIndex {
+  const suffixes = [...new Set(data.obligationSets.flat())];
+  const ids = new Map(suffixes.map((value, i) => [value, i]));
+  const steps: PackedIndex['steps'] = [];
+  const refs = new Map<string, number>();
+  return {
+    ...data,
+    suffixes,
+    obligationSets: data.obligationSets.map((set) =>
+      set.map((s) => ids.get(s)!),
+    ),
+    steps,
+    flows: data.flows.map(({ id, steps: rows }) => ({
+      id,
+      steps: rows.map((row) => {
+        const key = row.join(':');
+        let ref = refs.get(key);
+        if (ref === undefined) {
+          ref = steps.length;
+          refs.set(key, ref);
+          steps.push(row);
+        }
+        return ref;
+      }),
+    })),
+  };
+}
+
+export function resolveOccurrenceIndex({
+  suffixes,
+  steps,
+  flows,
+  obligationSets,
+  ...data
+}: PackedIndex): OccurrenceIndex {
+  const usedSteps = new Set<number>();
+  const usedSuffixes = new Set<number>();
+  const resolved = {
+    ...data,
+    obligationSets: obligationSets.map((set) =>
+      set.map((ref) => {
+        if (ref >= suffixes.length)
+          throw Error('IMPLEMENTATION_MANIFEST_OCCURRENCE: missing suffix');
+        usedSuffixes.add(ref);
+        return suffixes[ref]!;
+      }),
+    ),
+    flows: flows.map(({ id, steps: refs }) => ({
+      id,
+      steps: refs.map((ref) => {
+        if (ref >= steps.length)
+          throw Error('IMPLEMENTATION_MANIFEST_OCCURRENCE: missing step');
+        usedSteps.add(ref);
+        return steps[ref]!;
+      }),
+    })),
+  };
+  if (
+    usedSteps.size !== steps.length ||
+    usedSuffixes.size !== suffixes.length ||
+    new Set(suffixes).size !== suffixes.length ||
+    new Set(steps.map((row) => row.join(':'))).size !== steps.length
+  )
+    throw Error(
+      'IMPLEMENTATION_MANIFEST_OCCURRENCE: unused or duplicate entry',
+    );
+  return resolved;
+}
+
 function* sliceOccurrences(data: ImplementationSlice['data']) {
   for (const instance of data.cases)
     yield {

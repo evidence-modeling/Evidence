@@ -86,6 +86,13 @@ export const defaultDeliveryCases = [
     },
   },
   { id: 'new-valid-model', authoredFlow: 'whole-shipment' },
+  {
+    id: 'optional-products',
+    authoredFlow: 'payment',
+    config: {
+      delivery: { bruno: true, docs: true, auth: { scheme: 'header' } },
+    },
+  },
 ];
 
 export const modelManifest = '.evidence/model/model.json';
@@ -225,6 +232,10 @@ export async function assertDefaultDelivery(
   root,
   { workflows = true, agents = true, authoredFlow, config, resolvedPlan },
 ) {
+  const optional = config?.delivery?.bruno && config.delivery.docs;
+  const assets = optional
+    ? { ...defaultDeliveryAssets, ...optionalDeliveryAssets }
+    : defaultDeliveryAssets;
   const files = {};
   const read = async (file, text = true) => {
     const known = Object.hasOwn(files, file);
@@ -288,15 +299,27 @@ export async function assertDefaultDelivery(
   assert(!Object.hasOwn(wire.data, 'obligations'));
   const manifest = await json(`${implementation}/manifest.json`);
   assert.deepEqual(manifest.source, planSource);
-  assert.equal(binding.planDigest, manifest.data.planDigest);
-  assert.equal(binding.environmentFile, 'environments/test.bru');
-  assert(binding.environmentPlaceholders.includes('host'));
-  const environment = await read(`${acceptance}/environments/test.bru`);
-  assert.match(environment, /\bhost\s*:/);
-  assert.match(
-    await read(`${acceptance}/README.md`),
-    /official Bruno CLI 4\.3\.0/,
-  );
+  let binding;
+  if (optional) {
+    const published = await json(brunoBinding);
+    binding = published.data;
+    const bindingSource = published.source;
+    assert.deepEqual(bindingSource, planSource);
+    assert.equal(binding.planDigest, manifest.data.planDigest);
+    assert.equal(binding.environmentFile, 'environments/test.bru');
+    assert(binding.environmentPlaceholders.includes('host'));
+    const environment = await read(`${acceptance}/environments/test.bru`);
+    assert.match(environment, /\bhost\s*:/);
+    assert.match(
+      await read(`${acceptance}/README.md`),
+      /official Bruno CLI 4\.3\.0/,
+    );
+  } else {
+    assert(!manifest.data.products['bruno.collection']);
+    await assert.rejects(lstat(path.join(root, docs, 'index.html')), {
+      code: 'ENOENT',
+    });
+  }
   assert(
     plan.flows.some(
       ({ origin, id }) =>
@@ -333,24 +356,53 @@ export async function assertDefaultDelivery(
         steps.map(({ occurrenceId }) => occurrenceId),
         plan.flows[flowIndex].steps.map(({ occurrenceId }) => occurrenceId),
       );
-      const native = expected.filter(
-        (id) =>
-          flow.entry.status === 'native-only' ||
-          obligations[id].requires.some((capability) =>
-            [
-              'response.poll',
-              'response.schema',
-              'response.location',
-              'response.identity',
-            ].includes(capability),
-          ),
-      );
-      assert.deepEqual(
-        step.unsupported.toSorted(),
-        native.map((id) => id.slice(prefix.length)).sort(),
-        `Native-only obligation coverage: ${key}`,
-      );
-      byOccurrence.delete(key);
+      if (flow.entry.status === 'available') {
+        await read(
+          within(acceptance, flow.entry.folder + '/folder.bru'),
+          false,
+        );
+        for (const name of steps.flatMap((step) => step.requestFiles)) {
+          const file = within(acceptance, `${flow.entry.folder}/${name}`);
+          await read(file, false);
+          request ??= file;
+        }
+      }
+      for (const step of steps) {
+        const key = JSON.stringify([flow.flowId, step.occurrenceId]);
+        const prefix = `${encodeURIComponent(flow.flowId)}/${encodeURIComponent(step.occurrenceId)}/`;
+        const expected = byOccurrence.get(key) ?? [];
+        assert.deepEqual(
+          binding.coverage[step.coverage].obligations.toSorted(),
+          expected
+            .map((id) => {
+              assert(
+                id.startsWith(prefix),
+                `Invalid obligation identity: ${id}`,
+              );
+              return id.slice(prefix.length);
+            })
+            .sort(),
+          `Bruno obligation coverage: ${key}`,
+        );
+        const native = expected.filter(
+          (id) =>
+            flow.entry.status === 'native-only' ||
+            obligations[id].requires.some((capability) =>
+              [
+                'response.poll',
+                'response.schema',
+                'response.location',
+                'response.identity',
+              ].includes(capability),
+            ),
+        );
+        assert.deepEqual(
+          binding.coverage[step.coverage].unsupported.toSorted(),
+          native.map((id) => id.slice(prefix.length)).sort(),
+          `Native-only obligation coverage: ${key}`,
+        );
+        unmatched.delete(key);
+      }
     }
     assert.equal(
       unmatched.size,
@@ -383,31 +435,35 @@ export async function assertDefaultDelivery(
         operation.path,
       ]);
     }
-    const bound = binding.bySlice[slice.sliceKey];
-    assert.equal(
-      bound.cases.length,
-      document.data.cases.length,
-      slice.sliceKey,
-    );
-    for (const [index, item] of document.data.cases.entries()) {
-      const [flowIndex, stepIndex] = bound.cases[index].binding;
-      const flow = binding.flows[flowIndex];
-      const step = flow?.steps[stepIndex];
-      const pair = [item.flowId, item.occurrenceId];
-      assert.deepEqual(
-        [flow?.flowId, step?.occurrenceId],
-        pair,
+    const bound = binding?.bySlice[slice.sliceKey];
+    if (bound)
+      assert.equal(
+        bound.cases.length,
+        document.data.cases.length,
         slice.sliceKey,
       );
-      if (flow.entry.status === 'available') {
-        const file = flow.entry.requestFiles[step.requestCount - 1];
-        const command = bound.prefixCommands[JSON.stringify(pair)];
-        assert(
-          file &&
-            command?.includes(flow.entry.folder) &&
-            command.includes(`/${file}`),
-          `Missing Bruno prefix command for ${pair.join('/')}`,
+    for (const [index, item] of document.data.cases.entries()) {
+      if (bound) {
+        const [flowIndex, stepIndex] = bound.cases[index].binding;
+        const flow = binding.flows[flowIndex];
+        const step = binding.steps[flow.steps[stepIndex]];
+        const pair = [item.flowId, item.occurrenceId];
+        assert.deepEqual(
+          [flow.flowId, step.occurrenceId],
+          pair,
+          slice.sliceKey,
         );
+        if (flow.entry.status === 'available') {
+          const prefix = flow.steps
+            .slice(0, stepIndex + 1)
+            .flatMap((ref) => binding.steps[ref].requestFiles);
+          assert.equal(prefix.length, step.requestCount, pair.join('/'));
+          assert(
+            prefix.every(
+              (name) => files[[acceptance, flow.entry.folder, name].join('/')],
+            ),
+          );
+        }
       }
       const key = JSON.stringify([item.flowId, item.occurrenceId]);
       const expected = byOccurrence.get(key) ?? [];
@@ -432,6 +488,8 @@ export async function assertDefaultDelivery(
   const digestsFile = `${acceptance}/evidence-output-digests.json`;
   const acceptanceFiles = await snapshotFiles(root, acceptance);
   delete acceptanceFiles[digestsFile];
+  if (!optional)
+    assert.deepEqual(Object.keys(acceptanceFiles), [acceptancePlan]);
   const expectedAcceptanceFiles = Object.fromEntries(
     Object.entries(await json(digestsFile)).map(([file, digest]) => [
       within(acceptance, file),
@@ -458,7 +516,12 @@ export async function assertDefaultDelivery(
   );
 
   const index = await read('.evidence/INDEX.md');
-  for (const file of navigation)
+  const selectedNavigation = optional
+    ? [...navigation, ...optionalNavigation]
+    : navigation;
+  if (!optional)
+    for (const file of optionalNavigation) assert(!index.includes(file));
+  for (const file of selectedNavigation)
     assert(index.includes(file), `Workspace index is missing ${file}`);
   if (agents) assert((await read('AGENTS.md')).includes('.evidence/INDEX.md'));
   assert.match(await read(`${implementation}/tasks.md`), /\bslices\//);

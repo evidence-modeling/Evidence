@@ -333,6 +333,11 @@ export function buildImplementationContext({
       derivation,
       counterexample,
     } = flow;
+    // Consume a single flow at a time; replay checks are interned before the next flow.
+    const obligationGroups = Map.groupBy(
+      iterateObligations(plan, { flowId }),
+      (item) => item.occurrenceId,
+    );
     const negativeOf = implementationNegativeSource(flow);
     const failure =
       negativeOf &&

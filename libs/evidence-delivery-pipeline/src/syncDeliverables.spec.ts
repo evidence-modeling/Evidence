@@ -181,6 +181,46 @@ it('detects a missing capability card and rebuilds the implementation tree from 
   await expect(readFile(brunoPath)).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
+it('retires obsolete implementation formats only when the prior publication owns the surviving bytes', async () => {
+  const { document } = await readFixture();
+  const previous = await planWorkspaceDeliverables(workspace, document, {
+    overrides: { bruno: true, docs: true },
+  });
+  await commitWorkspaceDeliverables(workspace, previous);
+  const directory = path.join(workspace.delivery, 'implementation');
+  const manifest = JSON.parse(previous.implementationFiles!['manifest.json']!);
+  // No consumer may need to decode the superseded operation index for cleanup.
+  manifest.data.occurrenceIndex = { obsolete: true };
+  const bytes = compactCanonicalJson(manifest) + '\n';
+  await writeFile(path.join(directory, 'manifest.json'), bytes);
+  const publication = JSON.parse(previous.markdownManifest!);
+  publication.data.inputs[
+    `${WORKSPACE_RELATIVE_PATHS.implementationDir}/manifest.json`
+  ] = digestBytes(bytes);
+  publication.digest = digestBytes(compactCanonicalJson(publication.data));
+  await writeFile(
+    path.join(workspace.evidence, 'markdown.json'),
+    compactCanonicalJson(publication) + '\n',
+  );
+  const next = await planWorkspaceDeliverables(workspace, document, {});
+  const taskFile = path.join(directory, 'tasks.md');
+  await writeFile(taskFile, 'Local changes');
+  await expect(commitWorkspaceDeliverables(workspace, next)).rejects.toThrow(
+    'IMPLEMENTATION_OUTPUT_UNOWNED',
+  );
+  expect(await readFile(taskFile, 'utf8')).toBe('Local changes');
+  expect(
+    await readFile(path.join(workspace.acceptance, 'collection.bru'), 'utf8'),
+  ).toBe(previous.acceptanceFiles!['collection.bru']);
+  await writeFile(taskFile, previous.implementationFiles!['tasks.md']!);
+  await commitWorkspaceDeliverables(workspace, next);
+  expect(verifyWorkspaceDeliverables(workspace, next)).toEqual([]);
+  expect((await readdir(workspace.acceptance)).sort()).toEqual([
+    'evidence-acceptance.json',
+    'evidence-output-digests.json',
+  ]);
+});
+
 it.each(['business data', 'verification inputs'] as const)(
   'preserves modified %s even when the old manifest repeats its new byte digest',
   async (change) => {

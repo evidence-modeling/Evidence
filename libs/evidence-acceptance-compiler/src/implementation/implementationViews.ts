@@ -350,8 +350,10 @@ export function implementationView(
     if (task.responsibility === 'client')
       return task.interactionRefs.some((ref) => interactionIds.has(ref));
     return (
-      includesOperation ||
-      task.interactionRefs.some((ref) => interactionIds.has(ref))
+      task.operationRefs.some(matchesOperation) ||
+      (prefixOccurrence !== undefined &&
+        routeId === 'api.root' &&
+        task.responsibility === 'verification')
     );
   });
 
@@ -374,9 +376,19 @@ export function implementationView(
   const cardInteractionIds = new Set(
     data.interactions.map(({ interactionId }) => interactionId),
   );
-  for (const { obligationRefs } of cardTasks)
-    for (const { obligationId } of obligationRefs)
-      knownOccurrenceRefs.add(obligationId);
+  // Only gap references need classification; unrelated prefixes need not be expanded.
+  for (const { gaps } of [plan, ...cardTasks]) {
+    for (const { refs } of gaps) {
+      for (const ref of refs) {
+        const owner = acceptanceObligationOccurrence(ref);
+        if (
+          owner &&
+          knownOccurrenceRefs.has(implementationOccurrenceKey(owner))
+        )
+          knownOccurrenceRefs.add(ref);
+      }
+    }
+  }
   const matchesGap = gapFilter([
     {
       known: knownOccurrenceRefs,

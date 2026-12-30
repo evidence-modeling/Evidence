@@ -4,9 +4,7 @@ import {
   generateContractSchema,
   readContract,
 } from '@evidence/schema';
-import {
-  implementationSliceKeySchema,
-} from './implementationIdentity.js';
+import { implementationSliceKeySchema } from './implementationIdentity.js';
 import {
   implementationResponsibilities,
   implementationTaskId,
@@ -34,10 +32,9 @@ export const implementationTaskSchema = z.strictObject({
   operationRefs: refs,
   interactionRefs: z.array(interactionIdSchema),
   requires: z.array(implementationTaskIdSchema),
-  scenarioPrerequisites: z.array(implementationScenarioPrerequisiteSchema),
-  resources: refs,
-  completionCriteria: refs,
-  obligationRefs: z.array(implementationObligationRefSchema),
+  obligationSelector: z
+    .strictObject({ sliceKey: implementationSliceKeySchema })
+    .optional(),
   gaps: z.array(implementationGapSchema),
 });
 export type ImplementationTask = z.infer<typeof implementationTaskSchema>;
@@ -110,8 +107,7 @@ export function validateImplementationPlan(input: unknown): ImplementationPlan {
       );
     if (
       responsibility !== 'client' &&
-      !obligationRefs.length &&
-      !task.gaps.length
+      obligationSelector?.sliceKey !== task.sliceKey
     )
       throw new Error(
         `${referenceCode}: invalid HTTP obligation selector in ${taskId}`,
@@ -140,6 +136,22 @@ export function validateImplementationPlan(input: unknown): ImplementationPlan {
   }
   if (!hasVerification && !data.gaps.length)
     throw new Error(`${referenceCode}: no HTTP verification or business gaps`);
+  const clientSlices = new Set(
+    data.interactions.map(({ sliceKey }) => sliceKey),
+  );
+  for (const sliceKey of slices) {
+    for (const responsibility of implementationResponsibilities) {
+      const expected =
+        responsibility !== 'client' || clientSlices.has(sliceKey);
+      if (
+        tasks.has(implementationTaskId({ sliceKey, responsibility })) !==
+        expected
+      )
+        throw new Error(
+          `${referenceCode}: invalid ${responsibility} assignment for ${sliceKey}`,
+        );
+    }
+  }
   const batches = new Set<string>();
   const batchByTask = new Map<string, number>();
   for (const [

@@ -204,17 +204,9 @@ function availableView(
         operationRefs: [target.operationId],
         interactionRefs: [interactionId],
         requires: [],
-        scenarioPrerequisites: [],
-        resources: [],
-        completionCriteria: [
-          responsibility === 'verification'
-            ? 'http-status-submit'
-            : target.operationId,
-        ],
-        obligationRefs:
-          responsibility === 'client'
-            ? []
-            : [{ kind: 'acceptance', obligationId: 'http-status-submit' }],
+        ...(responsibility !== 'client' && {
+          obligationSelector: { sliceKey },
+        }),
         gaps: [],
       },
     ],

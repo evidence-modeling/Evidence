@@ -21,7 +21,10 @@ export function readWorkspaceDeliverableInputs(
 
 export interface ResolveEffectiveConfigOptions {
   readonly overrides?: Partial<
-    Pick<WorkspaceDeliveryConfig, 'agentsMd' | 'githubWorkflows'>
+    Pick<
+      WorkspaceDeliveryConfig,
+      'agentsMd' | 'githubWorkflows' | 'bruno' | 'docs'
+    >
   >;
 }
 

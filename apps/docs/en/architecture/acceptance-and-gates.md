@@ -50,7 +50,7 @@ The published plan shares operations, assertion sets, steps and flow prefixes. A
 | Boundary       | Details                                                                                                                                                                                                             |
 | :------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Inputs**     | Validated `DomainModelDocument`, projected `DeliveryRoute[]` and OpenAPI 3.1 spec, `--target <url>` test service base URL (plus optional `--baseline-workspace` and `--stub-map`).                                  |
-| **Outputs**    | HTTP acceptance plan, capability cards and task plan, offline handoff guides, Bruno collection, three managed workflows, verification reports and `oasdiff` output.                                                 |
+| **Outputs**    | HTTP acceptance plan, capability cards and task plan, handoff guides, optional Bruno collection and offline Scalar reference, three managed workflows, verification reports and `oasdiff` output.                   |
 | **Invariants** | The delivery pipeline validates OpenAPI 3.1 and renders all output before atomically replacing output directories. The Playwright API runner does not execute Bruno scripts and fails on response drift by default. |
 
 ---

@@ -102,7 +102,11 @@ export function compileImplementationPlan(
         message: `No authored acceptance occurrence for ${ref}.`,
         refs: [sliceKey, ref],
       }));
-      if (!acceptanceRefs.length && !gaps.length)
+      if (
+        !data.derivedPrefixes.length &&
+        !data.cases.some((item) => item.obligations.length) &&
+        !gaps.length
+      )
         gaps.push({
           kind: 'missing-source',
           message: `No executable HTTP acceptance obligations for ${data.summary}.`,
@@ -149,9 +153,8 @@ export function compileImplementationPlan(
           taskId: implementationTaskId(identity),
           objective,
           requires: [],
-          scenarioPrerequisites: occurrences.flatMap((occurrence) => {
-            const requires = dependenciesOf(occurrence);
-            return requires.length ? [{ occurrence, requires }] : [];
+          ...(responsibility !== 'client' && {
+            obligationSelector: { sliceKey },
           }),
           gaps,
         };
@@ -167,6 +170,10 @@ export function compileImplementationPlan(
     for (const occurrence of occurrences)
       tasksByOccurrence.set(implementationOccurrenceKey(occurrence), client);
   }
+  const interactionsBySlice = Map.groupBy(
+    interactions,
+    (item) => item.sliceKey,
+  );
   for (const [sliceKey, { service, client }] of tasksBySlice) {
     const upstream = graph.get(sliceKey)!;
     for (const dependency of upstream)
@@ -176,12 +183,12 @@ export function compileImplementationPlan(
       for (const { occurrences } of interactionsBySlice.get(sliceKey)!)
         for (const occurrence of occurrences)
           for (const prior of dependenciesOf(occurrence)) {
-          const dependency = tasksByOccurrence.get(
-            implementationOccurrenceKey(prior),
-          );
-          if (dependency && upstream.includes(dependency.sliceKey))
-            dependencies.add(dependency.taskId);
-        }
+            const dependency = tasksByOccurrence.get(
+              implementationOccurrenceKey(prior),
+            );
+            if (dependency && upstream.includes(dependency.sliceKey))
+              dependencies.add(dependency.taskId);
+          }
       client.requires = [...dependencies];
     }
   }
@@ -230,4 +237,3 @@ export function compileImplementationPlan(
     return requires;
   }
 }
-

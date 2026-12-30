@@ -305,13 +305,19 @@ it('reads signing handoff, rejection, HAL and polling evidence offline in Python
     const reboundManifest = structuredClone(commodity.manifest);
     const product = reboundManifest.data.products['implementation.plan']!;
     product.files['plan.json'] = implementationByteDigest(reboundBytes);
-    await writeFile(manifestPath, JSON.stringify(reboundManifest));
+    await writeFile(
+      manifestPath,
+      JSON.stringify(serializeImplementationManifest(reboundManifest)),
+    );
     await expect(run(python, args)).rejects.toThrow(
       'verification dependencies',
     );
 
     delete product.files['plan.json'];
-    await writeFile(manifestPath, JSON.stringify(reboundManifest));
+    await writeFile(
+      manifestPath,
+      JSON.stringify(serializeImplementationManifest(reboundManifest)),
+    );
     await expect(run(python, args)).rejects.toThrow(
       'product reference for plan.json',
     );
@@ -324,7 +330,9 @@ it('reads signing handoff, rejection, HAL and polling evidence offline in Python
     legacy.bindings = { bruno: {} };
     const cardBytes = JSON.stringify(legacy);
     entry.byteDigest = implementationByteDigest(cardBytes);
-    const manifestBytes = JSON.stringify(manifest);
+    const manifestBytes = JSON.stringify(
+      serializeImplementationManifest(manifest),
+    );
     expect(() =>
       readPublishedImplementation(
         {

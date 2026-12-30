@@ -269,10 +269,7 @@ function renderTasks(
             const anchor = interactionAnchor(sliceKey, id);
             return interactions
               .get(id)!
-              .occurrences.filter((occurrence) =>
-                assigned.has(occurrenceKey(occurrence)),
-              )
-              .map(
+              .occurrences.map(
                 (occurrence) =>
                   `[${occurrenceText(occurrence)}](interactions.md#${occurrenceAnchor(anchor, occurrence)})`,
               );
@@ -290,11 +287,21 @@ function renderTasks(
               ? '按场景中的角色、前置和字段责任发起调用，处理可读取的结果与拒绝响应。'
               : '按能力卡实现上述操作的请求、响应与拒绝条件。',
           );
-        if (checks.size) {
-          const link = `[${checks.size} 项 HTTP 断言](${acceptance})`;
-          if (task.completionCriteria.some((value) => checks.has(value)))
-            criteria.push(`${link}全部通过。`);
-          else details(lines, '关联验收', [link]);
+        if (task.obligationSelector) {
+          if (task.obligationSelector.sliceKey !== sliceKey)
+            failure('HTTP obligation selector differs from task slice');
+          const count =
+            slice.cases.reduce((n, item) => n + item.obligations.length, 0) +
+            slice.derivedPrefixes.reduce(
+              (n, prefix) => n + prefix.checkRefs.length,
+              0,
+            );
+          if (count) {
+            const link = `[${count} 项 HTTP 断言](${acceptance})`;
+            if (responsibility === 'verification')
+              criteria.push(`${link}全部通过。`);
+            else details(lines, '关联验收', [link]);
+          }
         }
         details(lines, '完成判据', criteria);
         details(

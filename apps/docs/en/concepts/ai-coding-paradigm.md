@@ -16,13 +16,13 @@ Evidence acts as a **control plane built on macro determinism and micro flexibil
 
 Compare three ways teams organize backend delivery:
 
-| Dimension                  | Traditional Hand-Coded Delivery                              | Prose Spec + Unconstrained AI                                   | Macro-Deterministic Control Plane (Evidence)                                        |
-| -------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| **Source of Truth**        | Scattered across tickets, PRDs, and ORM annotations          | Long Markdown specs drifting over long chats                    | **Typed Fulfillment Model (`.evidence/model/`)** + CEL rules                        |
-| **Boundary Enforcement**   | Caught intermittently during manual code review              | Prompt reminders ("never trust client totals") that still leak  | **Derived inputs stripped from OpenAPI 3.1** + fixed 6-step HTTP pipeline           |
-| **Human Review Focus**     | Reading boilerplate handlers and SQL migrations line by line | Rubber-stamping large diffs from sheer review fatigue           | **Auditing contracts and edge branches** (specific proposals and What-If rehearsal) |
-| **Test Independence**      | Service and unit tests authored by the same developer        | Same session writes code and tests that match each other's bugs | **External black-box HTTP exam** exported before coding (`evidence test` + Bruno)   |
-| **Implementation Freedom** | Coupled to existing framework boilerplate                    | Free at first, but lacks a regression baseline during refactors | **Zero lock-in on `How`**: pass the HTTP suite in any language or ORM               |
+| Dimension                  | Traditional Hand-Coded Delivery                              | Prose Spec + Unconstrained AI                                   | Macro-Deterministic Control Plane (Evidence)                                                          |
+| -------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Source of Truth**        | Scattered across tickets, PRDs, and ORM annotations          | Long Markdown specs drifting over long chats                    | **Typed Fulfillment Model (`.evidence/model/`)** + CEL rules                                          |
+| **Boundary Enforcement**   | Caught intermittently during manual code review              | Prompt reminders ("never trust client totals") that still leak  | **Derived inputs stripped from OpenAPI 3.1** + fixed 6-step HTTP pipeline                             |
+| **Human Review Focus**     | Reading boilerplate handlers and SQL migrations line by line | Rubber-stamping large diffs from sheer review fatigue           | **Auditing contracts and edge branches** (specific proposals and What-If rehearsal)                   |
+| **Test Independence**      | Service and unit tests authored by the same developer        | Same session writes code and tests that match each other's bugs | **External black-box HTTP exam** exported before coding (`evidence test`, with optional Bruno replay) |
+| **Implementation Freedom** | Coupled to existing framework boilerplate                    | Free at first, but lacks a regression baseline during refactors | **Zero lock-in on `How`**: pass the HTTP suite in any language or ORM                                 |
 
 Most AI-assisted backend projects lose coherence not because models write bad syntax, but because teams never separate "what must be true externally" from prompts and application code.
 

@@ -29,13 +29,13 @@ covers:
 
 以下文件由完整导出或 `--tests` 生成，路径相对于 `.evidence/`。单独使用 `--openapi` 时跳过这些文件。
 
-| 文件                                      | 用途                                                 |
-| ----------------------------------------- | ---------------------------------------------------- |
-| `delivery/implementation/plan.json`       | `ImplementationPlan`，包含任务、实现批次和场景前置。 |
-| `delivery/implementation/tasks.md`        | 按批次与职责领取任务，跳转到对应卡片和交互。         |
-| `delivery/implementation/interactions.md` | 按能力与调用实例查阅输入、动作、结果和恢复条件。     |
-| `acceptance/evidence-acceptance.json`     | 按流程和调用实例查 HTTP 步骤、断言与执行策略。       |
-| `acceptance/bruno-tool-binding.json`      | 查已映射的请求、复测命令和未覆盖的义务。             |
+| 文件                                      | 用途                                                                                  |
+| ----------------------------------------- | ------------------------------------------------------------------------------------- |
+| `delivery/implementation/plan.json`       | `ImplementationPlan`，包含任务、实现批次和验收选择器。                                |
+| `delivery/implementation/tasks.md`        | 按批次与职责领取任务，跳转到对应卡片和交互。                                          |
+| `delivery/implementation/interactions.md` | 按能力与调用实例查阅输入、动作、结果和恢复条件。                                      |
+| `acceptance/evidence-acceptance.json`     | 用 [`inspect-plan`](../reference/cli#inspect-plan) 按流程展开 HTTP 步骤、断言与检查。 |
+| `acceptance/bruno-tool-binding.json`      | 选择 `--bruno` 后，查请求及其覆盖范围。                                               |
 
 `.evidence/delivery/implementation/manifest.json` 在 `data.slices` 中索引能力卡，`data.products` 记录交付物的相对路径、解析基准和字节摘要。用 `sliceKey`、操作 ID 或方法与路径定位卡片，`file` 相对于实现目录。卡片内嵌 `data.interactions`，包含所有视角共用的交互规格。共用的请求、错误与 HAL 约定见 `protocol.json`，种子与查阅要求见 `domain-resources.json`，排查入口见 `triage.json`。
 

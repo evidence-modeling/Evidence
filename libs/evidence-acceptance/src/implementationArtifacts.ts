@@ -401,7 +401,11 @@ export function assembleImplementationArtifacts(
       requestDecisions: requestDecisionInventory(data),
       verificationDigest: implementationVerificationDigest(slice),
       toolDigests: products.sliceDigests(data.sliceKey),
-      ...asset(`slices/${data.sliceKey}.json`, slice, true),
+      ...asset(
+        `slices/${data.sliceKey}.json`,
+        serializeImplementationSlice(slice),
+        true,
+      ),
     };
   });
   const shared = sharedImplementationEvidence(plan, context, cards);
@@ -447,8 +451,10 @@ export function assembleImplementationArtifacts(
       },
       products: products.inventory,
     },
-  });
-  files['manifest.json'] = `${compactCanonicalJson(manifest)}\n`;
+  };
+  checkImplementationManifest(manifest);
+  files['manifest.json'] =
+    `${compactCanonicalJson(serializeImplementationManifest(manifest))}\n`;
   return { context, manifest, files, acceptanceFiles: products.files, openApi };
 }
 
@@ -809,12 +815,27 @@ function verifyImplementationArtifactsCore(
   const inventory = readChecked(
     'manifest.json',
     () => reader.readImplementation('manifest.json'),
-    (value) =>
-      readContract(
+    (value) => {
+      const wire = readContract(
         implementationManifestSchema,
         value,
         'IMPLEMENTATION_MANIFEST_SHAPE',
-      ),
+      );
+      // A deleted row may also leave dangling indices. Report missing files using
+      // only expected model keys before resolving the untrusted references.
+      const published = new Set(
+        wire.data.slices.map(({ sliceKey }) => sliceKey),
+      );
+      for (const key of expectedSlices.keys()) {
+        if (published.has(key)) continue;
+        const file = `slices/${key}.json`;
+        const missing = new Error(`IMPLEMENTATION_ASSET_MISSING: ${file}`);
+        finding('manifest.json', missing);
+        if (reader.readImplementation(file) === undefined)
+          finding(file, missing);
+      }
+      return resolveImplementationManifest(wire);
+    },
   );
   let manifest: ImplementationManifest | undefined;
   if (inventory) {

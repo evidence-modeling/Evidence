@@ -273,7 +273,10 @@ async function smokeOfficialBruno(env) {
     ({ flowId, tier }) => flowId === 'payment' && tier === 'smoke',
   );
   assert.equal(flow?.entry.status, 'available');
-  const { folder, requestFiles } = flow.entry;
+  const { folder } = flow.entry;
+  const requestFiles = flow.steps.flatMap(
+    (ref) => data.steps[ref].requestFiles,
+  );
   assert.equal(
     requestFiles.length,
     5,

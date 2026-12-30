@@ -21,9 +21,26 @@ export async function exportCommand(
   const strict = values.strict === true;
   if (strict && !verify) throw new Error('--strict requires --verify');
   const githubOnly = values.githubOnly === true;
+  for (const flag of ['bruno', 'docs', 'all'])
+    if (values[flag] === false) throw new Error(`Unknown option: --no-${flag}`);
+  const bruno = values.bruno === true || values.all === true;
+  const docs = values.docs === true || values.all === true;
+  if (bruno && values.openapi && !values.tests)
+    throw new Error(
+      'Bruno requires acceptance output; remove --openapi or add --tests',
+    );
+  if (docs && values.tests && !values.openapi)
+    throw new Error(
+      'Scalar requires OpenAPI output; remove --tests or add --openapi',
+    );
   if (
     githubOnly &&
-    (values.github === false || values.openapi || values.tests || watch)
+    (values.github === false ||
+      values.openapi ||
+      values.tests ||
+      bruno ||
+      docs ||
+      watch)
   )
     throw new Error('--github-only is exclusive with other output selections');
   const confirm = stringOption(values.confirmRemoval);
@@ -42,7 +59,12 @@ export async function exportCommand(
       throw new Error(
         '--watch syncs all model artifacts and cannot be combined with --openapi, --tests or --verify',
       );
-    if (values.github !== undefined || values.agentsMd !== undefined)
+    if (
+      bruno ||
+      docs ||
+      values.github !== undefined ||
+      values.agentsMd !== undefined
+    )
       throw new Error(
         '--watch uses workspace settings; remove optional export, GitHub or agent entry flags',
       );

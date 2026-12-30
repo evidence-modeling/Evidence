@@ -96,6 +96,10 @@ function navigation(data: Publication, development: Files) {
       `${acceptanceDir}/evidence-acceptance.json`,
     ),
     documentation: data.documentation,
+    bruno: Object.hasOwn(
+      data.inputs,
+      `${acceptanceDir}/bruno-tool-binding.json`,
+    ),
     development: developmentNavigation(development),
   };
   return {
@@ -158,10 +162,21 @@ export function includesPublication(
       Object.hasOwn(actual.inputs, `${releaseDir}/openapi.json`) &&
       Object.hasOwn(actual.inputs, `${acceptanceDir}/evidence-acceptance.json`)
     ) {
-      if (!actual.documentation) return false;
-      actual.documentation = expected.documentation;
+      const testsOnly = !Object.hasOwn(
+        expected.inputs,
+        `${releaseDir}/openapi.json`,
+      );
+      if (testsOnly) actual.documentation = expected.documentation;
+      const omitted = testsOnly
+        ? [releaseDir, storiesDir]
+        : [acceptanceDir, implementationDir];
       for (const file of Object.keys(actual.inputs)) {
-        if (!Object.hasOwn(expected.inputs, file)) delete actual.inputs[file];
+        if (
+          omitted.some((directory) => file.startsWith(directory + '/')) ||
+          (file.startsWith(developmentDir + '/') &&
+            !Object.hasOwn(expected.inputs, file))
+        )
+          delete actual.inputs[file];
       }
     }
     return compactCanonicalJson(actual) === compactCanonicalJson(expected);

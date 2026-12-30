@@ -357,9 +357,9 @@ it('round-trips the real FM check, evaluation, semantic query, API and Bruno res
     'BRUNO_BINDING_FILE: bruno.json',
   );
   const alienObligation = structuredClone(projected);
-  const step = alienObligation.data.binding.data.flows
-    .flatMap(({ steps }) => steps)
-    .find(({ unsupported }) => unsupported.length)!;
+  const step = alienObligation.data.binding.data.coverage.find(
+    ({ unsupported }) => unsupported.length,
+  )!;
   const original = step.unsupported[0]!;
   step.unsupported[0] = 'no-such-obligation';
   expect(() => readProjectionResult(alienObligation, plan)).toThrow(

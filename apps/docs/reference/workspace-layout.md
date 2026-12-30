@@ -130,7 +130,7 @@ CLI 显式参数优先于共享设置。配置中的未知字段会导致校验�
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `.evidence/config.json`                        | 桌面端、CLI 与 CI 共同读取的交付和验收设置，随模型提交。                                               |
 | `.evidence/model/`                             | 业务真相源，每次模型修改后随 PR 一并提交与评审。                                                       |
-| `.evidence/delivery/`、`.evidence/acceptance/` | 发布契约、离线参考、实现切片与验收产物。提交前用 `export --verify` 核验。                              |
+| `.evidence/delivery/`、`.evidence/acceptance/` | 发布契约、能力卡、验收计划与已启用的可选产物。提交前用 `export --verify` 核验。                        |
 | `.github/workflows/evidence-*.yml`             | `export` 托管的 CI 工作流，置于业务仓库根目录（跳过可传 `--no-github`）。                              |
 | `.evidence/stories/`                           | `export` 生成 `stories.json`、`story.md` 与 `system.md`。随发布契约提交，使用 `export --verify` 校验。 |
 | `.evidence/cache/`、`.evidence/reports/`       | 运行时本地会话与单次测试报告，建议保留在 `.gitignore` 中。                                             |

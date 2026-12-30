@@ -126,14 +126,14 @@ Desktop saves and `export --watch` follow these selections without starting a se
 
 ## What to Commit vs. Ignore
 
-| Path                                           | Role & Git Policy                                                                                                                       |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `.evidence/config.json`                        | Delivery and acceptance settings shared by the desktop, CLI, and CI. Commit with the model.                                             |
-| `.evidence/model/`                             | Single source of truth. Always review and commit with business changes.                                                                 |
-| `.evidence/delivery/`, `.evidence/acceptance/` | Published contract, offline reference, implementation cards and acceptance assets. Check them with `export --verify` before committing. |
-| `.github/workflows/evidence-*.yml`             | Managed CI workflows placed at the business repo root (skip with `--no-github`).                                                        |
-| `.evidence/stories/`                           | Commit `stories.json`, `story.md` and `system.md` with the release. Regenerate with `export` and check with `export --verify`.          |
-| `.evidence/cache/`, `.evidence/reports/`       | Local sessions and run artifacts; keep gitignored.                                                                                      |
+| Path                                           | Role & Git Policy                                                                                                              |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `.evidence/config.json`                        | Delivery and acceptance settings shared by the desktop, CLI, and CI. Commit with the model.                                    |
+| `.evidence/model/`                             | Single source of truth. Always review and commit with business changes.                                                        |
+| `.evidence/delivery/`, `.evidence/acceptance/` | Contract, cards, acceptance plan and selected optional outputs. Check them with `export --verify` before committing.           |
+| `.github/workflows/evidence-*.yml`             | Managed CI workflows placed at the business repo root (skip with `--no-github`).                                               |
+| `.evidence/stories/`                           | Commit `stories.json`, `story.md` and `system.md` with the release. Regenerate with `export` and check with `export --verify`. |
+| `.evidence/cache/`, `.evidence/reports/`       | Local sessions and run artifacts; keep gitignored.                                                                             |
 
 ## Persistence & External Conflict Detection
 

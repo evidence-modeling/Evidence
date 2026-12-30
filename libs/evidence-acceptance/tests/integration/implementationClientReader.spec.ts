@@ -80,11 +80,13 @@ function publishSample(
   },
 ): Sample {
   const planBytes = JSON.stringify(
-    buildAcceptancePlan(
-      document,
-      projection,
-      { kind: 'workspace' },
-      deliveryPolicy,
+    serializeAcceptancePlan(
+      buildAcceptancePlan(
+        document,
+        projection,
+        { kind: 'workspace' },
+        deliveryPolicy,
+      ),
     ),
   );
   const plan = validateAcceptancePlan(JSON.parse(planBytes));
@@ -167,7 +169,8 @@ function signing(sample: Sample, flowId: string) {
       .steps.find(({ occurrenceId }) => occurrenceId === negative.occurrenceId),
   );
   expect(detailRoute.allowedRoles).toContain(detail.actingRoleRef);
-  const request = operation.operation.requestBody as {
+  const request = excerptOpenApiOperation(sample.snapshot.openapi, operation)
+    .operation.requestBody as {
     content: { 'application/json': { schema: object } };
   };
   return {
@@ -249,7 +252,8 @@ function asynchronous(
   );
   expect(target?.allowedRoles).toContain(result.readerRoleRef);
   expect(target?.routeId).toBe(confirmationOperation.canonicalReadRouteId);
-  const responses = operation.operation.responses as {
+  const responses = excerptOpenApiOperation(sample.snapshot.openapi, operation)
+    .operation.responses as {
     '202': { headers: { Location: object } };
   };
   const excerpt = excerptOpenApiOperation(sample.snapshot.openapi, detail);
@@ -591,7 +595,11 @@ print(json.dumps({'reads': reads, 'socketEvents': sockets}))
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line));
-  expect([...new Set(access.reads)]).toEqual(['manifest.json', directFile]);
+  expect([...new Set(access.reads)]).toEqual([
+    'manifest.json',
+    directFile,
+    'openapi.json',
+  ]);
   expect(access.socketEvents).toEqual([]);
   const tsReads: string[] = [];
   const connects = vi.spyOn(Socket.prototype, 'connect');
@@ -621,7 +629,10 @@ print(json.dumps({'reads': reads, 'socketEvents': sockets}))
   const detailOperation = directCard.data.supportingReads.find(
     ({ routeId }) => routeId === signingOperation.canonicalReadRouteId,
   )!;
-  const positive = signingOperation.operation.responses as {
+  const positive = excerptOpenApiOperation(
+    commodity.snapshot.openapi,
+    signingOperation,
+  ).operation.responses as {
     '201': { headers: { Location: unknown } };
   };
   expect(evidence).toEqual({
@@ -654,9 +665,9 @@ print(json.dumps({'reads': reads, 'socketEvents': sockets}))
       },
     },
   });
-  const rawDirect = JSON.parse(
-    commodity.output.files[directFile]!,
-  ) as ImplementationSlice;
+  const rawDirect = validateImplementationSlice(
+    JSON.parse(commodity.output.files[directFile]!),
+  );
   const requestCase = rawDirect.data.cases.find(
     ({ flowId, occurrenceId }) =>
       flowId === direct.flowId && occurrenceId === direct.occurrenceId,
@@ -677,7 +688,11 @@ print(json.dumps({'reads': reads, 'socketEvents': sockets}))
     entry.byteDigest = implementationByteDigest(bytes);
     entry.verificationDigest = implementationVerificationDigest(rawDirect);
     writeBytes(requestOnly, directFile, bytes);
-    writeJson(requestOnly, 'manifest.json', manifest);
+    writeJson(
+      requestOnly,
+      'manifest.json',
+      serializeImplementationManifest(manifest),
+    );
     try {
       expect(() => python(requestOnly, '--direct-request')).toThrow(reason);
     } finally {
@@ -747,7 +762,9 @@ function rejectsMutation(
     ({ sliceKey }) => sliceKey === target.sliceKey,
   )!;
   const file = entry.file;
-  const raw = JSON.parse(sample.output.files[file]!) as ImplementationSlice;
+  const raw = validateImplementationSlice(
+    JSON.parse(sample.output.files[file]!),
+  );
   mutate?.(raw.data);
   raw.source.contentDigest = implementationSemanticDigest(
     raw.data,
@@ -762,13 +779,19 @@ function rejectsMutation(
     readPublishedImplementation(
       {
         readImplementation: (path) =>
-          path === file ? bytes : JSON.stringify(manifest),
+          path === file
+            ? bytes
+            : JSON.stringify(serializeImplementationManifest(manifest)),
       },
       target,
     ),
   ).toThrow(typescriptError);
   writeBytes(sample.directory, file, bytes);
-  writeJson(sample.directory, 'manifest.json', manifest);
+  writeJson(
+    sample.directory,
+    'manifest.json',
+    serializeImplementationManifest(manifest),
+  );
   try {
     const args = sample.plan.data.flows
       .find(({ id }) => id === target.flowId)
@@ -1199,8 +1222,12 @@ it('rejects changes to an indirectly referenced quotation prerequisite before fo
   flow.steps.find(
     ({ occurrenceId }) => occurrenceId === signStep.dependencies[0],
   )!.route.operationId = 'differentQuotationOperation';
-  const original = JSON.stringify(commodity.plan);
-  writeJson(commodity.directory, 'acceptance-plan.json', plan);
+  const original = JSON.stringify(serializeAcceptancePlan(commodity.plan));
+  writeJson(
+    commodity.directory,
+    'acceptance-plan.json',
+    serializeAcceptancePlan(plan),
+  );
   try {
     expect(() => python(commodity.directory, '--procurement', flow.id)).toThrow(
       'acceptance plan digest',

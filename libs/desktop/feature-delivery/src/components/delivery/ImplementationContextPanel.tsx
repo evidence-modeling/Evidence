@@ -131,7 +131,10 @@ function AvailableContext({ view }: { view: AvailableView }) {
             </p>
             {task.operationRefs.length > 0 ? (
               <p className="text-muted-foreground">
-                完成条件 · {task.completionCriteria.join('、')}
+                完成条件 ·{' '}
+                {task.responsibility === 'verification'
+                  ? '通过所选范围内的 HTTP 断言'
+                  : task.operationRefs.join('、')}
               </p>
             ) : null}
           </li>

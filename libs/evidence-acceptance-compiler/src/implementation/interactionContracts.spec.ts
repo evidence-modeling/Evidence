@@ -240,9 +240,20 @@ it('rejects invalid field and source JSON Pointer escapes', () => {
 it('requires slice-bound verification selectors and business gaps for empty plans', () => {
   const plan = implementationPlan();
   const verification = plan.data.tasks[2]!;
-  verification.obligationRefs = [];
-  verification.completionCriteria = [];
-  expect(() => validateImplementationPlan(plan)).toThrow(/no HTTP obligations/);
+  delete verification.obligationSelector;
+  expect(() => validateImplementationPlan(plan)).toThrow(
+    /invalid HTTP obligation selector/,
+  );
+  verification.obligationSelector = {
+    sliceKey: implementationSliceKey({
+      contextRef: 'other',
+      capabilityRef: 'order',
+      kind: 'read',
+    }),
+  };
+  expect(() => validateImplementationPlan(plan)).toThrow(
+    /invalid HTTP obligation selector/,
+  );
   plan.data.tasks = [];
   plan.data.batches = [];
   plan.data.interactions = [];

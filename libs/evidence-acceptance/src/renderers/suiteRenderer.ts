@@ -59,7 +59,9 @@ const renderPlan = bindDefaultProduct(
     delivery: BrunoRenderDelivery | undefined,
     bruno: boolean,
   ): Record<string, string> => {
-    const { plan, result } = renderBrunoPlan(input, delivery, expectedSource);
+    const plan =
+      'plan' in input ? readCompiledAcceptancePlan(input).plan : input;
+    if (!bruno && delivery) validatePlanDelivery(plan, delivery);
     return {
       ...(bruno && renderBrunoPlan(input, delivery).result.data.files),
       [suiteManifest]: renderAcceptanceManifest(plan),
