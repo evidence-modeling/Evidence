@@ -24,7 +24,7 @@ Import one file at a time (up to 20 MB). The combined text, including paragraph 
 
 ## Review decisions in the story
 
-Follow an item in **需要我确认** (Needs My Input) to the relevant step. Select **确认业务口径** to confirm the current choice, or adopt an alternative on the card. To ask about the impact first, select **继续讨论**. Asking “Would monthly billing affect equipment returns?” doesn't change the model. To apply a correction, enter “We return the equipment first and bill at month end” and select **按此修订**.
+Follow an item in **收件箱 → 待确认** (Inbox → Pending review) to the relevant step. Select **确认业务口径** to confirm the current choice, or adopt an alternative on the card. To ask about the impact first, select **继续讨论**. Asking “Would monthly billing affect equipment returns?” doesn't change the model. To apply a correction, enter “We return the equipment first and bill at month end” and select **按此修订**.
 
 Check the affected steps, rules and decision after the save. If the revision fails, the assumption stays pending. If you switch targets or the model changes, locate the item again. To revisit a decision, locate it in the review history and select **重新审阅**.
 
@@ -41,7 +41,7 @@ If the story, model revision or included comments change, generate a fresh draft
 
 ### Handle open business questions
 
-Choose a question under **需要我确认 → 待讨论** (Business Questions) in the navigator. Select **回答** (Answer), enter the business answer and select **记录回答** (Record Answer). Use **查看回答** (View Answer) to read it again. If you aren't ready, use **稍后讨论** (Defer) and return with **继续回答** (Resume). **向 AI 核对** (Check with AI) is read-only and stays on the same gap or object. Answers and deferrals are local to the workspace and apply only while the gap is unchanged. They don't change the model or evidence, approve a proposal or clear a model-check blocker.
+Choose a question under **收件箱 → 待讨论** (Inbox → Business questions) in the navigator. Select **回答** (Answer), enter the business answer and select **记录回答** (Record Answer). Use **查看回答** (View Answer) to read it again. If you aren't ready, use **稍后讨论** (Defer) and return with **继续回答** (Resume). **向 AI 核对** (Check with AI) is read-only and stays on the same gap or object. Answers and deferrals are local to the workspace and apply only while the gap is unchanged. They don't change the model or evidence, approve a proposal or clear a model-check blocker.
 
 ## Choose a task and its permissions
 
@@ -97,7 +97,7 @@ Selecting a proposal option only puts an unsent task into the conversation. It n
 - Choose **假设推演** (What-If) from the story actions, select which in-scope evidence issuance steps to omit temporarily in the conversation, and run the simulation. For example, keep only one platform receipt and compare the settlement. This does not change the original records, settlement or story. Rerun when the model revision changes.
 - Use `Shift+D` to inspect rules, field sources and negative cases for the selected step. Use `Cmd/Ctrl+E` to open the Delivery Center. Static checks, formal story replay and HTTP acceptance are [three independent gates](../concepts/three-gates). A save receipt confirms only that the model was written; strict contract verification still checks pending assumptions. A replay pass confirms only that the example ran on the model. Verify your deployed service with [HTTP acceptance against that target](./ci-gates), not with a built-in stub or simulation result.
 
-The header counts pending assumptions with a destination, not disputes. The inbox includes both. Delivery preflight covers the whole project. Warnings do not block delivery. Use **查看并确认业务口径** even when no step is linked, then **返回交付并重新检查** to get a fresh result. Prefilling a single or bulk repair request neither sends it nor modifies the model.
+The header (**待核实假设**) counts pending assumptions with a destination. **待确认** also includes unresolved disputes. **待讨论** excludes deferred and answered questions. Delivery preflight covers the whole project. Warnings do not block delivery. Use **查看并确认业务口径** even when no step is linked, then **返回交付并重新检查** to get a fresh result. Prefilling a single or bulk repair request neither sends it nor modifies the model.
 
 **重新检查** only reruns diagnostics. When generation fails, resolve the reported problem and choose **重新生成交付产物** on the same saved revision with no pending conflicts. Wait for **交付产物已更新** before reviewing the output.
 
