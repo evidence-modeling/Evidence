@@ -1266,6 +1266,112 @@ describe('EditorScreen stage navigation', () => {
     expect(review.queryByRole('heading', { name: '交付口径' })).toBeNull();
   });
 
+  it('selects and reveals the money field on the requested source occurrence across lenses', async () => {
+    const model = createDesktopStoryFixture();
+    const story = model.stories[0]!;
+    const first = story.steps[0]!;
+    const contract = model.entities.find(
+      ({ id }) => id === first.workObjectRef,
+    )!;
+    contract.attributes!.push({
+      name: 'paid',
+      label: '付款金额',
+      meaning: '合同约定的金额',
+      valueType: 'money',
+      required: true,
+    });
+    first.values.paid = { currency: 'CNY', minorUnits: 1280012 };
+    model.businessStories = [
+      {
+        id: 'repeat',
+        title: '两笔采购',
+        type: 'business_story',
+        provenance: 'simulation',
+        inputs: {},
+        scenes: ['first', 'again'].map((id) => ({
+          kind: 'fulfillment' as const,
+          id,
+          sectionId: 'both',
+          title: '签约',
+          storyRef: story.id,
+          bindings: {},
+        })),
+      },
+    ];
+    const api = readyProject(model);
+    render(<EditorScreen rootPath="/models/procurement" />);
+    await showEngineering();
+    const rail = within(
+      await screen.findByRole('complementary', { name: '业务流' }),
+    );
+    const type = rail.getByRole('combobox', { name: '流程类型' });
+    chooseOption(type, '业务故事');
+    await waitFor(() => expect(type).toHaveFocus());
+    const search = rail.getByRole('searchbox');
+    search.focus();
+    fireEvent.change(search, { target: { value: '12800.12' } });
+    const later = rail.getByRole('button', {
+      name: /付款金额.*12,800\.12.*第 4 步/,
+    });
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    expect(search).toHaveAttribute('aria-activedescendant', later.id);
+    fireEvent.keyDown(search, { key: 'Enter' });
+    const fields = within(
+      await screen.findByRole('group', { name: '本步字段' }),
+    );
+    const chosen = () => fields.getByRole('button', { pressed: true });
+    await waitFor(() => expect(chosen()).toHaveFocus());
+    expect(chosen()).toHaveTextContent('付款金额');
+    expect(chosen()).toHaveTextContent('12,800.12');
+    expect(chosen()).toHaveTextContent('1280012');
+    expect(screen.getByText('again#step-1')).toBeVisible();
+    expect(screen.queryByText('first#step-1')).toBeNull();
+    showBusiness();
+    expect(chosen()).toHaveTextContent('付款金额');
+    expect(chosen()).toHaveTextContent('12,800.12');
+    expect(chosen()).not.toHaveTextContent('minorUnits');
+    const business = within(
+      screen.getByRole('navigation', { name: '业务故事' }),
+    );
+    fireEvent.change(business.getByRole('searchbox'), {
+      target: { value: '付款金额' },
+    });
+    fireEvent.click(
+      business.getByRole('button', { name: /付款金额.*第 1 步/ }),
+    );
+    expect(screen.getByText('第 1 步')).toBeVisible();
+    expect(
+      screen.getByRole('button', {
+        name: /付款金额.*12,800\.12/,
+        pressed: true,
+      }),
+    ).toHaveFocus();
+    await showEngineering();
+    const engineering = within(
+      screen.getByRole('complementary', { name: '业务流' }),
+    );
+    const selector = engineering.getByRole('combobox', { name: '流程类型' });
+    chooseOption(selector, '全部类型');
+    await waitFor(() => expect(selector).toHaveFocus());
+    fireEvent.change(engineering.getByRole('searchbox'), {
+      target: { value: 'expired_at' },
+    });
+    const source = within(
+      engineering.getByRole('region', { name: `${story.title} · 履约故事` }),
+    );
+    fireEvent.click(source.getByRole('button', { name: /第 2 步/ }));
+    const detail = within(
+      await screen.findByRole('region', { name: '履约故事详情' }),
+    );
+    const field = detail.getByRole('button', {
+      pressed: true,
+      name: /expired_at/,
+    });
+    expect(field).toHaveFocus();
+    expect(field).toHaveTextContent(String(story.steps[1]!.values.expired_at));
+    expect(api.calls.persistence).toHaveLength(0);
+  });
+
   it('shares field search with quick commands and restores a favorite’s remembered step', async () => {
     const model = createDesktopStoryFixture();
     const primary = model.stories[0]!;

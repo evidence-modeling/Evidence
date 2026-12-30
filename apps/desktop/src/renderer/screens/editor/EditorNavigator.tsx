@@ -142,7 +142,9 @@ export function EditorNavigator({
           }
           onSelectTriageItem={reviews.openTriageItem}
           selectedStoryId={sources.current ? null : selectedFlowId}
-          onSelectFlow={playback.selectFlow}
+          onSelectFlow={(id) => {
+            if (playback.selectFlow(id)) annotations.showLocatedStory();
+          }}
           onPreviewStep={surfaces.setPreviewFlowStep}
         />
       </div>

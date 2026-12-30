@@ -287,6 +287,7 @@ const EditorWorkspace = ({
   });
   const search = useWorkbenchSearch({
     sources,
+    clearSourceFilter: () => setSourceFilter(undefined),
     surfaces,
     state,
     hub,

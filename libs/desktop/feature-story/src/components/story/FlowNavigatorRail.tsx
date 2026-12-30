@@ -182,7 +182,8 @@ export function FlowNavigatorRail({
     detailsLoading,
     onOpenSearchResult,
   });
-  const { browseFilter, filtered, showingResults } = search;
+  const { filtered, showingResults } = search;
+  const { filter: browseFilter } = search.controls;
   const steps = useMemo(
     () =>
       searchIndex.filter(
@@ -498,6 +499,11 @@ export function FlowNavigatorRail({
           {engineering ? '流程导航' : '业务故事'}
         </h2>
         <div className="flex shrink-0 items-center gap-1">
+          {filtered && (
+            <Button variant="ghost" size="xs" onClick={search.clearFilters}>
+              清除筛选
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -523,13 +529,6 @@ export function FlowNavigatorRail({
         searchRef={searchRef}
         engineering={engineering}
       />
-      {filtered && (
-        <div className="flex shrink-0 justify-end px-2 pb-1">
-          <Button variant="ghost" size="xs" onClick={search.clearFilters}>
-            清除筛选
-          </Button>
-        </div>
-      )}
       <div
         ref={listRef}
         data-navigator-scrollport=""
@@ -598,6 +597,7 @@ export function FlowNavigatorRail({
                 renderActs={renderActs}
               />
               <FlowNavigatorStoryTree
+                key={browseFilter === 'breach' ? 'branches' : 'stories'}
                 byContext={byContext}
                 contextLabels={contextLabels}
                 contextKinds={contextKinds}
@@ -611,7 +611,7 @@ export function FlowNavigatorRail({
                 flowProgress={flowProgress}
                 terminalWorkObjectRefs={terminalWorkObjectRefs}
                 followSelection={followSelection}
-                filterActive={search.controls.filter !== 'all'}
+                filterActive={browseFilter !== 'all'}
                 filtered={filtered}
               />
             </section>

@@ -17,20 +17,28 @@ In the tables below, `Cmd/Ctrl` refers to `Command (⌘)` on macOS and `Control 
 
 Double-click a domain title to inspect the aggregate and its lifecycle. Press `Esc` or select the canvas breadcrumb to return to the workspace.
 
+## Home
+
+Use `Cmd/Ctrl+I` to focus the original text or `Cmd/Ctrl+N` to open New Project. When recent projects exist, use `Cmd/Ctrl+F` to search them, arrow keys to select and `Enter` to open.
+
 ## Global & View Switching
 
 | Shortcut                    | Action                                 | Notes                                                                                                                 |
 | --------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `Cmd/Ctrl+O`                | Open local project                     | Select a local workspace folder containing `.evidence/` from the start screen.                                        |
 | `Cmd/Ctrl+1`                | Glossary                               | Open or close the Business Glossary. Use List to filter objects and export CSV.                                       |
-| `Cmd/Ctrl+B`                | Toggle flow navigation                 | Show or hide the flow tree on the left.                                                                               |
+| `Cmd/Ctrl+B` / `Cmd/Ctrl+3` | Toggle flow navigation                 | Show or hide the flow tree on the left.                                                                               |
 | `Shift+D`                   | Toggle business and engineering lenses | Read business stories and sentence sources, or inspect system stories and operation bindings.                         |
 | `Cmd/Ctrl+E`                | Toggle the delivery center             | Review preflight checks, the OpenAPI contract, session changes, and Bruno acceptance.                                 |
 | `Cmd/Ctrl+I` / `Cmd/Ctrl+\` | Toggle the companion graph             | Show or hide the graph on the right without leaving the central story.                                                |
 | `Cmd/Ctrl+,`                | Open settings                          | Configure shared delivery and acceptance in a workspace. On the dashboard, configure AI models and local preferences. |
 | `Cmd/Ctrl+K`                | Command palette                        | Find a flow, step or field directly, or run the search command to focus the left rail.                                |
 | `←` / `→`                   | Previous or next step                  | Use in the story reading area. Trees and tab groups use their own arrow navigation.                                   |
-| `Cmd/Ctrl+Enter`            | Run through the selected step          | Focus the positive run panel outside a text field. This sends requests to the selected environment.                   |
+| `Cmd/Ctrl+Enter`            | Run through the selected step          | Focus the positive run panel outside text fields and tabs. This sends requests to the selected environment.           |
+
+In flow navigation, delete the last search character or press `Esc` to clear the query while keeping the type and readiness filters. **清除筛选** also resets those filters. Selecting a destination in a temporary pane moves focus to the story; canceling returns it to the opener.
+
+Delivery and acceptance save together. Local preferences and the default model save separately. Closing checks all remaining drafts and does not roll back saved keys, endpoints or completed sign-ins.
 
 ## AI Collaboration, Review & Persistence
 

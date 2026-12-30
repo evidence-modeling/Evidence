@@ -15,7 +15,7 @@ export function WorkbenchShortcutHelp({
   return (
     <WorkbenchDialog
       title="工作台快捷键"
-      description="组合快捷键支持 Command 或 Ctrl。"
+      description="macOS 使用 Command，Windows 和 Linux 使用 Ctrl。输入时，方向键和撤销只作用于输入框。"
       size="md"
       busy={false}
       onClose={onClose}

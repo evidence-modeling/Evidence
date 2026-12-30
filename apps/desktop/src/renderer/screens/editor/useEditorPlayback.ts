@@ -324,10 +324,10 @@ export const useEditorPlayback = (
         flowId === null
           ? model.primary
           : localFlows.find((flow) => flow.flowId === flowId);
-      if (!flow) return;
+      if (!flow) return false;
       const step = flow.steps.find((step) => step.sequence === sequence);
-      if (typeof sequence === 'number' && !step) return;
-      locate(
+      if (typeof sequence === 'number' && !step) return false;
+      return locate(
         { flowId: flow.flowId, stepKey: step?.ref, source, viaLabel },
         sequence === null,
       );

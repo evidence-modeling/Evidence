@@ -84,7 +84,7 @@ export const commandDefinitions = {
     keywords: ['redo'],
   },
   'view.canvas-lens': {
-    title: '切换业务 / 工程视角',
+    title: '切换业务视角与工程视角',
     category: 'view',
     keys: commandKeys.canvasLens,
   },
@@ -164,8 +164,9 @@ export const commandDefinitions = {
     keywords: ['zoom', 'selection', 'focus', '放大'],
   },
   'model.storming': {
-    title: '聚焦画布 AI 输入',
-    subtitle: '从业务场景铺设凭证或修改模型',
+    title: '聚焦 AI 输入框',
+    help: '聚焦 AI 输入框（输入时请用组合键）',
+    subtitle: '输入业务原文或问题，不会自动发送',
     category: 'model',
     keys: commandKeys.composer,
     scope: 'editing',
@@ -196,7 +197,7 @@ export const commandDefinitions = {
     keywords: ['diagnostics', 'sensors', 'lint', '门禁'],
   },
   'view.companion': {
-    title: '切换伴随四色图',
+    title: '展开或收起伴随图',
     category: 'view',
     keys: commandKeys.companion,
   },
@@ -231,6 +232,7 @@ export const commandDefinitions = {
   },
   'view.dismiss': {
     title: '清空搜索或退出当前区域',
+    help: '清空搜索、关闭临时面板或退出当前区域',
     keys: commandKeys.dismiss,
     scope: 'dismiss',
   },
@@ -255,22 +257,22 @@ export const commandDefinitions = {
     scope: 'canvas',
   },
   'story.previous-step': {
-    title: '在故事阅读区后退一步',
+    title: '故事阅读区：上一步',
     keys: commandKeys.previousStep,
     scope: 'story',
   },
   'story.next-step': {
-    title: '在故事阅读区前进一步',
+    title: '故事阅读区：下一步',
     keys: commandKeys.nextStep,
     scope: 'story',
   },
   'story.back': {
-    title: '后退至走查历史',
+    title: '返回上一个阅读位置',
     keys: commandKeys.back,
     scope: 'history',
   },
   'story.forward': {
-    title: '前进至走查历史',
+    title: '前往下一个阅读位置',
     keys: commandKeys.forward,
     scope: 'history',
   },

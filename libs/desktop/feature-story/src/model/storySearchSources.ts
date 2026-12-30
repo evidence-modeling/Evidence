@@ -6,6 +6,7 @@ import type { DeliveryOccurrenceIndex } from '@evidence/acceptance-compiler';
 import type { DeliveryReviewRoute } from '@evidence/desktop-contracts/delivery';
 import {
   canonicalStepRef,
+  type AttributeAST,
   type BusinessStory,
   type DomainStory,
   type FulfillmentStory,
@@ -16,13 +17,28 @@ import type { StorySearchResult } from './storySearch';
 type SystemStory = DomainStory | FulfillmentStory;
 type SourceStory = BusinessStory | SystemStory;
 
+// Only index modeled amounts, never arbitrary example strings or numeric IDs.
+export function searchableAmount(
+  field: AttributeAST | undefined,
+  value: unknown,
+) {
+  if (field?.valueType === 'money')
+    return formatBusinessQuantity(field, value, 'symbol');
+  if (field?.valueType !== 'int' && field?.valueType !== 'uint') return;
+  // The receipt formatter converts explicitly declared minor units, leaving counts as-is.
+  const formatted = formatBusinessQuantity(field, value, 'symbol');
+  return formatted !== undefined && formatted !== String(value)
+    ? formatted
+    : undefined;
+}
+
 export function businessSections({ scenes }: BusinessStory) {
   return scenes.filter(
     (scene, i) => scene.sectionId !== scenes[i - 1]?.sectionId,
   );
 }
 
-function storyRow(story: SourceStory): StorySearchResult {
+function storyRow(story: SourceStory, engineering: boolean): StorySearchResult {
   const { id, title, description, tags } = story;
   const type =
     story.type === 'business_story'
@@ -42,7 +58,7 @@ function storyRow(story: SourceStory): StorySearchResult {
     breach:
       story.type === 'fulfillment_story' && story.kind === 'breach_branch',
     groupId,
-    group: title,
+    group: engineering ? `${title} · ${detail}` : title,
     label: title,
     detail,
     terms: [id, title, description ?? '', ...(tags ?? [])],
@@ -83,8 +99,10 @@ export function appendSourceStories(
     row: StorySearchResult,
     system: SystemStory,
     scene?: BusinessStory['scenes'][number],
+    sequence = 0,
   ) => {
     for (const step of system.steps) {
+      const position = `第 ${++sequence} 步`;
       const stepRef = canonicalStepRef(scene?.id ?? system.id, step.id);
       const entity = 'entityRef' in step ? step.entityRef : step.evidenceRef;
       const entityLabel = records.entity(entity)?.label ?? entity;
@@ -92,7 +110,7 @@ export function appendSourceStories(
         step.operation === 'issue' ? step.targetActorRef : undefined;
       const isQuery = step.operation === 'read' || step.operation === 'list';
       const label = `${entityLabel} · ${step.activity}`;
-      const detail = scene?.title ?? row.detail;
+      const detail = `${position} · ${scene?.title ?? row.detail}`;
       const result: StorySearchResult = {
         ...row,
         id: JSON.stringify(['source', id, 'step', stepRef]),
@@ -139,17 +157,15 @@ export function appendSourceStories(
         if (name === 'id' || name === 'ref') continue;
         const field = records.field(entity, name);
         const fieldLabel = field?.label ?? name;
-        const amount =
-          field?.valueType === 'money'
-            ? formatBusinessQuantity(field, step.values[name], 'symbol')
-            : undefined;
-        const fieldDetail = [amount, label, scene?.title]
+        const amount = searchableAmount(field, step.values[name]);
+        const fieldDetail = [position, label, scene?.title]
           .filter(Boolean)
           .join(' · ');
         rows.push({
           ...result,
           id: JSON.stringify(['source', id, 'field', stepRef, name]),
-          label: fieldLabel,
+          label: amount ? `${fieldLabel} · ${amount}` : fieldLabel,
+          sourceField: amount ? '金额' : '字段',
           detail: fieldDetail,
           terms: amount
             ? [fieldLabel, name, amount, amount.replaceAll(',', '')]
@@ -165,13 +181,15 @@ export function appendSourceStories(
         });
       }
     }
+    return sequence;
   };
   for (const business of set.businessStories) {
-    const row = storyRow(business);
+    const row = storyRow(business, engineering);
     rows.push(row);
     let terms: string[] = [];
     let sectionId: string | undefined;
     let number = 0;
+    let sequence = 0;
     for (const scene of business.scenes) {
       if (sectionId !== scene.sectionId) {
         sectionId = scene.sectionId;
@@ -191,13 +209,14 @@ export function appendSourceStories(
       } else {
         const system = systems.get(scene.storyRef);
         terms.push(scene.storyRef, system?.title ?? '');
-        if (system) appendSteps(business.id, row, system, scene);
+        if (system)
+          sequence = appendSteps(business.id, row, system, scene, sequence);
       }
     }
   }
   if (!engineering) return;
   for (const system of systems.values()) {
-    const row = storyRow(system);
+    const row = storyRow(system, engineering);
     rows.push(row);
     appendSteps(system.id, row, system);
   }

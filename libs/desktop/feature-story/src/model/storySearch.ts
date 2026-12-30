@@ -1,5 +1,4 @@
 import {
-  formatBusinessQuantity,
   storyActKeyOf,
   storyLocationKey,
   type FlowPrefixProgress,
@@ -11,7 +10,7 @@ import {
 } from '@evidence/acceptance-compiler';
 import type { LiveDeliveryPreview } from '@evidence/desktop-contracts/delivery';
 import type { StorySet } from '@evidence/schema';
-import { appendSourceStories } from './storySearchSources';
+import { appendSourceStories, searchableAmount } from './storySearchSources';
 import type { StoryLocation } from './storyLocation';
 import type { TriageItem } from './triageItems';
 import type { SupportingService } from './supportingStorySources';
@@ -34,6 +33,7 @@ export interface StorySearchResult {
   unready?: boolean;
   terms: readonly string[];
   fieldTerms?: readonly string[];
+  sourceField?: '字段' | '金额';
   step?: {
     key: string;
     sequence: number;
@@ -244,22 +244,18 @@ function appendDetails(
           },
         });
       }
-      // Index modeled amounts only. Free text and technical identifiers can contain private data.
       for (const name of Object.keys(step.values)) {
         if (name === 'id' || name === 'ref') continue;
         const attribute = records.field(step.entityId, name);
         const label = attribute?.label ?? name;
-        const amount =
-          attribute?.valueType === 'money'
-            ? formatBusinessQuantity(attribute, step.values[name], 'symbol')
-            : undefined;
+        const amount = searchableAmount(attribute, step.values[name]);
         rows.push({
           ...stepResult,
           id: JSON.stringify([...id, 'field', name]),
           label,
           detail: [
-            amount,
             label === name ? undefined : name,
+            amount,
             stepInfo.label,
             detail,
           ]

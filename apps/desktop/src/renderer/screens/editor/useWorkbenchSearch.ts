@@ -18,6 +18,7 @@ import type { SourceStories } from './useSourceStories';
 
 export function useWorkbenchSearch({
   sources,
+  clearSourceFilter,
   surfaces,
   state,
   hub,
@@ -30,6 +31,7 @@ export function useWorkbenchSearch({
   health,
 }: {
   sources: SourceStories;
+  clearSourceFilter: () => void;
   surfaces: EditorSurfaces;
   state: EditorSessionState;
   hub: WorkbenchDelivery;
@@ -107,6 +109,7 @@ export function useWorkbenchSearch({
     fieldName?: string,
   ) => {
     if (!sources.open(id, sectionId, stepRef, false, fieldName)) return false;
+    clearSourceFilter();
     showLocatedStory();
     return true;
   };
@@ -124,6 +127,7 @@ export function useWorkbenchSearch({
     }
     if (destination.kind === 'flow') {
       if (!playback.locate({ ...destination.location, source })) return false;
+      clearSourceFilter();
       showLocatedStory();
     } else if (destination.kind === 'route') {
       setDeliveryTarget({

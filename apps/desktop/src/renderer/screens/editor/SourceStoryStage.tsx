@@ -84,6 +84,7 @@ export function SourceStoryStage({
   const walking = !!active;
   const activeIndex = active ? lines.indexOf(active) : -1;
   const lineRef = useRef<HTMLButtonElement>(null);
+  const fieldRef = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const cursor = sources.cursor;
   const scroller = useRef<HTMLElement>(null);
@@ -107,7 +108,7 @@ export function SourceStoryStage({
   }, [active, engineering]);
   useLayoutEffect(() => {
     setExpanded(false);
-    if (active) lineRef.current?.focus();
+    if (active) (fieldRef.current ?? lineRef.current)?.focus();
     else if (cursor) heading.current?.focus();
   }, [cursor, active]);
   useLayoutEffect(() => {
@@ -401,20 +402,27 @@ export function SourceStoryStage({
                               'values' in op.step
                                 ? op.step.values?.[field.name]
                                 : undefined;
+                            const chosen = field.name === sources.field?.name;
                             const display =
-                              engineering || value === undefined
+                              (engineering && !chosen) || value === undefined
                                 ? undefined
                                 : field.valueType === 'timestamp' &&
                                     typeof value === 'string'
                                   ? formatBusinessTimestamp(value)
                                   : formatBusinessQuantity(field, value);
-                            const chosen = field.name === sources.field?.name;
+                            const raw =
+                              !engineering && display !== undefined
+                                ? undefined
+                                : typeof value === 'string'
+                                  ? value
+                                  : JSON.stringify(value);
                             return (
                               <button
                                 key={field.name}
+                                ref={chosen ? fieldRef : undefined}
                                 type="button"
                                 aria-pressed={chosen}
-                                className="flex min-w-0 flex-wrap items-baseline gap-x-2 rounded-md px-2 py-1 text-start hover:bg-accent aria-pressed:bg-surface aria-pressed:font-medium aria-pressed:text-primary"
+                                className="flex min-w-0 scroll-my-6 flex-wrap items-baseline gap-x-2 rounded-md px-2 py-1 text-start hover:bg-accent focus-visible:outline-primary aria-pressed:bg-surface aria-pressed:font-medium aria-pressed:text-primary"
                                 onClick={() =>
                                   sources.focusLine(
                                     line,
@@ -422,20 +430,21 @@ export function SourceStoryStage({
                                   )
                                 }
                               >
-                                {engineering ? (
+                                {(!engineering || chosen) && field.label}
+                                {display && display !== raw && (
+                                  <span className="font-medium tabular-nums">
+                                    {display}
+                                  </span>
+                                )}
+                                {engineering && (
                                   <code className="text-xs">
                                     {field.name} · {field.valueType} ·{' '}
                                     {field.required ? 'required' : 'optional'}
                                   </code>
-                                ) : (
-                                  field.label
                                 )}
-                                {value !== undefined && (
+                                {raw !== undefined && (
                                   <span className="font-medium tabular-nums">
-                                    {display ??
-                                      (typeof value === 'string'
-                                        ? value
-                                        : JSON.stringify(value))}
+                                    {raw}
                                   </span>
                                 )}
                               </button>

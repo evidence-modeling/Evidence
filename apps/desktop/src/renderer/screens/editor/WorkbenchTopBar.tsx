@@ -14,6 +14,7 @@ import {
   ariaShortcuts,
   Button,
   cn,
+  commandKeys,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -220,7 +221,11 @@ export const WorkbenchTopBar = ({
             surfaces.toggleCanvasLens();
         }}
       >
-        <ToggleGroupItem value="business" aria-label="业务视角">
+        <ToggleGroupItem
+          value="business"
+          aria-label="业务视角"
+          aria-keyshortcuts={lens?.keys && ariaShortcuts(lens.keys)}
+        >
           <span>
             业务
             <span className="hidden @min-[760px]/workspace:inline">视角</span>
@@ -257,7 +262,7 @@ export const WorkbenchTopBar = ({
           aria-label="打开快速命令"
           aria-keyshortcuts={palette?.keys && ariaShortcuts(palette.keys)}
           data-workbench-trigger="commands"
-          title="搜索命令与业务对象"
+          title="打开快速命令"
         >
           <Search size={16} aria-hidden="true" />
         </Button>
@@ -289,6 +294,7 @@ export const WorkbenchTopBar = ({
             <DropdownMenuItem
               data-workbench-trigger="companion"
               aria-controls="workbench-canvas"
+              aria-keyshortcuts={ariaShortcuts(commandKeys.companion)}
               onSelect={afterMenuClose(layout.toggleCompanionGraph)}
             >
               <Network aria-hidden="true" />
@@ -297,6 +303,7 @@ export const WorkbenchTopBar = ({
             <DropdownMenuItem
               data-workbench-trigger="navigator"
               aria-controls="flow-navigator"
+              aria-keyshortcuts={ariaShortcuts(commandKeys.sidebar)}
               onSelect={afterMenuClose(layout.toggleSidebar)}
             >
               <PanelLeft aria-hidden="true" />
@@ -314,6 +321,7 @@ export const WorkbenchTopBar = ({
             {recheck && (
               <DropdownMenuItem
                 disabled={recheck.disabled}
+                aria-keyshortcuts={recheck.keys && ariaShortcuts(recheck.keys)}
                 onSelect={afterMenuClose(recheck.perform)}
               >
                 {recheck.title}

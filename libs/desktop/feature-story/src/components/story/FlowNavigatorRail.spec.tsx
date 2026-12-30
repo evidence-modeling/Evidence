@@ -227,7 +227,10 @@ describe('FlowNavigatorRail', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: '清除筛选' }));
     expect(search).toHaveValue('');
-    expect(other).toHaveAttribute('aria-expanded', 'false');
+    expect(search).toHaveFocus();
+    expect(
+      screen.getByRole('button', { name: /other-contract/ }),
+    ).toHaveAttribute('aria-expanded', 'false');
     expect(
       screen.getByRole('treeitem', { name: /违约 · 重试/ }),
     ).toHaveAttribute('title', expect.stringContaining('rule.retry'));
@@ -345,6 +348,130 @@ describe('FlowNavigatorRail', () => {
     chooseOption(screen.getByRole('combobox', { name: '流程类型' }), '违约');
     expect(screen.queryByRole('region', { name: '支撑故事' })).toBeNull();
     expect(screen.getByRole('region', { name: '违约故事' })).toBeVisible();
+  });
+
+  it('uses the selected type in the tree after editing, erasing, escaping and changing lenses', () => {
+    const doc = createDesktopStoryFixture();
+    const set: StorySet = {
+      businessStories: [
+        {
+          type: 'business_story',
+          id: 'purchase',
+          title: '采购说明',
+          inputs: {},
+          provenance: 'simulation',
+          scenes: [
+            {
+              kind: 'narrative',
+              sectionId: 'intent',
+              id: 'intro',
+              title: '意向',
+              text: '计划采购',
+            },
+          ],
+        },
+      ],
+      domainStories: [
+        {
+          type: 'domain_story',
+          id: 'catalog',
+          contextRef: 'profile',
+          rootEntityRef: 'item',
+          title: '采购目录',
+          inputs: {},
+          steps: [
+            {
+              id: 'lookup',
+              operation: 'list',
+              actorRef: 'staff',
+              entityRef: 'item',
+              activity: '查阅目录',
+              scope: 'public',
+            },
+          ],
+        },
+      ],
+      fulfillmentStories: [],
+    };
+    const props = {
+      sources: { set, open: vi.fn() },
+      stories: doc.stories,
+      selectedStoryId: null,
+      onSelectFlow: vi.fn(),
+      onPreviewStep: vi.fn(),
+    };
+    const rail = (engineering: boolean) => (
+      <FlowNavigatorRail
+        {...props}
+        engineering={engineering}
+        searchIndex={buildStorySearchIndex({
+          engineering,
+          sources: set,
+          records: createWorkspaceSearchRecords(createDomainGraph(doc), [
+            storyFlow(),
+          ]),
+          progress: new Map(),
+          diagnostics: new Map(),
+          inbox: [],
+          contexts: new Map(),
+        })}
+      />
+    );
+    const { rerender } = render(rail(true));
+    const type = () => screen.getByRole('combobox', { name: '流程类型' });
+    const input = () => screen.getByRole('searchbox');
+    const enter = (value: string) =>
+      fireEvent.change(input(), { target: { value } });
+    const unready = () => screen.getByRole('button', { name: '仅未就绪' });
+    const domain = () => screen.queryByRole('region', { name: '领域故事' });
+    const business = () =>
+      screen.queryByRole('region', { name: '业务故事导航' });
+    chooseOption(type(), '业务故事');
+    expect(business()).toBeVisible();
+    expect(domain()).toBeNull();
+    enter('采购');
+    expect(screen.getByRole('button', { name: /采购说明/ })).toBeVisible();
+    chooseOption(type(), '领域故事');
+    expect(screen.getByRole('button', { name: /采购目录/ })).toBeVisible();
+    enter('采');
+    enter('');
+    expect(type()).toHaveTextContent('领域故事');
+    expect(domain()).toBeVisible();
+    expect(business()).toBeNull();
+    expect(screen.queryByRole('tree')).toBeNull();
+    enter('采购');
+    chooseOption(type(), '履约故事');
+    fireEvent.keyDown(input(), { key: 'Escape' });
+    expect(input()).toHaveValue('');
+    expect(screen.getByRole('tree')).toBeVisible();
+    expect(domain()).toBeNull();
+    fireEvent.click(unready());
+    enter('采购');
+    chooseOption(type(), '领域故事');
+    enter('');
+    expect(screen.getByRole('status')).toHaveTextContent('没有匹配的业务流');
+    rerender(rail(false));
+    expect(business()).toBeVisible();
+    expect(domain()).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    rerender(rail(true));
+    expect(type()).toHaveTextContent('领域故事');
+    expect(unready()).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(unready());
+    expect(domain()).toBeVisible();
+    expect(business()).toBeNull();
+    enter('采购');
+    chooseOption(type(), '业务故事');
+    enter('  ');
+    expect(business()).toBeVisible();
+    expect(domain()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '清除筛选' }));
+    expect(input()).toHaveFocus();
+    expect(input()).toHaveValue('');
+    expect(type()).toHaveTextContent('全部类型');
+    expect(business()).toBeVisible();
+    expect(domain()).toBeVisible();
+    expect(screen.getByRole('tree')).toBeVisible();
   });
 
   it('places the active steps directly after their story and locates by step key', () => {
@@ -481,6 +608,20 @@ describe('FlowNavigatorRail', () => {
     );
     const input = screen.getByRole('searchbox');
     fireEvent.change(input, { target: { value: '同名凭证' } });
+    const matches = screen.getByRole('group', { name: '流程搜索结果' });
+    const rows = within(matches).getAllByRole('button');
+    expect(input).toHaveAttribute('aria-controls', matches.id);
+    expect(input).toHaveAttribute('aria-activedescendant', rows[0]!.id);
+    fireEvent.keyDown(input, { key: 'ArrowDown', isComposing: true });
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    fireEvent.keyDown(input, { key: 'Enter', repeat: true });
+    expect(input).toHaveValue('同名凭证');
+    expect(input).toHaveAttribute('aria-activedescendant', rows[0]!.id);
+    expect(onOpenSearchResult).not.toHaveBeenCalled();
+    fireEvent.click(rows[1]!);
+    expect(input).toHaveAttribute('aria-activedescendant', rows[1]!.id);
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
     for (let index = 0; index < 29; index++)
       fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -697,7 +838,7 @@ describe('FlowNavigatorRail', () => {
     expect(screen.queryByRole('combobox', { name: '流程类型' })).toBeNull();
     rerender(<FlowNavigatorRail {...props} engineering />);
     expect(
-      screen.getByRole('searchbox', { name: '搜索流程或步骤' }),
+      screen.getByRole('searchbox', { name: '搜索流程、角色、字段或金额' }),
     ).toBeVisible();
     expect(screen.getByRole('combobox', { name: '流程类型' })).toBeVisible();
   });

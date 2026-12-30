@@ -136,6 +136,71 @@ it('locates the matching receipt by major currency units without indexing arbitr
   expect(searchStories(index, 'unlisted-content')).toEqual([]);
 });
 
+it('indexes declared minor units but not ordinary integers or private text as source amounts', () => {
+  const doc = createDesktopFixture();
+  const contract = doc.entities.find(({ key }) => key === 'evidence.contract')!;
+  const field = contract.attributes![0]!;
+  contract.attributes = [
+    ...contract.attributes!,
+    {
+      ...field,
+      name: 'paid',
+      label: '已付',
+      valueType: 'int',
+      meaning: '单位为人民币分',
+    },
+    {
+      ...field,
+      name: 'count',
+      label: '件数',
+      valueType: 'uint',
+      meaning: '订购数量',
+    },
+  ];
+  const sources: StorySet = {
+    businessStories: [],
+    domainStories: [],
+    fulfillmentStories: [
+      {
+        id: 'payment',
+        title: '付款',
+        type: 'fulfillment_story',
+        contextRef: 'purchase',
+        inputs: {},
+        steps: [
+          {
+            id: 'settle',
+            actorRef: 'buyer',
+            operation: 'issue',
+            activity: '支付货款',
+            evidenceRef: contract.id,
+            values: {
+              paid: 1280012,
+              count: 654321,
+              signed_at: 'not-for-search',
+            },
+          },
+        ],
+      },
+    ],
+  };
+  const index = buildStorySearchIndex({
+    ...searchOptions,
+    records: createWorkspaceSearchRecords(createDomainGraph(doc), []),
+    sources,
+  });
+  const [payment] = searchStories(index, '12800.12', 'fulfillment');
+  expect(payment?.label).toContain('12,800.12');
+  expect(payment?.destination).toEqual({
+    kind: 'source',
+    id: 'payment',
+    stepRef: 'payment#settle',
+    fieldName: 'paid',
+  });
+  expect(searchStories(index, '654321')).toEqual([]);
+  expect(searchStories(index, 'not-for-search')).toEqual([]);
+});
+
 it('scopes repeated mixed scenes by alias without exposing independent sources in business search', () => {
   const doc = createDesktopFixture();
   const flow = storyFlow();

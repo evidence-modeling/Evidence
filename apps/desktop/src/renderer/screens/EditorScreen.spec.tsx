@@ -3358,7 +3358,7 @@ describe('EditorScreen sensors', () => {
       await screen.findByRole('dialog', { name: '快速命令' }),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('option', { name: /聚焦画布 AI 输入/ }));
+    fireEvent.click(screen.getByRole('option', { name: /聚焦 AI 输入框/ }));
 
     await waitFor(() =>
       expect(
@@ -3422,6 +3422,25 @@ describe('EditorScreen sensors', () => {
     ).toHaveFocus();
     expect(container.querySelector('#workbench-story')).not.toHaveAttribute(
       'inert',
+    );
+
+    await showEngineering();
+    chooseWorkbenchAction('展开流程导航');
+    const rail = await screen.findByRole('complementary', { name: '业务流' });
+    const title = within(rail).getByRole('treeitem', { name: /采购履约流/ });
+    act(() => title.focus());
+    fireEvent.click(title);
+    expect(screen.queryByRole('complementary', { name: '业务流' })).toBeNull();
+    const heading = await screen.findByRole('heading', {
+      name: '采购履约流',
+      level: 1,
+    });
+    await waitFor(() =>
+      expect(
+        heading
+          .closest('[data-workbench-story-reading]')
+          ?.contains(document.activeElement),
+      ).toBe(true),
     );
   });
 
@@ -3501,7 +3520,7 @@ describe('EditorScreen sensors', () => {
     );
     const popular = palette.getAllByRole('option').slice(0, 5);
     for (const [index, title] of [
-      '切换业务 / 工程视角',
+      '切换业务视角与工程视角',
       '处理下一项待确认',
       '打开概念词典',
       '打开交付中心',

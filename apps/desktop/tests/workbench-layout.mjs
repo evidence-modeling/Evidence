@@ -515,7 +515,9 @@ export async function checkDirectOrder(editor, context, temp) {
   await (await workbenchAction(page, '展开伴随图')).click();
   const story = await directOrderGraph(page);
   const rail = page.getByRole('complementary', { name: '业务流' });
-  const search = rail.getByRole('searchbox', { name: '搜索流程或步骤' });
+  const search = rail.getByRole('searchbox', {
+    name: '搜索流程、角色、字段或金额',
+  });
   const unready = rail.getByRole('button', { name: '仅未就绪' });
   const type = rail.getByRole('combobox', { name: '流程类型' });
   await checkControl(search, 'md');
@@ -926,7 +928,9 @@ async function checkChainSplit(page, chain) {
 
 async function checkEngineeringJourney(page, review, rail, openDelivery) {
   await enterEngineering(page);
-  const search = rail.getByRole('searchbox', { name: '搜索流程或步骤' });
+  const search = rail.getByRole('searchbox', {
+    name: '搜索流程、角色、字段或金额',
+  });
   await search.fill('total_amount_minor');
   await rail
     .getByRole('region', { name: '直接签约', exact: true })
