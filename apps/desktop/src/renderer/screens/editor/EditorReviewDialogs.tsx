@@ -130,9 +130,12 @@ export function EditorReviewDialogs({
           onRecord={(text) => inquiries.recordBusinessAnswer(question, text)}
           onDefer={() => inquiries.deferBusinessQuestion(question)}
           onLocate={() => inquiries.locateBusinessQuestion(question)}
-          onFollowUp={(text) =>
-            inquiries.followUpBusinessQuestion(question, text)
+          onFollowUp={
+            review.aiAvailable
+              ? (text) => inquiries.followUpBusinessQuestion(question, text)
+              : undefined
           }
+          onConfigureAi={reviews.configureAi}
           onExitToConversation={modeling.focusComposer}
           onClose={(restore = true) => {
             discussions.dismiss();

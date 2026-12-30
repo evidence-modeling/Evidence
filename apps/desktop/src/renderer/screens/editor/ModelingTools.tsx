@@ -35,7 +35,7 @@ export function StoryRehearsalMenuItems({
         <Play aria-hidden />
         回放当前选区
       </Button>
-      {(selection?.stepRef || (sourceTitle && readingSelection?.stepRef)) && (
+      {(sourceTitle ? readingSelection?.stepRef : selection?.stepRef) && (
         <Button
           type="button"
           size="xs"
@@ -72,14 +72,15 @@ export function StoryRehearsalMenuItems({
 
 export function ModelingTools({
   chat,
+  mode,
   openTool,
 }: {
   chat: ModelingConversationState;
+  mode: ModelingConversationState['mode'];
   openTool: (tool: Tool) => void;
 }) {
   const {
     unavailable,
-    mode,
     rehearsalUnavailable,
     scope: { selection, steps, readingSelection, sourceTitle },
     begin,
@@ -100,15 +101,15 @@ export function ModelingTools({
       <DropdownMenuContent align="start" side="top" className="w-60">
         <DropdownMenuItem
           disabled={rehearsalUnavailable || !selection || !steps.length}
-          onSelect={() => begin({ kind: 'replay' })}
+          onSelect={() => begin({ kind: 'replay' }, mode)}
         >
           <Play aria-hidden />
           回放当前选区
         </DropdownMenuItem>
-        {(selection?.stepRef || (sourceTitle && readingSelection?.stepRef)) && (
+        {(sourceTitle ? readingSelection?.stepRef : selection?.stepRef) && (
           <DropdownMenuItem
             disabled={rehearsalUnavailable}
-            onSelect={() => begin({ kind: 'replay', wholeFlow: true })}
+            onSelect={() => begin({ kind: 'replay', wholeFlow: true }, mode)}
           >
             <ListChecks aria-hidden />
             回放全流程
@@ -186,7 +187,8 @@ export function ToolEditor({
   } = chat;
   const eml = tool === 'eml';
   const disabled =
-    unavailable || (eml ? mode !== 'W' || !program.trim() : !omitted.length);
+    unavailable ||
+    (eml ? readOnly || mode !== 'W' || !program.trim() : !omitted.length);
   const previewDisabled = disabled || !chat.canPrecheckEml(program);
   const restored = eml && chat.emlRestored && !chat.emlPrechecked;
   const applyDisabled = disabled || (eml && !chat.canApplyEml(program));

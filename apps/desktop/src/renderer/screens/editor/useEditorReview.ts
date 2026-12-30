@@ -219,7 +219,7 @@ export function useEditorReview(
         if (!saved) throw Error('未能保存争议状态，请重新核对。');
         report(
           action === 'gap_reported'
-            ? '缺口已报告，可单独授权 AI 补证。'
+            ? '缺口已报告。'
             : action === 'accepted'
               ? '举证已确认。'
               : '已重新进入待审。',

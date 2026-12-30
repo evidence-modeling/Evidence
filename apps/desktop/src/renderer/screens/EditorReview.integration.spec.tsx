@@ -9,6 +9,8 @@ import {
 } from '@testing-library/react';
 import { afterEach, assert, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import { aiConfigStatus } from '@evidence/desktop-testing/desktopApi';
+import { AiConfigurationProvider } from '../state/AiConfiguration';
 import type { ModelingWorkbenchEvent } from '@evidence/protocol/modeling';
 import { previewDelivery as livePreviewOf } from '@evidence/runtime';
 import { canonicalStepRef } from '@evidence/schema';
@@ -469,7 +471,7 @@ it('does not reuse a writable field task for a read-only challenge continuation'
   expect(result.current.continuation?.review?.target).toEqual(field);
 });
 
-it('supplements only the selected gap and keeps the supplied facts on failure', async () => {
+function disputeFixture() {
   const model = createDesktopStoryFixture();
   const story = model.stories[0]!;
   const stepRef = { storyId: story.id, stepId: story.steps[0]!.id };
@@ -491,6 +493,50 @@ it('supplements only the selected gap and keeps the supplied facts on failure', 
     verdict: '以原始记录为准。',
     status: 'gap_reported',
   }));
+  return model;
+}
+
+it('keeps manual inbox and dispute review available without offering unavailable AI actions', async () => {
+  const model = disputeFixture();
+  model.disputes![0]!.status = 'pending_review';
+  const api = readyProject(model);
+  vi.spyOn(api.aiConfig, 'getStatus').mockResolvedValue(
+    aiConfigStatus({ isConfigured: false }),
+  );
+  const requests = spyModelingRequests(api);
+  render(
+    <AiConfigurationProvider>
+      <EditorScreen rootPath="/models/procurement" />
+    </AiConfigurationProvider>,
+  );
+  await showEngineering();
+  const inbox = within(
+    await screen.findByRole('region', { name: '待确认收件箱' }),
+  );
+  expect(inbox.getByRole('button', { name: '完整清单' })).toBeEnabled();
+  expect(inbox.queryByRole('button', { name: /和 AI 审阅|向 AI/ })).toBeNull();
+  expect(inbox.getByRole('button', { name: '配置 AI' })).toBeEnabled();
+  const gap = within(await screen.findByRole('article', { name: '付款确认' }));
+  expect(gap.getByRole('button', { name: '归档凭证' })).toBeEnabled();
+  expect(gap.queryByText('补充凭证')).toBeNull();
+  expect(gap.queryByText('授权 AI 补证')).toBeNull();
+  expect(gap.queryByText('和 AI 核对')).toBeNull();
+  expect(gap.getByRole('button', { name: '配置 AI' })).toBeEnabled();
+  const dispute = within(
+    await screen.findByRole('article', { name: '交付记录' }),
+  );
+  fireEvent.click(dispute.getByRole('button', { name: '报告缺口' }));
+  await waitFor(() =>
+    expect(api.agentMock.liveModel()?.document.disputes?.[0]?.status).toBe(
+      'gap_reported',
+    ),
+  );
+  expect(requests.starts).toHaveLength(0);
+  expect(screen.queryByText(/授权 AI 补证/)).toBeNull();
+});
+
+it('supplements only the selected gap and keeps the supplied facts on failure', async () => {
+  const model = disputeFixture();
   const { card, requests, revision, selection, finish, composer, input } =
     await setup(model);
   const dispute = await card('付款确认');

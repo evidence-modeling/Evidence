@@ -712,7 +712,6 @@ const EditorWorkspace = ({
           sendRef={sendRef}
           initialPrompt={initialPrompt}
           startAiDraft={startAiDraft}
-          initialMode={initialPrompt ? 'W' : 'R'}
           renderStage={({ composer, storyMenuItems, storyToolEditor }) => (
             <StoryFirstStage
               inert={overlay.activeOverlay !== null}

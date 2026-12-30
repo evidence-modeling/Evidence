@@ -29,6 +29,7 @@ type DisputeOptions = {
     scene: StoryScene,
   ) => void;
   onSupplementDispute?: (id: string, scene: StoryScene, facts: string) => void;
+  onConfigureAi?: () => void;
   onDisputeSource?: (
     id: string,
     scene: StoryScene,
@@ -51,6 +52,7 @@ export function useStoryDrawerDisputes({
   onReviewDispute,
   onDiscussDispute,
   onSupplementDispute,
+  onConfigureAi,
   onDisputeSource,
   disputeFeedback,
   disputeDrafts,
@@ -139,6 +141,7 @@ export function useStoryDrawerDisputes({
             disputes={records}
             disabled={busy}
             onReview={onReviewDispute}
+            onConfigureAi={onConfigureAi}
             onDiscuss={
               onDiscussDispute &&
               ((dispute) => {

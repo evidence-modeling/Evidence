@@ -72,7 +72,8 @@ export function TriageInboxSection({
     filter: TriageFilter;
     onFilter: (filter: TriageFilter) => void;
     onList: () => void;
-    onDiscuss: () => void;
+    onDiscuss?: () => void;
+    onConfigureAi?: () => void;
     onNext?: () => void;
   };
 }) {
@@ -274,7 +275,7 @@ export function TriageInboxSection({
             <CheckCircle2 aria-hidden="true" className="size-3.5" />
             暂无待确认项
           </p>
-          {(onAskStep || controls) && (
+          {(onAskStep || controls?.onDiscuss) && (
             <Button
               size="xs"
               variant="ghost"
@@ -291,9 +292,18 @@ export function TriageInboxSection({
             <Button size="xs" variant="ghost" onClick={controls.onList}>
               完整清单
             </Button>
-            {!clear && (
+            {!clear && controls.onDiscuss && (
               <Button size="xs" variant="ghost" onClick={controls.onDiscuss}>
                 {visibleCount ? '和 AI 审阅' : '向 AI 提问'}
+              </Button>
+            )}
+            {controls.onConfigureAi && (
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={controls.onConfigureAi}
+              >
+                配置 AI
               </Button>
             )}
           </div>

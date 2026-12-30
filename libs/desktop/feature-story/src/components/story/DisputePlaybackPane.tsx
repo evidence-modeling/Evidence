@@ -11,6 +11,7 @@ export function DisputePlaybackPane({
   onReview,
   onDiscuss,
   onSupplement,
+  onConfigureAi,
   feedback,
   drafts,
   onJump,
@@ -20,6 +21,7 @@ export function DisputePlaybackPane({
   onDiscuss?: (dispute: ProjectedDispute) => void;
   onReview?: (id: string, status: ProjectedDispute['status']) => void;
   onSupplement?: (id: string, facts: string) => void;
+  onConfigureAi?: () => void;
   drafts?: {
     values: ReadonlyMap<string, string>;
     onChange: (id: string, value: string) => void;
@@ -176,8 +178,18 @@ export function DisputePlaybackPane({
                   确认举证
                 </Button>
               )}
+              {onConfigureAi && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  onClick={onConfigureAi}
+                >
+                  配置 AI
+                </Button>
+              )}
             </div>
-            {hasGap && dispute.status === 'gap_reported' && (
+            {hasGap && dispute.status === 'gap_reported' && onSupplement && (
               <details className="rounded-md border border-border px-2 py-1">
                 <summary className="cursor-pointer py-1 font-medium">
                   补充凭证
@@ -186,7 +198,7 @@ export function DisputePlaybackPane({
                   className="space-y-2 py-1"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    if (disabled || result?.busy || !onSupplement) return;
+                    if (disabled || result?.busy) return;
                     onSupplement(dispute.id, facts);
                   }}
                 >
@@ -212,7 +224,7 @@ export function DisputePlaybackPane({
                   <Button
                     size="xs"
                     type="submit"
-                    disabled={disabled || result?.busy || !onSupplement}
+                    disabled={disabled || result?.busy}
                   >
                     授权 AI 补证
                   </Button>

@@ -416,10 +416,11 @@ export const StoryDrawer = ({
       authored: projection?.source === 'authored',
       disputes,
       busy,
-      onReviewRequest,
+      onReviewRequest: aiConfigured ? onReviewRequest : undefined,
       onReviewDispute,
-      onDiscussDispute,
-      onSupplementDispute,
+      onDiscussDispute: aiConfigured ? onDiscussDispute : undefined,
+      onSupplementDispute: aiConfigured ? onSupplementDispute : undefined,
+      onConfigureAi: aiConfigured ? undefined : onConfigureAi,
       onDisputeSource,
       disputeFeedback,
       disputeDrafts,
@@ -823,11 +824,12 @@ export const StoryDrawer = ({
               onRename={onRename}
               onDispute={onDispute}
               onQuestion={
-                onQuestion &&
-                ((scene, fieldName) => {
-                  transport.stop();
-                  onQuestion(scene, fieldName);
-                })
+                aiConfigured && onQuestion
+                  ? (scene, fieldName) => {
+                      transport.stop();
+                      onQuestion(scene, fieldName);
+                    }
+                  : undefined
               }
               renderDisputes={renderInlineDisputes}
               onGapSlot={gapAction}

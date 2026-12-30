@@ -131,6 +131,7 @@ export function EditorNavigator({
             onFilter: triage.setTriageFilter,
             onList: triage.openTriageInbox,
             onDiscuss: reviews.discussTriage,
+            onConfigureAi: reviews.configureAi,
             onNext: reviews.openNextTriage,
           }}
           activeStep={surfaces.activeFlowStep}

@@ -65,6 +65,7 @@ import {
 } from './useModelingConversation';
 import {
   BusinessEditSuggestion,
+  TaskStartFailure,
   modelingRenderers,
 } from './ModelingConversation';
 import { modelingDataNames } from './modelingParts';
@@ -105,7 +106,6 @@ function InitialPromptSync({
   prompt,
   autoStart,
   ready,
-  initialMode,
   request,
   onSent,
 }: {
@@ -113,7 +113,6 @@ function InitialPromptSync({
   prompt?: string;
   autoStart: boolean;
   ready: boolean;
-  initialMode: Mode;
   request: (text: string, mode: Mode) => boolean;
   onSent: () => void;
 }) {
@@ -127,13 +126,13 @@ function InitialPromptSync({
       pending.current = false;
       const composer = aui.composer();
       if (composer.getState().text !== prompt) return;
-      if (request(prompt, initialMode) && composer.getState().text === prompt) {
+      if (request(prompt, 'W') && composer.getState().text === prompt) {
         composer.setText('');
         onSent();
       }
     }, 0);
     return () => clearTimeout(timer);
-  }, [aui, seeded, prompt, autoStart, ready, initialMode, request, onSent]);
+  }, [aui, seeded, prompt, autoStart, ready, request, onSent]);
   return (
     <LocalSourceStatus
       root={root}
@@ -304,7 +303,6 @@ export const EditorAiComposer = ({
   sentenceFocus,
   initialPrompt,
   startAiDraft = false,
-  initialMode = 'R',
   renderStage,
 }: {
   focused: boolean;
@@ -315,15 +313,18 @@ export const EditorAiComposer = ({
   review: EditorReview;
   sendRef: RefObject<RequestModelingPrompt | null>;
   scope: ConversationScope;
-  sentenceFocus?: StorySentenceFocus;
+  sentenceFocus?: StorySentenceFocus & {
+    fieldLabel?: string;
+    fieldName?: string;
+  };
   initialPrompt?: string;
   startAiDraft?: boolean;
-  initialMode?: Mode;
   renderStage?: (slots: ComposerStageSlots) => ReactNode;
 }) => {
   const ai = useAiConfiguration();
   const showEngineeringControls = surfaces.canvasLens === 'engineering';
   const panelId = useId();
+  const permissionId = useId();
   const dockRef = useRef<HTMLElement>(null);
   const { threadOpen } = modeling;
   const [hasOpenedThread, setHasOpenedThread] = useState(threadOpen);
@@ -383,7 +384,7 @@ export const EditorAiComposer = ({
         stepRef: sentenceFocus.stepRef,
       },
     },
-    initialMode,
+    'R',
     () => {
       closeTool();
       setStoryToolOpen(false);
@@ -402,9 +403,11 @@ export const EditorAiComposer = ({
     ? draft.context
     : (explicitContext ?? continuation ?? graphContext);
   const discussion =
+    draft?.mode === 'R' ||
     !!context?.readOnly ||
     (!draft &&
-      (!!review.subject || (!!continuation && chat.task?.mode === 'R')));
+      (!!review.subject ||
+        (!graphContext && !!continuation && chat.task?.mode === 'R')));
   const assumption = discussion ? review.selectedAssumption : undefined;
   const composerScope =
     (context || draft) &&
@@ -430,6 +433,48 @@ export const EditorAiComposer = ({
   const online = scope.connected;
   const blocked = modeling.modelActionsBlocked || !online;
   const sendDisabled = blocked || !aiConfigured || chat.unavailable || !!offer;
+  const firstStory =
+    !showEngineeringControls && blankModel && !context && !draft;
+  const readOnly =
+    chat.sourceReadOnly ||
+    discussion ||
+    context?.review?.target.kind === 'assumption';
+  // A task can be writable because of a one-off command (including a restored
+  // task). Only an explicit choice here authorizes ordinary business prompts.
+  const canPropose =
+    !showEngineeringControls &&
+    !firstStory &&
+    !readOnly &&
+    !context?.batchId &&
+    !graphContext &&
+    !storyFocusCleared &&
+    !sentenceFocus &&
+    !chat.sentenceSupplement;
+  const permissionScope = canPropose
+    ? 'business'
+    : showEngineeringControls && graphContext && !draft && !readOnly
+      ? 'graph'
+      : undefined;
+  const [editPermission, setEditPermission] =
+    useState<typeof permissionScope>();
+  if (
+    editPermission &&
+    (editPermission !== permissionScope ||
+      selectionKey !== draftScope ||
+      mode === 'R' ||
+      !aiConfigured ||
+      !online)
+  )
+    setEditPermission(undefined);
+  const sendMode =
+    readOnly || (permissionScope ? !editPermission : !showEngineeringControls)
+      ? 'R'
+      : mode;
+  const businessHint = firstStory
+    ? '先讨论只读，不会修改模型。生成第一版故事会把原文发送给 AI。'
+    : sendMode === 'W'
+      ? '提出后仍需核对变更。'
+      : '只读，不修改模型。';
   const requestModelingPrompt: RequestModelingPrompt = (
     text,
     permission,
@@ -488,7 +533,8 @@ export const EditorAiComposer = ({
   // not change the composer scope, current task, recovery or any write grant.
   const readingStep =
     sentenceFocus &&
-    !showEngineeringControls &&
+    sendMode === 'R' &&
+    (!showEngineeringControls || !!scope.sourceTitle) &&
     !storyFocusCleared &&
     !draft &&
     !context &&
@@ -498,17 +544,28 @@ export const EditorAiComposer = ({
     (sentenceFocus.stepRef
       ? scope.steps.find(({ ref }) => ref === sentenceFocus.stepRef)
       : scope.sourceTitle && { label: scope.sourceTitle, sequence: undefined });
+  const fieldLabel = sentenceFocus?.fieldLabel;
+  const fieldName = sentenceFocus?.fieldName;
+  const field =
+    fieldLabel && fieldName && fieldName !== fieldLabel
+      ? `${fieldLabel}（${fieldName}）`
+      : fieldLabel || fieldName;
   const readingDiscussion =
     sentenceFocus && readingStep
       ? {
-          label: readingStep.sequence
-            ? `${readingStep.label} · 第 ${readingStep.sequence} 步`
-            : readingStep.label,
+          label: [
+            readingStep.label,
+            readingStep.sequence && `第 ${readingStep.sequence} 步`,
+            field,
+          ]
+            .filter(Boolean)
+            .join(' · '),
           selection: {
             flowId: sentenceFocus.flowId,
             stepRef: sentenceFocus.stepRef,
           },
           text: sentenceFocus.text,
+          field: field ? { fieldLabel, fieldName } : undefined,
           readOnly: true as const,
           sentenceDiscussion: true as const,
         }
@@ -516,11 +573,9 @@ export const EditorAiComposer = ({
   const adapterState = {
     readingDiscussion,
     sentenceSupplement: chat.sentenceSupplement,
-    mode,
+    sendMode,
     modeling,
     context,
-    discussion,
-    showEngineeringControls,
     requestModelingPrompt,
     session: state.session,
   };
@@ -543,6 +598,10 @@ export const EditorAiComposer = ({
   }
   function changeMode(value: Mode) {
     if (modeling.draftOffer) modeling.discardDraftOffer();
+    chat.discardBusinessEdit();
+    // A one-off write may still own the task while this input is read-only.
+    if (value !== sendMode && value === mode) chat.dismissReview();
+    setEditPermission(value === 'W' ? permissionScope : undefined);
     setMode(value);
     closeTool();
     setShowHistory(false);
@@ -556,6 +615,7 @@ export const EditorAiComposer = ({
     closeTool();
     setShowHistory(false);
     eml.restart();
+    setEditPermission(undefined);
     clearReview();
     chat.reset();
   }
@@ -613,26 +673,20 @@ export const EditorAiComposer = ({
           if (!send.requestModelingPrompt(text, 'R', send.sentenceSupplement))
             throw new MessageNotSentError('当前无法补充这句故事的讨论。');
         } else if (send.readingDiscussion) {
-          const { text: sentence, ...scope } = send.readingDiscussion;
+          const { text: sentence, field, ...scope } = send.readingDiscussion;
+          const quote = `当前选中的故事原文（仅作上下文）：${JSON.stringify(sentence)}`;
+          const focus = field
+            ? `\n当前字段（仅作上下文）：${JSON.stringify(field)}`
+            : '';
           if (
-            !send.requestModelingPrompt(
-              `当前选中的故事原文（仅作上下文）：${JSON.stringify(sentence)}\n\n${text}`,
-              'R',
-              scope,
-            )
+            !send.requestModelingPrompt(`${quote}${focus}\n\n${text}`, 'R', {
+              ...scope,
+              originalText: text,
+            })
           )
             throw new MessageNotSentError('当前无法讨论这句故事。');
         } else if (
-          !send.requestModelingPrompt(
-            text,
-            send.discussion ||
-              send.context?.review?.target.kind === 'assumption'
-              ? 'R'
-              : send.showEngineeringControls
-                ? send.mode
-                : 'R',
-            send.context,
-          )
+          !send.requestModelingPrompt(text, send.sendMode, send.context)
         )
           throw new MessageNotSentError('当前无法发送建模任务。');
         if (draft) send.modeling.completeComposerDraft(draft);
@@ -659,13 +713,11 @@ export const EditorAiComposer = ({
           ? state.selection.edgeId
           : undefined;
     if (entityId) return state.graph.getEntity(entityId)?.label;
-    const flow = state.document.stories.find(
-      ({ id }) => id === surfaces.selectedFlowId,
-    );
+    const flowId = scope.selection?.flowId;
+    if (!flowId) return;
+    const flow = state.document.stories.find(({ id }) => id === flowId);
     if (flow) return flow.title;
-    return state.document.journeys?.find(
-      ({ id }) => id === surfaces.selectedFlowId,
-    )?.title;
+    return state.document.journeys?.find(({ id }) => id === flowId)?.title;
   })();
   const shownFocusLabel = storyFocusCleared
     ? undefined
@@ -747,6 +799,7 @@ export const EditorAiComposer = ({
                       <ToolEditor
                         key={tool}
                         chat={chat}
+                        readOnly={sendMode === 'R'}
                         tool={tool}
                         program={program}
                         setProgram={setProgram}
@@ -767,7 +820,7 @@ export const EditorAiComposer = ({
                             modelingRenderers(
                               chat,
                               surfaces.canvasLens === 'engineering',
-                              program && chat.mode === 'W' && chat.sameSelection
+                              program && sendMode === 'W' && chat.sameSelection
                                 ? () => openTool('eml')
                                 : undefined,
                             )),
@@ -817,6 +870,7 @@ export const EditorAiComposer = ({
                                   运行时不可用；不会重发原请求。
                                 </p>
                               )}
+                              <TaskStartFailure chat={chat} />
                               {chat.error && (
                                 <p
                                   role="alert"
@@ -944,12 +998,18 @@ export const EditorAiComposer = ({
                 if (modeling.draftOffer) {
                   if (!modeling.acceptDraftOffer()) {
                     modeling.discardDraftOffer();
-                    toast.error('无法载入草稿，请重新核对后生成。');
+                    toast.error('草稿未填入，也未发送。请核对后重新生成。');
                     return false;
                   }
                   chat.discardInputOffer();
                   chat.dismissReview();
-                  setMode(modeling.draftOffer.mode);
+                  setEditPermission(undefined);
+                  setMode(
+                    showEngineeringControls ||
+                      modeling.draftOffer.context?.batchId
+                      ? modeling.draftOffer.mode
+                      : 'R',
+                  );
                 } else {
                   if (draft) modeling.discardComposerDraft();
                   setAcceptedAnswerId(answer?.id);
@@ -957,6 +1017,40 @@ export const EditorAiComposer = ({
                 return true;
               }}
             />
+            {canPropose && aiConfigured && (
+              <div className="flex min-w-0 flex-wrap items-center gap-2 px-2 pt-1.5">
+                <ToggleGroup
+                  aria-label="对话模式"
+                  role="radiogroup"
+                  type="single"
+                  disabled={
+                    chat.busy ||
+                    chat.deciding ||
+                    !!chat.proposal ||
+                    !!offer ||
+                    blocked
+                  }
+                  value={sendMode}
+                  onValueChange={(value) => {
+                    if (value === 'R' || value === 'W') changeMode(value);
+                  }}
+                >
+                  <ToggleGroupItem type="button" value="R">
+                    先讨论
+                  </ToggleGroupItem>
+                  <ToggleGroupItem type="button" value="W">
+                    提出修改
+                  </ToggleGroupItem>
+                </ToggleGroup>
+                <span
+                  id={permissionId}
+                  className="text-xs text-muted-foreground"
+                  role="status"
+                >
+                  {businessHint}
+                </span>
+              </div>
+            )}
             <div
               data-slot="editor-ai-input-row"
               className="flex min-h-11 min-w-0 items-center gap-1.5 py-1.5 pr-1.5 pl-3"
@@ -968,21 +1062,16 @@ export const EditorAiComposer = ({
                 />
               )}
               <MaterialPicker />
-              {!showEngineeringControls &&
-                blankModel &&
-                !context &&
-                !draft &&
-                (!initialPrompt || !startAiDraft) && (
-                  <StartBusinessDraft
-                    disabled={sendDisabled}
-                    request={(text) => requestModelingPrompt(text, 'W')}
-                  />
-                )}
               <BusinessComposer
                 compact
                 expanded={threadOpen}
                 formLabel="AI 指令"
                 aria-label="业务场景"
+                aria-describedby={
+                  aiConfigured && (canPropose || firstStory)
+                    ? permissionId
+                    : undefined
+                }
                 sendLabel={discussion ? '仅发送问题' : '发送'}
                 sendDisabled={sendDisabled || !!tool}
                 data-canvas-composer=""
@@ -1014,18 +1103,35 @@ export const EditorAiComposer = ({
                 }
               />
             </div>
+            {firstStory && aiConfigured && (
+              <div className="flex flex-wrap items-center gap-1.5 px-3 pb-1.5">
+                <StartBusinessDraft
+                  disabled={sendDisabled}
+                  request={requestModelingPrompt}
+                />
+                <span
+                  id={permissionId}
+                  className="text-xs text-muted-foreground"
+                >
+                  {businessHint}
+                </span>
+              </div>
+            )}
             <InitialPromptSync
               root={state.project.rootPath}
               prompt={initialPrompt}
               autoStart={startAiDraft}
               ready={!sendDisabled}
-              initialMode={initialMode}
               request={requestModelingPrompt}
               onSent={() => modeling.completeComposerDraft()}
             />
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-2 pb-1.5">
               {showEngineeringControls && (
-                <ModelingTools chat={chat} openTool={openTool} />
+                <ModelingTools
+                  chat={chat}
+                  mode={sendMode}
+                  openTool={openTool}
+                />
               )}
               {shownFocusLabel && (!threadOpen || !showEngineeringControls) && (
                 <span
@@ -1049,7 +1155,8 @@ export const EditorAiComposer = ({
                   退出故事焦点
                 </Button>
               )}
-              {(discussion || draft || continuation === context) && context && (
+              {(draft ||
+                (context && (discussion || continuation === context))) && (
                 <Button
                   type="button"
                   size="xs"
@@ -1077,7 +1184,11 @@ export const EditorAiComposer = ({
                     }
                   />
                 )}
-                {discussion || context?.review?.target.kind === 'assumption' ? (
+                {readOnly ||
+                (!showEngineeringControls &&
+                  !canPropose &&
+                  !firstStory &&
+                  !context?.batchId) ? (
                   <span className="text-xs text-muted-foreground">
                     仅讨论，不修改模型
                   </span>
@@ -1092,7 +1203,7 @@ export const EditorAiComposer = ({
                     role="radiogroup"
                     type="single"
                     disabled={chat.busy || chat.deciding || !!chat.proposal}
-                    value={mode}
+                    value={sendMode}
                     onValueChange={(value) => {
                       if (value === 'R' || value === 'W') changeMode(value);
                     }}
@@ -1265,31 +1376,47 @@ function StartBusinessDraft({
   request,
 }: {
   disabled: boolean;
-  request: (text: string) => boolean;
+  request: (text: string, mode: Mode) => boolean;
 }) {
   const aui = useAui();
   const overLimit = useAuiState(
     (s) => s.composer.text.trim().length > sourceLimit,
   );
+  function send(mode: Mode) {
+    const composer = aui.composer();
+    const text = composer.getState().text;
+    if (!text.trim()) {
+      toast.info(
+        mode === 'R'
+          ? '请先写下想讨论的问题。'
+          : '请先写下业务经过，再生成第一版故事。',
+      );
+      return;
+    }
+    if (request(text, mode) && composer.getState().text === text)
+      composer.setText('');
+  }
   return (
-    <Button
-      type="button"
-      size="xs"
-      variant="outline"
-      disabled={disabled || overLimit}
-      onClick={() => {
-        const composer = aui.composer();
-        const text = composer.getState().text;
-        if (!text.trim()) {
-          toast.info('请先写下业务经过，再生成第一版故事。');
-          return;
-        }
-        if (request(text) && composer.getState().text === text)
-          composer.setText('');
-      }}
-    >
-      帮我整理
-    </Button>
+    <>
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        disabled={disabled || overLimit}
+        onClick={() => send('R')}
+      >
+        先讨论
+      </Button>
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        disabled={disabled || overLimit}
+        onClick={() => send('W')}
+      >
+        生成第一版故事
+      </Button>
+    </>
   );
 }
 
@@ -1298,7 +1425,7 @@ function BlankModelWelcome() {
     <div className="space-y-1 px-2 text-sm">
       <p className="font-medium">先聊一笔实际的业务吧</p>
       <p className="text-xs text-muted-foreground">
-        可以先聊聊经过。用「帮我整理」按输入的原话生成第一版故事。
+        谁做了什么？留下了什么凭证？
       </p>
     </div>
   );

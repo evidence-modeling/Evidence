@@ -7,6 +7,8 @@ import {
 } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createDesktopStoryFixture } from '@evidence/desktop-testing/story';
+import { aiConfigStatus } from '@evidence/desktop-testing/desktopApi';
+import { AiConfigurationProvider } from '../state/AiConfiguration';
 import { previewDelivery } from '@evidence/runtime';
 import {
   createReadyChainStoryFixture,
@@ -86,6 +88,46 @@ it('defers and records a business answer locally, then checks it in a separate r
       },
     },
   });
+  expect(api.calls.persistence).toHaveLength(0);
+});
+
+it('records a local business answer without an AI service or a disabled AI review prompt', async () => {
+  const fixture = createDesktopStoryFixture();
+  fixture.relationships = fixture.relationships.filter(
+    ({ id }) => id !== 'relation.confirmation-references-request',
+  );
+  const api = readyProject(fixture);
+  vi.spyOn(api.aiConfig, 'getStatus').mockResolvedValue(
+    aiConfigStatus({ isConfigured: false }),
+  );
+  const requests = spyModelingRequests(api);
+  render(
+    <AiConfigurationProvider>
+      <EditorScreen rootPath={workspace} />
+    </AiConfigurationProvider>,
+  );
+  await openProcurementReview();
+  fireEvent.click(screen.getByRole('button', { name: /需要我确认/ }));
+  const inbox = within(
+    await screen.findByRole('dialog', { name: '审阅收件箱' }),
+  );
+  const row = (
+    await inbox.findByText('如何确认「交付请求」已履行？谁能出示完成的依据？')
+  ).closest('li')!;
+  fireEvent.click(within(row).getByRole('button', { name: /^回答/ }));
+  const dialog = within(
+    await screen.findByRole('dialog', { name: '业务问题 · 履约完成依据' }),
+  );
+  expect(dialog.queryByText(/向 AI 核对/)).toBeNull();
+  expect(dialog.getByRole('button', { name: '配置 AI' })).toBeEnabled();
+  expect(dialog.getByRole('button', { name: '定位依据' })).toBeEnabled();
+  const answer = '核对签收回单后确认。';
+  fireEvent.change(dialog.getByRole('textbox', { name: /^回答/ }), {
+    target: { value: answer },
+  });
+  fireEvent.click(dialog.getByRole('button', { name: '记录回答' }));
+  await waitFor(() => expect(localStorage.getItem(key)).toContain(answer));
+  expect(requests.starts).toHaveLength(0);
   expect(api.calls.persistence).toHaveLength(0);
 });
 

@@ -195,7 +195,7 @@ function FactQuestions({
       ) : null}
       {scopeChanged && (
         <p className="text-xs text-muted-foreground">
-          补充问题的范围已变化。请先恢复原选区和模式。版本已变化时，请核对原请求后再发送。
+          补充问题的范围已变化。请核对原请求和当前选区，重新发起任务。
         </p>
       )}
       {restore && (
@@ -363,7 +363,7 @@ function BlockedNotice({
                 <p>
                   {editableDraft
                     ? '工作稿的范围已变化。请拒绝本次修改，再重新预检。'
-                    : '请回到原来的审阅范围，或拒绝这项修改。'}
+                    : '范围或权限已变化，请拒绝这项修改后重新发起请求。'}
                 </p>
               ) : null}
               <div className="flex flex-wrap justify-end gap-2">
@@ -435,6 +435,57 @@ function BlockedNotice({
           ))}
         </details>
       )}
+    </section>
+  );
+}
+
+export function TaskStartFailure({
+  chat,
+}: {
+  chat: ModelingConversationState;
+}) {
+  const failure = chat.startFailure;
+  if (!failure) return null;
+  const rejected = failure.kind === 'rejected';
+  const restore = rejected && chat.recovery === 'restore';
+  return (
+    <section className="space-y-2 rounded-lg border border-border bg-surface p-3 text-xs">
+      <div role="alert" className="space-y-1">
+        <h3 className="text-sm font-semibold">
+          {rejected
+            ? 'AI 未接受请求'
+            : failure.kind === 'interrupted'
+              ? '任务已启动，结果尚未确认'
+              : '无法确认 AI 是否已启动'}
+        </h3>
+        <p className="text-muted-foreground">
+          {restore
+            ? '请求未启动。取回后可修改并重新发送。'
+            : rejected
+              ? '请求未启动。请核对选区和模型版本。'
+              : failure.mayWrite
+                ? '可能已写入模型。请先核对任务和模型，不要直接重发。'
+                : '尚未收到任务结果。请先核对任务记录。'}
+        </p>
+      </div>
+      {restore && (
+        <Button size="sm" variant="outline" onClick={chat.recover}>
+          取回请求
+        </Button>
+      )}
+      <details>
+        <summary className="cursor-pointer text-muted-foreground">
+          查看详情
+        </summary>
+        <div className="mt-1 space-y-1 wrap-anywhere select-text">
+          {!rejected && failure.mayWrite && (
+            <p>没有可查证的操作号。请重新打开项目，核对当前版本和原修改。</p>
+          )}
+          <p>任务：{chat.task?.id}</p>
+          <p>请求：{chat.latest}</p>
+          <pre className="whitespace-pre-wrap">{failure.detail}</pre>
+        </div>
+      </details>
     </section>
   );
 }

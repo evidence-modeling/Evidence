@@ -20,6 +20,7 @@ import { EditorScreen } from './EditorScreen';
 import {
   commandPatch,
   readyCanvas,
+  readyEngineeringCanvas,
   readyProject,
   selectCanvasFlow,
   showBusiness,
@@ -199,6 +200,124 @@ describe('modeling conversation', () => {
     fireEvent.click(region.getByRole('button', { name: '展开对话' }));
     expect(await region.findByText('核对采购订单的交付边界')).toBeVisible();
     expect(modeling.starts).toHaveLength(1);
+  });
+
+  it.each(['R', 'W'] as const)(
+    'defaults a selected graph object to read-only and sends only the chosen %s permission',
+    async (permission) => {
+      const model = createDesktopStoryFixture();
+      const api = readyProject(model);
+      const requests = spyModelingRequests(api);
+      render(<EditorScreen rootPath="/models/procurement" />);
+      await readyEngineeringCanvas();
+      const region = composer();
+      fireEvent.click(region.getByRole('radio', { name: '编辑模型' }));
+      const graph = within(
+        screen.getByRole('complementary', { name: '伴随四色图' }),
+      );
+      const node = await graph.findByRole('button', { name: /^交付请求（/ });
+      fireEvent.keyDown(node, { key: 'Enter' });
+      expect(
+        region.getByRole('radio', { name: '仅讨论', checked: true }),
+      ).toBeVisible();
+      fireEvent.keyDown(region.getByRole('button', { name: '工具' }), {
+        key: 'Enter',
+      });
+      const eml = await screen.findByRole('menuitem', { name: 'EML 工作稿' });
+      expect(eml).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.keyDown(eml, { key: 'Escape' });
+      if (permission === 'W')
+        fireEvent.click(region.getByRole('radio', { name: '编辑模型' }));
+      fireEvent.change(region.getByRole('textbox', { name: '业务场景' }), {
+        target: { value: '核对这张单子的用途。' },
+      });
+      fireEvent.click(region.getByRole('button', { name: '发送' }));
+      await waitFor(() => expect(requests.starts).toHaveLength(1));
+      expect(requests.starts[0]).toMatchObject({
+        mode: permission,
+        action: {
+          review: {
+            target: {
+              kind: 'entity',
+              id: model.stories[0]!.steps[1]!.workObjectRef,
+            },
+          },
+        },
+      });
+    },
+  );
+
+  it('requires an explicit business proposal and never inherits engineering or prior permissions', async () => {
+    const api = readyProject(createDesktopStoryFixture());
+    const emit = captureRuntimeEvents(api);
+    const requests = spyModelingRequests(api);
+    render(<EditorScreen rootPath="/models/procurement" />);
+    await openProcurementOverview();
+    const region = composer();
+    const input = region.getByRole('textbox', { name: '业务场景' });
+    const select = (name: string) =>
+      fireEvent.click(region.getByRole('radio', { name }));
+    const send = async (text: string) => {
+      const index = requests.starts.length;
+      fireEvent.change(input, { target: { value: text } });
+      fireEvent.click(region.getByRole('button', { name: '发送' }));
+      await waitFor(() => expect(requests.starts).toHaveLength(index + 1));
+      const start = requests.starts[index]!;
+      const live = api.agentMock.liveModel()!;
+      const common = {
+        version: 1 as const,
+        taskId: start.taskId,
+        turnId: start.turnId,
+        base: { revision: live.revision, digest: 'a'.repeat(64) },
+      };
+      act(() => {
+        const events: ModelingWorkbenchEvent[] = [
+          {
+            ...common,
+            sequence: 1,
+            kind: 'task.started',
+            mode: start.mode,
+            selection: start.selection,
+          },
+          {
+            ...common,
+            sequence: 2,
+            kind: 'task.finished',
+            status: 'completed',
+            saved: false,
+            verified: true,
+            answer: '请核对采购协议。',
+          },
+        ];
+        for (const event of events)
+          emit({ type: 'modeling', sessionId: live.editorId, data: { event } });
+      });
+      return start;
+    };
+    await showEngineering();
+    select('编辑模型');
+    showBusiness();
+    expect(
+      region.getByRole('radio', { name: '先讨论', checked: true }),
+    ).toBeVisible();
+    expect(input).toHaveAccessibleDescription(/只读/);
+    const read = await send('把核对人改成仓管员');
+    expect(read).toMatchObject({ mode: 'R', action: { business: true } });
+    select('提出修改');
+    expect(input).toHaveAccessibleDescription(/仍需核对变更/);
+    expect(requests.starts).toHaveLength(1);
+    const write = await send('把核对人改成仓管员');
+    expect(write).toMatchObject({
+      mode: 'W',
+      selection: read.selection,
+      action: { text: '把核对人改成仓管员' },
+    });
+    expect(write.taskId).not.toBe(read.taskId);
+    select('先讨论');
+    select('提出修改');
+    const next = await send('请核对签收日期');
+    expect(next.mode).toBe('W');
+    expect(next.taskId).not.toBe(write.taskId);
   });
 
   it('asks a read-only question about the selected second sentence without moving the workbench or losing the draft', async () => {
@@ -398,12 +517,14 @@ describe('modeling conversation', () => {
     selectSecond();
     expect(approve).toBeDisabled();
     expect(
-      region.getByText('请回到原来的审阅范围，或拒绝这项修改。'),
+      region.getByText('范围或权限已变化，请拒绝这项修改后重新发起请求。'),
     ).toBeVisible();
     fireEvent.click(approve);
     expect(decide).not.toHaveBeenCalled();
     fireEvent.click(prose.getByRole('button', { name: '结束复述' }));
-    expect(approve).toBeEnabled();
+    expect(approve).toBeDisabled();
+    fireEvent.click(approve);
+    expect(decide).not.toHaveBeenCalled();
     selectSecond();
     fireEvent.click(region.getByRole('button', { name: '拒绝本次修改' }));
     await waitFor(() =>
@@ -1801,7 +1922,7 @@ describe('modeling conversation', () => {
     const input = await screen.findByRole('textbox', { name: '业务场景' });
     const limit = '甲'.repeat(65536);
     fireEvent.change(input, { target: { value: ` ${limit} ` } });
-    const organize = screen.getByRole('button', { name: '帮我整理' });
+    const organize = screen.getByRole('button', { name: '生成第一版故事' });
     expect(organize).toBeEnabled();
     fireEvent.change(input, { target: { value: `${limit}乙` } });
     expect(organize).toBeDisabled();
@@ -1824,7 +1945,7 @@ describe('modeling conversation', () => {
     expect(restored).toHaveValue(`${limit}乙\n\n尾段`);
     expect(modeling.starts).toHaveLength(0);
     fireEvent.change(restored, { target: { value: ` ${limit} ` } });
-    fireEvent.click(screen.getByRole('button', { name: '帮我整理' }));
+    fireEvent.click(screen.getByRole('button', { name: '生成第一版故事' }));
     await waitFor(() => expect(modeling.starts).toHaveLength(1));
     expect(modeling.starts[0]?.action).toEqual({ kind: 'prompt', text: limit });
     await waitFor(async () =>
@@ -1873,7 +1994,9 @@ describe('modeling conversation', () => {
     });
     const modeling = spyModelingRequests(api);
     render(<EditorScreen rootPath="/models/procurement" />);
-    const organize = await screen.findByRole('button', { name: '帮我整理' });
+    const organize = await screen.findByRole('button', {
+      name: '生成第一版故事',
+    });
     const input = screen.getByPlaceholderText('继续讲，或者告诉我哪里不对…');
     await waitFor(() => expect(input).toHaveValue(text));
     expect(modeling.starts).toHaveLength(0);
@@ -1887,6 +2010,23 @@ describe('modeling conversation', () => {
     });
     expect(input).toHaveValue('');
     expect(api.calls.persistence).toHaveLength(0);
+  });
+
+  it('discusses a blank project read-only without treating story text as permission to generate', async () => {
+    const api = readyProject(createEmptyDomainModel());
+    const requests = spyModelingRequests(api);
+    render(<EditorScreen rootPath="/models/procurement" />);
+    const discuss = await screen.findByRole('button', { name: '先讨论' });
+    const input = composer().getByRole('textbox', { name: '业务场景' });
+    expect(input).toHaveAccessibleDescription(/先讨论只读.*原文发送给 AI/);
+    fireEvent.change(input, { target: { value: '可以生成故事吗？' } });
+    fireEvent.click(discuss);
+    await waitFor(() => expect(requests.starts).toHaveLength(1));
+    expect(requests.starts[0]).toMatchObject({
+      mode: 'R',
+      action: { kind: 'prompt', text: '可以生成故事吗？', business: true },
+    });
+    expect(input).toHaveValue('');
   });
 
   it('keeps a source-only handoff in the composer without starting a task', async () => {
@@ -1907,5 +2047,15 @@ describe('modeling conversation', () => {
     const input = screen.getByPlaceholderText('继续讲，或者告诉我哪里不对…');
     await waitFor(() => expect(input).toHaveValue('导入资料原文'));
     expect(modeling.starts).toEqual([]);
+    await showEngineering();
+    expect(
+      composer().getByRole('radio', { name: '仅讨论', checked: true }),
+    ).toBeVisible();
+    fireEvent.click(composer().getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(modeling.starts).toHaveLength(1));
+    expect(modeling.starts[0]).toMatchObject({
+      mode: 'R',
+      action: { text: '导入资料原文' },
+    });
   });
 });

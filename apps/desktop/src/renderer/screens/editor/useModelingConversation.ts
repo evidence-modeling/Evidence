@@ -82,6 +82,7 @@ const savedTask = z.strictObject({
   mode: z.enum(['R', 'W']),
   selection: ModelingWorkbenchSelectionSchema.optional(),
   unscoped: z.boolean().optional(),
+  revoked: z.boolean().optional(),
 });
 type Task = z.infer<typeof savedTask> & {
   viewSelection?: ModelingWorkbenchSelection;
@@ -90,9 +91,25 @@ type Task = z.infer<typeof savedTask> & {
   context?: ReviewPromptScope;
   reviewKey?: string;
 };
+function rememberTask(storage: string, task: Task) {
+  try {
+    if (task.context?.review) sessionStorage.removeItem(storage);
+    else {
+      const { id, mode, selection, unscoped, revoked } = task;
+      sessionStorage.setItem(
+        storage,
+        JSON.stringify({ id, mode, selection, unscoped, revoked }),
+      );
+    }
+  } catch {
+    /* Keep prompts in memory only. */
+  }
+}
+
 type LocalTurn = {
   id: string;
   mode: Task['mode'];
+  mayWrite: boolean;
   onResult?: ReviewPromptRequest['onResult'];
   onEmlCommitted?: () => void;
   committed?: boolean;
@@ -150,6 +167,7 @@ type Request = {
   id: string;
   kind: Action['kind'];
   label: string;
+  originalText?: string;
   business?: boolean;
 };
 function describe(action: Action, steps: ConversationScope['steps']) {
@@ -358,12 +376,18 @@ export function useModelingConversation(
     [],
   );
   const [error, setError] = useState('');
+  const [startFailure, setStartFailure] = useState<{
+    kind: 'rejected' | 'unknown' | 'interrupted';
+    detail: string;
+    mayWrite: boolean;
+  }>();
   const [deciding, setDeciding] = useState(false);
   const resolving = useRef(false);
   type ReceiptAnchor = { turnId: string; sequence: number };
   const [unconfirmed, setUnconfirmed] = useState<ReceiptAnchor>();
   const [decision, setDecision] = useState<ReceiptAnchor>();
-  const refreshTask = useRef<(id: string) => Promise<void>>(undefined);
+  const refreshTask =
+    useRef<(id: string, recoveringStart?: boolean) => Promise<void>>(undefined);
   // A task key binds an active grant, not the read-only conversation archive.
   const storage = `modeling-task:${handle}`;
   const [task, setTask] = useState<Task | undefined>(() => {
@@ -376,7 +400,14 @@ export function useModelingConversation(
   });
   const taskRef = useRef(task);
 
+  const sourceReadOnly = Boolean(
+    scope.sourceTitle &&
+      readingSelection &&
+      (!readingSelection.stepRef ||
+        !sameReviewSelection(selection, readingSelection)),
+  );
   const [mode, setMode] = useState(initialMode);
+  if (sourceReadOnly && mode !== 'R') setMode('R');
   const restoring = useRef(task);
   const [busy, setBusy] = useState(!!task);
   const starting = useRef(false);
@@ -389,6 +420,7 @@ export function useModelingConversation(
     revision,
     selection?.flowId,
     selection?.stepRef,
+    sourceReadOnly,
     viewedReview,
     graphKey,
   ]);
@@ -433,6 +465,8 @@ export function useModelingConversation(
     turnId: string;
     revision: number;
     selection: ConversationScope['selection'];
+    graphKey?: string;
+    reviewKey?: string;
     mode: Task['mode'];
   }>();
   const discardInputOffer = useCallback(() => {
@@ -469,6 +503,32 @@ export function useModelingConversation(
     localTurn.current = undefined;
     turn.onResult?.(!!turn.committed);
   }
+  const failStart = useCallback(
+    (detail: string, refused: boolean, disconnected = false) => {
+      const turn = localTurn.current;
+      if (!turn || !starting.current) return;
+      starting.current = false;
+      setBusy(false);
+      discardBusinessEdit();
+      clearDraft();
+      const { events, sequence, taskId } = streamRef.current;
+      // Even a refusal arriving after progress cannot rule out a write.
+      const started = events.at(-1)?.turnId === turn.id;
+      const rejected = refused && !started;
+      setStartFailure({
+        kind: started ? 'interrupted' : rejected ? 'rejected' : 'unknown',
+        detail,
+        mayWrite: turn.mayWrite,
+      });
+      if (rejected) {
+        settleLocalTurn();
+      } else {
+        if (turn.mayWrite) setUnconfirmed({ turnId: turn.id, sequence });
+        if (!disconnected) void refreshTask.current?.(taskId, true);
+      }
+    },
+    [discardBusinessEdit],
+  );
   useEffect(() => {
     let mounted = true;
     let refreshing = false;
@@ -525,7 +585,7 @@ export function useModelingConversation(
       turn.onEmlCommitted?.();
       live.current.onModelCommitted?.(event);
     };
-    const refresh = async (id: string) => {
+    const refresh = async (id: string, recoveringStart = false) => {
       if (refreshing) return;
       refreshing = true;
       try {
@@ -542,7 +602,7 @@ export function useModelingConversation(
         const snapshot = ModelingWorkbenchSnapshotSchema.parse(result.data);
         if (snapshot.taskId !== id) throw Error('modeling.snapshot_mismatch');
         if (restoring.current?.id === id) {
-          setMode(restoring.current.mode);
+          if (!restoring.current.revoked) setMode(restoring.current.mode);
           restoring.current = undefined;
         }
         const receivedThrough = streamRef.current.sequence;
@@ -583,7 +643,7 @@ export function useModelingConversation(
             sessionStorage.removeItem(storage);
           }
           clearDraft();
-          setError('无法恢复任务状态；没有重发原操作。');
+          if (!recoveringStart) setError('无法恢复任务状态；没有重发原操作。');
         }
       } finally {
         refreshing = false;
@@ -595,11 +655,12 @@ export function useModelingConversation(
         sessionId?: string;
         type?: string;
         taskId?: string;
-        data?: { event?: unknown };
+        data?: { event?: unknown; code?: string };
       };
       if (envelope.sessionId !== handle || !taskRef.current) return;
       if (envelope.type === 'disconnected') {
         disconnected = true;
+        failStart('CLI_DISCONNECTED_RESULT_UNKNOWN', false, true);
         discardBusinessEdit();
         settleLocalTurn();
         clearDraft();
@@ -615,12 +676,11 @@ export function useModelingConversation(
         envelope.type === 'failed' &&
         envelope.taskId === taskRef.current.id
       ) {
-        starting.current = false;
-        setBusy(false);
-        clearDraft();
-        discardBusinessEdit();
-        settleLocalTurn();
-        setError('运行时未接受本次任务。请核对选区与版本。');
+        const code = envelope.data?.code ?? 'MODELING_TASK_FAILED';
+        failStart(
+          code,
+          !/RESULT_UNKNOWN|workspace\.(unknown|uncertain)/.test(code),
+        );
         return;
       }
       if (disconnected || envelope.type !== 'modeling') return;
@@ -658,7 +718,7 @@ export function useModelingConversation(
       refreshTask.current = undefined;
       remove();
     };
-  }, [connected, handle, projects, storage, discardBusinessEdit]);
+  }, [connected, handle, projects, storage, discardBusinessEdit, failStart]);
 
   const hasDraft = !!stream.draft;
   const { messages, turns, latest } = useMemo(
@@ -754,8 +814,30 @@ export function useModelingConversation(
     task?.context || task?.unscoped ? task.viewSelection : task?.selection,
     selection,
   );
+  const readingMatches =
+    !sourceReadOnly &&
+    (!readingSelection ||
+      sameReviewSelection(task?.selection, readingSelection));
+  // Returning to a selection can restore its text, never an old write grant.
+  // The reading cursor alone does not retarget a read-only sentence discussion.
+  const grantChanged =
+    !!task &&
+    (task.mode !== mode ||
+      !sameSelection ||
+      task.graphKey !== graphKey ||
+      (task.mode === 'W' && !readingMatches));
+  useLayoutEffect(() => {
+    if (!task || task.revoked || !grantChanged || restoring.current === task)
+      return;
+    // Keep the task ID for verification and refusal, not for new approvals.
+    const revoked = { ...task, revoked: true };
+    taskRef.current = revoked;
+    setTask(revoked);
+    rememberTask(storage, revoked);
+  }, [task, grantChanged, storage]);
+  const grantCurrent = !!task && !grantChanged && !task.revoked;
   const continuation =
-    sameSelection &&
+    grantCurrent &&
     task?.context?.review?.revision === revision &&
     task.graphKey === graphKey &&
     discardedReview !== task.id &&
@@ -770,13 +852,12 @@ export function useModelingConversation(
     task.graphKey === graphKey &&
     (!task.context?.review || !!continuation) &&
     (!viewedReview || viewedReview === task.reviewKey);
-  const canContinue = bound && !unknown && !missingReceipt;
+  const canContinue = bound && grantCurrent && !unknown && !missingReceipt;
   const isManualEml = request?.kind === 'eml' || request?.kind === 'repair';
   const approvalScopeCurrent =
     canContinue &&
     (!isManualEml || submittedEml.current?.turnId === latest) &&
-    (!readingSelection ||
-      sameReviewSelection(task?.selection, readingSelection));
+    readingMatches;
   const approvalCurrent =
     !!proposal &&
     mayWrite &&
@@ -847,28 +928,37 @@ export function useModelingConversation(
     !cannotRepeat &&
     (blocker?.reason === 'failed' ||
       (!blocker && active?.finished?.status === 'failed'));
-  const recovery = !canRecover
-    ? undefined
-    : !recheck &&
-        interrupted &&
-        mode === 'R' &&
-        canContinue &&
-        blocker?.base.revision === revision &&
-        (blocker.code === 'provider_error' ||
-          blocker.code === 'read_failed' ||
-          blocker.code === 'invalid_answer')
-      ? 'read'
-      : (recheck || interrupted) && !task?.context && !viewedReview && !graphKey
-        ? 'restore'
-        : undefined;
+  const startup =
+    !active?.finished && !hasOperationRef ? startFailure : undefined;
+  const restoreRejected =
+    startup?.kind === 'rejected' && request?.kind === 'prompt' && !unavailable;
+  const recovery = restoreRejected
+    ? 'restore'
+    : !canRecover
+      ? undefined
+      : !recheck &&
+          interrupted &&
+          mode === 'R' &&
+          canContinue &&
+          blocker?.base.revision === revision &&
+          (blocker.code === 'provider_error' ||
+            blocker.code === 'read_failed' ||
+            blocker.code === 'invalid_answer')
+        ? 'read'
+        : (recheck || interrupted) &&
+            !task?.context &&
+            !viewedReview &&
+            !graphKey
+          ? 'restore'
+          : undefined;
   const validRecoveryDraft =
     recoveryDraft &&
     recoveryDraft.turnId === latest &&
     recoveryDraft.revision === revision &&
     recoveryDraft.mode === mode &&
     sameReviewSelection(recoveryDraft.selection, selection) &&
-    !viewedReview &&
-    !graphKey &&
+    recoveryDraft.reviewKey === viewedReview &&
+    recoveryDraft.graphKey === graphKey &&
     connected;
   const validSupplement =
     canContinue &&
@@ -925,6 +1015,8 @@ export function useModelingConversation(
     readAfterSave = !engineering &&
       (requestedMode === 'W' || action.kind === 'undo'),
   ) {
+    if (sourceReadOnly && (requestedMode === 'W' || action.kind === 'undo'))
+      return false;
     const recheckEml =
       action.kind === 'eml' &&
       (emlFactsOwner?.factsRevision !== undefined ||
@@ -998,6 +1090,7 @@ export function useModelingConversation(
     setSupplement(undefined);
     setRecoveryDraft(undefined);
     setUnconfirmed(undefined);
+    setStartFailure(undefined);
     setDecision(undefined);
     discardBusinessEdit();
     const rehearsal = action.kind === 'replay' || action.kind === 'what_if';
@@ -1013,6 +1106,8 @@ export function useModelingConversation(
     const nextTask =
       undoOwner ??
       (task &&
+      grantCurrent &&
+      !startup &&
       !validRecoveryDraft &&
       !recheck &&
       !recheckEml &&
@@ -1074,22 +1169,24 @@ export function useModelingConversation(
       // Read-only tools in the same task leave its EML evidence gate intact.
       submittedEml.current = undefined;
     }
-    localTurn.current = {
-      id: turnId,
-      mode: nextTask.mode,
-      onResult: context?.onResult,
-      onEmlCommitted,
-      readAfterSave,
-    };
     const mayWrite =
       nextTask.mode === 'W' &&
       (action.kind === 'prompt' ||
         action.kind === 'undo' ||
         eml?.intent === 'apply');
+    localTurn.current = {
+      id: turnId,
+      mode: nextTask.mode,
+      mayWrite,
+      onResult: context?.onResult,
+      onEmlCommitted,
+      readAfterSave,
+    };
     const request = {
       id: turnId,
       kind: action.kind,
       label: describe(action, steps),
+      originalText: context?.originalText,
       mayWrite,
       ...(action.kind === 'prompt' &&
         action.business === true && { business: true }),
@@ -1104,18 +1201,7 @@ export function useModelingConversation(
       setTask(nextTask);
       streamRef.current = { taskId: nextTask.id, sequence: 0, events: [] };
       setStream(streamRef.current);
-      try {
-        if (nextTask.context?.review) sessionStorage.removeItem(storage);
-        else {
-          const { id, mode, selection, unscoped } = nextTask;
-          sessionStorage.setItem(
-            storage,
-            JSON.stringify({ id, mode, selection, unscoped }),
-          );
-        }
-      } catch {
-        /* Keep prompts in memory only. */
-      }
+      rememberTask(storage, nextTask);
     }
     setMode(nextTask.mode);
     setError('');
@@ -1137,20 +1223,13 @@ export function useModelingConversation(
           localTurn.current?.id !== turnId
         )
           return;
-        starting.current = false;
-        setBusy(false);
-        discardBusinessEdit();
-        if (
-          cause instanceof Error &&
-          cause.message.includes('RESULT_UNKNOWN')
-        ) {
-          if (mayWrite)
-            setUnconfirmed({ turnId, sequence: streamRef.current.sequence });
-          void refreshTask.current?.(nextTask.id);
-          return;
-        }
-        settleLocalTurn();
-        setError('无法确认运行时已接收本次任务。');
+        const detail = cause instanceof Error ? cause.message : String(cause);
+        // Only explicit runtime refusals prove the write never started.
+        const rejected =
+          /\b(?:READ_ONLY|MODELING_SCOPE_CHANGED|MODELING_CLIENT_LIMIT|MODELING_TASK_CANCELLED|MODELING_TASK_UNAVAILABLE|CLI_BUSY|FRAME_TOO_LARGE|PROPOSAL_PENDING|TURN_ID_REUSED|task\.busy|task\.closed|grant\.invalid|grant\.revoked)$/.test(
+            detail,
+          );
+        failStart(detail, rejected);
       });
     return true;
   }
@@ -1203,10 +1282,12 @@ export function useModelingConversation(
     setSupplement(undefined);
     setRecoveryDraft({
       id: crypto.randomUUID(),
-      text: request.label,
+      text: request.originalText ?? request.label,
       turnId: latest,
       revision,
       selection,
+      graphKey,
+      reviewKey: viewedReview,
       mode,
     });
   }
@@ -1221,6 +1302,7 @@ export function useModelingConversation(
     setSupplement(undefined);
     setRecoveryDraft(undefined);
     setRequests([]);
+    setStartFailure(undefined);
     submittedEml.current = undefined;
     setError('');
     onSourceFilter();
@@ -1366,8 +1448,10 @@ export function useModelingConversation(
     busy,
     deciding: deciding || awaitingDecision,
     unavailable,
-    error:
-      missingReceipt && !hasOperationRef
+    startFailure: startup,
+    error: startup
+      ? ''
+      : missingReceipt && !hasOperationRef
         ? '暂时无法核实工作区状态。没有可查证的操作号。请重新打开项目，核对当前版本和原修改，不要直接重交。'
         : error,
     proposal: unknown || missingReceipt ? undefined : proposal,
@@ -1408,6 +1492,7 @@ export function useModelingConversation(
     sentenceSupplement,
     approvalScopeCurrent,
     sameSelection,
+    sourceReadOnly,
     continuation,
     dismissReview: () => setDiscardedReview(task?.id),
     action: request?.kind ?? (recoveredStart?.emlIntent ? 'eml' : undefined),

@@ -14,6 +14,7 @@ export function BusinessQuestionDialog({
   onDefer,
   onLocate,
   onFollowUp,
+  onConfigureAi,
   onExitToConversation,
   onClose,
 }: {
@@ -26,7 +27,8 @@ export function BusinessQuestionDialog({
   onRecord: (text: string) => boolean;
   onDefer: () => boolean;
   onLocate: () => boolean;
-  onFollowUp: (text: string) => Promise<boolean>;
+  onFollowUp?: (text: string) => Promise<boolean>;
+  onConfigureAi?: () => void;
   onExitToConversation: () => void;
   onClose: (restore?: boolean) => void;
 }) {
@@ -110,8 +112,8 @@ export function BusinessQuestionDialog({
             回答（记录时必填）
           </label>
           <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-            回答仅记录在本地，不确认口径、不批准修改，也不改变模型或检查结果。向
-            AI 核对会发送当前问题和输入内容，只读核对。
+            回答仅记录在本地，不确认口径、不批准修改，也不改变模型或检查结果。
+            {onFollowUp && '向 AI 核对会发送当前问题和输入内容，只读核对。'}
           </p>
           <Textarea
             ref={field}
@@ -165,30 +167,42 @@ export function BusinessQuestionDialog({
           >
             定位依据
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={conflict || !!followUpUnavailable || busy}
-            onClick={async () => {
-              if (sending.current) return;
-              sending.current = true;
-              setBusy(true);
-              try {
-                if (await onFollowUp(answer)) {
-                  exitFocus.current = 'conversation';
-                  onClose(false);
+          {onFollowUp && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={conflict || !!followUpUnavailable || busy}
+              onClick={async () => {
+                if (sending.current) return;
+                sending.current = true;
+                setBusy(true);
+                try {
+                  if (await onFollowUp(answer)) {
+                    exitFocus.current = 'conversation';
+                    onClose(false);
+                  }
+                } finally {
+                  sending.current = false;
+                  setBusy(false);
                 }
-              } finally {
-                sending.current = false;
-                setBusy(false);
-              }
-            }}
-          >
-            向 AI 核对
-          </Button>
+              }}
+            >
+              向 AI 核对
+            </Button>
+          )}
+          {onConfigureAi && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={onConfigureAi}
+            >
+              配置 AI
+            </Button>
+          )}
         </div>
-        {followUpUnavailable && (
+        {onFollowUp && followUpUnavailable && (
           <p className="text-xs text-muted-foreground">{followUpUnavailable}</p>
         )}
       </form>

@@ -78,7 +78,7 @@ async function setup(
     editor?: WorkspaceEditor;
     selectFlow?: boolean;
     submitEml?: boolean;
-    startReplyLost?: boolean;
+    startFailure?: 'unknown' | 'refused' | 'failed-event' | 'interrupted';
     snapshot?: 'blocked-read' | 'reject';
   } = {},
 ) {
@@ -105,7 +105,7 @@ async function setup(
       return reply;
     };
   }
-  if (options.startReplyLost) {
+  if (options.startFailure) {
     const request = api.projects.request.bind(api.projects);
     api.projects.request = async (handle, method, params) => {
       if (method === 'modeling.snapshot') {
@@ -137,8 +137,18 @@ async function setup(
         } as never;
       }
       const response = await request(handle, method, params);
-      if (method === 'modeling.start' && modeling.starts.length === 1)
-        throw Error('CLI_DISCONNECTED_RESULT_UNKNOWN');
+      if (method === 'modeling.start' && modeling.starts.length === 1) {
+        if (options.startFailure === 'interrupted') return response;
+        if (options.startFailure === 'refused') throw Error('READ_ONLY');
+        if (options.startFailure === 'unknown')
+          throw Error('CLI_DISCONNECTED_RESULT_UNKNOWN');
+        emit({
+          sessionId: handle,
+          taskId: modeling.starts[0]!.taskId,
+          type: 'failed',
+          data: { code: 'MODELING_TASK_FAILED' },
+        });
+      }
       return response;
     };
   }
@@ -204,8 +214,21 @@ async function setup(
         });
       }
     });
-  if (!options.startReplyLost && !runEml)
+  if (
+    (!options.startFailure || options.startFailure === 'interrupted') &&
+    !runEml
+  )
     publish({ kind: 'task.started', mode });
+  if (options.startFailure === 'interrupted') {
+    act(() =>
+      emit({
+        sessionId: live.editorId,
+        taskId: originalStart.taskId,
+        type: 'failed',
+        data: { code: 'MODELING_TASK_FAILED' },
+      }),
+    );
+  }
   return {
     base,
     composer,
@@ -221,15 +244,49 @@ async function setup(
   };
 }
 
+it.each(['refused', 'failed-event'] as const)(
+  'offers the original prompt after %s without replacing a new draft or automatically resending',
+  async (startFailure) => {
+    const { composer, type, input, startText, starts, send } = await setup(
+      'W',
+      '调整验收数量',
+      { startFailure },
+    );
+    expect(await composer.findByText('AI 未接受请求')).toBeVisible();
+    const takeBack = () =>
+      fireEvent.click(composer.getByRole('button', { name: '取回请求' }));
+    type('还有一项交付条件');
+    takeBack();
+    expect(input).toHaveValue('还有一项交付条件');
+    fireEvent.click(composer.getByRole('button', { name: '保留原文' }));
+    expect(input).toHaveValue('还有一项交付条件');
+    takeBack();
+    fireEvent.click(composer.getByRole('button', { name: '替换原文' }));
+    expect(input).toHaveValue(startText);
+    expect(input).toHaveFocus();
+    expect(starts).toHaveLength(1);
+    type('仅调整验收数量');
+    send();
+    await waitFor(() => expect(starts).toHaveLength(2));
+    expect(starts[1]?.taskId).not.toBe(starts[0]?.taskId);
+    expect(starts[1]?.action).toMatchObject({ text: '仅调整验收数量' });
+    expect(composer.queryByText('AI 未接受请求')).toBeNull();
+  },
+);
+
 it('guides an unverified write without an operation reference to reopen the project, even if snapshot recovery failed', async () => {
   const { composer, starts, send, type } = await setup('W', undefined, {
-    startReplyLost: true,
+    startFailure: 'unknown',
     snapshot: 'reject',
   });
   const warning = await composer.findByRole('alert');
   expect(warning).toHaveTextContent(
-    /暂时无法核实工作区状态.*没有可查证的操作号.*重新打开项目.*不要直接重交/,
+    /无法确认 AI 是否已启动.*可能已写入模型.*不要直接重发/,
   );
+  fireEvent.click(composer.getByText('查看详情'));
+  expect(composer.getByText(/没有可查证的操作号.*重新打开项目/)).toBeVisible();
+  expect(composer.getByText('CLI_DISCONNECTED_RESULT_UNKNOWN')).toBeVisible();
+  expect(composer.queryByRole('button', { name: '取回请求' })).toBeNull();
   expect(
     composer.queryByRole('button', { name: '查证原操作' }),
   ).not.toBeInTheDocument();
@@ -240,6 +297,23 @@ it('guides an unverified write without an operation reference to reopen the proj
   await composer.findByText('原文已保存在本机 · 未发送');
   expect(composer.getByRole('button', { name: '发送' })).toBeDisabled();
   send();
+  expect(starts).toHaveLength(1);
+});
+
+it('does not turn a late failure after write progress into a refused start', async () => {
+  const { composer, publish, starts, type } = await setup('W', undefined, {
+    startFailure: 'interrupted',
+    snapshot: 'reject',
+  });
+  expect(await composer.findByText('任务已启动，结果尚未确认')).toBeVisible();
+  type('直接重新提交');
+  expect(composer.queryByRole('button', { name: '取回请求' })).toBeNull();
+  const send = composer.getByRole('button', { name: '发送' });
+  expect(send).toBeDisabled();
+  publish({ ...blocked, status: 'completed', saved: true, verified: true });
+  await waitFor(() => expect(send).toBeEnabled());
+  expect(composer.queryByText('任务已启动，结果尚未确认')).toBeNull();
+  expect(composer.queryByText(/无法恢复任务状态/)).toBeNull();
   expect(starts).toHaveLength(1);
 });
 
@@ -271,7 +345,7 @@ it('keeps a write blocked when the runtime cannot provide an operation reference
 
 it('restores a failed read-only startup from a snapshot without locking the next query', async () => {
   const { composer, starts, send, type } = await setup('R', undefined, {
-    startReplyLost: true,
+    startFailure: 'unknown',
     snapshot: 'blocked-read',
   });
   const notice = within(
@@ -639,24 +713,24 @@ it('requires a choice before replacing user input with a candidate and drops sta
   expect(input).toHaveFocus();
   expect(input).toHaveValue(original);
   fireEvent.click(composer.getByRole('button', { name: candidate }));
-  fireEvent.click(composer.getByRole('radio', { name: '仅讨论' }));
-  expect(composer.queryByRole('button', { name: '替换原文' })).toBeNull();
-  expect(input).toHaveValue(original);
-  fireEvent.click(composer.getByRole('radio', { name: '编辑模型' }));
-  fireEvent.click(composer.getByRole('button', { name: candidate }));
   fireEvent.click(composer.getByRole('button', { name: '替换原文' }));
   expect(input).toHaveValue(candidate);
   expect(input).toHaveFocus();
   await act(async () => {
     type(`${candidate}，仓库复核`);
-    fireEvent.click(composer.getByRole('radio', { name: '仅讨论' }));
   });
+  fireEvent.click(composer.getByRole('button', { name: candidate }));
+  expect(composer.getByRole('button', { name: '替换原文' })).toBeVisible();
+  fireEvent.click(composer.getByRole('radio', { name: '仅讨论' }));
+  expect(composer.queryByRole('button', { name: '替换原文' })).toBeNull();
   expect(input).toHaveValue(`${candidate}，仓库复核`);
+  fireEvent.click(composer.getByRole('radio', { name: '编辑模型' }));
+  expect(composer.queryByRole('button', { name: candidate })).toBeNull();
   expect(starts).toHaveLength(1);
 });
 
 it('explains why a supplemental question cannot continue outside its original mode', async () => {
-  const { composer, publish, starts } = await setup('W');
+  const { composer, publish, starts, type, send } = await setup('W');
   publish(
     { kind: 'task.blocked', reason: 'facts', questions: ['由谁负责验收？'] },
     blocked,
@@ -665,15 +739,16 @@ it('explains why a supplemental question cannot continue outside its original mo
     await composer.findByRole('button', { name: '自己填写' }),
   ).toBeVisible();
   fireEvent.click(composer.getByRole('radio', { name: '仅讨论' }));
-  expect(
-    composer.getByText(/补充问题的范围已变化.*恢复原选区和模式/),
-  ).toBeVisible();
+  expect(composer.getByText(/补充问题的范围已变化.*核对原请求/)).toBeVisible();
   expect(
     composer.queryByRole('button', { name: '自己填写' }),
   ).not.toBeInTheDocument();
   fireEvent.click(composer.getByRole('radio', { name: '编辑模型' }));
-  expect(composer.getByRole('button', { name: '自己填写' })).toBeVisible();
-  expect(starts).toHaveLength(1);
+  expect(composer.queryByRole('button', { name: '自己填写' })).toBeNull();
+  type('请调整验收职责');
+  send();
+  await waitFor(() => expect(starts).toHaveLength(2));
+  expect(starts[1]?.taskId).not.toBe(starts[0]?.taskId);
 });
 
 it('waits for the approval receipt even when the new workspace version and IPC acknowledgement arrive first', async () => {
